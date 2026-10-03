@@ -618,6 +618,7 @@
     <addaction name="actionStatisticsProtocolHierarchy"/>
     <addaction name="actionStatisticsConversations"/>
     <addaction name="actionStatisticsEndpoints"/>
+    <addaction name="actionStatisticsProcesses"/>
     <addaction name="actionStatisticsPacketLengths"/>
     <addaction name="actionStatisticsIOGraph"/>
     <addaction name="actionStatisticsPlot"/>
@@ -2309,6 +2310,14 @@
    </property>
    <property name="toolTip">
     <string>Show or hide the display filter toolbar</string>
+   </property>
+  </action>
+  <action name="actionStatisticsProcesses">
+   <property name="text">
+    <string>&amp;Processes</string>
+   </property>
+   <property name="toolTip">
+    <string>The processes on the capturing host, with what each sent and received</string>
    </property>
   </action>
   <action name="actionStatisticsConversations">

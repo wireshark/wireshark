@@ -281,6 +281,12 @@ public slots:
      */
     void setOpenTabs(QList<int> protocols);
 
+    /**
+     * @brief Bring a protocol's tab to the front, if it is open.
+     * @param protoId The protocol.
+     */
+    void showProtoTab(int protoId);
+
 signals:
     /**
      * @brief Signal emitted to trigger a filter action.

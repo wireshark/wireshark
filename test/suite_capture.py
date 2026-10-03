@@ -807,3 +807,88 @@ class TestCaptureProcessInfo:
             for receiver in receivers:
                 receiver.kill()
                 receiver.wait()
+
+    def test_dumpcap_capture_process_info_loopback_order(self, cmd_dumpcap, cmd_tshark, capture_interface, result_file, base_env):
+        '''Over loopback both ends of a packet are on this host: the packet is
+        recorded as sent, with the process that sent it before the one that
+        received it, and the process tables count each side for its own
+        process.'''
+        server_script = (
+            'import socket, time\n'
+            's = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n'
+            "s.bind(('127.0.0.1', 0))\n"
+            's.listen(1)\n'
+            'print(s.getsockname()[1], flush=True)\n'
+            'c, _ = s.accept()\n'
+            'c.recv(100)\n'
+            "c.sendall(b'world')\n"
+            'time.sleep(2)\n'
+            'c.close()\n'
+        )
+        testout_file = result_file(testout_pcapng)
+        server = subprocess.Popen((sys.executable, '-c', server_script),
+                                  stdout=subprocess.PIPE, encoding='utf-8')
+        try:
+            port = int(server.stdout.readline())
+            capture = subprocess.Popen(capture_command(cmd_dumpcap,
+                '-i', capture_interface,
+                '-p',
+                '-w', testout_file,
+                '-a', f'duration:{capture_duration}',
+                '-f', f'tcp port {port}',
+                '--process-info',
+            ), stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', env=base_env)
+            # dumpcap announces the file once it is capturing.
+            started = False
+            for line in capture.stderr:
+                if line.startswith('File:'):
+                    started = True
+                    break
+                if 'not supported' in line:
+                    capture.kill()
+                    pytest.skip('Process information is not supported on this platform')
+            assert started, 'dumpcap did not start capturing'
+            client = socket.create_connection(('127.0.0.1', port))
+            try:
+                cport = client.getsockname()[1]
+                time.sleep(1)
+                client.sendall(b'hello')
+                assert client.recv(100) == b'world'
+                time.sleep(1)
+            finally:
+                client.close()
+            stdout, stderr = capture.communicate(timeout=capture_duration + 30)
+            assert capture.returncode == 0, stderr
+
+            # The two data packets: sent, with the owner of the source port first.
+            proc = subprocesstest.check_run((cmd_tshark, '-r', testout_file,
+                '-Y', 'tcp.len > 0',
+                '-T', 'fields', '-e', 'tcp.srcport', '-e', 'frame.p2p_dir', '-e', 'frame.process.pid',
+            ), capture_output=True, env=base_env)
+            lines = proc.stdout.splitlines()
+            assert len(lines) == 2, proc.stdout
+            owner = {str(cport): str(os.getpid()), str(port): str(server.pid)}
+            for line in lines:
+                srcport, direction, pids = line.split('\t')
+                assert direction == '0', line
+                pids = pids.split(',')
+                assert set(pids) == set(owner.values()), line
+                assert pids[0] == owner[srcport], line
+
+            # The endpoint table: both processes are instances of this interpreter,
+            # so they share one row, in which each data packet is counted once as
+            # sent by one of them and once as received by the other.
+            stdout = subprocess.check_output((cmd_tshark, '-n', '-r', testout_file,
+                '-o', 'conv.machine_readable:TRUE', '-q', '-z', 'endpoints,process_info,tcp.len > 0',
+            ), encoding='utf-8', env=base_env)
+            rows = {}
+            for line in stdout.splitlines():
+                fields = line.split()
+                # process, then packets and bytes in total, sent and received
+                if len(fields) == 7 and fields[1].isdigit():
+                    rows[fields[0]] = (int(fields[1]), int(fields[3]), int(fields[5]))
+            assert len(rows) == 1, stdout
+            assert list(rows.values()) == [(4, 2, 2)], stdout
+        finally:
+            server.kill()
+            server.wait()

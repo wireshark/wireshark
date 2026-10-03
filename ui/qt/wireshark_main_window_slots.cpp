@@ -64,6 +64,7 @@ DIAG_ON(frame-larger-than=)
 #include "epan/uat-int.h"
 #include "epan/field_urls.h"
 #include "epan/secrets.h"
+#include <epan/conversation_table.h>
 #include <wsutil/value_string.h>
 
 #ifdef HAVE_LUA
@@ -3550,6 +3551,7 @@ void WiresharkMainWindow::connectStatisticsMenuActions()
 
     connect(main_ui_->actionStatisticsConversations, &QAction::triggered, this, &WiresharkMainWindow::showConversationsDialog);
     connect(main_ui_->actionStatisticsEndpoints, &QAction::triggered, this, &WiresharkMainWindow::showEndpointsDialog);
+    connect(main_ui_->actionStatisticsProcesses, &QAction::triggered, this, &WiresharkMainWindow::showProcessesDialog);
 
     connect(main_ui_->actionStatisticsPacketLengths, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("plen"); });
 
@@ -4264,6 +4266,27 @@ void WiresharkMainWindow::showResolvedAddressesDialog()
     resolved_addresses_dialog->show();
 }
 
+// The protocol of the "Process" endpoint table, registered by the frame
+// dissector in name only, so not found through its filter name.
+static bool findProcessTable(const void *key _U_, void *value, void *user_data)
+{
+    register_ct_t *table = (register_ct_t *)value;
+    int proto_id = get_conversation_proto_id(table);
+
+    if (g_strcmp0(proto_get_protocol_filter_name(proto_id), "process_info") != 0)
+        return false;
+    *(int *)user_data = proto_id;
+    return true;
+}
+
+static int processTableProtoId()
+{
+    int proto_id = -1;
+
+    conversation_table_iterate_tables(findProcessTable, &proto_id);
+    return proto_id;
+}
+
 void WiresharkMainWindow::showConversationsDialog()
 {
     ConversationDialog *conv_dialog = new ConversationDialog(*this, capture_file_);
@@ -4282,7 +4305,17 @@ void WiresharkMainWindow::showConversationsDialog()
 
 void WiresharkMainWindow::showEndpointsDialog()
 {
-    EndpointDialog *endp_dialog = new EndpointDialog(*this, capture_file_);
+    openEndpointsDialog(-1);
+}
+
+void WiresharkMainWindow::showProcessesDialog()
+{
+    openEndpointsDialog(processTableProtoId());
+}
+
+void WiresharkMainWindow::openEndpointsDialog(int proto_id)
+{
+    EndpointDialog *endp_dialog = new EndpointDialog(*this, capture_file_, proto_id);
     connect(endp_dialog, &EndpointDialog::filterAction, this, &WiresharkMainWindow::filterAction);
     connect(endp_dialog, &EndpointDialog::openFollowStreamDialog, this,
             [=](int proto_id) {openFollowStreamDialog(proto_id);

@@ -1205,6 +1205,10 @@ private slots:
 
     /** @brief Opens the Endpoints statistics dialog. */
     void showEndpointsDialog();
+    /** @brief Opens the Endpoints statistics dialog on the "Process" table. */
+    void showProcessesDialog();
+    /** @brief Opens the Endpoints statistics dialog, on the given protocol's table if proto_id > 0. */
+    void openEndpointsDialog(int proto_id);
 
     /**
      * @brief Opens a TCP stream graph dialog for the given graph type.

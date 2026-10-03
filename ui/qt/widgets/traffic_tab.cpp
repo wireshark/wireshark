@@ -285,6 +285,12 @@ void TrafficTab::setOpenTabs(QList<int> protocols)
     emit retapRequired();
 }
 
+void TrafficTab::showProtoTab(int protoId)
+{
+    if (_tabs.contains(protoId))
+        setCurrentIndex(_tabs[protoId]);
+}
+
 void TrafficTab::insertProtoTab(int protoId, bool emitSignals)
 {
     QList<int> lUsed = _tabs.keys();

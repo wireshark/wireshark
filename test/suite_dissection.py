@@ -7823,6 +7823,37 @@ class TestDissectPcapngProcessInformation:
             (5, 'frame.process.pid == 700 && !frame.process.name'),
         ])
 
+    def test_frame_process_direction(self, assert_frames_match):
+        '''The direction recorded with the process information is shown.'''
+        assert_frames_match('process_info_stats.pcapng', [
+            (1, 'frame.p2p_dir == 0'),
+            (2, 'frame.p2p_dir == 1'),
+            (6, '!frame.p2p_dir'),
+        ])
+
+    def test_process_endpoints(self, cmd_tshark, capture_file, test_env):
+        '''The process endpoint table: one row per process name, with what
+        it sent and received, each side of a loopback packet counted for
+        its own process.'''
+        stdout = subprocess.check_output((cmd_tshark, '-n', '-r', capture_file('process_info_stats.pcapng'),
+            '-o', 'conv.machine_readable:TRUE', '-q', '-z', 'endpoints,process_info'), encoding='utf-8', env=test_env)
+        rows = {}
+        for line in stdout.splitlines():
+            fields = line.split()
+            # process, then packets and bytes in total, sent and received
+            if len(fields) == 7 and fields[1].isdigit():
+                rows[fields[0]] = tuple(int(x) for x in fields[1:7])
+        sizes = dict(l.split('\t') for l in subprocess.check_output((cmd_tshark,
+            '-r', capture_file('process_info_stats.pcapng'), '-T', 'fields', '-e', 'frame.number', '-e', 'frame.len'),
+            encoding='utf-8', env=test_env).splitlines())
+        size = lambda *frames: sum(int(sizes[str(f)]) for f in frames)
+        # packets, bytes, tx packets, tx bytes, rx packets, rx bytes
+        assert rows == {
+            'curl': (7, size(1, 2, 3, 7, 8, 9, 10), 5, size(1, 3, 7, 8, 10), 2, size(2, 9)),
+            'sshd': (2, size(4, 5), 1, size(5), 1, size(4)),
+            'nginx': (2, size(8, 9), 1, size(9), 1, size(8)),
+        }
+
     def test_frame_process_info_file_order(self, assert_frames_match):
         '''Only the blocks that precede a packet in the file are considered,
         as a writer describes a process before its first packet; the last of

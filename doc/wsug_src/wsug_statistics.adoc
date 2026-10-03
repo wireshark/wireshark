@@ -379,6 +379,25 @@ it before (or while) you are doing a live capture.
 // [[ChStatEndpointListWindow]]
 
 
+[#ChStatProcesses]
+
+=== Processes
+
+When a capture records which process on the capturing host sent or received
+each packet (see <<ChCapCaptureOptionsOutputDialog>>), menu:Statistics[Processes]
+opens the “Endpoints” window on the “Process” traffic type: one row per process,
+with the packets and bytes it sent and received. The type is also in the
+window's list of protocols, and `tshark -z endpoints,process_info` prints the
+same table.
+
+Only packets whose direction was recorded are counted; *dumpcap* records it
+with the process information. A packet that belongs to several processes,
+such as a multicast datagram and its sender and receivers, is counted for
+each of them, and traffic between two processes on the capturing host is
+counted for both, as sent by one and received by the other. Captures with
+Darwin process information, from tcpdump on macOS, are not counted yet.
+
+
 [#ChStatPacketLengths]
 
 === Packet Lengths

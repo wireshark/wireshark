@@ -101,7 +101,10 @@ LINKTYPE_ETHERNET = 1
 
 OPT_ENDOFOPT = 0
 OPT_COMMENT = 1
+OPT_EPB_FLAGS = 2
 OPT_EPB_PROCESSID_THREADID = 8
+EPB_FLAGS_INBOUND = 1
+EPB_FLAGS_OUTBOUND = 2
 OPT_EPB_DARWIN_DPIB_ID = 32769
 OPT_EPB_DARWIN_EDPIB_ID = 32771
 
@@ -136,15 +139,27 @@ def ipv4_checksum(header: bytes) -> int:
     return (~total) & 0xFFFF
 
 
-def udp_packet(seq: int) -> bytes:
-    """A minimal Ethernet/IPv4/UDP packet with a 4-byte payload."""
-    payload = struct.pack(">I", seq)
-    udp = struct.pack(">HHHH", 40000, 40001, 8 + len(payload), 0) + payload
-    ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), seq, 0, 64, 17, 0,
-                     bytes([10, 0, 0, 1]), bytes([10, 0, 0, 2]))
+def ip_packet(seq: int, src: str, dst: str, sport: int, dport: int, proto: str, payload_len: int) -> bytes:
+    """A minimal Ethernet/IPv4 packet carrying UDP or TCP with a payload of the given length."""
+    payload = struct.pack(">I", seq) + b"x" * (payload_len - 4)
+    if proto == "udp":
+        transport = struct.pack(">HHHH", sport, dport, 8 + len(payload), 0) + payload
+        proto_num = 17
+    else:
+        # A data segment: sequence and acknowledgement numbers, PSH and ACK set.
+        transport = struct.pack(">HHIIBBHHH", sport, dport, seq * 1000, 1, 5 << 4, 0x18, 65535, 0, 0) + payload
+        proto_num = 6
+    src_bytes = bytes(int(x) for x in src.split("."))
+    dst_bytes = bytes(int(x) for x in dst.split("."))
+    ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(transport), seq, 0, 64, proto_num, 0, src_bytes, dst_bytes)
     ip = ip[:10] + struct.pack(">H", ipv4_checksum(ip)) + ip[12:]
     eth = bytes.fromhex("000000000002") + bytes.fromhex("000000000001") + b"\x08\x00"
-    return eth + ip + udp
+    return eth + ip + transport
+
+
+def udp_packet(seq: int) -> bytes:
+    """A minimal Ethernet/IPv4/UDP packet with a 4-byte payload."""
+    return ip_packet(seq, "10.0.0.1", "10.0.0.2", 40000, 40001, "udp", 4)
 
 
 def options(endian: str, opts) -> bytes:
@@ -259,6 +274,44 @@ def gen_darwin_dpib(endian: str = "<", suffix: str = "") -> None:
     write(f"process_info_darwin_dpib{suffix}.pcapng", out)
 
 
+def gen_stats() -> None:
+    """process_info_stats.pcapng: the sockets of a few processes, with the
+    direction of each packet recorded, for the process statistics."""
+    base_ts = 1_757_700_000_000_000
+
+    def pib(pid: int, name: bytes) -> bytes:
+        return wireshark_cb("<", wireshark_cb_custom_data(WIRESHARK_CB_ENTRY_PROCESS_INFORMATION,
+                                                          pib_entry(pid, [(OPT_PIB_NAME, name)])))
+
+    def packet(seq: int, pids, direction, src: str, dst: str, sport: int, dport: int, proto: str, payload_len: int) -> bytes:
+        """One packet; pids is a process ID or a list of them, in the order they are to be recorded."""
+        if isinstance(pids, int):
+            pids = [pids]
+        opts = [(OPT_EPB_PROCESSID_THREADID, struct.pack("<II", pid, 0)) for pid in pids]
+        if direction is not None:
+            opts.insert(0, (OPT_EPB_FLAGS, struct.pack("<I", direction)))
+        return epb("<", base_ts + seq, ip_packet(seq, src, dst, sport, dport, proto, payload_len), opts)
+
+    out = shb("<") + idb("<")
+    out += pib(100, b"curl") + pib(200, b"sshd") + pib(300, b"nginx") + pib(101, b"curl")
+    out += packet(1, 100, EPB_FLAGS_OUTBOUND, "10.0.0.1", "93.184.216.34", 40000, 443, "tcp", 100)
+    out += packet(2, 100, EPB_FLAGS_INBOUND, "93.184.216.34", "10.0.0.1", 443, 40000, "tcp", 500)
+    out += packet(3, 100, EPB_FLAGS_OUTBOUND, "10.0.0.1", "93.184.216.34", 40000, 443, "tcp", 100)
+    # A server socket: its first packet is received, its answer sent.
+    out += packet(4, 200, EPB_FLAGS_INBOUND, "10.0.0.9", "10.0.0.1", 5555, 22, "tcp", 60)
+    out += packet(5, 200, EPB_FLAGS_OUTBOUND, "10.0.0.1", "10.0.0.9", 22, 5555, "tcp", 200)
+    # No direction recorded: not counted in the table.
+    out += packet(6, 100, None, "10.0.0.1", "93.184.216.34", 40000, 443, "tcp", 100)
+    out += packet(7, 100, EPB_FLAGS_OUTBOUND, "10.0.0.1", "8.8.8.8", 50000, 9999, "udp", 40)
+    # Over loopback both ends are on this host: the packet is recorded as sent,
+    # with the sending process first.
+    out += packet(8, [100, 300], EPB_FLAGS_OUTBOUND, "127.0.0.1", "127.0.0.1", 40001, 80, "tcp", 70)
+    out += packet(9, [300, 100], EPB_FLAGS_OUTBOUND, "127.0.0.1", "127.0.0.1", 80, 40001, "tcp", 300)
+    # Two instances of one program, e.g. sharing a socket: one row.
+    out += packet(10, [100, 101], EPB_FLAGS_OUTBOUND, "10.0.0.1", "8.8.8.8", 50000, 9999, "udp", 40)
+    write("process_info_stats.pcapng", out)
+
+
 def gen_pid_reuse() -> None:
     base_ts = 1_757_500_000_000_000
 
@@ -343,6 +396,7 @@ def main() -> None:
     # and the host are.
     gen_darwin_dpib(">", "_be")
     gen_pid_reuse()
+    gen_stats()
     gen_pid_reuse_order()
     gen_several_processes()
 

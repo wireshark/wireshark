@@ -55,6 +55,11 @@ The following features are either new or have been significantly updated since v
   as a single conversation.
   A new "udx" tap is registered by the UDX dissector.
 
+* menu:Statistics[Processes] shows, for captures that record the processes
+  that sent or received each packet, an endpoint table with a row per
+  process and what it sent and received. TShark has it as
+  `-z endpoints,process_info`.
+
 * Dumpcap now records whether this host sent or received a packet, along
   with the processes it belongs to, when capturing with `--process-info`.
   Wireshark shows it as `frame.p2p_dir`.

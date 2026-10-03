@@ -36,6 +36,7 @@
 #include <epan/addr_resolv.h>
 #include <epan/wmem_scopes.h>
 #include <epan/column-info.h>
+#include <epan/conversation_table.h>
 #include <epan/conversation_filter.h>
 #include <wsutil/pint.h>
 
@@ -146,6 +147,8 @@ static expert_field ei_len_lt_caplen;
 static expert_field ei_too_many_processes;
 
 static int frame_tap;
+static int process_tap;
+static int proto_process_info;
 
 static dissector_handle_t docsis_handle;
 static dissector_handle_t sysdig_handle;
@@ -635,8 +638,23 @@ add_color_filter_nested(proto_tree *tree, tvbuff_t *tvb, const color_filter_t *c
 	}
 }
 
-/* Key of the per-packet data holding the process ID, for the conversation filter. */
+/* Keys of the per-packet data holding the process ID, for the conversation
+ * filter, and the process names, for the process statistics. */
 #define FRAME_PROCESS_ID_KEY 1
+#define FRAME_PROCESS_NAMES_KEY 2
+
+/* Note a process of the packet for the tables; they are tapped once the packet is dissected. */
+static void
+frame_note_process(packet_info *pinfo, const char *name)
+{
+	wmem_array_t *names = (wmem_array_t *)p_get_proto_data(pinfo->pool, pinfo, proto_frame, FRAME_PROCESS_NAMES_KEY);
+
+	if (names == NULL) {
+		names = wmem_array_sized_new(pinfo->pool, sizeof(const char *), 2);
+		p_add_proto_data(pinfo->pool, pinfo, proto_frame, FRAME_PROCESS_NAMES_KEY, names);
+	}
+	wmem_array_append_one(names, name);
+}
 
 /*
  * Add the process and thread IDs from one pcapng epb_processid_threadid
@@ -681,6 +699,8 @@ frame_add_process(proto_tree *fh_tree, tvbuff_t *tvb, packet_info *pinfo, uint64
 			name = epan_get_process_name(pinfo->epan, process_info_id, section_number);
 			if (first)
 				pinfo->user_name = epan_get_process_user_name(pinfo->epan, process_info_id, section_number);
+			if (name != NULL)
+				frame_note_process(pinfo, name);
 		}
 		col_append_sep_fstr(pinfo->cinfo, COL_PROCESS_ID, ",", "%u", pid);
 		if (name != NULL)
@@ -785,6 +805,118 @@ frame_add_process_info(proto_tree *fh_tree, tvbuff_t *tvb, packet_info *pinfo, w
 		}
 		frame_add_process(fh_tree, tvb, pinfo, procid_threadid, n == 0);
 	}
+}
+
+/*
+ * The process statistics: an endpoint table of the "Process" type, fed by
+ * a tap with the names of the processes on the capturing host that a packet
+ * belongs to, once the packet has been dissected, so that its addresses are
+ * known. A row is a process, with what it sent and received. The direction
+ * recorded in the packet block tells which; packets without it are not
+ * counted. A packet that both ends of are on this host, over loopback or
+ * from the host to itself, is recorded as sent, with the processes at
+ * the sending end listed before those at the receiving end (see
+ * capture_process_info_lookup()), so its first process sent it and any
+ * others received it. A program's instances are one row: a name is
+ * counted once per packet for each of the two roles.
+ */
+static const char *
+process_endpoint_get_filter_type(endpoint_item_t *endpoint _U_, conv_filter_type_e filter)
+{
+	switch (filter) {
+	case CONV_FT_SRC_ADDRESS:
+	case CONV_FT_DST_ADDRESS:
+	case CONV_FT_ANY_ADDRESS:
+		return "frame.process.name";
+	default:
+		/* A process is an endpoint whatever its ports. */
+		return CONV_FILTER_INVALID;
+	}
+}
+
+static et_dissector_info_t process_endpoint_dissector_info = {&process_endpoint_get_filter_type};
+
+/* Whether both ends of a packet are on this host: over loopback, or the host talking to itself. */
+static bool
+process_packet_local_only(packet_info *pinfo)
+{
+	static const uint8_t in6_loopback[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
+
+	if (addresses_equal(&pinfo->net_src, &pinfo->net_dst))
+		return true;
+	if (pinfo->net_src.type != pinfo->net_dst.type)
+		return false;
+	switch (pinfo->net_src.type) {
+	case AT_IPv4:
+		return ((const uint8_t *)pinfo->net_src.data)[0] == 127 &&
+		       ((const uint8_t *)pinfo->net_dst.data)[0] == 127;
+	case AT_IPv6:
+		return memcmp(pinfo->net_src.data, in6_loopback, sizeof in6_loopback) == 0 &&
+		       memcmp(pinfo->net_dst.data, in6_loopback, sizeof in6_loopback) == 0;
+	default:
+		return false;
+	}
+}
+
+/* Whether a packet can be counted: TCP or UDP over IP, with its direction recorded. */
+static bool
+process_packet_countable(packet_info *pinfo, bool *local_only)
+{
+	if (pinfo->ptype != PT_TCP && pinfo->ptype != PT_UDP)
+		return false;
+	if (pinfo->net_src.type != AT_IPv4 && pinfo->net_src.type != AT_IPv6)
+		return false;
+	if (pinfo->p2p_dir != P2P_DIR_SENT && pinfo->p2p_dir != P2P_DIR_RECV)
+		return false;
+	*local_only = process_packet_local_only(pinfo);
+	return true;
+}
+
+/* Whether the process at an index of the packet's list sent the packet, rather than received it. */
+static bool
+process_sent(packet_info *pinfo, bool local_only, unsigned idx)
+{
+	return pinfo->p2p_dir == P2P_DIR_SENT && !(local_only && idx > 0);
+}
+
+/* Whether an earlier process of the packet has the same name and role, so that the packet is already in that row. */
+static bool
+process_name_repeated(const wmem_array_t *names, unsigned idx, packet_info *pinfo, bool local_only)
+{
+	const char *name = *(const char **)wmem_array_index(names, idx);
+	bool sent = process_sent(pinfo, local_only, idx);
+
+	for (unsigned j = 0; j < idx; j++) {
+		if (process_sent(pinfo, local_only, j) == sent &&
+		    strcmp(*(const char **)wmem_array_index(names, j), name) == 0)
+			return true;
+	}
+	return false;
+}
+
+static tap_packet_status
+process_endpoint_packet(void *pit, packet_info *pinfo, epan_dissect_t *edt _U_, const void *vip, tap_flags_t flags)
+{
+	conv_hash_t *hash = (conv_hash_t *)pit;
+	const wmem_array_t *names = (const wmem_array_t *)vip;
+	bool local_only;
+
+	hash->flags = flags;
+	if (!process_packet_countable(pinfo, &local_only))
+		return TAP_PACKET_DONT_REDRAW;
+
+	for (unsigned i = 0; i < wmem_array_get_count(names); i++) {
+		const char *name = *(const char **)wmem_array_index(names, i);
+		bool sent = process_sent(pinfo, local_only, i);
+		address process;
+
+		if (process_name_repeated(names, i, pinfo, local_only))
+			continue;
+		set_address(&process, AT_STRINGZ, (int)strlen(name) + 1, name);
+		add_endpoint_table_data(hash, &process, 0, sent, 1, pinfo->fd->pkt_len,
+		    &process_endpoint_dissector_info, ENDPOINT_NONE);
+	}
+	return TAP_PACKET_REDRAW;
 }
 
 static bool
@@ -1678,6 +1810,12 @@ dissect_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 	}
 
 	tap_queue_packet(frame_tap, pinfo, NULL);
+	{
+		const wmem_array_t *process_names = (const wmem_array_t *)p_get_proto_data(pinfo->pool, pinfo, proto_frame, FRAME_PROCESS_NAMES_KEY);
+
+		if (process_names != NULL && process_tap != 0)
+			tap_queue_packet(process_tap, pinfo, process_names);
+	}
 
 
 	if (pinfo->frame_end_routines) {
@@ -2196,6 +2334,15 @@ static void common_register_frame(bool use_packets)
 	    10, &max_comment_lines);
 
 	frame_tap=register_tap("frame");
+
+	if (use_packets) {
+		/* The process statistics: a table of the "Process" type in the Endpoints
+		 * dialog, and tshark -z endpoints,process_info. A process has no port. */
+		proto_process_info = proto_register_protocol_in_name_only("Process on the capturing host",
+		    "Process", "process_info", proto_frame, FT_PROTOCOL);
+		process_tap = register_tap("process_info");
+		register_conversation_table(proto_process_info, true, NULL, process_endpoint_packet);
+	}
 }
 
 void

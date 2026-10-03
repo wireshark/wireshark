@@ -64,6 +64,13 @@ public:
      */
     ~TrafficTableDialog();
 
+    /**
+     * @brief Show a protocol's table: select it in the list of protocols,
+     *        open its tab if it isn't open, and bring the tab to the front.
+     * @param proto_id The protocol.
+     */
+    void showProtocol(int proto_id);
+
 signals:
     /**
      * @brief Emitted when the user triggers a filter action from a table context menu.

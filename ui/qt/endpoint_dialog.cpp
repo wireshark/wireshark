@@ -65,13 +65,15 @@ static ATapDataModel * createModel(int protoId, QString filter)
     return new EndpointDataModel(protoId, filter);
 }
 
-EndpointDialog::EndpointDialog(QWidget &parent, CaptureFile &cf) :
+EndpointDialog::EndpointDialog(QWidget &parent, CaptureFile &cf, int proto_id) :
     TrafficTableDialog(parent, cf, table_name_)
 {
-    trafficList()->setProtocolInfo(table_name_, &(recent.endpoint_tabs));
+    trafficList()->setProtocolInfo(table_name_, &(recent.endpoint_tabs), true);
 
     trafficTab()->setProtocolInfo(table_name_, trafficList(), &(recent.endpoint_tabs), &(recent.endpoint_tabs_columns), &createModel);
     trafficTab()->setFilter(cf.displayFilter());
+    if (proto_id > 0)
+        showProtocol(proto_id);
 
     connect(trafficTab(), &TrafficTab::filterAction, this, &EndpointDialog::filterAction);
     connect(trafficTab()->tabBar(), &QTabBar::currentChanged, this, &EndpointDialog::tabChanged);

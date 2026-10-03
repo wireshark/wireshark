@@ -1418,6 +1418,7 @@ want to generate the statistics; currently the supported ones are:
   "mptcp"      Multipath TCP connections
   "ncp"        NCP connections
   "openSAFETY" openSAFETY addresses
+  "process_info" Processes on the capturing host (see *--process-info*)
   "rsvp"       RSVP connections
   "sctp"       SCTP/IP socket pairs Both IPv4 and IPv6 are supported
   "sll"        Linux "cooked mode" capture addresses

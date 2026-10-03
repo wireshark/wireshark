@@ -83,6 +83,18 @@ TrafficTableDialog::TrafficTableDialog(QWidget &parent, CaptureFile &cf, const Q
     addProgressFrame(&parent);
 }
 
+void TrafficTableDialog::showProtocol(int proto_id)
+{
+    QList<int> protocols = trafficList()->protocols(true);
+
+    if (!protocols.contains(proto_id)) {
+        protocols.append(proto_id);
+        trafficList()->selectProtocols(protocols);
+        trafficTab()->setOpenTabs(protocols);
+    }
+    trafficTab()->showProtoTab(proto_id);
+}
+
 TrafficTableDialog::~TrafficTableDialog()
 {
     delete ui;

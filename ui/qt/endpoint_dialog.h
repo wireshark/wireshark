@@ -29,7 +29,11 @@ public:
      * @param parent Parent widget.
      * @param cf Capture file. No statistics will be calculated if this is NULL.
      */
-    explicit EndpointDialog(QWidget &parent, CaptureFile &cf);
+    /**
+     * @param proto_id A protocol whose table is to be shown and brought to the
+     *                 front, or -1 for the tables last shown.
+     */
+    explicit EndpointDialog(QWidget &parent, CaptureFile &cf, int proto_id = -1);
 
 signals:
 
