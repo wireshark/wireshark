@@ -148,12 +148,15 @@ register_conversation_table(const int proto_id, bool hide_ports, tap_packet_cb c
 static bool
 set_conv_gui_data(const void *key _U_, void *value, void *userdata)
 {
-    GString *conv_cmd_str = g_string_new("conv,");
+    GString *conv_cmd_str;
     stat_tap_ui ui_info;
     register_ct_t *table = (register_ct_t*)value;
 
+    if (table->conv_func == NULL)
+        return false;
     table->conv_gui_init = (conv_gui_init_cb)userdata;
 
+    conv_cmd_str = g_string_new("conv,");
     g_string_append(conv_cmd_str, proto_get_protocol_filter_name(table->proto_id));
     ui_info.group = REGISTER_STAT_GROUP_CONVERSATION_LIST;
     ui_info.title = NULL;   /* construct this from the protocol info? */

@@ -42,24 +42,33 @@ void TrafficTypesRowData::setChecked(bool checked)
     _checked = checked;
 }
 
+struct iterateProtocolsData {
+    QList<TrafficTypesRowData> *protocols;
+    bool endpoints;
+};
+
 static bool iterateProtocols(const void *key, void *value, void *userdata)
 {
-    QList<TrafficTypesRowData> * protocols = (QList<TrafficTypesRowData> *)userdata;
+    iterateProtocolsData *data = (iterateProtocolsData *)userdata;
 
     register_ct_t* ct = (register_ct_t*)value;
+    // A table can have endpoints only.
+    if ((data->endpoints ? get_endpoint_packet_func(ct) : get_conversation_packet_func(ct)) == NULL)
+        return false;
     const QString title = (const char*)key;
     int proto_id = get_conversation_proto_id(ct);
     TrafficTypesRowData entry(proto_id, title);
-    protocols->append(entry);
+    data->protocols->append(entry);
 
     return false;
 }
 
-TrafficTypesModel::TrafficTypesModel(GList ** recentList, QObject *parent) :
+TrafficTypesModel::TrafficTypesModel(GList ** recentList, bool endpoints, QObject *parent) :
     QAbstractListModel(parent),
     _recentList(recentList)
 {
-    conversation_table_iterate_tables(iterateProtocols, &_allTaps);
+    iterateProtocolsData data = { &_allTaps, endpoints };
+    conversation_table_iterate_tables(iterateProtocols, &data);
 
     std::sort(_allTaps.begin(), _allTaps.end(), [](TrafficTypesRowData a, TrafficTypesRowData b) {
         return a.name().compare(b.name(), Qt::CaseInsensitive) < 0;
@@ -277,13 +286,13 @@ TrafficTypesList::TrafficTypesList(QWidget *parent) :
     setRootIsDecorated(false);
 }
 
-void TrafficTypesList::setProtocolInfo(QString name, GList ** recentList)
+void TrafficTypesList::setProtocolInfo(QString name, GList ** recentList, bool endpoints)
 {
     _name = name;
 
     _sortModel = new TrafficListSortModel(this);
 
-    _model = new TrafficTypesModel(recentList, this);
+    _model = new TrafficTypesModel(recentList, endpoints, this);
     _sortModel->setSourceModel(_model);
     setModel(_sortModel);
 

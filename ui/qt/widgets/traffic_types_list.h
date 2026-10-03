@@ -92,12 +92,15 @@ public:
     } eTrafficColumnNames;
 
     /**
-     * @brief Constructs the model from the full set of registered tap protocols.
+     * @brief Constructs the model from the registered tap protocols that have
+     *        the kind of table asked for.
      * @param recentList Pointer to the recent-protocols GList used to initialise
      *                   checked states and updated when selections change.
+     * @param endpoints  @c true for the protocols with an endpoint table,
+     *                   @c false for those with a conversation table.
      * @param parent     Optional parent QObject.
      */
-    TrafficTypesModel(GList **recentList, QObject *parent = nullptr);
+    TrafficTypesModel(GList **recentList, bool endpoints, QObject *parent = nullptr);
 
     /**
      * @brief Returns the number of protocol rows in the model.
@@ -241,8 +244,10 @@ public:
      *        and recent-list pointer, then resets the view.
      * @param name       Display name for this group of protocols (e.g. "Conversations").
      * @param recentList Pointer to the recent-protocols GList for the group.
+     * @param endpoints  @c true to list the protocols with an endpoint table,
+     *                   @c false those with a conversation table.
      */
-    void setProtocolInfo(QString name, GList **recentList);
+    void setProtocolInfo(QString name, GList **recentList, bool endpoints = false);
 
     /**
      * @brief Returns the list of protocol IDs tracked by this view.

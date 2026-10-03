@@ -207,7 +207,8 @@ extern void conversation_table_init(void);
  *
  * @param proto_id is the protocol with conversation
  * @param hide_ports hide the port columns
- * @param conv_packet_func the registered conversation tap name
+ * @param conv_packet_func the registered conversation tap name, or NULL for a
+ *        table with endpoints only
  * @param endpoint_packet_func the registered endpoint tap name
  */
 WS_DLL_PUBLIC void register_conversation_table(const int proto_id, bool hide_ports, tap_packet_cb conv_packet_func, tap_packet_cb endpoint_packet_func);
