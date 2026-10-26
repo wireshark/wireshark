@@ -2978,11 +2978,11 @@ cvg_data_reassemble(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
 	length = tvb_captured_length_remaining(tvb, offset);
 	if (!cvg_ctx || !cvg_ctx->ie_length_present) {
 		*data_len = length;
-	} else if (length < (cvg_ctx->ie_length)) {
+	} else if (length < (cvg_ctx->ie_length - offset)) {
 		*data_len = length;
 		*data_incomplete = true;
 	} else {
-		*data_len = cvg_ctx->ie_length;
+		*data_len = cvg_ctx->ie_length - offset;
 	}
 
 	*data_item = proto_tree_add_item(tree, hf_payload, tvb, offset, *data_len, ENC_NA);
@@ -3012,7 +3012,7 @@ cvg_data_reassemble(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
 	*data_info = wmem_strbuf_create(pinfo->pool);
 	wmem_strbuf_append_printf(*data_info, " [ %s%d bytes ]",
 				  wmem_strbuf_finalize(segm_info),
-				  (cvg_ctx && cvg_ctx->ie_length_present) ? cvg_ctx->ie_length : *data_len);
+				  (cvg_ctx && cvg_ctx->ie_length_present) ? cvg_ctx->ie_length - offset : *data_len);
 
 	return subtvb;
 }
@@ -7093,7 +7093,7 @@ void proto_register_dect_nr(void)
 			  NULL, 0x07, NULL, HFILL }
 		},
 		{ &hf_dect_nr_cvg_header_length,
-			{ "IE payload length", "dect_nr.cvg.header.length", FT_UINT16, BASE_DEC,
+			{ "IE length", "dect_nr.cvg.header.length", FT_UINT16, BASE_DEC,
 			  NULL, 0x0, NULL, HFILL }
 		},
 

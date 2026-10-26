@@ -80,8 +80,8 @@ def mac_unicast(sn=1, rx=0x0a0b0c0d, tx=0x01020304, data=b'hello'):
     # MAC header type 2 (unicast), user plane data flow 1 IE (type 3)
     # holding a DLC service type 0 PDU (no routing header) with a CVG
     # header format 1 and a Data IE
-    sdu = bytes([1 << 4]) + bytes([(1 << 6) | 1, len(data)]) + \
-        struct.pack('>H', sn & 0xfff) + data
+    die = struct.pack('>H', sn & 0xfff) + data
+    sdu = bytes([1 << 4]) + bytes([(1 << 6) | 1, len(die)]) + die
     return (bytes([0x02]) + struct.pack('>HII', sn & 0x0fff, rx, tx) +
             bytes([(1 << 6) | 3, len(sdu)]) + sdu)
 

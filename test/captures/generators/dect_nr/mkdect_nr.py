@@ -147,22 +147,21 @@ def data_ie(si, seq, payload, sdu_len=None, so=None, res=0):
 
 
 def cvg_data1(si, seq, payload, ext=1, **kw):
-    """Format 1 Data IE; the dissector takes the length as the payload
-    length after the SI/SN/SDU length/offset octets."""
+    """Format 1 Data IE; the CVG header length is the length of the entire IE
+    (SI/SN/SDU length/offset octets plus payload)."""
     die = data_ie(si, seq, payload, **kw)
-    hdrlen = len(die) - len(payload)
     if ext == 0:
         return bytes([1]) + die
     if ext == 1:
-        return bytes([(1 << 6) | 1, len(payload)]) + die
-    return bytes([(2 << 6) | 1]) + struct.pack('>H', len(payload)) + die
+        return bytes([(1 << 6) | 1, len(die)]) + die
+    return bytes([(2 << 6) | 1]) + struct.pack('>H', len(die)) + die
 
 
 def cvg_data_ep1(ep, si, seq, payload, ext=1, **kw):
     die = struct.pack('>H', ep) + data_ie(si, seq, payload, **kw)
     if ext == 0:
         return bytes([2]) + die
-    return bytes([(1 << 6) | 2, len(payload)]) + die
+    return bytes([(1 << 6) | 2, len(die)]) + die
 
 
 def arq_entry(info, seq, an=0, extra=b''):
