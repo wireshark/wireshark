@@ -178,6 +178,13 @@ dfilter_free(dfilter_t *df)
 		free_insns(df->insns);
 	}
 
+	/* Registers keep their storage across applies now, so release it here. */
+	if (df->registers) {
+		for (unsigned i = 0; i < df->num_registers; i++) {
+			df_cell_clear(&df->registers[i]);
+		}
+	}
+
 	g_free(df->interesting_fields);
 
 	g_hash_table_destroy(df->references);
@@ -1045,6 +1052,19 @@ df_cell_clear(df_cell_t *rp)
 	if (rp->array)
 		g_ptr_array_unref(rp->array);
 	rp->array = NULL;
+}
+
+void
+df_cell_reset(df_cell_t *rp, bool free_seg)
+{
+	/* Reuse the existing storage if we have it, so repeated applies of a
+	 * filter do not allocate and free a GPtrArray for every register on
+	 * every packet.  The free mode of a given register never changes, so
+	 * the free function set at first init still applies. */
+	if (rp->array == NULL)
+		df_cell_init(rp, free_seg);
+	else
+		g_ptr_array_set_size(rp->array, 0);
 }
 
 void

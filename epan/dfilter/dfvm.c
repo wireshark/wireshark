@@ -945,17 +945,14 @@ read_tree(dfilter_t *df, proto_tree *tree,
 	rp = &df->registers[reg];
 
 	/* Already loaded in this run of the dfilter? */
-	if (!df_cell_is_null(rp)) {
+	if (rp->array != NULL && rp->gen == df->run_gen) {
 		return !df_cell_is_empty(rp);
 	}
 
-	if (raw || val_str) {
-		df_cell_init(rp, true);
-	}
-	else {
-		// These values are referenced only, do not try to free it later.
-		df_cell_init(rp, false);
-	}
+	/* Reuse the register's storage across applies.  raw/val_str values are
+	 * created here and owned by the cell; plain values are referenced only. */
+	df_cell_reset(rp, raw || val_str);
+	rp->gen = df->run_gen;
 
 	while (hfinfo) {
 		read_tree_finfos(rp, tree, hfinfo, range, raw, val_str);
@@ -1026,9 +1023,14 @@ read_reference(dfilter_t *df, dfvm_value_t *arg1, dfvm_value_t *arg2,
 	rp = &df->registers[reg];
 
 	/* Already loaded in this run of the dfilter? */
-	if (!df_cell_is_null(rp)) {
+	if (rp->array != NULL && rp->gen == df->run_gen) {
 		return !df_cell_is_empty(rp);
 	}
+
+	/* Reset storage (reused across applies) and stamp this run before the
+	 * lookup, so a miss leaves the register empty rather than stale. */
+	df_cell_reset(rp, false);
+	rp->gen = df->run_gen;
 
 	refs = g_hash_table_lookup(raw ? df->raw_references : df->references, hfinfo);
 	if (refs == NULL || refs->len == 0) {
@@ -1036,7 +1038,6 @@ read_reference(dfilter_t *df, dfvm_value_t *arg1, dfvm_value_t *arg2,
 	}
 
 	// These values are referenced only, do not try to free it later.
-	df_cell_init(rp, false);
 	filter_refs_fvalues(rp, refs, range);
 	return true;
 }
@@ -1264,11 +1265,13 @@ all_in(dfilter_t *df, dfvm_value_t *arg1)
 /* Clear registers that were populated during evaluation.
  * If we created the values, then these will be freed as well. */
 static void
-free_register_overhead(dfilter_t* df)
+free_register_overhead(dfilter_t* df _U_)
 {
-	for (unsigned i = 0; i < df->num_registers; i++) {
-		df_cell_clear(&df->registers[i]);
-	}
+	/* Registers keep their storage across applies and are distinguished per
+	 * run by df_cell_t.gen, so there is nothing to free here now; each
+	 * register's contents are released when it is next loaded (df_cell_reset)
+	 * or when the filter is freed (dfilter_free).  This avoids allocating and
+	 * freeing a GPtrArray for every register on every packet. */
 }
 
 /* Takes the list of fvalue_t's in a register, uses fvalue_slice()
@@ -1576,6 +1579,10 @@ dfvm_apply_full(dfilter_t *df, proto_tree *tree, GPtrArray **fvals)
 
 	ws_assert(tree);
 
+	/* New run: registers reuse their storage and compare gen against this. */
+	if (++df->run_gen == 0)
+		df->run_gen = 1;
+
 	length = df->insns->len;
 
 	for (id = 0; id < length; id++) {
@@ -1773,8 +1780,14 @@ dfvm_apply_full(dfilter_t *df, proto_tree *tree, GPtrArray **fvals)
 
 			case DFVM_RETURN:
 				if (fvals && arg1) {
-					*fvals = df_cell_ref(&df->registers[arg1->value.numeric]);
-					if (*fvals == NULL) {
+					/* Hand the result register's storage to the caller
+					 * and detach it, so register reuse does not clobber
+					 * the values the caller now owns. */
+					df_cell_t *ret_rp = &df->registers[arg1->value.numeric];
+					if (ret_rp->array != NULL && ret_rp->gen == df->run_gen) {
+						*fvals = ret_rp->array;
+						ret_rp->array = NULL;
+					} else {
 						*fvals = g_ptr_array_new();
 					}
 				}

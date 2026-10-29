@@ -30,6 +30,7 @@ typedef struct {
  */
 typedef struct {
     GPtrArray *array; /**< Array of pointers. */
+    uint32_t   gen;   /**< Run generation this cell was last loaded in (for register reuse). */
 } df_cell_t;
 
 /**
@@ -61,6 +62,9 @@ struct epan_dfilter {
     GSList      *function_stack;         /**< Stack for function arguments. */
     GSList      *set_stack;              /**< Stack for set operations. */
     ftenum_t     ret_type;               /**< The return type of the display filter evaluation. */
+    uint32_t     run_gen;                /**< Incremented each apply; registers reuse their
+                                              storage across applies and compare this to
+                                              df_cell_t.gen to tell "loaded this run" apart. */
 };
 
 /**
@@ -406,6 +410,16 @@ df_cell_init(df_cell_t *rp, bool free_seg);
 WS_DLL_PUBLIC
 void
 df_cell_clear(df_cell_t *rp);
+
+/**
+ * @brief Reset a df_cell_t to empty, reusing its storage if already allocated.
+ *
+ * @param rp Pointer to the df_cell_t.
+ * @param free_seg Pass true to own (free) appended values; used only on first init.
+ */
+WS_DLL_PUBLIC
+void
+df_cell_reset(df_cell_t *rp, bool free_seg);
 
 /**
  * @brief Initialize an iterator for a cell.
