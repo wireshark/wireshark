@@ -22404,9 +22404,9 @@ class TestDissectBtDht:
                 '-ebt-dht.bencoded.list.terminator',
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == [
-            '11\tError No=201 Msg=A Generic Error Ocurred\te,e,e',
-            '12\tError No=203 Msg=Protocol Error, such as a malformed packet\te,e,e',
-            '13\tError No=204 Msg=\te,e,e',
+            '11\tError No=201 Msg=A Generic Error Ocurred\te,e',
+            '12\tError No=203 Msg=Protocol Error, such as a malformed packet\te,e',
+            '13\tError No=204 Msg=\te,e',
         ]
 
     def test_bt_dht_unterminated_dict(self, cmd_tshark, capture_file, test_env):

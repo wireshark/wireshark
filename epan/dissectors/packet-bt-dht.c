@@ -63,6 +63,8 @@ static int hf_port;
 static int hf_truncated_data;
 
 static expert_field ei_int_string;
+static expert_field ei_integer_unterminated;
+static expert_field ei_integer_encoding;
 static expert_field ei_invalid_len;
 static expert_field ei_invalid_error;
 static expert_field ei_duplicate_dict_keys;
@@ -169,6 +171,24 @@ dissect_bencoded_string(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
   return offset;
 }
 
+static bool
+bencoded_int_is_canonical(tvbuff_t *tvb, unsigned int offset, unsigned int length)
+{
+  const bool negative = tvb_get_uint8(tvb, offset) == '-';
+
+  if (negative) {
+    offset += 1;
+    length -= 1;
+  }
+
+  if (length == 0)
+    return false;
+  if (tvb_get_uint8(tvb, offset) == '0')
+    return length == 1 && !negative;
+
+  return true;
+}
+
 /*
  * dissect a bencoded integer from tvb, start at offset. it's like "i5673e"
  * *result will be the decoded value
@@ -176,22 +196,31 @@ dissect_bencoded_string(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
 static int
 dissect_bencoded_int(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, const char **result, const char *label)
 {
-  unsigned start_offset;
+  const unsigned int start_offset = offset;
 
   DISSECTOR_ASSERT(tvb_get_uint8(tvb, offset) == 'i');
   offset += 1;
 
-  start_offset = offset;
-  while (tvb_get_uint8(tvb, offset) != 'e')
+  if (tvb_get_uint8(tvb, offset) == '-')
     offset += 1;
 
-  proto_tree_add_item(tree, hf_bencoded_list_terminator, tvb, offset, 1, ENC_ASCII);
+  while (tvb_ascii_isdigit(tvb, offset, 1))
+    offset += 1;
 
-  *result = (char*)tvb_get_string_enc(pinfo->pool, tvb, start_offset, offset - start_offset, ENC_ASCII);
+  if (tvb_get_uint8(tvb, offset) != 'e') {
+    proto_tree_add_expert(tree, pinfo, &ei_integer_unterminated, tvb, start_offset, offset - start_offset + 1);
+    return 0;
+  }
+  offset += 1;
+
+  *result = (char*)tvb_get_string_enc(pinfo->pool, tvb, start_offset + 1, offset - start_offset - 2, ENC_ASCII);
   proto_tree_add_string_format(tree, hf_bencoded_int, tvb, start_offset, offset - start_offset, *result,
     "%s: %s", label, *result);
 
-  offset += 1;
+  if (!bencoded_int_is_canonical(tvb, start_offset + 1, offset - start_offset - 2)) {
+    proto_tree_add_expert(tree, pinfo, &ei_integer_encoding, tvb, start_offset, offset - start_offset);
+  }
+
   return offset;
 }
 
@@ -915,6 +944,10 @@ proto_register_bt_dht(void)
     "String must contain an integer", EXPFILL }},
     { &ei_invalid_len, { "bt-dht.invalid_length", PI_MALFORMED, PI_ERROR,
     "Invalid length", EXPFILL }},
+    { &ei_integer_unterminated, { "bt-dht.integer_unterminated", PI_MALFORMED, PI_ERROR,
+    "Integer without terminator", EXPFILL }},
+    { &ei_integer_encoding, { "bt-dht.integer_encoding", PI_PROTOCOL, PI_ERROR,
+    "Invalid integer encoding", EXPFILL }},
     { &ei_invalid_error, { "bt-dht.invalid_error", PI_MALFORMED, PI_ERROR,
     "Invalid error", EXPFILL }},
     { &ei_duplicate_dict_keys, { "bt-dht.bencoding.dict_duplicate_key", PI_PROTOCOL, PI_WARN,
