@@ -14,6 +14,8 @@
 #include <QString>
 #include <QStringList>
 
+class QAbstractItemView;
+
 /**
  * @brief QCompleter base for filter expressions, attachable to any QLineEdit.
  *
@@ -68,7 +70,23 @@ protected:
      */
     bool eventFilter(QObject *watched, QEvent *event) override;
 
+    /**
+     * @brief Pins @p view's width to the content width of its first rows,
+     *        within a minimum and the narrower of the host field and the
+     *        screen.
+     * @param fresh True when the popup is opening; otherwise the width grows
+     *              freely but shrinks only on a large drop, to avoid jitter.
+     */
+    void fitPopupWidth(QAbstractItemView *view, bool fresh);
+
+    /**
+     * @brief Refits the open popup once control returns to the event loop,
+     *        coalescing the model resets of a single keystroke.
+     */
+    void refitLater();
+
     QString token_chars_; /**< Characters valid within a completion token. */
+    bool refit_pending_ = false; /**< A refitLater() call is queued. */
 };
 
 #endif // FILTER_COMPLETER_H
