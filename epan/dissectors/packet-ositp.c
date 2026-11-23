@@ -142,8 +142,8 @@ static const fragment_items cotp_frag_items = {
   "segments"
 };
 
-static dissector_handle_t rdp_cr_handle;
-static dissector_handle_t rdp_cc_handle;
+//static dissector_handle_t rdp_cr_handle;
+//static dissector_handle_t rdp_cc_handle;
 static dissector_handle_t ositp_handle;
 
 
@@ -2536,8 +2536,8 @@ proto_reg_handoff_cotp(void)
 {
   dissector_add_uint("ip.proto", IP_PROTO_TP, ositp_handle);
 
-  rdp_cr_handle = find_dissector("rdp_cr");
-  rdp_cc_handle = find_dissector("rdp_cc");
+  // rdp_cr_handle = find_dissector("rdp_cr");
+  // rdp_cc_handle = find_dissector("rdp_cc");
 
   proto_clnp = proto_get_id_by_filter_name("clnp");
 

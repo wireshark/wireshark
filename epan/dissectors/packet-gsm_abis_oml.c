@@ -765,7 +765,6 @@ enum {
 /* which A-bis OML dialect to use (preference) */
 static int global_oml_dialect = OML_DIALECT_ETSI;
 
-static proto_tree *top_tree;
 
 static dissector_handle_t sub_om2000;
 
@@ -2010,8 +2009,6 @@ dissect_abis_oml(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "OML");
-
-	top_tree = tree;
 
 	ti = proto_tree_add_item(tree, proto_abis_oml, tvb, 0, -1, ENC_NA);
 	oml_tree = proto_item_add_subtree(ti, ett_oml);

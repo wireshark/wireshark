@@ -903,7 +903,7 @@ static dissector_handle_t  ieee802154_nofcs_handle;
 static dissector_handle_t  ieee802154_tap_handle;
 
 /* Thread 802.15.4 - 2015 */
-static dissector_handle_t thread_ie_handle;
+//static dissector_handle_t thread_ie_handle;
 
 static int ieee802154_tap;
 
@@ -7562,7 +7562,7 @@ void proto_reg_handoff_ieee802154(void)
         zigbee_ie_handle = find_dissector_add_dependency("zbee_ie", proto_ieee802154);
         zigbee_nwk_handle = find_dissector("zbee_nwk");
 
-        thread_ie_handle = find_dissector_add_dependency("thread_ie",proto_ieee802154);
+        /* thread_ie_handle = */ find_dissector_add_dependency("thread_ie",proto_ieee802154);
         dissector_add_uint("wtap_encap", WTAP_ENCAP_IEEE802_15_4, ieee802154_handle);
         dissector_add_uint("wtap_encap", WTAP_ENCAP_IEEE802_15_4_NONASK_PHY, ieee802154_nonask_phy_handle);
         dissector_add_uint("wtap_encap", WTAP_ENCAP_IEEE802_15_4_NOFCS, ieee802154_nofcs_handle);

@@ -69,7 +69,7 @@ static const uint8_t TAG_DELIMITER[] = {0x01, 0x00};
 /* patterns used for tvb_ws_mempbrk_pattern_uint8 */
 static ws_mempbrk_pattern pbrk_tag_delimiter;
 
-static dissector_handle_t ctcp_handle;
+//static dissector_handle_t ctcp_handle;
 
 #define TCP_PORT_RANGE          "6667,57000" /* Not IANA registered */
 
@@ -597,7 +597,7 @@ proto_reg_handoff_irc(void)
 {
     dissector_add_uint_range_with_preference("tcp.port", TCP_PORT_RANGE, find_dissector("irc"));
 
-    ctcp_handle = create_dissector_handle(dissect_irc_ctcp, proto_irc_ctcp);
+    /* ctcp_handle = */ create_dissector_handle(dissect_irc_ctcp, proto_irc_ctcp);
 }
 
 /*

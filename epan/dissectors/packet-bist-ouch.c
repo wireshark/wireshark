@@ -24,7 +24,7 @@
 #define PFILT  "bist_ouch"
 
 static bool bist_ouch_show_decimal_price = false;
-static dissector_handle_t bist_ouch_handle;
+//static dissector_handle_t bist_ouch_handle;
 
 static const value_string ouch_msg_types[] = {
     { 'O', "Enter Order" }, /* inbound */
@@ -502,7 +502,7 @@ void proto_register_bist_ouch(void)
         "If enabled, 4-byte signed price fields are divided by 10000 and shown as doubles.",
         &bist_ouch_show_decimal_price);
 
-    bist_ouch_handle = register_dissector("bist-ouch", dissect_bist_ouch, proto_bist_ouch);
+    /* bist_ouch_handle = */ register_dissector("bist-ouch", dissect_bist_ouch, proto_bist_ouch);
 }
 
 void proto_reg_handoff_bist_ouch(void)
