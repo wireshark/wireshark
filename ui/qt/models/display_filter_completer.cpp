@@ -73,6 +73,10 @@ void DisplayFilterCompleter::rebuildFields(const QString &field_word, const QStr
         void *proto_cookie;
         // Some protocol names (e.g. _ws.expert) contain periods.
         const int field_dots = static_cast<int>(field_word.count('.'));
+        // Some protocols (e.g. RADIUS) register their fields only when a name
+        // under their prefix is first looked up; do that before listing fields.
+        if (field_dots > 0)
+            proto_registrar_get_byname(field_word.toUtf8().constData());
         for (int proto_id = proto_get_first_protocol(&proto_cookie); proto_id != -1;
              proto_id = proto_get_next_protocol(&proto_cookie)) {
             protocol_t *protocol = find_protocol_by_id(proto_id);
