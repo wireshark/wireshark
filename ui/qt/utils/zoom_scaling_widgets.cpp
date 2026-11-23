@@ -41,6 +41,24 @@ static const char design_icon_size_property[] = "_ws_design_icon_size";
 static const char design_margins_property[] = "_ws_design_margins";
 static const char design_spacing_property[] = "_ws_design_spacing";
 
+#ifdef Q_OS_MACOS
+// Marks a widget whose macOS control size follows the zoom level, set by
+// ZoomScaling::scaleMacControlSize().
+static const char mac_control_size_property[] = "_ws_mac_control_size";
+
+// True if @p widget is a push button or a button box whose macOS control
+// size follows the zoom level.  QMacStyle draws a push button that is not
+// exactly the bezel height of its control size as a square bezel, and the
+// bezel heights (28 and 32 px) are above the 27 px height cap these
+// widgets carry for the other platforms, so the cap is not applied.
+static bool ignoresMacHeightCap(const QWidget *widget)
+{
+    return widget->property(mac_control_size_property).isValid()
+            && (qobject_cast<const QPushButton *>(widget) || qobject_cast<const QDialogButtonBox *>(widget))
+            && ThemeStyler::baseStyleName() == QLatin1String("macos");
+}
+#endif
+
 // Applies the stored design size limits of @p widget at the current zoom
 // level.  The maximum is set first: setMaximumSize() shrinks the widget to
 // the new maximum, then setMinimumSize() grows it to the new minimum, and the
@@ -52,10 +70,7 @@ static void applyScaledSizeLimits(QWidget *widget)
 
     int max_height = ZoomScaling::scaledSizeLimit(design_max.height());
 #ifdef Q_OS_MACOS
-    // The macOS style draws a push button lower than its native bezel
-    // as a flat square, so leave push buttons their native height.
-    if ((qobject_cast<QPushButton *>(widget) || qobject_cast<QDialogButtonBox *>(widget))
-            && ThemeStyler::baseStyleName() == QLatin1String("macos"))
+    if (ignoresMacHeightCap(widget))
         max_height = QWIDGETSIZE_MAX;
 #endif
     widget->setMaximumSize(ZoomScaling::scaledSizeLimit(design_max.width()), max_height);
@@ -86,10 +101,6 @@ static void applyScaledLayoutMetrics(QLayout *layout)
 }
 
 #ifdef Q_OS_MACOS
-// Marks a widget whose macOS control size follows the zoom level, set by
-// ZoomScaling::scaleMacControlSize().
-static const char mac_control_size_property[] = "_ws_mac_control_size";
-
 // Applies the macOS control size of the current zoom level to @p widget.
 static void applyMacControlSize(QWidget *widget)
 {
@@ -112,6 +123,15 @@ static void applyMacControlSize(QWidget *widget)
     // combo use the zoomed class font like the widgets next to it.
     if (qobject_cast<QComboBox *>(widget)) {
         widget->setFont(QFont());
+    }
+
+    // Let a push button or button box reach the bezel height.  A widget
+    // with scaled size limits keeps its other limits.
+    if (ignoresMacHeightCap(widget)) {
+        if (widget->property(design_max_size_property).isValid())
+            applyScaledSizeLimits(widget);
+        else
+            widget->setMaximumHeight(QWIDGETSIZE_MAX);
     }
 }
 #endif // Q_OS_MACOS
