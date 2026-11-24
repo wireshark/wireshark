@@ -20,6 +20,7 @@
 #include <wsutil/file_util.h>
 #include <wsutil/file_compressed.h>
 #include <wsutil/tempfile.h>
+#include <wsutil/please_report_bug.h>
 #ifdef HAVE_PLUGINS
 #include <wsutil/plugins.h>
 #endif
@@ -755,6 +756,23 @@ try_one_open(wtap *wth, const struct open_info *candidate, int *err, char **err_
 	 * It's ok for this to copy a NULL.
 	 */
 	wth->wslua_data = candidate->wslua_data;
+
+	/* Open routines aren't supposed to set *err or *err_info if they
+	 * return WTAP_OPEN_NOT_MINE, but some have; don't let the next
+	 * routine take a leftover error for one of its own.
+	 */
+	if (*err || *err_info) {
+		ws_critical("The open routine tried before %s\n"
+			    "set err or err_info despite returning WTAP_OPEN_NOT_MINE.\n%s\n"
+			    "This may be from a third-party libwiretap plugin instead.\n"
+			    "In such case, please report it to the plugin developers.",
+			    candidate->name, please_report_bug());
+		*err = 0;
+		/* We know this from a buggy routine, so don't free err_info
+		 * in case it's a stale pointer too. A leak is better than a
+		 * double-free. */
+		*err_info = NULL;
+	}
 
 	return candidate->open_routine(wth, err, err_info);
 }
