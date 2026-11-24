@@ -65474,6 +65474,111 @@ class TestDissectFortinetSso:
         assert rows['3'] == ['31', '255.255.255.255', '19']
 
 
+class TestDissectFortinetSsoFortigate:
+    @staticmethod
+    def fgt_fields(cmd_tshark, capture_file, test_env, *fields, extra=()):
+        stdout = subprocess.check_output((cmd_tshark, *extra,
+                '-r', capture_file('fortinet_sso_fortigate.pcap'),
+                '-Tfields', '-eframe.number',
+                *('-e' + f for f in fields),
+            ), encoding='utf-8', env=test_env)
+        return {l.split('\t')[0]: l.split('\t')[1:] for l in stdout.splitlines()}
+
+    def test_fortinet_sso_fortigate_protocols(self, cmd_tshark, capture_file, test_env):
+        '''The Collector Agent to FortiGate connection on TCP port 8000 and
+        on another port (heuristic). The first segment of a message split
+        over two, the handshakes and a connection to port 8000 that carries
+        something else are plain TCP. Nothing is malformed and the only
+        field length flagged is the one shorter than its own header, in
+        one and two passes.'''
+        rows = self.fgt_fields(cmd_tshark, capture_file, test_env, '_ws.col.protocol')
+        assert len(rows) == 30
+        fsso = [str(i) for i in (*range(4, 15), *range(16, 21), 24, 25, 26)]
+        assert [n for n in rows if rows[n][0] == 'FSSO FortiGate'] == fsso
+        assert all(rows[n][0] == 'TCP' for n in rows if n not in fsso)
+        for passes in ((), ('-2',)):
+            rows = self.fgt_fields(cmd_tshark, capture_file, test_env,
+                    extra=(*passes, '-Y', '_ws.malformed || fortinet_sso_fortigate.field.length.invalid'))
+            assert list(rows) == ['20']
+
+    def test_fortinet_sso_fortigate_messages(self, cmd_tshark, capture_file, test_env):
+        '''Message types, also two messages in one segment (frame 14) and
+        one message in two segments (frame 16), the result of the
+        handshake with a refusal flagged, and which side sent each message,
+        the same in one and two passes.'''
+        def frames(display_filter):
+            return list(self.fgt_fields(cmd_tshark, capture_file, test_env,
+                    extra=('-Y', display_filter)))
+        assert frames('fortinet_sso_fortigate.message_type == 0x80') == ['4', '5', '24', '25']
+        assert frames('fortinet_sso_fortigate.message_type == 0x81') == ['17']
+        assert frames('fortinet_sso_fortigate.message_type == 0x82') == ['7', '18']
+        assert frames('fortinet_sso_fortigate.message_type == 0x83') == ['8']
+        assert frames('fortinet_sso_fortigate.message_type == 0x84') == ['9']
+        assert frames('fortinet_sso_fortigate.message_type == 0x85') == ['10', '13', '14', '16']
+        assert frames('fortinet_sso_fortigate.message_type == 0x86') == ['11', '12', '14', '20']
+        assert frames('fortinet_sso_fortigate.message_type == 0x87') == ['6', '26']
+        assert frames('fortinet_sso_fortigate.message_type == 0x9f') == ['19']
+        assert frames('fortinet_sso_fortigate.message_type.unknown') == ['19']
+        assert frames('fortinet_sso_fortigate.logon_event.flag == 0') == ['10', '13', '14', '16']
+        assert frames('fortinet_sso_fortigate.auth.status == 1') == ['6']
+        assert frames('fortinet_sso_fortigate.auth.status == 0') == ['26']
+        assert frames('fortinet_sso_fortigate.auth.refused') == ['26']
+        for passes in ((), ('-2',)):
+            rows = self.fgt_fields(cmd_tshark, capture_file, test_env, 'fortinet_sso_fortigate.sender',
+                    extra=(*passes, '-Y', 'fortinet_sso_fortigate'))
+            assert [n for n in rows if rows[n][0] == '2'] == ['5', '7', '8', '12', '17', '25']
+            assert all(rows[n][0] in ('1', '1,1') for n in rows if n not in ('5', '7', '8', '12', '17', '25'))
+
+    def test_fortinet_sso_fortigate_hello_and_groups(self, cmd_tshark, capture_file, test_env):
+        '''The Collector Agent's HELLO, the request for the groups of the
+        domain and its answer with one group per nested field, and what the
+        Info column says about them.'''
+        rows = self.fgt_fields(cmd_tshark, capture_file, test_env,
+                'fortinet_sso_fortigate.hello.version', 'fortinet_sso_fortigate.hello.name',
+                'fortinet_sso_fortigate.get_ad_info.option', 'fortinet_sso_fortigate.ad_info.group',
+                extra=('-Y', 'fortinet_sso_fortigate'))
+        assert rows['4'] == ['FSSO 5.0.0335', 'FSAE_SERVER_10001', '', '']
+        assert rows['17'] == ['', '', '0x00000000', '']
+        assert rows['18'] == ['', '', '', 'ADMIRALTY/DOMAIN USERS,ADMIRALTY/HIGHLORDS,ADMIRALTY/PEONS,ADMIRALTY/USERS']
+        info = self.fgt_fields(cmd_tshark, capture_file, test_env, '_ws.col.info',
+                extra=('-Y', 'fortinet_sso_fortigate'))
+        assert info['4'] == ['HELLO: FSSO 5.0.0335, FSAE_SERVER_10001']
+        assert info['5'] == ['HELLO: v7.0.3744-3744, FGT60FTK00000000-root']
+        assert info['6'] == ['AUTH: Accepted']
+        assert info['9'] == ['LOGON_INFO: 2 records']
+        assert info['10'] == ['LOGON_EVENT: Logon, 192.0.2.60, ADMIRALTY/HIGHLORD, session 8']
+        assert info['14'] == ['Heartbeat | LOGON_EVENT: Logoff, 192.0.2.60, ADMIRALTY/HIGHLORD, session 8']
+        assert info['16'] == ['LOGON_EVENT: Logon, 192.0.2.51, ADMIRALTY/PEON']
+        assert info['18'] == ['AD_INFO: 4 groups']
+        assert info['26'] == ['AUTH: Refused']
+        rows = self.fgt_fields(cmd_tshark, capture_file, test_env,
+                'fortinet_sso_fortigate.hello.serial_number', 'fortinet_sso_fortigate.hello.vdom',
+                extra=('-Y', 'fortinet_sso_fortigate.message_type == 0x80'))
+        assert rows == {'4': ['', ''], '5': ['FGT60FTK00000000', 'root'],
+                '24': ['', ''], '25': ['FGT60FTK00000000', 'root']}
+
+    def test_fortinet_sso_fortigate_records(self, cmd_tshark, capture_file, test_env):
+        '''Logon records: logon or logoff, address, domain, user and the
+        ports of a Terminal Server user. A user field with the wrong data
+        type (frame 19) is not shown as a user. Each group of a user can be
+        filtered on.'''
+        rows = self.fgt_fields(cmd_tshark, capture_file, test_env,
+                'fortinet_sso_fortigate.record.logon', 'fortinet_sso_fortigate.record.ip',
+                'fortinet_sso_fortigate.record.domain', 'fortinet_sso_fortigate.record.user',
+                'fortinet_sso_fortigate.record.port_range.min', 'fortinet_sso_fortigate.record.port_range.max',
+                extra=('-Y', 'fortinet_sso_fortigate'))
+        assert rows['9'] == ['1,1', '192.0.2.50,192.0.2.60', 'ADMIRALTY,ADMIRALTY', 'ADMINISTRATOR,PEON', '1624', '1823']
+        assert rows['10'] == ['1', '192.0.2.60', 'ADMIRALTY', 'HIGHLORD', '1901', '2100']
+        assert rows['13'] == ['0', '192.0.2.60', 'ADMIRALTY', 'HIGHLORD', '', '']
+        assert rows['14'] == ['0', '192.0.2.60', 'ADMIRALTY', 'HIGHLORD', '1901', '2100']
+        assert rows['16'] == ['1', '192.0.2.51', 'ADMIRALTY', 'PEON', '', '']
+        assert rows['19'] == ['', '', '', '', '', '']
+        rows = self.fgt_fields(cmd_tshark, capture_file, test_env, 'fortinet_sso_fortigate.record.group',
+                extra=('-Y', 'fortinet_sso_fortigate.record.group == "ADMIRALTY/HIGHLORDS"'))
+        assert list(rows) == ['10', '13', '14']
+        assert rows['10'] == ['ADMIRALTY/DOMAIN USERS,ADMIRALTY/HIGHLORDS,ADMIRALTY/USERS']
+
+
 class TestDissectFoundry:
     @staticmethod
     def fdp_fields(cmd_tshark, capture_file, test_env, *fields, extra=()):

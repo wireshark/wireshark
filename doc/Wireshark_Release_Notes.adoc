@@ -164,6 +164,7 @@ determined per link.
 Authentication Service Based on EAP for Use with CoAP (CoAP-EAP)
 Celestron AUX bus (Celestron AUX)
 ETSI TS 102 232-1 LI-PS-PDU (LI-PS-PDU)
+Fortinet Single Sign On - Collector Agent to FortiGate (FSSO FortiGate)
 IEEE 1609.3 WAVE Service Advertisement (WSA)
 Network MIDI 2.0
 UrBackup
