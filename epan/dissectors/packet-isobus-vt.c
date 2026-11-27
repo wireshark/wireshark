@@ -755,7 +755,11 @@ static const range_string vt_object_types[] = {
     { 42,  42,  "External Reference NAME object" },
     { 43,  43,  "External Object Pointer object" },
     { 44,  44,  "Animation object" },
-    { 45,  239, "Reserved" },
+    { 45,  45,  "Colour Palette object" },
+    { 46,  46,  "Graphic Data object" },
+    { 47,  47,  "Working Set Special Controls object" },
+    { 48,  48,  "Scaled Graphic object" },
+    { 49,  239, "Reserved" },
     { 240, 254, "Manufacturer Defined Objects" },
     { 255, 255, "Reserved" },
     { 0, 0, NULL }
