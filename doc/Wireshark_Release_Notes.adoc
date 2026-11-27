@@ -178,6 +178,11 @@ including fields primarily associated with RFC 2408, Internet Security
 Association and Key Management Protocol (ISAKMP) though "isakmp" remains as
 an alias for the protocol and all its fields.
 
+The TCAP field "tcap.msgtype" has been renamed "tcap.tag". It never held the
+TCAP message type (use "tcap.begin_element", "tcap.end_element" and so on for
+that) but the tag of a parameter that TCAP dissects itself; the class of such
+a parameter is now "tcap.class".
+
 == New and Updated Capture File Support
 
 * pcapng: Process information blocks are now read from and written to

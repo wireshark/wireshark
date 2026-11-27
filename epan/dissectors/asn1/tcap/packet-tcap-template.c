@@ -45,7 +45,18 @@ static expert_field ei_tcap_srt_chain_too_long;
 #define TCAP_MAX_SRT_CHAIN 1000
 
 #define TCAP_MAX_PARAM_NESTING 16
+
+/* BER identifier class of a parameter (X.690, 8.1.2.2) */
+static const value_string tcap_param_class_vals[] = {
+  { BER_CLASS_UNI, "Universal" },
+  { BER_CLASS_APP, "Application" },
+  { BER_CLASS_CON, "Context-specific" },
+  { BER_CLASS_PRI, "Private" },
+  { 0, NULL }
+};
+
 static int hf_tcap_tag;
+static int hf_tcap_class;
 static int hf_tcap_length;
 static int hf_tcap_data;
 static int hf_tcap_tid;
@@ -1860,9 +1871,15 @@ proto_register_tcap(void)
   static hf_register_info hf[] = {
     { &hf_tcap_tag,
       { "Tag",
-        "tcap.msgtype",
+        "tcap.tag",
         FT_UINT8, BASE_HEX, NULL, 0,
-        NULL, HFILL }
+        "Tag of a parameter that is not dissected further", HFILL }
+    },
+    { &hf_tcap_class,
+      { "Class",
+        "tcap.class",
+        FT_UINT8, BASE_DEC, VALS(tcap_param_class_vals), 0,
+        "Class of a parameter that is not dissected further", HFILL }
     },
     { &hf_tcap_length,
       { "Length",
@@ -2063,7 +2080,7 @@ dissect_tcap_param(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, int offset
       proto_tree_add_uint_format(subtree, hf_tcap_tag, tvb,
         saved_offset, tag_length, tag,
         "CONSTRUCTOR Tag");
-      proto_tree_add_uint(subtree, hf_tcap_tag, tvb, saved_offset,
+      proto_tree_add_uint(subtree, hf_tcap_class, tvb, saved_offset,
         tag_length, ber_class);
 
       proto_tree_add_uint(subtree, hf_tcap_length, tvb, tag_offset,
@@ -2101,8 +2118,7 @@ dissect_tcap_param(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, int offset
       if (len) /* check for NULLS */
       {
         next_tvb = tvb_new_subset_length(tvb, offset, len);
-        dissect_ber_octet_string(true, actx, tree, next_tvb, 0,
-          hf_tcap_data, NULL);
+        proto_tree_add_item(subtree, hf_tcap_data, next_tvb, 0, len, ENC_NA);
       }
 
       offset += len;

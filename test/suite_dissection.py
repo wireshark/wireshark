@@ -9937,6 +9937,19 @@ class TestDissectTcap:
             '0', '0', '0.4.0.0.1.0.21.2,0.4.0.0.1.0.19.2', '0.4.0.0.1.0.21.2']
 
 
+    def test_tcap_param(self, cmd_tshark, capture_file, test_env):
+        '''A parameter that TCAP dissects itself (GSM MAP disabled): a
+        constructed SEQUENCE holding [0] 0a0b0c0d and [APPLICATION 1] 03.
+        The class of the constructed parameter is tcap.class, not a second
+        tcap.tag, and the data of each primitive parameter has its own
+        length.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '--disable-protocol', 'gsm_map',
+                '-r', capture_file('tcap_param.pcap'),
+                '-Tfields', '-etcap.tag', '-etcap.class', '-etcap.len', '-etcap.data',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['0x10,0x00,0x01\t0\t9,4,1\t0a0b0c0d,03']
+
 class TestDissectAodv:
     def test_aodv_types(self, cmd_tshark, capture_file, test_env):
         '''Every message type over IPv4, IPv6 and draft-01 IPv6 is
