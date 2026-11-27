@@ -21,7 +21,7 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
-#include <epan/conversation.h>
+#include "packet-sapni.h"
 
 
 /* Enqueue Server Type values */
@@ -430,17 +430,16 @@ dissect_sapenqueue_conn_admin(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
 
 static int
-dissect_sapenqueue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+dissect_sapenqueue_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset)
 {
 	uint8_t dest = 0, type = 0, opcode = 0;
-	uint32_t offset = 4;
 	proto_item *ti = NULL;
 	proto_tree *sapenqueue_tree = NULL;
 
-	/* If the packet has less than 24 bytes we can be sure that is not an
-	 * Enqueue server packet.
+	/* Direct TCP dissection includes the NI length. SAP NI passes only the
+	 * Enqueue payload, both for heuristics and remembered conversations.
 	 */
-	if (tvb_reported_length(tvb) < 24){
+	if (tvb_reported_length(tvb) < offset + 20){
 		return 0;
 	}
 
@@ -497,27 +496,40 @@ dissect_sapenqueue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
 	return tvb_reported_length(tvb);
 }
 
+static int
+dissect_sapenqueue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+	return dissect_sapenqueue_payload(tvb, pinfo, tree, 4);
+}
+
+static int
+dissect_sapenqueue_ni_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+	return dissect_sapenqueue_payload(tvb, pinfo, tree, 0);
+}
+
 
 static bool
-dissect_sapenqueue_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_){
-	conversation_t *conversation = NULL;
+dissect_sapenqueue_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data){
+	const bool *remember_conversation = (const bool *)data;
 
 	/* If the first 4 bytes are the magic bytes, we can guess that the
 	 * packet is a Enqueue server packet.
 	 */
-	if (tvb_reported_length(tvb) < 24) {
+	if (tvb_reported_length(tvb) < 20) {
 		return false;
 	}
 	if (tvb_get_ntohl(tvb, 0) != 0xabcde123){
 		return false;
 	}
 
-	/* From now on this conversation is dissected as SAP Enqueue traffic */
-	conversation = find_or_create_conversation(pinfo);
-	conversation_set_dissector(conversation, sapenqueue_handle);
+	/* SAP NI keeps framing later messages before calling this dissector. */
+	if (remember_conversation != NULL && *remember_conversation) {
+		sapni_set_conversation_payload_dissector(tvb, pinfo, sapenqueue_handle);
+	}
 
 	/* Now dissect the packet */
-	dissect_sapenqueue(tvb, pinfo, tree, data);
+	dissect_sapenqueue_payload(tvb, pinfo, tree, 0);
 
 	return true;
 }
@@ -653,7 +665,7 @@ proto_register_sapenqueue(void)
 void
 proto_reg_handoff_sapenqueue(void)
 {
-	sapenqueue_handle = create_dissector_handle(dissect_sapenqueue, proto_sapenqueue);
+	sapenqueue_handle = create_dissector_handle(dissect_sapenqueue_ni_payload, proto_sapenqueue);
 
 	/* Register the heuristic dissector. We need to use a heuristic dissector
 	 * here as the Enqueue Server uses the same port number that the Dispatcher

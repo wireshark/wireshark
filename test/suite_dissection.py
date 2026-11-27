@@ -137310,11 +137310,53 @@ class TestDissectSapdiag:
 
 
 class TestDissectSapenqueue:
+    def test_sapenqueue_ni_framing(self, cmd_tshark, capture_file, test_env):
+        '''NI keeps Enqueue messages framed across coalesced and split TCP data.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapenqueue_framing.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-esapni.length', '-esapenqueue.magic',
+                    '-esapenqueue.opcode', '-esapenqueue.type',
+                    '-etcp.reassembled.length',
+                ), encoding='utf-8', env=test_env)
+            rows = {int(fields[0]): fields[1:]
+                    for fields in (line.split('\t') for line in stdout.splitlines())}
+            assert len(rows) == 16
+            assert rows[4][:2] == ['SAPNI', '8']
+            assert rows[5][:5] == ['SAPENQUEUE', '24', 'abcde123', '6', '0']
+            assert rows[6][:5] == ['SAPENQUEUE', '24,24',
+                                   'abcde123,abcde123', '0,6', '0,0']
+            assert rows[7][0] == 'TCP'
+            assert rows[8] == ['SAPENQUEUE', '24', 'abcde123', '6', '0', '28']
+            assert rows[9][:2] == ['SAPNI', '8']
+            assert rows[10][:2] == ['SAPNI', '8']
+            assert rows[11][:5] == ['SAPENQUEUE', '24', 'abcde123', '6', '0']
+            assert rows[12][:5] == ['SAPENQUEUE', '24', 'abcde123', '6', '2']
+            assert rows[16][:5] == ['SAPENQUEUE', '40,24,24',
+                                    'abcde123,abcde123', '6,6', '0,0']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapenqueue_framing.pcap.gz'),
+                    '-Y', 'frame.number == 10', '-Tfields', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.strip() == 'Pong message (keep-alive response)'
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapenqueue_framing.pcap.gz'),
+                    '-Y', 'frame.number == 16 && sapigs && sapenqueue',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.strip() == '16'
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapenqueue_framing.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
     def test_sapenqueue_protocols(self, cmd_tshark, capture_file, test_env):
         '''SAP Enqueue Server messages, found by the SAP NI heuristic on
-        TCP 3200 and 40000: 32 SAPENQUEUE frames, the handshakes, one
-        20 byte message with the magic bytes that is not an Enqueue message
-        (the heuristic needs 24 bytes) and is dissected as SAP IGS by port.
+        TCP 3200 and 40000: 33 SAPENQUEUE frames including one 20 byte
+        header-only message, the handshakes, and one SAP IGS message.
         None is malformed or has an error expert info, in one and two
         passes.'''
         for passes in ((), ('-2',)):
@@ -137324,10 +137366,10 @@ class TestDissectSapenqueue:
                 ), encoding='utf-8', env=test_env)
             protocols = stdout.split()
             assert len(protocols) == 46
-            assert protocols.count('SAPENQUEUE') == 32
-            assert protocols.count('SAPIGS') == 2
+            assert protocols.count('SAPENQUEUE') == 33
+            assert protocols.count('SAPIGS') == 1
             assert protocols.count('TCP') == 12
-            assert protocols[35] == 'SAPIGS'
+            assert protocols[35] == 'SAPENQUEUE'
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('sapenqueue_coverage.pcap.gz'),
                     '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
@@ -137336,15 +137378,14 @@ class TestDissectSapenqueue:
             assert count_output(stdout) == 0
 
     def test_sapenqueue_headers(self, cmd_tshark, capture_file, test_env):
-        '''Destination, opcode and type of the messages found through the
-        conversation (the first message of a conversation is read through
-        the heuristic, without the NI length, see README).'''
+        '''Destination, opcode and type for heuristic and conversation packets.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('sapenqueue_coverage.pcap.gz'),
-                '-Y', 'frame.number in {5, 6, 10, 12, 16, 17, 18, 21, 42}',
+                '-Y', 'frame.number in {4, 5, 6, 10, 12, 16, 17, 18, 21, 40, 42}',
                 '-Tfields', '-eframe.number', '-e_ws.col.info',
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == [
+            '4\tDest=CONNECTION_ADMIN,Type=SYNC_REQUEST,Opcode=Keepalive',
             '5\tDest=CONNECTION_ADMIN,Type=SYNC_REQUEST,Opcode=Loopback packet',
             '6\tDest=CONNECTION_ADMIN,Type=SYNC_REQUEST,Opcode=Keepalive',
             '10\tDest=CONNECTION_ADMIN,Type=SYNC_REQUEST,Opcode=Unknown',
@@ -137353,8 +137394,26 @@ class TestDissectSapenqueue:
             '17\tDest=ASYNC_ENQUEUE,Type=ASYNC_REQUEST',
             '18\tDest=STAT_QUERY,Type=SYNC_REQUEST',
             '21\tDest=Unknown,Type=SYNC_REQUEST',
+            '40\tDest=CONNECTION_ADMIN,Type=SYNC_REQUEST,Opcode=Keepalive',
             '42\tDest=CONNECTION_ADMIN,Type=RESPONSE,Opcode=Keepalive',
         ]
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapenqueue_coverage.pcap.gz'),
+                    '-Y', 'frame.number in {4, 5, 40, 41}',
+                    '-Tfields', '-eframe.number', '-esapenqueue.magic',
+                    '-esapenqueue.destination', '-esapenqueue.opcode',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                f'{frame}\tabcde123\t6\t{opcode}'
+                for frame, opcode in ((4, 6), (5, 0), (40, 6), (41, 6))
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapenqueue_coverage.pcap.gz'),
+                    '-Y', 'frame.number == 36', '-Tfields',
+                    '-esapenqueue.magic', '-esapenqueue.destination',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.strip() == 'abcde123\t0'
 
     def test_sapenqueue_conn_admin_params(self, cmd_tshark, capture_file, test_env):
         '''Connection admin parameters: every parameter id, and the

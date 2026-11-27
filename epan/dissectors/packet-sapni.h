@@ -16,6 +16,10 @@
 #include <epan/packet.h>
 
 extern void
-dissect_sap_protocol_payload(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, proto_tree *tree, uint16_t sport, uint16_t dport);
+dissect_sap_protocol_payload(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo,
+	proto_tree *tree, uint16_t sport, uint16_t dport, bool remember_conversation);
+
+extern void
+sapni_set_conversation_payload_dissector(tvbuff_t *tvb, packet_info *pinfo, dissector_handle_t handle);
 
 #endif /* __PACKET_SAPPROTOCOL_H__ */

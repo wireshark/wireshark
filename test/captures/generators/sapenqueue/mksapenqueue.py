@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Generates test/captures/sapenqueue_coverage.pcap.gz
+# Generates the SAP Enqueue coverage and framing captures under test/captures.
 #
 # Wireshark - Network traffic analyzer
 # By Gerald Combs <gerald@wireshark.org>
@@ -11,7 +11,7 @@
 # Usage: mksapenqueue.py <outdir>
 # The Enqueue Server uses the same TCP port as the Diag dispatcher (3200), so
 # SAP NI offers every message to a heuristic dissector first: the first
-# message of a conversation with the magic bytes 0xabcde123 and at least 24
+# message of a conversation with the magic bytes 0xabcde123 and at least 20
 # bytes sets the conversation dissector, later messages go straight to it.
 # Nothing is captured from a network.
 import os
@@ -48,19 +48,14 @@ def flow(c, port=3200):
 
 def eh(dest, opcode=0, type_=0, more=0, id_=1, length=0, frag=0):
     '''20 byte header after the NI length: magic, id, length, fragment length,
-    destination, opcode, more fragments, type.  The dissector reads the fields
-    from the TCP payload including the 4 byte NI length (a message that is
-    found through the conversation); the very first message of a conversation
-    reaches it through the heuristic without the NI length (see first())'''
+    destination, opcode, more fragments, type.'''
     return (MAGIC + struct.pack('!III', id_, length, frag) +
             bytes([dest, opcode, more, type_]))
 
 
 def first():
-    '''First message of a conversation: the heuristic hands the dissector the
-    payload without the NI length, so every field is read 4 bytes too far.
-    This is a connection admin keepalive for either reading.'''
-    return eh(0) + bytes([6, 6, 0, 0, 0, 0, 0, 0])
+    '''A connection admin keepalive used as the first message of a conversation.'''
+    return eh(6, 6) + b'\0' * 4
 
 
 def sadm(opcode, body=b'', ver=1, rc=0, flags=0):
@@ -119,7 +114,7 @@ def build_main(out):
     f.send(ni(eh(3, 0, 0) + sadm(6, trace([], action=5, limit=4, thread=6))))
     for a, l, t in ((2, 1, 1), (3, 2, 2), (4, 3, 3), (5, 4, 4)):
         f.send(ni(eh(3, 0, 0) + sadm(6, trace([b'pat'], action=a, limit=l, thread=t))))
-    # --- heuristic fix: 20 bytes with the magic is not an Enqueue message -----
+    # --- a header-only Enqueue message is valid at 20 bytes ----------------
     g = flow(c, 40000)
     g.send(ni(MAGIC + b'\0' * 16))   # 20 bytes
     # a second flow where the heuristic claims the first message
@@ -155,12 +150,32 @@ def build_malformed(out):
     f.send(ni(eh(6, 2, 2) + struct.pack('!II', 1, 3) + b'unterminated'))      # name without NUL
     f.send(ni(eh(6, 2, 2) + struct.pack('!II', 1, 3)))                          # name, nothing there
     f.send(ni(eh(6, 2, 2) + struct.pack('!II', 3, 9) + struct.pack('!I', 5)))  # count > parameters
-    # a message of fewer than 24 bytes on a conversation set to the Enqueue dissector
+    # a message of fewer than 20 bytes on a conversation set to the Enqueue dissector
     f.send(ni(MAGIC + b'\0' * 10))
     c.write(os.path.join(out, 'sapenqueue-coverage-malformed.pcap'))
+
+
+def build_framing(out):
+    '''NI keepalives, coalesced messages, and one split across TCP segments.'''
+    c = Cap()
+    f = flow(c)
+    keepalive = ni(eh(6, 6) + b'\0' * 4)
+    f.send(ni(b'NI_PING\0'))
+    f.send(keepalive)
+    f.send(ni(eh(6, 0) + b'\0' * 4) + keepalive)
+    f.split(keepalive, 2)
+    f.send(ni(b'NI_PING\0'))
+    f.send(ni(b'NI_PONG\0'), False)
+    f.send(keepalive)
+    f.send(ni(eh(6, 6, type_=2) + b'\0' * 4), False)
+    # Selection starts after an unrelated NI message, even within one frame.
+    g = flow(c, 40000)
+    g.send(ni(b'ADM:PING'.ljust(40, b'\0')) + keepalive + keepalive)
+    c.write(os.path.join(out, 'sapenqueue-framing.pcap'))
 
 
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else '.'
     build_main(out)
     build_malformed(out)
+    build_framing(out)

@@ -68,6 +68,12 @@ static dissector_handle_t sap_router_handle;
 static dissector_table_t sub_dissectors_table;
 static heur_dissector_list_t heur_subdissector_list;
 
+typedef struct {
+	dissector_handle_t handle;
+	uint32_t first_frame;
+	unsigned first_offset;
+} sapni_payload_conversation_t;
+
 /*
  *
  */
@@ -85,16 +91,40 @@ get_sap_protocol_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void
 }
 
 
+/* Keep the selected payload dissector without taking ownership of TCP framing. */
+void
+sapni_set_conversation_payload_dissector(tvbuff_t *tvb, packet_info *pinfo, dissector_handle_t handle)
+{
+	conversation_t *conversation;
+	sapni_payload_conversation_t *selection;
+
+	if (pinfo->fd->visited) {
+		return;
+	}
+
+	conversation = find_or_create_conversation(pinfo);
+	selection = (sapni_payload_conversation_t *)conversation_get_proto_data(conversation, proto_sap_protocol);
+	if (selection == NULL) {
+		selection = wmem_new(wmem_file_scope(), sapni_payload_conversation_t);
+		selection->handle = handle;
+		selection->first_frame = pinfo->num;
+		selection->first_offset = tvb_raw_offset(tvb);
+		conversation_add_proto_data(conversation, proto_sap_protocol, selection);
+	}
+}
+
 /*
  * Dissect the payload of a packet using a registered SAP protocol. It uses
- * heuristics as a first try as some protocols uses the same TCP ports
+ * heuristics as a first try as some protocols use the same TCP ports
  * (e.g. 3200/tcp for Enqueue Server and Diag).
  */
 void
-dissect_sap_protocol_payload(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, proto_tree *tree, uint16_t sport, uint16_t dport){
+dissect_sap_protocol_payload(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, proto_tree *tree, uint16_t sport, uint16_t dport, bool remember_conversation){
 	uint16_t low_port = 0, high_port = 0;
 	tvbuff_t *next_tvb = NULL;
 	heur_dtbl_entry_t *hdtbl_entry = NULL;
+	conversation_t *conversation = NULL;
+	sapni_payload_conversation_t *selection = NULL;
 
 	/* Set the new tvb for further dissection of the payload */
 	next_tvb = tvb_new_subset_remaining(tvb, offset);
@@ -106,11 +136,21 @@ dissect_sap_protocol_payload(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo,
 			dport, sport, next_tvb, pinfo, tree, NULL, 0)) {
 		return;
 	}
+	if (remember_conversation) {
+		conversation = find_conversation_pinfo(pinfo, 0);
+		if (conversation != NULL) {
+			selection = (sapni_payload_conversation_t *)conversation_get_proto_data(conversation, proto_sap_protocol);
+			if (selection != NULL &&
+				(pinfo->num > selection->first_frame ||
+				 (pinfo->num == selection->first_frame && tvb_raw_offset(next_tvb) >= selection->first_offset)) &&
+				call_dissector_only(selection->handle, next_tvb, pinfo, tree, NULL) > 0) {
+				return;
+			}
+		}
+	}
 
-	/* Try with the heuristic dissectors first */
-	/* TODO: When the protocol is guessed via heuristic dissector (Enqueue
-	 * Server), the NI Protocol tree is missed. */
-	if (dissector_try_heuristic(heur_subdissector_list, next_tvb, pinfo, tree, &hdtbl_entry, NULL)) {
+	/* Try the heuristic dissectors on the framed NI payload. */
+	if (dissector_try_heuristic(heur_subdissector_list, next_tvb, pinfo, tree, &hdtbl_entry, &remember_conversation)) {
 		return;
 	}
 
@@ -189,7 +229,9 @@ dissect_sap_protocol_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 		 * a SAP Router conversation and thus a route accepted message.
 		 */
 		conversation = find_conversation_pinfo(pinfo, 0);
-		if (conversation == NULL){
+		/* A selected payload dissector does not make this a router conversation. */
+		if (conversation == NULL ||
+			conversation_get_proto_data(conversation, proto_sap_protocol) != NULL){
 			col_append_str(pinfo->cinfo, COL_INFO, " (keep-alive response)");
 			proto_item_append_text(ti, " (keep-alive response)");
 			proto_tree_add_item(sap_protocol_tree, hf_sap_protocol_pong, tvb, 4, -1, ENC_NA);
@@ -208,7 +250,7 @@ dissect_sap_protocol_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 
 	/* Dissect the payload */
 	} else if (length > 0){
-		dissect_sap_protocol_payload(tvb, 4, pinfo, tree, pinfo->srcport, pinfo->destport);
+		dissect_sap_protocol_payload(tvb, 4, pinfo, tree, pinfo->srcport, pinfo->destport, true);
 	}
 
 	return SAP_PROTOCOL_HEADER_LEN + length;
