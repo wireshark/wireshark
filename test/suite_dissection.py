@@ -72690,6 +72690,43 @@ class TestDissectPfcpSession:
             ]
 
 
+class TestDissectPfcpMatching:
+    MATCHING_FIELDS = ('-Tfields', '-eframe.number', '-epfcp.response_in', '-epfcp.response_to')
+
+    def test_pfcp_matching_message_type(self, cmd_tshark, capture_file, test_env):
+        '''A response only matches a request of its own type: the Session
+        Modification Response of frame 2 does not answer the Session Report
+        Request of frame 1, which has the same sequence number.'''
+        stdout = subprocess.check_output((cmd_tshark, '-2',
+                '-r', capture_file('pfcp_matching.pcap'),
+                '-Y', 'frame.number <= 4', *self.MATCHING_FIELDS,
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['1\t\t', '2\t\t', '3\t4\t', '4\t\t3']
+
+    def test_pfcp_matching_both_directions(self, cmd_tshark, capture_file, test_env):
+        '''Both nodes use sequence number 300 at the same time: each
+        response matches the request of its own type, in one and two
+        passes.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('pfcp_matching.pcap'),
+                '-Y', 'frame.number >= 5 && frame.number <= 8', *self.MATCHING_FIELDS,
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['5\t\t', '6\t\t', '7\t\t6', '8\t\t5']
+        stdout = subprocess.check_output((cmd_tshark, '-2',
+                '-r', capture_file('pfcp_matching.pcap'),
+                '-Y', 'frame.number >= 5 && frame.number <= 8', *self.MATCHING_FIELDS,
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['5\t8\t', '6\t7\t', '7\t\t6', '8\t\t5']
+
+    def test_pfcp_matching_version_not_supported(self, cmd_tshark, capture_file, test_env):
+        '''A Version Not Supported Response answers a request of any type.'''
+        stdout = subprocess.check_output((cmd_tshark, '-2',
+                '-r', capture_file('pfcp_matching.pcap'),
+                '-Y', 'frame.number >= 9', *self.MATCHING_FIELDS,
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['9\t10\t', '10\t\t9']
+
+
 class TestDissectRanapSession:
     def gtpu_imsi(self, cmd_tshark, capture_file, test_env, *args):
         stdout = subprocess.check_output((cmd_tshark, *GTP_SESSION_OPTS, *args,

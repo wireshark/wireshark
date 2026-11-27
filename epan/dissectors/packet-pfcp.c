@@ -2514,6 +2514,12 @@ pfcp_sn_equal_matched(const void *k1, const void *k2)
     const pfcp_msg_hash_t *key1 = (const pfcp_msg_hash_t *)k1;
     const pfcp_msg_hash_t *key2 = (const pfcp_msg_hash_t *)k2;
 
+    /* Compare the request message type too, so that a response only matches a
+     * request of its own type. 0 matches any type (Version Not Supported Response). */
+    if (key1->msgtype && key2->msgtype && (key1->msgtype != key2->msgtype)) {
+        return FALSE;
+    }
+
     if (key1->req_frame && key2->req_frame && (key1->req_frame != key2->req_frame)) {
         return FALSE;
     }
@@ -2540,6 +2546,12 @@ pfcp_sn_equal_unmatched(const void *k1, const void *k2)
 {
     const pfcp_msg_hash_t *key1 = (const pfcp_msg_hash_t *)k1;
     const pfcp_msg_hash_t *key2 = (const pfcp_msg_hash_t *)k2;
+
+    /* Compare the request message type too, so that a response only matches a
+     * request of its own type. 0 matches any type (Version Not Supported Response). */
+    if (key1->msgtype && key2->msgtype && (key1->msgtype != key2->msgtype)) {
+        return FALSE;
+    }
 
     if (key1->seq_nr == key2->seq_nr) {
         if (pref_pair_matching_max_interval_ms) {
@@ -11542,14 +11554,20 @@ pfcp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, unsi
         pcr.is_request = true;
         pcr.req_frame = pinfo->num;
         pcr.rep_frame = 0;
+        pcr.msgtype = msgtype;
     } else if (PFCP_MSG_IS_RESPONSE(msgtype)) {
         pcr.is_request = false;
         pcr.req_frame = 0;
         pcr.rep_frame = pinfo->num;
+        /* Each PFCP response type is its request type + 1 (3GPP TS 29.244,
+         * Table 7.3-1). A Version Not Supported Response can answer any
+         * request, so it matches on the sequence number only. */
+        pcr.msgtype = (msgtype == PFCP_MSG_VERSION_NOT_SUPPORTED_RESPONSE) ? 0 : msgtype - 1;
     } else {
         pcr.is_request = false;
         pcr.req_frame = 0;
         pcr.rep_frame = 0;
+        pcr.msgtype = 0;
     }
 
     pcrp = (pfcp_msg_hash_t *)wmem_map_lookup(pfcp_info->matched, &pcr);
