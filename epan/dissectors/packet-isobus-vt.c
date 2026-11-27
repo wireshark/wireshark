@@ -15,6 +15,7 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <wsutil/file_util.h>
+#include <wsutil/strtoi.h>
 
 #define MAX_OBJECT_ID_DB_SIZE 10000
 
@@ -4433,7 +4434,7 @@ static int vt_getline(FILE *fp, char *line, int maxlen)
     }
     else
     {
-        line[strcspn(line, "\n")] = '\0';
+        line[strcspn(line, "\r\n")] = '\0';
         return (int)strlen(line);
     }
 }
@@ -4442,7 +4443,7 @@ static int vt_getline(FILE *fp, char *line, int maxlen)
 static void read_object_id_file(void)
 {
     char    buf[500];
-    uint16_t item_count = 0;
+    unsigned item_count = 0;
     FILE     *file;
 
     if ((file = ws_fopen(object_id_translation, "r")) == NULL)
@@ -4453,11 +4454,19 @@ static void read_object_id_file(void)
         return;
     }
 
-    while ((vt_getline(file, buf, 500)) > 0)
+    while ((vt_getline(file, buf, 500)) > 0 && item_count < MAX_OBJECT_ID_DB_SIZE - 1)
     {
         char **split_string = g_strsplit(buf, ",", 2);
+        uint16_t object_id;
 
-        object_id_strings[item_count].value = (uint32_t)g_ascii_strtoll(split_string[0], NULL, 10);
+        if (split_string[0] == NULL || split_string[1] == NULL ||
+            !ws_strtou16(g_strstrip(split_string[0]), NULL, &object_id))
+        {
+            g_strfreev(split_string);
+            continue;
+        }
+
+        object_id_strings[item_count].value = object_id;
         object_id_strings[item_count].strptr = wmem_strdup(wmem_epan_scope(), split_string[1]);
 
         g_strfreev(split_string);
