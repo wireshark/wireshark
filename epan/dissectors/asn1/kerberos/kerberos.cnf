@@ -59,8 +59,6 @@ SPAKEChallenge/group ABBREV=spake_group
 
 #.OMIT_ASSIGNMENT
 AD-AND-OR
-AD-KDCIssued
-AD-LoginAlias
 AD-MANDATORY-FOR-KDC
 ChangePasswdDataMS
 EncryptedData
@@ -127,6 +125,14 @@ KrbFastArmorTypes PROT_PREFIX UPPER_CASE
   }
 
 #.FN_FTR AD-IF-RELEVANT
+  kerberos_nesting_leave(actx);
+
+#.FN_HDR AD-KDCIssued
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
+#.FN_FTR AD-KDCIssued
   kerberos_nesting_leave(actx);
 
 #.FN_HDR EncryptedTicketData
@@ -709,6 +715,12 @@ EncryptionKey/keytype STRINGS = VALS(kerberos_ENCTYPE_vals)
     break;
   case KERBEROS_AD_AUTHENTICATION_INDICATOR:
     offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_kerberos_AD_AUTHENTICATION_INDICATOR);
+    break;
+  case KERBEROS_AD_LOGIN_ALIAS:
+    offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_kerberos_AD_LOGIN_ALIAS);
+    break;
+  case KERBEROS_AD_KDC_ISSUED:
+    offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_kerberos_AD_KDCIssued);
     break;
   case KERBEROS_AD_WIN2K_PAC:
     offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_krb5_AD_WIN2K_PAC);

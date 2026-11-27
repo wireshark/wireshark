@@ -144,6 +144,7 @@ AUTHDATA-TYPE ::= INTEGER {
 	aD-authentication-strength(70),	-- [RFC6113]
 	aD-fx-fast-armor(71),		-- [RFC6113]
 	aD-fx-fast-used(72),			-- [RFC6113]
+	aD-LOGIN-ALIAS(80),			-- [RFC6806]
 	aD-CAMMAC(96),  			-- [RFC7751]
 	aD-AUTHENTICATION-INDICATOR(97),        -- [RFC8129]
 	aD-WIN2K-PAC(128), 			-- [RFC4120] [MS-PAC]
@@ -848,9 +849,9 @@ PA-ClientCanonicalized ::= SEQUENCE {
 	canon-checksum	[1] Checksum
 }
 
-AD-LoginAlias ::= SEQUENCE { -- ad-type number TBD --
-	login-alias	[0] PrincipalName,
-	checksum	[1] Checksum
+AD-LOGIN-ALIAS ::= SEQUENCE { -- [RFC6806], ad-type 80
+	login-aliases	[0] SEQUENCE (SIZE (1..MAX)) OF PrincipalName,
+	...
 }
 
 -- old ms referral

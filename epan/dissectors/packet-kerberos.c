@@ -241,6 +241,8 @@ static unsigned dissect_kerberos_KRB5_SRP_PA_CLIENT_RESPONSE(bool implicit_tag _
 static unsigned dissect_kerberos_KRB5_SRP_PA_SERVER_VERIFIER(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
 static unsigned dissect_kerberos_AD_CAMMAC(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
 static unsigned dissect_kerberos_AD_AUTHENTICATION_INDICATOR(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
+static unsigned dissect_kerberos_AD_LOGIN_ALIAS(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
+static unsigned dissect_kerberos_AD_KDCIssued(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
 static unsigned dissect_kerberos_IAKERB_FINISHED(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
 
 /* Desegment Kerberos over TCP messages */
@@ -506,6 +508,10 @@ static int hf_kerberos_ETYPE_INFO_item;           /* ETYPE_INFO_ENTRY */
 static int hf_kerberos_info2_salt;                /* KerberosString */
 static int hf_kerberos_s2kparams;                 /* OCTET_STRING */
 static int hf_kerberos_ETYPE_INFO2_item;          /* ETYPE_INFO2_ENTRY */
+static int hf_kerberos_ad_checksum;               /* Checksum */
+static int hf_kerberos_i_realm;                   /* Realm */
+static int hf_kerberos_i_sname;                   /* SName */
+static int hf_kerberos_elements;                  /* AuthorizationData */
 static int hf_kerberos_server_name;               /* PrincipalName */
 static int hf_kerberos_include_pac;               /* BOOLEAN */
 static int hf_kerberos_name;                      /* PrincipalName */
@@ -515,6 +521,8 @@ static int hf_kerberos_checksum_01;               /* Checksum */
 static int hf_kerberos_cname_01;                  /* PrincipalName */
 static int hf_kerberos_subject_certificate;       /* T_subject_certificate */
 static int hf_kerberos_options;                   /* BIT_STRING */
+static int hf_kerberos_login_aliases;             /* SEQUENCE_SIZE_1_MAX_OF_PrincipalName */
+static int hf_kerberos_login_aliases_item;        /* PrincipalName */
 static int hf_kerberos_flags_01;                  /* PAC_OPTIONS_FLAGS */
 static int hf_kerberos_restriction_type;          /* Int32 */
 static int hf_kerberos_restriction;               /* OCTET_STRING */
@@ -529,7 +537,6 @@ static int hf_kerberos_as_req_01;                 /* Checksum */
 static int hf_kerberos_group;                     /* UInt32 */
 static int hf_kerberos_a;                         /* OCTET_STRING */
 static int hf_kerberos_AD_AUTHENTICATION_INDICATOR_item;  /* UTF8String */
-static int hf_kerberos_elements;                  /* AuthorizationData */
 static int hf_kerberos_kdc_verifier;              /* Verifier_MAC */
 static int hf_kerberos_svc_verifier;              /* Verifier_MAC */
 static int hf_kerberos_other_verifiers;           /* SEQUENCE_SIZE_1_MAX_OF_Verifier */
@@ -717,6 +724,7 @@ static int ett_kerberos_ETYPE_INFO_ENTRY;
 static int ett_kerberos_ETYPE_INFO;
 static int ett_kerberos_ETYPE_INFO2_ENTRY;
 static int ett_kerberos_ETYPE_INFO2;
+static int ett_kerberos_AD_KDCIssued;
 static int ett_kerberos_TGT_REQ;
 static int ett_kerberos_TGT_REP;
 static int ett_kerberos_APOptions;
@@ -726,6 +734,8 @@ static int ett_kerberos_PA_PAC_REQUEST;
 static int ett_kerberos_PA_S4U2Self;
 static int ett_kerberos_PA_S4U_X509_USER;
 static int ett_kerberos_S4UUserID;
+static int ett_kerberos_AD_LOGIN_ALIAS;
+static int ett_kerberos_SEQUENCE_SIZE_1_MAX_OF_PrincipalName;
 static int ett_kerberos_PAC_OPTIONS_FLAGS;
 static int ett_kerberos_PA_PAC_OPTIONS;
 static int ett_kerberos_KERB_AD_RESTRICTION_ENTRY_U;
@@ -800,6 +810,7 @@ typedef enum _KERBEROS_AUTHDATA_TYPE_enum {
   KERBEROS_AD_AUTHENTICATION_STRENGTH =  70,
   KERBEROS_AD_FX_FAST_ARMOR =  71,
   KERBEROS_AD_FX_FAST_USED =  72,
+  KERBEROS_AD_LOGIN_ALIAS =  80,
   KERBEROS_AD_CAMMAC =  96,
   KERBEROS_AD_AUTHENTICATION_INDICATOR =  97,
   KERBEROS_AD_WIN2K_PAC = 128,
@@ -5831,6 +5842,7 @@ static const value_string kerberos_AUTHDATA_TYPE_vals[] = {
   { KERBEROS_AD_AUTHENTICATION_STRENGTH, "aD-authentication-strength" },
   { KERBEROS_AD_FX_FAST_ARMOR, "aD-fx-fast-armor" },
   { KERBEROS_AD_FX_FAST_USED, "aD-fx-fast-used" },
+  { KERBEROS_AD_LOGIN_ALIAS, "aD-LOGIN-ALIAS" },
   { KERBEROS_AD_CAMMAC, "aD-CAMMAC" },
   { KERBEROS_AD_AUTHENTICATION_INDICATOR, "aD-AUTHENTICATION-INDICATOR" },
   { KERBEROS_AD_WIN2K_PAC, "aD-WIN2K-PAC" },
@@ -5870,6 +5882,12 @@ dissect_kerberos_T_ad_data(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned of
     break;
   case KERBEROS_AD_AUTHENTICATION_INDICATOR:
     offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_kerberos_AD_AUTHENTICATION_INDICATOR);
+    break;
+  case KERBEROS_AD_LOGIN_ALIAS:
+    offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_kerberos_AD_LOGIN_ALIAS);
+    break;
+  case KERBEROS_AD_KDC_ISSUED:
+    offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_kerberos_AD_KDCIssued);
     break;
   case KERBEROS_AD_WIN2K_PAC:
     offset=dissect_ber_octet_string_wcb(implicit_tag, actx, tree, tvb, offset, hf_index, dissect_krb5_AD_WIN2K_PAC);
@@ -7766,6 +7784,29 @@ dissect_kerberos_AD_IF_RELEVANT(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsign
 }
 
 
+static const ber_sequence_t AD_KDCIssued_sequence[] = {
+  { &hf_kerberos_ad_checksum, BER_CLASS_CON, 0, 0, dissect_kerberos_Checksum },
+  { &hf_kerberos_i_realm    , BER_CLASS_CON, 1, BER_FLAGS_OPTIONAL, dissect_kerberos_Realm },
+  { &hf_kerberos_i_sname    , BER_CLASS_CON, 2, BER_FLAGS_OPTIONAL, dissect_kerberos_SName },
+  { &hf_kerberos_elements   , BER_CLASS_CON, 3, 0, dissect_kerberos_AuthorizationData },
+  { NULL, 0, 0, 0, NULL }
+};
+
+static unsigned
+dissect_kerberos_AD_KDCIssued(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
+  offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
+                                   AD_KDCIssued_sequence, hf_index, ett_kerberos_AD_KDCIssued);
+
+  kerberos_nesting_leave(actx);
+
+  return offset;
+}
+
+
 static const ber_sequence_t TGT_REQ_sequence[] = {
   { &hf_kerberos_pvno       , BER_CLASS_CON, 0, 0, dissect_kerberos_INTEGER_5 },
   { &hf_kerberos_msg_type   , BER_CLASS_CON, 1, 0, dissect_kerberos_MESSAGE_TYPE },
@@ -7899,6 +7940,33 @@ static unsigned
 dissect_kerberos_PA_S4U_X509_USER(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    PA_S4U_X509_USER_sequence, hf_index, ett_kerberos_PA_S4U_X509_USER);
+
+  return offset;
+}
+
+
+static const ber_sequence_t SEQUENCE_SIZE_1_MAX_OF_PrincipalName_sequence_of[1] = {
+  { &hf_kerberos_login_aliases_item, BER_CLASS_UNI, BER_UNI_TAG_SEQUENCE, BER_FLAGS_NOOWNTAG, dissect_kerberos_PrincipalName },
+};
+
+static unsigned
+dissect_kerberos_SEQUENCE_SIZE_1_MAX_OF_PrincipalName(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_ber_constrained_sequence_of(implicit_tag, actx, tree, tvb, offset,
+                                                  1, NO_BOUND, SEQUENCE_SIZE_1_MAX_OF_PrincipalName_sequence_of, hf_index, ett_kerberos_SEQUENCE_SIZE_1_MAX_OF_PrincipalName);
+
+  return offset;
+}
+
+
+static const ber_sequence_t AD_LOGIN_ALIAS_sequence[] = {
+  { &hf_kerberos_login_aliases, BER_CLASS_CON, 0, 0, dissect_kerberos_SEQUENCE_SIZE_1_MAX_OF_PrincipalName },
+  { NULL, 0, 0, 0, NULL }
+};
+
+static unsigned
+dissect_kerberos_AD_LOGIN_ALIAS(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
+                                   AD_LOGIN_ALIAS_sequence, hf_index, ett_kerberos_AD_LOGIN_ALIAS);
 
   return offset;
 }
@@ -10529,6 +10597,22 @@ void proto_register_kerberos(void) {
       { "ETYPE-INFO2-ENTRY", "kerberos.ETYPE_INFO2_ENTRY_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
+    { &hf_kerberos_ad_checksum,
+      { "ad-checksum", "kerberos.ad_checksum_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "Checksum", HFILL }},
+    { &hf_kerberos_i_realm,
+      { "i-realm", "kerberos.i_realm",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "Realm", HFILL }},
+    { &hf_kerberos_i_sname,
+      { "i-sname", "kerberos.i_sname_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "SName", HFILL }},
+    { &hf_kerberos_elements,
+      { "elements", "kerberos.elements",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "AuthorizationData", HFILL }},
     { &hf_kerberos_server_name,
       { "server-name", "kerberos.server_name_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -10565,6 +10649,14 @@ void proto_register_kerberos(void) {
       { "options", "kerberos.options",
         FT_BYTES, BASE_NONE, NULL, 0,
         "BIT_STRING", HFILL }},
+    { &hf_kerberos_login_aliases,
+      { "login-aliases", "kerberos.login_aliases",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_MAX_OF_PrincipalName", HFILL }},
+    { &hf_kerberos_login_aliases_item,
+      { "PrincipalName", "kerberos.PrincipalName_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
     { &hf_kerberos_flags_01,
       { "flags", "kerberos.flags",
         FT_BYTES, BASE_NONE, NULL, 0,
@@ -10621,10 +10713,6 @@ void proto_register_kerberos(void) {
       { "AD-AUTHENTICATION-INDICATOR item", "kerberos.AD_AUTHENTICATION_INDICATOR_item",
         FT_STRING, BASE_NONE, NULL, 0,
         "UTF8String", HFILL }},
-    { &hf_kerberos_elements,
-      { "elements", "kerberos.elements",
-        FT_UINT32, BASE_DEC, NULL, 0,
-        "AuthorizationData", HFILL }},
     { &hf_kerberos_kdc_verifier,
       { "kdc-verifier", "kerberos.kdc_verifier_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -11113,6 +11201,7 @@ void proto_register_kerberos(void) {
     &ett_kerberos_ETYPE_INFO,
     &ett_kerberos_ETYPE_INFO2_ENTRY,
     &ett_kerberos_ETYPE_INFO2,
+    &ett_kerberos_AD_KDCIssued,
     &ett_kerberos_TGT_REQ,
     &ett_kerberos_TGT_REP,
     &ett_kerberos_APOptions,
@@ -11122,6 +11211,8 @@ void proto_register_kerberos(void) {
     &ett_kerberos_PA_S4U2Self,
     &ett_kerberos_PA_S4U_X509_USER,
     &ett_kerberos_S4UUserID,
+    &ett_kerberos_AD_LOGIN_ALIAS,
+    &ett_kerberos_SEQUENCE_SIZE_1_MAX_OF_PrincipalName,
     &ett_kerberos_PAC_OPTIONS_FLAGS,
     &ett_kerberos_PA_PAC_OPTIONS,
     &ett_kerberos_KERB_AD_RESTRICTION_ENTRY_U,

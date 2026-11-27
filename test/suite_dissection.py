@@ -91347,10 +91347,11 @@ class TestDissectKerberosCoverage:
 
     def test_kerberos_protocols(self, cmd_tshark, capture_file, features, test_env):
         '''Frame counts: KDC messages over UDP and TCP, DCE/RPC with
-        SPNEGO, LDAP with a SASL layer and CredSSP as Exported PDUs. No
-        malformed packets or errors in one and two passes. Without
-        Kerberos nothing is decrypted and nothing warns; with it only
-        the two PAC checksums that were made wrong warn.'''
+        SPNEGO, LDAP with a SASL layer and CredSSP as Exported PDUs.
+        Frames 49 and 50 contain a literal 'kdc-issued' placeholder rather
+        than BER-encoded AD-KDCIssued, and are malformed when decrypted.
+        Without Kerberos nothing is decrypted and nothing warns; with it
+        the two placeholders and two wrong PAC checksums warn.'''
         cap = capture_file('kerberos_coverage.pcapng.gz')
         stdout = subprocess.check_output((cmd_tshark, '-r', cap, '-Tfields', '-e_ws.col.protocol'),
                 encoding='utf-8', env=test_env)
@@ -91365,18 +91366,23 @@ class TestDissectKerberosCoverage:
             stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
                     '-Y', '_ws.malformed || _ws.expert.severity >= "Error"',
                     '-Tfields', '-eframe.number'), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            if not features.have_kerberos:
+                assert count_output(stdout) == 0
+            elif self.kerberos_full(features):
+                assert stdout.split() == ['49', '50']
+            else:
+                assert stdout.split() in ([], ['49', '50'])
             stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
                     '-Y', '_ws.expert.severity >= "Warning"',
                     '-Tfields', '-eframe.number'), encoding='utf-8', env=test_env)
             if not features.have_kerberos:
                 assert count_output(stdout) == 0
             elif self.kerberos_full(features):
-                assert stdout.split() == ['131', '132']
+                assert stdout.split() == ['49', '50', '131', '132']
 
     def test_kerberos_messages(self, cmd_tshark, capture_file, test_env):
-        '''The message types, error codes and the SRT table, with no
-        decryption needed. -2 gives the same answers.'''
+        '''The message types, error codes and SRT table. -2 gives the same
+        answers for the fields that do not require decryption.'''
         cap = capture_file('kerberos_coverage.pcapng.gz')
         for passes in ((), ('-2',)):
             lines = self.kerberos_fields(cmd_tshark, test_env, cap, 'frame.number <= 10', 'frame.number',
@@ -91395,7 +91401,13 @@ class TestDissectKerberosCoverage:
         # index, procedure and calls; the times are not compared
         rows = {l.split()[1]: l.split()[2] for l in stdout.splitlines()
                 if len(l.split()) >= 3 and l.split()[0].isdigit()}
-        assert rows == {'AS-REP': '3', 'AS-ERROR': '4', 'TGS-REP': '5', 'TGS-ERROR': '1'}
+        # An invalid AD-KDCIssued placeholder aborts one TGS exchange when
+        # this build can decrypt the authenticator containing it.
+        malformed = self.kerberos_fields(cmd_tshark, test_env, cap,
+                'frame.number == 49 && _ws.malformed', 'frame.number')
+        tgs_reps = '4' if malformed else '5'
+        assert rows == {'AS-REP': '3', 'AS-ERROR': '4',
+                        'TGS-REP': tgs_reps, 'TGS-ERROR': '1'}
 
     def test_kerberos_padata(self, cmd_tshark, capture_file, test_env):
         '''Pre-authentication data decoded without keys: every type the
