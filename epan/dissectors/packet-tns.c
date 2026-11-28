@@ -7125,19 +7125,25 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 						tvb, start, offset - start);
 					define_count = 0;
 				}
-				/* registration id (low half), the al8objlist / al8objlen /
-				 * al8blv pointers, al8blvl, the al8dnam pointer, al8dnaml
-				 * and the registration id's high half */
+				/* registration id (low half), the al8objlist and
+				 * al8objlen pointers */
 				offset += get_sb4_custom(tvb, offset, &v);
-				offset += 3;
-				offset += get_sb4_custom(tvb, offset, &v);
-				offset += 1;
-				offset += get_sb4_custom(tvb, offset, &v);
-				offset += get_sb4_custom(tvb, offset, &v);
-				/* 12.1 adds the per-row DML count block (a pointer, the
+				offset += 2;
+				/* 11g adds the al8blv pointer, al8blvl, the al8dnam
+				 * pointer, al8dnaml and the registration id's high
+				 * half; a session with a 10.2 server has none of them.
+				 * 12.1 adds the per-row DML count block (a pointer, the
 				 * execution count, a pointer), 12.2 the SQL signature and
 				 * SQL id fields, 12.2 ext 1 the chunk ids */
 				unsigned fv = tns_field_version(pinfo);
+				if ( fv == 0 || fv > TNS_FV_10_2 )
+				{
+					offset += 1;
+					offset += get_sb4_custom(tvb, offset, &v);
+					offset += 1;
+					offset += get_sb4_custom(tvb, offset, &v);
+					offset += get_sb4_custom(tvb, offset, &v);
+				}
 				if ( fv >= TNS_FV_12_1 )
 				{
 					offset += 1;
