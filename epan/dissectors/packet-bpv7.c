@@ -1352,9 +1352,10 @@ static int dissect_block_canonical(tvbuff_t *tvb, packet_info *pinfo, proto_tree
         }
 
         uint64_t count = 1; // this block counts regardless of presence in the map
-        wmem_list_t *list_found = wmem_map_lookup(bundle->block_types, type_code);
+        wmem_list_t *list_found = (limit != UINT64_MAX) ? wmem_map_lookup(bundle->block_types, type_code) : NULL;
         if (list_found) {
-            for (wmem_list_frame_t *it = wmem_list_head(list_found); it;
+            // Only count up to the limit, a bundle can have many blocks of one type
+            for (wmem_list_frame_t *it = wmem_list_head(list_found); it && (count <= limit);
                     it = wmem_list_frame_next(it)) {
                 bp_block_canonical_t *block_found = wmem_list_frame_data(it);
                 if (block == block_found) {
