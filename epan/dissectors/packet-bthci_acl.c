@@ -420,6 +420,13 @@ dissect_bthci_acl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     case 0x02:  /* First fragment/packet, auto flushable */
         l2cap_length = tvb_get_letohs(tvb, offset);
         fragmented   = (l2cap_length + 4 != length);
+        if (fragmented && tvb_reported_length_remaining(tvb, offset) == (unsigned)l2cap_length + 4) {
+            /* The data holds the whole L2CAP PDU, so there will be no
+             * continuation fragment, although the ACL length disagrees. */
+            expert_add_info(pinfo, length_item, &ei_length_bad);
+            fragmented = false;
+            length = (uint16_t)(l2cap_length + 4);
+        }
         break;
     default:
         /* unknown pb_flag */
