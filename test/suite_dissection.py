@@ -29514,6 +29514,42 @@ class TestDissectCiscoFpMim:
             ]
 
 
+    def test_cfp_nesting(self, cmd_tshark, capture_file, test_env):
+        '''A FabricPath frame that carries 100 nested FabricPath headers
+        decodes in full with the default tree depth, and stops with the
+        cfp.too_deep expert info when the maximum tree depth is lowered to
+        100 (Cisco FabricPath: Bound nesting and handle frames shorter than
+        the FCS); there is no "Dissector bug" and one and two passes agree.
+        The frame with three levels decodes down to UDP.'''
+        for depth, too_deep in (((), []), (('-o', 'gui.max_tree_depth:100'), ['1'])):
+            outputs = []
+            for passes in ((), ('-2',)):
+                stdout = subprocess.check_output((cmd_tshark, *depth, *passes,
+                        '-r', capture_file('cisco_fp_mim_nesting.pcap.gz'),
+                        '-Y', 'cfp.too_deep',
+                        '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env)
+                assert stdout.split() == too_deep
+                stdout = subprocess.check_output((cmd_tshark, *depth, *passes,
+                        '-r', capture_file('cisco_fp_mim_nesting.pcap.gz'),
+                        '-Y', '_ws.malformed || _ws.expert.severity >= error || _ws.expert.message contains "bug"',
+                        '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env)
+                assert count_output(stdout) == 0
+                outputs.append(subprocess.check_output((cmd_tshark, *depth, *passes,
+                        '-r', capture_file('cisco_fp_mim_nesting.pcap.gz'),
+                        '-Tfields', '-eframe.number', '-eframe.protocols',
+                        '-ecfp.ttl', '-e_ws.col.protocol',
+                    ), encoding='utf-8', env=test_env))
+            assert outputs[0] == outputs[1]
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('cisco_fp_mim_nesting.pcap.gz'),
+                '-Y', 'frame.number == 2',
+                '-Tfields', '-eframe.protocols',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.split() == ['eth:cfp:eth:cfp:eth:cfp:eth:ethertype:ip:udp:discard']
+
+
 class TestDissectCiscoMarker:
     def test_erspan_marker_protocols(self, cmd_tshark, capture_file, test_env):
         '''With Decode As every frame is an ERSPAN3 marker, without
