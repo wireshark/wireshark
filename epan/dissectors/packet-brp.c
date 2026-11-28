@@ -128,6 +128,10 @@ dissect_brp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
     col_add_fstr(pinfo->cinfo, COL_INFO, "Message Type - %s",
             val_to_str(pinfo->pool, packet_type, brp_packettype_names, "Unknown (0x%02x)"));
 
+    /* Without a tree nothing below advances the offset; still accept the packet. */
+    if (!tree)
+        return tvb_captured_length(tvb);
+
     /* This call adds our tree to the main dissection tree. */
 
     if (tree) { /* we are being asked for details */
@@ -298,7 +302,7 @@ dissect_brp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
         }
 
     }
-return offset;
+    return offset;
 }
 
 /*--- proto_register_brp ----------------------------------------------*/
