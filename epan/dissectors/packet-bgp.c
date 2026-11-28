@@ -8170,12 +8170,21 @@ static int decode_bgp_mup_nlri(proto_tree *tree, tvbuff_t *tvb, unsigned offset,
 
 
 /*
+ * Decide the add-path heuristic once per MP_REACH/MP_UNREACH attribute
+ * instead of once per NLRI, each run walks all the remaining NLRI.
+ * add_path points to -1 (not decided yet), 0 or 1; NULL means no caching.
+ */
+#define BGP_ADD_PATH_ONCE(cache, expr) \
+    (((cache) != NULL && *(cache) >= 0) ? *(cache) : \
+     ((cache) != NULL ? (*(cache) = ((expr) ? 1 : 0)) : (expr)))
+
+/*
  * Decode a multiprotocol prefix
  */
 static int
 decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
                  uint16_t afi, uint8_t safi, int tlen, tvbuff_t *tvb, unsigned offset,
-                 const char *tag, packet_info *pinfo)
+                 const char *tag, packet_info *pinfo, int *add_path)
 {
     int                 start_offset = offset;
     proto_item          *ti;
@@ -8215,7 +8224,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
                 end = offset + tlen;
 
                 /* Heuristic to detect if IPv4 prefix are using Path Identifiers */
-                if( detect_add_path_prefix4(tvb, offset, end) ) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_prefix4(tvb, offset, end))) {
                     /* IPv4 prefixes with Path Id */
                     total_length = decode_path_prefix4(tree, pinfo, hf_path_id, hf_addr4, tvb, offset, tag);
                 } else {
@@ -8228,7 +8237,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
             case SAFNUM_MPLS_LABEL:
                 end = offset + tlen;
                 /* Heuristic to detect if IPv4 prefix are using Path Identifiers */
-                if( detect_add_path_prefix46(tvb, offset, end, 255) ) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_prefix46(tvb, offset, end, 255))) {
                     /* snarf path identifier */
                     path_identifier = tvb_get_ntohl(tvb, offset);
                     offset += 4;
@@ -8395,7 +8404,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
             case SAFNUM_LAB_VPNUNIMULC:
                 end = offset + tlen;
                 /* Heuristic to detect if IPv4 prefix are using Path Identifiers */
-                if (detect_add_path_prefix46(tvb, offset, end, 255)) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_prefix46(tvb, offset, end, 255))) {
                     /* snarf path identifier */
                     offset += 4;
                     total_length += 4;
@@ -8448,7 +8457,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
             case SAFNUM_BGP_MUP:
                 end = offset + tlen;
                 /* Heuristic to detect if BGP-MUP NLRI are using Path Identifiers */
-                if (detect_add_path_bgp_mup(tvb, offset, end)) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_bgp_mup(tvb, offset, end))) {
                     /* snarf path identifier */
                     proto_tree_add_item(tree, hf_path_id, tvb, offset, 4, ENC_BIG_ENDIAN);
                     offset += 4;
@@ -8477,7 +8486,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
                 end = offset + tlen;
 
                 /* Heuristic to detect if IPv6 prefix are using Path Identifiers */
-                if( detect_add_path_prefix6(tvb, offset, end) ) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_prefix6(tvb, offset, end))) {
                     /* IPv6 prefixes with Path Id */
                     total_length = decode_path_prefix6(tree, pinfo, hf_path_id, hf_addr6, tvb, offset, tag);
                 } else {
@@ -8490,7 +8499,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
             case SAFNUM_MPLS_LABEL:
                 end = offset + tlen;
                 /* Heuristic to detect if IPv6 prefix are using Path Identifiers */
-                if( detect_add_path_prefix46(tvb, offset, end, 255) ) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_prefix46(tvb, offset, end, 255))) {
                     /* snarf path identifier */
                     path_identifier = tvb_get_ntohl(tvb, offset);
                     offset += 4;
@@ -8603,7 +8612,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
             case SAFNUM_BGP_MUP:
                 end = offset + tlen;
                 /* Heuristic to detect if BGP-MUP NLRI are using Path Identifiers */
-                if (detect_add_path_bgp_mup(tvb, offset, end)) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_bgp_mup(tvb, offset, end))) {
                     /* snarf path identifier */
                     proto_tree_add_item(tree, hf_path_id, tvb, offset, 4, ENC_BIG_ENDIAN);
                     offset += 4;
@@ -8619,7 +8628,7 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
             case SAFNUM_LAB_VPNUNIMULC:
                 end = offset + tlen;
                 /* Heuristic to detect if IPv6 prefix are using Path Identifiers */
-                if (detect_add_path_prefix46(tvb, offset, end, 255)) {
+                if (BGP_ADD_PATH_ONCE(add_path, detect_add_path_prefix46(tvb, offset, end, 255))) {
                     /* snarf path identifier */
                     offset += 4;
                     total_length += 4;
@@ -11041,13 +11050,14 @@ dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len
                     if (af != AFNUM_IP && af != AFNUM_IP6 && af != AFNUM_AFI_FOR_L2VPN_INFORMATION && af != AFNUM_BGP_LS) {
                         proto_tree_add_expert(subtree3, pinfo, &ei_bgp_unknown_afi, tvb, o + i + aoff, tlen);
                     } else {
+                        int add_path = -1;
                         while (tlen > 0) {
                             advance = decode_prefix_MP(subtree3,
                                                        hf_bgp_nlri_path_id,
                                                        hf_bgp_mp_reach_nlri_ipv4_prefix,
                                                        hf_bgp_mp_reach_nlri_ipv6_prefix,
                                                        af, saf, tlen,
-                                                       tvb, o + i + aoff, "MP Reach NLRI", pinfo);
+                                                       tvb, o + i + aoff, "MP Reach NLRI", pinfo, &add_path);
                             if (advance < 0)
                                 break;
                             tlen -= advance;
@@ -11073,6 +11083,7 @@ dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len
                 tlen -= 3;
                 aoff += 3;
                 if (tlen > 0) {
+                    int add_path = -1;
 
                     while (tlen > 0) {
                         advance = decode_prefix_MP(subtree3,
@@ -11080,7 +11091,7 @@ dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len
                                                    hf_bgp_mp_unreach_nlri_ipv4_prefix,
                                                    hf_bgp_mp_unreach_nlri_ipv6_prefix,
                                                    af, saf, tlen,
-                                                   tvb, o + i + aoff, "MP Unreach NLRI", pinfo);
+                                                   tvb, o + i + aoff, "MP Unreach NLRI", pinfo, &add_path);
                         if (advance < 0)
                             break;
                         tlen -= advance;
