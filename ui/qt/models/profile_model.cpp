@@ -1672,8 +1672,8 @@ void ProfileModel::applyChanges()
 
             break;
         case ProfileItem::StatusType::Copy:
-            // Add the profile
-            profile_add_profile(profileName, profileReference, profile->isFromGlobal(), profileAutoSwitchFilter);
+            // Add the profile, which is a personal profile also when copied from a global one
+            profile_add_profile(profileName, profileReference, false, profileAutoSwitchFilter);
 
             if (create_persconffile_profile(app_env_var_prefix, profileName, &pf_dir_path) == -1) {
                 simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "Can't create directory\n\"%s\":\n%s.", pf_dir_path, g_strerror(errno));
