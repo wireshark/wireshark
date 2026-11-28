@@ -34395,7 +34395,10 @@ class TestDissectCsn1:
     def test_csn1_protocols(self, cmd_tshark, capture_file, test_env):
         '''GSM RLC/MAC and GMR-1 BCCH messages decoded with the CSN.1
         library: no malformed packets or errors in one and two passes,
-        and warnings only for the reproducer frames 183-185.'''
+        and warnings only for frame 19 (a 64 octet EGPRS Packet Uplink
+        Ack/Nack whose URBB is longer than 255 bits, which "CSN.1: Fix
+        recursive array storage and a few length checks" reports as not
+        supported) and the reproducer frames 183-185.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('csn1_coverage.pcapng.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -34423,7 +34426,7 @@ class TestDissectCsn1:
                     '-Y', '_ws.expert',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
-            assert stdout.split() == ['183', '184', '185']
+            assert stdout.split() == ['19', '183', '184', '185']
 
     def test_csn1_message_types(self, cmd_tshark, capture_file, test_env):
         '''Every uplink and EC-GSM-IoT message type, and all but one
@@ -69893,9 +69896,12 @@ class TestDissectGsmRlcmac:
     def test_gsm_rlcmac_protocols(self, cmd_tshark, capture_file, test_env):
         '''181 frames, 179 of them GSM RLC/MAC and 2 LTE RRC from Packet
         Handover Commands to E-UTRAN; no malformed packets or errors in
-        one and two passes; warnings only for the access burst that no
-        format matches (frame 160) and the control blocks of the wrong
-        coding scheme (161-163).'''
+        one and two passes; warnings only for the 64 octet EGPRS Packet
+        Uplink Ack/Nack in frame 19 (its URBB is longer than 255 bits;
+        "CSN.1: Fix recursive array storage and a few length checks"
+        reports it as not supported), the access burst that no format
+        matches (frame 160) and the control blocks of the wrong coding
+        scheme (161-163).'''
         rows = self._fields(cmd_tshark, capture_file, test_env, '_ws.col.protocol')
         assert len(rows) == 181
         assert [r[1] for r in rows].count('GSM RLC/MAC') == 179
@@ -69906,6 +69912,7 @@ class TestDissectGsmRlcmac:
             rows = self._fields(cmd_tshark, capture_file, test_env, '_ws.expert.message',
                                 extra=passes, flt='_ws.expert')
             assert rows == [
+                ['19', 'STREAM NOT SUPPORTED (URBB)'],
                 ['160', 'Unknown PACCH access burst'],
                 ['161', 'GPRS block with invalid coding scheme (34) for RLC Control'],
                 ['162', 'GPRS block with invalid coding scheme (35) for RLC Control'],

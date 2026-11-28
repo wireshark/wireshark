@@ -670,12 +670,21 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
         if (length_len)
         {
+          if (length_len > 8 || remaining_bits_len < (int)length_len)
+          {
+            return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_NEED_MORE_BITS_TO_UNPACK, &ei_csn1_more_bits_to_unpack, pDescr);
+          }
           length = tvb_get_bits8(tvb, bit_offset, length_len);
 
           proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, length_len, ENC_BIG_ENDIAN);
 
           bit_offset += length_len;
           remaining_bits_len -= length_len;
+
+          if (length > remaining_bits_len)
+          { /* the length from the stream is longer than the rest of the message */
+            return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_NEED_MORE_BITS_TO_UNPACK, &ei_csn1_more_bits_to_unpack, pDescr);
+          }
 
           test_tree = proto_tree_add_subtree(tree, tvb, bit_offset>>3, ((bit_offset+length-1)>>3)-(bit_offset>>3) + 1, ett_csn1, &ti, pDescr->sz);
         } else {
@@ -1106,7 +1115,8 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         {
           ar->remaining_bits_len  = remaining_bits_len;
           ar->bit_offset          = bit_offset;
-          return remaining_bits_len;
+          /* the status is an int16_t; do not let a long message look like an error */
+          return (int16_t)MIN(remaining_bits_len, INT16_MAX);
         }
 
         break;
@@ -1219,6 +1229,10 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
       case CSN_VARIABLE_BITMAP_1:
       { /* Bitmap from here and to the end of message */
 
+        if (remaining_bits_len > UINT8_MAX)
+        { /* the length field is a uint8_t and cannot hold the length of the bitmap */
+          return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
+        }
         *pui8DATA(data, (int16_t)pDescr->descr.value) = (uint8_t) remaining_bits_len; /* length of bitmap == remaining bits */
 
         /*no break -
@@ -1254,6 +1268,10 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
       case CSN_LEFT_ALIGNED_VAR_BMP_1:
       { /* Bitmap from here and to the end of message */
 
+        if (remaining_bits_len > UINT8_MAX)
+        { /* the length field is a uint8_t and cannot hold the length of the bitmap */
+          return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
+        }
         *pui8DATA(data, (int16_t)pDescr->descr.value) = (uint8_t) remaining_bits_len; /* length of bitmap == remaining bits */
 
         /* no break -
@@ -1436,6 +1454,8 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         uint32_t nSizeArray = (uint32_t)((uintptr_t)pDescr->aux_fn);
         uint8_t ElementCount = 0;
 
+        pui8 = pui8DATA(data, pDescr->offset);
+
         while (existNextElement(tvb, bit_offset, Tag))
         { /* tag control shows existence of next list elements */
           proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, 1, ENC_BIG_ENDIAN);
@@ -1461,7 +1481,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
             csnStreamInit(&arT, bit_offset, remaining_bits_len, ar->pinfo);
             increment_dissection_depth(ar->pinfo);
-            Status = csnStreamDissector(test_tree, &arT, (const CSN_DESCR *)pDescr->descr.ptr, tvb, pvDATA(data, pDescr->offset), ett_csn1);
+            Status = csnStreamDissector(test_tree, &arT, (const CSN_DESCR *)pDescr->descr.ptr, tvb, pui8, ett_csn1);
             decrement_dissection_depth(ar->pinfo);
 
             if (Status >= 0)
@@ -1518,11 +1538,13 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         proto_item   *ti;
         proto_tree   *test_tree;
 
+        pui8 = pui8DATA(data, pDescr->offset);
+
         do
         { /* get data element */
           ElementCount++;
 
-        if (ElementCount >= nSizeArray)
+        if (ElementCount > nSizeArray)
         {
           /* error: too many elements in recursive array. Increase its size! */
           return ProcessError(tree , ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
@@ -1532,7 +1554,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
           csnStreamInit(&arT, bit_offset, remaining_bits_len, ar->pinfo);
           increment_dissection_depth(ar->pinfo);
-          Status = csnStreamDissector(test_tree, &arT, (const CSN_DESCR *)pDescr->descr.ptr, tvb, pvDATA(data, pDescr->offset), ett_csn1);
+          Status = csnStreamDissector(test_tree, &arT, (const CSN_DESCR *)pDescr->descr.ptr, tvb, pui8, ett_csn1);
           decrement_dissection_depth(ar->pinfo);
 
           if (Status >= 0)
@@ -1624,7 +1646,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
       {
         ar->remaining_bits_len  = remaining_bits_len;
         ar->bit_offset = bit_offset;
-        return remaining_bits_len;
+        return (int16_t)MIN(remaining_bits_len, INT16_MAX);
       }
 
       default:
