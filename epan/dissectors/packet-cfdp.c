@@ -1211,7 +1211,7 @@ static uint32_t dissect_cfdp_metadata_pdu(tvbuff_t *tvb, packet_info *pinfo, pro
 }
 
 /* Dissect the NAK PDU */
-static uint32_t dissect_cfdp_nak_pdu(tvbuff_t *tvb, proto_tree *tree, uint32_t ext_offset, unsigned ext_packet_len){
+static uint32_t dissect_cfdp_nak_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t ext_offset, unsigned ext_packet_len){
 
     uint32_t offset = ext_offset;
     unsigned cfdp_packet_data_length = ext_packet_len;
@@ -1220,6 +1220,11 @@ static uint32_t dissect_cfdp_nak_pdu(tvbuff_t *tvb, proto_tree *tree, uint32_t e
     offset += 4;
     proto_tree_add_item(tree, hf_cfdp_nak_sp_scope, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
+    /* Directive code and the two scope fields take 9 bytes of the data. */
+    if ((int)cfdp_packet_data_length < 9) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_cfdp_bad_length, tvb, offset, 0, "Wrong length for the NAK PDU");
+        return offset;
+    }
     proto_tree_add_item(tree, hf_cfdp_segment_requests, tvb, offset, cfdp_packet_data_length-9, ENC_NA);
     offset += cfdp_packet_data_length-9;
 
@@ -1368,7 +1373,7 @@ dissect_cfdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                 break;
 
             case NAK_PDU:
-                offset = dissect_cfdp_nak_pdu(tvb, cfdp_file_directive_header_tree, offset, cfdp_packet_data_length);
+                offset = dissect_cfdp_nak_pdu(tvb, pinfo, cfdp_file_directive_header_tree, offset, cfdp_packet_data_length);
                 break;
 
             case PROMPT_PDU:
@@ -1397,8 +1402,12 @@ dissect_cfdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 
         offset += 4;
 
-        proto_tree_add_item(cfdp_file_data_header_tree, hf_cfdp_user_data, tvb, offset, cfdp_packet_data_length-4, ENC_NA);
-        offset += cfdp_packet_data_length-4;
+        if (cfdp_packet_data_length < 4) {
+            proto_tree_add_expert_format(cfdp_file_data_header_tree, pinfo, &ei_cfdp_bad_length, tvb, offset, 0, "Wrong length for the file data PDU");
+        } else {
+            proto_tree_add_item(cfdp_file_data_header_tree, hf_cfdp_user_data, tvb, offset, cfdp_packet_data_length-4, ENC_NA);
+            offset += cfdp_packet_data_length-4;
+        }
 
     }
     if(first_byte & HDR_CRCF){
@@ -1507,6 +1516,10 @@ dissect_cfdp_as_subtree(tvbuff_t *tvb,  packet_info *pinfo, proto_tree *tree, in
                 offset = dissect_cfdp_metadata_pdu(tvb, pinfo, cfdp_file_directive_header_tree, offset, cfdp_data_len);
                 break;
 
+            case NAK_PDU:
+                offset = dissect_cfdp_nak_pdu(tvb, pinfo, cfdp_file_directive_header_tree, offset, cfdp_data_len);
+                break;
+
             case PROMPT_PDU:
                 offset = dissect_cfdp_prompt_pdu(tvb, pinfo, cfdp_file_directive_header_tree, offset);
                 break;
@@ -1531,8 +1544,12 @@ dissect_cfdp_as_subtree(tvbuff_t *tvb,  packet_info *pinfo, proto_tree *tree, in
 
         offset += 4;
 
-        proto_tree_add_item(cfdp_file_data_header_tree, hf_cfdp_user_data, tvb, offset, cfdp_data_len-4, ENC_NA);
-        offset += cfdp_data_len-4;
+        if (cfdp_data_len < 4) {
+            proto_tree_add_expert_format(cfdp_file_data_header_tree, pinfo, &ei_cfdp_bad_length, tvb, offset, 0, "Wrong length for the file data PDU");
+        } else {
+            proto_tree_add_item(cfdp_file_data_header_tree, hf_cfdp_user_data, tvb, offset, cfdp_data_len-4, ENC_NA);
+            offset += cfdp_data_len-4;
+        }
 
     }
     if(first_byte & HDR_CRCF){
@@ -1548,8 +1565,8 @@ dissect_cfdp_as_subtree(tvbuff_t *tvb,  packet_info *pinfo, proto_tree *tree, in
     }
 
     if ( cfdp_data_end>(unsigned)offset ) {
-        proto_tree_add_string(cfdp_header_tree, hf_cfdp_file_data_pdu, tvb, offset, cfdp_data_len,
-                              wmem_strdup_printf(pinfo->pool, "<%d bytes>", cfdp_data_len));
+        proto_tree_add_string(cfdp_header_tree, hf_cfdp_file_data_pdu, tvb, offset, cfdp_data_end-(unsigned)offset,
+                              wmem_strdup_printf(pinfo->pool, "<%u bytes>", cfdp_data_end-(unsigned)offset));
     }
     return;
 }
