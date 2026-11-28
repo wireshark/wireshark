@@ -1752,7 +1752,10 @@ static int dissect_cops_pr_object_data(tvbuff_t *tvb, packet_info *pinfo, uint32
                  * does not work here.
                  * -- a lazy lego
                  */
-                hfid = oid_info->value_hfid;
+                if (oid_info->value_hfid > -1)
+                    hfid = oid_info->value_hfid;
+                else
+                    hfid = cops_tag_cls2syntax( ber_tag, ber_class );
                 oid_info = (oid_info_t *)wmem_tree_lookup32((*oid_info_p)->children,oid_info->subid+1);
             } else
                 hfid = cops_tag_cls2syntax( ber_tag, ber_class );
@@ -3660,7 +3663,7 @@ cops_opaque_data(tvbuff_t *tvb, proto_tree *st, unsigned object_len, uint32_t of
      offset += 4;
 
      /* Opaque Data */
-     proto_tree_add_item(stt, hf_cops_opaque_data, tvb, offset, 8, ENC_NA);
+     proto_tree_add_item(stt, hf_cops_opaque_data, tvb, offset, object_len - 4, ENC_NA);
 }
 
 /* Cops - Section : Gate Time Info */
