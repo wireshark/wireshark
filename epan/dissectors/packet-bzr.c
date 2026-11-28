@@ -84,11 +84,15 @@ get_bzr_pdu_len(packet_info *pinfo _U_, tvbuff_t *parent_tvb, unsigned offset, u
     if (!tvb_find_line_end_remaining(tvb, 0, &protocol_version_len, &next_offset)) /* End of the packet not seen yet */
         return false;
 
-    len += protocol_version_len + 1;
+    /* The line end can be CRLF, so count up to the next line, not to the
+     * length of the line plus one. */
+    len = next_offset;
 
     /* Headers */
     current_len = len;
-    len += get_bzr_prefixed_len(tvb, next_offset);
+    if (tvb_reported_length_remaining(tvb, len) < 4) /* Length prefix not seen yet */
+        return false;
+    len += get_bzr_prefixed_len(tvb, len);
     if (current_len >= len) /* Make sure we're advancing */
         return false;
 
@@ -100,6 +104,8 @@ get_bzr_pdu_len(packet_info *pinfo _U_, tvbuff_t *parent_tvb, unsigned offset, u
         case 's':
         case 'b':
             current_len = len;
+            if (tvb_reported_length_remaining(tvb, len) < 4) /* Length prefix not seen yet */
+                return false;
             len += get_bzr_prefixed_len(tvb, len);
             if (current_len >= len) /* Make sure we're advancing */
                 return false;
