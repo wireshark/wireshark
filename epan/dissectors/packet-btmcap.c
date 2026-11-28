@@ -408,8 +408,8 @@ proto_register_btmcap(void)
 void
 proto_reg_handoff_btmcap(void)
 {
-    dissector_add_string("bluetooth.uuid", "1e", btmcap_handle);
-    dissector_add_string("bluetooth.uuid", "1f", btmcap_handle);
+    dissector_add_string("bluetooth.uuid", "001e", btmcap_handle);
+    dissector_add_string("bluetooth.uuid", "001f", btmcap_handle);
     dissector_add_string("bluetooth.uuid", "1400", btmcap_handle);
     dissector_add_string("bluetooth.uuid", "1401", btmcap_handle);
     dissector_add_string("bluetooth.uuid", "1402", btmcap_handle);
