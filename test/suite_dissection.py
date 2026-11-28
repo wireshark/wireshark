@@ -30498,6 +30498,22 @@ class TestDissectClassicstun:
         assert stdout.splitlines() == ['25']
 
 
+    def test_classicstun_late_request(self, cmd_tshark, capture_file, test_env):
+        '''A response that comes before a request with the same
+        transaction ID is not matched to that later request, in one pass
+        and in two (Classic STUN: Fix offset width and responses to later
+        requests); the normal pair is matched.'''
+        for passes, expected in (
+                ((), ['1\t\t\t', '2\t\t\t', '3\t\t\t', '4\t\t3\t1.000000000']),
+                (('-2',), ['1\t\t\t', '2\t\t\t', '3\t4\t\t', '4\t\t3\t1.000000000'])):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('classicstun_late_request.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eclassicstun.response_in',
+                    '-eclassicstun.response_to', '-eclassicstun.time',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == expected
+
+
 class TestDissectClearcase:
     def test_clearcase_protocols(self, cmd_tshark, capture_file, test_env):
         '''ClearCase NULL calls and replies over UDP and TCP and the
