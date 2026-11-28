@@ -32770,6 +32770,33 @@ class TestDissectCops:
             ), encoding='utf-8', env=test_env)
         assert count_output(stdout) == 0
 
+    def test_cops_matching_bounded(self, cmd_tshark, capture_file, test_env):
+        '''Requests with a null handle pile up in one list: a response
+        only looks at the most recent 256 of them, so a CAT whose OPN
+        (frame 5) is followed by 300 KAs is not matched (frame 8; it
+        matched before "COPS: Stop request/response matching from being
+        quadratic"). The other requests and responses are matched by
+        handle, and a REQ and a DEC with a null handle are not. The links
+        are generated on the second pass and are the same however often
+        the frames are dissected.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cops_matching.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+        stdout = subprocess.check_output((cmd_tshark, '-2',
+                '-r', capture_file('cops_matching.pcap.gz'),
+                '-Y', 'cops.response_in || cops.response_to',
+                '-Tfields', '-eframe.number', '-ecops.response_in',
+                '-ecops.response_to',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == [
+            '1\t2\t', '2\t\t1', '3\t4\t', '4\t\t3', '6\t9\t',
+            '9\t\t6', '10\t11\t', '11\t\t10',
+        ]
+
 
 TOTEMNET_KEYS = ('-o', 'corosync_totemnet.private_keys:wrongkey;secret;other key')
 
