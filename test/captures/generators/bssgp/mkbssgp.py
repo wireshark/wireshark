@@ -401,9 +401,8 @@ def pdus_main():
 
     # 0x80 - 0x85 MBMS
     sess = telv(0x5d, b'\x09')
-    # MBMS Routing Area List: one RAI, length 8 (the dissector reads the RAI
-    # from the count octet and steps 8 octets, see README)
-    ra_list = telv(0x61, bytes.fromhex('10f010000101') + b'\x00\x00')
+    # MBMS Routing Area List: the count octet and one 8 octet RAI
+    ra_list = telv(0x61, bytes([0x10]) + bytes.fromhex('00f110000101') + b'\x00\x00')
     start = (tmgi + sess + telv(0x3a, QOS) + telv(0x5f, b'\x01\x00\x01\x00\x02') +
              ra_list + telv(0x5e, b'\x00\x00\x10') + telv(0x62, b'\x01') +
              telv(0x71, b'\x04') + telv(0x17, b'\x45') + telv(0x72, b'\x02'))

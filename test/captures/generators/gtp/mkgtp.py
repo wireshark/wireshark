@@ -244,7 +244,7 @@ def ie_samples(ver):
         b'\x05' + u32(0x1234) + b'\x05' + bytes([0xf1, 0x01, 2, 9, 9]) + bytes([3]) + b'abc' + bytes([0]) + b'\x01\x00')
     add(0x9d, bytes.fromhex('f5') + b'\x01\x02\x03' + PLMN + b'\x07', bytes.fromhex('d5') + b'\x01\x02\x03' + PLMN,
         bytes.fromhex('e5') + b'\x01\x02\x03' + b'\x07', bytes.fromhex('c5') + b'\x01\x02\x03')
-    add(0x9e, bytes(8), bytes(9), bytes(10))
+    add(0x9e, bytes(8), bytes(9), bytes(13))   # the eNB variant: a TAI and an 8 octet Global eNB ID
     add(0x9f, b'\x80')
     add(0xa0, b'\x01' + u16(0x1234) + u16(0x5678), b'\x00' + u16(0x1234))
     add(0xa1, b'\x00')
