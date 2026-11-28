@@ -28271,6 +28271,29 @@ class TestDissectCigi:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['Host => IG (576 bytes)', 'IG => Host (161 bytes)']
 
+    def test_cigi_symbol_limits(self, cmd_tshark, capture_file, test_env):
+        '''The CIGI 3.3 Symbol Circle and Line Definition dissectors are
+        also reached through the cigi3.packet_id table, with any length.
+        9 circles and 29 vertices are decoded, more are flagged and
+        consumed instead of failing an assertion, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cigi_symbols.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.malformed',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            circles = '_ws.malformed\tToo many circles (at most 9)'
+            vertices = '_ws.malformed\tToo many vertices (at most 29)'
+            assert stdout.splitlines() == [
+                '1\t\t',
+                '2\t\t',
+                '3\t' + circles,
+                '4\t' + circles,
+                '5\t\t',
+                '6\t' + vertices,
+                '7\t' + vertices,
+            ]
+
 
 class TestDissectCimd:
     def test_cimd_protocols(self, cmd_tshark, capture_file, test_env):
