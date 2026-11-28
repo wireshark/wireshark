@@ -190,6 +190,8 @@ dissect_bthci_iso(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     k_interface_id      = bluetooth_data->interface_id;
     k_adapter_id        = bluetooth_data->adapter_id;
     k_stream_handle     = flags & 0x0fff;
+    /* Without a stream to ACL handle pair, look up the stream handle itself */
+    k_connection_handle = k_stream_handle;
     direction           = pinfo->p2p_dir;
     k_frame_number      = pinfo->num;
 
