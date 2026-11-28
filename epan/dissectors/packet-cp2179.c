@@ -811,8 +811,7 @@ static request_frame* copy_request_frame(tvbuff_t *tvb  )
     /* Get Details for all Requested Points */
     else {
         num_objects = frame->numberofcharacters;
-        frame->requested_points = wmem_alloc_array(wmem_file_scope(), uint8_t, num_objects);
-        tvb_memcpy(tvb, frame->requested_points, offset, num_objects * sizeof(uint8_t));
+        frame->requested_points = (uint8_t *)tvb_memdup(wmem_file_scope(), tvb, offset, num_objects * sizeof(uint8_t));
         /* offset += num_objects * sizeof(uint8_t); */
     }
     frame->num_requested_points = num_objects;
