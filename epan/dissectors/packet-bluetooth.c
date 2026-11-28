@@ -976,7 +976,7 @@ dissect_bluetooth_ubertooth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     bluetooth_data->previous_protocol_data_type = BT_PD_UBERTOOTH_DATA;
     bluetooth_data->previous_protocol_data.ubertooth_data = (ubertooth_data_t *)data;
 
-    call_dissector(btle_handle, tvb, pinfo, tree);
+    call_dissector_with_data(btle_handle, tvb, pinfo, tree, bluetooth_data);
 
     return tvb_captured_length(tvb);
 }
@@ -1790,7 +1790,7 @@ dissect_btad_apple_continuity(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree 
                         offset += 3;
                         proto_tree_add_item(main_tree, hf_btad_apple_nearbyaction_wifijoin_email, tvb, offset, 3, ENC_NA);
                         offset += 3;
-                        proto_tree_add_item(main_tree, hf_btad_apple_nearbyaction_wifijoin_ssid, tvb, offset + 9, 3, ENC_NA);
+                        proto_tree_add_item(main_tree, hf_btad_apple_nearbyaction_wifijoin_ssid, tvb, offset, 3, ENC_NA);
                         offset += 3;
                         break;
                     case 9: /* iOS Setup */
