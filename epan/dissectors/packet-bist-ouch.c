@@ -527,7 +527,7 @@ ob_track_and_annotate(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pt, proto_i
 
     const uint32_t idx  = pd ? pd->idx : 0;
     const uint32_t gidx = pd ? pd->global_index : 0;
-    const uint32_t gid  = (pd && pd->group) ? pd->group->group_id : 0;
+    const uint32_t gid  = (pd && pd->group) ? ob_canonicalize_root(pd->group)->group_id : 0;
 
     if (bist_ouch_show_group_id_in_info && gid > 0)
         col_append_fstr(pinfo->cinfo, COL_INFO, " OrderChainID#%u", gid);
@@ -542,7 +542,7 @@ ob_track_and_annotate(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pt, proto_i
                                 ett_bist_ouch_orderbook, &ob_item, "Orderbook");
     if (ob_item) proto_item_set_generated(ob_item);
 
-    const char *canon_iot = (pd && pd->group) ? pd->group->initial_token : NULL;
+    const char *canon_iot = (pd && pd->group) ? ob_canonicalize_root(pd->group)->initial_token : NULL;
     if (!canon_iot && ti.has_iot) canon_iot = ti.iot;
 
     if (canon_iot) {
@@ -575,12 +575,12 @@ ob_track_and_annotate(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pt, proto_i
         proto_item_set_generated(pi);
     }
     if (pd && pd->group) {
-        uint32_t display_total = pd->group->total;
+        /* Add links to first, last, previous and next frames */
+        order_group_t *root = ob_canonicalize_root(pd->group);
+        uint32_t display_total = root->total;
         if (display_total == 0 && idx > 0) display_total = idx;
         proto_item *pi = proto_tree_add_uint(ob_tree, hf_ob_group_size, tvb, 0, 0, display_total);
         proto_item_set_generated(pi);
-        /* Add links to first, last, previous and next frames */
-        order_group_t *root = pd->group;
         if (root && root->first_frame) {
             proto_item *pf = proto_tree_add_uint(ob_tree, hf_ob_first_frame, tvb, 0, 0, root->first_frame);
             proto_item_set_generated(pf);
