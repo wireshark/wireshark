@@ -34557,6 +34557,22 @@ class TestDissectCredssp:
             '32 CredSSP', '33 CredSSP', '34 CredSSP',
             '35', '36', '37', '38', '39', '40']
 
+    def test_credssp_heuristic_bounds(self, cmd_tshark, capture_file, test_env):
+        '''Three 8-octet PDUs handed to the "credssp_tls" heuristic whose
+        BER headers promise more octets than the heuristic checked for. The
+        heuristic used to throw a bounds error that aborted the heuristic
+        list; since commit "CredSSP: Do not throw from the heuristic
+        dissector, reset RGC package" it rejects them: every frame is plain
+        data, with no malformed packet and no expert info, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('credssp_heur_bounds.pcap.gz'),
+                    '-Tfields', '-eframe.protocols', '-e_ws.malformed',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['exported_pdu:data\t\t'] * 3
+
 
 class TestDissectCrmf:
     def test_crmf_protocols(self, cmd_tshark, capture_file, test_env):
