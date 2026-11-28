@@ -630,6 +630,7 @@ static bool visual_dump_open(wtap_dumper *wdh, int *err, char **err_info _U_)
     visual->index_table_size = 1024;
     visual->index_table = 0;
     visual->next_offset = CAPTUREFILE_HEADER_SIZE;
+    visual->start_time = 0;     /* set from the first packet, if any */
 
     /* All of the fields in the file header aren't known yet so
        just skip over it for now.  It will be created after all
