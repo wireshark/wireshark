@@ -1505,9 +1505,9 @@ dissect_coap_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
 	coap_token_str = NULL;
 
 	if (token_len > 0) {
-		/* This has to be file scope as the token string is stored in the map
-		 * for conversation lookup */
-		coap_token_str = tvb_bytes_to_str_punct(wmem_file_scope(), tvb, offset, token_len, ' ');
+		/* Only a copy made when a transaction is inserted in the map
+		 * is file scope, so that re-dissection does not grow it */
+		coap_token_str = tvb_bytes_to_str_punct(pinfo->pool, tvb, offset, token_len, ' ');
 		proto_tree_add_item(coap_tree, hf_coap_token,
 				    tvb, offset, token_len, ENC_NA);
 		offset += token_len;
@@ -1516,7 +1516,7 @@ dissect_coap_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
 		coap_trans_key = coap_token_str;
 	} else {
 		/* Use the message id for transaction key */
-		coap_trans_key = wmem_strdup_printf(wmem_file_scope(), "%u", mid);
+		coap_trans_key = wmem_strdup_printf(pinfo->pool, "%u", mid);
 	}
 
 	/* process options */
@@ -1543,6 +1543,17 @@ dissect_coap_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
 		/* Try and look up a matching token. If it's the first
 		 * sight of a request, there shouldn't be one */
 		coap_trans = (coap_transaction *)wmem_map_lookup(ccinfo->messages, coap_trans_key);
+		if (coap_trans && PINFO_FD_VISITED(pinfo) && (code_class >= 2) && (code_class <= 5)) {
+			/* The transaction may have been created by a request that
+			 * comes after this response. Use it only if the first pass
+			 * matched this response to it. */
+			coap_request_response *rr = (coap_request_response *)wmem_map_lookup(coap_trans->req_rsp, GINT_TO_POINTER(mid));
+			if (!rr ||
+			    !((rr->req_frame != 0 && rr->req_frame < pinfo->num) ||
+			      (rr->rsp_frame != 0 && rr->rsp_frame <= pinfo->num))) {
+				coap_trans = NULL;
+			}
+		}
 		if (!coap_trans) {
 			if ((!PINFO_FD_VISITED(pinfo)) && (code_class == 0)) {
 				/* New request - log it */
@@ -1567,8 +1578,11 @@ dissect_coap_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
 					if (coinfo->oscore_info->piv) {
 						coap_trans->oscore_info->request_piv = (uint8_t *) wmem_memdup(wmem_file_scope(), coinfo->oscore_info->request_piv, coinfo->oscore_info->request_piv_len);
 					}
+					/* piv points into pinfo->pool memory */
+					coap_trans->oscore_info->piv = NULL;
+					coap_trans->oscore_info->piv_len = 0;
 				}
-				wmem_map_insert(ccinfo->messages, coap_trans_key, (void *)coap_trans);
+				wmem_map_insert(ccinfo->messages, wmem_strdup(wmem_file_scope(), coap_trans_key), (void *)coap_trans);
 			}
 		} else {
 			if ((code_class >= 2) && (code_class <= 5)) {
@@ -1635,7 +1649,7 @@ dissect_coap_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
 			proto_item_set_generated(pi);
 
 			fragment_head *frag_msg = fragment_add_seq_check(&coap_block_reassembly_table, tvb, offset,
-									 pinfo, 0, NULL, coinfo->block_number,
+									 pinfo, coap_block_id(pinfo, coinfo), NULL, coinfo->block_number,
 									 coap_length - offset, coinfo->block_mflag);
 			payload_tvb = process_reassembled_data(tvb, offset, pinfo, "Reassembled CoAP blocks",
 								      frag_msg, &coap_block_frag_items, NULL, coap_tree);
