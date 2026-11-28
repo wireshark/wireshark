@@ -175,6 +175,7 @@ static expert_field ei_dlms_check_sequence;
 static expert_field ei_dlms_access_req_choice;
 static expert_field ei_dlms_planar_type;
 static expert_field ei_dlms_compact_array_bad;
+static expert_field ei_dlms_compact_array_budget;
 
 static dissector_handle_t cosem_handle;
 static dissector_handle_t dlms_handle;
@@ -1299,7 +1300,7 @@ static int dlms_get_type_description_length(tvbuff_t* tvb, packet_info* pinfo, i
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)
-static proto_item* dlms_dissect_compact_array_content(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, int description_offset, int* content_offset)
+static proto_item* dlms_dissect_compact_array_content(tvbuff_t* desc_tvb, tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, int description_offset, int* content_offset, unsigned* budget)
 {
     proto_item* item, * subitem;
     proto_tree* subtree;
@@ -1308,31 +1309,43 @@ static proto_item* dlms_dissect_compact_array_content(tvbuff_t* tvb, packet_info
     increment_dissection_depth_by_n(pinfo, 3);
 
     item = proto_tree_add_item(tree, hf_dlms_data, tvb, *content_offset, 0, ENC_NA);
-    choice = tvb_get_uint8(tvb, description_offset);
+    /* Work budget per compact array: members that use no content would
+     * otherwise be walked again for every content byte. */
+    if (*budget == 0) {
+        expert_add_info(pinfo, item, &ei_dlms_compact_array_budget);
+        decrement_dissection_depth_by_n(pinfo, 3);
+        return item;
+    }
+    (*budget)--;
+    if (*budget == 0) {
+        /* The callers stop at a zero budget; say so once, here */
+        expert_add_info(pinfo, item, &ei_dlms_compact_array_budget);
+    }
+    choice = tvb_get_uint8(desc_tvb, description_offset);
     description_offset += 1;
     if (choice == 1) { /* array */
-        uint16_t i, elements = tvb_get_ntohs(tvb, description_offset);
+        uint16_t i, elements = tvb_get_ntohs(desc_tvb, description_offset);
         description_offset += 2;
         proto_item_set_text(item, "Array (%u elements)", elements);
         subtree = proto_item_add_subtree(item, ett_dlms_composite_data);
         for (i = 0; i < elements; i++) {
             int element_offset = *content_offset;
-            subitem = dlms_dissect_compact_array_content(tvb, pinfo, subtree, description_offset, content_offset);
+            subitem = dlms_dissect_compact_array_content(desc_tvb, tvb, pinfo, subtree, description_offset, content_offset, budget);
             proto_item_prepend_text(subitem, "[%u] ", i + 1);
             /* Elements that use no content (null) would only repeat; with
              * nested arrays of up to 65535 elements that never ends. */
-            if (*content_offset == element_offset) {
+            if (*content_offset == element_offset || *budget == 0) {
                 break;
             }
         }
     }
     else if (choice == 2) { /* structure */
-        unsigned elements = dlms_get_length(tvb, &description_offset);
+        unsigned elements = dlms_get_length(desc_tvb, &description_offset);
         proto_item_set_text(item, "Structure");
         subtree = proto_item_add_subtree(item, ett_dlms_composite_data);
-        while (elements != 0) {
-            dlms_dissect_compact_array_content(tvb, pinfo, subtree, description_offset, content_offset);
-            description_offset += dlms_get_type_description_length(tvb, pinfo, description_offset);
+        while (elements != 0 && *budget != 0) {
+            dlms_dissect_compact_array_content(desc_tvb, tvb, pinfo, subtree, description_offset, content_offset, budget);
+            description_offset += dlms_get_type_description_length(desc_tvb, pinfo, description_offset);
             elements--;
         }
     }
@@ -1386,12 +1399,15 @@ static proto_item* dlms_dissect_data(tvbuff_t* tvb, packet_info* pinfo, proto_tr
         tvbuff_t *contents_tvb;
         int contents_offset = 0;
         unsigned elements;
+        unsigned budget;
         subtree = proto_item_add_subtree(item, ett_dlms_composite_data);
         description_item = proto_tree_add_item(subtree, hf_dlms_type_description, tvb, description_offset, description_length, ENC_NA);
         *offset += description_length;
         length = dlms_dissect_length(tvb, subtree, offset);
         elements = 0;
         contents_tvb = tvb_new_subset_length(tvb, *offset, length);
+        /* Bound the work per compact array: 8 member visits per content byte */
+        budget = 8 * tvb_reported_length(contents_tvb) + 64;
         /* The length here is an actual byte length instead of a number
          * of array elements matching the description. Due to this, the
          * compact array can be syntatically valid according to the ASN.1
@@ -1402,10 +1418,13 @@ static proto_item* dlms_dissect_data(tvbuff_t* tvb, packet_info* pinfo, proto_tr
          * proper offset.
          */
         while (tvb_reported_length_remaining(contents_tvb, contents_offset)) {
-            subitem = dlms_dissect_compact_array_content(contents_tvb, pinfo, subtree, 0, &contents_offset);
+            subitem = dlms_dissect_compact_array_content(tvb, contents_tvb, pinfo, subtree, description_offset, &contents_offset, &budget);
             proto_item_prepend_text(subitem, "[%u] ", ++elements);
             if (contents_offset == 0) {
                 expert_add_info(pinfo, description_item, &ei_dlms_compact_array_bad);
+                break;
+            }
+            if (budget == 0) {
                 break;
             }
         }
@@ -2502,6 +2521,7 @@ void proto_register_cosem(void) {
         { &ei_dlms_check_sequence, { "dlms.check_sequence", PI_CHECKSUM, PI_WARN, "Bad HDLC check sequence field value", EXPFILL } },
         { &ei_dlms_access_req_choice, { "dlms.access_request_choice", PI_PROTOCOL, PI_WARN, "Invalid Access-Request-Specification CHOICE", EXPFILL } },
         { &ei_dlms_planar_type, { "dlms.planar_type", PI_PROTOCOL, PI_WARN, "Invalid planar data type", EXPFILL } },
+        { &ei_dlms_compact_array_budget, { "dlms.compact_array.budget", PI_PROTOCOL, PI_WARN, "Compact array decoding stopped: too many members for the contents length", EXPFILL } },
         { &ei_dlms_compact_array_bad, { "dlms.compact_array.bad", PI_PROTOCOL, PI_WARN, "Compact array description and contents are inconsistent", EXPFILL } },
     };
 
