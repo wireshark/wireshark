@@ -1286,7 +1286,7 @@ static void dissect_rrc_lte_nr(tvbuff_t *tvb, int offset,
 
         /* Set MAC-NR info for this PDU.  Needed so that UEId can be found for this frame,
          * as used by MAC/RLC/PDCP configuration from RRC dissector */
-        if (ueid) {
+        if (ueid && (get_mac_nr_proto_data(pinfo) == NULL)) {
             struct mac_nr_info *p_mac_nr_info;
             p_mac_nr_info = wmem_new0(wmem_file_scope(), struct mac_nr_info);
             p_mac_nr_info->ueid = ueid;
@@ -2451,6 +2451,30 @@ dct2000_key_value(const char *string)
 }
 
 
+/* True if the key string holds exactly 32 hex digits (spaces and dashes
+   allowed), as the PDCP-NR/LTE key parsing requires. */
+static bool
+dct2000_key_string_ok(const char *key)
+{
+    unsigned digits = 0;
+
+    for (; *key != '\0'; key++) {
+        if (digits == 32) {
+            /* Anything after the 32nd digit is rejected */
+            return false;
+        }
+        if ((*key == ' ') || (*key == '-')) {
+            continue;
+        }
+        if (!g_ascii_isxdigit(*key)) {
+            return false;
+        }
+        digits++;
+    }
+    return digits == 32;
+}
+
+
 /*****************************************/
 /* Main dissection function.             */
 /*****************************************/
@@ -2527,19 +2551,25 @@ dissect_catapult_dct2000(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
         }
 
         /* Seconds. */
+        /* Only the last 9 digits of the integer part are used, so that
+           the value cannot overflow. Non-digits count as 0. */
         int seconds = 0;
         int multiplier = 1;
-        for (int d=timestamp_length-7; d >= 0; d--) {
-            seconds += ((timestamp_string[d]-'0') * multiplier);
+        for (int d=timestamp_length-7; d >= 0 && multiplier < 1000000000; d--) {
+            if (g_ascii_isdigit(timestamp_string[d])) {
+                seconds += ((timestamp_string[d]-'0') * multiplier);
+            }
             multiplier *= 10;
         }
 
         /* Subseconds (4 digits). N.B. trailing zeros are written out by wiretap module. */
         int subseconds = 0;
-        subseconds += (timestamp_string[timestamp_length-2]-'0');
-        subseconds += (timestamp_string[timestamp_length-3]-'0')*10;
-        subseconds += (timestamp_string[timestamp_length-4]-'0')*100;
-        subseconds += (timestamp_string[timestamp_length-5]-'0')*1000;
+        for (int d=(int)timestamp_length-5; d <= (int)timestamp_length-2; d++) {
+            subseconds *= 10;
+            if (g_ascii_isdigit(timestamp_string[d])) {
+                subseconds += (timestamp_string[d]-'0');
+            }
+        }
 
         proto_tree_add_double(dct2000_tree, hf_catapult_dct2000_timestamp, tvb,
                               offset, timestamp_length,
@@ -3062,7 +3092,7 @@ dissect_catapult_dct2000(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                         /* Pad out to nearest 4 bytes if necessary. */
                         /* Convert data to hex. */
                         #define MAX_NRUP_DATA_LENGTH 200
-                        static uint8_t nrup_data[MAX_NRUP_DATA_LENGTH];
+                        uint8_t *nrup_data = (uint8_t *)wmem_alloc(pinfo->pool, MAX_NRUP_DATA_LENGTH);
                         int idx;
 
                         /* The rest (or all) is data! */
@@ -3089,38 +3119,52 @@ dissect_catapult_dct2000(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 
                 /* Read key info from formatted lines */
                 /* e.g. NRPDCP: RRCPRIM:ueId=   1;setThreadAuthKey: RRC id=1 alg 2 key: 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 */
-                if (strstr(string, "setThreadAuthKey:")) {
-                    unsigned ue_id, id, alg;
-                    if (!PINFO_FD_VISITED(pinfo) && sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadAuthKey: RRC id=%u alg %u key: ", &ue_id, &id, &alg) == 3) {
-                        char *key = dct2000_key_value(string);
-                        if (key != NULL) {
-                            set_pdcp_nr_rrc_integrity_key(ue_id, key, pinfo->num);
-                            g_free(key);
+                bool is_auth_key = (strstr(string, "setThreadAuthKey:") != NULL);
+                if (is_auth_key || strstr(string, "setThreadCryptKey:")) {
+                    unsigned ue_id = 0, id = 0, alg = 0;
+                    bool user_plane = false;
+                    bool found;
+                    if (is_auth_key) {
+                        found = (sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadAuthKey: RRC id=%u alg %u key: ", &ue_id, &id, &alg) == 3);
+                        if (!found) {
+                            found = user_plane = (sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadAuthKey: UP id=%u alg %u key: ", &ue_id, &id, &alg) == 3);
                         }
                     }
-                    else if (!PINFO_FD_VISITED(pinfo) && sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadAuthKey: UP id=%u alg %u key: ", &ue_id, &id, &alg) == 3) {
-                        char *key = dct2000_key_value(string);
-                        if (key != NULL) {
-                            set_pdcp_nr_up_integrity_key(ue_id, key, pinfo->num);
-                            g_free(key);
+                    else {
+                        found = (sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadCryptKey: RRC id=%u alg %u key: ", &ue_id, &id, &alg) == 3);
+                        if (!found) {
+                            found = user_plane = (sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadCryptKey: UP id=%u alg %u key: ", &ue_id, &id, &alg) == 3);
                         }
                     }
-                }
-                else if (strstr(string, "setThreadCryptKey:")) {
-                    unsigned ue_id, id, alg;
-                    if (!PINFO_FD_VISITED(pinfo) && sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadCryptKey: RRC id=%u alg %u key: ", &ue_id, &id, &alg) == 3) {
-                        char *key = dct2000_key_value(string);
-                        if (key != NULL) {
-                            set_pdcp_nr_rrc_ciphering_key(ue_id, key, pinfo->num);
-                            g_free(key);
+                    char *key = found ? dct2000_key_value(string) : NULL;
+                    if (key != NULL) {
+                        /* The key check is done on every pass, the keys are
+                           only stored on the first one. The PDCP-NR dissector
+                           does not report keys from the capture itself. */
+                        bool key_ok = dct2000_key_string_ok(key);
+                        if (!PINFO_FD_VISITED(pinfo)) {
+                            if (is_auth_key) {
+                                if (user_plane) {
+                                    set_pdcp_nr_up_integrity_key(ue_id, key, pinfo->num);
+                                }
+                                else {
+                                    set_pdcp_nr_rrc_integrity_key(ue_id, key, pinfo->num);
+                                }
+                            }
+                            else {
+                                if (user_plane) {
+                                    set_pdcp_nr_up_ciphering_key(ue_id, key, pinfo->num);
+                                }
+                                else {
+                                    set_pdcp_nr_rrc_ciphering_key(ue_id, key, pinfo->num);
+                                }
+                            }
                         }
-                    }
-                    else if (!PINFO_FD_VISITED(pinfo) && sscanf(string, "NRPDCP: RRCPRIM:ueId=   %u;setThreadCryptKey: UP id=%u alg %u key: ", &ue_id, &id, &alg) == 3) {
-                        char *key = dct2000_key_value(string);
-                        if (key != NULL) {
-                            set_pdcp_nr_up_ciphering_key(ue_id, key, pinfo->num);
-                            g_free(key);
+                        if (!key_ok) {
+                            expert_add_info_format(pinfo, string_ti, &ei_catapult_dct2000_malformed,
+                                                   "Key must have 32 hex digits");
                         }
+                        g_free(key);
                     }
                 }
 
@@ -3141,7 +3185,7 @@ dissect_catapult_dct2000(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                     /* Payload is the hex after '$'. An odd number of digits
                        used to step over the NUL and keep reading. */
                     const char *raw_dollar = strchr(string, '$');
-                    static uint8_t eth_data[36000];
+                    uint8_t *eth_data = (uint8_t *)wmem_alloc(pinfo->pool, 36000);
                     int idx = (int)dct2000_hex_to_bytes(raw_dollar != NULL ?
                                                        raw_dollar + 1 : NULL,
                                                        eth_data, 36000);
@@ -3376,16 +3420,28 @@ dissect_catapult_dct2000(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                     /* Set source and dest columns now (will be overwritten if
                        src and dst IP addresses set) */
                     if (source_addr_offset) {
-                        col_append_fstr(pinfo->cinfo, COL_DEF_SRC,
-                                        "(%s:%u)",
-                                        get_hostname(tvb_get_ipv4(tvb, source_addr_offset)),
-                                        tvb_get_ntohs(tvb, source_port_offset));
+                        const char *src_name = (source_addr_length == 4) ?
+                                get_hostname(tvb_get_ipv4(tvb, source_addr_offset)) :
+                                get_hostname6(&sourcev6);
+                        if (source_port_offset) {
+                            col_append_fstr(pinfo->cinfo, COL_DEF_SRC, "(%s:%u)", src_name,
+                                            tvb_get_ntohs(tvb, source_port_offset));
+                        }
+                        else {
+                            col_append_fstr(pinfo->cinfo, COL_DEF_SRC, "(%s)", src_name);
+                        }
                     }
                     if (dest_addr_offset) {
-                        col_append_fstr(pinfo->cinfo, COL_DEF_DST,
-                                        "(%s:%u)",
-                                        get_hostname(tvb_get_ipv4(tvb, dest_addr_offset)),
-                                        tvb_get_ntohs(tvb, dest_port_offset));
+                        const char *dst_name = (dest_addr_length == 4) ?
+                                get_hostname(tvb_get_ipv4(tvb, dest_addr_offset)) :
+                                get_hostname6(&destv6);
+                        if (dest_port_offset) {
+                            col_append_fstr(pinfo->cinfo, COL_DEF_DST, "(%s:%u)", dst_name,
+                                            tvb_get_ntohs(tvb, dest_port_offset));
+                        }
+                        else {
+                            col_append_fstr(pinfo->cinfo, COL_DEF_DST, "(%s)", dst_name);
+                        }
                     }
 
                     /* Set length for IPPrim tree */

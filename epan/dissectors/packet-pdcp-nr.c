@@ -357,10 +357,9 @@ void set_pdcp_nr_rrc_ciphering_key(uint16_t ueid, const char *key, uint32_t fram
     new_key_entry->keyString = wmem_strdup(wmem_file_scope(), key);
     new_key_entry->setup_frame = frame_num;
     update_key_from_string(new_key_entry->keyString, new_key_entry->binaryKey, &new_key_entry->keyOK, &err);
-    if (err) {
-        report_failure("%s: (RRC Ciphering Key)", err);
-        g_free(err);
-    }
+    /* The key comes from the capture: do not pop up a dialog for it. The
+     * caller reports invalid keys as an expert info. */
+    g_free(err);
 }
 
 void set_pdcp_nr_rrc_integrity_key(uint16_t ueid, const char *key, uint32_t frame_num)
@@ -386,10 +385,9 @@ void set_pdcp_nr_rrc_integrity_key(uint16_t ueid, const char *key, uint32_t fram
     new_key_entry->keyString = wmem_strdup(wmem_file_scope(), key);
     new_key_entry->setup_frame = frame_num;
     update_key_from_string(new_key_entry->keyString, new_key_entry->binaryKey, &new_key_entry->keyOK, &err);
-    if (err) {
-        report_failure("%s: (RRC Integrity Key)", err);
-        g_free(err);
-    }
+    /* The key comes from the capture: do not pop up a dialog for it. The
+     * caller reports invalid keys as an expert info. */
+    g_free(err);
 }
 
 void set_pdcp_nr_up_ciphering_key(uint16_t ueid, const char *key, uint32_t frame_num)
@@ -415,10 +413,9 @@ void set_pdcp_nr_up_ciphering_key(uint16_t ueid, const char *key, uint32_t frame
     new_key_entry->keyString = wmem_strdup(wmem_file_scope(), key);
     new_key_entry->setup_frame = frame_num;
     update_key_from_string(new_key_entry->keyString, new_key_entry->binaryKey, &new_key_entry->keyOK, &err);
-    if (err) {
-        report_failure("%s: (UP Cipher Key)", err);
-        g_free(err);
-    }
+    /* The key comes from the capture: do not pop up a dialog for it. The
+     * caller reports invalid keys as an expert info. */
+    g_free(err);
 }
 
 void set_pdcp_nr_up_integrity_key(uint16_t ueid, const char *key, uint32_t frame_num)
@@ -444,10 +441,9 @@ void set_pdcp_nr_up_integrity_key(uint16_t ueid, const char *key, uint32_t frame
     new_key_entry->keyString = wmem_strdup(wmem_file_scope(), key);
     new_key_entry->setup_frame = frame_num;
     update_key_from_string(new_key_entry->keyString, new_key_entry->binaryKey, &new_key_entry->keyOK, &err);
-    if (err) {
-        report_failure("%s: (UP Integrity Key)", err);
-        g_free(err);
-    }
+    /* The key comes from the capture: do not pop up a dialog for it. The
+     * caller reports invalid keys as an expert info. */
+    g_free(err);
 }
 
 
