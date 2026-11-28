@@ -1446,9 +1446,11 @@ device_name(uint8_t addr)
 }
 
 /* Reads one logical byte of a StarSense frame at *offset, undoing 3B 02 02
- * escapes. Returns false when the buffer ends first. */
+ * escapes. Returns false when the buffer ends first. When complete is true,
+ * tvb ends where the frame ends, so a 3B with fewer than two bytes after it
+ * cannot be an escape. */
 static bool
-starsense_byte(tvbuff_t *tvb, unsigned *offset, uint8_t *byte)
+starsense_byte(tvbuff_t *tvb, unsigned *offset, uint8_t *byte, bool complete)
 {
     unsigned available = tvb_captured_length(tvb);
 
@@ -1459,8 +1461,12 @@ starsense_byte(tvbuff_t *tvb, unsigned *offset, uint8_t *byte)
         *offset += 1;
         return true;
     }
-    if (*offset + 2 >= available)
-        return false;
+    if (*offset + 2 >= available) {
+        if (!complete)
+            return false;
+        *offset += 1;
+        return true;
+    }
     *offset += (tvb_get_uint8(tvb, *offset + 1) == 2 && tvb_get_uint8(tvb, *offset + 2) == 2) ? 3 : 1;
     return true;
 }
@@ -1469,9 +1475,10 @@ starsense_byte(tvbuff_t *tvb, unsigned *offset, uint8_t *byte)
 #define NO_FRAME  -1
 
 /* The size of the frame starting at offset, NEED_MORE when the buffer ends
- * first, or NO_FRAME when no frame can start there (as celestron-aux's parser). */
+ * first, or NO_FRAME when no frame can start there (as celestron-aux's parser).
+ * final is true when no more data can follow tvb. */
 static int
-frame_length(tvbuff_t *tvb, unsigned offset)
+frame_length(tvbuff_t *tvb, unsigned offset, bool final)
 {
     unsigned available = tvb_captured_length_remaining(tvb, offset);
     uint8_t first = tvb_get_uint8(tvb, offset);
@@ -1492,14 +1499,14 @@ frame_length(tvbuff_t *tvb, unsigned offset)
         uint8_t byte;
 
         for (int i = 0; i < 4; i++) {
-            if (!starsense_byte(tvb, &position, &byte))
+            if (!starsense_byte(tvb, &position, &byte, final))
                 return NEED_MORE;
             payload = (payload << 8) | byte;
         }
         if (payload > STARSENSE_MAX_PAYLOAD)
             return NO_FRAME;
         for (uint32_t i = 0; i < payload; i++)
-            if (!starsense_byte(tvb, &position, &byte))
+            if (!starsense_byte(tvb, &position, &byte, final))
                 return NEED_MORE;
         if (position >= tvb_captured_length(tvb))
             return NEED_MORE;
@@ -1522,20 +1529,14 @@ expected_checksum(tvbuff_t *tvb, unsigned offset, unsigned size)
         unsigned position = offset + 1;
         uint8_t byte;
 
-        while (position < offset + size - 1 && starsense_byte(tvb, &position, &byte))
+        while (position < offset + size - 1 && starsense_byte(tvb, &position, &byte, true))
             sum += byte;
     }
     return (uint8_t)((0x100 - (sum & 0xff)) & 0xff);
 }
 
-static bool
-checksum_ok(tvbuff_t *tvb, unsigned offset, unsigned size)
-{
-    return tvb_get_uint8(tvb, offset + size - 1) == expected_checksum(tvb, offset, size);
-}
-
 static char *
-dissect_aux_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned key)
+dissect_aux_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned key, uint8_t expected)
 {
     unsigned length = tvb_get_uint8(tvb, 1);
     unsigned data_length = length - AUX_MIN_LENGTH;
@@ -1578,7 +1579,7 @@ dissect_aux_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned
     }
 
     proto_tree_add_checksum(tree, tvb, length + 2, hf_celestron_aux_checksum, hf_celestron_aux_checksum_status,
-                            &ei_celestron_aux_bad_checksum, pinfo, expected_checksum(tvb, 0, length + 3), ENC_NA,
+                            &ei_celestron_aux_bad_checksum, pinfo, expected, ENC_NA,
                             PROTO_CHECKSUM_VERIFY);
 
     /* As celestron-aux's own log: the decoded value, else the data in hex. */
@@ -1590,21 +1591,22 @@ dissect_aux_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned
     else
         shown = "";
     return wmem_strdup_printf(pinfo->pool, "%s -> %s  %s (0x%02x)%s%s%s", device_name(src), device_name(dst),
-                              name, cmd, *shown ? " " : "", shown, checksum_ok(tvb, 0, length + 3) ? "" : "  [bad checksum]");
+                              name, cmd, *shown ? " " : "", shown, tvb_get_uint8(tvb, length + 2) == expected ? "" : "  [bad checksum]");
 }
 
 static char *
-dissect_starsense_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+dissect_starsense_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t expected)
 {
     unsigned size = tvb_captured_length(tvb);
     unsigned position = 1;
     uint32_t payload = 0;
-    uint8_t byte;
-    bool ok = checksum_ok(tvb, 0, size);
+    uint8_t byte = 0;
+    bool ok = tvb_get_uint8(tvb, size - 1) == expected;
 
     proto_tree_add_item(tree, hf_celestron_aux_preamble, tvb, 0, 1, ENC_NA);
     for (int i = 0; i < 4; i++) {
-        starsense_byte(tvb, &position, &byte);   /* frame_length checked the frame is complete */
+        if (!starsense_byte(tvb, &position, &byte, true))   /* frame_length checked the frame is complete */
+            break;
         payload = (payload << 8) | byte;
     }
     proto_item_append_text(proto_tree_get_parent(tree), ", StarSense star list, %u stars", payload / 8);
@@ -1613,7 +1615,7 @@ dissect_starsense_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
                                                  payload / 8));
     proto_tree_add_item(tree, hf_celestron_aux_starsense_data, tvb, position, size - 1 - position, ENC_NA);
     proto_tree_add_checksum(tree, tvb, size - 1, hf_celestron_aux_checksum, hf_celestron_aux_checksum_status,
-                            &ei_celestron_aux_bad_checksum, pinfo, expected_checksum(tvb, 0, size), ENC_NA,
+                            &ei_celestron_aux_bad_checksum, pinfo, expected, ENC_NA,
                             PROTO_CHECKSUM_VERIFY);
     return wmem_strdup_printf(pinfo->pool, "StarSense star list, %u stars%s", payload / 8,
                               ok ? "" : "  [bad checksum]");
@@ -1630,7 +1632,10 @@ dissect_frames(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool can_des
     bool any = false;
 
     while (offset < captured) {
-        int size = frame_length(tvb, offset);
+        int size = frame_length(tvb, offset, !can_desegment);
+        /* Identifies the frame for the calibration slot kept with it: the offset
+         * alone repeats when one frame has two tvbs (reassembled and new data). */
+        unsigned key = offset * 31 + tvb_reported_length(tvb);
         proto_item *ti;
         proto_tree *frame_tree;
 
@@ -1659,20 +1664,25 @@ dissect_frames(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool can_des
             offset = stop;
         } else {
             tvbuff_t *frame = tvb_new_subset_length(tvb, offset, size);
+            uint8_t expected = expected_checksum(frame, 0, size);
+            bool ok = tvb_get_uint8(frame, size - 1) == expected;
+            bool starsense = tvb_get_uint8(frame, 0) == STARSENSE_PREAMBLE;
             char *text;
 
             ti = proto_tree_add_item(tree, proto_celestron_aux, tvb, offset, size, ENC_NA);
             frame_tree = proto_item_add_subtree(ti, ett_celestron_aux);
-            if (tvb_get_uint8(frame, 0) == AUX_PREAMBLE)
-                text = dissect_aux_packet(frame, pinfo, frame_tree, offset);
+            if (!starsense)
+                text = dissect_aux_packet(frame, pinfo, frame_tree, key, expected);
             else
-                text = dissect_starsense_frame(frame, pinfo, frame_tree);
+                text = dissect_starsense_frame(frame, pinfo, frame_tree, expected);
             wmem_strbuf_append_printf(info, "%s%s", any ? " | " : "", text);
             any = true;
-            /* After a bad checksum, move on one byte only, as celestron-aux's own
-             * parser does: the "frame" may be noise whose length byte swallowed
-             * real frames, which are found again by resynchronising. */
-            offset += checksum_ok(tvb, offset, size) ? (unsigned)size : 1;
+            /* After a bad checksum of an AUX packet, move on one byte only, as
+             * celestron-aux's own parser does: the "frame" may be noise whose
+             * length byte swallowed real frames, which are found again by
+             * resynchronising. A StarSense frame can be 64 KiB, so resynchronising
+             * inside it would walk it again from every 3C in it: skip it whole. */
+            offset += (ok || starsense) ? (unsigned)size : 1;
         }
     }
     /* Columns only for complete frames: a segment holding just the start of a
