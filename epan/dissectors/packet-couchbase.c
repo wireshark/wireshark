@@ -1313,7 +1313,11 @@ static void dissect_dcp_xattrs(tvbuff_t *tvb, proto_tree *tree,
   proto_tree *xattr_tree, *pair_tree;
   proto_item *ti;
 
-  proto_tree_add_item_ret_uint(tree, hf_xattr_length, tvb, offset, 4, ENC_BIG_ENDIAN, &xattr_size);
+  ti = proto_tree_add_item_ret_uint(tree, hf_xattr_length, tvb, offset, 4, ENC_BIG_ENDIAN, &xattr_size);
+  if (value_len < 4 || xattr_size > value_len - 4) {
+    expert_add_info_format(pinfo, ti, &ei_illegal_value, "XATTR length is longer than the value");
+    return;
+  }
   value_len = value_len - (xattr_size + 4);
   offset += 4;
   check_value_length(tvb, offset, xattr_size);
@@ -1323,10 +1327,19 @@ static void dissect_dcp_xattrs(tvbuff_t *tvb, proto_tree *tree,
 
   while (xattr_size > 0) {
 
+    if (xattr_size < 4) {
+      expert_add_info_format(pinfo, ti, &ei_illegal_value, "Truncated XATTR pair length");
+      return;
+    }
     ti = proto_tree_add_item_ret_uint(xattr_tree, hf_xattr_pair_length, tvb, offset, 4, ENC_BIG_ENDIAN, &pair_len);
     pair_tree = proto_item_add_subtree(ti, ett_xattr_pair);
     offset += 4;
     xattr_size -= 4;
+
+    if (pair_len > xattr_size) {
+      expert_add_info_format(pinfo, ti, &ei_illegal_value, "XATTR pair is longer than the XATTR section");
+      return;
+    }
 
     if (!tvb_find_uint8_length(tvb, offset, pair_len, 0x00, &mark)) {
       expert_add_info_format(pinfo, ti, &ei_separator_not_found, "Null byte not found");
@@ -2251,7 +2264,7 @@ dissect_unsigned_leb128(tvbuff_t *tvb, int start, int end, uint32_t* value) {
             /* Ensure we are using a valid shift */
             if (shift > 32)
                 return -1;
-            *value |= (byte & 0x7f) << shift;
+            *value |= (uint32_t)(byte & 0x7f) << shift;
             if ((byte & 0x80) == 0) {
                 break;
             }
@@ -2918,7 +2931,7 @@ dissect_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
       } else {
         proto_tree_add_item(tree, hf_bucket_type, tvb, offset, sep - offset, ENC_ASCII);
         config_len = value_len - (sep - offset) - 1; //Don't include NULL byte in length
-        if(config_len <= 0) {
+        if (config_len == 0) {
           expert_add_info_format(pinfo, ti, &ei_separator_not_found, "Separator not found in expected location");
         } else {
           offset = sep + 1;// Ignore NULL byte
@@ -2938,7 +2951,7 @@ dissect_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
           key_tree = proto_item_add_subtree(ti, ett_config_key);
           config_len -= (equals_pos - offset + 1);
           offset = equals_pos + 1;
-          if (config_len <= 0) {
+          if (config_len == 0) {
             expert_add_info_format(pinfo, ti, &ei_illegal_value, "Corresponding value missing");
             break;//Break out of while loop
           }
@@ -3016,7 +3029,7 @@ dissect_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
       ti = proto_tree_add_item(tree, hf_value, tvb, offset, value_len, ENC_ASCII);
 #ifdef HAVE_SNAPPY
       if (datatype & DT_SNAPPY) {
-        tvbuff_t* decompressed_tvb = tvb_child_uncompress_snappy(tvb, tvb, offset, tvb_captured_length_remaining(tvb, offset));
+        tvbuff_t* decompressed_tvb = tvb_child_uncompress_snappy(tvb, tvb, offset, value_len);
         if (decompressed_tvb != NULL) {
             add_new_data_source(pinfo, decompressed_tvb, "Decompressed Data");
             if (datatype & DT_JSON) {
@@ -3359,23 +3372,57 @@ static void dissect_flexible_framing_extras(tvbuff_t* tvb,
     }
 
     /* extract the nibbles into u16, if the id/len nibbles are escapes, their
-       true values come from following bytes and can be larger than u8 */
+       true values come from following bytes and can be larger than u8.
+       The escape byte for the id comes first, then the one for the len. */
     uint16_t id = tag_byte >> 4;
     uint16_t len = tag_byte & 0x0F;
+    int cur_info_id = info_id;
+    int cur_info_len_id = info_len_id;
 
-    int id_size = 1;
-    /* Calculate the id/len and add to the tree */
+    unsigned id_size = 1;
+    unsigned len_size = 1;
+    unsigned header_size = 1;
     if (id == FLEX_ESCAPE) {
-      id = id + tvb_get_uint8(tvb, offset + 1);
-      id_size++;
-      info_id = info_id_esc;
+      header_size++;
+    }
+    if (len == FLEX_ESCAPE) {
+      header_size++;
+    }
+    if (header_size > bytes_remaining) {
+      proto_tree_add_expert_format(tree,
+                                   pinfo,
+                                   &ei_warn_unknown_flex_unsupported,
+                                   tvb,
+                                   offset,
+                                   bytes_remaining,
+                                   "Flexible frame header is longer than the remaining extras");
+      return;
     }
 
-    int len_size = 1;
+    unsigned esc_offset = offset + 1;
+    /* Calculate the id/len and add to the tree */
+    if (id == FLEX_ESCAPE) {
+      id = id + tvb_get_uint8(tvb, esc_offset);
+      esc_offset++;
+      id_size++;
+      cur_info_id = info_id_esc;
+    }
+
     if (len == FLEX_ESCAPE) {
-      len = len + tvb_get_uint8(tvb, offset + 1);
+      len = len + tvb_get_uint8(tvb, esc_offset);
       len_size++;
-      info_len_id = hf_flex_frame_len_esc;
+      cur_info_len_id = hf_flex_frame_len_esc;
+    }
+
+    if ((unsigned)len + header_size > bytes_remaining) {
+      proto_tree_add_expert_format(tree,
+                                   pinfo,
+                                   &ei_warn_unknown_flex_unsupported,
+                                   tvb,
+                                   offset,
+                                   bytes_remaining,
+                                   "Flexible frame is longer than the remaining extras");
+      return;
     }
 
     /* add a new sub-tree for this FrameInfo */
@@ -3383,7 +3430,7 @@ static void dissect_flexible_framing_extras(tvbuff_t* tvb,
                                                          hf_flex_extras_n,
                                                          tvb,
                                                          offset,
-                                                         1 + len,
+                                                         header_size + len,
                                                          NULL,
                                                          "Flexible Frame %d",
                                                          frame_index);
@@ -3391,14 +3438,13 @@ static void dissect_flexible_framing_extras(tvbuff_t* tvb,
     proto_tree* frame_tree = proto_item_add_subtree(flex_item,
                                                     ett_flex_frame_extras);
 
-    /* Now add the info under the sub-tree */
-    proto_tree_add_uint(frame_tree, info_id, tvb, offset, id_size, id);
-    proto_tree_add_uint(frame_tree, info_len_id, tvb, offset, len_size, len);
+    /* Now add the info under the sub-tree: the tag byte holds both nibbles,
+       each escape byte follows it */
+    proto_tree_add_uint(frame_tree, cur_info_id, tvb, offset, id_size, id);
+    proto_tree_add_uint(frame_tree, cur_info_len_id, tvb, offset, len_size, len);
 
-    /* this is broken if both len and id are escaped, but we've returned earlier
-       for that case (with a warning) */
-    offset = offset + 1 + (len_size - 1) + (id_size - 1);
-    bytes_remaining = bytes_remaining - 1 - (len_size - 1) - (id_size - 1);
+    offset += header_size;
+    bytes_remaining -= header_size;
 
     /* lookup a dissector function by id */
     int id_index = 0, found = 0;
