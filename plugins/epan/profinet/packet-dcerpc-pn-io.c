@@ -16313,7 +16313,7 @@ resolve_pa_profile_submodule_name(ioDataObject *io_data_object)
 
         case PA_PROFILE_BLOCK_TB:
             parent_class_name = try_val_to_str(parent_class, pn_io_pa_profile_transducer_block_parent_class_vals);
-            if (parent_class_name != NULL)
+            if (parent_class_name != NULL && parent_class < array_length(pn_io_pa_profile_transducer_block_class_vals))
             {
                 class_name = try_val_to_str(class, pn_io_pa_profile_transducer_block_class_vals[parent_class]);
                 (void)snprintf(io_data_object->moduleNameStr, MAX_NAMELENGTH, "%s - %s (%s)", block_object_name, parent_class_name, class_name);

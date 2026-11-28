@@ -1889,7 +1889,7 @@ static int capture_android_bluetooth_external_parser(char *interface,
 
                 captured_length = (unsigned int)sizeof(own_pcap_bluetooth_h4_header) + payload[3] + (payload[3 + 1] << 8) + 5;
 
-                length = sizeof(own_pcap_bluetooth_h4_header) + BLUEDROID_H4_SIZE + 2 + 2 + payload[3] + (ssize_t)(payload[3 + 1] << 8);
+                length = sizeof(own_pcap_bluetooth_h4_header) + BLUEDROID_H4_SIZE + 2 + 2 + payload[3] + ((ssize_t)payload[3 + 1] << 8);
 
                 break;
             case BLUEDROID_H4_PACKET_TYPE_SCO:

@@ -1683,7 +1683,7 @@ file_fdopen(int fd)
     state->in.buf = (unsigned char *)g_try_malloc(want);
     state->in.next = state->in.buf;
     state->in.avail = 0;
-    state->out.buf = (unsigned char *)g_try_malloc(want << 1);
+    state->out.buf = (unsigned char *)g_try_malloc((size_t)want << 1);
     state->out.next = state->out.buf;
     state->out.avail = 0;
     state->size = want;

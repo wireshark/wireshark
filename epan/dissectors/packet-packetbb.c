@@ -279,7 +279,7 @@ static uint32_t uncompress_metric(uint16_t val16) {
 static uint32_t uncompress_time(uint8_t val8) {
   uint8_t exp = val8 >> 3;
   float mant = (float)(val8 & 0x07);
-  return (uint32_t)((1.00 + mant / 8) * (1U << exp));
+  return (uint32_t)((1.00 + mant / 8) * ((uint64_t)1 << exp));
 }
 
 static proto_item* dissect_pbb_tlvvalue(tvbuff_t *tvb, proto_tree *tlvTree, unsigned offset, unsigned len, unsigned tlvCat, unsigned tlvType) {

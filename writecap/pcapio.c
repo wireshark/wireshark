@@ -564,7 +564,7 @@ pcapng_write_enhanced_packet_block(ws_cwstream* pfile,
     uint8_t pad_len;
 
     block_total_length = (uint32_t)(sizeof(struct epb) +
-                                    ADD_PADDING(caplen) +
+                                    ADD_PADDING((size_t)caplen) +
                                     sizeof(uint32_t));
     options_length = 0;
     options_length += pcapng_count_string_option(comment);

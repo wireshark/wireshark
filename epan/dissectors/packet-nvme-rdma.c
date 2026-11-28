@@ -486,7 +486,7 @@ dissect_nvme_from_host(tvbuff_t *nvme_tvb, packet_info *pinfo,
             nvme_publish_to_data_req_link(rdma_tree, nvme_tvb, hf_nvmeof_data_req, cmd);
             if (idx && (idx-1) < NVME_CMD_MAX_TRS)
                 nvme_publish_link(rdma_tree, nvme_tvb, hf_nvmeof_read_from_host_prev , cmd->data_tr_pkt_num[idx-1], false);
-            if ((idx + 1) < NVME_CMD_MAX_TRS)
+            if (idx < NVME_CMD_MAX_TRS - 1)
                 nvme_publish_link(rdma_tree, nvme_tvb, hf_nvmeof_read_from_host_next , cmd->data_tr_pkt_num[idx+1], false);
 
             dissect_rdma_read_transfer(nvme_tvb, pinfo, rdma_tree, q_ctx, nvme_cmd_to_nvme_rdma_cmd(cmd), len);
@@ -648,7 +648,7 @@ dissect_nvme_to_host(tvbuff_t *nvme_tvb, packet_info *pinfo,
             nvme_publish_to_cmd_link(rdma_tree, nvme_tvb, hf_nvmeof_cmd_pkt, cmd);
             if (idx && (idx-1) < NVME_CMD_MAX_TRS)
                 nvme_publish_link(rdma_tree, nvme_tvb, hf_nvmeof_write_to_host_prev , cmd->data_tr_pkt_num[idx-1], false);
-            if ((idx + 1) < NVME_CMD_MAX_TRS)
+            if (idx < NVME_CMD_MAX_TRS - 1)
                 nvme_publish_link(rdma_tree, nvme_tvb, hf_nvmeof_write_to_host_next , cmd->data_tr_pkt_num[idx+1], false);
             /* An RDMA WRITE to the host carries the controller's response
              * data for the command.  This path maintains the running transfer

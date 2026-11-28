@@ -2684,7 +2684,7 @@ dissect_nvme_mi_mi_aeosi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         proto_tree_add_item(info, hf_nvme_mi_mi_aeosi_vsent, tvb, pos, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(info, hf_nvme_mi_mi_aeosi_vtht, tvb, pos, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(info, hf_nvme_mi_mi_aeosi_volv, tvb, pos, 4, ENC_LITTLE_ENDIAN);
-    } else {
+    } else if (id < array_length(layout)) {
         fields = layout[id];
         if (fields[0])
             proto_tree_add_item(info, *fields[0], tvb, pos, 1, ENC_LITTLE_ENDIAN);

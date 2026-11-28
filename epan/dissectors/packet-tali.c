@@ -144,16 +144,16 @@ dissect_tali_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     return false;
 
   tvb_memcpy(tvb, (uint8_t*)opcode, TALI_SYNC_LENGTH, TALI_OPCODE_LENGTH);
-  if (strncmp(opcode, TALI_TEST, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_ALLO, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_PROH, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_PROA, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_MONI, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_MONA, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_SCCP, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_ISOT, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_MTP3, TALI_OPCODE_LENGTH) != 0 &&
-      strncmp(opcode, TALI_SAAL, TALI_OPCODE_LENGTH) != 0)
+  if (memcmp(opcode, TALI_TEST, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_ALLO, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_PROH, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_PROA, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_MONI, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_MONA, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_SCCP, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_ISOT, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_MTP3, TALI_OPCODE_LENGTH) != 0 &&
+      memcmp(opcode, TALI_SAAL, TALI_OPCODE_LENGTH) != 0)
     return false;
 
   dissect_tali(tvb, pinfo, tree, data);

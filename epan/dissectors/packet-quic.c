@@ -4862,7 +4862,7 @@ dissect_quic_short_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tr
             ti = proto_tree_add_uint(hdr_tree, hf_quic_short_reserved, tvb, offset, 1, first_byte);
             proto_item_set_generated(ti);
         }
-        ti = proto_tree_add_boolean(hdr_tree, hf_quic_key_phase, tvb, offset, 1, key_phase<<2);
+        ti = proto_tree_add_boolean(hdr_tree, hf_quic_key_phase, tvb, offset, 1, (uint64_t)key_phase << 2);
         proto_item_set_generated(ti);
         ti = proto_tree_add_uint(hdr_tree, hf_quic_packet_number_length, tvb, offset, 1, first_byte);
         proto_item_set_generated(ti);
