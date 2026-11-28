@@ -2811,28 +2811,32 @@ dissect_bthci_evt_command_status(tvbuff_t *tvb, unsigned offset, packet_info *pi
         if (!dissector_try_payload_with_data(hci_vendor_payload_table, tvb, pinfo, main_tree, true, bluetooth_data)) {
             if (bluetooth_data) {
                 hci_vendor_data_t  *hci_vendor_data;
-                wmem_tree_key_t     key[3];
+                wmem_tree_key_t     key[4];
                 uint32_t            interface_id;
                 uint32_t            adapter_id;
+                uint32_t            frame_number;
 
                 interface_id = bluetooth_data->interface_id;
                 adapter_id   = bluetooth_data->adapter_id;
+                frame_number = pinfo->num;
 
                 key[0].length = 1;
                 key[0].key    = &interface_id;
                 key[1].length = 1;
                 key[1].key    = &adapter_id;
-                key[2].length = 0;
-                key[2].key    = NULL;
+                key[2].length = 1;
+                key[2].key    = &frame_number;
+                key[3].length = 0;
+                key[3].key    = NULL;
 
-                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array(bluetooth_data->hci_vendors, key);
+                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array_le(bluetooth_data->hci_vendors, key);
                 if (hci_vendor_data) {
                     unsigned sub_offset = 0;
 
                     sub_offset = dissector_try_uint_with_data(hci_vendor_table, hci_vendor_data->manufacturer, tvb, pinfo, main_tree, true, bluetooth_data);
 
-                    if (sub_offset > 0 && sub_offset < tvb_captured_length_remaining(tvb, offset))
-                        proto_tree_add_expert(tree, pinfo, &ei_parameter_unexpected, tvb, offset + sub_offset, tvb_captured_length_remaining(tvb, sub_offset + offset));
+                    if (sub_offset > 0 && sub_offset < tvb_captured_length(tvb))
+                        proto_tree_add_expert_remaining(tree, pinfo, &ei_parameter_unexpected, tvb, sub_offset);
                 }
             }
         }
@@ -4714,17 +4718,19 @@ dissect_bthci_evt_command_complete(tvbuff_t *tvb, unsigned offset,
                 key[0].key    = &interface_id;
                 key[1].length = 1;
                 key[1].key    = &adapter_id;
-                key[2].length = 0;
-                key[2].key    = NULL;
+                key[2].length = 1;
+                key[2].key    = &frame_number;
+                key[3].length = 0;
+                key[3].key    = NULL;
 
-                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array(bluetooth_data->hci_vendors, key);
+                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array_le(bluetooth_data->hci_vendors, key);
                 if (hci_vendor_data) {
                     unsigned sub_offset = 0;
 
                     sub_offset = dissector_try_uint_with_data(hci_vendor_table, hci_vendor_data->manufacturer, tvb, pinfo, main_tree, true, bluetooth_data);
 
-                    if (sub_offset > 0 && sub_offset < tvb_captured_length_remaining(tvb, offset))
-                        proto_tree_add_expert(tree, pinfo, &ei_parameter_unexpected, tvb, offset + sub_offset, tvb_captured_length_remaining(tvb, sub_offset + offset));
+                    if (sub_offset > 0 && sub_offset < tvb_captured_length(tvb))
+                        proto_tree_add_expert_remaining(tree, pinfo, &ei_parameter_unexpected, tvb, sub_offset);
                 }
             }
         }
@@ -5675,15 +5681,19 @@ dissect_bthci_evt_command_complete(tvbuff_t *tvb, unsigned offset,
                 uint16_t            hci_revision;
                 uint16_t            manufacturer;
                 uint16_t            lmp_subversion;
+                uint32_t            previous_frame = frame_number - 1;
 
                 key[0].length = 1;
                 key[0].key    = &interface_id;
                 key[1].length = 1;
                 key[1].key    = &adapter_id;
-                key[2].length = 0;
-                key[2].key    = NULL;
+                /* The entry of an earlier Read Local Version response */
+                key[2].length = 1;
+                key[2].key    = &previous_frame;
+                key[3].length = 0;
+                key[3].key    = NULL;
 
-                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array(bluetooth_data->hci_vendors, key);
+                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array_le(bluetooth_data->hci_vendors, key);
                 hci_revision   = tvb_get_letohs(tvb, offset - 7);
                 manufacturer   = tvb_get_letohs(tvb, offset - 4);
                 lmp_subversion = tvb_get_letohs(tvb, offset - 2);
@@ -5751,6 +5761,10 @@ dissect_bthci_evt_command_complete(tvbuff_t *tvb, unsigned offset,
                     else
                         new_hci_vendor_data->previous = NULL;
 
+                    key[2].length = 1;
+                    key[2].key    = &frame_number;
+                    key[3].length = 0;
+                    key[3].key    = NULL;
                     wmem_tree_insert32_array(bluetooth_data->hci_vendors, key, new_hci_vendor_data);
                 }
             }}
@@ -7265,7 +7279,7 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     proto_item          *ti;
     proto_tree          *bthci_evt_tree;
     uint8_t              param_length, evt_code;
-    uint8_t              bd_addr[6];
+    uint8_t              bd_addr[6] = { 0 };
     int                  offset = 0;
     int                  previous_offset = 0;
     bluetooth_data_t    *bluetooth_data;
@@ -7273,6 +7287,7 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     wmem_list_frame_t   *opcode_list_frame;
     bthci_cmd_data_t    *lastest_bthci_cmd_data = NULL;
     opcode_list_data_t  *opcode_list_data = NULL;
+    opcode_list_data_t  *lastest_opcode_list_data = NULL;
     uint32_t             opcode = UINT32_MAX;
 
     /* Reject the packet if data is NULL */
@@ -7541,7 +7556,7 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             eir_data = wmem_new0(pinfo->pool, bluetooth_eir_ad_data_t);
             eir_data->interface_id = bluetooth_data->interface_id;
             eir_data->adapter_id = bluetooth_data->adapter_id;
-            eir_data->bd_addr = bd_addr;
+            eir_data->bd_addr = (offset - previous_offset <= 1) ? NULL : bd_addr;
 
 
             call_dissector_with_data(btcommon_eir_handle, tvb_new_subset_length(tvb, offset, 240), pinfo, bthci_evt_tree, eir_data);
@@ -7660,21 +7675,21 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             break;
 
         case 0x4e: /* Triggered Clock Capture */
-            proto_tree_add_item(tree, hf_bthci_evt_connection_handle, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_connection_handle, tvb, offset, 2, ENC_LITTLE_ENDIAN);
             offset += 2;
 
-            proto_tree_add_item(tree, hf_bthci_evt_which_clock, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_which_clock, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
-            proto_tree_add_item(tree, hf_bthci_evt_clock, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_clock, tvb, offset, 4, ENC_LITTLE_ENDIAN);
             offset += 4;
 
-            proto_tree_add_item(tree, hf_bthci_evt_slot_offset, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_slot_offset, tvb, offset, 2, ENC_LITTLE_ENDIAN);
             offset += 2;
 
             break;
         case 0x4f: /* Synchronization Train Complete */
-            proto_tree_add_item(tree, hf_bthci_evt_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             send_hci_summary_status_tap(tvb_get_uint8(tvb, offset), pinfo, bluetooth_data);
             offset += 1;
 
@@ -7684,30 +7699,30 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             proto_item *sub_item;
             proto_tree *sub_tree;
 
-            proto_tree_add_item(tree, hf_bthci_evt_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             send_hci_summary_status_tap(tvb_get_uint8(tvb, offset), pinfo, bluetooth_data);
             offset += 1;
 
-            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
+            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, bthci_evt_tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
 
-            proto_tree_add_item(tree, hf_bthci_evt_clock_offset_32, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_clock_offset_32, tvb, offset, 4, ENC_LITTLE_ENDIAN);
             offset += 4;
 
-            sub_item = proto_tree_add_item(tree, hf_bthci_evt_afh_channel_map, tvb, offset, 10, ENC_NA);
+            sub_item = proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_afh_channel_map, tvb, offset, 10, ENC_NA);
             sub_tree = proto_item_add_subtree(sub_item, ett_channel_map);
             call_dissector(btcommon_channel_map_handle, tvb_new_subset_length(tvb, offset, 10), pinfo, sub_tree);
             offset += 10;
 
-            proto_tree_add_item(tree, hf_bthci_evt_lt_addr, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_lt_addr, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
-            proto_tree_add_item(tree, hf_bthci_evt_next_broadcast_instant, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_next_broadcast_instant, tvb, offset, 4, ENC_LITTLE_ENDIAN);
             offset += 4;
 
-            proto_tree_add_item(tree, hf_bthci_evt_connectionless_peripheral_broadcast_interval, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_connectionless_peripheral_broadcast_interval, tvb, offset, 2, ENC_LITTLE_ENDIAN);
             offset += 2;
 
-            proto_tree_add_item(tree, hf_bthci_evt_service_data, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_service_data, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
             }
@@ -7716,44 +7731,44 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             {
             uint8_t length;
 
-            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
+            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, bthci_evt_tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
 
-            proto_tree_add_item(tree, hf_bthci_evt_lt_addr, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_lt_addr, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
-            proto_tree_add_item(tree, hf_bthci_evt_clock, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_clock, tvb, offset, 4, ENC_LITTLE_ENDIAN);
             offset += 4;
 
-            proto_tree_add_item(tree, hf_bthci_evt_clock_offset_32, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_clock_offset_32, tvb, offset, 4, ENC_LITTLE_ENDIAN);
             offset += 4;
 
-            proto_tree_add_item(tree, hf_bthci_evt_receive_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_receive_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
-            proto_tree_add_item(tree, hf_bthci_evt_fragment, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_fragment, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
-            proto_tree_add_item_ret_uint8(tree, hf_bthci_evt_data_length, tvb, offset, 1, ENC_LITTLE_ENDIAN, &length);
+            proto_tree_add_item_ret_uint8(bthci_evt_tree, hf_bthci_evt_data_length, tvb, offset, 1, ENC_LITTLE_ENDIAN, &length);
             offset += 1;
 
-            proto_tree_add_item(tree, hf_bthci_evt_data, tvb, offset, length, ENC_NA);
-            offset += 1;
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_data, tvb, offset, length, ENC_NA);
+            offset += length;
 
             }
             break;
         case 0x52: /* Connectionless Peripheral Broadcast Timeout */
-            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
+            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, bthci_evt_tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
 
-            proto_tree_add_item(tree, hf_bthci_evt_lt_addr, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_lt_addr, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
             break;
         case 0x53: /* Truncated Page Complete */
-            proto_tree_add_item(tree, hf_bthci_evt_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             send_hci_summary_status_tap(tvb_get_uint8(tvb, offset), pinfo, bluetooth_data);
             offset += 1;
 
-            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
+            offset = dissect_bd_addr(hf_bthci_evt_bd_addr, pinfo, bthci_evt_tree, tvb, offset, false, bluetooth_data->interface_id, bluetooth_data->adapter_id, NULL);
 
             break;
         case 0x54: /* Peripheral Page Response Timeout */
@@ -7764,7 +7779,7 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             proto_item *sub_item;
             proto_tree *sub_tree;
 
-            sub_item = proto_tree_add_item(tree, hf_bthci_evt_afh_channel_map, tvb, offset, 10, ENC_NA);
+            sub_item = proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_afh_channel_map, tvb, offset, 10, ENC_NA);
             sub_tree = proto_item_add_subtree(sub_item, ett_channel_map);
             call_dissector(btcommon_channel_map_handle, tvb_new_subset_length(tvb, offset, 10), pinfo, sub_tree);
             offset += 10;
@@ -7772,15 +7787,15 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             }
             break;
         case 0x56: /* Inquiry Response Notification */
-            proto_tree_add_item(tree, hf_bthci_evt_iac_lap, tvb, offset, 3, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_iac_lap, tvb, offset, 3, ENC_LITTLE_ENDIAN);
             offset += 3;
 
-            proto_tree_add_item(tree, hf_bthci_evt_rssi, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_rssi, tvb, offset, 1, ENC_LITTLE_ENDIAN);
             offset += 1;
 
             break;
         case 0x57: /* Authenticated Payload Timeout Expired */
-            proto_tree_add_item(tree, hf_bthci_evt_connection_handle, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(bthci_evt_tree, hf_bthci_evt_connection_handle, tvb, offset, 2, ENC_LITTLE_ENDIAN);
             offset += 2;
 
             break;
@@ -7792,21 +7807,25 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             if (!dissector_try_payload_with_data(hci_vendor_payload_table, tvb, pinfo, tree, true, bluetooth_data)) {
                 if (bluetooth_data) {
                     hci_vendor_data_t  *hci_vendor_data;
-                    wmem_tree_key_t     key[3];
+                    wmem_tree_key_t     key[4];
                     uint32_t            interface_id;
                     uint32_t            adapter_id;
+                    uint32_t            frame_number;
 
                     interface_id = bluetooth_data->interface_id;
                     adapter_id   = bluetooth_data->adapter_id;
+                    frame_number = pinfo->num;
 
                     key[0].length = 1;
                     key[0].key    = &interface_id;
                     key[1].length = 1;
                     key[1].key    = &adapter_id;
-                    key[2].length = 0;
-                    key[2].key    = NULL;
+                    key[2].length = 1;
+                    key[2].key    = &frame_number;
+                    key[3].length = 0;
+                    key[3].key    = NULL;
 
-                    hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array(bluetooth_data->hci_vendors, key);
+                    hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array_le(bluetooth_data->hci_vendors, key);
                     if (hci_vendor_data) {
                         unsigned sub_offset = 0;
 
@@ -7815,8 +7834,8 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
                         // table as used for vendor-specific commands.
                         sub_offset = dissector_try_uint_with_data(hci_vendor_table, hci_vendor_data->manufacturer, tvb, pinfo, tree, true, bluetooth_data);
 
-                        if (sub_offset > 0 && sub_offset < tvb_captured_length_remaining(tvb, offset))
-                            proto_tree_add_expert(bthci_evt_tree, pinfo, &ei_parameter_unexpected, tvb, offset + sub_offset, tvb_captured_length_remaining(tvb, sub_offset + offset));
+                        if (sub_offset > 0 && sub_offset < tvb_captured_length(tvb))
+                            proto_tree_add_expert_remaining(bthci_evt_tree, pinfo, &ei_parameter_unexpected, tvb, sub_offset);
                     }
                 }
             }
@@ -7880,6 +7899,7 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
                     bthci_cmd_data->pending_in_frame == bluetooth_max_disconnect_in_frame))))
                     )) {
                 lastest_bthci_cmd_data = bthci_cmd_data;
+                lastest_opcode_list_data = opcode_list_data;
                 if (((opcode_list_data->command_status == COMMAND_STATUS_RESULT ||
                         opcode_list_data->command_status == COMMAND_STATUS_NORMAL) &&
                         bthci_cmd_data->response_in_frame == frame_number) ||
@@ -8142,19 +8162,19 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
             }
         }
 
-        if (!pinfo->fd->visited && opcode_list_data->command_status == COMMAND_STATUS_PENDING &&
+        if (!pinfo->fd->visited && lastest_opcode_list_data->command_status == COMMAND_STATUS_PENDING &&
                 lastest_bthci_cmd_data->pending_in_frame == bluetooth_max_disconnect_in_frame) {
             lastest_bthci_cmd_data->pending_in_frame = frame_number;
             lastest_bthci_cmd_data->pending_abs_ts = pinfo->abs_ts;
         }
 
-        if (!pinfo->fd->visited && opcode_list_data->command_status == COMMAND_STATUS_NORMAL &&
+        if (!pinfo->fd->visited && lastest_opcode_list_data->command_status == COMMAND_STATUS_NORMAL &&
                 lastest_bthci_cmd_data->response_in_frame == bluetooth_max_disconnect_in_frame) {
             lastest_bthci_cmd_data->response_in_frame = frame_number;
             lastest_bthci_cmd_data->response_abs_ts = pinfo->abs_ts;
         }
 
-        if (!pinfo->fd->visited && opcode_list_data->command_status == COMMAND_STATUS_RESULT &&
+        if (!pinfo->fd->visited && lastest_opcode_list_data->command_status == COMMAND_STATUS_RESULT &&
                 lastest_bthci_cmd_data->response_in_frame == bluetooth_max_disconnect_in_frame &&
                 lastest_bthci_cmd_data->pending_in_frame == bluetooth_max_disconnect_in_frame) {
             lastest_bthci_cmd_data->response_in_frame = frame_number;
