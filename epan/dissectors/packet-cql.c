@@ -194,6 +194,13 @@ static bool cql_desegment = true;
 
 static expert_field ei_cql_data_not_dissected_yet;
 static expert_field ei_cql_unexpected_negative_value;
+static expert_field ei_cql_metadata_too_deep;
+
+/* Maximum nesting of collection/UDT/tuple types in the result metadata */
+#define CQL_MAX_METADATA_DEPTH 16
+
+/* proto data key: number of CQL PDUs dissected so far in this frame (this pass) */
+#define CQL_PDU_COUNTER_KEY 0xFFFFFFFFU
 
 
 typedef struct _cql_transaction_type {
@@ -698,7 +705,7 @@ cql_transaction_lookup(cql_conversation_type* conv,
 
 
 // NOLINTNEXTLINE(misc-no-recursion)
-static int parse_option(proto_tree* metadata_subtree, packet_info *pinfo, tvbuff_t* tvb, int offset)
+static int parse_option(proto_tree* metadata_subtree, packet_info *pinfo, tvbuff_t* tvb, int offset, unsigned depth)
 {
 	uint32_t data_type = 0;
 	uint32_t string_length = 0;
@@ -708,17 +715,28 @@ static int parse_option(proto_tree* metadata_subtree, packet_info *pinfo, tvbuff
 
 	proto_tree_add_item_ret_uint(metadata_subtree, hf_cql_result_rows_data_type, tvb, offset, 2, ENC_BIG_ENDIAN, &data_type);
 	offset += 2;
+	if (depth >= CQL_MAX_METADATA_DEPTH) {
+		proto_tree_add_expert_remaining(metadata_subtree, pinfo, &ei_cql_metadata_too_deep, tvb, offset);
+		return tvb_reported_length(tvb);
+	}
 	increment_dissection_depth(pinfo);
 	switch (data_type) {
 		case CQL_RESULT_ROW_TYPE_LIST:
-			offset = parse_option(metadata_subtree, pinfo, tvb, offset);
+			offset = parse_option(metadata_subtree, pinfo, tvb, offset, depth + 1);
 			break;
 		case CQL_RESULT_ROW_TYPE_MAP:
-			offset = parse_option(metadata_subtree, pinfo, tvb, offset);
-			offset = parse_option(metadata_subtree, pinfo, tvb, offset);
+			offset = parse_option(metadata_subtree, pinfo, tvb, offset, depth + 1);
+			offset = parse_option(metadata_subtree, pinfo, tvb, offset, depth + 1);
 			break;
 		case CQL_RESULT_ROW_TYPE_SET:
-			offset = parse_option(metadata_subtree, pinfo, tvb, offset);
+			offset = parse_option(metadata_subtree, pinfo, tvb, offset, depth + 1);
+			break;
+		case CQL_RESULT_ROW_TYPE_CUSTOM:
+			/* class name; skip_metadata_type() and parse_value() skip it too */
+			proto_tree_add_item_ret_uint(metadata_subtree, hf_cql_string_length, tvb, offset, 2, ENC_BIG_ENDIAN, &string_length);
+			offset += 2;
+			proto_tree_add_item(metadata_subtree, hf_cql_custom, tvb, offset, string_length, ENC_UTF_8);
+			offset += string_length;
 			break;
 		case CQL_RESULT_ROW_TYPE_UDT:
 			/* keyspace */
@@ -745,14 +763,14 @@ static int parse_option(proto_tree* metadata_subtree, packet_info *pinfo, tvbuff
 				offset += string_length;
 
 				/* UDT field option */
-				offset = parse_option(metadata_subtree, pinfo, tvb, offset);
+				offset = parse_option(metadata_subtree, pinfo, tvb, offset, depth + 1);
 			}
 			break;
 		case CQL_RESULT_ROW_TYPE_TUPLE:
 			proto_tree_add_item_ret_uint(metadata_subtree, hf_cql_result_rows_tuple_size, tvb, offset, 2, ENC_BIG_ENDIAN, &tuple_size);
 			offset += 2;
 			for (i = 0; i < tuple_size; i++) {
-				offset = parse_option(metadata_subtree, pinfo, tvb, offset);
+				offset = parse_option(metadata_subtree, pinfo, tvb, offset, depth + 1);
 			}
 			break;
 		default:
@@ -769,9 +787,11 @@ static int parse_option(proto_tree* metadata_subtree, packet_info *pinfo, tvbuff
  * parse_option() but only moves the metadata cursor.  It is needed whenever
  * the column/element value is absent (NULL, "not set", or empty collection)
  * so that subsequent columns stay in sync with the metadata.
+ *
+ * Returns false if the type is nested too deeply.
  */
 // NOLINTNEXTLINE(misc-no-recursion)
-static void skip_metadata_type(tvbuff_t* tvb, int* offset_metadata)
+static bool skip_metadata_type_depth(tvbuff_t* tvb, int* offset_metadata, unsigned depth)
 {
 	uint32_t data_type;
 	uint32_t string_length;
@@ -781,14 +801,20 @@ static void skip_metadata_type(tvbuff_t* tvb, int* offset_metadata)
 	data_type = tvb_get_ntohs(tvb, *offset_metadata);
 	*offset_metadata += 2;
 
+	if (depth >= CQL_MAX_METADATA_DEPTH)
+		return false;
+
 	switch (data_type) {
 		case CQL_RESULT_ROW_TYPE_LIST:
 		case CQL_RESULT_ROW_TYPE_SET:
-			skip_metadata_type(tvb, offset_metadata);  /* element type */
+			if (!skip_metadata_type_depth(tvb, offset_metadata, depth + 1))  /* element type */
+				return false;
 			break;
 		case CQL_RESULT_ROW_TYPE_MAP:
-			skip_metadata_type(tvb, offset_metadata);  /* key type */
-			skip_metadata_type(tvb, offset_metadata);  /* value type */
+			if (!skip_metadata_type_depth(tvb, offset_metadata, depth + 1))  /* key type */
+				return false;
+			if (!skip_metadata_type_depth(tvb, offset_metadata, depth + 1))  /* value type */
+				return false;
 			break;
 		case CQL_RESULT_ROW_TYPE_UDT:
 			/* keyspace name */
@@ -805,14 +831,16 @@ static void skip_metadata_type(tvbuff_t* tvb, int* offset_metadata)
 				string_length = tvb_get_ntohs(tvb, *offset_metadata);
 				*offset_metadata += 2 + string_length;
 				/* field type (recursive) */
-				skip_metadata_type(tvb, offset_metadata);
+				if (!skip_metadata_type_depth(tvb, offset_metadata, depth + 1))
+					return false;
 			}
 			break;
 		case CQL_RESULT_ROW_TYPE_TUPLE:
 			count = tvb_get_ntohs(tvb, *offset_metadata);
 			*offset_metadata += 2;
 			for (i = 0; i < count; i++) {
-				skip_metadata_type(tvb, offset_metadata);
+				if (!skip_metadata_type_depth(tvb, offset_metadata, depth + 1))
+					return false;
 			}
 			break;
 		case CQL_RESULT_ROW_TYPE_CUSTOM:
@@ -823,6 +851,30 @@ static void skip_metadata_type(tvbuff_t* tvb, int* offset_metadata)
 			/* Simple types: the 2-byte type ID is all the metadata there is. */
 			break;
 	}
+	return true;
+}
+
+/*
+ * Skip a type descriptor, remembering where each descriptor ends (keyed by
+ * its start offset) in cache, so that a NULL value in every row, or in every
+ * element of a collection, does not walk the whole descriptor again.
+ * The cache lives for one PDU (one tvb).  Returns false if the type is
+ * nested too deeply.
+ */
+static bool skip_metadata_type(wmem_map_t* cache, tvbuff_t* tvb, int* offset_metadata)
+{
+	void *end;
+
+	end = wmem_map_lookup(cache, GINT_TO_POINTER(*offset_metadata + 1));
+	if (end) {
+		*offset_metadata = GPOINTER_TO_INT(end) - 1;
+		return true;
+	}
+	int start = *offset_metadata;
+	if (!skip_metadata_type_depth(tvb, offset_metadata, 0))
+		return false;
+	wmem_map_insert(cache, GINT_TO_POINTER(start + 1), GINT_TO_POINTER(*offset_metadata + 1));
+	return true;
 }
 
 static void add_varint_item(proto_tree *tree, tvbuff_t *tvb, const int offset, const int length)
@@ -875,10 +927,9 @@ static void add_cql_uuid(proto_tree* tree, const int hf_uuid, tvbuff_t* tvb, con
 
 
 // NOLINTNEXTLINE(misc-no-recursion)
-static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t* tvb, int* offset_metadata, int offset)
+static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t* tvb, wmem_map_t* skip_cache, int* offset_metadata, int offset)
 {
 	uint32_t data_type = 0;
-	uint32_t string_length = 0;
 	int32_t bytes_length = 0;
 	uint32_t tuple_size = 0;
 	int32_t list_size = 0;
@@ -918,7 +969,10 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 		proto_tree_add_item(columns_subtree, hf_cql_null_value, tvb, offset, 0, ENC_NA);
 		{
 			int meta_rewind = *offset_metadata - 2;
-			skip_metadata_type(tvb, &meta_rewind);
+			if (!skip_metadata_type(skip_cache, tvb, &meta_rewind)) {
+				proto_tree_add_expert_remaining(columns_subtree, pinfo, &ei_cql_metadata_too_deep, tvb, offset);
+				return tvb_reported_length(tvb);
+			}
 			*offset_metadata = meta_rewind;
 		}
 		return offset;
@@ -932,7 +986,10 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 		expert_add_info(pinfo, item, &ei_cql_unexpected_negative_value);
 		{
 			int meta_rewind = *offset_metadata - 2;
-			skip_metadata_type(tvb, &meta_rewind);
+			if (!skip_metadata_type(skip_cache, tvb, &meta_rewind)) {
+				proto_tree_add_expert_remaining(columns_subtree, pinfo, &ei_cql_metadata_too_deep, tvb, offset);
+				return tvb_reported_length(tvb);
+			}
 			*offset_metadata = meta_rewind;
 		}
 		return offset;
@@ -941,6 +998,8 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 	increment_dissection_depth(pinfo);
 	switch (data_type) {
 		case CQL_RESULT_ROW_TYPE_CUSTOM:
+			/* skip the class name in the metadata, as parse_option() does */
+			*offset_metadata += 2 + tvb_get_ntohs(tvb, *offset_metadata);
 			proto_tree_add_item(columns_subtree, hf_cql_custom, tvb, offset, bytes_length, ENC_UTF_8);
 			offset += bytes_length;
 			break;
@@ -1041,12 +1100,16 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 			}
 			offset += 4;
 			if (list_size == 0) {
-				skip_metadata_type(tvb, offset_metadata); /* skip element type */
+				if (!skip_metadata_type(skip_cache, tvb, offset_metadata)) { /* skip element type */
+					proto_tree_add_expert_remaining(columns_subtree, pinfo, &ei_cql_metadata_too_deep, tvb, offset);
+					decrement_dissection_depth(pinfo);
+					return tvb_reported_length(tvb);
+				}
 			} else {
 				offset_metadata_backup = *offset_metadata;
 				for (j = 0; j < list_size; j++) {
 					*offset_metadata = offset_metadata_backup;
-					offset = parse_value(columns_subtree, pinfo, tvb, offset_metadata, offset);
+					offset = parse_value(columns_subtree, pinfo, tvb, skip_cache, offset_metadata, offset);
 				}
 			}
 			break;
@@ -1060,14 +1123,18 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 				decrement_dissection_depth(pinfo);
 				return tvb_reported_length(tvb);
 			} else if (map_size == 0) {
-				skip_metadata_type(tvb, offset_metadata); /* skip key type */
-				skip_metadata_type(tvb, offset_metadata); /* skip value type */
+				if (!skip_metadata_type(skip_cache, tvb, offset_metadata) || /* skip key type */
+				    !skip_metadata_type(skip_cache, tvb, offset_metadata)) { /* skip value type */
+					proto_tree_add_expert_remaining(map_subtree, pinfo, &ei_cql_metadata_too_deep, tvb, offset);
+					decrement_dissection_depth(pinfo);
+					return tvb_reported_length(tvb);
+				}
 			} else {
 				offset_metadata_backup = *offset_metadata;
 				for (j = 0; j < map_size; j++) {
 					*offset_metadata = offset_metadata_backup;
-					offset = parse_value(map_subtree, pinfo, tvb, offset_metadata, offset);
-					offset = parse_value(map_subtree, pinfo, tvb, offset_metadata, offset);
+					offset = parse_value(map_subtree, pinfo, tvb, skip_cache, offset_metadata, offset);
+					offset = parse_value(map_subtree, pinfo, tvb, skip_cache, offset_metadata, offset);
 				}
 			}
 			break;
@@ -1080,31 +1147,23 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 				decrement_dissection_depth(pinfo);
 				return tvb_reported_length(tvb);
 			} else if (set_size == 0) {
-				skip_metadata_type(tvb, offset_metadata); /* skip element type */
+				if (!skip_metadata_type(skip_cache, tvb, offset_metadata)) { /* skip element type */
+					proto_tree_add_expert_remaining(set_subtree, pinfo, &ei_cql_metadata_too_deep, tvb, offset);
+					decrement_dissection_depth(pinfo);
+					return tvb_reported_length(tvb);
+				}
 			} else {
 				offset_metadata_backup = *offset_metadata;
 				for (j = 0; j < set_size; j++) {
 					*offset_metadata = offset_metadata_backup;
-					offset = parse_value(set_subtree, pinfo, tvb, offset_metadata, offset);
+					offset = parse_value(set_subtree, pinfo, tvb, skip_cache, offset_metadata, offset);
 				}
 			}
 			break;
 		case CQL_RESULT_ROW_TYPE_UDT:
-			/* keyspace */
-			item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, *offset_metadata, 2, ENC_BIG_ENDIAN, &string_length);
-			proto_item_set_hidden(item);
-			*offset_metadata += 2;
-			item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_keyspace_name, tvb, *offset_metadata, string_length, ENC_UTF_8);
-			proto_item_set_hidden(item);
-			*offset_metadata += string_length;
-
-			/* UDT name */
-			item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, *offset_metadata, 2, ENC_BIG_ENDIAN, &string_length);
-			proto_item_set_hidden(item);
-			*offset_metadata += 2;
-			item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_udt_name, tvb, *offset_metadata, string_length, ENC_UTF_8);
-			proto_item_set_hidden(item);
-			*offset_metadata += string_length;
+			/* keyspace and UDT name: shown with the metadata, not repeated for every value */
+			*offset_metadata += 2 + tvb_get_ntohs(tvb, *offset_metadata);
+			*offset_metadata += 2 + tvb_get_ntohs(tvb, *offset_metadata);
 
 			/* UDT size */
 			item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_result_rows_udt_size, tvb, *offset_metadata, 2, ENC_BIG_ENDIAN, &udt_size);
@@ -1112,16 +1171,11 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 			*offset_metadata += 2;
 
 			for (i = 0; i < udt_size; i++) {
-				/* UDT field name */
-				item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, *offset_metadata, 2, ENC_BIG_ENDIAN, &string_length);
-				proto_item_set_hidden(item);
-				*offset_metadata += 2;
-				item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_udt_field_name, tvb, *offset_metadata, string_length, ENC_UTF_8);
-				proto_item_set_hidden(item);
-				*offset_metadata += string_length;
+				/* UDT field name, shown with the metadata */
+				*offset_metadata += 2 + tvb_get_ntohs(tvb, *offset_metadata);
 
 				/* UDT field option */
-				offset = parse_value(columns_subtree, pinfo, tvb, offset_metadata, offset);
+				offset = parse_value(columns_subtree, pinfo, tvb, skip_cache, offset_metadata, offset);
 			}
 			break;
 		case CQL_RESULT_ROW_TYPE_TUPLE:
@@ -1129,7 +1183,7 @@ static int parse_value(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t
 			proto_item_set_hidden(item);
 			*offset_metadata += 2;
 			for (i = 0; i < tuple_size; i++) {
-				offset = parse_value(columns_subtree, pinfo, tvb, offset_metadata, offset);
+				offset = parse_value(columns_subtree, pinfo, tvb, skip_cache, offset_metadata, offset);
 			}
 			break;
 		default:
@@ -1203,7 +1257,7 @@ static int parse_result_metadata(proto_tree* tree, packet_info *pinfo, tvbuff_t*
 		offset += string_length;
 
 		/* type "option" */
-		offset = parse_option(col_spec_subtree, pinfo, tvb, offset);
+		offset = parse_option(col_spec_subtree, pinfo, tvb, offset, 0);
 	}
 
 	return offset;
@@ -1244,60 +1298,31 @@ static int parse_result_schema_change(proto_tree* subtree, packet_info *pinfo, t
 }
 
 
-static int parse_row(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t* tvb,
+static int parse_row(proto_tree* columns_subtree, packet_info *pinfo, tvbuff_t* tvb, wmem_map_t* skip_cache,
 			int offset_metadata, int offset, const int result_rows_columns_count, const uint32_t flags)
 {
-	uint32_t string_length;
 	int shadow_offset;
-	proto_item *item;
 	int j;
 
+	/* The keyspace, table and column names are shown once with the
+	 * metadata; do not add them again for every column of every row. */
 	shadow_offset = offset_metadata;
+	if (flags & CQL_RESULT_ROWS_FLAG_GLOBAL_TABLES_SPEC) {
+		/* global ksname and tablename, once before the first column */
+		shadow_offset += 2 + tvb_get_ntohs(tvb, shadow_offset);
+		shadow_offset += 2 + tvb_get_ntohs(tvb, shadow_offset);
+	}
 	for (j = 0; j < result_rows_columns_count; ++j) {
 		if (!(flags & CQL_RESULT_ROWS_FLAG_GLOBAL_TABLES_SPEC)) {
 			/* ksname and tablename */
-			item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, shadow_offset, 2, ENC_BIG_ENDIAN, &string_length);
-			proto_item_set_hidden(item);
-			shadow_offset += 2;
-			item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_keyspace_name, tvb, shadow_offset, string_length, ENC_UTF_8);
-			proto_item_set_hidden(item);
-			shadow_offset += string_length;
-			item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, shadow_offset, 2, ENC_BIG_ENDIAN, &string_length);
-			proto_item_set_hidden(item);
-			shadow_offset += 2;
-			item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_table_name, tvb, shadow_offset, string_length, ENC_UTF_8);
-			proto_item_set_hidden(item);
-			shadow_offset += string_length;
-		} else { /* global table spec flag is on: ksname and tablename are NOT repeated for each column */
-			if (j == 0)  { /* only for the 1st column, dissect the global ksname and tablename */
-				int ks_offset = offset_metadata;
-				item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, ks_offset, 2, ENC_BIG_ENDIAN, &string_length);
-				proto_item_set_hidden(item);
-				ks_offset += 2;
-				item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_keyspace_name, tvb, ks_offset, string_length, ENC_UTF_8);
-				proto_item_set_hidden(item);
-				ks_offset += string_length;
-				item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, ks_offset, 2, ENC_BIG_ENDIAN, &string_length);
-				proto_item_set_hidden(item);
-				ks_offset += 2;
-				item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_table_name, tvb, ks_offset, string_length, ENC_UTF_8);
-				proto_item_set_hidden(item);
-				ks_offset += string_length;
-				if (shadow_offset == offset_metadata) { /* if it's the 1st time we parsed the global ksname and tablename, now shadow_offset should skip them */
-					shadow_offset = ks_offset;
-				}
-			}
+			shadow_offset += 2 + tvb_get_ntohs(tvb, shadow_offset);
+			shadow_offset += 2 + tvb_get_ntohs(tvb, shadow_offset);
 		}
 
 		/* column name */
-		item = proto_tree_add_item_ret_uint(columns_subtree, hf_cql_string_length, tvb, shadow_offset, 2, ENC_BIG_ENDIAN, &string_length);
-		proto_item_set_hidden(item);
-		shadow_offset += 2;
-		item = proto_tree_add_item(columns_subtree, hf_cql_string_result_rows_column_name, tvb, shadow_offset, string_length, ENC_UTF_8);
-		proto_item_set_hidden(item);
-		shadow_offset += string_length;
+		shadow_offset += 2 + tvb_get_ntohs(tvb, shadow_offset);
 
-		offset = parse_value(columns_subtree, pinfo, tvb, &shadow_offset, offset);
+		offset = parse_value(columns_subtree, pinfo, tvb, skip_cache, &shadow_offset, offset);
 	}
 
 	return offset;
@@ -2026,12 +2051,13 @@ dissect_cql_tcp_pdu(tvbuff_t* raw_tvb, packet_info* pinfo, proto_tree* tree, voi
 						offset += 4;
 
 						if (result_rows_columns_count) {
+							wmem_map_t *skip_cache = wmem_map_new(pinfo->pool, g_direct_hash, g_direct_equal);
 							for (j = 0; j < result_rows_row_count; ++j) {
 								columns_subtree = proto_tree_add_subtree(rows_subtree, tvb, offset, 0, ett_cql_result_columns, &ti, "Data (columns)");
 								proto_item_append_text(columns_subtree, " for row # %" PRId64, j + 1);
 
 								if (offset_row_metadata) {
-									offset = parse_row(columns_subtree, pinfo, tvb, offset_row_metadata, offset, result_rows_columns_count, result_rows_flags);
+									offset = parse_row(columns_subtree, pinfo, tvb, skip_cache, offset_row_metadata, offset, result_rows_columns_count, result_rows_flags);
 								} else {
 									for (k = 0; k < result_rows_columns_count; ++k) {
 										proto_tree_add_item_ret_int(columns_subtree, hf_cql_bytes_length, tvb, offset, 4, ENC_BIG_ENDIAN, &bytes_length);
@@ -3333,6 +3359,9 @@ proto_register_cql(void)
 		{ &ei_cql_unexpected_negative_value,
 		  { "cql.unexpected_negative_value",
 			 PI_UNDECODED, PI_ERROR, "Unexpected negative value", EXPFILL }},
+		{ &ei_cql_metadata_too_deep,
+		  { "cql.metadata_too_deep",
+			 PI_MALFORMED, PI_ERROR, "Type nested too deeply in the metadata", EXPFILL }},
 	};
 
 	static int* ett[] = {
