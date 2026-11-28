@@ -55,6 +55,17 @@ dissect_cosine(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "N/A");
   col_set_str(pinfo->cinfo, COL_INFO, "CoSine IPNOS L2 debug output");
 
+  /* Only the records of CoSine files have the CoSine pseudo-header; when
+     reached in any other way, for example through Exported PDU, the
+     pseudo-header holds something else. */
+  if (pinfo->rec->rec_type != REC_TYPE_PACKET ||
+      pinfo->rec->rec_header.packet_header.pkt_encap != WTAP_ENCAP_COSINE) {
+    proto_tree_add_protocol_format(tree, proto_cosine, tvb, 0, 0,
+                                   "CoSine IPNOS L2 debug output");
+    call_data_dissector(tvb, pinfo, tree);
+    return tvb_captured_length(tvb);
+  }
+
   /* populate a tree in the second pane with the status of the link
      layer (ie none) */
   if(tree) {
