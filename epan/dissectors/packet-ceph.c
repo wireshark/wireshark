@@ -1807,6 +1807,18 @@ bool c_warn_size(proto_tree *tree,
 	else	       return c_warn_overrun(tree, tvb, exp, act, data);
 }
 
+/** Refuse a length that does not fit in the rest of the buffer.
+ *
+ * A length of 0xFFFFFFFF would be taken as -1 (to the end of the buffer) by
+ * proto_tree_add_item() and move the offset backwards.
+ */
+static
+void c_check_len(tvbuff_t *tvb, unsigned off, uint32_t len)
+{
+	if (len > (unsigned)tvb_reported_length_remaining(tvb, off))
+		THROW(ReportedBoundsError);
+}
+
 /** Finish an encoded struct: warn about a size mismatch and return its end.
  *
  * A struct that was dissected past its encoded end would be followed by a jump
@@ -1874,6 +1886,7 @@ unsigned c_dissect_blob(proto_tree *root, int hf, int hf_data, int hf_len,
 	uint32_t size;
 
 	size = tvb_get_letohl(tvb, off);
+	c_check_len(tvb, off + 4, size);
 
 	ti = proto_tree_add_item(root, hf, tvb, off, size+4, ENC_NA);
 	tree = proto_item_add_subtree(ti, ett_data);
@@ -5242,6 +5255,7 @@ unsigned c_dissect_msg_osd_op(proto_tree *root,
 
 	for (i = 0; i < opslen; i++)
 	{
+		c_check_len(tvb, off, ops[i].payload_size);
 		proto_tree_add_item(tree, hf_msg_osd_op_payload,
 				    tvb, off, ops[i].payload_size, ENC_NA);
 		off += ops[i].payload_size;
@@ -5352,6 +5366,7 @@ unsigned c_dissect_msg_osd_opreply(proto_tree *root,
 	{
 		for (i = 0; i < opslen; i++)
 		{
+			c_check_len(tvb, off, ops[i].payload_size);
 			proto_tree_add_item(tree, hf_msg_osd_opreply_payload,
 					    tvb, off, ops[i].payload_size, ENC_NA);
 			off += ops[i].payload_size;
@@ -6226,6 +6241,7 @@ unsigned c_dissect_msg_client_caps(proto_tree *root,
 
 	off += 84; /* @TODO: Union. */
 
+	c_check_len(tvb, off, snap_trace_len);
 	proto_tree_add_item(tree, hf_msg_client_caps_snap,
 			    tvb, off, snap_trace_len, ENC_NA);
 	off += snap_trace_len;
@@ -6528,12 +6544,12 @@ unsigned c_dissect_msg(proto_tree *tree,
 	/* Save memory by copying only if different, they are *usually* the same. */
 	if (!data->src->name.slug ||
 	    strcmp(data->src->name.slug, data->header.src.slug) != 0)
-		data->src->name.slug = wmem_strdup(wmem_file_scope(),
-						   data->header.src.slug);
+		data->src->name.slug = wmem_strdup(
+			pinfo_pool_or_file(data->pinfo), data->header.src.slug);
 	if (!data->src->name.type_str ||
 	    strcmp(data->src->name.type_str, data->header.src.type_str) != 0)
-		data->src->name.type_str = wmem_strdup(wmem_file_scope(),
-						       data->header.src.type_str);
+		data->src->name.type_str = wmem_strdup(
+			pinfo_pool_or_file(data->pinfo), data->header.src.type_str);
 
 	data->src->name.type = data->header.src.type;
 	data->src->name.id   = data->header.src.id;
@@ -6703,6 +6719,7 @@ unsigned c_dissect_connect(proto_tree *root,
 	off = c_dissect_flags(tree, tvb, off, data);
 
 	/* @TODO: Parse auth. */
+	c_check_len(tvb, off, authsize);
 	proto_tree_add_item(tree, hf_connect_auth,
 			    tvb, off, authsize, ENC_NA);
 	off += authsize;
@@ -6757,6 +6774,7 @@ unsigned c_dissect_connect_reply(proto_tree *root,
 	off = c_dissect_flags(tree, tvb, off, data);
 
 	/* @TODO: Parse auth. */
+	c_check_len(tvb, off, authsize);
 	proto_tree_add_item(tree, hf_connect_auth,
 			    tvb, off, authsize, ENC_NA);
 	off += authsize;
