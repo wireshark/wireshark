@@ -1769,6 +1769,10 @@ static void *bthci_evt_vendor_value(packet_info *pinfo _U_)
     return NULL;
 }
 
+/* Maximum number of earlier commands with the same opcode that are
+ * examined when matching an event to its command. */
+#define BTHCI_EVT_MAX_CMD_LOOKBACK 64
+
 static void add_opcode(wmem_allocator_t *scope, wmem_list_t *opcode_list, uint16_t opcode, enum command_status command_status) {
     opcode_list_data_t *opcode_list_data;
 
@@ -7837,6 +7841,7 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
         bthci_cmd_data_t     *bthci_cmd_data;
         wmem_tree_t          *subtree;
         int                   i_frame_number;
+        unsigned              steps = 0;
 
         interface_id = bluetooth_data->interface_id;
         adapter_id   = bluetooth_data->adapter_id;
@@ -7885,7 +7890,10 @@ dissect_bthci_evt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
                 }
             }
 
-            if (bthci_cmd_data && bthci_cmd_data->command_in_frame < frame_number) {
+            /* Only look back through a bounded number of commands, or
+             * every event walks all earlier commands. */
+            if (bthci_cmd_data && bthci_cmd_data->command_in_frame < frame_number &&
+                    ++steps < BTHCI_EVT_MAX_CMD_LOOKBACK) {
                 i_frame_number = bthci_cmd_data->command_in_frame - 1;
                 if (i_frame_number < 1)
                     bthci_cmd_data = NULL;
