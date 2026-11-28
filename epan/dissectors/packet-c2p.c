@@ -2087,10 +2087,12 @@ static void c2p_latitude_format(char* string, uint32_t value)
     if(LATITUDE_NA == lat) {
         snprintf(string, ITEM_LABEL_LENGTH, "Unavailable (%ld)", (long int)lat);
     } else {
-        snprintf(string, ITEM_LABEL_LENGTH, "%d°%d'%.3f\"%c (%d)",
-                 abs(lat) / 10000000,
-                 abs(lat) % 10000000 * 6 / 1000000,
-                 abs(lat) % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
+        /* Not abs(): that overflows for INT32_MIN */
+        uint32_t a = (lat < 0) ? (0U - (uint32_t)lat) : (uint32_t)lat;
+        snprintf(string, ITEM_LABEL_LENGTH, "%u°%u'%.3f\"%c (%d)",
+                 a / 10000000,
+                 a % 10000000 * 6 / 1000000,
+                 a % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
                  (lat >= 0) ? 'N' : 'S',
                  lat);
     }
@@ -2104,10 +2106,12 @@ static void c2p_longitude_format(char* string, uint32_t value)
     if(LONGITUDE_NA == lon) {
         snprintf(string, ITEM_LABEL_LENGTH, "Unavailable (%ld)", (long int)lon);
     } else {
-        snprintf(string, ITEM_LABEL_LENGTH, "%d°%d'%.3f\"%c (%d)",
-                 abs(lon) / 10000000,
-                 abs(lon) % 10000000 * 6 / 1000000,
-                 abs(lon) % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
+        /* Not abs(): that overflows for INT32_MIN */
+        uint32_t a = (lon < 0) ? (0U - (uint32_t)lon) : (uint32_t)lon;
+        snprintf(string, ITEM_LABEL_LENGTH, "%u°%u'%.3f\"%c (%d)",
+                 a / 10000000,
+                 a % 10000000 * 6 / 1000000,
+                 a % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
                  (lon >= 0) ? 'E' : 'W',
                  lon);
     }
