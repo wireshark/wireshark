@@ -47,6 +47,7 @@
 
 #include <epan/oids.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <unit_strings.h>
 
@@ -818,6 +819,23 @@ typedef struct _cops_call_t
     nstime_t req_time;
 } cops_call_t;
 
+/*
+ * Per PDU matching result, kept with p_add_proto_data() in the frame so
+ * that later passes do not have to search the per-handle arrays.
+ */
+typedef struct _cops_pdu_match_t
+{
+    cops_call_t *as_request;  /* the request this PDU creates */
+    cops_call_t *as_response; /* the request this PDU answers */
+} cops_pdu_match_t;
+
+/*
+ * Only the most recent requests of a handle are searched for a response,
+ * so that unanswered requests (for example any number of keep-alives
+ * with a null handle) do not make the matching quadratic.
+ */
+#define COPS_MAX_PENDING 256
+
 static int dissect_cops_object(tvbuff_t *tvb, packet_info *pinfo, uint8_t op_code, uint32_t offset, proto_tree *tree, uint16_t client_type, uint32_t* handle_value);
 static void dissect_cops_object_data(tvbuff_t *tvb, packet_info *pinfo, uint32_t offset, proto_tree *tree,
                                      uint8_t op_code, uint16_t client_type, uint8_t c_num, uint8_t c_type, int len, uint32_t* handle_value);
@@ -949,6 +967,9 @@ dissect_cops_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
     cops_call_t *cops_call;
     wmem_array_t* pdus_array;
     nstime_t delta;
+    unsigned *pdu_counter;
+    cops_pdu_match_t *pdu_match = NULL;
+    unsigned pdu_count, first;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "COPS");
     col_clear(pinfo->cinfo, COL_INFO);
@@ -1044,6 +1065,25 @@ dissect_cops_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
         conversation_add_proto_data(conversation, proto_cops, cops_conv_info);
     }
 
+    if (is_request || is_response) {
+        /*
+         * Several PDUs can be in one frame; count them (per dissection of
+         * the frame) to key the matching results.
+         */
+        pdu_counter = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_cops, 0);
+        if (!pdu_counter) {
+            pdu_counter = wmem_new0(pinfo->pool, unsigned);
+            p_add_proto_data(pinfo->pool, pinfo, proto_cops, 0, pdu_counter);
+        }
+        (*pdu_counter)++;
+        if (!pinfo->fd->visited) {
+            pdu_match = wmem_new0(wmem_file_scope(), cops_pdu_match_t);
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_cops, *pdu_counter, pdu_match);
+        } else {
+            pdu_match = (cops_pdu_match_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_cops, *pdu_counter);
+        }
+    }
+
     if ( is_request ||
         (op_code == COPS_MSG_DEC && is_solicited) ) { /* DEC as response for REQ is considered as request, because it expects RPT|DRQ */
 
@@ -1083,17 +1123,13 @@ dissect_cops_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
             cops_call->rsp_num = 0;
             cops_call->req_time = pinfo->abs_ts;
             wmem_array_append_one(pdus_array, cops_call);
+            pdu_match->as_request = cops_call;
         }
-        else {
-            for (i=0; i < wmem_array_get_count(pdus_array); i++) {
-                cops_call = *(cops_call_t**)(wmem_array_index(pdus_array, i));
-                if ( cops_call->req_num == pinfo->num
-                  && cops_call->rsp_num != 0)  {
-                    ti = proto_tree_add_uint_format(cops_tree, hf_cops_response_in, tvb, 0, 0, cops_call->rsp_num,
-                                                      "Response to this request is in frame %u", cops_call->rsp_num);
-                    proto_item_set_generated(ti);
-                }
-            }
+        else if (pdu_match && pdu_match->as_request && pdu_match->as_request->rsp_num != 0) {
+            cops_call = pdu_match->as_request;
+            ti = proto_tree_add_uint_format(cops_tree, hf_cops_response_in, tvb, 0, 0, cops_call->rsp_num,
+                                              "Response to this request is in frame %u", cops_call->rsp_num);
+            proto_item_set_generated(ti);
         }
     }
 
@@ -1104,7 +1140,9 @@ dissect_cops_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
             return offset;
 
         if (!pinfo->fd->visited) {
-            for (i=0; i < wmem_array_get_count(pdus_array); i++) {
+            pdu_count = (unsigned)wmem_array_get_count(pdus_array);
+            first = pdu_count > COPS_MAX_PENDING ? pdu_count - COPS_MAX_PENDING : 0;
+            for (i = first; i < pdu_count; i++) {
                 cops_call = *(cops_call_t**)(wmem_array_index(pdus_array, i));
 
                 if (nstime_cmp(&pinfo->abs_ts, &cops_call->req_time) <= 0 || cops_call->rsp_num != 0)
@@ -1126,25 +1164,20 @@ dissect_cops_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
                     ( (cops_call->op_code == COPS_MSG_KA && !(cops_call->solicited)) &&
                         (op_code == COPS_MSG_KA && is_solicited) ) ) {
                     cops_call->rsp_num = pinfo->num;
+                    pdu_match->as_response = cops_call;
                     break;
                 }
             }
         }
-        else {
-            for (i=0; i < wmem_array_get_count(pdus_array); i++) {
-                cops_call = *(cops_call_t**)(wmem_array_index(pdus_array, i));
-                if ( cops_call->rsp_num == pinfo->num ) {
-                    ti = proto_tree_add_uint_format(cops_tree, hf_cops_response_to, tvb, 0, 0, cops_call->req_num,
-                                                      "Response to a request in frame %u", cops_call->req_num);
-                    proto_item_set_generated(ti);
+        else if (pdu_match && pdu_match->as_response) {
+            cops_call = pdu_match->as_response;
+            ti = proto_tree_add_uint_format(cops_tree, hf_cops_response_to, tvb, 0, 0, cops_call->req_num,
+                                              "Response to a request in frame %u", cops_call->req_num);
+            proto_item_set_generated(ti);
 
-                    nstime_delta(&delta, &pinfo->abs_ts, &cops_call->req_time);
-                    ti = proto_tree_add_time(cops_tree, hf_cops_response_time, tvb, 0, 0, &delta);
-                    proto_item_set_generated(ti);
-
-                    break;
-                }
-            }
+            nstime_delta(&delta, &pinfo->abs_ts, &cops_call->req_time);
+            ti = proto_tree_add_time(cops_tree, hf_cops_response_time, tvb, 0, 0, &delta);
+            proto_item_set_generated(ti);
         }
     }
 
