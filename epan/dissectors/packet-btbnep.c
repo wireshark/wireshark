@@ -61,6 +61,7 @@ static int ett_addr;
 static expert_field ei_btbnep_src_not_group_address;
 static expert_field ei_btbnep_invalid_lentype;
 static expert_field ei_btbnep_len_past_end;
+static expert_field ei_btbnep_bad_uuid_size;
 
 static dissector_handle_t btbnep_handle;
 
@@ -166,6 +167,13 @@ dissect_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned of
             proto_tree_add_item_ret_uint8(tree, hf_btbnep_uuid_size, tvb, offset, 1, ENC_BIG_ENDIAN, &uuid_size);
             offset += 1;
 
+            if (uuid_size != 2 && uuid_size != 4 && uuid_size != 16) {
+                proto_tree_add_expert_format_remaining(tree, pinfo, &ei_btbnep_bad_uuid_size, tvb, offset,
+                        "Invalid UUID size %u (must be 2, 4 or 16)", uuid_size);
+                offset = tvb_captured_length(tvb);
+                break;
+            }
+
             pitem = proto_tree_add_item(tree, hf_btbnep_destination_service_uuid, tvb, offset, uuid_size, ENC_NA);
             /* The 16-bit UUID is in octets 2-3 of a 32 or 128-bit UUID */
             uuid_dst = tvb_get_ntohs(tvb, offset + (uuid_size >= 4 ? 2 : 0));
@@ -251,7 +259,8 @@ dissect_extension(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned 
 
     if (extension_type == 0x00) {
         /* Extension Control */
-        dissect_control(tvb, pinfo, tree, offset);
+        /* The control message must not run past the extension */
+        dissect_control(tvb_new_subset_length(tvb, offset, extension_length), pinfo, tree, 0);
     }
     offset += extension_length;
 
@@ -600,6 +609,7 @@ proto_register_btbnep(void)
     static ei_register_info ei[] = {
         { &ei_btbnep_src_not_group_address, { "btbnep.src.not_group_address", PI_PROTOCOL, PI_WARN, "Source MAC must not be a group address: IEEE 802.3-2002, Section 3.2.3(b)", EXPFILL }},
         { &ei_btbnep_invalid_lentype, { "btbnep.invalid_lentype.expert", PI_PROTOCOL, PI_WARN, "Invalid length/type", EXPFILL }},
+        { &ei_btbnep_bad_uuid_size, { "btbnep.uuid_size.invalid", PI_MALFORMED, PI_ERROR, "Invalid UUID size", EXPFILL }},
         { &ei_btbnep_len_past_end, { "btbnep.len.past_end", PI_MALFORMED, PI_ERROR, "Length field value goes past the end of the payload", EXPFILL }},
     };
 
