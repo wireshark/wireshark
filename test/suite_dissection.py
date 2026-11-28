@@ -33694,8 +33694,11 @@ class TestDissectCpfi:
     user_dlt = 'uat:user_dlts:"User 0 (DLT=147)","cpfi","14","eth_withoutfcs","0",""'
 
     def test_cpfi_protocols(self, cmd_tshark, capture_file, test_env):
-        '''14 frames are CPFI and none is malformed or has an expert
-        info, in one and two passes.'''
+        '''15 frames are CPFI (frame 2, on UDP port 5001, and 3 to 15 and
+        18 behind the DLT_USER entry) and none is malformed or has an
+        expert info, in one and two passes. Frame 2 used to be left as
+        UDP (from "CPFI: Use the link-layer addresses so that it decodes
+        over UDP").'''
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('cpfi_coverage.pcapng.gz'),
@@ -33705,7 +33708,7 @@ class TestDissectCpfi:
             lines = stdout.splitlines()
             assert len(lines) == 18
             assert [l.split('\t')[0] for l in lines if l.split('\t')[1]] == \
-                [str(n) for n in list(range(3, 16)) + [18]]
+                [str(n) for n in list(range(2, 16)) + [18]]
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('cpfi_coverage.pcapng.gz'),
                     '-o', self.user_dlt,
@@ -33715,15 +33718,17 @@ class TestDissectCpfi:
             assert count_output(stdout) == 0
 
     def test_cpfi_not_on_udp(self, cmd_tshark, capture_file, test_env):
-        '''CPFI on UDP ports 5000 and 5001 is not dissected (the
-        addresses are IPv4, not Ethernet), and without the DLT_USER entry
-        no frame is CPFI.'''
+        '''Without the DLT_USER entry only frame 2, CPFI on UDP port 5001,
+        is CPFI: the dissector now takes the Ethernet addresses from the
+        link layer (from "CPFI: Use the link-layer addresses so that it
+        decodes over UDP"; it used to leave it as UDP). Frame 1, on port
+        5000, stays UDP: other dissectors claim that port.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('cpfi_coverage.pcapng.gz'),
                 '-Y', 'udp || cpfi',
                 '-Tfields', '-eframe.number', '-eudp.dstport', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
-        assert stdout.splitlines() == ['1\t5000\tUDP', '2\t5001\tUDP']
+        assert stdout.splitlines() == ['1\t5000\tUDP', '2\t5001\tFC ELS']
 
     def test_cpfi_info(self, cmd_tshark, capture_file, test_env):
         '''Source and destination ("instance.board.port" or " CPFI" for a
@@ -33762,10 +33767,12 @@ class TestDissectCpfi:
 
     def test_cpfi_fields(self, cmd_tshark, capture_file, test_env):
         '''Header word 1 fields, the hidden instance/board/port items of
-        the TDAs below the TIO cards, and the footer.'''
+        the TDAs below the TIO cards, and the footer. Frame 2 (on UDP)
+        takes the instances from the Ethernet addresses of the frame:
+        02:00:03:00:00:01 to 02:00:06:00:00:02 gives instances 2 and 5.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('cpfi_coverage.pcapng.gz'),
-                '-o', self.user_dlt, '-Y', 'cpfi',
+                '-o', self.user_dlt, '-Y', 'cpfi && frame.number >= 3',
                 '-Tfields', '-eframe.number', '-ecpfi.srcTDA', '-ecpfi.dstTDA',
                 '-ecpfi.SOFtype', '-ecpfi.speed', '-ecpfi.OPMerror',
                 '-ecpfi.fromLCM', '-ecpfi.word_two', '-ecpfi.src_instance',
@@ -33788,6 +33795,14 @@ class TestDissectCpfi:
         # Frame 18 is cut off before the footer.
         assert lines[13].startswith('18\t0x00000011\t0x00000022\t0x00000006\t')
         assert lines[13].endswith('\t\t')
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('cpfi_coverage.pcapng.gz'),
+                '-Y', 'frame.number == 2',
+                '-Tfields', '-ecpfi.srcTDA', '-ecpfi.dstTDA',
+                '-ecpfi.src_instance', '-ecpfi.src_board',
+                '-ecpfi.dst_instance', '-ecpfi.dst_board',
+            ), encoding='utf-8', env=test_env)
+        assert stdout == '0x00000011\t0x00000022\t02\t02\t05\t01\n'
 
 
 class TestDissectCpha:

@@ -175,8 +175,8 @@ dissect_cpfi_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     const uint8_t *srcmac;
 
     /* Make sure this is an Ethernet address. */
-    DISSECTOR_ASSERT(pinfo->src.type == AT_ETHER);
-    srcmac = (const uint8_t *)pinfo->src.data;
+    DISSECTOR_ASSERT(pinfo->dl_src.type == AT_ETHER);
+    srcmac = (const uint8_t *)pinfo->dl_src.data;
 
     src_instance = srcmac[2]-1;
     src_board = tda >> 4;
@@ -197,8 +197,8 @@ dissect_cpfi_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     const uint8_t *dstmac;
 
     /* Make sure this is an Ethernet address. */
-    DISSECTOR_ASSERT(pinfo->dst.type == AT_ETHER);
-    dstmac = (const uint8_t *)pinfo->dst.data;
+    DISSECTOR_ASSERT(pinfo->dl_dst.type == AT_ETHER);
+    dstmac = (const uint8_t *)pinfo->dl_dst.data;
 
     dst_instance = dstmac[2]-1;
     dst_board = tda >> 4;
@@ -311,7 +311,7 @@ dissect_cpfi(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *tree, void *
     return 0;
 
   /* If we don't have Ethernet addresses, can't do further dissection... */
-  if (pinfo->dst.type != AT_ETHER || pinfo->src.type != AT_ETHER)
+  if (pinfo->dl_dst.type != AT_ETHER || pinfo->dl_src.type != AT_ETHER)
     return 0;
 
   reported_length = tvb_reported_length_remaining(message_tvb, 8);
