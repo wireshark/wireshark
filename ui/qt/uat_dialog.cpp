@@ -125,7 +125,8 @@ void UatDialog::setUat(epan_uat *uat)
 
         if (include_parent_check_box_) {
             // Not used records can be hidden, which is not stored
-            addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->uatTreeView, uat_model_, uat->enabled_field);
+            connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->uatTreeView, uat_model_, uat->enabled_field),
+                    &QCheckBox::toggled, this, &UatDialog::updateWidgets);
         }
         resizeColumns();
         updatePathLabel();
@@ -157,14 +158,16 @@ void UatDialog::setUat(epan_uat *uat)
 
 void UatDialog::updatePathLabel()
 {
+    if (include_parent_check_box_) {
+        // As in the other dialogs, a missing own file is not shown
+        include_parent_check_box_->updatePathLabel(ui->pathLabel, inheritedProfiles(uat_model_));
+        return;
+    }
+
     QString abs_path = gchar_free_to_qstring(uat_get_actual_filename(uat_, false, application_configuration_environment_prefix()));
     QString own_text = abs_path.length() > 0 ? abs_path : QString(uat_->filename);
 
-    if (include_parent_check_box_) {
-        include_parent_check_box_->setPathText(ui->pathLabel, own_text, inheritedProfiles(uat_model_));
-    } else {
-        ui->pathLabel->setText(own_text);
-    }
+    ui->pathLabel->setText(own_text);
     ui->pathLabel->setUrl(abs_path.length() > 0 ? QUrl::fromLocalFile(abs_path).toString() : QString());
     ui->pathLabel->setToolTip(abs_path.length() > 0 ? tr("Open ") + uat_->filename : QString());
     ui->pathLabel->setEnabled(true);
@@ -355,10 +358,12 @@ void UatDialog::copyClicked()
     QModelIndexList selectedRows = ui->uatTreeView->selectionModel()->selectedRows();
     if (selectedRows.size() > 0) {
         std::sort(selectedRows.begin(), selectedRows.end());
+        // A copy goes before the inherited rows, which moves them down
+        const QList<QPersistentModelIndex> rows(selectedRows.begin(), selectedRows.end());
 
         QModelIndex copyIdx;
 
-        for (const auto &idx : selectedRows) {
+        for (const QPersistentModelIndex &idx : rows) {
             copyIdx = uat_model_->copyRow(idx);
             if (!copyIdx.isValid())
             {

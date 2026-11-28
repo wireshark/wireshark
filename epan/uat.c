@@ -499,19 +499,22 @@ static void uat_rebuild_user_data(uat_t* uat, bool run_update_cb) {
             if (uat->copy_cb) {
                 uat->copy_cb(user_rec, rec, (unsigned int) uat->record_size);
             }
-            /* The own records were checked when read, and a rejected one
-             * must not be dropped from the file when saved */
-            if (run_update_cb && uat->update_cb && uat_record_is_inherited(uat, i)) {
+            /* The copy of an own record also needs what the update callback
+             * derives from it. An own record was checked when read, and one
+             * rejected must not be dropped from the file when saved. */
+            if (run_update_cb && uat->update_cb) {
                 char *err = NULL;
                 if (!uat->update_cb(user_rec, &err)) {
-                    ws_warning("UAT %s: an included record from %s is not used: %s",
-                               uat->name, uat_record_source(uat, i),
-                               err ? err : "rejected");
+                    if (uat_record_is_inherited(uat, i)) {
+                        ws_warning("UAT %s: an included record from %s is not used: %s",
+                                   uat->name, uat_record_source(uat, i),
+                                   err ? err : "rejected");
+                        g_array_index(uat->valid_data, bool, i) = false;
+                    }
                     if (uat->free_cb) {
                         uat->free_cb(user_rec);
                     }
                     g_array_set_size(uat->user_data, uat->user_data->len - 1);
-                    g_array_index(uat->valid_data, bool, i) = false;
                 }
                 g_free(err);
             }
@@ -791,6 +794,9 @@ static char *uat_record_key(uat_t *uat, void *rec) {
 
     for (unsigned i = 0; i < nfields; i++) {
         unsigned col = uat->key_fields->len ? g_array_index(uat->key_fields, unsigned, i) : i;
+        /* A disabled copy of a record still overrides it */
+        if ((int)col == uat->enabled_field)
+            continue;
         char *str = uat_fld_tostr(rec, &uat->fields[col]);
         g_string_append(key, str);
         g_string_append_c(key, '\x1f');

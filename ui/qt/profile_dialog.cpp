@@ -468,7 +468,8 @@ void ProfileDialog::deleteToolButtonClicked()
     if (profiles.count() <= 0)
         return;
 
-    // Show the sub-profiles being deleted
+    // Show the sub-profiles being deleted, also those the search hides
+    clearFilter();
     foreach (QModelIndex idx, profiles)
         pd_ui_->profileTreeView->expandRecursively(sort_model_->mapFromSource(idx));
 
@@ -519,6 +520,9 @@ void ProfileDialog::buttonBoxAccepted()
     bool currentMoved = (currentProfile != Q_NULLPTR) && !currentDeleted &&
                         (currentProfile->getName().compare(get_profile_name()) != 0);
 
+    // The Default profile is reset, and its entries may be included
+    bool defaultReset = model_->getProfile(model_->index(0, ProfileModel::COL_NAME))->isDeleted();
+
     // If multiple profiles are selected, do not change the selected profile,
     // unless the current profile has been deleted or moved
     QString profileName;
@@ -552,6 +556,17 @@ void ProfileDialog::buttonBoxAccepted()
             // The default profile is resetting, ensure if reloads
             mainApp->setConfigurationProfile(Q_NULLPTR, false);
         }
+        else if (defaultReset)
+        {
+            mainApp->setConfigurationProfile(newProfile->getName().toUtf8().constData(), false, true);
+        }
+    }
+    else if (defaultReset)
+    {
+        pd_ui_->profileTreeView->setModel(Q_NULLPTR);
+        // A copy, as switching profiles frees the current name
+        QByteArray current = QByteArray(get_profile_name());
+        mainApp->setConfigurationProfile(current.constData(), false, true);
     }
 }
 
@@ -645,7 +660,7 @@ void ProfileDialog::exportProfiles(bool exportAllPersonalProfiles, bool withChil
     {
         QString msg = tr("No profiles found for export");
         if (skipped > 0)
-            msg = tr("The selected profiles cannot be exported. Global, default, deleted and not yet applied profiles are not exported.");
+            msg = tr("The selected profiles cannot be exported. The Default profile, global profiles and deleted or not yet applied profiles are not exported.");
         QMessageBox::critical(this, tr("Exporting profiles"), msg);
         return;
     }

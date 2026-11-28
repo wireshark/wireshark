@@ -103,7 +103,8 @@ ColoringRulesDialog::ColoringRulesDialog(QWidget *parent, QString add_filter, QS
     connect(include_parent_check_box_, &IncludeParentCheckBox::includeParentChanged, this, &ColoringRulesDialog::includeParentChanged);
 
     // Not used entries can be hidden, which is not stored
-    addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->coloringRulesTreeView, &colorRuleModel_);
+    connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->coloringRulesTreeView, &colorRuleModel_),
+            &QCheckBox::toggled, this, &ColoringRulesDialog::updateWidgets);
 
     import_button_ = ui->buttonBox->addButton(tr("Import…"), QDialogButtonBox::ApplyRole);
     import_button_->setToolTip(tr("Select a file and add its filters to the end of the list."));
@@ -174,7 +175,7 @@ void ColoringRulesDialog::rowCountChanged()
 
 void ColoringRulesDialog::updatePathLabel()
 {
-    include_parent_check_box_->updatePathLabel(ui->pathLabel, inheritedProfiles(&colorRuleModel_));
+    include_parent_check_box_->updatePathLabel(ui->pathLabel, inheritedProfiles(&colorRuleModel_), colorRuleModel_.ownFilePath());
 }
 
 void ColoringRulesDialog::updateWidgets()
@@ -416,7 +417,8 @@ void ColoringRulesDialog::addRule(bool copy_from_current)
         }
     }
 
-    //set edit on display filter
+    // Select the new rule, not the copied one, and edit its display filter
+    ui->coloringRulesTreeView->setCurrentIndex(colorRuleModel_.index(0, 1));
     ui->coloringRulesTreeView->edit(colorRuleModel_.index(0, 1));
 }
 

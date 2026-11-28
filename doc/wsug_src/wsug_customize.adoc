@@ -1100,9 +1100,9 @@ For some of these identifiers the readable texts are read from configurable exte
 .Name resolution preferences
 image::images/ws-pref-name-resolution.png[{screenshot-attrs}]
 
-Selecting _Use name resolution entries from parent profiles_ causes the name resolution files, such as _hosts_, _subnets_, _ethers_ and _services_, to be read from the parent profiles up to the “Default” profile and from the global files, after the profile's own files.
-When it is off, only the profile's own files are read.
-It is on by default and disabled in the “Default” profile, which has no parent profile.
+Selecting _Include name resolution entries from parent profiles_ causes the name resolution files, such as _hosts_, _subnets_, _ethers_ and _services_, to be read from the parent profiles up to the “Default” profile, after the profile's own files.
+When it is off, only the profile's own files and the global files in the program and system folders are read.
+It is on by default.
 See <<ChAppFilesNameResolution>>.
 
 Selecting _Resolve MAC addresses_ causes the OUI (Organizationally Unique Identifier) at the start of an Ethernet address to be translated into the name registered with the IEEE for that OUI.
@@ -1726,9 +1726,12 @@ part of the statusbar to popup a menu with available Configuration Profiles
 (<<ChUseWiresharkStatusbarProfile>>).
 
 Profiles can be organized in a hierarchy, where a profile can contain other
-profiles. Drag and drop a profile in the Configuration Profiles dialog to move
-it. Nested profiles are named by their path, for example “Customers/ACME”,
-which can also be used with the `-C` command line option.
+profiles. Nested profiles are named by their path, for example “Customers/ACME”,
+which can also be used with the `-C` command line option. Create one with
+_New sub-profile_ in the context menu of a profile in the Configuration Profiles
+dialog. Drag and drop a profile onto another profile to move it there, or
+between profiles to move it to that level. Moving or renaming a profile
+changes the parent profiles it and its sub-profiles include entries from.
 
 [#ChCustConfigProfilesInherit]
 ==== Entries From Parent Profiles
@@ -1738,8 +1741,7 @@ profile has the “Default” profile as its parent. This applies to the
 configuration files holding a list of entries, such as the coloring rules,
 tagging rules, “Decode As” entries, saved filters, display filter macros and
 most User Accessible Tables. The dialog editing such a list has an
-_Include parent_ check box, which is not shown in the “Default” profile. Its
-tool tip names the profiles the entries are included from.
+_Include parent_ check box.
 
 When _Include parent_ is unchecked, which is the default, only the entries of
 this profile are used.
@@ -1747,12 +1749,12 @@ this profile are used.
 When _Include parent_ is checked, the entries of this profile come first, then
 the entries of the parent profile. An entry of the parent with the same name or
 filter as an entry of this profile is not used, and is shown struck out. A
-display filter macro is compared by its name only. For a “Decode As” entry,
-which has no name, the table, the field value and the protocol are compared,
-and for a User Accessible Table without a name field the values of all
-fields. The “Hide unused” check box, shown while there are such entries,
-hides them and, where entries have a check box, the unchecked entries of this
-profile. It is not saved.
+display filter macro and a capture filter are compared by their name only.
+For a “Decode As” entry, which has no name, the table and the field value
+are compared. Filter buttons, I/O Graphs and Plots are compared by their
+name, other User Accessible Tables by the values of all fields. The “Hide
+unused” check box hides them and, where entries have a check box, the
+unchecked entries of this profile. It is not saved.
 
 Entries can also come from a global profile, which is placed right before
 the parent of the profile with its name. Selecting a global profile creates a
@@ -1762,13 +1764,14 @@ profile are shown with “(global)” after the profile name.
 
 Whether the parent profile includes its own parent is up to its own
 setting, so entries can come from several profiles up to the “Default”
-profile. A global profile uses the setting in its own `profile_settings`
-file, if any. Entries disabled in a parent profile are not used, and still
-hide an entry with the same name or filter in a profile further up. Entries
-from a parent profile are shown with a lock and can't be changed, but they
-can be copied into the profile's own entries. The setting is stored per
-configuration file in the profile's `profile_settings` file, and also
-applies to TShark.
+profile. A top-level global profile is the last profile entries come from,
+while a global sub-profile includes the personal parent unless its own
+`profile_settings` file says otherwise. Entries disabled in a parent profile
+are not used, and still hide an entry with the same name or filter in a
+profile further up. Entries from a parent profile are shown with a lock and
+can't be changed, but they can be copied into the profile's own entries. The
+setting is stored per configuration file in the profile's `profile_settings`
+file, and also applies to TShark.
 
 For example, with the personal profiles “Customers”, “Customers/ACME”,
 “Classic” and “Classic/Mine”, and the global “Classic” profile without a
@@ -1787,7 +1790,7 @@ setting of its own, the entries come from these profiles, nearest first:
 
 The name resolution files, such as _hosts_ and _subnets_, have no such
 check box. They are read from all parent profiles up to the “Default” profile
-unless the preference _Use name resolution entries from parent profiles_ is
+unless the preference _Include name resolution entries from parent profiles_ is
 turned off, see <<ChAppFilesNameResolution>>.
 
 The profile's own entries always come before the entries from the parent
@@ -1846,20 +1849,24 @@ and "Global profiles"
   to `frame.process.pid` (see <<ChCustProfileAutoSwitch>>).
 
 New (+)::
-Create a new profile. The name of the created profile is “New profile”
-and is highlighted so that you can more easily change it.
+Create a new profile next to the selected profile. The name of the created
+profile is “New profile” and is highlighted so that you can more easily
+change it.
 
 Delete (-)::
-Deletes the selected profile. This includes all configuration files used
-in this profile. Multiple profiles can be selected and deleted at the same time.
+Deletes the selected profile and its sub-profiles. This includes all
+configuration files used in these profiles. Multiple profiles can be selected
+and deleted at the same time.
 It is not possible to delete the “Default” profile or global profiles.
 Deletion of the "Default" profile will reset this profile.
 
-Copy::
+Duplicate::
 Copies the selected profile. This copies the configuration of the
 profile currently selected in the list. The name of the created profile
 is the same as the copied profile, with the text “(copy)” and is
-highlighted so that you can more easily change it.
+highlighted so that you can more easily change it. A copy of a global
+profile keeps its name and path when no personal profile has them, so it
+can still include the entries of the global profile.
 
 Auto switch packet limit::
 The number of packets to check for automatic profile switching, described below.
@@ -1871,9 +1878,11 @@ structures. Profiles, which already exist by name will be skipped, as well as
 profiles named "Default".
 
 btn:[Export]::
-Profiles can be exported to a zip-archive. Global profiles, as well as the default
+Profiles can be exported to a zip-archive. Global profiles, as well as the “Default”
 profile will be skipped during export. Profiles can be selected in the list individually
-and only the selected profiles will be exported
+and only the selected profiles will be exported, with or without their sub-profiles.
+A sub-profile exported without its parent is imported at the top level, or below
+the profile whose context menu is used to import it.
 
 btn:[OK]::
 This button saves all changes, applies the selected profile and closes the
@@ -1890,7 +1899,7 @@ Show this help page.
 ==== Automatic Profile Switching
 
 You can configure Wireshark to automatically change configuration profiles by adding a display filter to the "Auto Switch Filter" setting for a profile.
-When you open a capture file, Wireshark will check each filter against a limited number of packets and will switch to the first profile with a matching filter.
+When you open a capture file, Wireshark will check each filter against a limited number of packets and will switch to the first profile with a matching filter, where a sub-profile is checked before its parent.
 The number of packets is determined by the "Auto switch packet limit" setting, and a limit of 0 will disable this feature.
 Manually changing your profile will disable this behavior until you open a different capture file.
 

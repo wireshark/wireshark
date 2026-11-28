@@ -165,13 +165,13 @@ def run_global(cmd_tshark, capture_file, conf_path, test_env, tmp_path):
             write_include_parent(directory, RULES_FILE, include_parent)
 
     def run_real(name='Child', default=None, global_name=None, global_rules=None, global_include_parent=None,
-                 personal=None, include_parent=None, parent_includes_parent=None):
+                 personal=None, include_parent=None, parent=None, parent_includes_parent=None):
         if default is not None:
             write_profile(conf_path, default, None)
         data_dir = tmp_path / 'data'
         write_profile(os.path.join(data_dir, 'profiles', global_name or name), global_rules, global_include_parent)
-        if parent_includes_parent is not None:
-            write_profile(os.path.join(conf_path, 'profiles', os.path.dirname(name)), None, parent_includes_parent)
+        if parent is not None or parent_includes_parent is not None:
+            write_profile(os.path.join(conf_path, 'profiles', os.path.dirname(name)), parent, parent_includes_parent)
         write_profile(os.path.join(conf_path, 'profiles', name), personal, include_parent)
         env = dict(test_env)
         env['WIRESHARK_DATA_DIR'] = str(data_dir)
@@ -207,18 +207,25 @@ class TestGlobalProfileInherit:
                            include_parent=True)
         assert names == set()
 
-    def test_global_not_including_parent_ends_layers(self, run_global):
-        '''A global profile without an include parent setting uses its own entries only.'''
+    def test_top_level_global_ends_layers(self, run_global):
+        '''A top-level global profile without an include parent setting is the last profile.'''
         names = run_global(default=[('DefaultTCP', 'tcp', True)], global_rules=[('GlobalUDP', 'udp', True)],
                            personal=[('OwnUDP', 'udp', True)], include_parent=True)
         assert names == set()
 
-    def test_global_setting_continues_to_parent(self, run_global):
-        '''A global profile uses the include parent setting in its own profile settings.'''
-        names = run_global(default=[('DefaultTCP', 'tcp', True)], global_rules=[('GlobalUDP', 'udp', True)],
-                           global_include_parent=True, personal=[('OwnUDP', 'udp', True)],
+    def test_global_sub_profile_continues_to_personal_parent(self, run_global):
+        '''A global sub-profile without an include parent setting includes the personal parent.'''
+        names = run_global(name='Parent/Child', global_rules=[('GlobalUDP', 'udp', True)],
+                           personal=[('OwnUDP', 'udp', True)], parent=[('ParentTCP', 'tcp', True)],
                            include_parent=True)
-        assert names == {'DefaultTCP'}
+        assert names == {'ParentTCP'}
+
+    def test_global_not_including_parent_ends_layers(self, run_global):
+        '''A global profile not including its parent profiles in its own profile settings ends the layers.'''
+        names = run_global(default=[('DefaultTCP', 'tcp', True)], global_rules=[('GlobalUDP', 'udp', True)],
+                           global_include_parent=False, personal=[('OwnUDP', 'udp', True)],
+                           include_parent=True)
+        assert names == set()
 
     def test_nested_profile_reaches_global_parent(self, run_global):
         '''A sub-profile reaches the global profile with the name of its personal parent.'''
@@ -309,9 +316,9 @@ class TestNameResolutionInherit:
                             parent='147.75.58.133 parent-server\n')
         assert names == {'global-parent-client', 'parent-server'}
 
-    def test_global_files_not_used(self, run_nameres):
-        '''Without the preference the global file and the global profiles are not read.'''
+    def test_global_files_without_parents(self, run_nameres):
+        '''Without the preference the global file is still read, but not the global profiles.'''
         names = run_nameres(global_subnets='10.0.2.0/24 global-net\n',
                             global_parent='147.75.58.133 global-parent-server\n',
                             args=('-o', 'nameres.include_parent:FALSE'))
-        assert names == {'10.0.2.15', '147.75.58.133'}
+        assert names == {'global-net.15', '147.75.58.133'}

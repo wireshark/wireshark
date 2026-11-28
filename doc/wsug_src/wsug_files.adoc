@@ -206,11 +206,9 @@ An entry in a nearer profile overrides an entry for the same address, port
 or number in a profile further up, and the entries of all profiles override
 the global file, if there is one.
 
-When the preference _Use name resolution entries from parent profiles_ is
-turned off, only the files of the current profile are read, not those of the
-global profiles, the global configuration folder or the system configuration
-folder. The preference is on by default, and the “Default” profile has no
-parent profile.
+When the preference _Include name resolution entries from parent profiles_ is
+turned off, only the files of the current profile and the global files in the
+program and system folders are read. The preference is on by default.
 
 [discrete]
 ===== File contents
@@ -359,8 +357,7 @@ When Wireshark is trying to translate a hardware MAC or EUI-64 address to
 a name, it consults the _ethers_ files of the configuration profiles
 first, see <<ChAppFilesNameResolution>>.  If the address is not found in
 those files, Wireshark consults the _ethers_ file in the system
-configuration folder, unless the preference _Use name resolution entries from
-parent profiles_ is turned off.
+configuration folder.
 
 This file has a similar format to the _/etc/ethers_ file on some UNIX-like systems.
 Each line in these files consists of one hardware address and name separated by
@@ -493,8 +490,7 @@ When Wireshark is trying to translate an IPX network number to
 a name, it consults the _ipxnets_ files of the configuration profiles
 first, see <<ChAppFilesNameResolution>>.  If the address is not found in
 those files, Wireshark consults the _ipxnets_ file in the system
-configuration folder, unless the preference _Use name resolution entries from
-parent profiles_ is turned off.
+configuration folder.
 
 
 An example is:

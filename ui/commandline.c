@@ -302,25 +302,13 @@ int commandline_early_options(int argc, char *argv[], commandline_usage_app_data
         switch (opt) {
             case 'C':        /* Configuration Profile */
             {
-                char *name = profile_canonical_name(ws_optarg);
-                if (name && profile_exists (application_configuration_environment_prefix(), name, false)) {
-                    set_profile_name (name);
-                } else if (name && profile_exists (application_configuration_environment_prefix(), name, true)) {
-                    char *copy_err = NULL;
-                    /* Copy from global profile */
-                    if (!copy_global_profile(application_configuration_environment_prefix(), name, &copy_err)) {
-                        cmdarg_err("%s", copy_err);
-                        g_free(copy_err);
-                        g_free(name);
-                        return WS_EXIT_INVALID_FILE;
-                    }
-                    set_profile_name (name);
-                } else {
-                    cmdarg_err("Configuration Profile \"%s\" does not exist", ws_optarg);
-                    g_free(name);
-                    return WS_EXIT_INVALID_OPTION;
+                char *profile_err = NULL;
+                int profile_status = set_profile_from_option(application_configuration_environment_prefix(), ws_optarg, &profile_err);
+                if (profile_status != EXIT_SUCCESS) {
+                    cmdarg_err("%s", profile_err);
+                    g_free(profile_err);
+                    return profile_status;
                 }
-                g_free(name);
                 break;
             }
             case 'D':        /* Print a list of capture devices and exit */

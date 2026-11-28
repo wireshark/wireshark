@@ -121,7 +121,8 @@ void UatFrame::setUat(epan_uat *uat)
 
         if (uat->from_profile) {
             // Not used records can be hidden, which is not stored
-            addHideNotUsedCheckBox(this, ui->horizontalLayout, ui->includeParentCheckBox, ui->uatTreeView, uat_model_, uat->enabled_field);
+            connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, ui->includeParentCheckBox, ui->uatTreeView, uat_model_, uat->enabled_field),
+                    &QCheckBox::toggled, this, &UatFrame::updateWidgets);
         }
         resizeColumns();
         updatePathLabel();
@@ -143,6 +144,12 @@ void UatFrame::setUat(epan_uat *uat)
 
 void UatFrame::updatePathLabel()
 {
+    if (uat_->from_profile) {
+        // As in the other dialogs, a missing own file is not shown
+        ui->includeParentCheckBox->updatePathLabel(ui->pathLabel, inheritedProfiles(uat_model_));
+        return;
+    }
+
     QString abs_path = gchar_free_to_qstring(uat_get_actual_filename(uat_, false, application_configuration_environment_prefix()));
     QString own_text = abs_path.length() > 0 ? abs_path : QString(uat_->filename);
 
@@ -227,6 +234,8 @@ void UatFrame::acceptChanges()
     if (applied) {
         applyChanges();
     }
+    // Saving may have created the own file
+    updatePathLabel();
 }
 
 void UatFrame::rejectChanges()
@@ -377,10 +386,12 @@ void UatFrame::copyClicked()
     QModelIndexList selectedRows = ui->uatTreeView->selectionModel()->selectedRows();
     if (selectedRows.size() > 0) {
         std::sort(selectedRows.begin(), selectedRows.end());
+        // A copy goes before the inherited rows, which moves them down
+        const QList<QPersistentModelIndex> rows(selectedRows.begin(), selectedRows.end());
 
         QModelIndex copyIdx;
 
-        for (const auto &idx : selectedRows) {
+        for (const QPersistentModelIndex &idx : rows) {
             copyIdx = uat_model_->copyRow(idx);
             if (!copyIdx.isValid())
             {

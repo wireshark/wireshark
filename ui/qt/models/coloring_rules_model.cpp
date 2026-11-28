@@ -197,7 +197,8 @@ GSList *ColoringRulesModel::createColorFilterList()
     for (int row = 0; row < root_->childCount(); row++)
     {
         ColoringRuleItem *rule = root_->child(row);
-        if (rule == NULL)
+        // An inherited rule that an own rule overrides is not used
+        if (rule == NULL || isOverridden(row))
             continue;
 
         color_t fg = ColorUtils::toColorT(rule->foreground_);

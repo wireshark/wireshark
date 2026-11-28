@@ -157,6 +157,9 @@ public:
      */
     bool writeColors(QString& err);
 
+    /** @brief The profile's coloring rules file, or else its legacy colorfilters file. @return The path. */
+    QString ownFilePath() const;
+
     /**
      * @brief Retrieves the item flags for a given index.
      * @param index The model index to query.
@@ -285,9 +288,6 @@ private:
 
     /** @brief List of rows currently involved in a drag-and-drop operation. */
     QList<int> dragDropRows_;
-
-    /** @brief The profile's coloring rules file, or else its legacy colorfilters file. @return The path. */
-    QString ownFilePath() const;
 
     /** @brief Whether the profile's file has rules, which an empty file may replace. @return true if so. */
     bool ownFileHasRules() const;

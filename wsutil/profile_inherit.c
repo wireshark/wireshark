@@ -176,6 +176,12 @@ clear_settings_cache(void)
         g_hash_table_remove_all(settings_cache);
 }
 
+void
+profile_inherit_clear_cache(void)
+{
+    clear_settings_cache();
+}
+
 /* The settings of a profile, owned by the cache; NULL if there is no file or it can't be read */
 static GHashTable *
 cached_profile_settings(const char *path)
@@ -204,7 +210,13 @@ cached_profile_settings(const char *path)
     return settings;
 }
 
-/* Whether a personal or global profile includes its parent profiles for a file */
+/*
+ * Whether a personal or global profile includes its parent profiles for a
+ * file. A global sub-profile without a setting for the file includes them,
+ * so that a personal sub-profile with its name reaches its personal parent.
+ * A top-level global profile is the last one, without a fallback to the
+ * Default profile.
+ */
 static bool
 get_include_parent(const char *app_env_var_prefix, const char *profile_name, bool is_global, const char *filename)
 {
@@ -213,7 +225,9 @@ get_include_parent(const char *app_env_var_prefix, const char *profile_name, boo
 
     char *path = profile_settings_path(app_env_var_prefix, profile_name, is_global);
     GHashTable *settings = cached_profile_settings(path);
-    bool include_parent = settings && profile_include_parent_from_str((const char *)g_hash_table_lookup(settings, filename));
+    const char *value = settings ? (const char *)g_hash_table_lookup(settings, filename) : NULL;
+    bool include_parent = value ? profile_include_parent_from_str(value) :
+                          is_global && strchr(profile_name, '/') != NULL;
     g_free(path);
 
     return include_parent;
@@ -267,6 +281,10 @@ profile_set_include_parent(const char *app_env_var_prefix, const char *profile_n
     if (contents != NULL) {
         char **lines = g_strsplit(contents, "\n", -1);
         for (char **line = lines; *line; line++) {
+            /* A file written in text mode on Windows has CRLF line endings */
+            size_t line_len = strlen(*line);
+            if (line_len > 0 && (*line)[line_len - 1] == '\r')
+                (*line)[line_len - 1] = '\0';
             char *copy = g_strdup(*line);
             char *line_key, *line_value;
             bool is_key = parse_settings_line(copy, &line_key, &line_value) &&

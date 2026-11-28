@@ -22,8 +22,7 @@
  *
  * A rule is not used when its own check box is unchecked, or, for a rule
  * inherited from a parent profile, when a rule of the profile overrides it.
- * The check box is shown only while such rules are there, and its state is
- * not stored.
+ * The state of the check box is not stored.
  *
  * The rows are hidden in the view, not removed from the model, so the row
  * numbers of the model stay as they are.
@@ -54,7 +53,7 @@ void hideOverriddenRows(QTreeView *view, Model *model, QCheckBox *check_box, int
         bool any = false;
         for (int row = 0; row < model->rowCount() && !any; row++)
             any = not_used(row);
-        check_box->setVisible(any);
+        check_box->setEnabled(any);
         bool hide = any && check_box->isChecked();
 
         for (int row = 0; row < model->rowCount(); row++) {
@@ -118,9 +117,9 @@ QCheckBox *addHideNotUsedCheckBox(QWidget *parent, QBoxLayout *layout, QWidget *
     // Only mention unchecked entries if an entry can be unchecked
     check_box->setToolTip(check_column >= 0 ?
         QCoreApplication::translate("HideOverriddenRows",
-            "Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.") :
+            "Hide the unchecked entries and the included entries that this profile overrides.") :
         QCoreApplication::translate("HideOverriddenRows",
-            "Hide the included entries that are not used because an entry of this profile overrides them."));
+            "Hide the included entries that this profile overrides."));
     layout->insertWidget(layout->indexOf(after) + 1, check_box);
     QWidget::setTabOrder(after, check_box);
     hideOverriddenRows(view, model, check_box, check_column);

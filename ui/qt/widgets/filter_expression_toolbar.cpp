@@ -122,7 +122,7 @@ void FilterExpressionToolBar::customMenu(QWidget* target, QAction * filterAction
         bool inherited = table && idx >= 0 && uat_record_is_inherited(table, static_cast<unsigned>(idx));
         if (inherited) {
             QAction *actInherited = filterMenu->addAction(IncludeParentCheckBox::inheritedIcon(),
-                    tr("Included from profile '%1'").arg(QString::fromUtf8(uat_record_source(table, static_cast<unsigned>(idx)))));
+                    IncludeParentCheckBox::inheritedText(QString::fromUtf8(uat_record_source(table, static_cast<unsigned>(idx)))));
             actInherited->setEnabled(false);
         }
         QAction * actEdit = filterMenu->addAction(tr("Edit"));

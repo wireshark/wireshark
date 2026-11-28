@@ -85,7 +85,8 @@ DecodeAsDialog::DecodeAsDialog(QWidget *parent, capture_file *cf, bool create_ne
     connect(include_parent_check_box_, &IncludeParentCheckBox::includeParentChanged, this, &DecodeAsDialog::includeParentChanged);
 
     // Not used entries can be hidden, which is not stored
-    addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->decodeAsTreeView, model_, -1);
+    connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->decodeAsTreeView, model_, -1),
+            &QCheckBox::toggled, this, &DecodeAsDialog::updateWidgets);
 
     fillTable();
     updatePathLabel();

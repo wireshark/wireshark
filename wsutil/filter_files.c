@@ -359,11 +359,12 @@ typedef struct {
     GList *entries;     /* The inherited filters, in reverse order */
 } read_layer_data_t;
 
-/* A macro is found by its name, a filter also by its expression */
+/* A macro, and a capture filter used by name with "predef:", is found by its
+ * name, a display filter also by its expression */
 static const char *
 filter_list_key2(filter_list_type_t list_type, const filter_def *filt)
 {
-    return list_type == DMACROS_LIST ? NULL : filt->strval;
+    return list_type == DFILTER_LIST ? filt->strval : NULL;
 }
 
 /* Read the filters of one parent profile */
@@ -433,7 +434,12 @@ ws_filter_list_read(filter_list_type_t list_type, const char* app_env_var_prefix
 filter_list_t *
 ws_filter_list_read_own(filter_list_type_t list_type, const char* app_env_var_prefix)
 {
-    return filter_list_read_own(list_type, app_env_var_prefix, false);
+    /* Without a personal file, the global filters are the own ones, unless
+     * they come from the parent profiles */
+    const char *ff_description;
+    const char *ff_name = filter_list_file_name(list_type, &ff_description);
+    return filter_list_read_own(list_type, app_env_var_prefix,
+                                profile_get_include_parent(app_env_var_prefix, NULL, ff_name));
 }
 
 /*

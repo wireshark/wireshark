@@ -148,7 +148,7 @@ void CopyFromProfileButton::setFilename(QString filename)
     if (buttonMenu_->actions().count() <= 0)
         return;
 
-    connect(buttonMenu_, &QMenu::triggered, this, &CopyFromProfileButton::menuActionTriggered);
+    connect(buttonMenu_, &QMenu::triggered, this, &CopyFromProfileButton::menuActionTriggered, Qt::UniqueConnection);
     setMenu(buttonMenu_);
     setEnabled(true);
 }

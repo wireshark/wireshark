@@ -46,6 +46,7 @@
 #include <wsutil/privileges.h>
 #include <wsutil/report_message.h>
 #include <wsutil/utf8_entities.h>
+#include <ws_exit_codes.h>
 
 #include "path_config.h"
 
@@ -1948,6 +1949,28 @@ copy_global_profile(const char* app_env_var_prefix, const char *profilename, cha
     return ok;
 }
 
+int
+set_profile_from_option(const char* app_env_var_prefix, const char *profilename, char **err_info)
+{
+    char *name = profile_canonical_name(profilename);
+    int exit_status = EXIT_SUCCESS;
+
+    if (name && profile_exists(app_env_var_prefix, name, false)) {
+        set_profile_name(name);
+    } else if (name && profile_exists(app_env_var_prefix, name, true)) {
+        if (copy_global_profile(app_env_var_prefix, name, err_info))
+            set_profile_name(name);
+        else
+            exit_status = WS_EXIT_INVALID_FILE;
+    } else {
+        *err_info = ws_strdup_printf("Configuration Profile \"%s\" does not exist", profilename);
+        exit_status = WS_EXIT_INVALID_OPTION;
+    }
+
+    g_free(name);
+    return exit_status;
+}
+
 /* Delete a profile directory, including sub-profiles. Symbolic links are
  * removed, not followed. */
 static int
@@ -2083,7 +2106,14 @@ delete_persconffile_profile(const char* app_env_var_prefix, const char *profilen
     }
     int ret = 0;
 
-    if (test_for_directory (profile_dir) == EISDIR) {
+    if (g_file_test(profile_dir, G_FILE_TEST_IS_SYMLINK)) {
+        /* Remove only the link, not the folder it points to */
+        ret = ws_remove(profile_dir);
+        if (ret != 0) {
+            *pf_dir_path_return = profile_dir;
+            return ret;
+        }
+    } else if (test_for_directory (profile_dir) == EISDIR) {
         ret = delete_directory (profile_dir, pf_dir_path_return);
     }
 

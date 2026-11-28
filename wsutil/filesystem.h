@@ -375,6 +375,21 @@ WS_DLL_PUBLIC char *profile_canonical_name(const char *profilename);
 WS_DLL_PUBLIC bool copy_global_profile(const char* app_env_var_prefix, const char *profilename, char **err_info);
 
 /**
+ * @brief Makes the profile given by the user, e.g. with -C, the current profile.
+ *
+ * The name is made canonical with profile_canonical_name(). Without a
+ * personal profile of that name, the global profile is copied with
+ * copy_global_profile().
+ *
+ * @param app_env_var_prefix The prefix for the application environment variable used to get the profiles directory.
+ * @param profilename The profile name as given by the user.
+ * @param err_info Pointer to receive a g_malloc()'d error message on failure.
+ * @return EXIT_SUCCESS, WS_EXIT_INVALID_OPTION if the profile does not exist, or
+ * WS_EXIT_INVALID_FILE if the global profile could not be copied.
+ */
+WS_DLL_PUBLIC int set_profile_from_option(const char* app_env_var_prefix, const char *profilename, char **err_info);
+
+/**
  * @brief Creates a directory for the given configuration profile.
  *
  * Attempts to create a directory for the specified configuration profile.
