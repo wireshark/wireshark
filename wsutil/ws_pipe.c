@@ -672,7 +672,7 @@ GPid ws_pipe_spawn_async(ws_pipe_t *ws_pipe, GPtrArray *args)
                              &pid, &stdin_fd, &stdout_fd, &stderr_fd, &error);
     if (!spawned) {
         ws_debug("Error creating async pipe: %s", error->message);
-        g_free(error->message);
+        g_error_free(error);
     }
 #endif
 
