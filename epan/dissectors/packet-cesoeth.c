@@ -107,12 +107,19 @@ static bool heuristic_rtp_header = true;
 static void cesoeth_ecid_prompt(packet_info *pinfo, char* result)
 {
     uint32_t *ecid = (uint32_t *)p_get_proto_data(pinfo->pool, pinfo, proto_cesoeth, pinfo->curr_layer_num);
+    if (ecid == NULL) {
+        /* The frame was too short to hold an ECID */
+        snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "ECID as");
+        return;
+    }
     snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "ECID 0x%05x as", *ecid);
 }
 
 static void *cesoeth_ecid_value(packet_info *pinfo)
 {
     uint32_t *ecid = (uint32_t *)p_get_proto_data(pinfo->pool, pinfo, proto_cesoeth, pinfo->curr_layer_num);
+    if (ecid == NULL)
+        return NULL;
     return GUINT_TO_POINTER(*ecid);
 }
 
