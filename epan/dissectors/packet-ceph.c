@@ -1426,6 +1426,9 @@ c_node *c_node_copy(c_node *src, c_node *dst)
 typedef struct _c_conv_data {
 	c_node client; /* The node that initiated this connection. */
 	c_node server; /* The other node. */
+	bool roles_known; /* Client and server have been told apart. */
+	/* The last snapshot taken of this state, reused while it is unchanged. */
+	struct _c_conv_data *last_snap;
 } c_conv_data;
 
 static
@@ -1433,6 +1436,8 @@ void c_conv_data_init(c_conv_data *d)
 {
 	c_node_init(&d->client);
 	c_node_init(&d->server);
+	d->roles_known = false;
+	d->last_snap = NULL;
 }
 
 static
@@ -1440,14 +1445,46 @@ c_conv_data *c_conv_data_copy(c_conv_data *src, c_conv_data *dst)
 {
 	c_node_copy(&src->client, &dst->client);
 	c_node_copy(&src->server, &dst->server);
+	dst->roles_known = src->roles_known;
+	dst->last_snap = NULL;
 
 	return dst;
 }
 
 static
+bool c_str_equal(const char *a, const char *b)
+{
+	if (!a || !b)
+		return a == b;
+	return strcmp(a, b) == 0;
+}
+
+static
+bool c_node_equal(const c_node *a, const c_node *b)
+{
+	return a->port == b->port && a->state == b->state &&
+	       a->name.id == b->name.id && a->name.type == b->name.type &&
+	       c_str_equal(a->name.slug, b->name.slug) &&
+	       c_str_equal(a->name.type_str, b->name.type_str) &&
+	       addresses_equal(&a->addr, &b->addr);
+}
+
+static
+bool c_conv_data_equal(const c_conv_data *a, const c_conv_data *b)
+{
+	return a->roles_known == b->roles_known &&
+	       c_node_equal(&a->client, &b->client) &&
+	       c_node_equal(&a->server, &b->server);
+}
+
+/* Return a file-scope snapshot of d, shared with the previous one if equal. */
+static
 c_conv_data *c_conv_data_clone(c_conv_data *d)
 {
-	return c_conv_data_copy(d, wmem_new(wmem_file_scope(), c_conv_data));
+	if (d->last_snap && c_conv_data_equal(d->last_snap, d))
+		return d->last_snap;
+	d->last_snap = c_conv_data_copy(d, wmem_new(wmem_file_scope(), c_conv_data));
+	return d->last_snap;
 }
 
 static
@@ -1479,6 +1516,10 @@ void c_header_init(c_header *h)
 	memset(&h->src, 0, sizeof(h->src));
 }
 
+/* State changed on a visited pass is a private copy: keep it in the pool. */
+#define pinfo_pool_or_file(pinfo) \
+	((pinfo)->fd->visited ? (pinfo)->pool : wmem_file_scope())
+
 typedef struct _c_pkt_data {
 	conversation_t *conv;	/* The wireshark conversation. */
 	c_conv_data *convd;	/* The Ceph conversation data. */
@@ -1489,7 +1530,11 @@ typedef struct _c_pkt_data {
 	packet_info *pinfo;
 
 	c_header header;	/* The MSG header. */
+	unsigned index;		/* Position of this PDU among the calls of the frame. */
 } c_pkt_data;
+
+#define C_PKT_SNAP_KEY	0 /* File scope: array of state snapshots per PDU. */
+#define C_PKT_COUNT_KEY	1 /* Pool scope: number of PDUs started in this pass. */
 
 /** Initialize the packet data.
  *
@@ -1504,8 +1549,17 @@ typedef struct _c_pkt_data {
  * it was dissected initially.
  */
 static void
-c_pkt_data_init(c_pkt_data *d, packet_info *pinfo, unsigned off)
+c_pkt_data_init(c_pkt_data *d, packet_info *pinfo, unsigned off _U_)
 {
+	/*
+	 * Several calls to the dissector can happen in one frame, each with
+	 * its own offsets, so number the PDUs in the order they are started.
+	 */
+	d->index = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo,
+						     proto_ceph, C_PKT_COUNT_KEY));
+	p_set_proto_data(pinfo->pool, pinfo, proto_ceph, C_PKT_COUNT_KEY,
+			 GUINT_TO_POINTER(d->index + 1));
+
 	/* Get conversation to store/retrieve connection data. */
 	d->conv = find_or_create_conversation(pinfo);
 	DISSECTOR_ASSERT_HINT(d->conv, "find_or_create_conversation() returned NULL");
@@ -1513,8 +1567,12 @@ c_pkt_data_init(c_pkt_data *d, packet_info *pinfo, unsigned off)
 	if (pinfo->fd->visited)
 	{
 		/* Retrieve the saved state. */
-		d->convd = (c_conv_data*)p_get_proto_data(wmem_file_scope(), pinfo,
-							  proto_ceph, off);
+		wmem_array_t *snaps = (wmem_array_t*)p_get_proto_data(wmem_file_scope(),
+								      pinfo, proto_ceph,
+								      C_PKT_SNAP_KEY);
+		d->convd = NULL;
+		if (snaps && d->index < wmem_array_get_count(snaps))
+			d->convd = *(c_conv_data**)wmem_array_index(snaps, d->index);
 		/* Make a copy and use that so we don't mess up the original. */
 		if (d->convd)
 			d->convd = c_conv_data_copy(d->convd, wmem_new(pinfo->pool, c_conv_data));
@@ -1548,7 +1606,7 @@ c_pkt_data_init(c_pkt_data *d, packet_info *pinfo, unsigned off)
 	 * already set. Otherwise, we need to wait until we have enough
 	 * data to determine which is which.
 	 */
-	if (d->convd->client.port != 0xFFFF) {
+	if (d->convd->roles_known) {
 		if (addresses_equal(&d->convd->client.addr, &pinfo->src) &&
 		    d->convd->client.port == pinfo->srcport)
 		{
@@ -1577,15 +1635,35 @@ c_pkt_data_init(c_pkt_data *d, packet_info *pinfo, unsigned off)
  * This function only actually saves the state when necessary.
  */
 static
-void c_pkt_data_save(c_pkt_data *d, packet_info *pinfo, unsigned off)
+void c_pkt_data_save(c_pkt_data *d, packet_info *pinfo, unsigned off _U_)
 {
 	if (!pinfo->fd->visited)
 	{
 		/*
-			Save a copy of the state for next time we dissect this packet.
+			Save a copy of the state for next time we dissect this packet,
+			in the slot of this PDU.
 		*/
-		p_add_proto_data(wmem_file_scope(), pinfo, proto_ceph, off,
-						    c_conv_data_clone(d->convd));
+		wmem_array_t *snaps = (wmem_array_t*)p_get_proto_data(wmem_file_scope(),
+								      pinfo, proto_ceph,
+								      C_PKT_SNAP_KEY);
+		c_conv_data *snap = c_conv_data_clone(d->convd);
+
+		if (!snaps)
+		{
+			snaps = wmem_array_new(wmem_file_scope(), sizeof(c_conv_data*));
+			p_add_proto_data(wmem_file_scope(), pinfo, proto_ceph,
+					 C_PKT_SNAP_KEY, snaps);
+		}
+		/* PDUs that saved nothing leave an empty slot. */
+		while (wmem_array_get_count(snaps) < d->index)
+		{
+			c_conv_data *none = NULL;
+			wmem_array_append_one(snaps, none);
+		}
+		if (wmem_array_get_count(snaps) == d->index)
+			wmem_array_append_one(snaps, snap);
+		else
+			*(c_conv_data**)wmem_array_index(snaps, d->index) = snap;
 	}
 }
 
@@ -6905,7 +6983,9 @@ unsigned c_pdu_end(tvbuff_t *tvb, packet_info *pinfo, unsigned off, c_pkt_data *
 	 * see whether the info after the first entity_addr_t looks like
 	 * another entity_addr_t.
 	 */
-	if (data->convd->client.port == 0xFFFF) {
+	if (!data->convd->roles_known) {
+		wmem_allocator_t *scope = pinfo->fd->visited ? pinfo->pool : wmem_file_scope();
+
 		if (!tvb_bytes_exist(tvb, off, C_BANNER_SIZE + C_SIZE_ENTITY_ADDR + 8 + 2))
 			return C_NEEDMORE;
 
@@ -6913,18 +6993,20 @@ unsigned c_pdu_end(tvbuff_t *tvb, packet_info *pinfo, unsigned off, c_pkt_data *
 		af = (c_inet)tvb_get_ntohs(tvb, off + C_BANNER_SIZE + C_SIZE_ENTITY_ADDR + 8);
 		if (af != C_IPv4 && af != C_IPv6) {
 			/* Client */
-			copy_address_wmem(wmem_file_scope(), &data->convd->client.addr, &pinfo->src);
+			copy_address_wmem(scope, &data->convd->client.addr, &pinfo->src);
 			data->convd->client.port = pinfo->srcport;
-			copy_address_wmem(wmem_file_scope(), &data->convd->server.addr, &pinfo->dst);
+			copy_address_wmem(scope, &data->convd->server.addr, &pinfo->dst);
 			data->convd->server.port = pinfo->destport;
+			data->convd->roles_known = true;
 			data->src = &data->convd->client;
 			data->dst = &data->convd->server;
 		} else {
 			/* Server */
-			copy_address_wmem(wmem_file_scope(), &data->convd->server.addr, &pinfo->src);
+			copy_address_wmem(scope, &data->convd->server.addr, &pinfo->src);
 			data->convd->server.port = pinfo->srcport;
-			copy_address_wmem(wmem_file_scope(), &data->convd->client.addr, &pinfo->dst);
+			copy_address_wmem(scope, &data->convd->client.addr, &pinfo->dst);
 			data->convd->client.port = pinfo->destport;
+			data->convd->roles_known = true;
 			data->src = &data->convd->server;
 			data->dst = &data->convd->client;
 		}
