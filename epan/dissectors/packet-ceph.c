@@ -1807,6 +1807,22 @@ bool c_warn_size(proto_tree *tree,
 	else	       return c_warn_overrun(tree, tvb, exp, act, data);
 }
 
+/** Finish an encoded struct: warn about a size mismatch and return its end.
+ *
+ * A struct that was dissected past its encoded end would be followed by a jump
+ * back, so the same bytes would be dissected again as the next items. Stop
+ * instead of rewinding.
+ */
+static
+unsigned c_enc_finish(proto_tree *tree, tvbuff_t *tvb, unsigned off,
+		      unsigned end, c_pkt_data *data)
+{
+	c_warn_size(tree, tvb, off, end, data);
+	if (off > end)
+		THROW(ReportedBoundsError);
+	return end;
+}
+
 /** Warn about version mismatches.
  *
  * Check that the version is within the supported range, otherwise warn about
@@ -2467,8 +2483,7 @@ unsigned c_dissect_object_locator(proto_tree *root, int hf,
 		proto_tree_add_expert(tree, data->pinfo, &ei_oloc_both, tvb, off, 0);
 	}
 
-	c_warn_size(tree, tvb, off, enchdr.end, data);
-	off = enchdr.end;
+	off = c_enc_finish(tree, tvb, off, enchdr.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -2541,8 +2556,7 @@ unsigned c_dissect_pg_create(proto_tree *root, int hf,
 			    tvb, off, 4, ENC_LITTLE_ENDIAN);
 	off += 4;
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -2681,16 +2695,14 @@ unsigned c_dissect_hitset_params(proto_tree *root,
 			off += 4;
 		}
 
-		c_warn_size(tree, tvb, off, encimpl.end, data);
-		off = encimpl.end;
+		off = c_enc_finish(tree, tvb, off, encimpl.end, data);
 		break;
 	default:
 		expert_add_info(data->pinfo, ti2, &ei_union_unknown);
 		off = enc.end; /* Skip everything. */
 	}
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	return off;
 }
@@ -2733,8 +2745,7 @@ unsigned c_dissect_snapinfo(proto_tree *root,
 			    name.str,
 			    date);
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 
@@ -2954,8 +2965,7 @@ unsigned c_dissect_pgpool(proto_tree *root,
 			    tvb, off, 4, ENC_LITTLE_ENDIAN);
 	off += 4;
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_append_text(ti, ", Type: %s, Cache Mode: %s",
 			       c_pgpool_type_string(type, data->pinfo->pool),
@@ -2980,6 +2990,9 @@ unsigned c_dissect_monmap(proto_tree *root,
 	/** MonMap from ceph:/src/mon/MonMap.cc */
 
 	size = tvb_get_letohl(tvb, off);
+	/* A size that does not fit would wrap the end back. */
+	if (size > (unsigned)tvb_reported_length_remaining(tvb, off + 4))
+		THROW(ReportedBoundsError);
 	end = off + 4 + size;
 
 	/* No data here. */
@@ -3050,8 +3063,7 @@ unsigned c_dissect_osd_peerstat(proto_tree *root,
 			    tvb, off, 8, ENC_LITTLE_ENDIAN);
 	off += 8;
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -3199,8 +3211,7 @@ unsigned c_dissect_osd_superblock(proto_tree *root,
 		off += 4;
 	}
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -3293,8 +3304,7 @@ unsigned c_dissect_osd_xinfo(proto_tree *root, int hf,
 		off += 4;
 	}
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 	proto_item_set_end(ti, tvb, off);
 
 	return off;
@@ -3324,8 +3334,7 @@ unsigned c_dissect_perfstat(proto_tree *root, int hf,
 			    tvb, off, 4, ENC_LITTLE_ENDIAN);
 	off += 4;
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -3395,15 +3404,13 @@ unsigned c_dissect_osd_stat(proto_tree *root,
 			proto_tree_add_item(tree, hf_osdstat_opqueue,
 					    tvb, off, 4, ENC_LITTLE_ENDIAN);
 		off += 4*i; /* Skip older values because they are unitless and meaningless. */
-		c_warn_size(tree, tvb, off, enc2.end, data);
-		off = enc2.end;
+		off = c_enc_finish(tree, tvb, off, enc2.end, data);
 	}
 
 	if (enc.version >= 4)
 		off = c_dissect_perfstat(tree, hf_osdstat_fsperf, tvb, off, data);
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -3439,6 +3446,9 @@ unsigned c_dissect_osdmap(proto_tree *root,
 	/* OSDMap from ceph:/src/osd/OSDMap.cc */
 
 	size = tvb_get_letohl(tvb, off);
+	/* A size that does not fit would wrap the end back. */
+	if (size > (unsigned)tvb_reported_length_remaining(tvb, off + 4))
+		THROW(ReportedBoundsError);
 	end = off + 4 + size;
 
 	ti   = proto_tree_add_item(root, hf_osdmap, tvb, off, size, ENC_NA);
@@ -3656,8 +3666,7 @@ unsigned c_dissect_osdmap(proto_tree *root,
 		}
 	}
 
-	c_warn_size(subtree, tvb, off, enc2.end, data);
-	off = enc2.end;
+	off = c_enc_finish(subtree, tvb, off, enc2.end, data);
 	/*** End first inner ***/
 
 	/*** Start second inner ***/
@@ -3740,8 +3749,7 @@ unsigned c_dissect_osdmap(proto_tree *root,
 					   tvb, data->pinfo, off);
 	}
 
-	c_warn_size(subtree, tvb, off, enc2.end, data);
-	off = enc2.end;
+	off = c_enc_finish(subtree, tvb, off, enc2.end, data);
 	/*** End second inner ***/
 
 	proto_item_append_text(ti, ", FSID: %s, Created: %s, Modified: %s",
@@ -3767,6 +3775,9 @@ unsigned c_dissect_osdmap_inc(proto_tree *root,
 	/** OSDMap::Incremental from ceph:/src/osd/OSDMap.cc */
 
 	size = tvb_get_letohl(tvb, off);
+	/* A size that does not fit would wrap the end back. */
+	if (size > (unsigned)tvb_reported_length_remaining(tvb, off + 4))
+		THROW(ReportedBoundsError);
 	end = off + 4 + size;
 
 	ti   = proto_tree_add_item(root, hf_osdmap_inc, tvb, off, size, ENC_NA);
@@ -3790,8 +3801,7 @@ unsigned c_dissect_osdmap_inc(proto_tree *root,
 
 	/* @TODO: Dissect. */
 
-	c_warn_size(subtree, tvb, off, enc2.end, data);
-	off = enc2.end;
+	off = c_enc_finish(subtree, tvb, off, enc2.end, data);
 	/*** End first inner ***/
 
 	/*** Start second inner ***/
@@ -3802,8 +3812,7 @@ unsigned c_dissect_osdmap_inc(proto_tree *root,
 
 	/* @TODO: Dissect. */
 
-	c_warn_size(subtree, tvb, off, enc2.end, data);
-	off = enc2.end;
+	off = c_enc_finish(subtree, tvb, off, enc2.end, data);
 	/*** End second inner ***/
 
 	c_warn_size(tree, tvb, off, end, data);
@@ -3991,8 +4000,7 @@ unsigned c_dissect_redirect(proto_tree *root, int hf,
 			     hf_osd_redirect_osdinstr_data, hf_osd_redirect_osdinstr_len,
 			     tvb, data->pinfo, off);
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -4089,8 +4097,7 @@ unsigned c_dissect_statsum(proto_tree *tree,
 		off += 8;
 	}
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	return off;
 }
@@ -4121,8 +4128,7 @@ unsigned c_dissect_statcollection(proto_tree *root, int key,
 		off = c_dissect_statsum(tree, tvb, off, data);
 	}
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -4291,8 +4297,7 @@ unsigned c_dissect_pg_stats(proto_tree *root, int hf,
 		off += 1;
 	}
 
-	c_warn_size(tree, tvb, off, enc.end, data);
-	off = enc.end;
+	off = c_enc_finish(tree, tvb, off, enc.end, data);
 
 	proto_item_set_end(ti, tvb, off);
 	return off;
@@ -5667,8 +5672,7 @@ unsigned c_dissect_msg_poolstatsreply(proto_tree *root,
 				    tvb, off, 8, ENC_LITTLE_ENDIAN);
 		off += 8;
 		/*** END pool_stat_t ***/
-		c_warn_size(subtree, tvb, off, encstat.end, data);
-		off = encstat.end;
+		off = c_enc_finish(subtree, tvb, off, encstat.end, data);
 	}
 
 	return off;
