@@ -1713,14 +1713,16 @@ dissect_btavdtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
                     cumulative_frame_duration = previous_media_packet_info->cumulative_frame_duration;
                     if (avrcp_song_position == -1.0)
                         avrcp_song_position = previous_media_packet_info->avrcp_song_position;
-                    else
+                    else if (!pinfo->fd->visited)
                         previous_media_packet_info->avrcp_song_position = avrcp_song_position;
                 } else {
                     if (avrcp_song_position == -1.0)
                         avrcp_song_position = 0.0;
                     first_abs_ts = pinfo->abs_ts;
                     cumulative_frame_duration = 0.0;
-                    sep_data.previous_media_packet_info = (media_packet_info_t *) wmem_new(wmem_epan_scope(), media_packet_info_t);
+                    /* The RTP stream setup keeps a copy of the codec info, with this
+                     * pointer, from the first pass, so it must live as long as the file. */
+                    sep_data.previous_media_packet_info = (media_packet_info_t *) wmem_new(pinfo->fd->visited ? pinfo->pool : wmem_file_scope(), media_packet_info_t);
                     sep_data.previous_media_packet_info->abs_ts = pinfo->abs_ts;
                     sep_data.previous_media_packet_info->first_abs_ts = first_abs_ts;
                     sep_data.previous_media_packet_info->cumulative_frame_duration = cumulative_frame_duration;
@@ -3092,7 +3094,7 @@ proto_register_btavdtp(void)
 void
 proto_reg_handoff_btavdtp(void)
 {
-    dissector_add_string("bluetooth.uuid", "19", btavdtp_handle);
+    dissector_add_string("bluetooth.uuid", "0019", btavdtp_handle);
 
     dissector_add_uint("btl2cap.psm", BTL2CAP_PSM_AVDTP, btavdtp_handle);
 
