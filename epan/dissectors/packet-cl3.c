@@ -103,6 +103,7 @@ dissect_cl3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
   uint16_t version;
   uint16_t header_length;
   uint32_t payload_length;
+  bool     bad_header_length;
 
   /* parse the header fields */
   version = header_length = tvb_get_ntohs(tvb, 0);
@@ -110,7 +111,7 @@ dissect_cl3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
   header_length >>= 8;
   header_length &= 0x0F;
   header_length *= 4;
-  payload_length = tvb_captured_length(tvb) - header_length;
+  bad_header_length = (header_length < 1) || (header_length > tvb_captured_length(tvb));
 
   /* setup the "packet summary view" fields */
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "CL3");
@@ -118,7 +119,7 @@ dissect_cl3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
   col_add_fstr(pinfo->cinfo, COL_INFO, "CableLabs Layer-3 Protocol (Ver %u)", (unsigned)version);
 
   /* create a tree node for us... */
-  ti = proto_tree_add_protocol_format(tree, proto_cl3, tvb, 0, header_length, "CableLabs Layer-3 Protocol (CL3) Version %u", (unsigned)version);
+  ti = proto_tree_add_protocol_format(tree, proto_cl3, tvb, 0, bad_header_length ? 0 : header_length, "CableLabs Layer-3 Protocol (CL3) Version %u", (unsigned)version);
   cl3_tree = proto_item_add_subtree(ti, ett_cl3);
 
   /* CL3 version agnostic fields: (pretty much just the first byte; like ipv4, version + length) */
@@ -127,9 +128,12 @@ dissect_cl3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                                         ENC_BIG_ENDIAN, "%u bytes (%u)", header_length, header_length >> 2);
 
   /* validate the header length... */
-  if ((header_length < 1) || (header_length > tvb_captured_length(tvb))) {
+  if (bad_header_length) {
     expert_add_info(pinfo, ti, &ei_cl3_badheaderlen);
+    return tvb_captured_length(tvb);
   }
+
+  payload_length = tvb_captured_length(tvb) - header_length;
 
   /* version-specific dissection... */
   switch (version) {
