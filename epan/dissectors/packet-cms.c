@@ -373,7 +373,7 @@ cms_get_private_data(packet_info *pinfo)
 }
 
 static void
-cms_verify_msg_digest(proto_item *pi, tvbuff_t *content, const char *alg, tvbuff_t *tvb, int offset)
+cms_verify_msg_digest(proto_item *pi, tvbuff_t *content, const char *alg, tvbuff_t *tvb, int offset, uint32_t digest_len)
 {
   int i, buffer_size = 0;
 
@@ -397,7 +397,9 @@ cms_verify_msg_digest(proto_item *pi, tvbuff_t *content, const char *alg, tvbuff
   if(buffer_size) {
     /* compare our computed hash with what we have received */
 
-    if(tvb_bytes_exist(tvb, offset, buffer_size) &&
+    /* a missing, short or long digest is not correct either */
+    if(digest_len != (uint32_t)buffer_size ||
+       !tvb_bytes_exist(tvb, offset, buffer_size) ||
        (tvb_memeql(tvb, offset, digest_buf, buffer_size) != 0)) {
       proto_item_append_text(pi, " [incorrect, should be ");
       for(i = 0; i < buffer_size; i++)
@@ -1626,6 +1628,7 @@ dissect_cms_MessageDigest(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned off
   struct cms_private_data *cms_data = cms_get_private_data(actx->pinfo);
   proto_item *pi;
   int old_offset = offset;
+  uint32_t digest_len = 0;
 
     offset = dissect_ber_octet_string(implicit_tag, actx, tree, tvb, offset, hf_index,
                                        NULL);
@@ -1635,10 +1638,10 @@ dissect_cms_MessageDigest(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned off
 
   /* move past TLV */
   old_offset = get_ber_identifier(tvb, old_offset, NULL, NULL, NULL);
-  old_offset = get_ber_length(tvb, old_offset, NULL, NULL);
+  old_offset = get_ber_length(tvb, old_offset, &digest_len, NULL);
 
   if(cms_data->content_tvb)
-    cms_verify_msg_digest(pi, cms_data->content_tvb, x509af_get_last_algorithm_id(), tvb, old_offset);
+    cms_verify_msg_digest(pi, cms_data->content_tvb, x509af_get_last_algorithm_id(), tvb, old_offset, digest_len);
 
 
   return offset;

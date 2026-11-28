@@ -105,7 +105,7 @@ cms_get_private_data(packet_info *pinfo)
 }
 
 static void
-cms_verify_msg_digest(proto_item *pi, tvbuff_t *content, const char *alg, tvbuff_t *tvb, int offset)
+cms_verify_msg_digest(proto_item *pi, tvbuff_t *content, const char *alg, tvbuff_t *tvb, int offset, uint32_t digest_len)
 {
   int i, buffer_size = 0;
 
@@ -129,7 +129,9 @@ cms_verify_msg_digest(proto_item *pi, tvbuff_t *content, const char *alg, tvbuff
   if(buffer_size) {
     /* compare our computed hash with what we have received */
 
-    if(tvb_bytes_exist(tvb, offset, buffer_size) &&
+    /* a missing, short or long digest is not correct either */
+    if(digest_len != (uint32_t)buffer_size ||
+       !tvb_bytes_exist(tvb, offset, buffer_size) ||
        (tvb_memeql(tvb, offset, digest_buf, buffer_size) != 0)) {
       proto_item_append_text(pi, " [incorrect, should be ");
       for(i = 0; i < buffer_size; i++)
