@@ -4719,17 +4719,22 @@ static int dissect_tns_piggyback_body(tvbuff_t *tvb, packet_info *pinfo, proto_t
 			/* End-to-end attributes: a flags word saying which changed,
 			 * then a (pointer, length) header for each attribute - some
 			 * never used - and finally the strings of those that have a
-			 * value, in the same order. */
+			 * value, in the same order. Below 12.1 there is no dbop,
+			 * and a string is its bytes alone, its length being in its
+			 * header. */
 			static int * const hfs[] = { &hf_tns_data_pgy_client_id, &hf_tns_data_pgy_module,
 				&hf_tns_data_pgy_action, NULL, &hf_tns_data_pgy_client_info, NULL, NULL,
 				&hf_tns_data_pgy_dbop };
 			int lens[array_length(hfs)];
+			unsigned fv = tns_field_version(pinfo);
+			bool framed = fv == 0 || fv >= TNS_FV_12_1;
+			unsigned num_attrs = framed ? array_length(hfs) : array_length(hfs) - 1;
 
 			offset += 2;                                   /* cidnam, cidser pointers */
 			start = offset;
 			offset += get_sb4_custom(tvb, offset, &v);
 			proto_tree_add_uint(tree, hf_tns_data_pgy_e2e_flags, tvb, start, offset - start, v);
-			for ( unsigned i = 0; i < array_length(hfs); i++ )
+			for ( unsigned i = 0; i < num_attrs; i++ )
 			{
 				uint8_t ptr = tvb_get_uint8(tvb, offset);
 				offset += 1;
@@ -4742,11 +4747,17 @@ static int dissect_tns_piggyback_body(tvbuff_t *tvb, packet_info *pinfo, proto_t
 					offset += get_sb4_custom(tvb, offset, &v);
 				}
 			}
-			for ( unsigned i = 0; i < array_length(hfs); i++ )
+			for ( unsigned i = 0; i < num_attrs; i++ )
 			{
 				const char *str = NULL;
 				if ( lens[i] <= 0 )
 					continue;
+				if ( !framed )
+				{
+					proto_tree_add_item(tree, *hfs[i], tvb, offset, lens[i], ENC_UTF_8);
+					offset += lens[i];
+					continue;
+				}
 				start = offset;
 				offset += get_dalc_custom(tvb, pinfo, offset, &str);
 				if ( str )

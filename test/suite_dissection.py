@@ -5489,7 +5489,7 @@ class TestDissectTns:
         stdout = subprocess.check_output((cmd_tshark,
             '-r', capture_file('tns_thin_10g.pcap'),
             '-d', 'tcp.port==1521,tns',
-            '-Y', 'frame.number >= 4',
+            '-Y', 'frame.number >= 4 && frame.number <= 5',
             '-T', 'fields',
             '-e', 'tns.data.field_version',
             '-e', 'tns.data_all8.sql',
@@ -5508,6 +5508,26 @@ class TestDissectTns:
              '2,112,113', '22,4000,4000', 'c102,43,43', ''],
             ['4', 'BEGIN SELECT c, b INTO :1 , :2  FROM LOB_TEST_TAB6 WHERE id = 1; END;', '2',
              '112,113', '4000,4000', '00,00', ''],
+        ], rows
+
+    def test_tns_end_to_end_10g(self, cmd_tshark, capture_file, test_env):
+        '''Below 12.1 the end-to-end attributes piggyback has no dbop
+        slot, and each value is its bytes alone.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_thin_10g.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'frame.number >= 6',
+            '-T', 'fields',
+            '-e', 'tns.data_piggyback.e2e_flags',
+            '-e', 'tns.data_piggyback.client_id',
+            '-e', 'tns.data_piggyback.module',
+            '-e', 'tns.data_piggyback.action',
+            '-e', '_ws.malformed',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert rows == [
+            ['0x00000079', 'CLNT_ID', 'MODULE', 'ACTION', ''],
+            ['0x00000041', '', '', '', ''],
         ], rows
 
     def test_tns_lobops_10g(self, cmd_tshark, capture_file, test_env):

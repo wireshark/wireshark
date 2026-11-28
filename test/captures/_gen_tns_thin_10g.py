@@ -16,14 +16,19 @@ a 10g server, which runs at the server's field version, 10.2.
     Frame 5 - a close-cursors piggyback, then "BEGIN SELECT c, b INTO
               :1 , :2  FROM LOB_TEST_TAB6 WHERE id = 1; END;" binding a
               CLOB and a BLOB OUT
+    Frame 6 - an end-to-end attributes piggyback setting the client
+              identifier, the module and the action: no dbop slot, and
+              each value its bytes alone
+    Frame 7 - one clearing the client identifier
 
 To a 10.2 server the execute has no al8blv, al8dnam and second
 registration id fields, which an 11g one reads: the define count is
 followed by the registration id and the al8objlist and al8objlen
 pointers, then the SQL.
 
-Frames 4 and 5 are what JDBC thin 11.2 sent Oracle 10.2.0.5, with the
-table renamed; frames 1 to 3 are built by hand.
+Frames 4 to 7 are what JDBC thin 11.2 sent Oracle 10.2.0.5, with the
+table and the attributes' values renamed; frames 1 to 3 are built by
+hand.
 """
 import os
 import struct
@@ -68,12 +73,22 @@ SELECT_LOBS_OUT = bytes.fromhex(
     "00020fa000000000020369010071030000020fa0000000000203690100070000"
 )
 
+END_TO_END_SET = bytes.fromhex(
+    "1187020000017901010701010601010601000000000000000000434c4e545f49"
+    "444d4f44554c45414354494f4e"
+)
+END_TO_END_CLEAR = bytes.fromhex(
+    "1187060000014101000000000000000000000000000000"
+)
+
 frames = [
     (True, PRO),
     (False, PRO_REPLY),
     (True, dty(6)),
     (True, INSERT_LOBS),
     (True, SELECT_LOBS_OUT),
+    (True, END_TO_END_SET),
+    (True, END_TO_END_CLEAR),
 ]
 
 
