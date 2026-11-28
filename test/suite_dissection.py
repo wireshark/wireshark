@@ -30298,6 +30298,27 @@ class TestDissectCl3:
         ]
 
 
+    def test_cl3_header_length(self, cmd_tshark, capture_file, test_env):
+        '''A header length of 60 octets in a 14 octet frame (version 2 and
+        version 1) and a header length of zero are reported with the
+        cl3.badheaderlen expert info and nothing more is dissected (CL3:
+        Validate the header length before using it); the good frame has
+        its 12 octet payload. One and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cl3_header_length.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ecl3.version', '-ecl3.headerlen',
+                    '-e_ws.expert.message',
+                    '-ecl3.subprotocol', '-ecl3.payload', '-eframe.protocols',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t2\t60\tBad Header Length\t\t\teth:ethertype:cl3',
+                '2\t1\t60\tBad Header Length\t\t\teth:ethertype:cl3',
+                '3\t1\t0\tBad Header Length\t\t\teth:ethertype:cl3',
+                '4\t1\t4\t\t0x1234\t' + '11' * 10 + '\teth:ethertype:cl3',
+            ]
+
+
 class TestDissectCl3dcw:
     def test_cl3dcw_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every Dual-Channel Wi-Fi message type decodes without malformed
