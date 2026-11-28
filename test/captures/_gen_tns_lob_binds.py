@@ -207,7 +207,7 @@ def lob_block() -> bytes:
 
 
 # a CLOB bind OAC ends with an oaccolid byte below 12.2
-clob_oac = oac(TYPE_CLOB, 112, 873, 1) + b"\x00"
+clob_oac = oac(TYPE_CLOB, 112, 873, 1)
 def fnv1a(name: bytes) -> int:
     h = 0x811C9DC5
     for c in name:
@@ -241,6 +241,7 @@ frames = [
      + ub4(1) + dalc(long_value) + sb4(0)
      + oer(rowcount=1)),
     (True, all8(3, b"BEGIN merge_json(:1); END;", 0x0429,
+                # a JSON bind, from 21c on: its descriptor ends in 12.2's oaccolid
                 binds=[oac(TYPE_JSON, 0x100000, 873, 1) + b"\x00"],
                 rows=[ub4(len(locator)) + dalc(locator) + dalc(oson)])),
     (False, iov([IN_OUT]) + bytes([TTI_RXD]) + lob_block() + ub4(0) + oer()),

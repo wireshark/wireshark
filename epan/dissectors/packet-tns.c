@@ -7287,16 +7287,15 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 							ett_tns_bind, &bind_item, "Bind %d: %s", i + 1,
 							val_to_str_const(btype, tns_data_types, "unknown"));
 						offset = dissect_tns_oac(tvb, pinfo, bind_tree, offset, &bcols[i]);
-						/* Below 12.1 the descriptor of a bind whose value
-						 * rides under a locator - a CLOB, BLOB, JSON or
-						 * VECTOR - carries a trailing byte the others
-						 * lack; 12.1 drops it, and from 12.2 every OAC
-						 * carries an oaccolid, which the OAC decoder
-						 * reads. */
-						if ( (btype == TNS_DATATYPE_CLOB || btype == TNS_DATATYPE_BLOB
-							|| btype == TNS_DATATYPE_JSON || btype == TNS_DATATYPE_VECTOR)
-							&& tns_field_version(pinfo) < TNS_FV_12_1 )
-							offset += 1;
+						/* A JSON or VECTOR bind comes from a 21c or later
+						 * client, so with the field version unknown its
+						 * descriptor has the oaccolid 12.2 adds. */
+						if ( (btype == TNS_DATATYPE_JSON || btype == TNS_DATATYPE_VECTOR)
+							&& tns_field_version(pinfo) == 0 )
+						{
+							int colid = 0;
+							offset += get_sb4_custom(tvb, offset, &colid);
+						}
 						proto_item_set_len(bind_item, offset - b_start);
 					}
 

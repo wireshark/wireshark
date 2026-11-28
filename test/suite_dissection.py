@@ -5483,7 +5483,9 @@ class TestDissectTns:
 
     def test_tns_thin_10g(self, cmd_tshark, capture_file, test_env):
         '''A thin client's execute to a 10.2 server has none of the
-        fields an 11g one reads between the define count and the SQL.'''
+        fields an 11g one reads between the define count and the SQL. A
+        CLOB or BLOB bind's descriptor there ends at its max size, as any
+        other's does.'''
         stdout = subprocess.check_output((cmd_tshark,
             '-r', capture_file('tns_thin_10g.pcap'),
             '-d', 'tcp.port==1521,tns',
@@ -5492,12 +5494,20 @@ class TestDissectTns:
             '-e', 'tns.data.field_version',
             '-e', 'tns.data_all8.sql',
             '-e', 'tns.data_all8.bind_count',
+            '-e', 'tns.data_col.type',
+            '-e', 'tns.data_col.max_length',
+            '-e', 'tns.data_bind.value',
             '-e', '_ws.malformed',
         ), encoding='utf-8', env=test_env)
         rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        # Each LOB bind's value is its 40-byte locator behind its lengths.
+        rows = [r[:5] + [','.join(v if len(v) < 8 else str(len(v) // 2) for v in r[5].split(','))] + r[6:]
+                for r in rows]
         assert rows == [
-            ['4', 'INSERT INTO LOB_TEST_TAB6 (id, c, b) VALUES (:1 , :2 , :3 )', '3', ''],
-            ['4', 'BEGIN SELECT c, b INTO :1 , :2  FROM LOB_TEST_TAB6 WHERE id = 1; END;', '2', ''],
+            ['4', 'INSERT INTO LOB_TEST_TAB6 (id, c, b) VALUES (:1 , :2 , :3 )', '3',
+             '2,112,113', '22,4000,4000', 'c102,43,43', ''],
+            ['4', 'BEGIN SELECT c, b INTO :1 , :2  FROM LOB_TEST_TAB6 WHERE id = 1; END;', '2',
+             '112,113', '4000,4000', '00,00', ''],
         ], rows
 
     def test_tns_oci_describe(self, cmd_tshark, capture_file, test_env):
