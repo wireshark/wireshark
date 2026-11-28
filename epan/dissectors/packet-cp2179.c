@@ -110,9 +110,9 @@ static const value_string cp2179_messagetype_vals[] = {
 
 static value_string_ext cp2179_messagetype_vals_ext = VALUE_STRING_EXT_INIT(cp2179_messagetype_vals);
 
-/* List contains request data  */
+/* Map from address word to the latest request with that address word */
 typedef struct {
-    wmem_list_t *request_frame_data;
+    wmem_map_t *request_frame_data;
 } cp2179_conversation;
 
 /* CP2179 function codes */
@@ -509,8 +509,7 @@ dissect_response_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int 
 
     cp2179_conversation  *conv;
     uint32_t req_frame_num;
-    uint16_t req_address_word;
-    uint8_t req_command_code;
+    uint8_t req_command_code = 0;
     bool request_found = false;
     request_frame *request_data;
 
@@ -569,20 +568,21 @@ dissect_response_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int 
     conv = (cp2179_conversation *)p_get_proto_data(wmem_file_scope(), pinfo, proto_cp2179, 0);
 
     if (conv) {
-        wmem_list_frame_t *frame = wmem_list_head(conv->request_frame_data);
-        /* Cycle through all logged instances of request frames, looking for request frame number that occurred immediately
-           prior to current frame number that has a matching address word */
-        while (frame && !request_found) {
-            request_data = (request_frame *)wmem_list_frame_data(frame);
+        if (!PINFO_FD_VISITED(pinfo)) {
+            /* The map holds the latest earlier request for each address word,
+               so a response never walks the whole list of requests. */
+            request_data = (request_frame *)wmem_map_lookup(conv->request_frame_data, GUINT_TO_POINTER(address_word));
+            if (request_data && request_data->fnum < pinfo->num) {
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_cp2179, 1, request_data);
+            }
+        }
+        request_data = (request_frame *)p_get_proto_data(wmem_file_scope(), pinfo, proto_cp2179, 1);
+        if (request_data) {
             req_frame_num = request_data->fnum;
             req_command_code = request_data->commmand_code;
-            req_address_word = request_data->address_word;
-                if ((pinfo->num > req_frame_num) && (req_address_word == address_word)) {
-                    response_item = proto_tree_add_uint(cp2179_proto_tree, hf_cp2179_request_frame, tvb, 0, 0, req_frame_num);
-                    proto_item_set_generated(response_item);
-                    request_found = true;
-                }
-                frame = wmem_list_frame_next(frame);
+            response_item = proto_tree_add_uint(cp2179_proto_tree, hf_cp2179_request_frame, tvb, 0, 0, req_frame_num);
+            proto_item_set_generated(response_item);
+            request_found = true;
         }
 
         if (request_found)
@@ -986,7 +986,7 @@ dissect_cp2179_pdu(tvbuff_t *cp2179_tvb, packet_info *pinfo, proto_tree *tree, v
 
         if (conv_data == NULL){
            conv_data = wmem_new(wmem_file_scope(), cp2179_conversation);
-           conv_data->request_frame_data = wmem_list_new(wmem_file_scope());
+           conv_data->request_frame_data = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
            conversation_add_proto_data(conversation, proto_cp2179, (void *)conv_data);
         }
 
@@ -1003,7 +1003,7 @@ dissect_cp2179_pdu(tvbuff_t *cp2179_tvb, packet_info *pinfo, proto_tree *tree, v
 
             /*also hold the current frame number*/
             frame_ptr->fnum = pinfo->num;
-            wmem_list_prepend(conv_data->request_frame_data, frame_ptr);
+            wmem_map_insert(conv_data->request_frame_data, GUINT_TO_POINTER(frame_ptr->address_word), frame_ptr);
         }
     } /* !visited */
 
