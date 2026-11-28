@@ -21200,6 +21200,21 @@ class TestDissectBthciEvt:
             ), encoding='utf-8', env=test_env)
         assert stdout.split() == ['15', '18', '25']
 
+    def test_bthci_evt_command_lookback(self, cmd_tshark, capture_file, test_env):
+        '''100 Reset commands each answered by its event are matched in one
+        and two passes. With 70 commands in a row the walk back from the
+        event stops after 64 commands, so the event is matched with the
+        oldest of those (frame 207), not with the first command.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('bthci_evt_lookback.pcap.gz'),
+                    '-Y', 'bthci_evt.command_in_frame',
+                    '-Tfields', '-eframe.number', '-ebthci_evt.command_in_frame',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [(int(r[0]), int(r[1])) for r in rows] == (
+                [(n, n - 1) for n in range(2, 201, 2)] + [(271, 207)])
+
 
 class TestDissectBthciIso:
     def test_bthci_iso_protocols(self, cmd_tshark, capture_file, test_env):
