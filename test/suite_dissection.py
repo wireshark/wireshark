@@ -24048,6 +24048,42 @@ class TestDissectBtsdp:
         assert 'OBEX File Transfer' in lines[0]
         assert lines[2].startswith('bluetooth:hci_h4:bthci_acl:btl2cap:obex\t')
 
+    def test_btsdp_limits(self, cmd_tshark, capture_file, test_env):
+        '''A 32 bit element length that wraps the offset in the search of a
+        record ends the dissection with a malformed packet (it used to
+        loop for ever). A Device ID record that repeats the DID attributes,
+        sent in continued responses, shows the attribute list only in the
+        final response, and the Product ID names use the last Vendor ID of
+        the record, looked up once per record. All the UUIDs of a service
+        class list are collected. One and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('btsdp_limits.pcap.gz'),
+                    '-Y', 'btsdp', '-Tfields', '-eframe.number', '-e_ws.malformed',
+                    '-e_ws.expert.message', '-ebtsdp.partial_attribute_list',
+                    '-ebtsdp.reassembled_attribute_list',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows if r[1]] == ['5']
+            assert rows[1][2] == 'Data size exceeds the length of payload,Malformed Packet (Exception occurred)'
+            assert [r[0] for r in rows if len(r) > 4 and r[4]] == ['15']
+            assert not [r for r in rows if len(r) > 3 and r[3]]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('btsdp_limits.pcap.gz'),
+                    '-Y', 'frame.number in {15, 17}', '-V',
+                ), encoding='utf-8', env=test_env)
+            lines = [line.strip() for line in stdout.splitlines()
+                     if line.strip().startswith('Service Attribute: ')]
+            products = [line for line in lines if '(DID) Product ID' in line]
+            assert products == ['Service Attribute: (DID) Product ID (0x202), '
+                                'value = Unifying Receiver (0xc52b)'] * 29
+            vendors = [line for line in lines if '(DID) Vendor ID (0x201)' in line]
+            assert len(vendors) == 30
+            assert vendors[0] == 'Service Attribute: (DID) Vendor ID (0x201), value = Speed Tech Corp. (0x1000)'
+            assert vendors[-1] == 'Service Attribute: (DID) Vendor ID (0x201), value = Logitech, Inc. (0x046d)'
+            assert ('Service Attribute: Service Class ID List (0x1), value = OBEX Object Push -> OBEX File Transfer'
+                    in lines)
+
 
 class TestDissectBtsmp:
     def test_btsmp_protocols(self, cmd_tshark, capture_file, test_env):
