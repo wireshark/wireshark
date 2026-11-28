@@ -162,9 +162,9 @@ def bits_servicereject(seq, cause, extra):
     return bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
 
 
-# a CDMA2000 TLAC header and an Order Indication Message, which the cdma2k
-# dissector decodes without errors
-CDMA2K_ORDER = bytes([0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00])
+# a CDMA2000 TLAC header and an Order Indication Message (a layer 3 PDU of
+# two octets), which the cdma2k dissector decodes without errors
+CDMA2K_ORDER = bytes([0x00, 0x01, 0x00, 0x00, 0x02, 0x00, 0x00])
 
 
 def main_frames():

@@ -1107,8 +1107,8 @@ def main_frames():
             awi_bits(5, 2, sig),
             awi_rec(6, [3]),
         ])))
-    # The subaddress and redirecting number records are read one octet
-    # short of their length; the next record follows that octet
+    # The subaddress and redirecting number records: the length counts
+    # the type specific octet and all the characters
     redir = B().put(0, 1).put(1, 3).put(1, 4).put(0, 1).put(1, 2).put(0, 3).put(3, 2)
     redir.put(1, 1).put(0, 3).put(0xf, 4)
     for c in b'98765':
@@ -1119,11 +1119,11 @@ def main_frames():
     sub = B().put(1, 1).put(2, 3).put(1, 1).put(0, 3).put(0x50, 8).put(0x51, 8)
     add('ALERT_WITH_INFO subaddresses, redirecting numbers, meter pulses',
         tlac(1, 7, ALERT, [], alert_with_info([
-            awi_bits(8, 4, sub),
-            awi_bits(9, 4, sub),
-            awi_bits(11, 9, redir),
-            awi_bits(11, 4, redir1),
-            awi_bits(12, 4, sub),
+            awi_bits(8, 3, sub),
+            awi_bits(9, 3, sub),
+            awi_bits(11, 8, redir),
+            awi_bits(11, 3, redir1),
+            awi_bits(12, 3, sub),
             awi_bits(13, 4, meter),
         ])))
     add('ALERT_WITH_INFO parametric alerting, line control, call waiting, unknown',
