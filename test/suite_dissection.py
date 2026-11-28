@@ -16996,6 +16996,64 @@ class TestDissectBgp:
                 ), encoding='utf-8', env=test_env)
             assert stdout.splitlines() == ['65001,65002\t198.51.100.0']
 
+    def test_bgp_vpls_label_block_bound(self, cmd_tshark, capture_file, test_env):
+        '''The label block base of a VPLS NLRI is decoded within the NLRI:
+        300 NLRIs with a label with the bottom of stack bit show one label
+        each, and an NLRI of 14 octets is reported as too short. When the
+        label has no bottom of stack bit the stack ends at the NLRI and
+        the message is malformed at the first one instead of walking over
+        the 299 NLRIs after it, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('bgp_nlri_lists.pcap.gz'),
+                    '-Y', 'frame.number in {1, 2}',
+                    '-Tfields', '-eframe.number', '-ebgp.vplsbgp.labelblock.base',
+                    '-e_ws.expert.message', '-E', 'aggregator=;',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert rows == [
+                ['1', ';'.join(['100 (bottom)'] * 300), 'VPLS NLRI length 14 invalid (< 17)'],
+                ['2', '', 'Malformed Packet (Exception occurred)'],
+            ]
+
+    def test_bgp_add_path_nlri_lists(self, cmd_tshark, capture_file, test_env):
+        '''300 prefixes with path identifiers in MP_REACH_NLRI for IPv4
+        unicast and for labeled unicast, and 300 prefixes without, are all
+        decoded: the add-path heuristic runs once per attribute, in one and
+        two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('bgp_nlri_lists.pcap.gz'),
+                    '-Y', 'frame.number in {3, 4, 5}',
+                    '-Tfields', '-eframe.number', '-ebgp.nlri_path_id',
+                    '-ebgp.mp_reach_nlri_ipv4_prefix', '-e_ws.expert.message',
+                    '-E', 'aggregator=,',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [(r[0], len(r[1].split(',')) if r[1] else 0, r[1][:9], r[1][-9:],
+                     len(r[2].split(',')), r[2].split(',')[0], r[2].split(',')[-1], r[3])
+                    for r in rows] == [
+                ('3', 300, '1000,1001', '1298,1299', 300, '10.0.0.0', '10.43.0.0', ''),
+                ('4', 0, '', '', 300, '10.0.0.0', '10.1.43.0', ''),
+                ('5', 300, '2000,2001', '2298,2299', 300, '10.0.0.0', '10.1.43.0', ''),
+            ]
+
+    def test_bgp_evpn_encapsulation_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''An EVPN Ethernet auto-discovery route followed by a VXLAN
+        Encapsulation extended community in the same UPDATE is decoded the
+        same in the second pass: the last octets of the route are shown
+        as a VNI both times.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('bgp_nlri_lists.pcap.gz'),
+                    '-Y', 'frame.number == 6', '-V',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+        assert 'VNI: 1601' in outputs[0]
+        assert 'MPLS Label' not in outputs[0]
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectBhttp:
     def test_bhttp_protocols(self, cmd_tshark, capture_file, test_env):
