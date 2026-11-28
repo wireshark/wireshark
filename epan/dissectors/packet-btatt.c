@@ -2143,6 +2143,25 @@ static wmem_tree_t *requests;
 static wmem_tree_t *fragments;
 static wmem_tree_t *handle_to_uuid;
 
+/* Declaration handles only, per server: [interface, adapter, bd_addr] ->
+ * handle -> frame -> handle_data_t. They let the service and characteristic
+ * of a handle be found with a nearest-lower-handle lookup instead of trying
+ * every lower handle value. One tree per kind of lookup. */
+enum decl_kind {
+    DECL_SERVICE,       /* service declaration */
+    DECL_SERVICE_CHAR,  /* service or characteristic */
+    DECL_CHAR_DECL,     /* include or characteristic declaration */
+    DECL_KIND_COUNT
+};
+static wmem_tree_t *decl_handles[DECL_KIND_COUNT];
+
+/* Skipped entries (declarations that do not match or only exist in later
+ * frames) tolerated while looking for the nearest declaration. */
+#define BTATT_MAX_DECL_SKIP 64
+
+/* Maximum length of an ATT attribute value (Core spec Vol 3 Part F 3.2.9) */
+#define BTATT_MAX_VALUE_LEN 512
+
 static dissector_handle_t btatt_handle;
 //static dissector_handle_t btgatt_handle;
 static dissector_handle_t http_handle;
@@ -4455,7 +4474,103 @@ save_handle(packet_info *pinfo, bluetooth_uuid_t uuid, uint32_t handle,
         handle_data->type = attribute_type;
 
         wmem_tree_insert32_array(handle_to_uuid, key, handle_data);
+
+        /* Also keep declarations in the per-kind trees. An entry that is
+         * not a declaration is kept where the handle was a declaration
+         * before, because it replaces that declaration for later frames. */
+        for (int k = 0; k < DECL_KIND_COUNT; k++) {
+            bool matches;
+            switch (k) {
+            case DECL_SERVICE:
+                matches = (attribute_type == ATTRIBUTE_TYPE_SERVICE);
+                break;
+            case DECL_SERVICE_CHAR:
+                matches = (attribute_type == ATTRIBUTE_TYPE_SERVICE ||
+                        attribute_type == ATTRIBUTE_TYPE_CHARACTERISTIC);
+                break;
+            default:
+                matches = (uuid.bt_uuid == UUID_GATT_INCLUDE_DECLARATION ||
+                        uuid.bt_uuid == UUID_GATT_CHARACTERISTIC_DECLARATION);
+                break;
+            }
+            if (!matches) {
+                /* Look up the handle without the frame number */
+                void *known;
+                key[5].length = 0;
+                known = wmem_tree_lookup32_array(decl_handles[k], key);
+                key[5].length = 1;
+                if (!known)
+                    continue;
+            }
+            wmem_tree_insert32_array(decl_handles[k], key, handle_data);
+        }
     }
+}
+
+/* Find the nearest declaration of the given kind at or below handle that is
+ * valid in this frame. The walk is bounded. */
+static handle_data_t *
+find_declaration(packet_info *pinfo, enum decl_kind kind, uint32_t handle,
+        uint32_t direction, btl2cap_data_t *l2cap_data, uint32_t *found_handle)
+{
+    wmem_tree_key_t  key[5];
+    uint32_t         server_bd_addr_oui, server_bd_addr_id;
+    wmem_tree_t     *handles;
+
+    if (!l2cap_data || handle == 0)
+        return NULL;
+
+    get_server_bdaddr_from_direction(l2cap_data, direction, &server_bd_addr_oui, &server_bd_addr_id);
+
+    key[0].length = 1;
+    key[0].key    = &l2cap_data->interface_id;
+    key[1].length = 1;
+    key[1].key    = &l2cap_data->adapter_id;
+    key[2].length = 1;
+    key[2].key    = &server_bd_addr_oui;
+    key[3].length = 1;
+    key[3].key    = &server_bd_addr_id;
+    key[4].length = 0;
+    key[4].key    = NULL;
+
+    handles = (wmem_tree_t *) wmem_tree_lookup32_array(decl_handles[kind], key);
+
+    for (int skipped = 0; handles && skipped < BTATT_MAX_DECL_SKIP; skipped++) {
+        uint32_t       found;
+        wmem_tree_t   *frames;
+        handle_data_t *handle_data;
+
+        frames = (wmem_tree_t *) wmem_tree_lookup32_le_full(handles, handle, &found);
+        if (!frames || found == 0)
+            return NULL;
+
+        handle_data = (handle_data_t *) wmem_tree_lookup32_le(frames, pinfo->num);
+        if (handle_data) {
+            bool matches;
+            switch (kind) {
+            case DECL_SERVICE:
+                matches = (handle_data->type == ATTRIBUTE_TYPE_SERVICE);
+                break;
+            case DECL_SERVICE_CHAR:
+                matches = (handle_data->type == ATTRIBUTE_TYPE_SERVICE ||
+                        handle_data->type == ATTRIBUTE_TYPE_CHARACTERISTIC);
+                break;
+            default:
+                matches = (handle_data->uuid.bt_uuid == UUID_GATT_INCLUDE_DECLARATION ||
+                        handle_data->uuid.bt_uuid == UUID_GATT_CHARACTERISTIC_DECLARATION);
+                break;
+            }
+            if (matches) {
+                *found_handle = found;
+                return handle_data;
+            }
+        }
+
+        /* Only later frames, or no longer a declaration: look lower. */
+        handle = found - 1;
+    }
+
+    return NULL;
 }
 
 bluetooth_uuid_t
@@ -4503,41 +4618,10 @@ static uint16_t
 get_gatt_service_handle_from_handle(packet_info *pinfo, uint32_t handle,
     btl2cap_data_t *l2cap_data)
 {
-    wmem_tree_key_t  key[6];
-    uint32_t         frame_number, direction, server_bd_addr_oui, server_bd_addr_id;
-    handle_data_t   *handle_data;
-    wmem_tree_t     *sub_wmemtree;
+    uint32_t found = 0;
 
-    if (l2cap_data) {
-        frame_number = pinfo->num;
-        direction = pinfo->p2p_dir;
-
-        get_server_bdaddr_from_direction(l2cap_data, direction, &server_bd_addr_oui, &server_bd_addr_id);
-
-        key[0].length = 1;
-        key[0].key    = &l2cap_data->interface_id;
-        key[1].length = 1;
-        key[1].key    = &l2cap_data->adapter_id;
-        key[2].length = 1;
-        key[2].key    = &server_bd_addr_oui;
-        key[3].length = 1;
-        key[3].key    = &server_bd_addr_id;
-        key[4].length = 1;
-        key[4].key    = &handle;
-        key[5].length = 0;
-        key[5].key    = NULL;
-
-        while (handle > 0) {
-            sub_wmemtree = (wmem_tree_t *) wmem_tree_lookup32_array(handle_to_uuid, key);
-            handle_data = (sub_wmemtree) ? (handle_data_t *) wmem_tree_lookup32_le(sub_wmemtree, frame_number) : NULL;
-
-            if (handle_data && handle_data->type == ATTRIBUTE_TYPE_SERVICE) {
-                return handle;
-            }
-
-            handle -= 1;
-        }
-    }
+    if (find_declaration(pinfo, DECL_SERVICE, handle, pinfo->p2p_dir, l2cap_data, &found))
+        return (uint16_t) found;
 
     return 0;
 }
@@ -4546,44 +4630,10 @@ static uint16_t
 get_gatt_char_decl_handle_from_handle(packet_info *pinfo, uint32_t handle,
     btl2cap_data_t *l2cap_data)
 {
-    wmem_tree_key_t  key[6];
-    uint32_t         frame_number, direction, server_bd_addr_oui, server_bd_addr_id;
-    handle_data_t   *handle_data;
-    wmem_tree_t     *sub_wmemtree;
+    uint32_t found = 0;
 
-    if (l2cap_data) {
-        frame_number = pinfo->num;
-        direction = pinfo->p2p_dir;
-
-        get_server_bdaddr_from_direction(l2cap_data, direction, &server_bd_addr_oui, &server_bd_addr_id);
-
-        key[0].length = 1;
-        key[0].key    = &l2cap_data->interface_id;
-        key[1].length = 1;
-        key[1].key    = &l2cap_data->adapter_id;
-        key[2].length = 1;
-        key[2].key    = &server_bd_addr_oui;
-        key[3].length = 1;
-        key[3].key    = &server_bd_addr_id;
-        key[4].length = 1;
-        key[4].key    = &handle;
-        key[5].length = 0;
-        key[5].key    = NULL;
-
-        while (handle > 0) {
-            sub_wmemtree = (wmem_tree_t *) wmem_tree_lookup32_array(handle_to_uuid, key);
-            handle_data = (sub_wmemtree) ? (handle_data_t *) wmem_tree_lookup32_le(sub_wmemtree, frame_number) : NULL;
-
-            if (handle_data) {
-                if ((handle_data->uuid.bt_uuid == UUID_GATT_INCLUDE_DECLARATION) ||
-                    (handle_data->uuid.bt_uuid == UUID_GATT_CHARACTERISTIC_DECLARATION)) {
-                    return handle;
-                }
-            }
-
-            handle -= 1;
-        }
-    }
+    if (find_declaration(pinfo, DECL_CHAR_DECL, handle, pinfo->p2p_dir, l2cap_data, &found))
+        return (uint16_t) found;
 
     return 0;
 }
@@ -4592,45 +4642,16 @@ static bluetooth_uuid_t
 get_service_uuid_from_handle(packet_info *pinfo, uint32_t handle, uint8_t opcode,
         btl2cap_data_t *l2cap_data)
 {
-    wmem_tree_key_t  key[6];
-    uint32_t         frame_number, direction, server_bd_addr_oui, server_bd_addr_id;
-    handle_data_t   *handle_data;
-    wmem_tree_t     *sub_wmemtree;
     bluetooth_uuid_t uuid;
+    handle_data_t   *handle_data;
+    uint32_t         found;
 
     memset(&uuid, 0, sizeof uuid);
 
-    if (l2cap_data) {
-        frame_number = pinfo->num;
-        direction = get_server_direction(opcode, pinfo->p2p_dir);
-
-        get_server_bdaddr_from_direction(l2cap_data, direction, &server_bd_addr_oui, &server_bd_addr_id);
-
-        key[0].length = 1;
-        key[0].key    = &l2cap_data->interface_id;
-        key[1].length = 1;
-        key[1].key    = &l2cap_data->adapter_id;
-        key[2].length = 1;
-        key[2].key    = &server_bd_addr_oui;
-        key[3].length = 1;
-        key[3].key    = &server_bd_addr_id;
-        key[4].length = 1;
-        key[4].key    = &handle;
-        key[5].length = 0;
-        key[5].key    = NULL;
-
-        while (handle > 0) {
-            sub_wmemtree = (wmem_tree_t *) wmem_tree_lookup32_array(handle_to_uuid, key);
-            handle_data = (sub_wmemtree) ? (handle_data_t *) wmem_tree_lookup32_le(sub_wmemtree, frame_number) : NULL;
-
-            if (handle_data && handle_data->type == ATTRIBUTE_TYPE_SERVICE) {
-                uuid = handle_data->uuid;
-                return uuid;
-            }
-
-            handle -= 1;
-        }
-    }
+    handle_data = find_declaration(pinfo, DECL_SERVICE, handle,
+            get_server_direction(opcode, pinfo->p2p_dir), l2cap_data, &found);
+    if (handle_data)
+        uuid = handle_data->uuid;
 
     return uuid;
 }
@@ -4639,48 +4660,16 @@ static bluetooth_uuid_t
 get_characteristic_uuid_from_handle(packet_info *pinfo, uint32_t handle, uint8_t opcode,
         btl2cap_data_t *l2cap_data)
 {
-    wmem_tree_key_t  key[6];
-    uint32_t         frame_number, direction, server_bd_addr_oui, server_bd_addr_id;
-    handle_data_t   *handle_data;
-    wmem_tree_t     *sub_wmemtree;
     bluetooth_uuid_t uuid;
+    handle_data_t   *handle_data;
+    uint32_t         found;
 
     memset(&uuid, 0, sizeof uuid);
 
-    if (l2cap_data) {
-        frame_number = pinfo->num;
-        direction = get_server_direction(opcode, pinfo->p2p_dir);
-
-        get_server_bdaddr_from_direction(l2cap_data, direction, &server_bd_addr_oui, &server_bd_addr_id);
-
-        key[0].length = 1;
-        key[0].key    = &l2cap_data->interface_id;
-        key[1].length = 1;
-        key[1].key    = &l2cap_data->adapter_id;
-        key[2].length = 1;
-        key[2].key    = &server_bd_addr_oui;
-        key[3].length = 1;
-        key[3].key    = &server_bd_addr_id;
-        key[4].length = 1;
-        key[4].key    = &handle;
-        key[5].length = 0;
-        key[5].key    = NULL;
-
-        while (handle > 0) {
-            sub_wmemtree = (wmem_tree_t *) wmem_tree_lookup32_array(handle_to_uuid, key);
-            handle_data = (sub_wmemtree) ? (handle_data_t *) wmem_tree_lookup32_le(sub_wmemtree, frame_number) : NULL;
-
-            if (handle_data && handle_data->type == ATTRIBUTE_TYPE_SERVICE)
-                return uuid;
-
-            if (handle_data && handle_data->type == ATTRIBUTE_TYPE_CHARACTERISTIC) {
-                uuid = handle_data->uuid;
-                return uuid;
-            }
-
-            handle -= 1;
-        }
-    }
+    handle_data = find_declaration(pinfo, DECL_SERVICE_CHAR, handle,
+            get_server_direction(opcode, pinfo->p2p_dir), l2cap_data, &found);
+    if (handle_data && handle_data->type == ATTRIBUTE_TYPE_CHARACTERISTIC)
+        uuid = handle_data->uuid;
 
     return uuid;
 }
@@ -10845,6 +10834,12 @@ save_value_fragment(packet_info *pinfo, tvbuff_t *tvb, unsigned offset,
     uint32_t          frame_number, cid, chandle;
     fragment_data_t  *fragment_data;
 
+    /* An attribute value is at most BTATT_MAX_VALUE_LEN octets: a longer
+     * fragment chain can not be valid, and would make get_value() walk it. */
+    if (data_offset > BTATT_MAX_VALUE_LEN ||
+            tvb_captured_length_remaining(tvb, offset) > BTATT_MAX_VALUE_LEN - data_offset)
+        return;
+
     frame_number = pinfo->num;
     chandle = l2cap_data->chandle;
     cid = (l2cap_data->cid == BTL2CAP_FIXED_CID_ATT) ? l2cap_data->cid : l2cap_data->local_cid;
@@ -10911,6 +10906,8 @@ get_value(packet_info *pinfo, uint32_t handle, btl2cap_data_t *l2cap_data, unsig
 
             if (first) {
                 size = fragment_data->offset + fragment_data->length;
+                if (size > BTATT_MAX_VALUE_LEN)
+                    break;
                 data = (uint8_t *) wmem_alloc(pinfo->pool, size);
 
                 if (length)
@@ -17637,6 +17634,8 @@ proto_register_btatt(void)
     requests = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
     fragments = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
     handle_to_uuid = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
+    for (int k = 0; k < DECL_KIND_COUNT; k++)
+        decl_handles[k] = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
 
     module = prefs_register_protocol_subtree("Bluetooth", proto_btatt, NULL);
     prefs_register_static_text_preference(module, "att.version",
