@@ -58,6 +58,8 @@ static int hf_ig;
 static int hf_ooodl;
 
 static expert_field ei_fp_fcs_bad;
+static expert_field ei_fp_too_deep;
+static expert_field ei_fp_short_fcs;
 
 static const true_false_string ig_tfs = {
   "Group address (multicast/broadcast)",
@@ -370,8 +372,20 @@ dissect_fp_common ( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int hea
   }
 
   /* call the eth dissector w/o the FCS */
-  next_tvb_len = tvb_reported_length_remaining( tvb, header_size ) - fcs_len;
+  next_tvb_len = tvb_reported_length_remaining( tvb, header_size );
+  if (fcs_len > next_tvb_len) {
+    /* Frame shorter than header plus FCS; do not slice off the FCS */
+    proto_tree_add_expert(fp_tree, pinfo, &ei_fp_short_fcs, tvb, header_size, next_tvb_len);
+  } else {
+    next_tvb_len -= fcs_len;
+  }
   next_tvb = tvb_new_subset_length( tvb, header_size, next_tvb_len );
+
+  /* The payload may carry FabricPath again; stop before the layer limit */
+  if (wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth) {
+    proto_tree_add_expert_remaining(fp_tree, pinfo, &ei_fp_too_deep, next_tvb, 0);
+    return tvb_captured_length( tvb );
+  }
 
   /*
    * We've already handled the replaced CFP checksum above.
@@ -483,7 +497,9 @@ proto_register_mim(void)
   };
 
   static ei_register_info ei[] = {
-    { &ei_fp_fcs_bad, { "cfp.fcs_bad", PI_CHECKSUM, PI_ERROR, "Bad checksum", EXPFILL }}
+    { &ei_fp_fcs_bad, { "cfp.fcs_bad", PI_CHECKSUM, PI_ERROR, "Bad checksum", EXPFILL }},
+    { &ei_fp_too_deep, { "cfp.too_deep", PI_UNDECODED, PI_WARN, "Payload nested too deep, not dissected", EXPFILL }},
+    { &ei_fp_short_fcs, { "cfp.short_fcs", PI_MALFORMED, PI_ERROR, "Frame shorter than the FCS", EXPFILL }}
   };
 
   module_t *mim_module;
