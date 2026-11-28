@@ -23,6 +23,7 @@
 #include <epan/exceptions.h>
 #include <epan/expert.h>
 #include <epan/prefs.h>
+#include <epan/proto_data.h>
 #include <epan/to_str.h>
 #include <epan/tfs.h>
 
@@ -61,7 +62,7 @@ static int cigi2_add_collision_detection_segment_response(tvbuff_t*, proto_tree*
 static int cigi2_add_sensor_response(tvbuff_t*, proto_tree*, int);
 static int cigi2_add_height_of_terrain_response(tvbuff_t*, proto_tree*, int);
 static int cigi2_add_collision_detection_volume_response(tvbuff_t*, proto_tree*, int);
-static int cigi2_add_image_generator_message(tvbuff_t*, proto_tree*, int);
+static int cigi2_add_image_generator_message(tvbuff_t*, packet_info*, proto_tree*, unsigned);
 
 static void cigi3_add_tree(tvbuff_t*, packet_info*, proto_tree*);
 static int cigi3_add_ig_control(tvbuff_t*, packet_info*, proto_tree*, void*);
@@ -2714,6 +2715,14 @@ static int cigi_minor_version;
 /* The byte order of cigi to use; our default is big-endian */
 static int cigi_byte_order = ENC_BIG_ENDIAN;
 
+/* The values above as they were when a frame was first dissected, so
+ * that later passes over that frame start from the same state. */
+typedef struct {
+    int version;
+    int minor_version;
+    int byte_order;
+} cigi_frame_state_t;
+
 /*
  * Extract a 16-bit fixed-point value and convert it to a float.
  */
@@ -2966,10 +2975,31 @@ dissect_cigi_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 
     const char* src_str;
     const char* dest_str;
-
+    cigi_frame_state_t *frame_state;
 
     /* Make entries in Protocol column and Info column on summary display */
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "CIGI");
+
+    /* The version and byte order are carried from earlier frames. Remember
+     * them on the first pass and restore them on later passes. */
+    frame_state = (cigi_frame_state_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_cigi, pinfo->curr_layer_num);
+    if (frame_state == NULL) {
+        if (!PINFO_FD_VISITED(pinfo)) {
+            frame_state = wmem_new(wmem_file_scope(), cigi_frame_state_t);
+            frame_state->version = cigi_version;
+            frame_state->minor_version = cigi_minor_version;
+            frame_state->byte_order = cigi_byte_order;
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_cigi, pinfo->curr_layer_num, frame_state);
+        }
+    } else {
+        /* Values set by the preferences are not stale */
+        if (global_cigi_version == CIGI_VERSION_FROM_PACKET) {
+            cigi_version = frame_state->version;
+            cigi_minor_version = frame_state->minor_version;
+        }
+        if (global_cigi_byte_order == CIGI_BYTE_ORDER_FROM_PACKET)
+            cigi_byte_order = frame_state->byte_order;
+    }
 
     /* If we have the start of frame or IG Control packet set the version
      * XXX - If another version of cigi is added to this dissector be sure to
@@ -3346,7 +3376,7 @@ cigi2_add_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cigi_tree)
             offset = cigi2_add_collision_detection_volume_response(tvb, cigi_packet_tree, offset);
             break;
         case CIGI2_PACKET_ID_IMAGE_GENERATOR_MESSAGE:
-            offset = cigi2_add_image_generator_message(tvb, cigi_packet_tree, offset);
+            offset = cigi2_add_image_generator_message(tvb, pinfo, cigi_packet_tree, offset);
             break;
         default:
             offset += cigi_add_data(next_tvb, cigi_packet_tree, 0);
@@ -3609,8 +3639,12 @@ cigi3_add_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cigi_tree)
             expert_add_info(pinfo, ti, &ei_cigi_invalid_len);
             break;
         }
-        /* If packet_size != packet_len for the fixed size packet IDs, attempt
-         * to dissect normally then add an expert info and abort afterwards below. */
+        /* The size field must match the size defined for the fixed size
+         * packet IDs, otherwise the next packet is at an unknown offset. */
+        if ((unsigned)packet_size != packet_length) {
+            expert_add_info(pinfo, ti, &ei_cigi_invalid_len);
+            break;
+        }
         offset++;
         next_tvb = tvb_new_subset_length(tvb, offset, packet_length - 2);
 
@@ -4395,7 +4429,7 @@ cigi2_add_collision_detection_volume_response(tvbuff_t *tvb, proto_tree *tree, i
 
 /* CIGI2 Image Generator Message */
 static int
-cigi2_add_image_generator_message(tvbuff_t *tvb, proto_tree *tree, int offset)
+cigi2_add_image_generator_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
 {
     uint8_t packet_size = 0;
 
@@ -4403,8 +4437,11 @@ cigi2_add_image_generator_message(tvbuff_t *tvb, proto_tree *tree, int offset)
 
     /* An image generator packet cannot be less than 4 bytes ( because every cigi packet
      * has a packet id (1 byte) and a packet size (1 byte) ). */
-    if ( packet_size < 4 )
-        return -1;
+    if ( packet_size < 4 ) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_cigi_invalid_len, tvb, offset, 0,
+            "Image Generator Message packet size %u is less than 4", packet_size);
+        return offset;
+    }
 
     proto_tree_add_item(tree, hf_cigi2_image_generator_message_id, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
@@ -7162,7 +7199,7 @@ cigi4_add_symbol_circle_textured(tvbuff_t* tvb, packet_info *pinfo _U_, proto_tr
     ncircles = tvb_reported_length_remaining(tvb, offset) / 40;
 
     for (c = 0; c < ncircles; c++) {
-        tf = proto_tree_add_item(tree, hf_cigi4_symbol_circle_textured_definition_circles, tvb, offset, 1, cigi_byte_order);
+        tf = proto_tree_add_item(tree, hf_cigi4_symbol_circle_textured_definition_circles, tvb, offset, 40, cigi_byte_order);
         proto_item_append_text(tf, " %u", c);
         field_tree = proto_item_add_subtree(tf, ett_cigi4_symbol_circle_textured_definition_circles);
 
@@ -7230,7 +7267,7 @@ cigi4_add_symbol_polygon_textured(tvbuff_t* tvb, packet_info* pinfo _U_, proto_t
     nvertices = tvb_reported_length_remaining(tvb, offset) / 16;
 
     for (v = 0; v < nvertices; v++) {
-        tf = proto_tree_add_item(tree, hf_cigi4_symbol_polygon_textured_definition_vertices, tvb, offset, 1, cigi_byte_order);
+        tf = proto_tree_add_item(tree, hf_cigi4_symbol_polygon_textured_definition_vertices, tvb, offset, 16, cigi_byte_order);
         proto_item_append_text(tf, " %u", v);
         field_tree = proto_item_add_subtree(tf, ett_cigi4_symbol_polygon_textured_definition_vertices);
 
@@ -8466,12 +8503,16 @@ cigi4_add_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cigi_tree)
             expert_add_info(pinfo, ti, &ei_cigi_invalid_len);
             break;
         }
+        /* The size field must match the size defined for the fixed size
+         * packet IDs, otherwise the next packet is at an unknown offset. */
+        if ((unsigned)packet_size != packet_length) {
+            expert_add_info(pinfo, ti, &ei_cigi_invalid_len);
+            break;
+        }
         offset += 2;
 
         proto_tree_add_item(cigi_packet_tree, hf_cigi4_packet_id, tvb, offset, 2, cigi_byte_order);
         offset += 2;
-        /* If packet_size != packet_len for the fixed size packet IDs, attempt
-         * to dissect normally then add an expert info and abort afterwards below. */
         next_tvb = tvb_new_subset_length(tvb, offset, packet_length - 4);
 
         int dissected = dissector_try_uint_with_data(cigi4_packet_id_table, packet_id,
