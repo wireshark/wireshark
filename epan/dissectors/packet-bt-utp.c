@@ -376,22 +376,47 @@ get_utp_stream_info(packet_info *pinfo, utp_info_t *utp_info)
 }
 
 static void
-print_pdu_tracking_data(packet_info *pinfo, tvbuff_t *tvb, proto_tree *utp_tree, utp_multisegment_pdu *msp)
+print_pdu_tracking_data(packet_info *pinfo, tvbuff_t *tvb, proto_tree *utp_tree, uint32_t first_frame)
 {
     proto_item *item;
 
-    col_prepend_fence_fstr(pinfo->cinfo, COL_INFO, "[Continuation to #%u] ", msp->first_frame);
+    col_prepend_fence_fstr(pinfo->cinfo, COL_INFO, "[Continuation to #%u] ", first_frame);
     item=proto_tree_add_uint(utp_tree, hf_bt_utp_continuation_to,
-        tvb, 0, 0, msp->first_frame);
+        tvb, 0, 0, first_frame);
     proto_item_set_generated(item);
 }
+
+/* What scan_for_next_pdu() decided for a frame, kept for later passes: the
+ * multisegment PDU tree is keyed only by sequence number and is changed as
+ * the capture is read, so it cannot be consulted again after the first
+ * pass. */
+typedef struct _utp_scan_result {
+  int      offset;
+  uint32_t continuation_to; /* frame number, 0 for none */
+} utp_scan_result;
+
+/* Proto data key, distinct from the curr_layer_num used for utp_info_t */
+#define UTP_SCAN_RESULT_KEY 0x10000U
 
 static int
 scan_for_next_pdu(tvbuff_t *tvb, proto_tree *utp_tree, packet_info *pinfo, wmem_tree_t *multisegment_pdus)
 {
   utp_multisegment_pdu *msp;
   utp_info_t *p_utp_info;
+  utp_scan_result *saved;
   uint16_t seq, prev_seq;
+  int result = 0;
+  uint32_t continuation_to = 0;
+  unsigned key = UTP_SCAN_RESULT_KEY + pinfo->curr_layer_num;
+
+  saved = (utp_scan_result *)p_get_proto_data(wmem_file_scope(), pinfo, proto_bt_utp, key);
+  if (PINFO_FD_VISITED(pinfo)) {
+    if (!saved)
+      return 0;
+    if (saved->continuation_to)
+      print_pdu_tracking_data(pinfo, tvb, utp_tree, saved->continuation_to);
+    return saved->offset;
+  }
 
   p_utp_info = (utp_info_t *)p_get_proto_data(pinfo->pool, pinfo, proto_bt_utp, pinfo->curr_layer_num);
 
@@ -407,44 +432,50 @@ scan_for_next_pdu(tvbuff_t *tvb, proto_tree *utp_tree, packet_info *pinfo, wmem_
   if (msp) {
 
     if(seq>msp->first_seq && seq<=msp->last_seq) {
-      print_pdu_tracking_data(pinfo, tvb, utp_tree, msp);
+      continuation_to = msp->first_frame;
+      print_pdu_tracking_data(pinfo, tvb, utp_tree, continuation_to);
     }
 
     /* If this segment is completely within a previous PDU
      * then we just skip this packet
      */
     if(seq>msp->first_seq && seq<msp->last_seq) {
-      return -1;
-    }
-
-    if(seq>msp->first_seq && seq==msp->last_seq) {
-      if (!PINFO_FD_VISITED(pinfo) && p_utp_info->have_seglen) {
+      result = -1;
+    } else if(seq>msp->first_seq && seq==msp->last_seq) {
+      if (p_utp_info->have_seglen) {
         /* Unlike TCP, the sequence numbers don't measure bytes, so
          * we can only really update the end of the MSP when the packets
          * are in order, and if we have the real segment length (so not
          * an unreassembled IP fragment).
          */
         if (p_utp_info->seglen >= msp->last_seq_end_offset) {
-          return msp->last_seq_end_offset;
+          result = msp->last_seq_end_offset;
         } else {
           msp->last_seq++;
           msp->last_seq_end_offset -= p_utp_info->seglen;
-          return -1;
+          result = -1;
         }
       } else {
         /* We can still provide a hint to the offset start in some
          * cases even when we can't update the MSP.
          */
         if (msp->last_seq_end_offset < tvb_reported_length(tvb)) {
-          return msp->last_seq_end_offset;
+          result = msp->last_seq_end_offset;
         } else {
-          return -1;
+          result = -1;
         }
       }
     }
   }
 
-  return 0;
+  if (result != 0 || continuation_to != 0) {
+    saved = wmem_new(wmem_file_scope(), utp_scan_result);
+    saved->offset = result;
+    saved->continuation_to = continuation_to;
+    p_add_proto_data(wmem_file_scope(), pinfo, proto_bt_utp, key, saved);
+  }
+
+  return result;
 }
 
 static utp_multisegment_pdu *
