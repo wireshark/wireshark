@@ -8965,6 +8965,26 @@ static void display_connection_information_fwd_open_req(packet_info* pinfo, tvbu
    fwd_open_analysis_listen_input_connection(pinfo, conn_info_item, conn_info->TransportClass_trigger, &conn_info->O2T);
 }
 
+/* Key for the connection information that a frame used on the first pass.
+   The request info is shared with all frames of the same sender context and
+   a later frame (an error response) may clear its connInfo. */
+#define CIP_FRAME_CONN_INFO_KEY 1
+
+static cip_conn_info_t* cip_get_frame_conn_info(packet_info* pinfo, const cip_req_info_t* preq_info)
+{
+   if (preq_info == NULL)
+      return NULL;
+
+   cip_conn_info_t* conn_info = (cip_conn_info_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_cip, CIP_FRAME_CONN_INFO_KEY);
+   if (conn_info != NULL || PINFO_FD_VISITED(pinfo))
+      return conn_info;
+
+   conn_info = preq_info->connInfo;
+   if (conn_info != NULL)
+      p_add_proto_data(wmem_file_scope(), pinfo, proto_cip, CIP_FRAME_CONN_INFO_KEY, conn_info);
+   return conn_info;
+}
+
 static void display_connection_information_fwd_open_rsp(packet_info* pinfo, tvbuff_t* tvb, proto_tree* tree, cip_req_info_t* preq_info)
 {
    proto_item* conn_info_item = NULL;
@@ -8975,9 +8995,10 @@ static void display_connection_information_fwd_open_rsp(packet_info* pinfo, tvbu
 
    display_previous_route_connection_path(preq_info, conn_info_tree, tvb, pinfo, hf_cip_cm_conn_path_size, DISPLAY_CONNECTION_PATH);
 
-   if (preq_info && preq_info->connInfo && preq_info->connInfo->safety.safety_seg)
+   const cip_conn_info_t* conn_info = cip_get_frame_conn_info(pinfo, preq_info);
+   if (conn_info && conn_info->safety.safety_seg)
    {
-      add_safety_data_type_to_info_column(pinfo, ECIDT_T2O, &preq_info->connInfo->safety);
+      add_safety_data_type_to_info_column(pinfo, ECIDT_T2O, &conn_info->safety);
    }
 }
 
@@ -9477,7 +9498,8 @@ static void display_previous_route_connection_path(cip_req_info_t *preq_info, pr
       cip_simple_request_info_t route_conn_path;
       dissect_epath(tvbIOI, pinfo, epath_tree, pi, 0, preq_info->RouteConnectionPathLen * 2, true, false, &route_conn_path, NULL, display_type, NULL, false);
 
-      if (preq_info->connInfo && preq_info->connInfo->IsNullFwdOpen)
+      const cip_conn_info_t* conn_info = cip_get_frame_conn_info(pinfo, preq_info);
+      if (conn_info && conn_info->IsNullFwdOpen)
       {
          col_append_str(pinfo->cinfo, COL_INFO, " [Null]");
          expert_add_info(pinfo, item_tree, &ei_cip_null_fwd_open);
@@ -9491,7 +9513,7 @@ typedef struct safety_application_reply_data {
    uint16_t init_timestamp_value;
 } safety_application_reply_data_t;
 
-static int dissect_fwd_open_rsp_safety_application_reply_data(cip_req_info_t* preq_info, proto_tree* tree, tvbuff_t* tvb, int offset, safety_application_reply_data_t* safety_reply_data)
+static int dissect_fwd_open_rsp_safety_application_reply_data(const cip_conn_info_t* conn_info, proto_tree* tree, tvbuff_t* tvb, int offset, safety_application_reply_data_t* safety_reply_data)
 {
    int reply_parsed_len = 10;
 
@@ -9503,7 +9525,7 @@ static int dissect_fwd_open_rsp_safety_application_reply_data(cip_req_info_t* pr
 
    proto_item* pid_item;
    proto_tree* pid_tree = proto_tree_add_subtree(safety_tree, tvb, offset + 2, 8, ett_cip_cm_pid, &pid_item, "");
-   bool server_dir = (preq_info->connInfo->TransportClass_trigger & CI_PRODUCTION_DIR_MASK) ? true : false;
+   bool server_dir = (conn_info->TransportClass_trigger & CI_PRODUCTION_DIR_MASK) ? true : false;
    if (server_dir)
    {
       proto_item_set_text(pid_item, "Consumer ID (CID)");
@@ -9521,7 +9543,7 @@ static int dissect_fwd_open_rsp_safety_application_reply_data(cip_req_info_t* pr
    proto_tree_add_item(pid_tree, hf_cip_cm_targ_conn_serial_num, tvb, offset + 8, 2, ENC_LITTLE_ENDIAN);
    safety_reply_data->target_triad.ConnSerialNumber = tvb_get_letohs(tvb, offset + 8);
 
-   if (preq_info->connInfo->safety.format == CIP_SAFETY_EXTENDED_FORMAT)
+   if (conn_info->safety.format == CIP_SAFETY_EXTENDED_FORMAT)
    {
       proto_tree_add_item(safety_tree, hf_cip_cm_initial_timestamp, tvb, offset + 10, 2, ENC_LITTLE_ENDIAN);
       safety_reply_data->init_timestamp_value = tvb_get_letohs(tvb, offset + 10);
@@ -9592,9 +9614,10 @@ dissect_cip_cm_fwd_open_rsp_success(cip_req_info_t *preq_info, proto_tree *tree,
    // Handle the Application Reply Data.
    int reply_parsed_len = 0;
    safety_application_reply_data_t safety_reply_data = {0};
-   if (preq_info && preq_info->connInfo && preq_info->connInfo->safety.safety_seg == true)
+   const cip_conn_info_t* frame_conn_info = cip_get_frame_conn_info(pinfo, preq_info);
+   if (frame_conn_info && frame_conn_info->safety.safety_seg == true)
    {
-      reply_parsed_len = dissect_fwd_open_rsp_safety_application_reply_data(preq_info, tree, tvb, offset + 26, &safety_reply_data);
+      reply_parsed_len = dissect_fwd_open_rsp_safety_application_reply_data(frame_conn_info, tree, tvb, offset + 26, &safety_reply_data);
    }
 
    int remaining_reply_len = app_rep_size - reply_parsed_len;
@@ -10027,9 +10050,10 @@ dissect_cip_cm_data( proto_tree *item_tree, tvbuff_t *tvb, int offset, int item_
                /* With an error reply the connection will either never be established or it has since already closed
                   That means the conversation should end too */
                enip_close_cip_connection(pinfo, &conn_triad);
-               if (preq_info != NULL)
+               if (preq_info != NULL && !PINFO_FD_VISITED(pinfo))
                {
-                  /* Remove any connection information */
+                  /* Remove any connection information. Frames that used it
+                     before keep it, see cip_get_frame_conn_info(). */
                   preq_info->connInfo = NULL;
                }
 
@@ -11078,7 +11102,9 @@ void dissect_cip_data( proto_tree *item_tree, tvbuff_t *tvb, int offset, packet_
       epath_tree = proto_tree_add_subtree(cip_tree, tvb, offset+2, req_path_size*2, ett_path, &pi, "Request Path: ");
       if (preq_info)
       {
-         preq_info->ciaData = wmem_new(wmem_file_scope(), cip_simple_request_info_t);
+         /* Allocate once, later passes reuse the structure */
+         if (preq_info->ciaData == NULL)
+            preq_info->ciaData = wmem_new(wmem_file_scope(), cip_simple_request_info_t);
          dissect_epath(tvb, pinfo, epath_tree, pi, offset+2, req_path_size*2, false, false, preq_info->ciaData, NULL, DISPLAY_REQUEST_PATH, msp_item, is_msp_item);
          memcpy(&path_info, preq_info->ciaData, sizeof(cip_simple_request_info_t));
       }
@@ -11115,7 +11141,8 @@ void dissect_cip_data( proto_tree *item_tree, tvbuff_t *tvb, int offset, packet_
          preq_info->dissector = dissector;
 
          /* copy IOI for access by response packet */
-         preq_info->pIOI = wmem_alloc(wmem_file_scope(), ioilen*2);
+         if (preq_info->pIOI == NULL || preq_info->IOILen != ioilen)
+            preq_info->pIOI = wmem_alloc(wmem_file_scope(), ioilen*2);
          preq_info->IOILen = ioilen;
          tvb_memcpy(tvb, preq_info->pIOI, offset+2, ioilen*2);
 
