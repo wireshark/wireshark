@@ -146,7 +146,7 @@ static const value_string vals_command_Id[] = {		/* Operation	*/
 	{ CMPP_DELIVER,                   "CMPP_DELIVER" },
 	{ CMPP_DELIVER_RESP,              "CMPP_DELIVER_RESP" },
 	{ CMPP_QUERY,                     "CMPP_QUERY" },
-	{ CMPP_QUERY_RESP,                "CMPP_QUERY" },
+	{ CMPP_QUERY_RESP,                "CMPP_QUERY_RESP" },
 	{ CMPP_CANCEL,                    "CMPP_CANCEL" },
 	{ CMPP_CANCEL_RESP,               "CMPP_CANCEL_RESP" },
 	{ CMPP_ACTIVE_TEST,               "CMPP_ACTIVE_TEST" },
@@ -500,7 +500,8 @@ cmpp_deliver(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb)
 	offset++;
 	msgLen = cmpp_uint1(tree, tvb, hf_cmpp_Msg_Length, offset);
 	offset++;
-	if (report == false)
+	/* The report has a fixed layout; with any other length show the bytes as content. */
+	if (report == false || msgLen != CMPP_DELIVER_REPORT_LEN)
 		proto_tree_add_string(tree, hf_cmpp_Msg_Content, tvb, offset, msgLen, "SMS Messages");
 	else
 		cmpp_deliver_report(tree, pinfo, tvb, hf_cmpp_deliver_Report, offset);
