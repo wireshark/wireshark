@@ -220,7 +220,7 @@ dissect_classicstun(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
     uint16_t                   att_type;
     uint16_t                   att_length, clear_port;
     uint32_t                   clear_ip;
-    uint16_t                   offset;
+    unsigned                   offset;
     unsigned                   len;
     unsigned                   i;
     conversation_t            *conversation;
@@ -305,6 +305,11 @@ dissect_classicstun(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
         }
     } else {
         classicstun_trans=(classicstun_transaction_t *)wmem_tree_lookup32_array(classicstun_info->pdus, transaction_id_key);
+        /* The tree holds the transactions of the whole file; ignore one
+         * that starts after this frame. */
+        if (classicstun_trans && classicstun_trans->req_frame > pinfo->num) {
+            classicstun_trans = NULL;
+        }
     }
     if(!classicstun_trans){
         /* create a "fake" pana_trans structure */
