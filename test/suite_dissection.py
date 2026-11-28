@@ -33565,6 +33565,24 @@ class TestDissectCosine:
         assert lengths['17'] == ['0', '0']
 
 
+    def test_cosine_exported_pdu(self, cmd_tshark, capture_file, test_env):
+        '''The cosine dissector reached through Exported PDU, after an ERF
+        record whose pseudo-header bytes are all non-zero, shows only the
+        protocol item and the data, without the fields of the CoSine
+        pseudo-header and without any expert info (CoSine: Use the
+        pseudo-header only for CoSine records); one and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cosine_exported_pdu.pcapng.gz'),
+                    '-Y', 'frame.number == 2',
+                    '-Tfields', '-eframe.protocols', '-e_ws.col.info',
+                    '-e_ws.expert.message', '-ecosine.pro', '-ecosine.off',
+                    '-ecosine.pri', '-ecosine.rm', '-ecosine.err',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                'exported_pdu:cosine:data\tCoSine IPNOS L2 debug output\t\t\t\t\t\t']
+
+
 class TestDissectCosnaming:
     def test_cosnaming_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every frame is GIOP; all but the replies GIOP decodes itself or
