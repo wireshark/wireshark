@@ -372,14 +372,14 @@ parse_vms_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **err_info)
 
             /* First look for the Format 1 type sequencing */
             num_items_scanned = sscanf(p,
-                                       "packet %9d at %2d-%3s-%4d %2d:%2d:%2d.%9d",
+                                       "packet %9d at %2d-%3s-%4d %2d:%2d:%2d.%2d",
                                        &pktnum, &tm.tm_mday, mon,
                                        &tm.tm_year, &tm.tm_hour,
                                        &tm.tm_min, &tm.tm_sec, &csec);
             /* Next look for the Format 2 type sequencing */
             if (num_items_scanned != 8) {
               num_items_scanned = sscanf(p,
-                                         "packet seq # = %9d at %2d-%3s-%4d %2d:%2d:%2d.%9d",
+                                         "packet seq # = %9d at %2d-%3s-%4d %2d:%2d:%2d.%2d",
                                          &pktnum, &tm.tm_mday, mon,
                                          &tm.tm_year, &tm.tm_hour,
                                          &tm.tm_min, &tm.tm_sec, &csec);
@@ -389,6 +389,12 @@ parse_vms_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **err_info)
             if (num_items_scanned != 8) {
                 *err = WTAP_ERR_BAD_FILE;
                 *err_info = g_strdup("vms: header line not valid");
+                return false;
+            }
+            /* The time stamp has hundredths of a second */
+            if (csec < 0) {
+                *err = WTAP_ERR_BAD_FILE;
+                *err_info = g_strdup("vms: header line has a negative fraction of a second");
                 return false;
             }
         }
