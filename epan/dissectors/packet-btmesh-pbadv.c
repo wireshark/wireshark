@@ -252,7 +252,9 @@ dissect_btmesh_pbadv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
             segment_index = 0;
             defragment = true;
             if (segn == 0) {
-                if (btmesh_provisioning_handle) {
+                if (tvb_reported_length_remaining(tvb, offset) == 0) {
+                    /* Empty payload, nothing more to dissect */
+                } else if (btmesh_provisioning_handle) {
                     tr_ctx.transport = E_BTMESH_TR_ADV;
                     tr_ctx.fragmented = false;
                     tr_ctx.segment_index = 0;
@@ -263,7 +265,9 @@ dissect_btmesh_pbadv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                 }
             } else {
                 //Segmentation
-                proto_tree_add_item(sub_tree_generic_provisioning, hf_btmesh_gpp_payload_fragment, tvb, offset, -1, ENC_NA);
+                if (tvb_reported_length_remaining(tvb, offset) > 0) {
+                    proto_tree_add_item(sub_tree_generic_provisioning, hf_btmesh_gpp_payload_fragment, tvb, offset, -1, ENC_NA);
+                }
                 if (!pinfo->fd->visited) {
                     //First fragment can be delivered out of order, and can be the last one.
                     fd_head = fragment_get(&pbadv_reassembly_table, pinfo, BTMESH_PB_ADV_NOT_USED, &frg_key);
@@ -306,7 +310,9 @@ dissect_btmesh_pbadv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                 defragment = false;
                 break;
             }
-            proto_tree_add_item(sub_tree_generic_provisioning, hf_btmesh_gpp_payload_fragment, tvb, offset, -1, ENC_NA);
+            if (tvb_reported_length_remaining(tvb, offset) > 0) {
+                proto_tree_add_item(sub_tree_generic_provisioning, hf_btmesh_gpp_payload_fragment, tvb, offset, -1, ENC_NA);
+            }
             if (!pinfo->fd->visited) {
                 fd_head = fragment_get(&pbadv_reassembly_table, pinfo, BTMESH_PB_ADV_NOT_USED, &frg_key);
                 if (fd_head && (fd_head->flags & FD_DEFRAGMENTED)) {

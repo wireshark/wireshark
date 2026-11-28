@@ -7771,18 +7771,22 @@ dissect_btmesh_transport_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
                     /* Last fragment can be delivered out of order, and can be the first one. */
                     fd_head = fragment_get(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key);
 
-                    if ((fd_head) && (total_length)) {
-                        fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
-                    }
-                    fd_head = fragment_add(&upper_transport_reassembly_table,
-                                tvb, offset, pinfo,
-                                BTMESH_NOT_USED, &frg_key,
-                                8 * sego,
-                                tvb_captured_length_remaining(tvb, offset),
-                                ( segn == 0 ? false : true) );
+                    if (fd_head && (fd_head->flags & FD_DEFRAGMENTED)) {
+                        /* Retransmission of a segment of an already reassembled PDU */
+                    } else {
+                        if ((fd_head) && (total_length)) {
+                            fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
+                        }
+                        fd_head = fragment_add(&upper_transport_reassembly_table,
+                                    tvb, offset, pinfo,
+                                    BTMESH_NOT_USED, &frg_key,
+                                    8 * sego,
+                                    tvb_captured_length_remaining(tvb, offset),
+                                    ( segn == 0 ? false : true) );
 
-                    if ((!fd_head) && (total_length)) {
-                        fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
+                        if ((!fd_head) && (total_length)) {
+                            fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
+                        }
                     }
                 } else {
                     fd_head = fragment_get(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key);
@@ -7878,18 +7882,22 @@ dissect_btmesh_transport_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
                     /* Last fragment can be delivered out of order, and can be the first one. */
                     fd_head = fragment_get(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key);
 
-                    if ((fd_head) && (total_length)) {
-                        fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
-                    }
-                    fd_head = fragment_add(&upper_transport_reassembly_table,
-                                tvb, offset, pinfo,
-                                BTMESH_NOT_USED, &frg_key,
-                                12 * sego,
-                                tvb_captured_length_remaining(tvb, offset),
-                                ( segn == 0 ? false : true) );
+                    if (fd_head && (fd_head->flags & FD_DEFRAGMENTED)) {
+                        /* Retransmission of a segment of an already reassembled PDU */
+                    } else {
+                        if ((fd_head) && (total_length)) {
+                            fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
+                        }
+                        fd_head = fragment_add(&upper_transport_reassembly_table,
+                                    tvb, offset, pinfo,
+                                    BTMESH_NOT_USED, &frg_key,
+                                    12 * sego,
+                                    tvb_captured_length_remaining(tvb, offset),
+                                    ( segn == 0 ? false : true) );
 
-                    if ((!fd_head) && (total_length)) {
-                        fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
+                        if ((!fd_head) && (total_length)) {
+                            fragment_set_tot_len(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key, total_length);
+                        }
                     }
                 } else {
                     fd_head = fragment_get(&upper_transport_reassembly_table, pinfo, BTMESH_NOT_USED, &frg_key);

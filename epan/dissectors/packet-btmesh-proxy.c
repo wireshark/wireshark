@@ -151,9 +151,45 @@ static const fragment_items btmesh_proxy_frag_items = {
 };
 
 static reassembly_table proxy_reassembly_table;
-static uint32_t sequence_counter[E_BTMESH_PROXY_SIDE_LAST];
-static uint32_t fragment_counter[E_BTMESH_PROXY_SIDE_LAST];
-static bool first_pass;
+
+/* SAR state of one proxy connection and direction */
+typedef struct {
+    uint32_t reassembly_id;
+    uint32_t fragment_counter;
+} proxy_sar_state_t;
+
+static wmem_tree_t *sar_state_tree;
+static uint32_t last_reassembly_id;
+
+static proxy_sar_state_t *
+proxy_get_sar_state(const btle_mesh_proxy_ctx_t *proxy_ctx)
+{
+    wmem_tree_key_t key[5];
+    uint32_t interface_id = proxy_ctx->interface_id;
+    uint32_t adapter_id = proxy_ctx->adapter_id;
+    uint32_t chandle = proxy_ctx->chandle;
+    uint32_t side = (uint32_t)proxy_ctx->proxy_side;
+    proxy_sar_state_t *state;
+
+    key[0].length = 1;
+    key[0].key = &interface_id;
+    key[1].length = 1;
+    key[1].key = &adapter_id;
+    key[2].length = 1;
+    key[2].key = &chandle;
+    key[3].length = 1;
+    key[3].key = &side;
+    key[4].length = 0;
+    key[4].key = NULL;
+
+    state = (proxy_sar_state_t *)wmem_tree_lookup32_array(sar_state_tree, key);
+    if (!state) {
+        state = wmem_new0(wmem_file_scope(), proxy_sar_state_t);
+        state->reassembly_id = ++last_reassembly_id;
+        wmem_tree_insert32_array(sar_state_tree, key, state);
+    }
+    return state;
+}
 
 static int
 dissect_btmesh_proxy_configuration_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -237,7 +273,7 @@ dissect_btmesh_proxy_configuration_msg(tvbuff_t *tvb, packet_info *pinfo, proto_
 
           break;
           case PROXY_ADD_ADDRESSES_TO_FILTER:
-              while (decry_off <= (uint32_t)enc_data_len - 1) {
+              while (tvb_reported_length_remaining(de_cry_tvb, decry_off) >= 2) {
                 proto_tree_add_item_ret_uint(cntrl_sub_tree, hf_btmesh_proxy_control_list_item, de_cry_tvb, decry_off, 2, ENC_BIG_ENDIAN, &bd_address);
                   if (bd_address == 0 ) {
                       proto_tree_add_expert(cntrl_sub_tree, pinfo, &ei_btmesh_proxy_wrong_address_type, de_cry_tvb, decry_off, 2);
@@ -247,7 +283,7 @@ dissect_btmesh_proxy_configuration_msg(tvbuff_t *tvb, packet_info *pinfo, proto_
 
           break;
           case PROXY_REMOVE_ADDRESSES_FROM_FILTER:
-              while (decry_off <= (uint32_t)enc_data_len - 1) {
+              while (tvb_reported_length_remaining(de_cry_tvb, decry_off) >= 2) {
                 proto_tree_add_item_ret_uint(cntrl_sub_tree, hf_btmesh_proxy_control_list_item, de_cry_tvb, decry_off, 2, ENC_BIG_ENDIAN, &bd_address);
                 if (bd_address == 0 ) {
                       proto_tree_add_expert(cntrl_sub_tree, pinfo, &ei_btmesh_proxy_wrong_address_type, de_cry_tvb, decry_off, 2);
@@ -268,11 +304,14 @@ dissect_btmesh_proxy_configuration_msg(tvbuff_t *tvb, packet_info *pinfo, proto_
           break;
           default:
               proto_tree_add_expert(cntrl_sub_tree, pinfo, &ei_btmesh_proxy_unknown_opcode, de_cry_tvb, decry_off -1 , 1);
-              proto_tree_add_item(cntrl_sub_tree, hf_btmesh_proxy_control_parameters, de_cry_tvb, decry_off, enc_data_len - 3, ENC_NA);
-              decry_off += enc_data_len - 3;
+              if (tvb_reported_length_remaining(de_cry_tvb, decry_off) > 0) {
+                  unsigned param_len = tvb_reported_length_remaining(de_cry_tvb, decry_off);
+                  proto_tree_add_item(cntrl_sub_tree, hf_btmesh_proxy_control_parameters, de_cry_tvb, decry_off, param_len, ENC_NA);
+                  decry_off += param_len;
+              }
         }
         /* Still some octets left */
-        if (offset - net_mic_size != decry_off + 7) {
+        if (tvb_reported_length_remaining(de_cry_tvb, decry_off) > 0) {
             proto_tree_add_expert_remaining(cntrl_sub_tree, pinfo, &ei_btmesh_proxy_unknown_payload, de_cry_tvb, decry_off);
         }
     }
@@ -287,6 +326,7 @@ dissect_btmesh_proxy_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
     tvbuff_t *next_tvb = NULL;
     fragment_head *fd_head = NULL;
     uint32_t *sequence_counter_ptr;
+    proxy_sar_state_t *sar_state;
     void *storage;
     btle_mesh_transport_ctx_t tr_ctx;
     unsigned offset = 0;
@@ -297,14 +337,6 @@ dissect_btmesh_proxy_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
         return 0;
     proxy_ctx = (btle_mesh_proxy_ctx_t *)proxy_data;
     DISSECTOR_ASSERT(proxy_ctx->proxy_side < E_BTMESH_PROXY_SIDE_LAST);
-
-    if (pinfo->fd->visited && first_pass) {
-        first_pass=false;
-        for (int i=0; i< E_BTMESH_PROXY_SIDE_LAST; i++ ){
-            sequence_counter[i] = 0;
-            fragment_counter[i] = 0;
-        }
-    }
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "BT Mesh Proxy");
 
@@ -333,18 +365,19 @@ dissect_btmesh_proxy_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
         break;
         case PROXY_FIRST_SEGMENT:
             proto_tree_add_item(sub_tree, hf_btmesh_proxy_data_fragment, tvb, offset, length, ENC_NA);
-            sequence_counter[proxy_ctx->proxy_side]++;
             if (!pinfo->fd->visited) {
-                fragment_counter[proxy_ctx->proxy_side]=0;
+                sar_state = proxy_get_sar_state(proxy_ctx);
+                sar_state->reassembly_id = ++last_reassembly_id;
+                sar_state->fragment_counter = 0;
 
                 fragment_add_seq(&proxy_reassembly_table,
                     tvb, offset, pinfo,
-                    sequence_counter[proxy_ctx->proxy_side], NULL,
-                    fragment_counter[proxy_ctx->proxy_side],
+                    sar_state->reassembly_id, NULL,
+                    sar_state->fragment_counter,
                     tvb_captured_length_remaining(tvb, offset),
                     true, 0);
 
-                fragment_counter[proxy_ctx->proxy_side]++;
+                sar_state->fragment_counter++;
             }
             col_append_str(pinfo->cinfo, COL_INFO," (First Segment)");
 
@@ -352,13 +385,14 @@ dissect_btmesh_proxy_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
         case PROXY_CONTINUATION_SEGMENT:
             proto_tree_add_item(sub_tree, hf_btmesh_proxy_data_fragment, tvb, offset, length, ENC_NA);
             if (!pinfo->fd->visited) {
+                sar_state = proxy_get_sar_state(proxy_ctx);
                 fragment_add_seq(&proxy_reassembly_table,
                     tvb, offset, pinfo,
-                    sequence_counter[proxy_ctx->proxy_side], NULL,
-                    fragment_counter[proxy_ctx->proxy_side],
+                    sar_state->reassembly_id, NULL,
+                    sar_state->fragment_counter,
                     tvb_captured_length_remaining(tvb, offset),
                     true, 0);
-                fragment_counter[proxy_ctx->proxy_side]++;
+                sar_state->fragment_counter++;
             }
             col_append_str(pinfo->cinfo, COL_INFO," (Continuation Segment)");
 
@@ -367,23 +401,27 @@ dissect_btmesh_proxy_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 
             proto_tree_add_item(sub_tree, hf_btmesh_proxy_data_fragment, tvb, offset, length, ENC_NA);
             if (!pinfo->fd->visited) {
+                sar_state = proxy_get_sar_state(proxy_ctx);
                 fragment_add_seq(&proxy_reassembly_table,
                     tvb, offset, pinfo,
-                    sequence_counter[proxy_ctx->proxy_side], NULL,
-                    fragment_counter[proxy_ctx->proxy_side],
+                    sar_state->reassembly_id, NULL,
+                    sar_state->fragment_counter,
                     tvb_captured_length_remaining(tvb, offset),
                     false, 0);
-                fragment_counter[proxy_ctx->proxy_side]++;
+                sar_state->fragment_counter++;
 
-                //add mapping "pinfo->num" -> "sequence_counter"
-                storage = wmem_alloc0(pool, sizeof(sequence_counter[proxy_ctx->proxy_side]));
-                *((uint32_t *)storage) = sequence_counter[proxy_ctx->proxy_side];
+                //add mapping "pinfo->num" -> reassembly id
+                storage = wmem_alloc0(pool, sizeof(uint32_t));
+                *((uint32_t *)storage) = sar_state->reassembly_id;
                 wmem_tree_insert32(connection_info_tree, pinfo->num, storage);
+
+                /* A new First Segment starts the next message */
+                sar_state->reassembly_id = ++last_reassembly_id;
+                sar_state->fragment_counter = 0;
            }
            packet_reassembled = true;
            col_append_str(pinfo->cinfo, COL_INFO," (Last Segment)");
 
-        break;
         //No default since this is 2 bit value
     }
 
@@ -455,11 +493,7 @@ dissect_btmesh_proxy_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 static void
 proxy_init_routine(void)
 {
-    for (int i=0; i< E_BTMESH_PROXY_SIDE_LAST; i++ ){
-        sequence_counter[i] = 0;
-        fragment_counter[i] = 0;
-    }
-    first_pass = true;
+    last_reassembly_id = 0;
     pool = wmem_allocator_new(WMEM_ALLOCATOR_SIMPLE);
 }
 
@@ -644,6 +678,7 @@ proto_register_btmesh_proxy(void)
     register_dissector("btmesh.proxy", dissect_btmesh_proxy_msg, proto_btmesh_proxy);
 
     connection_info_tree = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
+    sar_state_tree = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
 
     register_init_routine(proxy_init_routine);
     register_cleanup_routine(proxy_cleanup_dissector);

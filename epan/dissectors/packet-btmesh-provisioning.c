@@ -539,8 +539,13 @@ dissect_btmesh_provisioning_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
         break;
         default:
             //Unknown PDU Type, display data and flag it
-            proto_tree_add_item(sub_tree, hf_btmesh_provisioning_unknown_data, tvb, offset, -1, ENC_NA);
-            proto_tree_add_expert_remaining(sub_tree, pinfo, &ei_btmesh_provisioning_unknown_opcode, tvb, offset);
+            if (tvb_reported_length_remaining(tvb, offset) > 0) {
+                proto_tree_add_item(sub_tree, hf_btmesh_provisioning_unknown_data, tvb, offset, -1, ENC_NA);
+                proto_tree_add_expert_remaining(sub_tree, pinfo, &ei_btmesh_provisioning_unknown_opcode, tvb, offset);
+            } else {
+                /* No data after the PDU type */
+                proto_tree_add_expert(sub_tree, pinfo, &ei_btmesh_provisioning_unknown_opcode, tvb, 0, 1);
+            }
             offset += tvb_captured_length_remaining(tvb, offset);
 
         break;
