@@ -218,8 +218,8 @@ def main_frames():
     c.req(req(A, 0x20, 0x11, bytes([4])))                       # 32 reset acc 4
     c.rsp(rsp(A, 0x20, 0x00, 0x00, bytes([4])))                 # 33
 
-    # Time tagged information (function 0x04); requests are not kept, so a
-    # response pairs with the reset accumulator request
+    # Time tagged information (function 0x04); a response pairs with the
+    # latest time tagged request
     c.req(req(A, 0x04, 0x40))                                   # 34 single record
     rec1 = bytes([0x01, 20, 24, 13, 45, 30]) + i16(1000, -1000)
     rec2 = bytes([0x02, 20, 25, 23, 59, 59]) + i16(7, -7)

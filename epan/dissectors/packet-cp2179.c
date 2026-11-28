@@ -43,6 +43,7 @@ F = 16-bit CRC
 #include <epan/conversation.h>
 #include <epan/prefs.h>
 #include <epan/proto_data.h>
+#include <epan/expert.h>
 
 void proto_reg_handoff_cp2179(void);
 void proto_register_cp2179(void);
@@ -224,6 +225,8 @@ static int ett_cp2179_fc;
 static int ett_cp2179_data;
 static int ett_cp2179_subdata;
 static int ett_cp2179_event;
+
+static expert_field ei_cp2179_no_request;
 
 /* Initialize the protocol and registered fields */
 static int hf_cp2179_request_frame;
@@ -572,7 +575,9 @@ dissect_response_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int 
             /* The map holds the latest earlier request for each address word,
                so a response never walks the whole list of requests. */
             request_data = (request_frame *)wmem_map_lookup(conv->request_frame_data, GUINT_TO_POINTER(address_word));
-            if (request_data && request_data->fnum < pinfo->num) {
+            if (request_data && request_data->fnum < pinfo->num &&
+                (message_type == RST_RESPONSE ||
+                 (request_data->function_code & 0x3F) == (function_code & 0x3F))) {
                 p_add_proto_data(wmem_file_scope(), pinfo, proto_cp2179, 1, request_data);
             }
         }
@@ -589,6 +594,17 @@ dissect_response_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int 
         {
             switch (message_type)
             {
+                case RST_RESPONSE:
+                    /* Out of sequence SBO: the data field, if any, is not decoded */
+                    if (numberofcharacters > 0 && tvb_reported_length_remaining(tvb, offset) > 2) {
+                        unsigned rst_len = tvb_reported_length_remaining(tvb, offset) - 2;
+                        if (rst_len > numberofcharacters)
+                            rst_len = numberofcharacters;
+                        proto_tree_add_subtree(cp2179_proto_tree, tvb, offset, rst_len, ett_cp2179_data, NULL, "CP2179 Data Field");
+                        offset += rst_len;
+                    }
+                    break;
+
                 case SBO_SELECT_RESPONSE:
                 case SBO_OPERATE_RESPONSE:
                 case RESET_ACC_RESPONSE:
@@ -766,8 +782,8 @@ dissect_response_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int 
     } /* conversation data found */
 
     if (!request_found) {
-        proto_item_append_text(response_item, ", No Request found");
-        return 0;
+        proto_tree_add_expert_remaining(cp2179_proto_tree, pinfo, &ei_cp2179_no_request, tvb, offset);
+        return tvb_reported_length(tvb);
     }
 
     return tvb_reported_length(tvb);
@@ -994,7 +1010,8 @@ dissect_cp2179_pdu(tvbuff_t *cp2179_tvb, packet_info *pinfo, proto_tree *tree, v
         if ((message_type == BASIC_SCAN_REQUEST) || (message_type == SBO_SELECT_REQUEST)
            ||(message_type == SPECIAL_CALC_REQUEST_ALL)||(message_type == SBO_OPERATE_REQUEST)
            ||(message_type == SPECIAL_CALC_REQUEST_RANGE)||(message_type == INIT_RTU_REQUEST)
-           ||(message_type == RESET_ACC_REQUEST)||(message_type == SCAN_INCLUSIVE_16_ANALOG_REQUEST)) {
+           ||(message_type == RESET_ACC_REQUEST)||(message_type == SCAN_INCLUSIVE_16_ANALOG_REQUEST)
+           ||(message_type == TIMETAG_INFO_REQUEST)) {
 
             /*fill the request frame. It holds the request information, to be used later when dissecting the response. */
             request_frame    *frame_ptr = NULL;
@@ -1495,12 +1512,20 @@ proto_register_cp2179(void)
 
     };
 
+    static ei_register_info ei[] = {
+        { &ei_cp2179_no_request, { "cp2179.no_request", PI_SEQUENCE, PI_WARN,
+            "No Request found", EXPFILL }}
+    };
+
     module_t *cp2179_module;
+    expert_module_t *expert_cp2179;
 
     proto_cp2179 = proto_register_protocol ("CP2179 Protocol", "CP2179", "cp2179");
     cp2179_handle = register_dissector("cp2179", dissect_cp2179, proto_cp2179);
     proto_register_field_array(proto_cp2179, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+    expert_cp2179 = expert_register_protocol(proto_cp2179);
+    expert_register_field_array(expert_cp2179, ei, array_length(ei));
 
     /* Register required preferences for CP2179 Encapsulated-over-TCP decoding */
     cp2179_module = prefs_register_protocol(proto_cp2179, NULL);

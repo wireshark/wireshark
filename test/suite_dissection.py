@@ -33544,8 +33544,11 @@ CP2179_DECODE_AS = ('-d', 'tcp.port==2179,cp2179', '-d', 'rtacser.data,cp2179')
 class TestDissectCp2179:
     def test_cp2179_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every CP2179 message type over TCP, RTAC Serial and Exported PDU
-        decodes without malformed packets or warnings, in one and two
-        passes.'''
+        decodes without malformed packets, in one and two passes; the
+        only warnings are "No Request found" on the responses of frames
+        43 (another RTU) and 51 (another function code than the
+        request), see "CP2179: Report responses without a request, match
+        the function code".'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('cp2179_coverage.pcapng.gz'),
                 *CP2179_DECODE_AS,
@@ -33560,14 +33563,18 @@ class TestDissectCp2179:
                     '-r', capture_file('cp2179_coverage.pcapng.gz'),
                     *CP2179_DECODE_AS,
                     '-Y', '_ws.malformed || _ws.expert.severity >= warning',
-                    '-Tfields', '-eframe.number',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
                 ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            assert stdout.splitlines() == ['43\tNo Request found',
+                                          '51\tNo Request found']
 
     def test_cp2179_request_tracking(self, cmd_tshark, capture_file, test_env):
         '''Each response is paired with the latest earlier request with
-        the same address word, the same in one and two passes; a
-        response from another RTU has no request.'''
+        the same address word and function code (an RST response with any
+        function code), the same in one and two passes; a response from
+        another RTU has no request, and neither has a special calculation
+        response to a basic scan request ("CP2179: Report responses
+        without a request, match the function code").'''
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('cp2179_coverage.pcapng.gz'),
@@ -33578,8 +33585,8 @@ class TestDissectCp2179:
             assert stdout.splitlines() == [
                 '5\t4', '7\t6', '9\t8', '11\t10', '13\t12', '15\t14', '17\t16',
                 '19\t18', '21\t20', '23\t22', '25\t24', '27\t26', '29\t28',
-                '31\t30', '33\t32', '35\t32', '37\t32', '40\t32', '49\t48',
-                '51\t50', '53\t52',
+                '31\t30', '33\t32', '35\t34', '37\t36', '40\t39', '49\t48',
+                '53\t52',
             ]
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('cp2179_coverage.pcapng.gz'),
@@ -33592,7 +33599,9 @@ class TestDissectCp2179:
     def test_cp2179_requested_points(self, cmd_tshark, capture_file, test_env):
         '''The reproducers of "CP2179: Do not read more requested points
         than the request had": a special calculation response to a
-        request without points shows no values, a scan inclusive response
+        request without points shows no values (since "CP2179: Report
+        responses without a request, match the function code" it has no
+        request at all), a scan inclusive response
         with 200 values to a request for one point shows one.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('cp2179_coverage.pcapng.gz'),
