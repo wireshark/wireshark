@@ -1933,22 +1933,24 @@ dissect_btad_apple_continuity(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree 
         case BTAD_APPLE_FIND_MY:
             if(length == 25){
                 src = (address *) p_get_proto_data(wmem_file_scope(), pinfo, proto_bluetooth, BLUETOOTH_DATA_SRC);
-                publicKeyStr = (char *) wmem_alloc(pinfo->pool, 57);
-                for(int i = 0; i < 6; i++){
-                    pubKey[i] = *(unsigned char *)(((char *)(src->data))+i);
-                }
                 proto_tree_add_item(main_tree, hf_btad_apple_findmy_status, tvb, offset, 1, ENC_NA);
                 proto_tree_add_item(main_tree, hf_btad_apple_findmy_publickey, tvb, offset+1, 22, ENC_NA);
                 proto_tree_add_item_ret_uint(main_tree, hf_btad_apple_findmy_publickeybits, tvb, offset + 23, 1, ENC_NA, &pubKeyBits);
                 proto_tree_add_item(main_tree, hf_btad_apple_findmy_hint, tvb, offset + 24, 1, ENC_NA);
-                pubKey[0] = ((((unsigned char)pubKeyBits) & 0x03) << 0x06) | (pubKey[0] & 0x3f);
-                for(int i = 6; i < 28; i++){
-                    pubKey[i] = (unsigned char) tvb_get_uint8(tvb, (offset+1+(i-6)));
+                /* The first 6 bytes of the key are the advertiser address,
+                 * which is only usable if it is a 6-byte device address. */
+                if (src && src->type == AT_ETHER && src->len == 6 && src->data) {
+                    publicKeyStr = (char *) wmem_alloc(pinfo->pool, 57);
+                    memcpy(pubKey, src->data, 6);
+                    pubKey[0] = ((((unsigned char)pubKeyBits) & 0x03) << 0x06) | (pubKey[0] & 0x3f);
+                    for(int i = 6; i < 28; i++){
+                        pubKey[i] = (unsigned char) tvb_get_uint8(tvb, (offset+1+(i-6)));
+                    }
+                    for(int i = 0; i < 28; i++){
+                        snprintf((publicKeyStr+(i*2)), 3, "%02x", ((unsigned char) pubKey[i]));
+                    }
+                    proto_tree_add_string(main_tree, hf_btad_apple_findmy_publickeyxcoord, tvb, 0, 0, publicKeyStr);
                 }
-                for(int i = 0; i < 28; i++){
-                    snprintf((publicKeyStr+(i*2)), 3, "%02x", ((unsigned char) pubKey[i]));
-                }
-                proto_tree_add_string(main_tree, hf_btad_apple_findmy_publickeyxcoord, tvb, 0, 0, publicKeyStr);
             }
             else if(length == 2){
                 proto_tree_add_item(main_tree, hf_btad_apple_findmy_status, tvb, offset, 1, ENC_NA);
