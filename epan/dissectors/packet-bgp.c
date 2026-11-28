@@ -8700,12 +8700,18 @@ decode_prefix_MP(proto_tree *tree, int hf_path_id, int hf_addr4, int hf_addr6,
                     proto_tree_add_item(tree, hf_bgp_bgpad_pe_addr, tvb, offset+10, 4, ENC_BIG_ENDIAN);
                 }else{ /* VPLS-BGP */
 
+                    if (plen < 17) {
+                        proto_tree_add_expert_format(tree, pinfo, &ei_bgp_length_invalid, tvb, offset, 2,
+                                                     "VPLS NLRI length %u invalid (< 17)", plen);
+                        return -1;
+                    }
                     proto_tree_add_item(tree, hf_bgp_vplsbgp_ce_id, tvb, offset+10, 2, ENC_BIG_ENDIAN);
 
                     proto_tree_add_item(tree, hf_bgp_vplsbgp_labelblock_offset, tvb, offset+12, 2, ENC_BIG_ENDIAN);
                     proto_tree_add_item(tree, hf_bgp_vplsbgp_labelblock_size, tvb, offset+14, 2, ENC_BIG_ENDIAN);
                     stack_strbuf = wmem_strbuf_create(pinfo->pool);
-                    decode_MPLS_stack(tvb, offset + 16, stack_strbuf);
+                    /* Only walk the label stack inside this NLRI */
+                    decode_MPLS_stack(tvb_new_subset_length(tvb, offset + 16, plen - 14), 0, stack_strbuf);
                     proto_tree_add_string(tree, hf_bgp_vplsbgp_labelblock_base, tvb, offset+16, plen-14, wmem_strbuf_get_str(stack_strbuf));
 
                 }
