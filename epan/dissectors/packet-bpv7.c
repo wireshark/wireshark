@@ -773,7 +773,10 @@ static void label_type_field(const uint64_t *type_code, dissector_handle_t type_
  */
 static int dissect_eid_dtn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
     bp_eid_t *eid = (bp_eid_t *)data;
-    DISSECTOR_ASSERT(eid);
+    if (!eid) {
+        // Reached through a dissector table without context (e.g. Exported PDU)
+        return 0;
+    }
     wmem_allocator_t *alloc_eid = eid->alloc;
     int offset = 0;
     char *uribuf = NULL;
@@ -843,7 +846,10 @@ static int dissect_eid_dtn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
  */
 static int dissect_eid_ipn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
     bp_eid_t *eid = (bp_eid_t *)data;
-    DISSECTOR_ASSERT(eid);
+    if (!eid) {
+        // Reached through a dissector table without context (e.g. Exported PDU)
+        return 0;
+    }
     wmem_allocator_t *alloc_eid = eid->alloc;
     int offset = 0;
     char *uribuf = NULL;
