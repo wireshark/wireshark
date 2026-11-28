@@ -23435,7 +23435,7 @@ class TestDissectBtpMatter:
                     '-ebtp-matter.length',
                 ), encoding='utf-8', env=test_env)
             assert stdout.splitlines() == [
-                '20\t\t0\t68', '22\t0\t0\t28', '24\t0\t\t', '26\t\t1\t101',
+                '20\t\t0\t68', '22\t0\t0\t28', '24\t0\t1\t', '26\t\t1\t101',
                 '28\t\t2\t', '30\t1\t3\t', '32\t3\t1\t88', '34\t\t2\t',
                 '36\t\t4\t42', '38\t\t3\t48', '40\t\t5\t15',
             ]

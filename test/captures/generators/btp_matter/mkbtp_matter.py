@@ -256,8 +256,7 @@ def main_capture():
                       ack=0x01020304, app=bytes.fromhex('1518'))
     c.indicate(C2, segment(A | B | E, msg2, ack=0, seq=0, length=len(msg2)))
     # 24-25: stand-alone acknowledgement: flags, ack and sequence number
-    #        (the dissector reads the sequence number only with B/C/E set,
-    #        so it shows it as a one octet fragment)
+    #        (every segment has a sequence number, and this one has no payload)
     c.write(C1, segment(A, ack=0) + u8(1))
     # 26-31: client SDU in three segments (Beginning, Continuing, Ending with ack)
     msg3 = matter_msg(counter=7, vendor=0xfff1, proto=0x0001, exch=0x01, opcode=0x02,

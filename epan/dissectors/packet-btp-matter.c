@@ -296,7 +296,7 @@ dissect_matter_btp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *btatt_tree, vo
 
     // All BTP packets SHALL be sent with sequence numbers.
     // Section 4.18.4.6
-    if (flags & (MATTER_BTP_FLAGS_BEGINNING | MATTER_BTP_FLAGS_CONTINUING | MATTER_BTP_FLAGS_ENDING)) {
+    {
         uint32_t seq;
         proto_tree_add_item_ret_uint(tree, hf_matter_btp_seq, tvb, offset, 1, ENC_NA, &seq);
         col_append_fstr(pinfo->cinfo, COL_INFO, ", Seq: %u", seq);
@@ -315,10 +315,13 @@ dissect_matter_btp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *btatt_tree, vo
     tvbuff_t *payload_tvb = tvb_new_subset_remaining(tvb, offset);
     int payload_length = tvb_reported_length(payload_tvb);
 
-    proto_tree_add_bytes_format(tree, hf_matter_btp_payload, tvb, offset, -1, NULL,
-                                "Matter BTP Fragment (%d bytes)", payload_length);
+    if (payload_length > 0) {
+        proto_tree_add_bytes_format(tree, hf_matter_btp_payload, tvb, offset, -1, NULL,
+                                    "Matter BTP Fragment (%d bytes)", payload_length);
+    }
 
     tvbuff_t *reassembled_tvb = NULL;
+    bool save_fragmented;
 
     /* Reassemble fragmented packets */
     if (flags & (MATTER_BTP_FLAGS_BEGINNING | MATTER_BTP_FLAGS_CONTINUING | MATTER_BTP_FLAGS_ENDING)) {
@@ -330,7 +333,13 @@ dissect_matter_btp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *btatt_tree, vo
             reassembly_id |= 0x80000000;
         }
 
+        save_fragmented = pinfo->fragmented;
         pinfo->fragmented = true;
+
+        if ((flags & MATTER_BTP_FLAGS_BEGINNING) && !PINFO_FD_VISITED(pinfo)) {
+            /* A Beginning segment starts a new SDU: drop any unfinished one. */
+            fragment_delete(&matter_btp_reassembly_table, pinfo, reassembly_id, NULL);
+        }
 
         frag_msg = fragment_add_seq_next(&matter_btp_reassembly_table, tvb, offset, pinfo,
                                         reassembly_id, NULL,
@@ -344,6 +353,7 @@ dissect_matter_btp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *btatt_tree, vo
         if (reassembled_tvb) {
             payload_tvb = reassembled_tvb;
         }
+        pinfo->fragmented = save_fragmented;
     }
 
     /* Try subdissectors for complete payloads, fall back to Matter */
@@ -353,7 +363,7 @@ dissect_matter_btp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *btatt_tree, vo
          (MATTER_BTP_FLAGS_BEGINNING | MATTER_BTP_FLAGS_ENDING));
     const bool payload_complete = (reassembled_tvb != NULL) || single_segment || !has_segment_flags;
 
-    if (payload_complete) {
+    if (payload_complete && tvb_reported_length(payload_tvb) > 0) {
         int parsed_bytes = dissector_try_payload_with_data(matter_btp_payload_table, payload_tvb, pinfo, root, true, NULL);
         if (parsed_bytes <= 0 && matter_handle) {
             /* Fall back to Matter if no subdissector handled it */
