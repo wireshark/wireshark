@@ -70430,6 +70430,35 @@ class TestDissectGsmRlcmac:
         assert rows == [['130', '31', '', ''], ['131', '', '0', ''], ['132', '', '', '505'],
                         ['159', '55', '4', ''], ['176', '31', '', '']]
 
+    def test_gsm_rlcmac_csn1_fixes(self, cmd_tshark, capture_file, test_env):
+        '''gsm_rlcmac_csn1_fixes.pcapng.gz: the Received Block Bitmap
+        (frames 1, 2) and RAI (frame 3) are 64 bit fields ("GSM RLC/MAC:
+        Use 64-bit fields for the received block bitmap and RAI"; they
+        were truncated to 8 bits). A 23 octet EGPRS Packet Uplink Ack/Nack
+        has an URBB of 128 bits (frame 4); in a 64 octet block (frame 5)
+        the URBB would be longer than 255 bits and is reported as not
+        supported, and an ACKNACK length octet that is longer than the
+        message (frame 7) is a malformed packet, while one that fits
+        (frame 6) is decoded ("CSN.1: Fix recursive array storage and a
+        few length checks"). Run with -2 as well.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('gsm_rlcmac_csn1_fixes.pcapng.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-egsm_rlcmac.received_block_bitmap', '-egsm_rlcmac.rai',
+                    '-egsm_rlcmac.dl.urbb_bitmap', '-e_ws.malformed',
+                    '-e_ws.expert.message', '-E', 'occurrence=f',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 7
+            assert rows[0][1:3] == ['81985529216486895', '']
+            assert rows[1][1] == '81985529216486895'
+            assert rows[2][1:3] == ['', '1250999896491']
+            assert rows[3][3] == '128' and rows[3][4:] == ['', '']
+            assert rows[4][3] == '' and rows[4][4:] == ['', 'STREAM NOT SUPPORTED (URBB)']
+            assert rows[5][3] != '' and rows[5][4:] == ['', '']
+            assert rows[6][4:] == ['_ws.malformed', 'NEED_MORE BITS TO UNPACK (Desc)']
+
 
 class TestDissectGsmRlp:
     @staticmethod
