@@ -1503,6 +1503,7 @@ dissect_btavdtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     proto_tree       *signal_tree        = NULL;
     proto_item       *signal_item        = NULL;
     btl2cap_data_t   *l2cap_data;
+    int              previous_proto;
     int              offset = 0;
     int              i_sep         = 1;
     int              packet_type   = 0;
@@ -1543,9 +1544,12 @@ dissect_btavdtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
             goto LABEL_data;
     }
 
-    l2cap_data = (btl2cap_data_t *) data;
-    if (l2cap_data == NULL)
+    /* data is a btl2cap_data_t only when L2CAP called us; other callers
+       (for example through bluetooth.uuid) pass their own structures. */
+    previous_proto = GPOINTER_TO_INT(wmem_list_frame_data(wmem_list_frame_prev(wmem_list_tail(pinfo->layers))));
+    if (data == NULL || previous_proto != proto_btl2cap)
         goto LABEL_data;
+    l2cap_data = (btl2cap_data_t *) data;
 
     interface_id = l2cap_data->interface_id;
     adapter_id = l2cap_data->adapter_id;
