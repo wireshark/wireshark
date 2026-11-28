@@ -19,6 +19,7 @@
 #include <epan/expert.h>
 #include <epan/tfs.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 
 #include "packet-osi.h"
 #include "packet-osi-options.h"
@@ -193,7 +194,7 @@ static bool clnp_reassemble = true;
 */
 
 static int
-dissect_clnp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_clnp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     proto_tree     *clnp_tree;
     proto_item     *ti, *ti_len = NULL, *ti_pdu_len = NULL, *ti_tot_len = NULL;
@@ -355,7 +356,7 @@ dissect_clnp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                 FIXED_PART_LEN + 1 + dst_len);
         return offset;
     }
-    nsel     = tvb_get_uint8(tvb, offset + dst_len - 1);
+    nsel     = dst_len ? tvb_get_uint8(tvb, offset + dst_len - 1) : 0;
     set_address_tvb(&pinfo->net_dst, get_osi_address_type(), dst_len, tvb, offset);
     copy_address_shallow(&pinfo->dst, &pinfo->net_dst);
     proto_tree_add_bytes_format_value(clnp_tree, hf_clnp_dest, tvb, offset, dst_len,
@@ -528,10 +529,10 @@ dissect_clnp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                    dissect it as a CLNP PDU. */
 
                 col_add_fstr(pinfo->cinfo, COL_INFO, "%s NPDU %s", pdu_type_string, flag_string);
-                next_length = tvb_reported_length_remaining(tvb, offset);
+                next_length = tvb_reported_length(next_tvb);
                 if (next_length != 0) {
                     /* We have payload; dissect it. */
-                    discpdu_tree = proto_tree_add_subtree(clnp_tree, tvb, offset, next_length,
+                    discpdu_tree = proto_tree_add_subtree(clnp_tree, next_tvb, 0, next_length,
                             ett_clnp_disc_pdu, NULL, "Discarded PDU");
 
                     /* The discarded PDU may be an error report again; each
@@ -570,7 +571,30 @@ dissect_clnp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     call_data_dissector(next_tvb, pinfo, tree);
     pinfo->fragmented = save_fragmented;
     return tvb_captured_length(tvb);
-} /* dissect_clnp */
+} /* dissect_clnp_pdu */
+
+static int
+dissect_clnp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+{
+    volatile int ret = 0;
+    bool         save_fragmented = pinfo->fragmented;
+    bool         save_in_error_pkt = pinfo->flags.in_error_pkt;
+    unsigned     depth = p_get_proto_depth(pinfo, proto_clnp);
+
+    /* Restore the state shared with the nested PDUs and the subdissectors
+       even if one of them throws an exception. */
+    TRY {
+        ret = dissect_clnp_pdu(tvb, pinfo, tree);
+    }
+    FINALLY {
+        pinfo->fragmented = save_fragmented;
+        pinfo->flags.in_error_pkt = save_in_error_pkt;
+        p_set_proto_depth(pinfo, proto_clnp, depth);
+    }
+    ENDTRY;
+
+    return ret;
+}
 
 void
 proto_register_clnp(void)
