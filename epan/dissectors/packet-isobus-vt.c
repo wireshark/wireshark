@@ -710,67 +710,53 @@ static const value_string vt_versions_extended[] = {
 };
 
 static const range_string vt_object_types[] = {
-    /* Top level objects */
     { 0,   0,   "Working Set object" },
     { 1,   1,   "Data Mask object" },
     { 2,   2,   "Alarm Mask object" },
     { 3,   3,   "Container object" },
-    { 34,  34,  "Window Mask object" },
-    /* Key objects */
     { 4,   4,   "Soft Key Mask object" },
     { 5,   5,   "Key object" },
     { 6,   6,   "Button object" },
-    { 35,  35,  "Key Group object" },
-    /* Input field objects */
     { 7,   7,   "Input Boolean object" },
     { 8,   8,   "Input String object" },
     { 9,   9,   "Input Number object" },
     { 10,  10,  "Input List object" },
-    /* Output field objects */
     { 11,  11,  "Output String object" },
     { 12,  12,  "Output Number object" },
-    { 37,  37,  "Output List object" },
-    /* Output shape objects */
     { 13,  13,  "Output Line object" },
     { 14,  14,  "Output Rectangle object" },
     { 15,  15,  "Output Ellipse object" },
     { 16,  16,  "Output Polygon object" },
-    /* Output graphic objects */
     { 17,  17,  "Output Meter object" },
     { 18,  18,  "Output Linear Bar Graph object" },
     { 19,  19,  "Output Arched Bar Graph object" },
-    { 36,  36,  "Graphics Context object" },
-    { 44,  44,  "Animation object" },
-    /* Picture graphic object */
     { 20,  20,  "Picture Graphic object" },
-    /* Variable objects */
     { 21,  21,  "Number Variable object" },
     { 22,  22,  "String Variable object" },
-    /* Attribute Objects */
     { 23,  23,  "Font Attributes object" },
     { 24,  24,  "Line Attributes object" },
     { 25,  25,  "Fill Attributes object" },
     { 26,  26,  "Input Attributes object" },
-    { 38,  38,  "Extended Input Attributes object" },
-    { 39,  39,  "Colour Map object" },
-    { 40,  40,  "Object Label Reference List object" },
-    /* Pointer objects */
     { 27,  27,  "Object Pointer object" },
-    { 41,  41,  "External Object Definition object" },
-    { 42,  42,  "External Reference NAME object" },
-    { 43,  43,  "External Object Pointer object" },
-    /* Macro object */
     { 28,  28,  "Macro object" },
-    /* Auxiliary control */
     { 29,  29,  "Auxiliary Function Type 1 object" },
     { 30,  30,  "Auxiliary Input Type 1 object" },
     { 31,  31,  "Auxiliary Function Type 2 object" },
     { 32,  32,  "Auxiliary Input Type 2 object" },
     { 33,  33,  "Auxiliary Control Designator Type 2 Object Pointer" },
-    /* Proprietary Objects */
-    { 240, 254, "Manufacturer Defined Objects" },
-    /* Reserved Objects */
+    { 34,  34,  "Window Mask object" },
+    { 35,  35,  "Key Group object" },
+    { 36,  36,  "Graphics Context object" },
+    { 37,  37,  "Output List object" },
+    { 38,  38,  "Extended Input Attributes object" },
+    { 39,  39,  "Colour Map object" },
+    { 40,  40,  "Object Label Reference List object" },
+    { 41,  41,  "External Object Definition object" },
+    { 42,  42,  "External Reference NAME object" },
+    { 43,  43,  "External Object Pointer object" },
+    { 44,  44,  "Animation object" },
     { 45,  239, "Reserved" },
+    { 240, 254, "Manufacturer Defined Objects" },
     { 255, 255, "Reserved" },
     { 0, 0, NULL }
 };
