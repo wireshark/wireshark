@@ -28964,6 +28964,36 @@ class TestDissectCip:
                 ), encoding='utf-8', env=test_env)
             assert stdout.splitlines() == expected
 
+    def test_cip_fwdopen_state(self, cmd_tshark, capture_file, test_env):
+        '''A null Forward Open request, its success response and an error
+        response with the same sender context: the error response must not
+        take the connection information from the success response, so the
+        "[Null]" marker stays in the Info column of frames 1 and 2 and the
+        output of one and two passes is the same. A Find Next Object
+        Instance response lists three two-byte instances.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cip_fwdopen_state.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-ecip.find_next_object.instance', '-ecip.cm.ext_status',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+            assert stdout.splitlines() == [
+                '1\tConnection Manager - Forward Open (Message Router) [Null]\t\t',
+                '2\tSuccess: Connection Manager - Forward Open (Message Router) [Null]\t\t',
+                '3\tConnection failure: Connection Manager - Forward Open (Message Router)\t\t0x0100',
+                '4\tClass (0x64) - Find Next Object Instance\t\t',
+                '5\tSuccess: Class (0x64) - Find Next Object Instance\t257,514,771\t',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cip_fwdopen_state.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= warning',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectCipMotion:
     def test_cipmotion_protocols(self, cmd_tshark, capture_file, test_env):
