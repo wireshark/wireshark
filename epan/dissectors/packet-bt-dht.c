@@ -128,7 +128,8 @@ bencoded_string_length(packet_info *pinfo _U_, tvbuff_t *tvb, unsigned *offset_p
   while (tvb_get_uint8(tvb, offset) != ':')
     ++offset;
 
-  if (tvb_get_string_uint(tvb, start, offset-start, ENC_STR_DEC, length, NULL)) {
+  if (tvb_get_string_uint(tvb, start, offset-start, ENC_STR_DEC, length, NULL) &&
+      *length <= tvb_reported_length_remaining(tvb, offset + 1)) {
     ++offset; /* skip the ':' */
     *offset_ptr = offset;
     return true;
