@@ -144,7 +144,7 @@ dissect_sta_ack(tvbuff_t * const tvb, packet_info * const pinfo, proto_tree * co
      *     without printing it in the string... i suspect there is a better way of doing this
      */
     proto_tree_add_string_format(bond_tree, hf_cl3dcw_dcssid, tvb, offset, 1 + ssid_len,
-                                 "", "Data Channel SSID: %s", ssidbuf);
+                                 (const char *)ssidbuf, "Data Channel SSID: %s", ssidbuf);
     offset += 1 + ssid_len;
   }
 
@@ -197,7 +197,7 @@ dissect_ap_accept_sta(tvbuff_t * const tvb, packet_info * const pinfo, proto_tre
      *     without printing it in the string... i suspect there is a better way of doing this
      */
     proto_tree_add_string_format(tree, hf_cl3dcw_dcssid, tvb, offset, 1 + ssid_len,
-                                 "", "Data Channel SSID: %s", ssidbuf);
+                                 (const char *)ssidbuf, "Data Channel SSID: %s", ssidbuf);
     offset += 1 + ssid_len;
   }
 
