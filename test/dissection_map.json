@@ -334,9 +334,6 @@
    "epan/dissectors/packet-bfd.c",
    "epan/dissectors/packet-mplstp-oam.c"
   ],
-  "TestDissectBgp": [
-   "epan/dissectors/packet-bgp.c"
-  ],
   "TestDissectBhttp": [
    "epan/dissectors/packet-bhttp.c"
   ],
@@ -372,12 +369,6 @@
   ],
   "TestDissectBluecom": [
    "epan/dissectors/packet-bluecom.c"
-  ],
-  "TestDissectBluetooth": [
-   "epan/dissectors/packet-bluetooth.c",
-   "epan/dissectors/packet-btatt.c",
-   "epan/dissectors/packet-bthci_evt.c",
-   "epan/dissectors/packet-btsdp.c"
   ],
   "TestDissectBmc": [
    "epan/dissectors/packet-bmc.c",
@@ -428,10 +419,6 @@
    "epan/dissectors/packet-gsm_bssmap_le.c",
    "epan/dissectors/packet-rrlp.c"
   ],
-  "TestDissectBssgp": [
-   "epan/dissectors/packet-bssgp.c",
-   "epan/dissectors/packet-rrlp.c"
-  ],
   "TestDissectBt3ds": [
    "epan/dissectors/packet-bt3ds.c",
    "epan/dissectors/packet-bthci_evt.c"
@@ -450,33 +437,10 @@
    "epan/dissectors/packet-btamp.c",
    "epan/dissectors/packet-bthci_evt.c"
   ],
-  "TestDissectBtatt": [
-   "epan/dissectors/packet-btatt.c",
-   "epan/dissectors/packet-bthci_evt.c",
-   "epan/dissectors/packet-btmesh-beacon.c",
-   "epan/dissectors/packet-btmesh-provisioning.c",
-   "epan/dissectors/packet-btp-matter.c",
-   "epan/dissectors/packet-http.c",
-   "epan/dissectors/packet-usb-hid.c"
-  ],
   "TestDissectBtavctp": [
    "epan/dissectors/packet-btavctp.c",
    "epan/dissectors/packet-btavrcp.c",
    "epan/dissectors/packet-bthci_evt.c"
-  ],
-  "TestDissectBtavdtp": [
-   "epan/dissectors/packet-btavdtp.c",
-   "epan/dissectors/packet-btavrcp.c",
-   "epan/dissectors/packet-bthci_evt.c",
-   "epan/dissectors/packet-mp2t.c",
-   "epan/dissectors/packet-mpeg-audio.c",
-   "epan/dissectors/packet-sbc.c"
-  ],
-  "TestDissectBtavrcp": [
-   "epan/dissectors/packet-btavrcp.c",
-   "epan/dissectors/packet-bthci_evt.c",
-   "epan/dissectors/packet-btsdp.c",
-   "epan/dissectors/packet-obex.c"
   ],
   "TestDissectBtbnep": [
    "epan/dissectors/packet-btbnep.c",
@@ -497,12 +461,6 @@
    "epan/dissectors/packet-bluetooth.c",
    "epan/dissectors/packet-bthci_cmd.c",
    "epan/dissectors/packet-btmesh-pbadv.c"
-  ],
-  "TestDissectBthciEvt": [
-   "epan/dissectors/packet-bthci_evt.c",
-   "epan/dissectors/packet-bthci_iso.c",
-   "epan/dissectors/packet-bthci_vendor_broadcom.c",
-   "epan/dissectors/packet-btl2cap.c"
   ],
   "TestDissectBthciIso": [
    "epan/dissectors/packet-bthci_cmd.c",
@@ -556,11 +514,6 @@
    "epan/dissectors/packet-bthid.c",
    "epan/dissectors/packet-btl2cap.c",
    "epan/dissectors/packet-btsdp.c",
-   "epan/dissectors/packet-btsmp.c"
-  ],
-  "TestDissectBtle": [
-   "epan/dissectors/packet-btatt.c",
-   "epan/dissectors/packet-btle.c",
    "epan/dissectors/packet-btsmp.c"
   ],
   "TestDissectBtleRf": [
@@ -617,11 +570,6 @@
    "epan/dissectors/packet-gsm_sim.c",
    "epan/dissectors/packet-iso7816.c"
   ],
-  "TestDissectBtsdp": [
-   "epan/dissectors/packet-bthci_evt.c",
-   "epan/dissectors/packet-btsdp.c",
-   "epan/dissectors/packet-obex.c"
-  ],
   "TestDissectBtsmp": [
    "epan/dissectors/packet-bthci_evt.c",
    "epan/dissectors/packet-btsmp.c"
@@ -652,9 +600,6 @@
   ],
   "TestDissectCalcappprotocol": [
    "epan/dissectors/packet-calcappprotocol.c"
-  ],
-  "TestDissectCamel": [
-   "epan/dissectors/packet-camel.c"
   ],
   "TestDissectCaneth": [
    "epan/dissectors/packet-caneth.c"
@@ -730,9 +675,6 @@
    "epan/dissectors/packet-x25.c",
    "epan/dissectors/packet-x29.c"
   ],
-  "TestDissectCeph": [
-   "epan/dissectors/packet-ceph.c"
-  ],
   "TestDissectCesoeth": [
    "epan/dissectors/packet-cesoeth.c",
    "epan/dissectors/packet-pw-satop.c",
@@ -760,9 +702,6 @@
    "epan/dissectors/packet-clnp.c",
    "epan/dissectors/packet-esis.c",
    "epan/dissectors/packet-isis-snp.c"
-  ],
-  "TestDissectCigi": [
-   "epan/dissectors/packet-cigi.c"
   ],
   "TestDissectCimd": [
    "epan/dissectors/packet-cimd.c"
@@ -2228,9 +2167,13 @@
    "epan/dissectors/packet-gsm_l2rcop.c"
   ],
   "TestDissectGsmMap": [
+   "epan/dissectors/packet-ansi_tcap.c",
+   "epan/dissectors/packet-camel.c",
    "epan/dissectors/packet-gsm_map.c",
    "epan/dissectors/packet-gsm_sms.c",
-   "epan/dissectors/packet-isup.c"
+   "epan/dissectors/packet-inap.c",
+   "epan/dissectors/packet-isup.c",
+   "epan/dissectors/packet-tcap.c"
   ],
   "TestDissectGsmOsmux": [
    "epan/dissectors/packet-gsm_osmux.c",
