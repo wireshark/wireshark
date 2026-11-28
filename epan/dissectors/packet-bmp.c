@@ -614,6 +614,7 @@ static expert_field ei_stat_data_unknown;
 static expert_field ei_bmpv4_tlv_unknown_tlv;
 static expert_field ei_bmpv4_tlv_string_bad_length;
 static expert_field ei_bmpv4_tlv_not_fully_parsed;
+static expert_field ei_route_policy_tlv_bad_length;
 
 static dissector_handle_t bmp_handle;
 static dissector_handle_t dissector_bgp;
@@ -697,7 +698,8 @@ static void bmpv4_dissect_tlvs(proto_tree *tree, tvbuff_t *tvb, int offset, pack
 
         switch (tlv.type) {
             case BMPv4_TLV_TYPE_STATELESS_PARSING: {
-                dissect_bgp_capability_item(tvb, tlv_tree, pinfo, offset, false);
+                tvbuff_t *tvb_cap = tvb_new_subset_length(tvb, offset, tlv.length);
+                dissect_bgp_capability_item(tvb_cap, tlv_tree, pinfo, 0, false);
                 offset += tlv.length;
                 break;
             }
@@ -1510,8 +1512,15 @@ dissect_bmp_route_policy_event(tvbuff_t *tvb, proto_tree *tree, packet_info *pin
         proto_item_set_len(tlv_item, 2 + 2 + length);
 
         proto_tree_add_item(tlv_tree, hf_route_policy_tlv_value, tvb, offset, length, ENC_NA);
+        const int tlv_value_start = offset;
         switch(type){
             case BMP_ROUTE_POLICY_TLV_VRF: {
+                if (length < 4) {
+                    expert_add_info(pinfo, tlv_item, &ei_route_policy_tlv_bad_length);
+                    offset += length;
+                    single_event_length -= length;
+                    break;
+                }
                 proto_tree_add_item(tlv_tree, hf_route_policy_tlv_vrf_table_id, tvb, offset, 4, ENC_BIG_ENDIAN);
                 proto_tree_add_item(tlv_tree, hf_route_policy_tlv_vrf_table_name, tvb, offset+4, length-4, ENC_ASCII);
                 offset += length;
@@ -1592,6 +1601,8 @@ dissect_bmp_route_policy_event(tvbuff_t *tvb, proto_tree *tree, packet_info *pin
 
                     policy_count--;
                 }
+                /* The TLV length is authoritative, keep offset in step with it */
+                offset = tlv_value_start + (int)length;
                 single_event_length -= length;
             }
             break;
@@ -2407,6 +2418,10 @@ proto_register_bmp(void)
         { &ei_bmpv4_tlv_not_fully_parsed,
           { "bmp.tlv.not_fully_parsed", PI_MALFORMED, PI_ERROR,
             "TLV not fully parsed", EXPFILL }
+        },
+        { &ei_route_policy_tlv_bad_length,
+          { "bmp.route_policy.tlv.bad_length", PI_MALFORMED, PI_ERROR,
+            "Route Policy TLV length is too short", EXPFILL }
         },
     };
 
