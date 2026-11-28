@@ -48,7 +48,7 @@ dissect_chargen(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* disse
 	ti = proto_tree_add_item(tree, proto_chargen, tvb, 0, -1, ENC_NA);
 	chargen_tree = proto_item_add_subtree(ti, ett_chargen);
 
-	len = tvb_reported_length(tvb);
+	len = tvb_captured_length(tvb);
 	data = tvb_get_string_enc(pinfo->pool, tvb, 0, len, ENC_ASCII);
 
 	proto_tree_add_string_format(chargen_tree, hf_chargen_data, tvb, 0,
