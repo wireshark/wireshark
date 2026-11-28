@@ -20067,6 +20067,40 @@ class TestDissectBtatt:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['1451\t']
 
+    def test_btatt_handle_lookups(self, cmd_tshark, capture_file, test_env):
+        '''A Read Multiple Request with 300 handles finds the service and
+        characteristic of each: two handles of the characteristics and 298
+        times 0xffff, which belongs to the last declaration. The Find
+        Information Response that lists handle 0x20 before a service
+        declaration at 0x10 resolves 0x20 the same in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('btatt_lookups.pcap.gz'),
+                    '-Y', 'frame.number in {6, 8}', '-V',
+                ), encoding='utf-8', env=test_env)
+            handles = [line.strip() for line in stdout.splitlines()
+                       if line.strip().startswith('Handle: 0x')]
+            assert handles[:2] == ['Handle: 0x0003 (GAP: Device Name)',
+                                   'Handle: 0x0008 (Battery: Battery Level)']
+            assert handles[2:300] == ['Handle: 0xffff (Battery: Battery Level: Unknown)'] * 298
+            assert handles[300:] == ['Handle: 0x0020 (Battery: Battery Level: Unknown)',
+                                     'Handle: 0x0010 (Battery: Battery Level: Unknown)']
+
+    def test_btatt_read_blob_reassembly_limit(self, cmd_tshark, capture_file, test_env):
+        '''The value of handle 3 from a Read Response and one octet Read Blob
+        Responses is reassembled up to 512 octets, the largest attribute
+        value; the responses after that show the last reassembled value
+        (frames 990 and later), in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('btatt_lookups.pcap.gz'),
+                    '-Y', 'frame.number in {12, 988, 990, 992, 1008}',
+                    '-Tfields', '-eframe.number', '-ebtatt.device_name',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [(int(r[0]), len(r[1])) for r in rows] == [
+                (12, 23), (988, 511), (990, 512), (992, 512), (1008, 512)]
+
 
 class TestDissectBtavctp:
     def test_btavctp_protocols(self, cmd_tshark, capture_file, test_env):
