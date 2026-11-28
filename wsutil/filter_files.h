@@ -89,7 +89,8 @@ filter_list_t *ws_filter_list_read(filter_list_type_t list_type, const char* app
 /**
  * @brief Reads the profile's own filters, ignoring the parent profiles.
  *
- * Without a personal file, the global file is read.
+ * Without a personal file, the global file is read, unless the profile
+ * includes its parent profiles, which give the global filters.
  *
  * @param list_type The type of filter list to read.
  * @param app_env_var_prefix The prefix for the application environment variable used to get the personal config directory.

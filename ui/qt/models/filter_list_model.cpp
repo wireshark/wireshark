@@ -178,7 +178,7 @@ FilterListModel::FilterListType FilterListModel::filterType() const
 
 /* The data of profile_inherit_read_layers() reading the filters of the parent profiles */
 struct FilterListReadLayer {
-    bool macros;
+    bool by_name;
     QList<FilterListItem *> rules;
 };
 
@@ -197,8 +197,8 @@ filter_list_read_layer(const profile_inherit_layer_t *layer, const char *path, c
     for (const FilterListModel::FilterListValue &value : values) {
         QByteArray name = value.name.toUtf8();
         QByteArray expression = value.expression.toUtf8();
-        // A macro is found by its name, a filter also by its expression
-        if (profile_inherit_seen_check(seen, name.constData(), data->macros ? NULL : expression.constData()))
+        // A macro and a capture filter are found by their name, a display filter also by its expression
+        if (profile_inherit_seen_check(seen, name.constData(), data->by_name ? NULL : expression.constData()))
             continue;
         data->rules << new FilterListItem(value.name, value.expression, nullptr, QString::fromUtf8(layer->source));
     }
@@ -210,7 +210,7 @@ QList<FilterListItem *> FilterListModel::readInherited()
     // The own filters are not seen here: an own filter hides an inherited
     // filter only while it is there, see refreshInherited()
     FilterListReadLayer data;
-    data.macros = type_ == DisplayMacro;
+    data.by_name = !keyedByFilter();
     profile_inherit_seen_t *seen = profile_inherit_seen_new();
     char *err = NULL;
     if (!profile_inherit_read_layers(application_configuration_environment_prefix(), fileName(type_), NULL, true,
@@ -244,8 +244,8 @@ void FilterListModel::includeParentChanged()
 
 bool FilterListModel::keyedByFilter() const
 {
-    // Macros are found by their names only
-    return type_ != DisplayMacro;
+    // Macros, and capture filters used by name with "predef:", are found by their names only
+    return type_ == Display;
 }
 
 int FilterListModel::columnCount(const QModelIndex &/* parent */) const
@@ -403,7 +403,8 @@ QModelIndex FilterListModel::findByExpression(QString expression)
 
     for (int cnt = 0; cnt < rowCount(); cnt++)
     {
-        if (root_->child(cnt)->filter_ == expression)
+        // An overridden filter is not used
+        if (root_->child(cnt)->filter_ == expression && !isOverridden(cnt))
             return index(cnt, 0);
     }
 
@@ -461,7 +462,7 @@ QString FilterListModel::ownFilePath() const
     return QStringLiteral("%1%2%3").arg(profilePath).arg("/").arg(fileName(type_));
 }
 
-void FilterListModel::saveList()
+bool FilterListModel::saveList(QString *err)
 {
     // Inherited filters are not written
     QList<FilterListItem *> rules;
@@ -475,13 +476,16 @@ void FilterListModel::saveList()
     // profile without a file keeps using the global or inherited filters.
     if (rules.isEmpty() && !(own_from_globals_ && !include_parent_)) {
         if (!QFileInfo::exists(filename) || readFile(filename).isEmpty())
-            return;
+            return true;
     }
 
     QFile file(filename);
 
-    if (! file.open(QIODevice::WriteOnly | QIODevice::Text))
-        return;
+    if (! file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (err)
+            *err = tr("Can't save the filters to \"%1\": %2.").arg(filename, file.errorString());
+        return false;
+    }
 
     QTextStream out(&file);
     for (const FilterListItem *rule : rules)
@@ -494,6 +498,7 @@ void FilterListModel::saveList()
 
     file.close();
     own_file_exists_ = true;
+    return true;
 }
 
 Qt::DropActions FilterListModel::supportedDropActions() const

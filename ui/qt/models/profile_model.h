@@ -556,6 +556,16 @@ protected:
      */
     QModelIndex addNewProfile(QString name, QString reference, bool isGlobal = false, bool fromGlobal = false, bool isImport = false);
 
+    /**
+     * @brief Adds the missing parent profiles of a profile, and restores the deleted ones.
+     *
+     * Without directories, a missing parent with the name of a global profile is a copy of it.
+     * @param name The name of the profile.
+     * @param onDisk Whether the directories of the missing parents exist, as after an import.
+     * @return The name of the profile, with the parents as named in the model.
+     */
+    QString addParents(const QString &name, bool onDisk);
+
 private:
     QList<ProfileItem *> profile_items_; /**< Ordered list of all profile items managed by the model. */
     QStringList          profile_files_; /**< List of profile-related filenames used during import/export. */

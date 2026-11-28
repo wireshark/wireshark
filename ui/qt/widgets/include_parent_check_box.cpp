@@ -31,6 +31,7 @@
 #include <QStyleOptionViewItem>
 #include <QUrl>
 #include <QEvent>
+#include <QFileInfo>
 
 IncludeParentCheckBox::IncludeParentCheckBox(QWidget *parent, const QString &filename) :
     QCheckBox(tr("Include parent"), parent)
@@ -124,15 +125,16 @@ void IncludeParentCheckBox::setPathText(ElidedLabel *label, const QString &own_p
     }
 }
 
-void IncludeParentCheckBox::updatePathLabel(ElidedLabel *label, const QStringList &source_profiles) const
+void IncludeParentCheckBox::updatePathLabel(ElidedLabel *label, const QStringList &source_profiles, const QString &own_path) const
 {
-    QString abs_path = gchar_free_to_qstring(get_persconffile_path(filename_.toUtf8().constData(), true,
+    QString abs_path = !own_path.isEmpty() ? own_path :
+                       gchar_free_to_qstring(get_persconffile_path(filename_.toUtf8().constData(), true,
                                                                    application_configuration_environment_prefix()));
     bool exists = file_exists(abs_path.toUtf8().constData());
 
     setPathText(label, exists ? abs_path : QString(), source_profiles);
     label->setUrl(exists ? QUrl::fromLocalFile(abs_path).toString() : QString());
-    label->setToolTip(exists ? tr("Open ") + filename_ : QString());
+    label->setToolTip(exists ? tr("Open ") + QFileInfo(abs_path).fileName() : QString());
     label->setEnabled(exists);
 }
 
@@ -237,7 +239,7 @@ QSize IncludeParentCheckBox::inheritedSizeHint(const QStyleOptionViewItem &optio
 
 QString IncludeParentCheckBox::notUsedText(const QString &profile)
 {
-    return tr("Not used: this profile has a matching entry that overrides the entry included from \"%1\".").arg(profile);
+    return tr("Not used: this profile has a matching entry that overrides the entry included from '%1'.").arg(profile);
 }
 
 QString IncludeParentCheckBox::inheritedText(const QString &profile)
@@ -270,7 +272,6 @@ void IncludeParentCheckBox::updateToolTip()
     }
     g_ptr_array_unref(layers);
 
-    setToolTip(tr("Also use the entries of each parent profile: %1.\n"
-                  "An entry of this profile overrides an entry with the same name.\n"
-                  "Entries disabled in a parent are not used.").arg(names.join(QStringLiteral(", "))));
+    setToolTip(tr("Also use the entries of %1.\n"
+                  "An entry of this profile overrides a matching included entry.").arg(names.join(QStringLiteral(", "))));
 }

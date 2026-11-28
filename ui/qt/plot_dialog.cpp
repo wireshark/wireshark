@@ -159,6 +159,11 @@ PlotDialog::PlotDialog(QWidget& parent, CaptureFile& cf) :
     if (plot_uat_)
         include_parent_check_box_->syncIncludeParent(uat_get_include_parent(plot_uat_));
     connect(include_parent_check_box_, &IncludeParentCheckBox::includeParentChanged, this, &PlotDialog::includeParentChanged);
+    // The dialog stays open when switching to another profile
+    connect(mainApp, &MainApplication::profileNameChanged, this, [this]() {
+        copy_profile_bt_->setFilename(plot_uat_filename_);
+        include_parent_check_box_->setFilename(plot_uat_filename_);
+    });
 
     QPushButton* close_bt = ui->rightButtonBox->button(QDialogButtonBox::Close);
     if (close_bt) close_bt->setDefault(true);
@@ -403,7 +408,8 @@ void PlotDialog::loadProfileGraphs(uat_field_t* plot_fields)
     ui->plotUat->setItemDelegate(uat_delegate_);
 
     // Not used plots can be hidden, which is not stored
-    addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->plotUat, uat_model_.data(), plotColEnabled);
+    connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->plotUat, uat_model_.data(), plotColEnabled),
+            &QCheckBox::toggled, this, &PlotDialog::updateInheritWidgets);
 
     ui->plotUat->setHeader(new ResizeHeaderView(Qt::Horizontal, ui->plotUat));
 
@@ -1731,14 +1737,20 @@ void PlotDialog::copyClicked()
     QModelIndexList selectedRows = ui->plotUat->selectionModel()->selectedRows();
     if (selectedRows.size() > 0) {
         std::sort(selectedRows.begin(), selectedRows.end());
+        // A copy goes before the inherited rows, which moves them down
+        const QList<QPersistentModelIndex> rows(selectedRows.begin(), selectedRows.end());
 
         const int lastIdx = getLastPlotIdx();
 
-        for (const auto& idx : selectedRows) {
+        for (const QPersistentModelIndex &idx : rows) {
+            // A copy replaces an inherited plot, unless an own plot already does
+            bool replaces = uat_model_->isInherited(idx.row()) && !uat_model_->isOverridden(idx.row());
             QModelIndex copyIdx = uat_model_->copyRow(idx);
             if (copyIdx.isValid()) {
-                // Probably the user wants to edit the copy, so we disable it
-                uat_model_->setData(copyIdx.siblingAtColumn(plotColEnabled), false);
+                // Probably the user wants to edit the copy, so we disable it,
+                // unless it replaces an inherited plot
+                if (!replaces)
+                    uat_model_->setData(copyIdx.siblingAtColumn(plotColEnabled), false);
                 // And also move it to a new group to avoid overlaps
                 uat_model_->setData(copyIdx.siblingAtColumn(plotColIdx), lastIdx + 1);
                 ui->plotUat->setCurrentIndex(copyIdx);

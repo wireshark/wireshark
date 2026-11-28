@@ -131,7 +131,8 @@ GSList *TaggingRulesModel::createTagRuleList()
     GSList *list = NULL;
     for (int row = 0; row < root_->childCount(); row++) {
         TaggingRuleItem *rule = root_->child(row);
-        if (rule == NULL)
+        // An inherited rule that an own rule overrides is not used
+        if (rule == NULL || isOverridden(row))
             continue;
 
         QByteArray name_ba    = rule->name_.toUtf8();

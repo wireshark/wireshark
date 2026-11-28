@@ -159,6 +159,14 @@ WS_DLL_PUBLIC GPtrArray *profile_inherit_layers(const char *app_env_var_prefix, 
 WS_DLL_PUBLIC GPtrArray *profile_inherit_parent_dirs(const char *app_env_var_prefix, const char *profile_name);
 
 /**
+ * @brief Forget the include parent settings read so far.
+ *
+ * For when profiles are renamed or moved, which keeps the time and size of
+ * their settings files.
+ */
+WS_DLL_PUBLIC void profile_inherit_clear_cache(void);
+
+/**
  * @brief Keys of the entries read from the profiles nearer than the one being read.
  *
  * An entry is identified by one or two keys, e.g. a coloring rule by its

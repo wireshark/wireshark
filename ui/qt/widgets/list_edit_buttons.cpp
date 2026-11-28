@@ -138,6 +138,8 @@ void ListEditButtons::setSelection(const InheritSelection &sel)
         reason = tr("This profile has no entries of its own to clear.");
     else if (sel.own_visible == 0)
         reason = tr("The entries of this profile are hidden.");
+    else if (sel.own_visible < sel.own_count)
+        reason = tr("Hidden entries are kept.");
     else if (sel.has_inherited)
         reason = tr("Included entries are kept.");
     clear_button_->setEnabled(sel.own_visible != 0);

@@ -15,6 +15,7 @@
 #include "ui/recent.h"
 
 #include "wsutil/filesystem.h"
+#include "wsutil/profile_inherit.h"
 #include "app/application_flavor.h"
 
 #include <ui/simple_dialog.h>
@@ -860,20 +861,16 @@ QModelIndex ProfileModel::duplicateEntry(QModelIndex idx, ProfileItem::StatusTyp
     if (item->getStatus() != ProfileItem::StatusType::Existing)
         parentName = item->getName();
 
-    /* a copy of a global profile is created at the top level */
-    if (item->isGlobal())
-        parentName = item->getLeafName();
-
     /* check to ensure we do not end up with (copy) (copy) (copy) ... */
     QRegularExpression rx("\\s+(\\(\\s*" + tr("copy", "noun") + "\\s*\\d*\\))");
     parentName.replace(rx, "");
 
     /* if copy is global and name has not been used before, use that, else create first copy */
     const QString first_name = (item->isGlobal() && findByNameAndVisibility(parentName, false, false, Qt::CaseInsensitive) < 0)
-                                   ? item->getLeafName()
+                                   ? parentName
                                    : QStringLiteral("%1 (%2)").arg(parentName, tr("copy", "noun"));
     /* iterate until an unused version is found */
-    const QString new_name = !name.isEmpty() ? name : uniqueName(
+    QString new_name = !name.isEmpty() ? name : uniqueName(
         [&](int n) {
             return n == 0 ? first_name
                           : QStringLiteral("%1 (%2 %3)").arg(parentName, tr("copy", "noun"), QString::number(n));
@@ -883,6 +880,9 @@ QModelIndex ProfileModel::duplicateEntry(QModelIndex idx, ProfileItem::StatusTyp
     /* if this would be a copy, but the original is already a new one, this is a copy as well */
     if (new_status == ProfileItem::StatusType::Copy && item->getStatus() == ProfileItem::StatusType::New)
         new_status = ProfileItem::StatusType::New;
+
+    /* a copy of a global sub-profile keeps its path, so it still includes the global profile */
+    new_name = addParents(new_name, false);
 
     ProfileItem* newItem = new ProfileItem(new_name, parent, new_status, false, item->isFromGlobal() ? true : item->isGlobal(), item->isImport());
     linkParent(newItem, new_name);
@@ -1470,7 +1470,8 @@ void ProfileModel::importProfilesFromDir(QString dirname, int& skippedCnt, QStri
                     otherParent = true;
             }
 
-            if (name.compare(DEFAULT_PROFILE, Qt::CaseInsensitive) == 0 || QFile::exists(profilePath) || otherParent)
+            // A top-level "Default" directory is never read as a profile, nor its sub-profiles
+            if (name.section('/', 0, 0).compare(DEFAULT_PROFILE, Qt::CaseInsensitive) == 0 || QFile::exists(profilePath) || otherParent)
             {
                 skippedCnt++;
                 continue;
@@ -1495,19 +1496,50 @@ void ProfileModel::importProfilesFromDir(QString dirname, int& skippedCnt, QStri
     importList.sort();
     foreach(QString newProfile, importList)
     {
-        // Add parent directories created by the import, and restore deleted
-        // parents, as the imported profile would be deleted with them
-        for (int depth = 0; depth < newProfile.count('/'); depth++)
-        {
-            QString parent = newProfile.section('/', 0, depth);
-            int row = findByNameAndVisibility(parent);
-            if (row < 0)
-                addNewProfile(parent, parent, false, false, true);
-            else
-                restoreEntries(QModelIndexList() << indexOf(profile_items_[row]));
-        }
+        addParents(newProfile, true);
         addNewProfile(newProfile, newProfile, false, false, true);
     }
+}
+
+QString ProfileModel::addParents(const QString &name, bool onDisk)
+{
+    // Add the missing parent profiles. An imported profile would be deleted
+    // with its parents, so deleted parents are restored, while a profile not
+    // on disk yet gets new parents instead, which take the case of a profile
+    // that differs only in case, as names do in the dialog.
+    QStringList parts = name.split('/');
+    QString path;
+    for (int depth = 0; depth < parts.count() - 1; depth++)
+    {
+        QString parent = path.isEmpty() ? parts[depth] : QStringLiteral("%1/%2").arg(path, parts[depth]);
+        QString global_parent = name.section('/', 0, depth);
+        int row = findByNameAndVisibility(parent, false, false, onDisk ? Qt::CaseSensitive : Qt::CaseInsensitive);
+        if (row >= 0 && (onDisk || !profile_items_[row]->isDeleted()))
+        {
+            restoreEntries(QModelIndexList() << indexOf(profile_items_[row]));
+            parent = profile_items_[row]->getName();
+        }
+        else if (onDisk)
+        {
+            addNewProfile(parent, parent, false, false, true);
+        }
+        else
+        {
+            // A copy of the global parent, as when switching to the global
+            // profile, or else a new profile, next to a deleted one
+            bool global = findByNameAndVisibility(global_parent, true) >= 0;
+            ProfileItem *item = new ProfileItem(parent, global ? global_parent : parent,
+                                                global ? ProfileItem::StatusType::Copy : ProfileItem::StatusType::New,
+                                                false, global, false);
+            linkParent(item, parent);
+            int item_row = static_cast<int>(children(item->parent()).count());
+            beginInsertRows(indexOf(item->parent()), item_row, item_row);
+            profile_items_ << item;
+            endInsertRows();
+        }
+        path = parent;
+    }
+    return path.isEmpty() ? name : QStringLiteral("%1/%2").arg(path, parts.last());
 }
 
 QString ProfileModel::illegalCharacters()
@@ -1544,7 +1576,10 @@ bool ProfileModel::checkNameValidity(QString name, QString& msg)
         msg = tr("A profile cannot start or end with a period (.)");
 #else
     if (invalid)
-        msg = tr("A profile name cannot contain the '/' character");
+        msg = tr("A profile name cannot contain the '/' character. Use New sub-profile to create a profile inside another profile.");
+
+    if (msg.isEmpty() && (name == QStringLiteral(".") || name == QStringLiteral("..")))
+        msg = tr("A profile cannot be named \".\" or \"..\"");
 #endif
 
     return msg.isEmpty();
@@ -1566,10 +1601,21 @@ void ProfileModel::applyChanges()
     // temporary names, children before parents, and then the renamed ones to
     // the new names, parents before children. The deleted ones are deleted
     // from the temporary names at the end.
+    // A sub-profile deleted with its parent, whose folder is inside the
+    // parent's folder, goes with that folder. It is not moved or deleted on
+    // its own, which for a parent that is a symbolic link would take it out
+    // of the folder the link points to. A sub-profile moved into the parent
+    // in this session still has its own folder elsewhere.
+    auto deletedWithParent = [](const ProfileItem *profile) {
+        const ProfileItem *parent = profile->parent();
+        return profile->isDeleted() && parent && parent->isDeleted() && onDisk(parent) &&
+               profile->getReference().startsWith(parent->getReference() + '/');
+    };
+
     QList<ProfileItem*> renamedProfiles;
     foreach(ProfileItem* profile, profile_items_)
     {
-        if (profile->isDeleted() ? onDisk(profile) && !profile->isDefault() :
+        if (profile->isDeleted() ? onDisk(profile) && !profile->isDefault() && !deletedWithParent(profile) :
                                    profile->getStatus() == ProfileItem::StatusType::Changed)
             renamedProfiles << profile;
     }
@@ -1741,7 +1787,7 @@ void ProfileModel::applyChanges()
     {
         // A new name may be in use by another profile, so only delete
         // profiles with a directory, which is at the reference
-        if (!onDisk(profile))
+        if (!onDisk(profile) || deletedWithParent(profile))
             continue;
 
         QByteArray qR = profile->getReference().toUtf8();
@@ -1752,4 +1798,7 @@ void ProfileModel::applyChanges()
             g_free(pf_dir_path);
         }
     }
+
+    // Renamed and moved profiles keep their settings files as they were
+    profile_inherit_clear_cache();
 }

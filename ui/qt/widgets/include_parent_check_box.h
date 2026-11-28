@@ -96,8 +96,9 @@ public:
      * The path links to the file.
      * @param label The path label.
      * @param source_profiles The parent profiles the entries in use come from, as for setPathText().
+     * @param own_path The path of the own file, if not the one of the configuration file name.
      */
-    void updatePathLabel(ElidedLabel *label, const QStringList &source_profiles) const;
+    void updatePathLabel(ElidedLabel *label, const QStringList &source_profiles, const QString &own_path = QString()) const;
 
     /**
      * @brief The look of an entry inherited from a parent profile.

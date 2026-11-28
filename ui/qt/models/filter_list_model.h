@@ -59,7 +59,8 @@ public:
  *
  * The profile's own filters come first, then the filters inherited from the
  * parent profiles if the profile includes them. A filter is
- * identified by its name and its expression, a macro by its name only.
+ * identified by its name and its expression, a macro and a capture filter
+ * by its name only.
  */
 class FilterListModel : public InheritedRulesModel<FilterListItem>
 {
@@ -182,8 +183,10 @@ public:
      * The inherited filters are not saved. A file without filters is
      * written only if the file had filters, or the filters replace the global
      * filters, so a profile without a file keeps using the inherited filters.
+     * @param err Set to an error message if the file can't be written, may be null.
+     * @return false if the file can't be written.
      */
-    void saveList();
+    bool saveList(QString *err = nullptr);
 
     /**
      * @brief Returns the number of columns under a given parent.

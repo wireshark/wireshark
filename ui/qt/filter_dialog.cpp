@@ -121,7 +121,8 @@ FilterDialog::FilterDialog(QWidget *parent, FilterType filter_type, QString new_
     connect(include_parent_check_box_, &IncludeParentCheckBox::includeParentChanged, this, &FilterDialog::includeParentChanged);
 
     // Not used entries can be hidden, which is not stored
-    addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->filterTreeView, model_, -1);
+    connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->filterTreeView, model_, -1),
+            &QCheckBox::toggled, this, &FilterDialog::updateWidgets);
 
     copy_button_ = new CopyFromProfileButton(this, filename_, copyToolTip);
     ui->buttonBox->addButton(copy_button_, QDialogButtonBox::ActionRole);
@@ -150,8 +151,11 @@ void FilterDialog::addFilter(QString name, QString filter, bool start_editing)
         if (!idx.isValid())
             return;
         ui->filterTreeView->scrollTo(idx);
-        if (start_editing)
+        if (start_editing) {
+            // Select the new filter, not the copied one
+            ui->filterTreeView->setCurrentIndex(idx);
             ui->filterTreeView->edit(idx);
+        }
         else
             ui->filterTreeView->selectionModel()->select(idx,QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);
     }
@@ -249,11 +253,9 @@ void FilterDialog::clearClicked()
 
 void FilterDialog::on_buttonBox_accepted()
 {
-    model_->saveList();
-
     // The include parent setting is only kept with the filters written for it, and before reloading them
     QString err;
-    if (!include_parent_check_box_->saveIncludeParent(err)) {
+    if (!model_->saveList(&err) || !include_parent_check_box_->saveIncludeParent(err)) {
         simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err.toUtf8().constData());
     }
 

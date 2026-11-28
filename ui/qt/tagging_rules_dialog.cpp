@@ -36,7 +36,6 @@
 #include <QAbstractButton>
 #include <QPushButton>
 #include <QSet>
-#include <QUrl>
 
 TaggingRulesDialog::TaggingRulesDialog(QWidget *parent) :
     GeometryStateDialog(parent),
@@ -96,7 +95,8 @@ TaggingRulesDialog::TaggingRulesDialog(QWidget *parent) :
     connect(include_parent_check_box_, &IncludeParentCheckBox::includeParentChanged, this, &TaggingRulesDialog::includeParentChanged);
 
     // Not used entries can be hidden, which is not stored
-    addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->taggingRulesTreeView, &tagRuleModel_);
+    connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->taggingRulesTreeView, &tagRuleModel_),
+            &QCheckBox::toggled, this, &TaggingRulesDialog::updateWidgets);
 
     // Load prefs and wire up the prefs widgets.
     originalPrefs_ = tag_rules_get_prefs();
@@ -193,16 +193,7 @@ void TaggingRulesDialog::rowCountChanged()
 
 void TaggingRulesDialog::updatePathLabel()
 {
-    bool exists = file_exists(profilePath_.toUtf8().constData());
-    // The hint about a missing file only matters when not including the parent profiles
-    QString own_text = exists ? profilePath_ :
-                       !include_parent_check_box_->includesParent() ?
-                       tr("(no tagrules.jsonc file yet — will be created on save)") : QString();
-
-    include_parent_check_box_->setPathText(ui->pathLabel, own_text, inheritedProfiles(&tagRuleModel_));
-    ui->pathLabel->setUrl(exists ? QUrl::fromLocalFile(profilePath_).toString() : QString());
-    ui->pathLabel->setToolTip(exists ? tr("Open ") + TAGRULES_FILE_NAME : QString());
-    ui->pathLabel->setEnabled(exists);
+    include_parent_check_box_->updatePathLabel(ui->pathLabel, inheritedProfiles(&tagRuleModel_), profilePath_);
 }
 
 void TaggingRulesDialog::updateWidgets()

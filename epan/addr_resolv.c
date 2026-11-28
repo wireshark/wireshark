@@ -827,16 +827,6 @@ personal_files(const char *filename, const char *app_env_var_prefix)
     return paths;
 }
 
-/*
- * The global name resolution files come behind the Default profile, so
- * they are read only with the parent profiles, or in the Default profile.
- */
-static bool
-use_global_files(void)
-{
-    return include_parent || !profile_has_parent(NULL);
-}
-
 /* Read the personal files with a name resolution file name, farthest profile first */
 static void
 read_personal_files(const char *filename, bool (*read_file)(const char *path), const char *app_env_var_prefix)
@@ -1085,9 +1075,7 @@ initialize_services(const char* app_env_var_prefix)
     if (g_services_path == NULL) {
         g_services_path = get_datafile_path(ENAME_SERVICES, app_env_var_prefix);
     }
-    if (use_global_files()) {
-        parse_services_file(g_services_path);
-    }
+    parse_services_file(g_services_path);
 
     /* Read the personal services files */
     read_personal_files(ENAME_SERVICES, parse_services_file, app_env_var_prefix);
@@ -1161,9 +1149,7 @@ initialize_enterprises(const char* app_env_var_prefix)
     if (g_enterprises_path == NULL) {
         g_enterprises_path = get_datafile_path(ENAME_ENTERPRISES, app_env_var_prefix);
     }
-    if (use_global_files()) {
-        parse_enterprises_file(g_enterprises_path);
-    }
+    parse_enterprises_file(g_enterprises_path);
 
     /* Read the personal enterprises files */
     read_personal_files(ENAME_ENTERPRISES, parse_enterprises_file, app_env_var_prefix);
@@ -2155,7 +2141,7 @@ initialize_ethers(const char* app_env_var_prefix)
     if (g_manuf_path == NULL)
         g_manuf_path = get_datafile_path(ENAME_MANUF, app_env_var_prefix);
     /* Read it and initialize the hash table */
-    if (use_global_files() && file_exists(g_manuf_path)) {
+    if (file_exists(g_manuf_path)) {
         set_ethent(g_manuf_path);
         while ((eth = get_ethent(&mask, true))) {
             add_manuf_name(eth->addr, mask, eth->name, eth->longname);
@@ -2186,17 +2172,15 @@ initialize_ethers(const char* app_env_var_prefix)
      * EUI-48 in NRBs), etc.
      * XXX: What _is_ the proper order of precedence, and should it
      * be configurable? (cf. #18075) */
-    if (use_global_files()) {
-        set_ethent(g_ethers_path);
-        while ((eth = get_ethent(&mask, false))) {
-            if (mask == 48) {
-                add_eth_name(eth->addr, eth->name, true);
-            } else if (mask == 64) {
-                add_eui64_name(eth->addr, eth->name, true);
-            }
+    set_ethent(g_ethers_path);
+    while ((eth = get_ethent(&mask, false))) {
+        if (mask == 48) {
+            add_eth_name(eth->addr, eth->name, true);
+        } else if (mask == 64) {
+            add_eui64_name(eth->addr, eth->name, true);
         }
-        end_ethent();
     }
+    end_ethent();
 
     /* Read the personal ethers files */
     read_personal_files(ENAME_ETHERS, read_ethers_file, app_env_var_prefix);
@@ -2719,7 +2703,7 @@ get_ipxnetbyaddr(uint32_t addr)
         ipxnet = get_ipxnetbyaddr_in((const char *)g_ptr_array_index(g_pipxnets_paths, i), addr);
     }
 
-    if (ipxnet == NULL && use_global_files()) {
+    if (ipxnet == NULL) {
         ipxnet = get_ipxnetbyaddr_in(g_ipxnets_path, addr);
     }
 
@@ -3310,13 +3294,11 @@ subnet_name_lookup_init(const char* app_env_var_prefix)
     /*
      * Load the global subnets file, if we have one.
      */
-    if (use_global_files()) {
-        subnetspath = get_datafile_path(ENAME_SUBNETS, app_env_var_prefix);
-        if (!read_subnets_file(subnetspath) && errno != ENOENT) {
-            report_open_failure(subnetspath, errno, false);
-        }
-        g_free(subnetspath);
+    subnetspath = get_datafile_path(ENAME_SUBNETS, app_env_var_prefix);
+    if (!read_subnets_file(subnetspath) && errno != ENOENT) {
+        report_open_failure(subnetspath, errno, false);
     }
+    g_free(subnetspath);
 
     /*
      * Load the personal subnets files after the global file, so that
@@ -3485,12 +3467,10 @@ subnet6_name_lookup_init(const char *app_env_var_prefix)
     /*
      * Load the global IPv6 subnets file, if we have one.
      */
-    if (use_global_files()) {
-        subnetspath = get_datafile_path(ENAME_SUBNETS_V6, app_env_var_prefix);
-        if (!read_subnets_ipv6_file(subnetspath) && errno != ENOENT)
-            report_open_failure(subnetspath, errno, false);
-        g_free(subnetspath);
-    }
+    subnetspath = get_datafile_path(ENAME_SUBNETS_V6, app_env_var_prefix);
+    if (!read_subnets_ipv6_file(subnetspath) && errno != ENOENT)
+        report_open_failure(subnetspath, errno, false);
+    g_free(subnetspath);
 
     /*
      * Load the personal IPv6 subnets files after the global file, so that
@@ -3706,11 +3686,11 @@ void
 addr_resolve_pref_init(module_t *nameres)
 {
     prefs_register_bool_preference(nameres, "include_parent",
-            "Use name resolution entries from parent profiles",
+            "Include name resolution entries from parent profiles",
             "Use the entries of the hosts, subnets, subnetsipv6, ethers, manuf, services,"
             " ipxnets, vlans, ss7pcs, tacs and enterprises files of the parent profiles"
-            " up to the Default profile and of the global files, after the entries of"
-            " this profile's own files. When off, only this profile's own files are read.",
+            " up to the Default profile, after the entries of this profile's own files."
+            " When off, only this profile's own files and the global files are read.",
             &include_parent);
 
     prefs_register_bool_preference(nameres, "mac_name",
@@ -4075,13 +4055,11 @@ host_name_lookup_init(const char* app_env_var_prefix)
     /*
      * Load the global hosts file, if we have one.
      */
-    if (use_global_files()) {
-        hostspath = get_datafile_path(ENAME_HOSTS, app_env_var_prefix);
-        if (!read_hosts_file(hostspath, true) && errno != ENOENT) {
-            report_open_failure(hostspath, errno, false);
-        }
-        g_free(hostspath);
+    hostspath = get_datafile_path(ENAME_HOSTS, app_env_var_prefix);
+    if (!read_hosts_file(hostspath, true) && errno != ENOENT) {
+        report_open_failure(hostspath, errno, false);
     }
+    g_free(hostspath);
     /*
      * Load the personal hosts files after the global file, so that
      * personal entries take precedence over global ones.

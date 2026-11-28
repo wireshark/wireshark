@@ -277,6 +277,11 @@ IOGraphDialog::IOGraphDialog(QWidget &parent, CaptureFile &cf, const char* type_
     if (iog_uat_)
         include_parent_check_box_->syncIncludeParent(uat_get_include_parent(iog_uat_));
     connect(include_parent_check_box_, &IncludeParentCheckBox::includeParentChanged, this, &IOGraphDialog::includeParentChanged);
+    // The dialog stays open when switching to another profile
+    connect(mainApp, &MainApplication::profileNameChanged, this, [this]() {
+        copy_profile_bt_->setFilename(iog_uat_filename_);
+        include_parent_check_box_->setFilename(iog_uat_filename_);
+    });
 
     QPushButton *close_bt = ui->buttonBox->button(QDialogButtonBox::Close);
     if (close_bt) {
@@ -1539,7 +1544,8 @@ void IOGraphDialog::loadProfileGraphs(uat_field_t* io_graph_fields)
     ui->graphUat->setItemDelegate(uat_delegate_);
 
     // Not used graphs can be hidden, which is not stored
-    addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->graphUat, uat_model_.data(), colEnabled);
+    connect(addHideNotUsedCheckBox(this, ui->horizontalLayout, include_parent_check_box_, ui->graphUat, uat_model_.data(), colEnabled),
+            &QCheckBox::toggled, this, &IOGraphDialog::updateInheritWidgets);
 
     ui->graphUat->setHeader(new ResizeHeaderView(Qt::Horizontal, ui->graphUat));
 
@@ -1739,10 +1745,12 @@ void IOGraphDialog::copyClicked()
     QModelIndexList selectedRows = ui->graphUat->selectionModel()->selectedRows();
     if (selectedRows.size() > 0) {
         std::sort(selectedRows.begin(), selectedRows.end());
+        // A copy goes before the inherited rows, which moves them down
+        const QList<QPersistentModelIndex> rows(selectedRows.begin(), selectedRows.end());
 
         QModelIndex copyIdx;
 
-        for (const auto &idx : selectedRows) {
+        for (const QPersistentModelIndex &idx : rows) {
             copyIdx = uat_model_->copyRow(idx);
             if (!copyIdx.isValid())
             {

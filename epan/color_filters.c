@@ -528,16 +528,18 @@ color_filters_get(char** err_msg, color_filter_add_cb_func add_cb, const char* a
     /* start the list with the temporary colorizing rules */
     color_filters_add_tmp(&color_filter_list);
 
-    if (!color_filters_get_own(err_msg, add_cb, app_env_var_prefix, !include_parent)) {
-        return false;
-    }
-
+    bool ok = color_filters_get_own(err_msg, add_cb, app_env_var_prefix, !include_parent);
     if (!include_parent) {
-        return true;
+        return ok;
     }
 
-    return color_filters_add_inherited(color_filter_list, NULL, err_msg,
-                                       color_filters_add_inherited_cb, app_env_var_prefix);
+    /* The rules of the parent profiles are used also if the own file can't
+     * be read, whose error is the one reported */
+    char *inherit_err = NULL;
+    bool inherit_ok = color_filters_add_inherited(color_filter_list, NULL, ok ? err_msg : &inherit_err,
+                                                  color_filters_add_inherited_cb, app_env_var_prefix);
+    g_free(inherit_err);
+    return ok && inherit_ok;
 }
 
 /* Initialize the filter structures (reading from file) for general running, including app startup */
