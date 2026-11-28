@@ -282,6 +282,7 @@ bool ColoringRulesModel::writeColors(QString& err)
     char* err_msg = NULL;
     if (!color_filters_apply(conversation_colors_, cfl, &err_msg)) {
         err = gchar_free_to_qstring(err_msg);
+        err_msg = NULL;
         success = false;
     }
     // An own file without rules is written only if the rules it replaces
@@ -299,9 +300,9 @@ bool ColoringRulesModel::writeColors(QString& err)
         written = color_filters_write(cfl, application_flavor_name_proper(), application_configuration_environment_prefix(), &err_msg);
     }
     if (!written) {
-        err = tr("Unable to save coloring rules: %1").arg(g_strerror(errno));
+        // The message says which file or directory could not be written
+        err = tr("Unable to save coloring rules: %1").arg(err_msg ? gchar_free_to_qstring(err_msg) : QString(g_strerror(errno)));
         success = false;
-        g_free(err_msg);
     }
     color_filter_list_delete(&cfl);
 
