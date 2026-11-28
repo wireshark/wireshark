@@ -6454,9 +6454,8 @@ dissect_le_cmd(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *t
             offset += 2;
             proto_tree_add_bitmask(tree, tvb, offset, hf_bthci_cmd_cs_sync_phys_supported, ett_cs_capability, hfx_bthci_cmd_cs_sync_phys_supported, ENC_NA);
             offset++;
-            /* TODO: cs_subfeatures_supported is 2 bytes?? */
-            proto_tree_add_bitmask(tree, tvb, offset, hf_bthci_cmd_cs_subfeatures_supported, ett_cs_capability, hfx_bthci_cmd_cs_subfeatures, ENC_NA);
-            offset++;
+            proto_tree_add_bitmask(tree, tvb, offset, hf_bthci_cmd_cs_subfeatures_supported, ett_cs_capability, hfx_bthci_cmd_cs_subfeatures, ENC_LITTLE_ENDIAN);
+            offset += 2;
             proto_tree_add_bitmask(tree, tvb, offset, hf_bthci_cmd_tip1_times_supported, ett_cs_times, hfx_bthci_cmd_tip_times_supported, ENC_LITTLE_ENDIAN);
             offset += 2;
             proto_tree_add_bitmask(tree, tvb, offset, hf_bthci_cmd_tip2_times_supported, ett_cs_times, hfx_bthci_cmd_tip_times_supported, ENC_LITTLE_ENDIAN);
@@ -6661,8 +6660,7 @@ dissect_le_cmd(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *t
             }
             else {
               sub_item = proto_tree_add_item(sub_tree, hf_bthci_cmd_channel_map, tvb, offset, 10, ENC_NA);
-              sub_tree = proto_item_add_subtree(sub_item, ett_channel_map);
-              call_dissector(btcommon_channel_map_handle, tvb_new_subset_length(tvb, offset, 10), pinfo, sub_tree);
+              call_dissector(btcommon_channel_map_handle, tvb_new_subset_length(tvb, offset, 10), pinfo, proto_item_add_subtree(sub_item, ett_channel_map));
               offset += 10;
               proto_tree_add_item(sub_tree, hf_bthci_cmd_channel_selection_type, tvb, offset, 1, ENC_NA);
               offset++;
@@ -7045,17 +7043,19 @@ dissect_bthci_cmd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
                 key[0].key    = &interface_id;
                 key[1].length = 1;
                 key[1].key    = &adapter_id;
-                key[2].length = 0;
-                key[2].key    = NULL;
+                key[2].length = 1;
+                key[2].key    = &frame_number;
+                key[3].length = 0;
+                key[3].key    = NULL;
 
-                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array(bluetooth_data->hci_vendors, key);
+                hci_vendor_data = (hci_vendor_data_t *) wmem_tree_lookup32_array_le(bluetooth_data->hci_vendors, key);
                 if (hci_vendor_data) {
                     unsigned sub_offset = 0;
 
                     sub_offset = dissector_try_uint_with_data(hci_vendor_table, hci_vendor_data->manufacturer, tvb, pinfo, tree, true, bluetooth_data);
 
-                    if (sub_offset > 0 && sub_offset < tvb_captured_length_remaining(tvb, offset))
-                        proto_tree_add_expert(bthci_cmd_tree, pinfo, &ei_command_parameter_unexpected, tvb, offset + sub_offset, tvb_captured_length_remaining(tvb, sub_offset + offset));
+                    if (sub_offset > 0 && sub_offset < tvb_captured_length(tvb))
+                        proto_tree_add_expert_remaining(bthci_cmd_tree, pinfo, &ei_command_parameter_unexpected, tvb, sub_offset);
                 }
             }
         }
@@ -11581,8 +11581,9 @@ bluetooth_eir_ad_get_apple_data(packet_info *pinfo)
 
 
 static int
-dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetooth_eir_ad_data_t *bluetooth_eir_ad_data)
+dissect_eir_ad_data(tvbuff_t *eir_tvb, packet_info *pinfo, proto_tree *tree, bluetooth_eir_ad_data_t *bluetooth_eir_ad_data)
 {
+    tvbuff_t    *tvb;
     proto_item  *entry_item;
     proto_tree  *entry_tree;
     proto_item  *sub_item;
@@ -11607,13 +11608,18 @@ dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetoo
     if (bluetooth_eir_ad_data == NULL)
         bluetooth_eir_ad_data = &default_eir_ad_data;
 
-    data_size = tvb_reported_length(tvb);
+    data_size = tvb_reported_length(eir_tvb);
 
     while (offset < data_size) {
-        length = (int)tvb_get_uint8(tvb, offset);
+        length = (int)tvb_get_uint8(eir_tvb, offset);
         if (length <= 0) break;
 
-        type = tvb_get_uint8(tvb, offset + 1);
+        type = tvb_get_uint8(eir_tvb, offset + 1);
+
+        /* Dissect each entry within its own length, so that a field
+         * does not read into the next entry. The offsets stay relative
+         * to the start of the whole EIR/AD data. */
+        tvb = tvb_new_subset_length(eir_tvb, 0, offset + 1 + length);
 
         entry_item = proto_tree_add_none_format(tree, hf_btcommon_eir_ad_entry, tvb, offset, length + 1, "%s",
                 val_to_str_const(type, bthci_cmd_eir_data_type_vals, "Unknown"));
@@ -11787,11 +11793,11 @@ dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetoo
 
             break;
         case 0x12: /* Peripheral Connection Interval Range */
-            sub_item = proto_tree_add_item(tree, hf_btcommon_eir_ad_connection_interval_min, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+            sub_item = proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_connection_interval_min, tvb, offset, 2, ENC_LITTLE_ENDIAN);
             proto_item_append_text(sub_item, " (%g msec)", tvb_get_letohs(tvb, offset) * 1.25);
             offset += 2;
 
-            sub_item = proto_tree_add_item(tree, hf_btcommon_eir_ad_connection_interval_max, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+            sub_item = proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_connection_interval_max, tvb, offset, 2, ENC_LITTLE_ENDIAN);
             proto_item_append_text(sub_item, " (%g msec)", tvb_get_letohs(tvb, offset) * 1.25);
             offset += 2;
 
@@ -11916,36 +11922,36 @@ dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetoo
             offset += 1;
 
             if (flags & 0x01) {
-                proto_tree_add_item(tree, hf_btcommon_eir_ad_ips_latitude, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+                proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_ips_latitude, tvb, offset, 4, ENC_LITTLE_ENDIAN);
                 offset += 4;
 
-                proto_tree_add_item(tree, hf_btcommon_eir_ad_ips_longitude, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+                proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_ips_longitude, tvb, offset, 4, ENC_LITTLE_ENDIAN);
                 offset += 4;
 
-                proto_tree_add_item(tree, hf_btcommon_eir_ad_ips_local_north_coordinate, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+                proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_ips_local_north_coordinate, tvb, offset, 2, ENC_LITTLE_ENDIAN);
                 offset += 2;
 
-                proto_tree_add_item(tree, hf_btcommon_eir_ad_ips_local_east_coordinate, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+                proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_ips_local_east_coordinate, tvb, offset, 2, ENC_LITTLE_ENDIAN);
                 offset += 2;
             }
 
             if (flags & 0x04) {
-                proto_tree_add_item(tree, hf_btcommon_eir_ad_ips_tx_power_level, tvb, offset, 1, ENC_NA);
+                proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_ips_tx_power_level, tvb, offset, 1, ENC_NA);
                 offset += 1;
             }
 
             if (flags & 0x08) {
-                proto_tree_add_item(tree, hf_btcommon_eir_ad_ips_altitude, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+                proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_ips_altitude, tvb, offset, 2, ENC_LITTLE_ENDIAN);
                 offset += 2;
             }
 
             if (flags & 0x10) {
-                proto_tree_add_item(tree, hf_btcommon_eir_ad_ips_floor_number, tvb, offset, 1, ENC_NA);
+                proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_ips_floor_number, tvb, offset, 1, ENC_NA);
                 offset += 1;
             }
 
             if (flags & 0x20) {
-                proto_tree_add_bitmask(tree, tvb, offset, hf_btcommon_eir_ad_ips_uncertainty, ett_eir_ad_entry, hfx_btcommon_eir_ad_ips_uncertainty, ENC_NA);
+                proto_tree_add_bitmask(entry_tree, tvb, offset, hf_btcommon_eir_ad_ips_uncertainty, ett_eir_ad_entry, hfx_btcommon_eir_ad_ips_uncertainty, ENC_NA);
                 offset += 1;
             }
 
@@ -12150,7 +12156,6 @@ dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetoo
 
             proto_tree_add_item_ret_uint16(entry_tree, hf_btcommon_eir_ad_company_id, tvb, offset, 2, ENC_LITTLE_ENDIAN, &company_id);
             offset += 2;
-            length -= 2;
 
             if (p_get_proto_data(pinfo->pool, pinfo, proto_btcommon, PROTO_DATA_BLUETOOTH_EIR_AD_MANUFACTURER_COMPANY_ID) == NULL) {
                 uint16_t *value_data;
@@ -12178,14 +12183,14 @@ dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetoo
             } else {
                 tvbuff_t  *new_tvb;
 
-                new_tvb = tvb_new_subset_length(tvb, offset, length);
+                new_tvb = tvb_new_subset_length(tvb, offset, length - 2);
 
                 if (!dissector_try_uint_with_data(bluetooth_eir_ad_manufacturer_company_id, company_id, new_tvb, pinfo, entry_tree, true, bluetooth_eir_ad_data)) {
-                    sub_item = proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_data, tvb, offset, length, ENC_NA);
+                    sub_item = proto_tree_add_item(entry_tree, hf_btcommon_eir_ad_data, tvb, offset, length - 2, ENC_NA);
                     expert_add_info(pinfo, sub_item, &ei_eir_ad_undecoded);
                 }
 
-                offset += length;
+                offset += length - 2;
             }
             }
             break;
@@ -12202,9 +12207,9 @@ dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetoo
         }
     }
 
-    if (tvb_reported_length_remaining(tvb, offset) > 0) {
-        proto_tree_add_item(tree, hf_btcommon_eir_ad_unused, tvb, offset, tvb_reported_length_remaining(tvb, offset), ENC_NA);
-        offset = tvb_reported_length(tvb);
+    if (tvb_reported_length_remaining(eir_tvb, offset) > 0) {
+        proto_tree_add_item(tree, hf_btcommon_eir_ad_unused, eir_tvb, offset, tvb_reported_length_remaining(eir_tvb, offset), ENC_NA);
+        offset = tvb_reported_length(eir_tvb);
     }
 
     if  (bluetooth_eir_ad_data && bluetooth_eir_ad_data->bd_addr && name && have_tap_listener(bluetooth_device_tap)) {
@@ -12240,7 +12245,7 @@ dissect_eir_ad_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bluetoo
         tap_queue_packet(bluetooth_device_tap, pinfo, tap_device);
     }
 
-    return offset + data_size;
+    return offset;
 }
 
 static int
