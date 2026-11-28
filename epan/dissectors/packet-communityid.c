@@ -538,9 +538,17 @@ static int communityid_dissector(tvbuff_t *tvb, packet_info *pinfo,
                  * include values other than the defined CID_PROTO_*
                  * constants.
                  */
-                ws_ip4* iph = (ws_ip4*)p_get_proto_data(pinfo->pool, pinfo, proto_ip_found, layer_num);
-                if (iph != NULL)
-                    proto = iph->ip_proto;
+                if (proto_ip_found == proto_ipv6) {
+                    /* IPv6 keeps the next header value under another key,
+                     * (layer << 8) | IPV6_PROTO_VALUE (1) */
+                    uint8_t *nxt = (uint8_t*)p_get_proto_data(pinfo->pool, pinfo, proto_ipv6, (layer_num << 8) | 1);
+                    if (nxt != NULL)
+                        proto = *nxt;
+                } else {
+                    ws_ip4* iph = (ws_ip4*)p_get_proto_data(pinfo->pool, pinfo, proto_ip_found, layer_num);
+                    if (iph != NULL)
+                        proto = iph->ip_proto;
+                }
                 break;
             }
 
