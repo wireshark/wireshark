@@ -20534,6 +20534,26 @@ class TestDissectBtavrcp:
             '163\tbluetooth:hci_h4:bthci_acl:btl2cap:btavrcp\t0x4b\t162',
         ]
 
+    def test_btavrcp_folder_items_bounds(self, cmd_tshark, capture_file, test_env):
+        '''The items of a GetFolderItems response are dissected within their
+        own length: a response with a media element, a folder, a media
+        player and an item of an unknown type shows each with its name, and
+        the data of the unknown item. 200 media element
+        items whose names run to the end of the message stop with a bounds
+        error at the first name instead of copying a name for every
+        item, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('btavrcp_folder_items.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ebtavrcp.item.type',
+                    '-ebtavrcp.displayable_name', '-ebtavrcp.data',
+                    '-e_ws.malformed', '-E', 'aggregator=,',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t0x03,0x02,0x01\tSong,Albums,Player\t1\t',
+                '2\t\t\t\t[Malformed Packet: BT AVRCP],_ws.malformed',
+            ]
+
 
 class TestDissectBtbnep:
     def test_btbnep_protocols(self, cmd_tshark, capture_file, test_env):
