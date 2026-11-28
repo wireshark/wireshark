@@ -616,11 +616,11 @@ def build_main():
                + u8(2) + b'\x01\x02' + b'\x03\x04' + u16(3) + b'\x05\x06\x07' + u32(0xF) + u8(1)),
            'PDD Get_Attributes_All class')
     c.pair(req(0x01, cls(0x108) + inst(1)),
-           rsp(0x01, u8(1) + u8(0) + u32(0x1234) + u8(2) + u16(7) + u16(0)
+           rsp(0x01, u8(1) + u8(0) + u32(0x1234) + u8(2) + u16(7)
                + u64(1700000000000000000) + u64(1700000001000000000) + sstr('Overtemp') + u32(1)
                + u8(0) + sstr('Cool down')), 'PDD Get_Attributes_All instance')
     c.pair(req(0x01, cls(0x108) + inst(2)),
-           rsp(0x01, u8(0) + u8(0) + u32(0) + u8(0) + u16(1) + u16(0)), 'PDD Get_Attributes_All instance (short)')
+           rsp(0x01, u8(0) + u8(0) + u32(0) + u8(0) + u16(1)), 'PDD Get_Attributes_All instance (short)')
     c.pair(req(0x01, cls(0x108) + inst(0), b'\x00'),
            rsp(0x01, u16(1) + u16(5) + u16(5) + u16(0) + u16(0) + u16(19) + u16(11) + u16(7) + u8(0)
                + u8(0) + u8(0) + u16(0)), 'PDD Get_Attributes_All class (short)')
@@ -654,7 +654,7 @@ def build_main():
     c.pair(gas(0x113, 1, 10), rsp(0x0E, u8(1)), 'PTV Totalizer Reset')
 
     # ------------------------------------------------ other generic services
-    c.pair(req(0x11, cls(0x64) + inst(0), u8(3)), rsp(0x11, u8(3) + u8(1) + u8(2) + u8(3) + u8(4)),
+    c.pair(req(0x11, cls(0x64) + inst(0), u8(3)), rsp(0x11, u8(3) + u16(1) + u16(2) + u16(3)),
            'Find_Next_Object_Instance')
     c.pair(req(0x08, cls(0x64) + inst(0), b'\x01\x02'), rsp(0x08, u16(5)), 'Create (generic)')
     c.pair(req(0x1C, cls(0x64) + inst(1)), rsp(0x1C, u8(1)), 'Group_Sync')
@@ -1010,7 +1010,7 @@ def build_malformed():
     c.pair(req(0x03, cls(0xF4) + inst(1), u16(1) + u16(9)), rsp(0x03, u16(1) + u16(9) + u16(0)),
            'Port Get_Attribute_List, Chassis Identity without data')
     c.pair(req(0x11, cls(0x64) + inst(0), u8(3)), rsp(0x11), 'Find_Next_Object_Instance response without data')
-    c.pair(req(0x11, cls(0x64) + inst(0), u8(3)), rsp(0x11, u8(5) + u8(1) + u8(2)),
+    c.pair(req(0x11, cls(0x64) + inst(0), u8(3)), rsp(0x11, u8(5) + u16(1) + u16(2)),
            'Find_Next_Object_Instance count larger than the data')
     # Connection Manager
     c.pair(fwd_open(0x80000601, 0x00010601, 0x0601, cls(4) + inst(1), ttt=0x01),
