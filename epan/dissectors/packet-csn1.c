@@ -409,8 +409,13 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         int i = 0;
 
         if (pDescr->value != 0)
-        { /* nCount specified by a reference to field holding value i.e. M_VAR_UINT_ARRAY(...) */
-          memcpy(&nCount, pui16DATA(data, nCount), 2);
+        { /* nCount specified by a reference to field holding value i.e. M_VAR_UINT_ARRAY(...)
+           * the count field is a uint8_t, like the other count fields */
+          nCount = *pui8DATA(data, nCount);
+          if (pDescr->aux_fn != NULL && nCount > (uint16_t)(uintptr_t)pDescr->aux_fn)
+          { /* the count comes from the stream; more elements than the array holds */
+            return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
+          }
         }
 
         if (remaining_bits_len >= (no_of_bits * nCount))
@@ -419,7 +424,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
           if (no_of_bits <= 8)
           {
             pui8 = pui8DATA(data, pDescr->offset);
-            do
+            while (nCount > 0)
             {
               pi = proto_tree_add_bits_ret_val(tree, *(pDescr->hf_ptr), tvb,
                                                bit_offset, no_of_bits,
@@ -427,7 +432,8 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
               proto_item_append_text(pi, " (count %d)", i++);
               *pui8++ = (uint8_t)ret_val;
               bit_offset += no_of_bits;
-            } while (--nCount > 0);
+              nCount--;
+            }
           }
           else if (no_of_bits <= 16)
           {
@@ -896,8 +902,13 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
             int i = 0;
 
             if (pDescr->value != 0)
-            { /* nCount specified by a reference to field holding value i.e. M_VAR_UINT_ARRAY(...) */
-              memcpy(&nCount, pui16DATA(data, nCount), 2);
+            { /* nCount specified by a reference to field holding value i.e. M_VAR_UINT_ARRAY(...)
+               * the count field is a uint8_t, like the other count fields */
+              nCount = *pui8DATA(data, nCount);
+              if (pDescr->aux_fn != NULL && nCount > (uint16_t)(uintptr_t)pDescr->aux_fn)
+              { /* the count comes from the stream; more elements than the array holds */
+                return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
+              }
             }
 
             if (remaining_bits_len >= (no_of_bits * nCount))
@@ -1331,6 +1342,11 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         int16_t count = *pui8DATA(data, (int16_t)pDescr->descr.value);
 
         count += pDescr->i; /* Adjusted by offset */
+
+        if (pDescr->aux_fn != NULL && count > (int16_t)(uintptr_t)pDescr->aux_fn)
+        { /* the count comes from the stream; more elements than the array holds */
+          return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
+        }
 
         if (count > 0)
         {
