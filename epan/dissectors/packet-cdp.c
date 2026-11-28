@@ -154,6 +154,7 @@ static int ett_cdp_checksum;
 static expert_field ei_cdp_invalid_data;
 static expert_field ei_cdp_nrgyz_tlvlength;
 static expert_field ei_cdp_checksum;
+static expert_field ei_cdp_short_tlv;
 
 static int
 dissect_address_tlv(tvbuff_t *tvb, packet_info* pinfo, int offset, int length, proto_tree *tree);
@@ -515,6 +516,13 @@ dissect_cdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             break;
 
         case TYPE_PROTOCOL_HELLO:
+            if (length < 9) {
+                /* No room for the OUI and the protocol ID */
+                proto_tree_add_expert_format(cdp_tree, pinfo, &ei_cdp_short_tlv, tvb, offset, length,
+                                             "Protocol Hello TLV with invalid length %u (< 9)", length);
+                offset += length;
+                break;
+            }
             if (tree) {
                 tlv_tree = proto_tree_add_subtree_format(cdp_tree, tvb,
                                            offset,length, ett_cdp_tlv, NULL, "Protocol Hello: %s",
@@ -741,6 +749,13 @@ dissect_cdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             break;
 
         case TYPE_LOCATION:
+            if (length < 5) {
+                /* No room for the unknown byte */
+                proto_tree_add_expert_format(cdp_tree, pinfo, &ei_cdp_short_tlv, tvb, offset, length,
+                                             "Location TLV with invalid length %u (< 5)", length);
+                offset += length;
+                break;
+            }
             if (tree) {
                 tlv_tree = proto_tree_add_subtree_format(cdp_tree, tvb,
                                            offset, length, ett_cdp_tlv, NULL, "Location: %s",
@@ -1495,6 +1510,7 @@ proto_register_cdp(void)
     static ei_register_info ei[] = {
         { &ei_cdp_invalid_data, { "cdp.invalid_data", PI_MALFORMED, PI_ERROR, "Invalid bytes at end", EXPFILL }},
         { &ei_cdp_nrgyz_tlvlength, { "cdp.nrgyz_tlv.length.invalid", PI_MALFORMED, PI_ERROR, "TLV with invalid length", EXPFILL }},
+        { &ei_cdp_short_tlv, { "cdp.tlv.short", PI_MALFORMED, PI_ERROR, "TLV too short for its fields", EXPFILL }},
         { &ei_cdp_checksum, { "cdp.bad_checksum", PI_CHECKSUM, PI_ERROR, "Bad checksum", EXPFILL }},
     };
 
