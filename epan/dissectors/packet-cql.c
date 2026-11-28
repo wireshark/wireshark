@@ -20,6 +20,7 @@
 #include "packet-tcp.h"
 #include <epan/wmem_scopes.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <epan/to_str.h>
 #include <epan/addr_resolv.h>
 #ifdef HAVE_LZ4
@@ -673,36 +674,6 @@ cql_enrich_transaction_with_response(cql_conversation_type* conv,
 
 	return trans;
 }
-
-static cql_transaction_type*
-cql_transaction_lookup(cql_conversation_type* conv,
-			packet_info* pinfo,
-			int32_t stream)
-{
-	wmem_list_frame_t* frame;
-	wmem_list_t* list;
-
-	list = (wmem_list_t*)wmem_map_lookup(conv->streams, GINT_TO_POINTER(stream));
-	if (!list) {
-		return NULL;
-	}
-
-	frame = wmem_list_head(list);
-	if (!frame) {
-		return NULL;
-	}
-
-	do {
-		cql_transaction_type* trans = NULL;
-		trans = (cql_transaction_type *)wmem_list_frame_data(frame);
-		if (trans->req_frame == pinfo->fd->num || trans->rep_frame == pinfo->fd->num) {
-			return trans;
-		}
-	} while ((frame = wmem_list_frame_next(frame)));
-
-	return NULL;
-}
-
 
 // NOLINTNEXTLINE(misc-no-recursion)
 static int parse_option(proto_tree* metadata_subtree, packet_info *pinfo, tvbuff_t* tvb, int offset, unsigned depth)
@@ -1513,6 +1484,7 @@ dissect_cql_tcp_pdu(tvbuff_t* raw_tvb, packet_info* pinfo, proto_tree* tree, voi
 	conversation_t* conversation;
 	cql_conversation_type* cql_conv;
 	cql_transaction_type* cql_trans = NULL;
+	uint32_t *pdu_index;
 	cql_compression_level compression_level = CQL_COMPRESSION_NONE;
 
 	static int * const cql_batch_flags_bitmaps[] = {
@@ -1614,21 +1586,30 @@ dissect_cql_tcp_pdu(tvbuff_t* raw_tvb, packet_info* pinfo, proto_tree* tree, voi
 			/* This is a response, bind the response with the latest request */
 			cql_trans = cql_enrich_transaction_with_response(cql_conv, pinfo, stream);
 		}
-	} else {
-		/* Search for any packet having this packed id as request or response */
-		cql_trans = cql_transaction_lookup(cql_conv, pinfo, stream);
 	}
 
-	if (!cql_trans) {
-		if (!PINFO_FD_VISITED(pinfo)) {
+	/* Remember the transaction of this PDU on the first pass and read it
+	 * back on later passes; a frame can hold several PDUs. */
+	pdu_index = (uint32_t*)p_get_proto_data(pinfo->pool, pinfo, proto_cql, CQL_PDU_COUNTER_KEY);
+	if (!pdu_index) {
+		pdu_index = wmem_new0(pinfo->pool, uint32_t);
+		p_add_proto_data(pinfo->pool, pinfo, proto_cql, CQL_PDU_COUNTER_KEY, pdu_index);
+	}
+	if (!PINFO_FD_VISITED(pinfo)) {
+		if (!cql_trans) {
 			/* Add a fake request to this stream tracking */
 			cql_trans = cql_transaction_add_request(cql_conv, pinfo, stream, 1);
-		} else {
+		}
+		p_add_proto_data(wmem_file_scope(), pinfo, proto_cql, *pdu_index, cql_trans);
+	} else {
+		cql_trans = (cql_transaction_type*)p_get_proto_data(wmem_file_scope(), pinfo, proto_cql, *pdu_index);
+		if (!cql_trans) {
 			/* A response without a request; do not add another fake
 			 * request to the stream on every pass. */
 			cql_trans = wmem_new0(pinfo->pool, cql_transaction_type);
 		}
 	}
+	(*pdu_index)++;
 
 	/* Add state tracking to tree */
 	if (server_to_client == 0 && cql_trans->rep_frame) {
