@@ -127,7 +127,7 @@ dissect_mcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 	bool strict_mode = true;
 	uint8_t tlv_type, use_tlv;
 	uint16_t tlv_length;
-	uint16_t data_length = tvb_reported_length_remaining(tvb, offset);
+	uint32_t data_length = tvb_reported_length_remaining(tvb, offset);
 	uint32_t fabricid, nodeid, vpcdomain, vpcid, portid, sendtime, strictmode;
 	char *sendtime_str, *vpcvtep_str;
 
