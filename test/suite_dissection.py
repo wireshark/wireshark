@@ -30959,6 +30959,36 @@ class TestDissectCmip:
         assert lines[1][2] == ''
         assert lines[1][3] != ''
 
+    def test_cmip_tcap(self, cmd_tshark, capture_file, test_env):
+        '''Six TCAP Begin messages (Exported PDU): CMIP is reached through
+        the application context name 2.9.0.0.2 (frames 1, 2, 3, 5 and 6) and
+        RTSE through 2.5.9.5 (frame 4) or through an attribute id inside CMIP
+        (frame 3). TCAP no longer passes its private data to them (commit
+        "TCAP: Pass the TCAP data only to the dissectors that use it"), so the
+        protocol chains are unchanged and the expert messages come from the
+        encoded bytes only. Frame 5 has a global-form opcode and frame 6
+        attributes with global-form and local-form ids: with the state reset
+        per PDU (commit "CMIP: Do not reuse the attribute id and the opcode
+        of earlier data") one and two passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cmip_tcap.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout)
+        assert results[0] == results[1]
+        lines = [l.split('\t') for l in results[0].splitlines()]
+        assert [l[1] for l in lines] == [
+            'exported_pdu:tcap:cmip', 'exported_pdu:tcap:cmip',
+            'exported_pdu:tcap:cmip:rtse', 'exported_pdu:tcap:rtse',
+            'exported_pdu:tcap:cmip', 'exported_pdu:tcap:cmip']
+        assert lines[0][2] == ''
+        assert 'Unknown RTSE PDU' in lines[2][2]
+        assert 'Unknown RTSE PDU' in lines[3][2]
+        assert 'known sequence definition' in lines[4][2]
+
 
 class TestDissectCmp:
     def test_cmp_protocols(self, cmd_tshark, capture_file, test_env):
