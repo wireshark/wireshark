@@ -33987,6 +33987,31 @@ class TestDissectCp2179:
             '37\t0\t0\t\t\t\t',
         ]
 
+    def test_cp2179_robust(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU "cp2179": 3 range requests of 7 octets with 0xFFFF
+        points are malformed and nothing is kept ("CP2179: Check the
+        bounds before allocating the requested points"); 8 requests of
+        RTU 1, 8 responses of RTU 2 without a request, 8 responses of
+        RTU 1 matched with the latest request, a response with another
+        function code and an RST response are paired the same in one and
+        two passes ("CP2179: Match responses through a map instead of
+        walking all requests", "CP2179: Report responses without a
+        request, match the function code").'''
+        expected = (
+            ['%d\t\tMalformed Packet (Exception occurred)' % n for n in (1, 2, 3)] +
+            ['%d\t\t' % n for n in range(4, 12)] +
+            ['%d\t\tNo Request found' % n for n in range(12, 20)] +
+            ['%d\t11\t' % n for n in range(20, 28)] +
+            ['28\t\tNo Request found', '29\t11\t'])
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cp2179_robust.pcap.gz'),
+                    '-Y', 'cp2179 || _ws.malformed',
+                    '-Tfields', '-eframe.number',
+                    '-ecp2179.request_frame', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == expected
+
 
 class TestDissectCpfi:
     # CPFI needs Ethernet addresses, which UDP/IP never has: reach it with
