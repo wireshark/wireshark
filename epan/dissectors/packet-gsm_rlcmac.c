@@ -10334,7 +10334,7 @@ proto_register_gsm_rlcmac(void)
     },
     { &hf_received_block_bitmap,
       { "Received Block Bitmap",        "gsm_rlcmac.received_block_bitmap",
-        FT_UINT8, BASE_DEC, NULL, 0x0,
+        FT_UINT64, BASE_DEC, NULL, 0x0,
         NULL, HFILL
       }
     },
@@ -15281,7 +15281,7 @@ proto_register_gsm_rlcmac(void)
     },
     { &hf_rai,
       { "RAI",        "gsm_rlcmac.rai",
-        FT_UINT8, BASE_DEC, NULL, 0x0,
+        FT_UINT64, BASE_DEC, NULL, 0x0,
         NULL, HFILL
       }
     },
