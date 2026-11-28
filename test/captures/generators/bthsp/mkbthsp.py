@@ -146,8 +146,13 @@ def setup():
     p += sdp_exchange(RECV, [(0x1112, 7), (0x1131, 9)], 0x0060, 0x0061, 2, 2)
     p += l2_connect(SENT, 3, R_SCID, R_DCID, 3)
     p += [rf(SENT, 0, 0x3f), rf(RECV, 0, 0x73)]
-    for dlci in (CH3, CH5, CH7, CH9):
+    # The host connects to the remote channels 3 and 5; the remote device
+    # connects to the host channels 7 and 9 (the direction of a service
+    # comes from the SABM)
+    for dlci in (CH3, CH5):
         p += [rf(SENT, dlci, 0x3f), rf(RECV, dlci, 0x73)]
+    for dlci in (CH7, CH9):
+        p += [rf(RECV, dlci, 0x3f), rf(SENT, dlci, 0x73)]
     return p
 
 

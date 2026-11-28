@@ -623,7 +623,6 @@ dissect_btrfcomm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
         uint32_t              k_frame_number;
         uint32_t              k_chandle;
         uint32_t              k_channel;
-        uint32_t              k_dlci;
         service_direction_t  *service_direction;
         wmem_tree_t          *subtree;
 
@@ -633,7 +632,6 @@ dissect_btrfcomm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
         k_psm             = l2cap_data->psm;
         k_channel         = dlci >> 1;
         k_frame_number    = pinfo->num;
-        k_dlci            = dlci;
 
         key[0].length = 1;
         key[0].key = &k_interface_id;
@@ -644,7 +642,7 @@ dissect_btrfcomm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
         key[3].length = 1;
         key[3].key = &k_psm;
         key[4].length = 1;
-        key[4].key = &k_dlci;
+        key[4].key = &k_channel;
 
         if (!pinfo->fd->visited && frame_type == FRAME_TYPE_SABM) {
             key[5].length = 0;
@@ -667,7 +665,6 @@ dissect_btrfcomm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 
             wmem_tree_insert32_array(service_directions, key, service_direction);
         }
-        key[4].key = &k_channel;
         key[5].length = 0;
         key[5].key = NULL;
 
@@ -846,7 +843,7 @@ dissect_btrfcomm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
                 p_get_proto_data(pinfo->pool, pinfo, proto_bluetooth, PROTO_DATA_BLUETOOTH_SERVICE_UUID) == NULL) {
             char *value_data;
 
-            value_data = wmem_strdup(wmem_file_scope(), print_numeric_bluetooth_uuid(pinfo->pool, &service_info->uuid));
+            value_data = wmem_strdup(pinfo->pool, print_numeric_bluetooth_uuid(pinfo->pool, &service_info->uuid));
 
             p_add_proto_data(pinfo->pool, pinfo, proto_bluetooth, PROTO_DATA_BLUETOOTH_SERVICE_UUID, value_data);
         }
