@@ -1781,6 +1781,7 @@ libpcap_dump_pcap_ss990417(wtap_dumper *wdh, const wtap_rec *rec,
 	rec_hdr.ifindex = 0;
 	rec_hdr.protocol = 0;
 	rec_hdr.pkt_type = 0;
+	rec_hdr.pad = 0;
 	return libpcap_dump_write_packet(wdh, rec, &rec_hdr.hdr, sizeof rec_hdr,
 	    err, err_info);
 }
@@ -1810,6 +1811,7 @@ libpcap_dump_pcap_ss990915(wtap_dumper *wdh, const wtap_rec *rec,
 	rec_hdr.pkt_type = 0;
 	rec_hdr.cpu1 = 0;
 	rec_hdr.cpu2 = 0;
+	memset(rec_hdr.pad, 0, sizeof rec_hdr.pad);
 	return libpcap_dump_write_packet(wdh, rec, &rec_hdr.hdr, sizeof rec_hdr,
 	    err, err_info);
 }
@@ -1856,6 +1858,7 @@ libpcap_dump_pcap_ss991029(wtap_dumper *wdh, const wtap_rec *rec,
 	rec_hdr.ifindex = 0;
 	rec_hdr.protocol = 0;
 	rec_hdr.pkt_type = 0;
+	rec_hdr.pad = 0;
 	return libpcap_dump_write_packet(wdh, rec, &rec_hdr.hdr, sizeof rec_hdr,
 	    err, err_info);
 }
