@@ -1911,22 +1911,24 @@ dissect_browsing(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                         uid_counter, number_of_items);
 
                 for (i_item = 0; i_item < number_of_items; ++i_item) {
+                    tvbuff_t *item_tvb;
+
                     item_type = tvb_get_uint8(tvb, offset);
                     item_length = tvb_get_ntohs(tvb, offset + 1);
 
+                    /* Bound each item, in particular its name, by its own length */
+                    item_tvb = tvb_new_subset_length(tvb, offset, 1 + 2 + item_length);
+
                     if (item_type == ITEM_MEDIAPLAYER) {
-                        dissect_item_mediaplayer(tvb, pinfo, tree, offset);
-                        offset += 1 + 2 + item_length;
+                        dissect_item_mediaplayer(item_tvb, pinfo, tree, 0);
                     } else if (item_type == ITEM_MEDIA_ELEMENT) {
-                        dissect_item_media_element(tvb, pinfo, tree, offset);
-                        offset += 1 + 2 + item_length;
+                        dissect_item_media_element(item_tvb, pinfo, tree, 0);
                     } else if (item_type == ITEM_FOLDER) {
-                        dissect_item_folder(tvb, pinfo, tree, offset);
-                        offset += 1 + 2 + item_length;
+                        dissect_item_folder(item_tvb, pinfo, tree, 0);
                     } else {
-                        proto_tree_add_item(tree, hf_btavrcp_data, tvb, offset, item_length, ENC_NA);
-                        offset += 1 + 2 + item_length;
+                        proto_tree_add_item(tree, hf_btavrcp_data, item_tvb, 3, item_length, ENC_NA);
                     }
+                    offset += 1 + 2 + item_length;
                 }
             }
             break;
