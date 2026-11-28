@@ -3926,6 +3926,8 @@ dissect_sdp_service_attribute_list(proto_tree *tree, tvbuff_t *tvb, unsigned off
     unsigned         element_length;
     unsigned         new_offset;
     unsigned         service_offset;
+    unsigned         uuid_offset;
+    unsigned         uuid_end;
     bluetooth_uuid_t uuid;
     wmem_tree_key_t  key[10];
     uint32_t         k_interface_id;
@@ -3958,20 +3960,27 @@ dissect_sdp_service_attribute_list(proto_tree *tree, tvbuff_t *tvb, unsigned off
         search_offset = get_type_length(tvb, search_offset, &search_length);
         attribute = tvb_get_ntohs(tvb, search_offset);
 
-        search_offset += search_length;
+        /* The lengths are 32 bits: do not let the offset wrap around */
+        if (ckd_add(&search_offset, search_offset, search_length))
+            THROW(ReportedBoundsError);
         search_offset = get_type_length(tvb, search_offset, &search_length);
 
         if (attribute == 0x01) {
-            new_offset = 0;
-            while (new_offset <= search_offset) {
-                new_offset = get_type_length(tvb, search_offset, &element_length);
+            /* ServiceClassIDList: collect every UUID in the sequence */
+            uuid_offset = search_offset;
+            if (ckd_add(&uuid_end, search_offset, search_length))
+                THROW(ReportedBoundsError);
+            while (uuid_offset < uuid_end) {
+                new_offset = get_type_length(tvb, uuid_offset, &element_length);
                 dissect_uuid(NULL, pinfo, tvb, new_offset, element_length, &uuid);
                 wmem_array_append_one(uuid_array, uuid);
-                new_offset += element_length;
+                if (ckd_add(&uuid_offset, new_offset, element_length))
+                    THROW(ReportedBoundsError);
             }
         }
 
-        search_offset += search_length;
+        if (ckd_add(&search_offset, search_offset, search_length))
+            THROW(ReportedBoundsError);
         number_of_attributes += 1;
     }
 
