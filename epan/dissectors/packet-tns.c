@@ -1477,6 +1477,7 @@ typedef struct _tns_call_t {
 	uint32_t lob_op;        /* TTI_LOBOPS operation */
 	uint32_t lob_locator_len; /* ... its source locator length */
 	bool lob_amount;        /* ... whether it sent an amount */
+	uint32_t lob_scn_len;   /* ... the number of SCN slots it sent */
 	uint8_t lob_flags[4];   /* ... its locator's flag bytes 1 to 4 */
 	bool lob_flags_known;
 } tns_call_t;
@@ -7398,16 +7399,17 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 				 *   ub4 short source offset | ub4 short dest offset |
 				 *   ub1 charset pointer | ub1 short amount pointer |
 				 *   ub1 null-LOB pointer | ub4 operation |
-				 *   ub1 SCN array pointer | ub1 SCN array length |
+				 *   ub1 SCN array pointer | ub4 SCN array length |
 				 *   ub8 source offset | ub8 dest offset |
 				 *   ub1 amount pointer | 3 x ub2 array-LOB slots (fixed) |
 				 *   [locator] | [ub4 charset, CREATE_TEMP] |
-				 *   [0x0E and the data, WRITE] | [ub8 amount]
+				 *   [ub4 SCN slots] | [ub8 amount] |
+				 *   [0x0E and the data, WRITE]
 				 * The locator is as long as the source locator length says;
 				 * a temporary LOB's carries its own ub2 length prefix, which
 				 * that length counts. */
-				int v = 0, op = 0, loc_len = 0, start;
-				uint8_t src_ptr, charset_ptr, amount_ptr;
+				int v = 0, op = 0, loc_len = 0, scn_len = 0, start;
+				uint8_t src_ptr, charset_ptr, amount_ptr, scn_ptr;
 				uint64_t u = 0;
 
 				src_ptr = tvb_get_uint8(tvb, offset);
@@ -7425,8 +7427,12 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 				proto_tree_add_uint(data_tree, hf_tns_data_lob_op, tvb, start, offset - start, op);
 				col_append_fstr(pinfo->cinfo, COL_INFO, " [%s]",
 					val_to_str_const(op, tns_lob_ops, "unknown"));
-				/* scn-array pointer flag + length */
-				offset += 2;
+				/* SCN array pointer flag (ub1) and length (ub4) */
+				scn_ptr = tvb_get_uint8(tvb, offset);
+				offset += 1;
+				offset += get_sb4_custom(tvb, offset, &scn_len);
+				if ( !scn_ptr || scn_len < 0 )
+					scn_len = 0;
 				if ( op == TNS_LOB_OP_CREATE_TEMP )
 				{
 					/* A CREATE_TEMP has no source and no destination
@@ -7480,6 +7486,18 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					offset += get_sb4_custom(tvb, offset, &v);
 					proto_tree_add_uint(data_tree, hf_tns_data_lob_charset, tvb, start, offset - start, v);
 				}
+				/* the SCN slots (ub4 each, skip): below 12.1 a
+				 * CREATE_TEMP sends one */
+				for ( int i = 0; i < scn_len && tvb_reported_length_remaining(tvb, offset) > 0; i++ )
+					offset += get_sb4_custom(tvb, offset, &v);
+				/* the amount: what a READ asks for, and below 12.1
+				 * what a WRITE writes, ahead of its data */
+				if ( amount_ptr )
+				{
+					start = offset;
+					offset += get_ub8_custom(tvb, offset, &u);
+					proto_tree_add_uint64(data_tree, hf_tns_data_lob_amount, tvb, start, offset - start, u);
+				}
 				if ( tvb_reported_length_remaining(tvb, offset) > 0
 					&& tvb_get_uint8(tvb, offset) == SQLNET_LOB_FILE_DF )
 				{
@@ -7492,17 +7510,12 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					else if ( offset - start > 1 )
 						proto_tree_add_item(data_tree, hf_tns_data_lob_data, tvb, start + 1, offset - start - 1, ENC_NA);
 				}
-				if ( amount_ptr )
-				{
-					start = offset;
-					offset += get_ub8_custom(tvb, offset, &u);
-					proto_tree_add_uint64(data_tree, hf_tns_data_lob_amount, tvb, start, offset - start, u);
-				}
 				if ( call )
 				{
 					call->lob_op = (uint32_t)op;
 					call->lob_locator_len = src_ptr ? (uint32_t)loc_len : 0;
 					call->lob_amount = amount_ptr != 0;
+					call->lob_scn_len = (uint32_t)scn_len;
 					if ( src_ptr && loc_len >= TNS_LOB_LOC_FLAG_4 + 1 )
 					{
 						tvb_memcpy(tvb, call->lob_flags, locator_start + TNS_LOB_LOC_FLAG_1, 4);
@@ -7826,9 +7839,11 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					/* A LOB operation's reply: the locator as the server
 					 * now sees it - as long as the one sent, and changed
 					 * by a mutating call - then per operation the new
-					 * temporary LOB's charset, the amount, or a boolean. */
+					 * temporary LOB's charset, the SCN slots and the
+					 * amount the call sent, or a boolean. */
 					uint64_t u = 0;
-					int start;
+					int start, v = 0;
+					unsigned fv = tns_field_version(pinfo);
 
 					if ( call->lob_locator_len > 0 )
 					{
@@ -7838,18 +7853,22 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					}
 					if ( call->lob_op == TNS_LOB_OP_CREATE_TEMP )
 					{
-						int v = 0;
 						start = offset;
 						offset += get_sb4_custom(tvb, offset, &v);
 						proto_tree_add_uint(data_tree, hf_tns_data_lob_charset, tvb, start, offset - start, v);
-						offset += 1; /* trailing flags */
 					}
-					else if ( call->lob_amount )
+					for ( uint32_t i = 0; i < call->lob_scn_len && tvb_reported_length_remaining(tvb, offset) > 0; i++ )
+						offset += get_sb4_custom(tvb, offset, &v);
+					if ( call->lob_amount )
 					{
 						start = offset;
 						offset += get_ub8_custom(tvb, offset, &u);
 						proto_tree_add_uint64(data_tree, hf_tns_data_lob_amount, tvb, start, offset - start, u);
 					}
+					/* from 12.1 a new temporary LOB has a flag byte
+					 * after its charset */
+					if ( call->lob_op == TNS_LOB_OP_CREATE_TEMP && (fv == 0 || fv >= TNS_FV_12_1) )
+						offset += 1;
 					if ( call->lob_op == TNS_LOB_OP_IS_OPEN || call->lob_op == TNS_LOB_OP_FILE_EXISTS
 						|| call->lob_op == TNS_LOB_OP_FILE_ISOPEN )
 					{

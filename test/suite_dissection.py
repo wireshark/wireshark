@@ -5510,6 +5510,32 @@ class TestDissectTns:
              '112,113', '4000,4000', '00,00', ''],
         ], rows
 
+    def test_tns_lobops_10g(self, cmd_tshark, capture_file, test_env):
+        '''A thin client's CREATE_TEMP to a 10.2 server sends an SCN slot
+        and an amount, and its reply echoes both, with no flag byte; its
+        WRITE sends the amount ahead of the data.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_lobops_10g.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'frame.number >= 4',
+            '-T', 'fields',
+            '-e', 'tns.data_lob.op',
+            '-e', 'tns.data_lob.type',
+            '-e', 'tns.data_lob.charset',
+            '-e', 'tns.data_lob.amount',
+            '-e', 'tns.data_lob.data',
+            '-e', 'tns.data_oer.err_code',
+            '-e', '_ws.malformed',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert rows == [
+            ['0x00000110', '112', '873', '10', '', '', ''],
+            ['', '', '873', '1', '', '0', ''],
+            ['0x00000110', '113', '1', '10', '', '', ''],
+            ['', '', '1', '1', '', '0', ''],
+            ['0x00000040', '', '', '3', '00580059005a', '', ''],
+        ], rows
+
     def test_tns_oci_describe(self, cmd_tshark, capture_file, test_env):
         '''The describe of a query's columns, as an OCI client gets it,
         from a 10g server without the uds flags 11g adds to each column.'''
