@@ -293,9 +293,12 @@ def caex_frames():
            + pos_angles())
     a(0x00020201, bytes([1]) + struct.pack('<H', 2) + fix + dim)
     a(0x00020201, bytes([0]) + struct.pack('<H', 0))           # empty list
-    # Fixture List V2: UTF-8 strings, 16-bit universe, purpose, focus, external id
-    fix2 = (struct.pack('<I', 201) + bytes([1]) + struct.pack('<HH', 1000, 1) + z('Unit 9') + struct.pack('<H', 9)
-            + z('C9') + z('Wash') + z('Centre') + z('Note') + z('EXT-201') + pos_angles())
+    # Fixture List V2: the names and identifiers of Fixture List, then UTF-8
+    # strings, 16-bit universe, purpose, focus and external id
+    tail2 = (bytes([1]) + struct.pack('<HH', 1000, 1) + z('Unit 9') + struct.pack('<H', 9)
+             + z('C9') + z('Wash') + z('Centre') + z('Note') + z('EXT-201') + pos_angles())
+    fix2 = (struct.pack('<I', 201) + z('Martin') + z('MAC Aura') + z('Mode 1') + struct.pack('<H', 14)
+            + bytes([0, 1]) + bytes([0]) + struct.pack('<H', 2) + struct.pack('<H', 0x4d50) + tail2)
     a(0x00020205, struct.pack('<H', 1) + fix2)
     # Fixture Modify: nothing changed, everything changed, patch and note
     a(0x00020202, struct.pack('<H', 3)
@@ -303,8 +306,8 @@ def caex_frames():
       + struct.pack('<IB', 102, 0x3f) + bytes([1, 3]) + struct.pack('<H', 50) + u('U2') + struct.pack('<H', 6)
       + u('C8') + u('moved') + pos_angles()
       + struct.pack('<IB', 103, 0x11) + bytes([0, 0]) + struct.pack('<H', 0) + u('n'))
-    # Fixture Modify V2 (every field, there is no changed fields mask)
-    a(0x00020206, struct.pack('<H', 1) + fix2)
+    # Fixture Modify V2 (16-bit changed fields mask, every field changed)
+    a(0x00020206, struct.pack('<H', 1) + struct.pack('<IH', 201, 0x01ff) + tail2)
     a(0x00020203, struct.pack('<HII', 2, 101, 102))           # Fixture Remove
     a(0x00020204, struct.pack('<H', 1) + bytes(range(48, 64)) + struct.pack('<I', 101))  # Fixture Identify
     a(0x00020300, struct.pack('<HI', 1, 102))                 # Fixture Selection

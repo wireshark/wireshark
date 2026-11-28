@@ -179,6 +179,7 @@ static int ett_citp_caex;
 static int ett_citp_msex;
 
 static int ett_citp_sdmx_capabilities;
+static int ett_citp_sdmx_channel_level_block;
 static int ett_citp_fptc_fixture_identifiers;
 static int ett_citp_fptc_content_hint;
 static int ett_citp_fsel_fixture_identifiers;
@@ -1030,7 +1031,7 @@ dissect_sdmx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
 
             for (unsigned int i = 0; i < count; i++) {
                 proto_item* chan = proto_tree_add_item(sdmx_tree, hf_citp_sdmx_channel_level_block, tvb, offset, 4, ENC_NA);
-                proto_tree* chan_tree = proto_item_add_subtree(chan, hf_citp_sdmx_channel_level_block);
+                proto_tree* chan_tree = proto_item_add_subtree(chan, ett_citp_sdmx_channel_level_block);
 
                 if (content_type == CITP_SDMX_CHLS) {
                     proto_tree_add_item(chan_tree, hf_citp_sdmx_universe_index, tvb, offset, 1, ENC_LITTLE_ENDIAN);
@@ -1204,36 +1205,28 @@ dissect_finf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
 
             unsigned str_len;
             proto_tree_add_item_ret_length(finf_tree, hf_citp_finf_frame_names, tvb, offset, -1, ENC_UTF_8, &str_len);
-            uint8_t* start = tvb_get_string_enc(pinfo->pool, tvb, offset, str_len, ENC_UTF_8);
-            /* based on SrvLoc attribute list parser */
+            /* Scan the raw bytes, so that the offsets stay valid even if the
+             * string is not valid UTF-8. The length includes the terminator. */
+            unsigned end = offset + str_len;
             unsigned int filt_idx = 0;
-            uint32_t x = 0;
-            uint8_t c = start[x];
-            while (c) {
-                if  (c == '\n') {
-                    if (filt_idx<filter_count)
-                        proto_tree_add_item(finf_tree, hf_citp_finf_filter_name, tvb, offset, x, ENC_UTF_8);
-                    else
-                        proto_tree_add_item(finf_tree, hf_citp_finf_gobo_name, tvb, offset, x, ENC_UTF_8);
+            unsigned x = 0;
+            while (offset + x < end) {
+                uint8_t c = tvb_get_uint8(tvb, offset + x);
+                if (c == '\n' || c == 0) {
+                    if (c == '\n' || x > 0) {
+                        if (filt_idx<filter_count)
+                            proto_tree_add_item(finf_tree, hf_citp_finf_filter_name, tvb, offset, x, ENC_UTF_8);
+                        else
+                            proto_tree_add_item(finf_tree, hf_citp_finf_gobo_name, tvb, offset, x, ENC_UTF_8);
+                    }
                     offset += x+1;
-                    start += x+1;
+                    if (c == 0)
+                        break;
                     filt_idx++;
-                    /* reset string length */
                     x = 0;
-                    c = start[x];
                 } else {
-                    /* increment and get next */
                     x++;
-                    c = start[x];
                 }
-            }
-            /* add final filter name */
-            if (x > 0) {
-                if (filt_idx<filter_count)
-                    proto_tree_add_item(finf_tree, hf_citp_finf_filter_name, tvb, offset, x, ENC_UTF_8);
-                else
-                    proto_tree_add_item(finf_tree, hf_citp_finf_gobo_name, tvb, offset, x, ENC_UTF_8);
-                offset += x+1;
             }
             break;
         }
@@ -1372,7 +1365,7 @@ dissect_caex_fixture(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *
             proto_item_append_text(fixture, ", ID: %u", fixture_id);
 
             uint32_t changed_fields = 0xFFFF;
-            if (content_code == CITP_CAEX_FIXTURE_LIST) {
+            if (content_code == CITP_CAEX_FIXTURE_LIST || content_code == CITP_CAEX_FIXTURE_LIST_V2) {
                 proto_tree_add_item_ret_string_and_length(fixt_tree, hf_citp_caex_show_fixture_manufacturer_name, tvb, offset, -1, string_encoding, pinfo->pool, &str, &str_len);
                 proto_item_append_text(fixture, ", %s", str);
                 offset+=str_len;
@@ -1428,7 +1421,7 @@ dissect_caex_fixture(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *
                     offset+=ident_data_size;
                 }
             }
-            else if (content_code == CITP_CAEX_FIXTURE_MODIFY) {
+            else if (content_code == CITP_CAEX_FIXTURE_MODIFY || content_code == CITP_CAEX_FIXTURE_MODIFY_V2) {
                 if (!v2) {
                     changed_fields = tvb_get_uint8(tvb, offset);
                     proto_tree_add_bitmask(fixt_tree, tvb, offset, hf_citp_caex_show_fixture_changed_fields, ett_citp_caex_show_fixture_changed_fields, citp_caex_show_fixture_changed_fields, ENC_LITTLE_ENDIAN);
@@ -1597,6 +1590,7 @@ dissect_caex(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
                 /* call out to JPEG dissector */
                 tvbuff_t* jpeg_tvb = tvb_new_subset_length(tvb, offset, data_size);
                 call_dissector(jpeg_handle, jpeg_tvb, pinfo, tree);
+                offset+=data_size;
             } else {
                 /* No other formats currently defined */
                 expert_add_info(pinfo, tree, &ei_citp_caex_view_format);
@@ -1883,7 +1877,7 @@ dissect_msex_lsta(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offse
         offset = dissect_msex_library_num_or_id(tvb, pinfo, layer_tree, offset, version >= CITP_MSEX_V12, NULL);
         proto_tree_add_item(layer_tree, hf_citp_msex_element_number, tvb, offset, 1, ENC_LITTLE_ENDIAN);
         offset+=1;
-        proto_tree_add_item_ret_length(layer_tree, hf_citp_msex_element_name, tvb, offset, -1, ENC_LITTLE_ENDIAN, &str_len);
+        proto_tree_add_item_ret_length(layer_tree, hf_citp_msex_element_name, tvb, offset, -1, ENC_UCS_2|ENC_LITTLE_ENDIAN, &str_len);
         offset+=str_len;
         proto_tree_add_item(layer_tree, hf_citp_msex_element_position, tvb, offset, 4, ENC_LITTLE_ENDIAN);
         offset+=4;
@@ -2065,8 +2059,8 @@ dissect_msex_element(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int of
             proto_tree_add_item_ret_uint(elem_tree, hf_citp_msex_element_parameter_count, tvb, offset, 1, ENC_LITTLE_ENDIAN, &param_count);
             offset+=1;
             if (param_count > 0) {
-                proto_item *params = proto_tree_add_item(elems_tree, hf_citp_msex_element_parameter_names, tvb, offset, -1, ENC_NA);
-                proto_tree *params_tree = proto_item_add_subtree(elem, ett_citp_msex_element_parameter_names);
+                proto_item *params = proto_tree_add_item(elem_tree, hf_citp_msex_element_parameter_names, tvb, offset, -1, ENC_NA);
+                proto_tree *params_tree = proto_item_add_subtree(params, ett_citp_msex_element_parameter_names);
                 int p_offset = offset;
 
                 for (unsigned int j = 0; j < param_count; j++) {
@@ -2298,16 +2292,16 @@ dissect_msex_stfr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offse
         proto_item* frag = proto_tree_add_item(tree, hf_citp_msex_frame_fragment, frame_tvb, frame_offset, 12, ENC_NA);
         proto_tree* frag_tree = proto_item_add_subtree(frag, ett_citp_msex_frame_fragment);
 
-        proto_tree_add_item(frag_tree, hf_citp_msex_frame_index, tvb, frame_offset, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(frag_tree, hf_citp_msex_frame_index, frame_tvb, frame_offset, 4, ENC_LITTLE_ENDIAN);
         frame_offset+=4;
-        proto_tree_add_item(frag_tree, hf_citp_msex_frame_fragment_count, tvb, frame_offset, 2, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(frag_tree, hf_citp_msex_frame_fragment_count, frame_tvb, frame_offset, 2, ENC_LITTLE_ENDIAN);
         frame_offset+=2;
-        proto_tree_add_item(frag_tree, hf_citp_msex_frame_fragment_index, tvb, frame_offset, 2, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(frag_tree, hf_citp_msex_frame_fragment_index, frame_tvb, frame_offset, 2, ENC_LITTLE_ENDIAN);
         frame_offset+=2;
-        proto_tree_add_item(frag_tree, hf_citp_msex_frame_fragment_byte_offset, tvb, frame_offset, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(frag_tree, hf_citp_msex_frame_fragment_byte_offset, frame_tvb, frame_offset, 4, ENC_LITTLE_ENDIAN);
         frame_offset+=4;
 
-        tvbuff_t* frag_tvb = tvb_new_subset_remaining(tvb, frame_offset);
+        tvbuff_t* frag_tvb = tvb_new_subset_remaining(frame_tvb, frame_offset);
         if (frame_format == CITP_MSEX_FORMAT_FJPG) {
             call_dissector(jpeg_handle, frag_tvb, pinfo, root_tree);
         } else if (frame_format == CITP_MSEX_FORMAT_FPNG) {
@@ -2525,7 +2519,7 @@ get_citp_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 static int
 dissect_citp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-    tcp_dissect_pdus(tvb, pinfo, tree, true, 11, get_citp_len, dissect_citp, data);
+    tcp_dissect_pdus(tvb, pinfo, tree, true, 12, get_citp_len, dissect_citp, data);
     return tvb_reported_length(tvb);
 }
 
@@ -4254,6 +4248,7 @@ proto_register_citp(void) {
 
         &ett_citp_sdmx,
         &ett_citp_sdmx_capabilities,
+        &ett_citp_sdmx_channel_level_block,
 
         &ett_citp_fptc,
         &ett_citp_fptc_fixture_identifiers,

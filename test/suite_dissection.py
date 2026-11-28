@@ -30100,7 +30100,10 @@ class TestDissectCitp:
 
     def test_citp_caex_fixtures(self, cmd_tshark, capture_file, test_env):
         '''The CAEX fixture messages: console identifiers, every fixture
-        identifier type, and the fields of Fixture List V2.'''
+        identifier type, and the fields of Fixture List V2 and Fixture
+        Modify V2 (the names and identifiers of the list, the 16-bit changed
+        fields mask of the modify; CITP: Fix subtree index, CAEX V2, StFr
+        fragments and strings).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('citp_coverage.pcap.gz'),
                 '-Y', 'citp.caex.show.fixture.console_identifier',
@@ -30115,7 +30118,7 @@ class TestDissectCitp:
         assert stdout.splitlines() == [
             '48\t0x00000065,0x00000066\t5,0,1,2,3,4\t0x4d50\t0x0102\t0x0102030405060708'
             '\t03020100-0504-0706-0809-0a0b0c0d0e0f\t23222120-2524-2726-2829-2a2b2c2d2e2f',
-            '50\t0x000000c9\t\t\t\t\t\t',
+            '50\t0x000000c9\t0\t\t0x4d50\t\t\t',
             '51\t0x00000065,0x00000066,0x00000067\t\t\t\t\t\t',
             '52\t0x000000c9\t\t\t\t\t\t',
             '53\t0x00000065,0x00000066\t\t\t\t\t\t',
@@ -30125,12 +30128,14 @@ class TestDissectCitp:
         ]
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('citp_coverage.pcap.gz'),
-                '-Y', 'frame.number == 50',
-                '-Tfields', '-ecitp.caex.show.fixture.universe',
+                '-Y', 'frame.number == 50 || frame.number == 52',
+                '-Tfields', '-eframe.number', '-ecitp.caex.show.fixture.universe',
                 '-ecitp.caex.show.fixture.purpose', '-ecitp.caex.show.fixture.focus',
                 '-ecitp.caex.show.fixture.external_id',
+                '-ecitp.caex.show.fixture.manufacturer_name',
             ), encoding='utf-8', env=test_env)
-        assert stdout.splitlines() == ['1000\tWash\tCentre\tEXT-201']
+        assert stdout.splitlines() == ['50\t1000\tWash\tCentre\tEXT-201\tMartin',
+                                       '52\t1000\tWash\tCentre\tEXT-201\t']
 
     def test_citp_finf_names(self, cmd_tshark, capture_file, test_env):
         '''The newline separated filter and gobo names of FINF Frames.'''
