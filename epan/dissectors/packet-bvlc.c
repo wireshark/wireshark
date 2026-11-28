@@ -14,6 +14,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/tfs.h>
 
 #include "packet-bacnet.h"
@@ -36,6 +37,9 @@ void proto_reg_handoff_bvlc(void);
 
 static int proto_bvlc;
 static int proto_bscvlc;
+
+static expert_field ei_bvlc_length_bad;
+static expert_field ei_bscvlc_length_bad;
 static int hf_bvlc_type;
 static int hf_bvlc_function;
 static int hf_bvlc_ipv6_function;
@@ -956,6 +960,12 @@ dissect_ipv6_bvlc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
 	/* Ok, no routing information BVLC packet. Dissect as
 	 * BACnet NPDU
 	 */
+	if (packet_length < offset) {
+		/* Unknown functions have no fixed header, so the check
+		 * at the top does not cover them */
+		expert_add_info(pinfo, ti, &ei_bvlc_length_bad);
+		return tvb_captured_length(tvb);
+	}
 	npdu_length = packet_length - offset;
 	next_tvb = tvb_new_subset_length(tvb, offset, npdu_length);
 	/* Code from Guy Harris */
@@ -1119,6 +1129,14 @@ dissect_bscvlc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "BSCVLC");
 	col_set_str(pinfo->cinfo, COL_INFO, "BACnet Secure Connect Virtual Link Control");
+
+	if (bvlc_length > packet_length) {
+		/* The addresses, header options or function data do not
+		 * fit in the packet */
+		ti = proto_tree_add_item(tree, proto_bscvlc, tvb, 0, -1, ENC_NA);
+		expert_add_info(pinfo, ti, &ei_bscvlc_length_bad);
+		return tvb_captured_length(tvb);
+	}
 
 	/* Put the BSCVLC Type and Message ID in the info column */
 	col_append_fstr(pinfo->cinfo, COL_INFO, " BSCVLC Function %s Message-ID %u",
@@ -1751,10 +1769,26 @@ proto_register_bvlc(void)
 		&ett_bscvlc_hdr
 	};
 
+	static ei_register_info ei[] = {
+		{ &ei_bvlc_length_bad, { "bvlc.length_bad", PI_MALFORMED, PI_ERROR,
+			"BVLC length is shorter than the BVLC header", EXPFILL }},
+	};
+
+	static ei_register_info bsc_ei[] = {
+		{ &ei_bscvlc_length_bad, { "bscvlc.length_bad", PI_MALFORMED, PI_ERROR,
+			"BSCVLC header is longer than the packet", EXPFILL }},
+	};
+
+	expert_module_t *expert_bvlc;
+	expert_module_t *expert_bscvlc;
+
 	proto_bvlc = proto_register_protocol("BACnet Virtual Link Control", "BVLC", "bvlc");
 
 	proto_register_field_array(proto_bvlc, hf, array_length(hf));
 	proto_register_subtree_array(ett, array_length(ett));
+
+	expert_bvlc = expert_register_protocol(proto_bvlc);
+	expert_register_field_array(expert_bvlc, ei, array_length(ei));
 
 	bvlc_handle = register_dissector("bvlc", dissect_bvlc, proto_bvlc);
 
@@ -1765,6 +1799,9 @@ proto_register_bvlc(void)
 
 	proto_register_field_array(proto_bscvlc, bsc_hf, array_length(bsc_hf));
 	proto_register_subtree_array(bsc_ett, array_length(bsc_ett));
+
+	expert_bscvlc = expert_register_protocol(proto_bscvlc);
+	expert_register_field_array(expert_bscvlc, bsc_ei, array_length(bsc_ei));
 
 	bscvlc_handle = register_dissector("bscvlc", dissect_bscvlc, proto_bscvlc);
 
