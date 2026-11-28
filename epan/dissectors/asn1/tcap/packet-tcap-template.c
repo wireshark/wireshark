@@ -30,6 +30,7 @@
 #include "packet-ber.h"
 #include "packet-tcap.h"
 #include "packet-mtp3.h"
+#include "packet-ses.h"
 
 void proto_reg_handoff_tcap(void);
 void proto_register_tcap(void);
@@ -2111,6 +2112,33 @@ dissect_tcap_param(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, int offset
 }
 
 /*
+ * TCAP finds the sub-dissector of a component through the BER OID table,
+ * the SSN table or the SCCP users table, and used to pass its
+ * tcap_private_t (actx->value_ptr) to all of them. Only GSM MAP and CAMEL
+ * expect it (their BER OID entry points use it only when the previous
+ * layer is TCAP). The other BER OID handles (CMIP, ACSE, RTSE, ROS, PRES,
+ * ...) expect the SESSION_DATA_STRUCTURE that PRES passes them; they read
+ * the tcap_private_t as one and RTSE and ROS wrote into it. Give those a
+ * session structure of their own, for a data transfer, as PRES would.
+ */
+static void *
+tcap_subdissector_data(packet_info *pinfo, dissector_handle_t handle, void *data)
+{
+  int proto_id;
+  struct SESSION_DATA_STRUCTURE *session;
+
+  if (handle == NULL)
+    return NULL;
+  proto_id = dissector_handle_get_protocol_index(handle);
+  if (proto_id > 0 && (proto_id == proto_get_id_by_filter_name("gsm_map") ||
+                       proto_id == proto_get_id_by_filter_name("camel")))
+    return data;
+  session = wmem_new0(pinfo->pool, struct SESSION_DATA_STRUCTURE);
+  session->spdu_type = SES_DATA_TRANSFER;
+  return session;
+}
+
+/*
  * Call ITU Subdissector to decode the Tcap Component
  */
 static bool
@@ -2246,7 +2274,8 @@ dissect_tcap_ITU_ComponentPDU(bool implicit_tag _U_, tvbuff_t *tvb, int offset _
 
   /* Call the sub dissector if present, and not already called */
   if (is_subdissector) {
-      bool is_active = call_dissector_only(subdissector_handle, tvb, actx->pinfo, tree, actx->value_ptr);
+      bool is_active = call_dissector_only(subdissector_handle, tvb, actx->pinfo, tree,
+                                          tcap_subdissector_data(actx->pinfo, subdissector_handle, actx->value_ptr));
       col_set_fence(actx->pinfo->cinfo, COL_INFO);
       if(!is_active){
           return false;
