@@ -31890,6 +31890,36 @@ class TestDissectCoap:
         ]
 
 
+    def test_coap_decoding(self, cmd_tshark, capture_file, test_env):
+        '''coap_decoding.pcap.gz: a response that precedes its request
+        (frames 1 and 2) is not linked to it, and the result is the same in
+        one and two passes (the state of the first pass stays); the
+        Size2 option 1024 shows its value (masked to 3 bits before the fix);
+        Content-Format 18 reaches the COSE dissector, which decodes the
+        COSE_Sign1 payload (frame 4).'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('coap_decoding.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ecoap.response_in',
+                    '-ecoap.response_to', '-ecoap.opt.size2',
+                    '-ecose.msg.payload',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout)
+        assert results[0] == results[1]
+        assert results[0].splitlines() == [
+            '1\t\t\t\t',
+            '2\t\t\t\t',
+            '3\t\t\t1024\t',
+            '4\t\t\t\tab',
+        ]
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('coap_decoding.pcap.gz'),
+                '-Y', '_ws.expert.severity >= warning',
+            ), encoding='utf-8', env=test_env)
+        assert stdout == ''
+
+
 class TestDissectCoapEap:
     def test_coap_eap_protocols(self, cmd_tshark, capture_file, test_env):
         '''The frame counts per protocol, and no malformed packets or expert
