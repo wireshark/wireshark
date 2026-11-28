@@ -816,6 +816,7 @@ typedef struct _ae_had_info_t {
     unsigned  fragment_counter;
     uint32_t first_frame_num;
     address adv_addr;
+    bool     complete;  /* final fragment has been added */
 } ae_had_info_t;
 
 typedef struct _control_proc_info_t {
@@ -1210,7 +1211,7 @@ btle_init(void)
  * endian-neutral.
  */
 static uint32_t
-btle_crc(tvbuff_t *tvb, const uint32_t payload_len, const uint32_t crc_init)
+btle_crc(tvbuff_t *tvb, const unsigned pdu_offset, const uint32_t payload_len, const uint32_t crc_init)
 {
     static const uint16_t btle_crc_next_state_flips[256] = {
         0x0000, 0x32d8, 0x196c, 0x2bb4, 0x0cb6, 0x3e6e, 0x15da, 0x2702,
@@ -1246,7 +1247,7 @@ btle_crc(tvbuff_t *tvb, const uint32_t payload_len, const uint32_t crc_init)
         0x2159, 0x1381, 0x3835, 0x0aed, 0x2def, 0x1f37, 0x3483, 0x065b,
         0x2702, 0x15da, 0x3e6e, 0x0cb6, 0x2bb4, 0x196c, 0x32d8, 0x0000
     };
-    int     offset = 4; /* skip AA, CRC applies over PDU */
+    unsigned offset = pdu_offset; /* skip AA and coding indicator, CRC applies over PDU */
     uint32_t state = crc_init;
     uint32_t bytes_to_go = 2+payload_len; /* PDU includes header and payload */
     while( bytes_to_go-- ) {
@@ -2166,6 +2167,7 @@ static int
 dissect_crc(tvbuff_t *tvb,
             proto_tree *btle_tree,
             int offset,
+            unsigned pdu_offset,
             packet_info *pinfo,
             uint32_t length,
             const connection_info_t *connection_info,
@@ -2190,7 +2192,7 @@ dissect_crc(tvbuff_t *tvb,
             crc_init = connection_info->crc_init;
         }
 
-        uint32_t crc = btle_crc(tvb, length, crc_init);
+        uint32_t crc = btle_crc(tvb, pdu_offset, length, crc_init);
         if (packet_crc != crc) {
             expert_add_info(pinfo, sub_item, &ei_crc_incorrect);
         }
@@ -2464,7 +2466,9 @@ static void control_proc_add_last_frame(tvbuff_t *tvb,
                            last_control_proc_info,
                            control_proc_other_direction,
                            frame_num);
-    last_control_proc_info->last_frame = pinfo->num;
+    if (!pinfo->fd->visited) {
+        last_control_proc_info->last_frame = pinfo->num;
+    }
 }
 
 /* Adds a frame containing an instant to a control procedure context
@@ -2489,8 +2493,10 @@ static void control_proc_add_frame_with_instant(tvbuff_t *tvb,
                                last_control_proc_info,
                                control_proc_other_direction,
                                frame_num);
-        last_control_proc_info->instant = instant;
-        last_control_proc_info->frame_with_instant_value = pinfo->num;
+        if (!pinfo->fd->visited) {
+            last_control_proc_info->instant = instant;
+            last_control_proc_info->frame_with_instant_value = pinfo->num;
+        }
     } else {
         /* Event counter is not available, assume the procedure completes now. */
         control_proc_add_last_frame(tvb,
@@ -2555,13 +2561,26 @@ dissect_ad_eir(tvbuff_t *tvb, uint32_t interface_id, uint32_t adapter_id, uint32
     }
 }
 
+/* Look up the entry of a connection-like tree that applies at a frame.
+ * Entries created by later frames do not count. */
+static bool
+btle_tree_has_entry_at(wmem_tree_t *tree, wmem_tree_key_t *key, uint32_t frame_num)
+{
+    wmem_tree_t *sub_tree = (wmem_tree_t *) wmem_tree_lookup32_array(tree, key);
+
+    if (!sub_tree) {
+        return false;
+    }
+    return wmem_tree_lookup32_le(sub_tree, frame_num) != NULL;
+}
+
 static uint8_t
 guess_btle_pdu_type_from_access(uint32_t interface_id,
                                 uint32_t adapter_id,
+                                uint32_t frame_num,
                                 uint32_t access_address)
 {
     wmem_tree_key_t key[5];
-    wmem_tree_t     *wmem_tree;
     uint32_t broadcast_iso_seed_access_address = access_address & 0x0041ffff;
 
     /* No context to provide us with physical channel pdu type, make an assumption from the access address */
@@ -2579,21 +2598,18 @@ guess_btle_pdu_type_from_access(uint32_t interface_id,
     key[3].length = 0;
     key[3].key = NULL;
 
-    wmem_tree = (wmem_tree_t *) wmem_tree_lookup32_array(connection_info_tree, key);
-    if (wmem_tree) {
+    if (btle_tree_has_entry_at(connection_info_tree, key, frame_num)) {
         /* Connection. */
         return BTLE_PDU_TYPE_DATA;
     }
 
-    wmem_tree = (wmem_tree_t *) wmem_tree_lookup32_array(periodic_adv_info_tree, key);
-    if (wmem_tree) {
+    if (btle_tree_has_entry_at(periodic_adv_info_tree, key, frame_num)) {
         /* Periodic advertiser. */
         return BTLE_PDU_TYPE_ADVERTISING;
     }
 
     key[2].key = &broadcast_iso_seed_access_address;
-    wmem_tree = (wmem_tree_t *) wmem_tree_lookup32_array(broadcastiso_connection_info_tree, key);
-    if (wmem_tree) {
+    if (btle_tree_has_entry_at(broadcastiso_connection_info_tree, key, frame_num)) {
         /* Broadcast ISO. */
         return BTLE_PDU_TYPE_BROADCASTISO;
     }
@@ -2662,7 +2678,7 @@ dissect_btle_adv(tvbuff_t *tvb,
     uint8_t               *src_bd_addr;
     static const uint8_t   broadcast_addr[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     connection_info_t     *connection_info = NULL;
-    wmem_tree_t           *wmem_tree;
+    wmem_tree_t           *wmem_tree = NULL;
     wmem_tree_key_t        key[5], ae_had_key[4];
 
     uint32_t               connection_access_address;
@@ -2690,13 +2706,12 @@ dissect_btle_adv(tvbuff_t *tvb,
     key[3].length = 0;
     key[3].key = NULL;
 
-    wmem_tree = (wmem_tree_t *) wmem_tree_lookup32_array(connection_info_tree, key);
-    if (!wmem_tree) {
+    if (btle_tree_has_entry_at(connection_info_tree, key, pinfo->num)) {
+        wmem_tree = (wmem_tree_t *) wmem_tree_lookup32_array(connection_info_tree, key);
+    } else if (btle_tree_has_entry_at(periodic_adv_info_tree, key, pinfo->num)) {
         /* Check periodic advertising tree */
         wmem_tree = (wmem_tree_t *) wmem_tree_lookup32_array(periodic_adv_info_tree, key);
-        if (wmem_tree) {
-            is_periodic_adv = true;
-        }
+        is_periodic_adv = true;
     }
 
     if (wmem_tree) {
@@ -3294,12 +3309,14 @@ dissect_btle_adv(tvbuff_t *tvb,
 
                             ae_had_info = (ae_had_info_t *) wmem_tree_lookup32_array(adi_to_first_frame_tree, ae_had_key);
 
-                            if (ae_had_info != NULL) {
-                                if (!(flags & 0x01) && (ae_had_info->adv_addr.len > 0)) {
-                                    /* Copy Advertiser Address from AUX_ADV_IND if not present. */
-                                    copy_address_shallow(&pinfo->src, &ae_had_info->adv_addr);
-                                }
+                            if (ae_had_info != NULL && !(flags & 0x01) && (ae_had_info->adv_addr.len > 0)) {
+                                /* Copy Advertiser Address from AUX_ADV_IND if not present,
+                                 * the reassembly table is keyed by the addresses. */
+                                copy_address_shallow(&pinfo->src, &ae_had_info->adv_addr);
+                            }
 
+                            /* Ignore fragments that follow an already completed reassembly. */
+                            if (ae_had_info != NULL && !ae_had_info->complete) {
                                 fragment_add_seq(&btle_ea_host_advertising_data_reassembly_table,
                                     tvb, offset, pinfo,
                                     ae_had_info->first_frame_num, NULL,
@@ -3309,9 +3326,16 @@ dissect_btle_adv(tvbuff_t *tvb,
 
                                 ae_had_info->fragment_counter++;
                                 if (ad_reassembled == true) {
-                                    p_add_proto_data(wmem_file_scope(), pinfo, proto_btle, (uint32_t)(pinfo->curr_layer_num) << 8, ae_had_info);
+                                    ae_had_info->complete = true;
                                 }
+                                /* Keep the reassembly state for later passes */
+                                p_add_proto_data(wmem_file_scope(), pinfo, proto_btle, (uint32_t)(pinfo->curr_layer_num) << 8, ae_had_info);
                             }
+                        }
+                        ae_had_info = (ae_had_info_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_btle, (uint32_t)(pinfo->curr_layer_num) << 8);
+                        if (ae_had_info != NULL && !(flags & 0x01) && (ae_had_info->adv_addr.len > 0)) {
+                            /* Copy Advertiser Address from AUX_ADV_IND if not present. */
+                            copy_address_shallow(&pinfo->src, &ae_had_info->adv_addr);
                         }
                         ad_processed = true;
                         break;
@@ -3329,11 +3353,6 @@ dissect_btle_adv(tvbuff_t *tvb,
                         ae_had_info = (ae_had_info_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_btle, (uint32_t)(pinfo->curr_layer_num) << 8);
                         if (ae_had_info != NULL) {
                             col_append_str(pinfo->cinfo, COL_INFO, " (EA HAD Reassembled)");
-
-                            if (!(flags & 0x01) && (ae_had_info->adv_addr.len > 0)) {
-                                /* Copy Advertiser Address from AUX_ADV_IND if not present. */
-                                copy_address_shallow(&pinfo->src, &ae_had_info->adv_addr);
-                            }
 
                             fd_head = fragment_get(&btle_ea_host_advertising_data_reassembly_table, pinfo, ae_had_info->first_frame_num, NULL);
                             assembled_tvb = process_reassembled_data(
@@ -3618,6 +3637,7 @@ dissect_btle_acl(tvbuff_t *tvb,
     case 0x01: /* Continuation fragment of an L2CAP message, or an Empty PDU */
         if (length > 0) {
             tvbuff_t *new_tvb = NULL;
+            bool save_fragmented = pinfo->fragmented;
 
             pinfo->fragmented = true;
             if (connection_info && !retransmit) {
@@ -3706,6 +3726,7 @@ dissect_btle_acl(tvbuff_t *tvb,
                 }
                 offset += length;
             }
+            pinfo->fragmented = save_fragmented;
         } else {
             col_set_str(pinfo->cinfo, COL_INFO, "Empty PDU");
         }
@@ -3715,6 +3736,8 @@ dissect_btle_acl(tvbuff_t *tvb,
         if (length > 0) {
             unsigned l2cap_len = tvb_get_letohs(tvb, offset);
             if (l2cap_len + 4 > length) { /* L2CAP PDU Length excludes the 4 octets header */
+                bool save_fragmented = pinfo->fragmented;
+
                 pinfo->fragmented = true;
                 if (connection_info && !retransmit) {
                     if (!pinfo->fd->visited) {
@@ -3750,6 +3773,7 @@ dissect_btle_acl(tvbuff_t *tvb,
                 col_set_str(pinfo->cinfo, COL_INFO, "L2CAP Fragment Start");
                 proto_tree_add_item(btle_tree, hf_l2cap_fragment, tvb, offset, length, ENC_NA);
                 offset += length;
+                pinfo->fragmented = save_fragmented;
             } else {
                 bthci_acl_data_t  *acl_data;
                 if (connection_info) {
@@ -5164,9 +5188,10 @@ dissect_btle_acl(tvbuff_t *tvb,
     if (wmem_tree) {
         connection_parameter_info_t *connection_parameter_info;
 
-        if (connection_info && connection_info->connection_parameter_update_info != NULL &&
+        if (!PINFO_FD_VISITED(pinfo) &&
+            connection_info && connection_info->connection_parameter_update_info != NULL &&
             btle_context && btle_context->event_counter_valid) {
-            if ( ((int16_t)btle_context->event_counter - connection_info->connection_parameter_update_instant) >= 0) {
+            if ((int16_t)(btle_context->event_counter - connection_info->connection_parameter_update_instant) >= 0) {
                 wmem_tree_insert32(wmem_tree, pinfo->num, connection_info->connection_parameter_update_info);
                 connection_info->connection_parameter_update_info = NULL;
             }
@@ -5463,6 +5488,7 @@ dissect_btle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     proto_tree           *btle_tree;
     proto_item           *sub_item;
     int                   offset = 0;
+    unsigned              pdu_offset;
     uint32_t              access_address, length;
     tvbuff_t              *next_tvb;
     connection_info_t     *connection_info = NULL;
@@ -5503,6 +5529,7 @@ dissect_btle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
         proto_tree_add_item(btle_tree, hf_coding_indicator, tvb, offset, 1, ENC_LITTLE_ENDIAN);
         offset += 1;
     }
+    pdu_offset = offset;
 
     if (btle_context) {
         btle_pdu_type = btle_context->pdu_type;
@@ -5512,6 +5539,7 @@ dissect_btle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
         /* No context to provide us with physical channel pdu type, make an assumption from the access address */
         btle_pdu_type = guess_btle_pdu_type_from_access(interface_id,
                                                         adapter_id,
+                                                        pinfo->num,
                                                         access_address);
     }
 
@@ -5590,6 +5618,7 @@ dissect_btle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     offset += dissect_crc(tvb,
                           btle_tree,
                           offset,
+                          pdu_offset,
                           pinfo,
                           length,
                           connection_info,
