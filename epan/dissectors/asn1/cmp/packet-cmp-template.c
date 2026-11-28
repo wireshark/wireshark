@@ -93,7 +93,6 @@ static const value_string cmp_pdu_types[] = {
 static int dissect_cmp_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data _U_)
 {
 	tvbuff_t   *next_tvb;
-	uint32_t   pdu_len;
 	uint8_t    pdu_type;
 	proto_item *item=NULL;
 	proto_item *ti=NULL;
@@ -109,7 +108,6 @@ static int dissect_cmp_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 		tree = proto_item_add_subtree(item, ett_cmp);
 	}
 
-	pdu_len=tvb_get_ntohl(tvb, 0);
 	pdu_type=tvb_get_uint8(tvb, 4);
 
 	if (pdu_type < 10) {
@@ -134,7 +132,7 @@ static int dissect_cmp_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 
 	switch(pdu_type){
 		case CMP_TYPE_PKIMSG:
-			next_tvb = tvb_new_subset_length(tvb, offset, pdu_len);
+			next_tvb = tvb_new_subset_remaining(tvb, offset);
 			dissect_cmp_pdu(next_tvb, pinfo, tree, NULL);
 			offset += tvb_reported_length_remaining(tvb, offset);
 			break;
@@ -158,12 +156,12 @@ static int dissect_cmp_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 			proto_tree_add_item(tcptrans_tree, hf_cmp_tcptrans_ttcb, tvb, offset, 4, ENC_TIME_SECS|ENC_BIG_ENDIAN);
 			offset += 4;
 
-			next_tvb = tvb_new_subset_length(tvb, offset, pdu_len);
+			next_tvb = tvb_new_subset_remaining(tvb, offset);
 			dissect_cmp_pdu(next_tvb, pinfo, tree, NULL);
 			offset += tvb_reported_length_remaining(tvb, offset);
 			break;
 		case CMP_TYPE_FINALMSGREP:
-			next_tvb = tvb_new_subset_length(tvb, offset, pdu_len);
+			next_tvb = tvb_new_subset_remaining(tvb, offset);
 			dissect_cmp_pdu(next_tvb, pinfo, tree, NULL);
 			offset += tvb_reported_length_remaining(tvb, offset);
 			break;
@@ -184,6 +182,10 @@ static unsigned get_cmp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
 	 * Get the length of the CMP-over-TCP packet.
 	 */
 	plen = tvb_get_ntohl(tvb, offset);
+
+	/* Do not let the length wrap around */
+	if (plen > UINT32_MAX - 4)
+		return UINT32_MAX;
 
 	return plen+4;
 }
@@ -209,6 +211,9 @@ dissect_cmp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
 
 	if(pdu_type == 10) {
 		/* post RFC2510 TCP transport */
+		if (!tvb_bytes_exist(tvb, 0, 8)) {
+			return 0;
+		}
 		pdu_type = tvb_get_uint8(tvb, 7);
 		offset = 7; /* post RFC2510 TCP transport header length */
 		/* arbitrary limit: assume a CMP over TCP pdu is never >10000 bytes
