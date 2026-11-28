@@ -338,8 +338,9 @@ dissect_bthcrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     bool             is_client_message = false;
     int              previous_proto;
 
-    previous_proto = (GPOINTER_TO_INT(wmem_list_frame_data(wmem_list_frame_prev(wmem_list_tail(pinfo->layers)))));
-    if (previous_proto == proto_btl2cap) {
+    wmem_list_frame_t *prev_frame = wmem_list_frame_prev(wmem_list_tail(pinfo->layers));
+    previous_proto = prev_frame ? GPOINTER_TO_INT(wmem_list_frame_data(prev_frame)) : -1;
+    if (previous_proto == proto_btl2cap && data) {
         btl2cap_data_t  *l2cap_data;
         wmem_tree_key_t  key[10];
         uint32_t         interface_id;
@@ -643,9 +644,9 @@ proto_register_bthcrp(void)
 void
 proto_reg_handoff_bthcrp(void)
 {
-    dissector_add_string("bluetooth.uuid", "12", bthcrp_handle);
-    dissector_add_string("bluetooth.uuid", "14", bthcrp_handle);
-    dissector_add_string("bluetooth.uuid", "16", bthcrp_handle);
+    dissector_add_string("bluetooth.uuid", "0012", bthcrp_handle);
+    dissector_add_string("bluetooth.uuid", "0014", bthcrp_handle);
+    dissector_add_string("bluetooth.uuid", "0016", bthcrp_handle);
     dissector_add_string("bluetooth.uuid", "1125", bthcrp_handle);
     dissector_add_string("bluetooth.uuid", "1126", bthcrp_handle);
     dissector_add_string("bluetooth.uuid", "1127", bthcrp_handle);
