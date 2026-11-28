@@ -1898,11 +1898,10 @@ reassemble_continuation_state(tvbuff_t *tvb, packet_info *pinfo,
                     tid_request->chandle == chandle &&
                     tid_request->psm == psm &&
                     tid_request->tid == tid) {
-                tvbuff_t *next_tvb;
-
-                next_tvb = attribute_list_tvb(tvb, pinfo, tid_request->data);
-
-                if (new_tvb) *new_tvb = next_tvb;
+                /* Do not rebuild the list accumulated so far for every
+                 * partial response: that is quadratic in the number of
+                 * continued responses. Only the final response gets a
+                 * reassembled tvb; a partial one just shows its fragment. */
                 if (tid_request->continuation_state_length && is_first) *is_first = false;
 
                 if (uuid_array) *uuid_array = tid_request->uuid_array;

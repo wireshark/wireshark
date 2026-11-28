@@ -23733,7 +23733,9 @@ class TestDissectBtsdp:
                     '-Y', 'btsdp.partial_attribute_list || btsdp.reassembled_attribute_list',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
-            assert stdout.split() == ['23', '25', '43', '45', '51', '53']
+            # only the final responses (25, 45, 51, 53) show the attribute
+            # list: a partial response (23, 43) shows just its fragment
+            assert stdout.split() == ['25', '45', '51', '53']
 
     def test_btsdp_did(self, cmd_tshark, capture_file, test_env):
         '''Device ID records: the Vendor ID is named from the Bluetooth SIG
