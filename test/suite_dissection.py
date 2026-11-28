@@ -32378,22 +32378,24 @@ class TestDissectComponentStatus:
                     or 'Workload: %s,00%%' % workload in stdout)
 
     def test_componentstatus_stat(self, cmd_tshark, capture_file, test_env):
-        '''The share columns of the statistics are decimals, and a bytes
-        share of messages whose lengths are all 0 is 0 (the reproducers of
-        "ComponentStatus: Show the share columns of the statistics as
-        decimals").'''
+        '''The share columns of the statistics are decimals (the
+        reproducers of "ComponentStatus: Show the share columns of the
+        statistics as decimals"), and the bytes are the size of the
+        dissected messages, not the length field of the first report,
+        which is 0 ("Component Status: Count the actual message size in
+        the tap").'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('componentstatus_coverage.pcap.gz'),
                 '-q', '-z', 'componentstatusprotocol,stat',
             ), encoding='utf-8', env=test_env)
-        assert ('ComponentStatus Report    |9 |100.000 % |2623 |100.000 % |' in stdout
-                or 'ComponentStatus Report    |9 |100,000 % |2623 |100,000 % |' in stdout)
+        assert ('ComponentStatus Report    |9 |100.000 % |2927 |100.000 % |' in stdout
+                or 'ComponentStatus Report    |9 |100,000 % |2927 |100,000 % |' in stdout)
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('componentstatus_coverage.pcap.gz'),
                 '-q', '-z', 'componentstatusprotocol,stat,frame.number==1',
             ), encoding='utf-8', env=test_env)
-        assert ('ComponentStatus Report    |1 |100.000 % |0 |0.000 % |' in stdout
-                or 'ComponentStatus Report    |1 |100,000 % |0 |0,000 % |' in stdout)
+        assert ('ComponentStatus Report    |1 |100.000 % |312 |100.000 % |' in stdout
+                or 'ComponentStatus Report    |1 |100,000 % |312 |100,000 % |' in stdout)
 
 
 class TestDissectCops:
