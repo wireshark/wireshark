@@ -27465,6 +27465,46 @@ class TestDissectCeph:
             ), encoding='utf-8', env=test_env)
         assert stdout.split() == ['1430', '19,20,20', '20', 'ec42']
 
+    def test_ceph_pdu_state(self, cmd_tshark, capture_file, test_env):
+        '''The connection state is kept per frame and numbered by PDU:
+        segments of 300 KEEPALIVE PDUs (frames 10, 21, 22) give every PDU
+        the same node names in one and two passes, also when the client
+        uses port 65535, and the full decoding of both passes is the
+        same. A pg_create_t that is larger than its content (frame 8) is
+        decoded once with a warning, one that declares a size smaller than
+        its content (frame 9) ends the message as malformed and its bytes
+        are not decoded again as the next items.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ceph_pdu_state.pcap.gz'),
+                    '-Y', 'ceph.tag == 9', '-Tfields', '-eframe.number',
+                    '-eceph.src', '-eceph.dst',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [(r[0], r[1].split(','), r[2].split(',')) for r in rows] == [
+                ('10', ['Unknown'] * 300, ['mon0'] * 300),
+                ('21', ['Unknown'] * 300, ['mon0'] * 300),
+                ('22', ['mon0'] * 300, ['Unknown'] * 300),
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ceph_pdu_state.pcap.gz'),
+                    '-Y', 'ceph.msg.osd.pg.create.mkpg', '-Tfields', '-eframe.number',
+                    '-eceph.msg.osd.pg.create.mkpg', '-eceph.pg_create.epoch',
+                    '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '7\t1,1\t15,15\t\t',
+                '8\t1,1\t15,15\t8 unused bytes\t',
+                '9\t1\t15\t21 overrun bytes,Malformed Packet (Exception occurred)'
+                '\t[Malformed Packet: Ceph],_ws.malformed',
+                '20\t1,1\t15,15\t\t',
+            ]
+            outputs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ceph_pdu_state.pcap.gz'), '-Y', 'ceph', '-O', 'ceph',
+                ), encoding='utf-8', env=test_env))
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectCesoeth:
     def test_cesoeth_protocols(self, cmd_tshark, capture_file, test_env):
