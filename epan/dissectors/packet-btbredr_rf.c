@@ -539,6 +539,30 @@ is_reserved_lap(uint32_t lap)
     return (lap >= 0x9e8b00) && (lap <= 0x9e8b3f);
 }
 
+static device_info_t *
+lookup_device_info(uint32_t interface_id, uint32_t adapter_id, uint32_t lap, uint32_t pktnum)
+{
+    device_info_t *dinfo;
+    wmem_tree_key_t key[5];
+    key[0].length = 1;
+    key[0].key = &interface_id;
+    key[1].length = 1;
+    key[1].key = &adapter_id;
+    key[2].length = 1;
+    key[2].key = &lap;
+    key[3].length = 1;
+    key[3].key = &pktnum;
+    key[4].length = 0;
+    key[4].key = NULL;
+    dinfo = (device_info_t *) wmem_tree_lookup32_array_le(device_info_tree, key);
+    if (!dinfo)
+        return NULL;
+    if (dinfo->interface_id != interface_id || dinfo->adapter_id != adapter_id ||
+        extract_lap(dinfo->bd_addr) != lap)
+        return NULL;
+    return dinfo;
+}
+
 static connection_info_t *
 lookup_connection_info(uint32_t interface_id, uint32_t adapter_id, uint32_t lap, uint32_t ltaddr, uint32_t pktnum)
 {
@@ -614,6 +638,7 @@ void
 btbredr_rf_remove_esco_link(connection_info_t *cinfo, packet_info *pinfo, uint8_t handle)
 {
     connection_info_t *ecinfo;
+    connection_info_t *removed;
     uint32_t lap;
     wmem_tree_key_t key[6];
     if (!cinfo || !pinfo)
@@ -639,7 +664,12 @@ btbredr_rf_remove_esco_link(connection_info_t *cinfo, packet_info *pinfo, uint8_
         key[4].key = &pinfo->num;
         key[5].length = 0;
         key[5].key = NULL;
-        wmem_tree_insert32_array(connection_info_tree, key, ecinfo);
+        /* Insert a copy that is no longer an eSCO link as the removal
+         * marker; inserting ecinfo itself would leave the link in place. */
+        removed = wmem_new(wmem_file_scope(), connection_info_t);
+        *removed = *ecinfo;
+        removed->esco = 0;
+        wmem_tree_insert32_array(connection_info_tree, key, removed);
     }
 }
 
@@ -753,19 +783,8 @@ dissect_btbredr_rf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
     lap = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN) & 0xffffff;
     offset += 4;
 
-    if (!is_reserved_lap(lap)) {
-        wmem_tree_key_t key[4];
-        key[0].length = 1;
-        key[0].key = &interface_id;
-        key[1].length = 1;
-        key[1].key = &adapter_id;
-        key[2].length = 1;
-        key[2].key = &lap;
-        key[3].length = 0;
-        key[3].key = NULL;
-
-        device_info = (device_info_t *) wmem_tree_lookup32_array(device_info_tree, key);
-    }
+    if (!is_reserved_lap(lap))
+        device_info = lookup_device_info(interface_id, adapter_id, lap, pinfo->num);
 
     if (device_info) {
         direction = (device_info->dir == pinfo->p2p_dir) ? BDADDR_CENTRAL : BDADDR_PERIPHERAL;
@@ -1845,31 +1864,31 @@ dissect_btbredr_fhs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
     offset += 4;
     ltaddr = ltaddr_clk_pgscan & 0x00000007;
 
-    {
-        wmem_tree_key_t key[4];
+    device_info = lookup_device_info(interface_id, adapter_id, lap, pinfo->num);
+    if (!device_info && !pinfo->fd->visited) {
+        wmem_tree_key_t key[5];
         key[0].length = 1;
         key[0].key = &interface_id;
         key[1].length = 1;
         key[1].key = &adapter_id;
         key[2].length = 1;
         key[2].key = &lap;
-        key[3].length = 0;
-        key[3].key = NULL;
+        key[3].length = 1;
+        key[3].key = &pinfo->num;
+        key[4].length = 0;
+        key[4].key = NULL;
 
-        device_info = (device_info_t *) wmem_tree_lookup32_array(device_info_tree, key);
-        if (!device_info && !pinfo->fd->visited) {
-            device_info = wmem_new0(wmem_file_scope(), device_info_t);
-            device_info->interface_id   = interface_id;
-            device_info->adapter_id     = adapter_id;
-            device_info->bd_addr[0]     = nap >> 8;
-            device_info->bd_addr[1]     = nap >> 0;
-            device_info->bd_addr[2]     = uap;
-            device_info->bd_addr[3]     = lap >> 16;
-            device_info->bd_addr[4]     = lap >> 8;
-            device_info->bd_addr[5]     = lap;
-            device_info->dir            = pinfo->p2p_dir;
-            wmem_tree_insert32_array(device_info_tree, key, device_info);
-        }
+        device_info = wmem_new0(wmem_file_scope(), device_info_t);
+        device_info->interface_id   = interface_id;
+        device_info->adapter_id     = adapter_id;
+        device_info->bd_addr[0]     = nap >> 8;
+        device_info->bd_addr[1]     = nap >> 0;
+        device_info->bd_addr[2]     = uap;
+        device_info->bd_addr[3]     = lap >> 16;
+        device_info->bd_addr[4]     = lap >> 8;
+        device_info->bd_addr[5]     = lap;
+        device_info->dir            = pinfo->p2p_dir;
+        wmem_tree_insert32_array(device_info_tree, key, device_info);
     }
     if (ltaddr) {
         connection_info = lookup_connection_info(interface_id, adapter_id, lap, ltaddr, pinfo->num);
