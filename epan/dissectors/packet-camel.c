@@ -62,12 +62,6 @@ static uint32_t opcode=0;
 static uint32_t errorCode=0;
 static uint32_t camel_ver;
 
-/* When several Camel components are received in a single TCAP message,
-   we have to use several buffers for the stored parameters
-   because else this data are erased during TAP dissector call */
-#define MAX_CAMEL_INSTANCE 10
-static int camelsrt_global_current=0;
-static struct camelsrt_info_t camelsrt_global_info[MAX_CAMEL_INSTANCE];
 
 /* ROSE context */
 static rose_ctx_t camel_rose_ctx;
@@ -7640,7 +7634,7 @@ camelsrt_tcap_matching(tvbuff_t *tvb _U_, packet_info *pinfo,
 #ifdef DEBUG_CAMELSRT
   dbg(11,"Camel_CallBack ");
 #endif
-  p_camelsrt_info=camelsrt_razinfo();
+  p_camelsrt_info=camelsrt_razinfo(pinfo);
 
   p_camelsrt_info->tcap_context=p_tcap_context;
   if (p_tcap_context) {
@@ -8081,18 +8075,13 @@ camelsrt_call_matching(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
  * Data are linked to a TCAP transaction
  */
 struct camelsrt_info_t *
-camelsrt_razinfo(void)
+camelsrt_razinfo(packet_info *pinfo)
 {
   struct camelsrt_info_t *p_camelsrt_info ;
 
-  /* Global buffer for packet extraction */
-  camelsrt_global_current++;
-  if(camelsrt_global_current==MAX_CAMEL_INSTANCE){
-    camelsrt_global_current=0;
-  }
-
-  p_camelsrt_info=&camelsrt_global_info[camelsrt_global_current];
-  memset(p_camelsrt_info,0,sizeof(struct camelsrt_info_t));
+  /* One buffer per component: the tap keeps the pointer queued until the
+     end of the frame. */
+  p_camelsrt_info = wmem_new0(pinfo->pool, struct camelsrt_info_t);
 
   p_camelsrt_info->opcode=255;
 
@@ -8140,6 +8129,10 @@ dissect_camel_all(int version, const char* col_protocol, const char* suffix,
 
   camel_ver = version;
 
+  /* The PDP type is only valid within one message */
+  PDPTypeOrganization = 0;
+  PDPTypeNumber = 0;
+
   /* create display subtree for the protocol */
   if(parent_tree){
      item = proto_tree_add_item(parent_tree, proto_camel, tvb, 0, -1, ENC_NA);
@@ -8148,7 +8141,7 @@ dissect_camel_all(int version, const char* col_protocol, const char* suffix,
   }
   /* camelsrt reset counter, and initialise global pointer
      to store service response time related data */
-  gp_camelsrt_info=camelsrt_razinfo();
+  gp_camelsrt_info=camelsrt_razinfo(pinfo);
 
   dissect_camel_camelPDU(false, tvb, 0, &asn1_ctx , tree, -1, p_private_tcap);
 

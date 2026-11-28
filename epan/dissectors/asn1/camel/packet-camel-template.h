@@ -104,7 +104,7 @@ struct camelsrt_info_t {
  * Initialize the Message Info used by the main dissector
  * Data are linked to a TCAP transaction
  */
-struct camelsrt_info_t * camelsrt_razinfo(void);
+struct camelsrt_info_t * camelsrt_razinfo(packet_info *pinfo);
 
 /**
  * Service Response Time analyze, called just after the camel dissector
