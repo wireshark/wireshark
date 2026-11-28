@@ -1311,7 +1311,7 @@ dissect_chld_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     if (!check_chld(role, type)) return false;
 
     if (role == ROLE_HS && type == TYPE_ACTION && parameter_number == 0) {
-        value = get_uint_parameter(parameter_stream, 1);
+        value = get_uint_parameter(parameter_stream, parameter_length > 0 ? 1 : 0);
 
         if (parameter_length >= 2) {
             if (tvb_get_uint8(tvb, offset + 1) == 'x') {
@@ -1645,7 +1645,7 @@ dissect_cnum_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item  *pitem;
     uint32_t     value;
 
-    if (!(role == ROLE_AG && type == TYPE_RESPONSE)) return true;
+    if (!(role == ROLE_AG && type == TYPE_RESPONSE)) return false;
     if (parameter_number > 5) return false;
 
     switch (parameter_number) {
@@ -1694,7 +1694,7 @@ dissect_vts_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item  *pitem;
     uint32_t     value;
 
-    if (!(role == ROLE_HS && type == TYPE_ACTION)) return true;
+    if (!(role == ROLE_HS && type == TYPE_ACTION)) return false;
     if (parameter_number > 1) return false;
 
     switch (parameter_number) {
@@ -1720,7 +1720,7 @@ dissect_ciev_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     uint32_t     value;
     unsigned     indicator_index;
 
-    if (!(role == ROLE_AG && type == TYPE_RESPONSE)) return true;
+    if (!(role == ROLE_AG && type == TYPE_RESPONSE)) return false;
     if (parameter_number > 1) return false;
 
     switch (parameter_number) {
