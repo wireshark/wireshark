@@ -32478,6 +32478,21 @@ class TestDissectCommunityIdCoverage:
             '47\t99\t1:qo9ZnHKd7rxCPSh5JqG7GenNLoI=',
         ]
 
+    def test_communityid_ipv6_ip_only(self, cmd_tshark, capture_file, test_env):
+        '''communityid_ipv6.pcap.gz: an ESP flow (IP protocol 50, no ports)
+        over IPv4 (frame 1) and over IPv6 (frame 2) gets a hash in one and
+        two passes (the IPv6 flow got none before the fix).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '--enable-protocol', 'communityid',
+                    '-r', capture_file('communityid_ipv6.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ecommunityid.hash',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t1:1Pi0i107PPs72n4uQ5aFS5GetRY=',
+                '2\t1:JIAyWiD7dl1e74CJAdetAUPF/To=',
+            ]
+
 
 class TestDissectComponentStatus:
     def test_componentstatus_protocols(self, cmd_tshark, capture_file, test_env):
