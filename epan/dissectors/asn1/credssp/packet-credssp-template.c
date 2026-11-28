@@ -14,6 +14,7 @@
 #include <epan/packet.h>
 #include <epan/asn1.h>
 #include <epan/tap.h>
+#include <epan/exceptions.h>
 #include <epan/exported_pdu.h>
 #include <wsutil/array.h>
 
@@ -91,21 +92,21 @@ dissect_credssp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
 	return dissect_TSRequest_PDU(tvb, pinfo, tree, data);
 }
 
+/* Look for SEQUENCE, CONTEXT 0, and INTEGER 2. The BER lengths can reach
+ * past the data checked by the caller, so a short tvb must not throw out
+ * of the heuristic. */
 static bool
-dissect_credssp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data)
+credssp_heur_check(tvbuff_t *tvb)
 {
-  asn1_ctx_t asn1_ctx;
-  int offset = 0;
-  int8_t ber_class;
-  bool pc;
-  int32_t tag;
-  uint32_t length;
-  int8_t ver;
+  volatile bool match = false;
 
-  asn1_ctx_init(&asn1_ctx, ASN1_ENC_BER, true, pinfo);
+  TRY {
+    unsigned offset = 0;
+    int8_t ber_class;
+    bool pc;
+    int32_t tag;
+    uint32_t length;
 
-  /* Look for SEQUENCE, CONTEXT 0, and INTEGER 2 */
-  if(tvb_captured_length(tvb) > 7) {
     offset = get_ber_identifier(tvb, offset, &ber_class, &pc, &tag);
     if((ber_class == BER_CLASS_UNI) && (tag == BER_UNI_TAG_SEQUENCE) && (pc == true)) {
       offset = get_ber_length(tvb, offset, NULL, NULL);
@@ -115,23 +116,37 @@ dissect_credssp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
         offset = get_ber_identifier(tvb, offset, &ber_class, &pc, &tag);
         if((ber_class == BER_CLASS_UNI) && (tag == BER_UNI_TAG_INTEGER)) {
           offset = get_ber_length(tvb, offset, &length, NULL);
-          ver = tvb_get_uint8(tvb, offset);
+          int8_t ver = (int8_t)tvb_get_uint8(tvb, offset);
           if((length == 1) && (ver > 1) && (ver < 99)) {
-            if (have_tap_listener(exported_pdu_tap)) {
-              exp_pdu_data_t *exp_pdu_data = export_pdu_create_common_tags(pinfo, "credssp", EXP_PDU_TAG_DISSECTOR_NAME);
-
-              exp_pdu_data->tvb_captured_length = tvb_captured_length(tvb);
-              exp_pdu_data->tvb_reported_length = tvb_reported_length(tvb);
-              exp_pdu_data->pdu_tvb = tvb;
-
-              tap_queue_packet(exported_pdu_tap, pinfo, exp_pdu_data);
-            }
-            dissect_credssp(tvb, pinfo, parent_tree, data);
-            return true;
+            match = true;
           }
         }
       }
     }
+  }
+  CATCH_BOUNDS_ERRORS {
+    match = false;
+  }
+  ENDTRY;
+
+  return match;
+}
+
+static bool
+dissect_credssp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data)
+{
+  if(tvb_captured_length(tvb) > 7 && credssp_heur_check(tvb)) {
+    if (have_tap_listener(exported_pdu_tap)) {
+      exp_pdu_data_t *exp_pdu_data = export_pdu_create_common_tags(pinfo, "credssp", EXP_PDU_TAG_DISSECTOR_NAME);
+
+      exp_pdu_data->tvb_captured_length = tvb_captured_length(tvb);
+      exp_pdu_data->tvb_reported_length = tvb_reported_length(tvb);
+      exp_pdu_data->pdu_tvb = tvb;
+
+      tap_queue_packet(exported_pdu_tap, pinfo, exp_pdu_data);
+    }
+    dissect_credssp(tvb, pinfo, parent_tree, data);
+    return true;
   }
   return false;
 }

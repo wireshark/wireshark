@@ -103,6 +103,7 @@ TSRemoteGuardPackageCred/packageName TYPE = FT_STRING DISPLAY = BASE_NONE STRING
 #.FN_BODY TSRemoteGuardPackageCred/packageName VAL_PTR = &pname HF_INDEX = -1
 	tvbuff_t *pname = NULL;
 
+	credssp_TS_RGC_package = TS_RGC_UNKNOWN;
 %(DEFAULT_BODY)s
 
 	if(pname != NULL) {
