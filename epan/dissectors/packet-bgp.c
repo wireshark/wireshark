@@ -10632,9 +10632,9 @@ static void dissect_bgp_bier_tlv(proto_tree *tree, tvbuff_t *tvb, packet_info *p
  * Dissect BGP path attributes
  *
  */
-void
+static void
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len, unsigned tvb_off, packet_info *pinfo)
+dissect_bgp_path_attr_list(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len, unsigned tvb_off, packet_info *pinfo)
 {
     uint8_t       bgpa_flags;                 /* path attributes          */
     uint8_t       bgpa_type;
@@ -12210,7 +12210,7 @@ dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len
                     if (alen > 4) {
                         ti =  proto_tree_add_item(subtree2, hf_bgp_update_path_attributes, tvb, o+i+aoff+4, alen-4, ENC_NA);
                         attr_set_subtree = proto_item_add_subtree(ti, ett_bgp_attrs);
-                        dissect_bgp_path_attr(attr_set_subtree, tvb, alen-4, o+i+aoff+4, pinfo);
+                        dissect_bgp_path_attr_list(attr_set_subtree, tvb, alen-4, o+i+aoff+4, pinfo);
                     }
                 } else {
                     proto_tree_add_expert_format(subtree2, pinfo, &ei_bgp_length_invalid, tvb, o + i + aoff, alen,
@@ -12348,6 +12348,87 @@ dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len
         i += alen + aoff;
     }
     decrement_dissection_depth(pinfo);
+}
+
+/*
+ * Forget what the previous BGP message of this frame, or the previous
+ * pass over it, left behind: the Encapsulation community tunnel type, the
+ * AFI/SAFI and the LINK_STATE position.
+ */
+static void
+reset_bgp_attr_state(packet_info *pinfo)
+{
+    path_attr_data *pdata = load_path_attr_data(pinfo);
+    afi_safi_data *adata = load_afi_safi_data(pinfo);
+
+    if (pdata) {
+        memset(pdata, 0, sizeof(*pdata));
+    }
+    if (adata) {
+        memset(adata, 0, sizeof(*adata));
+    }
+    p_remove_proto_data(pinfo->pool, pinfo, proto_bgp, LINK_STATE_DATA_KEY);
+}
+
+/*
+ * The attributes have no fixed order on the wire, but the decoding of the
+ * NLRI and of the communities depends on the AFI/SAFI of MP_[UN]REACH_NLRI
+ * and on the Encapsulation community. Look for them before decoding so that
+ * the output does not depend on the attribute order or on the pass.
+ */
+static void
+prescan_bgp_path_attr(packet_info *pinfo, tvbuff_t *tvb, unsigned path_attr_len, unsigned tvb_off)
+{
+    unsigned i = 0;
+
+    while (i + 3 <= path_attr_len && tvb_bytes_exist(tvb, tvb_off + i, 3)) {
+        uint8_t  flags = tvb_get_uint8(tvb, tvb_off + i);
+        uint8_t  type = tvb_get_uint8(tvb, tvb_off + i + 1);
+        unsigned alen, aoff;
+
+        if (flags & BGP_ATTR_FLAG_EXTENDED_LENGTH) {
+            if (i + 4 > path_attr_len || !tvb_bytes_exist(tvb, tvb_off + i, 4))
+                return;
+            alen = tvb_get_ntohs(tvb, tvb_off + i + BGP_SIZE_OF_PATH_ATTRIBUTE);
+            aoff = BGP_SIZE_OF_PATH_ATTRIBUTE + 2;
+        } else {
+            alen = tvb_get_uint8(tvb, tvb_off + i + BGP_SIZE_OF_PATH_ATTRIBUTE);
+            aoff = BGP_SIZE_OF_PATH_ATTRIBUTE + 1;
+        }
+        if (aoff + alen > path_attr_len - i || !tvb_bytes_exist(tvb, tvb_off + i + aoff, alen))
+            return;
+
+        if ((type == BGPTYPE_MP_REACH_NLRI || type == BGPTYPE_MP_UNREACH_NLRI) && alen >= 3) {
+            save_afi_safi_data(pinfo, tvb_get_ntohs(tvb, tvb_off + i + aoff),
+                                      tvb_get_uint8(tvb, tvb_off + i + aoff + 2));
+        } else if (type == BGPTYPE_EXTENDED_COMMUNITY) {
+            unsigned k;
+            for (k = 0; k + 8 <= alen; k += 8) {
+                if (tvb_get_uint8(tvb, tvb_off + i + aoff + k) == BGP_EXT_COM_TYPE_HIGH_TR_OPAQUE &&
+                    tvb_get_uint8(tvb, tvb_off + i + aoff + k + 1) == BGP_EXT_COM_STYPE_OPA_ENCAP) {
+                    save_path_attr_encaps_tunnel_type(pinfo, tvb_get_ntohs(tvb, tvb_off + i + aoff + k + 6));
+                }
+            }
+        }
+        i += aoff + alen;
+    }
+}
+
+/*
+ * Dissect BGP path attributes
+ */
+void
+dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len, unsigned tvb_off, packet_info *pinfo)
+{
+    proto_item *ti;
+    proto_tree *subtree3;
+    int         advance;
+
+    reset_bgp_attr_state(pinfo);
+    prescan_bgp_path_attr(pinfo, tvb, path_attr_len, tvb_off);
+
+    dissect_bgp_path_attr_list(subtree, tvb, path_attr_len, tvb_off, pinfo);
+
     {
         /* FF: postponed BGPTYPE_LINK_STATE_ATTR dissection */
         link_state_data *data = load_link_state_data(pinfo);
@@ -12363,7 +12444,9 @@ dissect_bgp_path_attr(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_attr_len
             }
         }
     }
+    p_remove_proto_data(pinfo->pool, pinfo, proto_bgp, LINK_STATE_DATA_KEY);
 }
+
 /*
  * Dissect a BGP UPDATE message.
  */
@@ -12607,6 +12690,7 @@ example 2
     /* SAFI */
     proto_tree_add_item_ret_uint(tree, hf_bgp_route_refresh_safi, tvb, p, 1, ENC_BIG_ENDIAN, &safi);
     p++;
+    reset_bgp_attr_state(pinfo);
     save_afi_safi_data(pinfo, (uint16_t)afi, (uint8_t)safi);
 
     if ( hlen == BGP_HEADER_SIZE + 4 )
