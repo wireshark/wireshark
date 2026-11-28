@@ -343,7 +343,7 @@ dissect_cbor_negative_integer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cbo
 		arg = type_minor;
 		value = (int64_t)-1 - arg;
 		/* Keep correct bit representation with a modified value. */
-		proto_tree_add_int64_bits_format_value(subtree, hf_cbor_type_nint, tvb, 3, 5, type_minor, ENC_BIG_ENDIAN, "%" PRId64, value);
+		proto_tree_add_int64_bits_format_value(subtree, hf_cbor_type_nint, tvb, *offset * 8 + 3, 5, type_minor, ENC_BIG_ENDIAN, "%" PRId64, value);
 	} else {
 		proto_tree_add_item(subtree, hf_cbor_item_integer_size, tvb, *offset, 1, ENC_BIG_ENDIAN);
 	}
@@ -1146,6 +1146,24 @@ dissect_cbor_main_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cbor_tree,
 	return valid;
 }
 
+/** Dissect one top level item and restore the nesting depth if it throws.
+ */
+static bool
+dissect_cbor_top_item(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cbor_tree, int *offset, cbor_diag_ctx_t *ctx) {
+	unsigned saved_depth = p_get_proto_depth(pinfo, proto_cbor);
+	volatile bool ok = false;
+
+	TRY {
+		ok = dissect_cbor_main_type(tvb, pinfo, cbor_tree, offset, ctx);
+	}
+	FINALLY {
+		p_set_proto_depth(pinfo, proto_cbor, saved_depth);
+	}
+	ENDTRY;
+
+	return ok;
+}
+
 /** Internal dissector with context.
  */
 static int
@@ -1160,7 +1178,7 @@ dissect_cbor_ctx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 	cbor_root = proto_tree_add_item(tree, proto_cbor, tvb, offset, -1, ENC_NA);
 	cbor_tree = proto_item_add_subtree(cbor_root, ett_cbor);
 
-	dissect_cbor_main_type(tvb, pinfo, cbor_tree, &offset, ctx);
+	dissect_cbor_top_item(tvb, pinfo, cbor_tree, &offset, ctx);
 
 	proto_item_set_len(cbor_root, offset);
 	return offset;
@@ -1192,7 +1210,7 @@ dissect_cborseq_ctx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
 			wmem_strbuf_append(ctx->buf, ", ");
 		}
 
-		if (!dissect_cbor_main_type(tvb, pinfo, cbor_tree, &offset, ctx)) {
+		if (!dissect_cbor_top_item(tvb, pinfo, cbor_tree, &offset, ctx)) {
 			break;
 		}
 		++count;
