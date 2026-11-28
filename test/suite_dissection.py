@@ -18353,6 +18353,28 @@ class TestDissectBluetooth:
             'Rcvd Read By Group Type Response, Attribute List Length: 1, Apple Notification Center Service',
         ]
 
+    def test_bluetooth_findmy_source(self, cmd_tshark, capture_file, test_env):
+        '''An Apple Find My entry uses the advertiser address as the first
+        octets of the public key only when there is a device address:
+        Exported PDUs have none and advertising data sent in an HCI
+        command has the source "host". Both are decoded without the
+        generated X coordinate (they used to crash and over-read), the
+        LE Link Layer advertisement has it, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('bluetooth_findmy.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-ebluetooth.apple.findmy.publickey',
+                    '-ebluetooth.apple.findmy.publickey.xcord',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            public_key = '0102030405060708090a0b0c0d0e0f10111213141516'
+            assert stdout.splitlines() == [
+                '1\t' + public_key + '\t\t\t',
+                '2\t' + public_key + '\t\t\t',
+                '3\t' + public_key + '\t\t\t',
+                '4\t' + public_key + '\t40ffee0000030102030405060708090a0b0c0d0e0f10111213141516\t\t',
+            ]
+
 
 BMC_RLC_HEUR = ('--enable-heuristic', 'rlc_udp')
 
