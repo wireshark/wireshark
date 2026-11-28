@@ -114,7 +114,7 @@ dissect_btavctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     int             previous_proto;
 
     previous_proto = (GPOINTER_TO_INT(wmem_list_frame_data(wmem_list_frame_prev(wmem_list_tail(pinfo->layers)))));
-    if (previous_proto == proto_btl2cap) {
+    if (previous_proto == proto_btl2cap && data != NULL) {
         btl2cap_data_t  *l2cap_data;
 
         l2cap_data = (btl2cap_data_t *) data;
@@ -179,7 +179,7 @@ dissect_btavctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
             uuid.data[0] = pid >> 8;
             uuid.data[1] = pid & 0xFF;
 
-            value_data = wmem_strdup(wmem_file_scope(), print_numeric_bluetooth_uuid(pinfo->pool, &uuid));
+            value_data = wmem_strdup(pinfo->pool, print_numeric_bluetooth_uuid(pinfo->pool, &uuid));
 
             p_add_proto_data(pinfo->pool, pinfo, proto_bluetooth, PROTO_DATA_BLUETOOTH_SERVICE_UUID, value_data);
         }
@@ -484,7 +484,7 @@ proto_register_btavctp(void)
 void
 proto_reg_handoff_btavctp(void)
 {
-    dissector_add_string("bluetooth.uuid", "17", btavctp_handle);
+    dissector_add_string("bluetooth.uuid", "0017", btavctp_handle);
 
     dissector_add_uint("btl2cap.psm", BTL2CAP_PSM_AVCTP_CTRL, btavctp_handle);
     dissector_add_uint("btl2cap.psm", BTL2CAP_PSM_AVCTP_BRWS, btavctp_handle);
