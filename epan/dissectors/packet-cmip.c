@@ -672,6 +672,7 @@ dissect_cmip_T_attributeId_globalForm(bool implicit_tag _U_, tvbuff_t *tvb _U_, 
     offset = dissect_ber_object_identifier_str(implicit_tag, actx, tree, tvb, offset, hf_index, &actx->external.direct_reference);
 
   actx->external.direct_ref_present = (actx->external.direct_reference != NULL) ? true : false;
+  actx->external.indirect_ref_present = false;
 
 
   return offset;
@@ -681,6 +682,9 @@ dissect_cmip_T_attributeId_globalForm(bool implicit_tag _U_, tvbuff_t *tvb _U_, 
 
 static unsigned
 dissect_cmip_T_attributeIdlocalForm(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* Do not use the OID of the previous attribute for this one */
+  actx->external.direct_reference = NULL;
+  actx->external.direct_ref_present = false;
     offset = dissect_ber_integer(implicit_tag, actx, tree, tvb, offset, hf_index,
                                                 (uint32_t*)&actx->external.indirect_reference);
 
@@ -3754,6 +3758,8 @@ static const ber_sequence_t Invoke_sequence[] = {
 
 static unsigned
 dissect_cmip_Invoke(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* A global form opcode does not set it: do not keep the one of an earlier PDU */
+  opcode = UINT32_MAX;
   opcode_type=OPCODE_INVOKE;
   col_prepend_fstr(actx->pinfo->cinfo, COL_INFO, "Invoke ");
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
@@ -3830,6 +3836,8 @@ static const ber_sequence_t ReturnResult_sequence[] = {
 
 static unsigned
 dissect_cmip_ReturnResult(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* A global form opcode does not set it: do not keep the one of an earlier PDU */
+  opcode = UINT32_MAX;
   opcode_type=OPCODE_RETURN_RESULT;
   col_prepend_fstr(actx->pinfo->cinfo, COL_INFO, "ReturnResult ");
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
@@ -3927,6 +3935,8 @@ static const ber_sequence_t ReturnError_sequence[] = {
 
 static unsigned
 dissect_cmip_ReturnError(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* A global form opcode does not set it: do not keep the one of an earlier PDU */
+  opcode = UINT32_MAX;
   opcode_type=OPCODE_RETURN_ERROR;
   col_prepend_fstr(actx->pinfo->cinfo, COL_INFO, "ReturnError ");
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
@@ -4045,6 +4055,8 @@ static const ber_sequence_t Reject_sequence[] = {
 
 static unsigned
 dissect_cmip_Reject(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* A global form opcode does not set it: do not keep the one of an earlier PDU */
+  opcode = UINT32_MAX;
   opcode_type=OPCODE_REJECT;
   col_prepend_fstr(actx->pinfo->cinfo, COL_INFO, "Reject ");
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
