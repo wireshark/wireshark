@@ -74,7 +74,6 @@ dissect_marker(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
     proto_tree_add_item(marker_tree, hf_cisco_erspan_utcoffset, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset+= 2;
 
-    /* TODO: is this field really 6 bytes?? */
     proto_tree_add_item(marker_tree, hf_cisco_erspan_timestamp, tvb, offset, 8, ENC_BIG_ENDIAN);
     offset+=8;
 
@@ -135,12 +134,12 @@ proto_register_erspan_marker(void)
         FT_UINT16, BASE_DEC, NULL, 0x00ff,
         NULL, HFILL }
     },
-    /* Timestamp is actually a 48-bit value, packed across 2 32-bit integers
+    /* Timestamp is a 48-bit value in an 8-byte field, packed across 2 32-bit integers
      * Timestamp_hi : 0000 ffff (high 16-bits)
      * Timestamp_lo : ffff ffff (low 32-bits) */
     { &hf_cisco_erspan_timestamp,
       { "ASIC 48-bit Timestamp", "erspan-marker.timestamp",
-        FT_UINT48, BASE_DEC, NULL, 0xffffffffffff,
+        FT_UINT64, BASE_DEC, NULL, UINT64_C(0xffffffffffff),
         NULL, HFILL }
     },
     /* Comparison between the actual packet arrival time and this field
