@@ -166,10 +166,8 @@ def binary_scan_data(full):
     d += u16(1) + u32(0x0089a27f) + u16(0)       # device number, serial, status
     d += u16(7) + u16(8) + u32(123456) + u32(123999) + u16(0x0003) + u16(0x0005)
     if full:
-        # the layer angle is read as 4 hexadecimal characters: "0010" = 16;
-        # the "10" are also the first octets of the scan frequency
-        d += b'00'
-        d += b'10' + b'\x00\x00' + u32(2500)     # scan freq, measurement freq
+        d += struct.pack('>h', 16)               # layer angle (int16)
+        d += u32(2500) + u32(2500)               # scan freq, measurement freq
         d += u16(1) + u32(1000) + u16(20)        # encoder amount, pos, speed
         d += u16(2)                              # 16 bit channels
         for name, vals in ((b'DIST1', (100, 200, 300)), (b'DIST2', (101,))):

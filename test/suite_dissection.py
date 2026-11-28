@@ -32002,7 +32002,9 @@ class TestDissectCola:
 
     def test_cola_binary_scan_data(self, cmd_tshark, capture_file, test_env):
         '''Binary scan data with every optional block, in an answer, a
-        notification and an answer reassembled from three segments.'''
+        notification and an answer reassembled from three segments.
+        The layer angle is a big-endian int16 (16; it was read as four
+        hexadecimal characters before the fix).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('cola_coverage.pcap.gz'),
                 '-Y', 'sick_cola.scan_data.version && sick_cola.binary.magic_number',
