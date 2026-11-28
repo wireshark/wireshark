@@ -704,8 +704,8 @@ dissect_collectd_values(tvbuff_t *tvb, int msg_off, int val_cnt,
 			uint64_t val64;
 
 			val64 = tvb_get_ntoh64 (tvb, value_offset);
-			value_tree = proto_tree_add_subtree_format(values_tree, tvb, msg_off + 6,
-						  val_cnt * 9, ett_collectd_valinfo, NULL,
+			value_tree = proto_tree_add_subtree_format(values_tree, tvb, value_offset,
+						  8, ett_collectd_valinfo, NULL,
 						  "Counter: %"PRIu64, val64);
 
 			proto_tree_add_item (value_tree, hf_collectd_val_type,
@@ -721,8 +721,8 @@ dissect_collectd_values(tvbuff_t *tvb, int msg_off, int val_cnt,
 			double val;
 
 			val = tvb_get_letohieee_double (tvb, value_offset);
-			value_tree = proto_tree_add_subtree_format(values_tree, tvb, msg_off + 6,
-						  val_cnt * 9, ett_collectd_valinfo, NULL,
+			value_tree = proto_tree_add_subtree_format(values_tree, tvb, value_offset,
+						  8, ett_collectd_valinfo, NULL,
 						  "Gauge: %g", val);
 
 			proto_tree_add_item (value_tree, hf_collectd_val_type,
@@ -739,8 +739,8 @@ dissect_collectd_values(tvbuff_t *tvb, int msg_off, int val_cnt,
 			int64_t val64;
 
 			val64 = tvb_get_ntoh64 (tvb, value_offset);
-			value_tree = proto_tree_add_subtree_format(values_tree, tvb, msg_off + 6,
-						  val_cnt * 9, ett_collectd_valinfo, NULL,
+			value_tree = proto_tree_add_subtree_format(values_tree, tvb, value_offset,
+						  8, ett_collectd_valinfo, NULL,
 						  "Derive: %"PRIi64, val64);
 
 			proto_tree_add_item (value_tree, hf_collectd_val_type,
@@ -756,8 +756,8 @@ dissect_collectd_values(tvbuff_t *tvb, int msg_off, int val_cnt,
 			uint64_t val64;
 
 			val64 = tvb_get_ntoh64 (tvb, value_offset);
-			value_tree = proto_tree_add_subtree_format(values_tree, tvb, msg_off + 6,
-						  val_cnt * 9, ett_collectd_valinfo, NULL,
+			value_tree = proto_tree_add_subtree_format(values_tree, tvb, value_offset,
+						  8, ett_collectd_valinfo, NULL,
 						  "Absolute: %"PRIu64, val64);
 
 			proto_tree_add_item (value_tree, hf_collectd_val_type,
@@ -773,8 +773,8 @@ dissect_collectd_values(tvbuff_t *tvb, int msg_off, int val_cnt,
 			uint64_t val64;
 
 			val64 = tvb_get_ntoh64 (tvb, value_offset);
-			value_tree = proto_tree_add_subtree_format(values_tree, tvb, msg_off + 6,
-						  val_cnt * 9, ett_collectd_valinfo, NULL,
+			value_tree = proto_tree_add_subtree_format(values_tree, tvb, value_offset,
+						  8, ett_collectd_valinfo, NULL,
 						  "Unknown: %"PRIx64,
 						  val64);
 
@@ -1036,7 +1036,7 @@ dissect_collectd_encrypted(tvbuff_t *tvb, packet_info *pinfo,
 		proto_tree_add_uint (pt, hf_collectd_length, tvb,
 				     offset + 2, 2, length);
 		pi = proto_tree_add_uint (pt, hf_collectd_data_username_len, tvb,
-					  offset + 4, 2, length);
+					  offset + 4, 2, username_length);
 		expert_add_info_format(pinfo, pi, &ei_collectd_invalid_length,
 					"Invalid username length field for an encryption part.");
 
@@ -1331,10 +1331,11 @@ dissect_collectd_parts(tvbuff_t *tvb, packet_info *pinfo, proto_tree *collectd_t
 					offset,
 					&vdispatch,
 					collectd_tree);
-			if (status != 0)
+			if (status != 0) {
 				col_data->pkt_errors++;
-			else
-				col_data->pkt_values++;
+				break;
+			}
+			col_data->pkt_values++;
 
 			tap_data->values_num++;
 			stats_account_string (pinfo->pool,
