@@ -799,6 +799,10 @@ static int dissect_s_supervisor_exception_detail(proto_tree *tree, proto_item *i
    uint32_t size;
    proto_tree_add_item_ret_uint(tree, hf_size, tvb, offset, 1, ENC_LITTLE_ENDIAN, &size);
 
+   /* The detail data does not fit in the packet: report it as malformed */
+   if (tvb_reported_length_remaining(tvb, offset+1) < size)
+      return 0;
+
    proto_tree_add_item(tree, hf_data, tvb, offset+1, size, ENC_NA );
    proto_item_set_len(item, size+1);
 
@@ -2066,6 +2070,13 @@ dissect_cip_safety_data( proto_tree *tree, proto_item *item, tvbuff_t *tvb, int 
          int io_data_size;
          uint16_t timestamp;
 
+         if (!short_format && (item_length%2 == 1))
+         {
+            /* Malformed packet, checked before the rollover state is updated */
+            expert_add_info(pinfo, item, &ei_mal_io);
+            return;
+         }
+
          if (short_format)
          {
             io_data_size = item_length-base_length;
@@ -2095,13 +2106,6 @@ dissect_cip_safety_data( proto_tree *tree, proto_item *item, tvbuff_t *tvb, int 
          else
          {
             /* 3 to 250 Byte Data section, Extended Format */
-            if (item_length%2 == 1)
-            {
-               /* Malformed packet */
-               expert_add_info(pinfo, item, &ei_mal_io);
-               return;
-            }
-
             dissect_extended_format_3_to_250_byte_data(pinfo, tree, tvb, io_data_size, compute_crc, &connection_triad, packet_data);
 
             if (multicast)
