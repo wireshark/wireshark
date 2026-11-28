@@ -375,8 +375,15 @@ static const ber_sequence_t EXTERNALt_U_sequence[] = {
 
 static unsigned
 dissect_acse_EXTERNALt_U(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* The OID used to dissect the encoding comes only from the references
+     of this EXTERNAL, not from an earlier EXTERNAL or aSO-context-name. */
+  actx->external.direct_reference = NULL;
+  actx->external.direct_ref_present = false;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    EXTERNALt_U_sequence, hf_index, ett_acse_EXTERNALt_U);
+
+
 
   return offset;
 }

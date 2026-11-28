@@ -78,6 +78,14 @@ PDV-list/presentation-data-values/octet-aligned		pDVList_octet_aligned
                                          hf_index, &actx->external.direct_reference);
   actx->external.direct_ref_present = (actx->external.direct_reference != NULL) ? true : false;
 
+#.FN_BODY EXTERNALt/_untag
+  /* The OID used to dissect the encoding comes only from the references
+     of this EXTERNAL, not from an earlier EXTERNAL or aSO-context-name. */
+  actx->external.direct_reference = NULL;
+  actx->external.direct_ref_present = false;
+
+%(DEFAULT_BODY)s
+
 #.FN_BODY EXTERNALt/_untag/indirect-reference
   char *oid;
   uint32_t indir_ref = 0;

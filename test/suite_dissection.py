@@ -179529,6 +179529,30 @@ class TestDissectAcse:
                 ), encoding='utf-8', env=test_env, timeout=120)
             assert stdout.strip() == 'exported_pdu:tcap:acse'
 
+    # A CL-ACSE AARQ (aSO-context-name 1.0.9506.2.3) in an Exported PDU
+    # "ses" frame whose user information has three EXTERNALs with an MMS
+    # conclude-RequestPDU: direct reference MMS, no reference, and an
+    # indirect reference (77) that is not a presentation context
+    STALE_EXTERNAL_FRAME = bytes.fromhex(
+        '000c0004736573000000000040003057a423300f0201010604520100013004060251'
+        '013010020103060528ca2202013004060251016130302e020101a0296027a1070605'
+        '28ca220203be1c280b060528ca220201a0028b002804a0028b00280702014da0028b00')
+
+    def test_acse_external_reference_not_kept(self, cmd_tshark, test_env, tmp_path):
+        '''Only the EXTERNAL with a direct reference is dissected as MMS. The
+        others have no reference of their own and must not use the one of
+        the previous EXTERNAL or the aSO-context-name (they were dissected
+        as MMS too).'''
+        pcap = tmp_path / 'acse_stale_external.pcap'
+        frame = self.STALE_EXTERNAL_FRAME
+        pcap.write_bytes(struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 262144, 252)
+                         + struct.pack('<IIII', 1, 0, len(frame), len(frame)) + frame)
+        stdout = subprocess.check_output((cmd_tshark, '-r', str(pcap),
+                '-Tfields', '-eframe.protocols', '-eacse.direct_reference',
+                '-eacse.indirect_reference',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert stdout.strip() == 'exported_pdu:ses:pres:acse:mms\t1.0.9506.2.1\t77'
+
 
 class TestDissectActrace:
     '''
