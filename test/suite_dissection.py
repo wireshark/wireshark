@@ -28010,7 +28010,9 @@ class TestDissectCigi:
 class TestDissectCimd:
     def test_cimd_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every CIMD operation decodes without malformed packets or
-        warnings, in one and two passes.'''
+        warnings, in one and two passes. The only exception is frame 60,
+        the message with a bad checksum trailer, whose "A" is a parameter
+        too short for a code and a value.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('cimd_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -28023,9 +28025,10 @@ class TestDissectCimd:
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('cimd_coverage.pcap.gz'),
                     '-Y', '_ws.malformed || _ws.expert.severity >= warning',
-                    '-Tfields', '-eframe.number',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
                 ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            assert stdout.splitlines() == [
+                '60\tParameter too short for a code and a value']
 
     def test_cimd_operations(self, cmd_tshark, capture_file, test_env):
         '''All 24 operation codes, found by the TCP heuristic; checksums
@@ -28095,7 +28098,7 @@ class TestDissectCimd:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == [
             '@£¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞ�æßÉ"¤(ÄÖÑÜ§¿äöñüà',
-            'Kr£¤¥§¿ÄÅÆÇ ����@\\r\\näöåüÄÖÅÜ� end�X',
+            'Kr£¤¥§¿ÄÅÆÇ �����\\r\\näöåüÄÖÅÜ� end�X',
             'x�',
             '',
         ]
