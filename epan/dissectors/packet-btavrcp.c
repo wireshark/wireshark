@@ -1573,9 +1573,11 @@ dissect_vendor_dependent(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                             key[1].length = 1;
                             key[1].key = &avrcp_proto_data->adapter_id;
                             key[2].length = 1;
-                            key[2].key = &frame_number;
-                            key[3].length = 0;
-                            key[3].key = NULL;
+                            key[2].key = &avrcp_proto_data->chandle;
+                            key[3].length = 1;
+                            key[3].key = &frame_number;
+                            key[4].length = 0;
+                            key[4].key = NULL;
 
                             song_position_data = wmem_new(wmem_file_scope(), btavrcp_song_position_data_t);
                             song_position_data->song_position = song_position;

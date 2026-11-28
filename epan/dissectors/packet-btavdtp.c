@@ -1690,8 +1690,11 @@ dissect_btavdtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
                 key[5].length = 0;
                 key[5].key    = NULL;
 
-                key[2].length = 0;
-                key[2].key    = NULL;
+                /* Song positions are kept per connection */
+                key[2].length = 1;
+                key[2].key    = &chandle;
+                key[3].length = 0;
+                key[3].key    = NULL;
 
                 subtree = (wmem_tree_t *) wmem_tree_lookup32_array(btavrcp_song_positions, key);
                 song_position_data = (subtree) ? (btavrcp_song_position_data_t *) wmem_tree_lookup32_le(subtree, frame_number) : NULL;
@@ -1704,6 +1707,8 @@ dissect_btavdtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 
                 key[2].length = 1;
                 key[2].key    = &chandle;
+                key[3].length = 1;
+                key[3].key    = &cid;
 
                 subtree = (wmem_tree_t *) wmem_tree_lookup32_array(media_packet_times, key);
                 previous_media_packet_info = (subtree) ? (media_packet_info_t *) wmem_tree_lookup32_le(subtree, frame_number - 1) : NULL;
