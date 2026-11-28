@@ -6610,11 +6610,12 @@ cigi4_add_symbol_text_definition(tvbuff_t* tvb, packet_info* pinfo _U_, proto_tr
 
 /* CIGI3_3 Symbol Circle Definition */
 static int
-cigi3_3_add_symbol_circle_definition(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data _U_)
+cigi3_3_add_symbol_circle_definition(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
     unsigned offset = 0;
 
     int ncircles, c;
+    bool too_many = false;
 
     if (cigi_minor_version < 3) {
         return offset;
@@ -6638,9 +6639,13 @@ cigi3_3_add_symbol_circle_definition(tvbuff_t *tvb, packet_info *pinfo _U_, prot
     ncircles = tvb_reported_length_remaining(tvb, offset) / 24;
 
     /* The length of tvb is determined by a 1 octet packet length value and
-     * thus there should be fewer than 10 circles (CIGI 3.3 4.1.31)
+     * thus there should be fewer than 10 circles (CIGI 3.3 4.1.31).
+     * The tvb can be longer when reached through the dissector table.
      */
-    DISSECTOR_ASSERT_CMPINT(ncircles, <, 10);
+    if (ncircles > (int)array_length(hf_cigi3_3_symbol_circle_definition_center_u)) {
+        ncircles = (int)array_length(hf_cigi3_3_symbol_circle_definition_center_u);
+        too_many = true;
+    }
 
     for (c = 0; c < ncircles; c++) {
         proto_tree_add_item(tree, hf_cigi3_3_symbol_circle_definition_center_u[c], tvb, offset, 4, cigi_byte_order);
@@ -6660,6 +6665,12 @@ cigi3_3_add_symbol_circle_definition(tvbuff_t *tvb, packet_info *pinfo _U_, prot
 
         proto_tree_add_item(tree, hf_cigi3_3_symbol_circle_definition_end_angle[c], tvb, offset, 4, cigi_byte_order);
         offset += 4;
+    }
+
+    if (too_many) {
+        proto_tree_add_expert_format_remaining(tree, pinfo, &ei_cigi_invalid_len, tvb, offset,
+            "Too many circles (at most %u)", (unsigned)array_length(hf_cigi3_3_symbol_circle_definition_center_u));
+        offset = tvb_reported_length(tvb);
     }
 
     return offset;
@@ -6728,11 +6739,12 @@ cigi4_add_symbol_circle_definition(tvbuff_t* tvb, packet_info* pinfo _U_, proto_
 
 /* CIGI3_3 Symbol Line Definition */
 static int
-cigi3_3_add_symbol_line_definition(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data _U_)
+cigi3_3_add_symbol_line_definition(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
     unsigned offset = 0;
 
     int nvertices, v;
+    bool too_many = false;
 
     if (cigi_minor_version < 3) {
         return offset;
@@ -6756,9 +6768,13 @@ cigi3_3_add_symbol_line_definition(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
     nvertices = tvb_reported_length_remaining(tvb, offset) / 8;
 
     /* The length of tvb is determined by a 1 octet packet length value and
-     * thus there should be fewer than 30 vertices (CIGI 3.3 4.1.32)
+     * thus there should be fewer than 30 vertices (CIGI 3.3 4.1.32).
+     * The tvb can be longer when reached through the dissector table.
      */
-    DISSECTOR_ASSERT_CMPINT(nvertices, <, 30);
+    if (nvertices > (int)array_length(hf_cigi3_3_symbol_line_definition_vertex_u)) {
+        nvertices = (int)array_length(hf_cigi3_3_symbol_line_definition_vertex_u);
+        too_many = true;
+    }
 
     for(v=0; v<nvertices; v++) {
         proto_tree_add_item(tree, hf_cigi3_3_symbol_line_definition_vertex_u[v], tvb, offset, 4, cigi_byte_order);
@@ -6766,6 +6782,12 @@ cigi3_3_add_symbol_line_definition(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
 
         proto_tree_add_item(tree, hf_cigi3_3_symbol_line_definition_vertex_v[v], tvb, offset, 4, cigi_byte_order);
         offset += 4;
+    }
+
+    if (too_many) {
+        proto_tree_add_expert_format_remaining(tree, pinfo, &ei_cigi_invalid_len, tvb, offset,
+            "Too many vertices (at most %u)", (unsigned)array_length(hf_cigi3_3_symbol_line_definition_vertex_u));
+        offset = tvb_reported_length(tvb);
     }
 
     return offset;
