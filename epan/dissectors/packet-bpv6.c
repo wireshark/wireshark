@@ -436,6 +436,30 @@ add_sdnv_to_tree(proto_tree *tree, tvbuff_t *tvb, packet_info* pinfo, int offset
     return sdnv_length;
 }
 
+/* Clamp a 64-bit value to the range of int */
+static int
+clamp_int(int64_t value)
+{
+    if (value > INT_MAX) {
+        return INT_MAX;
+    }
+    if (value < INT_MIN) {
+        return INT_MIN;
+    }
+    return (int)value;
+}
+
+/* Add a dictionary offset without signed overflow, out of range gives INT_MAX */
+static int
+dict_off(int offset, int dict_offset)
+{
+    int64_t sum = (int64_t)offset + dict_offset;
+    if (sum < 0 || sum > INT_MAX) {
+        return INT_MAX;
+    }
+    return (int)sum;
+}
+
 /*
  * Pull out stuff from the dictionary
  */
@@ -567,34 +591,34 @@ dissect_dictionary(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, int offs
          */
 
         proto_tree_add_item(dict_tree, hf_bundle_dest_scheme,
-                            tvb, offset + dict_data->dest_scheme_offset, -1, ENC_ASCII);
+                            tvb, dict_off(offset, dict_data->dest_scheme_offset), -1, ENC_ASCII);
         proto_tree_add_item(dict_tree, hf_bundle_dest_ssp,
-                            tvb, offset + dict_data->dest_ssp_offset, -1, ENC_ASCII);
+                            tvb, dict_off(offset, dict_data->dest_ssp_offset), -1, ENC_ASCII);
 
         /*
          * Source info
          */
 
         proto_tree_add_item(dict_tree, hf_bundle_source_scheme,
-                            tvb, offset + dict_data->source_scheme_offset, -1, ENC_ASCII);
+                            tvb, dict_off(offset, dict_data->source_scheme_offset), -1, ENC_ASCII);
         proto_tree_add_item(dict_tree, hf_bundle_source_ssp,
-                            tvb, offset + dict_data->source_ssp_offset, -1, ENC_ASCII);
+                            tvb, dict_off(offset, dict_data->source_ssp_offset), -1, ENC_ASCII);
 
         /*
          * Report to info
          */
 
         proto_tree_add_item(dict_tree, hf_bundle_report_scheme,
-                            tvb, offset + dict_data->report_scheme_offset, -1, ENC_ASCII);
+                            tvb, dict_off(offset, dict_data->report_scheme_offset), -1, ENC_ASCII);
         proto_tree_add_item(dict_tree, hf_bundle_report_ssp,
-                            tvb, offset + dict_data->report_ssp_offset, -1, ENC_ASCII);
+                            tvb, dict_off(offset, dict_data->report_ssp_offset), -1, ENC_ASCII);
 
         /*
          * Custodian info
          */
 
-        proto_tree_add_item(dict_tree, hf_bundle_custodian_scheme, tvb, offset + dict_data->cust_scheme_offset, -1, ENC_ASCII);
-        proto_tree_add_item(dict_tree, hf_bundle_custodian_ssp, tvb, offset + dict_data->cust_ssp_offset, -1, ENC_ASCII);
+        proto_tree_add_item(dict_tree, hf_bundle_custodian_scheme, tvb, dict_off(offset, dict_data->cust_scheme_offset), -1, ENC_ASCII);
+        proto_tree_add_item(dict_tree, hf_bundle_custodian_ssp, tvb, dict_off(offset, dict_data->cust_ssp_offset), -1, ENC_ASCII);
 
         /*
          * Add Source/Destination to INFO Field
@@ -607,10 +631,10 @@ dissect_dictionary(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, int offs
         else {
             col_clear(pinfo->cinfo, COL_INFO);
             col_add_fstr(pinfo->cinfo, COL_INFO, "%s:%s > %s:%s %d.%d",
-                         tvb_get_stringz_enc(pinfo->pool, tvb, offset + dict_data->source_scheme_offset, NULL, ENC_ASCII),
-                         tvb_get_stringz_enc(pinfo->pool, tvb, offset + dict_data->source_ssp_offset, NULL, ENC_ASCII),
-                         tvb_get_stringz_enc(pinfo->pool, tvb, offset + dict_data->dest_scheme_offset, NULL, ENC_ASCII),
-                         tvb_get_stringz_enc(pinfo->pool, tvb, offset + dict_data->dest_ssp_offset, NULL, ENC_ASCII),
+                         tvb_get_stringz_enc(pinfo->pool, tvb, dict_off(offset, dict_data->source_scheme_offset), NULL, ENC_ASCII),
+                         tvb_get_stringz_enc(pinfo->pool, tvb, dict_off(offset, dict_data->source_ssp_offset), NULL, ENC_ASCII),
+                         tvb_get_stringz_enc(pinfo->pool, tvb, dict_off(offset, dict_data->dest_scheme_offset), NULL, ENC_ASCII),
+                         tvb_get_stringz_enc(pinfo->pool, tvb, dict_off(offset, dict_data->dest_ssp_offset), NULL, ENC_ASCII),
                          creation_timestamp, timestamp_sequence);
         }
         col_set_fence(pinfo->cinfo, COL_INFO);
@@ -620,13 +644,13 @@ dissect_dictionary(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, int offs
         *bundle_custodian = wmem_strdup_printf(pinfo->pool,
                                                "%s:%s",
                                                tvb_get_stringz_enc(pinfo->pool,
-                                                               tvb, offset + dict_data->cust_scheme_offset,
+                                                               tvb, dict_off(offset, dict_data->cust_scheme_offset),
                                                                NULL, ENC_ASCII),
                                                tvb_get_stringz_enc(pinfo->pool,
-                                                               tvb, offset + dict_data->cust_ssp_offset,
+                                                               tvb, dict_off(offset, dict_data->cust_ssp_offset),
                                                                NULL, ENC_ASCII));
     }
-    offset += dict_data->bundle_header_dict_length;        /*Skip over dictionary*/
+    offset = dict_off(offset, dict_data->bundle_header_dict_length);        /*Skip over dictionary*/
 
     /*
      * Do this only if Fragment Flag is set
@@ -1098,35 +1122,35 @@ dissect_payload_header(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, unsi
         ++offset;
     }
     else {      /*Bundle Protocol Version 5*/
-        int control_flags;
+        unsigned int control_flags;
         proto_item *block_flag_item;
         proto_tree *block_flag_tree;
 
-        control_flags = evaluate_sdnv(tvb, offset, &sdnv_length);
+        control_flags = (unsigned int)evaluate_sdnv(tvb, offset, &sdnv_length);
         if (control_flags & BLOCK_CONTROL_LAST_BLOCK) {
             *lastheader = true;
         }
         else {
             *lastheader = false;
         }
-        block_flag_item = proto_tree_add_item(payload_tree, hf_block_control_flags, tvb,
-                                                offset, sdnv_length, ENC_BIG_ENDIAN);
+        block_flag_item = proto_tree_add_uint(payload_tree, hf_block_control_flags_sdnv, tvb,
+                                                offset, sdnv_length, control_flags);
         block_flag_tree = proto_item_add_subtree(block_flag_item, ett_block_flags);
 
-        proto_tree_add_item(block_flag_tree, hf_block_control_replicate,
-                                        tvb, offset, sdnv_length, ENC_BIG_ENDIAN);
-        proto_tree_add_item(block_flag_tree, hf_block_control_transmit_status,
-                                        tvb, offset, sdnv_length, ENC_BIG_ENDIAN);
-        proto_tree_add_item(block_flag_tree, hf_block_control_delete_bundle,
-                                        tvb, offset, sdnv_length, ENC_BIG_ENDIAN);
-        proto_tree_add_item(block_flag_tree, hf_block_control_last_block,
-                                        tvb, offset, sdnv_length, ENC_BIG_ENDIAN);
-        proto_tree_add_item(block_flag_tree, hf_block_control_discard_block,
-                                        tvb, offset, sdnv_length, ENC_BIG_ENDIAN);
-        proto_tree_add_item(block_flag_tree, hf_block_control_not_processed,
-                                        tvb, offset, sdnv_length, ENC_BIG_ENDIAN);
-        proto_tree_add_item(block_flag_tree, hf_block_control_eid_reference,
-                                        tvb, offset, sdnv_length, ENC_BIG_ENDIAN);
+        proto_tree_add_boolean(block_flag_tree, hf_block_control_replicate,
+                                        tvb, offset, sdnv_length, control_flags);
+        proto_tree_add_boolean(block_flag_tree, hf_block_control_transmit_status,
+                                        tvb, offset, sdnv_length, control_flags);
+        proto_tree_add_boolean(block_flag_tree, hf_block_control_delete_bundle,
+                                        tvb, offset, sdnv_length, control_flags);
+        proto_tree_add_boolean(block_flag_tree, hf_block_control_last_block,
+                                        tvb, offset, sdnv_length, control_flags);
+        proto_tree_add_boolean(block_flag_tree, hf_block_control_discard_block,
+                                        tvb, offset, sdnv_length, control_flags);
+        proto_tree_add_boolean(block_flag_tree, hf_block_control_not_processed,
+                                        tvb, offset, sdnv_length, control_flags);
+        proto_tree_add_boolean(block_flag_tree, hf_block_control_eid_reference,
+                                        tvb, offset, sdnv_length, control_flags);
         offset += sdnv_length;
     }
 
@@ -1402,7 +1426,7 @@ dissect_admin_record(proto_tree *primary_tree, tvbuff_t *tvb, packet_info *pinfo
     {
         proto_item *ti;
         unsigned payload_bytes_processed = 0;
-        int right_edge = -1;
+        int64_t right_edge = -1;
         int fill_start;
         int fill_length = -1;
         unsigned sdnv_length_start;
@@ -1427,13 +1451,13 @@ dissect_admin_record(proto_tree *primary_tree, tvbuff_t *tvb, packet_info *pinfo
         }
         fill_length = evaluate_sdnv(tvb, offset + sdnv_length_start, &sdnv_length_length);
         ti = proto_tree_add_int(admin_record_tree, hf_bundle_custody_id_range_end, tvb, offset,
-                                sdnv_length_start + sdnv_length_length, fill_start + fill_length - 1);
+                                sdnv_length_start + sdnv_length_length, clamp_int((int64_t)fill_start + fill_length - 1));
         if (fill_length < 0 || sdnv_length_length == 0) {
             expert_add_info_format(pinfo, ti, &ei_bundle_sdnv_length, "ACS: Unable to process CTEB Custody ID Range length SDNV");
             return tvb_reported_length_remaining(tvb, offset);
         }
 
-        right_edge = fill_start + fill_length;
+        right_edge = (int64_t)fill_start + fill_length;
         offset += sdnv_length_start + sdnv_length_length;
         payload_bytes_processed += sdnv_length_start + sdnv_length_length;
 
@@ -1449,13 +1473,13 @@ dissect_admin_record(proto_tree *primary_tree, tvbuff_t *tvb, packet_info *pinfo
             }
             fill_length = evaluate_sdnv(tvb, offset + sdnv_length_gap, &sdnv_length_length);
             ti = proto_tree_add_int(admin_record_tree, hf_bundle_custody_id_range_end, tvb, offset,
-                                    sdnv_length_gap + sdnv_length_length, right_edge + fill_gap + fill_length - 1);
+                                    sdnv_length_gap + sdnv_length_length, clamp_int(right_edge + fill_gap + fill_length - 1));
             if (fill_length < 0 || sdnv_length_length == 0) {
                 expert_add_info_format(pinfo, ti, &ei_bundle_sdnv_length, "ACS: Unable to process CTEB Custody ID Range length SDNV");
                 return tvb_reported_length_remaining(tvb, offset);
             }
 
-            right_edge += fill_gap + fill_length;
+            right_edge += (int64_t)fill_gap + fill_length;
             offset += sdnv_length_gap + sdnv_length_length;
             payload_bytes_processed += sdnv_length_gap + sdnv_length_length;
         }
@@ -1586,12 +1610,12 @@ display_extension_block(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int
 
         proto_tree_add_item_ret_length(block_tree, hf_bundle_block_previous_hop_scheme, tvb, offset, 4, ENC_ASCII, &scheme_length);
         offset += scheme_length;
-        proto_tree_add_item(block_tree, hf_bundle_block_previous_hop_eid, tvb, offset, block_length-scheme_length, ENC_ASCII);
         if ((unsigned)block_length < scheme_length + 1) {
             expert_add_info_format(pinfo, ti, &ei_bundle_offset_error, "Metadata Block Length Error");
             *lastheader = true;
             return offset;
         }
+        proto_tree_add_item(block_tree, hf_bundle_block_previous_hop_eid, tvb, offset, block_length-scheme_length, ENC_ASCII);
         offset += block_length - scheme_length;
 
         break;
@@ -1638,11 +1662,11 @@ display_extension_block(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int
                 *lastheader = true;
                 return offset;
             }
-            param_tree = proto_tree_add_subtree(block_tree, tvb, offset, params_length+1, ett_sec_block_param_data, NULL, "Ciphersuite Parameters Data");
+            param_tree = proto_tree_add_subtree(block_tree, tvb, offset, (params_length < INT_MAX) ? params_length+1 : params_length, ett_sec_block_param_data, NULL, "Ciphersuite Parameters Data");
             proto_tree_add_int(param_tree, hf_block_ciphersuite_params_length, tvb, offset, sdnv_length, params_length);
             offset += sdnv_length;
 
-            for(int i = 0; i < params_length; i+=item_length+2)
+            for(int64_t i = 0; i < params_length; i+=(int64_t)item_length+2)
             {
                 param_type = evaluate_sdnv(tvb, offset, &sdnv_length);
                 proto_tree_add_int(param_tree, hf_block_ciphersuite_param_type, tvb, offset, sdnv_length, param_type);
@@ -1681,6 +1705,8 @@ display_extension_block(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int
                     offset += sdnv_length;
                     break;
                 default:
+                    /* unknown parameter type, skip its data */
+                    offset += item_length;
                     break;
                 }
             }
@@ -1692,11 +1718,11 @@ display_extension_block(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int
         proto_tree   *result_tree;
 
         result_length = evaluate_sdnv(tvb, offset, &sdnv_length);
-        result_tree = proto_tree_add_subtree(block_tree, tvb, offset, result_length+1, ett_sec_block_param_data, NULL, "Security Results Data");
+        result_tree = proto_tree_add_subtree(block_tree, tvb, offset, (result_length < INT_MAX) ? result_length+1 : result_length, ett_sec_block_param_data, NULL, "Security Results Data");
         proto_tree_add_int(result_tree, hf_block_ciphersuite_result_length, tvb, offset, sdnv_length, result_length);
         offset += sdnv_length;
 
-        for(int i = 0; i < result_length; i+=result_item_length+2)
+        for(int64_t i = 0; i < result_length; i+=(int64_t)result_item_length+2)
         {
             result_type = evaluate_sdnv(tvb, offset, &sdnv_length);
             proto_tree_add_int(result_tree, hf_block_ciphersuite_result_type, tvb, offset, sdnv_length, result_type);
@@ -1734,6 +1760,8 @@ display_extension_block(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int
                 offset += sdnv_length;
                 break;
             default:
+                /* unknown result type, skip its data */
+                offset += result_item_length;
                 break;
             }
 
