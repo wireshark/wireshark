@@ -787,7 +787,8 @@ void DisplayFilterEdit::removeFilter()
         model.saveList();
     }
 
-    updateBookmarkMenu();
+    // Updates the bookmark menus of all filter fields
+    mainApp->emitAppSignal(MainApplication::DisplayFilterListChanged);
 }
 
 void DisplayFilterEdit::showFilters()
