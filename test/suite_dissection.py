@@ -35064,6 +35064,24 @@ class TestDissectCtdb:
                 '63\t0\t1234\t\t',
                 '64\t15\t\t\t',
             ]
+    def test_ctdb_reply_matched_on_second_pass(self, cmd_tshark, capture_file, test_env):
+        '''A GET_RECMODE and a PROCESS_EXISTS control use the same request
+        id: each reply is decoded as the reply to the control it followed,
+        in one pass and in two (the second pass used to decode the first
+        reply as the PROCESS_EXISTS reply, from "CTDB: Keep the
+        request/reply match of a PDU from the first pass").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ctdb_reply.pcap.gz'),
+                    '-Y', 'ctdb',
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\tGET_RECMODE Request 0->1',
+                '2\tGET_RECMODE Reply 1->0 RecMode:RECOVERY ACTIVE',
+                '3\tPROCESS_EXISTS Request 0->1 pid:1234',
+                '4\tPROCESS_EXISTS Reply 1->0',
+            ]
 
 
 class TestDissectCups:
