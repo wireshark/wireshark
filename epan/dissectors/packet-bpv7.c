@@ -170,7 +170,12 @@ static const val64_string status_report_reason_vals[] = {
 enum {
     /// The last bundle in the frame (as a bp_bundle_t*)
     PROTO_DATA_BUNDLE = 1,
+    /// Base key for the persistent bundle of a frame layer, plus the layer number
+    PROTO_DATA_BUNDLE_LAYER = 0x100,
 };
+
+/// Maximum number of related-frame references shown for one bundle identity
+#define BP_MAX_IDENT_REFS 100
 
 static int hf_bundle_head;
 static int hf_bundle_break;
@@ -644,26 +649,6 @@ void bp_bundle_free(wmem_allocator_t *alloc, bp_bundle_t *obj) {
     bp_block_primary_free(alloc, obj->primary);
     wmem_destroy_list(obj->blocks);
     wmem_free(alloc, obj);
-}
-
-/** Function to match the GCompareFunc signature.
- */
-static int bp_bundle_frameloc_compare(const void *a, const void *b) {
-  const bp_bundle_t *aobj = a;
-  const bp_bundle_t *bobj = b;
-  if (aobj->frame_num < bobj->frame_num) {
-      return -1;
-  }
-  if (aobj->frame_num > bobj->frame_num) {
-      return 1;
-  }
-  if (aobj->layer_num < bobj->layer_num) {
-      return -1;
-  }
-  if (aobj->layer_num > bobj->layer_num) {
-      return 1;
-  }
-  return 0;
 }
 
 bp_bundle_ident_t * bp_bundle_ident_new(wmem_allocator_t *alloc, const bp_eid_t *src, const bp_creation_ts_t *ts, const uint64_t *off, const uint64_t *len) {
@@ -1538,15 +1523,25 @@ static int dissect_carried_data(dissector_handle_t dissector, void *context, tvb
 /** Handle iteration over status subject set.
  *
  */
+typedef struct {
+    proto_tree *tree;
+    unsigned count;
+} status_ref_ctx_t;
+
 static void show_status_subj_ref(void *key, void *val _U_, void *data) {
     bp_bundle_ident_t *status_ident = key;
-    proto_tree *tree_bundle = data;
+    status_ref_ctx_t *ctx = data;
+    proto_tree *tree_bundle = ctx->tree;
+    if (ctx->count >= BP_MAX_IDENT_REFS) {
+        return;
+    }
     const wmem_list_t *subj_list = wmem_map_lookup(bp_history->bundles, status_ident);
     const wmem_list_frame_t *subj_it = subj_list ? wmem_list_head(subj_list) : NULL;
     const bp_bundle_t *subj_found = subj_it ? wmem_list_frame_data(subj_it) : NULL;
     if (subj_found) {
         proto_item *item_subj_ref = proto_tree_add_uint(tree_bundle, hf_bundle_status_ref, NULL, 0, 0, subj_found->frame_num);
         proto_item_set_generated(item_subj_ref);
+        ctx->count++;
     }
 }
 
@@ -1657,19 +1652,24 @@ static int dissect_bp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
                 }
                 // show any retransmits
                 else if (seen_it) {
-                    for (seen_it = wmem_list_frame_next(seen_it); seen_it != NULL; seen_it = wmem_list_frame_next(seen_it)) {
+                    unsigned seen_count = 0;
+                    for (seen_it = wmem_list_frame_next(seen_it); tree_ident && seen_it != NULL && seen_count < BP_MAX_IDENT_REFS; seen_it = wmem_list_frame_next(seen_it)) {
                         const bp_bundle_t *seen_re = wmem_list_frame_data(seen_it);
                         if (seen_re && (seen_re->frame_num != pinfo->num)) {
                             proto_item *item_seen = proto_tree_add_uint(tree_ident, hf_bundle_retrans_seen, tvb, 0, 0, seen_re->frame_num);
                             proto_item_set_generated(item_seen);
+                            seen_count++;
                         }
                     }
                 }
 
                 // Indicate related status (may be multiple)
                 wmem_map_t *status_set = wmem_map_lookup(bp_history->admin_status, bundle->ident);
-                if (status_set) {
-                    wmem_map_foreach(status_set, show_status_subj_ref, tree_ident);
+                if (status_set && tree_ident) {
+                    // Without a tree there is nothing to show; with one, at most
+                    // BP_MAX_IDENT_REFS references are added
+                    status_ref_ctx_t ctx = { tree_ident, 0 };
+                    wmem_map_foreach(status_set, show_status_subj_ref, &ctx);
                 }
             }
             {
@@ -1858,10 +1858,13 @@ static int dissect_bp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
             wmem_map_insert(bp_history->bundles, bundle->ident, found_list);
         }
 
-        const wmem_list_frame_t *found_it = wmem_list_find_custom(found_list, bundle, bp_bundle_frameloc_compare);
-        bp_bundle_t *found_item = found_it ? wmem_list_frame_data(found_it) : NULL;
+        // The bundle kept for this frame layer is found by key, not by
+        // searching the list of all bundles with the same identity
+        const uint32_t layer_key = PROTO_DATA_BUNDLE_LAYER + pinfo->curr_layer_num;
+        bp_bundle_t *found_item = PINFO_FD_VISITED(pinfo) ? p_get_proto_data(wmem_file_scope(), pinfo, proto_bp, layer_key) : NULL;
         if (!found_item) {
             wmem_list_append(found_list, bundle);
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_bp, layer_key, bundle);
         }
         else {
             bp_bundle_free(wmem_file_scope(), bundle);
