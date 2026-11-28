@@ -84,8 +84,13 @@ dissect_bpq( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* d
 
 	offset += BPQ_HEADER_SIZE;
 
-	/* XXX - use the length */
-	next_tvb = tvb_new_subset_remaining( tvb, offset );
+	/* The length includes the length field itself; do not pass
+	 * Ethernet padding to AX.25. */
+	if ( bpq_len >= BPQ_HEADER_SIZE &&
+	     (unsigned)(bpq_len - BPQ_HEADER_SIZE) < tvb_reported_length_remaining( tvb, offset ) )
+		next_tvb = tvb_new_subset_length( tvb, offset, bpq_len - BPQ_HEADER_SIZE );
+	else
+		next_tvb = tvb_new_subset_remaining( tvb, offset );
 	call_dissector( ax25_handle, next_tvb, pinfo, parent_tree );
 	return tvb_captured_length(tvb);
 }
