@@ -842,6 +842,12 @@ static dissector_handle_t  camel_v1_handle;
 static dissector_handle_t  camel_v2_handle;
 static dissector_handle_t  camel_v3_handle;
 static dissector_handle_t  camel_v4_handle;
+/* Handles for the BER OID registrations: ACSE and PRES pass their own
+ * private data, which is not a tcap_private_t. */
+static dissector_handle_t  camel_v1_ber_handle;
+static dissector_handle_t  camel_v2_ber_handle;
+static dissector_handle_t  camel_v3_ber_handle;
+static dissector_handle_t  camel_v4_ber_handle;
 
 /* Global variables */
 
@@ -8181,6 +8187,49 @@ dissect_camel_v4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, voi
   return dissect_camel_all(4, "Camel-v4", "-V4", tvb, pinfo, parent_tree, data);
 }
 
+/* Entry points for the BER OID registrations. TCAP finds its sub-dissector
+ * in the BER OID table and passes a tcap_private_t, but ACSE and PRES pass
+ * their own private data: forward the data pointer only when TCAP called. */
+static void *
+camel_ber_tcap_data(packet_info *pinfo, void *data)
+{
+  int tcap_proto = proto_get_id_by_filter_name("tcap");
+  wmem_list_frame_t *prev = wmem_list_frame_prev(wmem_list_tail(pinfo->layers));
+
+  /* Skip the CAMEL layers of the components before this one in the message */
+  while (prev != NULL && GPOINTER_TO_INT(wmem_list_frame_data(prev)) == proto_camel)
+    prev = wmem_list_frame_prev(prev);
+
+  if (tcap_proto != -1 && prev != NULL &&
+      GPOINTER_TO_INT(wmem_list_frame_data(prev)) == tcap_proto)
+    return data;
+  return NULL;
+}
+
+static int
+dissect_camel_v1_ber(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* data)
+{
+  return dissect_camel_all(1, "Camel-v1", "-V1", tvb, pinfo, parent_tree, camel_ber_tcap_data(pinfo, data));
+}
+
+static int
+dissect_camel_v2_ber(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* data)
+{
+  return dissect_camel_all(2, "Camel-v2", "-V2", tvb, pinfo, parent_tree, camel_ber_tcap_data(pinfo, data));
+}
+
+static int
+dissect_camel_v3_ber(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* data)
+{
+  return dissect_camel_all(3, "Camel-v3", "-V3", tvb, pinfo, parent_tree, camel_ber_tcap_data(pinfo, data));
+}
+
+static int
+dissect_camel_v4_ber(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* data)
+{
+  return dissect_camel_all(4, "Camel-v4", "-V4", tvb, pinfo, parent_tree, camel_ber_tcap_data(pinfo, data));
+}
+
 static int
 dissect_camel(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* data)
 {
@@ -8298,25 +8347,25 @@ void proto_reg_handoff_camel(void) {
 
     camel_prefs_initialized = true;
 
-    register_ber_oid_dissector_handle("0.4.0.0.1.0.50.0",camel_v1_handle, proto_camel, "CAP-v1-gsmSSF-to-gsmSCF-AC" );
-    register_ber_oid_dissector_handle("0.4.0.0.1.0.50.1",camel_v2_handle, proto_camel, "CAP-v2-gsmSSF-to-gsmSCF-AC" );
-    register_ber_oid_dissector_handle("0.4.0.0.1.0.51.1",camel_v2_handle, proto_camel, "CAP-v2-assist-gsmSSF-to-gsmSCF-AC" );
-    register_ber_oid_dissector_handle("0.4.0.0.1.0.52.1",camel_v2_handle, proto_camel, "CAP-v2-gsmSRF-to-gsmSCF-AC" );
+    register_ber_oid_dissector_handle("0.4.0.0.1.0.50.0",camel_v1_ber_handle, proto_camel, "CAP-v1-gsmSSF-to-gsmSCF-AC" );
+    register_ber_oid_dissector_handle("0.4.0.0.1.0.50.1",camel_v2_ber_handle, proto_camel, "CAP-v2-gsmSSF-to-gsmSCF-AC" );
+    register_ber_oid_dissector_handle("0.4.0.0.1.0.51.1",camel_v2_ber_handle, proto_camel, "CAP-v2-assist-gsmSSF-to-gsmSCF-AC" );
+    register_ber_oid_dissector_handle("0.4.0.0.1.0.52.1",camel_v2_ber_handle, proto_camel, "CAP-v2-gsmSRF-to-gsmSCF-AC" );
 
     /* CAMEL Phase 3 Application Context Names */
-    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.4", camel_v3_handle, proto_camel, "capssf-scfGenericAC");
-    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.6", camel_v3_handle, proto_camel, "capssf-scfAssistHandoffAC");
-    register_ber_oid_dissector_handle("0.4.0.0.1.20.3.14", camel_v3_handle, proto_camel, "gsmSRF-gsmSCF-ac");
-    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.50", camel_v3_handle, proto_camel, "cap3-gprssf-scfAC");
-    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.51", camel_v3_handle, proto_camel, "cap3-gsmscf-gprsssfAC");
-    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.61", camel_v3_handle, proto_camel, "cap3-sms-AC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.4", camel_v3_ber_handle, proto_camel, "capssf-scfGenericAC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.6", camel_v3_ber_handle, proto_camel, "capssf-scfAssistHandoffAC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.20.3.14", camel_v3_ber_handle, proto_camel, "gsmSRF-gsmSCF-ac");
+    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.50", camel_v3_ber_handle, proto_camel, "cap3-gprssf-scfAC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.51", camel_v3_ber_handle, proto_camel, "cap3-gsmscf-gprsssfAC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.21.3.61", camel_v3_ber_handle, proto_camel, "cap3-sms-AC");
 
     /* CAMEL Phase 4 Application Context Names */
-    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.4", camel_v4_handle, proto_camel, "capssf-scfGenericAC");
-    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.6", camel_v4_handle, proto_camel, "capssf-scfAssistHandoffAC");
-    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.8", camel_v4_handle, proto_camel, "capscf-ssfGenericAC");
-    register_ber_oid_dissector_handle("0.4.0.0.1.22.3.14", camel_v4_handle, proto_camel, "gsmSRF-gsmSCF-ac");
-    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.61", camel_v4_handle, proto_camel, "cap4-sms-AC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.4", camel_v4_ber_handle, proto_camel, "capssf-scfGenericAC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.6", camel_v4_ber_handle, proto_camel, "capssf-scfAssistHandoffAC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.8", camel_v4_ber_handle, proto_camel, "capscf-ssfGenericAC");
+    register_ber_oid_dissector_handle("0.4.0.0.1.22.3.14", camel_v4_ber_handle, proto_camel, "gsmSRF-gsmSCF-ac");
+    register_ber_oid_dissector_handle("0.4.0.0.1.23.3.61", camel_v4_ber_handle, proto_camel, "cap4-sms-AC");
 
 
   register_ber_oid_dissector("0.4.0.0.1.1.5.2", dissect_CAP_GPRS_ReferenceNumber_PDU, proto_camel, "id-CAP-GPRS-ReferenceNumber");
@@ -10712,6 +10761,10 @@ void proto_register_camel(void) {
   camel_v2_handle = register_dissector("camel-v2", dissect_camel_v2, proto_camel);
   camel_v3_handle = register_dissector("camel-v3", dissect_camel_v3, proto_camel);
   camel_v4_handle = register_dissector("camel-v4", dissect_camel_v4, proto_camel);
+  camel_v1_ber_handle = create_dissector_handle(dissect_camel_v1_ber, proto_camel);
+  camel_v2_ber_handle = create_dissector_handle(dissect_camel_v2_ber, proto_camel);
+  camel_v3_ber_handle = create_dissector_handle(dissect_camel_v3_ber, proto_camel);
+  camel_v4_ber_handle = create_dissector_handle(dissect_camel_v4_ber, proto_camel);
 
   proto_register_field_array(proto_camel, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
