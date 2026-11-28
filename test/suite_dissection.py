@@ -34427,6 +34427,41 @@ class TestDissectCql:
             '158\tv5 S->C Type SUPPORTED\t\t\t11',
         ]
 
+    def test_cql_limits(self, cmd_tshark, capture_file, test_env):
+        '''cql_limits.pcap.gz, in one and two passes: a LIST chain 100
+        levels deep in the metadata of frame 4 (behind a TUPLE element
+        and a CUSTOM class name) is reported with cql.metadata_too_deep
+        and not followed; frame 8 has 100 rows of NULL in a tuple column
+        and frame 12 has 30 rows with 3 columns, all rows decoded; the
+        column names are shown once, not for every row, and the CUSTOM
+        class name is shown; the three SUPPORTED responses in frame 18
+        are matched to their own requests (frames 16 and 17), also in the
+        second pass, where the requests show the response frame.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cql_limits.pcap.gz'),
+                    '-Y', 'cql',
+                    '-Tfields', '-eframe.number', '-ecql.result.rows.row_count',
+                    '-ecql.custom', '-ecql.result.rows.column_name',
+                    '-ecql.stream', '-ecql.response_to', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '4\t\tx\tc\t0\t\tType nested too deeply in the metadata,Malformed Packet (Exception occurred)',
+                '8\t100\t\tc\t0\t\t',
+                '12\t30\torg.example.CustomType\ta,b,c\t0\t\t',
+                '16\t\t\t\t1\t\t',
+                '17\t\t\t\t2,3\t\t',
+                '18\t\t\t\t3,2,1\t17,17,16\t',
+            ]
+        # Only the second pass knows the response of a request
+        for passes, expected in (((), []), (('-2',), ['16\t18', '17\t18,18'])):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cql_limits.pcap.gz'),
+                    '-Y', 'cql.response_in',
+                    '-Tfields', '-eframe.number', '-ecql.response_in',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == expected
+
 
 class TestDissectCredssp:
     def test_credssp_protocols(self, cmd_tshark, capture_file, test_env):
