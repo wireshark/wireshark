@@ -128,6 +128,9 @@ static int dissect_value(dissector_handle_t dissector, bpsec_dissector_data_t *c
 /** Dissector for abstract security block structure.
  */
 static int dissect_block_asb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, const bp_dissector_data_t *const data, int root_hfindex) {
+    if (!data) {
+        return 0;
+    }
     proto_item *item_asb = proto_tree_add_item(tree, root_hfindex, tvb, 0, -1, ENC_NA);
     proto_tree *tree_asb = proto_item_add_subtree(item_asb, ett_asb);
     int offset = 0;

@@ -144,7 +144,9 @@ static int dissect_addl_unprotected(tvbuff_t *tvb, packet_info *pinfo, proto_tre
  */
 static int dissect_cose_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
     bpsec_id_t *secid = data;
-    DISSECTOR_ASSERT(secid != NULL);
+    if (!secid) {
+        return 0;
+    }
     int offset = 0;
 
     wscbor_chunk_t *chunk = wscbor_chunk_read(pinfo->pool, tvb, &offset);
