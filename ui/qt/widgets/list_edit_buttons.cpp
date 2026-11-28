@@ -28,6 +28,14 @@ ListEditButtons::ListEditButtons(QWidget *parent) :
     move_down_button_ = makeButton("list-move-down");
     clear_button_ = makeButton("list-clear");
 
+    // The buttons show only icons, and their tool tips change with the selection
+    new_button_->setAccessibleName(tr("Add"));
+    delete_button_->setAccessibleName(tr("Remove"));
+    copy_button_->setAccessibleName(tr("Copy"));
+    move_up_button_->setAccessibleName(tr("Move up"));
+    move_down_button_->setAccessibleName(tr("Move down"));
+    clear_button_->setAccessibleName(tr("Clear"));
+
     for (QToolButton *button : { new_button_, delete_button_, copy_button_,
                                  move_up_button_, move_down_button_, clear_button_ }) {
         layout->addWidget(button);
