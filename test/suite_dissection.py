@@ -25405,6 +25405,29 @@ class TestDissectCamel:
         assert counts['Request continueGPRS'] == 5
         assert counts['Request initialDPSMS'] == 3
 
+    def test_camel_ber_oid_callers(self, cmd_tshark, capture_file, test_env):
+        '''CAMEL is also found through the ber.oid table by ACSE and PRES,
+        which pass their own private data and not a tcap_private_t (CAMEL
+        used to read it as one, a stack buffer over-read). The ReleaseCall
+        in a presentation context over TCP port 102 and in a connectionless
+        presentation decodes without a malformed packet or expert info, in
+        one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('camel_ber_oid.pcapng.gz'),
+                    '-Y', 'frame.number >= 4',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-ecamel.local', '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '4\tCOTP\t\t\t',
+                '5\tCOTP\t\t\t',
+                '6\tACSE\t\t\t',
+                '7\tACSE\t\t\t',
+                '8\tCamel-v4\t22\t\t',
+                '9\tCamel-v4\t22\t\t',
+            ]
+
 
 # The CAN-ETH UDP heuristic is disabled by default
 CANETH_HEUR = ('--enable-heuristic', 'caneth_udp')
