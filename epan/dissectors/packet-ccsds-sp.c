@@ -264,30 +264,19 @@ static value_string_ext ccsds_secondary_header_format_id_ext = VALUE_STRING_EXT_
 
 
 
-/* convert CCSDS embedded time to a human readable string - NOT THREAD SAFE */
-static const char* embedded_time_to_string ( wmem_allocator_t *pool, int coarse_time, int fine_time )
+/* Seconds between 1/1/1970 (UTC time) and midnight 5-6 January 1980 (GPS
+ * time): ten years from 1970 (with the leap years 1972 and 1976, 3652 days)
+ * and five days of January 1980. */
+#define GPS_TO_UTC_SECS (3657 * 24 * 60 * 60)
+
+/* convert CCSDS embedded time to a human readable string */
+static const char* embedded_time_to_string ( wmem_allocator_t *pool, uint32_t coarse_time, int fine_time )
 {
-    static int utcdiff    = 0;
     nstime_t   t;
-    int        yr;
     int        fraction;
     int        multiplier = 1000;
 
-    /* compute the static constant difference in seconds
-     * between midnight 5-6 January 1980 (GPS time) and
-     * seconds since 1/1/1970 (UTC time) just this once
-     */
-    if ( 0 == utcdiff )
-    {
-        for ( yr = 1970; yr < 1980; ++yr )
-        {
-            utcdiff += ( Leap(yr)  ?  366 : 365 ) * 24 * 60 * 60;
-        }
-
-        utcdiff += 5 * 24 * 60 * 60;  /* five days of January 1980 */
-    }
-
-    t.secs = coarse_time + utcdiff;
+    t.secs = (time_t)((int64_t)coarse_time + GPS_TO_UTC_SECS);
     fraction = ( multiplier * ( (int)fine_time & 0xff ) ) / 256;
     t.nsecs = fraction*1000000; /* msecs to nsecs */
 
