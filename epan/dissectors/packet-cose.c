@@ -641,20 +641,32 @@ static void dissect_header_map(dissector_table_t dis_table, tvbuff_t *tvb, packe
         if (principal_key) {
             int peek_offset = *offset;
             for (uint64_t ix = 0; ix < chunk_hdr_map->head_value; ++ix) {
+                int key_start = peek_offset;
+                bool is_principal = false;
                 GVariant *key = get_header_value(pinfo->pool, tvb, &peek_offset);
                 if (key) {
                     /* Release the key before reading the value, which can throw */
-                    bool is_principal = g_variant_equal(key, principal_key);
+                    is_principal = g_variant_equal(key, principal_key);
                     g_variant_unref(key);
-                    if (is_principal) {
-                        ctx->principal = get_header_value(pinfo->pool, tvb, &peek_offset);
-                    }
+                }
+                /* get_header_value() reads only the head of a key that
+                 * is not an int or a tstr, skip the whole key */
+                peek_offset = key_start;
+                if (!wscbor_skip_next_item(pinfo->pool, tvb, &peek_offset)) {
+                    break;
+                }
+                int value_start = peek_offset;
+                if (is_principal) {
+                    ctx->principal = get_header_value(pinfo->pool, tvb, &peek_offset);
                     if (ctx->principal) {
                         break;
                     }
+                    peek_offset = value_start;
                 }
                 // ignore non-principal value entirely
-                wscbor_skip_next_item(pinfo->pool, tvb, &peek_offset);
+                if (!wscbor_skip_next_item(pinfo->pool, tvb, &peek_offset)) {
+                    break;
+                }
             }
         }
 
