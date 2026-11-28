@@ -84,6 +84,16 @@ typedef struct _ctdb_control_t {
 	nstime_t req_time;
 } ctdb_control_t;
 
+/*
+ * The request or reply matched by a PDU, kept in the frame with
+ * p_add_proto_data() so that later passes show the same match as the first
+ * pass, not whatever the trees hold after the whole file was read.
+ */
+typedef struct _ctdb_match_t {
+	ctdb_control_t *control;
+	ctdb_trans_t *trans;
+} ctdb_match_t;
+
 #define CTDB_REQ_CALL			0
 #define CTDB_REPLY_CALL			1
 #define CTDB_REQ_DMASTER		2
@@ -609,6 +619,32 @@ static const value_string ctdb_dbid_vals[] = {
 	{0, NULL}
 };
 
+/*
+ * Get the match data of the current PDU. A frame can hold several PDUs, so
+ * count them (per dissection of the frame) to key the data. Returns NULL
+ * on a later pass if the first pass stored nothing.
+ */
+static ctdb_match_t *
+ctdb_get_match(packet_info *pinfo)
+{
+	unsigned *counter;
+	ctdb_match_t *match;
+
+	counter=(unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_ctdb, 0);
+	if(!counter){
+		counter=wmem_new0(pinfo->pool, unsigned);
+		p_add_proto_data(pinfo->pool, pinfo, proto_ctdb, 0, counter);
+	}
+	(*counter)++;
+
+	if(!pinfo->fd->visited){
+		match=wmem_new0(wmem_file_scope(), ctdb_match_t);
+		p_add_proto_data(wmem_file_scope(), pinfo, proto_ctdb, *counter, match);
+		return match;
+	}
+	return (ctdb_match_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ctdb, *counter);
+}
+
 static void
 ctdb_display_trans(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, ctdb_trans_t *ctdb_trans)
 {
@@ -730,6 +766,7 @@ dissect_ctdb_reply_dmaster(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_
 	uint32_t datalen, keylen;
 	wmem_tree_key_t tkey[3];
 	ctdb_trans_t *ctdb_trans;
+	ctdb_match_t *match=ctdb_get_match(pinfo);
 
 	/* dbid */
 	proto_tree_add_item(tree, hf_ctdb_dbid, tvb, offset, 4, endianess);
@@ -771,12 +808,17 @@ dissect_ctdb_reply_dmaster(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_
 	tkey[1].length=1;
 	tkey[1].key=&dst;
 	tkey[2].length=0;
-	ctdb_trans=(ctdb_trans_t *)wmem_tree_lookup32_array(ctdb_transactions, &tkey[0]);
-
-	if(ctdb_trans){
-		if(!pinfo->fd->visited){
+	if(!pinfo->fd->visited){
+		ctdb_trans=(ctdb_trans_t *)wmem_tree_lookup32_array(ctdb_transactions, &tkey[0]);
+		match->trans=ctdb_trans;
+		if(ctdb_trans){
 			ctdb_trans->response_in=pinfo->num;
 		}
+	} else {
+		ctdb_trans=match?match->trans:NULL;
+	}
+
+	if(ctdb_trans){
 		ctdb_display_trans(pinfo, tree, tvb, ctdb_trans);
 	}
 
@@ -789,6 +831,7 @@ dissect_ctdb_req_dmaster(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tr
 	uint32_t keylen, datalen, dmaster;
 	wmem_tree_key_t tkey[3];
 	ctdb_trans_t *ctdb_trans;
+	ctdb_match_t *match=ctdb_get_match(pinfo);
 
 	/* dbid */
 	proto_tree_add_item(tree, hf_ctdb_dbid, tvb, offset, 4, endianess);
@@ -839,7 +882,12 @@ dissect_ctdb_req_dmaster(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tr
 	tkey[1].length=1;
 	tkey[1].key=&dmaster;
 	tkey[2].length=0;
-	ctdb_trans=(ctdb_trans_t *)wmem_tree_lookup32_array(ctdb_transactions, &tkey[0]);
+	if(!pinfo->fd->visited){
+		ctdb_trans=(ctdb_trans_t *)wmem_tree_lookup32_array(ctdb_transactions, &tkey[0]);
+		match->trans=ctdb_trans;
+	} else {
+		ctdb_trans=match?match->trans:NULL;
+	}
 
 	if(ctdb_trans){
 		ctdb_display_trans(pinfo, tree, tvb, ctdb_trans);
@@ -856,6 +904,7 @@ dissect_ctdb_req_control(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tr
 	uint32_t datalen;
 	uint32_t opcode;
 	ctdb_control_t *ctdb_control;
+	ctdb_match_t *match=ctdb_get_match(pinfo);
 	control_dissector cd;
 	int data_offset;
 
@@ -920,9 +969,9 @@ dissect_ctdb_req_control(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tr
 
 		wmem_tree_insert32_array(ctdb_controls, &tkey[0], ctdb_control);
 		/* A later request with the same id replaces it in the tree */
-		p_add_proto_data(wmem_file_scope(), pinfo, proto_ctdb, reqid, ctdb_control);
+		match->control=ctdb_control;
 	} else {
-		ctdb_control=(ctdb_control_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ctdb, reqid);
+		ctdb_control=match?match->control:NULL;
 	}
 
 	if (ctdb_control) {
@@ -940,6 +989,7 @@ static int
 dissect_ctdb_reply_control(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree, uint32_t reqid, uint32_t src, uint32_t dst, int endianess)
 {
 	ctdb_control_t *ctdb_control;
+	ctdb_match_t *match=ctdb_get_match(pinfo);
 	wmem_tree_key_t tkey[4];
 	proto_item *item;
 	uint32_t datalen, errorlen, status;
@@ -953,14 +1003,18 @@ dissect_ctdb_reply_control(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_
 	tkey[2].length=1;
 	tkey[2].key=&src;
 	tkey[3].length=0;
-	ctdb_control=(ctdb_control_t *)wmem_tree_lookup32_array(ctdb_controls, &tkey[0]);
+	if(!pinfo->fd->visited){
+		ctdb_control=(ctdb_control_t *)wmem_tree_lookup32_array(ctdb_controls, &tkey[0]);
+		match->control=ctdb_control;
+		if(ctdb_control){
+			ctdb_control->response_in = pinfo->num;
+		}
+	} else {
+		ctdb_control=match?match->control:NULL;
+	}
 
 	if(!ctdb_control){
 		return offset;
-	}
-
-	if(!pinfo->fd->visited){
-		ctdb_control->response_in = pinfo->num;
 	}
 
 	/* ctrl opcode */
@@ -1034,6 +1088,7 @@ dissect_ctdb_req_call(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree 
 	uint32_t flags, keyhash;
 	uint32_t keylen, datalen;
 	ctdb_trans_t *ctdb_trans=NULL;
+	ctdb_match_t *match=ctdb_get_match(pinfo);
 
 	/* flags */
 	proto_tree_add_item(tree, hf_ctdb_flags_immediate, tvb, offset, 4, endianess);
@@ -1100,15 +1155,9 @@ dissect_ctdb_req_call(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree 
 		tkey[2].length=0;
 
 		wmem_tree_insert32_array(ctdb_transactions, &tkey[0], ctdb_trans);
+		match->trans=ctdb_trans;
 	} else {
-		wmem_tree_key_t tkey[3];
-
-		tkey[0].length=1;
-		tkey[0].key=&reqid;
-		tkey[1].length=1;
-		tkey[1].key=&caller;
-		tkey[2].length=0;
-		ctdb_trans=(ctdb_trans_t *)wmem_tree_lookup32_array(ctdb_transactions, &tkey[0]);
+		ctdb_trans=match?match->trans:NULL;
 	}
 
 	if(ctdb_trans){
