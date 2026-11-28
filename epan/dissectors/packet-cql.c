@@ -544,7 +544,9 @@ get_cql_pdu_len(packet_info* pinfo _U_, tvbuff_t* tvb, int offset, void* data _U
 	/* CQL has 32-bit length at 5th byte in frame. */
 	uint32_t length = tvb_get_ntohl(tvb, offset + 5);
 
-	/* Include length of frame header. */
+	/* Include length of frame header, without wrapping around. */
+	if (length > UINT32_MAX - 9)
+		return UINT32_MAX;
 	return length + 9;
 }
 
@@ -1549,6 +1551,7 @@ dissect_cql_tcp_pdu(tvbuff_t* raw_tvb, packet_info* pinfo, proto_tree* tree, voi
 				const uint8_t *key_string = NULL;
 				const uint8_t*val_string = NULL;
 				for(i = 0; i < map_size; ++i) {
+					key_string = NULL;
 					proto_tree_add_item_ret_uint(cql_subtree, hf_cql_string_length, tvb, offset, 2, ENC_BIG_ENDIAN, &string_length);
 					offset += 2;
 					if (string_length == (sizeof("COMPRESSION") - 1)) { /* 'COMPRESSION' = 11 bytes, but there could be other keys with the same length! */
@@ -1563,7 +1566,7 @@ dissect_cql_tcp_pdu(tvbuff_t* raw_tvb, packet_info* pinfo, proto_tree* tree, voi
 					if (string_length == (sizeof("lz4") - 1) && key_string && strncmp((const char*)key_string, "COMPRESSION", sizeof("COMPRESSION") - 1) == 0) {
 						proto_tree_add_item_ret_string(cql_subtree, hf_cql_string, tvb, offset, string_length, ENC_UTF_8, pinfo->pool, &val_string);
 						/* remember the compression for future packets, needed for v5 follow-up conversation */
-						if (val_string && strncmp((const char*)val_string, "lz4", sizeof("lz4") - 1) == 0) {
+						if (!PINFO_FD_VISITED(pinfo) && val_string && strncmp((const char*)val_string, "lz4", sizeof("lz4") - 1) == 0) {
 							cql_conv->compression_level = CQL_COMPRESSION_LZ4;
 						}
 					} else
@@ -1874,14 +1877,14 @@ dissect_cql_tcp_pdu(tvbuff_t* raw_tvb, packet_info* pinfo, proto_tree* tree, voi
 						proto_tree_add_item_ret_uint(prepared_metadata_subtree, hf_cql_result_prepared_flags_values, tvb, offset, 4, ENC_BIG_ENDIAN, &result_prepared_flags);
 						proto_tree_add_item(prepared_metadata_subtree, hf_cql_result_rows_flag_global_tables_spec, tvb, offset, 4, ENC_BIG_ENDIAN);
 						offset += 4;
-						proto_tree_add_item_ret_int(prepared_metadata_subtree, hf_cql_result_rows_column_count, tvb, offset, 4, ENC_BIG_ENDIAN, &result_rows_columns_count);
+						ti = proto_tree_add_item_ret_int(prepared_metadata_subtree, hf_cql_result_rows_column_count, tvb, offset, 4, ENC_BIG_ENDIAN, &result_rows_columns_count);
 						if (result_rows_columns_count < 0) {
 							expert_add_info(pinfo, ti, &ei_cql_unexpected_negative_value);
 							return tvb_reported_length(tvb);
 						}
 						offset += 4;
 
-						proto_tree_add_item_ret_int(prepared_metadata_subtree, hf_cql_result_prepared_pk_count, tvb, offset, 4, ENC_BIG_ENDIAN, &result_prepared_pk_count);
+						ti = proto_tree_add_item_ret_int(prepared_metadata_subtree, hf_cql_result_prepared_pk_count, tvb, offset, 4, ENC_BIG_ENDIAN, &result_prepared_pk_count);
 						if (result_prepared_pk_count < 0) {
 							expert_add_info(pinfo, ti, &ei_cql_unexpected_negative_value);
 							return tvb_reported_length(tvb);
@@ -1889,7 +1892,11 @@ dissect_cql_tcp_pdu(tvbuff_t* raw_tvb, packet_info* pinfo, proto_tree* tree, voi
 						offset += 4;
 
 						/* TODO: skipping all pk_index elements for now*/
-						offset += (2 * result_prepared_pk_count);
+						if ((uint32_t)result_prepared_pk_count > (uint32_t)tvb_reported_length_remaining(tvb, offset) / 2) {
+							expert_add_info(pinfo, ti, &ei_cql_unexpected_negative_value);
+							return tvb_reported_length(tvb);
+						}
+						offset += (2 * (uint32_t)result_prepared_pk_count);
 
 						offset = parse_result_metadata(prepared_metadata_subtree, pinfo, tvb, offset, result_prepared_flags, result_rows_columns_count);
 
