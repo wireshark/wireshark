@@ -20379,6 +20379,31 @@ class TestDissectBtavdtp:
                 '93\t1000\t', '94\t\t1000', '95\t5000\t', '96\t\t5000',
             ]
 
+    def test_btavdtp_uuid_callers(self, cmd_tshark, capture_file, test_env):
+        '''The "bluetooth.uuid" table entry of AVDTP (UUID 0x0019) is
+        called with the private data of RFCOMM (data on the channel of a
+        service with that UUID) and of ATT (a Find By Type Value Request
+        for that attribute type), not with the L2CAP data: the octets are
+        shown as data without malformed packets or dissector bugs, in one
+        and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('btavdtp_uuid_callers.pcap.gz'),
+                    '-Y', 'frame.number >= 12',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-eframe.protocols', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '12\tAVDTP\tbluetooth:hci_h4:bthci_acl:btl2cap:btrfcomm:data\t',
+                '13\tAVDTP\tbluetooth:hci_h4:bthci_acl:btl2cap:btatt\t',
+                '14\tATT\tbluetooth:hci_h4:bthci_acl:btl2cap:btatt\t',
+            ]
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('btavdtp_uuid_callers.pcap.gz'), '-V',
+            ), encoding='utf-8', env=test_env)
+        assert 'Dissector bug' not in stdout
+        assert 'Malformed Packet' not in stdout
+
 
 class TestDissectBtavrcp:
     def test_btavrcp_protocols(self, cmd_tshark, capture_file, test_env):
