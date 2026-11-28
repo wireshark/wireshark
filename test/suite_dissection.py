@@ -777,6 +777,58 @@ class TestDissectBpv7:
             '23', '', '', '', '', b'over ltp'.hex() + ',' + b'over ltp'.hex(),
         ]
 
+    def test_bpv7_eid_table_without_context(self, cmd_tshark, capture_file, test_env):
+        '''The dtn and ipn EID dissectors in the "bpv7.eid" table, called
+        from Exported PDUs without the EID context of the BPv7 dissector,
+        return without decoding instead of failing an assertion.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('bpv7_limits.pcap.gz'),
+                '-Y', 'frame.number <= 2', '-V',
+            ), encoding='utf-8', env=test_env)
+        assert 'Dissector bug' not in stdout
+        assert 'Malformed Packet' not in stdout
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('bpv7_limits.pcap.gz'),
+                '-Y', 'frame.number <= 2',
+                '-Tfields', '-eframe.number', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['1\t', '2\t']
+
+    def test_bpv7_duplicate_block_types(self, cmd_tshark, capture_file, test_env):
+        '''Only the types with a limit (payload, hop count) report too many
+        blocks of their type, from the second block on; 300 blocks of a type
+        without a limit report none, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('bpv7_limits.pcap.gz'),
+                    '-Y', 'frame.number in {3, 4, 5}',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [(r[0], r[1].split(',').count('Too many blocks of this type'),
+                     r[1].split(',').count('Unknown type code')) for r in rows] == [
+                ('3', 1, 0), ('4', 2, 0), ('5', 0, 300)]
+
+    def test_bpv7_identity_references(self, cmd_tshark, capture_file, test_env):
+        '''The same bundle 120 times and 105 status reports about it: the
+        first frame shows 100 of the retransmits and 100 of the status
+        reports (the references are limited), the retransmits show the first
+        frame, and the status report bundles have no references.
+        The references to later frames need the second pass.'''
+        stdout = subprocess.check_output((cmd_tshark, '-2',
+                '-r', capture_file('bpv7_limits.pcap.gz'),
+                '-Y', 'frame.number in {6, 7, 125, 126, 230}',
+                '-Tfields', '-eframe.number', '-ebpv7.bundle.retransmit_seen',
+                '-ebpv7.bundle.status_ref', '-ebpv7.bundle.first_seen',
+                '-E', 'aggregator=,',
+            ), encoding='utf-8', env=test_env)
+        rows = [line.split('\t') for line in stdout.splitlines()]
+        assert [(r[0], len(r[1].split(',')) if r[1] else 0, len(r[2].split(',')) if r[2] else 0,
+                 r[3]) for r in rows] == [
+            ('6', 100, 100, ''), ('7', 0, 100, '6'), ('125', 0, 100, '6'),
+            ('126', 0, 0, ''), ('230', 0, 0, ''),
+        ]
+
 
 class TestDissectCbor:
     '''
