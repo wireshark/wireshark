@@ -3095,7 +3095,7 @@ dissect_sdp_type(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
                 case 0x200:
                     proto_tree_add_item_ret_uint16(next_tree, hf_bip_goep_l2cap_psm, tvb, offset, 2, ENC_BIG_ENDIAN, &psm);
                     wmem_strbuf_append_printf(info_buf, "%u (0x%02x)", psm, psm);
-                    if (!pinfo->fd->visited)
+                    if (!pinfo->fd->visited && service_info)
                         save_channel(pinfo, BTSDP_L2CAP_PROTOCOL_UUID, psm, -1, service_info);
                     break;
                 case 0x312:
@@ -4163,6 +4163,7 @@ dissect_sdp_service_search_response(proto_tree *tree, tvbuff_t *tvb,
     proto_tree   *st;
     proto_item   *ti;
     uint16_t      current_count;
+    unsigned      handle_list_length;
     bool          is_first;
     bool          is_continued;
     tvbuff_t     *new_tvb;
@@ -4176,6 +4177,7 @@ dissect_sdp_service_search_response(proto_tree *tree, tvbuff_t *tvb,
     proto_tree_add_item_ret_uint16(tree, hf_ssr_current_count, tvb, offset, 2, ENC_BIG_ENDIAN, &current_count);
     offset += 2;
 
+    handle_list_length = current_count * 4U;
     ti = proto_tree_add_none_format(tree, hf_service_record_handle_list, tvb, offset,
                  current_count * 4, "Service Record Handle List [count = %u]", current_count);
     st = proto_item_add_subtree(ti, ett_btsdp_ssr);
@@ -4198,7 +4200,7 @@ dissect_sdp_service_search_response(proto_tree *tree, tvbuff_t *tvb,
     }
 
     reassemble_continuation_state(tvb, pinfo, offset, tid, false,
-            offset - current_count * 4, current_count * 4, PDU_TYPE_SERVICE_SEARCH,
+            offset - handle_list_length, handle_list_length, PDU_TYPE_SERVICE_SEARCH,
             &new_tvb, &is_first, &is_continued, &uuid_array, NULL, l2cap_data);
 
     if (is_continued)
