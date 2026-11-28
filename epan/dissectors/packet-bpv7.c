@@ -1384,6 +1384,8 @@ static int dissect_block_canonical(tvbuff_t *tvb, packet_info *pinfo, proto_tree
     tvbuff_t *tvb_data = wscbor_require_bstr(wmem_file_scope(), chunk);
     field_ix++;
     block->data = tvb_data;
+    block->btsd_start = chunk->start + chunk->head_length;
+    block->btsd_end = chunk->start + chunk->data_length;
 
     proto_item_set_generated(
         proto_tree_add_cbor_strlen(tree_block, hf_canonical_data_size, pinfo, tvb, chunk)
@@ -1749,6 +1751,7 @@ static int dissect_bp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
     }
 
     // Extract pre-dissection block info
+    unsigned pyld_end = 0;
     for (wmem_list_frame_t *it = wmem_list_head(bundle->blocks); it;
             it = wmem_list_frame_next(it)) {
         bp_block_canonical_t *block = wmem_list_frame_data(it);
@@ -1760,7 +1763,9 @@ static int dissect_bp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
 
             if (block->data) {
                 bundle->pyld_start = wmem_new(wmem_file_scope(), int);
-                *(bundle->pyld_start) = tvb_raw_offset(block->data) - tvb_raw_offset(tvb);
+                // The payload may be a composite of indefinite-length chunks
+                *(bundle->pyld_start) = block->btsd_start;
+                pyld_end = (block->btsd_end > block->btsd_start) ? (unsigned)block->btsd_end : (unsigned)block->btsd_start;
                 bundle->pyld_len = wmem_new(wmem_file_scope(), int);
                 *(bundle->pyld_len) = tvb_reported_length(block->data);
             }
@@ -1840,9 +1845,10 @@ static int dissect_bp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
 
     if (bundle->pyld_start && bundle->pyld_len) {
         // Treat payload as non-protocol data
-        const unsigned trailer_start = *(bundle->pyld_start) + *(bundle->pyld_len);
         proto_item_set_len(item_bundle, *(bundle->pyld_start));
-        proto_tree_set_appendix(tree_bundle, tvb, trailer_start, offset - trailer_start);
+        if ((unsigned)offset > pyld_end) {
+            proto_tree_set_appendix(tree_bundle, tvb, pyld_end, (unsigned)offset - pyld_end);
+        }
     }
     else {
         proto_item_set_len(item_bundle, offset);
@@ -2298,12 +2304,14 @@ static void *fragment_bundle_ident_persistent_key(
     copy_address(&(key->src), &(ident->src));
     key->ts = ident->ts;
     if (ident->frag_offset) {
-        key->frag_offset = g_slice_new(uint64_t);
-        key->frag_offset = ident->frag_offset;
+        uint64_t *frag_offset = g_slice_new(uint64_t);
+        *frag_offset = *(ident->frag_offset);
+        key->frag_offset = frag_offset;
     }
     if (ident->total_len) {
-        key->total_len = g_slice_new(uint64_t);
-        key->total_len = ident->total_len;
+        uint64_t *total_len = g_slice_new(uint64_t);
+        *total_len = *(ident->total_len);
+        key->total_len = total_len;
     }
     return key;
 }

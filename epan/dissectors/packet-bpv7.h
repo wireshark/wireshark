@@ -261,6 +261,10 @@ typedef struct {
 
     /// Length of BTSD clamped to INT_MAX
     int btsd_len;
+    /// Offset within the bundle tvb of the start of the BTSD content
+    int btsd_start;
+    /// Offset within the bundle tvb just past the end of the BTSD chunk
+    int btsd_end;
     /// BTSD content bytes, which is only valid during dissection
     tvbuff_t *data;
     /// Type-specific data tree, which is only valid during dissection
