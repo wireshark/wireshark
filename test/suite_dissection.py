@@ -25609,7 +25609,7 @@ class TestDissectCapwap:
                 '-ecapwap.header.wireless.data.ieee80211.dw.wlan_id_bitmap',
                 '-e_ws.malformed', '-e_ws.expert',
             ), encoding='utf-8', env=test_env)
-        assert stdout.splitlines() == ['2568\t' + 'C' * 24 + '\t4128\t\t']
+        assert stdout.splitlines() == ['2568\t' + 'C' * 21 + '\t4128\t\t']
 
     def test_capwap_reassembly(self, cmd_tshark, capture_file, test_env):
         '''A control message in 3 fragments and an 802.3 frame in 2 data

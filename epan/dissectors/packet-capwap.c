@@ -1775,10 +1775,10 @@ dissect_capwap_message_element_vendor_fortinet_type(tvbuff_t *tvb, proto_tree *s
         case VSP_FORTINET_SPECTRUM_ANALYSIS: /* 108 */
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_sa_rid, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            optlen -= 1;
+            optlen = (optlen > 0) ? optlen - 1 : 0; /* never wrap around */
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_sa_enable, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            optlen -= 1;
+            optlen = (optlen > 0) ? optlen - 1 : 0; /* never wrap around */
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_sa_ssid, tvb, offset, optlen, ENC_ASCII);
             offset += optlen;
         break;
@@ -1852,10 +1852,10 @@ dissect_capwap_message_element_vendor_fortinet_type(tvbuff_t *tvb, proto_tree *s
         case VSP_FORTINET_VAP_PSK_PASSWD: /* 167 */
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_vap_psk_passwd_rid, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            optlen -= 1;
+            optlen = (optlen > 0) ? optlen - 1 : 0; /* never wrap around */
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_vap_psk_passwd_wid, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            optlen -= 1;
+            optlen = (optlen > 0) ? optlen - 1 : 0; /* never wrap around */
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_vap_psk_passwd_key, tvb, offset, optlen, ENC_ASCII);
             offset += optlen;
         break;
@@ -1889,10 +1889,10 @@ dissect_capwap_message_element_vendor_fortinet_type(tvbuff_t *tvb, proto_tree *s
         case 163:
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_unknown_rid, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            optlen -= 1;
+            optlen = (optlen > 0) ? optlen - 1 : 0; /* never wrap around */
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_unknown_wid, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            optlen -= 1;
+            optlen = (optlen > 0) ? optlen - 1 : 0; /* never wrap around */
             expert_add_info_format(pinfo, msg_element_type_item, &ei_capwap_message_element_fortinet_type,
                                  "Dissector for CAPWAP Vendor Specific (Fortinet) Message Element"
                                  " (%d) type not implemented (VAP Stuff..)", element_id);
@@ -1905,7 +1905,7 @@ dissect_capwap_message_element_vendor_fortinet_type(tvbuff_t *tvb, proto_tree *s
         case 171:
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_fortinet_unknown_rid, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            optlen -= 1;
+            optlen = (optlen > 0) ? optlen - 1 : 0; /* never wrap around */
             expert_add_info_format(pinfo, msg_element_type_item, &ei_capwap_message_element_fortinet_type,
                                  "Dissector for CAPWAP Vendor Specific (Fortinet) Message Element"
                                  " (%d) type not implemented (VAP Stuff..)", element_id);
@@ -2231,7 +2231,7 @@ hf_capwap_msg_element_type_ac_descriptor_security, ett_capwap_ac_descriptor_secu
         proto_tree_add_bitmask_with_flags(sub_msg_element_type_tree, tvb, offset+15,
 hf_capwap_msg_element_type_ac_descriptor_dtls_policy, ett_capwap_ac_descriptor_dtls_flags,  capwap_ac_descriptor_dtls_flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
 
-        offset_end = offset + optlen -4;
+        offset_end = offset + 4 + optlen; /* end of the message element */
         offset += 4 + 12;
         while (offset < offset_end) {
             offset += dissect_capwap_ac_information(tvb, pinfo, sub_msg_element_type_tree, offset);
@@ -2589,14 +2589,14 @@ hf_capwap_msg_element_type_ac_descriptor_dtls_policy, ett_capwap_ac_descriptor_d
             for (i=0; i < number_encrypt; i++) {
                 dissect_capwap_encryption_capabilities(tvb, sub_msg_element_type_flag_tree, offset+4+3+i*3);
             }
-            offset_end = offset + optlen -4;
+            offset_end = offset + 4 + optlen; /* end of the message element */
             offset += 4 + 3 + number_encrypt * 3;
         }
         else
         {
             /*in Draft 8, there is only one "encryption_capabilities*/
             proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_msg_element_type_wtp_descriptor_encrypt_capabilities, tvb, offset+6, 2, ENC_BIG_ENDIAN);
-            offset_end = offset + optlen -4;
+            offset_end = offset + 4 + optlen; /* end of the message element */
             offset += 6 + 2;
         }
         while (offset < offset_end) {
@@ -2721,6 +2721,11 @@ hf_capwap_msg_element_type_wtp_frame_tunnel_mode, ett_capwap_wtp_frame_tunnel_mo
         proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_msg_element_type_ieee80211_add_wlan_key_index, tvb, offset+8, 1, ENC_BIG_ENDIAN);
         proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_msg_element_type_ieee80211_add_wlan_key_status, tvb, offset+9, 1, ENC_BIG_ENDIAN);
         proto_tree_add_item_ret_uint16(sub_msg_element_type_tree, hf_capwap_msg_element_type_ieee80211_add_wlan_key_length, tvb, offset+10, 2, ENC_BIG_ENDIAN, &key_length);
+        if ((unsigned)key_length + 19 > optlen) {
+            expert_add_info_format(pinfo, ti_len, &ei_capwap_msg_element_length,
+                           "IEEE80211 Add Wlan key length %u wrong, element length is only %u", key_length, optlen);
+            break;
+        }
         proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_msg_element_type_ieee80211_add_wlan_key, tvb, offset+12, key_length, ENC_NA);
         proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_msg_element_type_ieee80211_add_wlan_group_tsc, tvb, offset+key_length+12, 6, ENC_BIG_ENDIAN);
         proto_tree_add_item(sub_msg_element_type_tree, hf_capwap_msg_element_type_ieee80211_add_wlan_qos, tvb, offset+key_length+18, 1, ENC_BIG_ENDIAN);
@@ -3310,7 +3315,8 @@ dissect_capwap_header(tvbuff_t *tvb, proto_tree *capwap_control_tree, unsigned o
     /* A header length of 0 would step back to the preamble */
     if (hlen == UINT_MAX)
         return plen;
-    return hlen;
+    /* The header cannot be shorter than what was parsed */
+    return MAX(plen, hlen);
 }
 
 /* Returns the number of bytes consumed by this option. */
@@ -3484,6 +3490,7 @@ dissect_capwap_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
             next_tvb = tvb_new_subset_remaining(tvb, offset);
             call_data_dissector(next_tvb, pinfo, tree);
             col_append_fstr(pinfo->cinfo, COL_INFO, " (Fragment ID: %u, Fragment Offset: %u)", fragment_id, fragment_offset);
+            pinfo->fragmented = save_fragmented;
             return tvb_captured_length(tvb);
         }
         else

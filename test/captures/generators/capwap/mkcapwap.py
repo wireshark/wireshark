@@ -231,10 +231,10 @@ def wtp_descriptor():
 def wtp_descriptor_draft8():
     """Decodes in both modes: draft 8 has 2 octets of encryption
     capabilities and one sub-element; RFC 5415 reads the first of those
-    octets as 10 encryption capabilities that reach past the end of the
-    sub-element loop, so no sub-element is read."""
-    v = struct.pack('!BB', 2, 1) + bytes([0x0a, 0x08]) + sub8(9, 0, b'C' * 24)
-    assert len(v) == 36
+    octets as 10 encryption capabilities that end exactly at the end of
+    the 33 octet element, so no sub-element is read."""
+    v = struct.pack('!BB', 2, 1) + bytes([0x0a, 0x08]) + sub8(9, 0, b'C' * 21)
+    assert len(v) == 33
     return elem(39, v)
 
 
