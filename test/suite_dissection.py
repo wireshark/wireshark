@@ -33299,6 +33299,40 @@ class TestDissectCosem:
             '[2] Structure',
         ]
 
+    def test_cosem_compact_array_bounds(self, cmd_tshark, capture_file, test_env):
+        '''Three APDUs on UDP port 4059. Frame 1 is a compact array of two
+        long-unsigned values whose description (0x12) is now used for the
+        decoding (commit "COSEM: Bound the work done for a compact array"):
+        two Long Unsigned elements 1 and 2. Frame 2 is a compact array of 150
+        content octets whose description is a structure of 100 nulls and an
+        unsigned: the decoding stops after a few elements with
+        dlms.compact_array.budget (the work is bounded by the contents
+        length, not 150 elements times 101 members).
+        Frame 3 is an AARQ nested 20 levels in user-information, which stops
+        with dlms.aarq_nesting (commit "COSEM: Fix AARQ nesting, block offsets
+        and the dedicated key length"). One and two passes agree.'''
+        import re
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cosem_compact_array.pcap.gz'),
+                    '-Y', 'frame.number <= 2', '-V',
+                ), encoding='utf-8', env=test_env)
+            assert 'Compact Array (2 elements)' in stdout
+            assert 'Long Unsigned: 1' in stdout
+            assert 'Long Unsigned: 2' in stdout
+            counts = [int(n) for n in re.findall(r'Compact Array \((\d+) elements\)', stdout)]
+            assert len(counts) == 2
+            assert 0 < counts[1] < 40
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('cosem_compact_array.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-e_ws.expert.severity',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t\t',
+                '2\tCompact array decoding stopped: too many members for the contents length\t6291456',
+                '3\tToo many nested AARQ/AARE user-information APDUs\t8388608']
+
 
 class TestDissectCoseventcomm:
     def test_coseventcomm_protocols(self, cmd_tshark, capture_file, test_env):
