@@ -237,6 +237,10 @@ EXCL = set('''
 inv:22:SendRoutingInfoArg:v3:2
 inv:22:SendRoutingInfoArgV2:v2:0
 inv:22:SendRoutingInfoArgV2:v2:1
+inv:22:SendRoutingInfoArg:v2:0
+inv:22:SendRoutingInfoArg:v2:1
+inv:44:MT-ForwardSM-Arg:v2:0
+inv:44:MT-ForwardSM-Arg:v2:1
 inv:34:ForwardAccessSignalling-Arg:v3:0
 inv:34:ForwardAccessSignalling-Arg:v3:1
 inv:34:ForwardAccessSignalling-Arg:v3:2

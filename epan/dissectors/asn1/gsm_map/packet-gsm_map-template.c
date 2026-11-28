@@ -2380,12 +2380,25 @@ dissect_gsm_map(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
   return tvb_captured_length(tvb);
 }
 
-/* Entry point for the BER OID registrations (reached from ACSE/PRES). The
- * data pointer they pass is not a tcap_private_t, so do not forward it. */
+/* Entry point for the BER OID registrations. TCAP finds its sub-dissector
+ * in the BER OID table and passes a tcap_private_t (used for the application
+ * context version and for matching results to their invokes), but ACSE and
+ * PRES pass their own private data: forward the data pointer only when TCAP
+ * called. */
 static int
-dissect_gsm_map_ber(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+dissect_gsm_map_ber(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-  return dissect_gsm_map(tvb, pinfo, tree, NULL);
+  int tcap_proto = proto_get_id_by_filter_name("tcap");
+  wmem_list_frame_t *prev = wmem_list_frame_prev(wmem_list_tail(pinfo->layers));
+
+  /* Skip the GSM MAP layers of the components before this one in the message */
+  while (prev != NULL && GPOINTER_TO_INT(wmem_list_frame_data(prev)) == proto_gsm_map)
+    prev = wmem_list_frame_prev(prev);
+
+  if (tcap_proto == -1 || prev == NULL ||
+      GPOINTER_TO_INT(wmem_list_frame_data(prev)) != tcap_proto)
+    data = NULL;
+  return dissect_gsm_map(tvb, pinfo, tree, data);
 }
 
 static int

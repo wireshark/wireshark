@@ -69690,7 +69690,7 @@ class TestDissectGsmMap:
             ), encoding='utf-8', env=test_env)
 
     def test_gsm_map_protocols(self, cmd_tshark, capture_file, test_env):
-        '''MTP3/SCCP/TCAP on the MAP subsystem numbers: 920 frames, none
+        '''MTP3/SCCP/TCAP on the MAP subsystem numbers: 916 frames, none
         malformed or with a warning or error expert info, in one and two
         passes. The last two are the SES/PRES reproducer. Some ISUP
         geodetic locations carry data with LPRI "location not available",
@@ -69698,9 +69698,9 @@ class TestDissectGsmMap:
         stdout = self._tshark(cmd_tshark, capture_file, test_env,
                 '-Tfields', '-e_ws.col.protocol')
         protocols = stdout.split('\n')[:-1]
-        assert len(protocols) == 920
-        assert protocols.count('GSM MAP') == 883
-        assert protocols.count('GSM SMS') == 26
+        assert len(protocols) == 916
+        assert protocols.count('GSM MAP') == 881
+        assert protocols.count('GSM SMS') == 24
         assert protocols.count('RANAP') == 11
         for passes in ((), ('-2',)):
             stdout = self._tshark(cmd_tshark, capture_file, test_env, *passes,
@@ -69712,7 +69712,7 @@ class TestDissectGsmMap:
     def test_gsm_map_components(self, cmd_tshark, capture_file, test_env):
         '''Component counts: invokes, return results, return errors and
         rejects, and the number of different operation codes in them.'''
-        for flt, n in (('gsm_old.invoke_element', 412),
+        for flt, n in (('gsm_old.invoke_element', 408),
                        ('gsm_old.returnError_element', 160),
                        ('gsm_old.reject_element', 16)):
             stdout = self._tshark(cmd_tshark, capture_file, test_env,
@@ -69727,14 +69727,14 @@ class TestDissectGsmMap:
             assert {'2', '7', '22', '44', '46', '56', '59', '67'} <= codes
 
     def test_gsm_map_ses_pres(self, cmd_tshark, capture_file, test_env):
-        '''MAP reached as a BER OID dissector from ACSE/PRES (frames 919 and
-        920): it used to read the session data as a tcap_private_t.'''
+        '''MAP reached as a BER OID dissector from ACSE/PRES (frames 915 and
+        916): it used to read the session data as a tcap_private_t.'''
         stdout = self._tshark(cmd_tshark, capture_file, test_env,
-                '-Y', 'frame.number >= 919', '-Tfields', '-eframe.number',
+                '-Y', 'frame.number >= 915', '-Tfields', '-eframe.number',
                 '-e_ws.col.protocol', '-ee212.imsi', '-egsm_old.localValue')
         assert stdout.splitlines() == [
-            '919\tGSM MAP\t262019876543210\t56',
-            '920\tGSM MAP\t262019876543210\t56']
+            '915\tGSM MAP\t262019876543210\t56',
+            '916\tGSM MAP\t262019876543210\t56']
 
     def test_gsm_map_operation_statistics(self, cmd_tshark, capture_file, test_env):
         '''The gsm_map,operation statistics list the operation names.'''
@@ -69743,6 +69743,20 @@ class TestDissectGsmMap:
         for name in ('updateLocation', 'insertSubscriberData',
                      'sendAuthenticationInfo'):
             assert name in stdout
+
+    def test_gsm_map_context_version_from_tcap(self, cmd_tshark, capture_file, test_env):
+        '''TCAP finds MAP through the ber.oid table and passes its
+        tcap_private_t, which holds the application context: MAP must
+        get it (but not from ACSE/PRES). A shortMsgMO-RelayContext-v2
+        names operation 46 forwardSM, the version 3 name is mo-forwardSM.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('tcap_coverage.pcap.gz'),
+                    '-Y', 'frame.number == 138', '-V',
+                ), encoding='utf-8', env=test_env)
+            assert 'shortMsgMO-RelayContext-v2' in stdout
+            assert 'forwardSM (46)' in stdout
+            assert 'mo-forwardSM' not in stdout
 
 
 class TestDissectGsmOsmux:
