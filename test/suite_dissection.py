@@ -19790,6 +19790,21 @@ class TestDissectBssgp:
             ), encoding='utf-8', env=test_env)
         assert stdout.count('(correct)') == 6
 
+    def test_bssgp_son_request_container(self, cmd_tshark, capture_file, test_env):
+        '''A RAN-INFORMATION-REQUEST RIM container for the SON Transfer
+        application with an application container (a Global eNB ID and a
+        SON Transfer Request container in PER): the length of the
+        container is taken from the end of the PER data, so the SON
+        Transfer Application Identity after it is decoded.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('bssgp_son.pcap.gz'),
+                    '-Tfields', '-ebssgp.rim_app_id', '-ebssgp.SONtransferRequestContainer',
+                    '-es1ap.SONtransferApplicationIdentity', '-e_ws.malformed',
+                    '-ebssgp.extraneous_data',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['4\t0\t0\t\t']
+
 
 class TestDissectBt3ds:
     def test_bt3ds_protocols(self, cmd_tshark, capture_file, test_env):
