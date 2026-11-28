@@ -33794,6 +33794,49 @@ class TestDissectCouchbase:
             '322\t50001 → 11210 [PSH, ACK] Seq=1 Ack=1 Win=65535 Len=18',
         ]
 
+    def test_couchbase_flex_frames(self, cmd_tshark, capture_file, test_env):
+        '''Flexible framing extras and XATTR lengths that do not fit
+        (couchbase_flex_frames.pcap.gz, one PDU per connection), from
+        "Couchbase: Fix length handling in flexible frames, XATTRs and
+        LEB128". Frames 1-3 have a flex frame or header longer than the
+        extras (the unsigned remaining count wrapped before the fix), frame
+        4 an escaped id frame (id 16) followed by a plain one (id 2),
+        frame 5 an escaped length (16), frame 6 the reserved 0xFF
+        tag, frames 7 and 8 an XATTR length and a pair length that do not
+        fit; frame 9 is a valid XATTR section. Run with -2 as well.'''
+        expected = [
+            ['1', 'Flexible frame is longer than the remaining extras'],
+            ['2', 'Flexible frame header is longer than the remaining extras'],
+            ['3', 'Flexible frame header is longer than the remaining extras'],
+            ['4', 'FlexFrame: no dissector function for 16,'
+                  'FlexFrame: DCP Stream ID with illegal length 1'],
+            ['5', 'FlexFrame: Durability with illegal length 16'],
+            ['6', 'Cannot decode 0xFF id/len byte'],
+            ['7', 'XATTR length is longer than the value'],
+            ['8', 'XATTR pair is longer than the XATTR section'],
+        ]
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('couchbase_flex_frames.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                    '-E', 'occurrence=a',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 9
+            assert [r[1] for r in rows] == ['Couchbase'] * 9
+            assert [r[2] for r in rows] == [''] * 9
+            assert [[r[0], r[3]] for r in rows if r[3]] == expected
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('couchbase_flex_frames.pcap.gz'),
+                    '-Y', 'frame.number in {4, 5}',
+                    '-Tfields', '-eframe.number',
+                    '-ecouchbase.flex_frame.frame.id',
+                    '-ecouchbase.flex_frame.frame.len',
+                    '-E', 'occurrence=a',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['4\t16,2\t0,1', '5\t1\t16']
+
 
 CP2179_DECODE_AS = ('-d', 'tcp.port==2179,cp2179', '-d', 'rtacser.data,cp2179')
 
