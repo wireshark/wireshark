@@ -1018,6 +1018,11 @@ dissect_epsem(tvbuff_t *tvb, int offset, uint32_t len, packet_info *pinfo, proto
       len2 = tvb_reported_length_remaining(tvb, offset);
       if (len2 <= 0)
         return offset;
+      if (len2 < 4) {
+        /* Not even room for the <mac> */
+        expert_add_info(pinfo, tree, &ei_c1222_mac_missing);
+        return offset+len;
+      }
       encrypted = true;
       if (c1222_decrypt) {
         buffer = (unsigned char *)tvb_memdup(pinfo->pool, tvb, offset, len2);
@@ -1038,6 +1043,11 @@ dissect_epsem(tvbuff_t *tvb, int offset, uint32_t len, packet_info *pinfo, proto
       len2 = tvb_reported_length_remaining(tvb, offset);
       if (len2 <= 0)
         return offset;
+      if (len2 < 4) {
+        /* Not even room for the <mac> */
+        expert_add_info(pinfo, tree, &ei_c1222_mac_missing);
+        return offset+len;
+      }
       epsem_buffer = tvb_new_subset_remaining(tvb, offset);
       buffer = (unsigned char *)tvb_memdup(pinfo->pool, tvb, offset, len2);
       if (c1222_decrypt) {
@@ -1597,6 +1607,9 @@ get_c1222_message_len(packet_info *pinfo, tvbuff_t *tvb, int offset, void *data 
   orig_offset = offset;
   /* note that this assumes a Tag length of 1 which is always valid for C12.22 */
   offset = dissect_ber_length(pinfo, NULL, tvb, offset+1, &length, &ind);
+  /* Clamp so that the sum cannot wrap around */
+  if (length > UINT32_MAX - (unsigned)(offset - orig_offset))
+    return UINT32_MAX;
   return length+(offset - orig_offset);
 }
 
