@@ -265,8 +265,8 @@ dissect_bthid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U
             offset += 1;
 
             pitem = proto_tree_add_item_ret_uint(bthid_tree, hf_bthid_idle_rate, tvb, offset, 1, ENC_BIG_ENDIAN, &idle_rate);
-            proto_item_append_text(pitem, " (%u.%03u ms)", idle_rate * 4 / 1000, idle_rate * 4 % 1000);
-            col_append_fstr(pinfo->cinfo, COL_INFO, " - Idle Rate: %u.%03u ms", idle_rate*4/1000, idle_rate*4%1000);
+            proto_item_append_text(pitem, " (%u.%03u s)", idle_rate * 4 / 1000, idle_rate * 4 % 1000);
+            col_append_fstr(pinfo->cinfo, COL_INFO, " - Idle Rate: %u.%03u s", idle_rate*4/1000, idle_rate*4%1000);
             offset += 1;
             break;
         case 0x0B: /* DATC */
@@ -408,7 +408,7 @@ proto_reg_handoff_bthid(void)
     usb_hid_boot_keyboard_output_report_handle = find_dissector_add_dependency("usbhid.boot_report.keyboard.output", proto_bthid);
     usb_hid_boot_mouse_input_report_handle     = find_dissector_add_dependency("usbhid.boot_report.mouse.input", proto_bthid);
 
-    dissector_add_string("bluetooth.uuid", "11", bthid_handle);
+    dissector_add_string("bluetooth.uuid", "0011", bthid_handle);
     dissector_add_string("bluetooth.uuid", "1124", bthid_handle);
 
     dissector_add_uint("btl2cap.psm", BTL2CAP_PSM_HID_CTRL, bthid_handle);
