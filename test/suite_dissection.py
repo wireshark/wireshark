@@ -27255,6 +27255,28 @@ class TestDissectCemi:
         assert count_output(stdout) == 0
 
 
+class TestDissectCelestronAux:
+    def test_celestron_aux_starsense_frames(self, cmd_tshark, capture_file, test_env):
+        '''A StarSense frame with a bad checksum is skipped as a whole (it
+        used to be walked again from every 3C in it, which was quadratic
+        for a record of 3C 00 00 HH LL repeated), so the record decodes to
+        one frame, the bytes outside any frame and one cut short frame. A
+        payload that ends with 3B is a plain byte and has a good checksum.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('celestron_aux_starsense.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-ecelestron_aux.checksum.status', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\tBad checksum [should be 0x79],Bytes outside any frame,Frame cut short\t0\t'
+                'StarSense star list, 250 stars  [bad checksum] | Bytes outside any frame | Frame cut short',
+                '2\t\t1\tStarSense star list, 0 stars',
+                '3\tBad checksum [should be 0xee]\t1,0\t'
+                'StarSense star list, 0 stars | StarSense star list, 0 stars  [bad checksum]',
+            ]
+
+
 class TestDissectCeph:
     def test_ceph_protocols(self, cmd_tshark, capture_file, test_env):
         '''Ceph connections decode without malformed packets or errors, in
