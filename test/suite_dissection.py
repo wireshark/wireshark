@@ -22830,6 +22830,24 @@ class TestDissectBtle:
             '\t\t',
         ]
 
+    def test_btle_connection_update_pending(self, cmd_tshark, capture_file, test_env):
+        '''A connection update whose instant is never reached stays
+        pending: the frames of the connection show the parameters of the
+        CONNECT_IND (frame 1) in one and two passes (on the second pass
+        the pending update used to be applied to an earlier frame).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('btle_connparam.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-ebtle.connection_parameters_in',
+                    '-e_ws.col.info', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t\tCONNECT_IND\t',
+                '2\t1\tEmpty PDU\t',
+                '3\t1\tControl Opcode: LL_CONNECTION_UPDATE_IND\t',
+                '4\t1\tEmpty PDU\t',
+            ]
+
 
 class TestDissectBtleRf:
     def test_btle_rf_protocols(self, cmd_tshark, capture_file, test_env):
