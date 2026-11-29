@@ -116,6 +116,7 @@ static int hf_kademlia_udp_port;
 static int hf_kademlia_tcp_port;
 static int hf_kademlia_ip;
 static int hf_kademlia_tag_name;
+static int hf_kademlia_tag_name_string;
 static int hf_kademlia_tag_name_length;
 static int hf_kademlia_tag_type;
 static int hf_kademlia_request_type;
@@ -995,7 +996,12 @@ static int dissect_kademlia_tagname(tvbuff_t *tvb, packet_info *pinfo,
         tag_full_name = val_to_str_const( tagname_value, kademlia_tags, tag_full_name );
     }
 
-    ti = proto_tree_add_item(tree, hf_kademlia_tag_name, tvb, offset + 2, string_length, ENC_BIG_ENDIAN);
+    if (string_length == 1) {
+        ti = proto_tree_add_item(tree, hf_kademlia_tag_name, tvb, offset + 2, 1, ENC_BIG_ENDIAN);
+    } else {
+        /* The one octet name is an integer; anything else is a string. */
+        ti = proto_tree_add_item(tree, hf_kademlia_tag_name_string, tvb, offset + 2, string_length, ENC_ASCII);
+    }
     proto_item_append_text(ti, " [%s]", tag_full_name);
 
     if (outputTagName)
@@ -2939,8 +2945,10 @@ static unsigned get_edonkey_tcp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
 
     /*
      * That length doesn't include the header; add that in.
-     * XXX - what if it overflows?
+     * If that overflows, saturate; the PDU can never be completed anyway.
      */
+    if (msg_len > UINT32_MAX - EDONKEY_TCP_HEADER_LENGTH)
+        return UINT32_MAX;
     return msg_len + EDONKEY_TCP_HEADER_LENGTH;
 }
 
@@ -3350,6 +3358,9 @@ void proto_register_edonkey(void) {
         { &hf_kademlia_tag_name,
             { "Tag Name", "edonkey.kademlia.tag.name",
                 FT_UINT8, BASE_HEX, NULL, 0, "Kademlia Tag Name String", HFILL } },
+        { &hf_kademlia_tag_name_string,
+            { "Tag Name", "edonkey.kademlia.tag.name.string",
+                FT_STRING, BASE_NONE, NULL, 0, "Kademlia Tag Name String (not one octet long)", HFILL } },
         { &hf_kademlia_tag_name_length,
             { "Tag Name Length", "edonkey.kademlia.tag.name.length",
                 FT_UINT16, BASE_DEC, NULL, 0, "Kademlia Tag Name String Length", HFILL } },
