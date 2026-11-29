@@ -2718,6 +2718,10 @@ static int dissect_mac_data_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 
 	dect_nr_context_t *ctx = (dect_nr_context_t *)data;
 
+	if (!ctx) {
+		return 0; /* Needs the context from dissect_dect_nr() */
+	}
+
 	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_data_hdr, tvb, offset, 2, ENC_NA);
 	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_data_hdr);
 
@@ -2753,6 +2757,10 @@ static int dissect_mac_beacon_header(tvbuff_t *tvb, packet_info *pinfo, proto_tr
 
 	dect_nr_context_t *ctx = (dect_nr_context_t *)data;
 
+	if (!ctx) {
+		return 0; /* Needs the context from dissect_dect_nr() */
+	}
+
 	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_bc_hdr, tvb, offset, 7, ENC_NA);
 	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_bc_hdr);
 
@@ -2776,6 +2784,10 @@ static int dissect_mac_unicast_header(tvbuff_t *tvb, packet_info *pinfo, proto_t
 	uint32_t rx_addr;
 
 	dect_nr_context_t *ctx = (dect_nr_context_t *)data;
+
+	if (!ctx) {
+		return 0; /* Needs the context from dissect_dect_nr() */
+	}
 
 	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_uc_hdr, tvb, offset, 10, ENC_NA);
 	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_uc_hdr);
@@ -2807,6 +2819,10 @@ static int dissect_mac_rd_broadcasting_header(tvbuff_t *tvb, packet_info *pinfo,
 	uint32_t tx_addr;
 
 	dect_nr_context_t *ctx = (dect_nr_context_t *)data;
+
+	if (!ctx) {
+		return 0; /* Needs the context from dissect_dect_nr() */
+	}
 
 	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_rdbh_hdr, tvb, offset, 6, ENC_NA);
 	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_rdbh_hdr);
@@ -4163,6 +4179,10 @@ static int dissect_security_info_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 	uint8_t iv_type;
 
 	dect_nr_context_t *ctx = (dect_nr_context_t *)data;
+
+	if (!ctx) {
+		return 0; /* Needs the context from dissect_dect_nr() */
+	}
 
 	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_msi_ie, tvb, offset, -1, ENC_NA);
 	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_msi_ie);
