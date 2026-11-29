@@ -70869,6 +70869,26 @@ class TestDissectGsmARp:
         '''Two RP messages have extra octets after the last element (frames 33 and 34).'''
         assert self._frames(cmd_tshark, capture_file, test_env, 'gsm_a.rp.extraneous_data') == [33, 34]
 
+    def test_gsm_a_rp_json_part_many_sms(self, cmd_tshark, capture_file, test_env):
+        '''An HTTP request (frame 5, reassembled from frames 4 and 5) has a
+        multipart body with a 1 KB JSON part and 20 SMS parts that refer to it
+        (the contentId does not match, so they are RP messages). The JSON part is
+        parsed once per frame since "GSM A RP: Parse the JSON part once per
+        frame" and every part is decoded: 20 RP-SMMA messages, the same in one
+        and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = self._tshark_file(cmd_tshark, test_env, capture_file('gsm_a_rp_json.pcap.gz'), *passes,
+                                       '-Y', 'frame.number == 5', '-Tfields', '-egsm_a.rp.msg_type')
+            assert stdout.split() == [','.join(['0x06'] * 20)]
+            stdout = self._tshark_file(cmd_tshark, test_env, capture_file('gsm_a_rp_json.pcap.gz'), *passes,
+                                       '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                                       '-Tfields', '-eframe.number')
+            assert stdout.split() == []
+
+    @staticmethod
+    def _tshark_file(cmd_tshark, test_env, capture, *args):
+        return subprocess.check_output((cmd_tshark, '-r', capture, *args), encoding='utf-8', env=test_env)
+
 
 class TestDissectGsmARr:
     @staticmethod
