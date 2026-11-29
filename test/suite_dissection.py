@@ -67324,6 +67324,38 @@ class TestDissectGeonw:
                 ), encoding='utf-8', env=test_env)
             assert stdout.split() == ['1', '2']
 
+    def test_geonw_stale_sec_tvb(self, cmd_tshark, capture_file, test_env):
+        '''geonw_stale_sec_tvb.pcap.gz is one frame: a secured GeoNW packet
+        whose payload is an unsecured GeoNW broadcast carrying IPv6, EtherIP
+        and Ethernet, which hold a second, secured GeoNW packet without a
+        payload. The inner layer must not pick up the payload of the outer
+        one (it did, and looped down to the depth limit): the protocol chain
+        has exactly two GeoNW layers, no dissector bug or malformed packet
+        is reported, one and two passes agree, and the top item of the
+        outer packet covers the whole secured packet (106 bytes).'''
+        import xml.etree.ElementTree as ET
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('geonw_stale_sec_tvb.pcap.gz'), '-V',
+                ), encoding='utf-8', env=test_env)
+            assert 'Dissector bug' not in stdout
+            assert 'Malformed' not in stdout
+            outputs.append(stdout)
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('geonw_stale_sec_tvb.pcap.gz'),
+                    '-Tfields', '-eframe.protocols', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.rstrip('\n') == 'eth:ethertype:gnw:ipv6:etherip:eth:ethertype:gnw\t'
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('geonw_stale_sec_tvb.pcap.gz'), '-Tpdml',
+                ), encoding='utf-8', env=test_env)
+            sizes = [int(p.get('size')) for p in ET.fromstring(stdout).iter('proto')
+                     if p.get('name') == 'gnw']
+            assert len(sizes) == 2
+            assert sizes[0] == 106
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectGfp:
     '''GFP (ITU-T G.7041), reached by link-layer type (GFP-F, DLT 171, and
