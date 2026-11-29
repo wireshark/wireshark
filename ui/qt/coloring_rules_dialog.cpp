@@ -409,7 +409,7 @@ void ColoringRulesDialog::addRule(bool copy_from_current)
     if (copy_from_current && !current.isValid())
         return;
 
-    //always add rules at the top of the list
+    // Always add rules at the top of the list
     if (copy_from_current) {
         colorRuleModel_.copyRow(colorRuleModel_.index(0, 0).row(), current.row());
     } else {
@@ -418,8 +418,8 @@ void ColoringRulesDialog::addRule(bool copy_from_current)
         }
     }
 
-    // Select the new rule, not the copied one, and edit its display filter
-    ui->coloringRulesTreeView->setCurrentIndex(colorRuleModel_.index(0, 1));
+    // Select new row to update buttons, start editing the display filter
+    ui->coloringRulesTreeView->setCurrentIndex(colorRuleModel_.index(0, 0));
     ui->coloringRulesTreeView->edit(colorRuleModel_.index(0, 1));
 }
 
