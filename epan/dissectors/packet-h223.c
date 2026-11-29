@@ -1400,7 +1400,8 @@ dissect_h223_bitswapped_circuit_data(tvbuff_t *tvb, packet_info *pinfo, proto_tr
 {
     iax2_dissector_info_t circuit_info;
 
-    DISSECTOR_ASSERT(data);
+    if (!data)
+        return 0;
     circuit_info = *((iax2_dissector_info_t*)data);
 
     dissect_h223_bitswapped_common(tvb, pinfo, tree, circuit_info.ctype, circuit_info.circuit_id);
