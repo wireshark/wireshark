@@ -47627,6 +47627,62 @@ class TestDissectDiameter:
                 ), encoding='utf-8', env=test_env)
             assert stdout.splitlines() == ['108\t', '109\t001010123456789,001010123456789']
 
+    def test_diameter_avp_table_null_data(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records that call the diameter.base AVPs 268, 124,
+        97 and 265 and the diameter.3gpp AVPs 1004, 551, 23, 1407, 2510, 3144
+        and 909 with no AVP context (they used to dereference it), then a
+        control record with a complete Credit-Control Request. Nothing is
+        malformed or has an expert info, the AVPs that can show a value do
+        (AF-Requested-Data flags, time zone, MCC, supported monitoring
+        events) and the control Result-Code is decoded, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('diameter_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-e_ws.malformed', '-e_ws.expert',
+                    '-ediameter.3gpp.af_requested_data_flags',
+                    '-ediameter.3gpp.3gpp_timezone', '-ee212.mcc',
+                    '-ediameter.3gpp.supported_monitoring_events',
+                    '-ediameter.Result-Code',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 12
+            for row in rows:
+                assert row[1] == '' and row[2] == '', row
+            by_frame = {r[0]: r[3:] for r in rows}
+            assert by_frame['6'] == ['0x00000001', '', '', '', '']
+            assert by_frame['7'][1] == '4'
+            assert by_frame['8'][2] == '123'
+            assert by_frame['10'][3] == '0x0000000000000000'
+            assert by_frame['12'][4] == '2001'
+
+    def test_diameter_dup_ids_matching(self, cmd_tshark, capture_file, test_env):
+        '''Two requests with the same Hop-by-Hop and End-to-End identifiers
+        (frames 1 and 2), their answer (frame 3), an answer with other
+        identifiers (frame 4) that is seen before its request (frame 5). The
+        answer belongs to the latest earlier request, on the first pass and
+        on the second: Answer To is frame 2 in both, the first request
+        never gets an Answer In, the answer that precedes its request gets
+        no Answer To, and only the second pass can show the Answer In of
+        frame 2.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('diameter_dup_ids.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-ediameter.answer_in', '-ediameter.answer_to',
+                ), encoding='utf-8', env=test_env)
+            results.append({l.split('\t')[0]: l.split('\t')[1:] for l in stdout.splitlines()})
+        for rows in results:
+            assert len(rows) == 5
+            assert rows['1'] == ['', '']
+            assert rows['3'] == ['', '2']
+            assert rows['4'] == ['', '']
+            assert rows['5'] == ['', '']
+        assert results[0]['2'] == ['', '']
+        assert results[1]['2'] == ['3', '']
+
 
 class TestDissectDiffservMplsCommon:
     def test_diffserv_mpls_common_protocols(self, cmd_tshark, capture_file, test_env):
