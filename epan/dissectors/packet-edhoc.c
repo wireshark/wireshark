@@ -282,7 +282,7 @@ static GBytes * edhoc_any_kdf(int64_t algo, GBytes *prk, int64_t label, GBytes *
             );
             if (err) {
                 // e.g. a length (from the packet) above 255 times the hash size
-                ws_warning("HKDF error: %s", gcry_strerror(err));
+                ws_debug("HKDF error: %s", gcry_strerror(err));
                 g_free(out);
                 out = NULL;
             }
@@ -290,7 +290,7 @@ static GBytes * edhoc_any_kdf(int64_t algo, GBytes *prk, int64_t label, GBytes *
         }
         default:
             // e.g. SHAKE256 of cipher suite 25, selected by the packet
-            ws_warning("unhandled KDF hash algo: %"PRId64, algo);
+            ws_debug("unhandled KDF hash algo: %"PRId64, algo);
             break;
     }
 
@@ -757,7 +757,7 @@ static bool dissect_edhoc_msg1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
         sess->ecc_props = cose_get_ecc_props(sess->found_cs->edhoc_ke_curve);
     }
     else {
-        ws_warning("Unknown cipher sel_suite %"PRId64, sess->suite);
+        ws_debug("Unknown cipher sel_suite %"PRId64, sess->suite);
     }
 
     if (sess->ecc_props && sess->gx_data) {
@@ -866,7 +866,7 @@ static bool dissect_edhoc_msg2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
             size_t scratch_len = tvb_reported_length(ciphertext_2);
             GBytes *scratch = edhoc_kdf(sess, prk_2e, 0, th_2, scratch_len);
             if (!scratch) {
-                ws_warning(
+                ws_debug(
                     "Failed to generate keystream_2 with CS %p, prk_2e %p, TH_2 %p, length %zu",
                     sess->found_cs, prk_2e, th_2, scratch_len
                 );
@@ -990,7 +990,7 @@ static bool dissect_edhoc_msg3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
             const size_t key_len = sess->aead_props->key_len;
             GBytes *k_3 = edhoc_kdf(sess, prk_3e2m, 3, th_3, key_len);
             if (!k_3) {
-                ws_warning(
+                ws_debug(
                    "Failed to generate K_3 with CS %p, prk_3e2m %p, TH_3 %p, length %zu",
                    sess->found_cs, prk_3e2m, th_3, key_len
                );
@@ -998,7 +998,7 @@ static bool dissect_edhoc_msg3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
             const size_t iv_len = sess->aead_props->iv_len;
             GBytes *iv_3 = edhoc_kdf(sess, prk_3e2m, 4, th_3, iv_len);
             if (!iv_3) {
-                ws_warning(
+                ws_debug(
                    "Failed to generate IV_3 with CS %p, prk_3e2m %p, TH_3 %p, length %zu",
                    sess->found_cs, prk_3e2m, th_3, iv_len
                );
@@ -1011,7 +1011,7 @@ static bool dissect_edhoc_msg3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
                 sess->prk_out = edhoc_kdf(sess, prk_4e3m, 7, th_4, hash_len);
             }
             if (!sess->prk_out) {
-                ws_warning(
+                ws_debug(
                    "Failed to generate PRK_out with CS %p, prk_4e3m %p, TH_4 %p, length %zu",
                    sess->found_cs, prk_4e3m, th_4, hash_len
                );
@@ -1020,7 +1020,7 @@ static bool dissect_edhoc_msg3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
                 sess->prk_exporter = edhoc_kdf(sess, sess->prk_out, 10, NULL, hash_len);
             }
             if (!sess->prk_exporter) {
-                ws_warning(
+                ws_debug(
                    "Failed to generate PRK_exporter with CS %p, prk_out %p, TH_4 %p, length %zu",
                    sess->found_cs, sess->prk_out, th_4, hash_len
                );
@@ -1157,7 +1157,7 @@ static bool dissect_edhoc_msg4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
             const size_t key_len = sess->aead_props->key_len;
             GBytes *k_4 = edhoc_kdf(sess, prk_4e3m, 8, th_4, key_len);
             if (!k_4) {
-                ws_warning(
+                ws_debug(
                     "Failed to generate K_4 with CS %p, prk_4e3m %p, TH_4 %p, length %zu",
                     sess->found_cs, prk_4e3m, th_4, key_len
                );
@@ -1165,7 +1165,7 @@ static bool dissect_edhoc_msg4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
             const size_t iv_len = sess->aead_props->iv_len;
             GBytes *iv_4 = edhoc_kdf(sess, prk_4e3m, 9, th_4, iv_len);
             if (!iv_4) {
-                ws_warning(
+                ws_debug(
                     "Failed to generate IV_4 with CS %p, prk_4e3m %p, TH_4 %p, length %zu",
                     sess->found_cs, prk_4e3m, th_4, iv_len
                 );
@@ -1249,6 +1249,35 @@ static edhoc_state_t * edhoc_ensure_state(packet_info *pinfo, bool as_request _U
     return state;
 }
 
+/** Dissect a message 1 of a new session. The session is added to the
+ * session list only when the message was dissected without an exception, so
+ * that a malformed frame does not shift the index of later sessions.
+ */
+static bool dissect_edhoc_msg1_new_session(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree_msg, int *offset, edhoc_session_t *sess) {
+    volatile bool ok = false;
+    TRY {
+        // the session list is only needed by the state cleanup, which unrefs
+        // what the session holds, so list it before dissecting
+        wmem_list_append(sess->parent->session_list, sess);
+        ok = dissect_edhoc_msg1(tvb, pinfo, tree_msg, offset, sess);
+    }
+    CATCH_ALL {
+        wmem_list_remove(sess->parent->session_list, sess);
+        g_bytes_unref(sess->gx_data);
+        sess->gx_data = NULL;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_edhoc, 0,
+                             GUINT_TO_POINTER((unsigned)sess->sess_idx + 1));
+        }
+        RETHROW;
+    }
+    ENDTRY;
+    if (!ok) {
+        wmem_list_remove(sess->parent->session_list, sess);
+    }
+    return ok;
+}
+
 /** Dissect an EDHOC message with explicit state given.
  */
 static int dissect_edhoc_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
@@ -1291,6 +1320,9 @@ static int dissect_edhoc_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
         }
     }
     else {
+        // only a frame that was dissected successfully is remembered
+        bool dissected = false;
+
         // try to continue earlier session
         sess = wmem_tree_lookup32_le(state->session_map, pinfo->num);
 
@@ -1300,7 +1332,7 @@ static int dissect_edhoc_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
             }
             // error structure is unique, so no preconditions
             else if (check_edhoc_error(tvb, pinfo, offset)) {
-                dissect_edhoc_error(tvb, pinfo, tree_msg, &offset, sess);
+                dissected = dissect_edhoc_error(tvb, pinfo, tree_msg, &offset, sess);
             }
             // any subsequent message 1 is a new session
             else if ((sess->seen_msg3 || sess->seen_msg4 || sess->seen_error)
@@ -1309,13 +1341,13 @@ static int dissect_edhoc_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
             }
             // try next unseen message
             else if (!(sess->seen_msg2)) {
-                dissect_edhoc_msg2(tvb, pinfo, tree_msg, &offset, sess);
+                dissected = dissect_edhoc_msg2(tvb, pinfo, tree_msg, &offset, sess);
             }
             else if (!(sess->seen_msg3)) {
-                dissect_edhoc_msg3(tvb, pinfo, tree_msg, &offset, sess);
+                dissected = dissect_edhoc_msg3(tvb, pinfo, tree_msg, &offset, sess);
             }
             else if (!(sess->seen_msg4)) {
-                dissect_edhoc_msg4(tvb, pinfo, tree_msg, &offset, sess);
+                dissected = dissect_edhoc_msg4(tvb, pinfo, tree_msg, &offset, sess);
             }
         }
 
@@ -1331,22 +1363,23 @@ static int dissect_edhoc_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
                     sess->sess_idx = GPOINTER_TO_UINT(idx) - 1;
                 }
             }
-            wmem_list_append(state->session_list, sess);
 
             // always start with message 1; a frame that is not one does not
             // keep a session (it would get a new one in every pass)
-            if (!dissect_edhoc_msg1(tvb, pinfo, tree_msg, &offset, sess)) {
+            dissected = dissect_edhoc_msg1_new_session(tvb, pinfo, tree_msg, &offset, sess);
+            if (!dissected) {
                 if (!PINFO_FD_VISITED(pinfo)) {
                     p_add_proto_data(wmem_file_scope(), pinfo, proto_edhoc, 0,
                                      GUINT_TO_POINTER((unsigned)sess->sess_idx + 1));
                 }
-                wmem_list_remove(state->session_list, sess);
+                g_bytes_unref(sess->gx_data);
+                sess->gx_data = NULL;
                 sess = NULL;
             }
         }
 
         // valid first dissection for this frame
-        if (sess) {
+        if (sess && dissected) {
             wmem_tree_insert32(state->session_map, pinfo->num, sess);
         }
     }
