@@ -367,6 +367,9 @@ static const value_string reject_status_vals[] = {
  * RTS Commands
  */
 
+/* Highest datagram fragment number that is reassembled. The fragment number
+ * is 16 bits wide; limit the cost of the reassembly of one datagram. */
+#define DCERPC_DG_MAX_FRAGMENTS       8192
 #define RTS_CMD_RECEIVEWINDOWSIZE     0x0
 #define RTS_CMD_FLOWCONTROLACK        0x1
 #define RTS_CMD_CONNECTIONTIMEOUT     0x2
@@ -692,6 +695,7 @@ static expert_field ei_dcerpc_invalid_pdu_authentication_attempt;
 static expert_field ei_dcerpc_long_frame;
 static expert_field ei_dcerpc_cn_rts_command;
 static expert_field ei_dcerpc_not_implemented;
+static expert_field ei_dcerpc_dg_frag_num_too_large;
 
 static const uint8_t TRAILER_SIGNATURE[] = {0x8a, 0xe3, 0x13, 0x71, 0x02, 0xf4, 0x36, 0x71};
 static tvbuff_t *tvb_trailer_signature;
@@ -6251,7 +6255,14 @@ dissect_dcerpc_dg_stub(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
        the data in the fragment, just call the handoff directly if
        this is the first fragment or the PDU isn't fragmented. */
     if ( (!dcerpc_reassemble) || !(hdr->flags1 & PFCL1_FRAG) ||
-        !tvb_bytes_exist(tvb, offset, stub_length) ) {
+        !tvb_bytes_exist(tvb, offset, stub_length) ||
+        hdr->frag_num > DCERPC_DG_MAX_FRAGMENTS) {
+        if ((hdr->flags1 & PFCL1_FRAG) && hdr->frag_num > DCERPC_DG_MAX_FRAGMENTS) {
+            proto_tree_add_expert_format(dcerpc_tree, pinfo, &ei_dcerpc_dg_frag_num_too_large,
+                                         tvb, offset, 0,
+                                         "Fragment number %u is above the limit of %u",
+                                         hdr->frag_num, DCERPC_DG_MAX_FRAGMENTS);
+        }
         if (hdr->frag_num == 0) {
 
 
@@ -7268,6 +7279,7 @@ proto_register_dcerpc(void)
         /* Generated from convert_proto_tree_add_text.pl */
         { &ei_dcerpc_long_frame, { "dcerpc.long_frame", PI_PROTOCOL, PI_WARN, "Long frame", EXPFILL }},
         { &ei_dcerpc_cn_rts_command, { "dcerpc.cn_rts_command.unknown", PI_PROTOCOL, PI_WARN, "unknown RTS command number", EXPFILL }},
+        { &ei_dcerpc_dg_frag_num_too_large, { "dcerpc.dg_frag_num.too_large", PI_PROTOCOL, PI_WARN, "Fragment number too large, fragment not reassembled", EXPFILL }},
         { &ei_dcerpc_not_implemented, { "dcerpc.not_implemented", PI_UNDECODED, PI_WARN, "dissection not implemented", EXPFILL }},
     };
 
