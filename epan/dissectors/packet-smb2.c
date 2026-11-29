@@ -1680,17 +1680,16 @@ smb2_sesid_info_hash(const void *k)
  *
  * This handles implementation bugs, where the fid_persistent is 0 or
  * the fid_persistent/fid_volatile is not unique per conversation.
+ *
+ * The map is keyed on (fid_persistent, fid_volatile, sesid, tid) only. Its
+ * value is a wmem_tree keyed by frame_beg, so that opening the same FileId
+ * again and again does not make the hash chain longer.
  */
 static int
 smb2_fid_info_equal(const void *k1, const void *k2)
 {
 	const smb2_fid_info_t *key = (const smb2_fid_info_t *)k1;
 	const smb2_fid_info_t *val = (const smb2_fid_info_t *)k2;
-
-	if (!key->frame_key) {
-		key = (const smb2_fid_info_t *)k2;
-		val = (const smb2_fid_info_t *)k1;
-	}
 
 	if (key->fid_persistent != val->fid_persistent) {
 		return 0;
@@ -1708,11 +1707,46 @@ smb2_fid_info_equal(const void *k1, const void *k2)
 		return 0;
 	}
 
-	if (!(val->frame_beg <= key->frame_key && key->frame_key <= val->frame_end)) {
-		return 0;
-	}
-
 	return 1;
+}
+
+/* Number of earlier opens of the same FileId that are looked at to find
+ * one whose frame range covers a frame. */
+#define SMB2_FID_MAX_LOOKBACK 32
+
+static smb2_fid_info_t *
+smb2_fid_lookup(wmem_map_t *fids, const smb2_fid_info_t *key)
+{
+	wmem_tree_t *tree = (wmem_tree_t *)wmem_map_lookup(fids, key);
+	uint32_t frame = key->frame_key;
+	unsigned i;
+
+	if (!tree)
+		return NULL;
+
+	for (i = 0; i < SMB2_FID_MAX_LOOKBACK; i++) {
+		smb2_fid_info_t *sfi = (smb2_fid_info_t *)wmem_tree_lookup32_le(tree, frame);
+		if (!sfi)
+			return NULL;
+		if (sfi->frame_beg <= frame && frame <= sfi->frame_end)
+			return sfi;
+		if (sfi->frame_beg == 0)
+			return NULL;
+		frame = sfi->frame_beg - 1;
+	}
+	return NULL;
+}
+
+static void
+smb2_fid_insert(wmem_map_t *fids, smb2_fid_info_t *sfi)
+{
+	wmem_tree_t *tree = (wmem_tree_t *)wmem_map_lookup(fids, sfi);
+
+	if (!tree) {
+		tree = wmem_tree_new(wmem_file_scope());
+		wmem_map_insert(fids, sfi, tree);
+	}
+	wmem_tree_insert32(tree, sfi->frame_beg, sfi);
 }
 
 /* Generate a hash of the aid in a request or response.
@@ -2700,7 +2734,7 @@ dissect_smb2_fid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset
 			}
 			dcerpc_store_polhnd_name(&policy_hnd, pinfo, fid_name);
 
-			wmem_map_insert(si->session->fids, sfi, sfi);
+			smb2_fid_insert(si->session->fids, sfi);
 			si->file = sfi;
 
 			/* If needed, create the file entry and save the policy hnd */
@@ -2727,7 +2761,7 @@ dissect_smb2_fid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset
 		/* This mode is only for close requests */
 
 		if (!pinfo->fd->visited) {
-			smb2_fid_info_t *fid = (smb2_fid_info_t *)wmem_map_lookup(si->session->fids, &sfi_key);
+			smb2_fid_info_t *fid = smb2_fid_lookup(si->session->fids, &sfi_key);
 
 			if (fid)
 				fid->frame_end = pinfo->fd->num;
@@ -2751,7 +2785,7 @@ dissect_smb2_fid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset
 		break;
 	}
 
-	si->file = (smb2_fid_info_t *)wmem_map_lookup(si->session->fids, &sfi_key);
+	si->file = smb2_fid_lookup(si->session->fids, &sfi_key);
 	if (si->file) {
 		if (si->saved) {
 			si->saved->file = si->file;
