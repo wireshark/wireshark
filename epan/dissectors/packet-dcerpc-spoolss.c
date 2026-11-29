@@ -651,7 +651,7 @@ dissect_SYSTEM_TIME_ptr(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 
 	offset =  dissect_SYSTEM_TIME(
 		tvb, offset, pinfo, tree, di, drep, NULL, false, &str);
-	dcv->private_data = wmem_strdup(wmem_file_scope(), str);
+	dcv->private_data = wmem_strdup(pinfo->pool, str);
 
 	return offset;
 }
@@ -1566,7 +1566,7 @@ dissect_DEVMODE(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 
 	/* The device name is stored in a 32-wchar buffer */
 
-	dissect_spoolss_uint16uni(tvb, offset, pinfo, subtree, drep, NULL, hf_devmode_devicename);
+	dissect_spoolss_uint16uni_max(tvb, offset, pinfo, subtree, drep, NULL, hf_devmode_devicename, 64);
 	offset += 64;
 
 	offset = dissect_ndr_uint16(
@@ -1649,7 +1649,7 @@ dissect_DEVMODE(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		tvb, offset, pinfo, subtree, di, drep,
 		hf_devmode_collate, NULL);
 
-	dissect_spoolss_uint16uni(tvb, offset, pinfo, subtree, drep, NULL, hf_devmode_form_name);
+	dissect_spoolss_uint16uni_max(tvb, offset, pinfo, subtree, drep, NULL, hf_devmode_form_name, 64);
 	offset += 64;
 
 	offset = dissect_ndr_uint16(
@@ -2871,7 +2871,6 @@ static unsigned
 dissect_NOTIFY_OPTION_DATA(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 			   proto_tree *tree, dcerpc_info *di, uint8_t *drep)
 {
-	dcerpc_call_value *dcv = (dcerpc_call_value *)di->call_data;
 	uint32_t count, i;
 	uint16_t type;
 
@@ -2882,7 +2881,8 @@ dissect_NOTIFY_OPTION_DATA(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		tvb, offset, pinfo, tree, di, drep,
 		hf_notify_option_data_count, &count);
 
-	type = GPOINTER_TO_INT(dcv->private_data);
+	/* The option type was passed as the hf_index of the deferred pointer. */
+	type = (uint16_t)di->hf_index;
 
 	for (i = 0; i < count; i++)
 		offset = dissect_notify_field(
@@ -2913,7 +2913,6 @@ static unsigned
 dissect_NOTIFY_OPTION(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		      proto_tree *tree, dcerpc_info *di, uint8_t *drep)
 {
-	dcerpc_call_value *dcv = (dcerpc_call_value *)di->call_data;
 	proto_item *item;
 	proto_tree *subtree;
 	uint16_t type;
@@ -2943,12 +2942,15 @@ dissect_NOTIFY_OPTION(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 	proto_item_append_text(
 		item, ", %d %s", count, notify_plural(count));
 
-	dcv->private_data = GINT_TO_POINTER((int)type);
-
+	/*
+	 * The data is dissected when the deferred pointers are handled,
+	 * after the whole array, so hand the type of this option over as
+	 * the hf_index of the pointer (di->hf_index at that time).
+	 */
 	offset = dissect_ndr_pointer(
 		tvb, offset, pinfo, subtree, di, drep,
 		dissect_NOTIFY_OPTION_DATA, NDR_POINTER_UNIQUE,
-		"Notify Option Data", -1);
+		"Notify Option Data", type);
 
 	return offset;
 }
@@ -3452,6 +3454,7 @@ dissect_SEC_DESC_BUF(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		tvb, offset, pinfo, subtree, drep, true, len,
 		&spoolss_printer_access_mask_info);
 
+	tvb_ensure_bytes_exist64(tvb, offset, len);
 	offset += len;
 
 	return offset;
@@ -5654,8 +5657,8 @@ dissect_CORE_PRINTER_DRIVER(tvbuff_t *tvb, unsigned offset,
 
 	/* The package id is stored in a 260-wchar buffer */
 
-	dissect_spoolss_uint16uni(tvb, offset, pinfo, subtree, drep, NULL,
-		hf_package_id);
+	dissect_spoolss_uint16uni_max(tvb, offset, pinfo, subtree, drep, NULL,
+		hf_package_id, 520);
 
 	offset += 520;
 
@@ -6003,7 +6006,7 @@ printer_notify_hf_index(int field)
 		result = hf_parameters;
 		break;
 	case PRINTER_NOTIFY_DATATYPE:
-		result = hf_parameters;
+		result = hf_datatype;
 		break;
 	}
 
@@ -6746,6 +6749,7 @@ dissect_spoolss_printer_enum_values(tvbuff_t *tvb, unsigned offset,
 	uint32_t start_offset = offset;
 	uint32_t name_offset, name_len, val_offset, val_len, val_type;
 	char *name;
+	unsigned name_start, name_end;
 	proto_item *item;
 	proto_tree *subtree;
 
@@ -6759,8 +6763,9 @@ dissect_spoolss_printer_enum_values(tvbuff_t *tvb, unsigned offset,
 		tvb, offset, pinfo, NULL, di, drep,
 		hf_enumprinterdataex_name_len, &name_len);
 
-	dissect_spoolss_uint16uni(
-		tvb, start_offset + name_offset, pinfo, NULL, drep,
+	name_start = WS_ROUNDUP_2(start_offset + name_offset);
+	name_end = dissect_spoolss_uint16uni(
+		tvb, name_start, pinfo, NULL, drep,
 		&name, hf_enumprinterdataex_name);
 
 	subtree = proto_tree_add_subtree_format(tree, tvb, offset, 0, ett_printer_enumdataex_value, &item, "Name: %s", name);
@@ -6769,7 +6774,7 @@ dissect_spoolss_printer_enum_values(tvbuff_t *tvb, unsigned offset,
 
 	proto_tree_add_uint(subtree, hf_enumprinterdataex_name_len, tvb, offset - 4, 4, name_len);
 
-	proto_tree_add_string( subtree, hf_enumprinterdataex_name, tvb, start_offset + name_offset, ((int)strlen(name) + 1) * 2, name);
+	proto_tree_add_string( subtree, hf_enumprinterdataex_name, tvb, name_start, name_end - name_start, name);
 
 	offset = dissect_ndr_uint32(
 		tvb, offset, pinfo, subtree, di, drep, hf_printerdata_type,
