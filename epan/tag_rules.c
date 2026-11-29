@@ -511,7 +511,8 @@ tag_rules_read_path(const char *path, char **err_msg)
                                        path, g_strerror(errno));
         return NULL;
     }
-    ret = read_tagrules_file(path, f, &list, NULL, NULL, true);
+    /* The prefs of another file, e.g. one imported, are not the active ones */
+    ret = read_tagrules_file(path, f, &list, NULL, NULL, false);
     fclose(f);
     if (ret != 0) {
         if (err_msg)

@@ -174,7 +174,7 @@ WS_DLL_PUBLIC void tag_rules_set_prefs(const tag_prefs_t *prefs);
 WS_DLL_PUBLIC GSList *tag_rules_read_inherited(void);
 
 /**
- * @brief Read tag rules from a file into a new GSList without touching the active list.
+ * @brief Read tag rules from a file into a new GSList without touching the active list or prefs.
  *
  * @param path     Full path to a tagrules.jsonc file.
  * @param err_msg  Set to error string on failure; caller g_frees. May be NULL.
