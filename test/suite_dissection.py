@@ -39780,6 +39780,28 @@ class TestDissectDcerpcIwbemlevel1login:
                           '11111111-2222-3333-4444-555555555555\t0x80041003\t'
                           'NTLMLogin response, Error: Unknown DOS error 0x80041003\n')
 
+    def test_iwbemlevel1login_services_wrap(self, cmd_tshark, capture_file, test_env):
+        '''dcerpc_iwbemservices_wrap.pcap.gz: an NTLMLogin response with
+        an OBJREF array of 24 octets decodes and its WERROR is 0; one
+        whose array length is 0xfffffff0 is malformed instead of decoding
+        the WERROR from the octets before the array ("IWBEMSERVICES: Check
+        the array length before skipping an OBJREF"). One and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_iwbemservices_wrap.pcap.gz'),
+                    '-Y', 'IWbemLevel1Login && dcerpc.pkt_type == 2',
+                    '-Tfields', '-eframe.number', '-eIWbemLevel1Login.werror',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['27\t0x00000000', '37\t']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_iwbemservices_wrap.pcap.gz'),
+                    '-Y', 'IWbemLevel1Login && dcerpc.pkt_type == 2 && _ws.malformed',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['37']
+
+
 
 class TestDissectDcerpcIwbemloginclientid:
     def test_iwbemloginclientid_protocols(self, cmd_tshark, capture_file, test_env):
@@ -40087,6 +40109,28 @@ class TestDissectDcerpcIwbemservices:
                for line in stdout.splitlines() if '<field name="dcom.extent.id" ' in line]
         assert ids == [('134', '01020304-0506-0708-090a-0b0c0d0e0f10'),
                        ('134', '9556dc99-828c-11cf-a37e-00aa003240c7')]
+
+    def test_iwbemservices_objects_wrap(self, cmd_tshark, capture_file, test_env):
+        '''dcerpc_iwbemservices_wrap.pcap.gz: a GetObject response with an
+        OBJREF array of 24 octets decodes and its WERROR is 0; one whose
+        array length is 0xfffffff0 is malformed instead of decoding the
+        WERROR from the octets before the array ("IWBEMSERVICES: Check
+        the array length before skipping an OBJREF"). One and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_iwbemservices_wrap.pcap.gz'),
+                    '-Y', 'IWbemServices && dcerpc.pkt_type == 2',
+                    '-Tfields', '-eframe.number', '-eIWbemServices.werror',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['7\t0x00000000', '17\t']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_iwbemservices_wrap.pcap.gz'),
+                    '-Y', 'IWbemServices && dcerpc.pkt_type == 2 && _ws.malformed',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['17']
+
 
 
 class TestDissectDcerpcKrb5rpc:
