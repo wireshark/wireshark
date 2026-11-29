@@ -74375,6 +74375,53 @@ class TestDissectJson3gppSession:
             ), encoding='utf-8', env=test_env)
         assert stdout == ''
 
+    def test_h225_ras_dup_list(self, cmd_tshark, capture_file, test_env):
+        '''h225_ras_dup_list.pcap.gz: RAS unregistrationRequests with one
+        sequence number, 1801 s apart (frames 1, 3, 5 and 7-14; 1-6 are
+        answered by confirms in frames 2, 4 and 6), a repeat 5 s after
+        frame 14 (frame 15, a duplicate with h225.ras.dup) and a confirm in
+        frame 16 that belongs to frame 14. The requests are matched to
+        their confirms and the request/response links of one pass and of
+        two passes are the same.'''
+        def links(passes):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('h225_ras_dup_list.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eh225.ras.reqframe', '-eh225.ras.dup'),
+                    encoding='utf-8', env=test_env, timeout=300)
+            return [l.split('\t') for l in stdout.splitlines()]
+        one = links(())
+        two = links(('-2',))
+        assert one == two
+        assert len(one) == 16
+        reqframe = {int(r[0]): r[1] for r in one if r[1]}
+        assert reqframe == {2: '1', 4: '3', 6: '5', 16: '14'}
+        assert [r[0] for r in one if r[2]] == ['15']
+        # the responses seen from the requests (only known in the second pass)
+        stdout = subprocess.check_output((cmd_tshark, '-2', '-r', capture_file('h225_ras_dup_list.pcap.gz'),
+                '-Tfields', '-eframe.number', '-eh225.ras.rspframe'), encoding='utf-8', env=test_env, timeout=300)
+        rspframe = {int(l.split('\t')[0]): l.split('\t')[1] for l in stdout.splitlines() if '\t' in l and l.split('\t')[1]}
+        assert rspframe == {1: '2', 3: '4', 5: '6', 14: '16', 15: '16'}
+
+    def test_h225_faststart_label(self, cmd_tshark, capture_file, test_env):
+        '''h225_faststart_label.pcap.gz: an Exported PDU record with an
+        H.225.0 Progress whose fastStart has 400 empty items. All items are
+        decoded, the Info column (the label of the tap frame) stays short
+        (at most 128 characters), there is no expert info of error severity,
+        and one and two passes agree.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('h225_faststart_label.pcap.gz'),
+                    '-Tfields', '-e_ws.col.info', '-e_ws.malformed', '-e_ws.expert.severity', '-eh225.fastStart'),
+                    encoding='utf-8', env=test_env, timeout=300)
+            info, malformed, severity, _ = stdout.rstrip('\n').split('\t')
+            assert info.startswith('CS: progress')
+            assert len(info) <= 128 + len('CS: progress OpenLogicalChannel ')
+            assert malformed == '' and severity == ''
+            results.append(info)
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('h225_faststart_label.pcap.gz'),
+                    '-V'), encoding='utf-8', env=test_env, timeout=300)
+            assert 'fastStart: 400 items' in stdout
+        assert results[0] == results[1]
+
 
 class TestDissectH235:
     '''H.235 security messages from the synthetic capture
