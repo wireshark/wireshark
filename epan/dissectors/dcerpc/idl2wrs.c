@@ -1723,7 +1723,10 @@ static void parsetypedefstruct(int pass)
 				}
 
 				ptmpstr=g_strdup(tmpstr);
-			} else if(fixed_array_size){
+			} else if(fixed_array_size && !(bi && (bi->flags&(BI_SIZE_IS|BI_LENGTH_IS)))){
+				/* A [size_is]/[length_is] array is dissected element by
+				 * element by the ucarray/uvarray wrapper below; the
+				 * fixed size is only its maximum. */
 				snprintf(tmpstr, BASE_BUFFER_SIZE, "fixedarray_%s", ptmpstr);
 				if(check_if_to_emit(tmpstr)){
 				  FPRINTF(eth_code, "static unsigned\n");
@@ -1830,7 +1833,10 @@ static void parsetypedefstruct(int pass)
 				pi=pi->next;
 				snprintf(tmpstr, BASE_BUFFER_SIZE, "%s_%s", pointer_type, ptmpstr);
 				ptmpstr=g_strdup(tmpstr);
-			} else if(fixed_array_size){
+			} else if(fixed_array_size && !(bi && (bi->flags&(BI_SIZE_IS|BI_LENGTH_IS)))){
+				/* A [size_is]/[length_is] array is dissected element by
+				 * element by the ucarray/uvarray wrapper below; the
+				 * fixed size is only its maximum. */
 				snprintf(tmpstr, BASE_BUFFER_SIZE, "fixedarray_%s", ptmpstr);
 				ptmpstr=g_strdup(tmpstr);
 			}

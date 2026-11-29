@@ -1299,20 +1299,9 @@ budb_dissect_charListT_charListT_val(tvbuff_t *tvb, unsigned offset, packet_info
 }
 
 static unsigned
-fixedarray_budb_dissect_charListT_charListT_val(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, dcerpc_info *di, uint8_t *drep)
+uvarray_budb_dissect_charListT_charListT_val(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, dcerpc_info *di, uint8_t *drep)
 {
-	 int count=1024;
-	 while(count--){
-		 offset=budb_dissect_charListT_charListT_val(tvb, offset, pinfo, tree, di, drep);
-	 }
-
-	 return offset;
-}
-
-static unsigned
-uvarray_fixedarray_budb_dissect_charListT_charListT_val(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, dcerpc_info *di, uint8_t *drep)
-{
-	 offset=dissect_ndr_uvarray(tvb, offset, pinfo, tree, di, drep, fixedarray_budb_dissect_charListT_charListT_val);
+	 offset=dissect_ndr_uvarray(tvb, offset, pinfo, tree, di, drep, budb_dissect_charListT_charListT_val);
 	 return offset;
 }
 
@@ -1334,7 +1323,7 @@ budb_dissect_charListT(tvbuff_t *tvb, unsigned offset, packet_info *pinfo _U_, p
 
     offset=budb_dissect_charListT_charListT_len(tvb, offset, pinfo, tree, di, drep);
 
-    offset=uvarray_fixedarray_budb_dissect_charListT_charListT_val(tvb, offset, pinfo, tree, di, drep);
+    offset=uvarray_budb_dissect_charListT_charListT_val(tvb, offset, pinfo, tree, di, drep);
 
     proto_item_set_len(item, offset-old_offset);
 

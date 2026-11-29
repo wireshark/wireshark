@@ -987,7 +987,7 @@ def sec_budb(cap):
     r.send_c(r.bind([(0, BUDB, [(NDR32, 2)])]))
     r.send_s(r.bind_ack([(0, 0, (NDR32, 2))], 1))
     hdr = struct.pack('<IIII', 1, 2, 0, 0)
-    r.call(16, hdr + struct.pack('<III', 1, 1, 1) + b'T' * 1024, struct.pack('<I', 0))
+    r.call(16, hdr + struct.pack('<III', 1, 1, 1) + b'T', struct.pack('<I', 0))
     r.call(4, struct.pack('<III', 0x20000, 0, 6) + b'dump1\0' + b'\0\0' +
            struct.pack('<II', 0x20000, 7), struct.pack('<I', 0))
     t.fin()
