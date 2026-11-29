@@ -784,7 +784,12 @@ dissect_om2k_mo_record(tvbuff_t *tvb, packet_info *pinfo, int base_offset, int l
 		attr_id = tvb_get_uint16(tvb, offset, ENC_BIG_ENDIAN);
 		offset += 2;
 		attr_len = tvb_get_uint8(tvb, offset++);
-		offset += dissect_om2k_attr_unkn(tvb, pinfo, offset, attr_len, attr_id, tree);
+		proto_tree_add_bytes_format(tree, hf_om2k_unknown_val, tvb,
+					    offset, attr_len, NULL,
+					    "%s: %s",
+					    val_to_str_ext(pinfo->pool, attr_id, &om2k_attr_id_vals_ext, "0x%04x"),
+					    tvb_bytes_to_str(pinfo->pool, tvb, offset, attr_len));
+		offset += attr_len;
 	}
 
 	return offset - base_offset;
