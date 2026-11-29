@@ -27,6 +27,7 @@
 #include <epan/tfs.h>
 #include <epan/tvbuff.h>
 #include <epan/unit_strings.h>
+#include "packet-tcp.h"
 #include <ftypes/ftypes.h>
 
 /* Prototypes */
@@ -1228,7 +1229,7 @@ static unsigned dissect_dect_mitel_rfp_media_dtmf(tvbuff_t *tvb, packet_info *pi
 	proto_tree_add_item(tree, hf_dect_mitel_rfp_media_dtmf_duration, tvb, offset, 2, ENC_LITTLE_ENDIAN);
 	offset += 2;
 
-	proto_tree_add_item(tree, hf_dect_mitel_rfp_media_dtmf_key, tvb, offset, 1, ENC_NA);
+	proto_tree_add_item(tree, hf_dect_mitel_rfp_media_dtmf_key, tvb, offset, 1, ENC_ASCII);
 	offset++;
 
 	proto_tree_add_item(tree, hf_dect_mitel_rfp_media_direction, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -1577,7 +1578,7 @@ static unsigned dissect_dect_mitel_rfp_sync(tvbuff_t *tvb, packet_info *pinfo, p
 	return offset;
 }
 
-static int dissect_dect_mitel_rfp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+static int dissect_dect_mitel_rfp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
 	proto_item *ti;
 	proto_tree *dect_mitel_rfp_tree;
@@ -1690,6 +1691,19 @@ static int dissect_dect_mitel_rfp(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
 			break;
 	}
 
+	return tvb_captured_length(tvb);
+}
+
+/* The header is 4 bytes: message type and message length (of the rest) */
+static unsigned get_dect_mitel_rfp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
+{
+	return 4 + (unsigned)tvb_get_ntohs(tvb, offset + 2);
+}
+
+static int dissect_dect_mitel_rfp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+{
+	tcp_dissect_pdus(tvb, pinfo, tree, true, 4, get_dect_mitel_rfp_pdu_len,
+			dissect_dect_mitel_rfp_pdu, data);
 	return tvb_captured_length(tvb);
 }
 
