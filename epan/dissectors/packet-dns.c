@@ -674,6 +674,7 @@ static int ett_dns_dnscrypt;
 
 static expert_field ei_dns_a_class_undecoded;
 static expert_field ei_dns_opt_bad_length;
+static expert_field ei_dns_a6_prefix_len;
 static expert_field ei_dns_depr_opc;
 static expert_field ei_ttl_high_bit_set;
 static expert_field ei_dns_tsig_alg;
@@ -3504,6 +3505,11 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
       a6_offset = cur_offset;
       pre_len = tvb_get_uint8(tvb, cur_offset);
       cur_offset++;
+      if (pre_len > 128) {
+        proto_tree_add_expert_format_remaining(rr_tree, pinfo, &ei_dns_a6_prefix_len, tvb, a6_offset,
+                                               "A6 prefix length %u is greater than 128", pre_len);
+        break;
+      }
       suf_len = 128 - pre_len;
       suf_octet_count = suf_len ? (suf_len - 1) / 8 + 1 : 0;
       /* Pad prefix */
@@ -3566,6 +3572,7 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
       uint16_t optcode, optlen;
       proto_item *rropt, *rroptlen;
       proto_tree *rropt_tree;
+      int opt_end, rropt_len_end;
 
       while (rropt_len > 0) {
         optcode = tvb_get_ntohs(tvb, cur_offset);
@@ -3583,31 +3590,25 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
         cur_offset += 2;
 
         proto_tree_add_item(rropt_tree, hf_dns_opt_data, tvb, cur_offset, optlen, ENC_NA);
+        opt_end = cur_offset + optlen;
+        rropt_len_end = rropt_len - optlen;
         switch(optcode) {
 
           case O_LLQ: /* Long-Lived Queries (RFC8764) */
           {
               if (optlen != 18) {
                   expert_add_info(pinfo, rroptlen, &ei_dns_opt_bad_length);
-                  cur_offset += optlen;
-                  rropt_len  -= optlen;
                   break;
               }
               proto_tree_add_item(rropt_tree, hf_dns_opt_llq_version, tvb, cur_offset, 2, ENC_BIG_ENDIAN);
               cur_offset += 2;
-              rropt_len  -= 2;
               proto_tree_add_item(rropt_tree, hf_dns_opt_llq_opcode, tvb, cur_offset, 2, ENC_BIG_ENDIAN);
               cur_offset += 2;
-              rropt_len  -= 2;
               proto_tree_add_item(rropt_tree, hf_dns_opt_llq_error, tvb, cur_offset, 2, ENC_BIG_ENDIAN);
               cur_offset += 2;
-              rropt_len  -= 2;
               proto_tree_add_item(rropt_tree, hf_dns_opt_llq_id, tvb, cur_offset, 8, ENC_BIG_ENDIAN);
               cur_offset += 8;
-              rropt_len  -= 8;
               proto_tree_add_item(rropt_tree, hf_dns_opt_llq_lease, tvb, cur_offset, 4, ENC_BIG_ENDIAN);
-              cur_offset += 4;
-              rropt_len  -= 4;
           }
           break;
 
@@ -3615,17 +3616,12 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
           {
               if (optlen != 4 && optlen != 8) {
                   expert_add_info(pinfo, rroptlen, &ei_dns_opt_bad_length);
-                  cur_offset += optlen;
-                  rropt_len  -= optlen;
                   break;
               }
               proto_tree_add_item(rropt_tree, hf_dns_opt_ul_lease, tvb, cur_offset, 4, ENC_BIG_ENDIAN);
               cur_offset += 4;
-              rropt_len  -= 4;
               if (optlen == 8) { /* 8-byte variant: KEY-LEASE present */
                   proto_tree_add_item(rropt_tree, hf_dns_opt_ul_key_lease, tvb, cur_offset, 4, ENC_BIG_ENDIAN);
-                  cur_offset += 4;
-                  rropt_len  -= 4;
               }
           }
           break;
@@ -3636,8 +3632,6 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
                   break; /* query: no data */
               }
               proto_tree_add_item(rropt_tree, hf_dns_opt_nsid, tvb, cur_offset, optlen, ENC_NA);
-              cur_offset += optlen;
-              rropt_len  -= optlen;
           }
           break;
 
@@ -3648,13 +3642,9 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
               }
               if (optlen != 4) {
                   expert_add_info(pinfo, rroptlen, &ei_dns_opt_bad_length);
-                  cur_offset += optlen;
-                  rropt_len  -= optlen;
                   break;
               }
               proto_tree_add_item(rropt_tree, hf_dns_opt_edns_expire, tvb, cur_offset, 4, ENC_BIG_ENDIAN);
-              cur_offset += 4;
-              rropt_len  -= 4;
           }
           break;
 
@@ -3663,7 +3653,6 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             while (optlen != 0) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_dau, tvb, cur_offset, 1, ENC_BIG_ENDIAN);
               cur_offset += 1;
-              rropt_len  -= 1;
               optlen -= 1;
             }
           }
@@ -3674,7 +3663,6 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             while (optlen != 0) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_dhu, tvb, cur_offset, 1, ENC_BIG_ENDIAN);
               cur_offset += 1;
-              rropt_len  -= 1;
               optlen -= 1;
             }
           }
@@ -3685,7 +3673,6 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             while (optlen != 0) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_n3u, tvb, cur_offset, 1, ENC_BIG_ENDIAN);
               cur_offset += 1;
-              rropt_len  -= 1;
               optlen -= 1;
             }
           }
@@ -3699,7 +3686,7 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
           case O_CLIENT_SUBNET:
           {
             uint16_t family;
-            uint16_t addr_len = optlen - 4;
+            uint16_t addr_len;
             /* Initialize bytes, the largest member; {0} initializes only
              * the first member (always strictly true, made explicit in C23);
              * Clang 18, GCC 15 and later no longer clear the rest of the
@@ -3709,6 +3696,11 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
               uint8_t bytes[16];
             } ip_addr = {.bytes = {0}};
 
+            if (optlen < 4) {
+              expert_add_info(pinfo, rroptlen, &ei_dns_opt_bad_length);
+              break;
+            }
+            addr_len = optlen - 4;
             proto_tree_add_item_ret_uint16(rropt_tree, hf_dns_opt_client_family, tvb, cur_offset, 2, ENC_BIG_ENDIAN, &family);
             cur_offset += 2;
             proto_tree_add_item(rropt_tree, hf_dns_opt_client_netmask, tvb, cur_offset, 1, ENC_BIG_ENDIAN);
@@ -3746,20 +3738,19 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
           }
               break;
             }
-            cur_offset += (optlen - 4);
-            rropt_len  -= optlen;
           }
           break;
 
           case O_COOKIE:
           {
+            if (optlen < 8) {
+              expert_add_info(pinfo, rroptlen, &ei_dns_opt_bad_length);
+              break;
+            }
             proto_tree_add_item(rropt_tree, hf_dns_opt_cookie_client, tvb, cur_offset, 8, ENC_NA);
             cur_offset += 8;
-            rropt_len  -= 8;
             optlen -= 8;
             proto_tree_add_item(rropt_tree, hf_dns_opt_cookie_server, tvb, cur_offset, optlen, ENC_NA);
-            cur_offset += optlen;
-            rropt_len  -= optlen;
           }
           break;
 
@@ -3768,16 +3759,12 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             if (optlen == 2) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_edns_tcp_keepalive_timeout, tvb, cur_offset, 2, ENC_BIG_ENDIAN);
             }
-            cur_offset += optlen;
-            rropt_len  -= optlen;
           }
           break;
 
           case O_PADDING:
           {
             proto_tree_add_item(rropt_tree, hf_dns_opt_padding, tvb, cur_offset, optlen, ENC_NA);
-            cur_offset += optlen;
-            rropt_len  -= optlen;
           }
           break;
 
@@ -3786,8 +3773,6 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             if (optlen) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_chain_fqdn, tvb, cur_offset, optlen, ENC_ASCII);
             }
-            cur_offset += optlen;
-            rropt_len  -= optlen;
           }
           break;
 
@@ -3796,7 +3781,6 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             while (optlen >= 2) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_key_tag, tvb, cur_offset, 2, ENC_BIG_ENDIAN);
               cur_offset += 2;
-              rropt_len  -= 2;
               optlen     -= 2;
             }
           }
@@ -3807,11 +3791,8 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             if (optlen >= 2) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_ext_error_info_code, tvb, cur_offset, 2, ENC_BIG_ENDIAN);
               cur_offset += 2;
-              rropt_len  -= 2;
               if (optlen > 2) {
                 proto_tree_add_item(rropt_tree, hf_dns_opt_ext_error_extra_text, tvb, cur_offset, optlen - 2, ENC_UTF_8);
-                cur_offset += (optlen - 2);
-                rropt_len  -= (optlen - 2);
               }
             }
           }
@@ -3827,9 +3808,6 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
                                     &dname, &dname_len);
             name_out = format_text(pinfo->pool, dname, dname_len);
             proto_tree_add_string(rropt_tree, hf_dns_opt_agent_domain, tvb, cur_offset, used_bytes, name_out);
-
-            cur_offset += used_bytes;
-            rropt_len  -= used_bytes;
           }
           break;
 
@@ -3839,21 +3817,15 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             if (optlen >= 2) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_zoneversion_labelcount, tvb, cur_offset, 1, ENC_NA);
               cur_offset += 1;
-              rropt_len  -= 1;
               proto_tree_add_item_ret_uint(rropt_tree, hf_dns_opt_zoneversion_type, tvb, cur_offset, 1, ENC_NA, &type);
               cur_offset += 1;
-              rropt_len  -= 1;
               if (optlen > 2) {
                 switch (type) {
                   case DNS_ZONEVERSION_TYPE_SOA_SERIAL:
                     proto_tree_add_item(rropt_tree, hf_dns_opt_zoneversion_soa, tvb, cur_offset, 4, ENC_BIG_ENDIAN);
-                    cur_offset += 4;
-                    rropt_len  -= 4;
                     break;
                   default:
                     proto_tree_add_item(rropt_tree, hf_dns_opt_zoneversion_version, tvb, cur_offset, optlen - 2, ENC_NA);
-                    cur_offset += (optlen - 2);
-                    rropt_len  -= (optlen - 2);
                 }
               }
             }
@@ -3866,19 +3838,18 @@ dissect_dns_answer(tvbuff_t *tvb, int offsetx, int dns_data_offset,
             while (optlen >= 2) {
               proto_tree_add_item(rropt_tree, hf_dns_opt_mqtype, tvb, cur_offset, 2, ENC_BIG_ENDIAN);
               cur_offset += 2;
-              rropt_len  -= 2;
               optlen     -= 2;
             }
           }
           break;
 
           default:
-          {
-            cur_offset += optlen;
-            rropt_len  -= optlen;
-          }
-          break;
+            break;
         }
+        /* Continue with the next option at the end of this one,
+           whatever the option decoding consumed. */
+        cur_offset = opt_end;
+        rropt_len = rropt_len_end;
       }
     }
     break;
@@ -5313,7 +5284,9 @@ dissect_dns_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
        to the summary, just add information about the answers. */
     cur_off += dissect_query_records(tvb, cur_off, dns_data_offset, quest, pinfo,
                                      dns_tree, isupdate, is_mdns, &is_multiple_responds);
-    dns_trans->multiple_responds = is_multiple_responds;
+    if (!PINFO_FD_VISITED(pinfo) && !(flags & F_RESPONSE)) {
+      dns_trans->multiple_responds = is_multiple_responds;
+    }
   }
 
   if (ans > 0) {
@@ -8516,6 +8489,7 @@ proto_register_dns(void)
 
   static ei_register_info ei[] = {
     { &ei_dns_a_class_undecoded, { "dns.a.class.undecoded", PI_UNDECODED, PI_NOTE, "Undecoded class", EXPFILL }},
+    { &ei_dns_a6_prefix_len, { "dns.a6.prefix_len.invalid", PI_MALFORMED, PI_ERROR, "Invalid A6 prefix length", EXPFILL }},
     { &ei_dns_opt_bad_length, { "dns.rr.opt.bad_length", PI_MALFORMED, PI_ERROR, "Length too long for any type of IP address.", EXPFILL }},
     { &ei_dns_undecoded_option, { "dns.undecoded.type", PI_UNDECODED, PI_NOTE, "Undecoded option", EXPFILL }},
     { &ei_dns_depr_opc, { "dns.depr.opc", PI_PROTOCOL, PI_WARN, "Deprecated opcode", EXPFILL }},
