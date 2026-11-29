@@ -306,7 +306,11 @@ IsupNumber/nationalStandardPartyNumber isupNationalStandardPartyNumber
   /* Add to packet info */
   h225_pi = (h225_packet_info*)p_get_proto_data(actx->pinfo->pool, actx->pinfo, proto_h225, 0);
   if (h225_pi != NULL) {
-    h225_pi->frame_label = wmem_strdup_printf(actx->pinfo->pool, "%%s %%s", h225_pi->frame_label, codec_str);
+    /* Skip empty items and stop growing the label at 128 characters,
+     * otherwise N items allocate N^2 bytes. */
+    if (codec_str[0] != '\0' && strlen(h225_pi->frame_label) < 128) {
+      h225_pi->frame_label = wmem_strdup_printf(actx->pinfo->pool, "%%s %%s", h225_pi->frame_label, codec_str);
+    }
     h225_pi->is_faststart = true;
   }
   contains_faststart = true;
