@@ -69614,8 +69614,11 @@ class TestDissectGquic:
 
     def test_gquic_protocols(self, cmd_tshark, capture_file, test_env):
         '''All 126 frames are GQUIC, with no malformed packets and no error
-        expert infos in one and two passes; the warnings are the empty tag
-        list of frame 61 and the CRYPTO frame of frame 119.'''
+        expert infos in one and two passes; the only warning is the CRYPTO frame
+        of frame 119.  Frame 61 (a zero-length PAD tag, total tag length 0)
+        is no longer reported as an invalid total tag length (GQUIC: Fix
+        state handling, tag length check and CID display) and the rest of
+        the frame is decoded: the PAD tag and its 'Padding' item.'''
         rows = self._fields(cmd_tshark, capture_file, test_env, (), 'frame', '_ws.col.protocol')
         assert len(rows) == 126
         assert [r[1] for r in rows if r[1] != 'GQUIC'] == []
@@ -69625,7 +69628,44 @@ class TestDissectGquic:
             assert rows == []
             rows = self._fields(cmd_tshark, capture_file, test_env, passes,
                                 '_ws.expert.severity == "warning"', '_ws.expert.message')
-            assert rows == [['61', 'Invalid total tag length: 0'], ['119', 'Invalid Data']]
+            assert rows == [['119', 'Invalid Data']]
+            rows = self._fields(cmd_tshark, capture_file, test_env, passes,
+                                'frame.number == 61', 'gquic.tag', 'gquic.tag_number',
+                                'gquic.tag_offset_length', 'gquic.tag.pad')
+            assert rows == [['61', 'CHLO', '1', '0', '<MISSING>']]
+
+    def test_gquic_scfg_zero_length_tags(self, cmd_tshark, capture_file, test_env):
+        '''gquic_scfg_fanout.pcap.gz has five Public Reset packets with
+        nested SCFG tag lists of F tags each: F-1 zero-length SCFG tags and one
+        SCFG tag that carries the next nested list, (F, depth) = (3, 1), (3, 3),
+        (4, 4), (6, 3), (6, 4) (GQUIC: Bound the nested SCFG tag list to the
+        tag's own data).  Every nested list is parsed once within its own
+        tag: a packet has F * (depth + 1) tags, (F - 1) * (depth + 1) of them
+        'Truncated Tag Length' notes (zero length), where the work used to
+        grow as F ** depth.  Same in one and two passes, no dissector bug and
+        no warning or error.'''
+        expected = [(6, 4), (12, 8), (20, 15), (24, 20), (30, 25)]
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('gquic_scfg_fanout.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-egquic.tag',
+                    '-egquic.tags', '-egquic.tag.length.truncated',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2', '3', '4', '5']
+            for r, (tags, notes) in zip(rows, expected):
+                assert r[1:3] == ['GQUIC', 'PRST']
+                assert len(r[3].split(',')) == tags
+                assert len(r[4].split(',')) == notes
+                assert set(r[5].split(',')) == {'Truncated Tag Length...'}
+                assert 'bug' not in r[5]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('gquic_scfg_fanout.pcap.gz'),
+                    '-Y', '_ws.expert.severity >= warning',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
 
     def test_gquic_two_passes_same(self, cmd_tshark, capture_file, test_env):
         '''The Info column and the fields do not change between one and two
