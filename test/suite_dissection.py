@@ -44947,6 +44947,35 @@ class TestDissectDcpEtsi:
             ), encoding='utf-8', env=test_env)
         assert count_output(stdout) == 0
 
+    def test_dcp_etsi_pft_limits(self, cmd_tshark, capture_file, test_env):
+        '''dcp_etsi_pft_limits.pcap.gz holds PFT fragments with Reed-Solomon
+        FEC. Frames 1-20 (Pseq 200) have an Fcount of 5000, above the 4096
+        fragments of the reassembly limit ("DCP-ETSI: Fix quadratic work in
+        PFT FEC recovery"): each says that reassembly is not attempted.
+        Frames 21-154 (Pseq 201, Fcount 4000) are 134 one octet fragments;
+        the recovery that fills the missing fragments runs once, in frame
+        132, the 112th fragment, and in no other frame; its info is shown
+        again in that frame on a later pass ("DCP-ETSI: Show the PFT
+        recovery result on every pass"). Frames 155-161 are a
+        valid RS case with one lost fragment, which is still recovered: the
+        AF packet appears in frame 161 only. The same in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            def frames(dfilter):
+                stdout = subprocess.check_output((cmd_tshark, *passes,
+                        '-r', capture_file('dcp_etsi_pft_limits.pcap.gz'),
+                        '-Y', dfilter, '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env)
+                return [int(n) for n in stdout.split()]
+
+            assert frames('_ws.expert.message contains "not attempted"') == list(range(1, 21))
+            # The recovery runs on the first pass only; its result is
+            # kept per frame and shown again on the second pass.
+            assert frames('_ws.expert.message contains "got 112 need 112"') == [132]
+            assert frames('dcp-af') == [161]
+            assert frames('dcp-af.seq == 28') == [161]
+            assert frames('_ws.malformed') == []
+
 
 class TestDissectDdtp:
     def test_ddtp_protocols(self, cmd_tshark, capture_file, test_env):
