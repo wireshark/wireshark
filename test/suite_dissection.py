@@ -35727,6 +35727,21 @@ class TestDissectDarwin:
             '31\tIPv6 discard option\tBSD\tIPv6',
         ]
 
+    def test_darwin_expdu_null_data(self, cmd_tshark, capture_file, test_env):
+        '''darwin_expdu_null.pcap: Exported PDU records that name the table
+        pcapng_packet_block_option with each of the Darwin option codes
+        (32769 to 32778) and one other code, so the Darwin handlers are
+        called without the pcapng option data (they dereferenced it). No
+        crash, nothing is decoded as Darwin and nothing is malformed or has
+        an expert info, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('darwin_expdu_null.pcap.gz'),
+                    '-Tfields', '-eframe.protocols', '-e_ws.malformed',
+                    '-e_ws.expert', '-eframe.darwin.process_info',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['exported_pdu\t\t\t'] * 11
+
 
 class TestDissectData:
     def test_data_frames(self, cmd_tshark, capture_file, test_env):
