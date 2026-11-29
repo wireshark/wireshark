@@ -563,6 +563,8 @@ typedef struct dcm_state_pdv {
 
     uint32_t packet_no;         /* Wireshark packet number, where pdv starts */
     uint32_t offset;            /* Offset in packet, where PDV header starts */
+    int64_t  key;               /* (packet_no, offset), key in the pctx->pdv_map */
+    struct dcm_state_pdv *obj_start;    /* First PDV of the DICOM object this PDV belongs to */
 
     char    *desc;              /* PDV description. wmem_file_scope() */
 
@@ -629,6 +631,7 @@ typedef struct dcm_state_pctx {
 
     uint8_t reassembly_count;
     dcm_state_pdv_t     *first_pdv,  *last_pdv;         /* List of PDV objects */
+    wmem_map_t          *pdv_map;                       /* PDV objects by (packet_no, offset) */
 
 } dcm_state_pctx_t;
 
@@ -889,6 +892,7 @@ dcm_state_pctx_new(dcm_state_assoc_t *assoc, uint8_t pctx_id)
     pctx = wmem_new0(wmem_file_scope(), dcm_state_pctx_t);
     pctx->id = pctx_id;
     pctx->syntax = DCM_UNK;
+    pctx->pdv_map = wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
 
     /* add to the end of the list list */
     if (assoc->last_pctx) {
@@ -940,14 +944,19 @@ dcm_state_pdv_new(dcm_state_pctx_t *pctx, uint32_t packet_no, uint32_t offset)
     pdv->is_last_fragment = true;       /* Continuation PDVs are more tricky */
     pdv->packet_no = packet_no;
     pdv->offset = offset;
+    pdv->key = (int64_t)(((uint64_t)packet_no << 32) | offset);
+    wmem_map_insert(pctx->pdv_map, &pdv->key, pdv);
 
     /* add to the end of the list */
     if (pctx->last_pdv) {
         pctx->last_pdv->next = pdv;
         pdv->prev = pctx->last_pdv;
+        /* The previous PDV is complete: its last fragment flag is final */
+        pdv->obj_start = pctx->last_pdv->is_last_fragment ? pdv : pctx->last_pdv->obj_start;
     }
     else {
         pctx->first_pdv = pdv;
+        pdv->obj_start = pdv;
     }
     pctx->last_pdv = pdv;
     return pdv;
@@ -959,13 +968,8 @@ dcm_state_pdv_get(dcm_state_pctx_t *pctx, uint32_t packet_no, uint32_t offset, b
 {
     /*  Find or create PDV object. Return NULL, if PDV was not found, based on packet number and offset */
 
-    dcm_state_pdv_t *pdv = pctx->first_pdv;
-
-    while (pdv) {
-        if ((pdv->packet_no == packet_no) && (pdv->offset == offset))
-            break;
-        pdv = pdv->next;
-    }
+    int64_t key = (int64_t)(((uint64_t)packet_no << 32) | offset);
+    dcm_state_pdv_t *pdv = (dcm_state_pdv_t *)wmem_map_lookup(pctx->pdv_map, &key);
 
     if (pdv == NULL && create) {
         pdv = dcm_state_pdv_new(pctx, packet_no, offset);
@@ -977,14 +981,8 @@ static dcm_state_pdv_t*
 dcm_state_pdv_get_obj_start(dcm_state_pdv_t *pdv_curr)
 {
 
-    dcm_state_pdv_t *pdv_first=pdv_curr;
-
-    /* Get First PDV of the DICOM Object */
-    while (pdv_first->prev && !pdv_first->prev->is_last_fragment) {
-        pdv_first = pdv_first->prev;
-    }
-
-    return pdv_first;
+    /* First PDV of the DICOM Object, recorded when the PDV was created */
+    return pdv_curr->obj_start;
 }
 
 static const value_string dcm_cmd_vals[] = {
