@@ -11,6 +11,7 @@
 
 #include <ui/qt/models/display_filter_bookmark_model.h>
 #include <ui/qt/models/filter_list_model.h>
+#include <ui/qt/main_application.h>
 
 DisplayFilterBookmarkModel::DisplayFilterBookmarkModel(QObject *parent) :
     BookmarkModel(parent),
@@ -92,6 +93,8 @@ void DisplayFilterBookmarkModel::removeBookmark(const QString &expression)
         return;
     list_->removeFilter(idx);
     list_->saveList();
+    // The other filter fields keep their own lists
+    mainApp->emitAppSignal(MainApplication::DisplayFilterListChanged);
 }
 
 void DisplayFilterBookmarkModel::reload()
