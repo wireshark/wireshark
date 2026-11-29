@@ -51866,6 +51866,30 @@ class TestDissectDrda:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['26\t\t', '27\tEXCSQLIMM\t83']
 
+    def test_drda_opcode_table_null_data(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records that call the drda.opcode table entries for
+        TYPDEFNAM (0x002f), CCSIDSBC (0x119c), SQLSTT (0x2414) and SQLCARD
+        (0x2408) with no PDU info (they used to dereference it) use the
+        default type definition name and CCSID: QTDSQL370 is decoded, the
+        CCSID is 1208, the SQL statement is "ABCD" and the SQLCARD group is
+        present; nothing is malformed or has an expert info, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('drda_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-edrda.typdefnam', '-edrda.ccsid', '-edrda.sqlstatement',
+                    '-edrda.sqlcagrp', '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 4
+            assert rows[0][1].startswith('QTDSQL370')
+            assert rows[1][2] == '1208'
+            assert rows[2][3] == ',ABCD'
+            assert rows[3][4] == '1'
+            for row in rows:
+                assert row[5] == '' and row[6] == '', row
+
 
 class TestDissectDsi:
     def test_dsi_protocols(self, cmd_tshark, capture_file, test_env):
