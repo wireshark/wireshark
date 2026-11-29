@@ -422,6 +422,8 @@ dissect_daap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 
    ti = proto_tree_add_item(tree, proto_daap, tvb, 0, -1, ENC_NA);
    daap_tree = proto_item_add_subtree(ti, ett_daap);
+   /* A previous exception may have left the nesting depth raised */
+   p_set_proto_depth(pinfo, proto_daap, 0);
    dissect_daap_one_tag(daap_tree, pinfo, tvb);
    return tvb_captured_length(tvb);
 }
@@ -687,10 +689,12 @@ dissect_daap_one_tag(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb)
             /* bytes  4-7  contain uint32 playlist id */
             /* bytes 12-15 contain uint32 track id */
 
-            proto_tree_add_item(tag_tree, hf_daap_playlist_id,
-                  tvb, offset+4, 4, ENC_BIG_ENDIAN);
-            proto_tree_add_item(tag_tree, hf_daap_track_id,
-                  tvb, offset+12, 4, ENC_BIG_ENDIAN);
+            if (tagsize >= 16) {
+               proto_tree_add_item(tag_tree, hf_daap_playlist_id,
+                     tvb, offset+4, 4, ENC_BIG_ENDIAN);
+               proto_tree_add_item(tag_tree, hf_daap_track_id,
+                     tvb, offset+12, 4, ENC_BIG_ENDIAN);
+            }
             break;
 
          default:
