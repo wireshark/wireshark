@@ -24,6 +24,7 @@ QUIC source code in Chromium : https://code.google.com/p/chromium/codesearch#chr
 #include <epan/expert.h>
 #include <epan/conversation.h>
 #include <epan/tfs.h>
+#include <epan/proto_data.h>
 #include "packet-http2.h"
 #include "packet-quic.h"
 
@@ -52,6 +53,7 @@ static int hf_gquic_puflags_pkn;
 static int hf_gquic_puflags_mpth;
 static int hf_gquic_puflags_rsv;
 static int hf_gquic_cid;
+static int hf_gquic_cid_bytes;
 static int hf_gquic_version;
 static int hf_gquic_diversification_nonce;
 static int hf_gquic_packet_number;
@@ -1395,6 +1397,28 @@ bool is_gquic_unencrypt(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, uint
 
 }
 
+/* The conversation state is updated by the packets of the first pass only.
+ * A copy of the state before each frame is kept for the later passes, which
+ * update the copy and so see what the first pass saw. */
+static gquic_info_data_t *
+gquic_frame_info(packet_info *pinfo, gquic_info_data_t *conv_info)
+{
+    gquic_info_data_t *snap;
+
+    if (!PINFO_FD_VISITED(pinfo)) {
+        snap = wmem_new(wmem_file_scope(), gquic_info_data_t);
+        *snap = *conv_info;
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_gquic, 0, snap);
+        return conv_info;
+    }
+    snap = (gquic_info_data_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_gquic, 0);
+    if (!snap)
+        return conv_info;
+    conv_info = wmem_new(pinfo->pool, gquic_info_data_t);
+    *conv_info = *snap;
+    return conv_info;
+}
+
 static uint32_t
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_gquic_tag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *gquic_tree, unsigned offset, uint32_t tag_number){
@@ -1738,7 +1762,7 @@ dissect_gquic_tag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *gquic_tree, uns
         tag_number--;
     }
 
-    if (offset + total_tag_len <= offset) {
+    if (total_tag_len > UINT32_MAX - offset) {
         expert_add_info_format(pinfo, gquic_tree, &ei_gquic_length_invalid,
                                 "Invalid total tag length: %u", total_tag_len);
         return offset + tvb_reported_length_remaining(tvb, offset);
@@ -2191,6 +2215,7 @@ dissect_gquic_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         gquic_info->server_port = 443;
         conversation_add_proto_data(conv, proto_gquic, gquic_info);
     }
+    gquic_info = gquic_frame_info(pinfo, gquic_info);
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "GQUIC");
 
@@ -2336,6 +2361,7 @@ dissect_gquic_q046(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         gquic_info->server_port = 443;
         conversation_add_proto_data(conv, proto_gquic, gquic_info);
     }
+    gquic_info = gquic_frame_info(pinfo, gquic_info);
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "GQUIC");
 
@@ -2383,8 +2409,12 @@ dissect_gquic_q046(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         /* CID */
         if (len_cid > 0) {
-            cid = tvb_get_uint64(tvb, offset, gquic_info->encoding);
-            proto_tree_add_item(gquic_tree, hf_gquic_cid, tvb, offset, len_cid, gquic_info->encoding);
+            if (len_cid == 8) {
+                cid = tvb_get_uint64(tvb, offset, gquic_info->encoding);
+                proto_tree_add_item(gquic_tree, hf_gquic_cid, tvb, offset, len_cid, gquic_info->encoding);
+            } else {
+                proto_tree_add_item(gquic_tree, hf_gquic_cid_bytes, tvb, offset, len_cid, ENC_NA);
+            }
         }
         offset += len_cid;
 
@@ -2595,6 +2625,11 @@ proto_register_gquic(void)
             { "CID", "gquic.cid",
               FT_UINT64, BASE_DEC, NULL, 0x0,
               "Connection ID 64 bit pseudo random number", HFILL }
+        },
+        { &hf_gquic_cid_bytes,
+            { "CID", "gquic.cid.bytes",
+              FT_BYTES, BASE_NONE, NULL, 0x0,
+              "Connection ID of a length other than 8 bytes", HFILL }
         },
         { &hf_gquic_version,
             { "Version", "gquic.version",
