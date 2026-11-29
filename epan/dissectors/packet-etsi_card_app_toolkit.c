@@ -1148,13 +1148,19 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 				key[2].length = 0;
 				key[2].key = NULL;
 
-				if (GPOINTER_TO_INT(data) == 0xd0 && !PINFO_FD_VISITED(pinfo)) {
+				if (GPOINTER_TO_INT(data) == 0xd0) {
 					/* Proactive command */
-					cat_trans = wmem_new(wmem_file_scope(), cat_transaction_t);
-					cat_trans->req_frame = pinfo->num;
-					cat_trans->id = id;
-					cat_trans->nmr_type = ((id & 0x00ffff) == 0x2602) ? CAT_NMR_GERAN : CAT_NMR_NONE;
-					wmem_tree_insert32_array(cat_info->pdus, key, (void*)cat_trans);
+					if (!PINFO_FD_VISITED(pinfo)) {
+						cat_trans = wmem_new(wmem_file_scope(), cat_transaction_t);
+						cat_trans->req_frame = pinfo->num;
+						cat_trans->id = id;
+						cat_trans->nmr_type = ((id & 0x00ffff) == 0x2602) ? CAT_NMR_GERAN : CAT_NMR_NONE;
+						wmem_tree_insert32_array(cat_info->pdus, key, (void*)cat_trans);
+					} else {
+						cat_trans = (cat_transaction_t*)wmem_tree_lookup32_array(cat_info->pdus, key);
+						if (cat_trans && cat_trans->id != id)
+							cat_trans = NULL;
+					}
 				} else if (GPOINTER_TO_INT(data) == 0x14) {
 					/* Terminal response */
 					cat_trans = (cat_transaction_t*)wmem_tree_lookup32_array_le(cat_info->pdus, key);
@@ -1170,7 +1176,11 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 			proto_tree_add_item(elem_tree, hf_ctlv_devid_dst, tvb, pos+1, 1, ENC_BIG_ENDIAN);
 			break;
 		case 0x03:	/* Result */
+			if (len < 1)
+				break;
 			proto_tree_add_item_ret_uint(elem_tree, hf_ctlv_result_gen, tvb, pos, 1, ENC_BIG_ENDIAN, &g8);
+			if (len < 2)
+				break;
 			switch (g8) {
 			case 0x20:
 				proto_tree_add_item(elem_tree, hf_ctlv_result_term, tvb, pos+1, 1, ENC_BIG_ENDIAN);
@@ -1322,6 +1332,8 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 				proto_tree_add_item(elem_tree, hf_ctlv_loc_status, tvb, pos+i, 1, ENC_BIG_ENDIAN);
 			break;
 		case 0x25:	/* timer value */
+			if (len < 3)
+				break;
 			{
 				uint8_t oct;
 				oct = tvb_get_uint8(tvb, pos);
@@ -1333,6 +1345,8 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 			}
 			break;
 		case 0x26:	/* date-time and time zone */
+			if (len < 7)
+				break;
 			{
 				uint8_t oct, tz;
 				oct = tvb_get_uint8(tvb, pos);
@@ -1370,10 +1384,14 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 			proto_tree_add_item(elem_tree, hf_ctlv_language, tvb, pos, len, ENC_ASCII);
 			break;
 		case 0x2e:	/* Timing Advance */
+			if (len < 2)
+				break;
 			proto_tree_add_item(elem_tree, hf_ctlv_me_status, tvb, pos, 1, ENC_BIG_ENDIAN);
 			proto_tree_add_item(elem_tree, hf_ctlv_timing_adv, tvb, pos+1, 1, ENC_BIG_ENDIAN);
 			break;
 		case 0x2f:	/* AID */
+			if (len < 12)
+				break;
 			{
 				uint64_t rid = tvb_get_ntoh40(tvb, pos);
 
@@ -1399,14 +1417,20 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer, tvb, pos+i, 1, ENC_BIG_ENDIAN);
 			break;
 		case 0x35:	/* bearer description */
+			if (len < 1)
+				break;
 			proto_tree_add_item_ret_uint(elem_tree, hf_ctlv_bearer_descr, tvb, pos, 1, ENC_BIG_ENDIAN, &g8);
 			switch (g8) {
 			case 0x01:
+				if (len < 4)
+					break;
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_csd_data_rate, tvb, pos+1, 1, ENC_BIG_ENDIAN);
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_csd_bearer_serv, tvb, pos+2, 1, ENC_BIG_ENDIAN);
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_csd_conn_elem, tvb, pos+3, 1, ENC_BIG_ENDIAN);
 				break;
 			case 0x02:
+				if (len < 7)
+					break;
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_gprs_precedence, tvb, pos+1, 1, ENC_BIG_ENDIAN);
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_gprs_delay, tvb, pos+2, 1, ENC_BIG_ENDIAN);
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_gprs_reliability, tvb, pos+3, 1, ENC_BIG_ENDIAN);
@@ -1415,6 +1439,8 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_gprs_prot_type, tvb, pos+6, 1, ENC_BIG_ENDIAN);
 				break;
 			case 0x09:
+				if (len < 18)
+					break;
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_utran_traffic_class, tvb, pos+1, 1, ENC_BIG_ENDIAN);
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_utran_max_bitrate_ul, tvb, pos+2, 2, ENC_BIG_ENDIAN);
 				proto_tree_add_item(elem_tree, hf_ctlv_bearer_utran_max_bitrate_dl, tvb, pos+4, 2, ENC_BIG_ENDIAN);
@@ -1445,6 +1471,8 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 			}
 			break;
 		case 0x39:	/* buffer size */
+			if (len < 2)
+				break;
 			proto_tree_add_item(elem_tree, hf_ctlv_buffers_size, tvb, pos, 2, ENC_BIG_ENDIAN);
 			break;
 		case 0x3c:	/* UICC/terminal interface transport level */
@@ -1454,12 +1482,18 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 			proto_tree_add_item(elem_tree, hf_ctlv_transport_port, tvb, pos+1, 2, ENC_BIG_ENDIAN);
 			break;
 		case 0x3e:	/* other address */
+			if (len < 1)
+				break;
 			proto_tree_add_item_ret_uint(elem_tree, hf_ctlv_other_address_coding, tvb, pos, 1, ENC_BIG_ENDIAN, &g8);
 			switch (g8) {
 			case 0x21:
+				if (len < 5)
+					break;
 				proto_tree_add_item(elem_tree, hf_ctlv_other_address_ipv4, tvb, pos+1, 4, ENC_BIG_ENDIAN);
 				break;
 			case 0x57:
+				if (len < 17)
+					break;
 				proto_tree_add_item(elem_tree, hf_ctlv_other_address_ipv6, tvb, pos+1, 16, ENC_NA);
 				break;
 			default:
@@ -1471,13 +1505,17 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 				proto_tree_add_item(elem_tree, hf_ctlv_access_tech, tvb, pos+i, 1, ENC_BIG_ENDIAN);
 			break;
 		case 0x40:	/* Display parameters / DNS server address */
-			if (dns_server) {
+			if (dns_server && len >= 1) {
 				proto_tree_add_item_ret_uint(elem_tree, hf_ctlv_dns_server_address_coding, tvb, pos, 1, ENC_BIG_ENDIAN, &g8);
 				switch (g8) {
 				case 0x21:
+					if (len < 5)
+						break;
 					proto_tree_add_item(elem_tree, hf_ctlv_dns_server_address_ipv4, tvb, pos+1, 4, ENC_BIG_ENDIAN);
 					break;
 				case 0x57:
+					if (len < 17)
+						break;
 					proto_tree_add_item(elem_tree, hf_ctlv_dns_server_address_ipv6, tvb, pos+1, 16, ENC_NA);
 					break;
 				default:
@@ -1504,6 +1542,8 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 			de_gmm_rai(tvb, elem_tree, pinfo, pos, len, NULL, 0);
 			break;
 		case 0x74:	/* Update/Attach/Registration Type */
+			if (len < 1)
+				break;
 			proto_tree_add_item(elem_tree, hf_ctlv_upd_attach_type, tvb, pos, 1, ENC_BIG_ENDIAN);
 			break;
 		case 0x76:	/* Geographical Location Parameters / IARI */
@@ -1547,6 +1587,8 @@ dissect_cat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 			nas_esm_pdn_con_req(tvb, elem_tree, pinfo, pos, len);
 			break;
 		case 0x7d:	/* Tracking Area Identification */
+			if (len < 5)
+				break;
 			de_emm_trac_area_id(tvb, elem_tree, pinfo, pos, 5, NULL, 0);
 			break;
 		default:
