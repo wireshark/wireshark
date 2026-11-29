@@ -546,7 +546,12 @@ static unsigned elasticsearch_get_binary_message_len(packet_info *pinfo _U_, tvb
                                                   int offset, void *data _U_)
 {
     /* length is two bytes into the packet, also the length doesn't include the starting 6 bytes */
-    return (unsigned)tvb_get_ntohl(tvb, offset+ELASTICSEARCH_MESSAGE_LENGTH_OFFSET) + ELASTICSEARCH_HEADER_LENGTH;
+    uint32_t len = tvb_get_ntohl(tvb, offset+ELASTICSEARCH_MESSAGE_LENGTH_OFFSET);
+
+    /* Do not wrap around */
+    if (len > UINT32_MAX - ELASTICSEARCH_HEADER_LENGTH)
+        return UINT32_MAX;
+    return len + ELASTICSEARCH_HEADER_LENGTH;
 }
 
 static int dissect_elasticsearch_binary(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data) {
