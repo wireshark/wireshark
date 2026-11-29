@@ -54713,6 +54713,23 @@ class TestDissectE2ap:
         assert counts['E2setupRequest'] == 12
         assert counts['ErrorIndication'] == 4
 
+    def test_e2ap_exppdu_stats_null(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records for the e2ap.proc.imsg, sout and uout tables
+        (procedure code 1) reach the E2AP procedure dissectors without
+        dissect_e2ap() having run, so there is no stats tap in the private
+        data; it used to be written through. The three records decode as
+        E2setupRequest, E2setupResponse and E2setupFailure, without
+        malformed packets, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('e2ap_exppdu_stats_null.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\tE2setupRequest\t', '2\tE2setupResponse\t', '3\tE2setupFailure\t',
+            ]
+
 
 class TestDissectEap:
     def test_eap_protocols(self, cmd_tshark, capture_file, test_env):
