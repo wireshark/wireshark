@@ -2154,6 +2154,8 @@ dissect_geonw_internal(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
     unsigned offset = 0;
     proto_item *ti;
     proto_item *top_item;
+    tvbuff_t *top_tvb = NULL;
+    unsigned top_end = 0;
     proto_item* rhl_ti = NULL;
     int hdr_len = 0;
     uint32_t payload_len = 0;
@@ -2254,8 +2256,12 @@ dissect_geonw_internal(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
     }
 
     if (bh_next_header == BH_NH_SECURED_PKT) {
-        dissect_secured_message(tvb, offset, pinfo, geonw_tree, NULL);
+        p_remove_proto_data(pinfo->pool, pinfo, proto_geonw, SEC_TVB_KEY);
+        int sec_len = dissect_secured_message(tvb, offset, pinfo, geonw_tree, NULL);
         tvbuff_t *next_tvb = (tvbuff_t*)p_get_proto_data(pinfo->pool, pinfo, proto_geonw, SEC_TVB_KEY);
+        p_remove_proto_data(pinfo->pool, pinfo, proto_geonw, SEC_TVB_KEY);
+        top_tvb = tvb;
+        top_end = offset + (unsigned)sec_len;
         if (next_tvb) {
             tvb = next_tvb;
             bh_next_header = BH_NH_COMMON_HDR;
@@ -2403,7 +2409,7 @@ dissect_geonw_internal(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         // Stop here if header_type unknown
         if (!IS_HT_KNOWN(header_type)) {
             // Update top level tree item
-            proto_item_set_end(top_item, tvb, offset);
+            proto_item_set_end(top_item, top_tvb ? top_tvb : tvb, top_tvb ? top_end : offset);
             return tvb_reported_length(tvb);
         }
 
@@ -2747,7 +2753,7 @@ dissect_geonw_internal(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
             //case HTST_BEACON:
             //case HTST_TSB_MULT:
         }
-        proto_item_set_end(top_item, tvb, offset);
+        proto_item_set_end(top_item, top_tvb ? top_tvb : tvb, top_tvb ? top_end : offset);
 
         tap_queue_packet(geonw_tap, pinfo, geonwh);
 
