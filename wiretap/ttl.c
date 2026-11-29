@@ -2123,19 +2123,6 @@ static ttl_result_t ttl_read_segmented_message_entry(wtap* wth, wtap_rec* rec, i
             item->type = GUINT32_FROM_LE(item->type);
             size -= sizeof(uint32_t);
 
-            /* If the reassembled size is too big, we go on as usual, but without a buffer.
-             * This way we avoid problems with segments later.
-             */
-            if (item->size <= WTAP_MAX_PACKET_SIZE_STANDARD) {
-                item->buf = g_try_malloc(item->size);
-                if (item->buf == NULL) {
-                    g_free(item);
-                    *err = WTAP_ERR_INTERNAL;
-                    *err_info = ws_strdup("ttl_read_segmented_message_entry: cannot allocate memory");
-                    return TTL_ERROR;
-                }
-            }
-
             g_hash_table_insert(ttl->segmented_frames_ht, GUINT_TO_POINTER(key), item);
         }
         else {
@@ -2157,12 +2144,44 @@ static ttl_result_t ttl_read_segmented_message_entry(wtap* wth, wtap_rec* rec, i
             }
         }
 
-        if ((item->size_so_far + size) > item->size) {
+        if (((uint64_t)item->size_so_far + size) > item->size) {
+            /* Defensive cast for overflow. (We don't create a buffer if
+             * the expected size is very large, so there's no chance of
+             * overflow actually leading to a buffer overrun.) */
             g_hash_table_remove(ttl->segmented_frames_ht, GUINT_TO_POINTER(key));
             return TTL_CORRUPTED;
         }
 
-        void* dest_buf = item->buf != NULL ? item->buf + item->size_so_far : NULL;
+        void* dest_buf = NULL;
+        /* If the reassembled size is too big, we go on as usual, but without a buffer.
+         * This way we avoid problems with segments later. If the reassembled size is
+         * zero, we also silently discard it. (XXX - A reassembled size of zero can't
+         * hold a nested header, so we could call that TTL_CORRUPTED instead of
+         * silently discarding it. Either way, it's not WTAP_ERR_INTERNAL.)
+         *
+         * XXX - The size is 12 bits, so if the frame_number is just the lower nibble,
+         * then we can't actually reassemble more than a little bit less than 64 KiB,
+         * so that should be the bound rather than WTAP_MAX_PACKET_SIZE_STANDARD.
+         * Why is the total size 32 bits then? Just for alignment, or can the frame
+         * number overflow so that 0 actually means segment 16 of a reassembly?
+         */
+        if (size && item->size <= WTAP_MAX_PACKET_SIZE_STANDARD) {
+            /* We don't want to allocate the entire expected size at once
+             * to avoid memory amplification from repeated 24 byte first
+             * segments with minimal payload. We also don't want to try
+             * to allocate zero bytes because that returns NULL even on
+             * success and frees the existing buffer.
+             */
+            dest_buf = g_try_realloc(item->buf, item->size_so_far + size);
+            if (dest_buf == NULL) {
+                g_hash_table_remove(ttl->segmented_frames_ht, GUINT_TO_POINTER(key));
+                *err = WTAP_ERR_INTERNAL;
+                *err_info = ws_strdup("ttl_read_segmented_message_entry: cannot allocate memory");
+                return TTL_ERROR;
+            }
+            item->buf = dest_buf;
+            dest_buf = item->buf + item->size_so_far;
+        }
         if (!ttl_read_bytes(in, dest_buf, size, err, err_info)) {
             g_hash_table_remove(ttl->segmented_frames_ht, GUINT_TO_POINTER(key));
             return TTL_ERROR;
