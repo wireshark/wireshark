@@ -1331,7 +1331,9 @@ static bool dmp_dec_xbyte_sic (uint64_t bin, char *sic,
 static unsigned dmp_id_hash (const void *k)
 {
   const dmp_id_key *dmpx=(const dmp_id_key *)k;
-  return dmpx->id;
+  unsigned h = dmpx->id;
+  h = add_address_to_hash (h, &dmpx->src);
+  return add_address_to_hash (h, &dmpx->dst);
 }
 
 static int dmp_id_hash_equal (const void *k1, const void *k2)
