@@ -17,6 +17,7 @@
 
 #include <epan/packet.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 
 #define GVCP_MIN_PACKET_SIZE          ( 8 )
@@ -2596,11 +2597,12 @@ static int dissect_gvcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 		if (key_code == 0x42)
 		{
 			/* This is a request */
-			gvcp_trans = wmem_new(pinfo->pool, gvcp_transaction_t);
+			gvcp_trans = wmem_new(wmem_file_scope(), gvcp_transaction_t);
 			gvcp_trans->req_frame = pinfo->num;
 			gvcp_trans->rep_frame = 0;
 			gvcp_trans->addr_list = 0;
 			gvcp_trans->addr_count = 0;
+			p_add_proto_data(wmem_file_scope(), pinfo, proto_gvcp, 0, gvcp_trans);
 		}
 		else
 		{
@@ -2615,7 +2617,7 @@ static int dissect_gvcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 					unsigned array_size = wmem_array_get_count(gvcp_trans_array);
 					for (i = array_size-1; i >= 0; i--)
 					{
-						gvcp_trans = (gvcp_transaction_t*)wmem_array_index(gvcp_trans_array, i);
+						gvcp_trans = *(gvcp_transaction_t**)wmem_array_index(gvcp_trans_array, i);
 
 						if (gvcp_trans && (gvcp_trans->req_frame < pinfo->num))
 						{
@@ -2626,6 +2628,7 @@ static int dissect_gvcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 							else
 							{
 								gvcp_trans->rep_frame = pinfo->num;
+								p_add_proto_data(wmem_file_scope(), pinfo, proto_gvcp, 0, gvcp_trans);
 							}
 
 							break;
@@ -2638,25 +2641,8 @@ static int dissect_gvcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 	}
 	else
 	{
-		gvcp_trans = 0;
-		gvcp_trans_array = (wmem_array_t*)wmem_map_lookup(gvcp_info->pdus, GUINT_TO_POINTER(request_id));
-
-		if (gvcp_trans_array)
-		{
-			unsigned i;
-			unsigned array_size = wmem_array_get_count(gvcp_trans_array);
-
-			for (i = 0; i < array_size; ++i)
-			{
-				gvcp_trans = (gvcp_transaction_t*)wmem_array_index(gvcp_trans_array, i);
-				if (gvcp_trans && (pinfo->num == gvcp_trans->req_frame || pinfo->num == gvcp_trans->rep_frame))
-				{
-					break;
-				}
-
-				gvcp_trans = 0;
-			}
-		}
+		/* The transaction of this frame was stored on the first pass */
+		gvcp_trans = (gvcp_transaction_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_gvcp, 0);
 	}
 
 	if (!gvcp_trans)
@@ -2730,12 +2716,12 @@ static int dissect_gvcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 
 				if(gvcp_trans_array)
 				{
-					wmem_array_append(gvcp_trans_array, gvcp_trans, 1);
+					wmem_array_append(gvcp_trans_array, &gvcp_trans, 1);
 				}
 				else
 				{
-					gvcp_trans_array = wmem_array_new(wmem_file_scope(), sizeof(gvcp_transaction_t));
-					wmem_array_append(gvcp_trans_array, gvcp_trans, 1);
+					gvcp_trans_array = wmem_array_new(wmem_file_scope(), sizeof(gvcp_transaction_t*));
+					wmem_array_append(gvcp_trans_array, &gvcp_trans, 1);
 					wmem_map_insert(gvcp_info->pdus, GUINT_TO_POINTER(request_id), (void *)gvcp_trans_array);
 				}
 			}
