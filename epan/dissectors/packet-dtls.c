@@ -210,6 +210,7 @@ static int ett_dtls_fragments;
 
 static expert_field ei_dtls_handshake_fragment_length_too_long;
 static expert_field ei_dtls_handshake_fragment_length_zero;
+static expert_field ei_dtls_handshake_too_many_fragments;
 static expert_field ei_dtls_handshake_fragment_past_end_msg;
 static expert_field ei_dtls_msg_len_diff_fragment;
 static expert_field ei_dtls_heartbeat_payload_length;
@@ -1897,6 +1898,44 @@ dtls13_maybe_increase_max_epoch(SslDecryptSession *ssl, bool is_from_server)
     ssl->session.dtls13_current_epoch[is_from_server]++;
 }
 
+/*
+ * The most fragments of one handshake message that are reassembled. A
+ * real handshake message needs well under 100 fragments, but a crafted
+ * capture can pack thousands of tiny fragments into one datagram, and
+ * the cost of adding a fragment grows with the number already held.
+ * Further fragments are not added and the message stays unreassembled.
+ */
+#define DTLS_MAX_MSG_FRAGMENTS 1000
+
+/*
+ * Decide on the first pass whether this fragment is beyond the limit, and
+ * remember a refusal per fragment so that later passes (when the list
+ * holds the fragments of all frames) decide the same.
+ */
+static bool
+dtls_fragment_limit_reached(packet_info *pinfo, uint32_t offset, uint32_t frag_seq)
+{
+  static const char limit_marker = 1;
+  uint32_t key = offset + ((uint32_t)pinfo->curr_layer_num << 24);
+  fragment_head *fd_head;
+  unsigned count = 0;
+
+  if (PINFO_FD_VISITED(pinfo))
+    return p_get_proto_data(wmem_file_scope(), pinfo, proto_dtls, key) != NULL;
+
+  fd_head = fragment_get(&dtls_reassembly_table, pinfo, frag_seq, NULL);
+  if (fd_head != NULL) {
+    fragment_item *fd;
+    for (fd = fd_head->next; fd != NULL && count < DTLS_MAX_MSG_FRAGMENTS; fd = fd->next)
+      count++;
+  }
+  if (count >= DTLS_MAX_MSG_FRAGMENTS) {
+    p_add_proto_data(wmem_file_scope(), pinfo, proto_dtls, key, (void *)&limit_marker);
+    return true;
+  }
+  return false;
+}
+
 /* dissects the handshake protocol, filling the tree */
 static void
 dissect_dtls_handshake(tvbuff_t *tvb, packet_info *pinfo,
@@ -2100,9 +2139,17 @@ dissect_dtls_handshake(tvbuff_t *tvb, packet_info *pinfo,
               /* Don't pass the reassembly code data that doesn't exist */
               tvb_ensure_bytes_exist(tvb, offset, fragment_length);
 
-              frag_msg = fragment_add(&dtls_reassembly_table,
-                                      tvb, offset, pinfo, frag_seq, NULL,
-                                      fragment_offset, fragment_length, true);
+              if (dtls_fragment_limit_reached(pinfo, offset, frag_seq))
+                {
+                  expert_add_info(pinfo, fragment_length_item, &ei_dtls_handshake_too_many_fragments);
+                  frag_msg = NULL;
+                }
+              else
+                {
+                  frag_msg = fragment_add(&dtls_reassembly_table,
+                                          tvb, offset, pinfo, frag_seq, NULL,
+                                          fragment_offset, fragment_length, true);
+                }
               /*
                * Do we already have a length for this reassembly?
                */
@@ -3128,6 +3175,7 @@ proto_register_dtls(void)
   };
 
   static ei_register_info ei[] = {
+     { &ei_dtls_handshake_too_many_fragments, { "dtls.handshake.too_many_fragments", PI_PROTOCOL, PI_WARN, "Too many fragments in the handshake message, fragment not reassembled", EXPFILL }},
      { &ei_dtls_handshake_fragment_length_zero, { "dtls.handshake.fragment_length.zero", PI_PROTOCOL, PI_WARN, "Zero-length fragment length for fragmented message", EXPFILL }},
      { &ei_dtls_handshake_fragment_length_too_long, { "dtls.handshake.fragment_length.too_long", PI_PROTOCOL, PI_ERROR, "Fragment length is larger than message length", EXPFILL }},
      { &ei_dtls_handshake_fragment_past_end_msg, { "dtls.handshake.fragment_past_end_msg", PI_PROTOCOL, PI_ERROR, "Fragment runs past the end of the message", EXPFILL }},
