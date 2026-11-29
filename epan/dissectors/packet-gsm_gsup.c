@@ -499,7 +499,7 @@ static void dissect_ss_info_ie(tvbuff_t *tvb, packet_info *pinfo, unsigned offse
 	uint32_t header_len;
 	asn1_ctx_t asn1_ctx;
 	tvbuff_t *ss_tvb = NULL;
-	static int comp_type_tag;
+	int32_t comp_type_tag = 0;
 
 	asn1_ctx_init(&asn1_ctx, ASN1_ENC_BER, true, pinfo);
 	saved_offset = offset;
@@ -643,11 +643,17 @@ static void dissect_imei_ie(tvbuff_t *tvb, packet_info *pinfo, unsigned offset,
 static void dissect_an_apdu_ie(tvbuff_t *tvb, packet_info *pinfo, unsigned offset,
 			       unsigned ie_len, proto_tree *tree, proto_item *parent_ti)
 {
-	tvbuff_t *ss_tvb = tvb_new_subset_length(tvb, offset+1, ie_len-1);
+	tvbuff_t *ss_tvb;
 	uint32_t an_type;
 
+	if (ie_len < 1) {
+		expert_add_info(pinfo, parent_ti, &ei_gsup_ie_len_invalid);
+		return;
+	}
+	ss_tvb = tvb_new_subset_length(tvb, offset+1, ie_len-1);
+
 	proto_tree_add_item_ret_uint(tree, hf_gsup_an_type, tvb, offset, 1, ENC_NA, &an_type);
-	proto_item_append_text(parent_ti, ": %s", val_to_str_const(an_type, gsup_msg_class_types, "unknown"));
+	proto_item_append_text(parent_ti, ": %s", val_to_str_const(an_type, gsup_an_type_vals, "unknown"));
 
 	switch (an_type) {
 	case OSMO_GSUP_AN_TYPE_BSSAP:
@@ -781,6 +787,10 @@ dissect_gsup_tlvs(tvbuff_t *tvb, int base_offs, int length, packet_info *pinfo, 
 			proto_item_append_text(gsup_ti, ", IMSI: %s", str);
 			break;
 		case OSMO_GSUP_MSISDN_IE:
+			if (len < 1) {
+				expert_add_info(pinfo, ti, &ei_gsup_ie_len_invalid);
+				break;
+			}
 			str = dissect_e164_msisdn(tvb, pinfo, att_tree, offset+1, len-1, E164_ENC_BCD);
 			proto_item_append_text(ti, ", %s", str);
 			proto_item_append_text(gsup_ti, ", MSISDN: %s", str);
