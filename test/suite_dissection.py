@@ -47101,6 +47101,28 @@ class TestDissectDhcp:
         assert rows[77][6] == 'client1.example.com'
         assert [rows[n][8] for n in range(56, 64)] == ['1', '1', '1', '2', '3', '3', '3', '4']
 
+    def test_dhcp_option_table_null_data(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records that call the dhcp.option table entries for
+        options 1, 52 and 90 with no option data (they used to dereference
+        it): option 1 shows nothing, option 52 is the overload value 3 and
+        option 90 is delayed authentication with its HMAC; no malformed
+        packets or expert infos, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dhcp_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-edhcp.option.option_overload',
+                    '-edhcp.option.dhcp_authentication.protocol',
+                    '-edhcp.option.dhcp_authentication.alg_delay',
+                    '-edhcp.option.dhcp_authentication.hmac_md5_hash',
+                    '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t\t\t\t\t\t',
+                '2\t3\t\t\t\t\t',
+                '3\t\t1\t1\t' + '11' * 16 + '\t\t',
+            ]
+
 
 class TestDissectDhcpFailover:
     def test_dhcpfo_protocols(self, cmd_tshark, capture_file, test_env):
