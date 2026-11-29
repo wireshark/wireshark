@@ -43076,6 +43076,78 @@ class TestDissectDcerpcSpoolss:
         assert offsets.split(',')[:3] == ['2', '4294967292', '4294967288']
         assert len(offsets.split(',')) == 16000
 
+    def test_spoolss_relstr_budget(self, cmd_tshark, capture_file, test_env):
+        '''dcerpc_spoolss_relstr.pcap.gz: EnumPrinterDrivers level 1 with
+        24 relative strings in one 400 octet buffer, all starting in one
+        150 character string ("SPOOLSS: Bound the string work for shared
+        and overlapping relative strings"). The eight entries that share
+        one offset are decoded; the 16 that start at other offsets of the
+        string would convert more than the size of the buffer, are empty
+        and have the spoolss.string_budget expert info. A second buffer
+        with five overlapping strings and room for them decodes all five.
+        The same in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_spoolss_relstr.pcap.gz'),
+                    '-Y', 'spoolss.drivername && frame.number <= 9',
+                    '-Tfields', '-eframe.number', '-espoolss.drivername',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '7\t' + ','.join(['ABCDEFGHIJ' * 15] * 8 + [''] * 16),
+                '9\tabcdefghijabcdefghij,bcdefghijabcdefghij,cdefghijabcdefghij,'
+                'defghijabcdefghij,efghijabcdefghij',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_spoolss_relstr.pcap.gz'),
+                    '-Y', 'spoolss.string_budget',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            lines = stdout.splitlines()
+            assert len(lines) == 1
+            frame, messages = lines[0].split('\t')
+            assert frame == '7'
+            assert messages.count('string skipped') == 16
+
+    def test_spoolss_notify_option_types(self, cmd_tshark, capture_file, test_env):
+        '''dcerpc_spoolss_relstr.pcap.gz: an RFFPCNEX request with a
+        printer and a job NOTIFY_OPTION names the fields of each option
+        for its own type ("SPOOLSS: Fix several decoding errors": the data
+        of every option used the type of the last one).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_spoolss_relstr.pcap.gz'),
+                    '-Y', 'frame.number == 20', '-V',
+                ), encoding='utf-8', env=test_env)
+            fields = [line.strip() for line in stdout.splitlines()
+                      if line.strip().startswith('Field: ')]
+            assert fields == [
+                'Field: Server name (0)', 'Field: Printer name (1)', 'Field: Share name (2)',
+                'Field: Printer name (0)', 'Field: Machine name (1)',
+                'Field: Port name (2)', 'Field: User name (3)',
+            ]
+
+    def test_spoolss_job_info_2_secdesc(self, cmd_tshark, capture_file, test_env):
+        '''dcerpc_spoolss_relstr.pcap.gz: three JOB_INFO_2 in an EnumJobs
+        response. The security descriptor offset is relative to the
+        structure ("SPOOLSS: Fix several decoding errors"), so the
+        descriptors of the first two jobs decode with their own masks
+        (0x10 and 0x04 in the first ACE). The third job points at the
+        descriptor of the second one, which is dissected only once per
+        packet ("SPOOLSS: Bound the string work for shared and overlapping
+        relative strings").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_spoolss_relstr.pcap.gz'),
+                    '-Y', 'frame.number == 33',
+                    '-Tfields', '-espoolss.job.id', '-ent.sec_desc.revision',
+                    '-ent.acl.num_aces', '-ent.access_mask',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1,2,3\t1,1\t3,3\t0x00000010,0x000f001c,0x00000008,'
+                '0x00000004,0x000f001c,0x00000008',
+            ]
+
+
 
 class TestDissectDcerpcSrvsvc:
     # The arms of the info level unions, as srvsvc.srvsvc_<union>.<prefix><level>
