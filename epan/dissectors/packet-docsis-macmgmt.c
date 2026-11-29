@@ -4188,10 +4188,12 @@ dissect_rngrsp_tlv (tvbuff_t * tvb, packet_info * pinfo, proto_tree * rngrsp_tre
   unsigned pos = 0;
   unsigned tlvlen;
   uint8_t tlvtype;
+  unsigned tlv_start;
 
 
   while (tvb_reported_length_remaining(tvb, pos) > 0)
   {
+    tlv_start = pos;
     tlvtype = tvb_get_uint8 (tvb, pos);
     rngrsptlv_tree = proto_tree_add_subtree(rngrsp_tree, tvb, pos, -1,
                                   ett_docsis_rngrsptlv, &rngrsptlv_item,
@@ -4207,7 +4209,7 @@ dissect_rngrsp_tlv (tvbuff_t * tvb, packet_info * pinfo, proto_tree * rngrsp_tre
       proto_tree_add_item_ret_uint (rngrsptlv_tree, hf_docsis_rngrsp_length, tvb, pos, 1, ENC_BIG_ENDIAN, &tlvlen);
       pos++;
     }
-    proto_item_set_len(rngrsptlv_item, tlvlen + 2);
+    proto_item_set_len(rngrsptlv_item, (pos - tlv_start) + tlvlen);
     switch (tlvtype)
     {
     case RNGRSP_TIMING:
@@ -4765,6 +4767,21 @@ dissect_attrs(tvbuff_t * tvb, packet_info * pinfo, proto_item *item _U_, proto_t
   decrement_dissection_depth(pinfo);
 }
 
+/* The BPKM length field covers the fragment of a multipart message, so the
+ * attributes of a reassembled message extend over the whole reassembled tvb. */
+static uint32_t
+bpkm_attrs_length(packet_info *pinfo, tvbuff_t *tlv_tvb, uint32_t length)
+{
+  unsigned version, multipart = 0;
+
+  version = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_docsis_mgmt, KEY_MGMT_VERSION));
+  if (version > 4)
+    multipart = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_docsis_mgmt, KEY_MGMT_MULTIPART));
+  if (multipart)
+    return tvb_reported_length(tlv_tvb);
+  return length;
+}
+
 static int
 dissect_bpkmreq(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* data _U_)
 {
@@ -4786,6 +4803,7 @@ dissect_bpkmreq(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
   id += code << 8;
   tlv_tvb = dissect_multipart(tvb, pinfo, bpkmreq_tree, data, MGT_BPKM_REQ, id, 4);
   if (tlv_tvb != NULL && tvb_captured_length(tlv_tvb)) {
+    length = bpkm_attrs_length(pinfo, tlv_tvb, length);
     attr_item = proto_tree_add_item(bpkmreq_tree, hf_docsis_bpkmattr, tlv_tvb, 0, length, ENC_NA);
     attr_tree = proto_item_add_subtree(attr_item, ett_docsis_bpkmattr);
     dissect_attrs(tlv_tvb, pinfo, attr_item, attr_tree, 0, length);
@@ -4816,6 +4834,7 @@ dissect_bpkmrsp(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
   id += code << 8;
   tlv_tvb = dissect_multipart(tvb, pinfo, bpkmrsp_tree, data, MGT_BPKM_RSP, id, 4);
   if (tlv_tvb != NULL && tvb_captured_length(tlv_tvb)) {
+    length = bpkm_attrs_length(pinfo, tlv_tvb, length);
     attr_item = proto_tree_add_item(bpkmrsp_tree, hf_docsis_bpkmattr, tlv_tvb, 0, length, ENC_NA);
     attr_tree = proto_item_add_subtree(attr_item, ett_docsis_bpkmattr);
     dissect_attrs(tlv_tvb, pinfo, attr_item, attr_tree, 0, length);
@@ -6777,13 +6796,19 @@ dissect_dbcreq (tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
 
      if (reassembled_tlv) {
        tvbuff_t *tlv_tvb = NULL;
+       proto_tree *frag_tree = dbcreq_tree;
 
-       reassembled_item = proto_tree_add_item(dbcreq_tree, hf_docsis_tlv_reassembled, tvb, 0, -1, ENC_NA);
-       reassembled_tree = proto_item_add_subtree (reassembled_item, ett_docsis_tlv_reassembled );
-
+       /* Later passes return the reassembled head for every fragment, but
+        * only the frame that completes it shows the reassembled data. */
+       reassembled_tree = dbcreq_tree;
+       if (reassembled_tlv->reassembled_in == pinfo->num) {
+         reassembled_item = proto_tree_add_item(dbcreq_tree, hf_docsis_tlv_reassembled, tvb, 0, -1, ENC_NA);
+         reassembled_tree = proto_item_add_subtree (reassembled_item, ett_docsis_tlv_reassembled );
+         frag_tree = reassembled_tree;
+       }
 
        tlv_tvb = process_reassembled_data(tvb, 4, pinfo, "Reassembled TLV", reassembled_tlv, &docsis_tlv_frag_items,
-                                                  NULL, reassembled_tree);
+                                                  NULL, frag_tree);
 
        if (tlv_tvb && tvb_reported_length(tlv_tvb) > 0) {
          call_dissector (docsis_tlv_handle, tlv_tvb, pinfo, reassembled_tree);
@@ -7499,13 +7524,19 @@ dissect_regrspmp (tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* 
 
      if (reassembled_tlv) {
        tvbuff_t *tlv_tvb = NULL;
+       proto_tree *frag_tree = regrspmp_tree;
 
-       reassembled_item = proto_tree_add_item(regrspmp_tree, hf_docsis_tlv_reassembled, tvb, 0, -1, ENC_NA);
-       reassembled_tree = proto_item_add_subtree (reassembled_item, ett_docsis_tlv_reassembled );
-
+       /* Later passes return the reassembled head for every fragment, but
+        * only the frame that completes it shows the reassembled data. */
+       reassembled_tree = regrspmp_tree;
+       if (reassembled_tlv->reassembled_in == pinfo->num) {
+         reassembled_item = proto_tree_add_item(regrspmp_tree, hf_docsis_tlv_reassembled, tvb, 0, -1, ENC_NA);
+         reassembled_tree = proto_item_add_subtree (reassembled_item, ett_docsis_tlv_reassembled );
+         frag_tree = reassembled_tree;
+       }
 
        tlv_tvb = process_reassembled_data(tvb, 5, pinfo, "Reassembled TLV", reassembled_tlv, &docsis_tlv_frag_items,
-                                                  NULL, reassembled_tree);
+                                                  NULL, frag_tree);
 
        if (tlv_tvb && tvb_reported_length(tlv_tvb) > 0) {
          call_dissector (docsis_tlv_handle, tlv_tvb, pinfo, reassembled_tree);
