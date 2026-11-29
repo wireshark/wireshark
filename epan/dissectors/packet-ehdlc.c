@@ -176,6 +176,12 @@ dissect_ehdlc_xid(proto_tree *tree, tvbuff_t *tvb, unsigned base_offset, unsigne
 		uint8_t iei = tvb_get_uint8(tvb, offset++);
 		uint8_t ie_len = tvb_get_uint8(tvb, offset++);
 
+		/* The windows and the timer are one byte values */
+		if (ie_len != 1) {
+			offset += ie_len;
+			continue;
+		}
+
 		switch (iei) {
 		case 0x07:
 			proto_tree_add_item(xid_tree, hf_ehdlc_xid_win_tx, tvb,
