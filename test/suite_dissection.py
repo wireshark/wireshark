@@ -41189,7 +41189,11 @@ class TestDissectDcerpcNt:
         only themselves), handles that share octets 4-7, a handle opened
         again without a close, opened, closed and opened again (and closed
         twice), a handle whose open is not in the capture, two opens of
-        one handle in one frame, a null handle and a failed open.'''
+        one handle in one frame, a null handle and a failed open. The
+        response that opens a handle again without a close (frame 81) shows
+        its own open and the close of its own instance; before "DCERPC-NT:
+        Fix policy handle close frame, blob and byte array lengths" it
+        showed the first open and no close.'''
         requests = self._handle_frames(cmd_tshark, capture_file, test_env, ('-2',), 0)
         assert requests == {
             # closed four times
@@ -41215,7 +41219,7 @@ class TestDissectDcerpcNt:
         opens = {k: v for k, v in responses.items() if v != ('', '')}
         assert opens == {
             41: ('41', '44'), 53: ('53', '68'), 55: ('55', '70'), 57: ('57', '72'),
-            59: ('59', '74'), 77: ('77', ''), 81: ('77', ''), 87: ('87', '88'),
+            59: ('59', '74'), 77: ('77', ''), 81: ('81', '84'), 87: ('87', '88'),
             91: ('91', '94'), 105: ('105,105', '108,108'),
         }
 

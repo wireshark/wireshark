@@ -82,6 +82,9 @@ dissect_ndr_datablob(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 	uint3264_t len;
 	proto_tree *subtree;
 
+	if (di->conformant_run)
+		return offset;
+
 	subtree = proto_tree_add_subtree(tree, tvb, offset, 0, ett_nt_data_blob, &item,
 			proto_registrar_get_name(hf_index));
 
@@ -91,8 +94,10 @@ dissect_ndr_datablob(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		offset = dissect_ndr_uint3264(tvb, offset, pinfo, subtree, di, drep,
 				    hf_nt_data_blob_len, &len);
 	}
-	proto_tree_add_item(subtree, hf_nt_data_blob_data, tvb, offset, (int)len, ENC_NA);
-	offset += (int)len;
+	/* The length comes from the packet: do not let it wrap the offset */
+	tvb_ensure_bytes_exist64(tvb, offset, len);
+	proto_tree_add_item(subtree, hf_nt_data_blob_data, tvb, offset, (unsigned)len, ENC_NA);
+	offset += (unsigned)len;
 	return offset;
 }
 
@@ -728,7 +733,7 @@ void dcerpc_smb_store_pol_pkts(e_ctx_hnd *policy_hnd, packet_info *pinfo,
 			if (pol->first_frame == pinfo->num &&
 			    pol->last_frame == 0)
 				return;
-			pol->last_frame = pinfo->num;
+			pol->last_frame = pinfo->num - 1;
 			pol = NULL;
 		} else {
 			if (param & PIDL_POLHND_CLOSE) {
@@ -1220,6 +1225,9 @@ dissect_dcerpc_uint8s(tvbuff_t *tvb, unsigned offset, packet_info *pinfo _U_,
 {
 	const uint8_t *data;
 
+	/* The count comes from the packet */
+	if (length < 0)
+		THROW(ReportedBoundsError);
 	data = (const uint8_t *)tvb_get_ptr(tvb, offset, length);
 
 	/* This should be an FT_BYTES, so the byte order should not matter */
@@ -1282,6 +1290,21 @@ dissect_ndr_uint16s(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 				      tree, drep, hfindex, length);
 }
 
+/*
+ * Save a string in the call value for the code that runs later in the
+ * call or for the response. The copy has file scope, so do not make
+ * another one when a later pass saves the string that is already there:
+ * re-dissecting a frame would otherwise grow memory on every pass.
+ */
+static void
+dcerpc_nt_save_private(dcerpc_call_value *dcv, const char *s)
+{
+	if (dcv->private_data && s &&
+	    strcmp((const char *)dcv->private_data, s) == 0)
+		return;
+	dcv->private_data = wmem_strdup(wmem_file_scope(), s);
+}
+
 static void cb_str_postprocess_options(packet_info *pinfo,
 				       proto_item *item,
 				       dcerpc_info *di,
@@ -1325,7 +1348,7 @@ static void cb_str_postprocess_options(packet_info *pinfo,
 	/* Save string to dcv->private_data */
 	if (options & CB_STR_SAVE) {
 		dcerpc_call_value *dcv = (dcerpc_call_value *)di->call_data;
-		dcv->private_data = wmem_strdup(wmem_file_scope(), s);
+		dcerpc_nt_save_private(dcv, s);
 	}
 }
 
@@ -1458,7 +1481,7 @@ dissect_ndr_nt_SID28(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		 * so we need to make its private data have
 		 * session duration as well.
 		 */
-		dcv->private_data = wmem_strdup(wmem_file_scope(), sid_str);
+		dcerpc_nt_save_private(dcv, sid_str);
 	}
 
 	return offset;
@@ -1501,7 +1524,7 @@ dissect_ndr_nt_SID(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		 * so we need to make its private data have
 		 * session duration as well.
 		 */
-		dcv->private_data = wmem_strdup(wmem_file_scope(), sid_str);
+		dcerpc_nt_save_private(dcv, sid_str);
 	}
 
 	return offset;
