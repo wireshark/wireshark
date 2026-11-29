@@ -152,7 +152,7 @@ dissect_error_cause(tvbuff_t *cause_tvb, packet_info *pinfo, proto_tree *paramet
 
   code           = tvb_get_ntohs(cause_tvb, CAUSE_CODE_OFFSET);
   length         = tvb_get_ntohs(cause_tvb, CAUSE_LENGTH_OFFSET);
-  padding_length = tvb_captured_length(cause_tvb) - length;
+  padding_length = (tvb_captured_length(cause_tvb) > length) ? (uint16_t)(tvb_captured_length(cause_tvb) - length) : 0;
 
   cause_tree = proto_tree_add_subtree(parameter_tree, cause_tvb, CAUSE_HEADER_OFFSET, -1,
                     ett_enrp_cause, &cause_item, val_to_str_const(code, cause_code_values, "Unknown error cause"));
@@ -472,7 +472,7 @@ dissect_parameter(tvbuff_t *parameter_tvb, packet_info *pinfo, proto_tree *enrp_
   /* extract tag and length from the parameter */
   type           = tvb_get_ntohs(parameter_tvb, PARAMETER_TYPE_OFFSET);
   length         = tvb_get_ntohs(parameter_tvb, PARAMETER_LENGTH_OFFSET);
-  padding_length = tvb_captured_length(parameter_tvb) - length;
+  padding_length = (tvb_captured_length(parameter_tvb) > length) ? (uint16_t)(tvb_captured_length(parameter_tvb) - length) : 0;
 
   /* create proto_tree stuff */
   parameter_tree   = proto_tree_add_subtree(enrp_tree, parameter_tvb, PARAMETER_HEADER_OFFSET, -1,
@@ -738,7 +738,17 @@ dissect_enrp_error_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree
 static void
 dissect_unknown_message(tvbuff_t *message_tvb, packet_info *pinfo _U_, proto_tree *message_tree, proto_tree *flags_tree _U_)
 {
-  proto_tree_add_item(message_tree, hf_message_value, message_tvb, MESSAGE_VALUE_OFFSET, tvb_captured_length(message_tvb) - MESSAGE_HEADER_LENGTH, ENC_NA);
+  unsigned message_length = tvb_get_ntohs(message_tvb, MESSAGE_LENGTH_OFFSET);
+  unsigned value_length;
+
+  /* The value is what the message length field says, but not more than was captured. */
+  if (message_length < MESSAGE_HEADER_LENGTH)
+    return;
+  value_length = message_length - MESSAGE_HEADER_LENGTH;
+  if (value_length > tvb_captured_length_remaining(message_tvb, MESSAGE_VALUE_OFFSET))
+    value_length = tvb_captured_length_remaining(message_tvb, MESSAGE_VALUE_OFFSET);
+  if (value_length > 0)
+    proto_tree_add_item(message_tree, hf_message_value, message_tvb, MESSAGE_VALUE_OFFSET, value_length, ENC_NA);
 }
 
 #define ENRP_PRESENCE_MESSAGE_TYPE              0x01
