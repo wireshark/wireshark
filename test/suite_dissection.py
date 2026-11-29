@@ -62431,6 +62431,31 @@ class TestDissectFcp:
         assert rows[17][0] == '0x05'
         assert rows[58][0] == '0x09'
 
+    def test_fcp_multiframe_state(self, cmd_tshark, capture_file, test_env):
+        '''fcp_multiframe_state.pcap.gz: two FCIP packets with two FC frames
+        each, two commands (Read(10) on LUN 5, Inquiry on LUN 7) and their two
+        responses. Each response is matched to the command of its own
+        exchange, with the LUN and opcode of that command, and the Info
+        column and LUNs are the same in one and two passes (the request data
+        is kept per FC frame, not per packet).'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('fcp_multiframe_state.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-efcp.lun', '-efcp.request_in',
+                    '-efcp.response_in', '-e_ws.col.info', '-e_ws.expert', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            rows = {l.split('\t')[0]: l.split('\t')[1:] for l in stdout.splitlines()}
+            assert len(rows) == 2
+            assert rows['1'][0] == rows['2'][0] == '0x05,0x07'
+            assert rows['1'][3] == 'SCSI Read(10) LUN: 0x05 SCSI Inquiry LUN: 0x07 '
+            assert rows['2'][3] == ('SCSI Response LUN: 0x05 Read(10), 512 bytes (1 blocks) (Good) '
+                                    'SCSI Response LUN: 0x07 Inquiry, 36 bytes (0 blocks) (Good) ')
+            assert rows['2'][1] == '1,1'
+            assert rows['1'][4:] == rows['2'][4:] == ['', '']
+            results.append([(r[0], r[1], r[3]) for r in rows.values()])
+        assert results[0] == results[1]
+
 
 class TestDissectFcsb3:
     '''FC-SB3 (FICON, FC types 0x1B and 0x1C) over FCoE from the synthetic
