@@ -36172,6 +36172,32 @@ class TestDissectDbus:
             '27\to,s,s,g,((iy)u)\t73,17\t2,5\t-1,4\t3',
         ]
 
+    def test_dbus_serial_reuse(self, cmd_tshark, capture_file, test_env):
+        '''dbus_serial_reuse.pcap: two calls with the same serial 5, each
+        followed by its reply, and a call without a reply. Every reply is
+        matched with the call before it, in one pass and with -2 (the
+        second call used to replace the first in the match, so the second
+        pass matched reply 2 with call 3); the call without a reply has no
+        Response In item.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dbus_serial_reuse.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-edbus.member',
+                    '-edbus.response_in', '-edbus.response_to',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout.splitlines())
+        # the replies know their request in both passes
+        assert results[0][1] == '2\tMemberOne\t\t1'
+        assert results[0][3] == '4\tMemberTwo\t\t3'
+        assert results[1] == [
+            '1\tMemberOne\t2\t',
+            '2\tMemberOne\t\t1',
+            '3\tMemberTwo\t4\t',
+            '4\tMemberTwo\t\t3',
+            '5\tMemberThree\t\t',
+        ]
+
 
 class TestDissectDcc:
     def test_dcc_protocols(self, cmd_tshark, capture_file, test_env):
