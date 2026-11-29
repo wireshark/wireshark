@@ -105,6 +105,10 @@ typedef struct _fragment_head {
                                                when seq_max_invalid is false. */
     bool      seq_max_invalid;            /**< True when the fragment list was changed in a way that makes
                                                seq_max stale; the next completeness check rescans the list. */
+    struct _fragment_item* link_hints[4]; /**< Fragments linked earlier than link_hint, used as additional
+                                               starting points for interleaved offset streams; NULL when
+                                               unknown (reset together with link_hint). */
+    uint8_t   link_hint_next;             /**< Next slot of link_hints to replace. */
 } fragment_head;
 
 /*
