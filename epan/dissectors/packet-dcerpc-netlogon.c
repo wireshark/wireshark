@@ -2498,6 +2498,11 @@ static void device_sid_callback_fnct(packet_info *pinfo,
         return;
     }
 
+    if ((const void *)args->device_sid_ptr == dcv->private_data) {
+        /* the SID was malformed, private_data is still the caller's pointer */
+        return;
+    }
+
     args->domain_sid = (const char *)dcv->private_data;
     if (args->domain_sid == NULL) {
         /* this should not happen... */
@@ -7434,8 +7439,8 @@ netlogon_dissect_netr_CryptPassword(tvbuff_t *tvb, unsigned offset,
         uint32_t rf;
         uint32_t vp;
 
-        rf = tvb_get_uint32(tvb, voffset+0, DREP_ENC_INTEGER(drep));
-        vp = tvb_get_uint32(tvb, voffset+8, DREP_ENC_INTEGER(drep));
+        rf = tvb_get_uint32(tvb, offset+voffset+0, DREP_ENC_INTEGER(drep));
+        vp = tvb_get_uint32(tvb, offset+voffset+8, DREP_ENC_INTEGER(drep));
         if (rf == 0 && vp == 0x02231968) {
             confounder_len -= 12;
             version_present = true;
@@ -7461,12 +7466,14 @@ netlogon_dissect_netr_CryptPassword(tvbuff_t *tvb, unsigned offset,
                                            "NL_PASSWORD_VERSION:");
         }
 
-        offset = dissect_ndr_uint32(tvb, offset, pinfo, vtree, di, drep,
-                                    hf_netlogon_password_version_reserved, NULL);
-        offset = dissect_ndr_uint32(tvb, offset, pinfo, vtree, di, drep,
-                                    hf_netlogon_password_version_number, NULL);
-        offset = dissect_ndr_uint32(tvb, offset, pinfo, vtree, di, drep,
-                                    hf_netlogon_password_version_present, NULL);
+        /* The block follows the confounder, which has no alignment. */
+        proto_tree_add_item(vtree, hf_netlogon_password_version_reserved,
+                            tvb, offset, 4, DREP_ENC_INTEGER(drep));
+        proto_tree_add_item(vtree, hf_netlogon_password_version_number,
+                            tvb, offset + 4, 4, DREP_ENC_INTEGER(drep));
+        proto_tree_add_item(vtree, hf_netlogon_password_version_present,
+                            tvb, offset + 8, 4, DREP_ENC_INTEGER(drep));
+        offset += 12;
     }
 
     proto_tree_add_bytes_format(tree, hf_netlogon_blob,
