@@ -60372,6 +60372,23 @@ class TestDissectF1ap:
         assert [l.split()[2] for l in stdout.splitlines()
                 if l.startswith('Total Packets')] == ['687']
 
+    def test_f1ap_exppdu_stats_null(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records for the f1ap.proc.imsg, sout and uout tables
+        (procedure code 1) reach the F1AP procedure dissectors without
+        dissect_f1ap() having run, so there is no stats tap in the private
+        data; it used to be written through. The three records decode as
+        F1SetupRequest, F1SetupResponse and F1SetupFailure, without
+        malformed packets, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('f1ap_exppdu_stats_null.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\tF1SetupRequest\t', '2\tF1SetupResponse\t', '3\tF1SetupFailure\t',
+            ]
+
 
 class TestDissectF5ethtrailer:
     @staticmethod
