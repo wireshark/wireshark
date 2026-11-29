@@ -46524,7 +46524,8 @@ class TestDissectDectNwk:
 
     def test_dect_nwk_fixed_and_assigned_identities(self, cmd_tshark, capture_file, test_env):
         '''Fixed identities (ARI, ARI+RPN, ARI+RPN for WRS, PARK) of
-        several access rights classes and NWK assigned identities.'''
+        several access rights classes and NWK assigned identities. The
+        assigned identity type is the whole octet (0xF4, 0xFF, 0xE4).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('dect_nwk_coverage.pcap.gz'),
                 '-Y', 'frame.number in {95..103}',
@@ -46542,9 +46543,9 @@ class TestDissectDectNwk:
             '98\t0x20\t32\t0x03\t0x0000000001234567\t\t\t',
             '99\t0x20\t33\t0x04\t0x0000000002468ace\t\t\t',
             '100\t0x20\t8\t0x05\t0x0000000000000001\t\t\t',
-            '101\t\t\t\t\t0x74\t32\tdeadbeef',
-            '102\t\t\t\t\t0x7f\t20\tabcde0',
-            '103\t\t\t\t\t0x64\t8\t12',
+            '101\t\t\t\t\t0xf4\t32\tdeadbeef',
+            '102\t\t\t\t\t0xff\t20\tabcde0',
+            '103\t\t\t\t\t0xe4\t8\t12',
         ]
 
     def test_dect_nwk_elements(self, cmd_tshark, capture_file, test_env):
