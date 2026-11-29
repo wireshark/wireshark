@@ -116,7 +116,7 @@ dissect_db_lsp_pdu (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
   /*offset += length;*/
 
   proto_item_append_text (db_lsp_item, ", Type: %d, Length: %d", type, length);
-  proto_item_set_len (db_lsp_item, length + 5);
+  proto_item_set_len (db_lsp_item, length + 5 + (type == 0x80 ? 2 : 0));
   return tvb_reported_length(tvb);
 }
 
@@ -124,12 +124,19 @@ static unsigned
 get_db_lsp_pdu_len (packet_info *pinfo _U_, tvbuff_t *tvb,
                     int offset, void *data _U_)
 {
-  if (tvb_get_ntohs (tvb, offset + 1) != 0x0301) {
+  /* Type 0x80 has two unknown bytes before the magic */
+  unsigned hdr_len = (tvb_get_uint8 (tvb, offset) == 0x80) ? 2 : 0;
+
+  if (tvb_captured_length_remaining (tvb, offset) < hdr_len + 5) {
+    return tvb_reported_length_remaining (tvb, offset);
+  }
+
+  if (tvb_get_ntohs (tvb, offset + 1 + hdr_len) != 0x0301) {
     /* Unknown data, eat remaining data for this frame */
     return tvb_reported_length_remaining (tvb, offset);
   }
 
-  return tvb_get_ntohs (tvb, offset + 3) + 5;
+  return tvb_get_ntohs (tvb, offset + 3 + hdr_len) + 5 + hdr_len;
 }
 
 static int

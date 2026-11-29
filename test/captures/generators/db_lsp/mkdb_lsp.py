@@ -226,12 +226,13 @@ def main_frames():
     c.send(True, big[300:])
     # 14: a record whose magic is not 0x0301 (the rest of the segment)
     c.send(False, b'\x16\x03\x03\x00\x02\x0e\x00')
-    # 15: type 0x80 whose length is past the end of the segment
-    c.send(True, record(0x80, b'\x00' * 4, length=200, extra=b'\x00\x10'))
-    # 16: the reproducer: a certificate op whose length is 3 (< 10),
+    # 15: the reproducer: a certificate op whose length is 3 (< 10),
     # followed by 20 zero octets (an unknown record), as in
     # dblsp_cert_underflow.py
     c.send(True, b'\x16\x03\x01\x00\x03\x0b' + b'\x00' * 20)
+    # 16: type 0x80 whose length is past the end of the segment: the
+    # record is waited for (TCP reassembly), so it is not shown as DB-LSP
+    c.send(True, record(0x80, b'\x00' * 4, length=200, extra=b'\x00\x10'))
     c.close()                                                       # 17-19
     return F
 

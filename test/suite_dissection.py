@@ -35886,17 +35886,18 @@ class TestDissectDbLsp:
     def test_db_lsp_protocols(self, cmd_tshark, capture_file, test_env):
         '''The frame counts per protocol; no malformed packets and no
         expert infos of warning or error severity in one and two
-        passes.'''
+        passes.  The type 0x80 record that is longer than its segment
+        (frame 16) is waited for and shown as TCP (c8744440d0).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('db_lsp_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
         protocols = stdout.split()
         assert len(protocols) == 19
-        assert protocols.count('DB-LSP') == 10
+        assert protocols.count('DB-LSP') == 9
         assert protocols.count('DB-LSP-DISC') == 1
         assert protocols.count('DB-LSP-DISC/JSON') == 1
-        assert protocols.count('TCP') == 7
+        assert protocols.count('TCP') == 8
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('db_lsp_coverage.pcap.gz'),
@@ -35908,10 +35909,12 @@ class TestDissectDbLsp:
     def test_db_lsp_records(self, cmd_tshark, capture_file, test_env):
         '''Configuration, data, unknown type and type 0x80 records,
         several records in a segment, a record reassembled from two
-        segments, an unknown magic, a length past the end.'''
+        segments, an unknown magic.  A type 0x80 record with a length past
+        the end of its segment is not a DB-LSP frame any more (it is waited
+        for as a PDU, c8744440d0).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('db_lsp_coverage.pcap.gz'),
-                '-Y', 'db-lsp && frame.number != 16',
+                '-Y', 'db-lsp && frame.number != 15',
                 '-Tfields', '-eframe.number', '-edb-lsp.type',
                 '-edb-lsp.magic', '-edb-lsp.length', '-edb-lsp.op',
                 '-edb-lsp.value', '-edb-lsp.data',
@@ -35928,7 +35931,6 @@ class TestDissectDbLsp:
         assert lines[6] == '13\t23\t769\t1024\t\t\t' + bytes(range(256)).hex() * 4
         assert lines[7:] == [
             '14\t22\t771\t2\t\t\t',
-            '15\t128\t769\t200\t\t\t',
         ]
 
     def test_db_lsp_certificate(self, cmd_tshark, capture_file, test_env):
@@ -35947,7 +35949,7 @@ class TestDissectDbLsp:
         to X.509 with a length near 4 GB and marked malformed.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('db_lsp_coverage.pcap.gz'),
-                '-Y', 'frame.number == 16',
+                '-Y', 'frame.number == 15',
                 '-Tfields', '-edb-lsp.type', '-edb-lsp.length', '-edb-lsp.op',
                 '-edb-lsp.value', '-ex509af.signedCertificate_element',
                 '-e_ws.malformed',
