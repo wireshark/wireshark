@@ -1688,6 +1688,34 @@ class TestDissectErldp:
             ), encoding='utf-8', env=test_env)
         assert stdout.strip() == '3'
 
+    def test_erldp_depth(self, cmd_tshark, capture_file, test_env):
+        '''erldp_depth.pcap.gz has two Exported PDU frames naming erldp:
+        frame 1 holds 6 PDUs of 90 nested tuples, each cut short so that it
+        throws; the dissection depth is restored after each (it leaked, and
+        the assertion fired after a few PDUs), so all 6 are malformed and
+        none has erldp.too_deep. Frame 2 holds a PDU of 150 nested tuples
+        and gets the erldp.too_deep expert info, once. Same in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('erldp_depth.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.malformed',
+                    '-eerldp.too_deep',
+                ), encoding='utf-8', env=test_env)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert [l[0] for l in lines] == ['1', '2']
+            assert lines[0][1].split(',').count('_ws.malformed') == 6
+            assert lines[0][2] == ''
+            assert lines[1][1] == ''
+            assert lines[1][2] == '1'
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('erldp_depth.pcap.gz'),
+                    '-Y', '_ws.expert.message contains "assert"',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == []
+
+
 class TestDissectTcp:
     @staticmethod
     def check_tcp_out_of_order(cmd_tshark, dirs, test_env, extraArgs=None):
