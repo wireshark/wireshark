@@ -1823,6 +1823,47 @@ static bool use_sdo_mappings = true;
 static int ett_epl_asnd_sdo_data_reassembled;
 
 static reassembly_table epl_reassembly_table;
+
+/* How a frame was added to the SDO reassembly on the first pass, kept as
+ * proto data so that later passes repeat it without touching the globals */
+#define EPL_FRAG_STATE_KEY (ETHERTYPE_EPL_V2 + 2)
+enum epl_frag_mode { EPL_FRAG_NONE, EPL_FRAG_SEQ, EPL_FRAG_FIRST };
+struct epl_frag_state {
+	enum epl_frag_mode mode;
+	uint32_t seq;
+	bool show; /* the reassembly is shown for this frame */
+};
+
+static void
+epl_frag_state_save(packet_info *pinfo, const struct epl_frag_state *st)
+{
+	struct epl_frag_state *copy = wmem_new(wmem_file_scope(), struct epl_frag_state);
+	*copy = *st;
+	p_add_proto_data(wmem_file_scope(), pinfo, proto_epl, EPL_FRAG_STATE_KEY, copy);
+}
+
+static void
+epl_frag_state_load(packet_info *pinfo, struct epl_frag_state *st)
+{
+	const struct epl_frag_state *saved = (const struct epl_frag_state*)p_get_proto_data(wmem_file_scope(), pinfo, proto_epl, EPL_FRAG_STATE_KEY);
+	if (saved)
+		*st = *saved;
+}
+
+static fragment_head *
+epl_sdo_fragment_add(tvbuff_t *tvb, int offset, packet_info *pinfo, uint32_t fragmentId,
+		uint32_t payload_length, bool more, const struct epl_frag_state *st)
+{
+	fragment_head *frag_msg;
+
+	if (st->mode == EPL_FRAG_NONE)
+		return NULL;
+	frag_msg = fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
+			fragmentId, NULL, st->mode == EPL_FRAG_SEQ ? st->seq : 0, payload_length, more);
+	if (st->mode == EPL_FRAG_FIRST && !PINFO_FD_VISITED(pinfo))
+		fragment_add_seq_offset(&epl_reassembly_table, pinfo, fragmentId, NULL, st->seq);
+	return frag_msg;
+}
 static GHashTable *epl_duplication_table;
 
 const struct
@@ -3855,7 +3896,7 @@ dissect_epl_sdo_command(proto_tree *epl_tree, tvbuff_t *tvb, packet_info *pinfo,
 		{
 			if((command_id == EPL_ASND_SDO_COMMAND_WRITE_BY_INDEX) || (command_id == EPL_ASND_SDO_COMMAND_READ_BY_INDEX))
 			{
-				if (sendCon != EPL_ASND_SDO_SEQ_SEND_CON_ERROR_VALID_ACK_REQ)
+				if (sendCon != EPL_ASND_SDO_SEQ_SEND_CON_ERROR_VALID_ACK_REQ && !PINFO_FD_VISITED(pinfo))
 				{
 					/* if download => reset counter */
 					if(command_id == EPL_ASND_SDO_COMMAND_WRITE_BY_INDEX)
@@ -3873,14 +3914,17 @@ dissect_epl_sdo_command(proto_tree *epl_tree, tvbuff_t *tvb, packet_info *pinfo,
 				pinfo->fragmented = true;
 				fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
 												fragmentId, NULL, 0, payload_length, true );
-				fragment_add_seq_offset ( &epl_reassembly_table, pinfo, fragmentId, NULL, 0 );
-				if (command_id == EPL_ASND_SDO_COMMAND_WRITE_BY_INDEX)
+				if (!PINFO_FD_VISITED(pinfo))
 				{
-					first_write = false;
-				}
-				else
-				{
-					first_read = false;
+					fragment_add_seq_offset ( &epl_reassembly_table, pinfo, fragmentId, NULL, 0 );
+					if (command_id == EPL_ASND_SDO_COMMAND_WRITE_BY_INDEX)
+					{
+						first_write = false;
+					}
+					else
+					{
+						first_read = false;
+					}
 				}
 				/* if Segmentation = Initiate then print DataSize */
 				proto_tree_add_item(sdo_cmd_tree, hf_epl_asnd_sdo_cmd_data_size, tvb, offset, 4, ENC_LITTLE_ENDIAN);
@@ -3978,6 +4022,7 @@ dissect_epl_sdo_command_write_by_index(struct epl_convo *convo, proto_tree *epl_
 	proto_tree *payload_tree;
 	const char *index_str, *sub_str, *sub_index_str;
 	fragment_head *frag_msg = NULL;
+	struct epl_frag_state frag_st = { EPL_FRAG_NONE, 0, false };
 	struct object *obj = NULL;
 	const struct subobject *subobj = NULL;
 
@@ -4116,50 +4161,55 @@ dissect_epl_sdo_command_write_by_index(struct epl_convo *convo, proto_tree *epl_
 			if(segmented == EPL_ASND_SDO_CMD_SEGMENTATION_TRANSFER_COMPLETE)
 				end_segment = true;
 
+			if (PINFO_FD_VISITED(pinfo))
+			{
+				epl_frag_state_load(pinfo, &frag_st);
+			}
 			/* if the send-sequence-number is at the end or the beginning of a sequence */
-			if(epl_segmentation.send == 0x3f || epl_segmentation.send <= 0x01 )
+			else if(epl_segmentation.send == 0x3f || epl_segmentation.send <= 0x01 )
 			{
 				/* reset memory */
 				memset(&epl_asnd_sdo_reassembly_write,0,sizeof(epl_sdo_reassembly));
 				/* save the current frame and increase the counter */
 				epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] = frame;
 				ct += 1;
-				/* add the frame to reassembly_table */
-				frag_msg = fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
-							  fragmentId, NULL, ct, payload_length, end_segment ? false : true );
+				frag_st.mode = EPL_FRAG_SEQ;
+				frag_st.seq = ct;
 			}
-			else
+			else if(epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] == 0x00)
 			{
-				if(epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] == 0x00)
+				/* save the current frame and increase counter */
+				epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] = frame;
+				ct += 1;
+				frag_st.seq = ct;
+				if (first_write)
 				{
-					/* save the current frame and increase counter */
-					epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] = frame;
-					ct += 1;
-					/* add the frame to reassembly_table */
-					if (first_write)
-					{
-						frag_msg = fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
-							fragmentId, NULL, 0, payload_length, end_segment ? false : true );
-						fragment_add_seq_offset(&epl_reassembly_table, pinfo, fragmentId, NULL, ct);
-
-						first_write = false;
-					}
-					else
-					{
-						frag_msg = fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
-							fragmentId, NULL, ct, payload_length, end_segment ? false : true );
-					}
+					frag_st.mode = EPL_FRAG_FIRST;
+					first_write = false;
 				}
 				else
 				{
-					frag_msg = fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
-						fragmentId, NULL, 0, payload_length, end_segment ? false : true);
-					epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] = frame;
+					frag_st.mode = EPL_FRAG_SEQ;
 				}
+			}
+			else
+			{
+				frag_st.mode = EPL_FRAG_SEQ;
+				frag_st.seq = 0;
+				epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] = frame;
+			}
+
+			/* add the frame to reassembly_table */
+			frag_msg = epl_sdo_fragment_add(tvb, offset, pinfo, fragmentId, payload_length,
+					end_segment ? false : true, &frag_st);
+			if (!PINFO_FD_VISITED(pinfo))
+			{
+				frag_st.show = epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] == frame;
+				epl_frag_state_save(pinfo, &frag_st);
 			}
 
 			/* if the reassembly_table is not Null and the frame stored is the same as the current frame */
-			if(frag_msg != NULL && (epl_asnd_sdo_reassembly_write.frame[epl_segmentation.recv][epl_segmentation.send] == frame))
+			if(frag_msg != NULL && frag_st.show)
 			{
 				/* if the frame is the last frame */
 				if(end_segment)
@@ -4181,7 +4231,8 @@ dissect_epl_sdo_command_write_by_index(struct epl_convo *convo, proto_tree *epl_
 					/* add reassemble field => Reassembled in: */
 					process_reassembled_data(tvb, 0, pinfo, "Reassembled Message", frag_msg, &epl_frag_items, NULL, payload_tree );
 				}
-				ct = 0;
+				if (!PINFO_FD_VISITED(pinfo))
+					ct = 0;
 			}
 		}
 
@@ -5040,6 +5091,7 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 	proto_tree *payload_tree;
 	bool end_segment = false;
 	fragment_head *frag_msg = NULL;
+	struct epl_frag_state frag_st = { EPL_FRAG_NONE, 0, false };
 	struct object *obj = NULL;
 	const struct subobject *subobj = NULL;
 	struct read_req *req;
@@ -5106,7 +5158,11 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 			if(segmented == EPL_ASND_SDO_CMD_SEGMENTATION_TRANSFER_COMPLETE)
 				end_segment = true;
 
-			if(epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv][epl_segmentation.send] == 0x00 ||
+			if (PINFO_FD_VISITED(pinfo))
+			{
+				epl_frag_state_load(pinfo, &frag_st);
+			}
+			else if(epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv][epl_segmentation.send] == 0x00 ||
 				epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv][epl_segmentation.send] == frame)
 			{
 				if (epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv][epl_segmentation.send] == 0x00)
@@ -5114,24 +5170,29 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 				/* store the current frame and increase the counter */
 				epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv][epl_segmentation.send] = frame;
 
-				/* add the frame to reassembly_table */
+				frag_st.seq = count;
 				if (first_read)
 				{
-					frag_msg = fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
-							fragmentId, NULL, 0, payload_length, end_segment ? false : true );
-					fragment_add_seq_offset(&epl_reassembly_table, pinfo, fragmentId, NULL, count);
-
+					frag_st.mode = EPL_FRAG_FIRST;
 					first_read = false;
 				}
 				else
 				{
-					frag_msg = fragment_add_seq_check(&epl_reassembly_table, tvb, offset, pinfo,
-							fragmentId, NULL, count, payload_length, end_segment ? false : true );
+					frag_st.mode = EPL_FRAG_SEQ;
 				}
 			}
 
+			/* add the frame to reassembly_table */
+			frag_msg = epl_sdo_fragment_add(tvb, offset, pinfo, fragmentId, payload_length,
+					end_segment ? false : true, &frag_st);
+			if (!PINFO_FD_VISITED(pinfo))
+			{
+				frag_st.show = epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv][epl_segmentation.send] == frame;
+				epl_frag_state_save(pinfo, &frag_st);
+			}
+
 			/* if the reassembly_table is not Null and the frame stored is the same as the current frame */
-			if(frag_msg != NULL && (epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv][epl_segmentation.send] == frame))
+			if(frag_msg != NULL && frag_st.show)
 			{
 				if(end_segment || payload_length > 0)
 				{
@@ -5145,7 +5206,8 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 					if (frag_msg->reassembled_in == frame)
 						col_append_str(pinfo->cinfo, COL_INFO, " (Message Reassembled)" );
 					/* reset memory */
-					memset(&epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv], 0, sizeof(uint32_t) * EPL_MAX_SEQUENCE);
+					if (!PINFO_FD_VISITED(pinfo))
+						memset(&epl_asnd_sdo_reassembly_read.frame[epl_segmentation.recv], 0, sizeof(uint32_t) * EPL_MAX_SEQUENCE);
 				}
 				else
 				{
@@ -5155,7 +5217,8 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 					/* add reassemble field => Reassembled in: */
 					process_reassembled_data(tvb, 0, pinfo, "Reassembled Message", frag_msg, &epl_frag_items, NULL, payload_tree );
 				}
-				count = 0;
+				if (!PINFO_FD_VISITED(pinfo))
+					count = 0;
 			}
 		}
 		/* response */
