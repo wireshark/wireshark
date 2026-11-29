@@ -655,6 +655,12 @@ floating_fields(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tree, int offset,
 		{
 		case 42:
 		case 43:
+			if (length < 4)
+			{
+				expert_add_info(pinfo, ti, &ei_ged125_length_bad);
+				offset += length;
+				break;
+			}
 			proto_tree_add_item(float_tree, hf_ged125_floating_payload_ECC_tag, tvb, offset, 4, ENC_BIG_ENDIAN);
 			offset += 4;
 			if (length-4 > 0)
@@ -665,6 +671,12 @@ floating_fields(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tree, int offset,
 			break;
 
 		case 44: /*ECC_VAR_ARRAY*/
+			if (length < 5)
+			{
+				expert_add_info(pinfo, ti, &ei_ged125_length_bad);
+				offset += length;
+				break;
+			}
 			proto_tree_add_item(float_tree, hf_ged125_floating_payload_ECC_tag, tvb, offset, 4, ENC_BIG_ENDIAN);
 			offset += 4;
 			proto_tree_add_item(float_tree, hf_ged125_floating_uchar_array_index, tvb, offset, 1, ENC_BIG_ENDIAN);
