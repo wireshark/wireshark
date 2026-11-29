@@ -901,6 +901,7 @@ const value_string bluetooth_uuid_vals[] = {
     { 0x2C41,   "TPMS Signing Key" },
     { 0x2C42,   "Cookware Device ID" },
     /* Members - https://bitbucket.org/bluetooth-SIG/public/raw/HEAD/assigned_numbers/uuids/member_uuids.yaml */
+    { 0xFC19,   "Shenzhen Deltron Intelligent Innovation Technology Co., Ltd." },
     { 0xFC1A,   "Hitachi Industrial Equipment Systems Co.,Ltd." },
     { 0xFC1B,   "InVue Security Products Inc" },
     { 0xFC1C,   "DS TAGS Group B.V." },
@@ -5740,6 +5741,10 @@ static const value_string bluetooth_company_id_vals[] = {
     { 0x1151,   "MEIKO Maschinenbau GmbH & Co. KG" },
     { 0x1152,   "LIMITED LIABILITY COMPANY “SFERA TELEMATICS”" },
     { 0x1153,   "Humax" },
+    { 0x1154,   "Shenzhen Jusi Artificial Intelligence Technology Co., Ltd" },
+    { 0x1155,   "Atlas Technologies Limited" },
+    { 0x1156,   "Dongguan Edifier Esports Technology Co., Ltd." },
+    { 0x1157,   "Springs Window Fashions, LLC" },
     { 0xFFFF,   "For use in internal and interoperability tests" },
     {      0,   NULL }
 };
@@ -6520,6 +6525,7 @@ const btatt_handle_strings_t btatt_handle_strings[] = {
     { 0x2c41,   "Bluetooth GATT Attribute TPMS Signing Key (UUID 0x2c41)", "BT GATT TPMS Signing Key (UUID 0x2c41)", "btgatt.uuid0x2c41" },
     { 0x2c42,   "Bluetooth GATT Attribute Cookware Device ID (UUID 0x2c42)", "BT GATT Cookware Device ID (UUID 0x2c42)", "btgatt.uuid0x2c42" },
     /* Members - https://bitbucket.org/bluetooth-SIG/public/raw/HEAD/assigned_numbers/uuids/member_uuids.yaml */
+    { 0xfc19,   "Bluetooth GATT Attribute Shenzhen Deltron Intelligent Innovation Technology Co., Ltd. (UUID 0xfc19)", "BT GATT Shenzhen Deltron Intelligent Innovation Technology Co., Ltd. (UUID 0xfc19)", "btgatt.uuid0xfc19" },
     { 0xfc1a,   "Bluetooth GATT Attribute Hitachi Industrial Equipment Systems Co.,Ltd. (UUID 0xfc1a)", "BT GATT Hitachi Industrial Equipment Systems Co.,Ltd. (UUID 0xfc1a)", "btgatt.uuid0xfc1a" },
     { 0xfc1b,   "Bluetooth GATT Attribute InVue Security Products Inc (UUID 0xfc1b)", "BT GATT InVue Security Products Inc (UUID 0xfc1b)", "btgatt.uuid0xfc1b" },
     { 0xfc1c,   "Bluetooth GATT Attribute DS TAGS Group B.V. (UUID 0xfc1c)", "BT GATT DS TAGS Group B.V. (UUID 0xfc1c)", "btgatt.uuid0xfc1c" },

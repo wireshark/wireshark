@@ -1328,17 +1328,6 @@ Off = solo logpoint (corrisponde alla convenzione storica secondo cui &quot;i lo
     </message>
 </context>
 <context>
-    <name>CaptureFilterSyntaxWorker</name>
-    <message>
-        <source>Unable to check capture filter</source>
-        <translation type="vanished">Impossibile controllare il filtro di cattura</translation>
-    </message>
-    <message>
-        <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation type="vanished">Impossibile controllare il filtro di cattura (le estensioni BPF richiedono un handle live)</translation>
-    </message>
-</context>
-<context>
     <name>CaptureFilterValidator</name>
     <message>
         <source>No interfaces selected</source>
@@ -1827,6 +1816,10 @@ Ad esempio, usa 1 ora per fare in modo che un nuovo file sia creato ogni ora.</t
         <translation>Disabilita le interfacce di cattura esterne</translation>
     </message>
     <message>
+        <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
+        <translation type="unfinished">&lt;p&gt;Le interfacce locali non sono disponibili poiché non è installato alcun driver di cattura.&lt;/p&gt;&lt;p&gt;Puoi correggere questo problema installando &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>Nothing</source>
         <translation>Niente</translation>
     </message>
@@ -1866,7 +1859,7 @@ Ad esempio, usa 1 ora per fare in modo che un nuovo file sia creato ogni ora.</t
     </message>
     <message>
         <source>Delete this coloring rule.</source>
-        <translation>Elimina questa regola di colorazione.</translation>
+        <translation type="vanished">Elimina questa regola di colorazione.</translation>
     </message>
     <message>
         <source>Duplicate this coloring rule.</source>
@@ -1913,6 +1906,18 @@ Ad esempio, usa 1 ora per fare in modo che un nuovo file sia creato ogni ora.</t
         <translation>Regole di colorazione %1</translation>
     </message>
     <message>
+        <source>Delete the selected coloring rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>Importa…</translation>
     </message>
@@ -1926,7 +1931,7 @@ Ad esempio, usa 1 ora per fare in modo che un nuovo file sia creato ogni ora.</t
     </message>
     <message>
         <source>Open </source>
-        <translation>Apri </translation>
+        <translation type="vanished">Apri </translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
@@ -2083,6 +2088,10 @@ Ad esempio, usa 1 ora per fare in modo che un nuovo file sia creato ogni ora.</t
     <message>
         <source>Show displayed columns only</source>
         <translation>Mostra solo le colonne visualizzate</translation>
+    </message>
+    <message>
+        <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2513,7 +2522,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Remove this dissection behavior.</source>
-        <translation>Rimuovi il comportamento di questa decodifica.</translation>
+        <translation type="vanished">Rimuovi il comportamento di questa decodifica.</translation>
+    </message>
+    <message>
+        <source>Remove the selected dissection behaviors.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2529,7 +2542,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Open </source>
-        <translation>Apri </translation>
+        <translation type="vanished">Apri </translation>
     </message>
 </context>
 <context>
@@ -2897,6 +2910,10 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Invalid filter: </source>
         <translation>Filtro non valido: </translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -4017,7 +4034,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Remove this filter.</source>
         <oldsource>Remove this profile.</oldsource>
-        <translation>Rimuovi questo filtro.</translation>
+        <translation type="vanished">Rimuovi questo filtro.</translation>
     </message>
     <message>
         <source>Copy this filter.</source>
@@ -4029,8 +4046,32 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Filtri di cattura</translation>
     </message>
     <message>
+        <source>Copy capture filters from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display Filters</source>
         <translation>Filtri di visualizzazione</translation>
+    </message>
+    <message>
+        <source>Copy display filters from another profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -4041,8 +4082,36 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Nuova macro</translation>
     </message>
     <message>
+        <source>Copy display filter macros from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a new macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Open </source>
-        <translation>Apri </translation>
+        <translation type="vanished">Apri </translation>
     </message>
     <message>
         <source>New capture filter</source>
@@ -4092,6 +4161,10 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Recent filters</source>
         <translation>Filtri recenti</translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4153,6 +4226,10 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Modifica</translation>
     </message>
     <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Disable</source>
         <translation>Disabilita</translation>
     </message>
@@ -4178,6 +4255,10 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Filter Expression</source>
         <translation>Espressione del filtro</translation>
+    </message>
+    <message>
+        <source>Could not read &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4701,11 +4782,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Packet Details underlines links and shows entries of disabled coloring rules in italic. With an italic font only their colors mark them.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Packet Details underlines links and shows entries of disabled coloring rules in italic. With an italic or underlined font only their colors mark them.</source>
-        <translation type="vanished">Il pannello Dettagli del pacchetto sottolinea i collegamenti e mostra in corsivo le voci delle regole di colorazione disabilitate. Con un carattere corsivo o sottolineato, si distinguono solo grazie ai loro colori.</translation>
+        <translation>Dettagli del pacchetto sottolinea i collegamenti e mostra in corsivo le voci delle regole di colorazione disabilitate. Con un carattere corsivo, si distinguono solo grazie ai loro colori.</translation>
     </message>
 </context>
 <context>
@@ -4756,18 +4833,6 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Show only &amp;monospaced fonts</source>
         <translation>&amp;Mostra solo i caratteri a larghezza fissa</translation>
-    </message>
-    <message>
-        <source>Effects</source>
-        <translation type="vanished">Effetti</translation>
-    </message>
-    <message>
-        <source>Stri&amp;keout</source>
-        <translation type="vanished">&amp;Barrato</translation>
-    </message>
-    <message>
-        <source>&amp;Underline</source>
-        <translation type="vanished">&amp;Sottolineato</translation>
     </message>
     <message>
         <source>Sample</source>
@@ -5009,6 +5074,21 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Comment: %1</source>
         <translation>Commento: %1</translation>
+    </message>
+</context>
+<context>
+    <name>HideOverriddenRows</name>
+    <message>
+        <source>Hide unused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -6345,6 +6425,43 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
 </context>
 <context>
+    <name>IncludeParentCheckBox</name>
+    <message>
+        <source>Include parent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include the entries of the parent profiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> + from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also use the entries of each parent profile: %1.
+An entry of this profile overrides an entry with the same name.
+Entries disabled in a parent are not used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>InfoBannerWidget</name>
     <message>
         <source>Tips and announcements</source>
@@ -7631,6 +7748,65 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
 </context>
 <context>
+    <name>ListEditButtons</name>
+    <message>
+        <source>Add a new entry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all entries.</source>
+        <translation type="unfinished">Cancella tutte le voci.</translation>
+    </message>
+    <message>
+        <source>Select an entry first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a single entry to duplicate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select adjacent entries to move them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile has no entries of its own to clear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The entries of this profile are hidden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>LteMacStatisticsDialog</name>
     <message>
         <source>LTE/NR Mac Statistics</source>
@@ -8435,15 +8611,15 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>%1 has unsaved changes, so the paused script may not match the editor. Save the file and reload the Lua plugins (Ctrl+Shift+L) to apply the changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 presenta modifiche non salvate; pertanto, lo script in pausa potrebbe non corrispondere a quello presente nell&apos;editor. Salva il file e ricarica i plugin Lua (Ctrl+Maiusc+L) per applicare le modifiche.</translation>
     </message>
     <message>
         <source>%1 was saved after the Lua plugins were last loaded, so the running script is out of date. Reload the Lua plugins (Ctrl+Shift+L) to apply the changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 è stato salvato dopo l&apos;ultimo caricamento dei plugin Lua; pertanto, lo script in esecuzione non è aggiornato. Ricarica i plugin Lua (Ctrl+Maiusc+L) per applicare le modifiche.</translation>
     </message>
     <message>
         <source>Editing is disabled while the debugger is paused in this file. Resume to edit.</source>
-        <translation type="unfinished"></translation>
+        <translation>La modifica è disabilitata mentre il debugger è in pausa in questo file. Riprendi l&apos;esecuzione per apportare modifiche.</translation>
     </message>
     <message>
         <source>Running</source>
@@ -8836,9 +9012,9 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <translation type="unfinished">
-            <numerusform>%Ln profilo personale selezionato...</numerusform>
-            <numerusform>%Ln profili personali selezionati...</numerusform>
+        <translation>
+            <numerusform>%Ln profilo personale (inclusi i sotto-profili)…</numerusform>
+            <numerusform>%Ln profili personali (inclusi i sotto-profili)…</numerusform>
         </translation>
     </message>
     <message>
@@ -9950,6 +10126,17 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
 </context>
 <context>
+    <name>PinnedRowsModel</name>
+    <message>
+        <source>This packet is pinned but doesn&apos;t match the display filter.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This packet is pinned but has been aggregated into a later row with the same key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Plot</name>
     <message>
         <source>Field cannot be empty.</source>
@@ -10697,29 +10884,20 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
 <context>
     <name>ProfileDialog</name>
     <message>
-        <source>Search profiles…</source>
-        <oldsource>Search for profile …</oldsource>
-        <translation type="unfinished">Cerca profilo...</translation>
-    </message>
-    <message>
         <source>Create a new profile using default settings.</source>
         <translation>Crea un nuovo profilo usando le impostazioni predefinite.</translation>
     </message>
     <message>
+        <source>Search profiles…</source>
+        <translation>Cerca i profili...</translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Elimina questo profilo. I profili forniti dal sistema non possono essere eliminati. Viene invece ripristinato il profilo predefinito.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Duplicate this profile.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove this profile. System provided profiles cannot be removed. The default profile will be reset upon deletion.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Rimuovi questo profilo. I profili forniti dal sistema non possono essere rimossi. Il profilo predefinito sarà ripristinato dopo l&apos;eliminazione.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copy this profile.</source>
-        <translation type="vanished">Copia questo profilo.</translation>
+        <translation>Duplica questo profilo.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10755,17 +10933,23 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s)…</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln profilo personale...</numerusform>
+            <numerusform>%Ln profili personali...</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln personal profile(s) selected</source>
+        <translation>
+            <numerusform>%Ln profilo personale selezionato</numerusform>
+            <numerusform>%Ln profili personali selezionati</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <oldsource>%Ln Selected Personal Profile(s)…</oldsource>
-        <translation type="unfinished">
-            <numerusform>%Ln profilo personale selezionato...</numerusform>
-            <numerusform>%Ln profili personali selezionati...</numerusform>
+        <translation>
+            <numerusform>%Ln profilo personale (inclusi i sotto-profili)…</numerusform>
+            <numerusform>%Ln profili personali (inclusi i sotto-profili)…</numerusform>
         </translation>
     </message>
     <message>
@@ -10773,67 +10957,53 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
         <oldsource>All Personal Profiles...</oldsource>
         <translation>Tutti i profili personali...</translation>
     </message>
-    <message numerus="yes">
-        <source>%Ln personal profile(s) selected</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
-    </message>
     <message>
         <source>New profile</source>
         <translation>Nuovo profilo</translation>
     </message>
     <message>
         <source>New sub-profile</source>
-        <translation type="unfinished"></translation>
+        <translation>Nuovo sotto-profilo</translation>
     </message>
     <message>
         <source>Duplicate</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplica</translation>
     </message>
     <message>
         <source>Reset</source>
-        <translation type="unfinished">Ripristina</translation>
+        <translation>Azzera</translation>
     </message>
     <message>
         <source>Delete</source>
-        <translation type="unfinished">Elimina</translation>
+        <translation>Elimina</translation>
     </message>
     <message>
         <source>Restore</source>
-        <translation type="unfinished"></translation>
+        <translation>Ripristina</translation>
     </message>
     <message>
         <source>Import</source>
-        <translation type="unfinished">Importa</translation>
+        <translation>Importa</translation>
     </message>
     <message>
         <source>Export</source>
-        <translation type="unfinished">Esporta</translation>
+        <translation>Esporta</translation>
     </message>
     <message>
         <source>Show in Finder</source>
-        <translation type="unfinished">Mostra in Finder</translation>
+        <translation>Mostra in Finder</translation>
     </message>
     <message>
         <source>Show in Folder</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra nella cartella</translation>
     </message>
     <message>
         <source>The selected profiles cannot be exported. Global, default, deleted and not yet applied profiles are not exported.</source>
-        <translation type="unfinished"></translation>
+        <translation>I profili selezionati non possono essere esportati. I profili globali, predefiniti, eliminati e quelli non ancora applicati non vengono esportati.</translation>
     </message>
     <message>
         <source>Exporting profiles</source>
         <translation>Esportazione profili</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln profile(s) imported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>No profiles found for export</source>
@@ -10866,18 +11036,18 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message numerus="yes">
         <source>%Ln profile(s) exported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln profilo importato (%1 saltati)</numerusform>
+            <numerusform>%Ln profili importati (%1 saltati)</numerusform>
         </translation>
     </message>
     <message>
         <source>Exporting profiles failed: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Esportazione profili non riuscita: %1</translation>
     </message>
     <message>
         <source>Exporting profiles failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Esportazione profili non riuscita</translation>
     </message>
     <message>
         <source>Select zip file for import</source>
@@ -10892,14 +11062,6 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
         <translation>File Zip (*.zip)</translation>
     </message>
     <message>
-        <source>Error</source>
-        <translation type="vanished">Errore</translation>
-    </message>
-    <message>
-        <source>An error has occurred while exporting profiles</source>
-        <translation type="vanished">Si è verificato un errore durante l&apos;esportazione dei profili</translation>
-    </message>
-    <message>
         <source>No profiles found for import in %1</source>
         <translation>Nessun profilo trovato per l&apos;importazione in %1</translation>
     </message>
@@ -10911,10 +11073,10 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <source>, %Ln profile(s) skipped</source>
-        <translation type="vanished">
-            <numerusform>, %Ln profilo saltato</numerusform>
-            <numerusform>, %Ln profili saltati</numerusform>
+        <source>%Ln profile(s) imported (%1 skipped)</source>
+        <translation>
+            <numerusform>%Ln profilo importato (%1 saltati)</numerusform>
+            <numerusform>%Ln profili importati (%1 saltati)</numerusform>
         </translation>
     </message>
     <message>
@@ -10952,10 +11114,6 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
         <translation>Nome di profilo duplicato (%1)</translation>
     </message>
     <message>
-        <source>A profile change for this name is pending (See: %1)</source>
-        <translation type="vanished">Una modifica del profilo per questo nome è in sospeso (Vedi: %1)</translation>
-    </message>
-    <message>
         <source>%1 (originally %2)</source>
         <translation>%1 (originariamente %2)</translation>
     </message>
@@ -10969,7 +11127,7 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>Moved from: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Spostato da: %1</translation>
     </message>
     <message>
         <source>system provided</source>
@@ -10990,7 +11148,7 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>Several profiles named &quot;%1&quot; cannot be exported together. Export them separately.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile esportare insieme diversi profili denominati &quot;%1&quot;. Esportali separatamente.</translation>
     </message>
     <message>
         <source>No profiles found to export</source>
@@ -11168,6 +11326,10 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     <message>
         <source>Disable Coloring Rule</source>
         <translation>Disabilita regola di colorazione</translation>
+    </message>
+    <message>
+        <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copied %1</source>
@@ -11810,6 +11972,10 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     <message>
         <source>Gap in dissection</source>
         <translation>Divario nella decodifica</translation>
+    </message>
+    <message>
+        <source>The Default profile has no parent profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -15871,11 +16037,19 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Delete this tagging rule.</source>
-        <translation>Elimina questa regola di etichettatura.</translation>
+        <translation type="vanished">Elimina questa regola di etichettatura.</translation>
     </message>
     <message>
         <source>Duplicate this tagging rule.</source>
         <translation>Duplica questa regola di etichettatura.</translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all tagging rules.</source>
@@ -15916,6 +16090,10 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     <message>
         <source>(no tagrules.jsonc file yet — will be created on save)</source>
         <translation>(ancora nessun file tagrules.jsonc — sarà creato al salvataggio)</translation>
+    </message>
+    <message>
+        <source>Delete the selected tagging rules.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Click to edit. Drag to move. Sample Emojis &lt;a href=&quot;https://emojipedia.org&quot;&gt;here&lt;/a&gt;. All matching rules are applied.</source>
@@ -16106,7 +16284,7 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>Hairline dividers between cards and panes.</source>
-        <translation>Linee sottili di separazione tra schede e pannelli.</translation>
+        <translation type="vanished">Linee sottili di separazione tra schede e pannelli.</translation>
     </message>
     <message>
         <source>color %1</source>
@@ -17157,6 +17335,10 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
         <translation>palette.mid, mantenuto al rapporto di contrasto non testuale rispetto a palette.base</translation>
     </message>
     <message>
+        <source>ControlBorder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>palette.base 53% toward palette.mid, kept at the divider ratio to palette.base</source>
         <translation>palette.base al 53% verso palette.mid, mantenendo il rapporto di suddivisione rispetto a palette.base</translation>
     </message>
@@ -17197,8 +17379,12 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
         <translation>palette.alternateBase, se impostato; in caso contrario, palette.base; in modalità scura, viene mantenuto in un rapporto rispetto a palette.base pari a quello tra la superficie scura delle card e palette.base stesso</translation>
     </message>
     <message>
+        <source>border.separator, kept at the divider ratio to CardBackground</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Separator, kept at the divider ratio to CardBackground</source>
-        <translation>Separatore, mantenuto secondo il rapporto di suddivisione rispetto a CardBackground</translation>
+        <translation type="vanished">Separatore, mantenuto secondo il rapporto di suddivisione rispetto a CardBackground</translation>
     </message>
     <message>
         <source>SectionHeader, kept readable on CardBackground</source>
@@ -17225,8 +17411,8 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
         <translation>il più chiaro tra palette.base e CardBackground</translation>
     </message>
     <message>
-        <source>Separator, kept at the divider ratio to OverlayCardBackground</source>
-        <translation>Separatore, mantenuto secondo il rapporto di suddivisione rispetto a OverlayCardBackground</translation>
+        <source>border.separator, kept at the divider ratio to OverlayCardBackground</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>black or white on accent.success</source>
@@ -17595,6 +17781,14 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
         <translation>QPalette::Accent (Qt 6.6 e successive). Auto: brand.primary.</translation>
     </message>
     <message>
+        <source>Frame of text fields. Auto: palette.mid, kept visible on palette.base.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hairline dividers between cards and panes. Auto: palette.base mixed toward palette.mid.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Could not create &quot;%1&quot;.</source>
         <translation>Impossibile creare &quot;%1&quot;.</translation>
     </message>
@@ -17814,19 +18008,35 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Rimuovi le voci selezionate.</translation>
+        <translation type="vanished">Rimuovi le voci selezionate.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Copia le voci selezionate.</translation>
+        <translation type="vanished">Copia le voci selezionate.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Sposta le voci selezionate in alto.</translation>
+        <translation type="vanished">Sposta le voci selezionate in alto.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Sposta le voci selezionate in basso.</translation>
+        <translation type="vanished">Sposta le voci selezionate in basso.</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -17853,19 +18063,19 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Rimuovi le voci selezionate.</translation>
+        <translation type="vanished">Rimuovi le voci selezionate.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Copia le voci selezionate.</translation>
+        <translation type="vanished">Copia le voci selezionate.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Sposta le voci selezionate in alto.</translation>
+        <translation type="vanished">Sposta le voci selezionate in alto.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Sposta le voci selezionate in basso.</translation>
+        <translation type="vanished">Sposta le voci selezionate in basso.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -17873,11 +18083,27 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>Copy entries from another profile.</source>
-        <translation>Copia voci da un altro profilo.</translation>
+        <translation type="vanished">Copia voci da un altro profilo.</translation>
     </message>
     <message>
         <source>Copy from</source>
-        <translation>Copia da</translation>
+        <translation type="vanished">Copia da</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>

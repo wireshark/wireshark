@@ -1780,6 +1780,10 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
         <translation>외부 캡처 인터페이스 비활성화</translation>
     </message>
     <message>
+        <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
+        <translation type="unfinished">&lt;p&gt;설치된 패킷 캡처 드라이버가 없어서 사용 가능한 로컬 인터페이스가 없습니다.&lt;/p&gt;&lt;p&gt;문제를 해결하려면 &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;을 설치하십시오.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>Nothing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1819,7 +1823,7 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>Delete this coloring rule.</source>
-        <translation>이 색상 규칙을 삭제합니다.</translation>
+        <translation type="vanished">이 색상 규칙을 삭제합니다.</translation>
     </message>
     <message>
         <source>Duplicate this coloring rule.</source>
@@ -1866,6 +1870,18 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
         <translation>색상 규칙 %1</translation>
     </message>
     <message>
+        <source>Delete the selected coloring rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>가져오기...</translation>
     </message>
@@ -1879,7 +1895,7 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>Open </source>
-        <translation>열기 </translation>
+        <translation type="vanished">열기 </translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
@@ -2036,6 +2052,10 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     <message>
         <source>Show displayed columns only</source>
         <translation>표시된 열만 보기</translation>
+    </message>
+    <message>
+        <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2459,7 +2479,11 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Remove this dissection behavior.</source>
-        <translation>이 분해 행동을 삭제합니다.</translation>
+        <translation type="vanished">이 분해 행동을 삭제합니다.</translation>
+    </message>
+    <message>
+        <source>Remove the selected dissection behaviors.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2475,7 +2499,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Open </source>
-        <translation>열기: </translation>
+        <translation type="vanished">열기: </translation>
     </message>
 </context>
 <context>
@@ -2843,6 +2867,10 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Invalid filter: </source>
         <translation>잘못된 필터: </translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -3962,7 +3990,7 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Remove this filter.</source>
         <oldsource>Remove this profile.</oldsource>
-        <translation>이 필터를 삭제합니다.</translation>
+        <translation type="vanished">이 필터를 삭제합니다.</translation>
     </message>
     <message>
         <source>Copy this filter.</source>
@@ -3974,8 +4002,32 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>캡처 필터</translation>
     </message>
     <message>
+        <source>Copy capture filters from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display Filters</source>
         <translation>표시 필터</translation>
+    </message>
+    <message>
+        <source>Copy display filters from another profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -3986,8 +4038,36 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>새 매크로</translation>
     </message>
     <message>
+        <source>Copy display filter macros from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a new macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Open </source>
-        <translation>열기: </translation>
+        <translation type="vanished">열기: </translation>
     </message>
     <message>
         <source>New capture filter</source>
@@ -4036,6 +4116,10 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Recent filters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4098,6 +4182,10 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>편집</translation>
     </message>
     <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Disable</source>
         <translation>비활성화</translation>
     </message>
@@ -4123,6 +4211,10 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Filter Expression</source>
         <translation>필터 표현식</translation>
+    </message>
+    <message>
+        <source>Could not read &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4918,6 +5010,21 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Comment: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>HideOverriddenRows</name>
+    <message>
+        <source>Hide unused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6220,6 +6327,43 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
 </context>
 <context>
+    <name>IncludeParentCheckBox</name>
+    <message>
+        <source>Include parent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include the entries of the parent profiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> + from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also use the entries of each parent profile: %1.
+An entry of this profile overrides an entry with the same name.
+Entries disabled in a parent are not used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>InfoBannerWidget</name>
     <message>
         <source>Tips and announcements</source>
@@ -7499,6 +7643,65 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Opens the Wireshark documentation website</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ListEditButtons</name>
+    <message>
+        <source>Add a new entry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all entries.</source>
+        <translation type="unfinished">모든 항목을 삭제합니다.</translation>
+    </message>
+    <message>
+        <source>Select an entry first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a single entry to duplicate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select adjacent entries to move them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile has no entries of its own to clear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The entries of this profile are hidden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are kept.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -9784,6 +9987,17 @@ on an existing breakpoint, toggle its active state</source>
     </message>
 </context>
 <context>
+    <name>PinnedRowsModel</name>
+    <message>
+        <source>This packet is pinned but doesn&apos;t match the display filter.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This packet is pinned but has been aggregated into a later row with the same key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Plot</name>
     <message>
         <source>Field cannot be empty.</source>
@@ -10496,13 +10710,12 @@ on an existing breakpoint, toggle its active state</source>
 <context>
     <name>ProfileDialog</name>
     <message>
-        <source>Search profiles…</source>
-        <oldsource>Search for profile …</oldsource>
-        <translation type="unfinished">프로필 찾기 …</translation>
-    </message>
-    <message>
         <source>Create a new profile using default settings.</source>
         <translation>기본 설정을 사용하여 새로운 프로필을 만듭니다.</translation>
+    </message>
+    <message>
+        <source>Search profiles…</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -10511,14 +10724,6 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>Duplicate this profile.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove this profile. System provided profiles cannot be removed. The default profile will be reset upon deletion.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;이 프로필을 삭제하십시오. 시스템에서 제공한 프로필은 삭제할 수 없습니다. 삭제 후에 기본 프로필이 초기화됩니다.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copy this profile.</source>
-        <translation type="vanished">이 프로필을 복사합니다.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10559,8 +10764,13 @@ on an existing breakpoint, toggle its active state</source>
         </translation>
     </message>
     <message numerus="yes">
+        <source>%Ln personal profile(s) selected</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <oldsource>%Ln Selected Personal Profile(s)…</oldsource>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
@@ -10569,12 +10779,6 @@ on an existing breakpoint, toggle its active state</source>
         <source>All Personal Profiles…</source>
         <oldsource>All Personal Profiles...</oldsource>
         <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln personal profile(s) selected</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>New profile</source>
@@ -10624,12 +10828,6 @@ on an existing breakpoint, toggle its active state</source>
         <source>Exporting profiles</source>
         <translation>프로필 내보내기</translation>
     </message>
-    <message numerus="yes">
-        <source>%Ln profile(s) imported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
     <message>
         <source>No profiles found for export</source>
         <translation>내보낼 프로필을 찾을 수 없음</translation>
@@ -10671,14 +10869,6 @@ on an existing breakpoint, toggle its active state</source>
         <translation>ZIP 파일 (*.zip)</translation>
     </message>
     <message>
-        <source>Error</source>
-        <translation type="vanished">오류</translation>
-    </message>
-    <message>
-        <source>An error has occurred while exporting profiles</source>
-        <translation type="vanished">프로필을 내보내는 중 오류가 발생했습니다</translation>
-    </message>
-    <message>
         <source>No profiles found for import in %1</source>
         <translation>%1에서 가져올 프로필을 찾을 수 없음</translation>
     </message>
@@ -10689,9 +10879,9 @@ on an existing breakpoint, toggle its active state</source>
         </translation>
     </message>
     <message numerus="yes">
-        <source>, %Ln profile(s) skipped</source>
-        <translation type="vanished">
-            <numerusform>, 프로필 %Ln개 건너뜀</numerusform>
+        <source>%Ln profile(s) imported (%1 skipped)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -10939,6 +11129,10 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Disable Coloring Rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11581,6 +11775,10 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>Gap in dissection</source>
         <translation>분해 공백</translation>
+    </message>
+    <message>
+        <source>The Default profile has no parent profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -15586,11 +15784,15 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Delete this tagging rule.</source>
+        <source>Duplicate this tagging rule.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Duplicate this tagging rule.</source>
+        <source>Move the selected tagging rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules down.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -15631,6 +15833,10 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>(no tagrules.jsonc file yet — will be created on save)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete the selected tagging rules.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -15817,10 +16023,6 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Graph color cycle. No backfill from the default theme.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hairline dividers between cards and panes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -16872,6 +17074,10 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>ControlBorder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>palette.base 53% toward palette.mid, kept at the divider ratio to palette.base</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16912,7 +17118,7 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Separator, kept at the divider ratio to CardBackground</source>
+        <source>border.separator, kept at the divider ratio to CardBackground</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -16940,7 +17146,7 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Separator, kept at the divider ratio to OverlayCardBackground</source>
+        <source>border.separator, kept at the divider ratio to OverlayCardBackground</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -17310,6 +17516,14 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Frame of text fields. Auto: palette.mid, kept visible on palette.base.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hairline dividers between cards and panes. Auto: palette.base mixed toward palette.mid.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Could not create &quot;%1&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17529,19 +17743,35 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>선택한 항목을 삭제합니다.</translation>
+        <translation type="vanished">선택한 항목을 삭제합니다.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>선택한 항목을 복사합니다.</translation>
+        <translation type="vanished">선택한 항목을 복사합니다.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>선택한 항목을 위로 이동합니다.</translation>
+        <translation type="vanished">선택한 항목을 위로 이동합니다.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>선택한 항목을 아래로 이동합니다.</translation>
+        <translation type="vanished">선택한 항목을 아래로 이동합니다.</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -17568,19 +17798,19 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>선택한 항목을 삭제합니다.</translation>
+        <translation type="vanished">선택한 항목을 삭제합니다.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>선택한 항목을 복사합니다.</translation>
+        <translation type="vanished">선택한 항목을 복사합니다.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>선택한 항목을 위로 이동합니다.</translation>
+        <translation type="vanished">선택한 항목을 위로 이동합니다.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>선택한 항목을 아래로 이동합니다.</translation>
+        <translation type="vanished">선택한 항목을 아래로 이동합니다.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -17588,11 +17818,27 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Copy entries from another profile.</source>
-        <translation>다른 프로필에서 항목을 복사합니다.</translation>
+        <translation type="vanished">다른 프로필에서 항목을 복사합니다.</translation>
     </message>
     <message>
         <source>Copy from</source>
-        <translation>복사 위치</translation>
+        <translation type="vanished">복사 위치</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>
