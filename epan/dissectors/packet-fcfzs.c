@@ -18,6 +18,7 @@
 #include <epan/packet.h>
 #include <epan/tfs.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 
 #include <wsutil/ws_padding_to.h>
 
@@ -172,19 +173,22 @@ dissect_fcfzs_zoneset(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, unsig
                     proto_tree_add_item(tree, hf_fcfzs_mbrid_fcwwn, tvb,
                                           offset+4, 8, ENC_NA);
                     proto_tree_add_item(tree, hf_fcfzs_mbrid_lun, tvb,
-                                        offset+8, 8, ENC_NA);
+                                        offset+12, 8, ENC_NA);
+                    offset += 8;
                     break;
                 case FC_FZS_ZONEMBR_DP_LUN:
                     proto_tree_add_item(tree, hf_fcfzs_mbrid_uint,
                                                  tvb, offset+4, 3, ENC_BIG_ENDIAN);
                     proto_tree_add_item(tree, hf_fcfzs_mbrid_lun, tvb,
-                                        offset+4, 8, ENC_NA);
+                                        offset+8, 8, ENC_NA);
+                    offset += 4;
                     break;
                 case FC_FZS_ZONEMBR_FCID_LUN:
                     proto_tree_add_item(tree, hf_fcfzs_mbrid_fc, tvb,
                                           offset+4, 3, ENC_NA);
                     proto_tree_add_item(tree, hf_fcfzs_mbrid_lun, tvb,
-                                        offset+4, 8, ENC_NA);
+                                        offset+8, 8, ENC_NA);
+                    offset += 4;
                     break;
                 default:
                     expert_add_info(pinfo, ti, &ei_fcfzs_mbrid);
@@ -490,6 +494,7 @@ dissect_fcfzs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     int                failed_opcode = 0;
     conversation_t    *conversation;
     fcfzs_conv_data_t *cdata;
+    uint32_t *req_opcode = NULL;
     fcfzs_conv_key_t   ckey, *req_key;
     bool               isreq         = true;
     fc_hdr *fchdr;
@@ -539,7 +544,8 @@ dissect_fcfzs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
              * case of another request using the same exchange as a previous
              * req.
              */
-            cdata->opcode = opcode;
+            if (!PINFO_FD_VISITED(pinfo))
+                cdata->opcode = opcode;
         }
         else {
             req_key = wmem_new(wmem_file_scope(), fcfzs_conv_key_t);
@@ -576,11 +582,22 @@ dissect_fcfzs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 
             cdata = (fcfzs_conv_data_t *)wmem_map_lookup(fcfzs_req_hash, &ckey);
 
-            if (cdata != NULL) {
+            /* The exchange may have been reused by a later request, so
+             * keep the opcode each reply was matched with on the first
+             * pass and use it on later passes.
+             */
+            req_opcode = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fcfzs, 0);
+            if (!PINFO_FD_VISITED(pinfo) && cdata != NULL && req_opcode == NULL) {
+                req_opcode = wmem_new(wmem_file_scope(), uint32_t);
+                *req_opcode = cdata->opcode;
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_fcfzs, 0, req_opcode);
+            }
+
+            if (req_opcode != NULL) {
                 if (opcode == FCCT_MSG_ACC)
-                    opcode = cdata->opcode;
+                    opcode = *req_opcode;
                 else
-                    failed_opcode = cdata->opcode;
+                    failed_opcode = *req_opcode;
             }
 
             if (opcode != FCCT_MSG_RJT) {
@@ -594,7 +611,7 @@ dissect_fcfzs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
                                         fc_fzs_opcode_val, "0x%x"));
             }
 
-            if ((cdata == NULL) && (opcode != FCCT_MSG_RJT)) {
+            if ((req_opcode == NULL) && (opcode != FCCT_MSG_RJT)) {
                 /* No record of what this accept is for. Can't decode */
                 proto_tree_add_expert_format_remaining(fcfzs_tree, pinfo, &ei_fcfzs_no_exchange, tvb, 0,
                                     "No record of Exchg. Unable to decode MSG_ACC/RJT");
