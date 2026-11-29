@@ -1877,7 +1877,7 @@ static int dissect_dect_nwk_s_ie_auth_type(tvbuff_t *tvb, unsigned offset, proto
 static int dissect_dect_nwk_s_ie_calling_party_number(tvbuff_t *tvb, unsigned offset, uint8_t ie_length, proto_tree *tree, void _U_ *data)
 {
 	bool octet_group_extension;
-	uint8_t address_length;
+	unsigned address_length;
 	proto_tree_add_item(tree, hf_dect_nwk_s_ie_octet_group_extension, tvb, offset, 1, ENC_NA);
 	proto_tree_add_item(tree, hf_dect_nwk_s_ie_calling_party_number_type, tvb, offset, 1, ENC_NA);
 	proto_tree_add_item(tree, hf_dect_nwk_s_ie_calling_party_number_numbering_plan, tvb, offset, 1, ENC_NA);
@@ -1888,9 +1888,9 @@ static int dissect_dect_nwk_s_ie_calling_party_number(tvbuff_t *tvb, unsigned of
 		proto_tree_add_item(tree, hf_dect_nwk_s_ie_calling_party_number_presentation, tvb, offset, 1, ENC_NA);
 		proto_tree_add_item(tree, hf_dect_nwk_s_ie_calling_party_number_screening, tvb, offset, 1, ENC_NA);
 		offset++;
-		address_length = ie_length - 2;
+		address_length = (ie_length > 2) ? ie_length - 2 : 0;
 	} else {
-		address_length = ie_length - 1;
+		address_length = (ie_length > 1) ? ie_length - 1 : 0;
 	}
 	proto_tree_add_item(tree, hf_dect_nwk_s_ie_calling_party_number_address, tvb, offset, address_length, ENC_DECT_STANDARD_8BITS);
 	return offset + address_length;
@@ -2105,8 +2105,10 @@ static int dissect_dect_nwk_s_ie_portable_identity(tvbuff_t *tvb, unsigned offse
 					break;
 				case DECT_NWK_IPUI_TYPE_T:
 					proto_tree_add_bits_item(tree, hf_dect_nwk_s_ie_portable_identity_ipui_t_eic, tvb, bit_offset, 16, ENC_BIG_ENDIAN);
-					proto_tree_add_item(tree, hf_dect_nwk_s_ie_portable_identity_ipui_t_number, tvb, offset + 2, no_of_bytes - 2,
-						ENC_BCD_DIGITS_0_9 | ENC_BIG_ENDIAN | ENC_BCD_SKIP_FIRST | (bcd_last_byte_odd ? ENC_BCD_ODD_NUM_DIG : 0));
+					if (no_of_bytes > 2) {
+						proto_tree_add_item(tree, hf_dect_nwk_s_ie_portable_identity_ipui_t_number, tvb, offset + 2, no_of_bytes - 2,
+							ENC_BCD_DIGITS_0_9 | ENC_BIG_ENDIAN | ENC_BCD_SKIP_FIRST | (bcd_last_byte_odd ? ENC_BCD_ODD_NUM_DIG : 0));
+					}
 					break;
 				case DECT_NWK_IPUI_TYPE_U:
 					proto_tree_add_item(tree, hf_dect_nwk_s_ie_portable_identity_ipui_u_cacn, tvb, offset, no_of_bytes,
@@ -2480,6 +2482,7 @@ static int dissect_dect_nwk_s_ie(tvbuff_t *tvb, unsigned offset, packet_info *pi
 	bool fixed_length;
 	uint8_t element_type, element_length, fl_ie_type, fl_ie_double_octet_type;
 	unsigned ie_end;
+	tvbuff_t *ie_tvb;
 	proto_tree *field_tree;
 	proto_tree *field_tree_item;
 
@@ -2552,60 +2555,62 @@ static int dissect_dect_nwk_s_ie(tvbuff_t *tvb, unsigned offset, packet_info *pi
 		proto_tree_add_item(field_tree, hf_dect_nwk_s_ie_length, tvb, offset, 1, ENC_NA);
 		offset++;
 		ie_end = offset + element_length;
+		/* Keep the sub-dissectors inside this element */
+		ie_tvb = tvb_new_subset_length(tvb, 0, ie_end);
 		switch (element_type) {
 			case DECT_NWK_S_IE_AUTH_TYPE:
-				dissect_dect_nwk_s_ie_auth_type(tvb, offset, field_tree, data);
+				dissect_dect_nwk_s_ie_auth_type(ie_tvb, offset, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_CALLING_PARTY_NUMBER:
-				dissect_dect_nwk_s_ie_calling_party_number(tvb, offset, element_length, field_tree, data);
+				dissect_dect_nwk_s_ie_calling_party_number(ie_tvb, offset, element_length, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_CIPHER_INFO:
-				dissect_dect_nwk_s_ie_cipher_info(tvb, offset, field_tree, data);
+				dissect_dect_nwk_s_ie_cipher_info(ie_tvb, offset, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_DURATION:
-				dissect_dect_nwk_s_ie_duration(tvb, offset, element_length, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_duration(ie_tvb, offset, element_length, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_FIXED_IDENTITY:
-				dissect_dect_nwk_s_ie_fixed_identity(tvb, offset, field_tree, data);
+				dissect_dect_nwk_s_ie_fixed_identity(ie_tvb, offset, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_IWU_TO_IWU:
-				dissect_dect_nwk_s_ie_iwu_to_iwu(tvb, offset, element_length, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_iwu_to_iwu(ie_tvb, offset, element_length, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_LOCATION_AREA:
-				dissect_dect_nwk_s_ie_location_area(tvb, offset, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_location_area(ie_tvb, offset, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_MULTI_DISPLAY:
-				dissect_dect_nwk_s_ie_multi_display(tvb, offset, element_length, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_multi_display(ie_tvb, offset, element_length, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_MULTI_KEYPAD:
-				dissect_dect_nwk_s_ie_multi_keypad(tvb, offset, element_length, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_multi_keypad(ie_tvb, offset, element_length, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_NWK_ASSIGNED_IDENTITY:
-				dissect_dect_nwk_s_ie_nwk_assigned_identity(tvb, offset, field_tree, data);
+				dissect_dect_nwk_s_ie_nwk_assigned_identity(ie_tvb, offset, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_PORTABLE_IDENTITY:
-				dissect_dect_nwk_s_ie_portable_identity(tvb, offset, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_portable_identity(ie_tvb, offset, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_RAND:
-				proto_tree_add_item(field_tree,hf_dect_nwk_s_ie_rand_rand_field, tvb, offset, element_length, ENC_NA);
+				proto_tree_add_item(field_tree,hf_dect_nwk_s_ie_rand_rand_field, ie_tvb, offset, element_length, ENC_NA);
 				break;
 			case DECT_NWK_S_IE_RES:
-				proto_tree_add_item(field_tree,hf_dect_nwk_s_ie_res_res_field, tvb, offset, element_length, ENC_NA);
+				proto_tree_add_item(field_tree,hf_dect_nwk_s_ie_res_res_field, ie_tvb, offset, element_length, ENC_NA);
 				break;
 			case DECT_NWK_S_IE_RS:
-				proto_tree_add_item(field_tree,hf_dect_nwk_s_ie_rs_rs_field, tvb, offset, element_length, ENC_NA);
+				proto_tree_add_item(field_tree,hf_dect_nwk_s_ie_rs_rs_field, ie_tvb, offset, element_length, ENC_NA);
 				break;
 			case DECT_NWK_S_IE_TERMINAL_CAPABILITY:
-				dissect_dect_nwk_s_ie_terminal_capability(tvb, offset, element_length, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_terminal_capability(ie_tvb, offset, element_length, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_ESCAPE_TO_PROPRIETARY:
-				dissect_dect_nwk_s_ie_escape_to_proprietary(tvb, offset, field_tree, data);
+				dissect_dect_nwk_s_ie_escape_to_proprietary(ie_tvb, offset, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_MODEL_IDENTIFIER:
-				dissect_dect_nwk_s_ie_model_identifier(tvb, offset, element_length, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_model_identifier(ie_tvb, offset, element_length, pinfo, field_tree, data);
 				break;
 			case DECT_NWK_S_IE_CODEC_LIST:
-				dissect_dect_nwk_s_ie_codec_list(tvb, offset, element_length, pinfo, field_tree, data);
+				dissect_dect_nwk_s_ie_codec_list(ie_tvb, offset, element_length, pinfo, field_tree, data);
 				break;
 			default:
 				break;
@@ -3191,7 +3196,7 @@ void proto_register_dect_nwk(void)
 		/* NWK assigned Identity */
 		{ &hf_dect_nwk_s_ie_nwk_assigned_identity_type,
 			{ "Type", "dect_nwk.s.ie.nwk_assigned_identity.type", FT_UINT8, BASE_HEX,
-				VALS(dect_nwk_s_ie_nwk_assigned_identity_type_val), 0x7F, NULL, HFILL
+				VALS(dect_nwk_s_ie_nwk_assigned_identity_type_val), 0x0, NULL, HFILL
 			}
 		},
 		{ &hf_dect_nwk_s_ie_nwk_assigned_identity_value_length,
