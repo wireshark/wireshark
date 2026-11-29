@@ -112,9 +112,9 @@ def pdu(fctype, fcparm, payload, ehdr=b'', parm=None):
 
 def frag(ehdr, payload):
     """Fragmentation MAC frame: LEN covers the EHDR, the fragment and the
-    fragment CRC-32 (the dissector reads LEN after the HCS)."""
+    fragment CRC-32 (MULPI: the extended header plus what follows the HCS)."""
     ext = 1 if ehdr else 0
-    h = bytes([fc(3, 3, ext), len(ehdr)]) + struct.pack('>H', len(payload) + 4) + ehdr
+    h = bytes([fc(3, 3, ext), len(ehdr)]) + struct.pack('>H', len(ehdr) + len(payload) + 4) + ehdr
     h += struct.pack('<H', crc16_x25(h))
     body = h + payload
     return body + struct.pack('<I', zlib.crc32(body) & 0xffffffff)
