@@ -534,13 +534,13 @@ static void dissect_extrememesh_ps_breq(tvbuff_t *tvb, packet_info *pinfo, proto
 		switch(option)
 		{
 		case 1:
-			while(option_len > 0)
+			while(option_len >= 6)
 			{
 				proto_tree_add_item(tree, hf_extrememesh_ps_breq_proxy_addr, tvb, offset, 6, ENC_NA);
 				option_len-=6;
 				offset+=6;
-				if (option_len < 6) break;
 			}
+			offset += option_len; /* skip any remainder */
 			break;
 		case 2:
 			proto_tree_add_item(tree, hf_extrememesh_ps_breq_old_mpr, tvb, offset, 6, ENC_NA);
@@ -565,13 +565,13 @@ static void dissect_extrememesh_ps_breq(tvbuff_t *tvb, packet_info *pinfo, proto
 			offset+=2;
 			break;
 		case 11:
-			while(option_len > 0)
+			while(option_len >= 2)
 			{
 				proto_tree_add_item(tree, hf_extrememesh_ps_breq_proxy_vlan_id, tvb, offset, 2, ENC_BIG_ENDIAN);
 				option_len-=2;
 				offset+=2;
-				if (option_len < 2) break;
 			}
+			offset += option_len; /* skip any remainder */
 			break;
 		case 12:
 			proto_tree_add_item(tree, hf_extrememesh_ps_breq_seq, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -674,13 +674,13 @@ static void dissect_extrememesh_ps_bann(tvbuff_t *tvb, packet_info *pinfo, proto
 		switch(option)
 		{
 		case 1:
-			while(option_len > 0)
+			while(option_len >= 6)
 			{
 				proto_tree_add_item(tree, hf_extrememesh_ps_bann_proxy_addr, tvb, offset, 6, ENC_NA);
 				option_len-=6;
 				offset+=6;
-				if (option_len < 6) break;
 			}
+			offset += option_len; /* skip any remainder */
 			break;
 		case 2:
 			proto_tree_add_item(tree, hf_extrememesh_ps_bann_old_root, tvb, offset, 6, ENC_NA);
@@ -935,13 +935,13 @@ static void dissect_extrememesh_ps_preq(tvbuff_t *tvb, packet_info *pinfo, proto
 		switch(option)
 		{
 		case 1:
-			while(option_len > 0)
+			while(option_len >= 6)
 			{
 				proto_tree_add_item(tree, hf_extrememesh_ps_preq_mcast_sub, tvb, offset, 6, ENC_NA);
 				option_len-=6;
 				offset+=6;
-				if (option_len < 6) break;
 			}
+			offset += option_len; /* skip any remainder */
 			break;
 		case 10:
 			proto_tree_add_item(tree, hf_extrememesh_ps_preq_vlan_id, tvb, offset, 2, ENC_BIG_ENDIAN);
@@ -1026,13 +1026,13 @@ static void dissect_extrememesh_ps_prep(tvbuff_t *tvb, packet_info *pinfo, proto
 		switch(option)
 		{
 		case 1:
-			while(option_len > 0)
+			while(option_len >= 6)
 			{
 				proto_tree_add_item(tree, hf_extrememesh_ps_prep_mcast_sub, tvb, offset, 6, ENC_NA);
 				option_len-=6;
 				offset+=6;
-				if (option_len < 6) break;
 			}
+			offset += option_len; /* skip any remainder */
 			break;
 		case 10:
 			proto_tree_add_item(tree, hf_extrememesh_ps_prep_vlan_id, tvb, offset, 2, ENC_BIG_ENDIAN);
@@ -1161,22 +1161,22 @@ static void dissect_extrememesh_ps_prem(tvbuff_t *tvb, packet_info *pinfo, proto
 		switch(option)
 		{
 		case 1:
-			while(option_len > 0)
+			while(option_len >= 6)
 			{
 				proto_tree_add_item(tree, hf_extrememesh_ps_prem_proxy_addr, tvb, offset, 6, ENC_NA);
 				option_len-=6;
 				offset+=6;
-				if (option_len < 6) break;
 			}
+			offset += option_len; /* skip any remainder */
 			break;
 		case 11:
-			while(option_len > 0)
+			while(option_len >= 2)
 			{
 				proto_tree_add_item(tree, hf_extrememesh_ps_prem_proxy_vlan_id, tvb, offset, 2, ENC_BIG_ENDIAN);
 				option_len-=2;
 				offset+=2;
-				if (option_len < 2) break;
 			}
+			offset += option_len; /* skip any remainder */
 			break;
 		default:
 			/*proto_tree_add_text(tree, tvb, offset, -1, */
@@ -1393,19 +1393,20 @@ static int dissect_extrememesh_eth_noaddr(tvbuff_t *tvb, packet_info *pinfo, pro
 	//src and dest stripped off
 
 	//Copy in the src/dst
-	if (pinfo->src.data && pinfo->dst.data) {
+	if (pinfo->dl_src.type == AT_ETHER && pinfo->dl_src.len == 6 &&
+	    pinfo->dl_dst.type == AT_ETHER && pinfo->dl_dst.len == 6) {
 		//Get the length of the current buffer
 		unsigned tvbLen = tvb_captured_length(tvb);
 		//Add space for the src/dst
-		bufferLen = tvbLen + pinfo->src.len + pinfo->dst.len;
+		bufferLen = tvbLen + pinfo->dl_src.len + pinfo->dl_dst.len;
 		//Allocate a new ethernet buffer
 		ethBuffer = (unsigned char*)wmem_alloc(pinfo->pool, bufferLen);
 
-		memcpy(ethBuffer, pinfo->dst.data, pinfo->dst.len);
-		memcpy(ethBuffer + pinfo->dst.len, pinfo->src.data, pinfo->src.len);
+		memcpy(ethBuffer, pinfo->dl_dst.data, pinfo->dl_dst.len);
+		memcpy(ethBuffer + pinfo->dl_dst.len, pinfo->dl_src.data, pinfo->dl_src.len);
 
 		//Copy in the rest of the packet
-		tvb_memcpy(tvb, ethBuffer + pinfo->src.len + pinfo->dst.len, 0, tvbLen);
+		tvb_memcpy(tvb, ethBuffer + pinfo->dl_src.len + pinfo->dl_dst.len, 0, tvbLen);
 		nextTvb = tvb_new_real_data(ethBuffer, bufferLen, bufferLen);
 		tvb_set_child_real_data_tvbuff(tvb, nextTvb);
 		add_new_data_source(pinfo, nextTvb, "Encapsulated Ethernet, no addr");
