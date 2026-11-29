@@ -367,7 +367,7 @@ static int
 dissect_edata_tlvs(tvbuff_t* tvb, packet_info* pinfo, proto_tree* edata_tree, uint32_t offset, uint16_t extended_data_count, bool* is_tl)
 {
     uint16_t i;
-    proto_item* ti;
+    proto_item* ti, *ti_edata;
     proto_tree* edata_item_tree, *edata_item_data_tree, *edata_schematl_schema;
     uint64_t edata_off64;
     uint32_t edata_off = offset, edata_off_int;
@@ -375,7 +375,7 @@ dissect_edata_tlvs(tvbuff_t* tvb, packet_info* pinfo, proto_tree* edata_tree, ui
 
     for (i = 0; i < extended_data_count; i++)
     {
-        ti = proto_tree_add_item(edata_tree, hf_etw_edata, tvb, offset, 16, ENC_NA);
+        ti = ti_edata = proto_tree_add_item(edata_tree, hf_etw_edata, tvb, offset, 16, ENC_NA);
         edata_item_tree = proto_item_add_subtree(ti, ett_etw_edata);
 
         proto_tree_add_item(edata_item_tree, hf_etw_edata_reserved1, tvb, offset, 2, ENC_LITTLE_ENDIAN);
@@ -389,8 +389,12 @@ dissect_edata_tlvs(tvbuff_t* tvb, packet_info* pinfo, proto_tree* edata_tree, ui
         proto_tree_add_item_ret_uint64(edata_item_tree, hf_etw_edata_dataptr, tvb, offset, 8, ENC_LITTLE_ENDIAN, &edata_off64);
         offset += 8;
 
-        if (edata_off64 > UINT32_MAX)
-            continue; // should never happen, but to be safe
+        /* The pointer is used as an int offset, and edata_sz and the
+         * 8 byte steps below must not carry it past INT32_MAX */
+        if (edata_off64 > (uint64_t)INT32_MAX - UINT16_MAX - 16) {
+            expert_add_info(pinfo, ti_edata, &ei_etw_bad_pointer);
+            continue;
+        }
 
         edata_off = (uint32_t) edata_off64;
 
@@ -636,6 +640,12 @@ dissect_etw(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_, void* data 
             offset += 4;
             proto_tree_add_item_ret_uint(etw_tlv, hf_etw_tlv_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &tlv_length);
             offset += 4;
+
+            /* The offset and length are used as int values below */
+            if (tlv_offset > INT32_MAX || tlv_length > INT32_MAX) {
+                expert_add_info(pinfo, etw_tlv, &ei_etw_bad_pointer);
+                continue;
+            }
 
             if (tlv_type == 0)
             {
