@@ -93,10 +93,15 @@ dissect_remunk_remqueryinterface_rqst(tvbuff_t *tvb, unsigned offset,
 
     /* limit the allocation to a reasonable size */
     if(u32ArraySize < 100) {
-        call = (remunk_remqueryinterface_call_t *)wmem_alloc0(wmem_file_scope(), sizeof(remunk_remqueryinterface_call_t) + u32ArraySize * sizeof(e_guid_t));
-        call->iid_count = u32ArraySize;
-        call->iids = (e_guid_t *) (call+1);
-        di->call_data->private_data = call;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            call = (remunk_remqueryinterface_call_t *)wmem_alloc0(wmem_file_scope(), sizeof(remunk_remqueryinterface_call_t) + u32ArraySize * sizeof(e_guid_t));
+            call->iid_count = u32ArraySize;
+            call->iids = (e_guid_t *) (call+1);
+            di->call_data->private_data = call;
+        } else {
+            /* keep what the first pass stored */
+            call = (remunk_remqueryinterface_call_t *)di->call_data->private_data;
+        }
     } else {
         call = NULL;
     }
@@ -104,7 +109,7 @@ dissect_remunk_remqueryinterface_rqst(tvbuff_t *tvb, unsigned offset,
     for (u32ItemIdx = 0; u32ArraySize != 0; u32ItemIdx++, u32ArraySize--) {
         offset = dissect_dcom_append_UUID(tvb, offset,  pinfo, tree, di, drep,
                                           hf_dcom_iid, u32ItemIdx+1, &iid);
-        if(call != NULL) {
+        if(call != NULL && !PINFO_FD_VISITED(pinfo)) {
             call->iids[u32ItemIdx] = iid;
         }
     }

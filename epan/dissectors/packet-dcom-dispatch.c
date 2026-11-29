@@ -186,6 +186,8 @@ dissect_IDispatch_GetIDsOfNames_rqst(tvbuff_t *tvb, unsigned offset,
     offset = dissect_dcom_dcerpc_array_size(tvb, offset, pinfo, tree, di, drep,
                                             &u32ArraySize);
 
+    /* the pointers must exist, the 32 bit sum could wrap otherwise */
+    tvb_ensure_bytes_exist64(tvb, offset, (uint64_t)u32ArraySize * 4);
     u32VariableOffset = offset + u32ArraySize * 4;
 
     u32Tmp = u32ArraySize;
@@ -330,6 +332,8 @@ dissect_IDispatch_Invoke_rqst(tvbuff_t *tvb, unsigned offset,
     if (u32Pointer) {
         offset = dissect_dcom_dcerpc_array_size(tvb, offset, pinfo, dispparams_tree, di, drep,
                                                 &u32ArraySize);
+        /* the pointers must exist, the 32 bit sum could wrap otherwise */
+        tvb_ensure_bytes_exist64(tvb, offset, (uint64_t)u32ArraySize * 4);
         u32VariableOffset = offset + u32ArraySize * 4;
         while(u32ArraySize--) {
             offset = dissect_dcom_dcerpc_pointer(tvb, offset, pinfo, dispparams_tree, di, drep,
@@ -338,7 +342,8 @@ dissect_IDispatch_Invoke_rqst(tvbuff_t *tvb, unsigned offset,
                 u32VariableOffset = dissect_dcom_VARIANT(tvb, u32VariableOffset, pinfo, dispparams_tree, di, drep, hf_dispatch_arg);
             }
         }
-        /*offset = u32VariableOffset;*/
+        /* continue after the VARIANTs the pointers lead to */
+        offset = MAX(offset, u32VariableOffset);
     }
 
     /* DISPID rgdispidNamedArgs[u32NamedArgs] */
@@ -371,6 +376,8 @@ dissect_IDispatch_Invoke_rqst(tvbuff_t *tvb, unsigned offset,
     /* rgVarRef: VARIANT[u32VarRef] */
     offset = dissect_dcom_dcerpc_array_size(tvb, offset, pinfo, tree, di, drep,
                                             &u32ArraySize);
+    /* the pointers must exist, the 32 bit sum could wrap otherwise */
+    tvb_ensure_bytes_exist64(tvb, offset, (uint64_t)u32ArraySize * 4);
     u32VariableOffset = offset + u32ArraySize * 4;
     while(u32ArraySize--) {
         offset = dissect_dcom_dcerpc_pointer(tvb, offset, pinfo, tree, di, drep,
@@ -467,6 +474,8 @@ dissect_IDispatch_Invoke_resp(tvbuff_t *tvb, unsigned offset,
     offset = dissect_dcom_dcerpc_array_size(tvb, offset, pinfo, tree, di, drep,
                                             &u32ArraySize);
     u32VarRef = u32ArraySize;
+    /* the pointers must exist, the 32 bit sum could wrap otherwise */
+    tvb_ensure_bytes_exist64(tvb, offset, (uint64_t)u32ArraySize * 4);
     u32VariableOffset = offset + u32ArraySize * 4;
     while(u32ArraySize--) {
         offset = dissect_dcom_dcerpc_pointer(tvb, offset, pinfo, tree, di, drep,

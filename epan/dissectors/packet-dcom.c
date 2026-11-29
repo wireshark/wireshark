@@ -772,6 +772,8 @@ dissect_dcom_extent(tvbuff_t *tvb, unsigned offset,
 	offset = dissect_dcom_dcerpc_array_size(tvb, offset, pinfo, tree, di, drep,
 						&u32ArraySize);
 
+	/* the pointers must exist, the 32 bit sum could wrap otherwise */
+	tvb_ensure_bytes_exist64(tvb, offset, (uint64_t)u32ArraySize*4);
 	u32VariableOffset = offset + u32ArraySize*4;
 
 	u32Idx = 1;
@@ -809,6 +811,8 @@ dissect_dcom_extent(tvbuff_t *tvb, unsigned offset,
 
 			u32VariableOffset = dissect_dcom_dcerpc_array_size(tvb, u32VariableOffset, pinfo, sub_tree, di, drep,
 									   &u32ArraySize2);
+			/* the length is an int below, it must not become negative */
+			tvb_ensure_bytes_exist64(tvb, u32VariableOffset, u32ArraySize2);
 			u32VariableOffset = dissect_dcom_nospec_data(tvb, u32VariableOffset, pinfo, sub_tree, drep, u32ArraySize2);
 
 			/* update subtree header */
@@ -2089,7 +2093,9 @@ dissect_dcom_CUSTOBJREF(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 	/* the following data depends on the iid, get the routine by iid */
 	routine = dcom_get_routine_by_uuid(iid);
 	if (routine){
-		offset = routine(tvb, offset, pinfo, sub_tree, di, drep, u32Size);
+		/* the blob may set its own byte order, keep it from leaking into the PDU */
+		uint8_t drep_blob = *drep;
+		offset = routine(tvb, offset, pinfo, sub_tree, di, &drep_blob, u32Size);
 	}
 
 	/* append info to subtree header */
