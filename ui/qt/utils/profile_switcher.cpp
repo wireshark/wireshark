@@ -19,6 +19,8 @@
 
 #include "profile_switcher.h"
 
+#include <QApplication>
+
 #include "file.h"
 
 #include <app/application_flavor.h>
@@ -93,6 +95,12 @@ void ProfileSwitcher::checkPacket(capture_file *cap_file, frame_data *fdata, qsi
     }
 
     if (profile_filters_.empty()) {
+        return;
+    }
+
+    // A dialog editing the entries of the profile would save them to the new
+    // profile, so don't switch while one is open, but keep checking packets
+    if (QApplication::activeModalWidget()) {
         return;
     }
 
