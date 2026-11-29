@@ -710,7 +710,9 @@ f1ap_stats_tree_packet(stats_tree* st, packet_info* pinfo,
 static void set_stats_message_type(packet_info *pinfo, int type)
 {
     f1ap_private_data_t* priv_data = f1ap_get_private_data(pinfo);
-    priv_data->stats_tap->f1ap_mtype = type;
+    if (priv_data->stats_tap) {
+        priv_data->stats_tap->f1ap_mtype = type;
+    }
 }
 
 static int
