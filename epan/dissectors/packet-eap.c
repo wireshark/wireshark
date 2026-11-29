@@ -1071,6 +1071,19 @@ dissect_eap_identity_3gpp(tvbuff_t *tvb, packet_info* pinfo, proto_tree* tree, u
     if (!realm_is_3gpp(realm_tokens, &nrealm_tokens)) {
       goto end;
     }
+
+    /* Move to the "Realm=" token (after the certificate serial number and
+     * the ',') so that the search for the '@' below cannot match inside the
+     * certificate serial number. */
+    unsigned skip = (unsigned)(strlen(tokens[0]) + 1 + strlen("CertificateSerialNumber=")
+                               + strlen(cert) + 1);
+    if (skip > size) {
+      goto end;
+    }
+    /* offset has already been advanced to the start of the certificate
+     * serial number, past the identity and "CertificateSerialNumber=". */
+    offset += (unsigned)strlen(cert) + 1;
+    size -= skip;
   } else {
     /* Check if identity string complies with ASCII character set */
     if (tvb_ascii_isprint(tvb, offset, size) == false) {
@@ -2049,11 +2062,13 @@ dissect_eap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
     wmem_map_insert(conversation_state_map, GUINT_TO_POINTER(curr_layer_num), conversation_state);
   }
 
+  bool visited = !!p_get_proto_data(wmem_file_scope(), pinfo, proto_eap, PROTO_DATA_EAP_VISITED | p_proto_data_layer);
+
   /*
    * Set this now, so that it gets remembered even if we throw an exception
    * later.
    */
-  if (eap_code == EAP_FAILURE)
+  if (eap_code == EAP_FAILURE && !visited)
     conversation_state->leap_state = -1;
 
   eap_len = tvb_get_ntohs(tvb, 2);
@@ -2068,8 +2083,6 @@ dissect_eap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
   if (len < 4 || (unsigned)len > tvb_reported_length(tvb)) {
     expert_add_info(pinfo, ti_len, &ei_eap_bad_length);
   }
-
-  bool visited = !!p_get_proto_data(wmem_file_scope(), pinfo, proto_eap, PROTO_DATA_EAP_VISITED | p_proto_data_layer);
 
   /* Detect message retransmissions. Since the protocol proceeds in lock-step,
    * reordering is not expected. If retransmissions somehow occur, we would have
@@ -2209,11 +2222,19 @@ dissect_eap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
           proto_tree_add_item(eap_tls_flags_tree, hf_eap_tls_flags_version, tvb, offset, 1, ENC_BIG_ENDIAN);
           break;
         }
+        if (size < 1) {
+          expert_add_info(pinfo, eap_tree, &ei_eap_bad_length);
+          break;
+        }
         size   -= 1;
         offset += 1;
 
         /* Length field, 4 bytes, OPTIONAL. */
         if (has_length) {
+          if (size < 4) {
+            expert_add_info(pinfo, eap_tree, &ei_eap_bad_length);
+            break;
+          }
           proto_tree_add_item_ret_uint(eap_tree, hf_eap_tls_len, tvb, offset, 4, ENC_BIG_ENDIAN, &eap_tls_len);
           size   -= 4;
           offset += 4;
@@ -2221,12 +2242,16 @@ dissect_eap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 
         /* Outer TLV Length field, 4 bytes, OPTIONAL. */
         if (outer_tlvs) {
+          if (size < 4) {
+            expert_add_info(pinfo, eap_tree, &ei_eap_bad_length);
+            break;
+          }
           proto_tree_add_item_ret_uint(eap_tree, hf_eap_tls_outer_tlvs_len, tvb, offset, 4, ENC_BIG_ENDIAN, &outer_tlvs_length);
           size   -= 4;
           offset += 4;
         }
 
-        if (is_start)
+        if (is_start && !visited)
           conversation_state->eap_tls_seq = -1;
 
         /* 4.1.1 Authority ID Data https://datatracker.ietf.org/doc/html/rfc4851#section-4.1.1 */
@@ -2674,16 +2699,24 @@ skip_tls_dissector:
 
         /* Flags field, 1 byte */
         ti = proto_tree_add_item(eap_tree, hf_eap_ikev2_flags, tvb, offset, 1, ENC_BIG_ENDIAN);
-        eap_tls_flags_tree = proto_item_add_subtree(ti, hf_eap_ikev2_flags);
+        eap_tls_flags_tree = proto_item_add_subtree(ti, ett_eap_ikev2_flags);
         proto_tree_add_item_ret_boolean(eap_tls_flags_tree, hf_eap_ikev2_flag_l, tvb, offset, 1, ENC_BIG_ENDIAN, &has_length);
         proto_tree_add_item_ret_boolean(eap_tls_flags_tree, hf_eap_ikev2_flag_m, tvb, offset, 1, ENC_BIG_ENDIAN, &more_fragments);
         proto_tree_add_item_ret_boolean(eap_tls_flags_tree, hf_eap_ikev2_flag_i, tvb, offset, 1, ENC_BIG_ENDIAN, &icv_present);
 
+        if (size < 1) {
+          expert_add_info(pinfo, eap_tree, &ei_eap_bad_length);
+          break;
+        }
         size -= 1;
         offset += 1;
 
         /* Length field, 4 bytes, OPTIONAL. */
         if (has_length) {
+          if (size < 4) {
+            expert_add_info(pinfo, eap_tree, &ei_eap_bad_length);
+            break;
+          }
           proto_tree_add_item(eap_tree, hf_eap_ikev2_len, tvb, offset, 4, ENC_BIG_ENDIAN);
           size -= 4;
           offset += 4;
