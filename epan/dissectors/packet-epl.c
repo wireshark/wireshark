@@ -1809,6 +1809,7 @@ static expert_field ei_recvseq_value;
 static expert_field ei_sendseq_value;
 static expert_field ei_real_length_differs;
 static expert_field ei_too_many_mappings;
+static expert_field ei_zero_length_mapping;
 
 static dissector_handle_t epl_handle;
 static dissector_handle_t epl_udp_handle;
@@ -1911,7 +1912,10 @@ add_object_mapping(wmem_array_t *arr, struct object_mapping *mapping)
 	/* let's check if this overwrites an existing mapping */
 	for (i = 0; i < len; i++)
 	{
-		if (old[i].frame.first < mapping->frame.first
+		/* a mapping also retires overlapping mappings of the same frame,
+		 * except for profile mappings (frame 0) which are all active */
+		if ((old[i].frame.first < mapping->frame.first
+		  || (old[i].frame.first == mapping->frame.first && mapping->frame.first != 0))
 		  && (CHECK_OVERLAP_LENGTH(old[i].bit_offset, old[i].no_of_bits, mapping->bit_offset, mapping->no_of_bits)
 		  || (old[i].param.idx == mapping->param.idx && old[i].param.subindex == mapping->param.subindex
 		  && CHECK_OVERLAP_ENDS(old[i].frame.first, old[i].frame.last, mapping->frame.first, mapping->frame.last))))
@@ -4283,6 +4287,15 @@ dissect_object_mapping(struct profile *profile, wmem_array_t *mappings, proto_tr
 	{
 		bool recorded;
 
+		/* A mapping without bits can never overlap anything, so it
+		 * would never be retired: don't record it */
+		if (map.no_of_bits == 0)
+		{
+			if (pinfo)
+				expert_add_info(pinfo, psf_item, &ei_zero_length_mapping);
+			return offset;
+		}
+
 		/* TODO One could think of a better string here? */
 		if (nosub)
 			snprintf(map.title, sizeof(map.title), "PDO - %04X", map.pdo.idx);
@@ -6316,6 +6329,10 @@ proto_register_epl(void)
 		{ &ei_too_many_mappings,
 			{ "epl.asnd.sdo.cmd.data.mapping.too_many", PI_PROTOCOL, PI_WARN,
 				"Too many ObjectMappings, mapping not used for PDO dissection", EXPFILL }
+		},
+		{ &ei_zero_length_mapping,
+			{ "epl.asnd.sdo.cmd.data.mapping.zero_length", PI_PROTOCOL, PI_WARN,
+				"ObjectMapping has a length of 0 bits, mapping not used for PDO dissection", EXPFILL }
 		},
 		{ &ei_real_length_differs,
 			{ "epl.error.payload.length.differs", PI_PROTOCOL, PI_ERROR,
