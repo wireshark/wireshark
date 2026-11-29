@@ -2590,7 +2590,8 @@ static void erf_ts_to_nstime(uint64_t timestamp, nstime_t* t, bool is_relative) 
 
   /* relative ERF timestamps are signed, convert as if unsigned then flip back */
   if (is_relative) {
-    ts = (uint64_t) ABS((int64_t)timestamp);
+    /* Negate as unsigned, ABS(INT64_MIN) is undefined */
+    ts = ((int64_t)timestamp < 0) ? (0 - timestamp) : timestamp;
   }
 
 
@@ -2633,7 +2634,8 @@ static proto_item *dissect_ptp_timeinterval(proto_tree *tree, const int hfindex,
   nstime_t t;
   uint64_t ti, ti_ns;
 
-  ti = (uint64_t) ABS(timeinterval);
+  /* Negate as unsigned, ABS(INT64_MIN) is undefined */
+  ti = (timeinterval < 0) ? (0 - (uint64_t)timeinterval) : (uint64_t)timeinterval;
 
   ti += (ti & 0x8000) << 1; /* rounding */
   ti_ns = ti >> 16;
@@ -2689,6 +2691,11 @@ meta_tag_expected_length(erf_meta_tag_info_t *tag_info) {
     case ERF_META_TAG_ns_host_wwn:
       /* 16-byte WWNs */
       expected_length = 16;
+      break;
+
+    case ERF_META_TAG_ns_host_fc_id:
+      /* 3-byte FC ID, the name follows */
+      expected_length = 3;
       break;
 
     case ERF_META_TAG_ext_hdrs_added:
@@ -2945,6 +2952,12 @@ dissect_meta_record_tags(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree) {
       case ERF_META_TAG_ns_host_fc_id:
       {
         int addr_len = ftype_wire_size(tag_ft);
+
+        /* FT_BYTES has no wire size */
+        if (tag_info->code == ERF_META_TAG_ns_host_wwn)
+          addr_len = 16;
+        else if (tag_info->code == ERF_META_TAG_ns_host_fc_id)
+          addr_len = 3;
 
         DISSECTOR_ASSERT(tag_info->extra);
 
