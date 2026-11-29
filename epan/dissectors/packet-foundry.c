@@ -261,68 +261,65 @@ dissect_fdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "FDP");
 	col_set_str(pinfo->cinfo, COL_INFO, "FDP:");
 
-	if (tree) {
-		data_length = tvb_reported_length_remaining(tvb, offset);
+	data_length = tvb_reported_length_remaining(tvb, offset);
 
-		ti = proto_tree_add_item(tree, proto_fdp, tvb, offset, -1, ENC_NA);
-		fdp_tree = proto_item_add_subtree(ti, ett_fdp);
+	ti = proto_tree_add_item(tree, proto_fdp, tvb, offset, -1, ENC_NA);
+	fdp_tree = proto_item_add_subtree(ti, ett_fdp);
 
-		proto_tree_add_item(fdp_tree, hf_fdp_version, tvb, offset, 1, ENC_BIG_ENDIAN);
-		offset += 1;
-		proto_tree_add_item(fdp_tree, hf_fdp_holdtime, tvb, offset, 1, ENC_BIG_ENDIAN);
-		offset += 1;
-		proto_tree_add_checksum(fdp_tree, tvb, offset, hf_fdp_checksum, -1, NULL, pinfo, 0, ENC_BIG_ENDIAN, PROTO_CHECKSUM_NO_FLAGS);
-		offset += 2;
+	proto_tree_add_item(fdp_tree, hf_fdp_version, tvb, offset, 1, ENC_BIG_ENDIAN);
+	offset += 1;
+	proto_tree_add_item(fdp_tree, hf_fdp_holdtime, tvb, offset, 1, ENC_BIG_ENDIAN);
+	offset += 1;
+	proto_tree_add_checksum(fdp_tree, tvb, offset, hf_fdp_checksum, -1, NULL, pinfo, 0, ENC_BIG_ENDIAN, PROTO_CHECKSUM_NO_FLAGS);
+	offset += 2;
 
-		/* Decode the individual TLVs */
-		while (offset < data_length) {
-			if (data_length - offset < 4) {
-				proto_tree_add_expert_format(fdp_tree, pinfo, &ei_fdp_tlv_length, tvb, offset, 4,
-					"Too few bytes left for TLV: %u (< 4)", data_length - offset);
-				break;
-			}
-			tlv_type = tvb_get_ntohs(tvb, offset);
-			tlv_length = tvb_get_ntohs(tvb, offset + 2);
-
-			if ((tlv_length < 4) || (tlv_length > (data_length - offset))) {
-				proto_tree_add_expert_format(fdp_tree, pinfo, &ei_fdp_tlv_length, tvb, offset, 0,
-					"TLV with invalid length: %u", tlv_length);
-				break;
-			}
-			/* The fixed part of the TLV must fit in its length */
-			if ((tlv_type == FDP_TYPE_NET && tlv_length < 13) ||
-			    (tlv_type == FDP_TYPE_TAG && tlv_length < 8)) {
-				proto_tree_add_expert_format(fdp_tree, pinfo, &ei_fdp_tlv_length, tvb, offset, tlv_length,
-					"TLV length %u too short for its type", tlv_length);
-				break;
-			}
-			type_string = val_to_str(pinfo->pool, tlv_type, fdp_type_vals, "[%u]");
-			col_append_fstr(pinfo->cinfo, COL_INFO, " %s", type_string);
-
-			switch (tlv_type) {
-			case FDP_TYPE_NAME:
-			case FDP_TYPE_PORT:
-			case FDP_TYPE_CAPABILITIES:
-			case FDP_TYPE_VERSION:
-			case FDP_TYPE_MODEL:
-				dissect_string_tlv(tvb, pinfo, offset, tlv_length, fdp_tree, type_string);
-				break;
-			case FDP_TYPE_NET:
-				dissect_net_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
-				break;
-			case FDP_TYPE_TAG:
-				dissect_tag_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
-				break;
-			case FDP_TYPE_VLANMAP:
-				dissect_vlanmap_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
-				break;
-			default:
-				dissect_unknown_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
-				break;
-			}
-			offset += tlv_length;
+	/* Decode the individual TLVs */
+	while (offset < data_length) {
+		if (data_length - offset < 4) {
+			proto_tree_add_expert_format(fdp_tree, pinfo, &ei_fdp_tlv_length, tvb, offset, 4,
+				"Too few bytes left for TLV: %u (< 4)", data_length - offset);
+			break;
 		}
+		tlv_type = tvb_get_ntohs(tvb, offset);
+		tlv_length = tvb_get_ntohs(tvb, offset + 2);
 
+		if ((tlv_length < 4) || (tlv_length > (data_length - offset))) {
+			proto_tree_add_expert_format(fdp_tree, pinfo, &ei_fdp_tlv_length, tvb, offset, 0,
+				"TLV with invalid length: %u", tlv_length);
+			break;
+		}
+		/* The fixed part of the TLV must fit in its length */
+		if ((tlv_type == FDP_TYPE_NET && tlv_length < 13) ||
+		    (tlv_type == FDP_TYPE_TAG && tlv_length < 8)) {
+			proto_tree_add_expert_format(fdp_tree, pinfo, &ei_fdp_tlv_length, tvb, offset, tlv_length,
+				"TLV length %u too short for its type", tlv_length);
+			break;
+		}
+		type_string = val_to_str(pinfo->pool, tlv_type, fdp_type_vals, "[%u]");
+		col_append_fstr(pinfo->cinfo, COL_INFO, " %s", type_string);
+
+		switch (tlv_type) {
+		case FDP_TYPE_NAME:
+		case FDP_TYPE_PORT:
+		case FDP_TYPE_CAPABILITIES:
+		case FDP_TYPE_VERSION:
+		case FDP_TYPE_MODEL:
+			dissect_string_tlv(tvb, pinfo, offset, tlv_length, fdp_tree, type_string);
+			break;
+		case FDP_TYPE_NET:
+			dissect_net_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
+			break;
+		case FDP_TYPE_TAG:
+			dissect_tag_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
+			break;
+		case FDP_TYPE_VLANMAP:
+			dissect_vlanmap_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
+			break;
+		default:
+			dissect_unknown_tlv(tvb, pinfo, offset, tlv_length, fdp_tree);
+			break;
+		}
+		offset += tlv_length;
 	}
 	return tvb_captured_length(tvb);
 }
