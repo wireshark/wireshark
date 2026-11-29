@@ -70783,17 +70783,23 @@ class TestDissectGsmARr:
         return [l.split('\t') for l in stdout.splitlines()]
 
     def test_gsm_a_rr_no_errors(self, cmd_tshark, capture_file, test_env):
-        '''1364 frames (GSMTAP and Exported PDU), none malformed or with an
-        error expert info, in one and two passes.'''
+        '''1364 frames (GSMTAP and Exported PDU). The messages are made of
+        pseudo-random octets, and three of them are now reported since "GSM A RR:
+        Fix several length and bit offset problems": frames 449 and 459 (System
+        Information Type 2quater, the CCN support description is longer than the
+        extension: "IE over-runs stated length", the bit offset used to move
+        backwards) and frame 607 (an Enhanced Measurement Report with a
+        BITMAP_LENGTH of 127, which is 128 entries, more than the 21 octets hold:
+        malformed; the int8_t length used to skip the loop). No other frame is
+        malformed or has an error expert info, in one and two passes.'''
         rows = self._rows(cmd_tshark, capture_file, test_env)
         assert len(rows) == 1364
         for passes in ((), ('-2',)):
-            stdout = subprocess.check_output((cmd_tshark, *passes,
-                    '-r', capture_file('gsm_a_rr_coverage.pcapng.gz'),
-                    '-Y', '_ws.malformed || _ws.expert.severity >= "Error"',
-                    '-Tfields', '-eframe.number',
-                ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            rows = self._rows(cmd_tshark, capture_file, test_env, '_ws.expert.message', extra=passes,
+                              flt='_ws.malformed || _ws.expert.severity >= "Error"')
+            assert [r[0] for r in rows] == ['449', '459', '607']
+            assert rows[0][1] == rows[1][1] == 'IE over-runs stated length'
+            assert rows[2][1] == 'Malformed Packet (Exception occurred)'
 
     def test_gsm_a_rr_rach(self, cmd_tshark, capture_file, test_env):
         '''All 256 values of the channel request reach the RACH dissector.'''
