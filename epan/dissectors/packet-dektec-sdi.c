@@ -521,7 +521,9 @@ dissect_dektec_sdi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "SDI");
 
-    if (pinfo->pseudo_header == NULL) {
+    if (pinfo->pseudo_header == NULL ||
+        pinfo->rec->rec_type != REC_TYPE_PACKET ||
+        pinfo->rec->rec_header.packet_header.pkt_encap != WTAP_ENCAP_DEKTEC_SDI) {
         col_set_str(pinfo->cinfo, COL_INFO, "DekTec SDI frame (missing metadata)");
         return tvb_captured_length(tvb);
     }
