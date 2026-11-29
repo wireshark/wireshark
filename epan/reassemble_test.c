@@ -3203,6 +3203,141 @@ test_fragment_add_check_duplicate_conflict(void)
         print_fragment_table();
     }
 }
+/* Fragments of one datagram added with fragment_add_seq() in a given order.
+ * Fragment n has length 4 and takes its bytes from offset n of the test
+ * tvb. The fragment numbered "last" is the tail (more_frags false). Every
+ * call but the last one must return NULL (reassembly is not complete before
+ * the last fragment of the order arrives), the last one returns the
+ * reassembled head.
+ */
+static fragment_head *
+add_seq_in_order(const unsigned *order, unsigned n, unsigned last)
+{
+    fragment_head *fd_head = NULL;
+    unsigned i;
+
+    for (i = 0; i < n; i++) {
+        pinfo.num = i + 1;
+        fd_head = fragment_add_seq(&test_reassembly_table, tvb, order[i],
+                                   &pinfo, 20, NULL, order[i], 4,
+                                   order[i] != last, 0);
+        if (i + 1 < n) {
+            ASSERT_EQ_POINTER(NULL, fd_head);
+        }
+    }
+    return fd_head;
+}
+
+/* Checks a complete reassembly of fragments 0..last, 4 octets each. */
+static void
+check_seq_reassembled(fragment_head *fd_head, unsigned last, unsigned n_frames)
+{
+    fragment_item *fd;
+    unsigned i;
+
+    ASSERT_NE_POINTER(NULL, fd_head);
+    ASSERT_EQ(n_frames, fd_head->frame);
+    ASSERT_EQ(4 * (last + 1), fd_head->len);
+    ASSERT_EQ(last, fd_head->datalen);
+    ASSERT_EQ(n_frames, fd_head->reassembled_in);
+    ASSERT_EQ(FD_DEFRAGMENTED|FD_BLOCKSEQUENCE|FD_DATALEN_SET, fd_head->flags);
+    ASSERT_NE_POINTER(NULL, fd_head->tvb_data);
+
+    /* the list is sorted by fragment number */
+    for (i = 0, fd = fd_head->next; fd != NULL; i++, fd = fd->next) {
+        ASSERT_EQ(i, fd->offset);
+        ASSERT_EQ(4, fd->len);
+    }
+    ASSERT_EQ(last + 1, i);
+
+    /* each fragment is in its place in the reassembled data */
+    for (i = 0; i <= last; i++) {
+        ASSERT(!tvb_memeql(fd_head->tvb_data, 4 * i, data + i, 4));
+    }
+}
+
+/* The tail fragment (number 20) first, then fragments 1..19 in ascending
+ * order, then fragment 0, which completes the reassembly. Reassembly knows
+ * the length from the first fragment on and has to find out that the
+ * fragments 1..19 are not enough.
+ */
+static void
+test_fragment_add_seq_last_first(void)
+{
+    unsigned order[21];
+    unsigned i;
+    fragment_head *fd_head;
+
+    printf("Starting test test_fragment_add_seq_last_first\n");
+
+    order[0] = 20;
+    for (i = 1; i <= 19; i++) {
+        order[i] = i;
+    }
+    order[20] = 0;
+
+    fd_head = add_seq_in_order(order, 21, 20);
+    check_seq_reassembled(fd_head, 20, 21);
+    ASSERT_EQ(1, g_hash_table_size(test_reassembly_table.fragment_table));
+
+    if (debug) {
+        print_fragment_table();
+    }
+}
+
+/* A fragment numbered above the tail fragment (3 above the tail 2) arrives
+ * before the reassembly completes: the reassembly still completes when
+ * fragment 0 arrives and is flagged FD_TOOLONGFRAGMENT.
+ */
+static void
+test_fragment_add_seq_too_long_fragment(void)
+{
+    static const unsigned order[] = { 2, 3, 1, 0 };
+    fragment_head *fd_head;
+
+    printf("Starting test test_fragment_add_seq_too_long_fragment\n");
+
+    fd_head = add_seq_in_order(order, 4, 2);
+    ASSERT_NE_POINTER(NULL, fd_head);
+    ASSERT_EQ(2, fd_head->datalen);
+    ASSERT_EQ(4, fd_head->reassembled_in);
+    ASSERT(fd_head->flags & FD_DEFRAGMENTED);
+    ASSERT(fd_head->flags & FD_DATALEN_SET);
+    ASSERT_EQ(FD_TOOLONGFRAGMENT, fd_head->flags & FD_TOOLONGFRAGMENT);
+
+    if (debug) {
+        print_fragment_table();
+    }
+}
+
+/* Fragments in an interleaved low/high order, the tail fragment (number 9)
+ * first, and the same order with the tail fragment last.
+ */
+static void
+test_fragment_add_seq_interleaved(void)
+{
+    static const unsigned tail_first[] = { 9, 1, 8, 2, 7, 3, 6, 4, 5, 0 };
+    static const unsigned tail_last[]  = { 1, 8, 2, 7, 3, 6, 4, 5, 0, 9 };
+    fragment_head *fd_head;
+
+    printf("Starting test test_fragment_add_seq_interleaved\n");
+
+    fd_head = add_seq_in_order(tail_first, 10, 9);
+    check_seq_reassembled(fd_head, 9, 10);
+    ASSERT_EQ(1, g_hash_table_size(test_reassembly_table.fragment_table));
+
+    /* a fresh table: the same order with the tail fragment last */
+    reassembly_table_destroy(&test_reassembly_table);
+    reassembly_table_init(&test_reassembly_table,
+                          &addresses_reassembly_table_functions);
+    fd_head = add_seq_in_order(tail_last, 10, 9);
+    check_seq_reassembled(fd_head, 9, 10);
+
+    if (debug) {
+        print_fragment_table();
+    }
+}
+
 /**********************************************************************************
  *
  * main
@@ -3222,6 +3357,9 @@ main(int argc _U_, char **argv _U_)
         test_fragment_add_seq_duplicate_middle,
         test_fragment_add_seq_duplicate_last,
         test_fragment_add_seq_duplicate_conflict,
+        test_fragment_add_seq_last_first,
+        test_fragment_add_seq_too_long_fragment,
+        test_fragment_add_seq_interleaved,
         test_fragment_add_seq_check,               /* frag + reassemble */
         test_fragment_add_seq_check_1,
         test_fragment_add_seq_802_11_0,
