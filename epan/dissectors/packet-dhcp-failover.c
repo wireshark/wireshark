@@ -577,6 +577,10 @@ dissect_dhcpfo_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
 		switch (opcode) {
 
 		case DHCP_FO_PD_BINDING_STATUS:
+			if (option_length != 1) {
+				expert_add_info_format(pinfo, oi, &ei_dhcpfo_bad_length, "binding status is not 1 byte long");
+				break;
+			}
 			binding_status = tvb_get_uint8(tvb, offset);
 			proto_item_append_text(oi, ", %s (%d)",
 			    val_to_str_const(binding_status,
@@ -995,6 +999,10 @@ dissect_dhcpfo_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
 			if (microsoft_style) {
 				/* Microsoft: Scope ID List */
 				uint16_t local_offset = 0;
+				if (option_length % 4 != 0) {
+					expert_add_info_format(pinfo, oi, &ei_dhcpfo_bad_length, "scope ID list is not a multiple of 4 bytes long");
+					break;
+				}
 				while (local_offset < option_length) {
 					proto_tree_add_item(option_tree,
 						hf_dhcpfo_ms_scope_id, tvb, offset+local_offset, 4, ENC_LITTLE_ENDIAN);
