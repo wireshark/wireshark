@@ -564,13 +564,21 @@ mapi_dissect_struct_response(tvbuff_t *tvb _U_, unsigned offset _U_, packet_info
 
 		tree = proto_tree_add_subtree(tree, decrypted_tvb, 0, size, ett_mapi_mapi_response, NULL, "Decrypted MAPI Response PDU");
 
-		pdu_len = tvb_get_letohs(decrypted_tvb, 0);
-		proto_tree_add_uint(tree, hf_mapi_mapi_response_length, decrypted_tvb, 0, sizeof(uint16_t), pdu_len);
-		proto_tree_add_item(tree, hf_mapi_decrypted_data, decrypted_tvb, sizeof(uint16_t), pdu_len - sizeof(uint16_t), ENC_NA);
+		if (size >= sizeof(uint16_t)) {
+			proto_item *len_item;
 
-		/* analyze contents */
-		mapi_dissect_element_response_rpcResponse(decrypted_tvb, sizeof(uint16_t), pinfo, tree, di, drep);
-		mapi_dissect_element_handles_cnf(decrypted_tvb, pdu_len, pinfo, tree, di, hf_mapi_mapi_response_handles, drep);
+			pdu_len = tvb_get_letohs(decrypted_tvb, 0);
+			len_item = proto_tree_add_uint(tree, hf_mapi_mapi_response_length, decrypted_tvb, 0, sizeof(uint16_t), pdu_len);
+			if (pdu_len >= sizeof(uint16_t)) {
+				proto_tree_add_item(tree, hf_mapi_decrypted_data, decrypted_tvb, sizeof(uint16_t), pdu_len - sizeof(uint16_t), ENC_NA);
+
+				/* analyze contents */
+				mapi_dissect_element_response_rpcResponse(decrypted_tvb, sizeof(uint16_t), pinfo, tree, di, drep);
+				mapi_dissect_element_handles_cnf(decrypted_tvb, pdu_len, pinfo, tree, di, hf_mapi_mapi_response_handles, drep);
+			} else {
+				proto_item_append_text(len_item, " (invalid, less than 2)");
+			}
+		}
 	}
 
 	if (di->call_data->flags & DCERPC_IS_NDR64) {
@@ -903,14 +911,22 @@ mapi_dissect_struct_request(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, 
 
 		tree = proto_tree_add_subtree(tree, decrypted_tvb, 0, size, ett_mapi_mapi_request, NULL, "Decrypted MAPI Request PDU");
 
-		pdu_len = tvb_get_letohs(decrypted_tvb, 0);
-		proto_tree_add_uint(tree, hf_mapi_mapi_request_length, decrypted_tvb, 0, 2, pdu_len);
-		proto_tree_add_item(tree, hf_mapi_decrypted_data, decrypted_tvb, 2, pdu_len - 2, ENC_NA);
+		if (size >= 2) {
+			proto_item *len_item;
 
-		/* analyze contents */
-		mapi_dissect_element_request_rpcRequest(decrypted_tvb, 2, pinfo, tree, di, drep);
+			pdu_len = tvb_get_letohs(decrypted_tvb, 0);
+			len_item = proto_tree_add_uint(tree, hf_mapi_mapi_request_length, decrypted_tvb, 0, 2, pdu_len);
+			if (pdu_len >= 2) {
+				proto_tree_add_item(tree, hf_mapi_decrypted_data, decrypted_tvb, 2, pdu_len - 2, ENC_NA);
 
-		mapi_dissect_element_handles_cnf(decrypted_tvb, pdu_len, pinfo, tree, di, hf_mapi_mapi_request_handles, drep);
+				/* analyze contents */
+				mapi_dissect_element_request_rpcRequest(decrypted_tvb, 2, pinfo, tree, di, drep);
+
+				mapi_dissect_element_handles_cnf(decrypted_tvb, pdu_len, pinfo, tree, di, hf_mapi_mapi_request_handles, drep);
+			} else {
+				proto_item_append_text(len_item, " (invalid, less than 2)");
+			}
+		}
 	}
 
 	if (di->call_data->flags & DCERPC_IS_NDR64) {
@@ -1229,30 +1245,37 @@ unsigned dissect_RPC_HEADER_EXT(tvbuff_t *tvb, unsigned offset, packet_info *pin
 
 	if (!last){
 		// TODO: Currently we don't support multiple buffers of RPC_HEADER_EXT.
-		return offset;
+		return offset + compressedSize;
 	}
 
 	if (compressed && xored){
 		// TODO: Currently we don't support both compressed and Xored
-		return offset;
+		return offset + compressedSize;
 	}
 
+	/* The decompressed size is known from the header: do not
+	 * decompress more than that. */
 	if (compressed){
 		*ppUncomp_tvb= tvb_child_uncompress_lz77_max(tvb, tvb, offset, compressedSize, uncompressedSize);
-	} else if (xored){
-		*ppUncomp_tvb= mapi_deobfuscate(tvb, offset, pinfo, uncompressedSize);
-	} else if (!compressed && !xored) {
-		*ppUncomp_tvb = tvb_new_subset_length(tvb, offset, uncompressedSize);
-	} else {
-		return offset;
+	} else if (compressedSize == uncompressedSize) {
+		/* Without compression Size and SizeActual are the same. */
+		if (xored) {
+			*ppUncomp_tvb= mapi_deobfuscate(tvb, offset, pinfo, uncompressedSize);
+		} else {
+			*ppUncomp_tvb = tvb_new_subset_length(tvb, offset, uncompressedSize);
+		}
 	}
+
+	/* Skip the payload in all cases, so that the fields after it are
+	 * not read from inside the payload. */
+	offset += compressedSize;
 
 	if (!(*ppUncomp_tvb) || tvb_reported_length(*ppUncomp_tvb) != uncompressedSize) {
 		*ppUncomp_tvb= NULL;
+		proto_item_append_text(rpcItem, " (invalid or undecodable data)");
+		proto_item_set_len(rpcItem, offset-old_offset);
 		return offset;
 	}
-
-	offset += compressedSize;
 
 	proto_item_set_len(rpcItem, offset-old_offset);
 
