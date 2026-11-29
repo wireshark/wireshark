@@ -889,11 +889,13 @@
   ],
   "TestDissectDcerpcBudb": [
    "epan/dissectors/dcerpc/budb/packet-dcerpc-budb-template.c",
+   "epan/dissectors/dcerpc/budb/packet-dcerpc-budb.c",
    "epan/dissectors/packet-dcerpc-budb.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
   "TestDissectDcerpcButc": [
    "epan/dissectors/dcerpc/butc/packet-dcerpc-butc-template.c",
+   "epan/dissectors/dcerpc/butc/packet-dcerpc-butc.c",
    "epan/dissectors/packet-dcerpc-butc.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
@@ -1867,10 +1869,6 @@
    "epan/dissectors/packet-gprscdr.c",
    "epan/dissectors/packet-gtp.c"
   ],
-  "TestDissectGquic": [
-   "epan/dissectors/packet-gquic.c",
-   "epan/dissectors/packet-tls.c"
-  ],
   "TestDissectGre": [
    "epan/dissectors/packet-arp.c",
    "epan/dissectors/packet-cdp.c",
@@ -1899,17 +1897,9 @@
    "epan/dissectors/packet-gsm_a_rp.c",
    "epan/dissectors/packet-rrc.c"
   ],
-  "TestDissectGsmADtap": [
-   "epan/dissectors/packet-gsm_a_dtap.c",
-   "epan/dissectors/packet-gsm_a_rp.c"
-  ],
   "TestDissectGsmAGm": [
    "epan/dissectors/packet-gsm_a_gm.c",
    "epan/dissectors/packet-rrc.c"
-  ],
-  "TestDissectGsmARp": [
-   "epan/dissectors/packet-gsm_a_rp.c",
-   "epan/dissectors/packet-gsm_sms.c"
   ],
   "TestDissectGsmARr": [
    "epan/dissectors/packet-gsm_a_rr.c",
@@ -2032,32 +2022,8 @@
    "epan/dissectors/packet-negoex.c",
    "epan/dissectors/packet-ntlmssp.c"
   ],
-  "TestDissectGtp": [
-   "epan/dissectors/packet-arp.c",
-   "epan/dissectors/packet-bssgp.c",
-   "epan/dissectors/packet-e212.c",
-   "epan/dissectors/packet-gtp.c",
-   "epan/dissectors/packet-gtpv2.c",
-   "epan/dissectors/packet-pdcp-lte.c",
-   "epan/dissectors/packet-pdcp-nr.c",
-   "epan/dissectors/packet-ppp.c",
-   "epan/dissectors/packet-pppoe.c",
-   "epan/dissectors/packet-radius.c",
-   "epan/dissectors/packet-sndcp-xid.c"
-  ],
-  "TestDissectGtpv2": [
-   "epan/dissectors/packet-diameter.c",
-   "epan/dissectors/packet-gtpv2.c",
-   "epan/dissectors/packet-json.c",
-   "epan/dissectors/packet-nas_eps.c",
-   "epan/dissectors/packet-ppp.c",
-   "epan/dissectors/packet-radius.c"
-  ],
   "TestDissectGue": [
    "epan/dissectors/packet-gue.c"
-  ],
-  "TestDissectGvcp": [
-   "epan/dissectors/packet-gvcp.c"
   ],
   "TestDissectGvrp": [
    "epan/dissectors/packet-gvrp.c"
@@ -2072,11 +2038,6 @@
   "TestDissectH221Nonstd": [
    "epan/dissectors/packet-h221_nonstd.c"
   ],
-  "TestDissectH223": [
-   "epan/dissectors/packet-h221_nonstd.c",
-   "epan/dissectors/packet-h223.c",
-   "epan/dissectors/packet-sdp.c"
-  ],
   "TestDissectH224": [
    "epan/dissectors/packet-h224.c",
    "epan/dissectors/packet-sdp.c"
@@ -2089,19 +2050,6 @@
    "epan/dissectors/packet-h225.c",
    "epan/dissectors/packet-h235.c",
    "epan/dissectors/packet-mikey.c"
-  ],
-  "TestDissectH245": [
-   "epan/dissectors/packet-h245.c",
-   "epan/dissectors/packet-h460.c",
-   "epan/dissectors/packet-rtcp.c",
-   "epan/dissectors/packet-rtp.c",
-   "epan/dissectors/packet-t38.c"
-  ],
-  "TestDissectH248": [
-   "epan/dissectors/packet-h248.c",
-   "epan/dissectors/packet-h248_10.c",
-   "epan/dissectors/packet-h248_7.c",
-   "epan/dissectors/packet-megaco.c"
   ],
   "TestDissectH2483gpp": [
    "epan/dissectors/packet-h248.c",
