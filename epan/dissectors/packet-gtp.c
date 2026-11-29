@@ -9847,7 +9847,8 @@ static unsigned
 decode_gtp_rel_pack(tvbuff_t * tvb, unsigned offset, packet_info * pinfo _U_, proto_tree * tree, session_args_t * args _U_)
 {
 
-    uint16_t    length, n, number;
+    uint16_t    length, number;
+    unsigned    n;
     proto_tree *ext_tree_rel_pack;
 
     length = tvb_get_ntohs(tvb, offset + 1);
@@ -9875,7 +9876,8 @@ static unsigned
 decode_gtp_can_pack(tvbuff_t * tvb, unsigned offset, packet_info * pinfo _U_, proto_tree * tree, session_args_t * args _U_)
 {
 
-    uint16_t    length, n, number;
+    uint16_t    length, number;
+    unsigned    n;
     proto_tree *ext_tree_can_pack;
 
     length = tvb_get_ntohs(tvb, offset + 1);
@@ -9997,7 +9999,7 @@ decode_gtp_data_req(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto_
             proto_tree_add_uint(cdr_dr_tree, hf_gtp_cdr_length, tvb, offset, 2, cdr_length);
             offset+=2;
             proto_tree_add_item(cdr_dr_tree, hf_gtp_cdr_context, tvb, offset, cdr_length, ENC_NA);
-            next_tvb = tvb_new_subset_remaining(tvb, offset);
+            next_tvb = tvb_new_subset_length(tvb, offset, cdr_length);
 
             /* XXX this is for release 6, may not work for higher releases */
             if(format==1) {
@@ -10036,7 +10038,8 @@ static unsigned
 decode_gtp_data_resp(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto_tree * tree, session_args_t * args)
 {
 
-    uint16_t         length, n;
+    uint16_t         length;
+    unsigned         n;
     proto_tree      *ext_tree_data_resp;
     gtp_msg_hash_t  *gcrp = NULL;
     unsigned         request_responded_seq_no = 0;
@@ -11312,7 +11315,12 @@ dissect_gtp_common(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
     }
     proto_item_set_end(ti, tvb, offset);
 
-    if ((gtp_hdr->message == GTP_MSG_TPDU) && (tvb_reported_length_remaining(tvb, offset) > 0)) {
+    if ((gtp_hdr->message == GTP_MSG_TPDU) && (tvb_reported_length_remaining(tvb, offset) > 0)
+            && (wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth)) {
+        /* GTP-U can carry IP carrying GTP-U, and so on */
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_gtp_tpdu_nesting, tvb, offset);
+    } else if ((gtp_hdr->message == GTP_MSG_TPDU) && (tvb_reported_length_remaining(tvb, offset) > 0)) {
+        increment_dissection_depth(pinfo);
         switch (dissect_tpdu_as) {
         case GTP_TPDU_AS_TPDU_HEUR: {
             heur_dtbl_entry_t *hdtbl_entry;
@@ -11349,6 +11357,7 @@ dissect_gtp_common(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
             proto_tree_add_item(tree, hf_gtp_tpdu_data, tvb, offset, -1, ENC_NA);
             break;
         }
+        decrement_dissection_depth(pinfo);
     }
 
     tap_queue_packet(gtpv1_tap,pinfo, gtp_hdr);
