@@ -6575,6 +6575,34 @@ class TestDissectPcapngProcessInformation:
                 ' && frame.darwin.process_info.epname == "launchd"'),
         ])
 
+    def test_frame_process_info_many_options(self, cmd_tshark, capture_file, test_env):
+        '''frame_process_options.pcapng.gz has 100 process information
+        blocks for process 1 that all started after the packets, and two
+        for process 2, "old" before the packets and "new" after them.
+        Frame 1 (process 2) is matched with "old", frame 2 (process 1)
+        with the last block, "late99", as every block started later. Frame
+        3 has 70 process options: 64 processes are shown and the
+        frame.process.too_many expert info for the rest ("Frame: Limit the
+        process options shown for a packet"). The result is the same in
+        one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('frame_process_options.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.process.pid',
+                    '-eframe.process.name', '-eframe.process.too_many',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert rows[0][:3] == ['1', '2', 'old']
+            assert rows[1][:3] == ['2', '1', 'late99']
+            assert rows[0][3] == rows[1][3] == ''
+            assert rows[2][1] == ','.join(['1'] * 64)
+            assert rows[2][2] == ','.join(['late99'] * 64)
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('frame_process_options.pcapng.gz'),
+                    '-Y', 'frame.process.too_many', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['3']
+
 
 class TestDissectDnsMqtype:
     '''DNS Multiple QTYPEs EDNS options (RFC 10029).'''
