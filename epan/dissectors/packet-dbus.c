@@ -21,6 +21,7 @@
 #include <epan/tfs.h>
 #include <wsutil/ws_roundup.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include "packet-tcp.h"
 
 #define DBUS_MAX_ARRAY_LEN (64 * 1024 * 1024)
@@ -250,6 +251,15 @@ typedef struct {
 typedef struct {
 	wmem_map_t *packets;
 } dbus_conv_info_t;
+
+/* State resolved on the first pass and kept per frame (and message serial),
+ * because the maps below are updated by later frames (serial reuse). */
+typedef struct {
+	dbus_transaction_t *trans;
+	const char *request_dest;
+	const char *sender_well_known;
+	const char *destination_well_known;
+} dbus_frame_info_t;
 
 static wmem_map_t *request_info_map;
 static wmem_map_t *unique_name_map;
@@ -950,6 +960,16 @@ dissect_dbus_body(dbus_packet_t *packet) {
 	return err;
 }
 
+static dbus_frame_info_t *
+get_frame_info(dbus_packet_t *packet) {
+	dbus_frame_info_t *fi = (dbus_frame_info_t *)p_get_proto_data(wmem_file_scope(), packet->pinfo, proto_dbus, packet->serial);
+	if (!fi && !PINFO_FD_VISITED(packet->pinfo)) {
+		fi = wmem_new0(wmem_file_scope(), dbus_frame_info_t);
+		p_add_proto_data(wmem_file_scope(), packet->pinfo, proto_dbus, packet->serial, fi);
+	}
+	return fi;
+}
+
 static void
 update_unique_name_map(const char *name1, const char *name2) {
 	const char *unique_name;
@@ -979,8 +999,9 @@ update_unique_name_map(const char *name1, const char *name2) {
 static void
 add_conversation(dbus_packet_t *packet, proto_tree *header_field_tree) {
 	bool is_request;
-	char *request_dest;
+	const char *request_dest;
 	char *key;
+	dbus_frame_info_t *fi = get_frame_info(packet);
 
 	if (!packet->sender || !packet->destination) {
 		// in a peer-to-peer setup, sender and destination can be unset, in which case conversation tracking
@@ -1006,17 +1027,24 @@ add_conversation(dbus_packet_t *packet, proto_tree *header_field_tree) {
 		// To find the correct response, match the request sender + serial with the response destination +
 		// reply serial.
 		if (!PINFO_FD_VISITED(packet->pinfo)) {
-			request_dest = wmem_strdup(wmem_file_scope(), packet->destination);
+			char *dest_copy = wmem_strdup(wmem_file_scope(), packet->destination);
 			key = wmem_strdup_printf(wmem_file_scope(), "%s %u", packet->sender, packet->serial);
-			wmem_map_insert(request_info_map, key, request_dest);
+			wmem_map_insert(request_info_map, key, dest_copy);
 		}
 		break;
 	case DBUS_MESSAGE_TYPE_METHOD_RETURN:
 	case DBUS_MESSAGE_TYPE_ERROR:
 		is_request = false;
 
-		key = wmem_strdup_printf(packet->pinfo->pool, "%s %u", packet->destination, packet->reply_serial);
-		request_dest = (char *)wmem_map_lookup(request_info_map, key);
+		if (!PINFO_FD_VISITED(packet->pinfo)) {
+			key = wmem_strdup_printf(packet->pinfo->pool, "%s %u", packet->destination, packet->reply_serial);
+			request_dest = (const char *)wmem_map_lookup(request_info_map, key);
+			if (fi) {
+				fi->request_dest = request_dest;
+			}
+		} else {
+			request_dest = fi ? fi->request_dest : NULL;
+		}
 		if (request_dest && !g_str_equal(request_dest, packet->sender)) {
 			// Replace the sender address of the response with the destination address of the request, so
 			// the conversation can be found.
@@ -1060,13 +1088,15 @@ add_conversation(dbus_packet_t *packet, proto_tree *header_field_tree) {
 			wmem_map_insert(conv_info->packets, GUINT_TO_POINTER(packet->serial), (void *)trans);
 		} else {
 			trans = (dbus_transaction_t *)wmem_map_lookup(conv_info->packets, GUINT_TO_POINTER(packet->reply_serial));
-			if (trans) {
+			if (trans && trans->rep_frame == 0) {
 				trans->rep_frame = packet->pinfo->num;
 			}
 		}
+		if (fi) {
+			fi->trans = trans;
+		}
 	} else {
-		uint32_t request_serial = is_request ? packet->serial : packet->reply_serial;
-		trans = (dbus_transaction_t *)wmem_map_lookup(conv_info->packets, GUINT_TO_POINTER(request_serial));
+		trans = fi ? fi->trans : NULL;
 	}
 
 	if (!trans) {
@@ -1074,8 +1104,10 @@ add_conversation(dbus_packet_t *packet, proto_tree *header_field_tree) {
 	}
 
 	if (is_request) {
-		proto_item *it = proto_tree_add_uint(header_field_tree, hf_dbus_response_in, ptvcursor_tvbuff(packet->cursor), 0, 0, trans->rep_frame);
-		proto_item_set_generated(it);
+		if (trans->rep_frame != 0) {
+			proto_item *it = proto_tree_add_uint(header_field_tree, hf_dbus_response_in, ptvcursor_tvbuff(packet->cursor), 0, 0, trans->rep_frame);
+			proto_item_set_generated(it);
+		}
 	} else {
 		nstime_t ns;
 		proto_item *it;
@@ -1106,9 +1138,18 @@ static void
 resolve_unique_name(dbus_packet_t *packet, proto_tree *header_field_tree) {
 	proto_item *it;
 	tvbuff_t *tvb = ptvcursor_tvbuff(packet->cursor);
+	dbus_frame_info_t *fi = get_frame_info(packet);
 
 	if (packet->sender) {
-		const char *sender_well_known = (const char *)wmem_map_lookup(unique_name_map, packet->sender);
+		const char *sender_well_known;
+		if (!PINFO_FD_VISITED(packet->pinfo)) {
+			sender_well_known = (const char *)wmem_map_lookup(unique_name_map, packet->sender);
+			if (fi) {
+				fi->sender_well_known = sender_well_known;
+			}
+		} else {
+			sender_well_known = fi ? fi->sender_well_known : NULL;
+		}
 		if (sender_well_known) {
 			set_address(&packet->pinfo->src, AT_STRINGZ, (int)strlen(sender_well_known)+1, sender_well_known);
 			it = proto_tree_add_string(header_field_tree, hf_dbus_sender, tvb, 0, 0, sender_well_known);
@@ -1117,7 +1158,15 @@ resolve_unique_name(dbus_packet_t *packet, proto_tree *header_field_tree) {
 	}
 
 	if (packet->destination) {
-		const char *destination_well_known = (const char *)wmem_map_lookup(unique_name_map, packet->destination);
+		const char *destination_well_known;
+		if (!PINFO_FD_VISITED(packet->pinfo)) {
+			destination_well_known = (const char *)wmem_map_lookup(unique_name_map, packet->destination);
+			if (fi) {
+				fi->destination_well_known = destination_well_known;
+			}
+		} else {
+			destination_well_known = fi ? fi->destination_well_known : NULL;
+		}
 		if (destination_well_known) {
 			set_address(&packet->pinfo->dst, AT_STRINGZ, (int)strlen(destination_well_known)+1, destination_well_known);
 			it = proto_tree_add_string(header_field_tree, hf_dbus_destination, tvb, 0, 0, destination_well_known);

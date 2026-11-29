@@ -36049,7 +36049,10 @@ class TestDissectDbus:
     def test_dbus_tracking(self, cmd_tshark, capture_file, test_env):
         '''Requests and replies are matched by sender and serial, also
         when the reply comes from the unique name of the destination or
-        from the bus; a unique name is resolved to its well-known name.'''
+        from the bus; a unique name is resolved to its well-known name
+        only once that name is known (frame 23 keeps the unique name, as
+        in one pass). Requests without a reply (18, 36, 37) have no
+        Response In item (beae37a1ca).'''
         stdout = self.run_tshark(cmd_tshark, capture_file, test_env,
                 '-2', '-Y', 'dbus.response_in || dbus.response_to',
                 '-Tfields', '-eframe.number', '-edbus.response_in',
@@ -36064,16 +36067,13 @@ class TestDissectDbus:
             '10\t\t9\torg.freedesktop.DBus\t:1.42\tEject',
             '11\t12\t\t:1.42\t:1.7,com.example.MusicPlayer1\tNested_1',
             '12\t\t11\t:1.7,com.example.MusicPlayer1\t:1.42\tNested_1',
-            '18\t0\t\t:1.42\torg.ex-ample.Svc2\t_m2',
             '19\t20\t\t:1.99\tcom.example.Exp\tGet',
             '20\t\t19\tcom.example.Exp\t:1.99\tGet',
-            '23\t24\t\t:1.42\t:1.30,com.example.Svc3\tQ',
+            '23\t24\t\t:1.42\t:1.30\tQ',
             '24\t\t23\tcom.example.Svc3\t:1.42\tQ',
             '25\t26\t\t:1.42\t:1.31\tR',
             '26\t\t25\t:1.32\t:1.42\tR',
             '33\t38,38\t\t:1.5,:1.5\tcom.example.T,com.example.T\tA,B',
-            '36\t0\t\t:1.5\tcom.example.T\tPut',
-            '37\t0\t\t:1.5\tcom.example.T\tC',
             '38\t\t33,33\t:1.6,com.example.T,:1.6,com.example.T\t:1.5,:1.5\tA,B',
         ]
 
