@@ -14,6 +14,7 @@
 #include <wsutil/array.h>
 #include <epan/packet.h>
 #include <epan/tfs.h>
+#include <epan/exceptions.h>
 
 #include "packet-dcerpc.h"
 #include "packet-dcerpc-nt.h"
@@ -6845,9 +6846,12 @@ drsuapi_dissect_element_DsGetNCChangesMSZIPCtr1_ts_(tvbuff_t *tvb _U_, unsigned 
 		offset = dissect_ndr_uint3264(tvb, offset, pinfo, tree, di, drep, hf_drsuapi_drsuapi_DsGetNCChangesMSZIPCtr1_ts_, &size);
 		di->call_data->flags &= ~DCERPC_IS_NDR64;
 		subtvb = tvb_new_subset_length(tvb, offset, (const unsigned)size);
-		drsuapi_dissect_element_DsGetNCChangesMSZIPCtr1_ts__(subtvb, 0, pinfo, tree, di, drep);
+		TRY {
+			drsuapi_dissect_element_DsGetNCChangesMSZIPCtr1_ts__(subtvb, 0, pinfo, tree, di, drep);
+		} FINALLY {
+			di->call_data->flags = saved_flags;
+		} ENDTRY;
 		offset += (unsigned)size;
-		di->call_data->flags = saved_flags;
 	}
 
 	return offset;
@@ -6937,9 +6941,12 @@ drsuapi_dissect_element_DsGetNCChangesMSZIPCtr6_ts_(tvbuff_t *tvb _U_, unsigned 
 		offset = dissect_ndr_uint3264(tvb, offset, pinfo, tree, di, drep, hf_drsuapi_drsuapi_DsGetNCChangesMSZIPCtr6_ts_, &size);
 		di->call_data->flags &= ~DCERPC_IS_NDR64;
 		subtvb = tvb_new_subset_length(tvb, offset, (const unsigned)size);
-		drsuapi_dissect_element_DsGetNCChangesMSZIPCtr6_ts__(subtvb, 0, pinfo, tree, di, drep);
+		TRY {
+			drsuapi_dissect_element_DsGetNCChangesMSZIPCtr6_ts__(subtvb, 0, pinfo, tree, di, drep);
+		} FINALLY {
+			di->call_data->flags = saved_flags;
+		} ENDTRY;
 		offset += (unsigned)size;
-		di->call_data->flags = saved_flags;
 	}
 
 	return offset;
@@ -7029,9 +7036,12 @@ drsuapi_dissect_element_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr1_ts_(tvbuff_t *tvb 
 		offset = dissect_ndr_uint3264(tvb, offset, pinfo, tree, di, drep, hf_drsuapi_drsuapi_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr1_ts_, &size);
 		di->call_data->flags &= ~DCERPC_IS_NDR64;
 		subtvb = tvb_new_subset_length(tvb, offset, (const unsigned)size);
-		drsuapi_dissect_element_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr1_ts__(subtvb, 0, pinfo, tree, di, drep);
+		TRY {
+			drsuapi_dissect_element_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr1_ts__(subtvb, 0, pinfo, tree, di, drep);
+		} FINALLY {
+			di->call_data->flags = saved_flags;
+		} ENDTRY;
 		offset += (unsigned)size;
-		di->call_data->flags = saved_flags;
 	}
 
 	return offset;
@@ -7121,9 +7131,12 @@ drsuapi_dissect_element_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr6_ts_(tvbuff_t *tvb 
 		offset = dissect_ndr_uint3264(tvb, offset, pinfo, tree, di, drep, hf_drsuapi_drsuapi_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr6_ts_, &size);
 		di->call_data->flags &= ~DCERPC_IS_NDR64;
 		subtvb = tvb_new_subset_length(tvb, offset, (const unsigned)size);
-		drsuapi_dissect_element_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr6_ts__(subtvb, 0, pinfo, tree, di, drep);
+		TRY {
+			drsuapi_dissect_element_DsGetNCChangesWIN2K3_LZ77_DIRECT2Ctr6_ts__(subtvb, 0, pinfo, tree, di, drep);
+		} FINALLY {
+			di->call_data->flags = saved_flags;
+		} ENDTRY;
 		offset += (unsigned)size;
-		di->call_data->flags = saved_flags;
 	}
 
 	return offset;

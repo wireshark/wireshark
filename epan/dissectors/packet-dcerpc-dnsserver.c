@@ -14,6 +14,7 @@
 #include <wsutil/array.h>
 #include <epan/packet.h>
 #include <epan/tfs.h>
+#include <epan/exceptions.h>
 
 #include "packet-dcerpc.h"
 #include "packet-dcerpc-nt.h"
@@ -2910,9 +2911,12 @@ dnsserver_dissect_element_DnssrvEnumRecords2_record_buffer_(tvbuff_t *tvb _U_, u
 		offset = dissect_ndr_uint3264(tvb, offset, pinfo, tree, di, drep, hf_dnsserver_DnssrvEnumRecords2_record_buffer_, &size);
 		di->call_data->flags &= ~DCERPC_IS_NDR64;
 		subtvb = tvb_new_subset_length(tvb, offset, (const unsigned)size);
-		dnsserver_dissect_element_DnssrvEnumRecords2_record_buffer__(subtvb, 0, pinfo, tree, di, drep);
+		TRY {
+			dnsserver_dissect_element_DnssrvEnumRecords2_record_buffer__(subtvb, 0, pinfo, tree, di, drep);
+		} FINALLY {
+			di->call_data->flags = saved_flags;
+		} ENDTRY;
 		offset += (unsigned)size;
-		di->call_data->flags = saved_flags;
 	}
 
 	return offset;

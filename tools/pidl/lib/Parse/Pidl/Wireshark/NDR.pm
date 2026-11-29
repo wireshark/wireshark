@@ -460,14 +460,23 @@ sub ElementLevel($$$$$$$$)
 		$self->pidl_code("di->call_data->flags &= ~DCERPC_IS_NDR64;");
 
 		$self->pidl_code("subtvb = tvb_new_subset_length(tvb, offset, (const unsigned)size);");
+		# Restore the flag even if the subdissector throws
+		$self->{uses_exceptions} = 1;
+		$self->pidl_code("TRY {");
+		$self->indent;
 		if ($param ne 0) {
 			$self->{conformance}->{dissectorparams}->{$myname}->{USED} = 1;
 			$self->pidl_code("$myname\_(subtvb, 0, pinfo, tree, di, drep, $param);");
 		} else {
 			$self->pidl_code("$myname\_(subtvb, 0, pinfo, tree, di, drep);");
 		}
-		$self->pidl_code("offset += (unsigned)size;");
+		$self->deindent;
+		$self->pidl_code("} FINALLY {");
+		$self->indent;
 		$self->pidl_code("di->call_data->flags = saved_flags;");
+		$self->deindent;
+		$self->pidl_code("} ENDTRY;");
+		$self->pidl_code("offset += (unsigned)size;");
 		$self->deindent;
 		$self->pidl_code("}");
 	} elsif ($_->{TYPE} eq "PIPE") {
@@ -1267,6 +1276,10 @@ sub Parse($$$$$)
 		$self->ProcessInterface($_) if ($_->{TYPE} eq "INTERFACE");
 		$self->ProcessImport(@{$_->{PATHS}}) if ($_->{TYPE} eq "IMPORT");
 		$self->ProcessInclude(@{$_->{PATHS}}) if ($_->{TYPE} eq "INCLUDE");
+	}
+
+	if ($self->{uses_exceptions}) {
+		$self->{res}->{headers} =~ s/#include <epan\/tfs.h>\n/#include <epan\/tfs.h>\n#include <epan\/exceptions.h>\n/;
 	}
 
 	$self->{res}->{ett} = DumpEttDeclaration($self->{ett});
