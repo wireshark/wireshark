@@ -64135,6 +64135,47 @@ class TestDissectFortinetFgcp:
         assert rows == [['15', '0x2a2a', '0x0001', '17', '4003'],
                         ['16', '0x2a2b', '0x0002', '17', '4001']]
 
+    def test_fortinet_fgcp_robust(self, cmd_tshark, capture_file, test_env):
+        '''fortinet_fgcp_robust.pcap.gz. Frame 1: an interface inventory
+        of 40 entries in a decompressed buffer without NUL bytes; every
+        interface name is the 16 byte name field and no more ("FGCP: Read
+        only the interface name field in the inventory"). Frame 2: TLVs
+        whose length differs from the size of their value (a 3 byte
+        VCLUSTER_ID, a 10 byte HA_CHECKSUM, an empty OVERRIDE); all five
+        TLVs are found and the values after them are not misread ("FGCP:
+        Advance heartbeat TLVs by their length"). No expert infos, in one
+        and two passes.'''
+        cap = capture_file('fortinet_fgcp_robust.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 1', '-Tfields',
+                    '-efortinet_fgcp.hb.tlv.interface_inventory.number',
+                    '-efortinet_fgcp.hb.tlv.interface_inventory.name',
+                ), encoding='utf-8', env=test_env)
+            number, names = stdout.rstrip('\n').split('\t')
+            assert number == '40'
+            assert names.split(',') == ['A' * 16] * 40
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 1', '-V', '-O', 'fortinet_fgcp_hb',
+                ), encoding='utf-8', env=test_env)
+            names = [l.strip() for l in stdout.splitlines() if 'Interface: A' in l]
+            assert len(names) == 40
+            assert all(l.startswith('Interface: ' + 'A' * 16) and
+                       not l.startswith('Interface: ' + 'A' * 17) for l in names)
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 2', '-Tfields',
+                    '-efortinet_fgcp.hb.tlv.type', '-efortinet_fgcp.hb.tlv.length',
+                    '-efortinet_fgcp.hb.tlv.vcluster_id', '-efortinet_fgcp.hb.tlv.priority',
+                    '-efortinet_fgcp.hb.tlv.override',
+                    '-efortinet_fgcp.hb.tlv.ha_checksum.global',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.rstrip('\n').split('\t') == [
+                '0x000b,0x000c,0x003c,0x000d,0x000d', '3,1,10,0,1', '7', '85', '1', '']
+
 
 class TestDissectFortinetSso:
     @staticmethod
