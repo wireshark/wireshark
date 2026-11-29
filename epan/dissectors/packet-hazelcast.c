@@ -243,7 +243,11 @@ static unsigned get_hazelcast_message_len(packet_info *pinfo _U_, tvbuff_t *tvb,
     /*
      *    * That length doesn't include the length of the header itself add that in.
      */
-    return messageLength + headerKeyLength + headerValueLength + 13;
+    {
+        /* The sum of three 32-bit values can wrap; clamp it. */
+        uint64_t total = (uint64_t)messageLength + headerKeyLength + headerValueLength + 13;
+        return (total > INT32_MAX) ? INT32_MAX : (unsigned)total;
+    }
 
 }
 
