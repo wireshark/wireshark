@@ -59471,6 +59471,25 @@ class TestDissectEtch:
         assert flt in ('1.5', '1,5')
         assert dbl in ('-2.25', '-2,25')
 
+    def test_etch_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''etch_depth_leak.pcap.gz is one Exported PDU frame naming
+        etch_tcp with 6 PDUs, each nesting 100 structs and then truncated.
+        The dissection depth is restored after each PDU (it leaked and the
+        depth assertion fired at the fifth), so every PDU is shown, with
+        the nesting expert info and a malformed (truncated) mark, in one
+        and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('etch_depth_leak.pcap.gz'),
+                    '-Tfields', '-eframe.protocols', '-e_ws.malformed',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            protocols, malformed, expert = stdout.rstrip('\n').split('\t')
+            assert protocols == 'exported_pdu:etch'
+            assert malformed.split(',').count('_ws.malformed') == 6
+            assert expert.count('Etch values nested too deeply, not dissected') == 6
+            assert 'assert' not in expert.lower()
+
 
 class TestDissectEth:
     '''Ethernet (packet-eth.c) from the synthetic capture
