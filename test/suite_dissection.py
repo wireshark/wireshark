@@ -60208,8 +60208,11 @@ class TestDissectEtw:
         return [int(n) for n in stdout.split()]
 
     def test_etw_no_malformed(self, cmd_tshark, capture_file, test_env):
-        '''37 records, none malformed or with an expert info, in one and
-        two passes (the ERF record of the reproducer is frame 36).'''
+        '''37 records (the ERF record of the reproducer is frame 36), in
+        one and two passes. The only malformed record or expert info is
+        the bad pointer of frame 6, an extended data pointer of
+        0x100000000 that is rejected since "ETW: Reject offsets that do
+        not fit an int" (it was skipped silently before).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('etw_coverage.pcapng.gz'),
                 '-Tfields', '-eframe.number',
@@ -60217,9 +60220,37 @@ class TestDissectEtw:
         assert len(stdout.split()) == 37
         for passes in ((), ('-2',)):
             assert self._frames(cmd_tshark, capture_file, test_env,
-                    '_ws.malformed || _ws.expert', *passes) == []
+                    '_ws.malformed || _ws.expert', *passes) == [6]
+            assert self._frames(cmd_tshark, capture_file, test_env,
+                    'etw.bad_pointer', *passes) == [6]
         assert self._frames(cmd_tshark, capture_file, test_env, 'etw.size') == \
             [n for n in range(1, 38) if n != 36]
+
+    def test_etw_strings_bounded(self, cmd_tshark, capture_file, test_env):
+        '''etw_bound.pcapng.gz has two 2 KiB records. Frame 1 has 244
+        properties whose key is the whole record, frame 2 has 40 SRC_ADDR
+        TLVs whose string is more than half of the record. The strings
+        read from absolute offsets may not be longer than the record
+        together ("ETW: Bound the strings read from absolute offsets"):
+        etw.bound_exceeded is set in both and the items stop at the
+        second property (frame 1) and the second TLV (frame 2). The result
+        is the same in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('etw_bound.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-eetw.bound_exceeded',
+                    '-eetw.prop.offset', '-eetw.tlv.type',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2']
+            assert rows[0][2:] == ['0,0', '']
+            assert rows[1][2:] == ['', '3,3']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('etw_bound.pcapng.gz'),
+                    '-Y', 'etw.bound_exceeded',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['1', '2']
 
     def test_etw_event_types(self, cmd_tshark, capture_file, test_env):
         '''Manifest, WPP, classic and TraceLogging events, the provider
