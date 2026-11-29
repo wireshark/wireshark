@@ -211,26 +211,45 @@ def obf_pw(pw):
 
 def login7(ver, user='sa', pw='Pa55', host='client1', app='tdsapp', srv='sqlhost',
            lib='tdslib', loc='us_english', db='master', sspi=b'', pktsize=4096,
-           empty_fields=False):
-    fields = [u16(host), u16(user), obf_pw(pw), u16(app), u16(srv), b'', u16(lib), u16(loc), u16(db)]
+           empty_fields=False, features=None, atch='', newpw='', sspi_long=False):
+    """LOGIN7; features: the FeatureExt block as [(id, data)] (fExtension, TDS
+    7.4), after the other data; atch: a file to attach; newpw: a new password;
+    sspi_long: the length of the SSPI data in cbSSPILong."""
+    ext = b'\0\0\0\0' if features is not None else b''    # ibFeatureExtLong, set below
+    fields = [u16(host), u16(user), obf_pw(pw), u16(app), u16(srv), ext, u16(lib), u16(loc), u16(db)]
     if empty_fields:
-        fields = [u16(host), u16(user), b'', u16(app), u16(srv), b'', u16(lib), u16(loc), u16(db)]
+        fields[2] = b''
     base = 94
     offs = []
     lens = b''
     data = b''
-    for fld in fields:
+    for i, fld in enumerate(fields):
         offs.append(base + len(data))
-        lens += struct.pack('<HH', base + len(data), len(fld) // 2)
+        # characters, the extension in bytes
+        lens += struct.pack('<HH', base + len(data), len(fld) if i == 5 else len(fld) // 2)
         data += fld
+    atch_off = base + len(data) if atch else base
+    data += u16(atch)
+    chg_off = base + len(data) if newpw else base
+    data += obf_pw(newpw)
     sspi_off = base + len(data)
     data += sspi
+    if features is not None:
+        feat = struct.pack('<I', base + len(data))
+        data = data[:offs[5] - base] + feat + data[offs[5] - base + 4:] + featurelist(features)
     total = base + len(data)
     hdr = struct.pack('<III', total, ver, pktsize) + struct.pack('>I', 0x07000000)
-    hdr += struct.pack('<II', 4321, 0) + bytes([0xe0, 0x03, 0x00, 0x00]) + struct.pack('<iI', -60, 0x00d00409)
-    tail = b'\x02\0\0\0\0\x01' + struct.pack('<HH', sspi_off, len(sspi)) + struct.pack('<HH', base, 0)
-    tail += struct.pack('<HH', base, 0) + struct.pack('<I', 0)
+    flags3 = 0x10 if features is not None else 0x00
+    hdr += struct.pack('<II', 4321, 0) + bytes([0xe0, 0x03, 0x00, flags3]) + struct.pack('<iI', -60, 0x00d00409)
+    tail = b'\x02\0\0\0\0\x01' + struct.pack('<HH', sspi_off, 0xffff if sspi_long else len(sspi))
+    tail += struct.pack('<HH', atch_off, len(atch)) + struct.pack('<HH', chg_off, len(newpw))
+    tail += struct.pack('<I', len(sspi) if sspi_long else 0)
     return hdr + lens + tail + data
+
+
+def featurelist(feats):
+    """A FeatureExt list: [(feature id, data)], then the terminator."""
+    return b''.join(bytes([fid]) + struct.pack('<I', len(d)) + d for fid, d in feats) + b'\xff'
 
 
 NTLM_NEG = b'NTLMSSP\0' + struct.pack('<IIHHIHHI', 1, 0xe2088297, 0, 0, 32, 0, 0, 32)
@@ -267,12 +286,16 @@ def t_largec(t, size):
     return bytes([t]) + struct.pack('<H', size) + COLL
 
 
-def colmeta(cols, old=False, flags=0x0009):
-    """COLMETADATA token; cols = [(name, typeinfo)]; old: 16 bit user type (TDS 7.1)."""
-    b = struct.pack('<H', len(cols))
-    for name, ti in cols:
+def colmeta(cols, old=False, flags=0x0009, cek=b''):
+    """COLMETADATA token; cols = [(name, typeinfo)], or [(name, typeinfo, flags,
+    crypto metadata)] with column encryption; old: 16 bit user type (TDS 7.1);
+    cek: the CekTable when column encryption was negotiated."""
+    b = struct.pack('<H', len(cols)) + cek
+    for col in cols:
+        name, ti = col[:2]
+        cflags, crypto = col[2:] if len(col) == 4 else (flags, b'')
         b += (struct.pack('<H', 0) if old else struct.pack('<I', 0))
-        b += struct.pack('<H', flags) + ti + bytes([len(name)]) + u16(name)
+        b += struct.pack('<H', cflags) + ti + crypto + bytes([len(name)]) + u16(name)
     return b'\x81' + b
 
 
@@ -329,6 +352,87 @@ def loginack(ver, prog='Microsoft SQL Server', pv=0x0f000fa0, f=F7):
 
 def returnstatus(v, f=F7):
     return b'\x79' + f.p4(v & 0xffffffff)
+
+
+def tabname(tables):
+    """TABNAME token; tables = [[part, ...]] (TDS 7.1 Revision 1 and later)."""
+    return tok2(0xa4, b''.join(tblname(parts) for parts in tables))
+
+
+def colinfo(cols):
+    """COLINFO token; cols = [(colnum, tablenum, status, base column name)]."""
+    b = b''
+    for colnum, tablenum, status, name in cols:
+        b += bytes([colnum, tablenum, status]) + (b16(name) if status & 0x20 else b'')
+    return tok2(0xa5, b)
+
+
+def fedauthinfo(opts, bad_offset=False):
+    """FEDAUTHINFO token; opts = [(info id, data)], data offsets from CountOfInfoIDs."""
+    table = b''
+    data = b''
+    for oid, d in opts:
+        off = 4 + 9 * len(opts) + len(data)
+        table += struct.pack('<BII', oid, len(d), 0x1000 if bad_offset else off)
+        data += d
+    body = struct.pack('<I', len(opts)) + table + data
+    return b'\xee' + struct.pack('<I', len(body)) + body
+
+
+def featureextack(feats):
+    """FEATUREEXTACK token; feats = [(feature id, data)]."""
+    return b'\xae' + featurelist(feats)
+
+
+def dataclass(labels, infotypes, columns, rank=None):
+    """DATACLASSIFICATION token; labels and infotypes = [(name, id)],
+    columns = [[(label index, info type index, rank)]]; rank only in version 2."""
+    b = struct.pack('<H', len(labels)) + b''.join(b16(n) + b16(i) for n, i in labels)
+    b += struct.pack('<H', len(infotypes)) + b''.join(b16(n) + b16(i) for n, i in infotypes)
+    if rank is not None:
+        b += struct.pack('<i', rank)
+    b += struct.pack('<H', len(columns))
+    for props in columns:
+        b += struct.pack('<H', len(props))
+        for lab, inf, prank in props:
+            b += struct.pack('<HH', lab, inf) + (struct.pack('<i', prank) if rank is not None else b'')
+    return b'\xa3' + b
+
+
+def cektable(entries):
+    """CekTable; entries = [(key id, [(encrypted key, key store, key path, algorithm)])]."""
+    b = struct.pack('<H', len(entries))
+    for kid, values in entries:
+        b += struct.pack('<IIIQ', 5, kid, 1, 0x0102030405060708) + bytes([len(values)])
+        for key, store, path, algo in values:
+            b += us(key) + b16(store) + struct.pack('<H', len(path)) + u16(path) + b16(algo)
+    return b
+
+
+def t_vector(dims, dtype=0):
+    """TYPE_INFO of a vector: maximum length, then the dimension type as SCALE."""
+    return bytes([0xf5]) + struct.pack('<H', 8 + dims * (4 if dtype == 0 else 2)) + bytes([dtype])
+
+
+def vector(values, dtype=0, dims=None):
+    """Vector value: 2-byte length, 8-byte header, little endian values."""
+    body = (struct.pack('<f', v) for v in values) if dtype == 0 else (struct.pack('<H', v) for v in values)
+    b = struct.pack('<BBHB', 0xa9, 0x01, len(values) if dims is None else dims, dtype) + b'\0\0\0' + b''.join(body)
+    return us(b)
+
+
+def cryptometa(ti, algo=2, name='', atype=1, norm=1):
+    """CryptoMetadata of an encrypted value: user type, base type, algorithm."""
+    b = struct.pack('<I', 0) + ti + bytes([algo])
+    if algo == 0:
+        b += b16(name)
+    return b + bytes([atype, norm])
+
+
+def retval(name, ti, val, ordinal=1, status=1, flags=0x0001, crypto=b''):
+    """RETURNVALUE token (TDS 7.2 and later: 32 bit user type)."""
+    return (b'\xac' + struct.pack('<H', ordinal) + b16(name) + bytes([status]) +
+            struct.pack('<IH', 0, flags) + ti + crypto + val)
 
 
 # --------------------------------------------------------------------------
@@ -758,8 +862,8 @@ def build_main(cap):
         envchg(14),
     ]
     c.s(nl(Q_RESP, b''.join(envs)))
-    feat = (bytes([0x01]) + struct.pack('<I', 3) + b'\x01\x02\x03' + bytes([0x09]) + struct.pack('<I', 0) +
-            bytes([0xff]))
+    feat = (bytes([0x01]) + struct.pack('<I', 3) + b'\x01\x02\x03' + bytes([0x09]) + struct.pack('<I', 2) +
+            b'\x02\x01' + bytes([0x10]) + struct.pack('<I', 1) + b'\x01' + bytes([0xff]))
     sess = struct.pack('<I', 0) + b''
     st1 = bytes([1, 3]) + b'abc'
     st2 = bytes([2, 0xff, 5, 0]) + b'\x00\x05xyz'
@@ -791,7 +895,7 @@ def build_main(cap):
             msgtoken(0xaa, 208, 1, 16, 'Invalid object name', 'SQLHOST', 'proc1', 3) +
             done(0xff, 0x0001, 0xc1, 3) + returnstatus(-6) +
             done(0xfe, 0x0100, 0xc2, 1) + done(0xfd, 0x0002, 0xc3, 0) + done(0xfd, 0x0020, 0xc3, 0) +
-            done(0xfd, 0xffff & 0x0e1f, 0xc3, 1 << 33) + b'\xa4')
+            done(0xfd, 0xffff & 0x0e1f, 0xc3, 1 << 33) + b'\x88')   # ALTMETADATA: not dissected
     c.s(nl(Q_RESP, toks))
     c.c(nl(Q_ATTN, b'', status=1))
     c.s(nl(Q_RESP, done(0xfd, 0x0020, 0, 0), status=3))
@@ -1134,6 +1238,121 @@ def build_main(cap):
     c.c(nl(Q_PRELOGIN, b'\x16\x03\x01' + struct.pack('>H', len(hs)) + hs))
     c.s(nl(Q_RESP, b'\x16\x03\x03\x00\x04\x02\x00\x00\x00'))
     c.s(b'\x17\x03\x03' + struct.pack('>H', 30) + bytes(30))
+
+    # sections after this one are appended so the frame numbers above do not change
+    cap.section('TDS 7.4: RETURNVALUE')
+    c = conn()
+    c.c(nl(Q_LOGIN7, login7(0x74000004)))
+    c.s(nl(Q_RESP, loginack(0x74000004) + done(0xfd, 0, 0, 0)))
+    # sp_prepexec (procedure 13) with the handle as an output parameter
+    c.c(nl(Q_RPC, allhdr() + rpc_id(13, 0, rpc_param('@handle', t_bl(0x26, 4), b'\x00', status=1) +
+                                     rpc_param('@stmt', t_largec(0xe7, 8000), us(u16('select 1'))))))
+    c.s(nl(Q_RESP, retval('@handle', t_bl(0x26, 4), b'\x04' + struct.pack('<i', 1)) +
+           retval('', t_largec(0xe7, 8000), us(u16('abc')), ordinal=0, status=2) +
+           retval('@secret', t_large(0xa5, 8000), us(bytes(range(8))), ordinal=2, flags=0x0801,
+                  crypto=cryptometa(t_bl(0x26, 4))) +
+           retval('@custom', t_large(0xa5, 8000), us(bytes(4)), ordinal=3, flags=0x0801,
+                  crypto=cryptometa(t_bl(0x26, 4), algo=0, name='MyAlgo', atype=2)) +
+           returnstatus(0) + done(0xfe, 0, 0xe0, 0)))
+
+    cap.section('TDS 7.4: TABNAME and COLINFO')
+    # a result set of sp_cursoropen: the base tables and columns follow COLMETADATA
+    c.c(nl(Q_BATCH, allhdr() + u16('select id, name as n, id + 1 from dbo.t1 for browse')))
+    i4 = t_fixed(0x38)
+    c.s(nl(Q_RESP, colmeta([('id', i4), ('n', i4), ('', i4), ('k', i4)]) +
+           tabname([['dbo', 't1'], ['srv', 'db', 'dbo', 't2']]) +
+           colinfo([(1, 1, 0x08, ''), (2, 1, 0x20, 'name'), (3, 0, 0x04, ''), (4, 2, 0x18, '')]) +
+           int_row(*[struct.pack('<i', v) for v in (1, 2, 3, 4)]) +
+           done(0xfd, 0x0010, 0xc1, 1)))
+    # a table name without parts: an error, the next tokens are still dissected
+    c.s(nl(Q_RESP, tabname([[]]) + done(0xfd, 0, 0xc1, 0)))
+
+    cap.section('TDS 7.4: FEDAUTHINFO')
+    c = conn()
+    c.c(nl(Q_LOGIN7, login7(0x74000004)))
+    c.s(nl(Q_RESP, fedauthinfo([(0x01, u16('https://login.example.net/common/oauth2/token')),
+                                (0x02, u16('https://database.example.net/')),
+                                (0x07, b'\x01\x02')])))
+    # option data outside the token: an error, the other option is dissected
+    c.s(nl(Q_RESP, fedauthinfo([(0x02, u16('spn'))], bad_offset=True) +
+           fedauthinfo([(0x01, u16('sts'))])))
+
+    cap.section('TDS 7.4: DATACLASSIFICATION')
+    labels = [('Confidential', 'lab-1'), ('Public', 'lab-2')]
+    infotypes = [('Credit Card', 'inf-1')]
+    i4 = t_fixed(0x38)
+    cols = colmeta([('card', i4), ('id', i4)])
+    row = int_row(struct.pack('<i', 4111), struct.pack('<i', 1))
+    # version 1: no sensitivity rank
+    c = conn()
+    c.c(nl(Q_LOGIN7, login7(0x74000004)))
+    c.s(nl(Q_RESP, loginack(0x74000004) + featureextack([(0x09, b'\x01\x01')]) + done(0xfd, 0, 0, 0)))
+    c.c(nl(Q_BATCH, allhdr() + u16('select card, id from cards')))
+    c.s(nl(Q_RESP, cols + dataclass(labels, infotypes, [[(0, 0, 0)], []]) + row + done(0xfd, 0x0010, 0xc1, 1)))
+    # version 2: the rank of the query and of each property; no label, and an index past the list
+    c = conn()
+    c.c(nl(Q_LOGIN7, login7(0x74000004)))
+    c.s(nl(Q_RESP, loginack(0x74000004) + featureextack([(0x09, b'\x02\x01')]) + done(0xfd, 0, 0, 0)))
+    c.c(nl(Q_BATCH, allhdr() + u16('select card, id from cards')))
+    c.s(nl(Q_RESP, cols + dataclass(labels, infotypes, [[(0, 0, 40)], [(0xffff, 0, 10)]], rank=30) +
+           row + done(0xfd, 0x0010, 0xc1, 1)))
+    c.s(nl(Q_RESP, cols + dataclass(labels, infotypes, [[(5, 0, 20)], []], rank=20) +
+           row + done(0xfd, 0x0010, 0xc1, 1)))
+    # no login in the capture: version 2 is assumed
+    c = conn()
+    c.c(nl(Q_BATCH, allhdr() + u16('select card, id from cards')))
+    c.s(nl(Q_RESP, cols + dataclass(labels, infotypes, [[(1, 0xffff, -1)], []], rank=0) +
+           row + done(0xfd, 0x0010, 0xc1, 1)))
+
+    cap.section('TDS 7.4: PreLogin client version of a driver')
+    # Microsoft.Data.SqlClient 7.1.2 sends its own version; the login is in TLS
+    c = conn()
+    c.c(nl(Q_PRELOGIN, prelogin([pl_version(0x07010002), (1, b'\x00')])))
+    c.s(nl(Q_RESP, prelogin([pl_version(0x10000000, 4325), (1, b'\x00')])))
+    c.c(nl(Q_BATCH, allhdr() + u16('select card, id from cards')))
+    c.s(nl(Q_RESP, cols + row + done(0xfd, 0x0010, 0xc1, 1)))
+
+    cap.section('TDS 7.4: column encryption (CekTable)')
+    c = conn()
+    c.c(nl(Q_LOGIN7, login7(0x74000004)))
+    c.s(nl(Q_RESP, loginack(0x74000004) + featureextack([(0x04, b'\x01'), (0x09, b'\x02\x01')]) +
+           done(0xfd, 0, 0, 0)))
+    c.c(nl(Q_BATCH, allhdr() + u16('select ssn, id from people')))
+    # an encrypted column with the key 0 of the CekTable, and a plain column
+    cek = cektable([(7, [(bytes(range(16)), 'MSSQL_CERTIFICATE_STORE', 'CurrentUser/My/0123ABCD', 'RSA_OAEP')])])
+    enc = colmeta([('ssn', t_large(0xa5, 8000), 0x0801, struct.pack('<H', 0) + cryptometa(t_bl(0x26, 4))),
+                   ('id', t_fixed(0x38), 0x0000, b'')], cek=cek)
+    c.s(nl(Q_RESP, enc + int_row(us(bytes(range(32))), struct.pack('<i', 1)) + done(0xfd, 0x0010, 0xc1, 1)))
+    # no encrypted column: an empty CekTable
+    c.s(nl(Q_RESP, colmeta([('id', t_fixed(0x38), 0x0000, b'')], cek=cektable([])) +
+           int_row(struct.pack('<i', 2)) + done(0xfd, 0x0010, 0xc1, 1)))
+
+    cap.section('TDS 7.4: JSON and VECTOR data types')
+    c = conn()
+    c.c(nl(Q_LOGIN7, login7(0x74000004)))
+    c.s(nl(Q_RESP, loginack(0x74000004) + featureextack([(0x0d, b'\x01'), (0x0e, b'\x02')]) +
+           done(0xfd, 0, 0, 0)))
+    c.c(nl(Q_BATCH, allhdr() + u16('select doc, emb, h from items')))
+    doc = '{"name":"café","tags":[1,2]}'.encode('utf-8')
+    jv = colmeta([('doc', bytes([0xf4])), ('emb', t_vector(3)), ('h', t_vector(4, dtype=1))])
+    # float16 1.0, -2.0, 0.5 and 65504 (the largest)
+    halfs = [0x3c00, 0xc000, 0x3800, 0x7bff]
+    c.s(nl(Q_RESP, jv + int_row(plp([doc[:10], doc[10:]]), vector([0.5, -1.25, 3.0]), vector(halfs, dtype=1)) +
+           int_row(plp([], total='null'), b'\xff\xff', b'\xff\xff') + done(0xfd, 0x0010, 0xc1, 2)))
+    # 4 dimensions in a vector of 3 values: an error
+    c.s(nl(Q_RESP, colmeta([('emb', t_vector(3))]) + int_row(vector([1.0, 2.0, 3.0], dims=4)) +
+           done(0xfd, 0x0010, 0xc1, 1)))
+    # a vector and a JSON value as RPC parameters
+    c.c(nl(Q_RPC, allhdr() + rpc_named('dbo.add_item', 0, rpc_param('@emb', t_vector(2), vector([1.5, 2.5])) +
+                                       rpc_param('@doc', bytes([0xf4]), plp([b'[true]'])))))
+
+    cap.section('TDS 7.4: LOGIN7 with FeatureExt')
+    c = conn()
+    feats = [(0x10, u16('2|MS-MDS|7.1.2|Arm64')), (0x01, b''), (0x04, b'\x03'), (0x09, b'\x02'),
+             (0x0d, b'\x01'), (0x0e, b'\x01'), (0x0b, b'')]
+    c.c(nl(Q_LOGIN7, login7(0x74000004, loc='', features=feats, atch='db.mdf', newpw='N3w', sspi=NTLM_NEG,
+                            sspi_long=True)))
+    c.s(nl(Q_RESP, loginack(0x74000004) + featureextack([(0x09, b'\x02\x01')]) + done(0xfd, 0, 0, 0)))
     return cap
 
 

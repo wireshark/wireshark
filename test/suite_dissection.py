@@ -151017,10 +151017,11 @@ class TestDissectTds:
 '''
 
     @staticmethod
-    def tds_fields(cmd_tshark, capture_file, test_env, display_filter, *fields, passes=()):
+    def tds_fields(cmd_tshark, capture_file, test_env, display_filter, *fields, passes=(),
+                   capture='tds_coverage.pcap.gz'):
         '''Runs tshark on the capture and returns the lines of the
         requested fields (the first column is the frame number).'''
-        args = [cmd_tshark, *passes, '-r', capture_file('tds_coverage.pcap.gz'),
+        args = [cmd_tshark, *passes, '-r', capture_file(capture),
                 '-Y', display_filter, '-Tfields', '-eframe.number']
         for field in fields:
             args.append('-e' + field)
@@ -151029,24 +151030,31 @@ class TestDissectTds:
 
     def test_tds_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every frame is TDS, SMP, TLS or an undissected TCP segment (the
-        first packets the heuristic rejects), with no malformed packet or
-        error expert info in one and two passes. The only warning is the
-        cursor name that does not match the declared cursor (frame 111).'''
+        first packets the heuristic rejects) in one and two passes. The only
+        warning is the cursor name that does not match the declared cursor
+        (frame 111) and the only malformed packets and errors are those
+        built for them: a TABNAME table name without parts (frame 207),
+        FEDAUTHINFO option data outside the token (frame 210), a
+        DATACLASSIFICATION index past its list (frame 219) and a vector with
+        more dimensions than values (frame 235).'''
         for passes in ((), ('-2',)):
             lines = self.tds_fields(cmd_tshark, capture_file, test_env, 'frame',
                                     '_ws.col.protocol', passes=passes)
-            assert len(lines) == 200
+            assert len(lines) == 238
             # the TLS version of a Client Hello is known on the second pass
             protocols = [line.split('\t')[1].replace('TLSv1.2', 'TLSv1') for line in lines]
             counts = {p: protocols.count(p) for p in set(protocols)}
-            assert counts == {'TDS': 165, 'TCP': 26, 'SMP': 3, 'TLSv1': 6}
-            assert self.tds_fields(cmd_tshark, capture_file, test_env,
-                                   '_ws.malformed || _ws.expert.severity >= 0x00800000',
-                                   passes=passes) == []
+            assert counts == {'TDS': 203, 'TCP': 26, 'SMP': 3, 'TLSv1': 6}
+            assert self.tds_fields(cmd_tshark, capture_file, test_env, '_ws.malformed',
+                                   passes=passes) == ['207', '210', '219', '235']
             assert self.tds_fields(cmd_tshark, capture_file, test_env,
                                    '_ws.expert.severity >= 0x00600000',
                                    '_ws.expert.message', passes=passes) == [
                 '111\tCursor name other1 does not match current cursor name cur1',
+                '207\tA table name has 1 to 4 parts',
+                '210\tOption data outside the data of the token',
+                '219\tIndex past the end of the list',
+                '235\t4 dimensions of 4 bytes do not fill a value of 20 bytes',
             ]
 
     def test_tds_in_order_two_passes(self, cmd_tshark, capture_file, test_env):
@@ -151150,6 +151158,8 @@ class TestDissectTds:
             '98\t0x00001234',
             '100\t0x05000000', '123\t0x05000000', '131\t0x05000000', '143\t0x05000000',
             '146\t0x05000000', '149\t0x05000000', '154\t0x04020000', '159\t0x04060000',
+            '202\t0x74000004', '212\t0x74000004', '216\t0x74000004', '227\t0x74000004',
+            '232\t0x74000004', '238\t0x74000004',
         ]
 
     def test_tds7_messages(self, cmd_tshark, capture_file, test_env):
@@ -151173,6 +151183,40 @@ class TestDissectTds:
                                'frame.number in {31, 32}', 'tds.type', 'tds.status') == [
             '31\t6\t0x01', '32\t4\t0x03',
         ]
+
+    def test_tds7_column_flags(self, cmd_tshark, capture_file, test_env):
+        '''The Flags of a COLMETADATA column are a little endian USHORT
+        whose bits MS-TDS lists from the least significant one: 0x0009 is
+        nullable with updateable 2, not identity and reserved ODBC bits
+        as decoded before.'''
+        lines = self.tds_fields(cmd_tshark, capture_file, test_env, 'frame.number == 18',
+                                'tds.colmetadata.flags.nullable',
+                                'tds.colmetadata.flags.updateable',
+                                'tds.colmetadata.flags.identity')
+        nullable, updateable, identity = lines[0].split('\t')[1:]
+        assert set(nullable.split(',')) == {'True'}
+        assert set(updateable.split(',')) == {'2'}
+        assert set(identity.split(',')) == {'False'}
+
+    def test_tds7_featureextack(self, cmd_tshark, capture_file, test_env):
+        '''The FEATUREEXTACK token of the login response: the names of the
+        features and the version and state of data classification.'''
+        assert self.tds_fields(cmd_tshark, capture_file, test_env,
+                               'tds.featureextack', 'tds.featureextack.featureid',
+                               'tds.featureextack.dataclassification.version',
+                               'tds.featureextack.dataclassification.enabled') == [
+            '16\t1,9,16,255\t2\tTrue',
+            '212\t9,255\t1\tTrue',
+            '216\t9,255\t2\tTrue',
+            '227\t4,9,255\t2\tTrue',
+            '232\t13,14,255\t\t',
+            '238\t9,255\t2\tTrue',
+        ]
+        out = subprocess.check_output((cmd_tshark, '-r', capture_file('tds_coverage.pcap.gz'),
+                                       '-Y', 'frame.number == 16', '-V'),
+                                      encoding='utf-8', env=test_env)
+        assert 'Feature ID: DataClassification (9)' in out
+        assert 'Feature ID: UserAgent (16)' in out
 
     def test_tds7_result_values(self, cmd_tshark, capture_file, test_env):
         '''Values of the TDS 7.4 result sets: integers, strings, partially
@@ -151207,6 +151251,179 @@ class TestDissectTds:
         assert lines[1].endswith(',@vbin,@txt,@ntx,@img,@imgnull,@ssv')
         assert len(lines[1].split('\t')[3].split(',')) == 44
         assert lines[2] == '40\tnoheaders\t\t@x'
+
+    def test_tds7_returnvalue(self, cmd_tshark, capture_file, test_env):
+        '''RETURNVALUE tokens: an output parameter, the value of a user
+        defined function, and two encrypted values with their
+        CryptoMetadata, one with a custom algorithm. The RETURNSTATUS and
+        DONEPROC tokens after them are dissected.'''
+        for passes in ((), ('-2',)):
+            assert self.tds_fields(cmd_tshark, capture_file, test_env, 'tds.returnvalue',
+                                   'tds.returnvalue.ordinal', 'tds.returnvalue.name',
+                                   'tds.returnvalue.status.output', 'tds.returnvalue.status.udf',
+                                   'tds.type_varbyte.data.int', 'tds.type_varbyte.data.string',
+                                   'tds.cryptometadata.algo', 'tds.cryptometadata.algo_name',
+                                   'tds.cryptometadata.algo_type', 'tds.returnstatus.value',
+                                   passes=passes) == [
+                '204\t1,0,2,3\t@handle,@secret,@custom\tTrue,False,True,True\t'
+                'False,True,False,False\t1\tabc\t2,0\tMyAlgo\t1,2\t0',
+            ]
+        assert self.tds_fields(cmd_tshark, capture_file, test_env,
+                               'frame.number == 204 && tds.doneproc', 'tds.doneproc.curcmd') == [
+            '204\t0x00e0',
+        ]
+
+    def test_tds7_tabname_colinfo(self, cmd_tshark, capture_file, test_env):
+        '''TABNAME and COLINFO tokens of a browse mode result set: table
+        names of 2 and 4 parts, and columns that are a key, renamed, an
+        expression and a hidden key. The row after them is dissected. A
+        table name without parts is an error and the DONE token after it
+        is dissected.'''
+        assert self.tds_fields(cmd_tshark, capture_file, test_env, 'tds.tabname || tds.colinfo',
+                               'tds.tabname.name', 'tds.colinfo.colnum', 'tds.colinfo.tablenum',
+                               'tds.colinfo.status', 'tds.colinfo.colname',
+                               'tds.type_varbyte.data.int', 'tds.done.status') == [
+            '206\tdbo.t1,srv.db.dbo.t2\t1,2,3,4\t1,1,0,2\t0x08,0x20,0x04,0x18\tname\t1,2,3,4\t0x0010',
+            '207\t\t\t\t\t\t\t0x0000',
+        ]
+        assert self.tds_fields(cmd_tshark, capture_file, test_env, 'tds.colinfo.status.hidden == 1',
+                               'tds.colinfo.colnum') == ['206\t1,2,3,4']
+
+    def test_tds7_fedauthinfo(self, cmd_tshark, capture_file, test_env):
+        '''FEDAUTHINFO tokens: the STS URL and SPN for federated
+        authentication and an unknown option, then an option whose data
+        is outside the token (an error) followed by another token.'''
+        assert self.tds_fields(cmd_tshark, capture_file, test_env, 'tds.fedauthinfo',
+                               'tds.fedauthinfo.count', 'tds.fedauthinfo.option.id',
+                               'tds.fedauthinfo.stsurl', 'tds.fedauthinfo.spn',
+                               'tds.fedauthinfo.option.data') == [
+            '209\t3\t0x01,0x02,0x07\thttps://login.example.net/common/oauth2/token\t'
+            'https://database.example.net/\t0102',
+            '210\t1,1\t0x02,0x01\tsts\t\t',
+        ]
+
+    def test_tds7_dataclassification(self, cmd_tshark, capture_file, test_env):
+        '''DATACLASSIFICATION tokens with the version negotiated in the
+        FEATUREEXTACK of each login: without sensitivity ranks in version
+        1 and with them in version 2, the same in one and two passes. A
+        property without a label, an index past the list of labels (an
+        error), and version 2 assumed without a login (a note). The rows
+        after the tokens are dissected.'''
+        for passes in ((), ('-2',)):
+            assert self.tds_fields(cmd_tshark, capture_file, test_env, 'tds.dataclassification',
+                                   'tds.dataclassification.version',
+                                   'tds.dataclassification.label.name',
+                                   'tds.dataclassification.infotype.name',
+                                   'tds.dataclassification.rank',
+                                   'tds.dataclassification.property.label',
+                                   'tds.dataclassification.property.infotype',
+                                   'tds.dataclassification.property.rank',
+                                   'tds.type_varbyte.data.int', passes=passes) == [
+                '214\t1\tConfidential,Public\tCredit Card\t\t0\t0\t\t4111,1',
+                '218\t2\tConfidential,Public\tCredit Card\t30\t0,65535\t0,0\t40,10\t4111,1',
+                '219\t2\tConfidential,Public\tCredit Card\t20\t5\t0\t20\t4111,1',
+                '221\t2\tConfidential,Public\tCredit Card\t0\t1\t65535\t-1\t4111,1',
+            ]
+        assert self.tds_fields(cmd_tshark, capture_file, test_env,
+                               'tds.dataclassification.version.assumed', '_ws.expert.message') == [
+            '221\tData classification was not negotiated in this capture, version 2 assumed',
+        ]
+
+    def test_tds7_prelogin_driver_version(self, cmd_tshark, capture_file, test_env):
+        '''A client PreLogin version below 8.0 is the version of a driver
+        (Microsoft.Data.SqlClient 7.1.2), not of SQL Server. The TDS version
+        comes from the server (16.0, TDS 7.4) and a result set before any
+        LOGINACK is dissected as TDS 7, not TDS 4/5 as before.'''
+        for passes in ((), ('-2',)):
+            assert self.tds_fields(cmd_tshark, capture_file, test_env, 'frame.number == 225',
+                                   'tds.colmetadata.colname', 'tds.type_varbyte.data.int',
+                                   'tds.done.status', passes=passes) == [
+                '225\tcard,id\t4111,1\t0x0010',
+            ]
+
+    def test_tds7_cektable(self, cmd_tshark, capture_file, test_env):
+        '''With column encryption acknowledged in the FEATUREEXTACK, a
+        COLMETADATA token has a CekTable after the count and an encrypted
+        column has CryptoMetadata with the ordinal of its key, in one and
+        two passes. The CekTable is empty without an encrypted column. The
+        rows after them are dissected.'''
+        for passes in ((), ('-2',)):
+            assert self.tds_fields(cmd_tshark, capture_file, test_env, 'tds.cektable',
+                                   'tds.cektable.count', 'tds.cektable.cekid',
+                                   'tds.cektable.keystore_name', 'tds.cektable.key_path',
+                                   'tds.cektable.asymmetric_algo', 'tds.cryptometadata.ordinal',
+                                   'tds.cryptometadata.algo', 'tds.colmetadata.colname',
+                                   'tds.type_varbyte.data.int', 'tds.done.status',
+                                   passes=passes) == [
+                '229\t1\t7\tMSSQL_CERTIFICATE_STORE\tCurrentUser/My/0123ABCD\tRSA_OAEP\t0\t2\t'
+                'ssn,id\t1\t0x0010',
+                '230\t0\t\t\t\t\t\t\tid\t2\t0x0010',
+            ]
+
+    def test_tds7_json_vector(self, cmd_tshark, capture_file, test_env):
+        '''The JSON and VECTOR data types of TDS 7.4: JSON as UTF-8 text in
+        partially length-prefixed chunks, float32 and float16 vectors, NULL
+        values, a vector with more dimensions than values (an error), and
+        both types as RPC parameters. The versions of JSONSUPPORT and
+        VECTORSUPPORT in the FEATUREEXTACK.'''
+        assert self.tds_fields(cmd_tshark, capture_file, test_env, 'frame.number == 232',
+                               'tds.featureextack.json.version',
+                               'tds.featureextack.vector.version') == ['232\t1\t2']
+        for passes in ((), ('-2',)):
+            assert self.tds_fields(cmd_tshark, capture_file, test_env,
+                                   'frame.number >= 234 && frame.number <= 236',
+                                   'tds.colmetadata.vector_dimension_type',
+                                   'tds.type_varbyte.data.string',
+                                   'tds.type_varbyte.vector.dimensions',
+                                   'tds.type_varbyte.vector.value',
+                                   'tds.type_varbyte.data.null',
+                                   'tds.rpc.parameter.name', passes=passes) == [
+                '234\t0x00,0x01\t{"name":"caf\u00e9","tags":[1,2]}\t3,4\t0.5,-1.25,3,1,-2,0.5,65504\t1,1\t',
+                '235\t0x00\t\t4\t\t\t',
+                '236\t\t[true]\t2\t1.5,2.5\t\t@emb,@doc',
+            ]
+
+    def test_tds_tls(self, cmd_tshark, capture_file, test_env):
+        '''TDS in TLS, decrypted with the secrets in tds_tls.pcapng.gz:
+        TDS 7.4 with the TLS 1.2 handshake in PRELOGIN packets, and TDS 8.0
+        (strict encryption, TLS 1.3 with ALPN tds/8.0) with the PRELOGIN in
+        TLS. The decrypted records are dissected as TDS, and the TLS
+        ChangeCipherSpec records, shorter than a TDS header, are not
+        malformed. Nothing in the capture is real traffic.'''
+        for passes in ((), ('-2',)):
+            lines = self.tds_fields(cmd_tshark, capture_file, test_env, 'frame', '_ws.col.protocol',
+                                    'tds.7login.username', 'tds.query', 'tds.type_varbyte.data.int',
+                                    'tds.type_varbyte.data.string', passes=passes, capture='tds_tls.pcapng.gz')
+            # the TLS version of a Client Hello is known on the second pass
+            protocols = ['TLS' if line.split('\t')[1].startswith('TLS') else line.split('\t')[1] for line in lines]
+            assert protocols == ['TDS', 'TDS'] + ['TLS'] * 4 + ['TDS'] * 4 + ['TLS'] * 4 + ['TDS'] * 6
+            values = [line for line in lines if line.split('\t')[2:] != ['', '', '', '']]
+            assert values == [
+                '7\tTDS\ttlsuser\t\t\t', '9\tTDS\t\tselect id, name from t\t\t',
+                '10\tTDS\t\t\t7\ttls',
+                '17\tTDS\ttlsuser\t\t\t', '19\tTDS\t\tselect id, name from t\t\t',
+                '20\tTDS\t\t\t7\ttls',
+            ]
+            args = [cmd_tshark, *passes, '-r', capture_file('tds_tls.pcapng.gz'), '-Y',
+                    '_ws.malformed || _ws.expert.severity >= 0x00600000', '-Tfields', '-eframe.number']
+            assert subprocess.check_output(args, encoding='utf-8', env=test_env, timeout=300) == ''
+
+    def test_tds7_login_featureext(self, cmd_tshark, capture_file, test_env):
+        '''A LOGIN7 of TDS 7.4 with fExtension: the extension holds the
+        offset of the FeatureExt block, whose features are dissected with
+        their versions and the user agent; it was shown as a server name
+        and the block dissected as GSS-API. A file to attach, a new password
+        and NTLM SSPI data whose length is in cbSSPILong.'''
+        for passes in ((), ('-2',)):
+            assert self.tds_fields(cmd_tshark, capture_file, test_env, 'frame.number == 237',
+                                   'tds.7login.servername', 'tds.7login.atchdbfile',
+                                   'tds.7login.changepassword', 'tds.7login.sspi_long',
+                                   'ntlmssp.messagetype', 'tds.7login.featureext_offset',
+                                   'tds.7login.feature.id', 'tds.7login.feature.version',
+                                   'tds.7login.feature.useragent', 'gss-api', passes=passes) == [
+                '237\tsqlhost\tdb.mdf\tN3w\t32\t0x00000001\t224\t16,1,4,9,13,14,11,255\t3,2,1,1\t'
+                '2|MS-MDS|7.1.2|Arm64\t',
+            ]
 
     def test_tds5(self, cmd_tshark, capture_file, test_env):
         '''TDS 4.2 and 5.0 logins, the capability token, cursors named

@@ -152,6 +152,7 @@
 
 #include "packet-tcp.h"
 #include "packet-ber.h"
+#include "packet-tls-utils.h"
 
 #define TDS_QUERY_PKT        1 /* SQLBatch in MS-TDS revision 18.0 */
 #define TDS_LOGIN_PKT        2
@@ -172,7 +173,11 @@
 #define TDS_SSPI_PKT        17
 #define TDS_PRELOGIN_PKT    18
 #define TDS_INVALID_PKT     19
-#define TDS_TLS_PKT         23
+/* TLS record content types, which do not collide with TDS packet types */
+#define TDS_TLS_CHANGE_CIPHER_SPEC  20
+#define TDS_TLS_ALERT               21
+#define TDS_TLS_HANDSHAKE           22
+#define TDS_TLS_PKT         23  /* application data */
 #define TDS_SMP_PKT         83  /* Session Multiplex Protocol; MARS option */
 
 #define is_valid_tds_type(x) (((x) >= TDS_QUERY_PKT && (x) < TDS_INVALID_PKT) || x == TDS_TLS_PKT)
@@ -203,6 +208,7 @@
 #define TDS_COL_NAME_TOKEN        160  /* 0xA0    TDS 4.x only              */
 #define TDS_COLFMT_TOKEN          161  /* 0xA1    TDS 4.2 only - TDS_COLFMT */
 #define TDS5_DYNAMIC2_TOKEN       163  /* 0xA3    TDS 5.0 only              */
+#define TDS7_DATACLASSIFICATION_TOKEN 163  /* 0xA3 Introduced TDS 7.4       */
 #define TDS_TABNAME_TOKEN         164  /* 0xA4                              */
 #define TDS7_COL_INFO_TOKEN       165  /* 0xA5                              */
 #define TDS_OPTIONCMD_TOKEN       166  /* 0xA6 */
@@ -234,6 +240,25 @@
 #define TDS_DONE_TOKEN            253  /* 0xFD                              */
 #define TDS_DONEPROC_TOKEN        254  /* 0xFE                              */
 #define TDS_DONEINPROC_TOKEN      255  /* 0xFF                              */
+
+/* Bits of the Flags of a COLMETADATA column or RETURNVALUE parameter */
+#define TDS7_COL_FLAG_NULLABLE      0x0001
+#define TDS7_COL_FLAG_ENCRYPTED     0x0800
+
+/* FEATUREEXTACK feature IDs (TDS 7.4) with decoded acknowledgement data */
+#define TDS7_FEATUREEXT_DATACLASSIFICATION  0x09
+
+/* The data classification version that adds SensitivityRank, and the one assumed if none was negotiated */
+#define TDS7_DATACLASSIFICATION_VERSION_RANK    2
+
+/* Key of the per packet tds_login_state_t (0 is the cursor, 1 the reassembly path) */
+#define TDS_PROTO_DATA_LOGIN_STATE              2
+
+#define TDS7_FEATUREEXT_COLUMNENCRYPTION    0x04
+#define TDS7_FEATUREEXT_JSONSUPPORT         0x0D
+#define TDS7_FEATUREEXT_VECTORSUPPORT       0x0E
+#define TDS7_FEATUREEXT_USERAGENT           0x10
+#define TDS7_FEATUREEXT_TERMINATOR          0xFF
 
 /* Capability token fields (TDS5) */
 #define TDS_CAP_REQUEST                      1
@@ -377,6 +402,9 @@
 #define TDS_DATA_TYPE_LONGBINARY      0xE1  /* 225 = Long Binary (TDS 5.0) */
 #define TDS_DATA_TYPE_NTEXT           0x63  /* 99 = NText */
 #define TDS_DATA_TYPE_SSVARIANT       0x62  /* 98 = Sql_Variant (introduced in TDS 7.2) */
+#define TDS_DATA_TYPE_JSON            0xF4  /* 244 = JSON (TDS 7.4 with JSONSUPPORT, PLP) */
+/* USHORTLEN_TYPE with a SCALE (the dimension type) */
+#define TDS_DATA_TYPE_VECTOR          0xF5  /* 245 = Vector (TDS 7.4 with VECTORSUPPORT) */
 /* no official data type, used only as error indication */
 #define TDS_DATA_TYPE_INVALID         UINT8_MAX
 
@@ -447,7 +475,9 @@
                                    x==TDS_DATA_TYPE_TEXT            ||  \
                                    x==TDS_DATA_TYPE_IMAGE           ||  \
                                    x==TDS_DATA_TYPE_NTEXT           ||  \
-                                   x==TDS_DATA_TYPE_SSVARIANT           \
+                                   x==TDS_DATA_TYPE_SSVARIANT       ||  \
+                                   x==TDS_DATA_TYPE_JSON            ||  \
+                                   x==TDS_DATA_TYPE_VECTOR              \
                                   )
 
 #define is_image_type_tds(x)      ((x)==TDS_DATA_TYPE_TEXT            ||  \
@@ -537,7 +567,25 @@ static const value_string tds_data_type_names[] = {
     {TDS_DATA_TYPE_LONGBINARY,      "LONGBINARY - Binary"},
     {TDS_DATA_TYPE_NTEXT,           "NTEXTTYPE - NText"},
     {TDS_DATA_TYPE_SSVARIANT,       "SSVARIANTTYPE - Sql_Variant (introduced in TDS 7.2)"},
+    {TDS_DATA_TYPE_JSON,            "JSONTYPE - JSON (introduced in TDS 7.4)"},
+    {TDS_DATA_TYPE_VECTOR,          "VECTORTYPE - Vector (introduced in TDS 7.4)"},
     {0, NULL }
+};
+
+/* Dimension types of a vector: the SCALE of its TYPE_INFO and a byte of the value header */
+#define TDS_VECTOR_FLOAT32      0x00
+#define TDS_VECTOR_FLOAT16      0x01
+
+static const value_string tds_vector_dimension_type_vals[] = {
+    {TDS_VECTOR_FLOAT32, "Single-precision float (float32)"},
+    {TDS_VECTOR_FLOAT16, "Half-precision float (float16)"},
+    {0, NULL}
+};
+
+static const value_string tds_vector_version_vals[] = {
+    {1, "float32"},
+    {2, "float16 and float32"},
+    {0, NULL}
 };
 
 void proto_reg_handoff_tds(void);
@@ -626,6 +674,18 @@ static int hf_tds7login_servername;
 static int hf_tds7login_libraryname;
 static int hf_tds7login_locale;
 static int hf_tds7login_databasename;
+static int hf_tds7login_clientid;
+static int hf_tds7login_sspi_long;
+static int hf_tds7login_atchdbfile;
+static int hf_tds7login_changepassword;
+static int hf_tds7login_featureext_offset;
+static int hf_tds7login_featureext;
+static int hf_tds7login_feature;
+static int hf_tds7login_feature_id;
+static int hf_tds7login_feature_datalen;
+static int hf_tds7login_feature_data;
+static int hf_tds7login_feature_version;
+static int hf_tds7login_feature_useragent;
 
 /* PRELOGIN stream */
 static int hf_tds_prelogin;
@@ -851,6 +911,7 @@ static int hf_tds_colmetadata;
 static int hf_tds_colmetadata_results_token_flags;
 static int hf_tds_colmetadata_columns;
 static int hf_tds_colmetadata_large2_type_size;
+static int hf_tds_colmetadata_vector_dimension_type;
 static int hf_tds_colmetadata_large4_type_size;
 static int hf_tds_colmetadata_usertype32;
 static int hf_tds_colmetadata_usertype16;
@@ -1039,8 +1100,61 @@ static int hf_tds_featureextack_feature;
 static int hf_tds_featureextack_featureid;
 static int hf_tds_featureextack_featureackdata;
 static int hf_tds_featureextack_featureackdatalen;
+static int hf_tds_featureextack_dataclassification_version;
+static int hf_tds_featureextack_dataclassification_enabled;
+static int hf_tds_featureextack_columnencryption_version;
+static int hf_tds_featureextack_json_version;
+static int hf_tds_featureextack_vector_version;
 
-/* FEDAUTHINFO token */
+/* CekTable of COLMETADATA (TDS 7.4 with column encryption) */
+static int hf_tds_cektable;
+static int hf_tds_cektable_count;
+static int hf_tds_cektable_entry;
+static int hf_tds_cektable_dbid;
+static int hf_tds_cektable_cekid;
+static int hf_tds_cektable_cekversion;
+static int hf_tds_cektable_cekmdversion;
+static int hf_tds_cektable_value_count;
+static int hf_tds_cektable_value;
+static int hf_tds_cektable_encrypted_key;
+static int hf_tds_cektable_string_length;
+static int hf_tds_cektable_keystore_name;
+static int hf_tds_cektable_key_path;
+static int hf_tds_cektable_asymmetric_algo;
+static int hf_tds_cryptometadata_ordinal;
+
+/* DATACLASSIFICATION token (TDS7_DATACLASSIFICATION_TOKEN) */
+static int hf_tds_dataclassification;
+static int hf_tds_dataclassification_version;
+static int hf_tds_dataclassification_label_count;
+static int hf_tds_dataclassification_label;
+static int hf_tds_dataclassification_label_name;
+static int hf_tds_dataclassification_label_id;
+static int hf_tds_dataclassification_infotype_count;
+static int hf_tds_dataclassification_infotype;
+static int hf_tds_dataclassification_infotype_name;
+static int hf_tds_dataclassification_infotype_id;
+static int hf_tds_dataclassification_string_length;
+static int hf_tds_dataclassification_rank;
+static int hf_tds_dataclassification_column_count;
+static int hf_tds_dataclassification_column;
+static int hf_tds_dataclassification_property_count;
+static int hf_tds_dataclassification_property;
+static int hf_tds_dataclassification_property_label;
+static int hf_tds_dataclassification_property_infotype;
+static int hf_tds_dataclassification_property_rank;
+
+/* FEDAUTHINFO token (TDS_FEDAUTHINFO_TOKEN) */
+static int hf_tds_fedauthinfo;
+static int hf_tds_fedauthinfo_length;
+static int hf_tds_fedauthinfo_count;
+static int hf_tds_fedauthinfo_option;
+static int hf_tds_fedauthinfo_option_id;
+static int hf_tds_fedauthinfo_option_datalen;
+static int hf_tds_fedauthinfo_option_dataoffset;
+static int hf_tds_fedauthinfo_stsurl;
+static int hf_tds_fedauthinfo_spn;
+static int hf_tds_fedauthinfo_option_data;
 
 /* INFO token */
 static int hf_tds_info;
@@ -1160,6 +1274,26 @@ static int hf_tds_rowfmt2_precision;
 static int hf_tds_rowfmt2_scale;
 static int hf_tds_rowfmt2_locale_info;
 
+/* RETURNVALUE token (TDS_RETURNVAL_TOKEN) */
+static int hf_tds_returnvalue;
+static int hf_tds_returnvalue_ordinal;
+static int hf_tds_returnvalue_name_length;
+static int hf_tds_returnvalue_name;
+static int hf_tds_returnvalue_status;
+static int hf_tds_returnvalue_status_output;
+static int hf_tds_returnvalue_status_udf;
+static int hf_tds_returnvalue_usertype;
+static int hf_tds_returnvalue_value;
+
+/* CryptoMetadata of an encrypted value (TDS 7.4) */
+static int hf_tds_cryptometadata;
+static int hf_tds_cryptometadata_usertype;
+static int hf_tds_cryptometadata_algo;
+static int hf_tds_cryptometadata_algo_name_length;
+static int hf_tds_cryptometadata_algo_name;
+static int hf_tds_cryptometadata_algo_type;
+static int hf_tds_cryptometadata_norm_version;
+
 /* SESSIONSTATE token (TDS_SESSIONSTATE_TOKEN) */
 static int hf_tds_sessionstate;
 static int hf_tds_sessionstate_length;
@@ -1173,7 +1307,28 @@ static int hf_tds_sessionstate_statevalue;
 static int hf_tds_sspi;
 static int hf_tds_sspi_buffer;
 
-/* TABNAME token */
+/* TABNAME token (TDS_TABNAME_TOKEN) */
+static int hf_tds_tabname;
+static int hf_tds_tabname_length;
+static int hf_tds_tabname_table;
+static int hf_tds_tabname_numparts;
+static int hf_tds_tabname_part_length;
+static int hf_tds_tabname_part;
+static int hf_tds_tabname_name;
+
+/* COLINFO token (TDS7_COL_INFO_TOKEN) */
+static int hf_tds_colinfo;
+static int hf_tds_colinfo_length;
+static int hf_tds_colinfo_column;
+static int hf_tds_colinfo_colnum;
+static int hf_tds_colinfo_tablenum;
+static int hf_tds_colinfo_status;
+static int hf_tds_colinfo_status_expression;
+static int hf_tds_colinfo_status_key;
+static int hf_tds_colinfo_status_hidden;
+static int hf_tds_colinfo_status_different_name;
+static int hf_tds_colinfo_colname_length;
+static int hf_tds_colinfo_colname;
 
 /* TVPROW Token */
 
@@ -1193,6 +1348,7 @@ static int hf_tds_type_info_type;
 static int hf_tds_type_info_varlen;
 static int hf_tds_type_info_precision;
 static int hf_tds_type_info_scale;
+static int hf_tds_type_info_vector_dimension_type;
 static int hf_tds_type_info_collation;
 static int hf_tds_type_info_collation_lcid;
 static int hf_tds_type_info_collation_ign_case;
@@ -1215,6 +1371,13 @@ static int hf_tds_type_varbyte_data_bytes;
 static int hf_tds_type_varbyte_data_uint_bytes;
 static int hf_tds_type_varbyte_data_guid;
 static int hf_tds_type_varbyte_data_string;
+static int hf_tds_type_varbyte_vector;
+static int hf_tds_type_varbyte_vector_layout_format;
+static int hf_tds_type_varbyte_vector_layout_version;
+static int hf_tds_type_varbyte_vector_dimensions;
+static int hf_tds_type_varbyte_vector_dimension_type;
+static int hf_tds_type_varbyte_vector_reserved;
+static int hf_tds_type_varbyte_vector_value;
 static int hf_tds_type_varbyte_data_uint_string;
 static int hf_tds_type_varbyte_data_absdatetime;
 static int hf_tds_type_varbyte_data_reltime;
@@ -1273,6 +1436,9 @@ static int ett_tds_all_headers_header;
 static int ett_tds_type_info;
 static int ett_tds_type_info_collation;
 static int ett_tds_type_varbyte;
+static int ett_tds_type_varbyte_vector;
+static int ett_tds7_login_featureext;
+static int ett_tds7_login_feature;
 static int ett_tds_message;
 static int ett_tds_rpc_options;
 static int ett_tds_rpc_parameter;
@@ -1293,6 +1459,19 @@ static int ett_tds7_featureextack_feature;
 static int ett_tds5_dbrpc_options;
 static int ett_tds5_curdeclare_options;
 static int ett_tds5_curinfo_status;
+static int ett_tds_returnvalue_status;
+static int ett_tds_cryptometadata;
+static int ett_tds_tabname_table;
+static int ett_tds_colinfo_column;
+static int ett_tds_colinfo_status;
+static int ett_tds_fedauthinfo_option;
+static int ett_tds_dataclassification_label;
+static int ett_tds_dataclassification_infotype;
+static int ett_tds_dataclassification_column;
+static int ett_tds_dataclassification_property;
+static int ett_tds_cektable;
+static int ett_tds_cektable_entry;
+static int ett_tds_cektable_value;
 
 /* static expert_field ei_tds_type_info_type_undecoded; */
 static expert_field ei_tds_invalid_length;
@@ -1303,6 +1482,12 @@ static expert_field ei_tds_all_headers_header_type;
 /* static expert_field ei_tds_token_stats; */
 static expert_field ei_tds_invalid_plp_type;
 static expert_field ei_tds_cursor_name_mismatch;
+static expert_field ei_tds_tabname_numparts;
+static expert_field ei_tds_fedauthinfo_count;
+static expert_field ei_tds_fedauthinfo_data;
+static expert_field ei_tds_dataclassification_version;
+static expert_field ei_tds_dataclassification_index;
+static expert_field ei_tds_vector_invalid;
 
 /* Desegmentation of Netlib buffers crossing TCP segment boundaries. */
 static bool tds_desegment = true;
@@ -1367,7 +1552,17 @@ typedef struct {
     unsigned tds_encoding_date8;
     unsigned tds_encoding_date4;
     bool tds_packets_in_order;
+    /* DATACLASSIFICATION_VERSION of the FEATUREEXTACK, 0 if not seen or not enabled */
+    uint8_t dataclassification_version;
+    /* COLUMNENCRYPTION acknowledged in the FEATUREEXTACK */
+    bool column_encryption;
 } tds_conv_info_t;
+
+/* What the login negotiated, as it was when a packet was first dissected */
+typedef struct {
+    uint8_t dataclassification_version;
+    bool column_encryption;
+} tds_login_state_t;
 
 /* The actual TDS protocol values used on the wire. */
 #define TDS_PROTOCOL_VALUE_4_2   0x04020000
@@ -1692,7 +1887,7 @@ static const value_string login_field_names[] = {
     {2, "Password"},
     {3, "App Name"},
     {4, "Server Name"},
-    {5, "Unknown1"},
+    {5, "Extension"},
     {6, "Library Name"},
     {7, "Locale"},
     {8, "Database Name"},
@@ -1721,7 +1916,53 @@ static const value_string featureextack_feature_names[] = {
     {8, "AzureSQLSupport"},
     {9, "DataClassification"},
     {10, "UTF8Support"},
+    {11, "AzureSQLDNSCaching"},
+    {13, "JSONSupport"},
+    {14, "VectorSupport"},
+    {15, "EnhancedRoutingSupport"},
+    {16, "UserAgent"},
     {255, "Terminator"},
+    {0, NULL}
+};
+
+static const value_string tds_col_updateable_vals[] = {
+    {0, "Read only"},
+    {1, "Read/write"},
+    {2, "Unknown"},
+    {0, NULL}
+};
+
+#define TDS7_CRYPTO_ALGO_CUSTOM     0
+
+static const value_string tds_crypto_algo_vals[] = {
+    {TDS7_CRYPTO_ALGO_CUSTOM, "Custom"},
+    {1, "AEAD_AES_256_CBC_HMAC_SHA512"},
+    {2, "AEAD_AES_256_CBC_HMAC_SHA256"},
+    {0, NULL}
+};
+
+static const value_string tds_crypto_algo_type_vals[] = {
+    {1, "Deterministic"},
+    {2, "Randomized"},
+    {0, NULL}
+};
+
+#define TDS7_FEDAUTHINFO_ID_STSURL  0x01
+#define TDS7_FEDAUTHINFO_ID_SPN     0x02
+
+static const value_string tds_fedauthinfo_id_vals[] = {
+    {TDS7_FEDAUTHINFO_ID_STSURL, "STSURL"},
+    {TDS7_FEDAUTHINFO_ID_SPN,    "SPN"},
+    {0, NULL}
+};
+
+static const value_string tds_sensitivity_rank_vals[] = {
+    {-1, "Not defined"},
+    {0,  "None"},
+    {10, "Low"},
+    {20, "Medium"},
+    {30, "High"},
+    {40, "Critical"},
     {0, NULL}
 };
 
@@ -1820,6 +2061,26 @@ dissect_tds_nt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             call_dissector(gssapi_handle, nt_tvb, pinfo, tree);
         }
     }
+}
+
+/*
+ * A string of TDS 7 (B_VARCHAR, US_VARCHAR): a length of len_size bytes in
+ * characters, then UTF-16. Returns the length of both; *value, if not NULL,
+ * is the string ("" if empty).
+ */
+static unsigned
+dissect_tds7_varchar(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree,
+                     int hf_len, int hf_str, unsigned len_size, const uint8_t **value)
+{
+    uint32_t len;
+
+    proto_tree_add_item_ret_uint(tree, hf_len, tvb, offset, len_size, ENC_LITTLE_ENDIAN, &len);
+    if (value)
+        *value = (const uint8_t *)"";
+    if (len != 0)
+        proto_tree_add_item_ret_string(tree, hf_str, tvb, offset + len_size, len * 2,
+                                       ENC_UTF_16|ENC_LITTLE_ENDIAN, pinfo->pool, value);
+    return len_size + len * 2;
 }
 
 static unsigned
@@ -2125,6 +2386,94 @@ handle_tds_sql_money(tvbuff_t *tvb, unsigned offset, proto_tree *sub_tree, tds_c
         tvb, offset, 8, dblvalue, "%.4f", dblvalue/10000);
 }
 
+/* A half-precision (IEEE 754 binary16) float */
+static float
+tds_half_to_float(uint16_t half)
+{
+    int exponent = (half >> 10) & 0x1f;
+    int mantissa = half & 0x3ff;
+    float value;
+
+    if (exponent == 0)
+        value = ldexpf((float)mantissa, -24);                   /* zero or subnormal */
+    else if (exponent == 0x1f)
+        value = mantissa ? NAN : INFINITY;
+    else
+        value = ldexpf((float)(mantissa | 0x400), exponent - 25);
+    return (half & 0x8000) ? -value : value;
+}
+
+/*
+ * The value of a vector (TDS 7.4): an 8 byte header with the layout, the
+ * number of dimensions and their type, then the values, little endian.
+ */
+#define TDS_VECTOR_HEADER_LEN       8
+#define TDS_VECTOR_LAYOUT_FORMAT    0xA9
+#define TDS_VECTOR_LAYOUT_VERSION   0x01
+#define TDS_VECTOR_SUMMARY_VALUES   8
+
+static void
+dissect_tds_vector(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned length, proto_tree *tree, proto_item *value_item)
+{
+    proto_item *vector_item, *item;
+    proto_tree *vector_tree;
+    uint32_t format, version, dimensions, dimension_type, i;
+    unsigned value_size;
+    float value;
+    wmem_strbuf_t *summary;
+
+    vector_item = proto_tree_add_item(tree, hf_tds_type_varbyte_vector, tvb, offset, length, ENC_NA);
+    vector_tree = proto_item_add_subtree(vector_item, ett_tds_type_varbyte_vector);
+    if (length < TDS_VECTOR_HEADER_LEN) {
+        expert_add_info_format(pinfo, vector_item, &ei_tds_vector_invalid, "Vector shorter than its header");
+        return;
+    }
+    item = proto_tree_add_item_ret_uint(vector_tree, hf_tds_type_varbyte_vector_layout_format, tvb, offset, 1, ENC_NA, &format);
+    proto_tree_add_item_ret_uint(vector_tree, hf_tds_type_varbyte_vector_layout_version, tvb, offset + 1, 1, ENC_NA, &version);
+    proto_tree_add_item_ret_uint(vector_tree, hf_tds_type_varbyte_vector_dimensions, tvb, offset + 2, 2, ENC_LITTLE_ENDIAN, &dimensions);
+    proto_tree_add_item_ret_uint(vector_tree, hf_tds_type_varbyte_vector_dimension_type, tvb, offset + 4, 1, ENC_NA, &dimension_type);
+    proto_tree_add_item(vector_tree, hf_tds_type_varbyte_vector_reserved, tvb, offset + 5, 3, ENC_NA);
+    if (format != TDS_VECTOR_LAYOUT_FORMAT || version != TDS_VECTOR_LAYOUT_VERSION) {
+        expert_add_info_format(pinfo, item, &ei_tds_vector_invalid, "Unknown vector layout");
+        return;
+    }
+    switch (dimension_type) {
+        case TDS_VECTOR_FLOAT32:
+            value_size = 4;
+            break;
+        case TDS_VECTOR_FLOAT16:
+            value_size = 2;
+            break;
+        default:
+            expert_add_info_format(pinfo, vector_item, &ei_tds_vector_invalid, "Unknown vector dimension type");
+            return;
+    }
+    if (TDS_VECTOR_HEADER_LEN + dimensions * value_size != length) {
+        expert_add_info_format(pinfo, vector_item, &ei_tds_vector_invalid,
+                               "%u dimensions of %u bytes do not fill a value of %u bytes", dimensions, value_size, length);
+        return;
+    }
+    /* the values are only displayed */
+    if (!tree)
+        return;
+
+    summary = wmem_strbuf_new(pinfo->pool, "[");
+    offset += TDS_VECTOR_HEADER_LEN;
+    for (i = 0; i < dimensions; i++, offset += value_size) {
+        if (dimension_type == TDS_VECTOR_FLOAT32) {
+            proto_tree_add_item_ret_float(vector_tree, hf_tds_type_varbyte_vector_value, tvb, offset, 4, ENC_LITTLE_ENDIAN, &value);
+        } else {
+            value = tds_half_to_float(tvb_get_letohs(tvb, offset));
+            proto_tree_add_float(vector_tree, hf_tds_type_varbyte_vector_value, tvb, offset, 2, value);
+        }
+        if (i < TDS_VECTOR_SUMMARY_VALUES)
+            wmem_strbuf_append_printf(summary, "%s%g", i ? ", " : "", value);
+    }
+    wmem_strbuf_append(summary, dimensions > TDS_VECTOR_SUMMARY_VALUES ? ", ...]" : "]");
+    proto_item_append_text(vector_item, " %s", wmem_strbuf_get_str(summary));
+    proto_item_append_text(value_item, " (%s)", wmem_strbuf_get_str(summary));
+}
+
 static void
 dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, proto_tree *tree, int hf, tds_conv_info_t *tds_info,
                          uint8_t data_type, uint8_t scale, bool plp, bool rpc, int fieldnum, const char *name)
@@ -2228,6 +2577,15 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                             proto_item_append_text(item, " (%s)", strval);
                         }
                         break;
+                    case TDS_DATA_TYPE_JSON:      /* JSON (introduced in TDS 7.4): UTF-8 text */
+                        proto_tree_add_item_ret_string(sub_tree,
+                            hf_tds_type_varbyte_data_string,
+                            combined_chunks_tvb, 0, combined_length, ENC_UTF_8,
+                            pinfo->pool, &strval);
+                        if (strval) {
+                            proto_item_append_text(item, " (%s)", strval);
+                        }
+                        break;
                     case TDS_DATA_TYPE_XML:       /* XML (introduced in TDS 7.2) */
                     case TDS_DATA_TYPE_UDT:       /* CLR-UDT (introduced in TDS 7.2) */
                         proto_tree_add_item(sub_tree, hf_tds_type_varbyte_data_bytes, combined_chunks_tvb, 0, combined_length, ENC_NA);
@@ -2258,6 +2616,7 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                         proto_tree_add_string(sub_tree, hf_tds_type_varbyte_data_string, NULL, 0, 0, "");
                         break;
                     case TDS_DATA_TYPE_NVARCHAR:  /* NVarChar */
+                    case TDS_DATA_TYPE_JSON:      /* JSON (introduced in TDS 7.4) */
                         proto_tree_add_string(sub_tree, hf_tds_type_varbyte_data_string, NULL, 0, 0, "");
                         break;
                     case TDS_DATA_TYPE_XML:       /* XML (introduced in TDS 7.2) */
@@ -2746,6 +3105,7 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
         case TDS_DATA_TYPE_BIGCHAR:         /* Char */
         case TDS_DATA_TYPE_NVARCHAR:        /* NVarChar */
         case TDS_DATA_TYPE_NCHAR:           /* NChar */
+        case TDS_DATA_TYPE_VECTOR:          /* Vector (introduced in TDS 7.4) */
             /* Special case where MS and Sybase independently assigned a data type of 0xaf. */
             if ((data_type == SYBLONGCHAR) && TDS_PROTO_LESS_THAN_TDS7(tds_info)) {
                 unsigned len;
@@ -2785,6 +3145,9 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                         if (strval) {
                             proto_item_append_text(item, " (%s)", strval);
                         }
+                        break;
+                    case TDS_DATA_TYPE_VECTOR:    /* Vector (introduced in TDS 7.4) */
+                        dissect_tds_vector(tvb, pinfo, *offset, length, sub_tree, item);
                         break;
                 }
                 *offset += length;
@@ -4071,6 +4434,9 @@ set_tds_version(packet_info *pinfo, tds_conv_info_t *tds_info, uint32_t tds_vers
     }
 }
 
+/* The lowest PreLogin client version on the SQL Server scale: 8.0, SQL Server 2000 (TDS 7.1) */
+#define TDS_PRELOGIN_MIN_CLIENT_VERSION 0x08000000
+
 static void
 set_tds_version_from_prog_version(packet_info *pinfo, tds_conv_info_t *tds_info, uint32_t prog_version, bool is_server)
 {
@@ -4083,17 +4449,28 @@ set_tds_version_from_prog_version(packet_info *pinfo, tds_conv_info_t *tds_info,
      * not decrypted, and then in the response a token such as Info
      * that depends on the version appear before the LoginAck token that
      * confirms the version. See the capture in !9530.)
+     *
+     * PreLogin was introduced with TDS 7.1 (SQL Server 2000, version 8.0),
+     * so a client version below 8.0 is not on the SQL Server scale: it is
+     * the version of the driver, e.g. 7.1 for Microsoft.Data.SqlClient 7.1,
+     * and says nothing about the TDS version. Ignore it.
      */
     if (is_server) {
         tds_info->server_version = prog_version;
         if (tds_info->client_version != TDS_PROTOCOL_NOT_SPECIFIED &&
-            tds_info->client_version != 0) {
+            tds_info->client_version >= TDS_PRELOGIN_MIN_CLIENT_VERSION) {
             prog_version = MIN(prog_version, tds_info->client_version);
         }
     } else {
         tds_info->client_version = prog_version;
-        if (tds_info->server_version != TDS_PROTOCOL_NOT_SPECIFIED &&
-            tds_info->server_version != 0) {
+        if (prog_version < TDS_PRELOGIN_MIN_CLIENT_VERSION) {
+            if (tds_info->server_version == TDS_PROTOCOL_NOT_SPECIFIED ||
+                tds_info->server_version == 0) {
+                return;     /* the PreLogin itself sets TDS 7.0 until the server answers */
+            }
+            prog_version = tds_info->server_version;
+        } else if (tds_info->server_version != TDS_PROTOCOL_NOT_SPECIFIED &&
+                   tds_info->server_version != 0) {
             prog_version = MIN(prog_version, tds_info->server_version);
         }
     }
@@ -4207,6 +4584,19 @@ static int detect_tls(tvbuff_t *tvb)
     return 0;
 }
 
+/*
+ * TLS records: the handshake of an encrypted login in PRELOGIN packets, the
+ * records after it, or a TDS 8.0 connection (TLS first). The decrypted data
+ * is TDS; the TLS session keeps that, so it is set on the first pass only.
+ */
+static void
+dissect_tds_tls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+    if (!PINFO_FD_VISITED(pinfo))
+        tls_set_appdata_dissector(tls_handle, pinfo, tds_tcp_handle);
+    call_dissector(tls_handle, tvb, pinfo, tree);
+}
+
 static void
 dissect_tds7_prelogin_packet(tvbuff_t *tvb,  packet_info *pinfo, proto_tree *tree, tds_conv_info_t *tds_info,
                              bool is_response)
@@ -4222,7 +4612,7 @@ dissect_tds7_prelogin_packet(tvbuff_t *tvb,  packet_info *pinfo, proto_tree *tre
     if(detect_tls(tvb))
     {
         tvbuff_t *next_tvb = tvb_new_subset_remaining(tvb, offset);
-        call_dissector(tls_handle, next_tvb, pinfo, tree);
+        dissect_tds_tls(next_tvb, pinfo, tree);
         return;
     }
 
@@ -4540,16 +4930,114 @@ dissect_tds45_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_con
 
 }
 
+/*
+ * LOGIN7: a 36 byte header, nine offsets and lengths to 72, then ClientID,
+ * ibSSPI/cbSSPI, ibAtchDBFile/cchAtchDBFile, ibChangePassword/
+ * cchChangePassword and cbSSPILong to 94 since TDS 7.2.
+ */
+#define TDS7_LOGIN_STRINGS_END      72
+#define TDS7_LOGIN_FIXED_LEN        94
+#define TDS7_LOGIN_EXTENSION_FIELD  5       /* ibExtension/cbExtension, ibUnused before TDS 7.4 */
+#define TDS7_LOGIN_FEXTENSION       0x10    /* fExtension in OptionFlags3 */
+
+/* An offset and a length (USHORTs) of a field of LOGIN7 */
+static void
+tds7_login_offset_length(tvbuff_t *tvb, unsigned offset, proto_tree *tree, const char *name,
+                         unsigned *field_offset, unsigned *field_len)
+{
+    *field_offset = tvb_get_letohs(tvb, offset);
+    *field_len = tvb_get_letohs(tvb, offset + 2);
+    proto_tree_add_uint_format(tree, hf_tds7login_offset, tvb, offset, 2, *field_offset,
+                               "%s offset: %u", name, *field_offset);
+    proto_tree_add_uint_format(tree, hf_tds7login_length, tvb, offset + 2, 2, *field_len,
+                               "%s length: %u", name, *field_len);
+}
+
+/*
+ * A password or new password of LOGIN7: obfuscated UCS-2, each byte with
+ * its nibbles swapped and XORed with 0xA5. Only the 8-bit subset is shown;
+ * other characters are replaced.
+ */
+static const char *
+tds7_login_password(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned len)
+{
+    unsigned char *val;
+    wmem_strbuf_t *str;
+    unsigned j;
+
+    val = tvb_memdup(pinfo->pool, tvb, offset, len);
+    str = wmem_strbuf_new_sized(pinfo->pool, len / 2 + 1);
+    for (j = 0; j < len; j += 2) {
+        val[j] ^= 0xA5;
+        /* Swap the most and least significant bits */
+        val[j] = ((val[j] & 0x0F) << 4) | ((val[j] & 0xF0) >> 4);
+        if (val[j] <= 0x7f)
+            wmem_strbuf_append_c(str, val[j]);
+        else
+            wmem_strbuf_append_unichar_repl(str);
+    }
+    return wmem_strbuf_get_str(str);
+}
+
+/*
+ * The FeatureExt block of LOGIN7 (TDS 7.4): the features the client asks
+ * for, each an ID, a 4 byte length and data, ended by 0xFF. The IDs are
+ * those of the FEATUREEXTACK token.
+ */
+static void
+dissect_tds7_login_featureext(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
+{
+    proto_item *block_item, *feature_item;
+    proto_tree *block_tree, *feature_tree;
+    uint32_t featureid, datalen;
+    unsigned cur = offset;
+
+    block_item = proto_tree_add_item(tree, hf_tds7login_featureext, tvb, offset, 0, ENC_NA);
+    block_tree = proto_item_add_subtree(block_item, ett_tds7_login_featureext);
+    while (tvb_reported_length_remaining(tvb, cur) > 0) {
+        feature_item = proto_tree_add_item(block_tree, hf_tds7login_feature, tvb, cur, 1, ENC_NA);
+        feature_tree = proto_item_add_subtree(feature_item, ett_tds7_login_feature);
+        proto_tree_add_item_ret_uint(feature_tree, hf_tds7login_feature_id, tvb, cur, 1, ENC_NA, &featureid);
+        proto_item_append_text(feature_item, ": %s",
+                               val_to_str_const(featureid, featureextack_feature_names, "Unknown"));
+        cur += 1;
+        if (featureid == TDS7_FEATUREEXT_TERMINATOR)
+            break;
+        proto_tree_add_item_ret_uint(feature_tree, hf_tds7login_feature_datalen, tvb, cur, 4, ENC_LITTLE_ENDIAN, &datalen);
+        cur += 4;
+        if (datalen != 0)
+            proto_tree_add_item(feature_tree, hf_tds7login_feature_data, tvb, cur, datalen, ENC_NA);
+        switch (featureid) {
+            case TDS7_FEATUREEXT_COLUMNENCRYPTION:
+            case TDS7_FEATUREEXT_DATACLASSIFICATION:
+            case TDS7_FEATUREEXT_JSONSUPPORT:
+            case TDS7_FEATUREEXT_VECTORSUPPORT:
+                /* the highest version the client supports */
+                if (datalen >= 1)
+                    proto_tree_add_item(feature_tree, hf_tds7login_feature_version, tvb, cur, 1, ENC_NA);
+                break;
+            case TDS7_FEATUREEXT_USERAGENT:
+                proto_tree_add_item(feature_tree, hf_tds7login_feature_useragent, tvb, cur, datalen,
+                                    ENC_UTF_16|ENC_LITTLE_ENDIAN);
+                break;
+        }
+        cur += datalen;
+        proto_item_set_len(feature_item, 5 + datalen);
+    }
+    proto_item_set_len(block_item, cur - offset);
+}
+
 static void
 dissect_tds7_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv_info_t *tds_info)
 {
-    unsigned offset, i, j, offset2, len, login_hf = 0;
+    unsigned offset, i, offset2, len, login_hf = 0;
+    unsigned fixed_end, ext_offset = 0, ext_len = 0, sspi_offset = 0, sspi_len = 0;
+    uint32_t sspi_long, featureext_offset;
     proto_tree *login_tree;
     proto_tree *header_tree;
     proto_tree *length_tree;
 
     struct tds7_login_packet_hdr td7hdr;
-    int length_remaining;
 
     /* create display subtree for the protocol */
     offset = 0;
@@ -4597,19 +5085,25 @@ dissect_tds7_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv
     proto_tree_add_item_ret_uint(header_tree, hf_tds7login_collation, tvb, offset, sizeof(td7hdr.collation), ENC_LITTLE_ENDIAN, &(td7hdr.collation));
     offset += (int)sizeof(td7hdr.collation);
 
-    length_tree = proto_tree_add_subtree(login_tree, tvb, offset, 50, ett_tds7_hdr, NULL, "Lengths and offsets");
+    /*
+     * The offsets and lengths end where the data of the first field
+     * (ibHostName) starts: 94 bytes since TDS 7.2, fewer before.
+     */
+    fixed_end = tvb_get_letohs(tvb, offset);
+    if (fixed_end < TDS7_LOGIN_STRINGS_END || fixed_end > TDS7_LOGIN_FIXED_LEN)
+        fixed_end = TDS7_LOGIN_FIXED_LEN;
+    length_tree = proto_tree_add_subtree(login_tree, tvb, offset, fixed_end - offset, ett_tds7_hdr, NULL, "Lengths and offsets");
 
     for (i = 0; i < 9; i++) {
-        offset2 = tvb_get_letohs(tvb, offset + i*4);
-        len = tvb_get_letohs(tvb, offset + i*4 + 2);
-        proto_tree_add_uint_format(length_tree, hf_tds7login_offset, tvb, offset + i*4, 2,
-                            offset2, "%s offset: %u",
-                            val_to_str_const(i, login_field_names, "Unknown"),
-                            offset2);
-        proto_tree_add_uint_format(length_tree, hf_tds7login_length, tvb, offset + i*4 + 2, 2,
-                            len, "%s length: %u",
-                            val_to_str_const(i, login_field_names, "Unknown"),
-                            len);
+        tds7_login_offset_length(tvb, offset + i*4, length_tree,
+                                 val_to_str_const(i, login_field_names, "Unknown"), &offset2, &len);
+
+        if (i == TDS7_LOGIN_EXTENSION_FIELD) {
+            /* ibExtension/cbExtension (TDS 7.4 with fExtension), unused before: a length in bytes */
+            ext_offset = offset2;
+            ext_len = len;
+            continue;
+        }
 
         switch(i) {
             case 0:
@@ -4645,48 +5139,47 @@ dissect_tds7_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv
                 proto_tree_add_item(login_tree, login_hf, tvb, offset2, len,
                     ENC_UTF_16|ENC_LITTLE_ENDIAN);
             } else {
-                /* This field is the password.  It is an obfuscated Unicode
-                 * string. This code assumes that the password is composed of
-                 * the 8-bit subset of UCS-16. Retrieve it from the packet
-                 * as a non-unicode string and then perform two operations on it
-                 * to "decrypt" it.  Finally, we create a new string that consists
-                 * of ASCII characters instead of unicode by skipping every other
-                 * byte in the original string.
-                 *
-                 * Optionally, we could make an expert item to warn of non-ASCII
-                 * characters in the string.
-                 */
-
-                unsigned char *val;
-                wmem_strbuf_t *val2;
                 len *= 2;
-                val  = tvb_memdup(pinfo->pool, tvb, offset2, len);
-                val2 = wmem_strbuf_new_sized(pinfo->pool, len/2+1);
-
-                for(j = 0; j < len; j += 2) {
-                    val[j] ^= 0xA5;
-
-                    /* Swap the most and least significant bits */
-                    val[j] = ((val[j] & 0x0F) << 4) | ((val[j] & 0xF0) >> 4);
-
-                    if (val[j] <= 0x7f)
-                        wmem_strbuf_append_c(val2, val[j]); /* ASCII */
-                    else
-                        wmem_strbuf_append_unichar_repl(val2);
-                }
-
                 proto_tree_add_string(login_tree, login_hf, tvb, offset2, len,
-                                        wmem_strbuf_get_str(val2));
+                                      tds7_login_password(tvb, pinfo, offset2, len));
             }
         }
     }
 
-    /*
-     * XXX - what about the client MAC address, etc.?
-     */
-    length_remaining = tvb_reported_length_remaining(tvb, offset2 + len);
-    if (length_remaining > 0) {
-        dissect_tds_nt(tvb, pinfo, login_tree, offset2 + len);
+    /* ClientID, then SSPI, AtchDBFile, ChangePassword and cbSSPILong if they come before the data */
+    offset += 9 * 4;
+    if (offset + 6 <= fixed_end)
+        proto_tree_add_item(length_tree, hf_tds7login_clientid, tvb, offset, 6, ENC_NA);
+    offset += 6;
+    if (offset + 4 <= fixed_end)
+        tds7_login_offset_length(tvb, offset, length_tree, "SSPI", &sspi_offset, &sspi_len);
+    offset += 4;
+    if (offset + 4 <= fixed_end) {
+        tds7_login_offset_length(tvb, offset, length_tree, "Attach DB File", &offset2, &len);
+        if (len != 0)
+            proto_tree_add_item(login_tree, hf_tds7login_atchdbfile, tvb, offset2, len * 2, ENC_UTF_16|ENC_LITTLE_ENDIAN);
+    }
+    offset += 4;
+    if (offset + 8 <= fixed_end) {
+        tds7_login_offset_length(tvb, offset, length_tree, "Change Password", &offset2, &len);
+        if (len != 0)
+            proto_tree_add_string(login_tree, hf_tds7login_changepassword, tvb, offset2, len * 2,
+                                  tds7_login_password(tvb, pinfo, offset2, len * 2));
+        /* cbSSPI is USHORT_MAX if the length of the SSPI data does not fit, then cbSSPILong has it */
+        proto_tree_add_item_ret_uint(length_tree, hf_tds7login_sspi_long, tvb, offset + 4, 4, ENC_LITTLE_ENDIAN, &sspi_long);
+        if (sspi_len == UINT16_MAX && sspi_long != 0)
+            sspi_len = sspi_long;
+    }
+
+    if (sspi_len != 0)
+        dissect_tds_nt(tvb_new_subset_length(tvb, sspi_offset, sspi_len), pinfo, login_tree, 0);
+
+    /* The extension holds ibFeatureExtLong, the offset of the FeatureExt block (0 if none) */
+    if ((td7hdr.reserved_flags & TDS7_LOGIN_FEXTENSION) && ext_len >= 4) {
+        proto_tree_add_item_ret_uint(login_tree, hf_tds7login_featureext_offset, tvb, ext_offset, 4,
+                                     ENC_LITTLE_ENDIAN, &featureext_offset);
+        if (featureext_offset != 0)
+            dissect_tds7_login_featureext(tvb, featureext_offset, login_tree);
     }
 }
 
@@ -4747,6 +5240,7 @@ dissect_tds_type_info_minimal(uint8_t data_type, unsigned size, bool *plp)
         /* LONGLEN_TYPE */
         case TDS_DATA_TYPE_XML:             /* XML (introduced in TDS 7.2) */
         case TDS_DATA_TYPE_UDT:             /* CLR-UDT (introduced in TDS 7.2) */
+        case TDS_DATA_TYPE_JSON:            /* JSON (introduced in TDS 7.4) */
             *plp = true;
             break;
     }
@@ -5898,16 +6392,131 @@ dissect_tds_login_ack_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, 
     return cur - offset;
 }
 
+/*
+ * What the login negotiated in its FEATUREEXTACK, as it was when this packet
+ * was first dissected: later passes see the packets in any order.
+ */
+static const tds_login_state_t *
+tds_get_login_state(packet_info *pinfo, tds_conv_info_t *tds_info)
+{
+    tds_login_state_t *state;
+
+    state = (tds_login_state_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_tds, TDS_PROTO_DATA_LOGIN_STATE);
+    if (!state) {
+        state = wmem_new(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), tds_login_state_t);
+        state->dataclassification_version = tds_info->dataclassification_version;
+        state->column_encryption = tds_info->column_encryption;
+        if (!PINFO_FD_VISITED(pinfo))
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_tds, TDS_PROTO_DATA_LOGIN_STATE, state);
+    }
+    return state;
+}
+
+static bool
+dissect_tds7_cryptometadata(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, proto_tree *tree, bool ordinal);
+
+/*
+ * CekTable of COLMETADATA, sent when column encryption (Always Encrypted)
+ * was negotiated: the column encryption keys the CryptoMetadata of the
+ * encrypted columns refer to by their ordinal. Returns its length.
+ */
+static unsigned
+dissect_tds7_cektable(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree)
+{
+    unsigned cur = offset, entry_start, value_start;
+    uint32_t count, value_count, i, j;
+    unsigned key_len;
+    proto_item *table_item, *entry_item, *value_item;
+    proto_tree *table_tree, *entry_tree, *value_tree;
+
+    table_item = proto_tree_add_item(tree, hf_tds_cektable, tvb, cur, 0, ENC_NA);
+    table_tree = proto_item_add_subtree(table_item, ett_tds_cektable);
+    proto_tree_add_item_ret_uint(table_tree, hf_tds_cektable_count, tvb, cur, 2, ENC_LITTLE_ENDIAN, &count);
+    cur += 2;
+    for (i = 0; i < count; i++) {
+        entry_start = cur;
+        entry_item = proto_tree_add_item(table_tree, hf_tds_cektable_entry, tvb, cur, 0, ENC_NA);
+        entry_tree = proto_item_add_subtree(entry_item, ett_tds_cektable_entry);
+        proto_item_append_text(entry_item, " %u", i);
+        proto_tree_add_item(entry_tree, hf_tds_cektable_dbid, tvb, cur, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(entry_tree, hf_tds_cektable_cekid, tvb, cur + 4, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(entry_tree, hf_tds_cektable_cekversion, tvb, cur + 8, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(entry_tree, hf_tds_cektable_cekmdversion, tvb, cur + 12, 8, ENC_LITTLE_ENDIAN);
+        cur += 20;
+        proto_tree_add_item_ret_uint(entry_tree, hf_tds_cektable_value_count, tvb, cur, 1, ENC_NA, &value_count);
+        cur += 1;
+        for (j = 0; j < value_count; j++) {
+            value_start = cur;
+            value_item = proto_tree_add_item(entry_tree, hf_tds_cektable_value, tvb, cur, 0, ENC_NA);
+            value_tree = proto_item_add_subtree(value_item, ett_tds_cektable_value);
+            proto_tree_add_item_ret_length(value_tree, hf_tds_cektable_encrypted_key, tvb, cur, 2, ENC_LITTLE_ENDIAN, &key_len);
+            cur += key_len;
+            cur += dissect_tds7_varchar(tvb, pinfo, cur, value_tree, hf_tds_cektable_string_length,
+                                        hf_tds_cektable_keystore_name, 1, NULL);
+            cur += dissect_tds7_varchar(tvb, pinfo, cur, value_tree, hf_tds_cektable_string_length,
+                                        hf_tds_cektable_key_path, 2, NULL);
+            cur += dissect_tds7_varchar(tvb, pinfo, cur, value_tree, hf_tds_cektable_string_length,
+                                        hf_tds_cektable_asymmetric_algo, 1, NULL);
+            proto_item_set_len(value_item, cur - value_start);
+        }
+        proto_item_set_len(entry_item, cur - entry_start);
+    }
+    proto_item_set_len(table_item, cur - offset);
+    return cur - offset;
+}
+
+/*
+ * The Flags of a column in COLMETADATA and of a parameter in RETURNVALUE, a
+ * little endian USHORT whose bits MS-TDS lists from the least significant
+ * one. Returns the flags.
+ */
+static uint16_t
+dissect_tds7_column_flags(tvbuff_t *tvb, unsigned offset, proto_tree *tree, tds_conv_info_t *tds_info)
+{
+    proto_item *flags_item;
+    proto_tree *flags_tree;
+    uint16_t flags;
+
+    flags_item = proto_tree_add_item_ret_uint16(tree, hf_tds_colmetadata_results_token_flags, tvb, offset, 2, ENC_LITTLE_ENDIAN, &flags);
+    flags_tree = proto_item_add_subtree(flags_item, ett_tds_flags);
+    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_nullable, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_casesen, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_updateable, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_identity, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    if(TDS_PROTO_TDS7_2_OR_GREATER(tds_info)) {
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_computed, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    }
+    if(TDS_PROTO_TDS7_3A_OR_LESS(tds_info)) {
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_reservedodbc, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    }
+    if(TDS_PROTO_TDS7_2_OR_GREATER(tds_info)) {
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_fixedlenclrtype, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    }
+    if(TDS_PROTO_TDS7_3B_OR_GREATER(tds_info)) {
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_sparsecolumnset, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    }
+    if(TDS_PROTO_TDS7_4_OR_GREATER(tds_info)) {
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_encrypted, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    }
+    if(TDS_PROTO_TDS7_2_OR_GREATER(tds_info)) {
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_hidden, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_key, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_nullableunknown, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    }
+    return flags;
+}
+
 static int
 dissect_tds7_colmetadata_token(tvbuff_t *tvb, packet_info* pinfo, struct _netlib_data *nl_data, unsigned offset, proto_tree *tree, tds_conv_info_t *tds_info)
 {
     unsigned cur = offset;
-    uint16_t num_columns, flags, msg_len;
+    uint16_t num_columns, msg_len, flags;
     uint32_t aqn_len;
     uint8_t type;
     int i, col_offset;
-    proto_tree* col_tree, *flags_tree;
-    proto_item* flags_item, * type_item, *col_item;
+    proto_tree* col_tree;
+    proto_item* type_item, *col_item;
+    const tds_login_state_t *login_state;
     int encoding = tds_little_endian ? ENC_LITTLE_ENDIAN : ENC_BIG_ENDIAN;
 
     num_columns = tvb_get_letohs(tvb, cur);
@@ -5918,6 +6527,11 @@ dissect_tds7_colmetadata_token(tvbuff_t *tvb, packet_info* pinfo, struct _netlib
         return 2;
     }
     cur +=2;
+
+    /* the CekTable follows the count when column encryption was negotiated */
+    login_state = tds_get_login_state(pinfo, tds_info);
+    if (login_state->column_encryption)
+        cur += dissect_tds7_cektable(tvb, pinfo, cur, tree);
 
     for(i=0; i != num_columns; i++) {
 
@@ -5940,38 +6554,7 @@ dissect_tds7_colmetadata_token(tvbuff_t *tvb, packet_info* pinfo, struct _netlib
             cur +=4;
         }
 
-        flags_item = proto_tree_add_item_ret_uint16(col_tree, hf_tds_colmetadata_results_token_flags, tvb, cur, 2, ENC_LITTLE_ENDIAN, &flags);
-        if(flags_item)
-        {
-            flags_tree = proto_item_add_subtree(flags_item, ett_tds_flags);
-            if(flags_tree)
-            {
-                proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_nullable, tvb, cur, 2, ENC_BIG_ENDIAN);
-                proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_casesen, tvb, cur, 2, ENC_BIG_ENDIAN);
-                proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_updateable, tvb, cur, 2, ENC_BIG_ENDIAN);
-                proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_identity, tvb, cur, 2, ENC_BIG_ENDIAN);
-                if(TDS_PROTO_TDS7_2_OR_GREATER(tds_info)) {
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_computed, tvb, cur, 2, ENC_BIG_ENDIAN);
-                }
-                if(TDS_PROTO_TDS7_3A_OR_LESS(tds_info)) {
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_reservedodbc, tvb, cur, 2, ENC_BIG_ENDIAN);
-                }
-                if(TDS_PROTO_TDS7_2_OR_GREATER(tds_info)) {
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_fixedlenclrtype, tvb, cur, 2, ENC_BIG_ENDIAN);
-                }
-                if(TDS_PROTO_TDS7_3B_OR_GREATER(tds_info)) {
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_sparsecolumnset, tvb, cur, 2, ENC_BIG_ENDIAN);
-                }
-                if(TDS_PROTO_TDS7_4_OR_GREATER(tds_info)) {
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_encrypted, tvb, cur, 2, ENC_BIG_ENDIAN);
-                }
-                if(TDS_PROTO_TDS7_2_OR_GREATER(tds_info)) {
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_hidden, tvb, cur, 2, ENC_BIG_ENDIAN);
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_key, tvb, cur, 2, ENC_BIG_ENDIAN);
-                    proto_tree_add_item(flags_tree, hf_tds_colmetadata_flags_nullableunknown, tvb, cur, 2, ENC_BIG_ENDIAN);
-                }
-            }
-        }
+        flags = dissect_tds7_column_flags(tvb, cur, col_tree, tds_info);
         cur +=2;
 
         /* TYPE_INFO */
@@ -6041,6 +6624,22 @@ dissect_tds7_colmetadata_token(tvbuff_t *tvb, packet_info* pinfo, struct _netlib
                     nl_data->columns[i]->csize = tvb_get_uint16(tvb, cur, encoding);
                     proto_tree_add_item(col_tree, hf_tds_colmetadata_large2_type_size, tvb, cur, 2, ENC_LITTLE_ENDIAN);
                     cur += 2;
+                    break;
+                }
+                case TDS_DATA_TYPE_VECTOR:
+                {
+                    /* the maximum length of a value, then the dimension type as SCALE */
+                    nl_data->columns[i]->csize = tvb_get_uint16(tvb, cur, encoding);
+                    proto_tree_add_item(col_tree, hf_tds_colmetadata_large2_type_size, tvb, cur, 2, ENC_LITTLE_ENDIAN);
+                    cur += 2;
+                    proto_tree_add_item(col_tree, hf_tds_colmetadata_vector_dimension_type, tvb, cur, 1, ENC_NA);
+                    nl_data->columns[i]->scale = tvb_get_uint8(tvb, cur);
+                    cur += 1;
+                    break;
+                }
+                case TDS_DATA_TYPE_JSON:
+                {
+                    /* always PLP: neither a maximum length nor a collation */
                     break;
                 }
                 case TDS_DATA_TYPE_BIGVARCHR:
@@ -6234,6 +6833,14 @@ dissect_tds7_colmetadata_token(tvbuff_t *tvb, packet_info* pinfo, struct _netlib
                     cur += 4;
                     break;
                 }
+            }
+        }
+
+        /* the type above is that of the ciphertext, the CryptoMetadata has the plaintext type */
+        if ((flags & TDS7_COL_FLAG_ENCRYPTED) && login_state->column_encryption) {
+            if (!dissect_tds7_cryptometadata(tvb, &cur, pinfo, col_tree, true)) {
+                proto_item_set_len(col_item, cur - col_offset);
+                return cur - offset;
             }
         }
 
@@ -6463,8 +7070,14 @@ dissect_tds_type_info(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, proto
         case TDS_DATA_TYPE_BIGBINARY:       /* Binary */
         case TDS_DATA_TYPE_BIGCHAR:         /* Char */
         case TDS_DATA_TYPE_NCHAR:           /* NChar */
+        case TDS_DATA_TYPE_VECTOR:          /* Vector (introduced in TDS 7.4) */
             varlen_len = 2;
             varlen = tvb_get_letohs(tvb, *offset);
+            break;
+        /* PARTLENTYPE without a length */
+        case TDS_DATA_TYPE_JSON:            /* JSON (introduced in TDS 7.4) */
+            *plp = true;
+            varlen_len = 0;
             break;
         /* LONGLEN_TYPE */
         case TDS_DATA_TYPE_XML:             /* XML (introduced in TDS 7.2) */
@@ -6506,6 +7119,12 @@ dissect_tds_type_info(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, proto
         case TDS_DATA_TYPE_DATETIME2N:      /* (introduced in TDS 7.3) */
         case TDS_DATA_TYPE_DATETIMEOFFSETN: /* (introduced in TDS 7.3) */
             proto_tree_add_item(sub_tree, hf_tds_type_info_scale, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
+            *scale = tvb_get_uint8(tvb, *offset);
+            *offset += 1;
+            break;
+        /* SCALE of a vector: its dimension type */
+        case TDS_DATA_TYPE_VECTOR:
+            proto_tree_add_item(sub_tree, hf_tds_type_info_vector_dimension_type, tvb, *offset, 1, ENC_NA);
             *scale = tvb_get_uint8(tvb, *offset);
             *offset += 1;
             break;
@@ -6621,8 +7240,384 @@ dissect_tds_rpc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv_in
     }
 }
 
+/*
+ * CryptoMetadata of an encrypted COLMETADATA column or RETURNVALUE (TDS 7.4):
+ * the type and the encryption of the plaintext value, and for a column the
+ * ordinal of its key in the CekTable. Returns false if the base type is
+ * unknown.
+ */
+static bool
+dissect_tds7_cryptometadata(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, proto_tree *tree, bool ordinal)
+{
+    proto_item *item;
+    proto_tree *sub_tree;
+    uint32_t algo;
+    uint8_t data_type, scale;
+    bool plp;
+
+    item = proto_tree_add_item(tree, hf_tds_cryptometadata, tvb, *offset, 0, ENC_NA);
+    sub_tree = proto_item_add_subtree(item, ett_tds_cryptometadata);
+    if (ordinal) {
+        proto_tree_add_item(sub_tree, hf_tds_cryptometadata_ordinal, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
+        *offset += 2;
+    }
+    proto_tree_add_item(sub_tree, hf_tds_cryptometadata_usertype, tvb, *offset, 4, ENC_LITTLE_ENDIAN);
+    *offset += 4;
+    data_type = dissect_tds_type_info(tvb, offset, pinfo, sub_tree, &scale, &plp, false);
+    if (data_type == TDS_DATA_TYPE_INVALID) {
+        proto_item_set_end(item, tvb, *offset);
+        return false;
+    }
+    proto_tree_add_item_ret_uint(sub_tree, hf_tds_cryptometadata_algo, tvb, *offset, 1, ENC_NA, &algo);
+    *offset += 1;
+    if (algo == TDS7_CRYPTO_ALGO_CUSTOM)
+        *offset += dissect_tds7_varchar(tvb, pinfo, *offset, sub_tree, hf_tds_cryptometadata_algo_name_length,
+                                        hf_tds_cryptometadata_algo_name, 1, NULL);
+    proto_tree_add_item(sub_tree, hf_tds_cryptometadata_algo_type, tvb, *offset, 1, ENC_NA);
+    *offset += 1;
+    proto_tree_add_item(sub_tree, hf_tds_cryptometadata_norm_version, tvb, *offset, 1, ENC_NA);
+    *offset += 1;
+    proto_item_set_end(item, tvb, *offset);
+    return true;
+}
+
+/*
+ * RETURNVALUE token: an output parameter of an RPC or the value of a user
+ * defined function. Returns the length of the token without its type, or 0
+ * if a data type is unknown and the length of the value with it.
+ */
+static unsigned
+dissect_tds_returnvalue_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree, tds_conv_info_t *tds_info)
+{
+    static int * const status_flags[] = {
+        &hf_tds_returnvalue_status_output,
+        &hf_tds_returnvalue_status_udf,
+        NULL
+    };
+    unsigned cur = offset;
+    uint16_t flags;
+    uint8_t data_type, scale;
+    bool plp;
+
+    proto_tree_add_item(tree, hf_tds_returnvalue_ordinal, tvb, cur, 2, ENC_LITTLE_ENDIAN);
+    cur += 2;
+    cur += dissect_tds7_varchar(tvb, pinfo, cur, tree, hf_tds_returnvalue_name_length, hf_tds_returnvalue_name, 1, NULL);
+    proto_tree_add_bitmask(tree, tvb, cur, hf_tds_returnvalue_status, ett_tds_returnvalue_status,
+                           status_flags, ENC_NA);
+    cur += 1;
+    if (TDS_PROTO_TDS7_1_OR_LESS(tds_info)) {
+        proto_tree_add_item(tree, hf_tds_returnvalue_usertype, tvb, cur, 2, ENC_LITTLE_ENDIAN);
+        cur += 2;
+    } else {
+        proto_tree_add_item(tree, hf_tds_returnvalue_usertype, tvb, cur, 4, ENC_LITTLE_ENDIAN);
+        cur += 4;
+    }
+    flags = dissect_tds7_column_flags(tvb, cur, tree, tds_info);
+    cur += 2;
+
+    data_type = dissect_tds_type_info(tvb, &cur, pinfo, tree, &scale, &plp, false);
+    if (data_type == TDS_DATA_TYPE_INVALID)
+        return 0;
+
+    /* An encrypted value is the ciphertext of a value of the type in its CryptoMetadata */
+    if ((flags & TDS7_COL_FLAG_ENCRYPTED) && TDS_PROTO_TDS7_4_OR_GREATER(tds_info)) {
+        if (!dissect_tds7_cryptometadata(tvb, &cur, pinfo, tree, false))
+            return 0;
+    }
+
+    dissect_tds_type_varbyte(tvb, &cur, pinfo, tree, hf_tds_returnvalue_value, tds_info,
+                             data_type, scale, plp, true, -1, NULL);
+    return cur - offset;
+}
+
+/*
+ * TABNAME token: the tables of the columns of a result set in browse mode
+ * or from sp_cursoropen, each a name of 1 to 4 parts (server, database,
+ * schema and table). Before TDS 7.1 Revision 1 a table was a single
+ * US_VARCHAR; that form is not decoded, as TDS 7.0 responses are dissected
+ * as TDS 4/5 and TDS 7.1 is not told apart from 7.1 Revision 1. Returns the
+ * length of the token without its type.
+ */
+static unsigned
+dissect_tds_tabname_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree)
+{
+    uint32_t length, numparts, i;
+    unsigned cur = 0, table_start;
+    unsigned table_num = 0;
+    tvbuff_t *names_tvb;
+    proto_item *table_item, *item;
+    proto_tree *table_tree;
+    wmem_strbuf_t *full_name;
+    const uint8_t *part;
+
+    proto_tree_add_item_ret_uint(tree, hf_tds_tabname_length, tvb, offset, 2, ENC_LITTLE_ENDIAN, &length);
+    names_tvb = tvb_new_subset_length(tvb, offset + 2, length);
+
+    while (tvb_reported_length_remaining(names_tvb, cur) > 0) {
+        table_start = cur;
+        table_item = proto_tree_add_item(tree, hf_tds_tabname_table, names_tvb, cur, 0, ENC_NA);
+        table_tree = proto_item_add_subtree(table_item, ett_tds_tabname_table);
+        proto_item_append_text(table_item, " %u", ++table_num);
+
+        item = proto_tree_add_item_ret_uint(table_tree, hf_tds_tabname_numparts, names_tvb, cur, 1, ENC_NA, &numparts);
+        cur += 1;
+        if (numparts == 0 || numparts > 4)
+            expert_add_info(pinfo, item, &ei_tds_tabname_numparts);
+
+        full_name = wmem_strbuf_new(pinfo->pool, "");
+        for (i = 0; i < numparts; i++) {
+            cur += dissect_tds7_varchar(names_tvb, pinfo, cur, table_tree, hf_tds_tabname_part_length,
+                                        hf_tds_tabname_part, 2, &part);
+            if (i)
+                wmem_strbuf_append_c(full_name, '.');
+            wmem_strbuf_append(full_name, (const char *)part);
+        }
+        item = proto_tree_add_string(table_tree, hf_tds_tabname_name, names_tvb, table_start, cur - table_start,
+                                     wmem_strbuf_get_str(full_name));
+        proto_item_set_generated(item);
+        proto_item_append_text(table_item, ": %s", wmem_strbuf_get_str(full_name));
+        proto_item_set_len(table_item, cur - table_start);
+    }
+
+    return 2 + length;
+}
+
+/*
+ * COLINFO token: the column number, table number (in the TABNAME token)
+ * and status of each column of a result set, and the name of its base
+ * column if it differs. Returns the length of the token without its type.
+ */
+#define TDS_COLINFO_STATUS_DIFFERENT_NAME   0x20
+
+static unsigned
+dissect_tds_colinfo_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree)
+{
+    static int * const status_flags[] = {
+        &hf_tds_colinfo_status_expression,
+        &hf_tds_colinfo_status_key,
+        &hf_tds_colinfo_status_hidden,
+        &hf_tds_colinfo_status_different_name,
+        NULL
+    };
+    uint32_t length, colnum, status;
+    unsigned cur = 0, col_start;
+    tvbuff_t *cols_tvb;
+    proto_item *col_item;
+    proto_tree *col_tree;
+
+    proto_tree_add_item_ret_uint(tree, hf_tds_colinfo_length, tvb, offset, 2, ENC_LITTLE_ENDIAN, &length);
+    cols_tvb = tvb_new_subset_length(tvb, offset + 2, length);
+
+    while (tvb_reported_length_remaining(cols_tvb, cur) > 0) {
+        col_start = cur;
+        col_item = proto_tree_add_item(tree, hf_tds_colinfo_column, cols_tvb, cur, 0, ENC_NA);
+        col_tree = proto_item_add_subtree(col_item, ett_tds_colinfo_column);
+        proto_tree_add_item_ret_uint(col_tree, hf_tds_colinfo_colnum, cols_tvb, cur, 1, ENC_NA, &colnum);
+        proto_item_append_text(col_item, " %u", colnum);
+        cur += 1;
+        proto_tree_add_item(col_tree, hf_tds_colinfo_tablenum, cols_tvb, cur, 1, ENC_NA);
+        cur += 1;
+        status = tvb_get_uint8(cols_tvb, cur);
+        proto_tree_add_bitmask(col_tree, cols_tvb, cur, hf_tds_colinfo_status, ett_tds_colinfo_status,
+                               status_flags, ENC_NA);
+        cur += 1;
+        if (status & TDS_COLINFO_STATUS_DIFFERENT_NAME)
+            cur += dissect_tds7_varchar(cols_tvb, pinfo, cur, col_tree, hf_tds_colinfo_colname_length,
+                                        hf_tds_colinfo_colname, 1, NULL);
+        proto_item_set_len(col_item, cur - col_start);
+    }
+
+    return 2 + length;
+}
+
+/*
+ * FEDAUTHINFO token (TDS 7.4): the security token service URL and the SPN
+ * a client needs for federated authentication (Microsoft Entra ID). A
+ * table of options is followed by their data, at offsets counted from
+ * CountOfInfoIDs. Returns the length of the token without its type.
+ */
+#define TDS7_FEDAUTHINFO_OPTION_LEN 9
+
+static unsigned
+dissect_tds_fedauthinfo_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree)
+{
+    uint32_t length, count, max_count, i, id, datalen, dataoffset;
+    unsigned cur, table_end;
+    tvbuff_t *info_tvb;
+    proto_item *item, *option_item;
+    proto_tree *option_tree;
+
+    proto_tree_add_item_ret_uint(tree, hf_tds_fedauthinfo_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &length);
+    /* the offsets of the data are counted from CountOfInfoIDs, the start of info_tvb */
+    info_tvb = tvb_new_subset_length(tvb, offset + 4, length);
+
+    item = proto_tree_add_item_ret_uint(tree, hf_tds_fedauthinfo_count, info_tvb, 0, 4, ENC_LITTLE_ENDIAN, &count);
+    max_count = (length - 4) / TDS7_FEDAUTHINFO_OPTION_LEN;     /* length >= 4 or the item above threw */
+    if (count > max_count) {
+        expert_add_info(pinfo, item, &ei_tds_fedauthinfo_count);
+        count = max_count;
+    }
+    table_end = 4 + count * TDS7_FEDAUTHINFO_OPTION_LEN;
+
+    cur = 4;
+    for (i = 0; i < count; i++) {
+        option_item = proto_tree_add_item(tree, hf_tds_fedauthinfo_option, info_tvb, cur, TDS7_FEDAUTHINFO_OPTION_LEN, ENC_NA);
+        option_tree = proto_item_add_subtree(option_item, ett_tds_fedauthinfo_option);
+        proto_tree_add_item_ret_uint(option_tree, hf_tds_fedauthinfo_option_id, info_tvb, cur, 1, ENC_NA, &id);
+        proto_item_append_text(option_item, ": %s", val_to_str(pinfo->pool, id, tds_fedauthinfo_id_vals, "Unknown (0x%02x)"));
+        proto_tree_add_item_ret_uint(option_tree, hf_tds_fedauthinfo_option_datalen, info_tvb, cur + 1, 4, ENC_LITTLE_ENDIAN, &datalen);
+        item = proto_tree_add_item_ret_uint(option_tree, hf_tds_fedauthinfo_option_dataoffset, info_tvb, cur + 5, 4, ENC_LITTLE_ENDIAN, &dataoffset);
+        cur += TDS7_FEDAUTHINFO_OPTION_LEN;
+
+        /* the data follows the table of options and ends in the token */
+        if (dataoffset < table_end || dataoffset > length || datalen > length - dataoffset) {
+            expert_add_info(pinfo, item, &ei_tds_fedauthinfo_data);
+            continue;
+        }
+        switch (id) {
+            case TDS7_FEDAUTHINFO_ID_STSURL:
+                proto_tree_add_item(option_tree, hf_tds_fedauthinfo_stsurl, info_tvb, dataoffset, datalen,
+                                    ENC_UTF_16|ENC_LITTLE_ENDIAN);
+                break;
+            case TDS7_FEDAUTHINFO_ID_SPN:
+                proto_tree_add_item(option_tree, hf_tds_fedauthinfo_spn, info_tvb, dataoffset, datalen,
+                                    ENC_UTF_16|ENC_LITTLE_ENDIAN);
+                break;
+            default:
+                proto_tree_add_item(option_tree, hf_tds_fedauthinfo_option_data, info_tvb, dataoffset, datalen, ENC_NA);
+                break;
+        }
+    }
+
+    return 4 + length;
+}
+
+/*
+ * The sensitivity labels or information types of DATACLASSIFICATION: a
+ * count, then a name and an ID for each. Returns the length, the count and
+ * the names, which the indexes of the sensitivity properties refer to.
+ */
+static unsigned
+dissect_tds_dataclassification_list(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree,
+                                    int hf_count, int hf_item, int ett, int hf_name, int hf_id,
+                                    const char ***names, uint32_t *count)
+{
+    unsigned cur = offset, start;
+    uint32_t i, max;
+    const uint8_t *name;
+    proto_item *item;
+    proto_tree *sub_tree;
+
+    proto_tree_add_item_ret_uint(tree, hf_count, tvb, cur, 2, ENC_LITTLE_ENDIAN, count);
+    cur += 2;
+    /* a name and an ID take at least 2 bytes: allocate no more than the packet can hold */
+    max = MIN(*count, (uint32_t)tvb_reported_length_remaining(tvb, cur) / 2);
+    *names = wmem_alloc0_array(pinfo->pool, const char *, max);
+    for (i = 0; i < *count; i++) {
+        start = cur;
+        item = proto_tree_add_item(tree, hf_item, tvb, cur, 0, ENC_NA);
+        sub_tree = proto_item_add_subtree(item, ett);
+        cur += dissect_tds7_varchar(tvb, pinfo, cur, sub_tree, hf_tds_dataclassification_string_length, hf_name, 1, &name);
+        cur += dissect_tds7_varchar(tvb, pinfo, cur, sub_tree, hf_tds_dataclassification_string_length, hf_id, 1, NULL);
+        if (i < max)
+            (*names)[i] = (const char *)name;
+        proto_item_append_text(item, " %u: %s", i, name);
+        proto_item_set_len(item, cur - start);
+    }
+    return cur - offset;
+}
+
+/* SensitivityLabelIndex or InformationTypeIndex of a sensitivity property */
+#define TDS_DATACLASSIFICATION_NO_INDEX 0xFFFF
+
+static void
+dissect_tds_dataclassification_index(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree,
+                                     int hf, const char **names, uint32_t count)
+{
+    proto_item *item;
+    uint32_t idx;
+
+    item = proto_tree_add_item_ret_uint(tree, hf, tvb, offset, 2, ENC_LITTLE_ENDIAN, &idx);
+    if (idx == TDS_DATACLASSIFICATION_NO_INDEX)
+        proto_item_append_text(item, " (none)");
+    else if (idx < count)
+        proto_item_append_text(item, " (%s)", names[idx]);
+    else
+        expert_add_info(pinfo, item, &ei_tds_dataclassification_index);
+}
+
+/*
+ * DATACLASSIFICATION token (TDS 7.4): the sensitivity labels and
+ * information types of the columns of a result set. Version 2 of data
+ * classification, negotiated in the FEATUREEXTACK of the login, adds
+ * the SensitivityRank fields. Returns the length of the token without its
+ * type.
+ */
+static unsigned
+dissect_tds_dataclassification_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree,
+                                     tds_conv_info_t *tds_info)
+{
+    unsigned cur = offset, start;
+    uint32_t version, label_count, infotype_count, column_count, property_count, i, j;
+    const char **label_names, **infotype_names;
+    proto_item *item, *sub_item, *prop_item;
+    proto_tree *sub_tree, *prop_tree;
+    bool has_rank, assumed;
+
+    version = tds_get_login_state(pinfo, tds_info)->dataclassification_version;
+    assumed = version == 0;
+    if (assumed)
+        version = TDS7_DATACLASSIFICATION_VERSION_RANK;
+    item = proto_tree_add_uint(tree, hf_tds_dataclassification_version, tvb, offset, 0, version);
+    proto_item_set_generated(item);
+    if (assumed)
+        expert_add_info(pinfo, item, &ei_tds_dataclassification_version);
+    has_rank = version >= TDS7_DATACLASSIFICATION_VERSION_RANK;
+
+    cur += dissect_tds_dataclassification_list(tvb, pinfo, cur, tree, hf_tds_dataclassification_label_count,
+                                               hf_tds_dataclassification_label, ett_tds_dataclassification_label,
+                                               hf_tds_dataclassification_label_name, hf_tds_dataclassification_label_id,
+                                               &label_names, &label_count);
+    cur += dissect_tds_dataclassification_list(tvb, pinfo, cur, tree, hf_tds_dataclassification_infotype_count,
+                                               hf_tds_dataclassification_infotype, ett_tds_dataclassification_infotype,
+                                               hf_tds_dataclassification_infotype_name, hf_tds_dataclassification_infotype_id,
+                                               &infotype_names, &infotype_count);
+
+    if (has_rank) {
+        proto_tree_add_item(tree, hf_tds_dataclassification_rank, tvb, cur, 4, ENC_LITTLE_ENDIAN);
+        cur += 4;
+    }
+
+    proto_tree_add_item_ret_uint(tree, hf_tds_dataclassification_column_count, tvb, cur, 2, ENC_LITTLE_ENDIAN, &column_count);
+    cur += 2;
+    for (i = 0; i < column_count; i++) {
+        start = cur;
+        sub_item = proto_tree_add_item(tree, hf_tds_dataclassification_column, tvb, cur, 0, ENC_NA);
+        sub_tree = proto_item_add_subtree(sub_item, ett_tds_dataclassification_column);
+        proto_item_append_text(sub_item, " %u", i + 1);
+        proto_tree_add_item_ret_uint(sub_tree, hf_tds_dataclassification_property_count, tvb, cur, 2, ENC_LITTLE_ENDIAN, &property_count);
+        cur += 2;
+        for (j = 0; j < property_count; j++) {
+            prop_item = proto_tree_add_item(sub_tree, hf_tds_dataclassification_property, tvb, cur, has_rank ? 8 : 4, ENC_NA);
+            prop_tree = proto_item_add_subtree(prop_item, ett_tds_dataclassification_property);
+            dissect_tds_dataclassification_index(tvb, pinfo, cur, prop_tree, hf_tds_dataclassification_property_label,
+                                                 label_names, label_count);
+            dissect_tds_dataclassification_index(tvb, pinfo, cur + 2, prop_tree, hf_tds_dataclassification_property_infotype,
+                                                 infotype_names, infotype_count);
+            cur += 4;
+            if (has_rank) {
+                proto_tree_add_item(prop_tree, hf_tds_dataclassification_property_rank, tvb, cur, 4, ENC_LITTLE_ENDIAN);
+                cur += 4;
+            }
+        }
+        proto_item_set_len(sub_item, cur - start);
+    }
+
+    return cur - offset;
+}
+
 static int
-dissect_tds_featureextack_token(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
+dissect_tds_featureextack_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree, tds_conv_info_t *tds_info)
 {
     uint8_t featureid;
     uint32_t featureackdatalen;
@@ -6634,19 +7629,41 @@ dissect_tds_featureextack_token(tvbuff_t *tvb, unsigned offset, proto_tree *tree
     {
         featureid = tvb_get_uint8(tvb, cur);
 
-        feature_item = proto_tree_add_item(tree, hf_tds_featureextack_feature, tvb, cur, featureid == 0xff ? 1 : 5, ENC_NA);
+        feature_item = proto_tree_add_item(tree, hf_tds_featureextack_feature, tvb, cur, featureid == TDS7_FEATUREEXT_TERMINATOR ? 1 : 5, ENC_NA);
         feature_tree = proto_item_add_subtree(feature_item, ett_tds_col);
 
         proto_tree_add_item(feature_tree, hf_tds_featureextack_featureid, tvb, cur, 1, ENC_LITTLE_ENDIAN);
         cur += 1;
 
-        if(featureid == 0xff)
+        if(featureid == TDS7_FEATUREEXT_TERMINATOR)
             break;
 
         proto_tree_add_item_ret_uint(feature_tree, hf_tds_featureextack_featureackdatalen, tvb, cur, 4, ENC_LITTLE_ENDIAN, &featureackdatalen);
         cur += 4;
 
         proto_tree_add_item(feature_tree, hf_tds_featureextack_featureackdata, tvb, cur, featureackdatalen, ENC_NA);
+        if (featureid == TDS7_FEATUREEXT_DATACLASSIFICATION && featureackdatalen >= 2) {
+            uint32_t version;
+            bool enabled;
+
+            /* DATACLASSIFICATION_VERSION and IsEnabled, then version specific data (none in versions 1 and 2) */
+            proto_tree_add_item_ret_uint(feature_tree, hf_tds_featureextack_dataclassification_version, tvb, cur, 1, ENC_NA, &version);
+            proto_tree_add_item_ret_boolean(feature_tree, hf_tds_featureextack_dataclassification_enabled, tvb, cur + 1, 1, ENC_NA, &enabled);
+            if (!PINFO_FD_VISITED(pinfo))
+                tds_info->dataclassification_version = enabled ? (uint8_t)version : 0;
+        }
+        if (featureid == TDS7_FEATUREEXT_COLUMNENCRYPTION && featureackdatalen >= 1) {
+            uint32_t version;
+
+            /* nTCEVersion, then the enclave type from version 2 */
+            proto_tree_add_item_ret_uint(feature_tree, hf_tds_featureextack_columnencryption_version, tvb, cur, 1, ENC_NA, &version);
+            if (!PINFO_FD_VISITED(pinfo))
+                tds_info->column_encryption = version != 0;
+        }
+        if (featureid == TDS7_FEATUREEXT_JSONSUPPORT && featureackdatalen >= 1)
+            proto_tree_add_item(feature_tree, hf_tds_featureextack_json_version, tvb, cur, 1, ENC_NA);
+        if (featureid == TDS7_FEATUREEXT_VECTORSUPPORT && featureackdatalen >= 1)
+            proto_tree_add_item(feature_tree, hf_tds_featureextack_vector_version, tvb, cur, 1, ENC_NA);
         proto_item_set_len(feature_item, 5 + featureackdatalen);
         cur += featureackdatalen;
     }
@@ -6721,18 +7738,20 @@ tds7_token_to_idx(uint8_t token)
     case TDS_ENVCHG_TOKEN: return hf_tds_envchg;
     case TDS_ERR_TOKEN: return hf_tds_error;
     case TDS_FEATUREEXTACK_TOKEN: return hf_tds_featureextack;
-    /*case TDS_FEDAUTHINFO_TOKEN: return hf_tds_fedauthinfo;*/
+    case TDS_FEDAUTHINFO_TOKEN: return hf_tds_fedauthinfo;
+    case TDS7_DATACLASSIFICATION_TOKEN: return hf_tds_dataclassification;
     case TDS_INFO_TOKEN: return hf_tds_info;
     case TDS_LOGIN_ACK_TOKEN: return hf_tds_loginack;
     case TDS_NBCROW_TOKEN: return hf_tds_nbcrow;
     case TDS_OFFSET_TOKEN: return hf_tds_offset;
     case TDS_ORDER_TOKEN: return hf_tds_order;
     case TDS_RET_STAT_TOKEN: return hf_tds_returnstatus;
-    /*case TDS_RETURNVAL_TOKEN: return hf_tds_returnvalue;*/
+    case TDS_RETURNVAL_TOKEN: return hf_tds_returnvalue;
     case TDS_ROW_TOKEN: return hf_tds_row;
     case TDS_SESSIONSTATE_TOKEN: return hf_tds_sessionstate;
     case TDS_SSPI_TOKEN: return hf_tds_sspi;
-    /*case TDS_TABNAME_TOKEN: return hf_tds_tabname;*/
+    case TDS_TABNAME_TOKEN: return hf_tds_tabname;
+    case TDS7_COL_INFO_TOKEN: return hf_tds_colinfo;
     /*case TDS_TVPROW_TOKEN: return hf_tds_tvprow;*/
     }
 
@@ -6887,7 +7906,7 @@ dissect_tds_resp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv_i
                     token_sz = dissect_tds_info_token(tvb, pos + 1, token_tree, tds_info) + 1;
                     break;
                 case TDS_FEATUREEXTACK_TOKEN:
-                    token_sz = dissect_tds_featureextack_token(tvb, pos + 1, token_tree) + 1;
+                    token_sz = dissect_tds_featureextack_token(tvb, pinfo, pos + 1, token_tree, tds_info) + 1;
                     break;
                 case TDS_LOGIN_ACK_TOKEN:
                     token_sz = dissect_tds_login_ack_token(tvb, pinfo, pos + 1, token_tree, tds_info) + 1;
@@ -6904,6 +7923,12 @@ dissect_tds_resp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv_i
                 case TDS_RET_STAT_TOKEN:
                     token_sz = dissect_tds_returnstatus_token(tvb, pos + 1, token_tree, tds_info) + 1;
                     break;
+                case TDS_RETURNVAL_TOKEN:
+                    /* stop at a data type whose length is unknown */
+                    token_sz = dissect_tds_returnvalue_token(tvb, pinfo, pos + 1, token_tree, tds_info);
+                    if (token_sz)
+                        token_sz += 1;
+                    break;
                 case TDS_ROW_TOKEN:
                     token_sz = dissect_tds_row_token(tvb, pinfo, &nl_data, pos + 1, token_tree, tds_info) + 1;
                     break;
@@ -6912,6 +7937,18 @@ dissect_tds_resp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv_i
                     break;
                 case TDS_SSPI_TOKEN:
                     token_sz = dissect_tds_sspi_token(tvb, pos + 1, pinfo, token_tree) + 1;
+                    break;
+                case TDS_TABNAME_TOKEN:
+                    token_sz = dissect_tds_tabname_token(tvb, pinfo, pos + 1, token_tree) + 1;
+                    break;
+                case TDS7_COL_INFO_TOKEN:
+                    token_sz = dissect_tds_colinfo_token(tvb, pinfo, pos + 1, token_tree) + 1;
+                    break;
+                case TDS_FEDAUTHINFO_TOKEN:
+                    token_sz = dissect_tds_fedauthinfo_token(tvb, pinfo, pos + 1, token_tree) + 1;
+                    break;
+                case TDS7_DATACLASSIFICATION_TOKEN:
+                    token_sz = dissect_tds_dataclassification_token(tvb, pinfo, pos + 1, token_tree, tds_info) + 1;
                     break;
                 default:
                     token_sz = 0;
@@ -6998,7 +8035,7 @@ dissect_netlib_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     if(detect_tls(tvb))
     {
         next_tvb = tvb_new_subset_remaining(tvb, offset);
-        call_dissector(tls_handle, next_tvb, pinfo, tree);
+        dissect_tds_tls(next_tvb, pinfo, tree);
         return;
     }
 
@@ -7010,6 +8047,8 @@ dissect_netlib_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
         tds_info->client_version = TDS_PROTOCOL_NOT_SPECIFIED;
         tds_info->server_version = TDS_PROTOCOL_NOT_SPECIFIED;
         tds_info->tds_packets_in_order = 0;
+        tds_info->dataclassification_version = 0;
+        tds_info->column_encryption = false;
         fill_tds_info_defaults(tds_info);
         conversation_add_proto_data(conv, proto_tds, tds_info);
     }
@@ -7245,11 +8284,21 @@ get_tds_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U
     switch (type)
     {
         case TDS_SMP_PKT:
-            /* Special case for SMP dissector */
+            /* Special case for SMP dissector; its length is past the TDS_PDU_MIN_LEN bytes we are given */
+            if (tvb_captured_length_remaining(tvb, offset) < 8)
+                return 0;
             plen = tvb_get_letohl(tvb, offset + 4);
             break;
+        case TDS_TLS_CHANGE_CIPHER_SPEC:
+        case TDS_TLS_ALERT:
+        case TDS_TLS_HANDSHAKE:
         case TDS_TLS_PKT:
-            /* Special test for TLS to that we don't have lots of incorrect reports of malformed packets */
+            /*
+             * A TLS record directly on TCP: after the TLS handshake carried in
+             * PRELOGIN packets, or from the first byte with TDS 8.0 (strict
+             * encryption), which begins with a handshake record. These TLS
+             * content types are not TDS packet types.
+             */
             plen = tvb_get_ntohs(tvb, offset + 3) + 5;
             break;
         default:
@@ -7260,10 +8309,18 @@ get_tds_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U
    return plen;
 }
 
+/*
+ * The bytes needed to find the length of a PDU: the length of a TDS packet
+ * is in its 8 byte header at offset 2, that of a TLS record in its 5 byte
+ * header at offset 3. A TLS ChangeCipherSpec record (6 bytes) or alert (7
+ * bytes) is shorter than a TDS header.
+ */
+#define TDS_PDU_MIN_LEN 5
+
 static int
 dissect_tds(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void * data _U_)
 {
-   tcp_dissect_pdus(tvb, pinfo, tree, tds_desegment, 8, get_tds_pdu_len, dissect_tds_pdu, data);
+   tcp_dissect_pdus(tvb, pinfo, tree, tds_desegment, TDS_PDU_MIN_LEN, get_tds_pdu_len, dissect_tds_pdu, data);
    return tvb_captured_length(tvb);
 }
 
@@ -8219,6 +9276,11 @@ proto_register_tds(void)
             FT_UINT8, BASE_DEC, NULL, 0x0,
             NULL, HFILL }
         },
+        { &hf_tds_colmetadata_vector_dimension_type,
+          { "Vector dimension type", "tds.colmetadata.vector_dimension_type",
+            FT_UINT8, BASE_HEX, VALS(tds_vector_dimension_type_vals), 0x0,
+            NULL, HFILL }
+        },
         { &hf_tds_colmetadata_large2_type_size,
           { "Large type size", "tds.colmetadata.large_type_size",
             FT_UINT16, BASE_HEX, NULL, 0x0,
@@ -8286,62 +9348,62 @@ proto_register_tds(void)
         },
         { &hf_tds_colmetadata_flags_nullable,
           { "Nullable", "tds.colmetadata.flags.nullable",
-            FT_BOOLEAN, 16, NULL, 0x8000,
+            FT_BOOLEAN, 16, NULL, TDS7_COL_FLAG_NULLABLE,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_casesen,
           { "Case sensitive", "tds.colmetadata.flags.casesen",
-            FT_BOOLEAN, 16, NULL, 0x4000,
+            FT_BOOLEAN, 16, NULL, 0x0002,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_updateable,
           { "Updateable", "tds.colmetadata.flags.updateable",
-            FT_BOOLEAN, 16, NULL, 0x3000,
+            FT_UINT16, BASE_DEC, VALS(tds_col_updateable_vals), 0x000C,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_identity,
           { "Identity", "tds.colmetadata.flags.identity",
-            FT_BOOLEAN, 16, NULL, 0x0800,
+            FT_BOOLEAN, 16, NULL, 0x0010,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_computed,
           { "Computed", "tds.colmetadata.flags.computed",
-            FT_BOOLEAN, 16, NULL, 0x0400,
+            FT_BOOLEAN, 16, NULL, 0x0020,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_reservedodbc,
           { "Reserved ODBC", "tds.colmetadata.flags.reservedodbc",
-            FT_BOOLEAN, 16, NULL, 0x0300,
+            FT_UINT16, BASE_HEX, NULL, 0x00C0,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_fixedlenclrtype,
           { "Fixed length CLR type", "tds.colmetadata.flags.fixedlenclrtype",
-            FT_BOOLEAN, 16, NULL, 0x0080,
+            FT_BOOLEAN, 16, NULL, 0x0100,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_sparsecolumnset,
           { "Sparse column set", "tds.colmetadata.flags.sparsecolumnset",
-            FT_BOOLEAN, 16, NULL, 0x0020,
+            FT_BOOLEAN, 16, NULL, 0x0400,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_encrypted,
           { "Encrypted", "tds.colmetadata.flags.encrypted",
-            FT_BOOLEAN, 16, NULL, 0x0010,
+            FT_BOOLEAN, 16, NULL, TDS7_COL_FLAG_ENCRYPTED,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_hidden,
           { "Hidden", "tds.colmetadata.flags.hidden",
-            FT_BOOLEAN, 16, NULL, 0x0004,
+            FT_BOOLEAN, 16, NULL, 0x2000,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_key,
-          { "Flags", "tds.colmetadata.flags.key",
-            FT_BOOLEAN, 16, NULL, 0x0002,
+          { "Key", "tds.colmetadata.flags.key",
+            FT_BOOLEAN, 16, NULL, 0x4000,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_flags_nullableunknown,
           { "Nullable unknown", "tds.colmetadata.flags.nullableunknown",
-            FT_BOOLEAN, 16, NULL, 0x0001,
+            FT_BOOLEAN, 16, NULL, 0x8000,
             NULL, HFILL }
         },
         { &hf_tds_colmetadata_maxbytesize,
@@ -9032,8 +10094,257 @@ proto_register_tds(void)
             FT_BYTES, BASE_NONE, NULL, 0x0,
             NULL, HFILL }
         },
+        { &hf_tds_featureextack_dataclassification_version,
+          { "Data classification version", "tds.featureextack.dataclassification.version",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_featureextack_dataclassification_enabled,
+          { "Data classification enabled", "tds.featureextack.dataclassification.enabled",
+            FT_BOOLEAN, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_featureextack_columnencryption_version,
+          { "Column encryption version", "tds.featureextack.columnencryption.version",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_featureextack_json_version,
+          { "JSON version", "tds.featureextack.json.version",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_featureextack_vector_version,
+          { "Vector version", "tds.featureextack.vector.version",
+            FT_UINT8, BASE_DEC, VALS(tds_vector_version_vals), 0x0,
+            NULL, HFILL }
+        },
+
+        /* CekTable */
+        { &hf_tds_cektable,
+          { "CekTable", "tds.cektable",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            "Column encryption keys", HFILL }
+        },
+        { &hf_tds_cektable_count,
+          { "Key count", "tds.cektable.count",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_entry,
+          { "Key", "tds.cektable.entry",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_dbid,
+          { "Database ID", "tds.cektable.dbid",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_cekid,
+          { "Key ID", "tds.cektable.cekid",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_cekversion,
+          { "Key version", "tds.cektable.cekversion",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_cekmdversion,
+          { "Key metadata version", "tds.cektable.cekmdversion",
+            FT_UINT64, BASE_HEX, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_value_count,
+          { "Encrypted value count", "tds.cektable.value_count",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_value,
+          { "Encrypted value", "tds.cektable.value",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            "The key encrypted with a column master key", HFILL }
+        },
+        { &hf_tds_cektable_encrypted_key,
+          { "Encrypted key", "tds.cektable.encrypted_key",
+            FT_UINT_BYTES, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_string_length,
+          { "Length", "tds.cektable.string_length",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            "Length of the string in characters", HFILL }
+        },
+        { &hf_tds_cektable_keystore_name,
+          { "Key store name", "tds.cektable.keystore_name",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cektable_key_path,
+          { "Key path", "tds.cektable.key_path",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            "Path of the column master key", HFILL }
+        },
+        { &hf_tds_cektable_asymmetric_algo,
+          { "Asymmetric algorithm", "tds.cektable.asymmetric_algo",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cryptometadata_ordinal,
+          { "Key ordinal", "tds.cryptometadata.ordinal",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            "Index of the key in the CekTable", HFILL }
+        },
+
+        /* DATACLASSIFICATION token */
+        { &hf_tds_dataclassification,
+          { "Token - DataClassification", "tds.dataclassification",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_version,
+          { "Data classification version", "tds.dataclassification.version",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            "The version negotiated in the FEATUREEXTACK of the login", HFILL }
+        },
+        { &hf_tds_dataclassification_label_count,
+          { "Sensitivity label count", "tds.dataclassification.label_count",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_label,
+          { "Sensitivity label", "tds.dataclassification.label",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_label_name,
+          { "Name", "tds.dataclassification.label.name",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_label_id,
+          { "ID", "tds.dataclassification.label.id",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_infotype_count,
+          { "Information type count", "tds.dataclassification.infotype_count",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_infotype,
+          { "Information type", "tds.dataclassification.infotype",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_infotype_name,
+          { "Name", "tds.dataclassification.infotype.name",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_infotype_id,
+          { "ID", "tds.dataclassification.infotype.id",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_string_length,
+          { "Length", "tds.dataclassification.string_length",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            "Length of the string in characters", HFILL }
+        },
+        { &hf_tds_dataclassification_rank,
+          { "Sensitivity rank", "tds.dataclassification.rank",
+            FT_INT32, BASE_DEC, VALS(tds_sensitivity_rank_vals), 0x0,
+            "Sensitivity rank of the query", HFILL }
+        },
+        { &hf_tds_dataclassification_column_count,
+          { "Result set column count", "tds.dataclassification.column_count",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_column,
+          { "Column", "tds.dataclassification.column",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_property_count,
+          { "Sensitivity property count", "tds.dataclassification.property_count",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_property,
+          { "Sensitivity property", "tds.dataclassification.property",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_property_label,
+          { "Sensitivity label index", "tds.dataclassification.property.label",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_property_infotype,
+          { "Information type index", "tds.dataclassification.property.infotype",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_dataclassification_property_rank,
+          { "Sensitivity rank", "tds.dataclassification.property.rank",
+            FT_INT32, BASE_DEC, VALS(tds_sensitivity_rank_vals), 0x0,
+            NULL, HFILL }
+        },
 
         /* FEDAUTHINFO token */
+        { &hf_tds_fedauthinfo,
+          { "Token - FedAuthInfo", "tds.fedauthinfo",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_fedauthinfo_length,
+          { "Token length", "tds.fedauthinfo.length",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_fedauthinfo_count,
+          { "Count of info IDs", "tds.fedauthinfo.count",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_fedauthinfo_option,
+          { "Option", "tds.fedauthinfo.option",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_fedauthinfo_option_id,
+          { "Info ID", "tds.fedauthinfo.option.id",
+            FT_UINT8, BASE_HEX, VALS(tds_fedauthinfo_id_vals), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_fedauthinfo_option_datalen,
+          { "Data length", "tds.fedauthinfo.option.datalen",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_fedauthinfo_option_dataoffset,
+          { "Data offset", "tds.fedauthinfo.option.dataoffset",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            "Offset of the data from the count of info IDs", HFILL }
+        },
+        { &hf_tds_fedauthinfo_stsurl,
+          { "STS URL", "tds.fedauthinfo.stsurl",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            "Token endpoint URL of the security token service", HFILL }
+        },
+        { &hf_tds_fedauthinfo_spn,
+          { "SPN", "tds.fedauthinfo.spn",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            "Service principal name for which to acquire the token", HFILL }
+        },
+        { &hf_tds_fedauthinfo_option_data,
+          { "Data", "tds.fedauthinfo.option.data",
+            FT_BYTES, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
 
         /* INFO token */
         { &hf_tds_info,
@@ -9497,6 +10808,90 @@ proto_register_tds(void)
             NULL, HFILL }
         },
 
+        /* RETURNVALUE token (TDS_RETURNVAL_TOKEN) */
+        { &hf_tds_returnvalue,
+          { "Token - ReturnValue", "tds.returnvalue",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_returnvalue_ordinal,
+          { "Parameter ordinal", "tds.returnvalue.ordinal",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            "Position of the output parameter in the RPC request", HFILL }
+        },
+        { &hf_tds_returnvalue_name_length,
+          { "Parameter name length", "tds.returnvalue.name_length",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_returnvalue_name,
+          { "Parameter name", "tds.returnvalue.name",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_returnvalue_status,
+          { "Status", "tds.returnvalue.status",
+            FT_UINT8, BASE_HEX, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_returnvalue_status_output,
+          { "Output parameter", "tds.returnvalue.status.output",
+            FT_BOOLEAN, 8, NULL, 0x01,
+            "The value of an output parameter of a stored procedure", HFILL }
+        },
+        { &hf_tds_returnvalue_status_udf,
+          { "User defined function", "tds.returnvalue.status.udf",
+            FT_BOOLEAN, 8, NULL, 0x02,
+            "The return value of a user defined function", HFILL }
+        },
+        { &hf_tds_returnvalue_usertype,
+          { "Usertype", "tds.returnvalue.usertype",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_returnvalue_value,
+          { "Value", "tds.returnvalue.value",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+
+        /* CryptoMetadata */
+        { &hf_tds_cryptometadata,
+          { "CryptoMetadata", "tds.cryptometadata",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cryptometadata_usertype,
+          { "Usertype", "tds.cryptometadata.usertype",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cryptometadata_algo,
+          { "Encryption algorithm", "tds.cryptometadata.algo",
+            FT_UINT8, BASE_DEC, VALS(tds_crypto_algo_vals), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cryptometadata_algo_name_length,
+          { "Algorithm name length", "tds.cryptometadata.algo_name_length",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cryptometadata_algo_name,
+          { "Algorithm name", "tds.cryptometadata.algo_name",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cryptometadata_algo_type,
+          { "Encryption type", "tds.cryptometadata.algo_type",
+            FT_UINT8, BASE_DEC, VALS(tds_crypto_algo_type_vals), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_cryptometadata_norm_version,
+          { "Normalization rule version", "tds.cryptometadata.norm_version",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+
         /* SESSIONSTATE token (TDS_SESSIONSTATE_TOKEN) */
         { &hf_tds_sessionstate,
           { "Token - Session state", "tds.sessionstate",
@@ -9547,6 +10942,103 @@ proto_register_tds(void)
         },
 
         /* TABNAME token */
+        { &hf_tds_tabname,
+          { "Token - TabName", "tds.tabname",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_tabname_length,
+          { "Token length", "tds.tabname.length",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_tabname_table,
+          { "Table", "tds.tabname.table",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_tabname_numparts,
+          { "Number of parts", "tds.tabname.numparts",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_tabname_part_length,
+          { "Part length", "tds.tabname.part_length",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_tabname_part,
+          { "Part", "tds.tabname.part",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_tabname_name,
+          { "Table name", "tds.tabname.name",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            "The parts of the table name joined by periods", HFILL }
+        },
+
+        /* COLINFO token */
+        { &hf_tds_colinfo,
+          { "Token - ColInfo", "tds.colinfo",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_colinfo_length,
+          { "Token length", "tds.colinfo.length",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_colinfo_column,
+          { "Column", "tds.colinfo.column",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_colinfo_colnum,
+          { "Column number", "tds.colinfo.colnum",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_colinfo_tablenum,
+          { "Table number", "tds.colinfo.tablenum",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            "The table in the TABNAME token, 0 for an expression", HFILL }
+        },
+        { &hf_tds_colinfo_status,
+          { "Status", "tds.colinfo.status",
+            FT_UINT8, BASE_HEX, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_colinfo_status_expression,
+          { "Expression", "tds.colinfo.status.expression",
+            FT_BOOLEAN, 8, NULL, 0x04,
+            "The column is the result of an expression", HFILL }
+        },
+        { &hf_tds_colinfo_status_key,
+          { "Key", "tds.colinfo.status.key",
+            FT_BOOLEAN, 8, NULL, 0x08,
+            "The column is part of a key of its table", HFILL }
+        },
+        { &hf_tds_colinfo_status_hidden,
+          { "Hidden", "tds.colinfo.status.hidden",
+            FT_BOOLEAN, 8, NULL, 0x10,
+            "The column was added because it is part of a key", HFILL }
+        },
+        { &hf_tds_colinfo_status_different_name,
+          { "Different name", "tds.colinfo.status.different_name",
+            FT_BOOLEAN, 8, NULL, TDS_COLINFO_STATUS_DIFFERENT_NAME,
+            "The name of the base column differs from the name in the result set", HFILL }
+        },
+        { &hf_tds_colinfo_colname_length,
+          { "Column name length", "tds.colinfo.colname_length",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_colinfo_colname,
+          { "Base column name", "tds.colinfo.colname",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
 
         /* TVPROW Token */
 
@@ -9935,6 +11427,66 @@ proto_register_tds(void)
             FT_STRING, BASE_NONE, NULL, 0x0,
             NULL, HFILL }
         },
+        { &hf_tds7login_clientid,
+          { "Client ID", "tds.7login.clientid",
+            FT_ETHER, BASE_NONE, NULL, 0x0,
+            "MAC address of the client", HFILL }
+        },
+        { &hf_tds7login_sspi_long,
+          { "SSPI long length", "tds.7login.sspi_long",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            "Length of the SSPI data when the SSPI length is 65535", HFILL }
+        },
+        { &hf_tds7login_atchdbfile,
+          { "Attach DB file", "tds.7login.atchdbfile",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds7login_changepassword,
+          { "Change password", "tds.7login.changepassword",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds7login_featureext_offset,
+          { "FeatureExt offset", "tds.7login.featureext_offset",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            "Offset of the FeatureExt block from the start of the message", HFILL }
+        },
+        { &hf_tds7login_featureext,
+          { "FeatureExt", "tds.7login.featureext",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            "Features the client asks for", HFILL }
+        },
+        { &hf_tds7login_feature,
+          { "Feature", "tds.7login.feature",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds7login_feature_id,
+          { "Feature ID", "tds.7login.feature.id",
+            FT_UINT8, BASE_DEC, VALS(featureextack_feature_names), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds7login_feature_datalen,
+          { "Feature data length", "tds.7login.feature.datalen",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds7login_feature_data,
+          { "Feature data", "tds.7login.feature.data",
+            FT_BYTES, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds7login_feature_version,
+          { "Version", "tds.7login.feature.version",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            "The highest version of the feature the client supports", HFILL }
+        },
+        { &hf_tds7login_feature_useragent,
+          { "User agent", "tds.7login.feature.useragent",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
 
         /* PRELOGIN stream */
 
@@ -10135,6 +11687,11 @@ proto_register_tds(void)
             FT_UINT8, BASE_DEC, NULL, 0x0,
             NULL, HFILL }
         },
+        { &hf_tds_type_info_vector_dimension_type,
+          { "Vector dimension type", "tds.type_info.vector_dimension_type",
+            FT_UINT8, BASE_HEX, VALS(tds_vector_dimension_type_vals), 0x0,
+            NULL, HFILL }
+        },
         { &hf_tds_type_info_scale,
           { "Scale", "tds.type_info.scale",
             FT_UINT8, BASE_DEC, NULL, 0x0,
@@ -10243,6 +11800,41 @@ proto_register_tds(void)
         { &hf_tds_type_varbyte_data_guid,
           { "Data", "tds.type_varbyte.data.guid",
             FT_GUID, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_type_varbyte_vector,
+          { "Vector", "tds.type_varbyte.vector",
+            FT_NONE, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_type_varbyte_vector_layout_format,
+          { "Layout format", "tds.type_varbyte.vector.layout_format",
+            FT_UINT8, BASE_HEX, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_type_varbyte_vector_layout_version,
+          { "Layout version", "tds.type_varbyte.vector.layout_version",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_type_varbyte_vector_dimensions,
+          { "Number of dimensions", "tds.type_varbyte.vector.dimensions",
+            FT_UINT16, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_type_varbyte_vector_dimension_type,
+          { "Dimension type", "tds.type_varbyte.vector.dimension_type",
+            FT_UINT8, BASE_HEX, VALS(tds_vector_dimension_type_vals), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_type_varbyte_vector_reserved,
+          { "Reserved", "tds.type_varbyte.vector.reserved",
+            FT_BYTES, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_tds_type_varbyte_vector_value,
+          { "Value", "tds.type_varbyte.vector.value",
+            FT_FLOAT, BASE_NONE, NULL, 0x0,
             NULL, HFILL }
         },
         { &hf_tds_type_varbyte_data_string,
@@ -10481,6 +12073,22 @@ proto_register_tds(void)
         &ett_tds_flags,
         &ett_tds7_featureextack,
         &ett_tds7_featureextack_feature,
+        &ett_tds_returnvalue_status,
+        &ett_tds_cryptometadata,
+        &ett_tds_tabname_table,
+        &ett_tds_colinfo_column,
+        &ett_tds_colinfo_status,
+        &ett_tds_fedauthinfo_option,
+        &ett_tds_dataclassification_label,
+        &ett_tds_dataclassification_infotype,
+        &ett_tds_dataclassification_column,
+        &ett_tds_dataclassification_property,
+        &ett_tds_cektable,
+        &ett_tds_cektable_entry,
+        &ett_tds_cektable_value,
+        &ett_tds_type_varbyte_vector,
+        &ett_tds7_login_featureext,
+        &ett_tds7_login_feature,
         &ett_tds5_dbrpc_options,
         &ett_tds5_curdeclare_options,
         &ett_tds5_curinfo_status
@@ -10499,7 +12107,16 @@ proto_register_tds(void)
         { &ei_tds_token_stats, { "tds.token.stats", PI_PROTOCOL, PI_NOTE, "Token stats", EXPFILL }},
 #endif
         { &ei_tds_invalid_plp_type, { "tds.type_info.type.invalidplp", PI_PROTOCOL, PI_NOTE, "Invalid PLP type", EXPFILL }},
-        { &ei_tds_cursor_name_mismatch, { "tds.cursor.name_mismatch", PI_PROTOCOL, PI_WARN, "Cursor name mismatch", EXPFILL }}
+        { &ei_tds_cursor_name_mismatch, { "tds.cursor.name_mismatch", PI_PROTOCOL, PI_WARN, "Cursor name mismatch", EXPFILL }},
+        { &ei_tds_tabname_numparts, { "tds.tabname.numparts.invalid", PI_MALFORMED, PI_ERROR, "A table name has 1 to 4 parts", EXPFILL }},
+        { &ei_tds_fedauthinfo_count, { "tds.fedauthinfo.count.invalid", PI_MALFORMED, PI_ERROR, "More options than fit in the token", EXPFILL }},
+        { &ei_tds_fedauthinfo_data, { "tds.fedauthinfo.option.data.invalid", PI_MALFORMED, PI_ERROR, "Option data outside the data of the token", EXPFILL }},
+        { &ei_tds_dataclassification_version, { "tds.dataclassification.version.assumed", PI_ASSUMPTION, PI_NOTE,
+          "Data classification was not negotiated in this capture, version 2 assumed", EXPFILL }},
+        { &ei_tds_dataclassification_index, { "tds.dataclassification.index.invalid", PI_MALFORMED, PI_ERROR,
+          "Index past the end of the list", EXPFILL }},
+        { &ei_tds_vector_invalid, { "tds.type_varbyte.vector.invalid", PI_MALFORMED, PI_ERROR,
+          "Invalid vector", EXPFILL }}
     };
 
     module_t *tds_module;
@@ -10556,6 +12173,8 @@ proto_reg_handoff_tds(void)
 {
     /* Initial TDS ports: MS SQL default ports */
     dissector_add_uint_range_with_preference("tcp.port", TDS_PORT_RANGE, tds_tcp_handle);
+    /* TDS 8.0 (strict encryption) negotiates ALPN tds/8.0 */
+    dissector_add_string("tls.alpn", "tds/8.0", tds_tcp_handle);
     apply_tds_prefs();
     heur_dissector_add("tcp", dissect_tds_tcp_heur, "Tabular Data Stream over TCP", "tds_tcp", proto_tds, HEURISTIC_ENABLE);
 
