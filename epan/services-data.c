@@ -1694,7 +1694,7 @@ static const ws_services_entry_t global_tcp_udp_services_table[] = {
     { 2080, "autodesk-nlm",     "Autodesk NLM (FLEXlm)" },
     { 2081, "kme-trap-port",    "KME PRINTER TRAP PORT" },
     { 2082, "infowave",         "Infowave Mobility Server" },
-    { 2083, "radsec",           "Secure Radius Service" },
+    { 2083, "radsec",           "Secure RADIUS Service" },
     { 2084, "sunclustergeo",    "SunCluster Geographic" },
     { 2085, "ada-cip",          "ADA Control" },
     { 2086, "gnunet",           "GNUnet" },

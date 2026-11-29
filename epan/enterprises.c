@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-/* (last updated 2026-11-20) */
+/* (last updated 2026-11-25) */
 
 #include "config.h"
 
@@ -20576,7 +20576,7 @@ static const char * const table[] =
     "kraai.org",                                                                          // 20554
     "eTelemetry, Inc.",                                                                   // 20555
     "Hastings Entertainment Inc.",                                                        // 20556
-    "NOFware, Ltd.",                                                                      // 20557
+    "McGuire Scientific Services, LLC",                                                   // 20557
     "University College of Oslo. Faculty of Engineering",                                 // 20558
     "Engedi Technologies, Inc.",                                                          // 20559
     "Alexander Janssen Consulting",                                                       // 20560
@@ -48638,7 +48638,7 @@ static const char * const table[] =
     "AWGES",                                                                              // 48616
     "binsec GmbH",                                                                        // 48617
     "revservrd",                                                                          // 48618
-    "Stream Technologies Ltd",                                                            // 48619
+    "Pelion IoT Limited",                                                                 // 48619
     "BE INVEST International S.A.",                                                       // 48620
     "Dueton Systems s.r.o.",                                                              // 48621
     "Innovate DC S.A.C.",                                                                 // 48622
@@ -67775,7 +67775,64 @@ static const char * const table[] =
     "Kimbal Private Limited",                                                             // 67753
     "OpenCloud Business",                                                                 // 67754
     "Areca Embedded Systems Pvt. Ltd.",                                                   // 67755
-    "KANTEGA AS"                                                                          // 67756
+    "KANTEGA AS",                                                                         // 67756
+    "Uhlmann & Zacher GmbH",                                                              // 67757
+    "NOZZL SAS",                                                                          // 67758
+    "H C S Vishwajith",                                                                   // 67759
+    "AQ1 Systems",                                                                        // 67760
+    "allentis",                                                                           // 67761
+    "Tathata Systems",                                                                    // 67762
+    "Perang Rayaneh Co.",                                                                 // 67763
+    "TracInnovations",                                                                    // 67764
+    "FermiHDI Ltd.",                                                                      // 67765
+    "Infisical",                                                                          // 67766
+    "SignWhiteHub",                                                                       // 67767
+    "Ministry of Health Kuwait",                                                          // 67768
+    "ENEA S.A.",                                                                          // 67769
+    "Rajaji Rajkumar",                                                                    // 67770
+    "Enrique Sevilla Duran",                                                              // 67771
+    "CEDUC UCN",                                                                          // 67772
+    "SKYLINK NEXT GLOBAL PRIVATE LIMITED",                                                // 67773
+    "Bang Bang Marketing",                                                                // 67774
+    "NAVER Cloud Trust Services Corp.",                                                   // 67775
+    "STVN SERVICOS E PRODUCAO AUDIOVISUAL LTDA",                                          // 67776
+    "Depth For Safety",                                                                   // 67777
+    "Angelys",                                                                            // 67778
+    "Technologies doclinc",                                                               // 67779
+    "HAS CORP SRL",                                                                       // 67780
+    "Windrose",                                                                           // 67781
+    "Christian Moser",                                                                    // 67782
+    "EVO Power Pty Ltd",                                                                  // 67783
+    "OLANIX Inc.",                                                                        // 67784
+    "WeChall",                                                                            // 67785
+    "Geniox Services BV",                                                                 // 67786
+    "Fischer Panda GmbH",                                                                 // 67787
+    "Sorsix International",                                                               // 67788
+    "Nuna Health LLC",                                                                    // 67789
+    "RDCPASS",                                                                            // 67790
+    "Revega AB",                                                                          // 67791
+    "Hira Awan",                                                                          // 67792
+    "FIRST NUMISMATIC TECH CONSULTANTS-FZCO",                                             // 67793
+    "Evolution Networks GmbH",                                                            // 67794
+    "Vega Security, Inc.",                                                                // 67795
+    "Christian Moser",                                                                    // 67796
+    "SunTiS Ltd",                                                                         // 67797
+    "Astera Labs",                                                                        // 67798
+    "Christian Brandenburg",                                                              // 67799
+    "VGLNT",                                                                              // 67800
+    "Luci Digital Tech Services Corp.",                                                   // 67801
+    "Zhejiang Leapmotor Technology Co., Ltd.",                                            // 67802
+    "Datamine Corporate Limited",                                                         // 67803
+    "Xecuoia",                                                                            // 67804
+    "WALA Heilmittel GmbH",                                                               // 67805
+    "Egypt Trust (the Egyptian Company for Digital Signature and Information Security)",  // 67806
+    "RobCo GmbH",                                                                         // 67807
+    "Zaruc Tecnologia S.A.",                                                              // 67808
+    "Műszer Automatika Kft.",                                                             // 67809
+    "Smarsh CR&A",                                                                        // 67810
+    "William Shockey",                                                                    // 67811
+    "Seneca s.r.l.",                                                                      // 67812
+    "Nexalis Core"                                                                        // 67813
 };
 
 const char* global_enterprises_lookup(uint32_t value)
