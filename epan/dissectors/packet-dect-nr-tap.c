@@ -208,7 +208,7 @@ add_modem_time(proto_tree *parent_tree, tvbuff_t *tvb, uint32_t num, bool is_hi,
 */
 static int process_tlv(proto_tree *parent_tree, tvbuff_t *tvb, packet_info *pinfo, uint32_t offset, uint32_t *data_type, bool* have_prev_modem_time, uint64_t* prev_modem_time)
 {
-    uint16_t padding_length = 4; /* TLV value size = 4 */
+    uint32_t value_end; /* TLV value size is always 4 */
     proto_item *ti;
     proto_tree *tree;
 
@@ -222,13 +222,13 @@ static int process_tlv(proto_tree *parent_tree, tvbuff_t *tvb, packet_info *pinf
     uint16_t length;
     proto_tree_add_item_ret_uint16(tree, hf_dect_nr_tap_tlv_element_length, tvb, offset, 2, ENC_LITTLE_ENDIAN, &length);
     offset += 2;
+    value_end = offset + 4;
 
     if (length > 4)
     {
         expert_add_info(pinfo, ti, &ei_dect_nr_tap_tlv_length_invalid);
         length = 4;
     }
-    padding_length -= length;
 
     proto_item_set_text(ti, "%s", val_to_str_const(type, dect_nr_tap_tlv_type_val, DN_UNKNOWN_STRING));
 
@@ -362,10 +362,10 @@ static int process_tlv(proto_tree *parent_tree, tvbuff_t *tvb, packet_info *pinf
             break;
     }
 
-    if (padding_length > 0) {
-        proto_tree_add_item(tree, hf_dect_nr_tap_tlv_element_padding, tvb, offset, padding_length, ENC_NA);
-        offset += padding_length;
+    if (offset < value_end) {
+        proto_tree_add_item(tree, hf_dect_nr_tap_tlv_element_padding, tvb, offset, value_end - offset, ENC_NA);
     }
+    offset = value_end;
 
     return offset;
 }
