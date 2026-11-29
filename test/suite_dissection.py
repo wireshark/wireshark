@@ -41205,6 +41205,36 @@ class TestDissectDcerpcNetlogon:
                 ), encoding='utf-8', env=test_env)
             assert count_output(stdout) == 0
 
+    def test_netlogon_challenge_list(self, cmd_tshark, capture_file, features, test_env):
+        '''One TCP connection with 41 NetrServerReqChallenge calls, an
+        AES NetrServerAuthenticate2 whose credential belongs to the last
+        challenge (derived from the NT password SchannelCover, which the
+        suite passes as an NTLMSSP credential), a protected call, 20
+        unanswered challenge requests and a second protected call. The
+        authenticate finds its own challenge and the session key, and
+        both later calls still find it. Nothing is malformed or warns,
+        and one pass and two passes agree.'''
+        if not features.have_kerberos:
+            pytest.skip('Requires Kerberos.')
+        cred = ('-o', 'uat:ntlmssp_creds:"NT Password","SchannelCover"')
+        learned = 'session key learned in frame 89 (45807f4f) from <NT Password 1>'
+        expected = [
+            '89\tAES authenticated using <NT Password 1> (e883f4d0...),session key (45807f4fd8c3688f1db70993f15a9cee)',
+        ] + ['%d\tUsing %s' % (n, learned) for n in (90, 91, 112, 113)]
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, *cred,
+                    '-r', capture_file('netlogon_challenge_list.pcap.gz'),
+                    '-Y', 'tcp.port == 50201 && _ws.expert.message contains "session key"',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == expected
+            stdout = subprocess.check_output((cmd_tshark, *passes, *cred,
+                    '-r', capture_file('netlogon_challenge_list.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
 
 class TestDissectDcerpcNspi:
     def test_nspi_protocols(self, cmd_tshark, capture_file, test_env):
