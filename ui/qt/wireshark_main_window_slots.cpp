@@ -2897,7 +2897,7 @@ void WiresharkMainWindow::colorizeConversation(bool create_rule)
         } else {
             char *err_msg = NULL;
             char *prev_filter = color_filters_get_tmp(cc_num);
-            if (!color_filters_set_tmp(cc_num, filter, prev_filter && (strcmp(prev_filter,filter)==0), &err_msg)) {
+            if (!color_filters_set_tmp(cc_num, filter, !(prev_filter && (strcmp(prev_filter,filter)==0)), &err_msg)) {
                 simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err_msg);
                 g_free(err_msg);
             }
@@ -2936,7 +2936,7 @@ void WiresharkMainWindow::colorizeWithFilter(QByteArray filter, int color_number
         // Assume "Color X"
         char *err_msg = NULL;
         char *prev_filter = color_filters_get_tmp(color_number);
-        if (!color_filters_set_tmp(color_number, filter.constData(), prev_filter && (strcmp(prev_filter,filter.constData())==0), &err_msg)) {
+        if (!color_filters_set_tmp(color_number, filter.constData(), !(prev_filter && (strcmp(prev_filter,filter.constData())==0)), &err_msg)) {
             simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err_msg);
             g_free(err_msg);
         }

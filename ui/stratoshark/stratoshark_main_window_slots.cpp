@@ -2539,7 +2539,7 @@ void StratosharkMainWindow::colorizeConversation(bool create_rule)
             coloring_rules_dialog.exec();
         } else {
             char *err_msg = NULL;
-            if (!color_filters_set_tmp(cc_num, filter, false, &err_msg)) {
+            if (!color_filters_set_tmp(cc_num, filter, true, &err_msg)) {
                 simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err_msg);
                 g_free(err_msg);
             }
@@ -2576,7 +2576,7 @@ void StratosharkMainWindow::colorizeWithFilter(QByteArray filter, int color_numb
     if (color_number > 0) {
         // Assume "Color X"
         char *err_msg = NULL;
-        if (!color_filters_set_tmp(color_number, filter.constData(), false, &err_msg)) {
+        if (!color_filters_set_tmp(color_number, filter.constData(), true, &err_msg)) {
             simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err_msg);
             g_free(err_msg);
         }
