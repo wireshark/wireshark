@@ -997,6 +997,7 @@ NonStandardIdentifier/h221NonStandard/manufacturerCode  VAL_PTR = &manufacturerC
   proto_item *item;
   proto_tree *subtree;
   h245_packet_info *saved_h245_pi;
+  unsigned nesting;
 
 %(DEFAULT_BODY)s
 
@@ -1005,7 +1006,17 @@ NonStandardIdentifier/h221NonStandard/manufacturerCode  VAL_PTR = &manufacturerC
 	h245_pi = NULL;
 	subtree = proto_tree_add_subtree(tree, next_tvb, 0, -1, ett_h245_returnedFunction, &item, "The returned function");
 	proto_item_set_generated(item);
-	dissect_h245_MultimediaSystemControlMessage(next_tvb, 0, actx, subtree, hf_h245_pdu_type);
+	/* The returned function can be a FunctionNotSupported again; bound the nesting. */
+	nesting = p_get_proto_depth(actx->pinfo, proto_h245);
+	if (nesting >= H245_MAX_RETURNED_FUNCTION_NESTING) {
+		expert_add_info(actx->pinfo, item, &ei_h245_returned_function_too_deep);
+	} else {
+		p_set_proto_depth(actx->pinfo, proto_h245, nesting + 1);
+		increment_dissection_depth(actx->pinfo);
+		dissect_h245_MultimediaSystemControlMessage(next_tvb, 0, actx, subtree, hf_h245_pdu_type);
+		decrement_dissection_depth(actx->pinfo);
+		p_set_proto_depth(actx->pinfo, proto_h245, nesting);
+	}
 	h245_pi = saved_h245_pi;
  }
 

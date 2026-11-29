@@ -34,6 +34,7 @@
 #include <epan/oids.h>
 #include <epan/asn1.h>
 #include <epan/proto_data.h>
+#include <epan/expert.h>
 #include <epan/tap.h>
 #include <wsutil/pint.h>
 #include <wsutil/array.h>
@@ -66,6 +67,10 @@ static int hf_h245_subMessageIdentifier_standard;
 //static int h245_tap;
 static int h245dg_tap;
 static int hf_h245_debug_dissector_try_string;
+
+/* How deeply a returned function may be nested in other returned functions. */
+#define H245_MAX_RETURNED_FUNCTION_NESTING 4
+static expert_field ei_h245_returned_function_too_deep;
 
 static h245_packet_info *h245_pi=NULL;
 
@@ -14060,6 +14065,7 @@ dissect_h245_T_returnedFunction(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx
   proto_item *item;
   proto_tree *subtree;
   h245_packet_info *saved_h245_pi;
+  unsigned nesting;
 
   offset = dissect_per_octet_string(tvb, offset, actx, tree, hf_index,
                                        NO_BOUND, NO_BOUND, false, &next_tvb);
@@ -14070,7 +14076,17 @@ dissect_h245_T_returnedFunction(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx
 	h245_pi = NULL;
 	subtree = proto_tree_add_subtree(tree, next_tvb, 0, -1, ett_h245_returnedFunction, &item, "The returned function");
 	proto_item_set_generated(item);
-	dissect_h245_MultimediaSystemControlMessage(next_tvb, 0, actx, subtree, hf_h245_pdu_type);
+	/* The returned function can be a FunctionNotSupported again; bound the nesting. */
+	nesting = p_get_proto_depth(actx->pinfo, proto_h245);
+	if (nesting >= H245_MAX_RETURNED_FUNCTION_NESTING) {
+		expert_add_info(actx->pinfo, item, &ei_h245_returned_function_too_deep);
+	} else {
+		p_set_proto_depth(actx->pinfo, proto_h245, nesting + 1);
+		increment_dissection_depth(actx->pinfo);
+		dissect_h245_MultimediaSystemControlMessage(next_tvb, 0, actx, subtree, hf_h245_pdu_type);
+		decrement_dissection_depth(actx->pinfo);
+		p_set_proto_depth(actx->pinfo, proto_h245, nesting);
+	}
 	h245_pi = saved_h245_pi;
  }
 
@@ -20496,7 +20512,12 @@ void proto_register_h245(void) {
     &ett_h245_FlowControlIndication,
     &ett_h245_MobileMultilinkReconfigurationIndication,
   };
+  static ei_register_info ei[] = {
+    { &ei_h245_returned_function_too_deep, { "h245.returned_function_too_deep", PI_PROTOCOL, PI_WARN,
+      "Returned function nested too deeply", EXPFILL }},
+  };
   module_t *h245_module;
+  expert_module_t *expert_h245;
 
   /* Register protocol */
   proto_h245 = proto_register_protocol("MULTIMEDIA-SYSTEM-CONTROL", "H.245", "h245");
@@ -20508,6 +20529,8 @@ void proto_register_h245(void) {
   /* Register fields and subtrees */
   proto_register_field_array(proto_h245, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_h245 = expert_register_protocol(proto_h245);
+  expert_register_field_array(expert_h245, ei, array_length(ei));
 
   /* From Ronnie Sahlbergs original H245 dissector */
 
