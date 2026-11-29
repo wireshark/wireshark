@@ -44502,6 +44502,45 @@ class TestDissectDcm:
             ), env=test_env)
         assert [p.name for p in export_dir.iterdir()] == ['000009-1-2.25.100002.dcm']
 
+    def test_dcm_pdv_list(self, cmd_tshark, capture_file, test_env):
+        '''P-DATA-TF PDUs with many PDVs: a command and 23 data PDVs in one
+        PDU, 24 C-ECHO-RQ commands in one, and a data set of 24 PDV
+        fragments over two PDUs ("DICOM: Fix quadratic PDV lookup"). The
+        PDVs keep their descriptions and the fragments of the data set are
+        reassembled the same in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcm_pdv_list.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcm_pdv_list.pcap.gz'),
+                    '-Y', 'dicom.pdv.ctx',
+                    '-Tfields', '-eframe.number', '-edicom.pdv.ctx', '-edicom.pdv.flags',
+                ), encoding='utf-8', env=test_env)
+            pdvs = {line.split('\t')[0]: line.split('\t')[1:] for line in stdout.splitlines()}
+            assert {k: (len(v[0].split(',')), set(v[0].split(','))) for k, v in pdvs.items()} == {
+                '3': (24, {'3'}), '4': (24, {'1'}), '5': (13, {'3'}), '6': (12, {'3'}),
+            }
+            assert pdvs['3'][1].split(',') == ['0x03'] + ['0x00'] * 22 + ['0x02']
+            assert pdvs['6'][1].split(',') == ['0x00'] * 11 + ['0x02']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcm_pdv_list.pcap.gz'),
+                    '-Y', 'frame.number in {3, 4}',
+                    '-Tfields', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            info3, info4 = stdout.splitlines()
+            assert info3 == 'P-DATA, C-STORE-RQ ID=1, ' + 'PDV Fragment, ' * 22 + 'CT Image Storage'
+            assert info4 == 'P-DATA, ' + ', '.join('C-ECHO-RQ ID=%d' % i for i in range(1, 25))
+        stdout = subprocess.check_output((cmd_tshark, '-2',
+                '-r', capture_file('dcm_pdv_list.pcap.gz'),
+                '-Y', 'frame.number in {5, 6}',
+                '-V', '-O', 'dicom',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.count('[24 Message fragments (240 bytes): #5(10), #5(10), ') == 1
+        assert stdout.count('CT Image Storage Fragment (reassembled in #6)') >= 12
 
 class TestDissectDcom:
     def test_dcom_protocols(self, cmd_tshark, capture_file, test_env):
