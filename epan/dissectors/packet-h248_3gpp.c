@@ -326,7 +326,7 @@ static void dissect_3GTFO_codec_list(proto_tree* tree, tvbuff_t* tvb, packet_inf
 			unsigned len = tvb_reported_length(sub_tvb);
 			unsigned offset = 0;
 			do {
-				offset = dissect_codec_mode(pt, sub_tvb, offset, len);
+				offset = dissect_codec_mode(pt, sub_tvb, offset, len - offset);
 			} while(offset < len);
 		}
 	} else {
