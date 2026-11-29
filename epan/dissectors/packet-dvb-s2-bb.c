@@ -320,7 +320,7 @@ static const fragment_items dvb_s2_gse_frag_items = {
 
 /* second byte */
 #define DVB_S2_MODEADAPT_MODCODS_MASK   0x1F
-#define DVB_S2_MODEADAPT_MODCODS_S2X_MASK   0xDF
+#define DVB_S2_MODEADAPT_MODCODS_S2X_MASK   0x00
 static const value_string modeadapt_modcods[] = {
     { 0, "DUMMY PLFRAME"},
     { 1, "QPSK 1/4"},
@@ -1261,6 +1261,13 @@ static int dissect_dvb_s2_gse(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
             fragid ^= (isi << 8);
             new_off += 1;
 
+            /* The fragment data must have a positive length, after
+             * the header and any CRC32 */
+            if (packet_len < new_off + (BIT_IS_SET(gse_hdr, DVB_S2_GSE_HDR_STOP_POS) ? DVB_S2_GSE_CRC32_LEN : 0)) {
+                expert_add_info(pinfo, ti, &ei_dvb_s2_gse_length_invalid);
+                return packet_len;
+            }
+
             gse_frag_data *subpacket_data = NULL;
             if (!PINFO_FD_VISITED(pinfo)) {
                 gse_frag_data *frag_data;
@@ -1881,7 +1888,7 @@ static int dissect_dvb_s2_bb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
                             proto_tree_add_item(dvb_s2_bb_tree, hf_dvb_s2_bb_issy_short,
                                     next_tvb, MP2T_PACKET_SIZE, issyi, ENC_BIG_ENDIAN);
                         } else if (issyi == 3) {
-                            proto_tree_add_item(dvb_s2_bb_tree, hf_dvb_s2_bb_issy_short,
+                            proto_tree_add_item(dvb_s2_bb_tree, hf_dvb_s2_bb_issy_long,
                                     next_tvb, MP2T_PACKET_SIZE, issyi, ENC_BIG_ENDIAN);
                         }
                         if (npd) {
