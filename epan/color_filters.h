@@ -120,11 +120,11 @@ color_filters_get_tmp(uint8_t filt_nr);
  *
  * @param filt_nr a number 1-10 pointing to a temporary color
  * @param filter the new filter-string
- * @param disabled whether the filter-rule should be disabled
+ * @param enabled whether the filter-rule should be enabled
  * @param err_msg a string with error message
  */
 WS_DLL_PUBLIC bool
-color_filters_set_tmp(uint8_t filt_nr, const char *filter, bool disabled, char **err_msg);
+color_filters_set_tmp(uint8_t filt_nr, const char *filter, bool enabled, char **err_msg);
 
 /**
  * @brief Get a temporary color filter.

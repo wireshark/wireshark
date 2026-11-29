@@ -412,7 +412,7 @@ char* funnel_statistics_get_color_filter_slot(uint8_t filter_num) {
 
 void funnel_statistics_set_color_filter_slot(uint8_t filter_num, const char* filter_string) {
     char *err_msg = nullptr;
-    if (!color_filters_set_tmp(filter_num, filter_string, false, &err_msg)) {
+    if (!color_filters_set_tmp(filter_num, filter_string, true, &err_msg)) {
         simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err_msg);
         g_free(err_msg);
     }
