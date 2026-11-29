@@ -498,8 +498,8 @@ parse_port_pasv(tvbuff_t *tvb, packet_info* pinfo, int offset, int linelen, uint
     char     *args;
     char     *p;
     unsigned char    c;
-    int       i;
-    int       ip_address[4], port[2];
+    unsigned  n;
+    unsigned  ip_address[4], port[2];
     bool      ret = false;
 
     /*
@@ -510,6 +510,11 @@ parse_port_pasv(tvbuff_t *tvb, packet_info* pinfo, int offset, int linelen, uint
     p = args;
 
     for (;;) {
+        const char *q;
+        unsigned    field_start[6];
+        unsigned    field_end[6];
+        unsigned    f;
+
         /*
          * Look for a digit.
          */
@@ -524,24 +529,44 @@ parse_port_pasv(tvbuff_t *tvb, packet_info* pinfo, int offset, int linelen, uint
         }
 
         /*
-         * See if we have six numbers.
+         * See if we have six comma-separated numbers of at most three
+         * digits each, parsed by hand from here (a scan with sscanf()
+         * per run of digits can be quadratic on C libraries that
+         * compute the length of the input on every call).
          */
-        i = sscanf(p, "%d,%d,%d,%d,%d,%d",
-            &ip_address[0], &ip_address[1], &ip_address[2], &ip_address[3],
-            &port[0], &port[1]);
-        if (i == 6) {
+        q = p;
+        for (f = 0; f < 6; f++) {
+            unsigned val = 0;
+
+            if (f > 0) {
+                if (*q != ',')
+                    break;
+                q++;
+            }
+            field_start[f] = (unsigned)(q - args);
+            n = 0;
+            while (g_ascii_isdigit(*q) && n < 3) {
+                val = val * 10 + (unsigned)(*q - '0');
+                q++;
+                n++;
+            }
+            if (n == 0 || val > 255)
+                break;
+            field_end[f] = (unsigned)(q - args);
+            if (f < 4)
+                ip_address[f] = val;
+            else
+                port[f - 4] = val;
+        }
+        if (f == 6) {
             /*
              * We have a winner!
              */
-            *ftp_port = ((port[0] & 0xFF)<<8) | (port[1] & 0xFF);
-            *ftp_ip = g_htonl((ip_address[0] << 24) | (ip_address[1] <<16) | (ip_address[2] <<8) | ip_address[3]);
+            *ftp_port = (uint16_t)((port[0] << 8) | port[1]);
+            *ftp_ip = g_htonl((ip_address[0] << 24) | (ip_address[1] << 16) | (ip_address[2] << 8) | ip_address[3]);
             *pasv_offset = (uint32_t)(p - args);
-            *ftp_port_len = (port[0] < 10 ? 1 : (port[0] < 100 ? 2 : 3 )) + 1 +
-                            (port[1] < 10 ? 1 : (port[1] < 100 ? 2 : 3 ));
-            *ftp_ip_len = (ip_address[0] < 10 ? 1 : (ip_address[0] < 100 ? 2 : 3)) + 1 +
-                          (ip_address[1] < 10 ? 1 : (ip_address[1] < 100 ? 2 : 3)) + 1 +
-                          (ip_address[2] < 10 ? 1 : (ip_address[2] < 100 ? 2 : 3)) + 1 +
-                          (ip_address[3] < 10 ? 1 : (ip_address[3] < 100 ? 2 : 3));
+            *ftp_ip_len = field_end[3] - field_start[0];
+            *ftp_port_len = field_end[5] - field_start[4];
             ret = true;
             break;
         }
@@ -603,7 +628,7 @@ isvalid_rfc2428_delimiter(const unsigned char c)
 static bool
 parse_eprt_request(tvbuff_t *tvb, packet_info* pinfo, int offset, int linelen, uint32_t *eprt_af,
         uint32_t *eprt_ip, uint16_t *eprt_ipv6, uint16_t *ftp_port,
-        uint32_t *eprt_ip_len, uint32_t *ftp_port_len)
+        uint32_t *eprt_ip_len, uint32_t *ftp_port_len, uint32_t *eprt_af_len)
 {
     int       delimiters_seen = 0;
     char      delimiter;
@@ -677,6 +702,7 @@ parse_eprt_request(tvbuff_t *tvb, packet_info* pinfo, int offset, int linelen, u
             af_str = wmem_strndup(pinfo->pool, field, fieldlen);
             if (!ws_strtou32(af_str, NULL, eprt_af))
                 return false;
+            *eprt_af_len = fieldlen;
         }
         else if (delimiters_seen == 3) {/* end of IP address field */
             char *ip_str;
@@ -1085,6 +1111,7 @@ dissect_ftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     uint32_t        eprt_ip;
     uint16_t        eprt_ipv6[8];
     uint32_t        eprt_ip_len       = 0;
+    uint32_t        eprt_af_len       = 0;
     uint16_t        ftp_port;
     uint32_t        ftp_port_len;
     address         ftp_ip_address;
@@ -1195,7 +1222,7 @@ dissect_ftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
         /* If there is an ftp data conversation that doesn't have a
            command yet, attempt to update here */
-        if (p_ftp_conv) {
+        if (p_ftp_conv && !PINFO_FD_VISITED(pinfo)) {
             p_ftp_conv->last_command = (char*)tvb_get_string_enc(wmem_file_scope(), tvb, 0, linelen, ENC_UTF_8);
             p_ftp_conv->last_command_frame = pinfo->num;
 
@@ -1271,7 +1298,7 @@ dissect_ftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
              * Response to AUTH TLS command as per RFC 4217
              */
             if (code == 234) {
-                if ( p_ftp_conv->tls_requested ) {
+                if ( p_ftp_conv && !PINFO_FD_VISITED(pinfo) && p_ftp_conv->tls_requested ) {
                     /* AUTH TLS accepted, next reply will be TLS */
                     ssl_starttls_ack( tls_handle, pinfo, ftp_handle);
 
@@ -1360,9 +1387,9 @@ dissect_ftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     if (is_port_request) {
         if (parse_port_pasv(tvb, pinfo, offset, linelen, &ftp_ip, &ftp_port, &pasv_offset, &ftp_ip_len, &ftp_port_len)) {
             proto_tree_add_ipv4(reqresp_tree, hf_ftp_active_ip,
-                    tvb, pasv_offset + (tokenlen+1) , ftp_ip_len, ftp_ip);
+                    tvb, offset + pasv_offset, ftp_ip_len, ftp_ip);
             proto_tree_add_uint(reqresp_tree, hf_ftp_active_port,
-                    tvb, pasv_offset + 1 + (tokenlen+1) + ftp_ip_len, ftp_port_len, ftp_port);
+                    tvb, offset + pasv_offset + ftp_ip_len + 1, ftp_port_len, ftp_port);
             set_address(&ftp_ip_address, AT_IPv4, 4, (const uint8_t *)&ftp_ip);
             ftp_nat = !addresses_equal(&pinfo->src, &ftp_ip_address);
             if (ftp_nat) {
@@ -1386,9 +1413,9 @@ dissect_ftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
              */
             if (parse_port_pasv(tvb, pinfo, offset, linelen, &pasv_ip, &ftp_port, &pasv_offset, &ftp_ip_len, &ftp_port_len)) {
                 proto_tree_add_ipv4(reqresp_tree, hf_ftp_pasv_ip,
-                        tvb, pasv_offset + 4, ftp_ip_len, pasv_ip);
+                        tvb, offset + pasv_offset, ftp_ip_len, pasv_ip);
                 proto_tree_add_uint(reqresp_tree, hf_ftp_pasv_port,
-                        tvb, pasv_offset + 4 + 1 + ftp_ip_len, ftp_port_len, ftp_port);
+                        tvb, offset + pasv_offset + ftp_ip_len + 1, ftp_port_len, ftp_port);
                 set_address(&ftp_ip_address, AT_IPv4, 4,
                     (const uint8_t *)&pasv_ip);
                 ftp_nat = !addresses_equal(&pinfo->src, &ftp_ip_address);
@@ -1410,14 +1437,14 @@ dissect_ftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
          */
         if (parse_eprt_request(tvb, pinfo, offset, linelen,
                     &eprt_af, &eprt_ip, eprt_ipv6, &ftp_port,
-                    &eprt_ip_len, &ftp_port_len)) {
+                    &eprt_ip_len, &ftp_port_len, &eprt_af_len)) {
 
             /* since parse_eprt_request() returned true,
                we know that we have a valid address family */
-            eprt_offset = tokenlen + 1 + 1;  /* token, space, 1st delimiter */
+            eprt_offset = offset + 1;  /* arguments, 1st delimiter */
             proto_tree_add_uint(reqresp_tree, hf_ftp_eprt_af, tvb,
-                    eprt_offset, 1, eprt_af);
-            eprt_offset += 1 + 1; /* addr family, 2nd delimiter */
+                    eprt_offset, eprt_af_len, eprt_af);
+            eprt_offset += eprt_af_len + 1; /* addr family, 2nd delimiter */
 
             if (eprt_af == EPRT_AF_IPv4) {
                 proto_tree_add_ipv4(reqresp_tree, hf_ftp_eprt_ip,
