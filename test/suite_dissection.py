@@ -58366,6 +58366,72 @@ class TestDissectEpl:
         assert stdout.strip().split('\t')[1] == '300,7'
 
 
+    def test_epl_zero_length_mappings(self, cmd_tshark, capture_file, test_env):
+        '''Two SDO writes (CN 1 and 2) of eight ObjectMappings of 0 bits
+        and four overlapping 8 bit mappings in the same frame, followed by
+        PRes of both nodes. Each 0 bit mapping gets the zero_length expert
+        info and is not recorded, the overlapping mappings of one frame
+        retire each other, so every PRes shows one mapped object (not a
+        dozen) in one and two passes ("EPL: Bound the active PDO
+        ObjectMappings").'''
+        fn = capture_file('epl_zero_length_mappings.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= error',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                    '-Y', 'epl.asnd.sdo.cmd.data.mapping.zero_length',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-Eoccurrence=a', '-Eaggregator=;',
+                ), encoding='utf-8', env=test_env)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert [l[0] for l in lines] == ['1', '2']
+            for l in lines:
+                msgs = l[1].split(';')
+                assert len(msgs) == 8
+                assert set(msgs) == {'ObjectMapping has a length of 0 bits, '
+                                     'mapping not used for PDO dissection'}
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                    '-Y', 'epl.pdo', '-Tfields', '-eframe.number',
+                    '-eepl.od.data.uint', '-Eoccurrence=a',
+                ), encoding='utf-8', env=test_env)
+            # the mapped octet, then the rest of the payload
+            assert stdout.splitlines() == ['%d\t1,2259522249032450' % n for n in range(3, 7)]
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                    '-Y', 'frame.number >= 3', '-V', '-O', 'epl',
+                ), encoding='utf-8', env=test_env)
+            # one mapped object per PRes: the last overlapping mapping
+            assert stdout.count('    PDO - ') == 4
+            assert stdout.count('    PDO - 2103:00') == 4
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+
+    def test_epl_reassembly_passes(self, cmd_tshark, capture_file, test_env):
+        '''The segmented SDO transfers of the coverage capture (frames 99,
+        103 and 107) are reassembled in the last fragment with the same
+        text and fragment list in one and two passes ("EPL: Make SDO
+        reassembly independent of the pass").'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('epl_coverage.pcap.gz'),
+                    '-Y', 'frame.number in {99, 103, 107}', '-V', '-O', 'epl',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.count('Reassembled: ') == 6
+            for l in ('Reassembled: 68 bytes (over all fragments)',
+                      'Reassembled: 40 bytes (over all fragments)',
+                      'Reassembled: 64 bytes (over all fragments)',
+                      'Reassembled: 68 bytes total (16 bytes in this frame)',
+                      'Reassembled: 40 bytes total (8 bytes in this frame)',
+                      'Reassembled: 64 bytes total (20 bytes in this frame)'):
+                assert l in stdout
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+
+
 class TestDissectEplV1:
     def test_epl_v1_protocols(self, cmd_tshark, capture_file, test_env):
         '''16 EPL V1 frames and two frames with the EPL V1 ethertype that
