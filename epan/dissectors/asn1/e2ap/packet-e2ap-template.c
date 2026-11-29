@@ -747,7 +747,9 @@ static int dissect_UnsuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, p
 static void set_stats_message_type(packet_info *pinfo, int type)
 {
     struct e2ap_private_data* priv_data = e2ap_get_private_data(pinfo);
-    priv_data->stats_tap->e2ap_mtype = type;
+    if (priv_data->stats_tap) {
+        priv_data->stats_tap->e2ap_mtype = type;
+    }
 }
 
 static void
