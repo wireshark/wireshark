@@ -16,6 +16,7 @@
 #include <epan/packet.h>
 #include <epan/conversation.h>
 #include <epan/prefs.h>
+#include <epan/proto_data.h>
 #include <wsutil/str_util.h>
 
 /* The exec protocol uses TCP port 512 per its IANA assignment */
@@ -60,26 +61,20 @@ typedef enum {
 } exec_session_state_t;
 
 
+/* Per conversation: where we are in the session, as left by the frames
+ * dissected so far (updated on the first pass only). */
 typedef struct {
-	/* Packet number within the conversation */
-	unsigned first_packet_number, second_packet_number;
-	unsigned third_packet_number, fourth_packet_number;
-
-	/* The following variables are given values from session_state_t
-	 * above to keep track of where we are in the beginning of the session
-	 * (when the username and other fields show up).  This is necessary for
-	 * when the user clicks randomly through the initial packets instead of
-	 * going in order.
-	 */
-
-	/* Track where we are in the conversation */
 	exec_session_state_t state;
-	exec_session_state_t first_packet_state, second_packet_state;
-	exec_session_state_t third_packet_state, fourth_packet_state;
-
 	char *username;
 	char *command;
 } exec_hash_entry_t;
+
+/* Per frame: what a later pass needs to dissect the frame the same way. */
+typedef struct {
+	exec_session_state_t state_in;	/* state when the frame started */
+	char *username;			/* known after this frame */
+	char *command;
+} exec_frame_data_t;
 
 
 static int
@@ -96,6 +91,10 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 	unsigned offset = 0;
 	conversation_t *conversation;
 	exec_hash_entry_t *hash_info;
+	exec_frame_data_t *exec_fd;
+	exec_session_state_t state;
+	char *username, *command;
+	bool first_pass = false;
 
 	conversation = find_or_create_conversation(pinfo);
 
@@ -106,81 +105,30 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 	if(!hash_info){
 		hash_info = wmem_new(wmem_file_scope(), exec_hash_entry_t);
 
-		hash_info->first_packet_number = pinfo->num;
-		hash_info->second_packet_number = 0;
-		hash_info->third_packet_number  = 0;
-		hash_info->fourth_packet_number  = 0;
-
 		hash_info->state = WAIT_FOR_STDERR_PORT; /* The first field we'll see */
 
 		/* Start with empty username and command strings */
 		hash_info->username=NULL;
 		hash_info->command=NULL;
 
-		/* These will be set on the first pass by the first
-		 * four packets of the conversation
-		 */
-		hash_info->first_packet_state  = NONE;
-		hash_info->second_packet_state = NONE;
-		hash_info->third_packet_state  = NONE;
-		hash_info->fourth_packet_state  = NONE;
-
 		conversation_add_proto_data(conversation, proto_exec, hash_info);
 	}
 
-	/* Store the number of the first three packets of this conversation
-	 * as we reach them the first time */
-
-	if(!hash_info->second_packet_number
-	&& pinfo->num > hash_info->first_packet_number){
-		/* We're on the second packet of the conversation */
-		hash_info->second_packet_number = pinfo->num;
-	} else if(hash_info->second_packet_number
-	 && !hash_info->third_packet_number
-	 && pinfo->num > hash_info->second_packet_number) {
-		/* We're on the third packet of the conversation */
-		hash_info->third_packet_number = pinfo->num;
-	} else if(hash_info->third_packet_number
-	 && !hash_info->fourth_packet_number
-	 && pinfo->num > hash_info->third_packet_number) {
-		/* We're on the fourth packet of the conversation */
-		hash_info->fourth_packet_number = pinfo->num;
+	/* The conversation state changes on the first pass only. Keep what
+	 * this frame started with and what it learned per frame, so that
+	 * later passes, in any order, decode it the same way. */
+	exec_fd = (exec_frame_data_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_exec, 0);
+	if(!exec_fd){
+		exec_fd = wmem_new0(wmem_file_scope(), exec_frame_data_t);
+		exec_fd->state_in = hash_info->state;
+		exec_fd->username = hash_info->username;
+		exec_fd->command = hash_info->command;
+		p_add_proto_data(wmem_file_scope(), pinfo, proto_exec, 0, exec_fd);
+		first_pass = true;
 	}
-
-	/* Save this packet's state so we can retrieve it if this packet
-	 * is selected again later.  If the packet's state was already stored,
-	 * then retrieve it */
-	if(pinfo->num == hash_info->first_packet_number){
-		if(hash_info->first_packet_state == NONE){
-			hash_info->first_packet_state = hash_info->state;
-		} else {
-			hash_info->state = hash_info->first_packet_state;
-		}
-	}
-
-	if(pinfo->num == hash_info->second_packet_number){
-		if(hash_info->second_packet_state == NONE){
-			hash_info->second_packet_state = hash_info->state;
-		} else {
-			hash_info->state = hash_info->second_packet_state;
-		}
-	}
-
-	if(pinfo->num == hash_info->third_packet_number){
-		if(hash_info->third_packet_state == NONE){
-			hash_info->third_packet_state = hash_info->state;
-		} else {
-			hash_info->state = hash_info->third_packet_state;
-		}
-	}
-
-	if(pinfo->num == hash_info->fourth_packet_number){
-		if(hash_info->fourth_packet_state == NONE){
-			hash_info->fourth_packet_state = hash_info->state;
-		} else {
-			hash_info->state = hash_info->fourth_packet_state;
-		}
-	}
+	state = exec_fd->state_in;
+	username = exec_fd->username;
+	command = exec_fd->command;
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "EXEC");
 
@@ -196,10 +144,10 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 	 * for the other fields.
 	 */
 	if(tvb_get_uint8(tvb, tvb_captured_length(tvb)-1) != '\0'){
-		hash_info->state = WAIT_FOR_DATA;
+		state = WAIT_FOR_DATA;
 	}
 
-	if(hash_info->state == WAIT_FOR_STDERR_PORT
+	if(state == WAIT_FOR_STDERR_PORT
 	&& tvb_reported_length_remaining(tvb, offset)){
 		field_stringz = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, offset, &length, ENC_ASCII);
 
@@ -211,19 +159,19 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 		&& length <= EXEC_STDERR_PORT_LEN)){
 			proto_tree_add_string(exec_tree, hf_exec_stderr_port, tvb, offset, length, field_stringz);
 			 /* Next field we need */
-			hash_info->state = WAIT_FOR_USERNAME;
+			state = WAIT_FOR_USERNAME;
 
 			/* Used if the next field is in the same packet */
 			offset += length;
 		} else {
 			/* Since the data doesn't match this field, it must be data only.
 			 * Do not consume it, so that it is shown as data below. */
-			hash_info->state = WAIT_FOR_DATA;
+			state = WAIT_FOR_DATA;
 		}
 	}
 
 
-	if(hash_info->state == WAIT_FOR_USERNAME
+	if(state == WAIT_FOR_USERNAME
 	&& tvb_reported_length_remaining(tvb, offset)){
 		field_stringz = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, offset, &length, ENC_ASCII);
 
@@ -235,24 +183,24 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 			/* Store the username so we can display it in the
 			 * info column of the entire conversation
 			 */
-			if(!hash_info->username){
-				hash_info->username=wmem_strdup(wmem_file_scope(), field_stringz);
+			if(!username){
+				username=wmem_strdup(wmem_file_scope(), field_stringz);
 			}
 
 			 /* Next field we need */
-			hash_info->state = WAIT_FOR_PASSWORD;
+			state = WAIT_FOR_PASSWORD;
 
 			/* Used if the next field is in the same packet */
 			offset += length;
 		} else {
 			/* Since the data doesn't match this field, it must be data only.
 			 * Do not consume it, so that it is shown as data below. */
-			hash_info->state = WAIT_FOR_DATA;
+			state = WAIT_FOR_DATA;
 		}
 	}
 
 
-	if(hash_info->state == WAIT_FOR_PASSWORD
+	if(state == WAIT_FOR_PASSWORD
 	&& tvb_reported_length_remaining(tvb, offset)){
 		field_stringz = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, offset, &length, ENC_ASCII);
 
@@ -265,11 +213,11 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 		/* Used if the next field is in the same packet */
 		offset += length;
 		 /* Next field we are looking for */
-		hash_info->state = WAIT_FOR_COMMAND;
+		state = WAIT_FOR_COMMAND;
 	}
 
 
-	if(hash_info->state == WAIT_FOR_COMMAND
+	if(state == WAIT_FOR_COMMAND
 	&& tvb_reported_length_remaining(tvb, offset)){
 		field_stringz = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, offset, &length, ENC_ASCII);
 
@@ -281,13 +229,13 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 			/* Store the command so we can display it in the
 			 * info column of the entire conversation
 			 */
-			if(!hash_info->command){
-				hash_info->command=wmem_strdup(wmem_file_scope(), field_stringz);
+			if(!command){
+				command=wmem_strdup(wmem_file_scope(), field_stringz);
 			}
 
 		} else {
 			/* Since the data doesn't match this field, it must be data only */
-			hash_info->state = WAIT_FOR_DATA;
+			state = WAIT_FOR_DATA;
 		}
 	}
 
@@ -295,16 +243,16 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 	/* Build the info column after this packet's fields have been parsed,
 	 * so that the result does not depend on the pass. */
 	/*username */
-	if(hash_info->username && preference_info_show_username == true){
-		col_append_fstr(pinfo->cinfo, COL_INFO, "Username:%s ", hash_info->username);
+	if(username && preference_info_show_username == true){
+		col_append_fstr(pinfo->cinfo, COL_INFO, "Username:%s ", username);
 	}
 
 	/* Command */
-	if(hash_info->command && preference_info_show_command == true){
-		col_append_fstr(pinfo->cinfo, COL_INFO, "Command:%s ", hash_info->command);
+	if(command && preference_info_show_command == true){
+		col_append_fstr(pinfo->cinfo, COL_INFO, "Command:%s ", command);
 	}
 
-	if(hash_info->state == WAIT_FOR_DATA
+	if(state == WAIT_FOR_DATA
 	&& tvb_reported_length_remaining(tvb, offset)){
 		if(pinfo->destport == EXEC_PORT){
 			/* Packet going to the server */
@@ -322,8 +270,17 @@ dissect_exec(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 	}
 
 	/* We haven't seen all of the fields yet */
-	if(hash_info->state < WAIT_FOR_DATA){
+	if(state < WAIT_FOR_DATA){
 		col_set_str(pinfo->cinfo, COL_INFO, "Session Establishment");
+	}
+
+	if(first_pass){
+		/* Remember what this frame learned, for the later frames and passes */
+		exec_fd->username = username;
+		exec_fd->command = command;
+		hash_info->state = state;
+		hash_info->username = username;
+		hash_info->command = command;
 	}
 	return tvb_captured_length(tvb);
 }
