@@ -197,6 +197,10 @@ dissect_hci_usb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
             case URB_BULK:
                 fragment_info->remaining_length = tvb_get_letohs(tvb, offset + 2) + 4;
                 break;
+            default:
+                /* Unknown length: treat the transfer as complete */
+                fragment_info->remaining_length = tvb_reported_length_remaining(tvb, offset);
+                break;
             }
         }
 
