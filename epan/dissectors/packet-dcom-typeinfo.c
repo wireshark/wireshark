@@ -290,13 +290,13 @@ static unsigned dissect_typeinfo_PARAMDESC(tvbuff_t *tvb, unsigned offset, packe
                                           NDR_POINTER_PTR, "Pointer to ParamDescEx", hf_typeinfo_paramdescex);
 
     // wParamFlags
-    uint16_t u16TmpOffset;
-    u16TmpOffset = dissect_dcom_WORD(tvb, offset, pinfo, NULL, di, drep, -1, &u16wParamFlags);
+    unsigned u32TmpOffset;
+    u32TmpOffset = dissect_dcom_WORD(tvb, offset, pinfo, NULL, di, drep, -1, &u16wParamFlags);
 
     proto_tree_add_bitmask_value(sub_tree, tvb, offset, hf_typeinfo_paramdesc_paramflags,
                                  ett_typeinfo_paramdesc_paramflags, flags, u16wParamFlags);
 
-    offset = u16TmpOffset;
+    offset = u32TmpOffset;
 
     proto_item_set_len(sub_item, offset - u32SubStart);
     return offset;
@@ -469,13 +469,13 @@ static unsigned dissect_typeinfo_FUNCDESC(tvbuff_t *tvb, unsigned offset,
     offset = dissect_typeinfo_ELEMDESC(tvb, offset, pinfo, func_elemdesc_tree, di, drep, hf_typeinfo_funcdesc_elemdesc);
 
     // func flags
-    uint16_t u16TmpOffset;
-    u16TmpOffset = dissect_dcom_WORD(tvb, offset, pinfo, NULL, di, drep, -1, &u16Funcflags);
+    unsigned u32TmpOffset;
+    u32TmpOffset = dissect_dcom_WORD(tvb, offset, pinfo, NULL, di, drep, -1, &u16Funcflags);
 
     proto_tree_add_bitmask_value(sub_tree, tvb, offset, hf_typeinfo_funcdesc_funcflags,
                                  ett_typeinfo_funcdesc_funcflags, flags, u16Funcflags);
 
-    offset = u16TmpOffset;
+    offset = u32TmpOffset;
 
     proto_item_set_len(sub_item, offset - u32SubStart);
 
@@ -572,13 +572,13 @@ static unsigned dissect_typeinfo_TYPEATTR(tvbuff_t *tvb, unsigned offset, packet
                                hf_typeinfo_cbAlignment, NULL);
 
     // wTypeFlags
-    uint16_t u16TmpOffset;
-    u16TmpOffset = dissect_dcom_WORD(tvb, offset, pinfo, NULL, di, drep, -1, &u16wTypeFlags);
+    unsigned u32TmpOffset;
+    u32TmpOffset = dissect_dcom_WORD(tvb, offset, pinfo, NULL, di, drep, -1, &u16wTypeFlags);
 
     proto_tree_add_bitmask_value(sub_tree, tvb, offset, hf_typeinfo_typeflags,
                                  ett_typeinfo_typeflags, flags, u16wTypeFlags);
 
-    offset = u16TmpOffset;
+    offset = u32TmpOffset;
 
     // wMajorVerNum
     offset = dissect_dcom_WORD(tvb, offset, pinfo, sub_tree, di, drep,
