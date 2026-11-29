@@ -69,10 +69,12 @@
 #include <epan/tfs.h>
 #include <epan/conversation.h>
 #include <epan/proto_data.h>
+#include <epan/decode_as.h>
 #include <epan/expert.h>
 #include <epan/uat.h>
 #include <epan/unit_strings.h>
 #include <wsutil/strtoi.h>
+#include <wsutil/time_util.h>
 #include "packet-ax25.h"
 #include "packet-xdlc.h"
 #include <epan/iana-info.h>
@@ -149,6 +151,7 @@ static int hf_ax25_u_resp;
 static int hf_ax25_pid;
 
 static int hf_ax25_stream;
+static int hf_ax25_stream_key;
 static int hf_ax25_version;
 static int hf_ax25_cr;
 static int hf_ax25_modulo;
@@ -281,6 +284,7 @@ static int hf_ax25_xid_hdlc_reserved23;
 static expert_field ei_ax25_modulo_assumed;
 static expert_field ei_ax25_modulo_inferred;
 static expert_field ei_ax25_modulo_no_ua;
+static expert_field ei_ax25_modulo_manual;
 static expert_field ei_ax25_s128_bits;
 static expert_field ei_ax25_pre20_v22_feature;
 static expert_field ei_ax25_cr_mixed;
@@ -394,13 +398,26 @@ static const value_string ax25_version_vals[] = {
 	{ 0, NULL }
 };
 
+/*
+ * Modulo set by hand for a stream, with Decode As: a table keyed by stream
+ * (ax25_stream_key()), whose two choices are these name-only protocols.
+ * "(none)" leaves the modulo to what the frames tell.
+ */
+#define AX25_STREAM_MODULO_TABLE	"ax25.stream_modulo"
+static int proto_ax25_mod8;
+static int proto_ax25_mod128;
+static dissector_handle_t ax25_mod8_handle;
+static dissector_handle_t ax25_mod128_handle;
+static dissector_table_t ax25_stream_modulo_table;
+
 /* Where the modulo in effect came from */
 typedef enum {
 	AX25_MODSRC_ASSUMED,	/* nothing known; using 8 */
 	AX25_MODSRC_INFERRED,	/* from an S frame (mid-session start) */
 	AX25_MODSRC_NO_UA,	/* from a SABM(E) whose UA wasn't captured */
 	AX25_MODSRC_SABM_UA,	/* from a SABM(E) and its UA */
-	AX25_MODSRC_XID		/* from an XID response after the UA */
+	AX25_MODSRC_XID,	/* from an XID response after the UA */
+	AX25_MODSRC_MANUAL	/* set by the user (Decode As, ax25.stream_modulo) */
 } ax25_modsrc_e;
 
 static const value_string ax25_modsrc_vals[] = {
@@ -409,6 +426,7 @@ static const value_string ax25_modsrc_vals[] = {
 	{ AX25_MODSRC_NO_UA,	"SABM(E), UA not captured" },
 	{ AX25_MODSRC_SABM_UA,	"SABM(E) and UA" },
 	{ AX25_MODSRC_XID,	"XID" },
+	{ AX25_MODSRC_MANUAL,	"Set manually (Decode As)" },
 	{ 0, NULL }
 };
 
@@ -984,6 +1002,7 @@ typedef struct _ax25_ana {
 typedef struct _ax25_pkt {
 	bool		has_stream;	/* false for UI frames */
 	uint32_t	stream;
+	const struct _ax25_conv *conv;	/* its stream, for Decode As (NULL for UI and TEST frames) */
 	uint8_t		dir;
 
 	uint8_t		modulo;
@@ -1134,6 +1153,13 @@ typedef struct _ax25_conv {
 	bool		has_stream;	/* stream allocated (a frame other than UI was seen) */
 	uint32_t	stream;		/* ax25.stream */
 	uint32_t	nframes;	/* frames other than UI seen so far on this stream */
+	/* Decode As key of the stream (ax25_stream_key()). Decode As offers
+	 * to set its modulo only while nothing better is known: the stream
+	 * started without a modulo (modulo_open), and its own SABM(E), UA or
+	 * XID never set one (modulo_known). */
+	const char	*key;
+	bool		modulo_open;
+	bool		modulo_known;
 
 	ax25_link_state_e state;
 	uint32_t	state_frame;	/* frame that caused the state */
@@ -2083,6 +2109,9 @@ ax25_set_modulo(ax25_conv_t *conv, uint8_t modulo, ax25_modsrc_e src, uint32_t f
 	conv->modulo = modulo;
 	conv->modulo_src = src;
 	conv->modulo_frame = frame;
+	/* The stream's own setup or negotiation tells: no manual modulo */
+	if (src == AX25_MODSRC_NO_UA || src == AX25_MODSRC_SABM_UA || src == AX25_MODSRC_XID)
+		conv->modulo_known = true;
 }
 
 static void
@@ -2152,7 +2181,8 @@ ax25_update_modulo_before(ax25_conv_t *conv, packet_info *pinfo, const ax25_fram
 		return;
 	}
 
-	if (conv->modulo_src == AX25_MODSRC_ASSUMED) {
+	/* A decisive S frame also takes over from a modulo set by hand */
+	if (conv->modulo_src == AX25_MODSRC_ASSUMED || conv->modulo_src == AX25_MODSRC_MANUAL) {
 		inferred = ax25_infer_modulo(f);
 		if (inferred)
 			ax25_set_modulo(conv, inferred, AX25_MODSRC_INFERRED, pinfo->num);
@@ -3491,6 +3521,57 @@ ax25_check_srej(ax25_pkt_t *pkt, const ax25_frame_t *f)
 }
 
 /*
+ * Decode As key of the stream starting at this frame: its number and the
+ * time of its first frame, in UTC at the capture's precision, for example
+ * "3@2026-11-18T10:22:31.123456Z". Stream numbers restart with each file;
+ * the time keeps an entry set for one file from matching a stream of
+ * another (Decode As entries outlive the file).
+ */
+static const char *
+ax25_stream_key(packet_info *pinfo, uint32_t stream)
+{
+	struct tm tm;
+	char date[32];
+	int digits = 9;
+	uint32_t frac = (uint32_t)pinfo->abs_ts.nsecs;
+	int i;
+
+	if (pinfo->rec && pinfo->rec->tsprec >= 0 && pinfo->rec->tsprec < 9)
+		digits = pinfo->rec->tsprec;
+	for (i = digits; i < 9; i++)
+		frac /= 10;
+	if (!ws_gmtime_r(&pinfo->abs_ts.secs, &tm))
+		return wmem_strdup_printf(wmem_file_scope(), "%u@%" PRId64 ".%09d",
+				stream, (int64_t)pinfo->abs_ts.secs, pinfo->abs_ts.nsecs);
+	strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", &tm);
+	if (digits == 0)
+		return wmem_strdup_printf(wmem_file_scope(), "%u@%sZ", stream, date);
+	return wmem_strdup_printf(wmem_file_scope(), "%u@%s.%0*uZ",
+			stream, date, digits, frac);
+}
+
+/*
+ * A new stream starts at this frame: give it its Decode As key, and apply
+ * the modulo set for that key, if the stream starts without a modulo. Its
+ * own SABM(E)/UA, an XID or a decisive S frame then take over as usual.
+ */
+static void
+ax25_start_stream_modulo(ax25_conv_t *conv, packet_info *pinfo)
+{
+	dissector_handle_t handle;
+
+	conv->key = ax25_stream_key(pinfo, conv->stream);
+	conv->modulo_open = conv->modulo_src == AX25_MODSRC_ASSUMED;
+	if (!conv->modulo_open)
+		return;
+	handle = dissector_get_string_handle(ax25_stream_modulo_table, conv->key);
+	if (handle && handle == ax25_mod8_handle)
+		ax25_set_modulo(conv, 8, AX25_MODSRC_MANUAL, pinfo->num);
+	else if (handle && handle == ax25_mod128_handle)
+		ax25_set_modulo(conv, 128, AX25_MODSRC_MANUAL, pinfo->num);
+}
+
+/*
  * First pass: find (or start) the link this frame belongs to, update its
  * state and return the snapshot later passes will use.
  */
@@ -3551,8 +3632,9 @@ ax25_first_pass(packet_info *pinfo, conversation_element_t *key, const ax25_fram
 	}
 	if (!conversation)
 		conversation = conversation_new_full(pinfo->num, key);
-	if (!conv)
+	if (!conv) {
 		conv = ax25_new_conv(conversation, NULL, key);
+	}
 
 	pkt = wmem_new0(wmem_file_scope(), ax25_pkt_t);
 
@@ -3568,6 +3650,13 @@ ax25_first_pass(packet_info *pinfo, conversation_element_t *key, const ax25_fram
 		pkt->cr_mixed_frame = conv->last_enc_frame[f->dir];
 	conv->last_enc[f->dir] = enc;
 	conv->last_enc_frame[f->dir] = pinfo->num;
+
+	/* A new stream starts with the modulo set for it by hand */
+	if (f->ftype != AX25_FT_UI && !conv->has_stream) {
+		conv->has_stream = true;
+		conv->stream = ax25_stream_count++;
+		ax25_start_stream_modulo(conv, pinfo);
+	}
 
 	/* Modulo this frame is decoded with */
 	ax25_update_modulo_before(conv, pinfo, f);
@@ -3586,12 +3675,11 @@ ax25_first_pass(packet_info *pinfo, conversation_element_t *key, const ax25_fram
 	/* UI frames aren't part of the connection: no stream, and they
 	 * neither count as traffic nor keep the link from being idle */
 	if (f->ftype != AX25_FT_UI) {
-		if (!conv->has_stream) {
-			conv->has_stream = true;
-			conv->stream = ax25_stream_count++;
-		}
 		pkt->has_stream = true;
 		pkt->stream = conv->stream;
+		/* TEST frames are connectionless: no modulo to set */
+		if (f->ftype != AX25_FT_TEST)
+			pkt->conv = conv;
 	}
 	pkt->dir = f->dir;
 	pkt->pre20_frame = conv->pre20_frame;
@@ -3699,6 +3787,10 @@ ax25_add_decode_items(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo,
 	if (pkt->has_stream) {
 		ti = proto_tree_add_uint(tree, hf_ax25_stream, tvb, 0, 0, pkt->stream);
 		proto_item_set_generated(ti);
+		if (pkt->conv) {
+			ti = proto_tree_add_string(tree, hf_ax25_stream_key, tvb, 0, 0, pkt->conv->key);
+			proto_item_set_generated(ti);
+		}
 	}
 
 	if (!ax25_ftype_is_numbered(f->ftype))
@@ -3726,6 +3818,11 @@ ax25_add_decode_items(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo,
 		proto_tree_add_expert_format(tree, pinfo, &ei_ax25_modulo_no_ua, tvb, 0, 0,
 				"Modulo %u taken from the SABM%s in frame %u; its UA was not captured",
 				pkt->modulo, pkt->modulo == 128 ? "E" : "", pkt->modulo_frame);
+		break;
+	case AX25_MODSRC_MANUAL:
+		proto_tree_add_expert_format(tree, pinfo, &ei_ax25_modulo_manual, tvb, 0, 0,
+				"Modulo %u set manually for the stream starting in frame %u",
+				pkt->modulo, pkt->modulo_frame);
 		break;
 	case AX25_MODSRC_SABM_UA:
 	case AX25_MODSRC_XID:
@@ -5256,6 +5353,53 @@ ax25_init(void)
 	ax25_stream_count = 0;
 }
 
+/*
+ * Decode As ("AX.25 stream"): the stream of the selected frame, if a
+ * modulo can be set for it. Not for UI and TEST frames, nor for streams
+ * whose modulo came from their SABM(E), UA or XID, or that started with
+ * one from the previous stream: then nothing is pre-filled.
+ */
+static const ax25_conv_t *
+ax25_decode_as_conv(packet_info *pinfo)
+{
+	const ax25_pkt_t *pkt;
+	const ax25_conv_t *conv;
+
+	pkt = (const ax25_pkt_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ax25, pinfo->curr_layer_num);
+	if (!pkt || !pkt->conv)
+		return NULL;
+	conv = pkt->conv;
+	if (!conv->key || !conv->modulo_open || conv->modulo_known)
+		return NULL;
+	return conv;
+}
+
+static void *
+ax25_stream_modulo_value(packet_info *pinfo)
+{
+	const ax25_conv_t *conv = ax25_decode_as_conv(pinfo);
+
+	return conv ? (void *)conv->key : NULL;
+}
+
+static void
+ax25_stream_modulo_prompt(packet_info *pinfo, char *result)
+{
+	const ax25_conv_t *conv = ax25_decode_as_conv(pinfo);
+
+	if (conv)
+		snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "stream %u (%s) as", conv->stream, conv->key);
+	else
+		snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "stream as");
+}
+
+/* Never called: the handles only name a choice for Decode As */
+static int
+dissect_ax25_modulo_choice(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tree *tree _U_, void *data _U_)
+{
+	return 0;
+}
+
 void
 proto_register_ax25(void)
 {
@@ -5420,6 +5564,11 @@ proto_register_ax25(void)
 			{ "Stream index",		"ax25.stream",
 			FT_UINT32, BASE_DEC, NULL, 0x0,
 			"Index of the AX.25 connection; a new stream starts at each connection attempt. UI frames have none", HFILL }
+		},
+		{ &hf_ax25_stream_key,
+			{ "Stream key",		"ax25.stream.key",
+			FT_STRING, BASE_NONE, NULL, 0x0,
+			"Stream index and UTC time of its first frame: the key to set its modulo with Decode As (ax25.stream_modulo)", HFILL }
 		},
 		{ &hf_ax25_version,
 			{ "Version",			"ax25.version",
@@ -6092,6 +6241,10 @@ proto_register_ax25(void)
 			{ "ax25.modulo.no_ua", PI_ASSUMPTION, PI_NOTE,
 			"Modulo taken from a SABM(E) whose UA was not captured", EXPFILL }
 		},
+		{ &ei_ax25_modulo_manual,
+			{ "ax25.modulo.manual", PI_ASSUMPTION, PI_NOTE,
+			"Modulo set manually for the stream", EXPFILL }
+		},
 		{ &ei_ax25_s128_bits,
 			{ "ax25.ctl.s128_bits", PI_PROTOCOL, PI_WARN,
 			"Bits 4-7 of a modulo 128 S frame must be zero (Figure 4.1b)", EXPFILL }
@@ -6402,6 +6555,28 @@ proto_register_ax25(void)
 	ax25_cap_handle = register_capture_dissector("ax25", capture_ax25, proto_ax25);
 
 	register_init_routine( ax25_init );
+
+	/* Modulo of a stream, set by hand (Decode As) */
+	proto_ax25_mod8 = proto_register_protocol_in_name_only("AX.25 (modulo 8)",
+		"AX.25 mod 8", "ax25.mod8", proto_ax25, FT_PROTOCOL);
+	proto_ax25_mod128 = proto_register_protocol_in_name_only("AX.25 (modulo 128)",
+		"AX.25 mod 128", "ax25.mod128", proto_ax25, FT_PROTOCOL);
+	ax25_mod8_handle = create_dissector_handle_with_name_and_description(
+		dissect_ax25_modulo_choice, proto_ax25_mod8, NULL, "AX.25 (modulo 8)");
+	ax25_mod128_handle = create_dissector_handle_with_name_and_description(
+		dissect_ax25_modulo_choice, proto_ax25_mod128, NULL, "AX.25 (modulo 128)");
+	ax25_stream_modulo_table = register_dissector_table(AX25_STREAM_MODULO_TABLE,
+		"AX.25 stream", proto_ax25, FT_STRING, STRING_CASE_SENSITIVE);
+	{
+		static build_valid_func ax25_da_values[1] = { ax25_stream_modulo_value };
+		static decode_as_value_t ax25_da_value[1] = {
+			{ ax25_stream_modulo_prompt, 1, ax25_da_values } };
+		static decode_as_t ax25_da = { "ax25", AX25_STREAM_MODULO_TABLE, 1, 0,
+			ax25_da_value, NULL, NULL, decode_as_default_populate_list,
+			decode_as_default_reset, decode_as_default_change, NULL, NULL, NULL };
+
+		register_decode_as(&ax25_da);
+	}
 }
 
 void
@@ -6410,6 +6585,8 @@ proto_reg_handoff_ax25(void)
 	dissector_add_uint("ax25.pid", AX25_P_SEGMENT,
 			create_dissector_handle(dissect_ax25_segment, proto_ax25));
 	dissector_add_uint("wtap_encap", WTAP_ENCAP_AX25, ax25_handle);
+	dissector_add_for_decode_as(AX25_STREAM_MODULO_TABLE, ax25_mod8_handle);
+	dissector_add_for_decode_as(AX25_STREAM_MODULO_TABLE, ax25_mod128_handle);
 	dissector_add_uint("ip.proto", IP_PROTO_AX25, ax25_handle);
 
 	capture_dissector_add_uint("wtap_encap", WTAP_ENCAP_AX25, ax25_cap_handle);

@@ -10678,6 +10678,29 @@ class TestDissectAx25Link:
         assert f[8] == ['8', '0', '']       # not decisive
         assert f[10] == ['128', '2', '9']   # SABME, UA not captured
 
+    def test_ax25_stream_modulo_decode_as(self, cmd_tshark, capture_file, test_env):
+        '''Decode As sets the modulo of a stream that starts without one,
+        keyed by stream index and the UTC time of its first frame. A
+        decisive S frame or a SABM(E) still takes over, and a key whose
+        time doesn't match (an entry left from another file) does nothing.'''
+        def run(*entries):
+            opts = []
+            for entry in entries:
+                opts += ['-d', 'ax25.stream_modulo==' + entry]
+            return self.run_fields(cmd_tshark, capture_file, test_env, 'ax25_midsession.pcap.gz',
+                                   'ax25.stream.key', 'ax25.modulo', 'ax25.modulo.source',
+                                   'ax25.modulo.frame', opts=opts)
+        f = run('1@2023-11-14T22:13:23.000000Z,ax25.mod128',
+                '3@2023-11-14T22:13:27.000000Z,ax25.mod128',
+                '4@2023-11-14T22:13:29.000000Z,ax25.mod8')
+        assert f[3] == ['1@2023-11-14T22:13:23.000000Z', '128', '5', '3']
+        assert f[4] == ['1@2023-11-14T22:13:23.000000Z', '128', '1', '4']  # S frame takes over
+        assert f[7] == ['3@2023-11-14T22:13:27.000000Z', '128', '5', '7']
+        assert f[8] == ['3@2023-11-14T22:13:27.000000Z', '128', '5', '7']
+        assert f[10] == ['4@2023-11-14T22:13:29.000000Z', '128', '2', '9']  # SABME wins
+        f = run('3@2023-11-14T22:13:28.000000Z,ax25.mod128')
+        assert f[7] == ['3@2023-11-14T22:13:27.000000Z', '8', '0', '']
+
         def m(dfilter):
             return self.matching(cmd_tshark, capture_file, test_env, 'ax25_midsession.pcap.gz', dfilter)
         assert m('ax25.modulo.assumed') == [1, 3, 7, 8]
