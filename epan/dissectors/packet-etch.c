@@ -22,6 +22,7 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <wsutil/file_util.h>
 #include <wsutil/report_message.h>
 #include "packet-tcp.h"
@@ -779,7 +780,15 @@ dissect_etch_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
     proto_tree_add_item(etch_tree, hf_etch_sig, tvb, 0, 4, ENC_BIG_ENDIAN);
     proto_tree_add_item(etch_tree, hf_etch_length, tvb, 4, 4, ENC_BIG_ENDIAN);
     proto_tree_add_item(etch_tree, hf_etch_version, tvb, 8, 1, ENC_BIG_ENDIAN);
-    read_struct(&offset, tvb, etch_tree, pinfo, 0);
+    /* An exception from a nested value must not leave the dissection
+     * depth raised for the next PDU of this frame. */
+    unsigned saved_depth = pinfo->dissection_depth;
+    TRY {
+      read_struct(&offset, tvb, etch_tree, pinfo, 0);
+    } FINALLY {
+      pinfo->dissection_depth = saved_depth;
+      p_set_proto_depth(pinfo, proto_etch, 0);
+    } ENDTRY;
   }
 
   return tvb_captured_length(tvb);
