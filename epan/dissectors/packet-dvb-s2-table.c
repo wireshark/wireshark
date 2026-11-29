@@ -926,7 +926,7 @@ static int dissect_dvb_s2_table_desc(tvbuff_t *tvb, int cur_off, proto_tree *dvb
 {
 
     int cur_desc, lls_size, rc_size, raac_size, new_off = 0;
-    int start_off = 0;
+    int start_off = 0, desc_start_off;
     int linkage_type = 0;
     uint32_t hand_over_type = 0;
     uint32_t origin_type = 0;
@@ -961,6 +961,7 @@ static int dissect_dvb_s2_table_desc(tvbuff_t *tvb, int cur_off, proto_tree *dvb
 
     for(cur_desc=0 ; cur_desc<=desc_loop_count ; cur_desc++)
     {
+        desc_start_off = new_off;
         desc_length = tvb_get_uint8(tvb, cur_off + new_off + 1);
         ti = proto_tree_add_item(dvb_s2_hdr_table_tree, hf_dvb_s2_table_descriptor, tvb, cur_off + new_off, desc_length + 2, ENC_NA);
         dvb_s2_hdr_table_desc_tree = proto_item_add_subtree(ti, ett_dvb_s2_hdr_table_desc);
@@ -1344,7 +1345,7 @@ static int dissect_dvb_s2_table_desc(tvbuff_t *tvb, int cur_off, proto_tree *dvb
                 }
                 break;
             case (DVB_S2_TABLE_DESC_NETWORK_LAYER_INFO):
-                dissect_snmp_pdu(tvb, cur_off + new_off, pinfo, dvb_s2_hdr_table_desc_tree, proto_snmp, ett_dvb_s2_hdr_table_desc, false);
+                dissect_snmp_pdu(tvb_new_subset_length(tvb, cur_off + new_off, desc_length), 0, pinfo, dvb_s2_hdr_table_desc_tree, proto_snmp, ett_dvb_s2_hdr_table_desc, false);
                 new_off += desc_length;
                 break;
             case (DVB_S2_TABLE_DESC_CORRECTION_CONTROL):
@@ -1447,9 +1448,11 @@ static int dissect_dvb_s2_table_desc(tvbuff_t *tvb, int cur_off, proto_tree *dvb
                 }
                 break;
             default:
-                new_off += desc_length;
                 break;
         }
+        /* Always continue after this descriptor, whatever was parsed */
+        if (new_off != desc_start_off + 2 + desc_length)
+            new_off = desc_start_off + 2 + desc_length;
     }
 
     return new_off;
