@@ -28,6 +28,7 @@
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
 #include <epan/proto.h>
+#include <epan/conversation.h>
 
 #include <wsutil/ws_roundup.h>
 
@@ -417,10 +418,8 @@ static const true_false_string tfs_c_bit =
 /* Tracking/remembering One-Way Delay measurements                                                */
 /**************************************************************************************************/
 
-/* Table maintained on first pass from measurement-id (uint32_t) -> meas_state_t* */
-/* N.B. maintaining in a single table, assuming that the same ID will not be reused within */
-/* the same capture. If this is not valid, can move table into conversation object later. */
-static wmem_tree_t *meas_id_table;
+/* Per conversation, a table maintained on first pass from measurement-id */
+/* (uint32_t) -> meas_state_t*, stored as conversation data of proto_ecpri. */
 
 /* Table consulted on subsequent passes: frame_num -> meas_result_t */
 static wmem_tree_t *meas_results_table;
@@ -484,6 +483,7 @@ static int dissect_ecpri(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
     proto_item *ti_fault_notif;
 
     unsigned offset;
+    unsigned msg_end;
     uint32_t msg_type;
     uint32_t event_type;
     uint32_t concatenation;
@@ -564,6 +564,11 @@ static int dissect_ecpri(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
         /* eCPRI Payload Size */
         ti_payload_size = proto_tree_add_item(header_tree, hf_common_header_ecpri_payload_size, tvb, offset, 2, ENC_BIG_ENDIAN);
         offset += 2;
+
+        /* The next message starts here, whatever the message dissection consumes */
+        msg_end = offset + payload_size;
+        if (msg_end > reported_length)
+            msg_end = reported_length;
 
         /* Summaries (type and payload length) for protocol and header roots */
         proto_item_append_text(ecpri_item,  "   MessageType: %s (0x%x)  PayloadSize: %u)", try_rval_to_str(msg_type, ecpri_msg_types), msg_type, payload_size);
@@ -861,9 +866,15 @@ static int dissect_ecpri(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                             (action_type == ECPRI_MSG_TYPE_5_FOLLOWUP) ||
                             (action_type == ECPRI_MSG_TYPE_5_RESPONSE)) {
 
-                            meas_state_t* meas = (meas_state_t*)wmem_tree_lookup32(meas_id_table, meas_id);
                             if (!PINFO_FD_VISITED(pinfo)) {
                                 /* First pass, fill in details for this measurement ID */
+                                conversation_t *conv = find_or_create_conversation(pinfo);
+                                wmem_tree_t *meas_id_table = (wmem_tree_t *)conversation_get_proto_data(conv, proto_ecpri);
+                                if (meas_id_table == NULL) {
+                                    meas_id_table = wmem_tree_new(wmem_file_scope());
+                                    conversation_add_proto_data(conv, proto_ecpri, meas_id_table);
+                                }
+                                meas_state_t* meas = (meas_state_t*)wmem_tree_lookup32(meas_id_table, meas_id);
                                 if (meas == NULL) {
                                     /* Allocate new state, and add to table */
                                     meas = wmem_new0(wmem_file_scope(), meas_state_t);
@@ -1252,6 +1263,7 @@ static int dissect_ecpri(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                     }
                     break;
                 }
+            offset = msg_end;
         }
 
         /* If Preference not chosen,  Payload will be not decoded */
@@ -1415,7 +1427,6 @@ void proto_register_ecpri(void)
             "Decode the Message Types according to eCPRI Specification V2.0",
             &pref_message_type_decoding);
 
-    meas_id_table = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
     meas_results_table = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
 }
 
