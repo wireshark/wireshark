@@ -648,7 +648,9 @@ dissect_dtls_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
            * call ssl_get_session here, as we don't want to allocate a new
            * session. */
           conversation_t *conversation = find_or_create_conversation(pinfo);
-          ssl_session = conversation_get_proto_data(conversation, proto_dtls);
+          wmem_map_t *session_map = (wmem_map_t *)conversation_get_proto_data(conversation, proto_dtls);
+          ssl_session = session_map ?
+              (SslDecryptSession *)wmem_map_lookup(session_map, GUINT_TO_POINTER(p_get_proto_depth(pinfo, proto_dtls))) : NULL;
           session = ssl_session ? &ssl_session->session : NULL;
         }
         if (session == NULL) {
