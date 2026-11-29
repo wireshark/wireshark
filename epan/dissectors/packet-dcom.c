@@ -216,8 +216,6 @@ static const e_guid_t iid_act_prop_in =   { 0x000001A2, 0x0000, 0x0000, { 0xC0, 
 static const e_guid_t iid_act_prop_out =  { 0x000001A3, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46} };
 #endif
 
-static GList *dcom_machines;
-static GList *dcom_interfaces;
 static GList *dcom_marshalers;
 
 static const value_string dcom_thisthat_flag_vals[] = {
@@ -234,65 +232,114 @@ static const value_string dcom_boolean_flag_vals[] = {
 };
 #endif
 
-#ifdef DEBUG
-void dcom_interface_dump(void) {
-	dcom_machine_t *machine;
-	dcom_object_t *object;
-	dcom_interface_t *interf;
-	GList *machines;
-	GList *objects;
-	GList *interfaces;
+/*
+ * The interface database is kept in file scope maps, so that looking up
+ * or adding an entry does not depend on the number of entries already
+ * known. Entries are only added on the first pass over a frame.
+ */
+#define DCOM_KEY_MAX 32
 
+typedef struct dcom_key_s {
+	size_t		len;
+	uint8_t		buf[DCOM_KEY_MAX];
+} dcom_key_t;
 
-	for(machines = dcom_machines; machines != NULL; machines = g_list_next(machines)) {
-		machine = (dcom_machine_t *)machines->data;
-		/*ws_warning("Machine(#%4u): IP:%s", machine->first_packet, address_to_str(pinfo->pool, &machine->ip));*/
+static wmem_map_t *dcom_machine_map;	/* address -> machine */
+static wmem_map_t *dcom_object_map;	/* machine, oid -> object */
+static wmem_map_t *dcom_interface_map;	/* object, ipid -> interface */
+static wmem_map_t *dcom_ipid_map;	/* ipid -> first interface */
 
-		for(objects = machine->objects; objects != NULL; objects = g_list_next(objects)) {
-			object = (dcom_object_t *)objects->data;
-			/*ws_warning(" Object(#%4u): OID:0x%" PRIx64 " private:%p", object->first_packet, object->oid, object->private_data);*/
+static unsigned
+dcom_key_hash(const void *k)
+{
+	const dcom_key_t *key = (const dcom_key_t *)k;
 
-			for(interfaces = object->interfaces; interfaces != NULL; interfaces = g_list_next(interfaces)) {
-				interf = (dcom_interface_t *)interfaces->data;
-				/*ws_warning("  Interface(#%4u): iid:%s",
-					  interf->first_packet, guids_resolve_guid_to_str(&interf->iid));
-				ws_warning("   ipid:%s", guids_resolve_guid_to_str(&interf->ipid));*/
-			}
-		}
+	return wmem_strong_hash(key->buf, key->len);
+}
+
+static gboolean
+dcom_key_equal(const void *k1, const void *k2)
+{
+	const dcom_key_t *key1 = (const dcom_key_t *)k1;
+	const dcom_key_t *key2 = (const dcom_key_t *)k2;
+
+	return key1->len == key2->len && memcmp(key1->buf, key2->buf, key1->len) == 0;
+}
+
+static dcom_key_t *
+dcom_key_new(wmem_allocator_t *scope)
+{
+	return wmem_new0(scope, dcom_key_t);
+}
+
+static void
+dcom_key_append(dcom_key_t *key, const void *data, size_t len)
+{
+	memcpy(&key->buf[key->len], data, len);
+	key->len += len;
+}
+
+static void
+dcom_maps_init(void)
+{
+	if (dcom_machine_map == NULL) {
+		dcom_machine_map = wmem_map_new(wmem_file_scope(), dcom_key_hash, dcom_key_equal);
+		dcom_object_map = wmem_map_new(wmem_file_scope(), dcom_key_hash, dcom_key_equal);
+		dcom_interface_map = wmem_map_new(wmem_file_scope(), dcom_key_hash, dcom_key_equal);
+		dcom_ipid_map = wmem_map_new(wmem_file_scope(), dcom_key_hash, dcom_key_equal);
 	}
 }
-#endif
+
+static void
+dcom_ipid_append(dcom_key_t *key, const e_guid_t *ipid)
+{
+	dcom_key_append(key, &ipid->data1, sizeof(ipid->data1));
+	dcom_key_append(key, &ipid->data2, sizeof(ipid->data2));
+	dcom_key_append(key, &ipid->data3, sizeof(ipid->data3));
+	dcom_key_append(key, ipid->data4, sizeof(ipid->data4));
+}
 
 dcom_interface_t *dcom_interface_find(packet_info *pinfo _U_, const address *addr _U_, e_guid_t *ipid)
 {
-	dcom_interface_t *interf;
-	GList *interfaces;
+	dcom_key_t key;
 
-
-	if(memcmp(ipid, &uuid_null, sizeof(uuid_null)) == 0)
+	if(memcmp(ipid, &uuid_null, sizeof(uuid_null)) == 0 || dcom_ipid_map == NULL)
 	{
 		return NULL;
 	}
 
-	for(interfaces = dcom_interfaces; interfaces != NULL; interfaces = g_list_next(interfaces)) {
-		interf = (dcom_interface_t *)interfaces->data;
+	memset(&key, 0, sizeof(key));
+	dcom_ipid_append(&key, ipid);
+	return (dcom_interface_t *)wmem_map_lookup(dcom_ipid_map, &key);
+}
 
-		if(memcmp(&interf->ipid, ipid, sizeof(e_guid_t)) == 0) {
-			return interf;
-		}
+
+/* Remember the interface by IPID, the first one added wins. */
+static void
+dcom_ipid_add(dcom_interface_t *interf)
+{
+	dcom_key_t key;
+	dcom_key_t *newkey;
+
+	memset(&key, 0, sizeof(key));
+	dcom_ipid_append(&key, &interf->ipid);
+	if (wmem_map_contains(dcom_ipid_map, &key)) {
+		return;
 	}
-
-	return NULL;
+	newkey = dcom_key_new(wmem_file_scope());
+	*newkey = key;
+	wmem_map_insert(dcom_ipid_map, newkey, interf);
 }
 
 
 dcom_interface_t *dcom_interface_new(packet_info *pinfo, const address *addr, e_guid_t *iid, uint64_t oxid, uint64_t oid, e_guid_t *ipid)
 {
-	GList *dcom_iter;
 	dcom_machine_t *machine;
 	dcom_object_t *object;
 	dcom_interface_t *interf;
-
+	dcom_key_t key;
+	dcom_key_t *newkey;
+	bool visited = PINFO_FD_VISITED(pinfo);
 
 	if( memcmp(iid, &uuid_null, sizeof(uuid_null)) == 0 ||
 	    memcmp(ipid, &uuid_null, sizeof(uuid_null)) == 0)
@@ -300,8 +347,16 @@ dcom_interface_t *dcom_interface_new(packet_info *pinfo, const address *addr, e_
 		return NULL;
 	}
 
+	dcom_maps_init();
+
 	if(oxid == 0 || oid == 0) {
-		/*ws_warning("interface_new#%u", pinfo->num);*/
+		/* An interface without a known object, only found by IPID. */
+		memset(&key, 0, sizeof(key));
+		dcom_ipid_append(&key, ipid);
+		interf = (dcom_interface_t *)wmem_map_lookup(dcom_ipid_map, &key);
+		if (interf != NULL || visited) {
+			return interf;
+		}
 
 		interf = wmem_new(wmem_file_scope(), dcom_interface_t);
 		interf->parent = NULL;
@@ -310,42 +365,46 @@ dcom_interface_t *dcom_interface_new(packet_info *pinfo, const address *addr, e_
 		interf->iid = *iid;
 		interf->ipid = *ipid;
 
-		dcom_interfaces = g_list_append(dcom_interfaces, interf);
+		dcom_ipid_add(interf);
 		return interf;
 	}
 
 	/* find machine */
-	dcom_iter = dcom_machines;
-	while(dcom_iter != NULL) {
-		machine = (dcom_machine_t *)dcom_iter->data;
-		if(cmp_address(&machine->ip, addr) == 0) {
-			break;
-		}
-		dcom_iter = g_list_next(dcom_iter);
+	if (addr->len > DCOM_KEY_MAX - 1) {
+		return NULL;
 	}
+	memset(&key, 0, sizeof(key));
+	key.buf[0] = (uint8_t)addr->type;
+	key.len = 1;
+	dcom_key_append(&key, addr->data, addr->len);
+	machine = (dcom_machine_t *)wmem_map_lookup(dcom_machine_map, &key);
 
 	/* create new machine if not found */
-	if(dcom_iter == NULL) {
-		machine = g_new(dcom_machine_t,1);
-		copy_address(&machine->ip, addr);
+	if(machine == NULL) {
+		if (visited) {
+			return NULL;
+		}
+		machine = wmem_new0(wmem_file_scope(), dcom_machine_t);
+		copy_address_wmem(wmem_file_scope(), &machine->ip, addr);
 		machine->objects = NULL;
 		machine->first_packet = pinfo->num;
-		dcom_machines = g_list_append(dcom_machines, machine);
+		newkey = dcom_key_new(wmem_file_scope());
+		*newkey = key;
+		wmem_map_insert(dcom_machine_map, newkey, machine);
 	}
 
 	/* find object */
-	dcom_iter = machine->objects;
-	while(dcom_iter != NULL) {
-		object = (dcom_object_t *)dcom_iter->data;
-		if(object->oid == oid) {
-			break;
-		}
-		dcom_iter = g_list_next(dcom_iter);
-	}
+	memset(&key, 0, sizeof(key));
+	dcom_key_append(&key, &machine, sizeof(machine));
+	dcom_key_append(&key, &oid, sizeof(oid));
+	object = (dcom_object_t *)wmem_map_lookup(dcom_object_map, &key);
 
 	/* create new object if not found */
-	if(dcom_iter == NULL) {
-		object = g_new(dcom_object_t,1);
+	if(object == NULL) {
+		if (visited) {
+			return NULL;
+		}
+		object = wmem_new0(wmem_file_scope(), dcom_object_t);
 		object->parent = machine;
 		object->interfaces = NULL;
 		object->private_data = NULL;
@@ -353,30 +412,33 @@ dcom_interface_t *dcom_interface_new(packet_info *pinfo, const address *addr, e_
 		object->oid = oid;
 		object->oxid = oxid;
 
-		machine->objects = g_list_append(machine->objects, object);
+		newkey = dcom_key_new(wmem_file_scope());
+		*newkey = key;
+		wmem_map_insert(dcom_object_map, newkey, object);
 	}
 
 	/* find interface */
-	dcom_iter = object->interfaces;
-	while(dcom_iter != NULL) {
-		interf = (dcom_interface_t *)dcom_iter->data;
-		if(memcmp(&interf->ipid, ipid, sizeof(e_guid_t)) == 0) {
-			break;
-		}
-		dcom_iter = g_list_next(dcom_iter);
-	}
+	memset(&key, 0, sizeof(key));
+	dcom_key_append(&key, &object, sizeof(object));
+	dcom_ipid_append(&key, ipid);
+	interf = (dcom_interface_t *)wmem_map_lookup(dcom_interface_map, &key);
 
 	/* create new interface if not found */
-	if(dcom_iter == NULL) {
-		interf = g_new(dcom_interface_t,1);
+	if(interf == NULL) {
+		if (visited) {
+			return NULL;
+		}
+		interf = wmem_new0(wmem_file_scope(), dcom_interface_t);
 		interf->parent = object;
 		interf->private_data = NULL;
 		interf->first_packet = pinfo->num;
 		interf->iid = *iid;
 		interf->ipid = *ipid;
 
-		object->interfaces = g_list_append(object->interfaces, interf);
-		dcom_interfaces = g_list_append(dcom_interfaces, interf);
+		newkey = dcom_key_new(wmem_file_scope());
+		*newkey = key;
+		wmem_map_insert(dcom_interface_map, newkey, interf);
+		dcom_ipid_add(interf);
 	}
 
 	return interf;
@@ -2161,49 +2223,13 @@ dissect_dcom_PMInterfacePointer(tvbuff_t *tvb, int offset, packet_info *pinfo,
 }
 
 static void dcom_cleanup(void) {
-	if (dcom_machines != NULL) {
-		GList *machines;
-
-		for(machines = dcom_machines; machines != NULL; machines = g_list_next(machines)) {
-			dcom_machine_t *machine = (dcom_machine_t *)machines->data;
-
-			if (machine->objects != NULL) {
-				GList *objects;
-				for(objects = machine->objects; objects != NULL; objects = g_list_next(objects)) {
-					dcom_object_t *object = (dcom_object_t *)objects->data;
-
-					if (object->interfaces != NULL) {
-						GList *interface;
-						for(interface = object->interfaces; interface != NULL; interface = g_list_next(interface)) {
-							g_free(interface->data);
-							interface->data = NULL; /* for good measure */
-						}
-						g_list_free(object->interfaces);
-						object->interfaces = NULL;  /* for good measure */
-					}
-
-					g_free(objects->data);
-					objects->data = NULL; /* for good measure */
-				}
-				g_list_free(machine->objects);
-				free_address(&machine->ip);
-				machine->objects = NULL; /* for good measure */
-			}
-
-			g_free(machines->data);
-			machines->data = NULL; /* for good measure */
-		}
-		g_list_free(dcom_machines);
-		dcom_machines = NULL;
-	}
-
-	/*  The data in dcom_interfaces is wmem_file_scoped so there's no need to free
-	 *  the data pointers.
+	/*  The maps and their data are wmem_file_scoped, so there is nothing
+	 *  to free, only the pointers to forget.
 	 */
-	if (dcom_interfaces != NULL) {
-		g_list_free(dcom_interfaces);
-		dcom_interfaces = NULL;
-	}
+	dcom_machine_map = NULL;
+	dcom_object_map = NULL;
+	dcom_interface_map = NULL;
+	dcom_ipid_map = NULL;
 
 	/*  The data in dcom_marshalers is wmem_file_scoped so there's no need to free
 	 *  the data pointers.
