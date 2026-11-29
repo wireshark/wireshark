@@ -364,6 +364,42 @@ h225_frame_end(void)
   tp_list = NULL;
 }
 
+/* A RAS message can be nested in a CS message (H.460.17) and the other
+ * way round. Give the nested message its own packet info and next_tvb
+ * lists and put the outer ones back afterwards. */
+typedef struct {
+  h225_packet_info *pi;
+  next_tvb_list_t *h245_list;
+  next_tvb_list_t *tp_list;
+} h225_outer_state_t;
+
+static void
+h225_enter(packet_info *pinfo, h225_outer_state_t *outer, h225_packet_info *h225_pi)
+{
+  outer->pi = (h225_packet_info *)p_get_proto_data(pinfo->pool, pinfo, proto_h225, 0);
+  outer->h245_list = h245_list;
+  outer->tp_list = tp_list;
+  if (outer->pi != NULL) {
+    p_remove_proto_data(pinfo->pool, pinfo, proto_h225, 0);
+  }
+  p_add_proto_data(pinfo->pool, pinfo, proto_h225, 0, h225_pi);
+
+  register_frame_end_routine(pinfo, h225_frame_end);
+  h245_list = next_tvb_list_new(pinfo->pool);
+  tp_list = next_tvb_list_new(pinfo->pool);
+}
+
+static void
+h225_leave(packet_info *pinfo, h225_outer_state_t *outer)
+{
+  if (outer->pi != NULL) {
+    p_remove_proto_data(pinfo->pool, pinfo, proto_h225, 0);
+    p_add_proto_data(pinfo->pool, pinfo, proto_h225, 0, outer->pi);
+  }
+  h245_list = outer->h245_list;
+  tp_list = outer->tp_list;
+}
+
 static int
 dissect_h225_H323UserInformation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
@@ -371,15 +407,12 @@ dissect_h225_H323UserInformation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
   proto_tree *tr;
   int offset = 0;
   h225_packet_info* h225_pi;
+  h225_outer_state_t outer;
 
   /* Init struct for collecting h225_packet_info */
   h225_pi = create_h225_packet_info(pinfo);
   h225_pi->msg_type = H225_CS;
-  p_add_proto_data(pinfo->pool, pinfo, proto_h225, 0, h225_pi);
-
-  register_frame_end_routine(pinfo, h225_frame_end);
-  h245_list = next_tvb_list_new(pinfo->pool);
-  tp_list = next_tvb_list_new(pinfo->pool);
+  h225_enter(pinfo, &outer, h225_pi);
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "H.225.0");
   col_clear(pinfo->cinfo, COL_INFO);
@@ -397,6 +430,8 @@ dissect_h225_H323UserInformation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
   next_tvb_call(h245_list, pinfo, tree, h245dg_handle, data_handle);
   next_tvb_call(tp_list, pinfo, tree, NULL, data_handle);
 
+  h225_leave(pinfo, &outer);
+
   tap_queue_packet(h225_tap, pinfo, h225_pi);
 
   return offset;
@@ -407,15 +442,12 @@ dissect_h225_h225_RasMessage(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
   proto_tree *tr;
   uint32_t offset=0;
   h225_packet_info* h225_pi;
+  h225_outer_state_t outer;
 
   /* Init struct for collecting h225_packet_info */
   h225_pi = create_h225_packet_info(pinfo);
   h225_pi->msg_type = H225_RAS;
-  p_add_proto_data(pinfo->pool, pinfo, proto_h225, 0, h225_pi);
-
-  register_frame_end_routine(pinfo, h225_frame_end);
-  h245_list = next_tvb_list_new(pinfo->pool);
-  tp_list = next_tvb_list_new(pinfo->pool);
+  h225_enter(pinfo, &outer, h225_pi);
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "H.225.0");
 
@@ -428,6 +460,8 @@ dissect_h225_h225_RasMessage(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 
   next_tvb_call(h245_list, pinfo, tree, h245dg_handle, data_handle);
   next_tvb_call(tp_list, pinfo, tree, NULL, data_handle);
+
+  h225_leave(pinfo, &outer);
 
   tap_queue_packet(h225_tap, pinfo, h225_pi);
 
