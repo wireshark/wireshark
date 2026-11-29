@@ -355,10 +355,9 @@ def m_sync_import_move(g):
 
 
 def m_clientinfo(g):
-    """AUX_PERF_CLIENTINFO: the dissector takes the string and address
-    offsets as offsets into the whole AuxInfo buffer (g.base is where
-    this structure's AUX_HEADER data starts in it)."""
-    start = g.base + len(g.buf)
+    """AUX_PERF_CLIENTINFO: the string and address offsets are relative
+    to the start of the AUX_HEADER ([MS-OXCRPC] 2.2.2.16), which is the
+    4 octets of the header before this data."""
     fixed = 4 + 2 + 9 * 2 + 2 + 2
     mach = 'CLIENT01'.encode('utf-16-le') + b'\0\0'
     user = 'user1'.encode('utf-16-le') + b'\0\0'
@@ -367,7 +366,7 @@ def m_clientinfo(g):
     mask = bytes([255, 255, 255, 0]) if not v6 else bytes([255] * 8 + [0] * 8)
     adapter = 'Ethernet0'.encode('utf-16-le') + b'\0\0'
     mac = bytes.fromhex('020000000050')
-    o = start + fixed
+    o = 4 + fixed
     om = o
     ou = om + len(mach)
     oi = ou + len(user)
