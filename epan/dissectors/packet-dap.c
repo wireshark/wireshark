@@ -1545,7 +1545,6 @@ dissect_dap_T_newRequest(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offs
 static unsigned
 dissect_dap_T_pagedResultsQueryReference(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
 	tvbuff_t *out_tvb;
-	unsigned	i;
 	unsigned	len;
 
 	  offset = dissect_ber_octet_string(implicit_tag, actx, tree, tvb, offset, hf_index,
@@ -1558,10 +1557,7 @@ dissect_dap_T_pagedResultsQueryReference(bool implicit_tag _U_, tvbuff_t *tvb _U
 		if(tvb_ascii_isprint(out_tvb, 0, len)) {
 			if(actx->created_item) {
 
-				proto_item_append_text(actx->created_item," (");
-				for(i=0; i<len; i++)
-					proto_item_append_text(actx->created_item,"%c",tvb_get_uint8(out_tvb,i));
-				proto_item_append_text(actx->created_item,")");
+				proto_item_append_text(actx->created_item, " (%s)", tvb_format_text(actx->pinfo->pool, out_tvb, 0, len));
 			}
 		}
 	}
@@ -2037,10 +2033,11 @@ static const ber_sequence_t DirectoryBindArgument_set[] = {
 unsigned
 dissect_dap_DirectoryBindArgument(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
 
-	uint32_t len;
+	uint32_t len = 0;
 
-	/* check and see if this is an empty set */
-	dissect_ber_length(actx->pinfo, tree, tvb, offset+1, &len, NULL);
+	/* check and see if this is an empty set; skip the identifier, which
+	 * may be longer than one byte, and do not add the length to the tree */
+	dissect_ber_length(actx->pinfo, NULL, tvb, get_ber_identifier(tvb, offset, NULL, NULL, NULL), &len, NULL);
 
 	if(len == 0) {
 		/* it's an empty set - i.e anonymous  (assuming version is DEFAULTed) */

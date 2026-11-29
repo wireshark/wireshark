@@ -262,10 +262,11 @@ OPERATION.&ResultType
 
 #.FN_BODY 	DirectoryBindArgument
 
-	uint32_t len;
+	uint32_t len = 0;
 
-	/* check and see if this is an empty set */
-	dissect_ber_length(actx->pinfo, tree, tvb, offset+1, &len, NULL);
+	/* check and see if this is an empty set; skip the identifier, which
+	 * may be longer than one byte, and do not add the length to the tree */
+	dissect_ber_length(actx->pinfo, NULL, tvb, get_ber_identifier(tvb, offset, NULL, NULL, NULL), &len, NULL);
 
 	if(len == 0) {
 		/* it's an empty set - i.e anonymous  (assuming version is DEFAULTed) */
@@ -291,7 +292,6 @@ OPERATION.&ResultType
 
 #.FN_BODY PagedResultsRequest/queryReference  VAL_PTR=&out_tvb
 	tvbuff_t *out_tvb;
-	unsigned	i;
 	unsigned	len;
 
 	%(DEFAULT_BODY)s
@@ -302,10 +302,7 @@ OPERATION.&ResultType
 		if(tvb_ascii_isprint(out_tvb, 0, len)) {
 			if(actx->created_item) {
 
-				proto_item_append_text(actx->created_item," (");
-				for(i=0; i<len; i++)
-					proto_item_append_text(actx->created_item,"%%c",tvb_get_uint8(out_tvb,i));
-				proto_item_append_text(actx->created_item,")");
+				proto_item_append_text(actx->created_item, " (%%s)", tvb_format_text(actx->pinfo->pool, out_tvb, 0, len));
 			}
 		}
 	}
