@@ -1760,20 +1760,23 @@ dissect_oml_attrs(tvbuff_t *tvb, int base_offs, int length,
 				if (!len)
 					break;
 
-				loffset = offset;
+				loffset = 0;
 
-				not_counted = tvb_get_uint8(tvb, offset);
+				not_counted = tvb_get_uint8(sub_tvb, 0);
 				proto_tree_add_item(att_tree, hf_attr_ari_not_reported_cnt,
-						    tvb, loffset, 1,
+						    sub_tvb, loffset, 1,
 						    ENC_LITTLE_ENDIAN);
 				loffset++;
+				/* The list must stay inside this IE */
+				if (not_counted > len - 1)
+					not_counted = len - 1;
 				for (i = 0; i < not_counted; i++) {
 					proto_tree_add_item(att_tree, hf_attr_ari_not_reported_attr,
-							    tvb, loffset++, 1,
+							    sub_tvb, loffset++, 1,
 							    ENC_LITTLE_ENDIAN);
 				}
 				increment_dissection_depth(pinfo);
-				dissect_oml_attrs(tvb, loffset, len - 1 - not_counted, pinfo, att_tree);
+				dissect_oml_attrs(sub_tvb, loffset, len - 1 - not_counted, pinfo, att_tree);
 				decrement_dissection_depth(pinfo);
 			}
 			break;
