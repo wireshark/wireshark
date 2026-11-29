@@ -1891,7 +1891,7 @@ dissect_rating(tvbuff_t *tvb, unsigned offset,
 /* if there's a dissector for the protocol and target port of our
     lsc connection, store it in the lsc session's circuit */
 static void
-store_lsc_msg_dissector(conversation_t *conv, uint8_t ip_proto, uint16_t port)
+store_lsc_msg_dissector(packet_info *pinfo, conversation_t *conv, uint8_t ip_proto, uint16_t port)
 {
     dissector_handle_t msg_handle = NULL;
 
@@ -1903,7 +1903,9 @@ store_lsc_msg_dissector(conversation_t *conv, uint8_t ip_proto, uint16_t port)
     else if (ip_proto==LSC_UDP)
         msg_handle = dissector_get_uint_handle(udp_dissector_table, port);
 
-    conversation_set_dissector(conv, msg_handle);
+    /* only on the first pass; later passes find the entry by frame number */
+    if (!PINFO_FD_VISITED(pinfo))
+        conversation_set_dissector_from_frame_number(conv, pinfo->num, msg_handle);
 }
 
 
@@ -1987,7 +1989,7 @@ dissect_conn_desc(tvbuff_t *tvb, unsigned offset, conversation_t *conv,
                         udp_port_to_display(pinfo->pool, port));
             }
         }
-        store_lsc_msg_dissector(conv, ip_proto, port);
+        store_lsc_msg_dissector(pinfo, conv, ip_proto, port);
 
     } else if (conn_desc_type == CONN_DESC_HOSTNAME) {
         proto_tree_add_item(conn_desc_tree, hf_dvbci_lsc_media_tag,
@@ -2012,7 +2014,7 @@ dissect_conn_desc(tvbuff_t *tvb, unsigned offset, conversation_t *conv,
                         udp_port_to_display(pinfo->pool, port));
             }
         }
-        store_lsc_msg_dissector(conv, ip_proto, port);
+        store_lsc_msg_dissector(pinfo, conv, ip_proto, port);
 
         /* everything from here to the descriptor's end is a hostname */
         if ((unsigned)offset_body + len_field < offset) {
@@ -3961,8 +3963,8 @@ dissect_dvbci_payload_lsc(uint32_t tag, int len_field,
             msg_tvb = tvb_new_subset_remaining(tvb, offset);
             if (!msg_tvb)
                 break;
-            if (dvbci_dissect_lsc_msg && conv && conversation_get_dissector(conv, 0)) {
-                msg_handle = conversation_get_dissector(conv, 0);
+            if (dvbci_dissect_lsc_msg && conv && conversation_get_dissector(conv, pinfo->num)) {
+                msg_handle = conversation_get_dissector(conv, pinfo->num);
                 col_append_str(pinfo->cinfo, COL_INFO, ", ");
                 col_set_fence(pinfo->cinfo, COL_INFO);
                 col_append_str(pinfo->cinfo, COL_PROTOCOL, ", ");
@@ -4247,10 +4249,11 @@ dissect_dvbci_payload_sas(uint32_t tag, int len_field _U_,
                     msg_handle = dissector_get_string_handle(
                             sas_msg_dissector_table, app_id_str);
                     /* this clears the dissector for msg_handle==NULL */
-                    conversation_set_dissector(conv, msg_handle);
+                    if (!PINFO_FD_VISITED(pinfo))
+                        conversation_set_dissector_from_frame_number(conv, pinfo->num, msg_handle);
                 }
-                else
-                    conversation_set_dissector(conv, NULL);
+                else if (!PINFO_FD_VISITED(pinfo))
+                    conversation_set_dissector_from_frame_number(conv, pinfo->num, NULL);
             }
             break;
         case T_SAS_ASYNC_MSG:
@@ -4265,7 +4268,7 @@ dissect_dvbci_payload_sas(uint32_t tag, int len_field _U_,
                     tvb, offset, 2, ENC_BIG_ENDIAN);
             offset += 2;
             msg_tvb = tvb_new_subset_length(tvb, offset, msg_len);
-            msg_handle = conv ? conversation_get_dissector(conv, 0) : NULL;
+            msg_handle = conv ? conversation_get_dissector(conv, pinfo->num) : NULL;
             if (msg_handle == NULL)
                 msg_handle = data_handle;
             call_dissector(msg_handle, msg_tvb, pinfo, tree);
