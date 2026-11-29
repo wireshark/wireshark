@@ -204,7 +204,13 @@ static unsigned
 get_e1ap_tcp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
                      int offset, void *data _U_)
 {
-  return tvb_get_ntohl(tvb, offset)+4;
+  uint32_t len = tvb_get_ntohl(tvb, offset);
+
+  /* Avoid wrapping around when adding the length field itself */
+  if (len > UINT32_MAX - 4) {
+    return UINT32_MAX;
+  }
+  return len + 4;
 }
 
 static int
