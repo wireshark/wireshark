@@ -163,28 +163,28 @@ SOURCE_FILE = Path("epan/dissectors/packet-netlink-nl80211.c")
 URL = "https://raw.githubusercontent.com/torvalds/linux/refs/heads/master/include/uapi/linux/nl80211.h"
 
 def make_enum(name, values, expressions, indent):
-    code = 'enum ws_%s {\n' % name
+    code = f'enum ws_{name} {{\n'
     for value, expression in zip(values, expressions):
         if expression and 'NL80211' in expression:
-            expression = 'WS_%s' % expression
+            expression = f'WS_{expression}'
         if expression:
-            code += '%sWS_%s = %s,\n' % (indent, value, expression)
+            code += f'{indent}WS_{value} = {expression},\n'
         else:
-            code += '%sWS_%s,\n' % (indent, value)
+            code += f'{indent}WS_{value},\n'
 
     code += '};\n'
     return code
 
 def make_value_string(name, values, indent,):
-    code = 'static const value_string ws_%s_vals[] = {\n' % name
+    code = f'static const value_string ws_{name}_vals[] = {{\n'
     align = 40
     for value in values:
-        code += indent + ('{ WS_%s,' % value).ljust(align - 1) + ' '
-        code += '"%s" },\n' % value
-    code += '%s{ 0, NULL }\n' % indent
+        code += indent + (f'{{ WS_{value},').ljust(align - 1) + ' '
+        code += f'"{value}" }},\n'
+    code += f'{indent}{{ 0, NULL }}\n'
     code += '};\n'
-    code += 'static value_string_ext ws_%s_vals_ext =' % name
-    code += ' VALUE_STRING_EXT_INIT(ws_%s_vals);\n' % name
+    code += f'static value_string_ext ws_{name}_vals_ext ='
+    code += f' VALUE_STRING_EXT_INIT(ws_{name}_vals);\n'
     return code
 
 def remove_prefix(prefix, text):
@@ -193,7 +193,7 @@ def remove_prefix(prefix, text):
     return text
 
 def make_hf_defs(name, indent):
-    code = 'static int hf_%s;' % name
+    code = f'static int hf_{name};'
     return code
 
 def make_hf(name, indent):
@@ -217,20 +217,20 @@ def make_hf(name, indent):
         field_abbrev = rename_fields[name]
     field_abbrev = remove_prefix('nl80211_', field_abbrev)
 
-    code = indent + indent + '{ &hf_%s,\n' % name
-    code += indent*3 + '{ "%s", "nl80211.%s",\n' % (field_name, field_abbrev)
-    code += indent*3 + '  %s, BASE_DEC | BASE_EXT_STRING,\n' % (field_type)
-    code += indent*3 + '  &ws_%s_vals_ext, 0x00,\n' % (name)
-    code += indent*3 + '  %s, HFILL },\n' % (field_blurb)
+    code = indent + indent + f'{{ &hf_{name},\n'
+    code += indent*3 + f'{{ "{field_name}", "nl80211.{field_abbrev}",\n'
+    code += indent*3 + f'  {field_type}, BASE_DEC | BASE_EXT_STRING,\n'
+    code += indent*3 + f'  &ws_{name}_vals_ext, 0x00,\n'
+    code += indent*3 + f'  {field_blurb}, HFILL }},\n'
     code += indent + indent + '},'
     return code
 
 def make_ett_defs(name, indent):
-    code = 'static int ett_%s;' % name
+    code = f'static int ett_{name};'
     return code
 
 def make_ett(name, indent):
-    code = indent + indent + '&ett_%s,' % name
+    code = indent + indent + f'&ett_{name},'
     return code
 
 class EnumStore:
@@ -380,7 +380,7 @@ def main():
                 f.write(begin)
                 f.write(new_code)
                 f.write(end)
-        print("Updated %s" % source_path)
+        print(f"Updated {source_path}")
 
 if __name__ == '__main__':
     main()

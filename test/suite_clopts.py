@@ -303,9 +303,8 @@ class TestTsharkMibPaths:
     @staticmethod
     def write_smi_paths(conf_path, paths):
         with open(os.path.join(conf_path, 'smi_paths'), 'w') as uat_file:
-            for path in paths:
-                # uat.c replaces backslashes...
-                uat_file.write('"{}"\n'.format(path.replace('\\', '\\x5c')))
+            # uat.c replaces backslashes...
+            uat_file.writelines('"{}"\n'.format(path.replace('\\', '\\x5c')) for path in paths)
 
     def mib_paths(self, cmd_tshark, env):
         proc = subprocesstest.run((cmd_tshark, '-G', 'folders'), capture_output=True, env=env)

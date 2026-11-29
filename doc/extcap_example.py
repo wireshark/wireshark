@@ -436,7 +436,7 @@ def extcap_capture(interface, fifo, control_in, control_out, in_delay, in_verify
 def extcap_close_fifo(fifo):
     # This is apparently needed to workaround an issue on Windows/macOS
     # where the message cannot be read. (really?)
-    with open(fifo, 'wb', 0) as fh:
+    with open(fifo, 'wb', 0):
         pass
 
 ####

@@ -2981,9 +2981,9 @@ class TestNvmeMiP2_5:
         # Two NVMe Base 2.4 figures disagree (Figure 455 lists 12h, Figure
         # 104 assigns 3Ch): a note on the status, not an expert info.
         assert p.shows(56, 'nvme.cqe.status.sc.note') == [
-            "NVMe Base 'Sanitize Namespace - Command Specific Status Values' lists"
+            ("NVMe Base 'Sanitize Namespace - Command Specific Status Values' lists"
             ' Request Exceeds Maximum Namespace Sanitize Operations In Progress;'
-            " 'Status Code - Command Specific Status Values' assigns this status to 3Ch"]
+            " 'Status Code - Command Specific Status Values' assigns this status to 3Ch")]
         assert not any('Request Exceeds Maximum Namespace' in expert
                        for expert in p.experts(56))
         assert 'nvme.cqe.status.sc.sanitize_ns_conflict' not in p.names
@@ -8343,8 +8343,8 @@ class TestNvmeMiTcgFailedSend:
             if name == 'noseq-abort-nomic-retry':
                 # The Abort answer carries no MIC, so it undoes nothing: the
                 # first result still pairs with the aborted call.
-                forward.append((failed, 'tcg-storage.response_in == '
-                                        f'{frames[(name, "result-a")][1]}'))
+                forward.append((failed, ('tcg-storage.response_in == '
+                                        f'{frames[(name, "result-a")][1]}')))
                 continue
             forward.append((failed, '!tcg-storage.response_in'))
             for call, answer, method in (('retry', 'result-a', 'Get'), ('set', 'result-b', 'Set')):
@@ -8370,15 +8370,15 @@ class TestNvmeTcpTcgFailedSend:
         _, frames = cross_vectors['tcg_failed_send_tcp_vectors']()
         failed, retry = frames['fail'][0], frames['retry'][0]
         data = frames['result'][0] + 1      # the Receive's C2HData PDU
-        back = [(data, f'tcg-storage.request_in == {retry}'
-                       ' && tcg-storage.response_to == "Anybody.Get"')]
+        back = [(data, (f'tcg-storage.request_in == {retry}'
+                       ' && tcg-storage.response_to == "Anybody.Get"'))]
         forward = [(failed, '!tcg-storage.response_in'),
                    (retry, f'tcg-storage.response_in == {data}')]
         # Two Sends end in one segment and the first fails: the second's
         # call still pairs with its response.
         back.append((frames['result2'][0] + 1,
-                     f'tcg-storage.request_in == {frames["pair"][0]}'
-                     ' && tcg-storage.response_to == "Anybody.Set"'))
+                     (f'tcg-storage.request_in == {frames["pair"][0]}'
+                     ' && tcg-storage.response_to == "Anybody.Set"')))
         assert_frames_match(self.FILE, back)
         assert_frames_match(self.FILE, back + forward, two_pass=True)
 

@@ -2691,16 +2691,16 @@ class TestTcgStorageLevel0Versions:
         assert pdml.shownames(frames['drm-v1'], drm + 'time_reset_write_pointers') == [
             'Data Removal Time (Reset Write Pointers): 40 (80 seconds)']
         assert pdml.experts(frames['drm-v1-len16']) == [
-            'Data Removal Mechanism Version 1 feature data must be exactly 32 bytes'
+            ('Data Removal Mechanism Version 1 feature data must be exactly 32 bytes'
             " (Pyrite SSC 2.01 / Key Per I/O SSC 'Level 0 Discovery - Supported Data"
-            " Removal Mechanism Feature Descriptor'); Length is 16"]
+            " Removal Mechanism Feature Descriptor'); Length is 16")]
         assert pdml.experts(frames['opal2-v1-len12']) == [
-            'Opal SSC V2 Version 1 feature data must be exactly 16 bytes'
-            " (Opal SSC 'Level 0 Discovery - Opal SSC V2 Feature Descriptor'); Length is 12"]
+            ('Opal SSC V2 Version 1 feature data must be exactly 16 bytes'
+            " (Opal SSC 'Level 0 Discovery - Opal SSC V2 Feature Descriptor'); Length is 12")]
         assert pdml.experts(frames['ns-geometry-len12']) == [
-            'Namespace Geometry Reporting Version 1 feature data must be exactly 28 bytes'
+            ('Namespace Geometry Reporting Version 1 feature data must be exactly 28 bytes'
             " (Configurable Locking 'Namespace Geometry Reporting Feature Descriptor');"
-            ' Length is 12']
+            ' Length is 12')]
 
 
 class TestTcgStorageLevel0Coverage:

@@ -189,7 +189,7 @@ def check_io_4_packets(capture_file, result_file, cmd_tshark, cmd_capinfos, from
         subprocess.check_call(stdin_cmd, shell=True, env=env)
     elif to_stdout:
         # $DUT -r "${CAPTURE_DIR}dhcp.pcap" -w - > ./testout.pcap 2>./testout.txt
-        stdout_cmd = '"{0}" -r "{1}" -w - > "{2}"'.format(cmd_tshark, capture_file('dhcp.pcap'), testout_file)
+        stdout_cmd = '"{}" -r "{}" -w - > "{}"'.format(cmd_tshark, capture_file('dhcp.pcap'), testout_file)
         subprocess.check_call(stdout_cmd, shell=True, env=env)
     else: # direct->direct
         # $DUT -r "${CAPTURE_DIR}dhcp.pcap" -w ./testout.pcap > ./testout.txt 2>&1

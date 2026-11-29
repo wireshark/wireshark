@@ -155,9 +155,9 @@ class TestDecrypt80211:
                 '-o', 'wlan.enable_decryption: TRUE',
                 '-r', capture_file('wpa3-suiteb-192.pcapng.gz'),
                 '-Tfields',
-                '-e' 'wlan.rsn.ie.gtk_kde.gtk',
-                '-e' 'wlan.analysis.kck',
-                '-e' 'wlan.analysis.kek',
+                ('-e' 'wlan.rsn.ie.gtk_kde.gtk'),
+                ('-e' 'wlan.analysis.kck'),
+                ('-e' 'wlan.analysis.kek'),
                 ), encoding='utf-8', env=test_env)
         # Verify that correct PTKs (KCK, KEK) are derived and GTK correctly dissected
         assert count_output(stdout, '^29f92526ccda5a5dfa0ffa44c26f576ee2d45bae7c5f63369103b1edcab206ea\t' \
@@ -188,11 +188,11 @@ class TestDecrypt80211:
                 '-o', 'wlan.enable_decryption: TRUE',
                 '-r', capture_file('wpa_ptk_extended_key_id.pcap.gz'),
                 '-Tfields',
-                '-e' 'wlan.fc.type_subtype',
-                '-e' 'wlan.ra',
-                '-e' 'wlan.analysis.tk',
-                '-e' 'wlan.analysis.gtk',
-                '-e' 'wlan.rsn.ie.ptk.keyid',
+                ('-e' 'wlan.fc.type_subtype'),
+                ('-e' 'wlan.ra'),
+                ('-e' 'wlan.analysis.tk'),
+                ('-e' 'wlan.analysis.gtk'),
+                ('-e' 'wlan.rsn.ie.ptk.keyid'),
                 ), encoding='utf-8', env=test_env)
         # Verify frames are decoded with the correct key
         assert count_output(stdout, '^0x0020\t33:33:00:00:00:16\t\t234a9a6ddcca3cb728751cea49d01bb0\t$') == 5
@@ -916,7 +916,7 @@ def run_wireguard_test(cmd_tshark, capture_file, result_file, features, test_env
     def runOne(self, args, keylog=None, pcap_file='wireguard-ping-tcp.pcap'):
         if keylog:
             keylog_file = result_file('wireguard.keys')
-            args += ['-owg.keylog_file:%s' % keylog_file]
+            args += [f'-owg.keylog_file:{keylog_file}']
             with open(keylog_file, 'w') as f:
                 f.write("\n".join(keylog))
         stdout = subprocess.check_output([cmd_tshark, '-r', capture_file(pcap_file)] + args, encoding='utf-8', env=test_env)
@@ -951,8 +951,8 @@ class TestDecryptWireguard:
     def test_mac1_public(self, run_wireguard_test):
         """Check that MAC1 identification using public keys work."""
         lines = run_wireguard_test(self, [
-            '-ouat:wg_keys:"Public","%s"' % self.key_Spub_i,
-            '-ouat:wg_keys:"Public","%s"' % self.key_Spub_r,
+            f'-ouat:wg_keys:"Public","{self.key_Spub_i}"',
+            f'-ouat:wg_keys:"Public","{self.key_Spub_r}"',
             '-Y', 'wg.receiver_pubkey',
             '-Tfields',
             '-e', 'frame.number',
@@ -960,16 +960,16 @@ class TestDecryptWireguard:
             '-e', 'wg.receiver_pubkey.known_privkey',
         ])
         assert len(lines) == 4
-        assert '1\t%s\tFalse' % self.key_Spub_r in lines
-        assert '2\t%s\tFalse' % self.key_Spub_i in lines
-        assert '13\t%s\tFalse' % self.key_Spub_r in lines
-        assert '14\t%s\tFalse' % self.key_Spub_i in lines
+        assert f'1\t{self.key_Spub_r}\tFalse' in lines
+        assert f'2\t{self.key_Spub_i}\tFalse' in lines
+        assert f'13\t{self.key_Spub_r}\tFalse' in lines
+        assert f'14\t{self.key_Spub_i}\tFalse' in lines
 
     def test_mac1_private(self, run_wireguard_test):
         """Check that MAC1 identification using private keys work."""
         lines = run_wireguard_test(self, [
-            '-ouat:wg_keys:"Private","%s"' % self.key_Spriv_i,
-            '-ouat:wg_keys:"Private","%s"' % self.key_Spriv_r,
+            f'-ouat:wg_keys:"Private","{self.key_Spriv_i}"',
+            f'-ouat:wg_keys:"Private","{self.key_Spriv_r}"',
             '-Y', 'wg.receiver_pubkey',
             '-Tfields',
             '-e', 'frame.number',
@@ -977,15 +977,15 @@ class TestDecryptWireguard:
             '-e', 'wg.receiver_pubkey.known_privkey',
         ])
         assert len(lines) == 4
-        assert '1\t%s\tTrue' % self.key_Spub_r in lines
-        assert '2\t%s\tTrue' % self.key_Spub_i in lines
-        assert '13\t%s\tTrue' % self.key_Spub_r in lines
-        assert '14\t%s\tTrue' % self.key_Spub_i in lines
+        assert f'1\t{self.key_Spub_r}\tTrue' in lines
+        assert f'2\t{self.key_Spub_i}\tTrue' in lines
+        assert f'13\t{self.key_Spub_r}\tTrue' in lines
+        assert f'14\t{self.key_Spub_i}\tTrue' in lines
 
     def test_decrypt_initiation_sprivr(self, run_wireguard_test):
         """Check for partial decryption using Spriv_r."""
         lines = run_wireguard_test(self, [
-            '-ouat:wg_keys:"Private","%s"' % self.key_Spriv_r,
+            f'-ouat:wg_keys:"Private","{self.key_Spriv_r}"',
             '-Y', 'wg.type==1',
             '-Tfields',
             '-e', 'frame.number',
@@ -995,13 +995,13 @@ class TestDecryptWireguard:
             '-e', 'wg.timestamp.nanoseconds',
         ])
         # static pubkey is unknown because Spub_i is not added to wg_keys.
-        assert '1\t%s\tFalse\tFalse\t%s' % (self.key_Spub_i, '356537872') in lines
-        assert '13\t%s\tFalse\tFalse\t%s' % (self.key_Spub_i, '490514356') in lines
+        assert '1\t{}\tFalse\tFalse\t{}'.format(self.key_Spub_i, '356537872') in lines
+        assert '13\t{}\tFalse\tFalse\t{}'.format(self.key_Spub_i, '490514356') in lines
 
     def test_decrypt_initiation_ephemeral_only(self, run_wireguard_test):
         """Check for partial decryption using Epriv_i."""
         lines = run_wireguard_test(self, [
-            '-ouat:wg_keys:"Public","%s"' % self.key_Spub_r,
+            f'-ouat:wg_keys:"Public","{self.key_Spub_r}"',
             '-Y', 'wg.type==1',
             '-Tfields',
             '-e', 'frame.number',
@@ -1009,13 +1009,13 @@ class TestDecryptWireguard:
             '-e', 'wg.static',
             '-e', 'wg.timestamp.nanoseconds',
         ], keylog=[
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_i0,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_i1,
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_i0}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_i1}',
         ])
         # The current implementation tries to write as much decrypted data as
         # possible, even if the full handshake cannot be derived.
-        assert '1\tTrue\t%s\t%s' % (self.key_Spub_i, '') in lines
-        assert '13\tTrue\t%s\t%s' % (self.key_Spub_i, '') in lines
+        assert '1\tTrue\t{}\t{}'.format(self.key_Spub_i, '') in lines
+        assert '13\tTrue\t{}\t{}'.format(self.key_Spub_i, '') in lines
 
     def test_decrypt_full_initiator(self, run_wireguard_test):
         """
@@ -1032,16 +1032,16 @@ class TestDecryptWireguard:
             '-e', 'icmp.type',
             '-e', 'tcp.dstport',
         ], keylog=[
-            '  REMOTE_STATIC_PUBLIC_KEY = %s' % self.key_Spub_r,
-            '  LOCAL_STATIC_PRIVATE_KEY = %s' % self.key_Spriv_i_alt,
-            '  LOCAL_EPHEMERAL_PRIVATE_KEY = %s' % self.key_Epriv_i0_alt,
-            '  LOCAL_EPHEMERAL_PRIVATE_KEY = %s' % self.key_Epriv_i1,
+            f'  REMOTE_STATIC_PUBLIC_KEY = {self.key_Spub_r}',
+            f'  LOCAL_STATIC_PRIVATE_KEY = {self.key_Spriv_i_alt}',
+            f'  LOCAL_EPHEMERAL_PRIVATE_KEY = {self.key_Epriv_i0_alt}',
+            f'  LOCAL_EPHEMERAL_PRIVATE_KEY = {self.key_Epriv_i1}',
         ])
-        assert '1\tTrue\t%s\t%s\t\t\t' % (self.key_Spub_i, '356537872') in lines
+        assert '1\tTrue\t{}\t{}\t\t\t'.format(self.key_Spub_i, '356537872') in lines
         assert '2\tFalse\t\t\tTrue\t\t' in lines
         assert '3\t\t\t\t\t8\t' in lines
         assert '4\t\t\t\t\t0\t' in lines
-        assert '13\tTrue\t%s\t%s\t\t\t' % (self.key_Spub_i, '490514356') in lines
+        assert '13\tTrue\t{}\t{}\t\t\t'.format(self.key_Spub_i, '490514356') in lines
         assert '14\tFalse\t\t\tTrue\t\t' in lines
         assert '17\t\t\t\t\t\t443' in lines
         assert '18\t\t\t\t\t\t49472' in lines
@@ -1062,11 +1062,11 @@ class TestDecryptWireguard:
             '-e', 'icmp.type',
             '-e', 'tcp.dstport',
         ], pcap_file='wireguard-ping-tcp-dsb.pcapng')
-        assert '1\tTrue\t%s\t%s\t\t\t' % (self.key_Spub_i, '356537872') in lines
+        assert '1\tTrue\t{}\t{}\t\t\t'.format(self.key_Spub_i, '356537872') in lines
         assert '2\tFalse\t\t\tTrue\t\t' in lines
         assert '3\t\t\t\t\t8\t' in lines
         assert '4\t\t\t\t\t0\t' in lines
-        assert '13\tTrue\t%s\t%s\t\t\t' % (self.key_Spub_i, '490514356') in lines
+        assert '13\tTrue\t{}\t{}\t\t\t'.format(self.key_Spub_i, '490514356') in lines
         assert '14\tFalse\t\t\tTrue\t\t' in lines
         assert '17\t\t\t\t\t\t443' in lines
         assert '18\t\t\t\t\t\t49472' in lines
@@ -1083,16 +1083,16 @@ class TestDecryptWireguard:
             '-e', 'icmp.type',
             '-e', 'tcp.dstport',
         ], keylog=[
-            'REMOTE_STATIC_PUBLIC_KEY=%s' % self.key_Spub_i,
-            'LOCAL_STATIC_PRIVATE_KEY=%s' % self.key_Spriv_r,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_r0,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_r1,
+            f'REMOTE_STATIC_PUBLIC_KEY={self.key_Spub_i}',
+            f'LOCAL_STATIC_PRIVATE_KEY={self.key_Spriv_r}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_r0}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_r1}',
         ])
-        assert '1\tFalse\t%s\t%s\t\t\t' % (self.key_Spub_i, '356537872') in lines
+        assert '1\tFalse\t{}\t{}\t\t\t'.format(self.key_Spub_i, '356537872') in lines
         assert '2\tTrue\t\t\tTrue\t\t' in lines
         assert '3\t\t\t\t\t8\t' in lines
         assert '4\t\t\t\t\t0\t' in lines
-        assert '13\tFalse\t%s\t%s\t\t\t' % (self.key_Spub_i, '490514356') in lines
+        assert '13\tFalse\t{}\t{}\t\t\t'.format(self.key_Spub_i, '490514356') in lines
         assert '14\tTrue\t\t\tTrue\t\t' in lines
         assert '17\t\t\t\t\t\t443' in lines
         assert '18\t\t\t\t\t\t49472' in lines
@@ -1104,12 +1104,12 @@ class TestDecryptWireguard:
             '-e', 'frame.number',
             '-e', 'wg.handshake_ok',
         ], keylog=[
-            'REMOTE_STATIC_PUBLIC_KEY = %s' % self.key_Spub_r,
-            'LOCAL_STATIC_PRIVATE_KEY = %s' % self.key_Spriv_i,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_i2,
-            'PRESHARED_KEY=%s' % self.key_psk2,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_r3,
-            'PRESHARED_KEY=%s' % self.key_psk3,
+            f'REMOTE_STATIC_PUBLIC_KEY = {self.key_Spub_r}',
+            f'LOCAL_STATIC_PRIVATE_KEY = {self.key_Spriv_i}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_i2}',
+            f'PRESHARED_KEY={self.key_psk2}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_r3}',
+            f'PRESHARED_KEY={self.key_psk3}',
         ], pcap_file='wireguard-psk.pcap')
         assert '2\tTrue' in lines
         assert '4\tTrue' in lines
@@ -1121,20 +1121,20 @@ class TestDecryptWireguard:
             '-e', 'frame.number',
             '-e', 'wg.handshake_ok',
         ], keylog=[
-            'REMOTE_STATIC_PUBLIC_KEY=%s' % self.key_Spub_i,
-            'LOCAL_STATIC_PRIVATE_KEY=%s' % self.key_Spriv_r,
+            f'REMOTE_STATIC_PUBLIC_KEY={self.key_Spub_i}',
+            f'LOCAL_STATIC_PRIVATE_KEY={self.key_Spriv_r}',
             # Epriv_r2 needs psk2. This tests handling of duplicate ephemeral
             # keys with multiple PSKs. It should not have adverse effects.
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_r2,
-            'PRESHARED_KEY=%s' % self.key_dummy,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_r2,
-            'PRESHARED_KEY=%s' % self.key_psk2,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_i3,
-            'PRESHARED_KEY=%s' % self.key_psk3,
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_r2}',
+            f'PRESHARED_KEY={self.key_dummy}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_r2}',
+            f'PRESHARED_KEY={self.key_psk2}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_i3}',
+            f'PRESHARED_KEY={self.key_psk3}',
             # Epriv_i3 needs psk3, this tests that additional keys again have no
             # bad side-effects.
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_i3,
-            'PRESHARED_KEY=%s' % self.key_dummy,
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_i3}',
+            f'PRESHARED_KEY={self.key_dummy}',
         ], pcap_file='wireguard-psk.pcap')
         assert '2\tTrue' in lines
         assert '4\tTrue' in lines
@@ -1146,12 +1146,12 @@ class TestDecryptWireguard:
             '-e', 'frame.number',
             '-e', 'wg.handshake_ok',
         ], keylog=[
-            'REMOTE_STATIC_PUBLIC_KEY=%s' % self.key_Spub_i,
-            'LOCAL_STATIC_PRIVATE_KEY=%s' % self.key_Spriv_r,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_r2,
-            'LOCAL_EPHEMERAL_PRIVATE_KEY=%s' % self.key_Epriv_i3,
-            'PRESHARED_KEY=%s' % self.key_psk2, # note: swapped with previous line
-            'PRESHARED_KEY=%s' % self.key_psk3,
+            f'REMOTE_STATIC_PUBLIC_KEY={self.key_Spub_i}',
+            f'LOCAL_STATIC_PRIVATE_KEY={self.key_Spriv_r}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_r2}',
+            f'LOCAL_EPHEMERAL_PRIVATE_KEY={self.key_Epriv_i3}',
+            f'PRESHARED_KEY={self.key_psk2}', # note: swapped with previous line
+            f'PRESHARED_KEY={self.key_psk3}',
         ], pcap_file='wireguard-psk.pcap')
         assert '2\tFalse' in lines
         assert '4\tFalse' in lines
@@ -1317,7 +1317,7 @@ def softhsm(softhsm_paths, home_path, base_env):
     db_path = os.path.join(home_path, 'softhsm-test-tokens')
     os.makedirs(db_path)
     with open(conf_path, 'w') as f:
-        f.write('directories.tokendir = %s\n' % db_path)
+        f.write(f'directories.tokendir = {db_path}\n')
         f.write('objectstore.backend = file\n')
         # Avoid syslog spam
         f.write('log.level = ERROR\n')
@@ -1326,7 +1326,7 @@ def softhsm(softhsm_paths, home_path, base_env):
     tool_env = base_env.copy()
     if sys.platform == 'win32':
         # Ensure that softhsm2-util can find the library.
-        tool_env['PATH'] += ';%s' % os.path.dirname(provider)
+        tool_env['PATH'] += f';{os.path.dirname(provider)}'
 
     # Initialize tokens store.
     token_name = 'Wireshark-Test-Tokens'
@@ -1342,18 +1342,18 @@ def softhsm(softhsm_paths, home_path, base_env):
     def import_key(keyfile):
         '''Returns a PKCS #11 URI to identify the imported key.'''
         label = os.path.basename(keyfile)
-        obj_id = '%x' % next(ids)
+        obj_id = f'{next(ids):x}'
         if not use_p11tool:
             tool_args = [softhsm_tool, '--import', keyfile, '--label', label,
                     '--id', obj_id, '--pin', pin, '--token', token_name]
         else:
             # Fallback for SoftHSM < 2.3.0
             tool_args = ['p11tool', '--provider', provider, '--batch',
-                    '--login', '--write', 'pkcs11:token=%s' % token_name,
+                    '--login', '--write', f'pkcs11:token={token_name}',
                     '--load-privkey', keyfile, '--label', label, '--id', obj_id]
         subprocess.check_call(tool_args, env=tool_env)
         id_str = '%{}{}%{}{}'.format(*obj_id)
-        return 'pkcs11:token=%s;id=%s;type=private' % (token_name, id_str)
+        return f'pkcs11:token={token_name};id={id_str};type=private'
 
     return types.SimpleNamespace(import_key=import_key, provider=provider, pin=pin)
 

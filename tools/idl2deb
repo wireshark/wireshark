@@ -36,45 +36,48 @@ def create_files(version, deb, email, idl, name, preserve, iso, rfc):
     if not os.path.isdir("packaging/debian"):
         os.mkdir("packaging/debian")
 
-    create_file(preserve, "packaging/debian/rules", """#!/usr/bin/make -f
+    create_file(preserve, "packaging/debian/rules", f"""\
+#!/usr/bin/make -f
 
 include /usr/share/cdbs/1/rules/debhelper.mk
 include /usr/share/cdbs/1/class/autotools.mk
 
-PREFIX=`pwd`/packaging/debian/wireshark-giop-%s
+PREFIX=`pwd`/packaging/debian/wireshark-giop-{base}
 
-binary-post-install/wireshark-giop-%s::
-	rm -f $(PREFIX)/usr/lib/wireshark/plugins/%s/*.a
-""" % (base, base, version), 0o755)
+binary-post-install/wireshark-giop-{base}::
+	rm -f $(PREFIX)/usr/lib/wireshark/plugins/{version}/*.a
+""", 0o755)
 
-    create_file(preserve, "packaging/debian/control", """Source: wireshark-giop-%s
+    create_file(preserve, "packaging/debian/control", f"""Source: wireshark-giop-{base}
 Section: net
 Priority: optional
-Maintainer: %s <%s>
+Maintainer: {name} <{email}>
 Standards-Version: 3.6.1.0
 Build-Depends: wireshark-dev, autotools-dev, debhelper, cdbs
 
-Package: wireshark-giop-%s
+Package: wireshark-giop-{base}
 Architecture: any
-Depends: wireshark (= %s), ${shlibs:Depends}
-Description: GIOP dissector for CORBA interface %s
+Depends: wireshark (= {deb}), ${{shlibs:Depends}}
+Description: GIOP dissector for CORBA interface {base}
  This package provides a dissector for GIOP (General Inter-ORB
  Protocol) for the Wireshark protocol analyser.  It decodes the CORBA
  (Common Object Request Broker Architecture) interfaces described
- in the IDL (Interface Definition Language) file '%s.idl'.
-""" % (base, name, email, base, deb, base, base))
+ in the IDL (Interface Definition Language) file '{base}.idl'.
+""")
 
     create_file(preserve, "packaging/debian/changelog",
-            """wireshark-giop-%s (0.0.1-1) unstable; urgency=low
+            f"""\
+wireshark-giop-{base} (0.0.1-1) unstable; urgency=low
 
   * Automatically created package.
 
- -- %s <%s>  %s
-""" % (base, name, email, rfc))
+ -- {name} <{email}>  {rfc}
+""")
 
     create_file(preserve, "packaging/debian/copyright",
-            """This package has been created automatically by idl2deb on
-%s for Debian GNU/Linux.
+            f"""\
+This package has been created automatically by idl2deb on
+{iso} for Debian GNU/Linux.
 
 Wireshark: https://www.wireshark.org/
 
@@ -83,7 +86,7 @@ Copyright:
 GPL, as evidenced by existence of GPL license file \"COPYING\".
 (the GNU GPL may be viewed on Debian systems in
 /usr/share/common-licenses/GPL)
-""" % (iso))
+""")
 
 def get_wrs_version():
     """Detect version of wireshark-dev package."""
@@ -128,7 +131,7 @@ def process_opts(argv):
                       help="use user name", metavar="name")
     parser.add_option("-p", "--preserve", action="store_true",
                       help="do not overwrite files")
-    opts, args = parser.parse_args()
+    opts, _args = parser.parse_args()
     if not opts.idl:
         print("mandatory IDL file parameter missing")
         sys.exit(1)

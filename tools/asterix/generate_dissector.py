@@ -198,7 +198,7 @@ def parse_group(db, group, var_name, bits_offset, sub_tree_name = "sub_tree", ad
                 if item_nonspare[1] != "":
                     description += " : " + item_nonspare[1]
                 rule_content = reverse_lookup(db.ruleContent, variation[1][2])
-                name = add_field_array(db, description, data_field_name, rule_content[1], size = int(math.ceil(variation[1][1] / 8)))
+                name = add_field_array(db, description, data_field_name, rule_content[1], size = math.ceil(variation[1][1] / 8))
                 if add_sub_tree:
                     items += data_field_add_element(db, variation, group_name, name, False, bits_offset)
                 else:
@@ -587,9 +587,8 @@ def generate_uap_data_field_function(db, cat, ed_major, ed_minor, data_field, ua
 def get_fs_len(db, cat):
     latest = None
     for asterix in db.asterix:
-        if asterix[0] == 'AsterixExpansion':
-            if str(asterix[1][0]) == cat:
-                latest = str(asterix[1][2])
+        if asterix[0] == 'AsterixExpansion' and str(asterix[1][0]) == cat:
+            latest = str(asterix[1][2])
     return latest
 
 def generate_uap(db, cat, uap, ed_major, ed_minor):

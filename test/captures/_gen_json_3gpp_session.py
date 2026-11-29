@@ -108,11 +108,11 @@ def main():
         'supi': SUPI,
         'pduSessionId': 5,
         'dnn': 'internet',
-        'vcnTunnelInfo': {'ipv4Addr': ipv4_str(V_UPF), 'gtpTeid': '%08X' % VCN_TEID},
+        'vcnTunnelInfo': {'ipv4Addr': ipv4_str(V_UPF), 'gtpTeid': f'{VCN_TEID:08X}'},
     }
     created_data = {
         'pduSessionType': 'IPV4',
-        'hcnTunnelInfo': {'ipv4Addr': ipv4_str(H_UPF), 'gtpTeid': '%08X' % HCN_TEID},
+        'hcnTunnelInfo': {'ipv4Addr': ipv4_str(H_UPF), 'gtpTeid': f'{HCN_TEID:08X}'},
         'epsBearerInfo': [{
             'ebi': 5,
             # F-TEID interface type 5: S5/S8 PGW GTP-U

@@ -1143,7 +1143,7 @@ class TestNoRedundantPins:
         pins = {mode: _pick(theme, section, key, mode)
                 for mode in ('light', 'dark')}
         if not all(pins.values()):
-            pytest.skip('no %s pin' % key)
+            pytest.skip(f'no {key} pin')
         unpinned = dict(theme, **{section: {
             name: value for name, value in theme[section].items()
             if name != key}})

@@ -106,7 +106,7 @@ def capture_interface(request, cmd_dumpcap):
         pytest.skip('Test requires capture privileges and an interface.')
     # Matches: "lo (Loopback)" (Linux), "lo0 (Loopback)" (macOS) or
     # "\Device\NPF_{...} (Npcap Loopback Adapter)" (Windows)
-    print('"dumpcap -D" output:\n%s' % (outs,))
+    print(f'"dumpcap -D" output:\n{outs}')
     m = re.search(r'^(\d+)\. .*\(.*Loopback.*\)', outs, re.MULTILINE|re.IGNORECASE)
     if not m:
         pytest.skip('Test requires a capture interface.')
@@ -163,8 +163,8 @@ def program(program_path, request):
         path = os.path.abspath(os.path.join(program_path, name + dotexe))
         if not os.access(path, os.X_OK):
             if skip_if_missing == ['all'] or os.path.basename(name) in skip_if_missing:
-                pytest.skip('Program %s is not available' % (os.path.basename(name),))
-            raise AssertionError('Program %s is not available' % (name,))
+                pytest.skip(f'Program {os.path.basename(name)} is not available')
+            raise AssertionError(f'Program {name} is not available')
         return path
     return resolver
 
@@ -261,7 +261,7 @@ def features(cmd_tshark, make_env):
         )
         tshark_v = re.sub(r'\s+', ' ', tshark_v)
     except subprocess.CalledProcessError as ex:
-        print('Failed to detect tshark features: %s' % (ex,))
+        print(f'Failed to detect tshark features: {ex}')
         tshark_v = ''
     gcry_m = re.search(r'\+Gcrypt +([0-9]+)\.([0-9]+)', tshark_v)
     gcry_ver = (int(gcry_m.group(1)),int(gcry_m.group(2)))

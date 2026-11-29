@@ -286,7 +286,7 @@ def ubxCfgGnss(gnssId, resTrkCh, maxTrkCh, enable, sigCfgMask):
 def control_read(fn):
     try:
         header = fn.read(6)
-        sp, _, length, arg, typ = struct.unpack('>sBHBB', header)
+        _sp, _, length, arg, typ = struct.unpack('>sBHBB', header)
         if length > 2:
             payload = fn.read(length - 2).decode('utf-8', 'replace')
         else:
@@ -300,7 +300,7 @@ def control_read_thread(control_in):
     with open(control_in, 'rb', 0) as fn:
         arg = 0
         while arg is not None:
-            arg, typ, payload = control_read(fn)
+            arg, typ, _payload = control_read(fn)
 
             if typ == CTRL_CMD_INITIALIZED:
                 initialized = True
@@ -402,7 +402,7 @@ def extcap_close_fifo(fifo):
     fh.close()
 
 def usage():
-    print("Usage: %s <--extcap-interfaces | --extcap-dlts | --extcap-interface | --extcap-config | --capture | --extcap-capture-filter | --fifo>" % sys.argv[0] )
+    print(f"Usage: {sys.argv[0]} <--extcap-interfaces | --extcap-dlts | --extcap-interface | --extcap-config | --capture | --extcap-capture-filter | --fifo>" )
 
 if __name__ == '__main__':
     option = ""
@@ -425,7 +425,7 @@ if __name__ == '__main__':
     try:
         args, unknown = parser.parse_known_args()
     except argparse.ArgumentError as exc:
-        print("%s: %s" % (exc.argument.dest, exc.message), file=sys.stderr)
+        print(f"{exc.argument.dest}: {exc.message}", file=sys.stderr)
         fifo_found = 0
         fifo = ""
         for arg in sys.argv:

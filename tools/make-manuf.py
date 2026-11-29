@@ -82,7 +82,7 @@ def open_url(url):
 
 # These are applied after punctuation has been removed.
 # More examples at https://en.wikipedia.org/wiki/Incorporation_(business)
-general_terms = '|'.join([
+general_terms_listing = [
     ' a +s\\b', # A/S and A.S. but not "As" as in "Connect As".
     ' ab\\b', # Also follows "Oy", which is covered below.
     ' ag\\b',
@@ -124,7 +124,9 @@ general_terms = '|'.join([
     '\\bthe\\b',
     ' zao\\b',
     ' z ?o ?o\\b'
-    ])
+    ]
+
+general_terms = '|'.join(general_terms_listing)
 
 # Chinese company names tend to start with the location, skip it (non-exhaustive list).
 skip_start = [

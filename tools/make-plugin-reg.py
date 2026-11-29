@@ -161,7 +161,7 @@ DESCRIPTION_FLAG = {
     'plugin_ui': 'WS_PLUGIN_DESC_UI'
 }
 
-reg_code += """
+reg_code += f"""
 #include <wsutil/plugin_exports.h>
 
 WS_DLL_PUBLIC_DEF const char plugin_version[] = PLUGIN_VERSION;
@@ -169,13 +169,13 @@ WS_DLL_PUBLIC_DEF const int plugin_want_major = VERSION_MAJOR;
 WS_DLL_PUBLIC_DEF const int plugin_want_minor = VERSION_MINOR;
 
 uint32_t plugin_describe(void)
-{
-    return %s;
-}
+{{
+    return {DESCRIPTION_FLAG[registertype]};
+}}
 
 void plugin_register(void)
-{
-""" % DESCRIPTION_FLAG[registertype]
+{{
+"""
 
 if registertype == "plugin":
     for symbol in regs['proto_reg']:

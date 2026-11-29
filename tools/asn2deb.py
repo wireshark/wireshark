@@ -49,44 +49,45 @@ def create_files(version, deb, email, asn, name, iso, rfc):
     if not os.path.isdir("packaging/debian"):
         os.mkdir("packaging/debian")
 
-    create_file("packaging/debian/rules", """#!/usr/bin/make -f
+    create_file("packaging/debian/rules", f"""\
+#!/usr/bin/make -f
 
 include /usr/share/cdbs/1/rules/debhelper.mk
 include /usr/share/cdbs/1/class/autotools.mk
 
-PREFIX=`pwd`/packaging/debian/wireshark-asn1-%s
+PREFIX=`pwd`/packaging/debian/wireshark-asn1-{base}
 
-binary-post-install/wireshark-asn1-%s::
-	rm -f $(PREFIX)/usr/lib/wireshark/plugins/%s/*.a
-""" % (base, base, version), 0o755)
+binary-post-install/wireshark-asn1-{base}::
+	rm -f $(PREFIX)/usr/lib/wireshark/plugins/{version}/*.a
+""", 0o755)
 
-    create_file("packaging/debian/control", """Source: wireshark-asn1-%s
+    create_file("packaging/debian/control", f"""Source: wireshark-asn1-{base}
 Section: net
 Priority: optional
-Maintainer: %s <%s>
+Maintainer: {name} <{email}>
 Standards-Version: 3.6.1.0
 Build-Depends: esnacc, autotools-dev, debhelper, cdbs
 
-Package: wireshark-asn1-%s
+Package: wireshark-asn1-{base}
 Architecture: all
-Depends: wireshark (= %s)
-Description: ASN.1/BER dissector for %s
+Depends: wireshark (= {deb})
+Description: ASN.1/BER dissector for {base}
  This package provides a type table for decoding BER (Basic Encoding
  Rules) data over TCP or UDP, described by an ASN.1 (Abstract Syntax
- Notation 1) file '%s.asn1'.
-""" % (base, name, email, base, deb, base, base))
+ Notation 1) file '{base}.asn1'.
+""")
 
     create_file("packaging/debian/changelog",
-            """wireshark-asn1-%s (0.0.1-1) unstable; urgency=low
+            """wireshark-asn1-{} (0.0.1-1) unstable; urgency=low
 
   * Automatically created package.
 
- -- %s <%s>  %s
-""" % (base, name, email, rfc + "\n    (" + iso + ")"))
+ -- {} <{}>  {}
+""".format(base, name, email, rfc + "\n    (" + iso + ")"))
 
     create_file("packaging/debian/copyright",
-            """This package has been created automatically be asn2deb on
-%s for Debian GNU/Linux.
+            f"""This package has been created automatically be asn2deb on
+{iso} for Debian GNU/Linux.
 
 Wireshark: https://www.wireshark.com/
 
@@ -95,7 +96,7 @@ Copyright:
 GPL, as evidenced by existence of GPL license file \"COPYING\".
 (the GNU GPL may be viewed on Debian systems in
 /usr/share/common-licenses/GPL)
-""" % (iso))
+""")
 
 def get_wrs_version():
     """Detect version of wireshark-dev package."""
@@ -127,7 +128,7 @@ def process_opts(argv):
     """Process command line options."""
     global options
     try:
-        opts, args = getopt.getopt(argv[1:], "a:d:e:hn:pv",
+        opts, _args = getopt.getopt(argv[1:], "a:d:e:hn:pv",
                                    ["asn=",
                                     "dbopts=",
                                     "email=",

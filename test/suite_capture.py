@@ -252,11 +252,7 @@ def check_dumpcap_autostop_stdin(cmd_dumpcap, cmd_capinfos, result_file):
             raise AssertionError('Need one of packets or filesize')
 
         cmd_ = f'"{cmd_dumpcap}"'
-        capture_cmd = ' '.join((cmd_,
-            '-i', '-',
-            '-w', testout_file,
-            '-a', condition,
-        ))
+        capture_cmd = f'{cmd_} -i - -w {testout_file} -a {condition}'
         if sysconfig.get_platform().startswith('mingw'):
             pytest.skip('FIXME Pipes are broken with the MSYS2 shell')
         subprocesstest.check_run(cat100_dhcp_cmd + ' | ' + capture_cmd, shell=True, env=env)
@@ -288,12 +284,7 @@ def check_dumpcap_ringbuffer_stdin(cmd_dumpcap, cmd_capinfos, result_file):
             raise AssertionError('Need one of packets or filesize')
 
         cmd_ = f'"{cmd_dumpcap}"'
-        capture_cmd = ' '.join((cmd_,
-            '-i', '-',
-            '-w', testout_file,
-            '-a', 'files:2',
-            '-b', condition,
-        ))
+        capture_cmd = f'{cmd_} -i - -w {testout_file} -a files:2 -b {condition}'
         if sysconfig.get_platform().startswith('mingw'):
             pytest.skip('FIXME Pipes are broken with the MSYS2 shell')
         subprocesstest.check_run(cat100_dhcp_cmd + ' | ' + capture_cmd, shell=True, env=env)

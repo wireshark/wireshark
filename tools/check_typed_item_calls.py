@@ -2173,10 +2173,7 @@ def hf_matches_variable(hf, variable):
         return True
 
     # Does every char in variable appear in hf?
-    if any(c not in hf for c in variable):
-        return False
-    else:
-        return True
+    return not any(c not in hf for c in variable)
 
 
 def check_double_fetches(filename, contents, items, result):

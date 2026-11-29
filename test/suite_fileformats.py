@@ -355,7 +355,7 @@ class TestFileFormatsPcapngProcessInformation:
         packets = subprocess.check_output((cmd_tshark, '-r', outfile) + fields, encoding='utf-8', env=base_env).splitlines()
         assert len(packets) == before.count('0x00000006')
         for line in packets:
-            number, pid, name, dpid, depid = line.split('\t')
+            _number, pid, name, dpid, depid = line.split('\t')
             assert (pid, name, dpid, depid) == ('', '', '', ''), line
 
     @pytest.mark.parametrize('capture', DARWIN_CAPTURES)

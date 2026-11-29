@@ -40,13 +40,13 @@ def escape_c(s):
 
 
 def byteshex(b):
-    return " ".join("0x%02x," % b for b in bytearray(b))
+    return " ".join(f"0x{b:02x}," for b in bytearray(b))
 
 
 def process_json(obj, lastmod):
     logs = list(itertools.chain(*[op['logs'] for op in obj['operators']]))
     metainfo, block = HEADER, ''
-    metainfo += " * Last-Modified %s, %s entries. */\n" % (lastmod, len(logs))
+    metainfo += f" * Last-Modified {lastmod}, {len(logs)} entries. */\n"
     block += "static const bytes_string ct_logids[] = {\n"
     for entry in logs:
         desc = entry.get("description", urlparse(entry["url"]).hostname)
@@ -54,8 +54,7 @@ def process_json(obj, lastmod):
         key_id = sha256(pubkey_der).digest()
         block += '    { (const uint8_t[]){\n'
         for offset in range(0, len(key_id), BYTES_PER_LINE):
-            block += '          %s\n' % \
-                byteshex(key_id[offset:offset+BYTES_PER_LINE])
+            block += f'          {byteshex(key_id[offset:offset+BYTES_PER_LINE])}\n'
         block += '      },\n'
         block += '      %d, "%s" },\n' % (len(key_id), escape_c(desc))
     block += "    { NULL, 0, NULL }\n"
@@ -92,7 +91,7 @@ def parse_source(source_path):
                 stage = SourceStage.IN_BLOCK
 
     if stage != SourceStage.END:
-        raise RuntimeError("Could not parse file (in stage %s)" % stage.name)
+        raise RuntimeError(f"Could not parse file (in stage {stage.name})")
     return begin, metainfo, block, end
 
 
@@ -120,7 +119,7 @@ def main():
                 f.write(j_metainfo)
                 f.write(j_block)
                 f.write(s_end)
-            print("Updated %s" % source_path)
+            print(f"Updated {source_path}")
 
 
 if __name__ == '__main__':

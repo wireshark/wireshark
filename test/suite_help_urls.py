@@ -44,5 +44,5 @@ def test_discord_url_consistent():
     doc_url = _normalize(m.group(1))
 
     assert header_url == card_url == doc_url, (
-        'Discord invite differs: ui/urls.h=%s, resources/json/learn_card.json=%s, '
-        'doc/attributes.adoc=%s' % (header_url, card_url, doc_url))
+        f'Discord invite differs: ui/urls.h={header_url}, resources/json/learn_card.json={card_url}, '
+        f'doc/attributes.adoc={doc_url}')

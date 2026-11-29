@@ -38,9 +38,9 @@ CKN = bytes.fromhex("00" * 15 + "01")      # 16-byte CA Key Name
 ICV = bytes(16)                             # placeholder ICV (not verified)
 
 # Actors: MAC / SCI system-id, MI (12 bytes), SCI = MAC + port 0x0001.
-KS = dict(mac="020000000001", mi="aa" * 12)
-A = dict(mac="020000000002", mi="bb" * 12)
-B = dict(mac="020000000003", mi="cc" * 12)
+KS = {"mac": "020000000001", "mi": "aa" * 12}
+A = {"mac": "020000000002", "mi": "bb" * 12}
+B = {"mac": "020000000003", "mi": "cc" * 12}
 
 KN = 1                       # key number
 SAK_AN = 0                   # association number

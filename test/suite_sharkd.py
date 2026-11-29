@@ -1538,16 +1538,16 @@ class TestSharkd:
     def test_sharkd_req_load_wg_keylog_after_dsb(self, run_sharkd_session, capture_file, result_file):
         keylog_file = result_file('wireguard.keys')
         with open(keylog_file, 'w') as f:
-            f.write('\n'.join((
+            f.write(
                 # PSK without a preceding ephemeral key in this file.
-                'PRESHARED_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=',
-                'REMOTE_STATIC_PUBLIC_KEY=YDCttCs9e1J52/g9vEnwJJa+2x6RqaayAYMpSVQfGEY=',
-                'LOCAL_STATIC_PRIVATE_KEY=AKeZaHwBxjiKLFnkY2unvEdOTtg4AL+M9dQXfopFVFk=',
-                'LOCAL_EPHEMERAL_PRIVATE_KEY=iCv2VTi/BC/q0egU931KXrrQ4TSwXaezMgrhh7uCbXs=',
-                'PRESHARED_KEY=//////////////////////////////////////////8=',
-                'LOCAL_EPHEMERAL_PRIVATE_KEY=0G6t5j1B/We65MXVEBIGuRGYadwB2ITdvJovtAuATmc=',
-                'PRESHARED_KEY=iIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg=',
-            )))
+                'PRESHARED_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=\n'
+                'REMOTE_STATIC_PUBLIC_KEY=YDCttCs9e1J52/g9vEnwJJa+2x6RqaayAYMpSVQfGEY=\n'
+                'LOCAL_STATIC_PRIVATE_KEY=AKeZaHwBxjiKLFnkY2unvEdOTtg4AL+M9dQXfopFVFk=\n'
+                'LOCAL_EPHEMERAL_PRIVATE_KEY=iCv2VTi/BC/q0egU931KXrrQ4TSwXaezMgrhh7uCbXs=\n'
+                'PRESHARED_KEY=//////////////////////////////////////////8=\n'
+                'LOCAL_EPHEMERAL_PRIVATE_KEY=0G6t5j1B/We65MXVEBIGuRGYadwB2ITdvJovtAuATmc=\n'
+                'PRESHARED_KEY=iIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg='
+            )
         outputs = run_sharkd_session([json.dumps(x) for x in (
             # The embedded secrets end with an ephemeral key without a PSK.
             {"jsonrpc":"2.0", "id":1, "method":"load",

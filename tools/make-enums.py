@@ -31,7 +31,7 @@ def parse_files(infiles, outfile):
 
     parser = CParser(infiles)
 
-    source = """\
+    source = f"""\
 /*
  * Wireshark - Network traffic analyzer
  * By Gerald Combs <gerald@wireshark.org>
@@ -39,7 +39,7 @@ def parse_files(infiles, outfile):
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Generated automatically from %s. It can be re-created by running
+ * Generated automatically from {os.path.basename(sys.argv[0])}. It can be re-created by running
  * "tools/make-enums.py" from the top source directory.
  *
  * It is fine to edit this file by hand. Particularly if a symbol
@@ -47,7 +47,7 @@ def parse_files(infiles, outfile):
  * requirement to re-run the generator script.
  *
  */
-""" % (os.path.basename(sys.argv[0]))
+"""
 
     for f in infiles:
         source += f'#include <{f}>\n'

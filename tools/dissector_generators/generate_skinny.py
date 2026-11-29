@@ -99,7 +99,7 @@ def xml2obj(src):
             self._children.append(value)
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def keys(self):
             return self._attrs.keys()
@@ -108,7 +108,7 @@ def xml2obj(src):
             items = {}
             if self.data:
                 items.append(('data', self.data))
-            return '{%s}' % ', '.join(['%s:%s' % (k,repr(v)) for k,v in items])
+            return '{{{}}}'.format(', '.join([f'{k}:{v!r}' for k,v in items]))
 
         def __setitem__(self, key, value):
             self._attrs[key] = value
@@ -127,7 +127,7 @@ def xml2obj(src):
         def declaration(self):
             global fieldsArray
             if self.name not in fieldsArray:
-                fieldsArray[self.name] = '/* UNKNOWN { &hf_skinny_%s,\n {\n"%s", "skinny.%s", FT_UINT32, BASE_DEC, NULL, 0x0,\n "%s", HFILL }}, */\n' %(self.name, self.name, self.name, self.comment)
+                fieldsArray[self.name] = f'/* UNKNOWN {{ &hf_skinny_{self.name},\n {{\n"{self.name}", "skinny.{self.name}", FT_UINT32, BASE_DEC, NULL, 0x0,\n "{self.comment}", HFILL }}}}, */\n'
             return ''
 
         def dissect(self):
@@ -162,7 +162,7 @@ def xml2obj(src):
             if self.fields is None:
                 # skip whole message and return NULL as handler
                 return 'NULL'
-            return 'handle_%s' %self.name
+            return f'handle_{self.name}'
 
         def dissect(self):
             ret = ''
@@ -171,17 +171,17 @@ def xml2obj(src):
 
             if (self.fields is not None):
                 ret += self.indent_out("/*\n")
-                ret += self.indent_out(" * Message:   %s\n" %self.name)
-                ret += self.indent_out(" * Opcode:    %s\n" %self.opcode)
-                ret += self.indent_out(" * Type:      %s\n" %self.type)
-                ret += self.indent_out(" * Direction: %s\n" %self.direction)
-                ret += self.indent_out(" * VarLength: %s\n" %self.dynamic)
-                ret += self.indent_out(" * MsgType:   %s\n" %self.msgtype)
+                ret += self.indent_out(f" * Message:   {self.name}\n")
+                ret += self.indent_out(f" * Opcode:    {self.opcode}\n")
+                ret += self.indent_out(f" * Type:      {self.type}\n")
+                ret += self.indent_out(f" * Direction: {self.direction}\n")
+                ret += self.indent_out(f" * VarLength: {self.dynamic}\n")
+                ret += self.indent_out(f" * MsgType:   {self.msgtype}\n")
                 if self.comment:
-                    ret += self.indent_out(" * Comment: %s\n" %self.comment)
+                    ret += self.indent_out(f" * Comment: {self.comment}\n")
                 ret += self.indent_out(" */\n")
                 ret += self.indent_out("static void\n")
-                ret += self.indent_out("handle_%s(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv_info_t * skinny_conv _U_)\n" %self.name)
+                ret += self.indent_out(f"handle_{self.name}(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv_info_t * skinny_conv _U_)\n")
                 ret += self.indent_out("{\n")
                 self.incr_indent()
 
@@ -204,7 +204,7 @@ def xml2obj(src):
                 req_resp_keys = []
                 for fields in self.fields:
                     fields.get_req_resp_keys(req_resp_keys)
-                    ret += '%s' %fields.declaration()
+                    ret += f'{fields.declaration()}'
                     declarations += 1
 
                 if declarations > 1:
@@ -212,20 +212,20 @@ def xml2obj(src):
 
                 if self.fields is not None:
                     for fields in self.fields:
-                        ret += '%s' %fields.dissect()
+                        ret += f'{fields.dissect()}'
 
                 # setup request/response
                 if self.msgtype == "request":
                     if req_resp_keys and req_resp_keys[0] != '':
-                        ret += self.indent_out('skinny_reqrep_add_request(cursor, pinfo, skinny_conv, %s ^ %s);\n' %(self.opcode, req_resp_keys[0]))
+                        ret += self.indent_out(f'skinny_reqrep_add_request(cursor, pinfo, skinny_conv, {self.opcode} ^ {req_resp_keys[0]});\n')
                     else:
-                        ret += self.indent_out('skinny_reqrep_add_request(cursor, pinfo, skinny_conv, %s);\n' %(self.opcode))
+                        ret += self.indent_out(f'skinny_reqrep_add_request(cursor, pinfo, skinny_conv, {self.opcode});\n')
 
                 if self.msgtype == "response":
                     if req_resp_keys and req_resp_keys[0] != '':
-                        ret += self.indent_out('skinny_reqrep_add_response(cursor, pinfo, skinny_conv, %s ^ %s);\n' %(self.request, req_resp_keys[0]))
+                        ret += self.indent_out(f'skinny_reqrep_add_response(cursor, pinfo, skinny_conv, {self.request} ^ {req_resp_keys[0]});\n')
                     else:
-                        ret += self.indent_out('skinny_reqrep_add_response(cursor, pinfo, skinny_conv, %s);\n' %(self.request))
+                        ret += self.indent_out(f'skinny_reqrep_add_response(cursor, pinfo, skinny_conv, {self.request});\n')
 
                 self.decr_indent()
 
@@ -246,7 +246,7 @@ def xml2obj(src):
             ret = ''
 
             for field in self._children:
-                ret += '%s' %(field.declaration())
+                ret += f'{field.declaration()}'
                 self.intsize += field.intsize
             return ret
 
@@ -261,24 +261,24 @@ def xml2obj(src):
                 ret += self.indent_out('if (')
                 if (self.beginversion and self.beginversion != "0"):
                     if (not self.endversion or self.endversion == "22"):
-                        ret += 'hdr_version >= V%s_MSG_TYPE) {\n' %self.beginversion
+                        ret += f'hdr_version >= V{self.beginversion}_MSG_TYPE) {{\n'
                     else:
-                        ret += 'hdr_version >= V%s_MSG_TYPE && ' %self.beginversion
+                        ret += f'hdr_version >= V{self.beginversion}_MSG_TYPE && '
                 if (self.endversion and self.endversion != "22"):
-                    ret += 'hdr_version <= V%s_MSG_TYPE) {\n' %self.endversion
+                    ret += f'hdr_version <= V{self.endversion}_MSG_TYPE) {{\n'
                 self.incr_indent()
 
             if self.size_lt:
-                ret += self.indent_out('if (hdr_data_length < %s) {\n' %self.size_lt)
+                ret += self.indent_out(f'if (hdr_data_length < {self.size_lt}) {{\n')
                 self.incr_indent()
 
             if self.size_gt:
-                ret += self.indent_out('if (hdr_data_length > %s) {\n' %self.size_gt)
+                ret += self.indent_out(f'if (hdr_data_length > {self.size_gt}) {{\n')
                 self.incr_indent()
 
             # generate dissection
             for field in self._children:
-                ret += '%s' %(field.dissect())
+                ret += f'{field.dissect()}'
 
             if self.size_lt:
                 self.decr_indent()
@@ -301,7 +301,7 @@ def xml2obj(src):
             self.endian = "ENC_LITTLE_ENDIAN"
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             ret = ''
@@ -312,7 +312,7 @@ def xml2obj(src):
             if self.type in int_sizes:
                 self.intsize = int_sizes[self.type]
             else:
-                print("ERROR integer %s with type: %s, could not be found" %(self.name, self.type))
+                print(f"ERROR integer {self.name} with type: {self.type}, could not be found")
 
             if self.declare == "yes" or self.make_additional_info == "yes":
                 if self.basemessage.declared is None or self.name not in self.basemessage.declared:
@@ -338,43 +338,43 @@ def xml2obj(src):
 
             if size:
                 if self.size_fieldname:
-                    ret += self.indent_out('if (%s <= %s) {%s\n' %(self.size_fieldname, size, ' /* tvb integer size guard */' if debug else ''))
+                    ret += self.indent_out('if ({} <= {}) {{{}\n'.format(self.size_fieldname, size, ' /* tvb integer size guard */' if debug else ''))
                 else:
                     ret += self.indent_out('{\n')
                 self.incr_indent()
                 variable = 'counter_%d' %indentation
-                ret += self.indent_out('uint32_t %s = 0;\n' %(variable))
+                ret += self.indent_out(f'uint32_t {variable} = 0;\n')
                 if self.size_fieldname:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [ref:%s = %%d, max:%s]", %s);\n' %(self.name, self.size_fieldname, size, self.size_fieldname))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [ref:{self.size_fieldname} = %d, max:{size}]", {self.size_fieldname});\n')
                 else:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [max:%s]");\n' %(self.name, size))
-                ret += self.indent_out('for (%s = 0; %s < %s; %s++) {\n' %(variable, variable, size, variable))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [max:{size}]");\n')
+                ret += self.indent_out(f'for ({variable} = 0; {variable} < {size}; {variable}++) {{\n')
                 if self.basemessage.dynamic == "no" and self.size_fieldname:
                     self.incr_indent()
-                    ret += self.indent_out('if (%s < %s) {\n' %(variable,self.size_fieldname))
+                    ret += self.indent_out(f'if ({variable} < {self.size_fieldname}) {{\n')
                 self.incr_indent()
 
             if self.declare == "yes" or self.make_additional_info == "yes":
                 if self.endianness == "big":
                     if (self.intsize == 4):
-                        ret += self.indent_out('%s = tvb_get_ntohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                        ret += self.indent_out(f'{self.name} = tvb_get_ntohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                     elif (self.intsize == 2):
-                        ret += self.indent_out('%s = tvb_get_ntohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                        ret += self.indent_out(f'{self.name} = tvb_get_ntohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                     else:
-                        ret += self.indent_out('%s = tvb_get_uint8(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                        ret += self.indent_out(f'{self.name} = tvb_get_uint8(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                 else:
                     if (self.intsize == 4):
-                        ret += self.indent_out('%s = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                        ret += self.indent_out(f'{self.name} = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                     elif (self.intsize == 2):
-                        ret += self.indent_out('%s = tvb_get_letohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                        ret += self.indent_out(f'{self.name} = tvb_get_letohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                     else:
-                        ret += self.indent_out('%s = tvb_get_uint8(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                        ret += self.indent_out(f'{self.name} = tvb_get_uint8(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
 
             if self.name in si_fields:
                 if self.endianness == "big":
-                    ret += self.indent_out('%s = tvb_get_ntohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(si_fields[self.name]))
+                    ret += self.indent_out(f'{si_fields[self.name]} = tvb_get_ntohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                 else:
-                    ret += self.indent_out('%s = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(si_fields[self.name]))
+                    ret += self.indent_out(f'{si_fields[self.name]} = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
 
             ret += self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, %d, %s);\n' %(self.name, self.intsize, self.endian))
 
@@ -387,22 +387,22 @@ def xml2obj(src):
                 self.decr_indent()
                 ret += self.indent_out('}\n')
                 if debug:
-                    ret += self.indent_out('ptvcursor_pop_subtree(cursor); /* end for loop tree: %s */\n' %(self.name))
+                    ret += self.indent_out(f'ptvcursor_pop_subtree(cursor); /* end for loop tree: {self.name} */\n')
                 else:
                     ret += self.indent_out('ptvcursor_pop_subtree(cursor);\n')
                 self.decr_indent()
                 if self.size_fieldname:
                     ret += self.indent_out('} else {\n')
                     self.incr_indent()
-                    ret += self.indent_out('ptvcursor_advance(cursor, (%s * %s));%s\n' %(size, self.intsize, ' /* guard kicked in -> skip the rest */;' if debug else ''))
+                    ret += self.indent_out('ptvcursor_advance(cursor, ({} * {}));{}\n'.format(size, self.intsize, ' /* guard kicked in -> skip the rest */;' if debug else ''))
                     self.decr_indent()
                 ret += self.indent_out('}\n')
 
             if self.make_additional_info == "yes":
-                ret += self.indent_out('srtp_add_address(pinfo, PT_UDP, &%s, %s, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);\n' %(self.use_param, self.name))
-                ret += self.indent_out('%s_str = address_to_display(NULL, &%s);\n' % (self.use_param, self.use_param))
-                ret += self.indent_out('si->additionalInfo = ws_strdup_printf("%%s:%%d", %s_str, %s);\n' % (self.use_param, self.name))
-                ret += self.indent_out('wmem_free(NULL, %s_str);\n' % (self.use_param))
+                ret += self.indent_out(f'srtp_add_address(pinfo, PT_UDP, &{self.use_param}, {self.name}, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);\n')
+                ret += self.indent_out(f'{self.use_param}_str = address_to_display(NULL, &{self.use_param});\n')
+                ret += self.indent_out(f'si->additionalInfo = ws_strdup_printf("%s:%d", {self.use_param}_str, {self.name});\n')
+                ret += self.indent_out(f'wmem_free(NULL, {self.use_param}_str);\n')
 
             return ret
 
@@ -413,7 +413,7 @@ def xml2obj(src):
             self.sparse = 0
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             ret = ''
@@ -421,11 +421,11 @@ def xml2obj(src):
             if self.type in enum_sizes:
                 self.intsize = enum_sizes[self.type]
             else:
-                print("ERROR enum %s with type: %s, could not be found" %(self.name, self.type))
+                print(f"ERROR enum {self.name} with type: {self.type}, could not be found")
 
             if self.declare == "yes":
                 if self.basemessage.declared is None or self.name not in self.basemessage.declared:
-                    ret += self.indent_out('%s_t %s = 0;\n' %(self.type, self.name))
+                    ret += self.indent_out(f'{self.type}_t {self.name} = 0;\n')
                     self.basemessage.declared.append(self.name)
 
             global fieldsArray
@@ -471,32 +471,32 @@ def xml2obj(src):
 
             if size:
                 if self.size_fieldname:
-                    ret += self.indent_out('if (%s <= %s) { /* tvb enum size guard */\n' %(self.size_fieldname, self.maxsize))
+                    ret += self.indent_out(f'if ({self.size_fieldname} <= {self.maxsize}) {{ /* tvb enum size guard */\n')
                 else:
                     ret += self.indent_out('{\n')
                 self.incr_indent()
                 variable = 'counter_%d' %indentation
-                ret += self.indent_out('uint32_t %s = 0;\n' %(variable))
+                ret += self.indent_out(f'uint32_t {variable} = 0;\n')
                 if self.size_fieldname:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [ref: %s = %%d, max:%s]", %s);\n' %(self.name, self.size_fieldname, size, self.size_fieldname))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [ref: {self.size_fieldname} = %d, max:{size}]", {self.size_fieldname});\n')
                 else:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [max:%s]");\n' %(self.name, size))
-                ret += self.indent_out('for (%s = 0; %s < %s; %s++) {\n' %(variable, variable, size, variable))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [max:{size}]");\n')
+                ret += self.indent_out(f'for ({variable} = 0; {variable} < {size}; {variable}++) {{\n')
                 if self.basemessage.dynamic == "no" and self.size_fieldname:
                     self.incr_indent()
-                    ret += self.indent_out('if (%s < %s) {\n' %(variable,self.size_fieldname))
+                    ret += self.indent_out(f'if ({variable} < {self.size_fieldname}) {{\n')
                 self.incr_indent()
 
             if self.name in si_fields:
-                ret += self.indent_out('%s = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(si_fields[self.name]))
+                ret += self.indent_out(f'{si_fields[self.name]} = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
 
             if self.declare == "yes":
                 if (self.intsize == 4):
-                    ret += self.indent_out('%s = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                    ret += self.indent_out(f'{self.name} = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                 elif (self.intsize == 2):
-                    ret += self.indent_out('%s = tvb_get_letohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                    ret += self.indent_out(f'{self.name} = tvb_get_letohs(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
                 else:
-                    ret += self.indent_out('%s = tvb_get_uint8(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n' %(self.name))
+                    ret += self.indent_out(f'{self.name} = tvb_get_uint8(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));\n')
 
             ret += self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, %d, %s);\n' %(self.name, self.intsize, endian))
 
@@ -509,14 +509,14 @@ def xml2obj(src):
                 self.decr_indent()
                 ret += self.indent_out('}\n')
                 if debug:
-                    ret += self.indent_out('ptvcursor_pop_subtree(cursor); /* end for loop tree: %s */\n' %(self.name))
+                    ret += self.indent_out(f'ptvcursor_pop_subtree(cursor); /* end for loop tree: {self.name} */\n')
                 else:
                     ret += self.indent_out('ptvcursor_pop_subtree(cursor);\n')
                 self.decr_indent()
                 if self.size_fieldname:
                     ret += self.indent_out('} else {\n')
                     self.incr_indent()
-                    ret += self.indent_out('ptvcursor_advance(cursor, (%s * %s)); /* guard kicked in -> skip the rest */;\n' %(size, self.intsize))
+                    ret += self.indent_out(f'ptvcursor_advance(cursor, ({size} * {self.intsize})); /* guard kicked in -> skip the rest */;\n')
                     self.decr_indent()
                 ret += self.indent_out('}\n')
 
@@ -527,11 +527,11 @@ def xml2obj(src):
             DataNode.__init__(self)
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def get_req_resp_key(self):
             if self.req_resp_key == "1":
-                return 'wmem_str_hash(%s)' %self.name
+                return f'wmem_str_hash({self.name})'
             return None
 
         def declaration(self):
@@ -559,59 +559,59 @@ def xml2obj(src):
                 #        ret += self.indent_out('char *%s = NULL;\n' %self.name)
                 #        self.basemessage.declared.append(self.name)
 
-            if self.basemessage.dynamic == "yes" and not self.subtype == "DisplayLabel":
+            if self.basemessage.dynamic == "yes" and self.subtype != "DisplayLabel":
                 if self.basemessage.declared is None or self.name + '_len' not in self.basemessage.declared:
-                    ret += self.indent_out('uint32_t %s_len = 0;\n' %self.name)
+                    ret += self.indent_out(f'uint32_t {self.name}_len = 0;\n')
                     self.basemessage.declared.append(self.name + '_len')
 
             global fieldsArray
             if self.name not in fieldsArray:
-                fieldsArray[self.name] = '{&hf_skinny_%s,\n  {\n    "%s", "skinny.%s", FT_STRING, BASE_NONE, NULL, 0x0,\n    %s, HFILL }},\n' %(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
+                fieldsArray[self.name] = '{{&hf_skinny_{},\n  {{\n    "{}", "skinny.{}", FT_STRING, BASE_NONE, NULL, 0x0,\n    {}, HFILL }}}},\n'.format(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
             return ret
 
         def dissect(self):
             ret = ''
 
             if self.declare == "yes" and self.size != "VariableDirnumSize":
-                ret += self.indent_out('const char * %s = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), %s));\n' %(self.name, self.size))
+                ret += self.indent_out(f'const char * {self.name} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size}));\n')
 
             if self.subtype == "DisplayLabel":
                 if self.basemessage.dynamic == "yes":
-                    ret += self.indent_out('dissect_skinny_displayLabel(cursor, pinfo, hf_skinny_%s, 0);\n' %(self.name))
+                    ret += self.indent_out(f'dissect_skinny_displayLabel(cursor, pinfo, hf_skinny_{self.name}, 0);\n')
                 elif self.size_fieldname:
-                    ret += self.indent_out('dissect_skinny_displayLabel(cursor, pinfo, hf_skinny_%s, %s);\n' %(self.name, self.size_fieldname))
+                    ret += self.indent_out(f'dissect_skinny_displayLabel(cursor, pinfo, hf_skinny_{self.name}, {self.size_fieldname});\n')
                 else:
-                    ret += self.indent_out('dissect_skinny_displayLabel(cursor, pinfo, hf_skinny_%s, %s);\n' %(self.name, self.size))
+                    ret += self.indent_out(f'dissect_skinny_displayLabel(cursor, pinfo, hf_skinny_{self.name}, {self.size});\n')
 
             elif self.basemessage.dynamic == "yes":
-                ret += self.indent_out('%s_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), -1)+1;\n' %self.name)
-                ret += self.indent_out('if (%s_len > 1) {\n' %self.name)
+                ret += self.indent_out(f'{self.name}_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), -1)+1;\n')
+                ret += self.indent_out(f'if ({self.name}_len > 1) {{\n')
                 if self.name in si_fields:
-                    ret += self.indent_out('  %s = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), %s_len));\n' %(si_fields[self.name], self.name))
-                ret += self.indent_out('  ptvcursor_add(cursor, hf_skinny_%s, %s_len, ENC_ASCII);\n' %(self.name, self.name))
+                    ret += self.indent_out(f'  {si_fields[self.name]} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.name}_len));\n')
+                ret += self.indent_out(f'  ptvcursor_add(cursor, hf_skinny_{self.name}, {self.name}_len, ENC_ASCII);\n')
                 ret += self.indent_out('} else {\n')
                 ret += self.indent_out('  ptvcursor_advance(cursor, 1);\n')
                 ret += self.indent_out('}\n')
             elif self.size_fieldname:
                 if self.name in si_fields:
-                    ret += self.indent_out('%s = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), %s));\n' %(si_fields[self.name], self.size_fieldname))
-                ret += self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, %s, ENC_ASCII);\n' %(self.name, self.size_fieldname))
+                    ret += self.indent_out(f'{si_fields[self.name]} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size_fieldname}));\n')
+                ret += self.indent_out(f'ptvcursor_add(cursor, hf_skinny_{self.name}, {self.size_fieldname}, ENC_ASCII);\n')
             else:
                 if self.name in si_fields:
-                    ret += self.indent_out('%s = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), %s));\n' %(si_fields[self.name], self.size))
+                    ret += self.indent_out(f'{si_fields[self.name]} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size}));\n')
                 if self.make_additional_info == "yes":
-                    ret += self.indent_out('uint32_t %s_len;\n' %(self.name))
+                    ret += self.indent_out(f'uint32_t {self.name}_len;\n')
                     if self.size=="VariableDirnumSize":
-                        ret += self.indent_out('%s_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), VariableDirnumSize)+1;\n' %(self.name))
+                        ret += self.indent_out(f'{self.name}_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), VariableDirnumSize)+1;\n')
                     else:
-                        ret += self.indent_out('%s_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24)+1;\n' %(self.name))
-                    ret += self.indent_out('if (%s_len > 1) {\n' %(self.name))
+                        ret += self.indent_out(f'{self.name}_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24)+1;\n')
+                    ret += self.indent_out(f'if ({self.name}_len > 1) {{\n')
                     self.incr_indent()
-                    ret += self.indent_out('si->additionalInfo = ws_strdup_printf("\\"%%s\\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), %s_len));\n' %(self.name))
+                    ret += self.indent_out(f'si->additionalInfo = ws_strdup_printf("\\"%s\\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.name}_len));\n')
                     self.decr_indent()
                     ret += self.indent_out('}\n')
 
-                ret += self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, %s, ENC_ASCII);\n' %(self.name, self.size))
+                ret += self.indent_out(f'ptvcursor_add(cursor, hf_skinny_{self.name}, {self.size}, ENC_ASCII);\n')
 
             return ret
 
@@ -620,7 +620,7 @@ def xml2obj(src):
             DataNode.__init__(self)
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             ret = ''
@@ -632,36 +632,36 @@ def xml2obj(src):
 
             if self.declare == "yes":
                 if self.basemessage.declared is None or self.name not in self.basemessage.declared:
-                    ret += self.indent_out('uint32_t %s = 0;\n' %self.name)
+                    ret += self.indent_out(f'uint32_t {self.name} = 0;\n')
                     self.basemessage.declared.append(self.name)
 
             if self.basemessage.dynamic == "yes":
                 if self.basemessage.declared is None or self.name + '_len' not in self.basemessage.declared:
-                    ret += self.indent_out('uint32_t %s_len = 0;\n' %self.name)
+                    ret += self.indent_out(f'uint32_t {self.name}_len = 0;\n')
                     self.basemessage.declared.append(self.name + '_len')
 
             global fieldsArray
             if self.name not in fieldsArray:
-                fieldsArray[self.name] = '{ &hf_skinny_%s,\n  {\n    "%s", "skinny.%s", FT_ETHER, BASE_NONE, NULL, 0x0,\n    %s, HFILL }},\n' %(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
+                fieldsArray[self.name] = '{{ &hf_skinny_{},\n  {{\n    "{}", "skinny.{}", FT_ETHER, BASE_NONE, NULL, 0x0,\n    {}, HFILL }}}},\n'.format(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
             return ret
 
         def dissect(self):
             ret = ''
 
             if self.basemessage.dynamic == "yes":
-                ret += self.indent_out('%s_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), -1)+1;\n' %self.name)
-                ret += self.indent_out('if (%s_len > 1) {\n' %self.name)
-                ret += self.indent_out('  ptvcursor_add(cursor, hf_skinny_%s, 6, ENC_NA);\n' %(self.name))
-                ret += self.indent_out('  ptvcursor_advance(cursor, %s_len - 6);\n' %(self.name))
+                ret += self.indent_out(f'{self.name}_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), -1)+1;\n')
+                ret += self.indent_out(f'if ({self.name}_len > 1) {{\n')
+                ret += self.indent_out(f'  ptvcursor_add(cursor, hf_skinny_{self.name}, 6, ENC_NA);\n')
+                ret += self.indent_out(f'  ptvcursor_advance(cursor, {self.name}_len - 6);\n')
                 ret += self.indent_out('} else {\n')
                 ret += self.indent_out('  ptvcursor_advance(cursor, 1);\n')
                 ret += self.indent_out('}\n')
             elif self.size_fieldname:
-                ret += self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, 6, ENC_NA);\n' %(self.name))
-                ret += self.indent_out('ptvcursor_advance(cursor, %s - 6);\n' %(self.size_fieldname))
+                ret += self.indent_out(f'ptvcursor_add(cursor, hf_skinny_{self.name}, 6, ENC_NA);\n')
+                ret += self.indent_out(f'ptvcursor_advance(cursor, {self.size_fieldname} - 6);\n')
             else:
-                ret += self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, 6, ENC_NA);\n' %(self.name))
-                ret += self.indent_out('ptvcursor_advance(cursor, %s - 6);\n' %(self.size))
+                ret += self.indent_out(f'ptvcursor_add(cursor, hf_skinny_{self.name}, 6, ENC_NA);\n')
+                ret += self.indent_out(f'ptvcursor_advance(cursor, {self.size} - 6);\n')
             return ret
 
     class BitField(DataNode):
@@ -669,7 +669,7 @@ def xml2obj(src):
             DataNode.__init__(self)
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             global fieldsArray
@@ -688,12 +688,12 @@ def xml2obj(src):
 
         def dissect(self):
             ret = ''
-            ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s");\n' %(self.name))
+            ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name}");\n')
             for entries in self.entries:
                 for entry in entries.entry:
                     ret += self.indent_out('ptvcursor_add_no_advance(cursor, hf_skinny_%s, %d, ENC_LITTLE_ENDIAN);\n' %(entry.name, self.intsize))
             ret += self.indent_out('ptvcursor_advance(cursor, %d);\n' %(self.intsize))
-            ret += self.indent_out('ptvcursor_pop_subtree(cursor); /* end bitfield: %s */\n' %(self.name))
+            ret += self.indent_out(f'ptvcursor_pop_subtree(cursor); /* end bitfield: {self.name} */\n')
 
 
             return ret
@@ -706,22 +706,22 @@ def xml2obj(src):
                 self.intsize = 16
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             global fieldsArray
             if self.name not in fieldsArray:
                 if self.type == "ipv4":
-                    fieldsArray[self.name] = '{ &hf_skinny_%s,\n  {\n    "%s", "skinny.%s", FT_IPv4, BASE_NONE, NULL, 0x0,\n    %s, HFILL }},\n' %(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
+                    fieldsArray[self.name] = '{{ &hf_skinny_{},\n  {{\n    "{}", "skinny.{}", FT_IPv4, BASE_NONE, NULL, 0x0,\n    {}, HFILL }}}},\n'.format(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
                 else:
-                    fieldsArray[self.name] = '{ &hf_skinny_%s,\n  {\n    "%s", "skinny.%s", FT_IPv6, BASE_NONE, NULL, 0x0,\n    %s, HFILL }},\n' %(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
+                    fieldsArray[self.name] = '{{ &hf_skinny_{},\n  {{\n    "{}", "skinny.{}", FT_IPv6, BASE_NONE, NULL, 0x0,\n    {}, HFILL }}}},\n'.format(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
             return ''
 
         def dissect(self):
             if self.type == "ipv4":
-                return self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, 4, ENC_BIG_ENDIAN);\n' %self.name)
+                return self.indent_out(f'ptvcursor_add(cursor, hf_skinny_{self.name}, 4, ENC_BIG_ENDIAN);\n')
             else:
-                return self.indent_out('ptvcursor_add(cursor, hf_skinny_%s, 16, ENC_NA);\n' %self.name)
+                return self.indent_out(f'ptvcursor_add(cursor, hf_skinny_{self.name}, 16, ENC_NA);\n')
 
     class Ipv4or6(DataNode):
         def __init__(self):
@@ -731,7 +731,7 @@ def xml2obj(src):
                 self.intsize += 16
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             global fieldsArray
@@ -739,14 +739,14 @@ def xml2obj(src):
             ret = ''
             name = self.name + '_ipv4'
             if name not in fieldsArray:
-                fieldsArray[name] = '{ &hf_skinny_%s,\n {\n    "%s", "skinny.%s", FT_IPv4, BASE_NONE, NULL, 0x0,\n    %s, HFILL }},\n' %(name, self.name + ' IPv4 Address', name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
+                fieldsArray[name] = '{{ &hf_skinny_{},\n {{\n    "{}", "skinny.{}", FT_IPv4, BASE_NONE, NULL, 0x0,\n    {}, HFILL }}}},\n'.format(name, self.name + ' IPv4 Address', name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
             name = self.name + '_ipv6'
             if name not in fieldsArray:
-                fieldsArray[name] = '{ &hf_skinny_%s,\n {\n    "%s", "skinny.%s", FT_IPv6, BASE_NONE, NULL, 0x0,\n    %s, HFILL }},\n' %(name, self.name + ' IPv6 Address', name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
+                fieldsArray[name] = '{{ &hf_skinny_{},\n {{\n    "{}", "skinny.{}", FT_IPv6, BASE_NONE, NULL, 0x0,\n    {}, HFILL }}}},\n'.format(name, self.name + ' IPv6 Address', name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
             if self.make_additional_info == "yes":
                 if self.basemessage.declared is None or self.name not in self.basemessage.declared:
-                    ret += self.indent_out('address %s;\n' %(self.name))
-                    ret += self.indent_out('char *%s_str = NULL;\n' %(self.name))
+                    ret += self.indent_out(f'address {self.name};\n')
+                    ret += self.indent_out(f'char *{self.name}_str = NULL;\n')
                     self.basemessage.declared.append(self.name)
 
             return ret
@@ -754,8 +754,8 @@ def xml2obj(src):
         def dissect(self):
             ret = ''
             if self.make_additional_info == "yes":
-                ret += self.indent_out('read_skinny_ipv4or6(cursor, &%s);\n' %(self.name))
-            ret += self.indent_out('dissect_skinny_ipv4or6(cursor, hf_skinny_%s_ipv4, hf_skinny_%s_ipv6);\n' %(self.name, self.name))
+                ret += self.indent_out(f'read_skinny_ipv4or6(cursor, &{self.name});\n')
+            ret += self.indent_out(f'dissect_skinny_ipv4or6(cursor, hf_skinny_{self.name}_ipv4, hf_skinny_{self.name}_ipv6);\n')
             return ret
 
     class XML(DataNode):
@@ -764,7 +764,7 @@ def xml2obj(src):
             self.intsize = 0
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             global fieldsArray
@@ -775,7 +775,7 @@ def xml2obj(src):
                 self.intsize = int(self.maxsize)
 
             if self.name not in fieldsArray:
-                fieldsArray[self.name] = '{ &hf_skinny_%s,\n  {\n    "%s", "skinny.%s", FT_STRING, BASE_NONE, NULL, 0x0,\n    %s, HFILL }},\n' %(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
+                fieldsArray[self.name] = '{{ &hf_skinny_{},\n  {{\n    "{}", "skinny.{}", FT_STRING, BASE_NONE, NULL, 0x0,\n    {}, HFILL }}}},\n'.format(self.name, self.comment if (self.comment and self.longcomment) else self.name, self.name.replace("_","."), '"' + self.longcomment + '"' if self.longcomment else '"' + self.comment + '"' if self.comment else 'NULL')
             return ''
 
         def dissect(self):
@@ -791,7 +791,7 @@ def xml2obj(src):
             DataNode.__init__(self)
 
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             return ''
@@ -800,16 +800,16 @@ def xml2obj(src):
             ret = ''
             if self.type == "calling_and_called_party":
                 params = self.use_param.split(',')
-                ret += self.indent_out('if (si->%s && si->%s) {\n' %(params[0], params[1]))
+                ret += self.indent_out(f'if (si->{params[0]} && si->{params[1]}) {{\n')
                 self.incr_indent()
-                ret += self.indent_out('si->additionalInfo = ws_strdup_printf("\\"%%s -> %%s\\"", si->%s, si->%s);\n' %(params[0], params[1]))
+                ret += self.indent_out(f'si->additionalInfo = ws_strdup_printf("\\"%s -> %s\\"", si->{params[0]}, si->{params[1]});\n')
                 self.decr_indent()
                 ret += self.indent_out('}\n')
             return ret
 
     class Struct(DataNode):
         def __str__(self):
-            return '// Struct : %s / %s / %s / %s\n' %(self.name, self.size, self.field_sizename, self.maxsize)
+            return f'// Struct : {self.name} / {self.size} / {self.field_sizename} / {self.maxsize}\n'
 
         def declaration(self):
             ret = ''
@@ -820,7 +820,7 @@ def xml2obj(src):
                         ret += self.indent_out("uint32_t hdr_version = tvb_get_letohl(ptvcursor_tvbuff(cursor), 4);\n")
                         self.basemessage.declared.append("hdr_version")
                 for fields in self.fields:
-                    ret += '%s' %fields.declaration()
+                    ret += f'{fields.declaration()}'
                     #self.intsize += fields.intsize
                     self.intsize = fields.intsize
             return ret
@@ -841,27 +841,27 @@ def xml2obj(src):
 
             if size:
                 if self.size_fieldname:
-                    ret += self.indent_out('if (%s <= %s) {%s\n' %(self.size_fieldname, size, ' /* tvb struct size guard */' if debug else ''))
+                    ret += self.indent_out('if ({} <= {}) {{{}\n'.format(self.size_fieldname, size, ' /* tvb struct size guard */' if debug else ''))
                 else:
                     ret += self.indent_out('{\n')
                 self.incr_indent()
                 if debug:
                     ret += self.indent_out('/* start struct : %s / size: %d */\n' %(self.name, self.intsize))
-                ret += self.indent_out('uint32_t %s = 0;\n' %(variable))
+                ret += self.indent_out(f'uint32_t {variable} = 0;\n')
                 if self.size_fieldname:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [ref:%s = %%d, max:%s]", %s);\n' %(self.name, self.size_fieldname, self.maxsize, self.size_fieldname))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [ref:{self.size_fieldname} = %d, max:{self.maxsize}]", {self.size_fieldname});\n')
                     if self.maxsize:
-                        ret += self.indent_out('if (%s && tvb_get_letohl(ptvcursor_tvbuff(cursor), 0) + 8 >= ptvcursor_current_offset(cursor) + (%s * %s) && %s <= %s) {%s\n' %(self.size_fieldname, self.size_fieldname, self.intsize, self.size_fieldname, self.maxsize, '/* tvb counter size guard */' if debug else ''))
+                        ret += self.indent_out('if ({} && tvb_get_letohl(ptvcursor_tvbuff(cursor), 0) + 8 >= ptvcursor_current_offset(cursor) + ({} * {}) && {} <= {}) {{{}\n'.format(self.size_fieldname, self.size_fieldname, self.intsize, self.size_fieldname, self.maxsize, '/* tvb counter size guard */' if debug else ''))
                     else:
-                        ret += self.indent_out('if (%s && tvb_get_letohl(ptvcursor_tvbuff(cursor), 0) + 8 >= ptvcursor_current_offset(cursor) + (%s * %s)) {%s\n' %(self.size_fieldname, self.size_fieldname, self.intsize, '/* tvb counter size guard */' if debug else ''))
+                        ret += self.indent_out('if ({} && tvb_get_letohl(ptvcursor_tvbuff(cursor), 0) + 8 >= ptvcursor_current_offset(cursor) + ({} * {})) {{{}\n'.format(self.size_fieldname, self.size_fieldname, self.intsize, '/* tvb counter size guard */' if debug else ''))
                     self.incr_indent()
                 else:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [max:%s]");\n' %(self.name, size))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [max:{size}]");\n')
 
-                ret += self.indent_out('for (%s = 0; %s < %s; %s++) {\n' %(variable, variable, size, variable))
+                ret += self.indent_out(f'for ({variable} = 0; {variable} < {size}; {variable}++) {{\n')
                 if self.basemessage.dynamic == "no" and self.size_fieldname:
                     self.incr_indent()
-                    ret += self.indent_out('if (%s < %s) {\n' %(variable,self.size_fieldname))
+                    ret += self.indent_out(f'if ({variable} < {self.size_fieldname}) {{\n')
                 self.incr_indent()
             else:
                 if debug:
@@ -869,17 +869,17 @@ def xml2obj(src):
                 else:
                     ret += self.indent_out('{\n')
                 self.incr_indent()
-                ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s");\n' %(self.name))
+                ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name}");\n')
 
             if size:
                 if self.size_fieldname:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [%%d / %%d]", %s + 1, %s);\n' %(self.name, variable, self.size_fieldname))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [%d / %d]", {variable} + 1, {self.size_fieldname});\n')
                 else:
-                    ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s [%%d / %%d]", %s + 1, %s);\n' %(self.name, variable, size))
+                    ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{self.name} [%d / %d]", {variable} + 1, {size});\n')
 
             if (self.fields is not None and len(self.fields)):
                 for fields in self.fields:
-                    ret += '%s' %fields.dissect()
+                    ret += f'{fields.dissect()}'
 
             if self.basemessage.dynamic == "no" and self.size_fieldname:
                 self.decr_indent()
@@ -891,7 +891,7 @@ def xml2obj(src):
                 ret += self.indent_out('ptvcursor_pop_subtree(cursor);\n')
                 self.decr_indent()
                 if debug:
-                    ret += self.indent_out('} /* end for loop tree: %s */\n' %self.name)
+                    ret += self.indent_out(f'}} /* end for loop tree: {self.name} */\n')
                 else:
                     ret += self.indent_out('}\n')
                 if self.size_fieldname:
@@ -900,12 +900,12 @@ def xml2obj(src):
 
             ret += self.indent_out('ptvcursor_pop_subtree(cursor);\n')
             if debug:
-                ret += self.indent_out('/* end struct: %s */\n' %self.name)
+                ret += self.indent_out(f'/* end struct: {self.name} */\n')
             self.decr_indent()
             if self.size_fieldname:
                 ret += self.indent_out('} else {\n')
                 self.incr_indent()
-                ret += self.indent_out('ptvcursor_advance(cursor, (%s * %s));%s\n' %(self.size_fieldname, self.intsize, ' /* guard kicked in -> skip the rest */' if debug else ''))
+                ret += self.indent_out('ptvcursor_advance(cursor, ({} * {}));{}\n'.format(self.size_fieldname, self.intsize, ' /* guard kicked in -> skip the rest */' if debug else ''))
                 self.decr_indent()
             ret += self.indent_out('} /* end struct size guard */\n' if debug else '}\n')
 
@@ -913,7 +913,7 @@ def xml2obj(src):
 
     class Union(DataNode):
         def __str__(self):
-            return '%s:%s' %(self.__class__,self.name)
+            return f'{self.__class__}:{self.name}'
 
         def declaration(self):
             ret = ''
@@ -924,7 +924,7 @@ def xml2obj(src):
                         ret += self.indent_out("uint32_t hdr_version = tvb_get_letohl(ptvcursor_tvbuff(cursor), 4);\n")
                         self.basemessage.declared.append("hdr_version")
                 for fields in self.fields:
-                    ret += '%s' %fields.declaration()
+                    ret += f'{fields.declaration()}'
                     previous_lookup_eq = fields._children[0].lookup_eq
                     previous_lookup_le = fields._children[0].lookup_le
                     previous_lookup_ge = fields._children[0].lookup_ge
@@ -956,33 +956,33 @@ def xml2obj(src):
                             # start block
                             subtree_text = ''
                             if field.lookup_ge and field.lookup_le:
-                                ret += '%s (%s >= %s && %s <= %s)' %(ifblock, lookupguide, field.lookup_ge.upper(), lookupguide, field.lookup_le.upper())
-                                subtree_text = "%s <= %s <= %s" %(field.lookup_ge, lookupguide, field.lookup_le)
+                                ret += f'{ifblock} ({lookupguide} >= {field.lookup_ge.upper()} && {lookupguide} <= {field.lookup_le.upper()})'
+                                subtree_text = f"{field.lookup_ge} <= {lookupguide} <= {field.lookup_le}"
                             elif field.lookup_ge:
-                                ret += '%s (%s >= %s)' %(ifblock, lookupguide, field.lookup_ge.upper())
-                                subtree_text = "%s >= %s" %(lookupguide, field.lookup_ge)
+                                ret += f'{ifblock} ({lookupguide} >= {field.lookup_ge.upper()})'
+                                subtree_text = f"{lookupguide} >= {field.lookup_ge}"
                             elif field.lookup_le:
-                                ret += '%s (%s <= %s)' %(ifblock, lookupguide, field.lookup_le.upper())
-                                subtree_text = "%s <= %s" %(lookupguide, field.lookup_le)
+                                ret += f'{ifblock} ({lookupguide} <= {field.lookup_le.upper()})'
+                                subtree_text = f"{lookupguide} <= {field.lookup_le}"
                             elif field.lookup_eq:
                                 if field.lookup_eq == "*":
                                     ret += ' else'
-                                    subtree_text = "any %s" %(lookupguide)
+                                    subtree_text = f"any {lookupguide}"
                                 elif field.lookup_eq == "skip":
                                     continue
                                 else:
-                                    ret += '%s (%s == %s)' %(ifblock, lookupguide, field.lookup_eq.upper())
-                                    subtree_text = "%s is %s" %(lookupguide, field.lookup_eq)
+                                    ret += f'{ifblock} ({lookupguide} == {field.lookup_eq.upper()})'
+                                    subtree_text = f"{lookupguide} is {field.lookup_eq}"
 
                             ret += self.indent_out(' {\n')
                             self.incr_indent()
                             if debug:
-                                ret += self.indent_out('/* start union : %s / maxsize: %s */\n' %(self.name, self.maxsize))
+                                ret += self.indent_out(f'/* start union : {self.name} / maxsize: {self.maxsize} */\n')
                             currsize = 0
                             # dissect field
 
-                            ret += self.indent_out('ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "%s");\n' %subtree_text)
-                            ret += '%s' %field.dissect()
+                            ret += self.indent_out(f'ptvcursor_add_text_with_subtree(cursor, SUBTREE_UNDEFINED_LENGTH, ett_skinny_tree, "{subtree_text}");\n')
+                            ret += f'{field.dissect()}'
                             ret += self.indent_out('ptvcursor_pop_subtree(cursor);\n')
 
                             currsize += field.intsize
@@ -997,7 +997,7 @@ def xml2obj(src):
                             ret += self.indent_out('}')
                             ifblock = ' else if'
                         else:
-                            ret += '/* ERROR %s, missing lookup_guide */' %field.dissect()
+                            ret += f'/* ERROR {field.dissect()}, missing lookup_guide */'
             ret += '\n'
 
             return ret
@@ -1045,7 +1045,7 @@ def xml2obj(src):
 
     builder = TreeBuilder()
     xml.sax.parse(src, builder)
-    return list(builder.root._attrs.values())[0]
+    return next(iter(builder.root._attrs.values()))
 
 #       skinny = xml2obj('SkinnyProtocolOptimized.xml')
 #       for message in skinny.message:

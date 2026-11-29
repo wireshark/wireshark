@@ -18,8 +18,10 @@ import pytest
 @pytest.fixture
 def check_outputformat(cmd_tshark, request, dirs, capture_file):
     def check_outputformat_real(format_option, pcap_file='dhcp.pcap',
-                                extra_args=[], expected=None, multiline=False, env=None):
+                                extra_args=None, expected=None, multiline=False, env=None):
         ''' Check a capture file against a sample, in json format. '''
+        if extra_args is None:
+            extra_args = []
         tshark_proc = subprocess.run([cmd_tshark, '-r', capture_file(pcap_file),
                                       '-T', format_option] + extra_args,
                                       check=True, capture_output=True, encoding='utf-8', env=env)
