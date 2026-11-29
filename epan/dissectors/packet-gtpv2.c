@@ -977,6 +977,7 @@ static expert_field ei_gtpv2_ie;
 static expert_field ei_gtpv2_int_size_not_handled;
 static expert_field ei_gtpv2_apn_too_long;
 static expert_field ei_gtpv2_ie_nesting_too_deep;
+static expert_field ei_gtpv2_piggyback_nested;
 
 static int gtpv2_tap;
 
@@ -10025,7 +10026,10 @@ dissect_gtpv2(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* data
      * then another GTPv2-C message with its own header and body shall be present
      * at the end of the current message.
      */
-    if (p_flag) {
+    if (p_flag && p_get_proto_depth(pinfo, proto_gtpv2) > 0) {
+        /* Only one message is piggybacked, not a chain of them */
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_gtpv2_piggyback_nested, tvb, msg_length + 4);
+    } else if (p_flag) {
         tvbuff_t   *new_p_tvb;
         /* Octets 3 to 4 represent the Length field. This field shall indicate the
          * length of the message in octets excluding the
@@ -10035,7 +10039,9 @@ dissect_gtpv2(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* data
         col_append_str(pinfo->cinfo, COL_INFO, " / ");
         col_set_fence(pinfo->cinfo, COL_INFO);
         increment_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_gtpv2, 1);
         dissect_gtpv2(new_p_tvb, pinfo, tree, NULL);
+        p_set_proto_depth(pinfo, proto_gtpv2, 0);
         decrement_dissection_depth(pinfo);
     }
 
@@ -13690,6 +13696,7 @@ void proto_register_gtpv2(void)
         { &ei_gtpv2_mbms_session_duration_secs, { "gtpv2.mbms_session_duration_secs.unknown", PI_PROTOCOL, PI_WARN, "Seconds out of allowed range", EXPFILL }},
         { &ei_gtpv2_ie, { "gtpv2.ie_type.reserved", PI_PROTOCOL, PI_WARN, "IE type Zero is Reserved and should not be used", EXPFILL }},
         { &ei_gtpv2_int_size_not_handled, { "gtpv2.ie_type.int_size_not_handled", PI_PROTOCOL, PI_WARN, "Integer size not handled yet", EXPFILL } },
+        { &ei_gtpv2_piggyback_nested, { "gtpv2.piggyback_nested", PI_MALFORMED, PI_ERROR, "A piggybacked message cannot have another piggybacked message", EXPFILL }},
         { &ei_gtpv2_ie_nesting_too_deep, { "gtpv2.ie_nesting_too_deep", PI_PROTOCOL, PI_ERROR, "Grouped IE nesting too deep", EXPFILL }},
         { &ei_gtpv2_apn_too_long, { "gtpv2.apn_too_long", PI_PROTOCOL, PI_WARN, "APN encoding has more than 100 octets", EXPFILL } },
     };
