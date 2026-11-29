@@ -553,6 +553,8 @@ static expert_field ei_gtp_unknown_extension_header;
 static expert_field ei_gtp_unknown_pdu_type;
 static expert_field ei_gtp_source_type_unknown;
 static expert_field ei_gtp_cdr_rel_ext_invalid;
+static expert_field ei_gtp_session_list_full;
+static expert_field ei_gtp_tpdu_nesting;
 
 static const range_string assistance_info_type[] = {
     { 0,   0,   "UNKNOWN" },
@@ -2603,8 +2605,16 @@ gtp_info_hash(const void *key)
 {
     const gtp_info_t *k = (const gtp_info_t *)key;
 
-    /* The TEID is likely unique, so just use it. */
-    return g_int_hash(&k->teid);
+    /* Several addresses can share one TEID, so hash the address too */
+    return add_address_to_hash(g_int_hash(&k->teid), &k->addr);
+}
+
+static unsigned
+gtp_info_deint_hash(const void *key)
+{
+    const gtp_info_deint_t *k = (const gtp_info_deint_t *)key;
+
+    return add_address_to_hash(g_int_hash(&k->teid) ^ g_int_hash(&k->convid), &k->addr);
 }
 
 static gboolean
@@ -2707,12 +2717,20 @@ add_gtp_session(uint32_t frame, uint32_t session) {
     wmem_map_insert(session_table, GUINT_TO_POINTER(frame), GUINT_TO_POINTER(session));
 }
 
+/* Bound on the TEIDs and on the addresses that are tracked for a message,
+ * fill_map() inserts every combination of them. */
+#define GTP_SESSION_MAX_LIST 32
+/* Key of the per frame proto data saying the lists were full (0 is gtp_private_data_t) */
+#define GTP_SESSION_LIST_FULL_KEY 1
+
+/* Returns true when teid is in the list, or when the list is full, so
+ * that the caller does not add it. */
 bool
 teid_exists(uint32_t teid, wmem_list_t *teid_list) {
     wmem_list_frame_t *elem;
     uint32_t *info;
     bool found;
-    found = false;
+    found = wmem_list_count(teid_list) >= GTP_SESSION_MAX_LIST;
     elem = wmem_list_head(teid_list);
     while (!found && elem) {
         info = (uint32_t*)wmem_list_frame_data(elem);
@@ -2722,12 +2740,13 @@ teid_exists(uint32_t teid, wmem_list_t *teid_list) {
     return found;
 }
 
+/* Likewise for the addresses */
 bool
 ip_exists(address ip, wmem_list_t *ip_list) {
     wmem_list_frame_t *elem;
     address *info;
     bool found;
-    found = false;
+    found = wmem_list_count(ip_list) >= GTP_SESSION_MAX_LIST;
     elem = wmem_list_head(ip_list);
     while (!found && elem) {
         info = (address*)wmem_list_frame_data(elem);
@@ -11262,7 +11281,16 @@ dissect_gtp_common(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
         if (args && !PINFO_FD_VISITED(pinfo)) {
             /* We insert the lists inside the table. GTP looks the TEIDs
              * up without the conversation, so it ignores deinterlacing */
+            if (wmem_list_count(args->teid_list) >= GTP_SESSION_MAX_LIST ||
+                    wmem_list_count(args->ip_list) >= GTP_SESSION_MAX_LIST) {
+                /* The lists are only filled on the first pass: remember it */
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_gtp, GTP_SESSION_LIST_FULL_KEY, GUINT_TO_POINTER(1));
+            }
             fill_map(args->teid_list, args->ip_list, pinfo->num, 0, 1, pinfo->pool, args->replaced_list);
+        }
+        if (args && p_get_proto_data(wmem_file_scope(), pinfo, proto_gtp, GTP_SESSION_LIST_FULL_KEY)) {
+            expert_add_info_format(pinfo, gtp_tree, &ei_gtp_session_list_full,
+                "More than %d TEIDs or addresses, the rest is not tracked for the session", GTP_SESSION_MAX_LIST);
         }
         /* Use sequence number to track Req/Resp pairs except GTP' message "Data Record Transfer Response".
          * For "Data Record Transfer Response" sequence numbers are analysed inside decoder of TLV "Requests Responded".
@@ -13312,6 +13340,8 @@ proto_register_gtp(void)
         { &ei_gtp_unknown_extension_header, { "gtp.unknown_extension_header", PI_PROTOCOL, PI_WARN, "Unknown extension header", EXPFILL }},
         { &ei_gtp_unknown_pdu_type, { "gtp.unknown_pdu_type", PI_PROTOCOL, PI_WARN, "Unknown PDU type", EXPFILL }},
         { &ei_gtp_source_type_unknown, { "gtp.source_type.unknown", PI_PROTOCOL, PI_WARN, "Unknown source type", EXPFILL }},
+        { &ei_gtp_session_list_full, { "gtp.session_list_full", PI_PROTOCOL, PI_NOTE, "Too many TEIDs or addresses", EXPFILL}},
+        { &ei_gtp_tpdu_nesting, { "gtp.tpdu_nesting", PI_MALFORMED, PI_ERROR, "Too many nested layers in the T-PDU", EXPFILL}},
         { &ei_gtp_cdr_rel_ext_invalid, { "gtp.cdr_rel_ext.invalid", PI_PROTOCOL, PI_WARN, "If Release Identifier is 0, Release Identifier Extension must be >= 16", EXPFILL}},
     };
 
@@ -13514,7 +13544,7 @@ proto_register_gtp(void)
     session_imsi = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
     frame_map = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), gtp_info_hash, gtp_info_equal);
     rejected_frames = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
-    frame_map_deint = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), gtp_info_hash, gtp_info_deint_equal);
+    frame_map_deint = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), gtp_info_deint_hash, gtp_info_deint_equal);
     teid_imsi = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
     fteid_imsi = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), gtp_info_hash, gtp_info_equal);
     register_init_routine(gtp_init);
