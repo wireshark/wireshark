@@ -18,6 +18,8 @@
 #include <epan/expert.h>
 #include <epan/tfs.h>
 #include <epan/reassemble.h>
+#include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include "packet-tcp.h"
 #include "packet-epmd.h"
 
@@ -309,6 +311,7 @@ static int ett_etf_fragment;
 static int ett_etf_fragments;
 
 static expert_field ei_erldp_unknown_tag;
+static expert_field ei_erldp_too_deep;
 
 /* Preferences */
 static bool erldp_desegment = true;
@@ -474,6 +477,10 @@ static int dissect_etf_big_ext(tvbuff_t *tvb, packet_info *pinfo, int offset, ui
       return offset + len;
 }
 
+/* Limit for nested terms (tuples, lists, maps) in one PDU, so that the
+ * recursion ends before the tree depth limit. */
+#define ERLDP_MAX_NESTING 100
+
 // NOLINTNEXTLINE(misc-no-recursion)
 static int dissect_etf_type_content(uint8_t tag, packet_info *pinfo, tvbuff_t *tvb, int offset, proto_tree *tree, const char **value_str) {
   int32_t int_val;
@@ -487,6 +494,12 @@ static int dissect_etf_type_content(uint8_t tag, packet_info *pinfo, tvbuff_t *t
     NULL
   };
 
+  unsigned nesting = p_get_proto_depth(pinfo, proto_erldp);
+  if (nesting >= ERLDP_MAX_NESTING) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_erldp_too_deep, tvb, offset);
+    return tvb_reported_length(tvb);
+  }
+  p_set_proto_depth(pinfo, proto_erldp, nesting + 1);
   increment_dissection_depth(pinfo);
 
   switch (tag) {
@@ -803,6 +816,7 @@ static int dissect_etf_type_content(uint8_t tag, packet_info *pinfo, tvbuff_t *t
   }
 
   decrement_dissection_depth(pinfo);
+  p_set_proto_depth(pinfo, proto_erldp, nesting);
 
   return offset;
 }
@@ -1116,7 +1130,7 @@ static void dissect_erldp_handshake(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 }
 
 /*--- dissect_erldp_pdu -------------------------------------------------*/
-static int dissect_erldp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_) {
+static int dissect_erldp_pdu_int(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree) {
   int offset;
   uint32_t msg_len;
   uint8_t type;
@@ -1168,6 +1182,23 @@ static int dissect_erldp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
   }
 
   return tvb_captured_length(tvb);
+}
+
+/* An exception in one PDU must not leave the dissection depth or the term
+ * nesting raised for the next PDU of the same frame. */
+static int dissect_erldp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_) {
+  unsigned saved_depth = pinfo->dissection_depth;
+  volatile int ret = 0;
+
+  p_set_proto_depth(pinfo, proto_erldp, 0);
+  TRY {
+    ret = dissect_erldp_pdu_int(tvb, pinfo, tree);
+  } FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_erldp, 0);
+  } ENDTRY;
+
+  return ret;
 }
 
 /*--- get_erldp_pdu_len -------------------------------------------------*/
@@ -1633,6 +1664,8 @@ void proto_register_erldp(void) {
   static ei_register_info ei[] = {
     { &ei_erldp_unknown_tag, { "erldp.unknown_tag", PI_UNDECODED, PI_WARN,
                         "Unknown term tag; the rest of the message is not decoded", EXPFILL }},
+    { &ei_erldp_too_deep, { "erldp.too_deep", PI_PROTOCOL, PI_WARN,
+                        "Terms nested too deeply; the rest of the message is not decoded", EXPFILL }},
   };
 
   expert_module_t *expert_erldp;
