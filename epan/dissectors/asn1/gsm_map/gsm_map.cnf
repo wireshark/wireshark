@@ -241,6 +241,10 @@ MAP-DialoguePDU				B "0.4.0.0.1.1.1.1" "map-DialogueAS"
 %(DEFAULT_BODY)s
   actx->external.direct_ref_present = (actx->external.direct_reference != NULL) ? true : false;
 
+#.FN_HDR PrivateExtension
+  actx->external.direct_ref_present = false;
+  actx->external.direct_reference = NULL;
+
 #.FN_BODY PrivateExtension/extType
   proto_tree *ext_tree;
   ext_tree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_gsm_map_extension_data, NULL, "Extension Data");
@@ -768,7 +772,7 @@ MAP-DialoguePDU				B "0.4.0.0.1.1.1.1" "map-DialogueAS"
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 #.FN_BODY Ext2-QoS-Subscribed VAL_PTR = &parameter_tvb
 
@@ -778,7 +782,7 @@ MAP-DialoguePDU				B "0.4.0.0.1.1.1.1" "map-DialogueAS"
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext2_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext2_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 #.FN_BODY Ext3-QoS-Subscribed VAL_PTR = &parameter_tvb
 
@@ -788,7 +792,7 @@ MAP-DialoguePDU				B "0.4.0.0.1.1.1.1" "map-DialogueAS"
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext3_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext3_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 #.FN_BODY Ext4-QoS-Subscribed VAL_PTR = &parameter_tvb
 
@@ -798,7 +802,7 @@ MAP-DialoguePDU				B "0.4.0.0.1.1.1.1" "map-DialogueAS"
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext4_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext4_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 #.FN_BODY GSN-Address VAL_PTR = &parameter_tvb
 
@@ -1202,7 +1206,7 @@ MAP interfaces
   if(data_tag == 16) {
    %(DEFAULT_BODY)s
   } else {
-    dissect_gsm_map_ericsson_SriResData2(true, tvb, 0, actx, tree, hf_gsm_map_ericsson_SRIResType2_item);
+    offset = dissect_gsm_map_ericsson_SriResData2(true, tvb, offset, actx, tree, hf_gsm_map_ericsson_SRIResType2_item);
   }
 
 #.TYPE_ATTR

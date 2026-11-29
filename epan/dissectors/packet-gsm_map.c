@@ -3893,6 +3893,9 @@ static const ber_sequence_t gsm_map_PrivateExtension_sequence[] = {
 
 static unsigned
 dissect_gsm_map_PrivateExtension(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  actx->external.direct_ref_present = false;
+  actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    gsm_map_PrivateExtension_sequence, hf_index, ett_gsm_map_PrivateExtension);
 
@@ -12161,7 +12164,7 @@ dissect_gsm_map_ms_Ext_QoS_Subscribed(bool implicit_tag _U_, tvbuff_t *tvb _U_, 
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 
   return offset;
@@ -12190,7 +12193,7 @@ dissect_gsm_map_ms_Ext2_QoS_Subscribed(bool implicit_tag _U_, tvbuff_t *tvb _U_,
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext2_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext2_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 
   return offset;
@@ -12209,7 +12212,7 @@ dissect_gsm_map_ms_Ext3_QoS_Subscribed(bool implicit_tag _U_, tvbuff_t *tvb _U_,
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext3_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext3_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 
   return offset;
@@ -12228,7 +12231,7 @@ dissect_gsm_map_ms_Ext4_QoS_Subscribed(bool implicit_tag _U_, tvbuff_t *tvb _U_,
 
 	if (!parameter_tvb)
 		return offset;
-	dissect_gsm_map_ext4_qos_subscribed(tvb, actx->pinfo, tree, actx);
+	dissect_gsm_map_ext4_qos_subscribed(parameter_tvb, actx->pinfo, tree, actx);
 
 
   return offset;
@@ -21646,7 +21649,7 @@ dissect_gsm_map_ericsson_SRIResType(bool implicit_tag _U_, tvbuff_t *tvb _U_, un
                                       gsm_map_ericsson_SRIResType_sequence_of, hf_index, ett_gsm_map_ericsson_SRIResType);
 
   } else {
-    dissect_gsm_map_ericsson_SriResData2(true, tvb, 0, actx, tree, hf_gsm_map_ericsson_SRIResType2_item);
+    offset = dissect_gsm_map_ericsson_SriResData2(true, tvb, offset, actx, tree, hf_gsm_map_ericsson_SRIResType2_item);
   }
 
 
@@ -24910,8 +24913,9 @@ dissect_gsm_map(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
   proto_item  *item=NULL;
   proto_tree  *tree=NULL;
   /* Used for gsm_map TAP */
-  static      gsm_map_tap_rec_t tap_rec;
+  gsm_map_tap_rec_t *tap_rec;
   int         op_idx;
+  uint32_t    saved_opcode = opcode;
   asn1_ctx_t asn1_ctx;
   gsm_map_private_info_t *gsm_map_priv;
 
@@ -24924,6 +24928,7 @@ dissect_gsm_map(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
   gsm_map_priv = wmem_new0(pinfo->pool, gsm_map_private_info_t);
   gsm_map_priv->tcap_private = (struct tcap_private_t *)data;
   asn1_ctx.value_ptr = gsm_map_priv;
+  sms_encoding = SMS_ENCODING_NOT_SET;
 
   /* create display subtree for the protocol */
   item = proto_tree_add_item(parent_tree, proto_gsm_map, tvb, 0, -1, ENC_NA);
@@ -24933,12 +24938,14 @@ dissect_gsm_map(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
   try_val_to_str_idx(opcode, gsm_map_opr_code_strings, &op_idx);
 
   if (op_idx != -1) {
-    tap_rec.invoke = (gsmmap_pdu_type == 1) ? true : false;
-    tap_rec.opcode = opcode;
-    tap_rec.size = gsm_map_pdu_size;
+    tap_rec = wmem_new(pinfo->pool, gsm_map_tap_rec_t);
+    tap_rec->invoke = (gsmmap_pdu_type == 1) ? true : false;
+    tap_rec->opcode = opcode;
+    tap_rec->size = gsm_map_pdu_size;
 
-    tap_queue_packet(gsm_map_tap, pinfo, &tap_rec);
+    tap_queue_packet(gsm_map_tap, pinfo, tap_rec);
   }
+  opcode = saved_opcode;
 
   return tvb_captured_length(tvb);
 }
@@ -24970,8 +24977,9 @@ dissect_gsm_map_sccp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
   proto_item  *item=NULL;
   proto_tree  *tree=NULL;
   /* Used for gsm_map TAP */
-  static      gsm_map_tap_rec_t tap_rec;
+  gsm_map_tap_rec_t *tap_rec;
   int         op_idx;
+  uint32_t    saved_opcode = opcode;
   asn1_ctx_t asn1_ctx;
   gsm_map_private_info_t *gsm_map_priv;
 
@@ -24984,6 +24992,7 @@ dissect_gsm_map_sccp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
   gsm_map_priv = wmem_new0(pinfo->pool, gsm_map_private_info_t);
   gsm_map_priv->sccp_msg_info = (sccp_msg_info_t *)data;
   asn1_ctx.value_ptr = gsm_map_priv;
+  sms_encoding = SMS_ENCODING_NOT_SET;
 
   /* create display subtree for the protocol */
   item = proto_tree_add_item(parent_tree, proto_gsm_map, tvb, 0, -1, ENC_NA);
@@ -24993,12 +25002,14 @@ dissect_gsm_map_sccp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
   try_val_to_str_idx(opcode, gsm_map_opr_code_strings, &op_idx);
 
   if (op_idx != -1) {
-    tap_rec.invoke = (gsmmap_pdu_type == 1) ? true : false;
-    tap_rec.opcode = opcode;
-    tap_rec.size = gsm_map_pdu_size;
+    tap_rec = wmem_new(pinfo->pool, gsm_map_tap_rec_t);
+    tap_rec->invoke = (gsmmap_pdu_type == 1) ? true : false;
+    tap_rec->opcode = opcode;
+    tap_rec->size = gsm_map_pdu_size;
 
-    tap_queue_packet(gsm_map_tap, pinfo, &tap_rec);
+    tap_queue_packet(gsm_map_tap, pinfo, tap_rec);
   }
+  opcode = saved_opcode;
 
   return tvb_captured_length(tvb);
 }
