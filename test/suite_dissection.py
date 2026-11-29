@@ -52542,6 +52542,47 @@ class TestDissectDtlsCoverage:
             '89\tHTTP\tHTTP/1.1 200 OK',
         ]
 
+    def test_dtls_robust(self, cmd_tshark, capture_file, test_env):
+        '''dtls_robust.pcap.gz, in one and two passes. Frames 1-6 are the
+        ClientHello and ServerHello of three sessions that negotiate a
+        connection ID; frames 7-9 are one tls12_cid record each on a new
+        conversation, in the order of sessions 2, 0, 1, and each is
+        matched to its session by the CID alone (the Connection ID shown
+        is the server CID of that session; "TLS: Look up DTLS connection
+        IDs in a map"). Frames 10-12 hold 1350 one octet fragments of one
+        handshake message in three datagrams: the first 1000 are added to
+        the reassembly, the other 350, all in frame 12, get
+        dtls.handshake.too_many_fragments ("DTLS: Limit the number of
+        fragments of a handshake message").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dtls_robust.pcap.gz'),
+                    '-Y', 'frame.number >= 7 && frame.number <= 9',
+                    '-Tfields', '-eframe.number', '-edtls.record.connection_id',
+                    '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '7\t717273\tConnection ID',
+                '8\t5152\tConnection ID',
+                '9\t6162\tConnection ID',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dtls_robust.pcap.gz'),
+                    '-Y', 'dtls.handshake.too_many_fragments',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            lines = stdout.splitlines()
+            assert len(lines) == 1
+            number, messages = lines[0].split('\t')
+            assert number == '12'
+            assert messages.count('Too many fragments in the handshake message,'
+                                  ' fragment not reassembled') == 350
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dtls_robust.pcap.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
 
 class TestDissectDtp:
     def test_dtp_protocols(self, cmd_tshark, capture_file, test_env):
