@@ -229,10 +229,17 @@ static channel_info_t *upcoming_channel;
 
 /* Called when an exception unwinds out of an OpenLogicalChannel(Ack), so
  * that no pointer into freed packet memory is left behind. */
+static h223_lc_params      *h223_lc_params_temp;
+static h223_lc_params      *h223_fw_lc_params;
+static h223_lc_params      *h223_rev_lc_params;
+
 static void h245_reset_upcoming(void *dummy _U_)
 {
   upcoming_olc = NULL;
   upcoming_channel = NULL;
+  h223_lc_params_temp = NULL;
+  h223_fw_lc_params = NULL;
+  h223_rev_lc_params = NULL;
 }
 
 /* NonStandardParameter */
@@ -284,9 +291,6 @@ static dissector_handle_t   h245_lc_dissector;
 static uint16_t             h245_lc_temp;
 static uint16_t             h223_fw_lc_num;
 static uint16_t             h223_rev_lc_num;
-static h223_lc_params      *h223_lc_params_temp;
-static h223_lc_params      *h223_fw_lc_params;
-static h223_lc_params      *h223_rev_lc_params;
 static h223_add_lc_handle_t h223_add_lc_handle;
 
 static void h223_lc_init( void )
