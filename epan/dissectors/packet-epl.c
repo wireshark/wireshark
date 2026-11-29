@@ -2075,10 +2075,11 @@ static struct read_req *
 convo_read_req_get(struct epl_convo *convo, packet_info *pinfo, uint8_t SendSequenceNumber)
 {
 	unsigned i;
-	uint32_t seq_p_key = (ETHERTYPE_EPL_V2 << 16) | convo->seq_send;
+	/* the key is per frame, p_get_proto_data() is keyed by frame already */
+	uint32_t seq_p_key = (ETHERTYPE_EPL_V2 << 16);
 	struct read_req *req = (struct read_req*)p_get_proto_data(wmem_file_scope(), pinfo, proto_epl, seq_p_key);
 
-	if (req)
+	if (req || PINFO_FD_VISITED(pinfo))
 		return req;
 
 	for (i = 0; i < array_length(convo->read_reqs); i++)
@@ -3413,8 +3414,11 @@ dissect_epl_asnd_ires(struct epl_convo *convo, proto_tree *epl_tree, tvbuff_t *t
 	if (device_type != convo->device_type)
 		convo = epl_get_convo(pinfo, CONVO_FOR_RESPONSE | CONVO_ALWAYS_CREATE);
 
-	convo->response_time = response_time;
-	convo->device_type   = device_type;
+	if (!PINFO_FD_VISITED(pinfo))
+	{
+		convo->response_time = response_time;
+		convo->device_type   = device_type;
+	}
 
 	ti = proto_tree_add_item(epl_tree, hf_epl_asnd_identresponse_dt, tvb, offset, 2, ENC_LITTLE_ENDIAN);
 
@@ -3437,11 +3441,13 @@ dissect_epl_asnd_ires(struct epl_convo *convo, proto_tree *epl_tree, tvbuff_t *t
 
 	offset += 4;
 
-	convo->vendor_id = tvb_get_letohl(tvb, offset);
+	if (!PINFO_FD_VISITED(pinfo))
+		convo->vendor_id = tvb_get_letohl(tvb, offset);
 	proto_tree_add_item(epl_tree, hf_epl_asnd_identresponse_vid, tvb, offset, 4, ENC_LITTLE_ENDIAN);
 	offset += 4;
 
-	convo->product_code = tvb_get_letohl(tvb, offset);
+	if (!PINFO_FD_VISITED(pinfo))
+		convo->product_code = tvb_get_letohl(tvb, offset);
 	proto_tree_add_item(epl_tree, hf_epl_asnd_identresponse_productcode, tvb, offset, 4, ENC_LITTLE_ENDIAN);
 	offset += 4;
 
@@ -3929,7 +3935,8 @@ dissect_epl_sdo_command(proto_tree *epl_tree, tvbuff_t *tvb, packet_info *pinfo,
 		{
 			int opts = is_response ? CONVO_FOR_RESPONSE : CONVO_FOR_REQUEST;
 			struct epl_convo *convo = epl_get_convo(pinfo, opts);
-			convo->seq_send = seq;
+			if (!PINFO_FD_VISITED(pinfo))
+				convo->seq_send = seq;
 
 			switch (command_id)
 			{
@@ -5067,18 +5074,21 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 		col_append_fstr(pinfo->cinfo, COL_INFO, "/%s)",val_to_str_ext_const((subindex|(idx<<16)), &sod_index_names, "User Defined"));
 
 		/* Cache object for read in next response */
-		req = convo_read_req_set(convo, convo->seq_send);
-		req->idx = idx;
-		req->subindex = subindex;
-		if (obj)
+		if (!PINFO_FD_VISITED(pinfo))
 		{
-			req->info = subobj ? &subobj->info : &obj->info;
-			req->index_name = obj->info.name;
-		}
-		else
-		{
-			req->info = NULL;
-			req->index_name = NULL;
+			req = convo_read_req_set(convo, convo->seq_send);
+			req->idx = idx;
+			req->subindex = subindex;
+			if (obj)
+			{
+				req->info = subobj ? &subobj->info : &obj->info;
+				req->index_name = obj->info.name;
+			}
+			else
+			{
+				req->info = NULL;
+				req->index_name = NULL;
+			}
 		}
 	}
 	else
