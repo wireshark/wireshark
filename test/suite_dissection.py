@@ -74558,6 +74558,22 @@ class TestDissectH245:
                                       encoding='utf-8', env=test_env, timeout=300)
         assert 'tsapIdentifier: 6000' in out
 
+    def test_h245_returned_function_recursion(self, cmd_tshark, capture_file, test_env):
+        '''h245_returned_function.pcap.gz: an Exported PDU record for h245dg
+        with 10 levels of functionNotSupported whose returnedFunction holds
+        the next message. The nesting is cut off with the expert info
+        h245.returned_function_too_deep, and there is no "Dissector bug"
+        exception, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('h245_returned_function.pcap.gz'),
+                    '-Y', 'h245.returned_function_too_deep', '-Tfields', '-eframe.number',
+                    '-e_ws.expert.message'), encoding='utf-8', env=test_env, timeout=300)
+            assert stdout.splitlines() == ['1\tReturned function nested too deeply']
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('h245_returned_function.pcap.gz'),
+                    '-V'), encoding='utf-8', env=test_env, timeout=300)
+            assert 'Dissector bug' not in stdout
+            assert 'Returned function nested too deeply' in stdout
+
 
 class TestDissectH248_10:
     '''H.248.10 (package chp, Media Gateway Resource Congestion Handling)
