@@ -22,6 +22,13 @@
 #include "packet-e164.h"
 #include "expert.h"
 
+/* An ASCII digit as a value of 0-15; other bytes must not give a negative value to shift. */
+static unsigned
+e164_utf8_digit(tvbuff_t *tvb, int offset)
+{
+	return (unsigned)(tvb_get_uint8(tvb, offset) - '0') & 0x0f;
+}
+
 void proto_register_e164(void);
 
 const value_string E164_country_code_value[] = {
@@ -563,11 +570,11 @@ dissect_e164_cc(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offset,
 		/* XXX - do we need to worry about leading 0s? */
 		/* Read only the digits the number has */
 		ndigits = tvb_captured_length_remaining(tvb, cc_offset);
-		cc  = (tvb_get_uint8(tvb, cc_offset)   - '0') << 8;
+		cc  = e164_utf8_digit(tvb, cc_offset) << 8;
 		if (ndigits > 1)
-			cc |= (tvb_get_uint8(tvb, cc_offset+1) - '0') << 4;
+			cc |= e164_utf8_digit(tvb, cc_offset+1) << 4;
 		if (ndigits > 2)
-			cc |= (tvb_get_uint8(tvb, cc_offset+2) - '0');
+			cc |= e164_utf8_digit(tvb, cc_offset+2);
 		break;
 	}
 
@@ -726,7 +733,7 @@ dissect_e164_cc(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offset,
 			id_code = (tvb_get_uint8(tvb, cc_offset + 1) & 0xf0) >> 4;
 			break;
 		case E164_ENC_UTF8:
-			id_code = tvb_get_uint8(tvb, cc_offset + cc_length) - '0';
+			id_code = e164_utf8_digit(tvb, cc_offset + cc_length);
 			break;
 		}
 		bcd_ok = (id_code <= 9);
@@ -750,8 +757,8 @@ dissect_e164_cc(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offset,
 			id_code |= tvb_get_uint8(tvb, cc_offset + 2) & 0x0f;
 			break;
 		case E164_ENC_UTF8:
-			id_code  = (tvb_get_uint8(tvb, cc_offset+cc_length)   - '0') << 4;
-			id_code |= (tvb_get_uint8(tvb, cc_offset+cc_length+1) - '0');
+			id_code  = e164_utf8_digit(tvb, cc_offset+cc_length) << 4;
+			id_code |= e164_utf8_digit(tvb, cc_offset+cc_length+1);
 			break;
 		}
 		bcd_ok = convert_bcd_to_dec(id_code, &id_code);
@@ -776,9 +783,9 @@ dissect_e164_cc(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offset,
 			id_code |= (tvb_get_uint8(tvb, cc_offset + 2) & 0xf0) >> 4;
 			break;
 		case E164_ENC_UTF8:
-			id_code  = (tvb_get_uint8(tvb, cc_offset+cc_length)   - '0') << 8;
-			id_code |= (tvb_get_uint8(tvb, cc_offset+cc_length+1) - '0') << 4;
-			id_code |= (tvb_get_uint8(tvb, cc_offset+cc_length+2) - '0');
+			id_code  = e164_utf8_digit(tvb, cc_offset+cc_length) << 8;
+			id_code |= e164_utf8_digit(tvb, cc_offset+cc_length+1) << 4;
+			id_code |= e164_utf8_digit(tvb, cc_offset+cc_length+2);
 			break;
 		}
 		if ((id_code & 0x0ff0) == 0x510 &&
@@ -792,7 +799,7 @@ dissect_e164_cc(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offset,
 				id_code = (id_code << 4) | (tvb_get_uint8(tvb, cc_offset + 3) & 0x0f);
 				break;
 			case E164_ENC_UTF8:
-				id_code = (id_code << 4) | (tvb_get_uint8(tvb, cc_offset + cc_length + 3) - '0');
+				id_code = (id_code << 4) | e164_utf8_digit(tvb, cc_offset + cc_length + 3);
 				break;
 			}
 			bcd_ok = convert_bcd_to_dec(id_code, &id_code);
