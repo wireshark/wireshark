@@ -727,7 +727,7 @@ bool DecodeAsModel::copyRow(int dst_row, int src_row)
 
     QVector<int> roles;
     roles << Qt::EditRole << Qt::BackgroundRole;
-    emit dataChanged(index(dst_row, 0), index(dst_row, columnCount()), roles);
+    emit dataChanged(index(dst_row, 0), index(dst_row, columnCount() - 1), roles);
 
     refreshInherited();
     return true;
