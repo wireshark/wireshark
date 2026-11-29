@@ -57904,6 +57904,47 @@ class TestDissectEnip:
             '0x07\t2', '0x07\t3', '0x08\t', '0x09\t', '0x0a\t', '0x20\t',
         ]
 
+    def test_enip_fwdopen_connections(self, cmd_tshark, capture_file, test_env):
+        '''A class 1 Forward Open with an electronic key in the connection
+        path, its reply and an I/O frame, then a Forward Open and reply
+        delivered through Exported PDU without address tags. The I/O frame
+        shows the saved connection path (its tree used a freed tvb, so PDML
+        and JSON output crashed or read freed memory); the frames without
+        addresses dissect as Forward Open without a crash ("ENIP: Fix use
+        after free and NULL address in Forward Open handling"). The output
+        is the same in one and two passes.'''
+        fn = capture_file('enip_fwdopen_connections.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= warning',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-ecip.cm.ot_connid', '-ecip.cm.conn_serial_num',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\tCIP CM\t0x80000003\t0x0103',
+                '2\tCIP CM\t0x80000003\t0x0103',
+                '3\tCIP I/O\t\t',
+                '4\tCIP CM\t0x80000003\t0x0103',
+                '5\tCIP CM\t0x80000003\t0x0103',
+            ]
+            for fmt in (('-Tpdml',), ('-Tjson', '-x')):
+                stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                        *fmt), encoding='utf-8', env=test_env)
+                assert 'Forward Open Connection Path: [Key], Assembly' in stdout
+                if fmt == ('-Tpdml',):
+                    assert stdout.count('Electronic Key Segment') >= 3
+                else:
+                    assert stdout.count('"cip.ekey.compatibility":') >= 3
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', fn,
+                    '-Y', 'frame.number == 3', '-V',
+                ), encoding='utf-8', env=test_env)
+            assert 'Forward Open Connection Path: [Key], Assembly, Instance: 0x01, ' \
+                   'Connection Point: 0x96, Connection Point: 0x64' in stdout
+
 
 class TestDissectEnrp:
     def test_enrp_protocols(self, cmd_tshark, capture_file, test_env):
