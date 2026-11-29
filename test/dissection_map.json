@@ -1092,21 +1092,10 @@
    "epan/dissectors/packet-dcerpc-wzcsvc.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
-  "TestDissectDcm": [
-   "epan/dissectors/packet-dcm.c"
-  ],
-  "TestDissectDcom": [
-   "epan/dissectors/packet-dcerpc.c",
-   "epan/dissectors/packet-dcom-dispatch.c",
-   "epan/dissectors/packet-dcom.c"
-  ],
   "TestDissectDcomIfaces": [
    "epan/dissectors/packet-dcerpc.c",
    "epan/dissectors/packet-dcom-sysact.c",
    "epan/dissectors/packet-dcom-typeinfo.c"
-  ],
-  "TestDissectDcpEtsi": [
-   "epan/dissectors/packet-dcp-etsi.c"
   ],
   "TestDissectDdtp": [
    "epan/dissectors/packet-ddtp.c"
@@ -1133,9 +1122,6 @@
    "epan/dissectors/packet-dect-nwk.c",
    "epan/dissectors/packet-syslog.c"
   ],
-  "TestDissectDectNr": [
-   "epan/dissectors/packet-dect-nr.c"
-  ],
   "TestDissectDectNrTap": [
    "epan/dissectors/packet-dect-nr-tap.c",
    "epan/dissectors/packet-dect-nr.c"
@@ -1153,11 +1139,6 @@
    "epan/dissectors/packet-exported_pdu.c",
    "epan/dissectors/packet-socketcan.c"
   ],
-  "TestDissectDhcp": [
-   "epan/dissectors/file-file.c",
-   "epan/dissectors/packet-dhcp.c",
-   "epan/dissectors/packet-tftp.c"
-  ],
   "TestDissectDhcpFailover": [
    "epan/dissectors/packet-dhcp-failover.c"
   ],
@@ -1165,14 +1146,6 @@
    "epan/dissectors/packet-dhcp.c",
    "epan/dissectors/packet-dhcpv6.c",
    "epan/dissectors/packet-radius.c"
-  ],
-  "TestDissectDiameter": [
-   "epan/dissectors/packet-diameter.c",
-   "epan/dissectors/packet-diameter_3gpp.c",
-   "epan/dissectors/packet-eap.c",
-   "epan/dissectors/packet-gsm_sms.c",
-   "epan/dissectors/packet-p1.c",
-   "epan/dissectors/packet-xml.c"
   ],
   "TestDissectDiffservMplsCommon": [
    "epan/dissectors/packet-diffserv-mpls-common.c",
@@ -1207,9 +1180,6 @@
   "TestDissectDlt": [
    "epan/dissectors/packet-dlt.c"
   ],
-  "TestDissectDmp": [
-   "epan/dissectors/packet-dmp.c"
-  ],
   "TestDissectDmx": [
    "epan/dissectors/packet-dmx.c"
   ],
@@ -1217,24 +1187,11 @@
    "epan/dissectors/packet-dnp.c",
    "plugins/epan/irda/packet-irda.c"
   ],
-  "TestDissectDnsCoverage": [
-   "epan/dissectors/packet-dns.c",
-   "epan/dissectors/packet-ntlmssp.c",
-   "epan/dissectors/packet-spnego.c",
-   "epan/dissectors/packet-tls.c"
-  ],
   "TestDissectDoIrp": [
    "epan/dissectors/packet-do-irp.c"
   ],
   "TestDissectDocsis": [
    "epan/dissectors/packet-docsis.c"
-  ],
-  "TestDissectDocsisMacmgmt": [
-   "epan/dissectors/packet-docsis-macmgmt.c",
-   "epan/dissectors/packet-docsis-tlv.c"
-  ],
-  "TestDissectDof": [
-   "epan/dissectors/packet-dof.c"
   ],
   "TestDissectDoip": [
    "epan/dissectors/packet-doip.c"
@@ -1270,10 +1227,6 @@
   "TestDissectDrbd": [
    "epan/dissectors/packet-drbd.c"
   ],
-  "TestDissectDrda": [
-   "epan/dissectors/packet-drda.c",
-   "epan/dissectors/packet-http.c"
-  ],
   "TestDissectDsi": [
    "epan/dissectors/packet-afp.c",
    "epan/dissectors/packet-dsi.c"
@@ -1287,9 +1240,6 @@
   ],
   "TestDissectDtcpIp": [
    "epan/dissectors/packet-dtcp-ip.c"
-  ],
-  "TestDissectDtlsCoverage": [
-   "epan/dissectors/packet-dtls.c"
   ],
   "TestDissectDtp": [
    "epan/dissectors/packet-dtp.c"
@@ -1374,9 +1324,6 @@
    "epan/dissectors/packet-gtpv2.c",
    "epan/dissectors/packet-nas_5gs.c",
    "epan/dissectors/packet-nas_eps.c"
-  ],
-  "TestDissectE2ap": [
-   "epan/dissectors/packet-e2ap.c"
   ],
   "TestDissectEap": [
    "epan/dissectors/packet-eap.c",
@@ -1613,9 +1560,6 @@
   ],
   "TestDissectExtrememesh": [
    "epan/dissectors/packet-extrememesh.c"
-  ],
-  "TestDissectF1ap": [
-   "epan/dissectors/packet-f1ap.c"
   ],
   "TestDissectF5ethtrailer": [
    "epan/dissectors/packet-exported_pdu.c",
