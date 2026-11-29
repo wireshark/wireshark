@@ -72844,6 +72844,32 @@ class TestDissectGtp:
             assert sessions[279] != sessions[288]
             assert {sessions[n] for n in range(288, 294)} == {sessions[288]}
 
+    def test_gtp_seqnum_matching(self, cmd_tshark, capture_file, test_env):
+        '''gtp_seqmatch.pcap.gz: frame 1 is a Version Not Supported with sequence
+        number 5, frames 2/3 an Echo pair with that number, frames 4-203 hundred
+        Echo pairs that all use sequence number 7. Every response links to its
+        own request ("GTP: Index matched request/response pairs by frame"), frame 1
+        has no link, and one pass and -2 agree on "Response To"; only the
+        forward "Response In" of a request is known on the second pass.'''
+        result = {}
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('gtp_seqmatch.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-egtp.response_to', '-egtp.response_in'),
+                    encoding='utf-8', env=test_env, timeout=120)
+            rows = {r[0]: r[1:] for r in (l.split('\t') for l in out.splitlines())}
+            assert len(rows) == 203
+            assert rows['1'][0] == '' and rows['1'][1] == ''
+            assert rows['3'][0] == '2'
+            for i in range(100):
+                assert rows[str(5 + 2 * i)][0] == str(4 + 2 * i)
+                assert rows[str(4 + 2 * i)][0] == ''
+                if passes:
+                    assert rows[str(4 + 2 * i)][1] == str(5 + 2 * i)
+                else:
+                    assert rows[str(4 + 2 * i)][1] == ''
+            result[passes] = {k: v[0] for k, v in rows.items()}
+        assert result[()] == result[('-2',)]
+
     def test_gtp_prime(self, cmd_tshark, capture_file, test_env):
         '''GTP' data record transfer: record format, release and the IEs after the Data
         Record Packet IE (reproducer: the IE following the data record was lost).'''
@@ -73868,6 +73894,31 @@ class TestDissectGtpSession:
             ]
             rows = self.imsi_rows(cmd_tshark, capture_file, test_env, *passes)
             assert ['001010000000002', '5', '18'] in rows
+
+    def test_gtp_session_list_limits(self, cmd_tshark, capture_file, test_env):
+        '''gtp_session_limits.pcap.gz: frame 1 is a Create PDP Context Request
+        with 40 TEID and 40 GSN Address IEs; the session lists hold 32, so the
+        expert info gtp.session_list_full is raised, in one pass and with -2
+        ("GTP: Bound the session tracking maps").
+        Frames 2-4 are GTPv2 Create Session Requests whose ten F-TEIDs share one
+        TEID; they dissect in full and get a session each.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *GTP_SESSION_OPTS, *passes,
+                    '-r', capture_file('gtp_session_limits.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.expert.message',
+                    '-e_ws.malformed', '-egtpv2.f_teid_gre_key', '-egtpv2.session',
+                    '-Eoccurrence=f',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[1] for r in rows] == ['GTP', 'GTPv2', 'GTPv2', 'GTPv2']
+            assert [r[3] for r in rows] == [''] * 4
+            assert rows[0][2] == 'More than 32 TEIDs or addresses, the rest is not tracked for the session'
+            assert [r[4] for r in rows[1:]] == ['0x00001234'] * 3
+            assert [r[5] for r in rows[1:]] == ['2', '3', '4']
+            stdout = subprocess.check_output((cmd_tshark, *GTP_SESSION_OPTS, *passes,
+                    '-r', capture_file('gtp_session_limits.pcap.gz'), '-Y', 'frame.number == 2',
+                    '-Tfields', '-egtpv2.f_teid_gre_key'), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['0x00001234,' * 9 + '0x00001234']
 
     def test_gtp_session_without_imsi(self, cmd_tshark, capture_file, test_env):
         '''A Modify Bearer Request to an unknown TEID (frame 9) starts a
