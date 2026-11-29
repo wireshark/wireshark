@@ -37364,6 +37364,35 @@ class TestDissectDcerpc:
         rows = [l.split()[:3] for l in stdout.splitlines() if l.split()[:1] in (['15'], ['23'])]
         assert rows == [['15', 'NetShareEnumAll', '2'], ['23', 'NetDiskEnum', '5']]
 
+    def test_dcerpc_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''600 truncated WINREG SetValue requests (the data array claims
+        1000 bytes and none follow) and a well-formed one in one TCP
+        segment: each truncated request is malformed, none leaves the
+        dissection depth raised, so the well-formed request is dissected
+        and there is no "Dissector bug". Connectionless requests with
+        fragment numbers 8191 and 8192 get no expert info, 8193 and 65535
+        (the limit is 8192) get "Fragment number ... is above the limit".
+        One pass and two passes give the same result.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_depth_leak.pcap.gz'),
+                    '-Y', 'winreg.winreg_SetValue.size == 4',
+                    '-Tfields', '-eframe.number', '-ewinreg.winreg_SetValue.data',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['5\t97,98,99,100']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_depth_leak.pcap.gz'),
+                    '-q', '-z', 'expert,warn',
+                ), encoding='utf-8', env=test_env)
+            assert 'Dissector bug' not in stdout
+            assert 'Errors (600)' in stdout
+            assert ['600', 'Malformed', 'WINREG'] in [l.split()[:3] for l in stdout.splitlines()]
+            assert 'Warns (2)' in stdout
+            assert 'Fragment number 8193 is above the limit of 8192' in stdout
+            assert 'Fragment number 65535 is above the limit of 8192' in stdout
+            assert 'Fragment number 8192 ' not in stdout
+            assert 'Fragment number 8191 ' not in stdout
+
 
 class TestDissectDcerpcDceSmall:
     # Opnum names of the interfaces that only register them, in opnum order
