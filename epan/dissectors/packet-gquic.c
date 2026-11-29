@@ -1488,6 +1488,14 @@ dissect_gquic_tag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *gquic_tree, uns
             break;
             case TAG_SCFG:{
                 uint32_t scfg_tag_number;
+                tvbuff_t *scfg_tvb;
+
+                if (tag_len < 8) {
+                    /* Too short for the SCFG header */
+                    expert_add_info(pinfo, ti_len, &ei_gquic_tag_length);
+                    tag_offset += tag_len;
+                    break;
+                }
 
                 proto_tree_add_item(tag_tree, hf_gquic_tag_scfg, tvb, tag_offset_start + tag_offset, 4, ENC_ASCII);
                 tag_offset += 4;
@@ -1495,10 +1503,12 @@ dissect_gquic_tag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *gquic_tree, uns
                 scfg_tag_number = tvb_get_uint32(tvb, tag_offset_start + tag_offset, ENC_LITTLE_ENDIAN);
                 tag_offset += 4;
 
-                /* Each tag takes 8 bytes of the remaining data */
-                if (scfg_tag_number > (uint32_t)tvb_reported_length_remaining(tvb, tag_offset_start + tag_offset) / 8)
-                    scfg_tag_number = tvb_reported_length_remaining(tvb, tag_offset_start + tag_offset) / 8;
-                dissect_gquic_tag(tvb, pinfo, tag_tree, tag_offset_start + tag_offset, scfg_tag_number);
+                /* The nested tags are limited to the data of this tag; each
+                 * takes 8 bytes of it. */
+                if (scfg_tag_number > (uint32_t)(tag_len - 8) / 8)
+                    scfg_tag_number = (uint32_t)(tag_len - 8) / 8;
+                scfg_tvb = tvb_new_subset_length(tvb, tag_offset_start + tag_offset, tag_len - 8);
+                dissect_gquic_tag(scfg_tvb, pinfo, tag_tree, 0, scfg_tag_number);
                 tag_offset += tag_len - 4 - 4;
                 }
             break;
