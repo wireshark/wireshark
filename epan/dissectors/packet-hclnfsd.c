@@ -114,6 +114,10 @@ dissect_hclnfsd_gids(tvbuff_t *tvb, int offset, packet_info *pinfo _U_, proto_tr
 	}
 	offset += 4;
 
+	/* Do not count more gids than the packet can hold (also avoids 32-bit wrap) */
+	if (ngids > (unsigned)tvb_reported_length_remaining(tvb, offset) / 4)
+		ngids = (unsigned)tvb_reported_length_remaining(tvb, offset) / 4;
+
 	if (gidtree)
 	{
 		for (ngids_i = 0; ngids_i < ngids; ngids_i++)
