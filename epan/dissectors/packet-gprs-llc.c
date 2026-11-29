@@ -498,7 +498,7 @@ dissect_llcgprs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
 	addr_fld = tvb_get_uint8(tvb, offset);
 	offset++;
 
-	if (addr_fld > 128 )
+	if (addr_fld & 0x80)
 	{
 		col_set_str(pinfo->cinfo, COL_INFO, "Invalid packet - Protocol Discriminator bit is set to 1");
 		return offset;
@@ -657,7 +657,7 @@ dissect_llcgprs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
 			/* It is a SACK frame */
 		{
 			/* TODO: length is fudged - it is not correct */
-			uint32_t sack_length = llc_data_length - offset;
+			uint32_t sack_length = ((unsigned)offset < llc_data_length) ? llc_data_length - offset : 0;
 
 			if (tree)
 			{
@@ -674,10 +674,10 @@ dissect_llcgprs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
 							    location, 1, r_byte);
 					location++;
 				}
-
-				/* step past the r bitmap */
-				offset += sack_length;
 			}
+
+			/* step past the r bitmap, with or without a tree */
+			offset += sack_length;
 		}
 
 		crc_length = llc_data_length;
