@@ -97,6 +97,23 @@ static bool dissect_h1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         return false;
     }
 
+    /* Validate the block types before we add anything */
+    if (tvb_captured_length(tvb) >= 3) {
+        unsigned voffset = 3;
+        unsigned vlen = tvb_get_uint8(tvb, 2);
+
+        while (voffset < vlen && tvb_captured_length_remaining(tvb, voffset) >= 2) {
+            uint8_t vtype = tvb_get_uint8(tvb, voffset);
+            uint8_t vblock_len = tvb_get_uint8(tvb, voffset + 1);
+
+            if (!try_val_to_str(vtype, block_type_vals))
+                return false;
+            if (vblock_len == 0)
+                break;
+            voffset += vblock_len;
+        }
+    }
+
     col_set_str (pinfo->cinfo, COL_PROTOCOL, "H1");
     col_set_str(pinfo->cinfo, COL_INFO, "S5: ");
 
@@ -116,10 +133,6 @@ static bool dissect_h1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         block_type = tvb_get_uint8(tvb, offset);
         block_len = tvb_get_uint8(tvb, offset+1);
 
-        if (!try_val_to_str(block_type, block_type_vals)) {
-            /* XXX - should we skip unknown blocks? */
-            return false;
-        }
         if (block_len == 0) {
             /* XXX - expert info */
             break;
