@@ -267,6 +267,10 @@ dissect_darwin_dpib_id(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
 
+    if (!optval) {
+        return 0;
+    }
+
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->dpib_id = optval->uint32val;
     darwin->present_opts |= PINFO_DARWIN_MD_HAS_DPIB_ID;
@@ -278,6 +282,10 @@ static int
 dissect_darwin_effective_dpib_id(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
+
+    if (!optval) {
+        return 0;
+    }
 
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->effective_dpib_id = optval->uint32val;
@@ -291,6 +299,10 @@ dissect_darwin_svc_code(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree 
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
 
+    if (!optval) {
+        return 0;
+    }
+
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->svc_code = optval->uint32val;
     darwin->present_opts |= PINFO_DARWIN_MD_HAS_SVC_CODE;
@@ -302,6 +314,10 @@ static int
 dissect_darwin_md_flags(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
+
+    if (!optval) {
+        return 0;
+    }
 
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->md_flags = optval->uint32val;
@@ -315,6 +331,10 @@ dissect_darwin_flow_id(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
 
+    if (!optval) {
+        return 0;
+    }
+
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->flow_id = optval->uint32val;
     darwin->present_opts |= PINFO_DARWIN_MD_HAS_FLOW_ID;
@@ -327,6 +347,10 @@ dissect_darwin_trace_tag(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
 
+    if (!optval) {
+        return 0;
+    }
+
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->trace_tag = optval->uint32val;
     darwin->present_opts |= PINFO_DARWIN_MD_HAS_TRACE_TAG;
@@ -338,6 +362,10 @@ static int
 dissect_darwin_drop_reason(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
+
+    if (!optval) {
+        return 0;
+    }
 
     const value_string *domain_vals = NULL;
 
@@ -380,6 +408,10 @@ dissect_darwin_drop_line(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
 
+    if (!optval) {
+        return 0;
+    }
+
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->drop_line = optval->uint32val;
     darwin->present_opts |= PINFO_DARWIN_MD_HAS_DROP_LINE;
@@ -392,6 +424,10 @@ dissect_darwin_drop_func(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
 
+    if (!optval) {
+        return 0;
+    }
+
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->drop_func = optval->stringval;
     darwin->present_opts |= PINFO_DARWIN_MD_HAS_DROP_FUNC;
@@ -403,6 +439,10 @@ static int
 dissect_darwin_comp_gencnt(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
 {
     wtap_optval_t* optval = (wtap_optval_t*)data;
+
+    if (!optval) {
+        return 0;
+    }
 
     struct darwin_md* darwin = get_darwin_proto_data(pinfo);
     darwin->comp_gencnt = optval->uint32val;
