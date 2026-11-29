@@ -49573,6 +49573,49 @@ class TestDissectDnsCoverage:
             assert row in rows
         assert ('   retrans.example.com', 1) in rows
 
+    def test_dns_robust(self, cmd_tshark, capture_file, test_env):
+        '''dns_robust.pcap.gz, in one and two passes. Frame 1 has 16
+        answers named by a pointer to a run of twenty 63 octet labels that
+        ends in a pointer to its own start: every name is "<Name too long>"
+        and the frame is dissected at once ("DNS: Bound the work done for
+        compression pointer loops"). Frame 2 is an answer named by a
+        pointer to itself: "<Name contains a pointer that loops>". Frames
+        3-5 have an EDNS option with a bad length (KEY_TAG of 3 octets,
+        CLIENT_SUBNET of 2, COOKIE of 5) followed by a KEY_TAG option that
+        is still decoded; the CLIENT_SUBNET and COOKIE options get
+        dns.rr.opt.bad_length, not an exception ("DNS: Fix decoding of EDNS
+        options and A6 records"). Frame 6 is an A6 record with the prefix
+        length 200: dns.a6.prefix_len.invalid. Frame 7 is a valid A6
+        record, decoded.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dns_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-edns.resp.name',
+                    '-edns.opt.key_tag', '-e_ws.expert.message',
+                    '-edns.a6.prefix_name', '-edns.a6.prefix_len.invalid',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert len(rows) == 7
+            assert rows[0][1].split(',') == ['<Name too long>'] * 16
+            assert rows[1][1] == '<Name contains a pointer that loops>'
+            assert rows[2][2] == '4369,8738'
+            assert rows[2][3] == ''
+            assert rows[3][2] == '13107'
+            assert rows[3][3] == 'Length too long for any type of IP address.'
+            assert rows[4][2] == '17476'
+            assert rows[4][3] == 'Length too long for any type of IP address.'
+            assert rows[5][3] == 'A6 prefix length 200 is greater than 128'
+            assert rows[6][3] == ''
+            assert rows[6][4] == 'p.example.com'
+            for i in (0, 1, 2, 6):
+                assert '_ws.malformed' not in rows[i]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dns_robust.pcap.gz'),
+                    '-Y', 'dns.a6.prefix_len.invalid || dns.rr.opt.bad_length',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['4', '5', '6']
+
 
 class TestDissectDoIrp:
     def test_do_irp_protocols(self, cmd_tshark, capture_file, test_env):
