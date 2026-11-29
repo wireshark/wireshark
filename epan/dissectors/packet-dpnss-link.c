@@ -90,7 +90,7 @@ dissect_dpnss_link(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
 	proto_tree *dpnss_link_tree;
 	uint8_t     octet;
 	tvbuff_t   *protocol_data_tvb;
-	uint16_t    protocol_data_length;
+	unsigned    protocol_data_length;
 	bool        uton;
 
 	/* Make entries in src and dst column. Only the DPNSS records of
