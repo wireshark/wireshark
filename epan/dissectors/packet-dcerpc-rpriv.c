@@ -26,7 +26,7 @@ static int hf_rpriv_opnum;
 static int hf_rpriv_get_eptgt_rqst_authn_svc;
 static int hf_rpriv_get_eptgt_rqst_authz_svc;
 static int hf_rpriv_get_eptgt_rqst_var1;
-/* static int hf_rpriv_get_eptgt_rqst_key_size; */
+static int hf_rpriv_get_eptgt_rqst_key_size;
 static int hf_rpriv_get_eptgt_rqst_key_size2;
 static int hf_rpriv_get_eptgt_rqst_key_t;
 static int hf_rpriv_get_eptgt_rqst_key_t2;
@@ -60,7 +60,7 @@ rpriv_dissect_get_eptgt_rqst (tvbuff_t *tvb, unsigned offset,
 	offset = dissect_ndr_uint32(tvb, offset, pinfo, tree, di, drep, hf_rpriv_get_eptgt_rqst_authz_svc, &authz_svc);
 	offset = dissect_ndr_uint32(tvb, offset, pinfo, tree, di, drep, hf_rpriv_get_eptgt_rqst_var1, &var1);
 	offset += 276;
-	offset = dissect_ndr_uint32(tvb, offset, pinfo, tree, di, drep, hf_rpriv_get_eptgt_rqst_key_size2, &key_size);
+	offset = dissect_ndr_uint32(tvb, offset, pinfo, tree, di, drep, hf_rpriv_get_eptgt_rqst_key_size, &key_size);
 	/* advance to get size of cell, and princ */
 
 	tvb_ensure_bytes_exist64(tvb, offset, key_size);
@@ -101,10 +101,8 @@ proto_register_rpriv (void)
 		  { "Authn_Svc", "rpriv.get_eptgt_rqst_authn_svc", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
 		{ &hf_rpriv_get_eptgt_rqst_authz_svc,
 		  { "Authz_Svc", "rpriv.get_eptgt_rqst_authz_svc", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
-#if 0
 		{ &hf_rpriv_get_eptgt_rqst_key_size,
 		  { "Key_Size", "rpriv.get_eptgt_rqst_key_size", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
-#endif
 		{ &hf_rpriv_get_eptgt_rqst_var1,
 		  { "Var1", "rpriv.get_eptgt_rqst_var1", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
 		{ &hf_rpriv_get_eptgt_rqst_key_size2,
