@@ -676,7 +676,7 @@ dissect_fcdns_gfdid (tvbuff_t *tvb, proto_tree *req_tree, bool isreq)
                 desclen = tvb_get_uint8 (tvb, offset);
                 proto_tree_add_item (req_tree, hf_fcdns_rply_fc4desc, tvb,
                                      offset, desclen, ENC_NA);
-                tot_len -= 255; /* descriptors are aligned to 255 bytes */
+                tot_len -= 256; /* each descriptor takes 256 bytes */
                 offset += 256;
             }
         }
