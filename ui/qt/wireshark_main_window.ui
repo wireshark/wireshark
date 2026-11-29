@@ -301,9 +301,9 @@
     <addaction name="actionHelpSampleCaptures"/>
     <addaction name="actionHelpReleaseNotes"/>
     <addaction name="separator"/>
-    <addaction name="actionHelpAbout"/>
-    <addaction name="separator"/>
     <addaction name="actionHelpCheckUpdates"/>
+    <addaction name="separator"/>
+    <addaction name="actionHelpAbout"/>
    </widget>
    <widget class="QMenu" name="menuGo">
     <property name="title">
