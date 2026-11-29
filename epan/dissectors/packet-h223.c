@@ -856,7 +856,7 @@ dissect_mux_payload_by_me_list( tvbuff_t *tvb, packet_info *pinfo,
     uint32_t sublist_len;
     int i;
     increment_dissection_depth(pinfo);
-    while ( me ) {
+    while ( me && offset < len ) {
         if ( me->sublist ) {
             if ( me->repeat_count == 0 ) {
                 sublist_len = mux_element_sublist_size(pinfo, me->sublist);
@@ -871,10 +871,17 @@ dissect_mux_payload_by_me_list( tvbuff_t *tvb, packet_info *pinfo,
                                                              ctype, circuit_id);
                 }
             } else {
-                for(i = 0; i < me->repeat_count; ++i)
+                /* Stop when the payload is used up or an iteration consumed
+                 * nothing: nested repeat counts (up to 65535 each) would
+                 * otherwise multiply into an endless walk. */
+                for (i = 0; i < me->repeat_count && offset < len; ++i) {
+                    uint32_t prev_offset = offset;
                     offset = dissect_mux_payload_by_me_list( tvb, pinfo, pkt_offset, pdu_tree,
                                                              call_info, me->sublist, offset, endOfMuxSdu,
                                                              ctype, circuit_id);
+                    if (offset == prev_offset)
+                        break;
+                }
             }
         } else {
             if ( me->repeat_count == 0 )
