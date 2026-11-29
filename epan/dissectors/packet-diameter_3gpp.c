@@ -786,7 +786,8 @@ dissect_diameter_3gpp_ms_timezone(tvbuff_t *tvb, packet_info *pinfo _U_, proto_t
     proto_tree_add_item(tree, hf_diameter_3gpp_timezone_adjustment, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset++;
 
-    diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "Timezone: GMT %c %d hours %d minutes %s",
+    if (diam_sub_dis)
+        diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "Timezone: GMT %c %d hours %d minutes %s",
         sign,
         hours,
         minutes,
@@ -871,7 +872,8 @@ dissect_diameter_3gpp_af_requested_data(tvbuff_t* tvb, packet_info* pinfo _U_, p
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_af_requested_data_flags,
                                       ett_diameter_3gpp_af_requested_data_flags,
@@ -934,7 +936,8 @@ dissect_diameter_3gpp_uar_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_uar_flags_flags, ett_diameter_3gpp_uar_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -1366,7 +1369,8 @@ dissect_diameter_3gpp_sar_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_sar_flags,
         ett_diameter_3gpp_sar_flags, diameter_3gpp_sar_fields, ENC_BIG_ENDIAN, BMT_NO_APPEND);
@@ -1420,7 +1424,8 @@ dissect_diameter_3gpp_req_nodes(tvbuff_t* tvb, packet_info* pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     /* Change to BMT_NO_FALSE if the list gets to long(?)*/
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_req_nodes,
@@ -1510,14 +1515,16 @@ dissect_diameter_3gpp_rai(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tre
     length = tvb_reported_length(tvb);
 
     if(length==12) {
-        diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "MCC %s, MNC %s, LAC 0x%s, RAC 0x%s",
+        if (diam_sub_dis)
+            diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "MCC %s, MNC %s, LAC 0x%s, RAC 0x%s",
             tvb_get_string_enc(pinfo->pool, tvb,  0, 3, ENC_UTF_8|ENC_NA), /* MCC 3 digits */
             tvb_get_string_enc(pinfo->pool, tvb,  3, 3, ENC_UTF_8|ENC_NA), /* MNC 3 digits */
             tvb_get_string_enc(pinfo->pool, tvb,  6, 4, ENC_UTF_8|ENC_NA), /* LCC 4 digits */
             tvb_get_string_enc(pinfo->pool, tvb, 10, 2, ENC_UTF_8|ENC_NA)  /* RAC 2 digits */
             );
     } else {
-        diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "MCC %s, MNC %s, LAC 0x%s, RAC 0x%s",
+        if (diam_sub_dis)
+            diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "MCC %s, MNC %s, LAC 0x%s, RAC 0x%s",
             tvb_get_string_enc(pinfo->pool, tvb,  0, 3, ENC_UTF_8|ENC_NA), /* MCC 3 digits */
             tvb_get_string_enc(pinfo->pool, tvb,  3, 2, ENC_UTF_8|ENC_NA), /* MNC 2 digits */
             tvb_get_string_enc(pinfo->pool, tvb,  5, 4, ENC_UTF_8|ENC_NA), /* LCC 4 digits */
@@ -1976,7 +1983,8 @@ dissect_diameter_3gpp_ulr_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_ulr_flags, ett_diameter_3gpp_ulr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -1996,7 +2004,8 @@ dissect_diameter_3gpp_ula_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_ula_flags, ett_diameter_3gpp_ula_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2010,7 +2019,9 @@ dissect_diameter_3gpp_visited_plmn_id(tvbuff_t *tvb, packet_info *pinfo, proto_t
     diam_sub_dis_t *diam_sub_dis = (diam_sub_dis_t*)data;
 
     if (length == 3) {
-        diam_sub_dis->avp_str = dissect_e212_mcc_mnc_wmem_packet_str(tvb, pinfo, tree, 0, E212_NONE, true);
+        char *plmn_str = dissect_e212_mcc_mnc_wmem_packet_str(tvb, pinfo, tree, 0, E212_NONE, true);
+        if (diam_sub_dis)
+            diam_sub_dis->avp_str = plmn_str;
     } else {
         proto_tree_add_expert(tree, pinfo, &ei_diameter_3gpp_plmn_id_wrong_len, tvb, 0, length);
     }
@@ -2064,7 +2075,8 @@ dissect_diameter_3gpp_dsr_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_dsr_flags, ett_diameter_3gpp_dsr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2083,7 +2095,8 @@ dissect_diameter_3gpp_dsa_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_dsa_flags, ett_diameter_3gpp_dsa_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2114,7 +2127,8 @@ dissect_diameter_3gpp_acc_res_data(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_acc_res_dat_flags, ett_diameter_3gpp_dsa_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2149,7 +2163,8 @@ dissect_diameter_3gpp_pua_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_pua_flags, ett_diameter_3gpp_pua_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2177,7 +2192,8 @@ dissect_diameter_3gpp_nor_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_nor_flags, ett_diameter_3gpp_nor_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
@@ -2217,7 +2233,8 @@ dissect_diameter_3gpp_idr_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_idr_flags, ett_diameter_3gpp_idr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2239,7 +2256,8 @@ dissect_diameter_3gpp_ppr_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_ppr_flags, ett_diameter_3gpp_ppr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2259,7 +2277,8 @@ dissect_diameter_3gpp_aaa_fail_flags(tvbuff_t *tvb, packet_info *pinfo _U_, prot
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_aaa_fail_flags, ett_diameter_3gpp_aaa_fail_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2280,7 +2299,8 @@ dissect_diameter_3gpp_der_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_der_flags, ett_diameter_3gpp_der_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2300,7 +2320,8 @@ dissect_diameter_3gpp_dea_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_dea_flags, ett_diameter_3gpp_dea_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2320,7 +2341,8 @@ dissect_diameter_3gpp_rar_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_rar_flags, ett_diameter_3gpp_rar_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2339,7 +2361,8 @@ dissect_diameter_3gpp_der_s6b_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_der_s6b_flags, ett_diameter_3gpp_der_s6b_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
@@ -2359,7 +2382,8 @@ dissect_diameter_3gpp_emergency_services(tvbuff_t *tvb, packet_info *pinfo _U_, 
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_emergency_services_flags, ett_diameter_3gpp_emergency_services_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2383,7 +2407,8 @@ dissect_diameter_3gpp_pur_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_pur_flags, ett_diameter_3gpp_pur_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
@@ -2407,7 +2432,8 @@ dissect_diameter_3gpp_clr_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_clr_flags, ett_diameter_3gpp_clr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2429,7 +2455,8 @@ dissect_diameter_3gpp_uvr_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_uvr_flags, ett_diameter_3gpp_uvr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2451,7 +2478,8 @@ dissect_diameter_3gpp_uva_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_uva_flags, ett_diameter_3gpp_uva_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2491,7 +2519,8 @@ dissect_diameter_3gpp_subscription_data_flags(tvbuff_t *tvb, packet_info *pinfo 
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_subscription_data_flags, ett_diameter_3gpp_subscription_data_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2513,7 +2542,8 @@ dissect_diameter_3gpp_wlan_offloadability_eutran(tvbuff_t *tvb, packet_info *pin
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_wlan_offloadability_eutran, ett_diameter_3gpp_wlan_offloadability_eutran, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2535,7 +2565,8 @@ dissect_diameter_3gpp_wlan_offloadability_utran(tvbuff_t *tvb, packet_info *pinf
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_wlan_offloadability_utran, ett_diameter_3gpp_wlan_offloadability_utran, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2552,7 +2583,9 @@ dissect_diameter_3gpp_group_plmn_id(tvbuff_t *tvb, packet_info *pinfo, proto_tre
     diam_sub_dis_t *diam_sub_dis = (diam_sub_dis_t*)data;
 
     if (length == 3) {
-        diam_sub_dis->avp_str = dissect_e212_mcc_mnc_wmem_packet_str(tvb, pinfo, tree, 0, E212_NONE, true);
+        char *plmn_str = dissect_e212_mcc_mnc_wmem_packet_str(tvb, pinfo, tree, 0, E212_NONE, true);
+        if (diam_sub_dis)
+            diam_sub_dis->avp_str = plmn_str;
     } else {
         proto_tree_add_expert(tree, pinfo, &ei_diameter_3gpp_plmn_id_wrong_len, tvb, 0, length);
     }
@@ -2577,7 +2610,8 @@ dissect_diameter_3gpp_air_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_air_flags, ett_diameter_3gpp_air_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2600,7 +2634,8 @@ dissect_diameter_3gpp_preferred_data_mode(tvbuff_t *tvb, packet_info *pinfo _U_,
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_preferred_data_mode, ett_diameter_3gpp_preferred_data_mode, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2623,7 +2658,8 @@ dissect_diameter_3gpp_v2x_permission(tvbuff_t *tvb, packet_info *pinfo _U_, prot
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_v2x_permission, ett_diameter_3gpp_v2x_permission, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2647,7 +2683,8 @@ dissect_diameter_3gpp_core_network_restrictions(tvbuff_t *tvb, packet_info *pinf
         diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
         /* Hide the item created in packet-diameter.c and only show the one created here */
-        proto_item_set_hidden(diam_sub_dis_inf->item);
+        if (diam_sub_dis_inf)
+            proto_item_set_hidden(diam_sub_dis_inf->item);
     }
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_core_network_restrictions, ett_diameter_3gpp_core_network_restrictions, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2687,7 +2724,8 @@ dissect_diameter_3gpp_supported_gad_shapes(tvbuff_t* tvb, packet_info* pinfo _U_
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_supported_gad_shapes, ett_diameter_3gpp_supported_gad_shapes, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
 
@@ -2732,7 +2770,8 @@ dissect_diameter_3gpp_deferred_location_type(tvbuff_t *tvb, packet_info *pinfo _
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_deferred_location_type, ett_diameter_3gpp_deferred_location_type, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
 
@@ -2754,7 +2793,8 @@ dissect_diameter_3gpp_plr_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_plr_flags, ett_diameter_3gpp_plr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2776,7 +2816,8 @@ dissect_diameter_3gpp_pla_flags(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_pla_flags, ett_diameter_3gpp_pla_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -2899,7 +2940,8 @@ dissect_diameter_3gpp_supported_monitoring_events(tvbuff_t* tvb, packet_info* pi
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_supported_monitoring_events, ett_diameter_3gpp_supported_monitoring_events, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 8;
 }
@@ -2921,7 +2963,8 @@ dissect_diameter_3gpp_rir_flags(tvbuff_t* tvb, packet_info* pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_rir_flags, ett_diameter_3gpp_rir_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
 }
@@ -3011,7 +3054,8 @@ dissect_diameter_3gpp_srr_flags(tvbuff_t* tvb, packet_info* pinfo _U_, proto_tre
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_srr_flags, ett_diameter_3gpp_srr_flags, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
 }
@@ -3034,7 +3078,8 @@ dissect_diameter_3gpp_mwd_status(tvbuff_t* tvb, packet_info* pinfo _U_, proto_tr
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_mwd_status, ett_diameter_3gpp_mwd_status, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
 }
@@ -3054,7 +3099,8 @@ dissect_diameter_3gpp_mbms_bearer_event(tvbuff_t *tvb, packet_info *pinfo _U_, p
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_mbms_bearer_event, ett_diameter_3gpp_mbms_bearer_event, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -3084,7 +3130,8 @@ dissect_diameter_3gpp_mbms_bearer_result(tvbuff_t *tvb, packet_info *pinfo _U_, 
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_mbms_bearer_result, ett_diameter_3gpp_mbms_bearer_result, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -3107,7 +3154,8 @@ dissect_diameter_3gpp_tmgi_allocation_result(tvbuff_t *tvb, packet_info *pinfo _
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_tmgi_allocation_result, ett_diameter_3gpp_tmgi_allocation_result, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
@@ -3128,7 +3176,8 @@ dissect_diameter_3gpp_tmgi_deallocation_result(tvbuff_t *tvb, packet_info *pinfo
     diam_sub_dis_t* diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
     /* Hide the item created in packet-diameter.c and only show the one created here */
-    proto_item_set_hidden(diam_sub_dis_inf->item);
+    if (diam_sub_dis_inf)
+        proto_item_set_hidden(diam_sub_dis_inf->item);
 
     proto_tree_add_bitmask_with_flags(tree, tvb, 0, hf_diameter_3gpp_tmgi_deallocation_result, ett_diameter_3gpp_tmgi_deallocation_result, flags, ENC_BIG_ENDIAN, BMT_NO_APPEND);
     return 4;
