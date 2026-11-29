@@ -1403,12 +1403,6 @@
   "TestDissectEnc": [
    "epan/dissectors/packet-enc.c"
   ],
-  "TestDissectEnip": [
-   "epan/dissectors/packet-arp.c",
-   "epan/dissectors/packet-cip.c",
-   "epan/dissectors/packet-enip.c",
-   "epan/dissectors/packet-lldp.c"
-  ],
   "TestDissectEnrp": [
    "epan/dissectors/packet-enrp.c"
   ],
@@ -1417,10 +1411,6 @@
   ],
   "TestDissectEobi": [
    "epan/dissectors/packet-eobi.c"
-  ],
-  "TestDissectEpl": [
-   "epan/dissectors/packet-epl.c",
-   "epan/dissectors/packet-xml.c"
   ],
   "TestDissectEplV1": [
    "epan/dissectors/packet-epl_v1.c"
@@ -1460,9 +1450,6 @@
   "TestDissectEtag": [
    "epan/dissectors/packet-etag.c"
   ],
-  "TestDissectEtch": [
-   "epan/dissectors/packet-etch.c"
-  ],
   "TestDissectEth": [
    "epan/dissectors/packet-bpdu.c",
    "epan/dissectors/packet-ccsds-sp.c",
@@ -1496,15 +1483,6 @@
   "TestDissectEtsiCardAppToolkit": [
    "epan/dissectors/packet-etsi_card_app_toolkit.c",
    "epan/dissectors/packet-gsm_sms.c"
-  ],
-  "TestDissectEtw": [
-   "epan/dissectors/packet-bthci_cmd.c",
-   "epan/dissectors/packet-bthci_evt.c",
-   "epan/dissectors/packet-etw.c",
-   "epan/dissectors/packet-http.c",
-   "epan/dissectors/packet-ldap.c",
-   "epan/dissectors/packet-mbim.c",
-   "epan/dissectors/packet-smb2.c"
   ],
   "TestDissectEvrc": [
    "epan/dissectors/packet-evrc.c",
@@ -1572,9 +1550,6 @@
   "TestDissectFc": [
    "epan/dissectors/packet-fc.c"
   ],
-  "TestDissectFc00": [
-   "epan/dissectors/packet-fc00.c"
-  ],
   "TestDissectFcct": [
    "epan/dissectors/packet-fcct.c",
    "epan/dissectors/packet-fcdns.c",
@@ -1618,10 +1593,6 @@
    "epan/dissectors/packet-fc.c",
    "epan/dissectors/packet-fcoib.c",
    "epan/dissectors/packet-x29.c"
-  ],
-  "TestDissectFcp": [
-   "epan/dissectors/packet-fc.c",
-   "epan/dissectors/packet-fcp.c"
   ],
   "TestDissectFcsb3": [
    "epan/dissectors/packet-fc.c",
@@ -1723,9 +1694,6 @@
   "TestDissectForces": [
    "epan/dissectors/packet-forces.c"
   ],
-  "TestDissectFortinetFgcp": [
-   "epan/dissectors/packet-fortinet-fgcp.c"
-  ],
   "TestDissectFortinetSso": [
    "epan/dissectors/packet-fortinet-sso.c"
   ],
@@ -1755,11 +1723,6 @@
   ],
   "TestDissectFtam": [
    "epan/dissectors/packet-ftam.c"
-  ],
-  "TestDissectFtdiFt": [
-   "epan/dissectors/packet-ftdi-ft.c",
-   "epan/dissectors/packet-ftdi-mpsse.c",
-   "epan/dissectors/packet-x11.c"
   ],
   "TestDissectFtdiMpsse": [
    "epan/dissectors/packet-ftdi-mpsse.c"
@@ -1814,9 +1777,6 @@
   ],
   "TestDissectGeneve": [
    "epan/dissectors/packet-geneve.c"
-  ],
-  "TestDissectGeonw": [
-   "epan/dissectors/packet-geonw.c"
   ],
   "TestDissectGfp": [
    "epan/dissectors/packet-gfp.c",
@@ -4823,10 +4783,6 @@
    "epan/dissectors/packet-sapsnc.c",
    "epan/dissectors/packet-x11.c"
   ],
-  "TestDissectSapenqueue": [
-   "epan/dissectors/packet-sapenqueue.c",
-   "epan/dissectors/packet-sapigs.c"
-  ],
   "TestDissectSaphdb": [
    "epan/dissectors/packet-saphdb.c"
   ],
@@ -5365,13 +5321,6 @@
   "TestDissectTdmop": [
    "epan/dissectors/packet-q931.c",
    "epan/dissectors/packet-tdmop.c"
-  ],
-  "TestDissectTds": [
-   "epan/dissectors/packet-gssapi.c",
-   "epan/dissectors/packet-ntlmssp.c",
-   "epan/dissectors/packet-spnego.c",
-   "epan/dissectors/packet-tds.c",
-   "epan/dissectors/packet-tls.c"
   ],
   "TestDissectTeamspeak2": [
    "epan/dissectors/packet-teamspeak2.c"
