@@ -292,7 +292,6 @@
     </widget>
     <addaction name="actionHelpContents"/>
     <addaction name="menuHelpManualPages"/>
-    <addaction name="actionHelpPersonalThemesFolder"/>
     <addaction name="separator"/>
     <addaction name="actionHelpWebsite"/>
     <addaction name="actionHelpFAQ"/>
@@ -3276,14 +3275,6 @@
   <action name="actionHelpReleaseNotes">
    <property name="text">
     <string>Release Notes</string>
-   </property>
-  </action>
-  <action name="actionHelpPersonalThemesFolder">
-   <property name="text">
-    <string>Personal Themes Folder</string>
-   </property>
-   <property name="toolTip">
-    <string>Open the folder that holds your own theme files</string>
    </property>
   </action>
   <action name="actionHelpCheckUpdates">

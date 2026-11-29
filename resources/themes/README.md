@@ -60,8 +60,8 @@ themes from a personal themes directory:
 
 For Stratoshark, substitute `stratoshark` / `Stratoshark` for `wireshark`
 / `Wireshark`.  The exact path is shown in the **About → Folders** dialog
-as *Personal Themes*; **Help → Personal Themes Folder** and the folder link
-under the theme list of the Theme Designer open it.
+as *Personal Themes*; the folder link under the theme list of the Theme Designer
+opens it.
 
 Personal themes use a **flat layout**: a single `.jsonc` file is dropped
 directly into the directory — no per-theme subdirectory.  The filename
