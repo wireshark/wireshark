@@ -384,13 +384,16 @@ dissect_lfbselecttlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int of
     proto_tree_add_item(tree, hf_forces_lfbselect_tlv_type_lfb_instanceid, tvb, offset+4, 4, ENC_BIG_ENDIAN);
 
     offset += 8;
-    while ((tvb_reported_length_remaining(tvb, offset) > TLV_TL_LENGTH) && (length_count > 12))
+    length_count -= 8;
+    /* Stay inside the LFB select TLV */
+    while ((tvb_reported_length_remaining(tvb, offset) > TLV_TL_LENGTH) && (length_count > TLV_TL_LENGTH))
     {
         tlv_length = tvb_get_ntohs(tvb, offset+2);
         dissect_operation_tlv(tvb, pinfo, tree, offset, tlv_length);
-        if (tlv_length < TLV_TL_LENGTH)
+        if ((tlv_length < TLV_TL_LENGTH) || (tlv_length > (unsigned)length_count))
             break;
         offset += tlv_length;
+        length_count -= tlv_length;
     }
 }
 
