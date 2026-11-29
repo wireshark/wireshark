@@ -206,7 +206,19 @@ static void dissect_fcsp_dhchap_auth_param(tvbuff_t *tvb, proto_tree *tree,
     }
 }
 
-static void dissect_fcsp_dhchap_challenge(tvbuff_t *tvb, proto_tree *tree)
+/* A 32-bit length field that goes beyond the data (0xFFFFFFFF would be -1,
+ * "to the end", as a length and wrap the offset) ends the dissection. */
+static bool fcsp_param_fits(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                            unsigned offset, uint32_t param_len)
+{
+    if (param_len > tvb_reported_length_remaining(tvb, offset)) {
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_auth_bad_param_len, tvb, offset);
+        return false;
+    }
+    return true;
+}
+
+static void dissect_fcsp_dhchap_challenge(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     unsigned offset = 12;
     uint32_t name_type;
@@ -236,19 +248,23 @@ static void dissect_fcsp_dhchap_challenge(tvbuff_t *tvb, proto_tree *tree)
         proto_tree_add_item_ret_uint(tree, hf_auth_dhchap_chal_len, tvb, offset+8,
                             4, ENC_BIG_ENDIAN, &param_len);
 
+        if (!fcsp_param_fits(tvb, pinfo, tree, offset+12, param_len))
+            return;
         proto_tree_add_item(tree, hf_auth_dhchap_chal_value, tvb, offset+12,
                             param_len, ENC_NA);
         offset += (param_len + 12);
 
         proto_tree_add_item_ret_uint(tree, hf_auth_dhchap_val_len, tvb, offset, 4, ENC_BIG_ENDIAN, &param_len);
 
+        if (!fcsp_param_fits(tvb, pinfo, tree, offset+4, param_len))
+            return;
         proto_tree_add_item(tree, hf_auth_dhchap_dhvalue, tvb, offset+4,
                             param_len, ENC_NA);
     }
 }
 
 
-static void dissect_fcsp_dhchap_reply(tvbuff_t *tvb, proto_tree *tree)
+static void dissect_fcsp_dhchap_reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     unsigned     offset = 12;
     uint32_t param_len;
@@ -256,24 +272,30 @@ static void dissect_fcsp_dhchap_reply(tvbuff_t *tvb, proto_tree *tree)
     if (tree) {
         proto_tree_add_item_ret_uint(tree, hf_auth_dhchap_rsp_len, tvb, offset, 4, ENC_BIG_ENDIAN, &param_len);
 
+        if (!fcsp_param_fits(tvb, pinfo, tree, offset+4, param_len))
+            return;
         proto_tree_add_item(tree, hf_auth_dhchap_rsp_value, tvb, offset+4,
                             param_len, ENC_NA);
         offset += (param_len + 4);
 
         proto_tree_add_item_ret_uint(tree, hf_auth_dhchap_val_len, tvb, offset, 4, ENC_BIG_ENDIAN, &param_len);
 
+        if (!fcsp_param_fits(tvb, pinfo, tree, offset+4, param_len))
+            return;
         proto_tree_add_item(tree, hf_auth_dhchap_dhvalue, tvb, offset+4,
                             param_len, ENC_NA);
         offset += (param_len + 4);
 
         proto_tree_add_item_ret_uint(tree, hf_auth_dhchap_chal_len, tvb, offset, 4, ENC_BIG_ENDIAN, &param_len);
 
+        if (!fcsp_param_fits(tvb, pinfo, tree, offset+4, param_len))
+            return;
         proto_tree_add_item(tree, hf_auth_dhchap_chal_value, tvb, offset+4,
                             param_len, ENC_NA);
     }
 }
 
-static void dissect_fcsp_dhchap_success(tvbuff_t *tvb, proto_tree *tree)
+static void dissect_fcsp_dhchap_success(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     int     offset = 12;
     uint32_t param_len;
@@ -281,6 +303,8 @@ static void dissect_fcsp_dhchap_success(tvbuff_t *tvb, proto_tree *tree)
     if (tree) {
         proto_tree_add_item_ret_uint(tree, hf_auth_dhchap_rsp_len, tvb, offset, 4, ENC_BIG_ENDIAN, &param_len);
 
+        if (!fcsp_param_fits(tvb, pinfo, tree, offset+4, param_len))
+            return;
         proto_tree_add_item(tree, hf_auth_dhchap_rsp_value, tvb, offset+4,
                             param_len, ENC_NA);
     }
@@ -391,13 +415,13 @@ static int dissect_fcsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
             dissect_fcsp_auth_done(tvb, fcsp_tree);
             break;
         case FC_AUTH_DHCHAP_CHALLENGE:
-            dissect_fcsp_dhchap_challenge(tvb, fcsp_tree);
+            dissect_fcsp_dhchap_challenge(tvb, pinfo, fcsp_tree);
             break;
         case FC_AUTH_DHCHAP_REPLY:
-            dissect_fcsp_dhchap_reply(tvb, fcsp_tree);
+            dissect_fcsp_dhchap_reply(tvb, pinfo, fcsp_tree);
             break;
         case FC_AUTH_DHCHAP_SUCCESS:
-            dissect_fcsp_dhchap_success(tvb, fcsp_tree);
+            dissect_fcsp_dhchap_success(tvb, pinfo, fcsp_tree);
             break;
         case FC_AUTH_FCAP_REQUEST:
         case FC_AUTH_FCAP_ACKNOWLEDGE:
