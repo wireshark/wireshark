@@ -751,6 +751,19 @@ static void dissect_h248_annexc_acodec(proto_tree* tree,
 	dissect_codec_mode(tree,new_tvb,0,len);
 }
 
+/* The termination lives in file scope when the "Track Context" preference
+ * is on (the transaction then has an initial message), otherwise in the
+ * packet pool. Do not store anything into a kept termination after the
+ * first pass (the message is then committed), nor pool memory into a kept
+ * one. */
+static wmem_allocator_t* annexc_term_scope(packet_info* pinfo, h248_curr_info_t* h248_info) {
+	if (!h248_info->msg || !h248_info->trx || h248_info->msg->committed)
+		return NULL;
+	if (h248_info->trx->initial)
+		return wmem_file_scope();
+	return pinfo->pool;
+}
+
 static void dissect_h248_annexc_BIR(proto_tree* tree,
 									 tvbuff_t* tvb,
 									 packet_info* pinfo,
@@ -764,7 +777,9 @@ static void dissect_h248_annexc_BIR(proto_tree* tree,
 	dissect_ber_octet_string(implicit_p ? *((bool*)implicit_p) : false, &asn1_ctx, tree, tvb, 0, hfid, &new_tvb);
 
 	if ( new_tvb && h248_info->term && ! h248_info->term->bir ) {
-		h248_info->term->bir = tvb_bytes_to_str(wmem_file_scope(), new_tvb,0,tvb_reported_length(new_tvb));
+		wmem_allocator_t* scope = annexc_term_scope(pinfo, h248_info);
+		if (scope)
+			h248_info->term->bir = tvb_bytes_to_str(scope, new_tvb,0,tvb_reported_length(new_tvb));
 	}
 }
 
@@ -782,7 +797,9 @@ static void dissect_h248_annexc_NSAP(proto_tree* tree,
 	if (new_tvb) {
 		dissect_nsap(new_tvb, pinfo, 0,tvb_reported_length(new_tvb), tree);
 		if ( h248_info->term && ! h248_info->term->nsap) {
-			h248_info->term->nsap = tvb_bytes_to_str(wmem_file_scope(), new_tvb,0,tvb_reported_length(new_tvb));
+			wmem_allocator_t* scope = annexc_term_scope(pinfo, h248_info);
+			if (scope)
+				h248_info->term->nsap = tvb_bytes_to_str(scope, new_tvb,0,tvb_reported_length(new_tvb));
 		}
 	}
 }

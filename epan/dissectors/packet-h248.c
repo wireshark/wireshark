@@ -946,12 +946,17 @@ gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term
     gcp_terms_t* ct2;
     unsigned walked;
 
-    static gcp_term_t all_terms = {"$",(const uint8_t*)"",1,GCP_TERM_TYPE_UNKNOWN,NULL,NULL,NULL};
-
     if ( !c ) return NULL;
 
     if ( wildcard == GCP_WILDCARD_CHOOSE) {
-        return &all_terms;
+        /* A per-packet copy, so that callers can fill it in (e.g. Annex C
+         * BIR and NSAP) without writing into shared state. */
+        gcp_term_t* all_terms = wmem_new0(pinfo->pool, gcp_term_t);
+        all_terms->str = "$";
+        all_terms->buffer = (const uint8_t*)"";
+        all_terms->len = 1;
+        all_terms->type = GCP_TERM_TYPE_UNKNOWN;
+        return all_terms;
     }
 
     if (persistent) {
@@ -975,7 +980,7 @@ gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term
         } else {
 
             for (ct = c->ctx->terms.next, walked = 0; ct && walked < GCP_MAX_LIST_WALK; ct = ct->next, walked++) {
-                if ( g_str_equal(ct->term->str,t->str) || ct->term->start == m) {
+                if ( g_str_equal(ct->term->str,t->str) ) {
                     break;
                 }
             }
@@ -2000,11 +2005,10 @@ extern void h248_param_PkgdName(proto_tree* tree, tvbuff_t* tvb, packet_info* pi
     proto_tree *package_tree=NULL;
     uint16_t name_major, name_minor;
     const h248_package_t* pkg = NULL;
-    unsigned offset = 0;
     asn1_ctx_t asn1_ctx;
     asn1_ctx_init(&asn1_ctx, ASN1_ENC_BER, true, pinfo);
 
-    offset = dissect_ber_octet_string(false, &asn1_ctx, tree, tvb, offset, hfid , &new_tvb);
+    dissect_ber_octet_string(false, &asn1_ctx, tree, tvb, 0, hfid , &new_tvb);
 
     if (new_tvb) {
         /* this field is always 4 bytes  so just read it into two integers */
@@ -2021,10 +2025,10 @@ extern void h248_param_PkgdName(proto_tree* tree, tvbuff_t* tvb, packet_info* pi
             const char* strval;
 
             package_tree = proto_item_add_subtree(asn1_ctx.created_item, ett_packagename);
-            proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, tvb, offset-4, 2, name_major,
+            proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, new_tvb, 0, 2, name_major,
                 "%s (0x%04x)", val_to_str_const(0, pkg->param_names, "Unknown Package"), name_major);
 
-            pi = proto_tree_add_uint(package_tree, hf_248_pkg_param, tvb, offset-2, 2, name_minor);
+            pi = proto_tree_add_uint(package_tree, hf_248_pkg_param, new_tvb, 2, 2, name_minor);
 
             if (pkg->signal_names && ( strval = try_val_to_str(name_minor, pkg->signal_names) )) {
                 strval = wmem_strdup_printf(pinfo->pool, "%s (%d)",strval,name_minor);
@@ -2273,12 +2277,12 @@ static unsigned dissect_h248_PkgdName(bool implicit_tag, tvbuff_t *tvb, unsigned
 
         if(tree){
             package_tree = proto_item_add_subtree(actx->created_item, ett_packagename);
-            proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, tvb, offset-4, 2, name_major,
+            proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, new_tvb, 0, 2, name_major,
                 "PkgName: %s (0x%04x)", val_to_str_const(0, pkg->param_names, "Unknown Package"), name_major);
         }
 
         {
-            proto_item* pi = proto_tree_add_uint(package_tree, hf_248_pkg_param, tvb, offset-2, 2, name_minor);
+            proto_item* pi = proto_tree_add_uint(package_tree, hf_248_pkg_param, new_tvb, 2, 2, name_minor);
             const char* strval;
 
             if (pkg->param_names && ( strval = try_val_to_str(name_minor, pkg->param_names) )) {
@@ -2321,7 +2325,7 @@ static unsigned dissect_h248_EventName(bool implicit_tag, tvbuff_t *tvb, unsigne
         if(tree){
             package_tree = proto_item_add_subtree(actx->created_item, ett_packagename);
         }
-        proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, tvb, offset-4, 2, name_major,
+        proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, new_tvb, 0, 2, name_major,
             "%s (0x%04x)", val_to_str_const(0, pkg->param_names, "Unknown Package"), name_major);
 
         curr_info.pkg = pkg;
@@ -2341,7 +2345,7 @@ static unsigned dissect_h248_EventName(bool implicit_tag, tvbuff_t *tvb, unsigne
         curr_info.evt = evt;
 
         {
-            proto_item* pi = proto_tree_add_uint(package_tree, hf_h248_event_code, tvb, offset-2, 2, name_minor);
+            proto_item* pi = proto_tree_add_uint(package_tree, hf_h248_event_code, new_tvb, 2, 2, name_minor);
             const char* strval;
 
             if (pkg->event_names && ( strval = try_val_to_str(name_minor, pkg->event_names) )) {
@@ -2386,7 +2390,7 @@ static unsigned dissect_h248_SignalName(bool implicit_tag , tvbuff_t *tvb, unsig
         if(tree){
             package_tree = proto_item_add_subtree(actx->created_item, ett_packagename);
         }
-        proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, tvb, offset-4, 2, name_major,
+        proto_tree_add_uint_format(package_tree, hf_h248_pkg_name, new_tvb, 0, 2, name_major,
             "%s (0x%04x)", val_to_str_const(0, pkg->param_names, "Unknown Package"), name_major);
 
         if (pkg->signals) {
@@ -2406,7 +2410,7 @@ static unsigned dissect_h248_SignalName(bool implicit_tag , tvbuff_t *tvb, unsig
         }
 
         {
-            proto_item* pi = proto_tree_add_uint(package_tree, hf_h248_signal_code, tvb, offset-2, 2, name_minor);
+            proto_item* pi = proto_tree_add_uint(package_tree, hf_h248_signal_code, new_tvb, 2, 2, name_minor);
             const char* strval;
 
             if (pkg->signal_names && ( strval = try_val_to_str(name_minor, pkg->signal_names) )) {
@@ -6039,6 +6043,12 @@ dissect_h248(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     curr_info.sig = NULL;
     curr_info.stat = NULL;
     curr_info.par = NULL;
+
+    /* Do not carry decoding state over from the previous packet */
+    h248_version = 0;
+    packageandid = 0;
+    error_code = 0;
+    wild_card = 0xFF;
 
     /* Check if it is actually a text-based H.248 encoding, which we
        dissect with the "megaco" dissector in Wireshark.  (Both
