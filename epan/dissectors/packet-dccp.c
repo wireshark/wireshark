@@ -686,9 +686,9 @@ dissect_feature_options(proto_tree *dccp_options_tree, tvbuff_t *tvb,
     if (feature_number != 10)
         proto_tree_add_uint(feature_tree, hf_dccp_feature_number, tvb,
                                 offset, 1, feature_number);
-    else
+    else if (option_len >= 2)
         proto_tree_add_item(feature_tree, hf_mpdccp_version, tvb,
-                                offset, option_len, ENC_BIG_ENDIAN);
+                                offset + 1, 1, ENC_BIG_ENDIAN);
     offset++;
     option_len--;
 
@@ -726,7 +726,8 @@ dissect_feature_options(proto_tree *dccp_options_tree, tvbuff_t *tvb,
     /* Reserved, specific, or unknown features */
     case 10:       /* MP_CAPABLE; fall through             */
         for (i = 0; i < option_len; i++)
-            proto_item_append_text(dccp_item, "%s %d", i ? "," : "", feature_number);
+            proto_item_append_text(dccp_item, "%s %d", i ? "," : "",
+                                   tvb_get_uint8(tvb, offset + i));
         break;
     default:
         proto_item_append_text(dccp_item, "%d", feature_number);
@@ -802,6 +803,11 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
             /* Remove the type and length fields out of length */
             offset += 2;
             option_len -= 2;
+            if (offset + option_len > offset_end) {
+                expert_add_info_format(pinfo, option_item, &ei_dccp_option_len_bad,
+                    "Option length runs past the end of the options area");
+                return;
+            }
         } else { /* 1byte options */
             option_len = 1;
         }
@@ -922,11 +928,11 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                     } else {
                         mp_option_sub_item = proto_tree_add_item(option_tree, hf_dccp_option_data, tvb, offset, option_len, ENC_NA);
                         expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                   "Wrong Data checksum length, [%u != 9]", option_len);
+                                   "Wrong MP_JOIN length, [%u != 9]", option_len);
                     }
                     break;
                 case 2:
-                    proto_tree_add_item(option_tree, hf_mpdccp_fast_close, tvb, offset, option_len, ENC_NA);
+                    proto_tree_add_item(option_tree, hf_mpdccp_fast_close, tvb, offset + 1, option_len, ENC_NA);
                     break;
                 case 3:
                     mp_option_sub_item = proto_tree_add_item(option_tree, hf_mpdccp_key, tvb, offset, 1, ENC_NA);
@@ -938,7 +944,7 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                     } else {
                         mp_option_sub_item = proto_tree_add_item(mp_option_sub_tree, hf_dccp_option_data, tvb, offset, option_len, ENC_NA);
                         expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                   "Wrong Data checksum length, [8 < %u < 69]", option_len);
+                                   "Wrong MP_KEY length, [8 < %u < 69]", option_len);
                     }
                     break;
                 case 4:
@@ -946,9 +952,9 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                         offset += 1;
                         proto_tree_add_item(option_tree, hf_mpdccp_seq, tvb, offset, 6, ENC_BIG_ENDIAN);
                     } else  {
-                        mp_option_sub_item = proto_tree_add_item(option_tree, hf_mpdccp_seq, tvb, offset, option_len, ENC_BIG_ENDIAN);
+                        mp_option_sub_item = proto_tree_add_item(option_tree, hf_dccp_option_data, tvb, offset + 1, option_len, ENC_NA);
                         expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                   "Wrong Data checksum length, [%u != 6]", option_len);
+                                   "Wrong MP_SEQ length, [%u != 6]", option_len);
                     }
                     break;
                 case 5:
@@ -958,9 +964,9 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                         offset += 1;
                         proto_tree_add_item(mp_option_sub_tree, hf_mpdccp_hmac_sha, tvb, offset, 20, ENC_NA);
                     } else {
-                        mp_option_sub_item = proto_tree_add_item(option_tree, hf_mpdccp_hmac, tvb, offset, option_len, ENC_BIG_ENDIAN);
+                        mp_option_sub_item = proto_tree_add_item(option_tree, hf_dccp_option_data, tvb, offset + 1, option_len, ENC_NA);
                         expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                   "Wrong Data checksum length, [%u != 20]", option_len);
+                                   "Wrong MP_HMAC length, [%u != 20]", option_len);
                     }
                     break;
                 case 6:
@@ -974,7 +980,7 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                     } else {
                         mp_option_sub_item = proto_tree_add_item(mp_option_sub_tree, hf_dccp_option_data, tvb, offset, option_len, ENC_NA);
                         expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                   "Wrong Data checksum length, [%u != 9]", option_len);
+                                   "Wrong MP_RTT length, [%u != 9]", option_len);
                     }
                     break;
 		case 7:
@@ -1003,7 +1009,7 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                        default:
                           mp_option_sub_item = proto_tree_add_item(mp_option_sub_tree, hf_dccp_option_data, tvb, offset, option_len, ENC_NA);
                           expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                                "Wrong Data checksum length, [%u != 5 || 7 || 17 || 19]", option_len);
+                                                "Wrong MP_ADDADDR length, [%u != 5 || 7 || 17 || 19]", option_len);
                        break;
                   }
                   break;
@@ -1015,9 +1021,9 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                         proto_tree_add_item(mp_option_sub_tree,hf_mpdccp_addrid,tvb,offset,1,ENC_BIG_ENDIAN);
 
                     } else {
-                        mp_option_sub_item = proto_tree_add_item(option_tree, hf_mpdccp_removeaddr, tvb, offset, option_len, ENC_BIG_ENDIAN);
+                        mp_option_sub_item = proto_tree_add_item(option_tree, hf_dccp_option_data, tvb, offset + 1, option_len, ENC_NA);
                         expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                   "Wrong Data checksum length, [%u != 1]", option_len);
+                                   "Wrong MP_REMOVEADDR length, [%u != 1]", option_len);
                     }
                     break;
                 case 9:
@@ -1029,7 +1035,7 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                     } else {
                         mp_option_sub_item = proto_tree_add_item(mp_option_sub_tree, hf_dccp_option_data, tvb, offset, option_len, ENC_NA);
                         expert_add_info_format(pinfo, mp_option_sub_item, &ei_dccp_option_len_bad,
-                                   "Wrong Data checksum length, [%u != 1]", option_len);
+                                   "Wrong MP_PRIO length, [%u != 1]", option_len);
                     }
                     break;
                 case 10:
@@ -1040,7 +1046,7 @@ dissect_options(tvbuff_t *tvb, packet_info *pinfo,
                     proto_tree_add_item(mp_option_sub_tree, hf_mpdccp_close_key, tvb, offset, option_len, ENC_BIG_ENDIAN);
                     break;
                 case 11:
-                    proto_tree_add_item(option_tree, hf_mpdccp_exp, tvb, offset, option_len, ENC_NA);
+                    proto_tree_add_item(option_tree, hf_mpdccp_exp, tvb, offset + 1, option_len, ENC_NA);
                     break;
                 default:
                     mp_option_sub_item = proto_tree_add_item(option_tree, hf_dccp_option_data, tvb, offset, option_len, ENC_NA);
@@ -1312,7 +1318,7 @@ dissect_dccp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
             return tvb_reported_length(tvb);
         }
         dccph->seq = tvb_get_ntoh24(tvb, offset);
-        proto_tree_add_uint64(dccp_tree, hf_dccp_seq, tvb, offset, 3, dccph->seq);
+        proto_tree_add_uint64(dccp_tree, hf_dccp_seq_abs, tvb, offset, 3, dccph->seq);
         if((dccp_relative_seq) && dccp_flow_base_set(dccpd->fwd, pinfo)) {
             seq = (dccph->seq - dccpd->fwd->base_seq) & 0xffffff;
             proto_tree_add_uint64_format_value(dccp_tree, hf_dccp_seq, tvb, offset, 3,
@@ -1920,7 +1926,7 @@ proto_register_dccp(void)
 	{&hf_mpdccp_addr_hex,{"Address", "dccp.mp_ipv6addr",FT_IPv6, BASE_NONE, NULL, 0x0, NULL, HFILL}},
 	{&hf_mpdccp_addrport,{"Port", "dccp.mp_addrport",FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}},
 
-	{&hf_mpdccp_removeaddr,{"MP_REMOVEADDR", "dccp.mp_removeaddr",FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}},
+	{&hf_mpdccp_removeaddr,{"MP_REMOVEADDR", "dccp.mp_removeaddr",FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}},
 
 	{&hf_mpdccp_prio,{"MP_PRIO", "dccp.mp_prio",FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}},
 	{&hf_mpdccp_prio_value,{"Priority", "dccp.mp_prioval",FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}},

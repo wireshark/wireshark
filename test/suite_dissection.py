@@ -36315,17 +36315,19 @@ class TestDissectDccp:
             '2\t17592186044418\t0\t35184372088832',
         ]
         assert lines[10] == '5\t35184372088837\t4\t17592186044420'
-        # short sequence numbers: absolute (24 bit) and relative, modulo 2^24
+        # short sequence numbers: the relative number in dccp.seq and the absolute
+        # one (24 bit) in dccp.seq_raw, no longer both in dccp.seq (c0eca94820)
         assert lines[13:17] == [
-            '16777201,1\t\t0\t1193046',
-            '5,21\t\t\t',
-            '1193047,1\t\t21\t5',
-            '1193048,2\t\t\t',
+            '1\t16777201\t0\t1193046',
+            '21\t5\t\t',
+            '1\t1193047\t21\t5',
+            '2\t1193048\t\t',
         ]
-        # no handshake: absolute numbers; a Response sets its own base
+        # no handshake: absolute numbers (short ones in dccp.seq_raw too,
+        # c0eca94820); a Response sets its own base
         assert lines[19:24] == [
-            '1000\t\t\t',
-            '1001\t\t\t500',
+            '\t1000\t\t',
+            '\t1001\t\t500',
             '\t1002\t\t501',
             '\t1003\t\t501',
             '0\t502\t\t1003',
