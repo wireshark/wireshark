@@ -806,22 +806,27 @@ dissect_docsis (tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
           /* Dissect Length field for a PDU */
           docsis_frag_t frag = { 0 };
           length_item = dissect_exthdr_length_field (tvb, pinfo, docsis_tree, exthdr, mac_parm, len_sid, &payload_length, &is_encrypted, &frag);
-          if (len_sid < 4) {
+          /* LEN counts the extended header and what follows the HCS: the
+           * fragment and the fragment FCS */
+          unsigned eh_len = (exthdr == EXT_HDR_ON) ? mac_parm : 0;
+          if (len_sid < eh_len + 4) {
             expert_add_info_format(pinfo, length_item, &ei_docsis_len_small, "Len field value is too small to fit fragment FCS");
             pinfo->fragmented = save_fragmented;
             THROW(ReportedBoundsError);
           }
+          /* Length of the fragment and its FCS after the header */
+          unsigned frag_len = len_sid - eh_len;
           /* Dissect Header Check Sequence field for a PDU */
           fcs_correct = dissect_hcs_field (tvb, pinfo, docsis_tree, hdrlen);
           if (fcs_correct)
           {
             uint32_t fcs = 0;
-            if (!tvb_bytes_exist(tvb, hdrlen, len_sid)) {
+            if (!tvb_bytes_exist(tvb, hdrlen, frag_len)) {
               fcs_correct = false;
             } else {
               /* Grab the Fragment FCS */
-              uint32_t sent_fcs = tvb_get_ntohl(tvb, (hdrlen + len_sid - 4));
-              fcs = crc32_802_tvb(tvb, hdrlen + len_sid - 4);
+              uint32_t sent_fcs = tvb_get_ntohl(tvb, (hdrlen + frag_len - 4));
+              fcs = crc32_802_tvb(tvb, hdrlen + frag_len - 4);
               fcs_correct = (sent_fcs == fcs);
             }
 
@@ -830,7 +835,7 @@ dissect_docsis (tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
               /* Without the BP_UP EH element there is no SID or fragment
                * sequence to reassemble with */
               expert_add_info(pinfo, length_item, &ei_docsis_frag_no_bpup);
-              call_data_dissector(tvb_new_subset_length(tvb, hdrlen, len_sid - 4), pinfo, docsis_tree);
+              call_data_dissector(tvb_new_subset_length(tvb, hdrlen, frag_len - 4), pinfo, docsis_tree);
             }
             /* Only defragment valid frames with a good FCS */
             else if (fcs_correct)
@@ -840,7 +845,7 @@ dissect_docsis (tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
                                                 tvb, hdrlen, pinfo,
                                                 frag.sid, NULL, /* ID for fragments belonging together */
                                                 frag.seq, /* Fragment Sequence Number */
-                                                (len_sid - 4), /* fragment length - to the end */
+                                                (frag_len - 4), /* fragment length - to the end */
                                                 !(frag.flags & FRAG_LAST)); /* More fragments? */
 
               next_tvb = process_reassembled_data(tvb, hdrlen, pinfo,
@@ -868,12 +873,12 @@ dissect_docsis (tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
                   call_dissector (eth_maybefcs_handle, next_tvb, pinfo, docsis_tree);
               } else {
                 /* Otherwise treat as Data */
-                tvbuff_t *payload_tvb = tvb_new_subset_length(tvb, hdrlen, len_sid - 4);
+                tvbuff_t *payload_tvb = tvb_new_subset_length(tvb, hdrlen, frag_len - 4);
                 call_data_dissector(payload_tvb, pinfo, docsis_tree);
               }
             }
             /* Add the Fragment FCS to the end of the parent tree */
-            proto_tree_add_checksum(docsis_tree, tvb, (hdrlen + len_sid - 4), hf_docsis_frag_fcs, hf_docsis_frag_fcs_status, &ei_docsis_frag_fcs_bad, pinfo, fcs, ENC_BIG_ENDIAN, PROTO_CHECKSUM_VERIFY);
+            proto_tree_add_checksum(docsis_tree, tvb, (hdrlen + frag_len - 4), hf_docsis_frag_fcs, hf_docsis_frag_fcs_status, &ei_docsis_frag_fcs_bad, pinfo, fcs, ENC_BIG_ENDIAN, PROTO_CHECKSUM_VERIFY);
           }
           pinfo->fragmented = save_fragmented;
           break;
