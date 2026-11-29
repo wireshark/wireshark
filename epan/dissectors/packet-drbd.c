@@ -806,7 +806,12 @@ static int dissect_drbd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 
 static unsigned get_drbd_lb_tcp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-    return 8 + tvb_get_ntohl(tvb, offset + 4);
+    uint32_t length = tvb_get_ntohl(tvb, offset + 4);
+
+    /* Saturate rather than wrap; the PDU can never be completed anyway. */
+    if (length > UINT32_MAX - 8)
+        return UINT32_MAX;
+    return 8 + length;
 }
 
 static int dissect_drbd_lb_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
