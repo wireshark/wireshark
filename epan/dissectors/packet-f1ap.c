@@ -5874,14 +5874,18 @@ add_nr_pdcp_meta_data(packet_info *pinfo, uint8_t direction, uint8_t srb_id)
 {
   pdcp_nr_info *p_pdcp_nr_info;
 
-  /* Only need to set info once per session. */
-  if (get_pdcp_nr_proto_data(pinfo)) {
-      return;
-  }
-
   f1ap_private_data_t *f1ap_data = f1ap_get_private_data(pinfo);
 
-  p_pdcp_nr_info = wmem_new0(wmem_file_scope(), pdcp_nr_info);
+  /* Several F1AP PDUs can share one frame, each with its own UE and bearer.
+   * PDCP-NR reads the frame's single info struct, so reuse it and refill it
+   * for every PDU, on every pass. */
+  p_pdcp_nr_info = get_pdcp_nr_proto_data(pinfo);
+  if (p_pdcp_nr_info) {
+    memset(p_pdcp_nr_info, 0, sizeof(*p_pdcp_nr_info));
+  } else {
+    p_pdcp_nr_info = wmem_new0(wmem_file_scope(), pdcp_nr_info);
+    set_pdcp_nr_proto_data(pinfo, p_pdcp_nr_info);
+  }
   p_pdcp_nr_info->direction = direction;
   p_pdcp_nr_info->ueid = f1ap_data->gdb_cu_ue_f1ap_id;
   p_pdcp_nr_info->bearerType = Bearer_DCCH;
@@ -5889,7 +5893,6 @@ add_nr_pdcp_meta_data(packet_info *pinfo, uint8_t direction, uint8_t srb_id)
   p_pdcp_nr_info->plane = NR_SIGNALING_PLANE;
   p_pdcp_nr_info->seqnum_length = PDCP_NR_SN_LENGTH_12_BITS;
   p_pdcp_nr_info->maci_present = true;
-  set_pdcp_nr_proto_data(pinfo, p_pdcp_nr_info);
 }
 
 /*--- Cyclic dependencies ---*/
