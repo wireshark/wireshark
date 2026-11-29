@@ -73543,7 +73543,9 @@ class TestDissectH224:
     def test_h224_start_action_timeout(self, cmd_tshark, capture_file, test_env):
         '''The START ACTION timeout is computed from the low 4 bits of the
         octet (0 means 800 ms); the whole octet was multiplied before the
-        fix (163 gave 8150 ms).'''
+        fix (163 gave 8150 ms). The last one is frame 33, whose client ID has the
+        reserved bit set: it is an FECC message since "H.224: Mask the reserved
+        bit of the client ID".'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('h224_coverage.pcap.gz'),
                 '-Y', 'h224.fecc_message_code == 1', '-V',
@@ -73551,7 +73553,7 @@ class TestDissectH224:
         texts = [l.strip() for l in stdout.splitlines() if l.strip().endswith(' milliseconds)')
                  and l.strip()[0].isdigit()]
         assert texts == ['0 (800 milliseconds)', '3 (150 milliseconds)', '15 (750 milliseconds)',
-                         '163 (150 milliseconds)', '240 (800 milliseconds)']
+                         '163 (150 milliseconds)', '240 (800 milliseconds)', '1 (50 milliseconds)']
 
     def test_h224_unterminated_string(self, cmd_tshark, capture_file, test_env):
         '''Frame 9 has video source id 6 and a string without a
@@ -73579,10 +73581,13 @@ class TestDissectH224:
         ]
 
     def test_h224_fecc_messages(self, cmd_tshark, capture_file, test_env):
-        '''Every FECC message code from 1 to 7 and an unknown one.'''
+        '''Every FECC message code from 1 to 7 and an unknown one, then frame 33
+        (client ID with the reserved bit set), which is a START ACTION message
+        since "H.224: Mask the reserved bit of the client ID".'''
         rows = self.h224_fields(cmd_tshark, capture_file, test_env, 'h224.fecc_message_code',
                                 filt='h224.fecc_message_code')
-        assert [r[1] for r in rows] == ['0x01'] * 5 + ['0x02', '0x03', '0x04', '0x05', '0x06', '0x07', '0x09']
+        assert [r[1] for r in rows] == ['0x01'] * 5 + ['0x02', '0x03', '0x04', '0x05', '0x06', '0x07', '0x09', '0x01']
+        assert rows[-1][0] == '33'
 
 
 class TestDissectH225:

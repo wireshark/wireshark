@@ -435,7 +435,7 @@ dissect_h224(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_
     * - Extended Client ID - Two octets (0x7E, extended Client ID).
     * - Non-standard Client ID - Six octets (0x7F, country, manufacturer code, ID)
     */
-    oct = tvb_get_uint8(tvb, offset);
+    oct = tvb_get_uint8(tvb, offset) & 0x7f; /* bit 7 is reserved */
     offset = dissect_h224_standard_clients_ids(tvb, h224_tree, offset, oct);
 
     static int* const h224_flags[] = {
