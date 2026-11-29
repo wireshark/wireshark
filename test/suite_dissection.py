@@ -73619,6 +73619,32 @@ class TestDissectH223:
                                     filt='_ws.malformed || _ws.expert.severity >= 0x00800000', passes=passes)
             assert rows == []
 
+    def test_h223_repro_captures(self, cmd_tshark, capture_file, test_env):
+        '''h223_repro.pcapng.gz, in one and two passes: (frames 3, 4) a
+        MultiplexEntrySend whose MC 1 is two nested sublists of 1000 repeats
+        around an until-closing element, and a MUX-PDU on MC 1: it dissects
+        with one VC item instead of repeating the sublist 1000 x 1000 times
+        ("H.223: Bound the repeats of nested multiplex sublists"); (5) an
+        Exported PDU for iax2.dataformat 2 without data does not assert ("H.223: Do
+        not assert on missing data in the bitswapped circuit dissector"); (6-8)
+        H.225 RAS, H.223 and H.245 MultiplexEntrySend in one UDP conversation
+        dissect cleanly ("H.223: Keep the VC info apart from the call info").
+        The tip run of this capture uses ASAN with the simple wmem allocator.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('h223_repro.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.malformed',
+                    '-eh223.mux.mc', '-eh223.mux.vc', '-e_ws.expert.message'),
+                    encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            rows = {r[0]: r[1:] for r in (l.split('\t') for l in stdout.splitlines())}
+            assert len(rows) == 8
+            assert [rows[str(n)][0] for n in (3, 4, 6, 7, 8)] == ['H.245', 'H.223', 'H.225.0', 'H.223', 'H.245']
+            assert all(r[1] == '' for r in rows.values())
+            assert rows['4'][2:5] == ['1', '3', 'Subcircuit 3 not found for VC 3']
+            assert rows['3'][2] == '0'
+        assert outputs[0] == outputs[1]
+
     def test_h223_sublist_reproducer(self, cmd_tshark, capture_file, test_env):
         '''MC 5 is one sublist whose last element has an untilClosingFlag
         repeat count.  Its size was computed as 0 (it skipped the first
