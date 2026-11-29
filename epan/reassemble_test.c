@@ -3338,6 +3338,103 @@ test_fragment_add_seq_interleaved(void)
     }
 }
 
+/* Two interleaved streams of ascending one-byte fragments in one frame,
+ * then the same fragments again: the repeats are detected as already
+ * added, and the list stays sorted with every fragment once.
+ */
+static void
+test_fragment_add_interleaved_duplicates(void)
+{
+    fragment_head *fd_head;
+    fragment_item *fd;
+    unsigned i, n, count;
+    uint32_t last;
+
+    printf("Starting test test_fragment_add_interleaved_duplicates\n");
+
+    pinfo.num = 1;
+    for (n = 0; n < 2; n++) {
+        for (i = 0; i < 100; i++) {
+            fd_head = fragment_add(&test_reassembly_table, tvb, 0, &pinfo,
+                                   77, NULL, 1000 + 2 * i, 1, true);
+            ASSERT_EQ_POINTER(NULL, fd_head);
+            fd_head = fragment_add(&test_reassembly_table, tvb, 0, &pinfo,
+                                   77, NULL, 5000 + 2 * i, 1, true);
+            ASSERT_EQ_POINTER(NULL, fd_head);
+        }
+    }
+
+    fd_head = fragment_get(&test_reassembly_table, &pinfo, 77, NULL);
+    ASSERT_NE_POINTER(NULL, fd_head);
+    count = 0;
+    last = 0;
+    for (fd = fd_head->next; fd; fd = fd->next) {
+        ASSERT(fd->offset >= last);
+        last = fd->offset;
+        count++;
+    }
+    ASSERT_EQ(200, count);
+
+    if (debug) {
+        print_fragment_table();
+    }
+}
+
+/* Same fragment set in ascending, descending, zigzag and 6-stream
+ * orders must give identical offset lists. */
+static void
+test_fragment_add_orders_equivalent(void)
+{
+    enum { N = 120 };
+    uint32_t ord[4][N], off[4][N];
+    unsigned o, i, k;
+    fragment_head *fh;
+    fragment_item *fd;
+
+    for (i = 0; i < N; i++) {
+        ord[0][i] = i;
+        ord[1][i] = N - 1 - i;
+        ord[2][i] = (i & 1) ? N - 1 - i / 2 : i / 2;
+        ord[3][i] = (i % 6) * (N / 6) + i / 6;
+    }
+
+    printf("Starting test test_fragment_add_orders_equivalent\n");
+
+    pinfo.num = 1;
+    for (o = 0; o < 4; o++) {
+        for (i = 0; i < N; i++)
+            fragment_add(&test_reassembly_table, tvb, 0, &pinfo, 100 + o,
+                         NULL, 2 * ord[o][i] + 1, 1, true);
+        for (i = 0; i < N; i++)      /* duplicates, dropped */
+            fragment_add(&test_reassembly_table, tvb, 0, &pinfo, 100 + o,
+                         NULL, 2 * ord[o][i] + 1, 1, true);
+        fh = fragment_get(&test_reassembly_table, &pinfo, 100 + o, NULL);
+        ASSERT_NE_POINTER(NULL, fh);
+        k = 0;
+        for (fd = fh->next; fd; fd = fd->next) {
+            ASSERT(k < N);
+            off[o][k++] = fd->offset;
+        }
+        ASSERT_EQ(N, k);
+        if (o)
+            ASSERT(memcmp(off[0], off[o], sizeof(off[0])) == 0);
+    }
+
+    /* an equal offset from an earlier frame must not hide the match */
+    pinfo.num = 2;
+    fragment_add(&test_reassembly_table, tvb, 0, &pinfo, 200, NULL, 10, 1, true);
+    pinfo.num = 3;
+    fragment_add(&test_reassembly_table, tvb, 0, &pinfo, 200, NULL, 10, 1, true);
+    fragment_add(&test_reassembly_table, tvb, 0, &pinfo, 200, NULL, 20, 1, true);
+    fragment_add(&test_reassembly_table, tvb, 0, &pinfo, 200, NULL, 10, 1, true);
+    fh = fragment_get(&test_reassembly_table, &pinfo, 200, NULL);
+    ASSERT_NE_POINTER(NULL, fh);
+    k = 0;
+    for (fd = fh->next; fd; fd = fd->next)
+        k++;
+    ASSERT_EQ(3, k);
+}
+
 /**********************************************************************************
  *
  * main
@@ -3379,6 +3476,8 @@ main(int argc _U_, char **argv _U_)
         test_fragment_add_duplicate_middle,
         test_fragment_add_duplicate_last,
         test_fragment_add_duplicate_conflict,
+        test_fragment_add_interleaved_duplicates,
+        test_fragment_add_orders_equivalent,
         test_simple_fragment_add_check,              /* frag table only   */
 #if 0
         test_fragment_add_check_partial_reassembly,

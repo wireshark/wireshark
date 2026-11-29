@@ -703,6 +703,55 @@ fragment_add_seq_offset(reassembly_table *table, const packet_info *pinfo, const
 }
 
 static void
+clear_link_hints(fragment_head *fd_head)
+{
+	fd_head->link_hint = NULL;
+	memset(fd_head->link_hints, 0, sizeof(fd_head->link_hints));
+	fd_head->link_hint_next = 0;
+}
+
+/*
+ * Find the fragment of the sorted list to start a search for offset from:
+ * the fragment with the largest offset not above it (below it if strict)
+ * among the first gap and the remembered insertion points. Several
+ * remembered points let interleaved streams of ascending offsets avoid
+ * walking the list from the start. Returns NULL if none qualifies. *slot
+ * is set to the index of link_hints[] chosen, -2 if link_hint was
+ * chosen, or -1.
+ */
+static fragment_item *
+find_start_fragment(const fragment_head *fd_head, uint32_t offset, bool strict, int *slot)
+{
+	fragment_item *best = NULL;
+	unsigned i;
+
+	if (slot != NULL)
+		*slot = -1;
+	if (fd_head->first_gap != NULL &&
+	    (strict ? fd_head->first_gap->offset < offset : fd_head->first_gap->offset <= offset)) {
+		best = fd_head->first_gap;
+	}
+	if (fd_head->link_hint != NULL &&
+	    (strict ? fd_head->link_hint->offset < offset : fd_head->link_hint->offset <= offset) &&
+	    (best == NULL || fd_head->link_hint->offset >= best->offset)) {
+		best = fd_head->link_hint;
+		if (slot != NULL)
+			*slot = -2;
+	}
+	for (i = 0; i < G_N_ELEMENTS(fd_head->link_hints); i++) {
+		fragment_item *h = fd_head->link_hints[i];
+		if (h != NULL &&
+		    (strict ? h->offset < offset : h->offset <= offset) &&
+		    (best == NULL || h->offset > best->offset)) {
+			best = h;
+			if (slot != NULL)
+				*slot = (int)i;
+		}
+	}
+	return best;
+}
+
+static void
 update_first_gap(fragment_head *fd_head, fragment_item *inserted, bool multi_insert)
 {
 	uint32_t frag_end = inserted->offset + inserted->len;
@@ -712,7 +761,7 @@ update_first_gap(fragment_head *fd_head, fragment_item *inserted, bool multi_ins
 	/* The list changed: the cached block sequence scan is stale. */
 	fd_head->seq_max_invalid = true;
 	/* Fragments may have been moved or merged. */
-	fd_head->link_hint = NULL;
+	clear_link_hints(fd_head);
 
 	if (inserted->offset > fd_head->contiguous_len) {
 		/* first inserted node is after first gap */
@@ -769,7 +818,7 @@ static void fragment_reset_first_gap(fragment_head *fd_head)
 static void fragment_items_removed(fragment_head *fd_head, fragment_item *modified)
 {
 	fd_head->seq_max_invalid = true;
-	fd_head->link_hint = NULL;
+	clear_link_hints(fd_head);
 	if ((fd_head->first_gap == modified) ||
 	    ((modified != NULL) && (modified->offset > fd_head->contiguous_len))) {
 		/* Removed elements were after first gap */
@@ -1112,6 +1161,10 @@ static void
 LINK_FRAG(fragment_head *fd_head,fragment_item *fd)
 {
 	fragment_item *fd_i;
+	fragment_item *old_hint = fd_head->link_hint;
+	fragment_item *hints[G_N_ELEMENTS(fd_head->link_hints)];
+	uint8_t hint_next = fd_head->link_hint_next;
+	int slot = -1;
 
 	/* add fragment to list, keep list sorted */
 	/* It is important that new fragments are added *after* any
@@ -1121,21 +1174,9 @@ LINK_FRAG(fragment_head *fd_head,fragment_item *fd)
 		fd->next = fd_head->next;
 		fd_head->next = fd;
 	} else {
-		fd_i = fd_head->next;
-		if (fd_head->first_gap != NULL) {
-			if (fd->offset >= fd_head->first_gap->offset) {
-				/* fragment is after first gap */
-				fd_i = fd_head->first_gap;
-			}
-		}
-		if (fd_head->link_hint != NULL &&
-		    fd->offset >= fd_head->link_hint->offset &&
-		    fd_head->link_hint->offset >= fd_i->offset) {
-			/* Start at the previously linked fragment, so that
-			 * fragments arriving in mostly ascending order do not
-			 * walk the list from the start each time. */
-			fd_i = fd_head->link_hint;
-		}
+		fd_i = find_start_fragment(fd_head, fd->offset, false, &slot);
+		if (fd_i == NULL)
+			fd_i = fd_head->next;
 		for(; fd_i->next; fd_i=fd_i->next) {
 			if (fd->offset < fd_i->next->offset )
 				break;
@@ -1144,8 +1185,23 @@ LINK_FRAG(fragment_head *fd_head,fragment_item *fd)
 		fd_i->next = fd;
 	}
 
+	memcpy(hints, fd_head->link_hints, sizeof(hints));
 	update_first_gap(fd_head, fd, false);
-	/* update_first_gap() clears the hint; fd is now linked. */
+	/* update_first_gap() clears the hints, but a plain insertion does
+	 * not move or remove any fragment, so they are still valid. */
+	memcpy(fd_head->link_hints, hints, sizeof(hints));
+	fd_head->link_hint_next = hint_next;
+	if (old_hint != NULL && slot != -2) {
+		/* fd did not continue from the old hint: keep it as the
+		 * insertion point of the other stream. */
+		if (slot >= 0) {
+			fd_head->link_hints[slot] = old_hint;
+		} else {
+			fd_head->link_hints[fd_head->link_hint_next] = old_hint;
+			fd_head->link_hint_next =
+			    (fd_head->link_hint_next + 1) % G_N_ELEMENTS(fd_head->link_hints);
+		}
+	}
 	fd_head->link_hint = fd;
 }
 
@@ -1629,7 +1685,18 @@ fragment_add_common(reassembly_table *table, tvbuff_t *tvb, const int offset,
 				 * for the reassembled packet, so we
 				 * start checking with the next item.
 				 */
-				for (fd_item = fd_head->next; fd_item;
+				/*
+				 * The list is sorted by offset, so start
+				 * at a remembered fragment below the
+				 * offset (so that interleaved streams of
+				 * fragments do not walk the whole list
+				 * for every fragment) and stop above it.
+				 */
+				fd_item = find_start_fragment(fd_head,
+				    frag_offset, true, NULL);
+				if (fd_item == NULL)
+					fd_item = fd_head->next;
+				for (; fd_item && fd_item->offset <= frag_offset;
 				    fd_item = fd_item->next) {
 					if (frag_frame == fd_item->frame &&
 					    frag_offset == fd_item->offset) {
