@@ -11720,6 +11720,11 @@ dissect_eti_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
                     DISSECTOR_ASSERT_CMPUINT(top, ==, 1);
                     ++top;
                 } else {
+                    /* skip the usage flags of the empty group's members */
+                    for (unsigned i = fields[fidx].field_handle_idx; fields[i].type != ETI_EOF; ++i) {
+                        if (fields[i].type != ETI_PADDING)
+                            ++uidx;
+                    }
                     ++fidx;
                 }
                 break;
