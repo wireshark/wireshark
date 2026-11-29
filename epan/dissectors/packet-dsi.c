@@ -336,6 +336,8 @@ get_dsi_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U
 	 * That length doesn't include the length of the header itself;
 	 * add that in.
 	 */
+	if (plen > UINT32_MAX - 16)
+		return UINT32_MAX;	/* saturate rather than wrap */
 	return plen + 16;
 }
 
