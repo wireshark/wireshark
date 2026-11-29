@@ -206,6 +206,8 @@ def get_afnum_data():
 
     tree = ET.fromstring(body)
     registry = tree.find(f"{{{iana_ns}}}registry")
+    if not registry:
+        exit_msg(f"registry not found in {afnum_url}")
 
     #Convert XML records to list of AddressFamilyNumber
     records = []
@@ -277,6 +279,8 @@ def get_ipproto_data():
 
     tree = ET.fromstring(body)
     registry = tree.find(f"{{{iana_ns}}}registry")
+    if not registry:
+        exit_msg(f"registry not found in {ipproto_url}")
 
     #Convert XML records to list of IPProtocolNumber
     records = []
@@ -375,6 +379,8 @@ def get_ip_special_data(name, url, reg, min_entries):
 
     tree = ET.fromstring(body)
     registry = tree.find(f"{{{iana_ns}}}registry")
+    if not registry:
+        exit_msg(f"registry not found in {url}")
 
     #Convert XML records to list of IP registry entries
     for record in registry.findall(f"{{{iana_ns}}}record"):
