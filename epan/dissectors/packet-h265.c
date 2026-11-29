@@ -20,6 +20,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/prefs.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include "packet-h265.h"
 #include "math.h"
@@ -402,6 +403,16 @@ static unsigned log2_min_luma_coding_block_size_minus3;
 static unsigned log2_diff_max_min_luma_coding_block_size;
 static unsigned pic_width_in_luma_samples;
 static unsigned pic_height_in_luma_samples;
+
+/* Snapshot of the above, kept per frame for slice headers */
+typedef struct {
+	bool dependent_slice_segments_enabled_flag;
+	unsigned num_extra_slice_header_bits;
+	unsigned log2_min_luma_coding_block_size_minus3;
+	unsigned log2_diff_max_min_luma_coding_block_size;
+	unsigned pic_width_in_luma_samples;
+	unsigned pic_height_in_luma_samples;
+} h265_slice_params_t;
 
 /* syntax tables in subclause 7.3 is equal to
 * ue(v), me(v), se(v), or te(v).
@@ -1271,11 +1282,18 @@ dissect_h265_seq_parameter_set_rbsp(proto_tree *tree, tvbuff_t *tvb, packet_info
 		dissect_h265_exp_golomb_code(tree, hf_h265_sps_max_latency_increase_plus1, tvb, pinfo, &bit_offset, H265_UE_V);
 	}
 	// data between packets TODO: move to "conversations"
-	log2_min_luma_coding_block_size_minus3 =
+	unsigned sps_log2_min_cb_minus3 =
 	dissect_h265_exp_golomb_code(tree, hf_h265_log2_min_luma_coding_block_size_minus3, tvb, pinfo, &bit_offset, H265_UE_V);
-	// data between packets TODO: move to "conversations"
-	log2_diff_max_min_luma_coding_block_size =
+	unsigned sps_log2_diff_max_min_cb =
 	dissect_h265_exp_golomb_code(tree, hf_h265_log2_diff_max_min_luma_coding_block_size, tvb, pinfo, &bit_offset, H265_UE_V);
+	/* CtbLog2SizeY is limited to 4..6 (7.4.3.2.1); the slice header uses it as a shift count */
+	if (sps_log2_min_cb_minus3 > 3 || sps_log2_diff_max_min_cb > 3 ||
+		sps_log2_min_cb_minus3 + 3 + sps_log2_diff_max_min_cb > 6) {
+		proto_tree_add_expert(tree, pinfo, &ei_h265_value_to_large, tvb, bit_offset>>3, 1);
+		return;
+	}
+	log2_min_luma_coding_block_size_minus3 = sps_log2_min_cb_minus3;
+	log2_diff_max_min_luma_coding_block_size = sps_log2_diff_max_min_cb;
 	dissect_h265_exp_golomb_code(tree, hf_h265_log2_min_luma_transform_block_size_minus2, tvb, pinfo, &bit_offset, H265_UE_V);
 	dissect_h265_exp_golomb_code(tree, hf_h265_log2_diff_max_min_luma_transform_block_size, tvb, pinfo, &bit_offset, H265_UE_V);
 	dissect_h265_exp_golomb_code(tree, hf_h265_max_transform_hierarchy_depth_inter, tvb, pinfo, &bit_offset, H265_UE_V);
@@ -1872,17 +1890,32 @@ dissect_h265_profile_tier_level(proto_tree* tree, tvbuff_t* tvb, packet_info* pi
 /* Just parse a few bits same as in H.264 */
 /* TODO: if need more info from slice header, do more parsing */
 static unsigned
-dissect_h265_slice_segment_header(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo _U_, unsigned bit_offset, uint8_t nal_unit_type)
+dissect_h265_slice_segment_header(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, unsigned bit_offset, uint8_t nal_unit_type)
 {
 	bool first_slice_segment_in_pic_flag = 0, /*no_output_of_prior_pics_flag = 0,*/ dependent_slice_segment_flag = 0;
 
-	unsigned MinCbLog2SizeY = log2_min_luma_coding_block_size_minus3 + 3;
-	unsigned CtbLog2SizeY = MinCbLog2SizeY + log2_diff_max_min_luma_coding_block_size;
-	unsigned CtbSizeY = 1 << CtbLog2SizeY;
-	double PicWidthInCtbsY = ceil((double)pic_width_in_luma_samples / CtbSizeY);
-	double PicHeightInCtbsY = ceil((double)pic_height_in_luma_samples / CtbSizeY);
+	/* The parameters come from the last SPS/PPS before this frame. Keep
+	 * them per frame so that later passes do not see the last SPS/PPS
+	 * in the file. */
+	h265_slice_params_t *params = (h265_slice_params_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_h265, 0);
+	if (!params) {
+		params = wmem_new(wmem_file_scope(), h265_slice_params_t);
+		params->dependent_slice_segments_enabled_flag = dependent_slice_segments_enabled_flag;
+		params->num_extra_slice_header_bits = num_extra_slice_header_bits;
+		params->log2_min_luma_coding_block_size_minus3 = log2_min_luma_coding_block_size_minus3;
+		params->log2_diff_max_min_luma_coding_block_size = log2_diff_max_min_luma_coding_block_size;
+		params->pic_width_in_luma_samples = pic_width_in_luma_samples;
+		params->pic_height_in_luma_samples = pic_height_in_luma_samples;
+		p_add_proto_data(wmem_file_scope(), pinfo, proto_h265, 0, params);
+	}
+
+	unsigned MinCbLog2SizeY = params->log2_min_luma_coding_block_size_minus3 + 3;
+	unsigned CtbLog2SizeY = MinCbLog2SizeY + params->log2_diff_max_min_luma_coding_block_size;
+	unsigned CtbSizeY = 1U << CtbLog2SizeY;
+	double PicWidthInCtbsY = ceil((double)params->pic_width_in_luma_samples / CtbSizeY);
+	double PicHeightInCtbsY = ceil((double)params->pic_height_in_luma_samples / CtbSizeY);
 	double PicSizeInCtbsY = PicWidthInCtbsY * PicHeightInCtbsY;
-	unsigned nBits = (unsigned)(ceil(log2(PicSizeInCtbsY)));
+	unsigned nBits = (PicSizeInCtbsY > 1) ? (unsigned)(ceil(log2(PicSizeInCtbsY))) : 0;
 	unsigned i;
 
 	first_slice_segment_in_pic_flag = tvb_get_bits8(tvb, bit_offset, 1);
@@ -1897,7 +1930,7 @@ dissect_h265_slice_segment_header(proto_tree *tree, tvbuff_t *tvb, packet_info *
 	dissect_h265_exp_golomb_code(tree, hf_h265_slice_pic_parameter_set_id, tvb, pinfo, &bit_offset, H265_UE_V);
 
 	if (!first_slice_segment_in_pic_flag) {
-		if (dependent_slice_segments_enabled_flag){
+		if (params->dependent_slice_segments_enabled_flag){
 			dependent_slice_segment_flag = tvb_get_bits8(tvb, bit_offset, 1);
 			bit_offset++;
 		}
@@ -1908,7 +1941,7 @@ dissect_h265_slice_segment_header(proto_tree *tree, tvbuff_t *tvb, packet_info *
 	}
 
 	if (!dependent_slice_segment_flag) {
-		for (i = 0; i < num_extra_slice_header_bits; i++) {
+		for (i = 0; i < params->num_extra_slice_header_bits; i++) {
 			/* slice_reserved_flag[i] u(1) */
 			bit_offset++;
 		}
