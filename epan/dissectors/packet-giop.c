@@ -2017,6 +2017,7 @@ static bool try_heuristic_giop_dissector(tvbuff_t *tvb, packet_info *pinfo, prot
       pinfo->current_proto =
         proto_get_protocol_short_name(subh->sub_proto);
       int saved_offset        = *offset;
+      unsigned saved_depth    = p_get_proto_depth(pinfo, proto_giop);
       /*
        * A probe that runs off the end of the data only means that this is
        * not the right sub dissector; try the next one.
@@ -2026,6 +2027,8 @@ static bool try_heuristic_giop_dissector(tvbuff_t *tvb, packet_info *pinfo, prot
       }
       CATCH_NONFATAL_ERRORS {
         res = false;
+        /* the aborted probe may have left the recursion depth raised */
+        p_set_proto_depth(pinfo, proto_giop, saved_depth);
       }
       ENDTRY;
       if (res) {
@@ -2210,6 +2213,9 @@ static void set_new_alignment(int *offset, int delta, int  alignment) {
  *
  * data_name is allowed to be NULL or empty string
  */
+static uint32_t get_CDR_wstring_expert(packet_info *pinfo, wmem_allocator_t *scope, tvbuff_t *tvb, const char **seq,
+                       int *offset, bool stream_is_big_endian, int boundary, MessageHeader * header);
+
 // NOLINTNEXTLINE(misc-no-recursion)
 static void dissect_data_for_typecode_with_params(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                                       proto_item *item, int *offset,
@@ -2496,7 +2502,7 @@ static void dissect_data_for_typecode_with_params(tvbuff_t *tvb, packet_info *pi
     }
     break;
   case tk_wstring:
-    u_octet4 = get_CDR_wstring(pinfo->pool, tvb, &buf, offset, stream_is_big_endian, boundary, header);
+    u_octet4 = get_CDR_wstring_expert(pinfo, pinfo->pool, tvb, &buf, offset, stream_is_big_endian, boundary, header);
     if (tree) {
        proto_tree_add_uint(tree, hf_giop_string_length, tvb,
                            *offset-u_octet4-4, 4, u_octet4);
@@ -3969,10 +3975,10 @@ int get_CDR_wchar(wmem_allocator_t *scope, tvbuff_t *tvb, const char **seq, int 
  */
 
 
-uint32_t get_CDR_wstring(wmem_allocator_t *scope, tvbuff_t *tvb, const char **seq, int *offset, bool stream_is_big_endian,
-                       int boundary, MessageHeader * header) {
+static uint32_t get_CDR_wstring_expert(packet_info *pinfo, wmem_allocator_t *scope, tvbuff_t *tvb, const char **seq,
+                       int *offset, bool stream_is_big_endian, int boundary, MessageHeader * header) {
 
-  uint32_t     slength;
+  uint64_t     slength;
   int          reported_length;
   const uint8_t *raw_wstring;
 
@@ -3990,11 +3996,6 @@ uint32_t get_CDR_wstring(wmem_allocator_t *scope, tvbuff_t *tvb, const char **se
    */
   slength = get_CDR_ulong(tvb, offset, stream_is_big_endian, boundary);
 
-  if (slength>200) {
-        ws_warning("giop:get_CDR_wstring, length %u > 200, truncating to 5", slength);
-        slength = 5;            /* better than core dumping during debug */
-  }
-
   if (header->GIOP_version.minor < 2) {
 #if 0
     (*offset)++;  /* must step past \0 delimiter */
@@ -4003,21 +4004,30 @@ uint32_t get_CDR_wstring(wmem_allocator_t *scope, tvbuff_t *tvb, const char **se
     slength = slength * 2; /* length in octets is 2 * wstring length */
   }
 
-  reported_length = tvb_reported_length_remaining(tvb, *offset-4);
+  reported_length = tvb_reported_length_remaining(tvb, *offset);
+  if (reported_length < 0)
+    reported_length = 0;
   if (slength > (uint32_t)reported_length) {
-      slength = reported_length;
-    /* XXX - add expert_add_info_format note */
+    if (pinfo != NULL)
+      expert_add_info_format(pinfo, NULL, &ei_giop_length_too_big,
+                             "wstring length %" PRIu64 " is larger than the remaining data (%d)", slength, reported_length);
+    slength = (uint32_t)reported_length;
   }
 
   if (slength > 0) {
-    get_CDR_octet_seq(scope, tvb, &raw_wstring, offset, slength);
+    get_CDR_octet_seq(scope, tvb, &raw_wstring, offset, (unsigned)slength);
 
     /* now turn octets (wstring) into something that can be printed by the user */
-    *seq = make_printable_string(scope, raw_wstring, slength);
+    *seq = make_printable_string(scope, raw_wstring, (unsigned)slength);
   }
 
-  return slength;               /* return length */
+  return (uint32_t)slength;     /* return length */
 
+}
+
+uint32_t get_CDR_wstring(wmem_allocator_t *scope, tvbuff_t *tvb, const char **seq, int *offset, bool stream_is_big_endian,
+                       int boundary, MessageHeader * header) {
+  return get_CDR_wstring_expert(NULL, scope, tvb, seq, offset, stream_is_big_endian, boundary, header);
 }
 
 /**
@@ -5241,18 +5251,28 @@ static int dissect_giop_common (tvbuff_t * tvb, packet_info * pinfo, proto_tree 
     payload_tvb = tvb_new_subset_remaining (tvb, GIOP_HEADER_SIZE);
   }
 
-  if(giop_reassemble) {
+  /* The Fragment flag of GIOP 1.0 does not exist */
+  if(giop_reassemble && header.GIOP_version.minor >= 1) {
     /* This is a fragmented message - try and put it back together */
     fragment_head *fd_head = NULL;
     tvbuff_t      *reassembled_tvb;
     int frag_offset = 0;
     uint32_t frag_len;
 
-    /* request id is the first 4 bytes */
-    header.req_id = get_CDR_ulong(payload_tvb, &frag_offset, stream_is_big_endian, GIOP_HEADER_SIZE);
+    if (header.GIOP_version.minor >= 2) {
+      /* request id is the first 4 bytes */
+      header.req_id = get_CDR_ulong(payload_tvb, &frag_offset, stream_is_big_endian, GIOP_HEADER_SIZE);
 
-    if(header.message_type != Fragment)
-      frag_offset = 0; /* Maintain the request id for everything but fragments */
+      if(header.message_type != Fragment)
+        frag_offset = 0; /* Maintain the request id for everything but fragments */
+    } else {
+      /*
+       * The first bytes of a GIOP 1.1 Request or Reply are the service
+       * context list and the Fragment has no request id: fragments of
+       * 1.1 messages can only be told apart by their order.
+       */
+      header.req_id = 0;
+    }
 
     /* Record the type of this request id so we can dissect it correctly later */
     conversation = find_or_create_conversation(pinfo);
