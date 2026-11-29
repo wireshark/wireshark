@@ -61257,6 +61257,24 @@ class TestDissectFc00:
                 '-Tfields', '-efc00.ip')
         assert lines == ['a64b:4972:7fb1:5503:836f:5be0:b0b1:bb26']
 
+    def test_fc00_truncated_public_key(self, cmd_tshark, capture_file, test_env):
+        '''fc00_checksum_leak.pcap.gz has Exported PDU records of 40 and 71
+        bytes in each session state, which end inside the public key
+        (frames 1-8, malformed), and two complete headers (frames 9 and
+        10). The dissector used to leak its GChecksum when the key was cut
+        short ("FC00: Fix a GChecksum leak when the public key is
+        truncated"); the leak is found by the ASAN run of the class, here
+        the capture has to dissect the same in one and two passes.'''
+        cap = capture_file('fc00_checksum_leak.pcap.gz')
+        for passes in ((), ('-2',)):
+            lines = self._tshark(cmd_tshark, cap, test_env, *passes, '-Y',
+                    '_ws.malformed', '-Tfields', '-eframe.number')
+            assert lines == [str(n) for n in range(1, 9)]
+            lines = self._tshark(cmd_tshark, cap, test_env, *passes, '-Y',
+                    'fc00.session_state && !_ws.malformed', '-Tfields',
+                    '-eframe.number', '-efc00.session_state')
+            assert lines == ['9\t0', '10\t1']
+
 
 class TestDissectFc:
     @staticmethod
