@@ -70706,6 +70706,25 @@ class TestDissectGsmADtap:
                                   '-Tfields', '-eframe.number')
             assert count_output(stdout) >= 1, cause
 
+    def test_gsm_a_dtap_nas_5gs_over_tcp(self, cmd_tshark, capture_file, test_env):
+        '''NAS-5GS over TCP port 5000 (Decode As) carries three test procedure
+        messages (EPD 0x0f), which NAS-5GS hands to the GSM A DTAP dissector.
+        The TCP dissector's data (struct tcpinfo) is no longer passed on, so
+        DTAP does not read it as SCCP message info (stack out-of-bounds access
+        before "NAS-5GS: Do not pass foreign data to the GSM A DTAP dissector").
+        Frames 4-6 show the DTAP test procedure message, not malformed and
+        without an expert info, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-d', 'tcp.port==5000,nas-5gs',
+                    '-r', capture_file('gsm_a_dtap_tcpinfo.pcap.gz'),
+                    '-Y', 'gsm_a.dtap.msg_tp_type == 0x00 && nas-5gs && !_ws.malformed && !_ws.expert',
+                    '-Tfields', '-eframe.number', '-e_ws.col.info'),
+                    encoding='utf-8', env=test_env)
+            assert [' '.join(l.split()) for l in stdout.splitlines()] == [
+                '4 (DTAP) (TP) Close TCH Loop Cmd',
+                '5 (DTAP) (TP) Close TCH Loop Cmd',
+                '6 (DTAP) (TP) Close TCH Loop Cmd']
+
 
 class TestDissectGsmAGm:
     @staticmethod
