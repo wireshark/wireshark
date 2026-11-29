@@ -2696,6 +2696,11 @@ dissect_ff_msg_sm_id_rsp(tvbuff_t *tvb, int offset,
     offset += 4;
     length -= 4;
 
+    if (NumOfEntriesInVerNumList > length / 4) {
+        expert_add_info(pinfo, sub_tree, &ei_ff_bad_length);
+        return;
+    }
+
     if (NumOfEntriesInVerNumList) {
         uint16_t LinkId;
         /* 11111111 11111111 00000000 00000000 */
@@ -3534,6 +3539,11 @@ dissect_ff_msg_sm_dev_annunc_req(tvbuff_t *tvb, int offset,
         hf_ff_sm_dev_annunc_req_num_of_entries, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
     length -= 4;
+
+    if (NumOfEntriesInVerNumList > length / 4) {
+        expert_add_info(pinfo, sub_tree, &ei_ff_bad_length);
+        return;
+    }
 
     if (NumOfEntriesInVerNumList) {
         uint16_t LinkId;
@@ -5843,6 +5853,11 @@ dissect_ff_msg_fms_create_pi_req(tvbuff_t *tvb, int offset,
     offset += 2;
     length -= 2;
 
+    if (NumOfDomIdxes > length / 4) {
+        expert_add_info(pinfo, sub_tree, &ei_ff_bad_length);
+        return;
+    }
+
     if (NumOfDomIdxes) {
         dissect_ff_msg_fms_create_pi_req_dom_idxes(tvb,
             offset, sub_tree, NumOfDomIdxes);
@@ -7101,6 +7116,11 @@ dissect_ff_msg_fms_def_variable_list_req(tvbuff_t *tvb, int offset,
         hf_ff_fms_def_variable_list_req_num_of_idxes, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
     length -= 4;
+
+    if (NumOfIndexes > length / 4) {
+        expert_add_info(pinfo, sub_tree, &ei_ff_bad_length);
+        return;
+    }
 
     if (NumOfIndexes) {
         dissect_ff_msg_fms_def_variable_list_req_list_of_idxes(tvb,
@@ -8387,6 +8407,11 @@ dissect_ff_msg_lr_get_statistics_rsp(
     offset += 4;
     length -= 4;
 
+    if (NumXcableStat > length / 4) {
+        expert_add_info(pinfo, sub_tree, &ei_ff_bad_length);
+        return;
+    }
+
     if (NumXcableStat) {
         dissect_ff_msg_lr_get_statistics_rsp_x_cable_stat(tvb,
             offset, sub_tree, NumXcableStat);
@@ -8655,6 +8680,11 @@ dissect_ff_msg_diagnostic_msg_req(
         hf_ff_lr_diagnostic_msg_req_num_of_if_statuses, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
     length -= 2;
+
+    if (NumOfInterfaceStatuses > length / 16) {
+        expert_add_info(pinfo, sub_tree, &ei_ff_bad_length);
+        return;
+    }
 
     if (NumOfInterfaceStatuses) {
         dissect_ff_msg_diagnostic_msg_req_if_a_to_a_status(tvb,
