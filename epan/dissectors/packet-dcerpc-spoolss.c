@@ -22,6 +22,7 @@
 #include <epan/expert.h>
 #include <epan/tfs.h>
 #include <epan/exceptions.h>
+#include <epan/proto_data.h>
 
 #include <wsutil/ws_roundup.h>
 
@@ -337,6 +338,9 @@ static expert_field ei_level;
 static expert_field ei_notify_info_data_type;
 static expert_field ei_enumprinterdataex_value;
 static expert_field ei_buffer_size_too_long;
+static expert_field ei_string_budget;
+
+static int proto_dcerpc_spoolss;
 
 /* Registry data types */
 
@@ -1097,46 +1101,109 @@ SpoolssSetPrinterDataEx_r(tvbuff_t *tvb, unsigned offset,
 	return offset;
 }
 
-/* XXX - "name" should be an hf_ value for an FT_STRING. */
-static unsigned
-dissect_spoolss_uint16uni(tvbuff_t *tvb, unsigned offset, packet_info *pinfo _U_,
-			  proto_tree *tree, uint8_t *drep _U_, char **data,
-			  int hf_name)
-{
-	int remaining;
-	unsigned units, len;
+/*
+ * Strings found at a packet-given offset are converted once per buffer
+ * and offset, and the total size of the converted strings is limited to
+ * the size of the buffer.  Without this, many relative strings pointing
+ * at one long string (or at overlapping parts of it) took quadratic time
+ * and memory.
+ */
+typedef struct {
+	unsigned len;		/* length in UTF-16 units, without the NUL */
 	char *text;
+	bool skipped;		/* over the budget of the buffer */
+} spoolss_str_t;
+
+typedef struct {
+	tvbuff_t *tvb;
+	uint64_t budget;	/* bytes still allowed to be converted */
+	wmem_map_t *map;
+} spoolss_strcache_t;
+
+/* XXX - "name" should be an hf_ value for an FT_STRING. */
+/* max_bytes limits the scan, for strings in a fixed size field (0 = none). */
+static unsigned
+dissect_spoolss_uint16uni_max(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+			  proto_tree *tree, uint8_t *drep _U_, char **data,
+			  int hf_name, unsigned max_bytes)
+{
+	unsigned remaining;
+	unsigned units, len;
+	spoolss_strcache_t *cache;
+	spoolss_str_t *str;
+	uint64_t key;
 
 	offset = WS_ROUNDUP_2(offset);
 
 	/* Get remaining data in buffer as a string */
 
 	remaining = tvb_reported_length_remaining(tvb, offset);
-	if (remaining <= 0) {
+	if (remaining == 0) {
 		if (data)
 			*data = wmem_strdup(pinfo->pool, "");
 		return offset;
 	}
+	if (max_bytes && remaining > max_bytes)
+		remaining = max_bytes;
 
-	/*
-	 * Find the terminating NUL, or take the rest of the buffer.
-	 * Converting the whole rest of the buffer for each string took
-	 * quadratic time with many strings.
-	 */
-	units = (unsigned)remaining / 2;
-	for (len = 0; len < units; len++) {
-		if (tvb_get_letohs(tvb, offset + len * 2) == 0)
-			break;
+	cache = (spoolss_strcache_t *)p_get_proto_data(pinfo->pool, pinfo, proto_dcerpc_spoolss, 0);
+	if (!cache || cache->tvb != tvb) {
+		if (!cache) {
+			cache = wmem_new(pinfo->pool, spoolss_strcache_t);
+			p_add_proto_data(pinfo->pool, pinfo, proto_dcerpc_spoolss, 0, cache);
+		}
+		cache->tvb = tvb;
+		cache->budget = tvb_reported_length(tvb);
+		cache->map = wmem_map_new(pinfo->pool, g_int64_hash, g_int64_equal);
 	}
 
-	text = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, len * 2, ENC_UTF_16|ENC_LITTLE_ENDIAN);
+	/* The scan limit is part of the key, a field limit is not the same string. */
+	key = ((uint64_t)max_bytes << 32) | offset;
+	str = (spoolss_str_t *)wmem_map_lookup(cache->map, &key);
+	if (!str) {
+		uint64_t *kp;
 
-	proto_tree_add_string(tree, hf_name, tvb, offset, len * 2, text);
+		str = wmem_new0(pinfo->pool, spoolss_str_t);
+		/*
+		 * Find the terminating NUL, or take the rest of the buffer.
+		 */
+		units = remaining / 2;
+		for (len = 0; len < units; len++) {
+			if (tvb_get_letohs(tvb, offset + len * 2) == 0)
+				break;
+		}
+		if ((uint64_t)len * 2 + 2 > cache->budget) {
+			str->skipped = true;
+			str->text = wmem_strdup(pinfo->pool, "");
+		} else {
+			cache->budget -= (uint64_t)len * 2 + 2;
+			str->len = len;
+			str->text = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, len * 2, ENC_UTF_16|ENC_LITTLE_ENDIAN);
+		}
+		kp = wmem_new(pinfo->pool, uint64_t);
+		*kp = key;
+		wmem_map_insert(cache->map, kp, str);
+	}
+	len = str->len;
+
+	/* Not only for the first use: the first one is often a peek without a tree. */
+	if (str->skipped)
+		expert_add_info(pinfo, tree, &ei_string_budget);
+
+	proto_tree_add_string(tree, hf_name, tvb, offset, len * 2, str->text);
 
 	if (data)
-		*data = text;
+		*data = str->text;
 
 	return offset + (len + 1) * 2;
+}
+
+static unsigned
+dissect_spoolss_uint16uni(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+			  proto_tree *tree, uint8_t *drep, char **data,
+			  int hf_name)
+{
+	return dissect_spoolss_uint16uni_max(tvb, offset, pinfo, tree, drep, data, hf_name, 0);
 }
 
 /*
@@ -4504,10 +4571,26 @@ dissect_spoolss_JOB_INFO_2(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		tvb, offset, pinfo, NULL, di, drep, hf_offset,
 		&secdesc_offset);
 
-	dissect_nt_sec_desc(
-		tvb, secdesc_offset, pinfo, subtree, drep,
-		false, -1,
-		&spoolss_job_access_mask_info);
+	/*
+	 * Many jobs can point at one security descriptor, dissect each
+	 * one only once per packet.
+	 */
+	{
+		wmem_map_t *sd_map = (wmem_map_t *)p_get_proto_data(pinfo->pool, pinfo, proto_dcerpc_spoolss, 1);
+		unsigned sd_offset = secdesc_offset + struct_start;
+
+		if (!sd_map) {
+			sd_map = wmem_map_new(pinfo->pool, g_direct_hash, g_direct_equal);
+			p_add_proto_data(pinfo->pool, pinfo, proto_dcerpc_spoolss, 1, sd_map);
+		}
+		if (!wmem_map_contains(sd_map, GUINT_TO_POINTER(sd_offset))) {
+			wmem_map_insert(sd_map, GUINT_TO_POINTER(sd_offset), GUINT_TO_POINTER(1));
+			dissect_nt_sec_desc(
+				tvb, sd_offset, pinfo, subtree, drep,
+				false, -1,
+				&spoolss_job_access_mask_info);
+		}
+	}
 
 	offset = dissect_job_status(tvb, offset, pinfo, subtree, di, drep);
 
@@ -7162,7 +7245,6 @@ static const dcerpc_sub_dissector dcerpc_spoolss_dissectors[] = {
 
 /* Protocol registration */
 
-static int proto_dcerpc_spoolss;
 static int ett_dcerpc_spoolss;
 
 void
@@ -8920,6 +9002,7 @@ proto_register_dcerpc_spoolss(void)
 		{ &ei_notify_info_data_type, { "spoolss.notify_info_data.type.unknown", PI_PROTOCOL, PI_WARN, "Unknown notify type", EXPFILL }},
 		{ &ei_enumprinterdataex_value, { "spoolss.enumprinterdataex.val_unknown", PI_PROTOCOL, PI_WARN, "Unknown value type", EXPFILL }},
 		{ &ei_buffer_size_too_long, { "spoolss.buffer.size.invalid", PI_PROTOCOL, PI_ERROR, "Buffer size too long", EXPFILL }},
+		{ &ei_string_budget, { "spoolss.string_budget", PI_MALFORMED, PI_ERROR, "Strings overlap or are shared: string data exceeds the buffer size, string skipped", EXPFILL }},
 	};
 
 	expert_module_t* expert_dcerpc_spoolss;
