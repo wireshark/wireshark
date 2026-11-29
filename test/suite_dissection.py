@@ -50182,6 +50182,28 @@ class TestDissectDocsisMacmgmt:
         assert 'CMTS DOCSIS Version: DOCSIS 4.0 + FDD + FDX' in stdout
         assert 'CMTS DOCSIS Version: DOCSIS 3.1' in stdout
 
+    def test_docsis_macmgmt_twopass(self, cmd_tshark, capture_file, test_env):
+        '''A DBC-REQ and a REG-RSP-MP message, each in two fragments (frames
+        1-2 and 3-4). The "Reassembled TLV" item is only in the frame that
+        completes a message, in one and two passes; the first fragments
+        point to it with "Reassembled TLV in frame" in the second pass.
+        No frame has an expert info (before "DOCSIS: Fix reassembly items,
+        RNG-RSP TLV length and BPKM length" the second pass also showed
+        the item in the first fragments).'''
+        expected = {
+            (): ['1\t\t', '2\t123402020001030101\t', '3\t\t',
+                 '4\t00050002020001030101\t'],
+            ('-2',): ['1\t\t2', '2\t123402020001030101\t', '3\t\t4',
+                      '4\t00050002020001030101\t'],
+        }
+        for passes, lines in expected.items():
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('docsis_macmgmt_twopass.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-edocsis_mgmt.tlv.reassembled',
+                    '-edocsis_mgmt.tlv.reassembled_in',
+                    '-Y', '!_ws.expert',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == lines
 
 class TestDissectDof:
     '''DOF (Distributed Object Framework) over UDP 3567/5567, TCP 3567,
