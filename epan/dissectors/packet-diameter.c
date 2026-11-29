@@ -437,10 +437,22 @@ diameterstat_packet(void *pss, packet_info *pinfo, epan_dissect_t *edt _U_, cons
 
 /* Special decoding of some AVPs */
 
+/* The header fields are registered lazily (proto_register_prefix). The
+ * AVP dissectors reached through the dissector tables, for example from
+ * Exported PDU, may run before that has happened. */
+static void
+diameter_load_fields(void)
+{
+	if (hf_diameter_code <= 0)
+		proto_registrar_get_byname("diameter.code");
+}
+
 static int
 dissect_diameter_vendor_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data _U_)
 {
 	int offset = 0;
+
+	diameter_load_fields();
 
 	proto_tree_add_item(tree, hf_diameter_vendor_id, tvb, 0, 4, ENC_BIG_ENDIAN);
 
@@ -453,7 +465,7 @@ dissect_diameter_session_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *t
 {
 	int length = tvb_reported_length(tvb);
 
-	if (gbl_diameter_session_imsi) {
+	if (gbl_diameter_session_imsi && data) {
 		diam_sub_dis_t *diam_sub_dis = (diam_sub_dis_t*)data;
 		diam_sub_dis->session_id = (const char *)tvb_get_string_enc(pinfo->pool, tvb, 0, length, ENC_UTF_8|ENC_BIG_ENDIAN);
 	}
@@ -525,6 +537,7 @@ dissect_diameter_base_framed_ipv6_prefix(tvbuff_t *tvb, packet_info *pinfo, prot
 	uint32_t prefix_len, prefix_len_bytes;
 	proto_item *pi;
 
+	diameter_load_fields();
 	proto_tree_add_item(tree, hf_framed_ipv6_prefix_reserved, tvb, 0, 1, ENC_BIG_ENDIAN);
 	pi = proto_tree_add_item_ret_uint(tree, hf_framed_ipv6_prefix_length, tvb, 1, 1, ENC_BIG_ENDIAN, &prefix_len);
 
@@ -550,7 +563,8 @@ dissect_diameter_base_framed_ipv6_prefix(tvbuff_t *tvb, packet_info *pinfo, prot
 			value.bytes[prefix_len_bytes - 1] &= (uint8_t)(0xff << (8 - (prefix_len % 8)));
 		proto_tree_add_ipv6(tree, hf_framed_ipv6_prefix_ipv6, tvb, 2, prefix_len_bytes, &value);
 		set_address(&addr, AT_IPv6, 16, value.bytes);
-		diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "%s/%u", address_to_str(pinfo->pool, &addr), prefix_len);
+		if (diam_sub_dis)
+			diam_sub_dis->avp_str = wmem_strdup_printf(pinfo->pool, "%s/%u", address_to_str(pinfo->pool, &addr), prefix_len);
 	}
 
 	return prefix_len_bytes+2;
@@ -648,7 +662,9 @@ dissect_diameter_mip6_feature_vector(tvbuff_t *tvb, packet_info *pinfo _U_, prot
 
 	uint32_t application_id = 0;
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
-	DISSECTOR_ASSERT(diam_sub_dis_inf);
+	if (!diam_sub_dis_inf)
+		return 0;
+	diameter_load_fields();
 
 	application_id = diam_sub_dis_inf->application_id;
 
@@ -678,6 +694,10 @@ dissect_diameter_result_code(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *
 	proto_item *pi;
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
 
+	if (!diam_sub_dis_inf)
+		return 0;
+	diameter_load_fields();
+
 	if (!diam_sub_dis_inf->dis_gouped) {
 		// Do not check length. This is done in function "unsigned32_avp"
 		pi = proto_tree_add_item(tree, hf_diameter_result_code_cmd_level, tvb, 0, 4, ENC_BIG_ENDIAN);
@@ -702,6 +722,8 @@ dissect_diameter_subscription_id(tvbuff_t *tvb _U_, packet_info *pinfo _U_, prot
 {
 	/* Just reset our global subscription-id-type variable */
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
+	if (!diam_sub_dis_inf)
+		return 0;
 	diam_sub_dis_inf->subscription_id_type = SUBSCRIPTION_ID_TYPE_UNKNOWN;
 
 	return 0;
@@ -712,6 +734,8 @@ static int
 dissect_diameter_subscription_id_type(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree _U_, void *data)
 {
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
+	if (!diam_sub_dis_inf)
+		return 0;
 	diam_sub_dis_inf->subscription_id_type = tvb_get_ntohl(tvb, 0);
 
 	return 0;
@@ -723,8 +747,12 @@ dissect_diameter_subscription_id_data(tvbuff_t *tvb, packet_info *pinfo, proto_t
 {
 	uint32_t str_len;
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
-	uint32_t subscription_id_type = diam_sub_dis_inf->subscription_id_type;
+	uint32_t subscription_id_type;
 	const char *imsi = NULL;
+
+	if (!diam_sub_dis_inf)
+		return 0;
+	subscription_id_type = diam_sub_dis_inf->subscription_id_type;
 
 	switch (subscription_id_type) {
 	case SUBSCRIPTION_ID_TYPE_IMSI:
@@ -749,6 +777,8 @@ dissect_diameter_user_equipment_info(tvbuff_t *tvb _U_, packet_info *pinfo _U_, 
 {
 	/* Just reset our global subscription-id-type variable */
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
+	if (!diam_sub_dis_inf)
+		return 0;
 	diam_sub_dis_inf->user_equipment_info_type = USER_EQUIPMENT_INFO_TYPE_UNKNOWN;
 
 	return 0;
@@ -760,6 +790,8 @@ static int
 dissect_diameter_user_equipment_info_type(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree _U_, void *data)
 {
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
+	if (!diam_sub_dis_inf)
+		return 0;
 	diam_sub_dis_inf->user_equipment_info_type = tvb_get_ntohl(tvb, 0);
 
 	return 0;
@@ -772,7 +804,12 @@ dissect_diameter_user_equipment_info_value(tvbuff_t *tvb, packet_info *pinfo, pr
 {
 	uint32_t len;
 	diam_sub_dis_t *diam_sub_dis_inf = (diam_sub_dis_t*)data;
-	uint32_t user_equipment_info_type = diam_sub_dis_inf->user_equipment_info_type;
+	uint32_t user_equipment_info_type;
+
+	if (!diam_sub_dis_inf)
+		return 0;
+	diameter_load_fields();
+	user_equipment_info_type = diam_sub_dis_inf->user_equipment_info_type;
 
 	switch (user_equipment_info_type) {
 	case USER_EQUIPMENT_INFO_TYPE_IMEISV:
