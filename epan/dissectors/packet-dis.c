@@ -18040,9 +18040,9 @@ static int dissect_DIS_PARSER_ENTITY_STATE_PDU(tvbuff_t *tvb, packet_info *pinfo
 {
     uint8_t entityKind;
     uint8_t entityDomain;
-    static uint32_t entitySite;
-    static uint32_t entityApplication;
-    static uint32_t entityEntity;
+    uint32_t entitySite;
+    uint32_t entityApplication;
+    uint32_t entityEntity;
     proto_item *ti;
     proto_tree *sub_tree;
     proto_tree *sub_tree2;
@@ -18271,9 +18271,9 @@ static int dissect_DIS_PARSER_ENTITY_STATE_PDU(tvbuff_t *tvb, packet_info *pinfo
 
 static int dissect_DIS_PARSER_ENTITY_STATE_UPDATE_PDU(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
 {
-    static uint32_t entitySite;
-    static uint32_t entityApplication;
-    static uint32_t entityEntity;
+    uint32_t entitySite;
+    uint32_t entityApplication;
+    uint32_t entityEntity;
     proto_item *ti;
     proto_tree *sub_tree;
     uint8_t variableParameterType, numVariable;
@@ -19685,7 +19685,7 @@ static int dissect_DIS_PARSER_AGGREGATE_STATE_PDU(tvbuff_t *tvb, packet_info *pi
     uint32_t number_of_variable_datum_records;
     proto_tree *sub_tree;
     const uint8_t *marking_text;
-    static uint32_t entitySite, entityApplication, entityEntity;
+    uint32_t entitySite, entityApplication, entityEntity;
     uint16_t number_of_aggregates, number_of_entities, number_of_silent_aggregates_types, padding;
     int i;
 
