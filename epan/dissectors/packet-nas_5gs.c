@@ -2613,7 +2613,7 @@ de_nas_5gs_mm_ciot_small_data_cont(tvbuff_t* tvb, proto_tree* tree, packet_info*
         proto_tree_add_item(tree, hf_nas_5gs_mm_ciot_small_data_cont_pdu_session_id,
                             tvb, curr_offset, 1, ENC_BIG_ENDIAN);
         curr_offset++;
-        nas_5gs_decode_user_data_cont(tvb, tree, pinfo, curr_offset, len - curr_offset,
+        nas_5gs_decode_user_data_cont(tvb, tree, pinfo, curr_offset, len - (curr_offset - offset),
                                       hf_nas_5gs_mm_ciot_small_data_cont_data_contents);
         break;
     case 1:
@@ -2621,10 +2621,10 @@ de_nas_5gs_mm_ciot_small_data_cont(tvbuff_t* tvb, proto_tree* tree, packet_info*
                                  (curr_offset << 3) + 3, 5, ENC_BIG_ENDIAN);
         curr_offset++;
         item = proto_tree_add_item(tree, hf_nas_5gs_mm_ciot_small_data_cont_data_contents,
-                                   tvb, curr_offset, len - curr_offset, ENC_NA);
+                                   tvb, curr_offset, len - (curr_offset - offset), ENC_NA);
         if (gsm_a_dtap_handle) {
             sub_tree = proto_item_add_subtree(item, ett_nas_5gs_ciot_small_data_cont_data_contents);
-            call_dissector(gsm_a_dtap_handle, tvb_new_subset_length(tvb, curr_offset, curr_offset - len), pinfo, sub_tree);
+            call_dissector(gsm_a_dtap_handle, tvb_new_subset_length(tvb, curr_offset, len - (curr_offset - offset)), pinfo, sub_tree);
         }
         break;
     case 2:
@@ -2642,7 +2642,7 @@ de_nas_5gs_mm_ciot_small_data_cont(tvbuff_t* tvb, proto_tree* tree, packet_info*
             curr_offset += add_info_len;
         }
         proto_tree_add_item(tree, hf_nas_5gs_mm_ciot_small_data_cont_data_contents,
-                            tvb, curr_offset, len - curr_offset, ENC_NA);
+                            tvb, curr_offset, len - (curr_offset - offset), ENC_NA);
         break;
     default:
         proto_tree_add_expert(tree, pinfo, &ei_nas_5gs_unknown_value, tvb, curr_offset, len);
