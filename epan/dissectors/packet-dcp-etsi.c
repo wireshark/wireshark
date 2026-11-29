@@ -429,12 +429,14 @@ dissect_pft_fec_detailed(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree,
         unsigned next_fragment_we_have = got[i];
         if (next_fragment_we_have > MAX_FRAGMENTS) {
           proto_tree_add_expert_format_remaining(tree, pinfo, &ei_edcp_reassembly, tvb , 0, "[Reassembly of %u fragments not attempted]", next_fragment_we_have);
+          tvb_free(dummytvb);
           return NULL;
         }
         if (next_fragment_we_have-current_findex > MAX_FRAG_GAP) {
           proto_tree_add_expert_format_remaining(tree, pinfo, &ei_edcp_reassembly, tvb, 0,
               "[Missing %u consecutive packets. Don't attempt reassembly]",
               next_fragment_we_have-current_findex);
+          tvb_free(dummytvb);
           return NULL;
         }
         for(; current_findex<next_fragment_we_have; current_findex++) {
