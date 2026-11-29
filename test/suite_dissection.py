@@ -35990,6 +35990,33 @@ class TestDissectDbLsp:
             ), encoding='utf-8', env=test_env)
         assert stdout.startswith('{"host_int": 211184270, "version": [2, 0]')
 
+    def test_db_lsp_type80_pdus(self, cmd_tshark, capture_file, test_env):
+        '''Type 0x80 records have two octets more before the magic. In
+        db_lsp_type80.pcap the records that follow a type 0x80 record in
+        the same segment are decoded (they were swallowed by it), also
+        when the type 0x80 record is the middle one or is split after its
+        two extra octets; the record that claims 200 octets in the last
+        segment is waited for and is not shown as DB-LSP. One and two
+        passes give the same result and nothing is malformed.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('db_lsp_type80.pcap.gz'),
+                    '-Y', 'tcp.len > 0',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-edb-lsp.type', '-edb-lsp.length', '-edb-lsp.value',
+                    '-edb-lsp.data', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == [
+            '4\tDB-LSP\t128,23,22\t4,6,1\t01020304,0e\t111111111111\t',
+            '5\tDB-LSP\t23,128,23\t2,8,3\t3131313131313131\t2121,414141\t',
+            '6\tTCP\t\t\t\t\t',
+            '7\tDB-LSP\t128,23\t5,2\t5151515151\t6161\t',
+            '8\tTCP\t\t\t\t\t',
+        ]
+
 
 class TestDissectDbus:
     # Interface 0 is link-layer type 231 (D-Bus), interface 1 Exported
