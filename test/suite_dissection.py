@@ -40513,6 +40513,49 @@ class TestDissectDcerpcMapi:
         opnums = [x for x in stdout.split() if x]
         assert len(opnums) >= 10
 
+    def test_mapi_robust(self, cmd_tshark, capture_file, test_env):
+        '''dcerpc_mapi_robust.pcap.gz: two EcDoRpcExt2 requests. The first
+        has an rgbAuxIn RPC_HEADER_EXT marked compressed with 15 octets
+        of LZ77 that would expand to 16 MB; the decompression stops at
+        the actual size ("MAPI: Bound the LZ77 decompression of
+        RPC_HEADER_EXT"), the header is shown as invalid or undecodable
+        and no AUX blocks are decoded. The second has four
+        AUX_PERF_CLIENTINFO blocks with offsets relative to the block
+        ("MAPI: Check the AUX_PERF_CLIENTINFO offsets against the
+        AUX_HEADER"): the correct one decodes its strings, addresses and
+        mask (one bytes item), the blocks with offsets outside of
+        themselves show no strings or addresses. No malformed packets in
+        one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_mapi_robust.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_mapi_robust.pcap.gz'),
+                    '-Y', 'frame.number == 6', '-V',
+                ), encoding='utf-8', env=test_env)
+            assert 'RpcHeaderExtension (invalid or undecodable data)' in stdout
+            assert 'SizeActual: 4096' in stdout
+            assert 'AuxHeader' not in stdout
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_mapi_robust.pcap.gz'),
+                    '-Y', 'frame.number == 15',
+                    '-Tfields', '-emapi.AUX_HEADER.Size',
+                    '-emapi.AUX_PERF_CLIENTINFO.MachineName',
+                    '-emapi.AUX_PERF_CLIENTINFO.UserName',
+                    '-emapi.AUX_PERF_CLIENTINFO.ClientIP',
+                    '-emapi.AUX_PERF_CLIENTINFO.MacAddress',
+                    '-emapi.AUX_PERF_CLIENTINFO.ClientIPMask',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '76,32,38,48\tCLIENT01\tuser1\t192.0.2.50\t02:00:00:00:00:50\t'
+                'ffffff00,ffffffffffffffff0000000000000000',
+            ]
+
+
 
 class TestDissectDcerpcMdssvc:
     def test_mdssvc_protocols(self, cmd_tshark, capture_file, test_env):
