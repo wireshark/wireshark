@@ -39187,6 +39187,35 @@ class TestDissectDcerpcFrsrpc:
             '\t\t\t\t0x00000005',
         ]
 
+    def test_frsrpc_ndr64_subcontext(self, cmd_tshark, capture_file, test_env):
+        '''dcerpc_frsrpc_subcontext.pcap.gz: an NDR64 bind and four
+        FrsSendCommPkt requests whose ctr subcontext is truncated, each
+        answered with a WERROR. The requests are malformed. The subcontext
+        code clears the NDR64 flag of the call while it runs and restores
+        it when the dissector throws ("pidl: Restore the NDR64 flag if a
+        subcontext dissector throws"), so the FRSRPC fields of every frame
+        are the same in one and two passes (the TCP completeness fields
+        differ, so only the FRSRPC frames and fields are compared).'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_frsrpc_subcontext.pcap.gz'),
+                    '-Y', 'frsrpc', '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-e_ws.expert.message', '-efrsrpc.werror',
+                    '-efrsrpc.frsrpc_CommPktChunk.type',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout)
+        assert results[0] == results[1]
+        lines = [line.split('\t') for line in results[0].splitlines()]
+        assert [line[0] for line in lines] == [str(n) for n in range(6, 14)]
+        for line in lines[0::2]:
+            assert line[1] == 'FrsSendCommPkt request[Malformed Packet]'
+            assert line[2] == 'Malformed Packet (Exception occurred)'
+        for line in lines[1::2]:
+            assert line[1] == 'FrsSendCommPkt response'
+            assert line[3] == '0x00000000'
+
+
 
 class TestDissectDcerpcFrstrans:
     def test_frstrans_protocols(self, cmd_tshark, capture_file, test_env):
