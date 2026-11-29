@@ -1074,10 +1074,40 @@ find_n2_info_content(char *json_data, jsmntok_t *token, const char *n2_info_cont
 }
 
 /* 3GPP TS 29.502 chapter 6.1.6.4.3 and 29.518 chapter 6.1.6.4.3 */
+/* Cache of the parsed JSON part, so that it is parsed once per frame
+ * and not once per part that refers to it. */
+typedef struct {
+    tvbuff_t *json_tvb;
+    char *json_data;
+    jsmntok_t *tokens;
+} ngap_json_cache_t;
+
+static ngap_json_cache_t *
+ngap_get_json(packet_info *pinfo, tvbuff_t *json_tvb)
+{
+    ngap_json_cache_t *jc = (ngap_json_cache_t *)p_get_proto_data(pinfo->pool, pinfo, proto_ngap, 1);
+    int ret;
+
+    if (jc && jc->json_tvb == json_tvb)
+        return jc;
+    jc = wmem_new0(pinfo->pool, ngap_json_cache_t);
+    jc->json_tvb = json_tvb;
+    jc->json_data = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
+    ret = json_parse(jc->json_data, NULL, 0);
+    if (ret > 0) {
+        jc->tokens = wmem_alloc_array(pinfo->pool, jsmntok_t, ret);
+        if (json_parse(jc->json_data, jc->tokens, ret) <= 0)
+            jc->tokens = NULL;
+    }
+    p_remove_proto_data(pinfo->pool, pinfo, proto_ngap, 1);
+    p_add_proto_data(pinfo->pool, pinfo, proto_ngap, 1, jc);
+    return jc;
+}
+
 static int
 dissect_ngap_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
-  int ret;
+  ngap_json_cache_t *jc;
   char *json_data;
   const char *n2_info_class;
   jsmntok_t *tokens, *cur_tok;
@@ -1088,13 +1118,11 @@ dissect_ngap_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
   if (!json_tvb || !content_info || !content_info->content_id)
     return 0;
 
-  json_data = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
-  ret = json_parse(json_data, NULL, 0);
-  if (ret <= 0)
+  jc = ngap_get_json(pinfo, json_tvb);
+  if (!jc->tokens)
     return 0;
-  tokens = wmem_alloc_array(pinfo->pool, jsmntok_t, ret);
-  if (json_parse(json_data, tokens, ret) <= 0)
-    return 0;
+  json_data = jc->json_data;
+  tokens = jc->tokens;
   cur_tok = json_get_object(json_data, tokens, "n2InfoContainer");
   if (!cur_tok) {
       /* look for n2Information too*/
