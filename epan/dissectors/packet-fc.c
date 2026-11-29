@@ -685,6 +685,7 @@ dissect_fc_helper (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_
     uint32_t param, exchange_key;
     uint16_t real_seqcnt;
     uint32_t *seqcnt_base;
+    wmem_tree_t *frame_bases;
     uint8_t ftype;
 
     fc_hdr* fchdr = wmem_new(pinfo->pool, fc_hdr); /* Needed by conversations, not just tap */
@@ -1079,7 +1080,8 @@ dissect_fc_helper (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_
          * see a different value than the first pass did when an exchange
          * is reused, so keep the base used for each frame.
          */
-        seqcnt_base = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fc, 1);
+        frame_bases = (wmem_tree_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fc, 1);
+        seqcnt_base = frame_bases ? (uint32_t *)wmem_tree_lookup32(frame_bases, lun_key) : NULL;
         if (!PINFO_FD_VISITED(pinfo)) {
             if (is_1frame_inseq) {
                 if (cdata) {
@@ -1102,7 +1104,12 @@ dissect_fc_helper (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_
             if (seqcnt_base == NULL) {
                 seqcnt_base = wmem_new(wmem_file_scope(), uint32_t);
                 *seqcnt_base = (cdata != NULL) ? cdata->seq_cnt : 0;
-                p_add_proto_data(wmem_file_scope(), pinfo, proto_fc, 1, seqcnt_base);
+                /* A packet may carry several FC frames, keep one base per frame. */
+                if (!frame_bases) {
+                    frame_bases = wmem_tree_new(wmem_file_scope());
+                    p_add_proto_data(wmem_file_scope(), pinfo, proto_fc, 1, frame_bases);
+                }
+                wmem_tree_insert32(frame_bases, lun_key, seqcnt_base);
             }
         }
 
