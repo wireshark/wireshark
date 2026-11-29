@@ -3998,11 +3998,11 @@ static uint8_t DOFObjectID_GetBaseSize(const DOFObjectID oid)
     return DOFObjectID_GetClassSize(oid) + 1 + DOFObjectID_GetDataSize(oid);
 }
 
-static uint8_t DOFObjectID_GetAttributeCount(const DOFObjectID self)
+static unsigned DOFObjectID_GetAttributeCount(const DOFObjectID self)
 {
-    uint8_t retVal = 0;
+    unsigned retVal = 0;
 
-    /* Note: No OID can duplicate an attribute ID. Legal attribute IDs can be from 0-126. So max count fits in uint8. */
+    /* Note: Legal attribute IDs are 0-126, but a malformed OID can repeat them, so the count is not limited to uint8. */
     if (self && DOFObjectID_HasAttributes(self))
     {
         const uint8_t *pNextAttribute = (const uint8_t *)self->oid + DOFObjectID_GetBaseSize(self);
@@ -4018,7 +4018,7 @@ static uint8_t DOFObjectID_GetAttributeCount(const DOFObjectID self)
     return retVal;
 }
 
-static DOFObjectIDAttribute DOFObjectID_GetAttributeAtIndex(const DOFObjectID self, uint8_t attribute_index)
+static DOFObjectIDAttribute DOFObjectID_GetAttributeAtIndex(const DOFObjectID self, unsigned attribute_index)
 {
     DOFObjectIDAttribute retAttributeDescriptor = { DOFOBJECTIDATTRIBUTE_INVALID, 0, NULL };
 
@@ -4027,7 +4027,7 @@ static DOFObjectIDAttribute DOFObjectID_GetAttributeAtIndex(const DOFObjectID se
     {
         if (DOFObjectID_HasAttributes(self))
         {
-            uint8_t        count = 0;
+            unsigned       count = 0;
             const uint8_t *pNextAttribute = (const uint8_t *)self->oid + DOFObjectID_GetBaseSize(self);
 
             while (1)                                           /* Parse through the N Attributes. */
@@ -4172,8 +4172,8 @@ static uint32_t ObjectID_ToStringLength(const DOFObjectID oid, packet_info *pinf
     /* Handle Attributes, if any. */
     if (DOFObjectID_HasAttributes(oid))
     {
-        uint8_t i;                                            /* Max attribute count is under uint8. */
-        uint8_t attributeCount = DOFObjectID_GetAttributeCount(oid);
+        unsigned i;
+        unsigned attributeCount = DOFObjectID_GetAttributeCount(oid);
 
         len += 2;                                           /* surrounding ( ) */
         for (i = 0; i < attributeCount; i++)
@@ -4279,8 +4279,8 @@ static uint32_t ObjectID_ToString(const DOFObjectID oid, char *pBuf, packet_info
     /* Handle Attributes, if any. */
     if (DOFObjectID_HasAttributes(oid))
     {
-        uint8_t i;
-        uint8_t attributeCount = DOFObjectID_GetAttributeCount(oid);
+        unsigned i;
+        unsigned attributeCount = DOFObjectID_GetAttributeCount(oid);
 
         pBuf[len++] = '(';
         for (i = 0; i < attributeCount; i++)
@@ -5566,9 +5566,6 @@ static int dof_dissect_dpp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
             /* TODO: Complete this logic. */
 
             proto_item_set_len(hi, offset);
-
-            if (!api_data)
-                return offset;
 
             if (api_data->transport_session->is_streaming)
             {
@@ -7285,7 +7282,8 @@ static int dissect_dpp_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                         offset += 1;
                     }
 
-                    packet_data->summary = wmem_strdup_printf(wmem_file_scope(), "command seq %u, retry %u, delay %u", dpp_seq, dpp_retry, dpp_delay);
+                    if (!packet_data->summary)
+                        packet_data->summary = wmem_strdup_printf(wmem_file_scope(), "command seq %u, retry %u, delay %u", dpp_seq, dpp_retry, dpp_delay);
                 }
                 else
                     packet_data->summary = "response";
