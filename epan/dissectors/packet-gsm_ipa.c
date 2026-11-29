@@ -14,6 +14,7 @@
 
 #include <epan/packet.h>
 #include <epan/prefs.h>
+#include "packet-tcp.h"
 
 void proto_register_gsm_ipa(void);
 void proto_reg_handoff_gsm_ipa(void);
@@ -273,7 +274,7 @@ dissect_osmo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ipatree, proto_tree 
 
 /* Code to actually dissect the packets */
 static bool
-dissect_ipa(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_udp)
+dissect_ipa(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_udp, bool first_pdu)
 {
 	int remaining;
 	int header_length = 3;
@@ -283,14 +284,17 @@ dissect_ipa(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_udp)
 	if (tvb_reported_length(tvb) < 4)
 		return false;
 
-	//sanity check the message type
-	msg_type = tvb_get_uint8(tvb, 2);
-	if ((try_val_to_str(msg_type, ipa_protocol_vals) == NULL) &&
-		(msg_type >= ABISIP_RSL_MAX))
-		return false;
+	/* sanity check the message type, and start the columns, for the first
+	 * message of a frame only (later messages of a TCP segment are IPA too) */
+	if (first_pdu) {
+		msg_type = tvb_get_uint8(tvb, 2);
+		if ((try_val_to_str(msg_type, ipa_protocol_vals) == NULL) &&
+			(msg_type >= ABISIP_RSL_MAX))
+			return false;
 
-	col_set_str(pinfo->cinfo, COL_PROTOCOL, "IPA");
-	col_clear(pinfo->cinfo, COL_INFO);
+		col_set_str(pinfo->cinfo, COL_PROTOCOL, "IPA");
+		col_clear(pinfo->cinfo, COL_INFO);
+	}
 
 	while ((remaining = tvb_reported_length_remaining(tvb, offset)) > 0) {
 		proto_item *ti;
@@ -371,18 +375,45 @@ dissect_ipa(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_udp)
 	return true;
 }
 
+static unsigned
+get_ipa_tcp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
+{
+	/* 2 byte length, 1 byte protocol, then the payload */
+	return (unsigned)tvb_get_ntohs(tvb, offset) + 3;
+}
+
+static int
+dissect_ipa_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
+{
+	bool *first_pdu = (bool *)data;
+
+	if (!dissect_ipa(tvb, pinfo, tree, false, *first_pdu))
+		return 0;
+	*first_pdu = false;
+	return tvb_captured_length(tvb);
+}
+
 static int
 dissect_ipa_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
-	if (!dissect_ipa(tvb, pinfo, tree, false))
-		return 0;
+	bool first_pdu = true;
+
+	/* Do not reassemble data that does not look like IPA */
+	if (tvb_captured_length(tvb) >= 3) {
+		uint8_t msg_type = tvb_get_uint8(tvb, 2);
+		if ((try_val_to_str(msg_type, ipa_protocol_vals) == NULL) &&
+		    (msg_type >= ABISIP_RSL_MAX))
+			return 0;
+	}
+	tcp_dissect_pdus(tvb, pinfo, tree, true, 3, get_ipa_tcp_pdu_len,
+			 dissect_ipa_tcp_pdu, &first_pdu);
 	return tvb_captured_length(tvb);
 }
 
 static int
 dissect_ipa_udp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
-	if (!dissect_ipa(tvb, pinfo, tree, true))
+	if (!dissect_ipa(tvb, pinfo, tree, true, true))
 		return 0;
 
 	return tvb_captured_length(tvb);
