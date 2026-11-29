@@ -23,6 +23,7 @@
 #include <epan/packet.h>
 #include <epan/tfs.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include "packet-fc.h"
 #include "packet-fcels.h"
 
@@ -1839,6 +1840,7 @@ dissect_fcels (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
            failed_opcode = 0;
     conversation_t *conversation;
     fcels_conv_data_t *cdata;
+    uint32_t *req_opcode = NULL;
     fcels_conv_key_t ckey, *req_key;
     unsigned find_options, new_options;
     address dstaddr;
@@ -1909,7 +1911,8 @@ dissect_fcels (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
              * case of another request using the same exchange as a previous
              * req.
              */
-            cdata->opcode = opcode;
+            if (!PINFO_FD_VISITED(pinfo))
+                cdata->opcode = opcode;
         }
         else {
             req_key = wmem_new(wmem_file_scope(), fcels_conv_key_t);
@@ -1974,8 +1977,19 @@ dissect_fcels (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 
             cdata = (fcels_conv_data_t *)wmem_map_lookup (fcels_req_hash, &ckey);
 
-            if (cdata != NULL) {
-                if ((find_options & NO_ADDR_B) && (cdata->opcode != FC_ELS_FLOGI)) {
+            /* The exchange may have been reused by a later request, so
+             * keep the opcode each reply was matched with on the first
+             * pass and use it on later passes.
+             */
+            req_opcode = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fcels, 0);
+            if (!PINFO_FD_VISITED(pinfo) && cdata != NULL && req_opcode == NULL) {
+                req_opcode = wmem_new(wmem_file_scope(), uint32_t);
+                *req_opcode = cdata->opcode;
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_fcels, 0, req_opcode);
+            }
+
+            if (req_opcode != NULL) {
+                if ((find_options & NO_ADDR_B) && (*req_opcode != FC_ELS_FLOGI)) {
                     /* only FLOGI can have this special check */
                     if (tree && (opcode == FC_ELS_ACC)) {
                         /* No record of what this accept is for. Can't decode */
@@ -1986,13 +2000,13 @@ dissect_fcels (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
                     }
                 }
                 if (opcode == FC_ELS_ACC)
-                    opcode = cdata->opcode;
+                    opcode = *req_opcode;
                 else
-                    failed_opcode = cdata->opcode;
+                    failed_opcode = *req_opcode;
             }
 
             if (tree) {
-                if ((cdata == NULL) && (opcode != FC_ELS_LSRJT)) {
+                if ((req_opcode == NULL) && (opcode != FC_ELS_LSRJT)) {
                     /* No record of what this accept is for. Can't decode */
                     acc_tree = proto_item_add_subtree (ti, ett_fcels_acc);
                     proto_tree_add_expert_remaining(acc_tree, pinfo, &ei_fcels_no_record_of_els_req, tvb, offset);
