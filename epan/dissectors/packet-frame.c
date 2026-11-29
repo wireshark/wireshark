@@ -143,6 +143,7 @@ static expert_field ei_comments_text;
 static expert_field ei_arrive_time_out_of_range;
 static expert_field ei_incomplete;
 static expert_field ei_len_lt_caplen;
+static expert_field ei_too_many_processes;
 
 static int frame_tap;
 
@@ -765,6 +766,8 @@ frame_add_process(proto_tree *fh_tree, tvbuff_t *tvb, packet_info *pinfo, uint64
  * the sender and the receivers of a multicast datagram on the capturing
  * host.
  */
+#define FRAME_MAX_PROCESSES 64
+
 static void
 frame_add_process_info(proto_tree *fh_tree, tvbuff_t *tvb, packet_info *pinfo, wtap_block_t pkt_block)
 {
@@ -775,6 +778,11 @@ frame_add_process_info(proto_tree *fh_tree, tvbuff_t *tvb, packet_info *pinfo, w
 
 		if (wtap_block_get_nth_uint64_option_value(pkt_block, OPT_PKT_PROCIDTHRDID, n, &procid_threadid) != WTAP_OPTTYPE_SUCCESS)
 			break;
+		if (n >= FRAME_MAX_PROCESSES) {
+			proto_tree_add_expert_format(fh_tree, pinfo, &ei_too_many_processes, tvb, 0, 0,
+			    "More than %u process options, the remaining %u are not shown", FRAME_MAX_PROCESSES, count - n);
+			break;
+		}
 		frame_add_process(fh_tree, tvb, pinfo, procid_threadid, n == 0);
 	}
 }
@@ -2095,6 +2103,7 @@ static void common_register_frame(bool use_packets)
 	};
 
 	static ei_register_info ei[] = {
+		{ &ei_too_many_processes, { "frame.process.too_many", PI_PROTOCOL, PI_WARN, "Too many process options in the packet", EXPFILL }},
 		{ &ei_comments_text, { "frame.comment.expert", PI_COMMENTS_GROUP, PI_COMMENT, "Formatted comment", EXPFILL }},
 		{ &ei_arrive_time_out_of_range, { "frame.time_invalid", PI_SEQUENCE, PI_NOTE, "Arrival Time: Fractional second out of range (0-999999999)", EXPFILL }},
 		{ &ei_incomplete, { "frame.incomplete", PI_UNDECODED, PI_NOTE, "Incomplete dissector", EXPFILL }},
