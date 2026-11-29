@@ -97,6 +97,14 @@ typedef struct _fragment_head {
     tvbuff_t* tvb_data;                   /**< Tvbuff containing the reassembled payload once reassembly is complete. */
     const char* error;                    /**< NULL if reassembly completed without error; otherwise a string
                                                describing the reassembly error that occurred. */
+    struct _fragment_item* link_hint;     /**< Last fragment linked into the sorted list, used as a starting point
+                                               for the next insertion; NULL when unknown (reset whenever fragments
+                                               are removed or merged). */
+    uint32_t  seq_max;                    /**< For FD_BLOCKSEQUENCE: number of consecutive distinct fragment
+                                               numbers present from 0 (cached completeness scan); valid only
+                                               when seq_max_invalid is false. */
+    bool      seq_max_invalid;            /**< True when the fragment list was changed in a way that makes
+                                               seq_max stale; the next completeness check rescans the list. */
 } fragment_head;
 
 /*

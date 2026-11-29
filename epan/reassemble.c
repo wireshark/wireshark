@@ -709,6 +709,11 @@ update_first_gap(fragment_head *fd_head, fragment_item *inserted, bool multi_ins
 	fragment_item *iter;
 	uint32_t contiguous;
 
+	/* The list changed: the cached block sequence scan is stale. */
+	fd_head->seq_max_invalid = true;
+	/* Fragments may have been moved or merged. */
+	fd_head->link_hint = NULL;
+
 	if (inserted->offset > fd_head->contiguous_len) {
 		/* first inserted node is after first gap */
 		return;
@@ -763,6 +768,8 @@ static void fragment_reset_first_gap(fragment_head *fd_head)
  */
 static void fragment_items_removed(fragment_head *fd_head, fragment_item *modified)
 {
+	fd_head->seq_max_invalid = true;
+	fd_head->link_hint = NULL;
 	if ((fd_head->first_gap == modified) ||
 	    ((modified != NULL) && (modified->offset > fd_head->contiguous_len))) {
 		/* Removed elements were after first gap */
@@ -1121,6 +1128,14 @@ LINK_FRAG(fragment_head *fd_head,fragment_item *fd)
 				fd_i = fd_head->first_gap;
 			}
 		}
+		if (fd_head->link_hint != NULL &&
+		    fd->offset >= fd_head->link_hint->offset &&
+		    fd_head->link_hint->offset >= fd_i->offset) {
+			/* Start at the previously linked fragment, so that
+			 * fragments arriving in mostly ascending order do not
+			 * walk the list from the start each time. */
+			fd_i = fd_head->link_hint;
+		}
 		for(; fd_i->next; fd_i=fd_i->next) {
 			if (fd->offset < fd_i->next->offset )
 				break;
@@ -1130,6 +1145,8 @@ LINK_FRAG(fragment_head *fd_head,fragment_item *fd)
 	}
 
 	update_first_gap(fd_head, fd, false);
+	/* update_first_gap() clears the hint; fd is now linked. */
+	fd_head->link_hint = fd;
 }
 
 static void
@@ -2042,6 +2059,7 @@ fragment_add_seq_work(fragment_head *fd_head, tvbuff_t *tvb, const int offset,
 	fragment_item *last_fd;
 	uint32_t max, dfpos;
 	uint32_t frag_number_work;
+	bool seq_max_valid;
 
 	/* Enables the use of fragment sequence numbers, which do not start with 0 */
 	frag_number_work = frag_number;
@@ -2197,8 +2215,26 @@ fragment_add_seq_work(fragment_head *fd_head, tvbuff_t *tvb, const int offset,
 
 		fd->tvb_data = tvb_clone_offset_len(tvb, offset, fd->len);
 	}
+	seq_max_valid = !fd_head->seq_max_invalid;
+	max = fd_head->seq_max;
 	LINK_FRAG(fd_head,fd);
-
+	/* LINK_FRAG() marks the cached scan stale; this insertion is
+	 * accounted for below, so the cache can be kept. */
+	fd_head->seq_max_invalid = !seq_max_valid;
+	if (seq_max_valid && fd->offset == max) {
+		/* The new fragment extends the run of consecutive fragment
+		 * numbers from 0. Everything before it in the sorted list is
+		 * part of that run, so continue the scan from here. */
+		max++;
+		for (fd_i = fd->next; fd_i; fd_i = fd_i->next) {
+			if (fd_i->offset == max) {
+				max++;
+			} else if (fd_i->offset > max) {
+				break;
+			}
+		}
+		fd_head->seq_max = max;
+	}
 
 	if( !(fd_head->flags & FD_DATALEN_SET) ){
 		/* if we don't know the sequence number of the last fragment,
@@ -2211,13 +2247,21 @@ fragment_add_seq_work(fragment_head *fd_head, tvbuff_t *tvb, const int offset,
 
 	/* check if we have received the entire fragment
 	 * this is easy since the list is sorted and the head is faked.
-	 * common case the whole list is scanned.
+	 * The number of consecutive fragment numbers from 0 is cached in the
+	 * head, so that this is not a scan of the whole list for each
+	 * fragment added; the list is only scanned when the cache is stale.
 	 */
-	max = 0;
-	for(fd_i=fd_head->next;fd_i;fd_i=fd_i->next) {
-	  if ( fd_i->offset==max ){
-		max++;
-	  }
+	if (fd_head->seq_max_invalid) {
+		max = 0;
+		for(fd_i=fd_head->next;fd_i;fd_i=fd_i->next) {
+		  if ( fd_i->offset==max ){
+			max++;
+		  }
+		}
+		fd_head->seq_max = max;
+		fd_head->seq_max_invalid = false;
+	} else {
+		max = fd_head->seq_max;
 	}
 	/* max will now be datalen+1 if all fragments have been seen */
 
