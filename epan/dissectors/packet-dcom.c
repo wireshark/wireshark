@@ -198,6 +198,7 @@ static int hf_dcom_vt_dispatch;
 static expert_field ei_dcom_dissection_incomplete;
 static expert_field ei_dcom_no_spec;
 static expert_field ei_dcom_hresult_expert;
+static expert_field ei_dcom_safearray_elemsize;
 static expert_field ei_dcom_dualstringarray_mult_ip;
 
 /* this/that extension UUIDs */
@@ -1276,7 +1277,16 @@ dissect_dcom_SAFEARRAY(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 
 	offset = dissect_dcom_dcerpc_array_size(tvb, offset, pinfo, sub_tree, di, drep, &u32ArraySize);
 
-	tvb_ensure_bytes_exist(tvb, offset, u32ArraySize * u32ElementSize);
+	if (u32ElementSize == 0 && u32ArraySize != 0) {
+		/* the elements would not move the offset, and the caller would be
+		 * sent back to the start of them */
+		expert_add_info(pinfo, sub_item, &ei_dcom_safearray_elemsize);
+		proto_item_set_len(sub_item, offset - u32SubStart);
+		return offset;
+	}
+
+	/* 64 bit product, the 32 bit one could wrap */
+	tvb_ensure_bytes_exist64(tvb, offset, (uint64_t)u32ArraySize * u32ElementSize);
 	u32VariableOffset = offset + u32ArraySize * u32ElementSize;
 
 	if(sacb) {
@@ -1335,7 +1345,7 @@ dissect_dcom_SAFEARRAY(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 
 	proto_item_set_len(sub_item, u32VariableOffset - u32SubStart);
 
-	return u32VariableOffset;
+	return MAX(offset, u32VariableOffset);
 }
 
 
@@ -2492,6 +2502,7 @@ proto_register_dcom (void)
 		{ &ei_dcom_dissection_incomplete, { "dcom.dissection_incomplete", PI_UNDECODED, PI_WARN, "Dissection incomplete", EXPFILL }},
 		{ &ei_dcom_no_spec, { "dcom.no_spec", PI_UNDECODED, PI_NOTE, "No specification available, dissection not possible", EXPFILL }},
 		{ &ei_dcom_hresult_expert, { "dcom.hresult.expert", PI_RESPONSE_CODE, PI_NOTE, "Hresult", EXPFILL }},
+		{ &ei_dcom_safearray_elemsize, { "dcom.safearray.elemsize", PI_MALFORMED, PI_ERROR, "SAFEARRAY element size is 0", EXPFILL }},
 		{ &ei_dcom_dualstringarray_mult_ip, { "dcom.dualstringarray.mult_ip", PI_UNDECODED, PI_NOTE, "DUALSTRINGARRAY Multiple IP", EXPFILL }},
 	};
 
