@@ -18,7 +18,7 @@
 #define MAX_OUTPUT_SIZE (16*1024*1024) /* 16MB */
 
 static bool do_uncompress(tvbuff_t *tvb, int offset, int in_size,
-			      wmem_array_t *obuf)
+			      wmem_array_t *obuf, unsigned max_out)
 {
 	unsigned buf_flags = 0, buf_flag_count = 0;
 	int in_off = 0;
@@ -37,7 +37,7 @@ static bool do_uncompress(tvbuff_t *tvb, int offset, int in_size,
 			/* A literal must be inside the compressed data. */
 			if (in_off >= in_size)
 				return false;
-			if (wmem_array_get_count(obuf) >= MAX_OUTPUT_SIZE)
+			if (wmem_array_get_count(obuf) >= max_out)
 				return false;
 			uint8_t v = tvb_get_uint8(tvb, offset+in_off);
 			wmem_array_append_one(obuf, v);
@@ -84,10 +84,10 @@ static bool do_uncompress(tvbuff_t *tvb, int offset, int in_size,
 			 * XXX - We could instead return what we could
 			 * decompress in a tvb with reported length greater
 			 * than captured length. */
-			if (match_len > MAX_OUTPUT_SIZE)
+			if (match_len > max_out)
 				return false;
 			match_len += 3;
-			if (match_len > MAX_OUTPUT_SIZE - wmem_array_get_count(obuf))
+			if (match_len > max_out - wmem_array_get_count(obuf))
 				return false;
                         /* We can copy up to match_off bytes at a time.
                          * (The overlap handling is *not* like memmove,
@@ -118,7 +118,8 @@ static bool do_uncompress(tvbuff_t *tvb, int offset, int in_size,
 }
 
 tvbuff_t *
-tvb_uncompress_lz77(tvbuff_t *tvb, const unsigned offset, unsigned in_size)
+tvb_uncompress_lz77_max(tvbuff_t *tvb, const unsigned offset, unsigned in_size,
+			unsigned max_out)
 {
 	volatile bool ok = false;
 	wmem_allocator_t *pool;
@@ -131,11 +132,14 @@ tvb_uncompress_lz77(tvbuff_t *tvb, const unsigned offset, unsigned in_size)
 	if (!in_size || in_size > MAX_INPUT_SIZE)
 		return NULL;
 
+	if (max_out > MAX_OUTPUT_SIZE)
+		max_out = MAX_OUTPUT_SIZE;
+
 	pool = wmem_allocator_new(WMEM_ALLOCATOR_SIMPLE);
-	obuf = wmem_array_sized_new(pool, 1, in_size*2);
+	obuf = wmem_array_sized_new(pool, 1, MIN(in_size*2, max_out + 1));
 
 	TRY {
-                ok = do_uncompress(tvb, offset, in_size, obuf);
+                ok = do_uncompress(tvb, offset, in_size, obuf, max_out);
 	} CATCH_ALL {
 		ok = false;
 	}
@@ -164,6 +168,21 @@ tvb_uncompress_lz77(tvbuff_t *tvb, const unsigned offset, unsigned in_size)
 	wmem_destroy_allocator(pool);
 
 	return out;
+}
+
+tvbuff_t *
+tvb_uncompress_lz77(tvbuff_t *tvb, const unsigned offset, unsigned in_size)
+{
+	return tvb_uncompress_lz77_max(tvb, offset, in_size, MAX_OUTPUT_SIZE);
+}
+
+tvbuff_t *
+tvb_child_uncompress_lz77_max(tvbuff_t *parent, tvbuff_t *tvb, const unsigned offset, unsigned in_size, unsigned max_out)
+{
+	tvbuff_t *new_tvb = tvb_uncompress_lz77_max(tvb, offset, in_size, max_out);
+	if (new_tvb)
+		tvb_set_child_real_data_tvbuff(parent, new_tvb);
+	return new_tvb;
 }
 
 tvbuff_t *
