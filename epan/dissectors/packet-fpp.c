@@ -421,7 +421,12 @@ static void
 drop_fragments(packet_info *pinfo) {
     tvbuff_t *tvbuf;
     unsigned interface_id;
-    packet_direction_enum packet_direction = get_packet_direction(pinfo);
+    packet_direction_enum packet_direction;
+
+    if (PINFO_FD_VISITED(pinfo))
+        return;
+
+    packet_direction = get_packet_direction(pinfo);
 
     if (pinfo->rec->presence_flags & WTAP_HAS_INTERFACE_ID)
             interface_id = pinfo->rec->rec_header.packet_header.interface_id;
@@ -443,7 +448,7 @@ dissect_preemption(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree) {
     unsigned preamble_bit_length = preamble_length * 8;
     bool preamble_unaligned = false;
 
-    uint8_t smd1 = tvb_get_uint8(tvb, preamble_length - 2);
+    uint8_t smd1 = tvb_get_uint8(tvb, preamble_length >= 2 ? preamble_length - 2 : 0);
     uint8_t smd2 = tvb_get_uint8(tvb, preamble_length - 1);
 
     unsigned crc_offset = tvb_reported_length(tvb) - FPP_CRC_LENGTH;
