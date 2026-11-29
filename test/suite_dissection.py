@@ -46172,6 +46172,23 @@ class TestDissectDectNr:
             '76\t\t78', '77\t\t78', '79\t\t80',
         ]
 
+    def test_dect_nr_exppdu_null_ctx(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records for the dect_nr.mac_hdr (0-3) and
+        dect_nr.msg_ie (16) table entries, which get no DECT NR+ context
+        (data is NULL) and used to dereference it. A control record (msg_ie
+        0) is dissected as DECT NR+; the others are skipped without a
+        dissector bug or malformed packet, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dect_nr_exppdu_null_ctx.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            lines = stdout.splitlines()
+            assert len(lines) == 6
+            assert lines[0] == '1\texported_pdu:dect_nr\t\t'
+            assert lines[1:] == ['%u\texported_pdu\t\t' % n for n in range(2, 7)]
+
 
 class TestDissectDectNrTap:
     def test_dect_nr_tap_protocols(self, cmd_tshark, capture_file, test_env):
