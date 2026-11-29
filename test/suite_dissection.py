@@ -50543,6 +50543,35 @@ class TestDissectDof:
                 '353\tSGMP Request Group Response',
             ]
 
+    def test_dof_robust(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records for dof.dnp.frame 1 and tcp.port 3567 and
+        8567 without addresses (no packet length pointer, no conversation),
+        a DOF tunnel on TCP port 8567 with an unknown DNP version whose
+        TEP Accept has no session, and 20 DOF/UDP packets from new DNP
+        sources announcing the same SID (SID retargeting, which used to
+        walk the whole key table for every packet). None of them is a
+        dissector bug or malformed, the TEP Accept is decoded, and every
+        UDP packet is a DPP Cancel All. In the second pass all of them
+        have the one merged SID ID; the first pass shows each sender's
+        provisional ID, so only the other columns are compared.'''
+        out = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dof_robust.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-e_ws.malformed', '-edof.dpp.v2.sid-id',
+                ), encoding='utf-8', env=test_env)
+            out.append([line.split('\t') for line in stdout.splitlines()])
+        assert [f[:3] for f in out[0]] == [f[:3] for f in out[1]]
+        for lines in out:
+            assert len(lines) == 25
+            assert [f[1:] for f in lines[:3]] == [[''] * 3] * 3
+            assert lines[4][1].strip() == 'TEP Accept'
+            assert all(f[1].strip() == 'DPP Cancel All' and f[2] == ''
+                       for f in lines[5:])
+        assert len(set(f[3] for f in out[1][5:])) == 1
+        assert len(set(f[3] for f in out[0][5:])) == 20
+
 
 class TestDissectDoip:
     def test_doip_protocols(self, cmd_tshark, capture_file, test_env):
