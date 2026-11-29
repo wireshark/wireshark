@@ -221,10 +221,10 @@ static int dissect_fp_mux(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
                 "Bad length: payload length can't be 0");
             return total_length;
         }
-        if (length > total_length - offset) {
+        if (length > total_length - offset - length_field_size) {
             /* Length value too big. Showing error and aborting dissection*/
             proto_tree_add_expert_format(fpmux_tree, pinfo, &ei_fpm_bad_length, tvb, offset, length_field_size,
-                "Bad length: payload length exceeds remaining data length (%d) ", (total_length - offset));
+                "Bad length: payload length exceeds remaining data length (%d) ", (total_length - offset - length_field_size));
             return total_length;
         }
         if (length < 128 && ext_flag) {
