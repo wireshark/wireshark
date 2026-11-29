@@ -1160,10 +1160,7 @@ static uint16_t
 de_gmm_rec_npdu_lst(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32_t offset, unsigned len, char *add_string _U_, int string_len _U_)
 {
 	uint32_t	curr_offset;
-	unsigned	curr_len;
-
-	curr_len    = len;
-	curr_offset = offset;
+	uint32_t	bit_offset, end_bit;
 
 	if (len == 0) return 0;
 	if (len < 2) {
@@ -1171,29 +1168,21 @@ de_gmm_rec_npdu_lst(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32_
 		return len;
 	}
 
-	do
+	/* Each entry is a 4 bit NSAPI followed by an 8 bit receive N-PDU
+	 * number, the entries are packed back to back. */
+	bit_offset = offset << 3;
+	end_bit = (offset + len) << 3;
+	while (bit_offset + 12 <= end_bit)
 	{
-		uint32_t	oct;
-		oct = tvb_get_uint8(tvb, curr_offset);
-		oct <<= 8;
-		oct |= tvb_get_uint8(tvb, curr_offset+1);
-		curr_len -= 2;
-		oct <<= 8;
+		uint8_t nsapi = tvb_get_bits8(tvb, bit_offset, 4);
+		uint8_t npdu = tvb_get_bits8(tvb, bit_offset + 4, 8);
 
-		proto_tree_add_uint_format(tree, hf_gsm_a_gm_nsapi, tvb, curr_offset, 2, (oct>>12)&0xff, "NSAPI %d: 0x%02x (%u)", oct>>20, (oct>>12)&0xff, (oct>>12)&0xff);
-		curr_offset +=  2;
-
-		if (curr_len > 2)
-		{
-			oct |= tvb_get_uint8(tvb, curr_offset+2);
-			curr_len--;
-			oct <<= 12;
-
-			proto_tree_add_uint_format(tree, hf_gsm_a_gm_nsapi, tvb, curr_offset-1, 2, (oct>>12)&0xff, "NSAPI %d: 0x%02x (%u)", oct>>20, (oct>>12)&0xff, (oct>>12)&0xff);
-			curr_offset++;
-		}
-
-	} while (curr_len > 1);
+		proto_tree_add_uint_format(tree, hf_gsm_a_gm_nsapi, tvb, bit_offset >> 3,
+			((bit_offset + 12 + 7) >> 3) - (bit_offset >> 3), npdu,
+			"NSAPI %d: 0x%02x (%u)", nsapi, npdu, npdu);
+		bit_offset += 12;
+	}
+	curr_offset = (bit_offset + 7) >> 3;
 
 	EXTRANEOUS_DATA_CHECK(len, curr_offset - offset, pinfo, &ei_gsm_a_gm_extraneous_data);
 
@@ -1433,6 +1422,7 @@ de_gmm_ms_net_cap(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32_t 
 		if (curr_len == 0) \
 		{ \
 			proto_tree_add_expert(tf_tree, pinfo, &ei_gsm_a_gm_not_enough_data, tvb, curr_offset, 1); \
+			goto ms_ra_cap_end; \
 		} \
 		tmp_oct = tvb_get_uint8(tvb, curr_offset); \
 		oct |= tmp_oct<<(32-8-bits_in_oct); \
@@ -3448,6 +3438,7 @@ de_gmm_ms_radio_acc_cap(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uin
 
 	} while (1);
 
+ms_ra_cap_end:
 	curr_offset += curr_len;
 
 	EXTRANEOUS_DATA_CHECK(len, curr_offset - offset, pinfo, &ei_gsm_a_gm_extraneous_data);
