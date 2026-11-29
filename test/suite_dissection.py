@@ -70946,7 +70946,10 @@ class TestDissectGsmBssmapLe:
 
     def test_gsm_bssmap_le_elements(self, cmd_tshark, capture_file, test_env):
         '''Decoded values of the LCS QoS, Multilateration Timing Advance
-        (in symbol periods), Positioning Data, LMU identity and LCS Cause.'''
+        (in symbol periods), Positioning Data, LMU identity and LCS Cause. The
+        LMU ID of frame 43 is 010203, the octets after the discriminator octet (the
+        type and length octets were shown before "BSSMAP-LE: Fix several element
+        decoding errors").'''
         def fields(flt, *names):
             return self._tshark(cmd_tshark, capture_file, test_env, '-Y', flt,
                     '-Tfields', '-eframe.number', *('-e' + n for n in names))
@@ -70957,7 +70960,7 @@ class TestDissectGsmBssmapLe:
             '1\t0x55\t0x2a\t0x02', '3\t0x10\t\t0x03']
         assert fields('gsm_bssmap_le.mta', 'gsm_bssmap_le.mta')[:4] == [
             '1\t0', '2\t954', '3\t4095', '4\t561']
-        assert fields('gsm_bssmap_le.lmu_id', 'gsm_bssmap_le.lmu_id') == ['43\t060102,060102']
+        assert fields('gsm_bssmap_le.lmu_id', 'gsm_bssmap_le.lmu_id') == ['43\t010203,010203']
         assert fields('gsm_bssmap_le.pos_data.pos_method',
                 'gsm_bssmap_le.pos_data.pos_method',
                 'gsm_bssmap_le.pos_data.usage') == ['9\t0x03,0x0c,0x18\t0x03,0x01,0x01']

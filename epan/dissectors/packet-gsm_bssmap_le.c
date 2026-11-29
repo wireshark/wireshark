@@ -463,7 +463,7 @@ de_bmaple_req_gps_ass_data(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo _
 	curr_offset++;
 
 	/* Octet 5 to Octet 8+2n Satellite related data */
-	proto_tree_add_expert_format(tree, pinfo, &ei_gsm_a_bssmap_le_not_decoded_yet, tvb, curr_offset, len-2, "Satellite related data Not decoded yet");
+	proto_tree_add_expert_format(tree, pinfo, &ei_gsm_a_bssmap_le_not_decoded_yet, tvb, curr_offset, (len > curr_offset - offset) ? len - (curr_offset - offset) : 0, "Satellite related data Not decoded yet");
 	return len;
 }
 /*
@@ -556,7 +556,7 @@ static uint16_t
 de_bmaple_client(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo _U_, uint32_t offset, unsigned len _U_, char *add_string _U_, int string_len _U_)
 {
 	uint32_t	curr_offset;
-	uint8_t bitCount;
+	uint32_t bitCount;
 
 	bitCount = offset<<3;
 	curr_offset = offset;
@@ -583,7 +583,7 @@ static uint16_t
 de_bmaple_lcs_qos(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo _U_, uint32_t offset, unsigned len, char *add_string _U_, int string_len _U_)
 {
 	uint64_t verticalCoordIndicator, velocityRequested, horizontalAccuracyIndicator, verticalAccuracyIndicator;
-	uint16_t bitCount;
+	uint32_t bitCount;
 
 	bitCount = offset << 3;
 
@@ -689,7 +689,10 @@ de_bmaple_network_elem_id(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, u
 		curr_offset += be_cell_id_aux(tvb, tree, pinfo, curr_offset, len, add_string, string_len, disc);
 		break;
 	case 6:
-		proto_tree_add_item(tree, hf_gsm_bssmap_le_lmu_id, tvb, offset, len - 1, ENC_NA);
+		if (len > 1) {
+			proto_tree_add_item(tree, hf_gsm_bssmap_le_lmu_id, tvb, curr_offset, len - 1, ENC_NA);
+			curr_offset += len - 1;
+		}
 		break;
 	default:
 		break;
@@ -1403,7 +1406,7 @@ bssmap_le_connectionless(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo _U_
 
 	ELEM_OPT_TLV(BSSMAP_LE_RETURN_ERROR_REQUEST, GSM_PDU_TYPE_BSSMAP_LE, DE_BMAPLE_RETURN_ERROR_REQ, NULL);
 
-	ELEM_OPT_TLV(BSSMAP_LE_RETURN_ERROR_CAUSE, GSM_PDU_TYPE_BSSMAP_LE, DE_BMAPLE_RETURN_ERROR_REQ, NULL);
+	ELEM_OPT_TLV(BSSMAP_LE_RETURN_ERROR_CAUSE, GSM_PDU_TYPE_BSSMAP_LE, DE_BMAPLE_RETURN_ERROR_CAUSE, NULL);
 
 	EXTRANEOUS_DATA_CHECK(curr_len, 0, pinfo, &ei_gsm_a_bssmap_le_extraneous_data);
 }
