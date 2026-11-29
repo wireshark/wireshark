@@ -2403,55 +2403,99 @@ int ssl_get_keyex_alg(int cipher)
     /* }}} */
 }
 
-static wmem_list_t *connection_id_session_list;
+/* Sessions by connection ID. The key is one length byte followed by the CID
+ * bytes. cid_lens_seen lists the distinct CID lengths in the map, so a
+ * lookup costs one hash lookup per distinct length rather than a walk over
+ * all sessions. */
+static wmem_map_t *cid_session_map;
+static uint8_t cid_lens_seen[256];
+static unsigned n_cid_lens_seen;
+
+static unsigned
+cid_key_hash(const void *key)
+{
+    const uint8_t *k = (const uint8_t *)key;
+    return wmem_strong_hash(k, (size_t)k[0] + 1);
+}
+
+static gboolean
+cid_key_equal(const void *a, const void *b)
+{
+    const uint8_t *ka = (const uint8_t *)a;
+    const uint8_t *kb = (const uint8_t *)b;
+    return ka[0] == kb[0] && memcmp(ka, kb, (size_t)ka[0] + 1) == 0;
+}
 
 void
 ssl_init_cid_list(void) {
-    connection_id_session_list = wmem_list_new(wmem_file_scope());
+    cid_session_map = wmem_map_new(wmem_file_scope(), cid_key_hash, cid_key_equal);
+    n_cid_lens_seen = 0;
 }
 
 void
 ssl_cleanup_cid_list(void) {
-    wmem_destroy_list(connection_id_session_list);
+    /* The map lives in file scope and is freed with it. */
+    cid_session_map = NULL;
+    n_cid_lens_seen = 0;
+}
+
+static void
+ssl_map_cid(SslDecryptSession *session, const uint8_t *cid, uint8_t cid_len)
+{
+    uint8_t *key;
+    unsigned i;
+
+    if (cid == NULL || cid_len == 0)
+        return;
+    key = (uint8_t *)wmem_alloc(wmem_file_scope(), (size_t)cid_len + 1);
+    key[0] = cid_len;
+    memcpy(key + 1, cid, cid_len);
+    if (wmem_map_lookup(cid_session_map, key) == session) {
+        wmem_free(wmem_file_scope(), key);
+        return;
+    }
+    /* A later session with the same CID replaces an earlier one. */
+    wmem_map_insert(cid_session_map, key, session);
+    for (i = 0; i < n_cid_lens_seen; i++) {
+        if (cid_lens_seen[i] == cid_len)
+            return;
+    }
+    cid_lens_seen[n_cid_lens_seen++] = cid_len;
 }
 
 void
 ssl_add_session_by_cid(SslDecryptSession *session)
 {
-    /* Add each session only once, the list is walked for every DTLS record. */
-    if (session->session.cid_listed)
+    if (cid_session_map == NULL)
         return;
+    ssl_map_cid(session, session->session.client_cid, session->session.client_cid_len);
+    ssl_map_cid(session, session->session.server_cid, session->session.server_cid_len);
     session->session.cid_listed = true;
-    wmem_list_append(connection_id_session_list, session);
 }
 
 SslDecryptSession *
 ssl_get_session_by_cid(tvbuff_t *tvb, uint32_t offset)
 {
-    SslDecryptSession * ssl_cid = NULL;
-    wmem_list_frame_t *it = wmem_list_head(connection_id_session_list);
+    uint8_t key[256];
+    unsigned i;
 
-    while (it != NULL && ssl_cid == NULL) {
-        SslDecryptSession * ssl = (SslDecryptSession *)wmem_list_frame_data(it);
-        DISSECTOR_ASSERT(ssl != NULL);
-        SslSession *session = &ssl->session;
+    if (cid_session_map == NULL)
+        return NULL;
 
-        if (session->client_cid_len > 0 && tvb_bytes_exist(tvb, offset, session->client_cid_len)) {
-            if (tvb_memeql(tvb, offset, session->client_cid, session->client_cid_len) == 0) {
-                ssl_cid = ssl;
-            }
-        }
+    for (i = 0; i < n_cid_lens_seen; i++) {
+        uint8_t len = cid_lens_seen[i];
+        SslDecryptSession *ssl;
 
-        if (session->server_cid_len > 0) {
-            if (tvb_memeql(tvb, offset, session->server_cid, session->server_cid_len) == 0) {
-                ssl_cid = ssl;
-            }
-        }
-
-        it = wmem_list_frame_next(it);
+        if (!tvb_bytes_exist(tvb, offset, len))
+            continue;
+        key[0] = len;
+        tvb_memcpy(tvb, key + 1, offset, len);
+        ssl = (SslDecryptSession *)wmem_map_lookup(cid_session_map, key);
+        if (ssl != NULL)
+            return ssl;
     }
 
-    return ssl_cid;
+    return NULL;
 }
 
 /* StringInfo structure (len + data) functions {{{ */
