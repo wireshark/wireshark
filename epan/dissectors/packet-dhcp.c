@@ -3338,6 +3338,9 @@ dissect_dhcpopt_rdnss(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
 	proto_tree_add_item(tree, hf_dhcp_option_rdnss_sec_dns_server, tvb, offset, 4, ENC_BIG_ENDIAN);
 	offset += 4;
 
+	if (tvb_reported_length_remaining(tvb, offset) == 0)
+		return tvb_captured_length(tvb);
+
 	get_dns_name(pinfo->pool, tvb, offset, tvb_reported_length_remaining(tvb,offset), offset, &dns_name, &dns_name_len);
 	proto_tree_add_string(tree, hf_dhcp_option_rdnss_domain, tvb, offset,
 			tvb_reported_length_remaining(tvb,offset), format_text(pinfo->pool, dns_name, dns_name_len));
@@ -3439,6 +3442,10 @@ dissect_dhcpopt_dnr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
 
 		if (addrs_len == 0 || addrs_len % 4 != 0) {
 			expert_add_info_format(pinfo, dnr_instance_tree, &ei_dhcp_bad_length, "DNR: invalid addrs_len %d (not divisible by 4)", addrs_len);
+			break;
+		}
+		if (addrs_len > instance_len - instance_offset) {
+			expert_add_info_format(pinfo, dnr_instance_tree, &ei_dhcp_bad_length, "DNR: truncated option (addrs_len %d larger than instance)", addrs_len);
 			break;
 		}
 
@@ -3636,7 +3643,7 @@ dissect_dhcpopt_mos_fqdn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 			break;
 		}
 		while (offset < end) {
-			int consumed = get_dns_name(pinfo->pool, tvb, offset, end, 0, &dns_name, &dns_name_len);
+			int consumed = get_dns_name(pinfo->pool, tvb, offset, end - offset, 0, &dns_name, &dns_name_len);
 			name_out = format_text(pinfo->pool, dns_name, dns_name_len);
 			proto_tree_add_string(tree, hf_dhcp_option_mos_fqdn, tvb, offset, consumed, name_out);
 			offset += consumed;
@@ -4313,12 +4320,16 @@ dissect_vendor_pxeclient_suboption(packet_info *pinfo, proto_item *v_ti, proto_t
 				suboptoff_start = suboptoff;
 				ti = proto_tree_add_item(o43pxeclient_v_tree, hf_dhcp_option43_pxeclient_boot_servers, tvb, suboptoff, subopt_len, ENC_NA);
 				o43pxeclient_suboption_tree = proto_item_add_subtree(ti, ett_dhcp_option43_suboption_tree);
-				while((suboptoff - suboptoff_start) < (unsigned)(subopt_len - 1)) {
+				while ((suboptoff + 3) <= (suboptoff_start + subopt_len)) {
 					proto_tree_add_item(o43pxeclient_suboption_tree, hf_dhcp_option43_pxeclient_boot_server_type, tvb, suboptoff, 2, ENC_BIG_ENDIAN);
 					suboptoff += 2;
 					proto_tree_add_item_ret_uint(o43pxeclient_suboption_tree, hf_dhcp_option43_pxeclient_boot_server_count, tvb, suboptoff, 1, ENC_BIG_ENDIAN, &boot_server_ip_count);
 					suboptoff += 1;
-					while(boot_server_ip_count > 0) {
+					while (boot_server_ip_count > 0) {
+						if ((suboptoff + 4) > (suboptoff_start + subopt_len)) {
+							expert_add_info_format(pinfo, ti, &ei_dhcp_bad_length, "Boot server addresses exceed the suboption");
+							break;
+						}
 						proto_tree_add_item(o43pxeclient_suboption_tree, hf_dhcp_option43_pxeclient_boot_server_ip, tvb, suboptoff, 4, ENC_BIG_ENDIAN);
 						suboptoff += 4;
 						boot_server_ip_count -=1;
@@ -4329,11 +4340,15 @@ dissect_vendor_pxeclient_suboption(packet_info *pinfo, proto_item *v_ti, proto_t
 				suboptoff_start = suboptoff;
 				ti = proto_tree_add_item(o43pxeclient_v_tree, hf_dhcp_option43_pxeclient_boot_menu, tvb, suboptoff, subopt_len, ENC_NA);
 				o43pxeclient_suboption_tree = proto_item_add_subtree(ti, ett_dhcp_option43_suboption_tree);
-				while((suboptoff - suboptoff_start) < (unsigned)(subopt_len - 1)) {
+				while ((suboptoff + 3) <= (suboptoff_start + subopt_len)) {
 					proto_tree_add_item(o43pxeclient_suboption_tree, hf_dhcp_option43_pxeclient_boot_menu_type, tvb, suboptoff, 2, ENC_BIG_ENDIAN);
 					suboptoff += 2;
 					proto_tree_add_item_ret_uint(o43pxeclient_suboption_tree, hf_dhcp_option43_pxeclient_boot_menu_length, tvb, suboptoff, 1, ENC_BIG_ENDIAN, &boot_menu_length);
 					suboptoff += 1;
+					if (boot_menu_length > (suboptoff_start + subopt_len) - suboptoff) {
+						expert_add_info_format(pinfo, ti, &ei_dhcp_bad_length, "Boot menu description exceeds the suboption");
+						break;
+					}
 					proto_tree_add_item(o43pxeclient_suboption_tree, hf_dhcp_option43_pxeclient_boot_menu_desc, tvb, suboptoff, boot_menu_length, ENC_ASCII);
 					suboptoff += boot_menu_length;
 				}
@@ -6129,7 +6144,7 @@ dissect_packetcable_mta_cap(proto_tree *v_tree, packet_info *pinfo, tvbuff_t *tv
 
 	asc_val = (char*)tvb_get_string_enc(pinfo->pool, tvb, off, 2, ENC_ASCII);
 	if (sscanf(asc_val, "%x", &tlv_len) != 1 || tlv_len > 0xff) {
-		proto_tree_add_expert_format(v_tree, pinfo, &ei_dhcp_bad_length, tvb, off, len - off,
+		proto_tree_add_expert_format(v_tree, pinfo, &ei_dhcp_bad_length, tvb, off, len - (off - voff),
 			"Bogus length: %s",
 			format_text_string(pinfo->pool, asc_val));
 		return;
@@ -6145,7 +6160,7 @@ dissect_packetcable_mta_cap(proto_tree *v_tree, packet_info *pinfo, tvbuff_t *tv
 			asc_val = (char*)tvb_get_string_enc(pinfo->pool, tvb, off + 2, 2, ENC_ASCII);
 			if (sscanf(asc_val, "%x", &tlv_len) != 1
 			    || tlv_len < 1 || tlv_len > UINT16_MAX) {
-				proto_tree_add_expert_format(v_tree, pinfo, &ei_dhcp_bad_length, tvb, off, len - off,
+				proto_tree_add_expert_format(v_tree, pinfo, &ei_dhcp_bad_length, tvb, off, len - (off - voff),
 					"Bogus length: %s",
 					format_text_string(pinfo->pool, asc_val));
 				return;
