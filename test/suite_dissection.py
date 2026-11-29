@@ -65305,6 +65305,24 @@ class TestDissectFtdiFt:
                              'frame.number', '_ws.col.info', passes=passes)
             assert [r[0] for r in rows] == ['228', '230', '233', '234', '237']
 
+    def test_ftdi_ft_rx_composite_leak(self, cmd_tshark, capture_file, test_env):
+        '''ftdi_ft_rx_composite_leak.pcap.gz has four bulk IN transfers of
+        one byte, too short for the two modem status bytes. Their RX
+        frames (4, 6, 8, 10) are malformed and nothing else is, in one
+        and two passes ("FTDI FT: Fix a composite tvb leak on short RX
+        transfers"; the leak itself shows in the ASAN run).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ftdi_ft_rx_composite_leak.pcap.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['4', '6', '8', '10']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ftdi_ft_rx_composite_leak.pcap.gz'),
+                    '-Y', 'ftdi-ft', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['4', '6', '8', '10']
+
 
 class TestDissectFtdiMpsse:
     '''FTDI MPSSE (packet-ftdi-mpsse.c) from the synthetic Linux usbmon
