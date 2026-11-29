@@ -293,7 +293,7 @@ witness_dissect_struct_IPaddrInfoList(tvbuff_t *tvb _U_, unsigned offset _U_, pa
 	}
 	offset = witness_dissect_element_IPaddrInfoList_length(tvb, offset, pinfo, tree, di, drep);
 	offset = witness_dissect_element_IPaddrInfoList_reserved(tvb, offset, pinfo, tree, di, drep);
-	num = tvb_get_letohl(tvb, offset);
+	num = tvb_get_uint32(tvb, offset, DREP_ENC_INTEGER(drep));
 	offset = witness_dissect_element_IPaddrInfoList_num(tvb, offset, pinfo, tree, di, drep);
 	for (i = 0; i < num; i++) {
 		offset = witness_dissect_element_IPaddrInfoList_addr(tvb, offset, pinfo, tree, di, drep);
