@@ -1392,7 +1392,6 @@ The filename (without the _.jsonc_ extension) becomes the theme's internal name 
 For example, _midnight.jsonc_ shows up as a selectable theme named _midnight_.
 
 The exact path can also be seen under menu:Help[About Wireshark] in the _Folders_ tab, labelled _Personal Themes_.
-menu:Help[Personal Themes Folder] opens it in the file manager and offers to create it when it does not exist yet.
 
 The file format is identical to the bundled themes; see the _README.md_ next to the built-in _default_ theme in the source distribution for the schema and the list of supported color tokens.
 
