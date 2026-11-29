@@ -7574,6 +7574,9 @@ dissect_bssmap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     }
     tap_p = &tap_rec[tap_current];
 
+    /* An earlier exception may have left the association set */
+    sccp_assoc = NULL;
+
 
     offset = 0;
     saved_offset = offset;

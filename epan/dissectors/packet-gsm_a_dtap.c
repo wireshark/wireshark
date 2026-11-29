@@ -103,6 +103,7 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/tap.h>
 #include <epan/strutil.h>
 #include <epan/tfs.h>
@@ -1728,7 +1729,7 @@ de_bearer_cap(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32_t offs
                 ett_bc_oct_4, NULL, "Octet 4");
 
         proto_tree_add_item(subtree, hf_gsm_a_extension, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
-        proto_tree_add_item(subtree, is_uplink ? hf_gsm_a_dtap_compression_up : hf_gsm_a_dtap_compression,
+        proto_tree_add_item(subtree, is_uplink == IS_UPLINK_TRUE ? hf_gsm_a_dtap_compression_up : hf_gsm_a_dtap_compression,
             tvb, curr_offset, 1, ENC_NA);
 
         proto_tree_add_item(subtree, hf_gsm_a_dtap_structure, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
@@ -6813,7 +6814,7 @@ dissect_dtap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     uint32_t      oct_1;
     int           idx;
     proto_item   *dtap_item   = NULL;
-    proto_tree   *dtap_tree   = NULL;
+    proto_tree   * volatile dtap_tree = NULL;
     proto_item   *oct_1_item  = NULL;
     proto_tree   *pd_tree     = NULL;
     const char   *msg_str;
@@ -6821,8 +6822,14 @@ dissect_dtap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     int           ti;
     int       hf_idx;
     bool          nsd;
+    /* data must be an sccp_msg_info_t or NULL. Callers must not pass
+     * data of another dissector (e.g. struct tcpinfo). */
     sccp_msg_info_t* sccp_msg = (sccp_msg_info_t*)data;
 
+    /* State of earlier packets must not leak into this one */
+    sccp_assoc = NULL;
+    is_uplink = IS_UPLINK_UNKNOWN;
+    epc_test_loop_mode = 0xff;
 
     len = tvb_reported_length(tvb);
 
@@ -7109,10 +7116,22 @@ dissect_dtap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     }
     else
     {
-        (*dtap_msg_fcn)(tvb, dtap_tree, pinfo, offset, len - offset);
+        /* The message function may throw: do not leave the association
+         * (or the uplink state) set for other dissectors using the elements. */
+        TRY {
+            (*dtap_msg_fcn)(tvb, dtap_tree, pinfo, offset, len - offset);
+        }
+        FINALLY {
+            sccp_assoc = NULL;
+            is_uplink = IS_UPLINK_UNKNOWN;
+            epc_test_loop_mode = 0xff;
+        }
+        ENDTRY;
     }
 
     sccp_assoc = NULL;
+    is_uplink = IS_UPLINK_UNKNOWN;
+    epc_test_loop_mode = 0xff;
 
     return len;
 }
