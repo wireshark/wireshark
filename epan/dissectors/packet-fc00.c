@@ -123,7 +123,7 @@ dissect_cryptoauth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
 
     if (fc00_tree)
     {
-        GChecksum *hash  = g_checksum_new(G_CHECKSUM_SHA512);
+        GChecksum *hash;
         size_t digest_len = g_checksum_type_get_length(G_CHECKSUM_SHA512);
         proto_tree *key_tree;
 
@@ -138,6 +138,7 @@ dissect_cryptoauth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
 
         tvb_memcpy(tvb, raw_key, PUBLIC_KEY_OFF, PUBLIC_KEY_LEN);
 
+        hash = g_checksum_new(G_CHECKSUM_SHA512);
         g_checksum_update(hash, (unsigned char*)raw_key, PUBLIC_KEY_LEN);
         g_checksum_get_digest(hash, ip_buf, &digest_len);
         g_checksum_free(hash);
