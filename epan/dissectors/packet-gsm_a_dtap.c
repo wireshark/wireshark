@@ -6806,9 +6806,7 @@ static void (* const dtap_msg_tp_fcn[])(tvbuff_t *tvb, proto_tree *tree, packet_
 static int
 dissect_dtap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
-    static gsm_a_tap_rec_t  tap_rec[4];
-    static gsm_a_tap_rec_t *tap_p;
-    static unsigned         tap_current = 0;
+    gsm_a_tap_rec_t        *tap_p;
 
     void  (*dtap_msg_fcn)(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32_t offset, unsigned len);
 
@@ -6852,12 +6850,7 @@ dissect_dtap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     /*
      * set tap record pointer
      */
-    tap_current++;
-    if (tap_current >= 4)
-    {
-        tap_current = 0;
-    }
-    tap_p = &tap_rec[tap_current];
+    tap_p = wmem_new0(pinfo->pool, gsm_a_tap_rec_t);
 
 
     offset = 0;

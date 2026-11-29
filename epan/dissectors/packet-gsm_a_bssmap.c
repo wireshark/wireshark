@@ -31,6 +31,7 @@
 #include <epan/expert.h>
 #include <epan/asn1.h>
 #include <epan/tfs.h>
+#include <epan/proto_data.h>
 #include <epan/prefs.h>
 
 #include <wsutil/str_util.h>
@@ -2260,7 +2261,9 @@ be_cell_id_list_seg(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32_
     /* Cell identification discriminator */
     proto_tree_add_item(tree, hf_gsm_a_bssap_cell_id_list_seg_cell_id_disc, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
     curr_offset++;
-    proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-2);
+    if (len > 2) {
+        proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-2);
+    }
 
 
     return len;
@@ -2281,7 +2284,9 @@ be_cell_id_lst_seg_f_est_cells(tvbuff_t *tvb, proto_tree *tree, packet_info *pin
     proto_tree_add_item(tree, hf_gsm_a_bssap_cell_id_list_seg_cell_id_disc, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
     curr_offset++;
 
-    proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    if (len > 1) {
+        proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    }
 
 
     return len;
@@ -2301,7 +2306,9 @@ be_cell_id_lst_seg_f_cell_tb_est(tvbuff_t *tvb, proto_tree *tree, packet_info *p
     proto_tree_add_item(tree, hf_gsm_a_bssap_cell_id_list_seg_cell_id_disc, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
     curr_offset++;
 
-    proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    if (len > 1) {
+        proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    }
 
 
     return len;
@@ -2324,7 +2331,9 @@ be_cell_id_lst_seg_f_rel_cell(tvbuff_t *tvb, proto_tree *tree, packet_info *pinf
     proto_tree_add_item(tree, hf_gsm_a_bssap_cell_id_list_seg_cell_id_disc, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
     curr_offset++;
 
-    proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    if (len > 1) {
+        proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    }
 
 
     return len;
@@ -2344,7 +2353,9 @@ be_cell_id_lst_seg_f_not_est_cell(tvbuff_t *tvb, proto_tree *tree, packet_info *
     proto_tree_add_item(tree, hf_gsm_a_bssap_cell_id_list_seg_cell_id_disc, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
     curr_offset++;
 
-    proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    if (len > 1) {
+        proto_tree_add_expert(tree, pinfo, &ei_gsm_a_bssmap_not_decoded_yet, tvb, curr_offset, len-1);
+    }
 
 
     return len;
@@ -2394,7 +2405,9 @@ be_cic_list(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo _U_, uint32_t of
     curr_offset = offset;
 
     proto_tree_add_item(tree, hf_gsm_a_bssap_cic_list_range, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
-    proto_tree_add_item(tree, hf_gsm_a_bssap_cic_list_status, tvb, (curr_offset+1), (len-1), ENC_NA);
+    if (len > 1) {
+        proto_tree_add_item(tree, hf_gsm_a_bssap_cic_list_status, tvb, (curr_offset+1), (len-1), ENC_NA);
+    }
 
     return len;
 }
@@ -3374,7 +3387,9 @@ be_geran_cls_m(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32_t off
     if (len > 2) {
         de_sup_codec_list(tvb, tree, pinfo, curr_offset, (len-2), NULL, 0);
     }
-    curr_offset += len-2;
+    if (len > 2) {
+        curr_offset += len-2;
+    }
     proto_tree_add_bits_item(tree, hf_gsm_a_bssmap_spare_bits, tvb, curr_offset<<3, 5, ENC_BIG_ENDIAN);
     proto_tree_add_item(tree, hf_gsm_a_bssmap_max_nb_traffic_chan, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
     curr_offset++;
@@ -3632,7 +3647,9 @@ be_talker_id(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo _U_, uint32_t o
     proto_tree_add_bits_item(tree, hf_gsm_a_bssmap_spare_bits, tvb, curr_offset<<3, 5, ENC_BIG_ENDIAN);
     proto_tree_add_item(tree, hf_gsm_a_bssmap_filler_bits, tvb, curr_offset, 1, ENC_BIG_ENDIAN);
     curr_offset++;
-    proto_tree_add_item(tree, hf_gsm_a_bssmap_talker_identity_field, tvb, curr_offset, len-1, ENC_NA);
+    if (len > 1) {
+        proto_tree_add_item(tree, hf_gsm_a_bssmap_talker_identity_field, tvb, curr_offset, len-1, ENC_NA);
+    }
 
     return len;
 }
@@ -7570,9 +7587,7 @@ static void (* const bssmap_msg_fcn[])(tvbuff_t *tvb, proto_tree *tree, packet_i
 static int
 dissect_bssmap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
-    static gsm_a_tap_rec_t  tap_rec[4];
-    static gsm_a_tap_rec_t  *tap_p;
-    static unsigned   tap_current = 0;
+    gsm_a_tap_rec_t  *tap_p;
     uint8_t           oct;
     uint32_t          offset, saved_offset;
     uint32_t          len;
@@ -7591,12 +7606,7 @@ dissect_bssmap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     /*
      * set tap record pointer
      */
-    tap_current++;
-    if (tap_current >= 4)
-    {
-        tap_current = 0;
-    }
-    tap_p = &tap_rec[tap_current];
+    tap_p = wmem_new0(pinfo->pool, gsm_a_tap_rec_t);
 
     /* An earlier exception may have left the association set */
     sccp_assoc = NULL;
@@ -7672,13 +7682,23 @@ dissect_bssmap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
         proto_tree_add_bytes_format(bssmap_tree, hf_gsm_a_bssmap_message_elements,
             tvb, offset, len - offset, NULL, "Message Elements");
     }else{
-        if (sccp_msg_p && ((sccp_msg_p->data.co.assoc->app_info & 0xCD00) == 0xCD00)) {
-            cell_discriminator = sccp_msg_p->data.co.assoc->app_info & 0xFF;
-        }else{
+        if (sccp_msg_p && !PINFO_FD_VISITED(pinfo)) {
+            if ((sccp_msg_p->data.co.assoc->app_info & 0xCD00) == 0xCD00) {
+                cell_discriminator = sccp_msg_p->data.co.assoc->app_info & 0xFF;
+            } else {
+                cell_discriminator = 0xFF;
+            }
+            /* Keep the value this frame started with for later passes */
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_a_bssmap, pinfo->curr_layer_num,
+                             GUINT_TO_POINTER((unsigned)cell_discriminator | 0x100));
+        } else if (sccp_msg_p) {
+            void *saved = p_get_proto_data(wmem_file_scope(), pinfo, proto_a_bssmap, pinfo->curr_layer_num);
+            cell_discriminator = saved ? (uint8_t)(GPOINTER_TO_UINT(saved) & 0xFF) : 0xFF;
+        } else {
             cell_discriminator = 0xFF;
         }
         (*bssmap_msg_fcn[idx])(tvb, bssmap_tree, pinfo, offset, len - offset);
-        if (sccp_msg_p) {
+        if (sccp_msg_p && !PINFO_FD_VISITED(pinfo)) {
             sccp_msg_p->data.co.assoc->app_info = cell_discriminator | 0xCDF0;
         }
     }
