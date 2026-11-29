@@ -1232,6 +1232,8 @@ dissect_pass_through(proto_tree *body_tree, packet_info* pinfo, tvbuff_t *tvb, i
     }
   }
 
+  if (bytes > length)
+    bytes = (uint8_t)(length > 0 ? length : 0);
   if (bytes > 0) {
     proto_tree_add_item(body_tree, hf_hartip_pt_expansion_bytes, tvb, offset, bytes, ENC_NA);
     offset += bytes;
