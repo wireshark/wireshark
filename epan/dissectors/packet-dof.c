@@ -2111,6 +2111,8 @@ static GHashTable *sid_buffer_to_sid_id;
 static GHashTable *sid_id_to_sid_buffer;
 /* sid_id -> GSList of packets that store that id. Avoids scanning every DOF packet. */
 static GHashTable *sid_id_to_packets;
+/* Provisional sid_id -> sid_id it was merged into (resolve with sid_id_resolve()). */
+static GHashTable *sid_id_alias;
 
 typedef struct _node_key_to_sid_id_key
 {
@@ -2217,11 +2219,18 @@ static void dpp_reset_sid_support(void)
         sid_id_to_packets = NULL;
     }
 
+    if (sid_id_alias != NULL)
+    {
+        g_hash_table_destroy(sid_id_alias);
+        sid_id_alias = NULL;
+    }
+
     /* The value is not allocated, so does not need to be freed. */
     node_key_to_sid_id = g_hash_table_new_full(sender_key_hash_fn, sender_key_equal_fn, g_free, NULL);
     sid_buffer_to_sid_id = g_hash_table_new_full(sid_buffer_hash_fn, sid_buffer_equal_fn, g_free, NULL);
     sid_id_to_sid_buffer = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, NULL);
     sid_id_to_packets = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)g_slist_free);
+    sid_id_alias = g_hash_table_new(g_direct_hash, g_direct_equal);
 }
 
 /**
@@ -4989,12 +4998,48 @@ static void sid_packet_index_add(unsigned sid_id, dof_packet_data *packet)
     g_hash_table_insert(sid_id_to_packets, GUINT_TO_POINTER(sid_id), list);
 }
 
+/* Follow the merge aliases to the current sid_id. The chain is
+ * path-compressed, so repeated lookups are O(1) amortized. */
+static unsigned sid_id_resolve(unsigned sid_id)
+{
+    unsigned cur = sid_id;
+    unsigned next;
+    unsigned steps = 0;
+    unsigned max_steps;
+
+    if (sid_id == 0 || sid_id_alias == NULL)
+        return sid_id;
+
+    max_steps = g_hash_table_size(sid_id_alias);
+    while ((next = GPOINTER_TO_UINT(g_hash_table_lookup(sid_id_alias, GUINT_TO_POINTER(cur)))) != 0)
+    {
+        cur = next;
+        if (++steps > max_steps)
+            return sid_id; /* Cannot happen; never loop forever. */
+    }
+
+    /* Compress the path. */
+    if (steps > 1)
+    {
+        unsigned x = sid_id;
+        while (x != cur)
+        {
+            next = GPOINTER_TO_UINT(g_hash_table_lookup(sid_id_alias, GUINT_TO_POINTER(x)));
+            if (next != cur)
+                g_hash_table_insert(sid_id_alias, GUINT_TO_POINTER(x), GUINT_TO_POINTER(cur));
+            x = next;
+        }
+    }
+    return cur;
+}
+
 /* Move every packet that stored sid_id_incorrect over to sid_id_correct. */
 static void retarget_sid_id(unsigned sid_id_incorrect, unsigned sid_id_correct)
 {
     GSList *saved;
     GSList *l;
 
+    sid_id_correct = sid_id_resolve(sid_id_correct);
     if (sid_id_incorrect == 0 || sid_id_incorrect == sid_id_correct || sid_id_to_packets == NULL)
         return;
 
@@ -5002,6 +5047,16 @@ static void retarget_sid_id(unsigned sid_id_incorrect, unsigned sid_id_correct)
     for (l = saved; l; l = l->next)
     {
         dof_packet_data *ptr = (dof_packet_data *)l->data;
+        bool rekey = false;
+
+        /* The operation id is the key of dpp_opid_to_packet_data, take it out
+         * before the key changes and put it back afterwards. */
+        if (ptr->op.op_sid_id == sid_id_incorrect && dpp_opid_to_packet_data != NULL &&
+            g_hash_table_lookup(dpp_opid_to_packet_data, (const void *)&ptr->op) == ptr)
+        {
+            g_hash_table_remove(dpp_opid_to_packet_data, (const void *)&ptr->op);
+            rekey = true;
+        }
 
         if (ptr->sender_sid_id == sid_id_incorrect)
             ptr->sender_sid_id = sid_id_correct;
@@ -5012,25 +5067,18 @@ static void retarget_sid_id(unsigned sid_id_incorrect, unsigned sid_id_correct)
         if (ptr->ref_op.op_sid_id == sid_id_incorrect)
             ptr->ref_op.op_sid_id = sid_id_correct;
 
+        if (rekey && g_hash_table_lookup(dpp_opid_to_packet_data, (const void *)&ptr->op) == NULL)
+            g_hash_table_insert(dpp_opid_to_packet_data, (void *)&ptr->op, (void *)ptr);
+
         sid_packet_index_add(sid_id_correct, ptr);
     }
     g_slist_free(saved);
     g_hash_table_remove(sid_id_to_packets, GUINT_TO_POINTER(sid_id_incorrect));
 
     /* Senders that were given the provisional id get the correct one in
-     * later packets too. */
-    if (node_key_to_sid_id != NULL)
-    {
-        GHashTableIter iter;
-        void *value;
-
-        g_hash_table_iter_init(&iter, node_key_to_sid_id);
-        while (g_hash_table_iter_next(&iter, NULL, &value))
-        {
-            if (GPOINTER_TO_UINT(value) == sid_id_incorrect)
-                g_hash_table_iter_replace(&iter, GUINT_TO_POINTER(sid_id_correct));
-        }
-    }
+     * later packets too: record the alias instead of walking every node key. */
+    if (sid_id_alias != NULL)
+        g_hash_table_insert(sid_id_alias, GUINT_TO_POINTER(sid_id_incorrect), GUINT_TO_POINTER(sid_id_correct));
 }
 
 /**
@@ -5067,7 +5115,7 @@ static void assign_sid_id(dof_api_data *api_data)
         lookup_key.dof_node_id = packet->sender_id;
         lookup_key.dof_session_id = session->session_id;
 
-        value = GPOINTER_TO_UINT(g_hash_table_lookup(node_key_to_sid_id, &lookup_key));
+        value = sid_id_resolve(GPOINTER_TO_UINT(g_hash_table_lookup(node_key_to_sid_id, &lookup_key)));
         if (value)
         {
             void *sid_id_key = GUINT_TO_POINTER(value);
@@ -5107,7 +5155,7 @@ static void assign_sid_id(dof_api_data *api_data)
         lookup_key.dof_node_id = packet->receiver_id;
         lookup_key.dof_session_id = session->session_id;
 
-        value = GPOINTER_TO_UINT(g_hash_table_lookup(node_key_to_sid_id, &lookup_key));
+        value = sid_id_resolve(GPOINTER_TO_UINT(g_hash_table_lookup(node_key_to_sid_id, &lookup_key)));
         if (value)
         {
             void *sid_id_key = GUINT_TO_POINTER(value);
@@ -5917,6 +5965,9 @@ static int dissect_dof_udp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
  */
 static bool is_retransmission(packet_info *pinfo, tcp_session_data *session, tcp_packet_data *packet, struct tcpinfo *tcpinfo)
 {
+    if (tcpinfo == NULL)
+        return false;
+
     /* TODO: Determine why we get big numbers sometimes... */
     /* if ( tcpinfo->seq != 0 && tcpinfo->seq < 1000000) */
     {
@@ -5954,6 +6005,9 @@ static bool is_retransmission(packet_info *pinfo, tcp_session_data *session, tcp
 static void remember_offset(packet_info *pinfo, tcp_session_data *session, tcp_packet_data *packet, struct tcpinfo *tcpinfo)
 {
     bool ignore = false;
+
+    if (tcpinfo == NULL)
+        return;
 
     /* TODO: Determine why we get big numbers sometimes... */
     /* if ( tcpinfo->seq != 0 && tcpinfo->seq < 1000000) */
@@ -6018,13 +6072,12 @@ static int dissect_dof_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
      * so we can "mirror" that by attaching our own data to that conversation. If our
      * data cannot be found, then it is a new connection (to us).
      */
-    conversation = find_conversation_pinfo(pinfo, 0);
-    {
-        /* This should be impossible - the TCP dissector requires this conversation.
-         * Bail...
-         */
-        DISSECTOR_ASSERT(conversation != NULL);
-    }
+    /* The TCP dissector provides tcpinfo; without it (Exported PDU) there is
+     * nothing to track.
+     */
+    if (tcpinfo == NULL)
+        return 0;
+    conversation = find_or_create_conversation(pinfo);
 
 
     /* This requires explanation. TCP will call this dissector, and we know
@@ -6249,13 +6302,12 @@ static int dissect_tunnel_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     * so we can "mirror" that by attaching our own data to that conversation. If our
     * data cannot be found, then it is a new connection (to us).
     */
-    conversation = find_conversation_pinfo(pinfo, 0);
-    {
-        /* This should be impossible - the TCP dissector requires this conversation.
-        * Bail...
-        */
-        DISSECTOR_ASSERT(conversation != NULL);
-    }
+    /* The TCP dissector provides tcpinfo; without it (Exported PDU) there is
+    * nothing to track.
+    */
+    if (tcpinfo == NULL)
+        return 0;
+    conversation = find_or_create_conversation(pinfo);
 
 
     /* This requires explanation. TCP will call this dissector, and we know
@@ -6474,7 +6526,11 @@ static int dissect_dnp_0(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 static int determine_packet_length_1(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree _U_, void *data)
 {
     /* Note that we must handle fragmentation on TCP... */
-    int offset = *((int *)data);
+    int offset;
+
+    if (data == NULL)
+        return 0;
+    offset = *((int *)data);
 
     {
         int available = tvb_ensure_captured_length_remaining(tvb, offset);
@@ -9658,7 +9714,7 @@ static int dissect_tep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         * add it to the list of secure sessions for the unsecure session, and EPP will do the
         * rest.
         */
-        if (packet->decrypted_buffer == NULL)
+        if (packet->decrypted_buffer == NULL && api_data->session != NULL)
         {
             /* This triggers the creation of the corresponding secure DPS session if it is not already
             * created. This allows information to be stored in that session even though no packets
@@ -12454,6 +12510,8 @@ dof_shutdown_routine(void)
         g_hash_table_destroy(dpp_opid_to_packet_data);
     if (node_key_to_sid_id)
         g_hash_table_destroy(node_key_to_sid_id);
+    if (sid_id_alias)
+        g_hash_table_destroy(sid_id_alias);
     if (sid_buffer_to_sid_id)
         g_hash_table_destroy(sid_buffer_to_sid_id);
     if (sid_id_to_sid_buffer)
