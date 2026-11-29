@@ -560,6 +560,8 @@ typedef struct {
 
 typedef struct {
 	pol_value *list;		 /* List of policy handle entries */
+	pol_value *last;		 /* Last entry of the list */
+	wmem_tree_t *by_first;		 /* first_frame -> pol_value */
 } pol_hash_value;
 
 static wmem_map_t *pol_hash;
@@ -630,12 +632,10 @@ static pol_value *find_pol_handle(e_ctx_hnd *policy_hnd, uint32_t frame,
 		 * there is no right answer for that, so the instance
 		 * opened in frame N is as right as anything else.
 		 */
-		for (pol = (*valuep)->list; pol != NULL; pol = pol->next) {
-			if (pol->first_frame <= frame &&
-			    (pol->last_frame == 0 ||
-			     pol->last_frame >= frame))
-				break;	/* found one */
-		}
+		pol = (pol_value *)wmem_tree_lookup32_le((*valuep)->by_first, frame);
+		if (pol != NULL &&
+		    pol->last_frame != 0 && pol->last_frame < frame)
+			pol = NULL;
 		return pol;
 	} else {
 		/*
@@ -645,11 +645,10 @@ static pol_value *find_pol_handle(e_ctx_hnd *policy_hnd, uint32_t frame,
 	}
 }
 
-static void add_pol_handle(e_ctx_hnd *policy_hnd, uint32_t frame,
+static void add_pol_handle(e_ctx_hnd *policy_hnd, uint32_t frame _U_,
 			   pol_value *pol, pol_hash_value *value)
 {
 	pol_hash_key *key;
-	pol_value *polprev, *polnext;
 
 	if (value == NULL) {
 		/*
@@ -660,42 +659,26 @@ static void add_pol_handle(e_ctx_hnd *policy_hnd, uint32_t frame,
 		 */
 		value = wmem_new(wmem_file_scope(), pol_hash_value);
 		value->list = pol;
+		value->last = pol;
+		value->by_first = wmem_tree_new(wmem_file_scope());
 		pol->next = NULL;
 		key = wmem_new(wmem_file_scope(), pol_hash_key);
 		memcpy(&key->policy_hnd, policy_hnd, sizeof(key->policy_hnd));
 		wmem_map_insert(pol_hash, key, value);
 	} else {
 		/*
-		 * Put the new value in the hash value's policy handle
-		 * list so that it's sorted by the first frame in
-		 * which it appeared.
-		 *
-		 * Search for the first entry whose first frame number
-		 * is greater than the current frame number, if any.
+		 * The database is only built on the first pass, which sees
+		 * the frames in order, so the new value has the highest
+		 * first frame of the list: append it in constant time.
 		 */
-		for (polnext = value->list, polprev = NULL;
-		    polnext != NULL && polnext->first_frame <= frame;
-		    polprev = polnext, polnext = polnext->next)
-			;
-
-		/*
-		 * "polprev" points to the entry in the list after
-		 * which we should put the new entry; if it's null,
-		 * that means we should put it at the beginning of
-		 * the list.
-		 */
-		if (polprev == NULL)
-			value->list = pol;
+		pol->next = NULL;
+		if (value->last != NULL)
+			value->last->next = pol;
 		else
-			polprev->next = pol;
-
-		/*
-		 * "polnext" points to the entry in the list before
-		 * which we should put the new entry; if it's null,
-		 * that means we should put it at the end of the list.
-		 */
-		pol->next = polnext;
+			value->list = pol;
+		value->last = pol;
 	}
+	wmem_tree_insert32(value->by_first, pol->first_frame, pol);
 }
 
 /* Store the open and close frame numbers of a policy handle */
@@ -772,11 +755,7 @@ void dcerpc_smb_store_pol_pkts(e_ctx_hnd *policy_hnd, packet_info *pinfo,
 	 */
 	if (value != NULL &&
 	    (param & PIDL_POLHND_CLOSE) && !(param & PIDL_POLHND_OPEN)) {
-		pol_value *last;
-
-		last = value->list;
-		while (last != NULL && last->next != NULL)
-			last = last->next;
+		pol_value *last = value->last;
 
 		if (last != NULL && last->last_frame != 0 &&
 		    last->last_frame < pinfo->num) {
