@@ -418,10 +418,8 @@ def sysact(frames, le=True, port=50102):
                          p_propsout([d.IID_ICLASSFACTORY], [0], [std(ipid=IPID_B)])),
                         (d.CLSID_SCM_REPLY_INFO, p_scmreply())]))
     if le:
-        # NULL pointers in the properties, an unknown property, a
-        # property of size 0 before the same property with its size
-        c.call(4, create_rq([(d.CLSID_SPECIAL_SYSTEM_PROPS, None),
-                             (d.CLSID_SPECIAL_SYSTEM_PROPS, p_special()),
+        # NULL pointers in the properties and an unknown property
+        c.call(4, create_rq([(d.CLSID_SPECIAL_SYSTEM_PROPS, p_special()),
                              (d.CLSID_UNKNOWN_PROP, lambda n: n.raw(b'\x55' * 12)),
                              (d.CLSID_ACT_CONTEXT_INFO, p_actctx(False, False)),
                              (d.CLSID_SECURITY_INFO, p_security(None)),
@@ -429,27 +427,18 @@ def sysact(frames, le=True, port=50102):
                create_rs(None, 0x80070005))
         # eleven properties: only ten are kept
         many = [(d.CLSID_UNKNOWN_PROP, lambda n: n.u32(i)) for i in range(10)]
-        many.append((d.CLSID_SCM_REQUEST_INFO, None))
+        many.append((d.CLSID_SCM_REQUEST_INFO, None))   # the 11th is not dissected
         c.call(4, create_rq(many), create_rs([(d.CLSID_SCM_REPLY_INFO, p_scmreply(None))]))
-        # every property type with a size of 0 before the same property,
-        # and properties with unused octets at the end
-        c.call(4, create_rq([(d.CLSID_INSTANTIATION_INFO, None),
-                             (d.CLSID_INSTANTIATION_INFO, p_instantiation([d.IID_IUNKNOWN])),
-                             (d.CLSID_ACT_CONTEXT_INFO, None),
+        # properties with unused octets at the end
+        c.call(4, create_rq([(d.CLSID_INSTANTIATION_INFO, p_instantiation([d.IID_IUNKNOWN])),
                              (d.CLSID_ACT_CONTEXT_INFO, (p_actctx(False, False), 8)),
-                             (d.CLSID_SECURITY_INFO, None),
                              (d.CLSID_SECURITY_INFO, p_security()),
-                             (d.CLSID_SERVER_LOCATION_INFO, None),
                              (d.CLSID_SERVER_LOCATION_INFO, (p_location(), 8)),
                              (d.CLSID_SPECIAL_SYSTEM_PROPS, (p_special(), 8))]),
-               create_rs([(d.CLSID_PROPS_OUT_INFO, None),
-                          (d.CLSID_PROPS_OUT_INFO, p_propsout([d.IID_IUNKNOWN], [0],
+               create_rs([(d.CLSID_PROPS_OUT_INFO, p_propsout([d.IID_IUNKNOWN], [0],
                                                               [std(ipid=IPID_A)])),
-                          (d.CLSID_SCM_REPLY_INFO, None),
                           (d.CLSID_SCM_REPLY_INFO, p_scmreply())]))
-        c.call(4, create_rq([(d.CLSID_SCM_REQUEST_INFO, None),
-                             (d.CLSID_SCM_REQUEST_INFO, p_scmrequest()),
-                             (d.CLSID_INSTANCE_INFO, None),
+        c.call(4, create_rq([(d.CLSID_SCM_REQUEST_INFO, p_scmrequest()),
                              (d.CLSID_INSTANCE_INFO, p_instance()),
                              (d.UUID_NULL, lambda n: n.u32(0))]),
                create_rs(None, 0x80070005))
@@ -976,13 +965,13 @@ def malformed(frames):
                          n.u32(50), n.raw(struct.pack('<Q', 1))), lambda n: n.u32(0))
     c.close()
 
-    # ISystemActivator: a known property of size 0 at the end of the
+    # ISystemActivator: a property at the end of the
     # blob, and a blob shorter than its custom header
     c = Conn(frames, 50205, UUID_SYSACT)
 
     def gc(props, **kw):
         return lambda n: (d.orpcthis(n), d.pminterfacepointer(n, **actprops(props, **kw)))
-    c.call(3, gc([(d.CLSID_SERVER_LOCATION_INFO, p_location()), (d.CLSID_INSTANCE_INFO, None)]),
+    c.call(3, gc([(d.CLSID_SERVER_LOCATION_INFO, p_location()), (d.CLSID_INSTANCE_INFO, p_instance())]),
            lambda n: (d.orpcthat(n), n.ptr(False), n.u32(0)))
     cut = stub(True, gc(props_in_full()))
     c.call(3, cut[:400], lambda n: (d.orpcthat(n), n.ptr(False), n.u32(0)))

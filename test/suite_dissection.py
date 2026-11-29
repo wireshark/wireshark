@@ -44684,6 +44684,59 @@ class TestDissectDcom:
         assert cy[0] in ('VT_CY: 12345.6789', 'VT_CY: 12345,6789')
         assert cy[1] in ('VT_CY: -1.5000', 'VT_CY: -1,5000')
 
+    def test_dcom_bounds(self, cmd_tshark, capture_file, test_env):
+        '''IDispatch::Invoke requests with a SAFEARRAY of 3 elements of
+        size 0 (frame 6, "SAFEARRAY element size is 0", no elements) and
+        of size 4 (frame 8, decoded); RemoteCreateInstance with a property
+        of size 0 (frame 18, "Invalid property size"), with a
+        CustomHeaderSize smaller than the header (frame 20, "Invalid
+        CustomHeaderSize") and a valid one (frame 22). Same in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcom_bounds.pcap.gz'),
+                    '-Y', 'dcom.safearray.elemsize || isystemactivator.property_size '
+                          '|| isystemactivator.header_size',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '6\tSAFEARRAY element size is 0,Long frame',
+                '18\tNo specification available, dissection not possible,Invalid property size',
+                '20\tNo specification available, dissection not possible,Invalid CustomHeaderSize,Long frame',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcom_bounds.pcap.gz'),
+                    '-Y', 'frame.number in {8, 22}',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '8\t',
+                '22\tNo specification available, dissection not possible',
+            ]
+
+    def test_dcom_oxid_zero(self, cmd_tshark, capture_file, test_env):
+        '''Responses with OBJREFs of OXID and OID 0 for several IPIDs (the
+        first one again at the end), and a control with a known OXID. They
+        are found by IPID only and decode the same in one and two passes
+        ("DCOM: Do not search lists for every interface").'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcom_bounds.pcap.gz'),
+                    '-Y', 'frame.number >= 32',
+                    '-Tfields', '-eframe.number', '-edcom.oxid', '-edcom.oid', '-edcom.ipid',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        lines = [line.split('\t') for line in outputs[0].splitlines()]
+        lines = [line for line in lines if line[1]]
+        assert [line[0] for line in lines] == ['33', '35', '37', '39', '41']
+        assert [line[1] for line in lines] == ['0x0000000000000000'] * 4 + ['0x1111222233334444']
+        assert [line[3].split(',')[1] for line in lines] == [
+            '00007c04-0aa8-1234-5678-9abcdef01234', '00007c04-0aa8-1234-5678-9abcdef05678',
+            '00009801-0aa8-1234-5678-9abcdef09abc', '00007c04-0aa8-1234-5678-9abcdef01234',
+            '00009801-0aa8-1234-5678-9abcdef09abc']
 
 class TestDissectDcomIfaces:
     def test_dcom_ifaces_protocols(self, cmd_tshark, capture_file, test_env):
@@ -44806,10 +44859,13 @@ class TestDissectDcomIfaces:
             '000001ab-0000-0000-c000-000000000046', scm]
 
     def test_dcom_ifaces_dispatch_rgvarg(self, cmd_tshark, capture_file, test_env):
-        '''IDispatch Invoke request with an rgvarg VARIANT (frame 126).'''
+        '''IDispatch Invoke request with an rgvarg VARIANT (frame 126),
+        followed by cVarRef 0 and two empty VarRef arrays; the dissector
+        continues after the VARIANTs of rgvarg ("DCOM: Fix offsets and
+        state in several places") and the frame is not malformed.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('dcom_ifaces_coverage.pcap.gz'),
-                '-Y', 'frame.number == 126',
+                '-Y', 'frame.number == 126 && !_ws.malformed',
                 '-Tfields', '-edispatch.args', '-edcom.variant_type32',
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['1\t0x00000000']

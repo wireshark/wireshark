@@ -478,14 +478,10 @@ def sysact_nested(frames, le=True, port=50502, levels=5):
 
 # ----------------------------------------------------------- IDispatch
 def dispatch_rgvarg(frames, port=50503):
-    """IDispatch Invoke with one rgvarg VARIANT. The dissector does not
-    move past the rgvarg VARIANTs (the offset assignment after the loop
-    is commented out), so the VarRef fields that follow are read from the
-    VARIANT itself: its size is read as cVarRef, the RPC reserved DWORD
-    (0) as the rgVarRefIdx count, the 16-bit VarType 2 as the rgVarRef
-    count, and the two reserved WORDs and the 32-bit VarType (VT_EMPTY,
-    0) as two NULL VarRef pointers. The request then ends where the
-    VARIANT ends, so it decodes without a long frame."""
+    """IDispatch Invoke with one rgvarg VARIANT. The dissector continues
+    after the rgvarg VARIANTs ("DCOM: Fix offsets and state in several
+    places"), so the request ends with cVarRef (0), an empty rgVarRefIdx
+    array and an empty rgVarRef array."""
     c = Conn(frames, port, UUID_DISPATCH, sport=49155)
 
     def rq(n):
@@ -502,6 +498,9 @@ def dispatch_rgvarg(frames, port=50503):
         n.ptr(True)
         assert len(n.b) % 8 == 0                # no padding before the VARIANT
         d.variant(n, VT['EMPTY'], vt16=2, size=0x18)
+        n.u32(0)                                # cVarRef
+        n.u32(0)                                # rgVarRefIdx array size
+        n.u32(0)                                # rgVarRef array size
     rs = lambda n: (d.orpcthat(n), n.ptr(False), n.u16(0), n.u16(0), n.ptr(False), n.ptr(False),
                     n.ptr(False), n.u32(0), n.u32(0), n.u32(0), n.u32(0), n.u32(0), n.u32(0),
                     n.u32(0))
