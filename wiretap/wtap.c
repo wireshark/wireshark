@@ -313,6 +313,9 @@ wtap_file_get_pib(wtap *wth, unsigned pib_num)
 
 #define NS_PER_S 1000000000U
 
+/* Most blocks with the same process ID examined for one packet. */
+#define WTAP_PIB_MAX_SCAN 64
+
 static void
 wtap_pib_index_free(void *pib_nums)
 {
@@ -378,10 +381,23 @@ wtap_file_find_pib(wtap *wth, uint32_t process_id, const nstime_t *ts,
 	 */
 	count = pib_nums->len;
 	if (file_off >= 0 && wth->pib_offsets != NULL) {
-		while (count > 0 &&
-		    g_array_index(wth->pib_offsets, int64_t,
-		        g_array_index(pib_nums, unsigned, count - 1)) > file_off)
-			count--;
+		/*
+		 * The blocks are added in file order, so their offsets
+		 * increase along pib_nums; binary search for the first
+		 * block that follows the packet.
+		 */
+		unsigned lo = 0, hi = count;
+
+		while (lo < hi) {
+			unsigned mid = lo + (hi - lo) / 2;
+
+			if (g_array_index(wth->pib_offsets, int64_t,
+			        g_array_index(pib_nums, unsigned, mid)) > file_off)
+				hi = mid;
+			else
+				lo = mid + 1;
+		}
+		count = lo;
 		if (count == 0)
 			count = pib_nums->len;
 	}
@@ -394,6 +410,11 @@ wtap_file_find_pib(wtap *wth, uint32_t process_id, const nstime_t *ts,
 	 * position in the file is the evidence left.
 	 */
 	for (i = count; i > 0; i--) {
+		if (count - i >= WTAP_PIB_MAX_SCAN) {
+			/* Bound the work per packet; use the fallback. */
+			i = 0;
+			break;
+		}
 		num = g_array_index(pib_nums, unsigned, i - 1);
 		if (ts == NULL)
 			break;
