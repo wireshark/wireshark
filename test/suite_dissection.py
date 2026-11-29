@@ -48864,6 +48864,26 @@ class TestDissectDmp:
         assert 'ASN.1 BER-encoded OR-name (/C=NO/A= /O=ACME1/)' in stdout
         assert 'Recipient Number 1120 (offset from previous: 1100), Direct Address: 200' in stdout
 
+    def test_dmp_same_id_other_address(self, cmd_tshark, capture_file, test_env):
+        '''Twelve originators send a message with the identifier 5000 to
+        one receiver, which acknowledges them in the reverse order, and the
+        first originator sends its message again. Every acknowledgement
+        belongs to the message of its own recipient and only the first
+        originator's message is a retransmission, in one and two passes
+        ("DMP: Include the addresses in the message ID hash").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dmp_ids.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eip.src', '-edmp.analysis.acks_msg_in',
+                    '-edmp.subj_id', '-edmp.analysis.retrans_no',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert len(rows) == 25
+            for i in range(12):
+                assert rows[i] == [str(i + 1), '192.0.2.%d' % (21 + i), '', '', '']
+                # frame 13 acknowledges the message of the last originator
+                assert rows[12 + i] == [str(13 + i), '192.0.2.11', str(12 - i), '5000', '']
+            assert rows[24] == ['25', '192.0.2.21', '', '', '1']
 
 class TestDissectDmx:
     def test_dmx_protocols(self, cmd_tshark, capture_file, test_env):
