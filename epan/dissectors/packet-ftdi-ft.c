@@ -1446,12 +1446,19 @@ dissect_ftdi_ft(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
         {
             int total_rx_len = 0;
             int rx_len;
-            tvbuff_t *rx_tvb = tvb_new_composite();
+            tvbuff_t *rx_tvb = NULL;
 
             col_add_fstr(pinfo->cinfo, COL_INFO, "INTERFACE %s RX", interface_str);
 
             do
             {
+                if (rx_tvb && tvb_captured_length_remaining(tvb, offset) < 2)
+                {
+                    /* Truncated status bytes: do not throw with the
+                     * composite tvb allocated, it would be leaked. */
+                    proto_tree_add_expert_remaining(main_tree, pinfo, &ei_undecoded, tvb, offset);
+                    break;
+                }
                 /* First two bytes are status */
                 offset += dissect_modem_status_bytes(tvb, pinfo, offset, main_tree, &rx_len);
                 total_rx_len += rx_len;
@@ -1459,6 +1466,10 @@ dissect_ftdi_ft(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
                 if (rx_len > 0)
                 {
                     tvbuff_t *rx_tvb_fragment = tvb_new_subset_length(tvb, offset, rx_len);
+                    if (!rx_tvb)
+                    {
+                        rx_tvb = tvb_new_composite();
+                    }
                     tvb_composite_append(rx_tvb, rx_tvb_fragment);
                     proto_tree_add_item(main_tree, rx_hf, tvb, offset, rx_len, ENC_NA);
                     offset += rx_len;
@@ -1466,14 +1477,14 @@ dissect_ftdi_ft(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
             }
             while (tvb_reported_length_remaining(tvb, offset) > 0);
 
-            if (total_rx_len > 0)
+            if (total_rx_len > 0 && rx_tvb)
             {
                 tvb_composite_finalize(rx_tvb);
                 col_append_fstr(pinfo->cinfo, COL_INFO, " %d bytes", total_rx_len);
                 add_new_data_source(pinfo, rx_tvb, "RX Payload");
                 dissect_serial_payload(rx_tvb, pinfo, tree, main_tree, urb, interface);
             }
-            else
+            else if (rx_tvb)
             {
                 tvb_free_chain(rx_tvb);
             }
