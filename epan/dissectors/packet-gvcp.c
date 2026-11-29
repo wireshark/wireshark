@@ -885,6 +885,24 @@ static bool is_extended_bootstrap_address(gvcp_conv_info_t *gvcp_info, uint32_t 
 \brief Returns a register name based on its address
 */
 
+/* Remember the address of an extended bootstrap register from the value in a
+   read acknowledge. Only the first pass changes the conversation state. */
+static void learn_extended_bootstrap_address(packet_info *pinfo, tvbuff_t *tvb, gvcp_conv_info_t *gvcp_info, uint32_t reg, int offset)
+{
+	int stream_channel_count;
+
+	if (PINFO_FD_VISITED(pinfo) || tvb_reported_length_remaining(tvb, offset) < 4)
+		return;
+	for (stream_channel_count = 0; stream_channel_count < GVCP_MAX_STREAM_CHANNEL_COUNT; stream_channel_count++)
+	{
+		if (reg == (uint32_t)GVCP_SC_EXTENDED_BOOTSTRAP_ADDRESS(stream_channel_count))
+		{
+			gvcp_info->extended_bootstrap_address[stream_channel_count] = tvb_get_ntohl(tvb, offset);
+			break;
+		}
+	}
+}
+
 static const char* get_register_name_from_address(uint32_t addr, wmem_allocator_t *scope, gvcp_conv_info_t *gvcp_info, bool* is_custom_register)
 {
 	const char* address_string = NULL;
@@ -1701,6 +1719,19 @@ static void dissect_readreg_cmd(proto_tree *gvcp_telegram_tree, tvbuff_t *tvb, p
 }
 
 
+/* Dissect the traffic to a port announced in a command with the handle. This
+   is a conversation with the host that sent the command, on the first pass
+   only, and does not touch the port table. */
+static void learn_udp_port(packet_info *pinfo, uint32_t port, dissector_handle_t handle)
+{
+	conversation_t *conv;
+
+	if (PINFO_FD_VISITED(pinfo) || port == 0 || port > 65535)
+		return;
+	conv = conversation_new(pinfo->num, &pinfo->src, &pinfo->dst, CONVERSATION_UDP, port, 0, NO_ADDR2 | NO_PORT2);
+	conversation_set_dissector(conv, handle);
+}
+
 /*
 \brief DISSECT: Write register command
 */
@@ -1732,15 +1763,13 @@ static void dissect_writereg_cmd(proto_tree *gvcp_telegram_tree, tvbuff_t *tvb, 
 		(addr == GVCP_SC_DESTINATION_PORT(2)) ||
 		(addr == GVCP_SC_DESTINATION_PORT(3)))
 	{
-		/* For now we simply (always) add ports. Maybe we should remove when the dissector gets unloaded? */
-		dissector_add_uint("udp.port", value, gvsp_handle);
+		learn_udp_port(pinfo, value, gvsp_handle);
 	}
 
 	/* Automatically learn messaging channel port. Dissect as GVCP. */
 	if (addr == GVCP_MC_DESTINATION_PORT)
 	{
-		/* XXX For now we simply (always) add ports. Maybe we should remove when the dissector gets unloaded? */
-		dissector_add_uint("udp.port", value, gvcp_handle);
+		learn_udp_port(pinfo, value, gvcp_handle);
 	}
 
 	if (num_registers > 1)
@@ -2238,6 +2267,16 @@ static void dissect_readreg_ack(proto_tree *gvcp_telegram_tree, tvbuff_t *tvb, p
 		}
 	}
 
+	/* Learn the extended bootstrap addresses whether or not there is a tree */
+	if (!PINFO_FD_VISITED(pinfo) && valid_trans)
+	{
+		for (i = 0; i < num_registers && i < addr_list_size; i++)
+		{
+			learn_extended_bootstrap_address(pinfo, tvb, gvcp_info,
+				*((uint32_t*)wmem_array_index(gvcp_trans->addr_list, i)), offset + (int)(4 * i));
+		}
+	}
+
 	if (gvcp_telegram_tree != NULL)
 	{
 		/* Subtree initialization for Payload Data: READREG_ACK */
@@ -2253,17 +2292,8 @@ static void dissect_readreg_ack(proto_tree *gvcp_telegram_tree, tvbuff_t *tvb, p
 
 			if (valid_trans && i < addr_list_size)
 			{
-				int stream_channel_count = 0;
 				curr_register = *((uint32_t*)wmem_array_index(gvcp_trans->addr_list, i));
 				address_string = get_register_name_from_address(curr_register, pinfo->pool, gvcp_info, &is_custom_register);
-				for (; stream_channel_count < GVCP_MAX_STREAM_CHANNEL_COUNT; stream_channel_count++)
-				{
-					if (curr_register == (uint32_t)GVCP_SC_EXTENDED_BOOTSTRAP_ADDRESS(stream_channel_count))
-					{
-						gvcp_info->extended_bootstrap_address[stream_channel_count] = tvb_get_ntohl(tvb, offset);
-						break;
-					}
-				}
 
 				if (!is_custom_register) /* bootstrap register */
 				{
@@ -2356,22 +2386,14 @@ static void dissect_readmem_ack(proto_tree *gvcp_telegram_tree, tvbuff_t *tvb, p
 		/* Fill in Wireshark GUI Info column */
 		col_append_str(pinfo->cinfo, COL_INFO, address_string);
 
+		learn_extended_bootstrap_address(pinfo, tvb, gvcp_info, addr, startoffset + 4);
+
 		if (gvcp_telegram_tree != NULL)
 		{
-			int stream_channel_count = 0;
 			unsigned offset;
 			unsigned byte_count;
 			offset = startoffset + 4;
 			byte_count = (length - 4);
-
-			for (stream_channel_count = 0; stream_channel_count < GVCP_MAX_STREAM_CHANNEL_COUNT; stream_channel_count++)
-			{
-				if (addr == (uint32_t)GVCP_SC_EXTENDED_BOOTSTRAP_ADDRESS(stream_channel_count))
-				{
-					gvcp_info->extended_bootstrap_address[stream_channel_count] = tvb_get_ntohl(tvb, offset);
-					break;
-				}
-			}
 
 			/* Bootstrap register known address */
 			proto_tree_add_item(gvcp_telegram_tree, hf_gvcp_readmemcmd_address, tvb, startoffset, 4, ENC_BIG_ENDIAN);
