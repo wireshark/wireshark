@@ -30,6 +30,7 @@ static int hf_greb_attr;
 static int hf_greb_attr_type;
 static int hf_greb_attr_length;
 static int hf_greb_attr_val_uint64;
+static int hf_greb_attr_val_bytes;
 static int hf_greb_attr_val_none;
 static int hf_greb_attr_val_ipv6;
 static int hf_greb_attr_val_ipv4;
@@ -294,8 +295,10 @@ dissect_greb_h_gateway_ip_address(tvbuff_t *tvb, proto_tree *attrb_tree, unsigne
         proto_tree_add_item(attrb_tree, hf_greb_attr_val_ipv6, tvb, offset, attrb_length, ENC_NA);
     else if (attrb_length == 4)
         proto_tree_add_item(attrb_tree, hf_greb_attr_val_ipv4, tvb, offset, attrb_length, ENC_BIG_ENDIAN);
-    else
+    else if (attrb_length <= 8)
         proto_tree_add_item(attrb_tree, hf_greb_attr_val_uint64, tvb, offset, attrb_length, ENC_BIG_ENDIAN);
+    else
+        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
 }
 
 static void
@@ -303,7 +306,14 @@ dissect_greb_filter_list_ack(tvbuff_t *tvb, proto_tree *attrb_tree, unsigned off
 {
     proto_item *it_filter;
     proto_tree *filter_tree;
-    unsigned filter_commit_count = tvb_get_uint32(tvb, offset, ENC_BIG_ENDIAN);
+    unsigned filter_commit_count;
+
+    /* 4 byte commit count and a 1 byte ack code */
+    if (attrb_length != 5) {
+        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
+        return;
+    }
+    filter_commit_count = tvb_get_uint32(tvb, offset, ENC_BIG_ENDIAN);
 
     it_filter = proto_tree_add_none_format(attrb_tree, hf_greb_attr_val_none, tvb, offset, attrb_length,
         "Filter list ACK - Commit %d", filter_commit_count);
@@ -319,9 +329,15 @@ dissect_greb_filter_list(packet_info *pinfo, tvbuff_t *tvb, proto_tree *attrb_tr
     proto_item *it_filter;
     proto_tree *filter_tree;
     unsigned end;
-    unsigned filter_commit_count = tvb_get_uint32(tvb, offset, ENC_BIG_ENDIAN);
-    unsigned filter_packet_sum = tvb_get_uint16(tvb, offset + 4, ENC_BIG_ENDIAN);
-    unsigned filter_packet_id = tvb_get_uint16(tvb, offset + 6, ENC_BIG_ENDIAN);
+    unsigned filter_commit_count, filter_packet_sum, filter_packet_id;
+
+    if (attrb_length < 8) {
+        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
+        return;
+    }
+    filter_commit_count = tvb_get_uint32(tvb, offset, ENC_BIG_ENDIAN);
+    filter_packet_sum = tvb_get_uint16(tvb, offset + 4, ENC_BIG_ENDIAN);
+    filter_packet_id = tvb_get_uint16(tvb, offset + 6, ENC_BIG_ENDIAN);
     it_filter = proto_tree_add_none_format(attrb_tree, hf_greb_attr_val_none, tvb, offset, attrb_length,
         "Filter list - Commit %d, Packet %d/%d", filter_commit_count, filter_packet_id, filter_packet_sum);
     filter_tree = proto_item_add_subtree(it_filter, ett_grebonding_filter_list);
@@ -335,8 +351,13 @@ dissect_greb_filter_list(packet_info *pinfo, tvbuff_t *tvb, proto_tree *attrb_tr
     while (offset < end) {
         proto_item *it_filter_item;
         proto_tree *filter_item_tree;
-        unsigned filter_item_length = tvb_get_uint16(tvb, offset + 2, ENC_BIG_ENDIAN);
-        unsigned filter_item_desc_length = tvb_get_uint16(tvb, offset + 6, ENC_BIG_ENDIAN);
+        unsigned filter_item_length, filter_item_desc_length;
+        if (end - offset < 8) {
+            proto_tree_add_item(filter_tree, hf_greb_attr_val_bytes, tvb, offset, end - offset, ENC_NA);
+            break;
+        }
+        filter_item_length = tvb_get_uint16(tvb, offset + 2, ENC_BIG_ENDIAN);
+        filter_item_desc_length = tvb_get_uint16(tvb, offset + 6, ENC_BIG_ENDIAN);
         // bound lengths to not exceed packet
         if (filter_item_length > (unsigned) tvb_reported_length_remaining(tvb, offset + 2))
             filter_item_length = tvb_reported_length_remaining(tvb, offset + 2);
@@ -370,6 +391,11 @@ dissect_greb_ipv6_prefix(packet_info *pinfo, tvbuff_t *tvb, proto_tree *attrb_tr
     proto_tree *ipv6_prefix_tree;
     unsigned addr_length = attrb_length - 1;
 
+    /* 16 byte prefix and a 1 byte prefix length */
+    if (attrb_length != 17) {
+        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
+        return;
+    }
     ipv6_prefix_tree = proto_tree_add_subtree_format(attrb_tree, tvb, offset, attrb_length,
         ett_grebonding_ipv6_prefix, &item_ipv6_prefix, "IPv6 prefix - %s/%d",
         tvb_ip6_to_str(pinfo->pool, tvb, offset), tvb_get_uint8(tvb, offset + addr_length));
@@ -425,8 +451,11 @@ dissect_greb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                     break;
 
                 case GREB_ATTRB_TIME:
-                    proto_tree_add_item(attrb_tree, hf_greb_attr_val_time, tvb, offset, attrb_length,
-                        ENC_TIME_SECS_USECS|ENC_BIG_ENDIAN);
+                    if (attrb_length == 8)
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_val_time, tvb, offset, attrb_length,
+                            ENC_TIME_SECS_USECS|ENC_BIG_ENDIAN);
+                    else
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
                     break;
 
                 case GREB_ATTRB_FILTER_LIST:
@@ -448,16 +477,25 @@ dissect_greb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                     break;
 
                 case GREB_ATTRB_ERROR:
-                    proto_tree_add_item(attrb_tree, hf_greb_attr_error, tvb, offset, attrb_length, ENC_BIG_ENDIAN);
+                    if (attrb_length == 4)
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_error, tvb, offset, attrb_length, ENC_BIG_ENDIAN);
+                    else
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
                     break;
 
                 case GREB_ATTRB_DT_DSL_PROT:
-                    proto_tree_add_item(attrb_tree, hf_greb_attr_DSL_prot, tvb, offset, attrb_length, ENC_BIG_ENDIAN);
+                    if (attrb_length == 1)
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_DSL_prot, tvb, offset, attrb_length, ENC_BIG_ENDIAN);
+                    else
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
                     break;
 
                 default:
-                    proto_tree_add_item(attrb_tree, hf_greb_attr_val_uint64, tvb, offset, attrb_length,
-                        ENC_BIG_ENDIAN);
+                    if (attrb_length <= 8)
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_val_uint64, tvb, offset, attrb_length,
+                            ENC_BIG_ENDIAN);
+                    else
+                        proto_tree_add_item(attrb_tree, hf_greb_attr_val_bytes, tvb, offset, attrb_length, ENC_NA);
                     break;
             }
 
@@ -490,6 +528,10 @@ proto_register_greb(void)
         { &hf_greb_attr_val_uint64,
             { "Attribute value", "grebonding.attr.val.uint64",
                 FT_UINT64, BASE_DEC, NULL, 0, "", HFILL }
+        },
+        { &hf_greb_attr_val_bytes,
+            { "Attribute value", "grebonding.attr.val.bytes",
+                FT_BYTES, BASE_NONE, NULL, 0, "", HFILL }
         },
         { &hf_greb_attr_val_time,
             { "Attribute value", "grebonding.attr.val.time",
