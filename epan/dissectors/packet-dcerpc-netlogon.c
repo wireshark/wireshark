@@ -512,7 +512,22 @@ typedef struct _netlogon_auth_vars {
     int start;
     int next_start;
     struct _netlogon_auth_vars *next;
+    struct _netlogon_auth_vars *prev;
 } netlogon_auth_vars;
+
+/*
+ * All the vars of one (client, server) address pair, in order of
+ * their start frame.  The tree gives O(log n) lookups by frame, the
+ * tail makes the append of a new entry on the first pass O(1).
+ */
+typedef struct _netlogon_auth_list {
+    wmem_tree_t *tree;
+    netlogon_auth_vars *head;
+    netlogon_auth_vars *tail;
+} netlogon_auth_list;
+
+/* Entries to look back through for a vars with a session key */
+#define NETLOGON_AUTH_MAX_LOOKBACK 32
 
 static gcry_error_t prepare_session_key_cipher(netlogon_auth_vars *vars,
                                                gcry_cipher_hd_t *_cipher_hd);
@@ -3659,188 +3674,124 @@ static void generate_hash_key(packet_info *pinfo,unsigned char is_server,netlogo
 
 }
 
+static netlogon_auth_vars *new_netlogon_auth_vars(wmem_allocator_t *scope,
+                                                  packet_info *pinfo,
+                                                  const char *computer_name)
+{
+    netlogon_auth_vars *vars = wmem_new0(scope, netlogon_auth_vars);
+
+    vars->client_name = wmem_strdup(scope, computer_name);
+    vars->start = pinfo->num;
+    vars->auth_fd_num = -1;
+    vars->next_start = -1;
+    return vars;
+}
+
 static netlogon_auth_vars *create_global_netlogon_auth_vars(packet_info *pinfo,
                                                             const char *computer_name,
                                                             unsigned char is_server)
 {
     netlogon_auth_vars *vars = NULL;
-    netlogon_auth_vars *old_vars_head = NULL;
-    netlogon_auth_vars *last = NULL;
-    netlogon_auth_vars *cur = NULL;
-    netlogon_auth_vars *new_vars_head = NULL;
+    netlogon_auth_list *list = NULL;
     netlogon_auth_key key;
 
-    vars = wmem_new0(wmem_file_scope(), netlogon_auth_vars);
-    vars->client_name = wmem_strdup(wmem_file_scope(), computer_name);
-    vars->start = pinfo->num;
-    vars->auth_fd_num = -1;
-    vars->next_start = -1;
-    vars->next = NULL;
-
     generate_hash_key(pinfo, is_server, &key);
-    old_vars_head = (netlogon_auth_vars *)wmem_map_lookup(netlogon_auths, &key);
-    for (cur = old_vars_head; cur != NULL; last = cur, cur = cur->next) {
-        if (cur->start == vars->start) {
-            ws_debug("It seems that I already record this vars start packet = %d",vars->start);
-            wmem_free(wmem_file_scope(), vars);
-            return cur;
-        }
+    list = (netlogon_auth_list *)wmem_map_lookup(netlogon_auths, &key);
 
-        if (cur->start > vars->start) {
-            vars->next = cur;
-            vars->next_start = cur->start;
-            if (last != NULL) {
-                last->next = vars;
-                last->next_start = vars->start;
-            }
-            break;
-        }
-        if (new_vars_head == NULL) {
-            new_vars_head = cur;
-        }
-
-        if (cur->next == NULL) {
-            cur->next = vars;
-            cur->next_start = vars->start;
-            break;
-        }
-        if (cur->next->start > vars->start) {
-            vars->next = cur->next;
-            vars->next_start = cur->next_start;
-            cur->next = vars;
-            cur->next_start = vars->start;
-            break;
+    if (list != NULL) {
+        /* Already recorded this frame's vars? */
+        vars = (netlogon_auth_vars *)wmem_tree_lookup32(list->tree, pinfo->num);
+        if (vars != NULL) {
+            return vars;
         }
     }
-    if (new_vars_head == NULL) {
-        new_vars_head = vars;
+
+    if (PINFO_FD_VISITED(pinfo) ||
+        (list != NULL && list->tail->start >= (int)pinfo->num)) {
+        /*
+         * Entries are only added on the first pass, in frame order.
+         * Do not change the list; hand back a throw-away copy so the
+         * caller has something to fill in.
+         */
+        return new_netlogon_auth_vars(pinfo->pool, pinfo, computer_name);
     }
 
-    for (cur = new_vars_head; cur != NULL; cur = cur->next) {
-        if (cur->auth_fd_num != -1) {
-            ws_assert(cur->start <= cur->auth_fd_num);
-            ws_abort_if_fail(cur->start <= cur->auth_fd_num);
-        }
-        if (cur->next == NULL) {
-            ws_assert(cur->next_start == -1);
-            ws_abort_if_fail(cur->next_start == -1);
-            continue;
-        }
-        ws_assert(cur->start < cur->next->start);
-        ws_abort_if_fail(cur->start < cur->next->start);
-        ws_assert(cur->next_start == cur->next->start);
-        ws_abort_if_fail(cur->next_start == cur->next->start);
-    }
+    vars = new_netlogon_auth_vars(wmem_file_scope(), pinfo, computer_name);
 
-    if (old_vars_head != new_vars_head) {
+    if (list == NULL) {
         netlogon_auth_key *k = (netlogon_auth_key *)wmem_memdup(wmem_file_scope(), &key, sizeof(netlogon_auth_key));
         copy_address_wmem(wmem_file_scope(), &k->client, &key.client);
         copy_address_wmem(wmem_file_scope(), &k->server, &key.server);
-        if (old_vars_head != NULL) {
-                wmem_map_remove(netlogon_auths, &key);
-        }
-        wmem_map_insert(netlogon_auths, k, vars);
+        list = wmem_new0(wmem_file_scope(), netlogon_auth_list);
+        list->tree = wmem_tree_new(wmem_file_scope());
+        list->head = vars;
+        list->tail = vars;
+        wmem_map_insert(netlogon_auths, k, list);
+    } else {
+        list->tail->next = vars;
+        list->tail->next_start = vars->start;
+        vars->prev = list->tail;
+        list->tail = vars;
     }
+    wmem_tree_insert32(list->tree, vars->start, vars);
 
     return vars;
 }
 
-static netlogon_auth_vars *find_tmp_netlogon_auth_vars(packet_info *pinfo, unsigned char is_server)
+/*
+ * The vars with the highest start frame before this frame, or NULL.
+ */
+static netlogon_auth_vars *find_last_netlogon_auth_vars(packet_info *pinfo, unsigned char is_server)
 {
-    netlogon_auth_vars *lvars = NULL;
-    netlogon_auth_vars *avars = NULL;
+    netlogon_auth_list *list = NULL;
     netlogon_auth_key akey;
 
-    generate_hash_key(pinfo, is_server, &akey);
-    lvars = (netlogon_auth_vars *)wmem_map_lookup(netlogon_auths, &akey);
-
-    for (; lvars != NULL; lvars = lvars->next) {
-        int fd_num = (int) pinfo->num;
-
-        if (fd_num <= lvars->start) {
-            /*
-             * Before it even started,
-             * can't be used..., keep
-             * avars if we already found
-             * one.
-             */
-            break;
-        }
-        /*
-         * remember the current match,
-         * but try to find a better one...
-         */
-        avars = lvars;
-        if (lvars->auth_fd_num == -1) {
-            /*
-             * No ServerAuthenticate{,1,3}, keep
-             * avars if we already found one,
-             * but try to find a better one...
-             */
-            continue;
-        }
-        if (fd_num <= lvars->auth_fd_num) {
-            /*
-             * Before ServerAuthenticate{,1,3},
-             * take it...
-             */
-            break;
-        }
-        /*
-         * try to find a better one...
-         */
-        avars = NULL;
+    if (pinfo->num == 0) {
+        return NULL;
     }
+    generate_hash_key(pinfo, is_server, &akey);
+    list = (netlogon_auth_list *)wmem_map_lookup(netlogon_auths, &akey);
+    if (list == NULL) {
+        return NULL;
+    }
+    return (netlogon_auth_vars *)wmem_tree_lookup32_le(list->tree, pinfo->num - 1);
+}
 
+static netlogon_auth_vars *find_tmp_netlogon_auth_vars(packet_info *pinfo, unsigned char is_server)
+{
+    netlogon_auth_vars *avars = find_last_netlogon_auth_vars(pinfo, is_server);
+
+    if (avars == NULL) {
+        return NULL;
+    }
+    /*
+     * The latest challenge before this frame.  If it already has
+     * its ServerAuthenticate{,1,3} and this frame is after that,
+     * there is nothing pending to complete.
+     */
+    if (avars->auth_fd_num != -1 && (int)pinfo->num > avars->auth_fd_num) {
+        return NULL;
+    }
     return avars;
 }
 
 static netlogon_auth_vars *find_global_netlogon_auth_vars(packet_info *pinfo, unsigned char is_server)
 {
-    netlogon_auth_vars *lvars = NULL;
-    netlogon_auth_vars *avars = NULL;
-    netlogon_auth_key akey;
+    netlogon_auth_vars *lvars = find_last_netlogon_auth_vars(pinfo, is_server);
+    unsigned n;
 
-    generate_hash_key(pinfo, is_server, &akey);
-    lvars = (netlogon_auth_vars *)wmem_map_lookup(netlogon_auths, &akey);
-
-    for (; lvars != NULL; lvars = lvars->next) {
-        int fd_num = (int) pinfo->num;
-
-        if (fd_num <= lvars->start) {
-            /*
-             * Before it even started,
-             * can't be used..., keep
-             * avars if we already found
-             * one.
-             */
-            break;
+    /*
+     * Look for the latest vars before this frame with a session key
+     * learned before this frame; give up after a bounded number of
+     * entries.
+     */
+    for (n = 0; lvars != NULL && n < NETLOGON_AUTH_MAX_LOOKBACK; lvars = lvars->prev, n++) {
+        if (lvars->auth_fd_num != -1 && (int)pinfo->num > lvars->auth_fd_num) {
+            return lvars;
         }
-        if (lvars->auth_fd_num == -1) {
-            /*
-             * No ServerAuthenticate{,1,3},
-             * no session key available,
-             * just ignore...
-             */
-            continue;
-        }
-        if (fd_num <= lvars->auth_fd_num) {
-            /*
-             * Before ServerAuthenticate{,1,3}
-             * can't be used..., keep
-             * avars if we already found
-             * one.
-             */
-            break;
-        }
-        /*
-         * remember the current match,
-         * but try to find a better one...
-         */
-        avars = lvars;
     }
 
-    return avars;
+    return NULL;
 }
 
 static netlogon_auth_vars *find_or_create_schannel_netlogon_auth_vars(packet_info *pinfo,
@@ -3881,6 +3832,7 @@ static netlogon_auth_vars *find_or_create_schannel_netlogon_auth_vars(packet_inf
     }
     svars->next_start = -1;
     svars->next = NULL;
+    svars->prev = NULL;
 
     wmem_map_insert(schannel_auths, sk, svars);
 
