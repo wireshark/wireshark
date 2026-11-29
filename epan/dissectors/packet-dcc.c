@@ -540,7 +540,7 @@ dissect_dcc_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data 
 	unsigned offset = 0;
 	int client_is_le = 0;
 	int i;
-	bool is_response = (pinfo->srcport == DCC_PORT);
+	bool is_response = (pinfo->srcport == pinfo->match_uint);
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "DCC");
 
@@ -738,7 +738,7 @@ proto_register_dcc(void)
 				NULL, 0, NULL, HFILL }},
 
 			{ &hf_dcc_pkt_vers, {
-				"Packet Version", "dcc.pkt_vers", FT_UINT16, BASE_DEC,
+				"Packet Version", "dcc.pkt_vers", FT_UINT8, BASE_DEC,
 				NULL, 0, NULL, HFILL }},
 
 			{ &hf_dcc_op, {
