@@ -2327,6 +2327,11 @@ dhcpv6_option(tvbuff_t *tvb, packet_info *pinfo, proto_tree *bp_tree,
             break;
         }
 
+        if ((unsigned)((ipv6_pref_len + 7) / 8) > optlen - 8) {
+            expert_add_info_format(pinfo, option_item, &ei_dhcpv6_malformed_option, "S46_RULE: prefix does not fit in the option");
+            break;
+        }
+
         ipv6_pref_len_bytes =
             dissect_dhcpv6_s46_ipv6_prefix(tvb, hf_option_s46_rule_ipv6_prefix, off + 8, ipv6_pref_len, subtree);
 
@@ -2361,6 +2366,11 @@ dhcpv6_option(tvbuff_t *tvb, packet_info *pinfo, proto_tree *bp_tree,
             break;
         }
 
+        if ((unsigned)((dmr_pref_len + 7) / 8) > optlen - 1) {
+            expert_add_info_format(pinfo, option_item, &ei_dhcpv6_malformed_option, "S46_DMR: prefix does not fit in the option");
+            break;
+        }
+
         dissect_dhcpv6_s46_ipv6_prefix(tvb, hf_option_s46_dmr_prefix, off + 1, dmr_pref_len, subtree);
     }
     break;
@@ -2379,6 +2389,11 @@ dhcpv6_option(tvbuff_t *tvb, packet_info *pinfo, proto_tree *bp_tree,
 
         if (ipv6_pref_len > 128) {
             expert_add_info_format(pinfo, option_item, &ei_dhcpv6_malformed_option, "S46_V4V6BIND: malformed option");
+            break;
+        }
+
+        if ((unsigned)((ipv6_pref_len + 7) / 8) > optlen - 5) {
+            expert_add_info_format(pinfo, option_item, &ei_dhcpv6_malformed_option, "S46_V4V6BIND: prefix does not fit in the option");
             break;
         }
 
