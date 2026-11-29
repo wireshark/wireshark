@@ -1990,6 +1990,9 @@ dissect_dhcpopt_basic_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 		&hf_dhcp_option_value_u_secs,
 	};
 
+	if (option_data == NULL)
+		return 0;
+
 	opt = dhcp_get_opt(option_data->option);
 	if (opt == NULL)
 		return 0;
@@ -2370,7 +2373,7 @@ dissect_dhcpopt_option_overload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 	}
 
 	proto_tree_add_item(tree, hf_dhcp_option_option_overload, tvb, offset, 1, ENC_BIG_ENDIAN);
-	if (option_data->overload == NULL) {
+	if (option_data && option_data->overload == NULL) {
 		// Option Overload inside the overloaded fields is nonsensical
 		expert_add_info(pinfo, tree, &ei_dhcp_opt_overload_wrong_field);
 	}
@@ -2782,7 +2785,7 @@ dissect_dhcpopt_dhcp_authentication(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 		switch (algorithm) {
 
 		case AUTHEN_DELAYED_ALGO_HMAC_MD5:
-			if (option_data->dhcp_type && !strcmp(option_data->dhcp_type, OPT53_DISCOVER)) {
+			if (option_data && option_data->dhcp_type && !strcmp(option_data->dhcp_type, OPT53_DISCOVER)) {
 				/* Discover has no Secret ID nor HMAC MD5 Hash */
 				break;
 			} else {
