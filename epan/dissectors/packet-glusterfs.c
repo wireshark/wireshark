@@ -705,6 +705,7 @@ gluster_rpc4_0_dissect_dict(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb,
 
 	for (i = 0; i < items; i++) {
 		val_len = 0;
+		dict_item = NULL;
 		key_len = tvb_get_ntohl(tvb, offset);
 		key_len = rpc_roundup(key_len);
 		offset += 4;
