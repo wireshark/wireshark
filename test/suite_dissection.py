@@ -72962,18 +72962,43 @@ class TestDissectGtpv2:
     def test_gtpv2_request_response(self, cmd_tshark, capture_file, test_env):
         '''Requests and responses with the same sequence number are paired
         (also the retransmitted request: the response belongs to the last
-        one); a response before its request is tied to it on the second pass.'''
-        rows = {r[0]: r[1:] for r in self._fields(cmd_tshark, capture_file, test_env,
-                'gtpv2.response_in', 'gtpv2.response_to', passes=('-2',))}
-        assert rows['116'] == ['117', '']
-        assert rows['117'] == ['', '116']
-        assert rows['123'] == ['', '122']
-        assert rows['158'] == ['', '157']
-        assert rows['154'][1] == '155'    # a response seen before its request
+        one); a response before its request (frames 154 and 155) stays
+        unmatched in both modes, since "GTPv2: Index matched request/response
+        pairs by frame" removed the write across passes.'''
+        for passes in ((), ('-2',)):
+            rows = {r[0]: r[1:] for r in self._fields(cmd_tshark, capture_file, test_env,
+                    'gtpv2.response_in', 'gtpv2.response_to', passes=passes)}
+            # "Response In" of a request is only known on the second pass
+            assert rows['116'] == (['117', ''] if passes else ['', ''])
+            assert rows['117'] == ['', '116']
+            assert rows['123'] == ['', '122']
+            assert rows['158'] == ['', '157']
+            assert rows['154'] == ['', '']    # a response seen before its request
+            assert rows['155'] == ['', '']
         out = subprocess.check_output((cmd_tshark, '-r', capture_file('gtpv2_coverage.pcap.gz'),
                 '-q', '-z', 'gtpv2,srt'), encoding='utf-8', env=test_env, timeout=120)
         assert any(l.split()[1:4] == ['Create', 'Session', 'Request'] and l.split()[4] == '4'
                    for l in out.splitlines())
+
+    def test_gtpv2_seqnum_matching(self, cmd_tshark, capture_file, test_env):
+        '''gtpv2_seqmatch.pcap.gz: hundred Create Session Request/Response pairs
+        that all use sequence number 7 on one conversation. Every response
+        links to its own request ("GTPv2: Index matched request/response pairs
+        by frame"), the first request has no link, "Response To" is the same in
+        one pass and with -2, and "Response In" is known on the second pass.'''
+        result = {}
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('gtpv2_seqmatch.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-egtpv2.response_to', '-egtpv2.response_in'),
+                    encoding='utf-8', env=test_env, timeout=120)
+            rows = {r[0]: r[1:] for r in (l.split('\t') for l in out.splitlines())}
+            assert len(rows) == 200
+            for i in range(100):
+                assert rows[str(2 + 2 * i)][0] == str(1 + 2 * i)
+                assert rows[str(1 + 2 * i)][0] == ''
+                assert rows[str(1 + 2 * i)][1] == (str(2 + 2 * i) if passes else '')
+            result[passes] = {k: v[0] for k, v in rows.items()}
+        assert result[()] == result[('-2',)]
 
     def test_gtpv2_echo_not_matched(self, cmd_tshark, capture_file, test_env):
         '''An Echo Request with the sequence number of a Create Session
