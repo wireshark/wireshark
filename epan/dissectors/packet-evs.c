@@ -603,6 +603,35 @@ dissect_evs_cmr(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *evs_tree, int
     col_append_fstr(pinfo->cinfo, COL_INFO, ", %s", str);
 }
 
+/*
+ * Size in bytes of a header-full frame given its ToC byte (3GPP TS 26.445
+ * A.2.2): the frame holds the codec bits of one 20 ms frame, padded to a
+ * whole number of bytes.  The sizes are those of the compact format
+ * payloads above (without the CMR for AMR-WB IO).  Returns 0 for modes
+ * without payload.
+ */
+static unsigned
+evs_toc_frame_size(uint8_t toc)
+{
+    static const uint16_t primary_size[12] = {
+        7, 18, 20, 24, 33, 41, 61, 80, 120, 160, 240, 320
+    };
+    static const uint8_t amr_wb_io_size[10] = {
+        17, 23, 32, 36, 40, 46, 50, 58, 60, 5
+    };
+    unsigned mode = toc & 0x0f;
+
+    if (toc & 0x20) {
+        /* EVS AMR-WB IO mode */
+        return (mode < 10) ? amr_wb_io_size[mode] : 0;
+    }
+    if (mode < 12)
+        return primary_size[mode];
+    if (mode == 0x0c)
+        return 6;
+    return 0;
+}
+
 /* Code to actually dissect the packets */
 static int
 dissect_evs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
@@ -611,6 +640,7 @@ dissect_evs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     proto_tree *evs_tree, *sub_tree, *vd_tree;
     int offset = 0 , bit_offset = 0;
     int packet_len, idx, speech_data_len;
+    int toc_offset;
     uint32_t num_bits;
     const char *str;
     uint8_t oct, h_bit, toc_f_bit, evs_mode_b;
@@ -859,6 +889,7 @@ dissect_evs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     }
     /* ToC */
     num_toc = 0;
+    toc_offset = offset;
     do {
         oct = tvb_get_uint8(tvb, offset);
         toc_f_bit = (oct & 0x40) >> 6;
@@ -896,17 +927,21 @@ dissect_evs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
         offset++;
     } while (toc_f_bit == 1);
 
-    speech_data_len = (packet_len - offset) / num_toc;
-
     num_data = num_toc;
     num_toc = 1;
     col_append_fstr(pinfo->cinfo, COL_INFO, "%s (%u frame%s in packet)", UTF8_HORIZONTAL_ELLIPSIS, num_data, plurality(num_data, "", "s"));
     while (num_data > 0) {
         proto_tree *speech_tree;
 
+        /* The size of each frame comes from the bit rate in its ToC */
+        speech_data_len = (int)evs_toc_frame_size(tvb_get_uint8(tvb, toc_offset + (int)num_toc - 1));
+        if (speech_data_len > packet_len - offset)
+            speech_data_len = (packet_len > offset) ? packet_len - offset : 0;
+
         speech_tree = proto_tree_add_subtree_format(evs_tree, tvb, offset, speech_data_len, ett_evs_speech, NULL, "Speech frame for TOC # %u",
             num_toc);
-        proto_tree_add_item(speech_tree, hf_evs_voice_data, tvb, offset, speech_data_len, ENC_NA);
+        if (speech_data_len > 0)
+            proto_tree_add_item(speech_tree, hf_evs_voice_data, tvb, offset, speech_data_len, ENC_NA);
         offset += speech_data_len;
         num_toc++;
         num_data--;
