@@ -67695,6 +67695,47 @@ class TestDissectGiop:
         assert self.fields(cmd_tshark, capture_file, test_env, '-o', 'giop.ior_txt:' + ior_txt,
                            *args) == ['231\tCOSNAMING', '232\tTANGO']
 
+    def test_giop_robust(self, cmd_tshark, capture_file, test_env):
+        '''giop_robust.pcap.gz holds four small DIOP scenarios, checked in
+        one and two passes: an IOR whose type_id has the ':' after "IDL:"
+        at index 259 and a Request for its key (frames 1-2, no crash,
+        the request is shown; fix "GIOP: Fix a crash and unbounded work
+        on crafted IORs and messages"); a CosEventComm push of a
+        sequence<enum> Any with 50 members (frame 3: names for the values
+        0, 1 and 49, the outside-of-enum text for 50 and 60); a Reply
+        with six profiles whose object keys have equal byte sums (frames
+        4-6: the requests for the first and the last key resolve to
+        CosNaming); GIOP 1.2 ZIOP fragments of 1000 bytes (frames 7-12):
+        with giop.max_message_size 3000 only the fragments after the
+        third are refused with giop.message_size_too_big.'''
+        cap = capture_file('giop_robust.pcap.gz')
+
+        def run(passes, *args):
+            return subprocess.check_output((cmd_tshark, *passes, '-r', cap, *args),
+                    encoding='utf-8', env=test_env, timeout=300).splitlines()
+
+        for passes in ((), ('-2',)):
+            rows = run(passes, '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                       '-egiop.request_op', '-e_ws.expert.message')
+            assert rows == [
+                '1\tGIOP\t\t', '2\tGIOP\top\t', '3\tCOSEVENTCOMM\tpush\t',
+                '4\tGIOP\t\t', '5\tCOSNAMING\tdestroy\t', '6\tCOSNAMING\tdestroy\t',
+                '7\tGIOP\t\t', '8\tGIOP\t\t', '9\tGIOP\t\t',
+                '10\tGIOP\t\t', '11\tGIOP\t\t', '12\tGIOP\t\t']
+            assert run(passes, '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                       '-Tfields', '-eframe.number') == []
+            text = run(passes, '-V', '-Y', 'frame.number == 3')
+            items = [line.strip() for line in text if line.strip().startswith(': ')]
+            assert items == [': member0 (0)', ': member1 (1)', ': member49 (49)',
+                             ':  ERROR value outside of enum!!! (50)',
+                             ':  ERROR value outside of enum!!! (60)']
+            rows = run(passes, '-o', 'giop.max_message_size:3000',
+                       '-Y', 'frame.number >= 7', '-Tfields', '-eframe.number',
+                       '-e_ws.expert.message')
+            refused = 'Fragments of request id 7 exceed the maximum message size (3000), not reassembled'
+            assert rows == ['7\t', '8\t', '9\t', '10\t' + refused,
+                            '11\t' + refused, '12\t' + refused]
+
 
 class TestDissectGlbp:
     '''Gateway Load Balancing Protocol (UDP 3222, IPv4 and IPv6) from the
