@@ -1328,17 +1328,6 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
 </context>
 <context>
-    <name>CaptureFilterSyntaxWorker</name>
-    <message>
-        <source>Unable to check capture filter</source>
-        <translation type="vanished">Kan inte kontrollera fångstfiltret</translation>
-    </message>
-    <message>
-        <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation type="vanished">Kan inte kontrollera fångstfiltret (BPF-utökningar kräver ett aktivt handtag)</translation>
-    </message>
-</context>
-<context>
     <name>CaptureFilterValidator</name>
     <message>
         <source>No interfaces selected</source>
@@ -1827,6 +1816,10 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
         <translation>Avaktivera externa fångstgränssnitt</translation>
     </message>
     <message>
+        <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
+        <translation type="unfinished">&lt;p&gt;Lokala gränssnitt är inte tillgängliga för att ingen paketfångstdrivrutin är installerad&lt;/p&gt;&lt;p&gt;Man kan lösa detta genom att installera &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>Nothing</source>
         <translation>Inget</translation>
     </message>
@@ -1866,7 +1859,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Delete this coloring rule.</source>
-        <translation>Ta bort denna färgläggningsregel.</translation>
+        <translation type="vanished">Ta bort denna färgläggningsregel.</translation>
     </message>
     <message>
         <source>Duplicate this coloring rule.</source>
@@ -1913,6 +1906,18 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
         <translation>Färgläggningsregler %1</translation>
     </message>
     <message>
+        <source>Delete the selected coloring rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>Importera …</translation>
     </message>
@@ -1926,7 +1931,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Open </source>
-        <translation>Öppna </translation>
+        <translation type="vanished">Öppna </translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
@@ -2083,6 +2088,10 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     <message>
         <source>Show displayed columns only</source>
         <translation>Visa endast synliga kolumner</translation>
+    </message>
+    <message>
+        <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2513,7 +2522,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Remove this dissection behavior.</source>
-        <translation>Ta bort detta dissekeringsbeteende.</translation>
+        <translation type="vanished">Ta bort detta dissekeringsbeteende.</translation>
+    </message>
+    <message>
+        <source>Remove the selected dissection behaviors.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2529,7 +2542,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Open </source>
-        <translation>Öppna </translation>
+        <translation type="vanished">Öppna </translation>
     </message>
 </context>
 <context>
@@ -2897,6 +2910,10 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Invalid filter: </source>
         <translation>Felaktigt filter: </translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -4021,7 +4038,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Remove this filter.</source>
         <oldsource>Remove this profile.</oldsource>
-        <translation>Ta bort detta filter.</translation>
+        <translation type="vanished">Ta bort detta filter.</translation>
     </message>
     <message>
         <source>Copy this filter.</source>
@@ -4033,8 +4050,32 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
         <translation>Fångstfilter</translation>
     </message>
     <message>
+        <source>Copy capture filters from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display Filters</source>
         <translation>Visningsfilter</translation>
+    </message>
+    <message>
+        <source>Copy display filters from another profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -4045,8 +4086,36 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
         <translation>Nytt makro</translation>
     </message>
     <message>
+        <source>Copy display filter macros from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a new macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Open </source>
-        <translation>Öppna </translation>
+        <translation type="vanished">Öppna </translation>
     </message>
     <message>
         <source>New capture filter</source>
@@ -4096,6 +4165,10 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Recent filters</source>
         <translation>Senaste filter</translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4157,6 +4230,10 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
         <translation>Redigera</translation>
     </message>
     <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Disable</source>
         <translation>Avaktivera</translation>
     </message>
@@ -4182,6 +4259,10 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Filter Expression</source>
         <translation>Filteruttryck</translation>
+    </message>
+    <message>
+        <source>Could not read &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4707,10 +4788,6 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
         <source>Packet Details underlines links and shows entries of disabled coloring rules in italic. With an italic font only their colors mark them.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>Packet Details underlines links and shows entries of disabled coloring rules in italic. With an italic or underlined font only their colors mark them.</source>
-        <translation type="vanished">Paketdetaljer understryker länkar och visar poster med inaktiverade färgregler i kursiv stil. Med ett kursivt eller understruket teckensnitt är det endast deras färger som markerar dem.</translation>
-    </message>
 </context>
 <context>
     <name>FontSelectionDialog</name>
@@ -4760,18 +4837,6 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Show only &amp;monospaced fonts</source>
         <translation>Visa endast teckensnitt med &amp;fast bredd</translation>
-    </message>
-    <message>
-        <source>Effects</source>
-        <translation type="vanished">Effekter</translation>
-    </message>
-    <message>
-        <source>Stri&amp;keout</source>
-        <translation type="vanished">Gen&amp;omstruken</translation>
-    </message>
-    <message>
-        <source>&amp;Underline</source>
-        <translation type="vanished">&amp;Understruken</translation>
     </message>
     <message>
         <source>Sample</source>
@@ -5013,6 +5078,21 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Comment: %1</source>
         <translation>Kommentar: %1</translation>
+    </message>
+</context>
+<context>
+    <name>HideOverriddenRows</name>
+    <message>
+        <source>Hide unused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -6347,6 +6427,43 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
 </context>
 <context>
+    <name>IncludeParentCheckBox</name>
+    <message>
+        <source>Include parent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include the entries of the parent profiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> + from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open </source>
+        <translation type="unfinished">Öppna </translation>
+    </message>
+    <message>
+        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also use the entries of each parent profile: %1.
+An entry of this profile overrides an entry with the same name.
+Entries disabled in a parent are not used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>InfoBannerWidget</name>
     <message>
         <source>Tips and announcements</source>
@@ -7633,6 +7750,89 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
 </context>
 <context>
+    <name>ListEditButtons</name>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished">Ta bort</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation type="unfinished">Kopiera</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished">Töm</translation>
+    </message>
+    <message>
+        <source>Add a new entry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all entries.</source>
+        <translation type="unfinished">Nollställ alla poster.</translation>
+    </message>
+    <message>
+        <source>Select an entry first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a single entry to duplicate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select adjacent entries to move them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile has no entries of its own to clear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The entries of this profile are hidden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>LteMacStatisticsDialog</name>
     <message>
         <source>LTE/NR Mac Statistics</source>
@@ -8839,8 +9039,8 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
         <translation type="unfinished">
-            <numerusform>%Ln vald personlig profil …</numerusform>
-            <numerusform>%Ln valda personliga profiler …</numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -10768,13 +10968,12 @@ växla aktivt läge på en befintlig brytpunkt</translation>
 <context>
     <name>ProfileDialog</name>
     <message>
-        <source>Search profiles…</source>
-        <oldsource>Search for profile …</oldsource>
-        <translation type="unfinished">Sök efter profil …</translation>
-    </message>
-    <message>
         <source>Create a new profile using default settings.</source>
         <translation>Skapa en ny profil baserat på standardinställningarna.</translation>
+    </message>
+    <message>
+        <source>Search profiles…</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -10783,14 +10982,6 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message>
         <source>Duplicate this profile.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove this profile. System provided profiles cannot be removed. The default profile will be reset upon deletion.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ta bort denna profil.  Profiler som tillhandahålls av systemet kan inte tas bort.  Standardprofilen kommer återställas vid radering.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copy this profile.</source>
-        <translation type="vanished">Kopiera denna profil.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10832,24 +11023,23 @@ växla aktivt läge på en befintlig brytpunkt</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <oldsource>%Ln Selected Personal Profile(s)…</oldsource>
+        <source>%Ln personal profile(s) selected</source>
         <translation type="unfinished">
-            <numerusform>%Ln vald personlig profil …</numerusform>
-            <numerusform>%Ln valda personliga profiler …</numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
         <source>All Personal Profiles…</source>
         <oldsource>All Personal Profiles...</oldsource>
         <translation>Alla personliga profiler…</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln personal profile(s) selected</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>New profile</source>
@@ -10898,13 +11088,6 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message>
         <source>Exporting profiles</source>
         <translation>Exporterar profiler</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln profile(s) imported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>No profiles found for export</source>
@@ -10963,14 +11146,6 @@ växla aktivt läge på en befintlig brytpunkt</translation>
         <translation>Zip-fil (*.zip)</translation>
     </message>
     <message>
-        <source>Error</source>
-        <translation type="vanished">Fel</translation>
-    </message>
-    <message>
-        <source>An error has occurred while exporting profiles</source>
-        <translation type="vanished">Ett fel uppstod vid export av profiler</translation>
-    </message>
-    <message>
         <source>No profiles found for import in %1</source>
         <translation>Inga profiler finns att importera i %1</translation>
     </message>
@@ -10982,10 +11157,10 @@ växla aktivt läge på en befintlig brytpunkt</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <source>, %Ln profile(s) skipped</source>
-        <translation type="vanished">
-            <numerusform>, %Ln profil skippad</numerusform>
-            <numerusform>, %Ln profiler skippade</numerusform>
+        <source>%Ln profile(s) imported (%1 skipped)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -11021,10 +11196,6 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message>
         <source>Duplicate profile name (%1)</source>
         <translation>Dubblett av profilnamn (%1)</translation>
-    </message>
-    <message>
-        <source>A profile change for this name is pending (See: %1)</source>
-        <translation type="vanished">En profiländring för detta namn väntar (se: %1)</translation>
     </message>
     <message>
         <source>%1 (originally %2)</source>
@@ -11239,6 +11410,10 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message>
         <source>Disable Coloring Rule</source>
         <translation>Inaktivera färgläggningsregel</translation>
+    </message>
+    <message>
+        <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copied %1</source>
@@ -11881,6 +12056,10 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message>
         <source>Gap in dissection</source>
         <translation>Gap i dissektionen</translation>
+    </message>
+    <message>
+        <source>The Default profile has no parent profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -16038,11 +16217,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Delete this tagging rule.</source>
-        <translation>Ta bort den här taggningsregeln.</translation>
+        <translation type="vanished">Ta bort den här taggningsregeln.</translation>
     </message>
     <message>
         <source>Duplicate this tagging rule.</source>
         <translation>Duplicera den här taggningsregeln.</translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all tagging rules.</source>
@@ -16083,6 +16270,10 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <message>
         <source>(no tagrules.jsonc file yet — will be created on save)</source>
         <translation>(filen tagrules.jsonc finns ännu inte och skapas när du sparar)</translation>
+    </message>
+    <message>
+        <source>Delete the selected tagging rules.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Click to edit. Drag to move. Sample Emojis &lt;a href=&quot;https://emojipedia.org&quot;&gt;here&lt;/a&gt;. All matching rules are applied.</source>
@@ -17989,19 +18180,35 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Ta bort de valda posterna.</translation>
+        <translation type="vanished">Ta bort de valda posterna.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Kopiera de valda posterna.</translation>
+        <translation type="vanished">Kopiera de valda posterna.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Flytta de valda posterna uppåt.</translation>
+        <translation type="vanished">Flytta de valda posterna uppåt.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Flytta de valda posterna nedåt.</translation>
+        <translation type="vanished">Flytta de valda posterna nedåt.</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18028,19 +18235,19 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Ta bort de valda posterna.</translation>
+        <translation type="vanished">Ta bort de valda posterna.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Kopiera de valda posterna.</translation>
+        <translation type="vanished">Kopiera de valda posterna.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Flytta de valda posterna uppåt.</translation>
+        <translation type="vanished">Flytta de valda posterna uppåt.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Flytta de valda posterna nedåt.</translation>
+        <translation type="vanished">Flytta de valda posterna nedåt.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18048,11 +18255,27 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Copy entries from another profile.</source>
-        <translation>Kopiera poster från en annan profil.</translation>
+        <translation type="vanished">Kopiera poster från en annan profil.</translation>
     </message>
     <message>
         <source>Copy from</source>
-        <translation>Kopiera ifrån</translation>
+        <translation type="vanished">Kopiera ifrån</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>

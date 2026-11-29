@@ -1328,17 +1328,6 @@ Desactivat = només punt de registre (coincideix amb la convenció històrica «
     </message>
 </context>
 <context>
-    <name>CaptureFilterSyntaxWorker</name>
-    <message>
-        <source>Unable to check capture filter</source>
-        <translation type="vanished">No es pot comprovar el filtre de captura</translation>
-    </message>
-    <message>
-        <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation type="vanished">No es pot comprovar el filtre de captura (les extensions BPF requereixen gestió en directe)</translation>
-    </message>
-</context>
-<context>
     <name>CaptureFilterValidator</name>
     <message>
         <source>No interfaces selected</source>
@@ -1827,6 +1816,10 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
         <translation>Desactiva les interfícies de captura externa</translation>
     </message>
     <message>
+        <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
+        <translation type="unfinished">&lt;p&gt;Les interfícies locals no estan disponibles perquè no hi ha cap controlador de captura de paquets instal·lat.&lt;/p&gt;&lt;p&gt;Podeu arreglar-ho si instal·leu el &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>Nothing</source>
         <translation>Res</translation>
     </message>
@@ -1866,7 +1859,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Delete this coloring rule.</source>
-        <translation>Elimina aquesta regla d&apos;acoloriment.</translation>
+        <translation type="vanished">Elimina aquesta regla d&apos;acoloriment.</translation>
     </message>
     <message>
         <source>Duplicate this coloring rule.</source>
@@ -1913,6 +1906,18 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
         <translation>Regles d&apos;acoloriment %1</translation>
     </message>
     <message>
+        <source>Delete the selected coloring rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>Importa…</translation>
     </message>
@@ -1926,7 +1931,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Open </source>
-        <translation>Obre</translation>
+        <translation type="vanished">Obre</translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
@@ -2083,6 +2088,10 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     <message>
         <source>Show displayed columns only</source>
         <translation>Mostra només les columnes visualitzades</translation>
+    </message>
+    <message>
+        <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2513,7 +2522,11 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Remove this dissection behavior.</source>
-        <translation>Trau aquest comportament de dissecció.</translation>
+        <translation type="vanished">Trau aquest comportament de dissecció.</translation>
+    </message>
+    <message>
+        <source>Remove the selected dissection behaviors.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2529,7 +2542,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Open </source>
-        <translation>Obre</translation>
+        <translation type="vanished">Obre</translation>
     </message>
 </context>
 <context>
@@ -2897,6 +2910,10 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Invalid filter: </source>
         <translation>Filtre no vàlid:</translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -4021,7 +4038,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Remove this filter.</source>
         <oldsource>Remove this profile.</oldsource>
-        <translation>Trau aquest filtre.</translation>
+        <translation type="vanished">Trau aquest filtre.</translation>
     </message>
     <message>
         <source>Copy this filter.</source>
@@ -4033,8 +4050,32 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
         <translation>Filtres de captura</translation>
     </message>
     <message>
+        <source>Copy capture filters from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display Filters</source>
         <translation>Filtres de visualització</translation>
+    </message>
+    <message>
+        <source>Copy display filters from another profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -4045,8 +4086,36 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
         <translation>Macro nova</translation>
     </message>
     <message>
+        <source>Copy display filter macros from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a new macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Open </source>
-        <translation>Obre</translation>
+        <translation type="vanished">Obre</translation>
     </message>
     <message>
         <source>New capture filter</source>
@@ -4096,6 +4165,10 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Recent filters</source>
         <translation>Filtres recents</translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4157,6 +4230,10 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
         <translation>Edita</translation>
     </message>
     <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Disable</source>
         <translation>Desactiva</translation>
     </message>
@@ -4182,6 +4259,10 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Filter Expression</source>
         <translation>Expressió de filtre</translation>
+    </message>
+    <message>
+        <source>Could not read &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4997,6 +5078,21 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Comment: %1</source>
         <translation>Comentari: %1</translation>
+    </message>
+</context>
+<context>
+    <name>HideOverriddenRows</name>
+    <message>
+        <source>Hide unused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -6331,6 +6427,43 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
 </context>
 <context>
+    <name>IncludeParentCheckBox</name>
+    <message>
+        <source>Include parent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include the entries of the parent profiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> + from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open </source>
+        <translation type="unfinished">Obre</translation>
+    </message>
+    <message>
+        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also use the entries of each parent profile: %1.
+An entry of this profile overrides an entry with the same name.
+Entries disabled in a parent are not used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>InfoBannerWidget</name>
     <message>
         <source>Tips and announcements</source>
@@ -7617,6 +7750,89 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
 </context>
 <context>
+    <name>ListEditButtons</name>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished">Trau</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation type="unfinished">Copia</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished">Neteja</translation>
+    </message>
+    <message>
+        <source>Add a new entry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all entries.</source>
+        <translation type="unfinished">Esborra totes les entrades.</translation>
+    </message>
+    <message>
+        <source>Select an entry first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a single entry to duplicate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select adjacent entries to move them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile has no entries of its own to clear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The entries of this profile are hidden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>LteMacStatisticsDialog</name>
     <message>
         <source>LTE/NR Mac Statistics</source>
@@ -8823,8 +9039,8 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
         <translation type="unfinished">
-            <numerusform>%Ln perfil personal seleccionat…</numerusform>
-            <numerusform>%Ln perfils personals seleccionats…</numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -10752,13 +10968,12 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
 <context>
     <name>ProfileDialog</name>
     <message>
-        <source>Search profiles…</source>
-        <oldsource>Search for profile …</oldsource>
-        <translation type="unfinished">Cerca un perfil…</translation>
-    </message>
-    <message>
         <source>Create a new profile using default settings.</source>
         <translation>Crea un perfil nou amb la configuració per defecte.</translation>
+    </message>
+    <message>
+        <source>Search profiles…</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -10767,14 +10982,6 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <message>
         <source>Duplicate this profile.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove this profile. System provided profiles cannot be removed. The default profile will be reset upon deletion.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Elimina aquest perfil. Els perfils proporcionats pel sistema no es poden traure. Es restablirà el perfil per defecte quan s&apos;esborri.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copy this profile.</source>
-        <translation type="vanished">Copia aquest perfil.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10816,24 +11023,23 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
         </translation>
     </message>
     <message numerus="yes">
-        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <oldsource>%Ln Selected Personal Profile(s)…</oldsource>
+        <source>%Ln personal profile(s) selected</source>
         <translation type="unfinished">
-            <numerusform>%Ln perfil personal seleccionat…</numerusform>
-            <numerusform>%Ln perfils personals seleccionats…</numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
         <source>All Personal Profiles…</source>
         <oldsource>All Personal Profiles...</oldsource>
         <translation>Tots els perfils personals…</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln personal profile(s) selected</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>New profile</source>
@@ -10882,13 +11088,6 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <message>
         <source>Exporting profiles</source>
         <translation>S&apos;exporten els perfils</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln profile(s) imported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>No profiles found for export</source>
@@ -10947,14 +11146,6 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
         <translation>Fitxer zip (*.zip)</translation>
     </message>
     <message>
-        <source>Error</source>
-        <translation type="vanished">Error</translation>
-    </message>
-    <message>
-        <source>An error has occurred while exporting profiles</source>
-        <translation type="vanished">S&apos;ha produït un error mentre s&apos;exportaven els perfils.</translation>
-    </message>
-    <message>
         <source>No profiles found for import in %1</source>
         <translation>No s&apos;han trobat perfils per a importar a %1.</translation>
     </message>
@@ -10966,10 +11157,10 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
         </translation>
     </message>
     <message numerus="yes">
-        <source>, %Ln profile(s) skipped</source>
-        <translation type="vanished">
-            <numerusform>, %Ln perfil omés</numerusform>
-            <numerusform>, %Ln perfils omesos </numerusform>
+        <source>%Ln profile(s) imported (%1 skipped)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -11005,10 +11196,6 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <message>
         <source>Duplicate profile name (%1)</source>
         <translation>Duplica el nom del perfil (%1)</translation>
-    </message>
-    <message>
-        <source>A profile change for this name is pending (See: %1)</source>
-        <translation type="vanished">Queda pendent un canvi de perfil per a aquest nom. (Vegeu: %1)</translation>
     </message>
     <message>
         <source>%1 (originally %2)</source>
@@ -11222,6 +11409,10 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Disable Coloring Rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11865,6 +12056,10 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <message>
         <source>Gap in dissection</source>
         <translation>Gap a la dissecció</translation>
+    </message>
+    <message>
+        <source>The Default profile has no parent profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -16022,11 +16217,15 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Delete this tagging rule.</source>
+        <source>Duplicate this tagging rule.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Duplicate this tagging rule.</source>
+        <source>Move the selected tagging rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules down.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -16067,6 +16266,10 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>(no tagrules.jsonc file yet — will be created on save)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete the selected tagging rules.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -17974,19 +18177,35 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Trau les entrades seleccionades.</translation>
+        <translation type="vanished">Trau les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Copia les entrades seleccionades.</translation>
+        <translation type="vanished">Copia les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Mou les entrades seleccionades cap amunt.</translation>
+        <translation type="vanished">Mou les entrades seleccionades cap amunt.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Mou les entrades seleccionades cap avall.</translation>
+        <translation type="vanished">Mou les entrades seleccionades cap avall.</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18013,19 +18232,19 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Trau les entrades seleccionades.</translation>
+        <translation type="vanished">Trau les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Copia les entrades seleccionades.</translation>
+        <translation type="vanished">Copia les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Mou les entrades seleccionades cap amunt.</translation>
+        <translation type="vanished">Mou les entrades seleccionades cap amunt.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Mou les entrades seleccionades cap avall.</translation>
+        <translation type="vanished">Mou les entrades seleccionades cap avall.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18033,11 +18252,27 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Copy entries from another profile.</source>
-        <translation>Copia les entrades d&apos;un altre perfil.</translation>
+        <translation type="vanished">Copia les entrades d&apos;un altre perfil.</translation>
     </message>
     <message>
         <source>Copy from</source>
-        <translation>Copia de</translation>
+        <translation type="vanished">Copia de</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>

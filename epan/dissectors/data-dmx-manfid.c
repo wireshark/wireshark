@@ -11,7 +11,7 @@
 #include "data-dmx-manfid.h"
 
 /*
- * ESTA codes download date: 2026-11-22
+ * ESTA codes download date: 2026-11-29
  */
 static const value_string dmx_esta_manfid_vals[] = {
   { 0x0000, "ESTA / PLASA" },
@@ -234,6 +234,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x01DE, "Guangzhou Baiyun Xinxiang Lighting Equipment Factory (XPRO LIGHT)" },
   { 0x01DF, "GuangZhou Dream Lighting Equipment Co., Ltd." },
   { 0x01E0, "IBN Labs Ltd." },
+  { 0x01F2, "F111 Studio Design" },
   { 0x0200, "Lighting Infusion LLC" },
   { 0x0201, "Blinkinlabs, LLC" },
   { 0x0202, "Paul Heuts" },
@@ -377,6 +378,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x04D8, "Guangzhou Hong Yuan Electronic Technology Co., LTD." },
   { 0x04DC, "Modern Stage Service Projects" },
   { 0x04DD, "Topstriving Photoelectricity Technology Co., Ltd." },
+  { 0x04DE, "Enzo Dubocage" },
   { 0x04E2, "TOKI CORPORATION" },
   { 0x04E6, "Kelvix" },
   { 0x04EA, "Promin" },
@@ -573,6 +575,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x0748, "Chromateq" },
   { 0x074F, "Panasonic Electric Works Co., Ltd." },
   { 0x0753, "F&V Europe B.V." },
+  { 0x0754, "Guangzhou Lightlion Lighting Control Technology Co., LTD" },
   { 0x0758, "IMPOLUX GmbH" },
   { 0x075E, "TEKNiTS Middle East FZ LLC" },
   { 0x075F, "LEDEngin Inc." },
@@ -1234,7 +1237,10 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x1AE2, "Jonas Rüter" },
   { 0x1AFA, "TMB" },
   { 0x1AFD, "Shenzhen ZMO Information Technology Co., Ltd." },
+  { 0x1B03, "Spherical Goat" },
+  { 0x1B0C, "Guangdong Jingran Lighting Control Technology Co., Ltd." },
   { 0x1B6F, "Guangzhou Bojiang Optoelectronics Co., Ltd." },
+  { 0x1B7B, "Guangzhou Jingran Intelligent Technology Co., Ltd." },
   { 0x1B7E, "Kaltech Lighting Systems" },
   { 0x1B9C, "Vossloh-Schwabe Deutschland GmbH" },
   { 0x1BAB, "Guangzhou Weiyuan Electron Technology Co., Ltd." },
@@ -1417,6 +1423,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x4241, "BECKHOFF Automation GmbH" },
   { 0x4243, "Bill Coghill Company : Bill Coghill Design" },
   { 0x4245, "Bytecraft Entertainment Pty Ltd" },
+  { 0x424C, "BL Lighting" },
   { 0x424F, "BOTEX" },
   { 0x4253, "Barco" },
   { 0x42A2, "Birket Engineering, Inc." },

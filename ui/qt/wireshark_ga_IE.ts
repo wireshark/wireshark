@@ -1339,17 +1339,6 @@ As = pointe loga amháin (meaitseálann sé an coinbhinsiún stairiúil &quot;n�
     </message>
 </context>
 <context>
-    <name>CaptureFilterSyntaxWorker</name>
-    <message>
-        <source>Unable to check capture filter</source>
-        <translation type="vanished">Ní féidir an scagaire gabhála a sheiceáil</translation>
-    </message>
-    <message>
-        <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation type="vanished">Ní féidir an scagaire gabhála a sheiceáil (tá láimhseáil beo ag teastáil ó shíntí BPF)</translation>
-    </message>
-</context>
-<context>
     <name>CaptureFilterValidator</name>
     <message>
         <source>No interfaces selected</source>
@@ -1838,6 +1827,10 @@ Mar shampla, bain úsáid as 1 uair an chloig chun comhad nua a chruthú gach ua
         <translation>Díchumasaigh comhéadain ghabhála sheachtracha</translation>
     </message>
     <message>
+        <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
+        <translation type="unfinished">&lt;p&gt;Níl comhéadain logánta ar fáil toisc nach bhfuil aon tiománaí gabhála paicéad suiteáilte.&lt;/p&gt;&lt;p&gt;Is féidir leat é seo a shocrú trí &lt;a href =&quot;https://npcap.com/&quot;&gt;Npcap&quot; a shuiteáil&lt;/a&gt;.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>Nothing</source>
         <translation>Aon rud</translation>
     </message>
@@ -1877,7 +1870,7 @@ Mar shampla, bain úsáid as 1 uair an chloig chun comhad nua a chruthú gach ua
     </message>
     <message>
         <source>Delete this coloring rule.</source>
-        <translation>Scrios an riail dathúcháin seo.</translation>
+        <translation type="vanished">Scrios an riail dathúcháin seo.</translation>
     </message>
     <message>
         <source>Duplicate this coloring rule.</source>
@@ -1924,6 +1917,18 @@ Mar shampla, bain úsáid as 1 uair an chloig chun comhad nua a chruthú gach ua
         <translation>Rialacha Dathúcháin %1</translation>
     </message>
     <message>
+        <source>Delete the selected coloring rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>Iompórtáil…</translation>
     </message>
@@ -1937,7 +1942,7 @@ Mar shampla, bain úsáid as 1 uair an chloig chun comhad nua a chruthú gach ua
     </message>
     <message>
         <source>Open </source>
-        <translation>Oscail</translation>
+        <translation type="vanished">Oscail</translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
@@ -2095,6 +2100,10 @@ Mar shampla, bain úsáid as 1 uair an chloig chun comhad nua a chruthú gach ua
     <message>
         <source>Show displayed columns only</source>
         <translation>Taispeáin colúin ar taispeáint amháin</translation>
+    </message>
+    <message>
+        <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2525,7 +2534,11 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>Remove this dissection behavior.</source>
-        <translation>Bain an t-iompar dissection seo.</translation>
+        <translation type="vanished">Bain an t-iompar dissection seo.</translation>
+    </message>
+    <message>
+        <source>Remove the selected dissection behaviors.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2541,7 +2554,7 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>Open </source>
-        <translation>Oscail</translation>
+        <translation type="vanished">Oscail</translation>
     </message>
 </context>
 <context>
@@ -2909,6 +2922,10 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <message>
         <source>Invalid filter: </source>
         <translation>Scagaire neamhbhailí:</translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -4034,7 +4051,7 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <message>
         <source>Remove this filter.</source>
         <oldsource>Remove this profile.</oldsource>
-        <translation>Bain an scagaire seo.</translation>
+        <translation type="vanished">Bain an scagaire seo.</translation>
     </message>
     <message>
         <source>Copy this filter.</source>
@@ -4046,8 +4063,32 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Scagairí Gabhála</translation>
     </message>
     <message>
+        <source>Copy capture filters from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display Filters</source>
         <translation>Scagairí Taispeána</translation>
+    </message>
+    <message>
+        <source>Copy display filters from another profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -4058,8 +4099,36 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Macra nua</translation>
     </message>
     <message>
+        <source>Copy display filter macros from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a new macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Open </source>
-        <translation>Oscail </translation>
+        <translation type="vanished">Oscail </translation>
     </message>
     <message>
         <source>New capture filter</source>
@@ -4109,6 +4178,10 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <message>
         <source>Recent filters</source>
         <translation>Scagairí le déanaí</translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4170,6 +4243,10 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Cuir in eagar</translation>
     </message>
     <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Disable</source>
         <translation>Díchumasaigh</translation>
     </message>
@@ -4195,6 +4272,10 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <message>
         <source>Filter Expression</source>
         <translation>Slonn Scag</translation>
+    </message>
+    <message>
+        <source>Could not read &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -5017,6 +5098,21 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <message>
         <source>Comment: %1</source>
         <translation>Trácht: %1</translation>
+    </message>
+</context>
+<context>
+    <name>HideOverriddenRows</name>
+    <message>
+        <source>Hide unused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -6351,6 +6447,43 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
 </context>
 <context>
+    <name>IncludeParentCheckBox</name>
+    <message>
+        <source>Include parent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include the entries of the parent profiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> + from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also use the entries of each parent profile: %1.
+An entry of this profile overrides an entry with the same name.
+Entries disabled in a parent are not used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>InfoBannerWidget</name>
     <message>
         <source>Tips and announcements</source>
@@ -7640,6 +7773,89 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
 </context>
 <context>
+    <name>ListEditButtons</name>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished">Bain</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add a new entry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all entries.</source>
+        <translation type="unfinished">Glan gach iontráil.</translation>
+    </message>
+    <message>
+        <source>Select an entry first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a single entry to duplicate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select adjacent entries to move them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile has no entries of its own to clear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The entries of this profile are hidden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>LteMacStatisticsDialog</name>
     <message>
         <source>LTE/NR Mac Statistics</source>
@@ -8855,9 +9071,9 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
         <translation type="unfinished">
-            <numerusform>%Ln Próifíl Phearsanta Roghnaithe…</numerusform>
-            <numerusform>%Ln Próifílí Pearsanta Roghnaithe…</numerusform>
-            <numerusform>%Ln Próifílí Pearsanta Roghnaithe…</numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -10791,13 +11007,12 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
 <context>
     <name>ProfileDialog</name>
     <message>
-        <source>Search profiles…</source>
-        <oldsource>Search for profile …</oldsource>
-        <translation type="unfinished">Cuardaigh próifíl…</translation>
-    </message>
-    <message>
         <source>Create a new profile using default settings.</source>
         <translation>Cruthaigh próifíl nua ag baint úsáide as réamhshocruithe.</translation>
+    </message>
+    <message>
+        <source>Search profiles…</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -10806,14 +11021,6 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     <message>
         <source>Duplicate this profile.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove this profile. System provided profiles cannot be removed. The default profile will be reset upon deletion.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Bain an phróifíl seo. Ní féidir próifílí córas a chuirtear ar fáil a bhaint. Athshocrófar an phróifíl réamhshocraithe nuair a scriosfar í.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copy this profile.</source>
-        <translation type="vanished">Cóipeáil an phróifíl seo.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10856,26 +11063,25 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
         </translation>
     </message>
     <message numerus="yes">
-        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <oldsource>%Ln Selected Personal Profile(s)…</oldsource>
-        <translation type="unfinished">
-            <numerusform>%Ln Próifíl Phearsanta Roghnaithe…</numerusform>
-            <numerusform>%Ln Próifílí Pearsanta Roghnaithe…</numerusform>
-            <numerusform>%Ln Próifílí Pearsanta Roghnaithe…</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>All Personal Profiles…</source>
-        <oldsource>All Personal Profiles...</oldsource>
-        <translation>Gach Próifíl Phearsanta…</translation>
-    </message>
-    <message numerus="yes">
         <source>%Ln personal profile(s) selected</source>
         <translation type="unfinished">
             <numerusform></numerusform>
             <numerusform></numerusform>
             <numerusform></numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>All Personal Profiles…</source>
+        <oldsource>All Personal Profiles...</oldsource>
+        <translation>Gach Próifíl Phearsanta…</translation>
     </message>
     <message>
         <source>New profile</source>
@@ -10924,14 +11130,6 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     <message>
         <source>Exporting profiles</source>
         <translation>Próifílí á n-easpórtáil</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln profile(s) imported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>No profiles found for export</source>
@@ -10994,14 +11192,6 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
         <translation>Comhad Zip (*.zip)</translation>
     </message>
     <message>
-        <source>Error</source>
-        <translation type="vanished">Earráid</translation>
-    </message>
-    <message>
-        <source>An error has occurred while exporting profiles</source>
-        <translation type="vanished">Tharla earráid agus próifílí á n- easpórtáil</translation>
-    </message>
-    <message>
         <source>No profiles found for import in %1</source>
         <translation>Níor aimsíodh próifílí ar bith le hiompórtáil i %1</translation>
     </message>
@@ -11014,11 +11204,11 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
         </translation>
     </message>
     <message numerus="yes">
-        <source>, %Ln profile(s) skipped</source>
-        <translation type="vanished">
-            <numerusform>, %Ln próifíl scipeála</numerusform>
-            <numerusform>, %Ln próifílí scipeála</numerusform>
-            <numerusform>, %Ln próifílí scipeála</numerusform>
+        <source>%Ln profile(s) imported (%1 skipped)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -11055,10 +11245,6 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     <message>
         <source>Duplicate profile name (%1)</source>
         <translation>Ainm próifíle dúblach (%1)</translation>
-    </message>
-    <message>
-        <source>A profile change for this name is pending (See: %1)</source>
-        <translation type="vanished">Tá athrú próifíle don ainm seo ar feitheamh (Féach: %1)</translation>
     </message>
     <message>
         <source>%1 (originally %2)</source>
@@ -11272,6 +11458,10 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     </message>
     <message>
         <source>Disable Coloring Rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11915,6 +12105,10 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     <message>
         <source>Gap in dissection</source>
         <translation>Bearna sa dissection</translation>
+    </message>
+    <message>
+        <source>The Default profile has no parent profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -16081,11 +16275,15 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Delete this tagging rule.</source>
+        <source>Duplicate this tagging rule.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Duplicate this tagging rule.</source>
+        <source>Move the selected tagging rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules down.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -16126,6 +16324,10 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>(no tagrules.jsonc file yet — will be created on save)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete the selected tagging rules.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -18033,19 +18235,35 @@ Sainroghanna → Prótacail → TCP chun an tábla seo a úsáid.</translation>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Bain an iontráil/na hiontrálacha roghnaithe.</translation>
+        <translation type="vanished">Bain an iontráil/na hiontrálacha roghnaithe.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Cóipeáil an iontráil(í) roghnaithe.</translation>
+        <translation type="vanished">Cóipeáil an iontráil(í) roghnaithe.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Bog an iontráil(í) roghnaithe suas.</translation>
+        <translation type="vanished">Bog an iontráil(í) roghnaithe suas.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Bog an iontráil(í) roghnaithe síos.</translation>
+        <translation type="vanished">Bog an iontráil(í) roghnaithe síos.</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18072,19 +18290,19 @@ Sainroghanna → Prótacail → TCP chun an tábla seo a úsáid.</translation>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Bain an iontráil/na hiontrálacha roghnaithe.</translation>
+        <translation type="vanished">Bain an iontráil/na hiontrálacha roghnaithe.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Cóipeáil an iontráil/na hiontrálacha roghnaithe.</translation>
+        <translation type="vanished">Cóipeáil an iontráil/na hiontrálacha roghnaithe.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Bog an iontráil/na hiontrálacha roghnaithe suas.</translation>
+        <translation type="vanished">Bog an iontráil/na hiontrálacha roghnaithe suas.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Bog an iontráil/na hiontrálacha roghnaithe síos.</translation>
+        <translation type="vanished">Bog an iontráil/na hiontrálacha roghnaithe síos.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18092,11 +18310,27 @@ Sainroghanna → Prótacail → TCP chun an tábla seo a úsáid.</translation>
     </message>
     <message>
         <source>Copy entries from another profile.</source>
-        <translation>Cóipeáil iontrálacha ó phróifíl eile.</translation>
+        <translation type="vanished">Cóipeáil iontrálacha ó phróifíl eile.</translation>
     </message>
     <message>
         <source>Copy from</source>
-        <translation>Cóipeáil ó</translation>
+        <translation type="vanished">Cóipeáil ó</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>

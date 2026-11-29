@@ -1312,17 +1312,6 @@ Off = logpoint only (matches the historical &quot;logpoints never pause&quot; co
     </message>
 </context>
 <context>
-    <name>CaptureFilterSyntaxWorker</name>
-    <message>
-        <source>Unable to check capture filter</source>
-        <translation type="vanished">Tidak bisa memeriksa filter tangkap</translation>
-    </message>
-    <message>
-        <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation type="vanished">Tidak bisa memeriksa filter tangkap (ekstensi BPF memerlukan live handle)</translation>
-    </message>
-</context>
-<context>
     <name>CaptureFilterValidator</name>
     <message>
         <source>No interfaces selected</source>
@@ -1330,11 +1319,11 @@ Off = logpoint only (matches the historical &quot;logpoints never pause&quot; co
     </message>
     <message>
         <source>Unable to check capture filter</source>
-        <translation type="unfinished">Tidak bisa memeriksa filter tangkap</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation type="unfinished">Tidak bisa memeriksa filter tangkap (ekstensi BPF memerlukan live handle)</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Syntax checking unavailable</source>
@@ -1811,6 +1800,10 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
         <translation>Nonaktifkan antar muka penangkapan eksternal</translation>
     </message>
     <message>
+        <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
+        <translation type="unfinished">&lt;p&gt;Antar muka lokal tidak tersedia karena tidak ada driver penangkapan paket terpasang.&lt;/p&gt;&lt;p&gt;Anda dapat memperbaiki ini dengan memasang &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>Nothing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1850,7 +1843,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Delete this coloring rule.</source>
-        <translation>Hapus aturan pewarnaan ini.</translation>
+        <translation type="vanished">Hapus aturan pewarnaan ini.</translation>
     </message>
     <message>
         <source>Duplicate this coloring rule.</source>
@@ -1897,6 +1890,18 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
         <translation>Aturan Pewarnaan %1</translation>
     </message>
     <message>
+        <source>Delete the selected coloring rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected coloring rules down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>Impor...</translation>
     </message>
@@ -1910,7 +1915,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Open </source>
-        <translation>Buka </translation>
+        <translation type="vanished">Buka </translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
@@ -2067,6 +2072,10 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     <message>
         <source>Show displayed columns only</source>
         <translation>Tampilkan kolom yang ditunjukkan saja</translation>
+    </message>
+    <message>
+        <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2494,7 +2503,11 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Remove this dissection behavior.</source>
-        <translation>Hapus perilaku pembedahan ini.</translation>
+        <translation type="vanished">Hapus perilaku pembedahan ini.</translation>
+    </message>
+    <message>
+        <source>Remove the selected dissection behaviors.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2510,7 +2523,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Open </source>
-        <translation>Buka </translation>
+        <translation type="vanished">Buka </translation>
     </message>
 </context>
 <context>
@@ -2878,6 +2891,10 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <message>
         <source>Invalid filter: </source>
         <translation>Filter tidak valid: </translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -4001,7 +4018,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <message>
         <source>Remove this filter.</source>
         <oldsource>Remove this profile.</oldsource>
-        <translation>Hapus filter ini.</translation>
+        <translation type="vanished">Hapus filter ini.</translation>
     </message>
     <message>
         <source>Copy this filter.</source>
@@ -4013,8 +4030,32 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Filter Tangkapan</translation>
     </message>
     <message>
+        <source>Copy capture filters from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected filters down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display Filters</source>
         <translation>Filter Tampilan</translation>
+    </message>
+    <message>
+        <source>Copy display filters from another profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -4025,8 +4066,36 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Makro baru</translation>
     </message>
     <message>
+        <source>Copy display filter macros from another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a new macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected macros down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Open </source>
-        <translation>Buka </translation>
+        <translation type="vanished">Buka </translation>
     </message>
     <message>
         <source>New capture filter</source>
@@ -4076,6 +4145,10 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <message>
         <source>Recent filters</source>
         <translation>Filter terkini</translation>
+    </message>
+    <message>
+        <source>This filter is included from the parent profile. Remove it there.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4137,6 +4210,10 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Edit</translation>
     </message>
     <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Disable</source>
         <translation>Nonaktifkan</translation>
     </message>
@@ -4162,6 +4239,10 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <message>
         <source>Filter Expression</source>
         <translation>Ekspresi Filter</translation>
+    </message>
+    <message>
+        <source>Could not read &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4970,6 +5051,21 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <message>
         <source>Comment: %1</source>
         <translation>Komentar: %1</translation>
+    </message>
+</context>
+<context>
+    <name>HideOverriddenRows</name>
+    <message>
+        <source>Hide unused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -6271,6 +6367,43 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
 </context>
 <context>
+    <name>IncludeParentCheckBox</name>
+    <message>
+        <source>Include parent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include the entries of the parent profiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> + from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open </source>
+        <translation type="unfinished">Buka </translation>
+    </message>
+    <message>
+        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included from profile &apos;%1&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also use the entries of each parent profile: %1.
+An entry of this profile overrides an entry with the same name.
+Entries disabled in a parent are not used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>InfoBannerWidget</name>
     <message>
         <source>Tips and announcements</source>
@@ -7554,6 +7687,89 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
 </context>
 <context>
+    <name>ListEditButtons</name>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished">Buang</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation type="unfinished">Salin</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished">Bersihkan</translation>
+    </message>
+    <message>
+        <source>Add a new entry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all entries.</source>
+        <translation type="unfinished">Bersihkan semua entri.</translation>
+    </message>
+    <message>
+        <source>Select an entry first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a single entry to duplicate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select adjacent entries to move them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile has no entries of its own to clear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The entries of this profile are hidden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Included entries are kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>LteMacStatisticsDialog</name>
     <message>
         <source>LTE/NR Mac Statistics</source>
@@ -8736,7 +8952,7 @@ on an existing breakpoint, toggle its active state</source>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
         <translation type="unfinished">
-            <numerusform>%Ln Profil Pribadi yang Dipilih...</numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -10625,13 +10841,12 @@ on an existing breakpoint, toggle its active state</source>
 <context>
     <name>ProfileDialog</name>
     <message>
-        <source>Search profiles…</source>
-        <oldsource>Search for profile …</oldsource>
-        <translation type="unfinished">Cari profil ...</translation>
-    </message>
-    <message>
         <source>Create a new profile using default settings.</source>
         <translation>Membuat suatu profil baru memakai pengaturan baku.</translation>
+    </message>
+    <message>
+        <source>Search profiles…</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -10640,14 +10855,6 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>Duplicate this profile.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove this profile. System provided profiles cannot be removed. The default profile will be reset upon deletion.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Hapus profil ini. Profil yang disediakan sistem tidak dapat dihapus. Profil baku akan di-reset saat dihapus.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copy this profile.</source>
-        <translation type="vanished">Salin profil ini.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10688,22 +10895,21 @@ on an existing breakpoint, toggle its active state</source>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <oldsource>%Ln Selected Personal Profile(s)…</oldsource>
+        <source>%Ln personal profile(s) selected</source>
         <translation type="unfinished">
-            <numerusform>%Ln Profil Pribadi yang Dipilih...</numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
         <source>All Personal Profiles…</source>
         <oldsource>All Personal Profiles...</oldsource>
         <translation>Semua Profil Pribadi...</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln personal profile(s) selected</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>New profile</source>
@@ -10752,12 +10958,6 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>Exporting profiles</source>
         <translation>Mengekspor profil</translation>
-    </message>
-    <message numerus="yes">
-        <source>%Ln profile(s) imported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>No profiles found for export</source>
@@ -10812,14 +11012,6 @@ on an existing breakpoint, toggle its active state</source>
         <translation>Berkas Zip (*.zip)</translation>
     </message>
     <message>
-        <source>Error</source>
-        <translation type="vanished">Galat</translation>
-    </message>
-    <message>
-        <source>An error has occurred while exporting profiles</source>
-        <translation type="vanished">Suatu kesalahan terjadi saat mengekspor profil</translation>
-    </message>
-    <message>
         <source>No profiles found for import in %1</source>
         <translation>Tidak ditemukan profil untuk diimpor dalam %1</translation>
     </message>
@@ -10830,9 +11022,9 @@ on an existing breakpoint, toggle its active state</source>
         </translation>
     </message>
     <message numerus="yes">
-        <source>, %Ln profile(s) skipped</source>
-        <translation type="vanished">
-            <numerusform>, %Ln profil dilewati</numerusform>
+        <source>%Ln profile(s) imported (%1 skipped)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -11080,6 +11272,10 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Disable Coloring Rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11723,6 +11919,10 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>Gap in dissection</source>
         <translation>Celah dalam pembedahan</translation>
+    </message>
+    <message>
+        <source>The Default profile has no parent profile.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -15860,11 +16060,15 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Delete this tagging rule.</source>
+        <source>Duplicate this tagging rule.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Duplicate this tagging rule.</source>
+        <source>Move the selected tagging rules up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected tagging rules down.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -15905,6 +16109,10 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>(no tagrules.jsonc file yet — will be created on save)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete the selected tagging rules.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -17811,19 +18019,35 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Hapus entri yang dipilih.</translation>
+        <translation type="vanished">Hapus entri yang dipilih.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Salin entri yang dipilih.</translation>
+        <translation type="vanished">Salin entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Naikkan entri yang dipilih.</translation>
+        <translation type="vanished">Naikkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Turunkan entri yang dipilih.</translation>
+        <translation type="vanished">Turunkan entri yang dipilih.</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -17850,19 +18074,19 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Remove the selected entry(ies).</source>
-        <translation>Hapus entri yang dipilih.</translation>
+        <translation type="vanished">Hapus entri yang dipilih.</translation>
     </message>
     <message>
         <source>Copy the selected entry(ies).</source>
-        <translation>Salin entri yang dipilih.</translation>
+        <translation type="vanished">Salin entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) up.</source>
-        <translation>Naikkan entri yang dipilih.</translation>
+        <translation type="vanished">Naikkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entry(ies) down.</source>
-        <translation>Turunkan entri yang dipilih.</translation>
+        <translation type="vanished">Turunkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -17870,11 +18094,27 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Copy entries from another profile.</source>
-        <translation>Salin entri dari profil lain.</translation>
+        <translation type="vanished">Salin entri dari profil lain.</translation>
     </message>
     <message>
         <source>Copy from</source>
-        <translation>Salin dari</translation>
+        <translation type="vanished">Salin dari</translation>
+    </message>
+    <message>
+        <source>Remove the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the selected entries.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move the selected entries down.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>
