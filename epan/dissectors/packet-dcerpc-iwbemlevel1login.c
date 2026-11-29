@@ -227,6 +227,7 @@ IWbemLevel1Login_dissect_element_IWbemServices_services_(tvbuff_t *tvb, unsigned
 	sub_tree = proto_item_add_subtree(sub_item, ett_IWbemLevel1Login_IWbemServices);
 	dissect_dcom_OBJREF(tvb, offset, pinfo, sub_tree, di, drep, hf_IWbemLevel1Login_WBEMLogin_ppNamespace, NULL);
 	/* The OBJREF can be shorter than the array that holds it */
+	tvb_ensure_bytes_exist64(tvb, offset, length);
 	return offset + length;
 }
 

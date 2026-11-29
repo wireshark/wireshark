@@ -90,6 +90,7 @@ IWbemServices_dissect_element_IWbemClassObject_objects(tvbuff_t *tvb, unsigned o
 static unsigned
 IWbemServices_dissect_element_IWbemClassObject_objects_(tvbuff_t *tvb, unsigned offset, unsigned length, packet_info *pinfo, proto_tree *tree, dcerpc_info *di, uint8_t *drep)
 {
+	tvb_ensure_bytes_exist64(tvb, offset, length);
 	dissect_dcom_OBJREF(tvb, offset, pinfo, tree, di, drep, hf_IWbemServices_IWbemClassObject_objects, NULL);
 	return offset + length;
 }
