@@ -1460,6 +1460,7 @@ dissect_dcerpc_guid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
     volatile unsigned     auth_pad_len;
     volatile int          auth_pad_offset;
     const char *volatile  saved_proto;
+    volatile unsigned     saved_depth;
 
     for (proc = dissector_data->sub_proto->procs; proc->name; proc++) {
         if (proc->num == dissector_data->info->call_data->opnum) {
@@ -1588,6 +1589,9 @@ dissect_dcerpc_guid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
         pinfo->current_proto = dissector_data->sub_proto->name;
 
         init_ndr_pointer_list(dissector_data->info);
+        /* An exception thrown from a nested array element skips the
+           matching decrement_dissection_depth(); restore it below. */
+        saved_depth = pinfo->dissection_depth;
 
         TRY {
             proto_tree *stub_tree = NULL;
@@ -1668,6 +1672,7 @@ dissect_dcerpc_guid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
         } FINALLY {
             free_ndr_pointer_list(dissector_data->info);
             pinfo->current_proto = saved_proto;
+            pinfo->dissection_depth = saved_depth;
         } ENDTRY;
     }
 
