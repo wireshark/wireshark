@@ -1109,7 +1109,8 @@ enip_match_request( packet_info *pinfo, proto_tree *tree, enip_request_key_t *pr
    }
    else
    {
-      if ( request_val )
+      if ( request_val && prequest_key &&
+           (prequest_key->requesttype == ENIP_REQUEST_PACKET || prequest_key->requesttype == ENIP_RESPONSE_PACKET) )
          request_info = (enip_request_info_t *)wmem_tree_lookup32_le( request_val->frames, pinfo->num );
    }
 
@@ -1506,7 +1507,7 @@ void enip_mark_connection_triad(packet_info *pinfo, const cip_connection_triad_t
    cip_conn_info_t* conn_val = (cip_conn_info_t*)wmem_map_lookup( enip_conn_hashtable, &conn_key );
    if ( conn_val )
    {
-      p_add_proto_data(wmem_file_scope(), pinfo, proto_enip, ENIP_CONNECTION_INFO, conn_val);
+      p_set_proto_data(wmem_file_scope(), pinfo, proto_enip, ENIP_CONNECTION_INFO, conn_val);
    }
 }
 
