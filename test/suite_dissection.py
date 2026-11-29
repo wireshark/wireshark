@@ -73070,6 +73070,37 @@ class TestDissectGvcp:
                 ), encoding='utf-8', env=test_env)
             assert count_output(stdout) == 0
 
+    def test_gvcp_request_id_transactions(self, cmd_tshark, capture_file, test_env):
+        '''gvcp_reqid_walk.pcap.gz has 200 DISCOVERY commands from one host,
+        all with request ID 7, each followed by its acknowledge (GVCP: Do not
+        scan the transactions of a request id on later passes).  Every
+        acknowledge links to the command before it ('gvcp.response_to'), the
+        same in one and two passes, and with -2 every command links to its
+        acknowledge ('gvcp.response_in'; the first pass does not know it yet).'''
+        rows = {}
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('gvcp_reqid_walk.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-egvcp.response_to',
+                    '-egvcp.response_in', '-e_ws.col.protocol', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows[passes] = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows[passes]) == 400
+            for i, r in enumerate(rows[passes], 1):
+                assert r[0] == str(i)
+                assert r[3] == 'GVCP'
+                assert r[4] == ''
+                if i % 2 == 0:
+                    assert r[1] == str(i - 1)
+                    assert r[2] == ''
+                else:
+                    assert r[1] == ''
+            if passes:
+                assert all(r[2] == str(i + 1) for i, r in enumerate(rows[passes], 1) if i % 2)
+            else:
+                assert all(r[2] == '' for r in rows[passes])
+        assert [r[1] for r in rows[()]] == [r[1] for r in rows[('-2',)]]
+
     def test_gvcp_discovery(self, cmd_tshark, capture_file, test_env):
         '''Discovery acknowledge strings and the force IP exchange.'''
         stdout = subprocess.check_output((cmd_tshark,
