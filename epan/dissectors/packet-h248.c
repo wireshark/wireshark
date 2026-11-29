@@ -929,9 +929,17 @@ gcp_cmd_t* gcp_cmd(gcp_msg_t* m, gcp_trx_t* t, gcp_ctx_t* c, gcp_cmd_type_t type
     return cmd;
 }
 
+/* Limits on the work done per message for the Info column and the
+ * context tracking, so that long per-context lists are not walked in full
+ * for every message. */
+#define GCP_MAX_TERMS_SHOWN 64
+#define GCP_MAX_LIST_WALK 1000
+#define GCP_MAX_CTX_ENTRIES_SHOWN 100
+
 gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term_t* t, gcp_wildcard_t wildcard, packet_info *pinfo, bool persistent) {
     gcp_terms_t* ct;
     gcp_terms_t* ct2;
+    unsigned walked;
 
     static gcp_term_t all_terms = {"$",(const uint8_t*)"",1,GCP_TERM_TYPE_UNKNOWN,NULL,NULL,NULL};
 
@@ -944,7 +952,7 @@ gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term
     if (persistent) {
         if ( c->msg->committed ) {
             if (wildcard == GCP_WILDCARD_ALL) {
-                for (ct = c->ctx->terms.next; ct; ct = ct->next) {
+                for (ct = c->ctx->terms.next, walked = 0; ct && walked < GCP_MAX_LIST_WALK; ct = ct->next, walked++) {
                     /* XXX not handling more wildcards in one msg */
                     if ( ct->term->start == m ) {
                         return ct->term;
@@ -952,7 +960,7 @@ gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term
                 }
                 return NULL;
             } else {
-                for (ct = c->ctx->terms.next; ct; ct = ct->next) {
+                for (ct = c->ctx->terms.next, walked = 0; ct && walked < GCP_MAX_LIST_WALK; ct = ct->next, walked++) {
                     if ( g_str_equal(ct->term->str,t->str) ) {
                         return ct->term;
                     }
@@ -961,10 +969,14 @@ gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term
             }
         } else {
 
-            for (ct = c->ctx->terms.next; ct; ct = ct->next) {
+            for (ct = c->ctx->terms.next, walked = 0; ct && walked < GCP_MAX_LIST_WALK; ct = ct->next, walked++) {
                 if ( g_str_equal(ct->term->str,t->str) || ct->term->start == m) {
                     break;
                 }
+            }
+            if (ct && walked >= GCP_MAX_LIST_WALK) {
+                /* Not found within the bound: treat as a new termination */
+                ct = NULL;
             }
 
             if ( ! ct ) {
@@ -989,7 +1001,7 @@ gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term
 
                     return ct->term;
                 } else {
-                    for (ct = c->ctx->terms.next; ct; ct = ct->next) {
+                    for (ct = c->ctx->terms.next, walked = 0; ct && walked < GCP_MAX_LIST_WALK; ct = ct->next, walked++) {
                         /* XXX not handling more wildcards in one msg */
                         if ( ct->term->buffer == NULL && tr->cmds->cmd->msg == ct->term->start ) {
                             ct->term->str = wmem_strdup(wmem_file_scope(), t->str);
@@ -1059,6 +1071,8 @@ gcp_term_t* gcp_cmd_add_term(gcp_msg_t* m, gcp_trx_t* tr, gcp_cmd_t* c, gcp_term
 static const char* gcp_cmd_to_str(gcp_cmd_t* c, wmem_allocator_t *scope, bool persistent) {
     const char* s;
     gcp_terms_t* term;
+    wmem_strbuf_t *sb;
+    unsigned n_terms = 0;
 
     if ( !c ) return "-";
 
@@ -1133,15 +1147,23 @@ static const char* gcp_cmd_to_str(gcp_cmd_t* c, wmem_allocator_t *scope, bool pe
             break;
     }
 
+    sb = wmem_strbuf_new(scope, s);
+
     for (term = c->terms.next; term; term = term->next) {
-        s = wmem_strdup_printf(scope, "%s %s", s, term->term->str);
+        if (++n_terms > GCP_MAX_TERMS_SHOWN) {
+            wmem_strbuf_append(sb, " ...");
+            break;
+        }
+        wmem_strbuf_append_c(sb, ' ');
+        wmem_strbuf_append(sb, term->term->str);
     }
 
     if (c->error) {
-        s = wmem_strdup_printf(scope, "%s Error=%i", s, c->error);
+        wmem_strbuf_append_printf(sb, " Error=%i", c->error);
     }
 
-    s = wmem_strdup_printf(scope, "%s }", s);
+    wmem_strbuf_append(sb, " }");
+    s = wmem_strbuf_finalize(sb);
 
     if (persistent) {
         /* FIXME: this method has a side-effect but is buried deep within an apparently side-effect free string helper */
@@ -1156,6 +1178,7 @@ static const char* gcp_cmd_to_str(gcp_cmd_t* c, wmem_allocator_t *scope, bool pe
 static const char * gcp_trx_to_str(gcp_msg_t* m, gcp_trx_t* t, wmem_allocator_t *scope, bool persistent) {
     wmem_strbuf_t *s;
     gcp_cmd_msg_t* c;
+    unsigned walked;
 
     if ( !m || !t ) return "-";
 
@@ -1166,7 +1189,7 @@ static const char * gcp_trx_to_str(gcp_msg_t* m, gcp_trx_t* t, wmem_allocator_t 
         if (t->cmds->cmd->ctx) {
             wmem_strbuf_append_printf(s, " C %x {", t->cmds->cmd->ctx->id);
 
-            for (c = t->cmds; c; c = c->next) {
+            for (c = t->cmds, walked = 0; c && walked < GCP_MAX_LIST_WALK; c = c->next, walked++) {
                 if (c->cmd->msg == m) {
                     wmem_strbuf_append_c(s, ' ');
                     wmem_strbuf_append(s, gcp_cmd_to_str(c->cmd, scope, persistent));
@@ -1213,10 +1236,11 @@ void gcp_analyze_msg(proto_tree* gcp_tree, packet_info* pinfo, tvbuff_t* gcp_tvb
     gcp_ctxs_t contexts = {NULL,NULL};
     gcp_ctxs_t* ctx_node;
     gcp_cmd_msg_t* c;
+    unsigned walked;
 
 
     for (t = m->trxs; t; t = t->next) {
-        for (c = t->trx->cmds; c; c = c->next) {
+        for (c = t->trx->cmds, walked = 0; c && walked < GCP_MAX_LIST_WALK; c = c->next, walked++) {
             gcp_ctx_t* ctx = c->cmd->ctx;
 
             for (ctx_node = contexts.next; ctx_node; ctx_node = ctx_node->next) {
@@ -1245,8 +1269,14 @@ void gcp_analyze_msg(proto_tree* gcp_tree, packet_info* pinfo, tvbuff_t* gcp_tvb
         if (ctx->cmds) {
             proto_tree* history_tree = proto_tree_add_subtree(ctx_tree,gcp_tvb,0,0,ids->ett.ctx_cmds,NULL,"[ Command History ]");
 
-            for (c = ctx->cmds; c; c = c->next) {
-                proto_item* cmd_item = proto_tree_add_uint(history_tree,ids->hf.ctx_cmd,gcp_tvb,0,0,c->cmd->msg->framenum);
+            for (c = ctx->cmds, walked = 0; c; c = c->next, walked++) {
+                proto_item* cmd_item;
+                if (walked >= GCP_MAX_CTX_ENTRIES_SHOWN) {
+                    proto_tree_add_subtree_format(history_tree, gcp_tvb, 0, 0, ids->ett.ctx_cmds, NULL,
+                        "[ Command history truncated to the first %u commands ]", GCP_MAX_CTX_ENTRIES_SHOWN);
+                    break;
+                }
+                cmd_item = proto_tree_add_uint(history_tree,ids->hf.ctx_cmd,gcp_tvb,0,0,c->cmd->msg->framenum);
                 if (c->cmd->str) proto_item_append_text(cmd_item,"  %s ",c->cmd->str);
                 proto_item_set_generated(cmd_item);
                 if (c->cmd->error) {
@@ -1258,7 +1288,12 @@ void gcp_analyze_msg(proto_tree* gcp_tree, packet_info* pinfo, tvbuff_t* gcp_tvb
         if (( ctx_term = ctx->terms.next )) {
             proto_tree* terms_tree = proto_tree_add_subtree(ctx_tree,gcp_tvb,0,0,ids->ett.ctx_terms,NULL,"[ Terminations Used ]");
 
-            for (; ctx_term; ctx_term = ctx_term->next ) {
+            for (walked = 0; ctx_term; ctx_term = ctx_term->next, walked++ ) {
+                if (walked >= GCP_MAX_CTX_ENTRIES_SHOWN) {
+                    proto_tree_add_subtree_format(terms_tree, gcp_tvb, 0, 0, ids->ett.ctx_terms, NULL,
+                        "[ Terminations truncated to the first %u ]", GCP_MAX_CTX_ENTRIES_SHOWN);
+                    break;
+                }
                 if ( ctx_term->term && ctx_term->term->str) {
                     proto_item* pi = proto_tree_add_string(terms_tree,ids->hf.ctx_term,gcp_tvb,0,0,ctx_term->term->str);
                     proto_tree* term_tree = proto_item_add_subtree(pi,ids->ett.ctx_term);
