@@ -114,6 +114,13 @@ dissect_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 			ti = proto_tree_add_int(data_tree, hf_data_len, data_tvb, 0, 0, bytes);
 			proto_item_set_generated (ti);
 		}
+	} else if (show_as_text) {
+		/* Keep the Info column independent of whether a tree is built */
+		bytes = tvb_captured_length(tvb);
+		if (bytes > 0) {
+			col_add_str(pinfo->cinfo, COL_INFO,
+				tvb_format_text(pinfo->pool, tvb, 0, bytes));
+		}
 	}
 	return tvb_captured_length(tvb);
 }
