@@ -487,7 +487,7 @@ static int hf_mapi_AUX_PERF_CLIENTINFO_AdapterName;
 static int hf_mapi_AUX_PERF_CLIENTINFO_AdapterNameOffset;
 static int hf_mapi_AUX_PERF_CLIENTINFO_AdapterSpeed;
 static int hf_mapi_AUX_PERF_CLIENTINFO_ClientID;
-static int hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMask;
+static int hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMaskBytes;
 static int hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMaskOffset;
 static int hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMaskSize;
 static int hf_mapi_AUX_PERF_CLIENTINFO_ClientIPOffset;
@@ -8211,6 +8211,22 @@ mapi_dissect_element_EcDoRpcExt2_rgbAuxOut_(tvbuff_t *tvb _U_, unsigned offset _
 {
 	return dissect_ndr_ucvarray_block(tvb, offset, pinfo, tree, di, drep, &dissect_EcDoRpcExt2_AuxInfoOut);
 }
+/*
+ * The extent of the AUX_HEADER being dissected, set by
+ * mapi_dissect_struct_AUX_HEADER(). The offsets in AUX_PERF_CLIENTINFO are
+ * relative to the start of the AUX_HEADER and must lie inside it.
+ */
+static unsigned mapi_aux_start;
+static unsigned mapi_aux_end;
+static bool
+mapi_aux_range(unsigned data_start, uint16_t off, unsigned len, unsigned *abs_off)
+{
+	uint64_t a = (uint64_t)mapi_aux_start + off;
+	if (off == 0 || a < data_start || a + len > mapi_aux_end)
+		return false;
+	*abs_off = (unsigned)a;
+	return true;
+}
 unsigned
 mapi_dissect_struct_AUX_PERF_CLIENTINFO(tvbuff_t *tvb _U_, unsigned offset _U_, packet_info *pinfo _U_, proto_tree *parent_tree _U_, dcerpc_info* di _U_, uint8_t *drep _U_, int hf_index _U_, uint32_t param _U_)
 {
@@ -8228,6 +8244,9 @@ mapi_dissect_struct_AUX_PERF_CLIENTINFO(tvbuff_t *tvb _U_, unsigned offset _U_, 
 	uint16_t AdapterNameOffset = 0;
 	uint16_t MacAddressSize = 0;
 	uint16_t MacAddressOffset = 0;
+	unsigned data_start;
+	unsigned abs_off = 0;
+	tvbuff_t *str_tvb = tvb;
 	di->no_align = true;
 	old_offset = offset;
 	if (parent_tree) {
@@ -8247,42 +8266,47 @@ mapi_dissect_struct_AUX_PERF_CLIENTINFO(tvbuff_t *tvb _U_, unsigned offset _U_, 
 	offset = PIDL_dissect_uint16_val(tvb, offset, pinfo, tree, di, drep, hf_mapi_AUX_PERF_CLIENTINFO_MacAddressOffset, 0, &MacAddressOffset);
 	offset = mapi_dissect_element_AUX_PERF_CLIENTINFO_ClientMode(tvb, offset, pinfo, tree, di, drep);
 	offset = mapi_dissect_element_AUX_PERF_CLIENTINFO_Reserved(tvb, offset, pinfo, tree, di, drep);
-	if (MachineNameOffset > 0){
-		cur_end_offset = dissect_null_term_wstring(tvb, MachineNameOffset, pinfo, tree, drep, hf_mapi_AUX_PERF_CLIENTINFO_MachineName , 0);
+	/* Everything that follows must be inside the AUX_HEADER. Strings are
+	 * searched for their terminator inside it only. */
+	data_start = offset;
+	if (mapi_aux_end > 0 && mapi_aux_end <= tvb_reported_length(tvb))
+		str_tvb = tvb_new_subset_length(tvb, 0, mapi_aux_end);
+	if (mapi_aux_range(data_start, MachineNameOffset, 2, &abs_off)){
+		cur_end_offset = dissect_null_term_wstring(str_tvb, abs_off, pinfo, tree, drep, hf_mapi_AUX_PERF_CLIENTINFO_MachineName , 0);
 		if (cur_end_offset > offset)
 			offset = cur_end_offset;
 	}
-	if (UserNameOffset > 0){
-		cur_end_offset = dissect_null_term_wstring(tvb, UserNameOffset, pinfo, tree, drep, hf_mapi_AUX_PERF_CLIENTINFO_UserName , 0);
+	if (mapi_aux_range(data_start, UserNameOffset, 2, &abs_off)){
+		cur_end_offset = dissect_null_term_wstring(str_tvb, abs_off, pinfo, tree, drep, hf_mapi_AUX_PERF_CLIENTINFO_UserName , 0);
 		if (cur_end_offset > offset)
 			offset = cur_end_offset;
 	}
-	if (ClientIPOffset > 0 && ClientIPSize > 0){
+	if (ClientIPSize > 0 && mapi_aux_range(data_start, ClientIPOffset, ClientIPSize, &abs_off)){
 		if(ClientIPSize == 4){
-			proto_tree_add_item(tree, hf_mapi_AUX_PERF_CLIENTINFO_ClientIPV4, tvb, ClientIPOffset, 4, ENC_BIG_ENDIAN);
+			proto_tree_add_item(tree, hf_mapi_AUX_PERF_CLIENTINFO_ClientIPV4, tvb, abs_off, 4, ENC_BIG_ENDIAN);
 		} else if(ClientIPSize == 16){
-			proto_tree_add_item(tree, hf_mapi_AUX_PERF_CLIENTINFO_ClientIPV6, tvb, ClientIPOffset, 16, ENC_NA);
+			proto_tree_add_item(tree, hf_mapi_AUX_PERF_CLIENTINFO_ClientIPV6, tvb, abs_off, 16, ENC_NA);
 		}
-		cur_end_offset = ClientIPOffset + ClientIPSize;
+		cur_end_offset = abs_off + ClientIPSize;
 		if (cur_end_offset > offset)
 			offset = cur_end_offset;
 	}
-	if (ClientIPMaskOffset > 0 && ClientIPMaskSize > 0){
-		for (int i = 0; i < ClientIPMaskSize; i++)
-			cur_end_offset = PIDL_dissect_uint8(tvb, ClientIPMaskOffset+i, pinfo, tree, di, drep, hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMask, 0);
+	if (ClientIPMaskSize > 0 && mapi_aux_range(data_start, ClientIPMaskOffset, ClientIPMaskSize, &abs_off)){
+		proto_tree_add_item(tree, hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMaskBytes, tvb, abs_off, ClientIPMaskSize, ENC_NA);
+		cur_end_offset = abs_off + ClientIPMaskSize;
 		if (cur_end_offset > offset)
 			offset = cur_end_offset;
 	}
-	if (AdapterNameOffset > 0){
-		cur_end_offset = dissect_null_term_wstring(tvb, AdapterNameOffset, pinfo, tree, drep, hf_mapi_AUX_PERF_CLIENTINFO_AdapterName , 0);
+	if (mapi_aux_range(data_start, AdapterNameOffset, 2, &abs_off)){
+		cur_end_offset = dissect_null_term_wstring(str_tvb, abs_off, pinfo, tree, drep, hf_mapi_AUX_PERF_CLIENTINFO_AdapterName , 0);
 		if (cur_end_offset > offset)
 			offset = cur_end_offset;
 	}
-	if (MacAddressOffset > 0 && MacAddressSize > 0){
+	if (MacAddressSize > 0 && mapi_aux_range(data_start, MacAddressOffset, MacAddressSize, &abs_off)){
 		if(MacAddressSize == 6){
-			proto_tree_add_item(tree, hf_mapi_AUX_PERF_CLIENTINFO_MacAddressEther, tvb, MacAddressOffset, 6, ENC_NA);
+			proto_tree_add_item(tree, hf_mapi_AUX_PERF_CLIENTINFO_MacAddressEther, tvb, abs_off, 6, ENC_NA);
 		}
-		cur_end_offset = MacAddressOffset + MacAddressSize;
+		cur_end_offset = abs_off + MacAddressSize;
 		if (cur_end_offset > offset)
 			offset = cur_end_offset;
 	}
@@ -8327,6 +8351,7 @@ mapi_dissect_struct_AUX_HEADER(tvbuff_t *tvb _U_, unsigned offset _U_, packet_in
 	proto_item *item = NULL;
 	proto_tree *tree = NULL;
 	bool oldalign = di->no_align;
+	unsigned hdr_start = offset;
 	di->no_align = true;
 	if (parent_tree) {
 		item = proto_tree_add_item(parent_tree, hf_index, tvb, offset, -1, ENC_NA);
@@ -8335,10 +8360,21 @@ mapi_dissect_struct_AUX_HEADER(tvbuff_t *tvb _U_, unsigned offset _U_, packet_in
 	offset = PIDL_dissect_uint16_val(tvb, offset, pinfo, tree, di, drep, hf_mapi_AUX_HEADER_Size, 0, &auxSize);
 	offset = mapi_dissect_element_AUX_HEADER_Version(tvb, offset, pinfo, tree, di, drep, &Version);
 	offset = mapi_dissect_AUX_HEADER_TYPE_ENUM(tvb, offset, pinfo, tree, di, drep, Version, hf_mapi_AUX_HEADER_hdrType, &hdrType);
-	offset = mapi_dissect_AUX_DATA(tvb, offset, pinfo, tree, di, drep, Version, hf_mapi_AUX_HEADER_AuxData, hdrType);
+	/* Size includes the 4 octets of the header itself. */
+	if (auxSize < 4) {
+		proto_item_append_text(item, " (invalid size)");
+		auxSize = 4;
+	} else {
+		mapi_aux_start = hdr_start;
+		mapi_aux_end = hdr_start + auxSize;
+		mapi_dissect_AUX_DATA(tvb, offset, pinfo, tree, di, drep, Version, hf_mapi_AUX_HEADER_AuxData, hdrType);
+		mapi_aux_start = 0;
+		mapi_aux_end = 0;
+	}
 	proto_item_set_len(item, auxSize);
 	di->no_align = oldalign;
-	return offset;
+	/* The next header starts after this one, as given by its size. */
+	return hdr_start + auxSize;
 }
 unsigned
 mapi_dissect_struct_EcDoRpcMapiRequest(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *parent_tree, dcerpc_info* di, uint8_t *drep, int hf_index, uint32_t param)
@@ -45643,8 +45679,8 @@ void proto_register_dcerpc_mapi(void)
 	  { "AdapterSpeed", "mapi.AUX_PERF_CLIENTINFO.AdapterSpeed", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL }},
 	{ &hf_mapi_AUX_PERF_CLIENTINFO_ClientID,
 	  { "ClientID", "mapi.AUX_PERF_CLIENTINFO.ClientID", FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL }},
-	{ &hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMask,
-	  { "ClientIPMask", "mapi.AUX_PERF_CLIENTINFO.ClientIPMask", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+	{ &hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMaskBytes,
+	  { "ClientIPMask", "mapi.AUX_PERF_CLIENTINFO.ClientIPMask", FT_BYTES, BASE_NONE, NULL, 0, "NULL", HFILL }},
 	{ &hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMaskOffset,
 	  { "ClientIPMaskOffset", "mapi.AUX_PERF_CLIENTINFO.ClientIPMaskOffset", FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL }},
 	{ &hf_mapi_AUX_PERF_CLIENTINFO_ClientIPMaskSize,
