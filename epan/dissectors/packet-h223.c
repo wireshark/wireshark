@@ -113,6 +113,7 @@ static int ett_h223_al_payload;
 
 static expert_field ei_h223_al2_crc;
 static expert_field ei_h223_mux_sublist_empty;
+static expert_field ei_h223_unknown_vc;
 
 /* These are the handles of our subdissectors */
 static dissector_handle_t data_handle;
@@ -572,7 +573,7 @@ h223_set_mc( packet_info* pinfo, uint8_t mc, h223_mux_element* me)
 
     /* if this h245 pdu packet came from an h223 circuit, add the details on
      * the new mux entry */
-    if(circ) {
+    if(circ && (pinfo->p2p_dir == P2P_DIR_SENT || pinfo->p2p_dir == P2P_DIR_RECV)) {
         vc_info = (h223_vc_info *)conversation_get_proto_data(circ, H223_VC_INFO_KEY);
         if (vc_info != NULL)
             add_h223_mux_element( &(vc_info->call_info->direction_data[pinfo->p2p_dir ? 0 : 1]), mc, me, pinfo->num );
@@ -588,7 +589,7 @@ h223_add_lc( packet_info* pinfo, uint16_t lc, h223_lc_params* params )
 
     /* if this h245 pdu packet came from an h223 circuit, add the details on
      * the new channel */
-    if(circ) {
+    if(circ && (pinfo->p2p_dir == P2P_DIR_SENT || pinfo->p2p_dir == P2P_DIR_RECV)) {
         vc_info = (h223_vc_info *)conversation_get_proto_data(circ, H223_VC_INFO_KEY);
         if (vc_info != NULL)
             init_logical_channel( pinfo->num, vc_info->call_info, lc, pinfo->p2p_dir, params );
@@ -750,8 +751,8 @@ dissect_mux_sdu_fragment(tvbuff_t *volatile next_tvb, packet_info *pinfo,
         vc_tree = proto_item_add_subtree (vc_item, ett_h223_mux_vc);
 
         if( subcircuit == NULL ) {
-            ws_message( "Frame %d: Subcircuit id %d not found for call %p VC %d", pinfo->num,
-                       circuit_id, (void *)call_info, vc );
+            expert_add_info_format(pinfo, vc_item, &ei_h223_unknown_vc,
+                                   "Subcircuit %u not found for VC %u", circuit_id, vc);
         } else {
             vc_info = (h223_vc_info *)conversation_get_proto_data(subcircuit, H223_VC_INFO_KEY);
             if( vc_info != NULL ) {
@@ -1635,6 +1636,7 @@ void proto_register_h223 (void)
     static ei_register_info ei[] = {
         { &ei_h223_al2_crc, { "h223.bad_checksum", PI_CHECKSUM, PI_ERROR, "Bad checksum", EXPFILL }},
         { &ei_h223_mux_sublist_empty, { "h223.mux.sublist_empty", PI_MALFORMED, PI_ERROR, "Multiplex sublist has zero length", EXPFILL }},
+        { &ei_h223_unknown_vc, { "h223.mux.unknown_vc", PI_PROTOCOL, PI_WARN, "MUX-PDU for an unknown VC", EXPFILL }},
     };
 
     expert_module_t* expert_h223;
