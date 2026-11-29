@@ -41649,6 +41649,34 @@ class TestDissectDcerpcNt:
         assert frames[511][4] == 'share01'
         assert frames[521][5] == 'raw data'
 
+    def test_dcerpc_nt_policy_handle_reopen(self, cmd_tshark, capture_file, test_env):
+        '''Eight SMB2 CREATE responses that return the same FileId, and
+        eight LSA OpenPolicy2 replies that return the same policy handle,
+        then a CLOSE and a Close. Every open ends the previous instance of
+        the handle, so each response shows its own frame as the frame in
+        which the handle was opened (the lookups of a handle opened over
+        and over take constant time). The close frame is only known from
+        the close on in one pass and in every frame of the last instance
+        in two passes; the implicitly closed earlier instances have no
+        close frame.'''
+        smb2 = {n: (str(n), '') for n in range(4, 11)}
+        lsa = {n: (str(n), '') for n in range(23, 36, 2)}
+        for passes, second in (((), False), (('-2',), True)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_nt_polhnd_reopen.pcap.gz'),
+                    '-Y', 'dcerpc.nt.open_frame',
+                    '-Tfields', '-eframe.number', '-edcerpc.nt.open_frame',
+                    '-edcerpc.nt.close_frame',
+                ), encoding='utf-8', env=test_env)
+            frames = {int(l.split('\t')[0]): tuple(l.split('\t')[1:]) for l in stdout.splitlines()}
+            expected = dict(smb2)
+            expected.update(lsa)
+            expected.update({
+                11: ('11', '12' if second else ''), 12: ('11', '12'),
+                37: ('37', '38' if second else ''), 38: ('37', '38'),
+            })
+            assert frames == expected
+
 
 class TestDissectDcerpcDceSmall2:
     # Opnum names of the interfaces that only register them, in opnum order
