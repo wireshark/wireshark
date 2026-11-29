@@ -1019,6 +1019,9 @@ static dissector_handle_t gbcs_ber_handle;
 static int proto_gbcs_message;
 
 static int hf_gbcs_message_element_length;
+static expert_field ei_gbcs_message_invalid_length;
+static expert_field ei_gbcs_message_invalid_block_number;
+
 static int hf_gbcs_message_mac_header_general_ciphering;
 static int hf_gbcs_message_mac_header_cra_flag;
 static int hf_gbcs_message_mac_header_originator_counter;
@@ -1179,7 +1182,13 @@ dissect_gbcs_message_element_date_time(proto_tree *tree, packet_info* pinfo, int
     proto_tree_add_item_ret_uint(element_tree, hf_gbcs_message_element_length, tvb, *offset, 1, ENC_NA, &len);
     *offset += 1;
 
-    if (len > 0) {
+    if (len > 0 && len != GBCS_MESSAGE_DLMS_DATE_TIME_LENGTH) {
+        /* Skip what the length says, not what a date-time would need */
+        expert_add_info(pinfo, tree_ti, &ei_gbcs_message_invalid_length);
+        *offset += len;
+        proto_item_set_end(tree_ti, tvb, *offset);
+    }
+    else if (len > 0) {
         nstime_t date_time;
 
         dlms_date_time(tvb, *offset, &date_time);
@@ -1263,23 +1272,28 @@ dissect_gbcs_message_grouping_header(tvbuff_t *tvb, packet_info *pinfo, proto_tr
             tvb, *offset, 2, ENC_BIG_ENDIAN, &message_code);
     col_append_sep_str(pinfo->cinfo, COL_INFO, NULL, val_to_str_ext_const(message_code, &gbcs_message_code_names_ext, "Unknown Use Case"));
     *offset += 2;
-    other_info_len -= 2;
+    if (other_info_len < 2) {
+        expert_add_info(pinfo, other_info_tree, &ei_gbcs_message_invalid_length);
+        other_info_len = 0;
+    } else {
+        other_info_len -= 2;
+    }
 
-    if (other_info_len > 0) {
+    if (other_info_len >= 8) {
         proto_tree_add_item(other_info_tree, hf_gbcs_message_grouping_header_supplementary_remote_party_id,
                 tvb, *offset, 8, ENC_BIG_ENDIAN);
         *offset += 8;
         other_info_len -= 8;
     }
 
-    if (other_info_len > 0) {
+    if (other_info_len >= 8) {
         proto_tree_add_item(other_info_tree, hf_gbcs_message_grouping_header_supplementary_remote_party_counter,
                 tvb, *offset, 8, ENC_BIG_ENDIAN);
         *offset += 8;
         other_info_len -= 8;
     }
 
-    if (other_info_len > 0) {
+    if (other_info_len >= 8) {
         proto_tree_add_item(other_info_tree, hf_gbcs_message_grouping_header_supplementary_originator_counter,
                 tvb, *offset, 8, ENC_BIG_ENDIAN);
         *offset += 8;
@@ -1397,6 +1411,14 @@ dissect_gbcs_gbt_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, un
     uint32_t msg_id;
     fragment_head *frag_msg = NULL;
     tvbuff_t *new_tvb;
+
+    if (block_number == 0) {
+        /* Block numbers start at 1 */
+        expert_add_info(pinfo, tree, &ei_gbcs_message_invalid_block_number);
+        call_data_dissector(tvb_new_subset_length(tvb, *offset, len), pinfo, proto_tree_get_parent_tree(tree));
+        *offset += len;
+        return;
+    }
 
     pinfo->fragmented = true;
 
@@ -1755,10 +1777,20 @@ void proto_register_gbcs_message(void)
         &ett_gbcs_message_dlms
     };
 
+    static ei_register_info ei[] = {
+        { &ei_gbcs_message_invalid_length,
+            { "gbcs_message.invalid_length", PI_PROTOCOL, PI_WARN, "Invalid length", EXPFILL }},
+        { &ei_gbcs_message_invalid_block_number,
+            { "gbcs_message.gbt.invalid_block_number", PI_PROTOCOL, PI_WARN, "Invalid GBT block number 0", EXPFILL }}
+    };
+    expert_module_t* expert_gbcs_message;
+
     proto_gbcs_message = proto_register_protocol("GBCS Message", "GBCS Message", "gbcs_message");
     gbcs_gbcs_handle = register_dissector("gbcs_message", dissect_gbcs_message, proto_gbcs_message);
     proto_register_field_array(proto_gbcs_message, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+    expert_gbcs_message = expert_register_protocol(proto_gbcs_message);
+    expert_register_field_array(expert_gbcs_message, ei, array_length(ei));
 
     reassembly_table_register(&gbcs_message_gbt_reassembly_table, &addresses_reassembly_table_functions);
 }
