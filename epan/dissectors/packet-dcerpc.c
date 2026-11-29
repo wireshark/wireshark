@@ -370,6 +370,8 @@ static const value_string reject_status_vals[] = {
 /* Highest datagram fragment number that is reassembled. The fragment number
  * is 16 bits wide; limit the cost of the reassembly of one datagram. */
 #define DCERPC_DG_MAX_FRAGMENTS       8192
+
+#define RTS_MAX_CMDS                  8  /* Commands used to classify a PDU */
 #define RTS_CMD_RECEIVEWINDOWSIZE     0x0
 #define RTS_CMD_FLOWCONTROLACK        0x1
 #define RTS_CMD_CONNECTIONTIMEOUT     0x2
@@ -3849,6 +3851,25 @@ dcerpc_try_handoff(packet_info *pinfo, proto_tree *tree,
     return 0;
 }
 
+/* Call dcerpc_try_handoff() and restore pinfo->fragmented even if the
+ * sub-dissector throws, so that later PDUs in the same frame do not see
+ * the value set for this one. */
+static void
+dcerpc_try_handoff_restore(packet_info *pinfo, proto_tree *tree,
+                           proto_tree *dcerpc_tree, tvbuff_t *tvb,
+                           bool decrypted, uint8_t *drep, dcerpc_info *info,
+                           dcerpc_auth_info *auth_info)
+{
+    bool save_fragmented = pinfo->fragmented;
+
+    TRY {
+        dcerpc_try_handoff(pinfo, tree, dcerpc_tree, tvb, decrypted, drep,
+                           info, auth_info);
+    } FINALLY {
+        pinfo->fragmented = save_fragmented;
+    } ENDTRY;
+}
+
 static void
 dissect_dcerpc_cn_auth_move(dcerpc_auth_info *auth_info, proto_tree *dcerpc_tree)
 {
@@ -4518,7 +4539,7 @@ dissect_dcerpc_cn_stub(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
     if (PFC_NOT_FRAGMENTED(hdr)) {
         pinfo->fragmented = false;
 
-        dcerpc_try_handoff(pinfo, tree, dcerpc_tree,
+        dcerpc_try_handoff_restore(pinfo, tree, dcerpc_tree,
             ((decrypted_tvb != NULL) ? decrypted_tvb : payload_tvb),
             ((decrypted_tvb != NULL) ? true : false),
             hdr->drep, di, auth_info);
@@ -4542,7 +4563,7 @@ dissect_dcerpc_cn_stub(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
     */
     if ( (!dcerpc_reassemble) && (hdr->flags & PFC_FIRST_FRAG) ) {
 
-        dcerpc_try_handoff(pinfo, tree, dcerpc_tree,
+        dcerpc_try_handoff_restore(pinfo, tree, dcerpc_tree,
             ((decrypted_tvb != NULL) ? decrypted_tvb : payload_tvb),
             ((decrypted_tvb != NULL) ? true : false),
             hdr->drep, di, auth_info);
@@ -4629,7 +4650,7 @@ end_cn_stub:
 
             expert_add_info_format(pinfo, frag_tree_item, &ei_dcerpc_fragment_reassembled, "%s fragment, reassembled", fragment_type(hdr->flags));
 
-            dcerpc_try_handoff(pinfo, tree, dcerpc_tree, next_tvb, true, hdr->drep, di, auth_info);
+            dcerpc_try_handoff_restore(pinfo, tree, dcerpc_tree, next_tvb, true, hdr->drep, di, auth_info);
 
         } else {
             if (decrypted_tvb) {
@@ -5262,13 +5283,16 @@ dissect_dcerpc_cn_rts(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
     /* Create the RTS PDU tree - we do not yet know its name */
     cn_rts_pdu_tree = proto_tree_add_subtree_format(dcerpc_tree, tvb, offset, -1, ett_dcerpc_cn_rts_pdu, &tf, "RTS PDU: %u commands", commands_nb);
 
-    cmd = (uint32_t *)wmem_alloc(pinfo->pool, sizeof (uint32_t) * (commands_nb + 1));
+    /* Only the first RTS_MAX_CMDS commands are used to identify the PDU
+       type; do not size the array from the packet's command count. */
+    cmd = wmem_alloc0_array(pinfo->pool, uint32_t, RTS_MAX_CMDS);
 
     /* Dissect commands */
     for (i = 0; i < commands_nb; ++i) {
         proto_tree *cn_rts_command_tree = NULL;
         const uint32_t command = dcerpc_tvb_get_ntohl(tvb, offset, hdr->drep);
-        cmd[i] = command;
+        if (i < RTS_MAX_CMDS)
+            cmd[i] = command;
         tf = proto_tree_add_uint(cn_rts_pdu_tree, hf_dcerpc_cn_rts_command, tvb, offset, 4, command);
         cn_rts_command_tree = proto_item_add_subtree(tf, ett_dcerpc_cn_rts_command);
         offset += 4;
@@ -6278,7 +6302,7 @@ dissect_dcerpc_dg_stub(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
              */
             pinfo->fragmented = (hdr->flags1 & PFCL1_FRAG);
             next_tvb = tvb_new_subset_length(tvb, offset, reported_length);
-            dcerpc_try_handoff(pinfo, tree, dcerpc_tree, next_tvb, true, hdr->drep, di, NULL);
+            dcerpc_try_handoff_restore(pinfo, tree, dcerpc_tree, next_tvb, true, hdr->drep, di, NULL);
         } else {
             /* PDU is fragmented and this isn't the first fragment */
             if (length > 0) {
@@ -6312,7 +6336,7 @@ dissect_dcerpc_dg_stub(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
                  * XXX - authentication info?
                  */
                 pinfo->fragmented = false;
-                dcerpc_try_handoff(pinfo, tree, dcerpc_tree, next_tvb, true, hdr->drep, di, NULL);
+                dcerpc_try_handoff_restore(pinfo, tree, dcerpc_tree, next_tvb, true, hdr->drep, di, NULL);
             } else {
                 /* ...and this isn't the reassembled RPC PDU */
                 pi = proto_tree_add_uint(dcerpc_tree, hf_dcerpc_reassembled_in,
@@ -6377,7 +6401,7 @@ dissect_dcerpc_dg_rqst(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
     matched_key.call_id = hdr->seqnum;
     value = (dcerpc_call_value *)wmem_map_lookup(dcerpc_matched, &matched_key);
     if (!value) {
-        value = wmem_new(pinfo->pool, dcerpc_call_value);
+        value = wmem_new0(pinfo->pool, dcerpc_call_value);
         value->uuid = hdr->if_id;
         value->ver = hdr->if_ver;
         value->object_uuid = hdr->obj_id;
