@@ -351,6 +351,7 @@ dissect_cbch(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data  _U
     proto_item    *cbch_item, *lpd_item, *seq_item;
     proto_tree    *cbch_tree;
     tvbuff_t      *reass_tvb = NULL, *msg_tvb = NULL;
+    bool           save_fragmented = pinfo->fragmented;
 
     offset = 0;
     octet  = tvb_get_uint8(tvb, offset);
@@ -420,6 +421,7 @@ dissect_cbch(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data  _U
             call_data_dissector(tvb, pinfo, cbch_tree);
             break;
         }
+        pinfo->fragmented = save_fragmented;
         if (reass_tvb)
         {
             /* Reassembled */
