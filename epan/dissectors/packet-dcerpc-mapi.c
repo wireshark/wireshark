@@ -8639,7 +8639,7 @@ unsigned dissect_RPC_HEADER_EXT(tvbuff_t *tvb, unsigned offset, packet_info *pin
 		return offset;
 	}
 	if (compressed){
-		*ppUncomp_tvb= tvb_child_uncompress_lz77(tvb, tvb, offset, compressedSize);
+		*ppUncomp_tvb= tvb_child_uncompress_lz77_max(tvb, tvb, offset, compressedSize, uncompressedSize);
 	} else if (xored){
 		*ppUncomp_tvb= mapi_deobfuscate(tvb, offset, pinfo, uncompressedSize);
 	} else if (!compressed && !xored) {
