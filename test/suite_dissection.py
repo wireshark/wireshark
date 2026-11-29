@@ -53506,8 +53506,10 @@ class TestDissectDvbS2Bb:
 
     def test_dvb_s2_bb_modeadapt(self, cmd_tshark, capture_file, test_env):
         '''The detected mode adaptation header types, the DVB-S2X MODCOD
-        of frame 3, and the roll-off: frame 32 has roll-off '11', so from
-        there on the conversation shows the low roll-off values.'''
+        of frame 3 (shown without a bit mask since "DVB-S2-BB: Fix ISSY,
+        GSE fragment length and Mode Adaptation mask"), and the roll-off:
+        frame 32 has roll-off '11', so from there on the conversation shows
+        the low roll-off values.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('dvb_s2_bb_coverage.pcap.gz'),
                 '-Y', 'frame.number in {2,3,16,17,18,32,33}',
@@ -53517,7 +53519,7 @@ class TestDissectDvbS2Bb:
         assert [l for l in lines if 'Mode Adaptation Header' in l] == [
             'DVB-S2 Mode Adaptation Header L.%d' % t
             for t in (3, 3, 2, 4, 1, 3, 3)]
-        assert '        11.0 0101 = Modcod indicator: DVBS2X 16APSK 8/15-L(150)' in lines
+        assert '        Modcod indicator: DVBS2X 16APSK 8/15-L(150)' in lines
         assert [l.strip() for l in lines if '= RO:' in l] == [
             '.... ..00 = RO: 0,35 (0)'] * 5 + [
             '.... ..11 = RO: Low rolloff flag (3)',
@@ -53575,7 +53577,10 @@ class TestDissectDvbS2Bb:
         stream per user packet format (UPL 188-192 with short or long
         ISSY and DNP): user packet CRC-8 checks, ISSY and DNP fields, and
         user packets sliced over two or three BBFrames (frame 20 holds no
-        user packet start, SYNCD 0xFFFF).'''
+        user packet start, SYNCD 0xFFFF). The 3 byte ISSY of a user packet
+        completed in the next BBFrame (frames 29 and 31) is the long field
+        since "DVB-S2-BB: Fix ISSY, GSE fragment length and Mode
+        Adaptation mask".'''
         stdout = subprocess.check_output((cmd_tshark, *self.DECODE_DF,
                 '-r', capture_file('dvb_s2_bb_coverage.pcap.gz'),
                 '-Y', 'frame.number >= 19 && frame.number <= 31',
@@ -53596,9 +53601,9 @@ class TestDissectDvbS2Bb:
             '26\t0x04\t2\t0x4010\t\t0\t\t0x00001fff',
             '27\t0x04\t2,1\t0x4110,0x4210\t\t1,2\t\t0x00001fff,0x00001fff',
             '28\t0x05\t2\t\t0x401020\t\t\t0x00001fff',
-            '29\t0x05\t2,1\t0x1020\t0x421020\t\t\t0x00001fff,0x00001fff',
+            '29\t0x05\t2,1\t\t0x411020,0x421020\t\t\t0x00001fff,0x00001fff',
             '30\t0x06\t2\t\t0x401020\t0\t\t0x00001fff',
-            '31\t0x06\t2,1\t0x1020\t0x421020\t1,2\t\t0x00001fff,0x00001fff',
+            '31\t0x06\t2,1\t\t0x411020,0x421020\t1,2\t\t0x00001fff,0x00001fff',
         ]
 
     def test_dvb_s2_bb_heuristic(self, cmd_tshark, capture_file, test_env):
