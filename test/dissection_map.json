@@ -865,33 +865,14 @@
    "epan/dissectors/packet-acse.c",
    "epan/dissectors/packet-dap.c"
   ],
-  "TestDissectDarwin": [
-   "epan/dissectors/packet-darwin.c"
-  ],
   "TestDissectData": [
    "epan/dissectors/packet-data.c"
   ],
   "TestDissectDaytime": [
    "epan/dissectors/packet-daytime.c"
   ],
-  "TestDissectDbLsp": [
-   "epan/dissectors/packet-db-lsp.c",
-   "epan/dissectors/packet-pkixalgs.c"
-  ],
-  "TestDissectDbus": [
-   "epan/dissectors/packet-dbus.c"
-  ],
   "TestDissectDcc": [
    "epan/dissectors/packet-dcc.c"
-  ],
-  "TestDissectDccp": [
-   "epan/dissectors/packet-dccp.c",
-   "epan/dissectors/packet-ltp.c",
-   "epan/dissectors/packet-netperfmeter.c"
-  ],
-  "TestDissectDcerpc": [
-   "epan/dissectors/packet-dcerpc-drsuapi.c",
-   "epan/dissectors/packet-dcerpc.c"
   ],
   "TestDissectDcerpcAtsvc": [
    "epan/dissectors/packet-dcerpc-atsvc.c",
@@ -1006,10 +987,6 @@
    "epan/dissectors/packet-dcerpc-fldb.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
-  "TestDissectDcerpcFrsrpc": [
-   "epan/dissectors/packet-dcerpc-frsrpc.c",
-   "epan/dissectors/packet-dcerpc.c"
-  ],
   "TestDissectDcerpcFrstrans": [
    "epan/dissectors/packet-dcerpc-frstrans.c",
    "epan/dissectors/packet-dcerpc.c"
@@ -1022,19 +999,9 @@
    "epan/dissectors/packet-dcerpc-initshutdown.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
-  "TestDissectDcerpcIwbemlevel1login": [
-   "epan/dissectors/packet-dcerpc-iwbemlevel1login.c",
-   "epan/dissectors/packet-dcerpc.c",
-   "epan/dissectors/packet-dcom.c"
-  ],
   "TestDissectDcerpcIwbemloginclientid": [
    "epan/dissectors/packet-dcerpc-iwbemloginclientid.c",
    "epan/dissectors/packet-dcerpc-iwbemloginclientidex.c",
-   "epan/dissectors/packet-dcerpc.c",
-   "epan/dissectors/packet-dcom.c"
-  ],
-  "TestDissectDcerpcIwbemservices": [
-   "epan/dissectors/packet-dcerpc-iwbemservices.c",
    "epan/dissectors/packet-dcerpc.c",
    "epan/dissectors/packet-dcom.c"
   ],
@@ -1044,10 +1011,6 @@
   ],
   "TestDissectDcerpcLsa": [
    "epan/dissectors/packet-dcerpc-lsa.c"
-  ],
-  "TestDissectDcerpcMapi": [
-   "epan/dissectors/packet-dcerpc-mapi.c",
-   "epan/dissectors/packet-dcerpc.c"
   ],
   "TestDissectDcerpcMdssvc": [
    "epan/dissectors/packet-dcerpc-mdssvc.c"
@@ -1060,21 +1023,9 @@
    "epan/dissectors/packet-dcerpc-mgmt.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
-  "TestDissectDcerpcNetlogon": [
-   "epan/dissectors/packet-dcerpc-netlogon.c",
-   "epan/dissectors/packet-dcerpc.c",
-   "epan/dissectors/packet-kerberos.c"
-  ],
   "TestDissectDcerpcNspi": [
    "epan/dissectors/packet-dcerpc-nspi.c",
    "epan/dissectors/packet-dcerpc.c"
-  ],
-  "TestDissectDcerpcNt": [
-   "epan/dissectors/packet-dcerpc-nt.c",
-   "epan/dissectors/packet-dcerpc-samr.c",
-   "epan/dissectors/packet-dcerpc-spoolss.c",
-   "epan/dissectors/packet-dcerpc.c",
-   "epan/dissectors/packet-smb2.c"
   ],
   "TestDissectDcerpcRcg": [
    "epan/dissectors/packet-dcerpc-rcg.c",
@@ -1107,10 +1058,6 @@
   ],
   "TestDissectDcerpcSamr": [
    "epan/dissectors/packet-dcerpc-samr.c",
-   "epan/dissectors/packet-dcerpc.c"
-  ],
-  "TestDissectDcerpcSpoolss": [
-   "epan/dissectors/packet-dcerpc-spoolss.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
   "TestDissectDcerpcSrvsvc": [
