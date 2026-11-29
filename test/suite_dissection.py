@@ -61818,8 +61818,9 @@ class TestDissectFcfzs:
             assert infos == expected
 
     def test_fcfzs_zoneset(self, cmd_tshark, capture_file, test_env):
-        '''The active zone set with every member type (frame 32), a zone
-        set list and capability and state flags.'''
+        '''The active zone set with every member type (frame 32), including
+        the three LUN member types with their real 20 and 16 octet layouts,
+        a zone set list and capability and state flags.'''
         rows = self.rows(cmd_tshark, capture_file, test_env, 'fcfzs.zoneset.name',
                          'fcfzs.zone.name', 'fcfzs.zonembr.idtype', 'fcfzs.zone.mbrid.fcwwn',
                          'fcfzs.zone.mbrid.uint', 'fcfzs.zone.mbrid.fc', 'fcfzs.zone.lun')
@@ -61830,8 +61831,11 @@ class TestDissectFcfzs:
         assert r[3] == '10:00:00:aa:00:00:00:01,10:00:00:aa:00:00:00:04,' \
                        '10:00:00:aa:00:00:00:07,10:00:00:aa:00:00:00:01'
         assert r[4] == '0x001234,0x100000'
-        assert r[5] == '01.02.03,10.00.00'
-        assert r[6] == '00000007e2000000,100000aa00000008,100000aa00000009'
+        assert r[5] == '01.02.03,01.02.03'
+        # the LUN members have their real layout: 20 octets for N_Port WWN+LUN,
+        # 16 octets for Domain/Port+LUN and FC Address+LUN (FC-FZS: Remember
+        # the request opcode of each reply)
+        assert r[6] == '0001000000000000,4002000000000000,00ff000000000000'
         assert rows['34'][0] == 'ZS'
         # requests with the zone set definition
         assert rows['39'][0] == 'ZSET_ONE' and rows['41'][0] == 'ZS'

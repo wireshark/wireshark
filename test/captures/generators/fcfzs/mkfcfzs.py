@@ -94,15 +94,20 @@ def member(t, ident=None):
     if ident is None:
         ident = w(t)
     return bytes([t, 0, 0, 0]) + ident
+def lunmember(t, ident, lun):    # 0xE1: type, 2 reserved, id length, 8 octet WWN, 8 octet LUN (20 octets)
+    # 0xE2/0xE3: type, 3 reserved, 4 octet id (3 used), 8 octet LUN (16 octets)
+    return bytes([t, 0, 0, 8 if t == 0xE1 else 0]) + ident + lun
 def zoneset(name, zones):
     o = padname(name) + struct.pack('>I', len(zones))
     for zn, mbrs in zones:
         o += padname(zn) + struct.pack('>I', len(mbrs)) + b''.join(mbrs)
-    return o + bytes(8)          # the LUN members read past their 12 octet record
+    return o
 
 mbrs_all = [member(1), member(4), member(2, bytes([0, 0x12, 0x34]) + bytes(5)),
             member(3, bytes([0x01, 0x02, 0x03]) + bytes(5)),
-            member(0xE1, w(7)), member(0xE2, w(8)), member(0xE3, w(9))]
+            lunmember(0xE1, w(7), bytes.fromhex('0001000000000000')),
+            lunmember(0xE2, bytes([0x10, 0, 0, 0]), bytes.fromhex('4002000000000000')),
+            lunmember(0xE3, bytes([0x01, 0x02, 0x03, 0]), bytes.fromhex('00ff000000000000'))]
 zs1 = zoneset('ZSET_ONE', [('zone_a', mbrs_all), ('zb', [member(1)]), ('zone_empty', [])])
 zs2 = zoneset('ZS', [])
 
