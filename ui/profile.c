@@ -343,11 +343,15 @@ bool profile_save_settings(const char* name, const char* app_env_var_prefix, con
 {
     profile_def* profile = NULL;
 
+    /* The settings are saved in the personal profile, so prefer it to a
+     * global profile with the same name */
     GList *fl1 = profile_get_list();
     while (fl1) {
-        if (strcmp(((profile_def*)fl1->data)->name, name) == 0) {
-            profile = (profile_def*)fl1->data;
-            break;
+        profile_def *def = (profile_def*)fl1->data;
+        if (strcmp(def->name, name) == 0 && (profile == NULL || !def->is_global)) {
+            profile = def;
+            if (!def->is_global)
+                break;
         }
         fl1 = g_list_next(fl1);
     }
