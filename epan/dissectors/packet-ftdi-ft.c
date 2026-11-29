@@ -16,6 +16,7 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/reassemble.h>
+#include <epan/exceptions.h>
 #include "packet-usb.h"
 #include "packet-ftdi-ft.h"
 
@@ -1137,7 +1138,18 @@ dissect_serial_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, prot
             payload_tvb = tvb;
         }
 
-        dissect_payload(payload_tvb, pinfo, tree, urb, interface, bitmode);
+        TRY
+        {
+            dissect_payload(payload_tvb, pinfo, tree, urb, interface, bitmode);
+        }
+        CATCH_ALL
+        {
+            pinfo->can_desegment = save_can_desegment;
+            pinfo->desegment_offset = save_desegment_offset;
+            pinfo->desegment_len = save_desegment_len;
+            RETHROW;
+        }
+        ENDTRY;
 
         if (!PINFO_FD_VISITED(pinfo))
         {
