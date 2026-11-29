@@ -182,7 +182,12 @@ static const value_string gearman_command_names[] = {
 static unsigned
 get_gearman_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-    return tvb_get_ntohl(tvb, offset+8)+GEARMAN_COMMAND_HEADER_SIZE;
+    uint32_t len = tvb_get_ntohl(tvb, offset+8);
+
+    /* Do not wrap around */
+    if (len > UINT32_MAX - GEARMAN_COMMAND_HEADER_SIZE)
+        return UINT32_MAX;
+    return len + GEARMAN_COMMAND_HEADER_SIZE;
 }
 
 static int
