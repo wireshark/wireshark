@@ -975,6 +975,23 @@ drda_get_conv_info(packet_info *pinfo)
     return conv_info;
 }
 
+/* Exported PDU (and anything else that is not DRDA itself) calls the
+ * drda.opcode handlers with no data; use the preference defaults then. */
+static drda_pdu_info_t*
+drda_data_pdu_info(packet_info *pinfo, void *data)
+{
+    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+
+    if (pdu_info == NULL) {
+        pdu_info = wmem_new(pinfo->pool, drda_pdu_info_t);
+        pdu_info->sqlam = drda_default_sqlam;
+        pdu_info->typdefnam = drda_default_typdefnam;
+        pdu_info->sbc = mibenum_charset_to_encoding((unsigned)drda_default_ccsidsbc);
+        pdu_info->mbc = mibenum_charset_to_encoding((unsigned)drda_default_ccsidmbc);
+    }
+    return pdu_info;
+}
+
 static drda_pdu_info_t*
 drda_get_pdu_info(packet_info *pinfo, uint32_t correl, bool is_server)
 {
@@ -1172,9 +1189,9 @@ dissect_fdoca_nocm(proto_tree *tree, int hf_index, tvbuff_t *tvb, unsigned offse
 }
 
 static int
-dissect_drda_typdefnam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+dissect_drda_typdefnam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
     const char *typdefnam;
 
     proto_tree_add_item_ret_string(tree, hf_drda_typdefnam, tvb, 0, tvb_reported_length(tvb), ENC_UTF_8, pinfo->pool, (const uint8_t**)&typdefnam);
@@ -1195,9 +1212,9 @@ dissect_drda_typdefnam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 }
 
 static int
-dissect_drda_sqlstt(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data _U_)
+dissect_drda_sqlstt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
 
     unsigned offset = 0;
 
@@ -1279,13 +1296,13 @@ static const value_string drda_udtxtype_vals[] = {
 };
 
 static int
-dissect_drda_sqludtgrp(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data)
+dissect_drda_sqludtgrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     proto_item *ti;
     proto_tree *subtree;
     unsigned offset = 0;
 
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
     uint32_t null_ind;
 
     ti = proto_tree_add_item(tree, hf_drda_sqludtgrp, tvb, offset, 1, ENC_NA);
@@ -1356,13 +1373,13 @@ static const value_string drda_hidden_vals[] = {
 };
 
 static int
-dissect_drda_sqldxgrp(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data)
+dissect_drda_sqldxgrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     proto_item *ti;
     proto_tree *subtree;
     unsigned offset = 0;
 
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
     uint32_t null_ind;
 
     ti = proto_tree_add_item(tree, hf_drda_sqldxgrp, tvb, offset, 1, ENC_NA);
@@ -1523,7 +1540,7 @@ static const value_string drda_doptlck_vals[] = {
 };
 
 static int
-dissect_drda_sqldhgrp(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data)
+dissect_drda_sqldhgrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     proto_item *sqldhgrp_ti;
     proto_tree *sqldhgrp_tree;
@@ -1531,7 +1548,7 @@ dissect_drda_sqldhgrp(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, v
 
     uint32_t null_ind;
 
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
 
     sqldhgrp_ti = proto_tree_add_item(tree, hf_drda_sqldhgrp, tvb, offset, 1, ENC_NA);
     sqldhgrp_tree = proto_item_add_subtree(sqldhgrp_ti, ett_drda_sqldhgrp);
@@ -1577,7 +1594,7 @@ dissect_drda_sqldoptgrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 
     uint32_t null_ind;
 
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
 
     sqldoptgrp_ti = proto_tree_add_item(tree, hf_drda_sqldoptgrp, tvb, offset, 1, ENC_NA);
     subtree = proto_item_add_subtree(sqldoptgrp_ti, ett_drda_sqldoptgrp);
@@ -1689,7 +1706,7 @@ dissect_drda_sqldagrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
 
     //uint32_t null_ind;
 
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
 
     sqldagrp_ti = proto_tree_add_item(tree, hf_drda_sqldagrp, tvb, offset, 1, ENC_NA);
     subtree = proto_item_add_subtree(sqldagrp_ti, ett_drda_sqldagrp);
@@ -1744,7 +1761,7 @@ dissect_drda_sqlcard(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *
 
     uint32_t null_ind, length;
 
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
 
     sqlcard_ti = proto_tree_add_item(tree, hf_drda_sqlcagrp, tvb, offset, 1, ENC_NA);
     sqlcard_tree = proto_item_add_subtree(sqlcard_ti, ett_drda_sqlcagrp);
@@ -1843,10 +1860,10 @@ dissect_drda_sqlcard(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *
 }
 
 static int
-dissect_drda_sqldard(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data)
+dissect_drda_sqldard(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     unsigned offset = 0;
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
 
     int32_t numrows;
 
@@ -2021,9 +2038,9 @@ ccsid_to_encoding(uint32_t ccsid)
 }
 
 static int
-dissect_drda_ccsid(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data)
+dissect_drda_ccsid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
     uint32_t ccsid;
 
     proto_tree_add_item_ret_uint(tree, hf_drda_ccsid, tvb, 0, 2, ENC_BIG_ENDIAN, &ccsid);
@@ -2406,7 +2423,7 @@ dissect_drda_mgrlvlls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
     proto_tree *drda_tree_sub;
     proto_item *ti;
 
-    drda_pdu_info_t *pdu_info = (drda_pdu_info_t*)data;
+    drda_pdu_info_t *pdu_info = drda_data_pdu_info(pinfo, data);
 
     unsigned offset = 0;
     uint32_t mgrlvln;
