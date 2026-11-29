@@ -442,7 +442,8 @@ static const ran_function_dissector_t* lookup_ranfunction_dissector(packet_info 
 
     /* Find the entry in this table corresponding to ran_function_id */
     for (unsigned n=0; n < table->num_entries; n++) {
-        if (ran_function_id == table->entries[n].ran_function_id) {
+        if (ran_function_id == table->entries[n].ran_function_id &&
+            table->entries[n].setup_frame <= pinfo->num) {
             if (tree) {
                 /* Point back at the setup frame where this ranfunction was mapped */
                 proto_item *ti = proto_tree_add_uint(tree, hf_e2ap_ran_function_setup_frame,
@@ -503,7 +504,8 @@ static char* lookup_ranfunction_oid(packet_info *pinfo)
 
     /* Find the entry in this table corresponding to ran_function_id */
     for (unsigned n=0; n < table->num_entries; n++) {
-        if (ran_function_id == table->entries[n].ran_function_id) {
+        if (ran_function_id == table->entries[n].ran_function_id &&
+            table->entries[n].setup_frame <= pinfo->num) {
             return (char*)(table->entries[n].oid);
         }
     }
@@ -542,7 +544,8 @@ static void update_dissector_using_oid(packet_info *pinfo, ran_function_t ran_fu
 
     /* Find the entry in this table corresponding to ran_function_id */
     for (unsigned n=0; n < table->num_entries; n++) {
-        if (ran_function_id == table->entries[n].ran_function_id) {
+        if (ran_function_id == table->entries[n].ran_function_id &&
+            table->entries[n].setup_frame <= pinfo->num) {
             mapping = &(table->entries[n]);
         }
     }
@@ -593,7 +596,8 @@ void e2ap_update_ran_function_mapping(packet_info *pinfo, proto_tree *tree, tvbu
     }
     ran_function_t ran_function = MAX_RANFUNCTIONS;
     for (unsigned n=0; n < table->num_entries; n++) {
-        if (e2ap_data->ran_function_id == table->entries[n].ran_function_id) {
+        if (e2ap_data->ran_function_id == table->entries[n].ran_function_id &&
+            table->entries[n].setup_frame <= pinfo->num) {
             ran_function = table->entries[n].ran_function;
             if (!PINFO_FD_VISITED(pinfo)) {
                 (void) g_strlcpy(table->entries[n].oid, oid, MAX_OID_LEN);
