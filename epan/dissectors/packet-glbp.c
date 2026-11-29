@@ -158,6 +158,9 @@ static const value_string glbp_vfstate_vals[] = {
   { 0, NULL }
 };
 
+#define GLBP_HELLO_MIN_LEN   22
+#define GLBP_REQRESP_MIN_LEN 18
+
 static int
 dissect_glbp_hello(tvbuff_t *tvb, int offset,
         packet_info *pinfo, proto_tree *tlv_tree)
@@ -298,7 +301,8 @@ dissect_glbp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
   proto_item *ti;
   uint8_t     type;
   int         offset    = 0;
-  int         lastoffset;
+  int         consumed;
+  tvbuff_t   *tlv_tvb;
   uint8_t     length;
   uint16_t    group;
 
@@ -344,28 +348,34 @@ dissect_glbp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     col_append_fstr(pinfo->cinfo, COL_INFO, ", %s",
                     val_to_str(pinfo->pool, type, glbp_type_vals, "%d"));
 
-    lastoffset = offset;
+    /* Dissect the TLV from a subset bounded by its length, so that a
+     * short TLV is not read into the next one. */
+    tlv_tvb = tvb_new_subset_length(tvb, offset, length);
     switch(type) {
     case 1: /* Hello */
-      offset = dissect_glbp_hello(tvb, offset, pinfo, tlv_tree);
+      consumed = (length < GLBP_HELLO_MIN_LEN) ? -1 :
+        dissect_glbp_hello(tlv_tvb, 0, pinfo, tlv_tree);
       break;
     case 2: /* Request/Response */
-      offset = dissect_glbp_reqresp(tvb, offset, pinfo, tlv_tree);
+      consumed = (length < GLBP_REQRESP_MIN_LEN) ? -1 :
+        dissect_glbp_reqresp(tlv_tvb, 0, pinfo, tlv_tree);
       break;
     case 3: /* Plaintext auth */
-      offset = dissect_glbp_auth(tvb, offset, pinfo, tlv_tree);
+      consumed = (length < 2) ? -1 :
+        dissect_glbp_auth(tlv_tvb, 0, pinfo, tlv_tree);
       break;
     default:
-      offset = dissect_glbp_unknown(tvb, offset, length, pinfo, tlv_tree);
+      consumed = dissect_glbp_unknown(tlv_tvb, 0, length, pinfo, tlv_tree);
       break;
     }
-    if (lastoffset >= offset) {
+    if (consumed < 0) {
+      expert_add_info(pinfo, tlv_tree, &ei_glbp_tlv_length_too_small);
+    } else if (consumed == 0) {
       expert_add_info(pinfo, NULL, &ei_glbp_tlv_invalid_bytes_used);
-      return lastoffset;
+      return offset;
     }
     /* Skip over trailing bytes before starting with the next element */
-    if (lastoffset + length > offset)
-      offset = lastoffset + length;
+    offset += length;
   }
   return offset;
 }
