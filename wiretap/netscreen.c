@@ -103,9 +103,8 @@ static int64_t netscreen_seek_next_packet(wtap *wth, int *err, char **err_info,
 			*err = file_error(wth->fh, err_info);
 			return -1;
 		}
-		if (file_gets(buf, sizeof(buf), wth->fh) == NULL) {
+		if (!wtap_read_line_or_eof(wth->fh, buf, sizeof(buf), NULL, err, err_info)) {
 			/* EOF or error. */
-			*err = file_error(wth->fh, err_info);
 			break;
 		}
 		if (strstr(buf, NETSCREEN_REC_MAGIC_STR1) ||
@@ -132,9 +131,8 @@ static bool netscreen_check_file_type(wtap *wth, int *err, char **err_info)
 	buf[NETSCREEN_LINE_LENGTH-1] = '\0';
 
 	for (line = 0; line < NETSCREEN_HEADER_LINES_TO_CHECK; line++) {
-		if (file_gets(buf, NETSCREEN_LINE_LENGTH, wth->fh) == NULL) {
+		if (!wtap_read_line_or_eof(wth->fh, buf, NETSCREEN_LINE_LENGTH, NULL, err, err_info)) {
 			/* EOF or error. */
-			*err = file_error(wth->fh, err_info);
 			return false;
 		}
 
@@ -222,11 +220,7 @@ netscreen_seek_read(wtap *wth, int64_t seek_off, wtap_rec *rec,
 		return false;
 	}
 
-	if (file_gets(line, NETSCREEN_LINE_LENGTH, wth->random_fh) == NULL) {
-		*err = file_error(wth->random_fh, err_info);
-		if (*err == 0) {
-			*err = WTAP_ERR_SHORT_READ;
-		}
+	if (!wtap_read_line(wth->random_fh, line, NETSCREEN_LINE_LENGTH, NULL, err, err_info)) {
 		return false;
 	}
 
@@ -336,7 +330,12 @@ parse_netscreen_packet(FILE_T fh, wtap_rec *rec, char *line,
 		/* The last packet is not delimited by an empty line, but by EOF
 		 * So accept EOF as a valid delimiter too
 		 */
-		if (file_gets(line, NETSCREEN_LINE_LENGTH, fh) == NULL) {
+		if (!wtap_read_line_or_eof(fh, line, NETSCREEN_LINE_LENGTH, NULL, err, err_info)) {
+			if (*err != 0) {
+				/* Error. */
+				return false;
+			}
+			/* EOF */
 			break;
 		}
 

@@ -202,8 +202,9 @@ static int iseries_unicode_file_type_subtype = -1;
 void register_iseries(void);
 
 /*
- * XXX - it would probably be cleaner to use a UCS-2 flavor of file_gets(),
- * rather than file_gets(), if we're reading a UCS-2 file.
+ * XXX - it would probably be cleaner to use a UCS-2 flavor of
+ * wtap_read_line_or_eof(), rather than wtap_read_line_or_eof(),
+ * if we're reading a UCS-2 file.
  */
 wtap_open_return_val
 iseries_open (wtap * wth, int *err, char ** err_info)
@@ -346,10 +347,12 @@ iseries_check_file_type (wtap * wth, int *err, char **err_info, int format)
   for (line = 0; line < ISERIES_HDR_LINES_TO_CHECK; line++)
     {
       memset(buf, 0x0, sizeof(buf));
-      if (file_gets (buf, ISERIES_LINE_LENGTH, wth->fh) == NULL)
+      if (!wtap_read_line_or_eof (wth->fh, buf, ISERIES_LINE_LENGTH, NULL, err, err_info))
         {
-          /* EOF or error. */
-          *err = file_error (wth->fh, err_info);
+          /*
+           * EOF or error; treat a short read error the same way we treat
+           * an EOF.
+           */
           if (*err == WTAP_ERR_SHORT_READ)
             *err = 0;
           break;
@@ -437,10 +440,9 @@ iseries_seek_next_packet (wtap * wth, int *err, char **err_info)
 
   for (line = 0; line < ISERIES_MAX_TRACE_LEN; line++)
     {
-      if (file_gets (buf, ISERIES_LINE_LENGTH, wth->fh) == NULL)
+      if (!wtap_read_line_or_eof (wth->fh, buf, ISERIES_LINE_LENGTH, NULL, err, err_info))
         {
           /* EOF or error. */
-          *err = file_error (wth->fh, err_info);
           return -1;
         }
       /* Convert UNICODE to ASCII if required and determine    */
@@ -628,9 +630,8 @@ iseries_parse_packet (wtap * wth, FILE_T fh, wtap_rec *rec,
   isValid = false;
   for (line = 1; line < ISERIES_PKT_LINES_TO_CHECK; line++)
     {
-      if (file_gets (data, ISERIES_LINE_LENGTH, fh) == NULL)
+      if (!wtap_read_line_or_eof (fh, data, ISERIES_LINE_LENGTH, NULL, err, err_info))
         {
-          *err = file_error (fh, err_info);
           return false;
         }
       /* Convert UNICODE data to ASCII */
@@ -832,9 +833,8 @@ iseries_parse_packet (wtap * wth, FILE_T fh, wtap_rec *rec,
     {
       pktline++;
       /* Read the next line */
-      if (file_gets (data, ISERIES_LINE_LENGTH, fh) == NULL)
+      if (!wtap_read_line_or_eof (fh, data, ISERIES_LINE_LENGTH, NULL, err, err_info))
         {
-          *err = file_error (fh, err_info);
           if (*err == 0)
             {
               /* Hit the EOF without an error */

@@ -325,6 +325,44 @@ wtap_read_bytes_buffer(FILE_T fh, Buffer *buf, unsigned length, int *err,
                        char **err_info);
 
 /**
+ * @brief Read a line from a file.
+ *
+ * - On EOF: returns false, *err = 0.
+ * - On short read: returns false, *err = WTAP_ERR_SHORT_READ.
+ * - On error: returns false, *err and *err_info set appropriately.
+ *
+ * @param fh File handle to read from.
+ * @param buf Destination buffer.
+ * @param len Number of bytes in the buffer.
+ * @param line_endp If non-null, points to a variable to set to the line end.
+ * @param err Output error code (WTAP_ERR_SHORT_READ on short read or EOF).
+ * @param err_info Optional error info string on failure.
+ * @return true on success; false on short read or error.
+ */
+bool
+wtap_read_line_or_eof(FILE_T fh, char *buf, int len, char **line_endp,
+    int *err, char **err_info);
+
+/**
+ * @brief Read a line from a file.
+ *
+ * - On short read or EOF: returns false, *err = WTAP_ERR_SHORT_READ.
+ * - On read error: returns false, *err and *err_info set appropriately.
+ *
+ * @param fh File handle to read from.
+ * @param buf Destination buffer.
+ * @param len Number of bytes in the buffer.
+ * @param line_endp If non-null, points to a variable to set to the line end.
+ * @param err Output error code (WTAP_ERR_SHORT_READ on short read or EOF).
+ * @param err_info Optional error info string on failure.
+ * @return true on success; false on short read or error.
+ */
+WS_DLL_PUBLIC
+bool
+wtap_read_line(FILE_T fh, char *buf, int len, char **line_endp,
+    int *err, char **err_info);
+
+/**
  * @brief Read entire file contents as a single packet (sequential mode).
  *
  * Used for formats that treat the whole file as one record.

@@ -76,8 +76,7 @@ wtap_open_return_val daintree_sna_open(wtap *wth, int *err, char **err_info)
 	char readLine[DAINTREE_MAX_LINE_SIZE];
 
 	/* get first line of file header */
-	if (file_gets(readLine, DAINTREE_MAX_LINE_SIZE, wth->fh)==NULL) {
-		*err = file_error(wth->fh, err_info);
+	if (!wtap_read_line_or_eof(wth->fh, readLine, DAINTREE_MAX_LINE_SIZE, NULL, err, err_info)) {
 		if (*err != 0 && *err != WTAP_ERR_SHORT_READ)
 			return WTAP_OPEN_ERROR;
 		return WTAP_OPEN_NOT_MINE;
@@ -88,8 +87,7 @@ wtap_open_return_val daintree_sna_open(wtap *wth, int *err, char **err_info)
 		return WTAP_OPEN_NOT_MINE; /* not daintree format */
 
 	/* read second header line */
-	if (file_gets(readLine, DAINTREE_MAX_LINE_SIZE, wth->fh)==NULL) {
-		*err = file_error(wth->fh, err_info);
+	if (!wtap_read_line_or_eof(wth->fh, readLine, DAINTREE_MAX_LINE_SIZE, NULL, err, err_info)) {
 		if (*err != 0 && *err != WTAP_ERR_SHORT_READ)
 			return WTAP_OPEN_ERROR;
 		return WTAP_OPEN_NOT_MINE;
@@ -161,8 +159,7 @@ daintree_sna_read_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **e
 	/* we've only seen file header lines starting with '#', but
 	 * if others appear in the file, they are tossed */
 	do {
-		if (file_gets(readLine, DAINTREE_MAX_LINE_SIZE, fh) == NULL) {
-			*err = file_error(fh, err_info);
+		if (!wtap_read_line_or_eof(fh, readLine, DAINTREE_MAX_LINE_SIZE, NULL, err, err_info)) {
 			return false; /* all done */
 		}
 	} while (readLine[0] == COMMENT_LINE);

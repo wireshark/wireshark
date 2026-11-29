@@ -754,10 +754,9 @@ cllog_read_common(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **err_info
     cCLLog_message_t logEntry;
 
     /* Read a line */
-    if (file_gets(line, sizeof(line), fh) == NULL)
+    if (!wtap_read_line_or_eof(fh, line, sizeof(line), NULL, err, err_info))
     {
         /* EOF or error. */
-        *err = file_error(fh, err_info);
         return false;
     }
 
@@ -816,6 +815,7 @@ cllog_open(wtap *wth, int *err, char **err_info)
 {
     cCLLog_logFileInfo_t *clLog;
     char line[ MAX_LOG_LINE_LENGTH ];
+    bool status;
     char *linep;
     bool saw_header_line = false;
 
@@ -828,9 +828,11 @@ cllog_open(wtap *wth, int *err, char **err_info)
      * comment line; if any aren't valid, quit and indicate that
      * this isn't a CLX log file.
      */
-    while ((linep = file_gets(line, sizeof(line), wth->fh)) != NULL &&
-           linep[0] == '#')
+    while ((status = wtap_read_line_or_eof(wth->fh, line, sizeof(line), NULL, err, err_info)) &&
+           line[0] == '#')
     {
+        linep = line;
+
         /*
          * Skip the comment character and white space following it.
          */
@@ -901,15 +903,14 @@ cllog_open(wtap *wth, int *err, char **err_info)
     }
 
     /*
-     * Did file_gets() fail?
+     * Did wtap_read_line_or_eof() fail?
      */
-    if (linep == NULL)
+    if (!status)
     {
         /*
-         * Yes - file_gets() didn't return a line.
+         * Yes - wtap_read_line_or_eof() didn't return a line.
          * Did it get an error?
          */
-        *err = file_error(wth->fh, err_info);
         if (*err != 0)
         {
             /* Yes.  What was it? */
@@ -952,7 +953,7 @@ cllog_open(wtap *wth, int *err, char **err_info)
          * header line. Parse it. This requires that we have been provided with a
          * valid separator.
          */
-        if (clLog->separator == '\0' || !parseColumnHeaderFields(clLog, linep))
+        if (clLog->separator == '\0' || !parseColumnHeaderFields(clLog, line))
         {
             g_free(clLog);
             return WTAP_OPEN_NOT_MINE;

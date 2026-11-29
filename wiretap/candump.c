@@ -92,10 +92,15 @@ candump_parse(wtap *wth, FILE_T fh, wtap_can_msg_t *msg, int64_t *offset,
 
         seek_off = file_tell(fh);
 
-        if (file_gets(line_buffer, CANDUMP_MAX_LINE_SIZE, fh) == NULL)
+        if (!wtap_read_line(fh, line_buffer, CANDUMP_MAX_LINE_SIZE, NULL, err, err_info))
         {
-            /* Error reading file, bail out */
-            *err = file_error(fh, err_info);
+            /*
+             * Error reading file, bail out.
+             *
+             * If this returns WTAP_ERR_SHORT_READ, we got an EOF in the
+             * middle of reading a line, so that's the right answer;
+             * the while test ensures that we're not at the EOF.
+             */
             return false;
         }
 

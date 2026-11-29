@@ -166,11 +166,29 @@ static int File_read_line(lua_State *L, FILE_T ft) {
     static char linebuff[MAX_LINE_LENGTH];
     int64_t pos_before = file_tell(ft);
     int length = 0;
+    int err;
+    char *err_info;
 
-    if (file_gets(linebuff, MAX_LINE_LENGTH, ft) == NULL) {
+    if (!wtap_read_line(ft, linebuff, MAX_LINE_LENGTH, NULL, &err, &err_info)) {
         /* No characters found, or error */
-        /* *err = file_error(ft, err_info); */
         /* io.lines() and file:read() requires nil on EOF */
+        /* XXX - have it return something containing the error code and
+         * string? Return both nil *and* the string, which I think
+         * will let callers who don't know about the string continue
+         * to work, and new callers can check if there's a string
+         * and report it? */
+        /* Free the error string if it's been filled in */
+        switch (err) {
+
+        case WTAP_ERR_UNSUPPORTED:
+        case WTAP_ERR_BAD_FILE:
+        case WTAP_ERR_DECOMPRESS:
+        case WTAP_ERR_INTERNAL:
+        case WTAP_ERR_DECOMPRESSION_NOT_SUPPORTED:
+        case WTAP_ERR_REC_MALFORMED:
+            g_free(err_info);
+            break;
+        }
         lua_pushnil(L);
         return 0;
     }

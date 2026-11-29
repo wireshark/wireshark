@@ -2259,6 +2259,10 @@ file_get_compression_type(FILE_T stream)
     return WS_FILE_UNCOMPRESSED;
 }
 
+/*
+ * Read a specified number of bytes from a file.
+ * Returns the number of bytes read on success, 0 on EOF, and -1 on an error.
+ */
 int
 file_read(void *buf, unsigned int len, FILE_T file)
 {
@@ -2392,29 +2396,34 @@ file_getc(FILE_T file)
 }
 
 /*
- * Like file_gets, but returns a pointer to the terminating NUL
- * on success and NULL on failure.
+ * Read a line of text from a file.
+ * This includes everything up to the terminating LF, unless that would
+ * exceed the size of the buffer.
+ * Returns the number of bytes read on success, 0 on EOF, and -1 on an error.
  */
-char *
-file_getsp(char *buf, int len, FILE_T file)
+int
+file_read_line(char *buf, int len, FILE_T file)
 {
     unsigned left, n;
     char *curp;
     unsigned char *eol;
 
     /* check parameters */
-    if (buf == NULL || len < 1)
-        return NULL;
+    if (buf == NULL || len < 1) {
+        if (file->err == 0)
+            file->err = EINVAL;
+        return -1;
+    }
 
     /* check that there's no error */
     if (file->err != 0)
-        return NULL;
+        return -1;
 
     /* process a skip request */
     if (file->seek_pending) {
         file->seek_pending = false;
         if (gz_skip(file, file->skip) == -1)
-            return NULL;
+            return -1;
     }
 
     /* copy output bytes up to new line or len - 1, whichever comes first --
@@ -2422,7 +2431,8 @@ file_getsp(char *buf, int len, FILE_T file)
        the contents, let the user worry about that) */
     curp = buf;
     left = (unsigned)len - 1;
-    if (left) do {
+    if (left) {
+        do {
             /* assure that something is in the output buffer */
             if (file->out.avail == 0) {
                 /* We have nothing in the output buffer. */
@@ -2432,14 +2442,15 @@ file_getsp(char *buf, int len, FILE_T file)
                        can't generate any more data into
                        the output buffer, so return an
                        error indication. */
-                    return NULL;
+                    return -1;
                 }
-                if (fill_out_buffer(file) == -1)
-                    return NULL;            /* error */
-                if (file->out.avail == 0)  {     /* end of file */
-                    if (curp == buf)        /* got bupkus */
-                        return NULL;
-                    break;                  /* got something -- return it */
+                if (fill_out_buffer(file) == -1) {
+                    /* Error */
+                    return -1;
+                }
+                if (file->out.avail == 0) {
+                    /* EOF; nothing more to do. */
+                    break;
                 }
             }
 
@@ -2457,22 +2468,12 @@ file_getsp(char *buf, int len, FILE_T file)
             left -= n;
             curp += n;
         } while (left && eol == NULL);
+    }
 
-    /* found end-of-line or out of space -- add a terminator and return
-       a pointer to it */
+    /* found end-of-line or out of space -- add a terminator, and return
+       the number of bytes in the line, except for the terminator. */
     *curp = '\0';
-    return curp;
-}
-
-/*
- * Returns a pointer to the beginning of the buffer on success
- * and NULL on failure.
- */
-char *
-file_gets(char *buf, int len, FILE_T file)
-{
-    if (!file_getsp(buf, len, file)) return NULL;
-    return buf;
+    return (int)(curp - buf);
 }
 
 bool

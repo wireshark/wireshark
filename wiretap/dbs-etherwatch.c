@@ -147,11 +147,9 @@ static bool dbs_etherwatch_check_file_type(wtap *wth, int *err,
     buf[DBS_ETHERWATCH_LINE_LENGTH-1] = 0;
 
     for (line = 0; line < DBS_ETHERWATCH_HEADER_LINES_TO_CHECK; line++) {
-        if (file_gets(buf, DBS_ETHERWATCH_LINE_LENGTH, wth->fh) == NULL) {
-            /* EOF or error. */
-            *err = file_error(wth->fh, err_info);
+        if (!wtap_read_line_or_eof(wth->fh, buf, DBS_ETHERWATCH_LINE_LENGTH,
+                                   NULL, err, err_info))
             return false;
-        }
 
         reclen = strlen(buf);
         if (reclen < DBS_ETHERWATCH_HDR_MAGIC_SIZE)
@@ -300,13 +298,8 @@ parse_dbs_etherwatch_packet(wtap *wth, FILE_T fh, wtap_rec *rec,
      * summary information for a packet. Read in that line and
      * extract the useful information
      */
-    if (file_gets(line, DBS_ETHERWATCH_LINE_LENGTH, fh) == NULL) {
-        *err = file_error(fh, err_info);
-        if (*err == 0) {
-            *err = WTAP_ERR_SHORT_READ;
-        }
+    if (!wtap_read_line(fh, line, DBS_ETHERWATCH_LINE_LENGTH, NULL, err, err_info))
         return false;
-    }
 
     /* Get the destination address */
     p = strstr(line, DEST_MAC_PREFIX);
@@ -343,11 +336,7 @@ parse_dbs_etherwatch_packet(wtap *wth, FILE_T fh, wtap_rec *rec,
     eth_hdr_len += MAC_ADDR_LENGTH;
 
     /* Read the next line of the record header */
-    if (file_gets(line, DBS_ETHERWATCH_LINE_LENGTH, fh) == NULL) {
-        *err = file_error(fh, err_info);
-        if (*err == 0) {
-            *err = WTAP_ERR_SHORT_READ;
-        }
+    if (!wtap_read_line(fh, line, DBS_ETHERWATCH_LINE_LENGTH, NULL, err, err_info)) {
         return false;
     }
 
@@ -499,11 +488,7 @@ parse_dbs_etherwatch_packet(wtap *wth, FILE_T fh, wtap_rec *rec,
     /* Parse the hex dump */
     count = 0;
     while (count < pkt_len) {
-        if (file_gets(line, DBS_ETHERWATCH_LINE_LENGTH, fh) == NULL) {
-            *err = file_error(fh, err_info);
-            if (*err == 0) {
-                *err = WTAP_ERR_SHORT_READ;
-            }
+        if (!wtap_read_line(fh, line, DBS_ETHERWATCH_LINE_LENGTH, NULL, err, err_info)) {
             return false;
         }
         if (!(line_count = parse_single_hex_dump_line(line,

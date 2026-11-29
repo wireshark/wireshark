@@ -193,16 +193,16 @@ static void get_time(char *string, wtap_rec *rec) {
 }
 
 static bool logcat_text_read_packet(wtap *wth, FILE_T fh, wtap_rec *rec,
-        int file_type) {
+        int file_type, int *err, char **err_info) {
     char *cbuff;
-    char *ret = NULL;
+    bool ret = false;
 
     cbuff = (char*)g_malloc(WTAP_MAX_PACKET_SIZE_STANDARD);
     do {
-        ret = file_gets(cbuff, WTAP_MAX_PACKET_SIZE_STANDARD, fh);
-    } while (NULL != ret && 3 > strlen(cbuff) && !file_eof(fh));
+        ret = wtap_read_line_or_eof(fh, cbuff, WTAP_MAX_PACKET_SIZE_STANDARD, NULL, err, err_info);
+    } while (false != ret && 3 > strlen(cbuff) && !file_eof(fh));
 
-    if (NULL == ret || 3 > strlen(cbuff)) {
+    if (false == ret || 3 > strlen(cbuff)) {
         g_free(cbuff);
         return false;
     }
@@ -211,25 +211,24 @@ static bool logcat_text_read_packet(wtap *wth, FILE_T fh, wtap_rec *rec,
             !g_regex_match_simple(SPECIAL_STRING, cbuff, (GRegexCompileFlags)(G_REGEX_ANCHORED | G_REGEX_RAW), G_REGEX_MATCH_NOTEMPTY)) {
         int64_t file_off = 0;
         char *lbuff;
-        int err;
-        char *ret2 = NULL;
+        bool ret2 = false;
 
         lbuff = (char*)g_malloc(WTAP_MAX_PACKET_SIZE_STANDARD);
         file_off = file_tell(fh);
-        ret2 = file_gets(lbuff,WTAP_MAX_PACKET_SIZE_STANDARD, fh);
-        while (NULL != ret2 && 2 < strlen(lbuff) && !file_eof(fh)) {
+        ret2 = wtap_read_line_or_eof(fh, lbuff, WTAP_MAX_PACKET_SIZE_STANDARD, NULL, err, err_info);
+        while (false != ret2 && 2 < strlen(lbuff) && !file_eof(fh)) {
             (void) g_strlcat(cbuff,lbuff,WTAP_MAX_PACKET_SIZE_STANDARD);
             file_off = file_tell(fh);
-            ret2 = file_gets(lbuff,WTAP_MAX_PACKET_SIZE_STANDARD, fh);
+            ret2 = wtap_read_line_or_eof(fh, lbuff, WTAP_MAX_PACKET_SIZE_STANDARD, NULL, err, err_info);
         }
 
-        if(NULL == ret2 || 2 < strlen(lbuff)) {
+        if(false == ret2 || 2 < strlen(lbuff)) {
             g_free(cbuff);
             g_free(lbuff);
             return false;
         }
 
-        if (file_seek(fh, file_off, SEEK_SET, &err) == -1) {
+        if (file_seek(fh, file_off, SEEK_SET, err) == -1) {
             g_free(cbuff);
             g_free(lbuff);
             return false;
@@ -262,18 +261,18 @@ static bool logcat_text_read_packet(wtap *wth, FILE_T fh, wtap_rec *rec,
 }
 
 static bool logcat_text_read(wtap *wth, wtap_rec *rec,
-        int *err _U_ , char **err_info _U_, int64_t *data_offset) {
+        int *err, char **err_info, int64_t *data_offset) {
     *data_offset = file_tell(wth->fh);
 
-    return logcat_text_read_packet(wth, wth->fh, rec, wth->file_type_subtype);
+    return logcat_text_read_packet(wth, wth->fh, rec, wth->file_type_subtype, err, err_info);
 }
 
 static bool logcat_text_seek_read(wtap *wth, int64_t seek_off,
-        wtap_rec *rec, int *err, char **err_info _U_) {
+        wtap_rec *rec, int *err, char **err_info) {
     if (file_seek(wth->random_fh, seek_off, SEEK_SET, err) == -1)
         return false;
 
-    if (!logcat_text_read_packet(wth, wth->random_fh, rec, wth->file_type_subtype)) {
+    if (!logcat_text_read_packet(wth, wth->random_fh, rec, wth->file_type_subtype, err, err_info)) {
         if (*err == 0)
             *err = WTAP_ERR_SHORT_READ;
         return false;
@@ -283,7 +282,7 @@ static bool logcat_text_seek_read(wtap *wth, int64_t seek_off,
 
 wtap_open_return_val logcat_text_open(wtap *wth, int *err, char **err_info) {
     char *cbuff;
-    char *ret = NULL;
+    bool ret = false;
     int64_t max_read = INT64_MAX;
 
     if (file_seek(wth->fh, 0, SEEK_SET, err) == -1)
@@ -313,8 +312,8 @@ wtap_open_return_val logcat_text_open(wtap *wth, int *err, char **err_info) {
             g_free(cbuff);
             return WTAP_OPEN_NOT_MINE;
         }
-        ret = file_gets(cbuff, (int)MIN(WTAP_MAX_PACKET_SIZE_STANDARD - 1, left) + 1, wth->fh);
-    } while (NULL != ret && !file_eof(wth->fh)
+        ret = wtap_read_line_or_eof(wth->fh, cbuff, (int)MIN(WTAP_MAX_PACKET_SIZE_STANDARD - 1, left) + 1, NULL, err, err_info);
+    } while (false != ret && !file_eof(wth->fh)
             && file_tell(wth->fh) <= 65536
             && ((3 > strlen(cbuff))
                     || g_regex_match_simple(SPECIAL_STRING, cbuff, (GRegexCompileFlags)(G_REGEX_ANCHORED | G_REGEX_RAW),
@@ -325,10 +324,10 @@ wtap_open_return_val logcat_text_open(wtap *wth, int *err, char **err_info) {
      * earlier line was read, it was too short or a special line, which
      * doesn't match any of the formats anyway.)
      */
-    if (ret == NULL) {
+    if (ret == false) {
         g_free(cbuff);
         *err = file_error(wth->fh, err_info);
-        if (*err != 0)
+        if (*err != 0 && *err != WTAP_ERR_SHORT_READ)
             return WTAP_OPEN_ERROR;
         return WTAP_OPEN_NOT_MINE;
     }

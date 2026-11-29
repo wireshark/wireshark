@@ -43,10 +43,8 @@ static bool rfc7468_read_line(FILE_T fh, enum line_type *line_type,
     char line_chunk[128 + 3];
     char *line_chunk_end;
 
-    if (!(line_chunk_end = file_getsp(line_chunk, sizeof line_chunk, fh))) {
-        *err = file_error(fh, err_info);
+    if (!wtap_read_line_or_eof(fh, line_chunk, sizeof line_chunk, &line_chunk_end, err, err_info))
         return false;
-    }
 
     // First chunk determines the line type.
     if (memcmp(line_chunk, PREEB_BEGIN, PREEB_BEGIN_LEN) == 0)
@@ -71,10 +69,8 @@ static bool rfc7468_read_line(FILE_T fh, enum line_type *line_type,
         if (line_chunk_end[-1] == '\n' || file_eof(fh))
             break;
 
-        if (!(line_chunk_end = file_getsp(line_chunk, sizeof line_chunk, fh))) {
-            *err = file_error(fh, err_info);
+        if (!wtap_read_line_or_eof(fh, line_chunk, sizeof line_chunk, &line_chunk_end, err, err_info))
             return false;
-        }
     }
 
     return true;

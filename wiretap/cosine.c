@@ -196,8 +196,7 @@ static int64_t cosine_seek_next_packet(wtap *wth, int *err, char **err_info,
 			*err = file_error(wth->fh, err_info);
 			return -1;
 		}
-		if (file_gets(buf, sizeof(buf), wth->fh) == NULL) {
-			*err = file_error(wth->fh, err_info);
+		if (!wtap_read_line_or_eof(wth->fh, buf, sizeof(buf), NULL, err, err_info)) {
 			return -1;
 		}
 		if (strstr(buf, COSINE_REC_MAGIC_STR1) ||
@@ -225,9 +224,8 @@ static bool cosine_check_file_type(wtap *wth, int *err, char **err_info)
 	buf[COSINE_LINE_LENGTH-1] = '\0';
 
 	for (line = 0; line < COSINE_HEADER_LINES_TO_CHECK; line++) {
-		if (file_gets(buf, COSINE_LINE_LENGTH, wth->fh) == NULL) {
+		if (!wtap_read_line_or_eof(wth->fh, buf, COSINE_LINE_LENGTH, NULL, err, err_info)) {
 			/* EOF or error. */
-			*err = file_error(wth->fh, err_info);
 			return false;
 		}
 
@@ -303,13 +301,8 @@ cosine_seek_read(wtap *wth, int64_t seek_off, wtap_rec *rec,
 	if (file_seek(wth->random_fh, seek_off, SEEK_SET, err) == -1)
 		return false;
 
-	if (file_gets(line, COSINE_LINE_LENGTH, wth->random_fh) == NULL) {
-		*err = file_error(wth->random_fh, err_info);
-		if (*err == 0) {
-			*err = WTAP_ERR_SHORT_READ;
-		}
+	if (!wtap_read_line(wth->random_fh, line, COSINE_LINE_LENGTH, NULL, err, err_info))
 		return false;
-	}
 
 	/* Parse the header and convert the ASCII hex dump to binary data */
 	return parse_cosine_packet(wth, wth->random_fh, rec, line, err, err_info);
@@ -441,11 +434,7 @@ parse_cosine_packet(wtap *wth, FILE_T fh, wtap_rec *rec,
 	hex_lines = pkt_len / 16 + ((pkt_len % 16) ? 1 : 0);
 
 	for (i = 0; i < hex_lines; i++) {
-		if (file_gets(line, COSINE_LINE_LENGTH, fh) == NULL) {
-			*err = file_error(fh, err_info);
-			if (*err == 0) {
-				*err = WTAP_ERR_SHORT_READ;
-			}
+		if (!wtap_read_line(fh, line, COSINE_LINE_LENGTH, NULL, err, err_info)) {
 			return false;
 		}
 		if (empty_line(line)) {

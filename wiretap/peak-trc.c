@@ -27,7 +27,7 @@
 
 #define PEAK_TRC_MAX_LINE_SIZE 4096 // J1939 logs could contain long lines
 /* Give up if a file starts with more than this many bytes of empty lines
- * (or NULs, which file_gets() returns as empty lines). */
+ * (or NULs, which wtap_read_line() returns as empty lines). */
 #define PEAK_TRC_MAX_LEADING_EMPTY 65536
 
 typedef enum {
@@ -145,16 +145,18 @@ peak_trc_parse(wtap* wth, peak_trc_state_t* state, int64_t* offset, int* err, ch
 
         if (seek_off >= max_read)
             return WTAP_OPEN_NOT_MINE;
-        if (file_gets(line_buffer, (int)MIN(PEAK_TRC_MAX_LINE_SIZE - 1, max_read - seek_off) + 1, wth->fh) == NULL)
+        if (!wtap_read_line(wth->fh, line_buffer, (int)MIN(PEAK_TRC_MAX_LINE_SIZE - 1, max_read - seek_off) + 1, NULL, err, err_info))
         {
-            /* Error reading file, bail out */
-            int read_err = file_error(wth->fh, NULL);
-            if (read_err != 0 && read_err != WTAP_ERR_SHORT_READ)
+            /*
+             * If this returns WTAP_ERR_SHORT_READ, we got an EOF in the
+             * middle of reading a line, so that's the right answer;
+             * the while test ensures that we're not at the EOF.
+             */
+            if (*err != 0 && *err != WTAP_ERR_SHORT_READ)
             {
-                *err = file_error(wth->fh, err_info);
                 return WTAP_OPEN_ERROR;
             }
-
+            *err = 0;
             return WTAP_OPEN_NOT_MINE;
         }
 
@@ -771,9 +773,13 @@ peak_trc_read_packet(wtap *wth, FILE_T fh, peak_trc_state_t* state,
             *data_offset = file_tell(fh);
 
         /* Read a line */
-        if (file_gets(line_buffer, PEAK_TRC_MAX_LINE_SIZE, fh) == NULL)
+        if (!wtap_read_line(fh, line_buffer, PEAK_TRC_MAX_LINE_SIZE, NULL, err, err_info))
         {
-            *err = file_error(fh, err_info);
+            /*
+             * If this returns WTAP_ERR_SHORT_READ, we got an EOF in the
+             * middle of reading a line, so that's the right answer;
+             * the while test ensures that we're not at the EOF.
+             */
             return false;
         }
 

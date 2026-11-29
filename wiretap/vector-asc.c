@@ -39,7 +39,7 @@
 #define ASC_MAGIC "date"
 #define VECTOR_ASC_MAX_LINE_SIZE 512
 /* Give up if a file starts with more than this many bytes of empty lines
- * (or NULs, which file_gets() returns as empty lines). */
+ * (or NULs, which wtap_read_line() returns as empty lines). */
 #define VECTOR_ASC_MAX_LEADING_EMPTY 65536
 /* Columns are separated by spaces or tabs; also drop the line ending */
 #define VECTOR_ASC_DELIMITERS " \t\r\n"
@@ -239,14 +239,18 @@ vector_asc_parse(wtap* wth, vector_asc_state_t* state, gint64* offset, int* err,
 
     if (seek_off >= max_read)
       return WTAP_OPEN_NOT_MINE;
-    if (file_gets(line_buffer, (int)MIN(VECTOR_ASC_MAX_LINE_SIZE - 1, max_read - seek_off) + 1, wth->fh) == NULL)
+    if (!wtap_read_line(wth->fh, line_buffer, (int)MIN(VECTOR_ASC_MAX_LINE_SIZE - 1, max_read - seek_off) + 1, NULL, err, err_info))
     {
-      /* Error reading file, bail out */
-      *err = file_error(wth->fh, err_info);
-      if (*err != 0 && *err != WTAP_ERR_SHORT_READ)
-        return WTAP_OPEN_ERROR;
-
-      return WTAP_OPEN_NOT_MINE;
+      /*
+       * If this returns WTAP_ERR_SHORT_READ, we got an EOF in the
+       * middle of reading a line, so that's the right answer;
+       * the while test ensures that we're not at the EOF.
+       */
+      if (*err == WTAP_ERR_SHORT_READ) {
+        *err = 0;
+        return WTAP_OPEN_NOT_MINE;
+      }
+      return WTAP_OPEN_ERROR;
     }
 
     g_strstrip(line_buffer);
@@ -517,8 +521,13 @@ vector_asc_read_packet(wtap *wth, FILE_T fh, vector_asc_state_t* state,
       *data_offset = file_tell(fh);
 
     /* Read a line */
-    if (file_gets(line_buffer, VECTOR_ASC_MAX_LINE_SIZE, fh) == NULL)
+    if (!wtap_read_line(fh, line_buffer, VECTOR_ASC_MAX_LINE_SIZE, NULL, err, err_info))
     {
+      /*
+       * If this returns WTAP_ERR_SHORT_READ, we got an EOF in the
+       * middle of reading a line, so that's the right answer;
+       * the while test ensures that we're not at the EOF.
+       */
       *err = file_error(fh, err_info);
       return false;
     }

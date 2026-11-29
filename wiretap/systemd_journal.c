@@ -114,10 +114,10 @@ wtap_open_return_val systemd_journal_open(wtap *wth, int *err, char **err_info)
         if (left <= 0) {
             break;
         }
-        entry_line = file_gets(entry_buff, (int)MIN(MAX_EXPORT_ENTRY_LENGTH - 1, left) + 1, wth->fh);
-        if (!entry_line) {
+        if (!wtap_read_line_or_eof(wth->fh, entry_buff, (int)MIN(MAX_EXPORT_ENTRY_LENGTH - 1, left) + 1, NULL, err, err_info)) {
             break;
         }
+        entry_line = entry_buff;
         if (entry_line[0] == '\n') {
             break;
         }
@@ -243,7 +243,7 @@ static bool systemd_journal_seek_read(wtap *wth, int64_t seek_off,
 static bool systemd_journal_read_export_entry(FILE_T fh, wtap_rec *rec,
         int *err, char **err_info)
 {
-    char *entry_line = NULL;
+    char *entry_line;
     bool got_cursor = false;
     bool got_rt_ts = false;
     bool got_mt_ts = false;
@@ -254,9 +254,14 @@ static bool systemd_journal_read_export_entry(FILE_T fh, wtap_rec *rec,
     ws_buffer_assure_space(&rec->data, MAX_EXPORT_ENTRY_LENGTH);
 
     for (line_num = 0; line_num < MAX_EXPORT_ENTRY_LINES; line_num++) {
-        // XXX - Should there be a file_gets_buffer() ?
-        entry_line = file_gets((char*)ws_buffer_end_ptr(&rec->data), MAX_EXPORT_ENTRY_LENGTH - (int) ws_buffer_length(&rec->data), fh);
-        if (!entry_line) {
+        // XXX - Should there be a wtap_read_line_buffer()?
+        entry_line = (char *)ws_buffer_end_ptr(&rec->data);
+        if (!wtap_read_line_or_eof(fh, entry_line, MAX_EXPORT_ENTRY_LENGTH - (int) ws_buffer_length(&rec->data), NULL, err, err_info)) {
+            if (*err != 0) {
+                /* Error. */
+                return false;
+            }
+            /* EOF */
             break;
         }
         ws_buffer_increase_length(&rec->data, strlen(entry_line));

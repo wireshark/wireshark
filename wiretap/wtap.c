@@ -2238,6 +2238,88 @@ wtap_read_bytes_buffer(FILE_T fh, Buffer *buf, unsigned length, int *err,
 }
 
 /*
+ * Read a line from a file into a buffer.
+ *
+ * If we succeed, return true.
+ *
+ * If we get an EOF before reading anything, return false with *err set
+ * to 0, reporting this as an EOF.
+ *
+ * If don't get an EOF before reading anything, but get an EOF later,
+ * return false with *err set to WTAP_ERR_SHORT_READ, reporting this as
+ * a short read error.
+ *
+ * If we get a read error, return false with *err and *err_info set
+ * appropriately.
+ */
+bool
+wtap_read_line_or_eof(FILE_T fh, char *buf, int len, char **line_endp,
+    int *err, char **err_info)
+{
+	int bytes_read;
+
+	bytes_read = file_read_line(buf, len, fh);
+	if (bytes_read == 0) {
+		/* EOF */
+		*err = 0;
+		*err_info = NULL;
+		return false;
+	}
+	if (bytes_read == -1) {
+		/* error, including a short read. */
+		*err = file_error(fh, err_info);
+		return false;
+	}
+
+	/* Success. Set the error to 0 and the error message to NULL,
+	   and return the line end, if requested. */
+	*err = 0;
+	*err_info = NULL;
+	if (line_endp != NULL)
+		*line_endp = buf + bytes_read;
+	return true;
+}
+
+/*
+ * Read a line from a file into a buffer.
+ *
+ * If we succeed, return true.
+ *
+ * If we don't get a full line,  return false with *err set to
+ * WTAP_ERR_SHORT_READ, reporting this as a short read error.
+ *
+ * If we get a read error, return false with *err and *err_info set
+ * appropriately.
+ */
+bool
+wtap_read_line(FILE_T fh, char *buf, int len, char **line_endp,
+    int *err, char **err_info)
+{
+	int bytes_read;
+
+	bytes_read = file_read_line(buf, len, fh);
+	if (bytes_read == 0) {
+		/* EOF, which we treat as a short read */
+		*err = WTAP_ERR_SHORT_READ;
+		*err_info = NULL;
+		return false;
+	}
+	if (bytes_read == -1) {
+		/* error, including a short read. */
+		*err = file_error(fh, err_info);
+		return false;
+	}
+
+	/* Success. Set the error to 0 and the error message to NULL,
+	   and return the line end, if requested. */
+	*err = 0;
+	*err_info = NULL;
+	if (line_endp != NULL)
+		*line_endp = buf + bytes_read;
+	return true;
+}
+
+/*
  * Return an approximation of the amount of data we've read sequentially
  * from the file so far.  (int64_t, in case that's 64 bits.)
  */

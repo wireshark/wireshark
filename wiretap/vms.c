@@ -170,9 +170,8 @@ static long vms_seek_next_packet(wtap *wth, int *err, char **err_info)
             *err = file_error(wth->fh, err_info);
             return -1;
         }
-        if (file_gets(buf, sizeof(buf), wth->fh) == NULL) {
+        if (!wtap_read_line_or_eof(wth->fh, buf, sizeof(buf), NULL, err, err_info)) {
             /* EOF or error. */
-            *err = file_error(wth->fh, err_info);
             break;
         }
         if (strstr(buf, VMS_REC_MAGIC_STR1) ||
@@ -211,9 +210,8 @@ static bool vms_check_file_type(wtap *wth, int *err, char **err_info)
             *err = file_error(wth->fh, err_info);
             return false;
         }
-        if (file_gets(buf, VMS_LINE_LENGTH, wth->fh) == NULL) {
+        if (!wtap_read_line_or_eof(wth->fh, buf, VMS_LINE_LENGTH, NULL, err, err_info)) {
             /* EOF or error. */
-            *err = file_error(wth->fh, err_info);
             return false;
         }
 
@@ -357,8 +355,7 @@ parse_vms_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **err_info)
 
     /* Skip lines until one starts with a hex number */
     do {
-        if (file_gets(line, VMS_LINE_LENGTH, fh) == NULL) {
-            *err = file_error(fh, err_info);
+        if (!wtap_read_line_or_eof(fh, line, VMS_LINE_LENGTH, NULL, err, err_info)) {
             if ((*err == 0) && (csec != 101)) {
                 *err = WTAP_ERR_SHORT_READ;
             }
@@ -454,21 +451,13 @@ parse_vms_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **err_info)
 
     /* Convert the ASCII hex dump to binary data */
     for (i = 0; i < pkt_len; i += 16) {
-        if (file_gets(line, VMS_LINE_LENGTH, fh) == NULL) {
-            *err = file_error(fh, err_info);
-            if (*err == 0) {
-                *err = WTAP_ERR_SHORT_READ;
-            }
+        if (!wtap_read_line(fh, line, VMS_LINE_LENGTH, NULL, err, err_info)) {
             return false;
         }
         line[VMS_LINE_LENGTH] = '\0';
         if (i == 0) {
             while (! isdumpline(line)) { /* advance to start of hex data */
-                if (file_gets(line, VMS_LINE_LENGTH, fh) == NULL) {
-                    *err = file_error(fh, err_info);
-                    if (*err == 0) {
-                        *err = WTAP_ERR_SHORT_READ;
-                    }
+                if (!wtap_read_line(fh, line, VMS_LINE_LENGTH, NULL, err, err_info)) {
                     return false;
                 }
                 line[VMS_LINE_LENGTH] = '\0';
@@ -489,11 +478,11 @@ parse_vms_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **err_info)
      * XXX - when we support packet drop report information in the
      * Wiretap API, we should parse those lines and return "n" as
      * a packet drop count. */
-    if (!file_gets(line, VMS_LINE_LENGTH, fh)) {
-        *err = file_error(fh, err_info);
+    if (!wtap_read_line_or_eof(fh, line, VMS_LINE_LENGTH, NULL, err, err_info)) {
         if (*err == 0) {
-            /* There is no next line, so there's no "TCPIPtrace could not
-             * save n packets" line; not an error. */
+            /* We got an immediate EOF.
+             * This means that there is no next line, so there's no
+             * "TCPIPtrace could not save n packets" line; it's not an error. */
             return true;
         }
         return false;

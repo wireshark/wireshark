@@ -27,13 +27,14 @@ typedef struct {
 } eri_enb_log_t;
 
 static bool eri_enb_log_get_packet(wtap *wth, FILE_T fh, wtap_rec* rec,
-	int* err _U_, char** err_info _U_)
+	int* err, char** err_info)
 {
 	eri_enb_log_t *eri_enb = (eri_enb_log_t *)wth->priv;
 	/* Read in a line */
 	int64_t pos_before = file_tell(fh);
 
-	while (file_gets(eri_enb->line, sizeof(eri_enb->line), fh) != NULL)
+	/* XXX - this should just be an if */
+	while (wtap_read_line_or_eof(fh, eri_enb->line, sizeof(eri_enb->line), NULL, err, err_info))
 	{
 		nstime_t packet_time;
 		int length;
@@ -113,9 +114,8 @@ eri_enb_log_open(wtap *wth, int *err, char **err_info)
 	char line1[64];
 
 	/* Look for Ericsson eNode-B log header */
-	if (file_gets(line1, sizeof(line1), wth->fh) == NULL)
+	if (!wtap_read_line_or_eof(wth->fh, line1, sizeof(line1), NULL, err, err_info))
 	{
-		*err = file_error(wth->fh, err_info);
 		if (*err != 0 && *err != WTAP_ERR_SHORT_READ)
 			return WTAP_OPEN_ERROR;
 		return WTAP_OPEN_NOT_MINE;

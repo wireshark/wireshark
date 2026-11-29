@@ -167,9 +167,8 @@ static bool toshiba_check_file_type(wtap *wth, int *err, char **err_info)
 	buf[TOSHIBA_LINE_LENGTH-1] = 0;
 
 	for (line = 0; line < TOSHIBA_HEADER_LINES_TO_CHECK; line++) {
-		if (file_gets(buf, TOSHIBA_LINE_LENGTH, wth->fh) == NULL) {
+		if (!wtap_read_line_or_eof(wth->fh, buf, TOSHIBA_LINE_LENGTH, NULL, err, err_info)) {
 			/* EOF or error. */
-			*err = file_error(wth->fh, err_info);
 			return false;
 		}
 
@@ -263,13 +262,8 @@ parse_toshiba_packet(FILE_T fh, wtap_rec *rec, int *err, char **err_info)
 	 * summary information for a packet. Read in that line and
 	 * extract the useful information
 	 */
-	if (file_gets(line, TOSHIBA_LINE_LENGTH, fh) == NULL) {
-		*err = file_error(fh, err_info);
-		if (*err == 0) {
-			*err = WTAP_ERR_SHORT_READ;
-		}
+	if (!wtap_read_line(fh, line, TOSHIBA_LINE_LENGTH, NULL, err, err_info))
 		return false;
-	}
 
 	/* Find text in line after "[No.". Limit the length of the
 	 * two strings since we have fixed buffers for channel[] and
@@ -293,13 +287,8 @@ parse_toshiba_packet(FILE_T fh, wtap_rec *rec, int *err, char **err_info)
 	 * line that is normally long and can thus be broken at column 80.
 	 */
 	do {
-		if (file_gets(line, TOSHIBA_LINE_LENGTH, fh) == NULL) {
-			*err = file_error(fh, err_info);
-			if (*err == 0) {
-				*err = WTAP_ERR_SHORT_READ;
-			}
+		if (!wtap_read_line(fh, line, TOSHIBA_LINE_LENGTH, NULL, err, err_info))
 			return false;
-		}
 
 		/* Check for "OFFSET 0001-0203" at beginning of line */
 	} while (strncmp(line, "OFFSET 0001-0203", 16) != 0);
@@ -369,13 +358,8 @@ parse_toshiba_packet(FILE_T fh, wtap_rec *rec, int *err, char **err_info)
 	hex_lines = pkt_len / 16 + ((pkt_len % 16) ? 1 : 0);
 
 	for (i = 0; i < hex_lines; i++) {
-		if (file_gets(line, TOSHIBA_LINE_LENGTH, fh) == NULL) {
-			*err = file_error(fh, err_info);
-			if (*err == 0) {
-				*err = WTAP_ERR_SHORT_READ;
-			}
+		if (!wtap_read_line(fh, line, TOSHIBA_LINE_LENGTH, NULL, err, err_info))
 			return false;
-		}
 		if (!parse_single_hex_dump_line(line, &rec->data, rounded_len/2 - i * 8)) {
 			*err = WTAP_ERR_BAD_FILE;
 			*err_info = g_strdup("toshiba: hex dump not valid");

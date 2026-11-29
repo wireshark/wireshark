@@ -795,9 +795,8 @@ read_new_line(FILE_T fh, unsigned *length,
     /* Read in a line */
     int64_t pos_before = file_tell(fh);
 
-    if (file_gets(linebuff, (int)linebuffsize - 1, fh) == NULL) {
+    if (!wtap_read_line_or_eof(fh, linebuff, (int)linebuffsize - 1, NULL, err, err_info)) {
         /* No characters found, or error */
-        *err = file_error(fh, err_info);
         return false;
     }
 
