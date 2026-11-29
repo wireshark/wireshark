@@ -486,11 +486,41 @@ dissect_rp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 	return tvb_captured_length(tvb);
 }
 
+/* Cache of the parsed JSON part, so that it is parsed once per frame
+ * and not once per part that refers to it. */
+typedef struct {
+    tvbuff_t *json_tvb;
+    char *json_data;
+    jsmntok_t *tokens;
+} gsm_a_rp_json_cache_t;
+
+static gsm_a_rp_json_cache_t *
+gsm_a_rp_get_json(packet_info *pinfo, tvbuff_t *json_tvb)
+{
+    gsm_a_rp_json_cache_t *jc = (gsm_a_rp_json_cache_t *)p_get_proto_data(pinfo->pool, pinfo, proto_a_rp, 1);
+    int ret;
+
+    if (jc && jc->json_tvb == json_tvb)
+        return jc;
+    jc = wmem_new0(pinfo->pool, gsm_a_rp_json_cache_t);
+    jc->json_tvb = json_tvb;
+    jc->json_data = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
+    ret = json_parse(jc->json_data, NULL, 0);
+    if (ret > 0) {
+        jc->tokens = wmem_alloc_array(pinfo->pool, jsmntok_t, ret);
+        if (json_parse(jc->json_data, jc->tokens, ret) <= 0)
+            jc->tokens = NULL;
+    }
+    p_remove_proto_data(pinfo->pool, pinfo, proto_a_rp, 1);
+    p_add_proto_data(pinfo->pool, pinfo, proto_a_rp, 1, jc);
+    return jc;
+}
+
 static int
 dissect_nf_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, media_content_info_t *content_info)
 {
 	tvbuff_t* json_tvb;
-	int ret;
+	gsm_a_rp_json_cache_t *jc;
 	jsmntok_t *tokens, *cur_tok;
 	char *json_data;
 	const char *content_id;
@@ -500,13 +530,11 @@ dissect_nf_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, media
 	json_tvb = (tvbuff_t*)p_get_proto_data(pinfo->pool, pinfo, proto_json, 0);
 	if (!json_tvb)
 		return 0;
-	json_data = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
-	ret = json_parse(json_data, NULL, 0);
-	if (ret <= 0)
+	jc = gsm_a_rp_get_json(pinfo, json_tvb);
+	if (!jc->tokens)
 		return 0;
-	tokens = wmem_alloc_array(pinfo->pool, jsmntok_t, ret);
-	if (json_parse(json_data, tokens, ret) <= 0)
-		return 0;
+	json_data = jc->json_data;
+	tokens = jc->tokens;
 	cur_tok = json_get_object(json_data, tokens, "smsPayload");
 	if (!cur_tok)
 		return 0;
