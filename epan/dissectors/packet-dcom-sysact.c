@@ -13,6 +13,8 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
+#include <epan/proto_data.h>
 #include "packet-dcerpc.h"
 #include "packet-dcom.h"
 
@@ -20,6 +22,10 @@ void proto_register_ISystemActivator(void);
 void proto_reg_handoff_ISystemActivator(void);
 
 static int proto_ISystemActivator;
+
+static expert_field ei_sysact_property_size;
+static expert_field ei_sysact_header_size;
+static expert_field ei_sysact_too_many_properties;
 
 static int ett_isystemactivator;
 static int hf_opnum;
@@ -182,6 +188,8 @@ static const value_string ts_endian_vals[] = {
 /* MS-DCOM 2.2.28.1 */
 #define MIN_ACTPROP_LIMIT 1
 #define MAX_ACTPROP_LIMIT 10
+/* properties dissected per packet, nested ones included */
+#define ACTPROP_BUDGET 256
 
 typedef struct property_guids {
     e_guid_t guid[MAX_ACTPROP_LIMIT];
@@ -336,7 +344,17 @@ dissect_dcom_ActivationPropertiesCustomerHdr(tvbuff_t *tvb, unsigned offset, pac
     offset = dissect_ndr_embedded_pointer(tvb, offset, pinfo, sub_tree, di, drep,
             NULL, NDR_POINTER_UNIQUE, "OpaqueDataPtr: Pointer To NULL", 0);
 
-    dissect_deferred_pointers(pinfo, tvb, offset, di, drep);
+    offset = dissect_deferred_pointers(pinfo, tvb, offset, di, drep);
+
+    /* The header size must cover what was parsed and must stay in the
+     * buffer, else the properties would overlap the header or move the
+     * offset backwards. */
+    if (u32CustomHdrSize < offset - old_offset ||
+        u32CustomHdrSize > tvb_reported_length_remaining(tvb, old_offset)) {
+        expert_add_info(pinfo, sub_item, &ei_sysact_header_size);
+        proto_item_set_len(sub_item, offset - old_offset);
+        return offset;
+    }
     proto_item_set_len(sub_item, u32CustomHdrSize);
 
     return old_offset + u32CustomHdrSize;
@@ -374,6 +392,7 @@ dissect_dcom_ActivationPropertiesBody(tvbuff_t *tvb, unsigned offset, packet_inf
     property_guids_t *pg;
     uint32_t i;
     uint32_t min_idx;
+    unsigned *budget;
 
     pg = (property_guids_t*)di->private_data;
 
@@ -389,6 +408,24 @@ dissect_dcom_ActivationPropertiesBody(tvbuff_t *tvb, unsigned offset, packet_inf
 
     old_offset = offset;
     for (i = 0; i < min_idx; i++) {
+        /* A property needs a positive size that fits in the buffer, or it
+         * would overlap the following ones and multiply the work through
+         * nested ActivationProperties. */
+        if ((int32_t)pg->size[i] <= 0 ||
+            pg->size[i] > tvb_reported_length_remaining(tvb, offset)) {
+            expert_add_info(pinfo, sub_item, &ei_sysact_property_size);
+            break;
+        }
+        /* At most ACTPROP_BUDGET properties are dissected per packet. */
+        budget = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_ISystemActivator, 0);
+        if (budget == NULL) {
+            budget = wmem_new0(pinfo->pool, unsigned);
+            p_add_proto_data(pinfo->pool, pinfo, proto_ISystemActivator, 0, budget);
+        }
+        if (++(*budget) > ACTPROP_BUDGET) {
+            expert_add_info(pinfo, sub_item, &ei_sysact_too_many_properties);
+            break;
+        }
         offset = dissect_dcom_ActivationProperty(tvb, offset, pinfo, sub_tree, di, drep,
                                                     &pg->guid[i], pg->size[i]);
     }
@@ -1518,11 +1555,21 @@ proto_register_ISystemActivator (void)
 
     };
 
+    expert_module_t *expert_module;
+
+    static ei_register_info ei[] = {
+        { &ei_sysact_property_size, { "isystemactivator.property_size", PI_MALFORMED, PI_ERROR, "Invalid property size", EXPFILL }},
+        { &ei_sysact_header_size, { "isystemactivator.header_size", PI_MALFORMED, PI_ERROR, "Invalid CustomHeaderSize", EXPFILL }},
+        { &ei_sysact_too_many_properties, { "isystemactivator.too_many_properties", PI_PROTOCOL, PI_WARN, "Too many properties in this packet, not dissected", EXPFILL }},
+    };
+
     proto_ISystemActivator = proto_register_protocol ("ISystemActivator ISystemActivator Resolver", "ISystemActivator", "isystemactivator");
     proto_register_field_array (proto_ISystemActivator, hf, array_length (hf));
     proto_register_field_array (proto_ISystemActivator, hf_actproperties, array_length (hf_actproperties));
     proto_register_field_array(proto_ISystemActivator, hf_tshdr, array_length(hf_tshdr));
     proto_register_subtree_array (ett, array_length (ett));
+    expert_module = expert_register_protocol(proto_ISystemActivator);
+    expert_register_field_array(expert_module, ei, array_length(ei));
     /* The marshaler list is per file; register before any packet
      * needs it, not only when an activation call is seen. */
     register_init_routine(sysact_register_routines);
