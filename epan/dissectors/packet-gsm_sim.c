@@ -2453,9 +2453,15 @@ static void
 dissect_storage_data_command(tvbuff_t *tvb, int offset, int length, packet_info *pinfo,
 			     proto_tree *tree, proto_tree *sim_tree, gsm_sim_transaction_t *gsm_sim_trans)
 {
-	bool last_block = gsm_sim_trans->cmd_p1 & 0x80; /* Block chaining bit */
-	uint32_t frag_number = gsm_sim_trans->cmd_p2;   /* Block number */
+	bool last_block;
+	uint32_t frag_number;
 	tvbuff_t *subtvb;
+
+	if (!gsm_sim_trans || !gsm_sim_trans->related_trans)
+		return;
+
+	last_block = gsm_sim_trans->cmd_p1 & 0x80; /* Block chaining bit */
+	frag_number = gsm_sim_trans->cmd_p2;       /* Block number */
 
 	if (frag_number == 0 && last_block) {
 		/* No reassembly needed. */
