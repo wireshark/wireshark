@@ -185,8 +185,8 @@ class ServicePortName:
         self.port = port
 
 afnum_url = "https://www.iana.org/assignments/address-family-numbers/address-family-numbers.xml"
-iana_ns = "http://www.iana.org/assignments"
-ipproto_url = "http://www.iana.org/assignments/protocol-numbers/protocol-numbers.xml"
+iana_ns = "https://www.iana.org/assignments"
+ipproto_url = "https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xml"
 ipv4reg_url = "https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xml"
 ipv6reg_url = "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xml"
 enterprise_numbers_url = "https://www.iana.org/assignments/enterprise-numbers/enterprise-numbers"
@@ -221,7 +221,7 @@ def generate_afnum_header_data(file, afnum_data):
 /*
  * Address family numbers, from
  *
- *  http://www.iana.org/assignments/address-family-numbers
+ *  https://www.iana.org/assignments/address-family-numbers
  */
 '''
 
@@ -302,7 +302,7 @@ def generate_ipproto_header_data(file, ipproto_data):
     iana_h_data = '''\
 /*
  * IP protocol numbers.
- * http://www.iana.org/assignments/protocol-numbers/protocol-numbers.xml
+ * https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xml
  */
 '''
 
