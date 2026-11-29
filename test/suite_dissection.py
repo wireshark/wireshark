@@ -36507,6 +36507,53 @@ class TestDissectDccp:
             '40012\t17\tICMP\t71756f746564',
         ]
 
+    def test_dccp_mp_lengths(self, cmd_tshark, capture_file, test_env):
+        '''dccp_mp_lengths.pcap: an MP_CAPABLE feature with two value
+        octets, MP_HMAC, MP_SEQ (also at the very end of the packet) and
+        MP_REMOVEADDR with the wrong length, MP_FAST_CLOSE and MP_EXP, an
+        option longer than the options area and a short sequence number.
+        No packet is malformed (the wrong lengths threw an exception and
+        cut the packet); each wrong length has its own text instead of
+        "Wrong Data checksum length", and an option past the end of the
+        options area has an expert info. One pass and -2 agree.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dccp_mp_lengths.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-edccp.seq_raw',
+                    '-edccp.mp_version', '-edccp.mp_fast_close',
+                    '-edccp.mp_exp', '-edccp.option.len.bad',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == [
+            '1\t1000\t1\t\t\t\t',
+            '2\t1000\t\t\t\t1\t',
+            '3\t1000\t\t\t\t1\t',
+            '4\t1000\t\t\t\t1\t',
+            '5\t1000\t\t1\t\t\t',
+            '6\t1000\t\t\t1\t\t',
+            '7\t1000\t\t\t\t1\t',
+            '8\t1000\t\t\t\t1\t',
+            '9\t7\t\t\t\t\t',
+        ]
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('dccp_mp_lengths.pcap.gz'),
+                '-Y', 'dccp.option.len.bad',
+                '-Tfields', '-eframe.number', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env)
+        lines = [l.split('\t') for l in stdout.splitlines()]
+        assert [l[0] for l in lines] == ['2', '3', '4', '7', '8']
+        for line, text in zip(lines, (
+                'Wrong MP_HMAC length, [2 != 20]',
+                'Wrong MP_SEQ length, [1 != 6]',
+                'Wrong MP_REMOVEADDR length, [2 != 1]',
+                'Wrong MP_SEQ length, [1 != 6]',
+                'Option length runs past the end of the options area')):
+            assert text in line[1]
+            assert 'Wrong Data checksum length' not in line[1]
+
 
 class TestDissectDcerpcAtsvc:
     def test_atsvc_protocols(self, cmd_tshark, capture_file, test_env):
