@@ -904,6 +904,7 @@ static int ett_sgeonw_subject_attribute;
 static int ett_sgeonw_ssp;
 
 static expert_field ei_sgeonw_len_unsupported;
+static expert_field ei_sgeonw_len_too_big;
 static expert_field ei_sgeonw_len_too_long;
 static expert_field ei_sgeonw_subj_info_too_long;
 static expert_field ei_sgeonw_ssp_too_long;
@@ -1221,6 +1222,13 @@ dissect_sec_var_len(tvbuff_t *tvb, int *offset, packet_info *pinfo, proto_tree *
     // EI Error if !mask (more than 32 bits)
     if (!mask)
         expert_add_info(pinfo, ti, &ei_sgeonw_len_unsupported);
+    // A length larger than the data left cannot be right; limit it so that
+    // callers never use it as a negative length or move the offset back.
+    int remaining = tvb_reported_length_remaining(tvb, *offset);
+    if (remaining < 0 || var_len > (uint32_t)remaining) {
+        expert_add_info(pinfo, ti, &ei_sgeonw_len_too_big);
+        var_len = remaining < 0 ? 0 : (uint32_t)remaining;
+    }
     return var_len;
 }
 
@@ -2582,9 +2590,9 @@ dissect_geonw_internal(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
             }
         }
         if (is_dup) {
-            p_add_proto_data(wmem_file_scope(), pinfo, proto_geonw, DUP_KEY, GUINT_TO_POINTER(1));
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_geonw, DUP_KEY + pinfo->curr_layer_num, GUINT_TO_POINTER(1));
         }
-        if (p_get_proto_data(wmem_file_scope(), pinfo, proto_geonw, DUP_KEY)) {
+        if (p_get_proto_data(wmem_file_scope(), pinfo, proto_geonw, DUP_KEY + pinfo->curr_layer_num)) {
             ti = proto_tree_add_item(geonw_tree, hf_geonw_analysis_flags, tvb, 0, 0, ENC_NA);
             proto_item_set_generated(ti);
             expert_add_info(pinfo, ti, &ei_geonw_analysis_duplicate);
@@ -3622,6 +3630,7 @@ proto_register_geonw(void)
         { &ei_geonw_resp_not_found, { "geonw.resp_not_found", PI_SEQUENCE, PI_WARN, "Response not found", EXPFILL }},
         { &ei_geonw_out_of_range, { "geonw.position_oor", PI_MALFORMED, PI_WARN, "Position out of range", EXPFILL }},
         { &ei_geonw_payload_len, { "geonw.bogus_geonw_length", PI_PROTOCOL, PI_ERROR, "Bogus GeoNetworking length", EXPFILL }},
+        { &ei_sgeonw_len_too_big, { "geonw.sec.len_too_big", PI_MALFORMED, PI_ERROR, "Length larger than the remaining data", EXPFILL }},
         { &ei_sgeonw_len_unsupported, { "geonw.sec.len_unsup", PI_MALFORMED, PI_ERROR, "Length not supported", EXPFILL }},
         { &ei_sgeonw_len_too_long, { "geonw.sec.bogus_len", PI_MALFORMED, PI_ERROR, "Length of int shall be at most 7 bits long", EXPFILL }},
         { &ei_sgeonw_subj_info_too_long, { "geonw.sec.bogus_sinfo", PI_MALFORMED, PI_ERROR, "Subject info length shall be at most 255", EXPFILL }},
