@@ -4416,32 +4416,6 @@ gtp_sn_hash(const void *k)
 }
 
 static int
-gtp_sn_equal_matched(const void *k1, const void *k2)
-{
-    const gtp_msg_hash_t *key1 = (const gtp_msg_hash_t *)k1;
-    const gtp_msg_hash_t *key2 = (const gtp_msg_hash_t *)k2;
-    double diff;
-    nstime_t delta;
-
-    if ( key1->req_frame && key2->req_frame && (key1->req_frame != key2->req_frame) ) {
-        return 0;
-    }
-
-    if ( key1->rep_frame && key2->rep_frame && (key1->rep_frame != key2->rep_frame) ) {
-        return 0;
-    }
-
-    if (pref_pair_matching_max_interval_ms) {
-        nstime_delta(&delta, &key1->req_time, &key2->req_time);
-        diff = fabs(nstime_to_msec(&delta));
-
-        return key1->seq_nr == key2->seq_nr && diff < pref_pair_matching_max_interval_ms;
-    }
-
-    return key1->seq_nr == key2->seq_nr;
-}
-
-static int
 gtp_sn_equal_unmatched(const void *k1, const void *k2)
 {
     const gtp_msg_hash_t *key1 = (const gtp_msg_hash_t *)k1;
@@ -4486,7 +4460,10 @@ find_or_create_gtp_conv_info(packet_info *pinfo, conversation_t *conversation)
         */
         gtp_info = wmem_new(wmem_file_scope(), gtp_conv_info_t);
         /*Request/response matching tables*/
-        gtp_info->matched = wmem_map_new(wmem_file_scope(), gtp_sn_hash, gtp_sn_equal_matched);
+        /* Matched pairs are indexed by frame number and sequence number
+         * of both messages (a Data Record Transfer Response can answer
+         * several requests) */
+        gtp_info->matched = wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
         gtp_info->unmatched = wmem_map_new(wmem_file_scope(), gtp_sn_hash, gtp_sn_equal_unmatched);
 
         conversation_add_proto_data(conversation, proto_gtp, gtp_info);
@@ -4495,10 +4472,26 @@ find_or_create_gtp_conv_info(packet_info *pinfo, conversation_t *conversation)
     return gtp_info;
 }
 
+static uint64_t
+gtp_matched_key(uint32_t frame, uint32_t seq_nr)
+{
+    return ((uint64_t)frame << 32) | seq_nr;
+}
+
+static void
+gtp_matched_insert(wmem_map_t *matched, uint32_t frame, gtp_msg_hash_t *gcrp)
+{
+    uint64_t *key = wmem_new(wmem_file_scope(), uint64_t);
+
+    *key = gtp_matched_key(frame, gcrp->seq_nr);
+    wmem_map_insert(matched, key, gcrp);
+}
+
 static gtp_msg_hash_t *
 gtp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, int seq_nr, unsigned msgtype, gtp_conv_info_t *gtp_info, uint8_t last_cause)
 {
     gtp_msg_hash_t   gcr, *gcrp = NULL;
+    uint64_t matched_key;
     uint32_t session;
 
     gcr.seq_nr=seq_nr;
@@ -4532,17 +4525,23 @@ gtp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, int s
         gcr.rep_frame=pinfo->num;
         break;
     default:
-        gcr.is_request=false;
-        gcr.req_frame=0;
-        gcr.rep_frame=0;
-        break;
+        /* Not a message we track */
+        return NULL;
     }
 
-    gcrp = (gtp_msg_hash_t *)wmem_map_lookup(gtp_info->matched, &gcr);
+    matched_key = gtp_matched_key(pinfo->num, seq_nr);
+    gcrp = (gtp_msg_hash_t *)wmem_map_lookup(gtp_info->matched, &matched_key);
 
     if (gcrp) {
 
-        gcrp->is_request=gcr.is_request;
+        /* The frame is the request or the response of the pair, and the
+         * entry is not changed on later passes. */
+        gcr.is_request = (gcrp->req_frame == pinfo->num);
+
+    } else if (PINFO_FD_VISITED(pinfo)) {
+
+        /* Everything that can be matched was matched on the first pass */
+        return NULL;
 
     } else {
 
@@ -4592,7 +4591,8 @@ gtp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, int s
                     wmem_map_remove(gtp_info->unmatched, gcrp);
                     gcrp->rep_frame=pinfo->num;
                     gcrp->is_request=false;
-                    wmem_map_insert(gtp_info->matched, gcrp, gcrp);
+                    gtp_matched_insert(gtp_info->matched, gcrp->req_frame, gcrp);
+                    gtp_matched_insert(gtp_info->matched, gcrp->rep_frame, gcrp);
                 }
             }
             break;
@@ -4606,7 +4606,7 @@ gtp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, int s
         proto_item *it;
 
 
-        if (gcrp->is_request) {
+        if (gcr.is_request) {
             it = proto_tree_add_uint(tree, hf_gtp_response_in, tvb, 0, 0, gcrp->rep_frame);
             proto_item_set_generated(it);
         } else {
@@ -9957,7 +9957,7 @@ decode_gtp_data_resp(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto
         }
         gcrp = gtp_match_response(tvb, pinfo, tree, request_responded_seq_no, GTP_MSG_DATA_TRANSF_RESP, gtp_info, cause_aux);
         /*pass packet to tap for response time reporting*/
-        if (gcrp) {
+        if (gcrp && gcrp->rep_frame == pinfo->num) {
             tap_queue_packet(gtp_tap, pinfo, gcrp);
         }
     }
@@ -11236,7 +11236,7 @@ dissect_gtp_common(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
             }
             gcrp = gtp_match_response(tvb, pinfo, gtp_tree, seq_no, gtp_hdr->message, gtp_info, cause_aux);
             /*pass packet to tap for response time reporting*/
-            if (gcrp) {
+            if (gcrp && gcrp->rep_frame == pinfo->num) {
                 tap_queue_packet(gtp_tap,pinfo,gcrp);
             }
         }
