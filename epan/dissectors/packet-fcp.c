@@ -332,6 +332,32 @@ fcp_new_request_data(wmem_allocator_t *scope, packet_info *pinfo, uint16_t lun)
     return request_data;
 }
 
+/* A packet may carry several FC frames (FCIP), so the per-frame data is kept
+ * in a tree indexed by OX_ID and SEQ_CNT, like packet-fc.c does. */
+static fcp_proto_data_t *
+fcp_get_frame_data(packet_info *pinfo, const fc_hdr *fchdr, bool create)
+{
+    wmem_tree_t *frames = (wmem_tree_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fcp, 0);
+    uint32_t key = ((uint32_t)fchdr->oxid << 16) | fchdr->seqcnt;
+    fcp_proto_data_t *pd;
+
+    if (frames) {
+        pd = (fcp_proto_data_t *)wmem_tree_lookup32(frames, key);
+        if (pd || !create)
+            return pd;
+    } else if (!create) {
+        return NULL;
+    } else {
+        frames = wmem_tree_new(wmem_file_scope());
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_fcp, 0, frames);
+    }
+    pd = wmem_new(wmem_file_scope(), fcp_proto_data_t);
+    pd->lun = fchdr->lun;
+    pd->request_data = NULL;
+    wmem_tree_insert32(frames, key, pd);
+    return pd;
+}
+
 static void
 dissect_fcp_cmnd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, proto_tree *tree, conversation_t *conversation, fc_hdr *fchdr, fcp_conv_data_t *fcp_conv_data)
 {
@@ -370,7 +396,7 @@ dissect_fcp_cmnd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, pro
       lun = tvb_get_uint8(tvb, offset+1);
     }
 
-    proto_data = (fcp_proto_data_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fcp, 0);
+    proto_data = fcp_get_frame_data(pinfo, fchdr, false);
     if (!pinfo->fd->visited) {
         /* Every command starts a new exchange with its own request data. */
         request_data = fcp_new_request_data(wmem_file_scope(), pinfo, lun);
@@ -703,12 +729,9 @@ dissect_fcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
        The only way that consistently works is to save the lun on the first pass when packets
        are guaranteed to be parsed consecutively */
     if (!pinfo->fd->visited) {
-        proto_data = wmem_new(wmem_file_scope(), fcp_proto_data_t);
-        proto_data->lun = fchdr->lun;
-        proto_data->request_data = NULL;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_fcp, 0, proto_data);
+        proto_data = fcp_get_frame_data(pinfo, fchdr, true);
     } else {
-        proto_data = (fcp_proto_data_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fcp, 0);
+        proto_data = fcp_get_frame_data(pinfo, fchdr, false);
     }
 
     if ((r_ctl != FCP_IU_CMD) && (r_ctl != FCP_IU_UNSOL_CTL) && (proto_data != NULL)) {
