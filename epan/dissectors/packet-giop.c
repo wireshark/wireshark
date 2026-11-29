@@ -1105,6 +1105,8 @@ static GHashTable *giop_objkey_hash; /* hash */
 
 typedef struct giop_conv_info_t {
   wmem_map_t *optypes;
+  wmem_map_t *reasm_size;       /* request id -> bytes of fragments kept so far */
+  wmem_map_t *reasm_refused;    /* frame number -> fragment not added (too big) */
 } giop_conv_info_t;
 
 
@@ -1413,24 +1415,10 @@ static int giop_hash_objkey_equal(const void *v, const void *w) {
 static uint32_t giop_hash_objkey_hash(const void *v) {
   const struct giop_object_key *key = (const struct giop_object_key *)v;
 
-  uint32_t i;
-  uint32_t val = 0;              /* init hash value */
-
-
-  /*
-   * Hmm, try this simple hashing scheme for now.
-   * ie: Simple summation
-   *
-   *
-   */
-
   ws_debug("Key length = %u", key->objkey_len );
 
-  for (i=0; i< key->objkey_len; i++) {
-    val += (uint8_t) key->objkey[i];
-  }
-
-  return val;
+  /* A byte sum collides far too easily for keys taken from the packets */
+  return wmem_strong_hash((const uint8_t *)key->objkey, key->objkey_len);
 
 }
 
@@ -1754,11 +1742,9 @@ static char * get_repoid_for_request(packet_info *pinfo, uint32_t request_id,
 
 static char * get_modname_from_repoid(wmem_allocator_t *scope, char *repoid) {
 
-  char   *modname;
-  char    c         = 'a';
-  uint8_t stop_mod  = 0;        /* Index of last character of modname in Repoid  */
-  const uint8_t start_mod = 4;  /* Index where Module name starts in repoid */
-  int     i;
+  const size_t start_mod = 4;   /* Index where Module name starts in repoid */
+  const char *end;
+  size_t  stop_mod;             /* Index of last character of modname in Repoid  */
 
   /* Must start with IDL: , otherwise I get confused */
 
@@ -1769,19 +1755,14 @@ static char * get_modname_from_repoid(wmem_allocator_t *scope, char *repoid) {
 
   /* TODO -- put some code here to get Module name */
 
-  for (i=4; c != '\0'; i++) {
-    c = repoid[i];
-    stop_mod = i;               /* save */
-    if (c == ':' )              /* delimiters */
-      break;
-
-  }
+  end = strchr(repoid + start_mod, ':');   /* delimiter */
+  if (end == NULL)
+    end = repoid + strlen(repoid);
+  stop_mod = (size_t)(end - repoid);
 
   /* Now create a new string based on start and stop and \0 */
 
-  modname = wmem_strndup(scope, repoid+4, stop_mod - start_mod);
-
-  return modname;
+  return wmem_strndup(scope, repoid + start_mod, stop_mod - start_mod);
 
 }
 
@@ -2389,13 +2370,16 @@ static void dissect_data_for_typecode_with_params(tvbuff_t *tvb, packet_info *pi
     parameter = wmem_list_frame_next(parameter); // name
     inner_name = wmem_list_frame_data(parameter);
     parameter = wmem_list_frame_next(parameter); // count
-    if (u_octet4 >= *((uint32_t*)wmem_list_frame_data(parameter)))
-      proto_item_set_text(it, "%s:  ERROR value outside of enum!!! (%u)", inner_name, u_octet4);
-    else {
-      /* The members follow the count; value 0 is the first member */
-      for (uint32_t i = 0; i <= u_octet4; i++)
-        parameter = wmem_list_frame_next(parameter);
-      proto_item_set_text(it, "%s: %s (%u)", inner_name, (char*)wmem_list_frame_data(parameter), u_octet4);
+    parameter = wmem_list_frame_next(parameter); // member names
+    {
+      wmem_array_t *enum_members = (wmem_array_t*)wmem_list_frame_data(parameter);
+      if (u_octet4 >= wmem_array_get_count(enum_members))
+        proto_item_set_text(it, "%s:  ERROR value outside of enum!!! (%u)", inner_name, u_octet4);
+      else {
+        /* Value 0 is the first member */
+        proto_item_set_text(it, "%s: %s (%u)", inner_name,
+            *(const char**)wmem_array_index(enum_members, u_octet4), u_octet4);
+      }
     }
     break;
   case tk_string:
@@ -2733,6 +2717,7 @@ static void dissect_tk_enum_params(tvbuff_t *tvb, packet_info *pinfo, proto_tree
   bool     new_stream_is_big_endian; /* new endianness for encapsulation */
 
   uint32_t *count = wmem_alloc0(pinfo->pool, sizeof(uint32_t));    /* parameter count (of tuples)  */
+  wmem_array_t *members = wmem_array_new(pinfo->pool, sizeof(const char *));
   /*uint32_t seqlen;*/   /* sequence length */
   uint32_t i;
 
@@ -2759,12 +2744,15 @@ static void dissect_tk_enum_params(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                         *offset-4, 4, *count);
   wmem_list_append(params, count);
 
+  /* the member names, indexed by value, follow the count */
+  wmem_list_append(params, members);
+
   /* get all tuples */
   for (i=0; i< *count; i++) {
     /* get member name */
     dissect_typecode_string_param(tvb, pinfo, tree, offset, new_stream_is_big_endian, new_boundary,
                                   hf_giop_typecode_member_name, &str);
-    wmem_list_append(params, (char *) str);
+    wmem_array_append_one(members, str);
   }
 
 }
@@ -5258,24 +5246,13 @@ static int dissect_giop_common (tvbuff_t * tvb, packet_info * pinfo, proto_tree 
     fragment_head *fd_head = NULL;
     tvbuff_t      *reassembled_tvb;
     int frag_offset = 0;
+    uint32_t frag_len;
 
     /* request id is the first 4 bytes */
     header.req_id = get_CDR_ulong(payload_tvb, &frag_offset, stream_is_big_endian, GIOP_HEADER_SIZE);
 
     if(header.message_type != Fragment)
       frag_offset = 0; /* Maintain the request id for everything but fragments */
-
-    fd_head = fragment_add_seq_next(&giop_reassembly_table,
-                                    payload_tvb, frag_offset, pinfo,
-                                    header.req_id, NULL,
-                                    tvb_captured_length_remaining(payload_tvb, frag_offset),
-                                    header.flags & GIOP_MESSAGE_FLAGS_FRAGMENT);
-
-    reassembled_tvb = process_reassembled_data(payload_tvb, frag_offset, pinfo, "Reassembled GIOP",
-                                           fd_head, &giop_frag_items, NULL, tree);
-
-    if(reassembled_tvb != NULL)
-      payload_tvb = reassembled_tvb;
 
     /* Record the type of this request id so we can dissect it correctly later */
     conversation = find_or_create_conversation(pinfo);
@@ -5287,8 +5264,49 @@ static int dissect_giop_common (tvbuff_t * tvb, packet_info * pinfo, proto_tree 
       giop_info = wmem_new0(wmem_file_scope(), giop_conv_info_t);
 
       giop_info->optypes = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+      giop_info->reasm_size = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+      giop_info->reasm_refused = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
 
       conversation_add_proto_data(conversation, proto_giop, giop_info);
+    }
+
+    /*
+     * Do not keep more than giop_max_message_size bytes of fragments for
+     * a request id (a ZIOP fragment can inflate to that size by itself).
+     * Decide on the first pass and remember the frames that were refused.
+     */
+    frag_len = tvb_captured_length_remaining(payload_tvb, frag_offset);
+    if (!PINFO_FD_VISITED(pinfo)) {
+      void *key = GUINT_TO_POINTER(header.req_id);
+      uint64_t total = GPOINTER_TO_UINT(wmem_map_lookup(giop_info->reasm_size, key));
+
+      if (total + frag_len > giop_max_message_size)
+        wmem_map_insert(giop_info->reasm_refused, GUINT_TO_POINTER(pinfo->num), GUINT_TO_POINTER(1));
+      else
+        total += frag_len;
+
+      if (header.flags & GIOP_MESSAGE_FLAGS_FRAGMENT)
+        wmem_map_insert(giop_info->reasm_size, key, GUINT_TO_POINTER((unsigned)total));
+      else
+        wmem_map_remove(giop_info->reasm_size, key);
+    }
+
+    if (wmem_map_lookup(giop_info->reasm_refused, GUINT_TO_POINTER(pinfo->num)) != NULL) {
+      expert_add_info_format(pinfo, ti, &ei_giop_message_size_too_big,
+            "Fragments of request id %u exceed the maximum message size (%u), not reassembled",
+            header.req_id, giop_max_message_size);
+    } else {
+      fd_head = fragment_add_seq_next(&giop_reassembly_table,
+                                      payload_tvb, frag_offset, pinfo,
+                                      header.req_id, NULL,
+                                      frag_len,
+                                      header.flags & GIOP_MESSAGE_FLAGS_FRAGMENT);
+
+      reassembled_tvb = process_reassembled_data(payload_tvb, frag_offset, pinfo, "Reassembled GIOP",
+                                             fd_head, &giop_frag_items, NULL, tree);
+
+      if(reassembled_tvb != NULL)
+        payload_tvb = reassembled_tvb;
     }
 
     if(header.message_type != Fragment) {
