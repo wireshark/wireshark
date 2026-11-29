@@ -1511,6 +1511,12 @@ expand_dns_name(wmem_allocator_t* scope, tvbuff_t *tvb, int offset, int max_len,
     if (max_len && offset - start_offset > max_len - 1) {
       break;
     }
+    if (len >= 0 && maxname <= 0) {
+      /* The consumed length is known (a pointer was followed) and the
+         name buffer is full: nothing more can be added, so stop instead
+         of walking labels and pointers whose result is discarded. */
+      break;
+    }
     component_len = tvb_get_uint8(tvb, offset);
     offset++;
     if (component_len == 0) {
@@ -1653,7 +1659,7 @@ expand_dns_name(wmem_allocator_t* scope, tvbuff_t *tvb, int offset, int max_len,
          * If we find a pointer to itself, it is a trivial loop. Otherwise if we
          * processed a large number of pointers, assume an indirect loop.
          */
-        if (indir_offset == offset + 2 || pointers_count > MAX_DNAME_LEN) {
+        if (indir_offset == offset - 2 || pointers_count > MAX_DNAME_LEN) {
           *name="<Name contains a pointer that loops>";
           *name_len = (unsigned)strlen(*name);
           if (len < min_len) {
