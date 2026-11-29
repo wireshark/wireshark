@@ -1759,7 +1759,7 @@ dissect_dcm_assoc_item(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint
 
     case DCM_ITEM_VALUE_TYPE_UINT32:
         item_number = tvb_get_ntohl(tvb, offset+4);
-        *item_value = (char *)wmem_strdup_printf(wmem_file_scope(), "%d", item_number);
+        *item_value = (char *)wmem_strdup_printf(pinfo->pool, "%d", item_number);
 
         proto_item_append_text(assoc_item_pitem, "%s", *item_value);
         proto_tree_add_item(assoc_item_ptree, *hf_value, tvb, offset+4, 4, ENC_BIG_ENDIAN);
@@ -2427,7 +2427,7 @@ dissect_dcm_pdv_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     dcm_state_pdv_t     *pdv_first_data = NULL;
 
     const char *desc_flag = NULL;      /* Flag Description in tree */
-    char *desc_header = NULL;          /* Used for PDV description */
+    char *desc_header = NULL;          /* Used for PDV description. pinfo->pool, copied on the first pass */
 
     uint8_t flags = 0, o_flags = 0;
     uint8_t pctx_id = 0;
@@ -2509,7 +2509,7 @@ dissect_dcm_pdv_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             desc_flag = "Command, More Fragments (Warning: Invalid)";
         else
             desc_flag = "Command, More Fragments";
-        desc_header = wmem_strdup(wmem_file_scope(), "Command");        /* Will be overwritten with real command tag */
+        desc_header = wmem_strdup(pinfo->pool, "Command");        /* Will be overwritten with real command tag */
 
         (*pdv)->is_flagvalid = true;
         (*pdv)->is_command = true;
@@ -2522,7 +2522,7 @@ dissect_dcm_pdv_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             desc_flag = "Command, Last Fragment (Warning: Invalid)";
         else
             desc_flag = "Command, Last Fragment";
-        desc_header = wmem_strdup(wmem_file_scope(), "Command");
+        desc_header = wmem_strdup(pinfo->pool, "Command");
 
         (*pdv)->is_flagvalid = true;
         (*pdv)->is_command = true;
@@ -2532,7 +2532,7 @@ dissect_dcm_pdv_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
     default:
         desc_flag = "Invalid Flags";
-        desc_header = wmem_strdup(wmem_file_scope(), desc_flag);
+        desc_header = wmem_strdup(pinfo->pool, desc_flag);
 
         (*pdv)->is_flagvalid = false;
         (*pdv)->is_command = false;
@@ -2559,24 +2559,27 @@ dissect_dcm_pdv_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             if (pctx->abss_desc && g_str_has_suffix(pctx->abss_desc, "Storage")) {
                 /* Should be done far more intelligent, e.g. does not catch the (Retired) ones */
                 if (flags == 0) {
-                    desc_header = wmem_strdup_printf(wmem_file_scope(), "%s Fragment", pctx->abss_desc);
+                    desc_header = wmem_strdup_printf(pinfo->pool, "%s Fragment", pctx->abss_desc);
                 }
                 else {
-                    desc_header = wmem_strdup(wmem_file_scope(), pctx->abss_desc);
+                    desc_header = wmem_strdup(pinfo->pool, pctx->abss_desc);
                 }
                 (*pdv)->is_storage = true;
             }
             else {
                 /* Use previous command and append DATA*/
-                desc_header = wmem_strdup_printf(wmem_file_scope(), "%s-DATA", pdv_first_data->prev->desc);
+                desc_header = wmem_strdup_printf(pinfo->pool, "%s-DATA", pdv_first_data->prev->desc);
             }
         }
         else {
-            desc_header = wmem_strdup(wmem_file_scope(), "DATA");
+            desc_header = wmem_strdup(pinfo->pool, "DATA");
         }
     }
 
-    (*pdv)->desc = desc_header;
+    if (!PINFO_FD_VISITED(pinfo)) {
+        /* Keep the description for the later passes; do not allocate again */
+        (*pdv)->desc = wmem_strdup(wmem_file_scope(), desc_header);
+    }
 
     pdv_flags_pitem = proto_tree_add_uint_format(tree, hf_dcm_pdv_flags, tvb, offset, 1,
         flags, "Flags: 0x%02x (%s)", o_flags, desc_flag);
@@ -2640,7 +2643,9 @@ dissect_dcm_tag_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, dcm_s
 
         if (grp == 0x0000 && elm == 0x0902) {
             /* The error comment */
-            pdv->comment = g_strstrip(wmem_strdup(wmem_file_scope(), vals));
+            if (pdv->comment == NULL) {
+                pdv->comment = g_strstrip(wmem_strdup(wmem_file_scope(), vals));
+            }
         }
 
         if ((strncmp(vr, "UI", 2) == 0)) {
@@ -2795,7 +2800,9 @@ dissect_dcm_tag_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, dcm_s
 
         if (grp == 0x0000 && elm == 0x0100) {
             /* This is a command */
-            pdv->command = wmem_strdup(wmem_file_scope(), val_to_str_const(val16, dcm_cmd_vals, " "));
+            if (pdv->command == NULL) {
+                pdv->command = wmem_strdup(wmem_file_scope(), val_to_str_const(val16, dcm_cmd_vals, " "));
+            }
             *tag_value = pdv->command;
         }
         else if (grp == 0x0000 && elm == 0x0900) {
@@ -2813,7 +2820,9 @@ dissect_dcm_tag_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, dcm_s
                 pdv->is_warning = true;
             }
 
-            pdv->status = wmem_strdup(wmem_file_scope(), status_message);
+            if (pdv->status == NULL) {
+                pdv->status = wmem_strdup(wmem_file_scope(), status_message);
+            }
 
         }
         else {
@@ -3369,7 +3378,9 @@ dissect_dcm_tag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         }
         else if (grp == 0x0000 && elm == 0x0100) {
             /* This is the command tag -> overwrite existing PDV description */
-            pdv->desc = wmem_strdup(wmem_file_scope(), tag_value);
+            if (!PINFO_FD_VISITED(pinfo)) {
+                pdv->desc = wmem_strdup(wmem_file_scope(), tag_value);
+            }
         }
     }
 
