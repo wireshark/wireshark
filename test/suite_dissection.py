@@ -75031,6 +75031,44 @@ class TestDissectH248:
             assert rows[2][2] == 'abc'
             assert all('AddReq' in r[3] and 'Dissector bug' not in r[3] for r in rows)
 
+    def test_h248_info_terminations(self, cmd_tshark, capture_file, test_env):
+        '''h248_info_terminations.pcap.gz: one AddReq with 200 TerminationIDs.
+        The Info column lists the first 64 terminations (0000 to 003f) and
+        then " ...", in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file('h248_info_terminations.pcap.gz'),
+                    '-Tfields', '-e_ws.col.info'), encoding='utf-8', env=test_env, timeout=300)
+            info = stdout.rstrip('\n')
+            assert '\n' not in info
+            ids = info.split('AddReq {')[1].split('}')[0].split()
+            assert ids == ['%04x' % i for i in range(64)] + ['...']
+
+    def test_h248_ctx_history(self, cmd_tshark, capture_file, test_env):
+        '''h248_ctx_history.pcap.gz: 150 messages, each an AddReq of one
+        termination on context 7, with -o h248.ctx_info:TRUE. The Info
+        column of every message shows its own termination (the terminations
+        are not merged into one command). The context of the last message
+        lists 100 commands and 100 terminations and then the truncated
+        items; one and two passes agree.'''
+        results = []
+        for passes in ((), ('-2',)):
+            args = (cmd_tshark, *passes, '-o', 'h248.ctx_info:TRUE',
+                    '-r', capture_file('h248_ctx_history.pcap.gz'))
+            stdout = subprocess.check_output((*args, '-Tfields', '-eframe.number', '-e_ws.col.info'),
+                                             encoding='utf-8', env=test_env, timeout=300)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 150
+            for num, info in rows:
+                assert info.endswith('AddReq { %08x } } }' % (int(num) - 1))
+            stdout = subprocess.check_output((*args, '-O', 'h248', '-Y', 'frame.number == 150'),
+                                             encoding='utf-8', env=test_env, timeout=300)
+            assert stdout.count('[Command in Frame: ') == 100
+            assert stdout.count('[Termination: ') == 100
+            assert stdout.count('Command history truncated to the first 100 commands') == 1
+            assert stdout.count('Terminations truncated to the first 100') == 1
+            results.append(stdout)
+        assert results[0] == results[1]
+
 
 class TestDissectH248Q1950:
     '''ITU-T Q.1950 Annex A packages (bcp, bnc cut-through, reuse idle,
