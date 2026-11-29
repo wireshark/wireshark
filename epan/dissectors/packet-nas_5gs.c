@@ -13281,10 +13281,40 @@ de_nas_5gs_s1_mode_to_n1_mode_nas_transparent_cont(tvbuff_t *tvb, proto_tree *tr
 }
 
 /* 3GPP TS 29.502 chapter 6.1.6.4.2 and 29.518 chapter 6.1.6.4.2 */
+/* Cache of the parsed JSON part, so that it is parsed once per frame
+ * and not once per part that refers to it. */
+typedef struct {
+    tvbuff_t *json_tvb;
+    char *json_data;
+    jsmntok_t *tokens;
+} nas_5gs_json_cache_t;
+
+static nas_5gs_json_cache_t *
+nas_5gs_get_json(packet_info *pinfo, tvbuff_t *json_tvb)
+{
+    nas_5gs_json_cache_t *jc = (nas_5gs_json_cache_t *)p_get_proto_data(pinfo->pool, pinfo, proto_nas_5gs, 1);
+    int ret;
+
+    if (jc && jc->json_tvb == json_tvb)
+        return jc;
+    jc = wmem_new0(pinfo->pool, nas_5gs_json_cache_t);
+    jc->json_tvb = json_tvb;
+    jc->json_data = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
+    ret = json_parse(jc->json_data, NULL, 0);
+    if (ret > 0) {
+        jc->tokens = wmem_alloc_array(pinfo->pool, jsmntok_t, ret);
+        if (json_parse(jc->json_data, jc->tokens, ret) <= 0)
+            jc->tokens = NULL;
+    }
+    p_remove_proto_data(pinfo->pool, pinfo, proto_nas_5gs, 1);
+    p_add_proto_data(pinfo->pool, pinfo, proto_nas_5gs, 1, jc);
+    return jc;
+}
+
 static int
 dissect_nas_5gs_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
-    int ret;
+    nas_5gs_json_cache_t *jc;
     char *json_data;
     const char *n1_msg_class, *str;
     jsmntok_t *tokens, *cur_tok;
@@ -13295,13 +13325,11 @@ dissect_nas_5gs_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     if (!json_tvb || !content_info || !content_info->content_id)
         return 0;
 
-    json_data = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
-    ret = json_parse(json_data, NULL, 0);
-    if (ret <= 0)
+    jc = nas_5gs_get_json(pinfo, json_tvb);
+    if (!jc->tokens)
         return 0;
-    tokens = wmem_alloc_array(pinfo->pool, jsmntok_t, ret);
-    if (json_parse(json_data, tokens, ret) <= 0)
-        return 0;
+    json_data = jc->json_data;
+    tokens = jc->tokens;
     cur_tok = json_get_object(json_data, tokens, "n1MessageContainer");
     if (cur_tok) {
         n1_msg_class = json_get_string(json_data, cur_tok, "n1MessageClass");
