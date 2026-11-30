@@ -551,9 +551,7 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 					GByteArray *digest_bytes;
 
 					digest_bytes = g_byte_array_new();
-					hex_str_to_bytes(
-							tvb_get_ptr(tvb, offset+digest_type_len, linelen-digest_type_len),
-							digest_bytes, false);
+					hex_str_to_bytes(line + digest_type_len, digest_bytes, false);
 
 					if(digest_bytes->len >= DIGEST_LEN)
 						digest_bytes->len = (DIGEST_LEN-1);
