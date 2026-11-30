@@ -93471,6 +93471,36 @@ class TestDissectJmirror:
         assert '    Session Identifier: 0x80000001 (2147483649)' in stdout
 
 
+class TestDissectJxta:
+    '''JXTA messages over UDP (heuristic, media type application/x-jxta-msg)
+    from the synthetic capture jxta_sigelem_exponential.pcap.gz.'''
+
+    def test_jxta_nested_signature_elements(self, cmd_tshark, capture_file, test_env):
+        '''A message whose first element starts a chain of 8 elements, each
+        one with the signature flag set except the last one (the cost used
+        to double with every level), and a message with one element.
+        Every element is dissected once, in the nesting order, and the
+        output is the same in one and two passes.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('jxta_sigelem_exponential.pcap.gz'),
+                    '-Tfields', '-e_ws.col.protocol', '-ejxta.message.element.flags',
+                    '-e_ws.malformed', '-E', 'occurrence=a',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == [
+            'JXTA\t' + ','.join(['0x04'] * 7 + ['0x00']) + '\t',
+            'JXTA\t0x00\t',
+        ]
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('jxta_sigelem_exponential.pcap.gz'),
+                '-Y', 'jxta.message.element.flags == 0x00', '-Tfields', '-eframe.number',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert stdout.splitlines() == ['1', '2']
+
+
 class TestDissectKadm5:
     @staticmethod
     def _rows(cmd_tshark, capture_file, test_env, *args):
