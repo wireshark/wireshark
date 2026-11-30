@@ -93692,6 +93692,71 @@ class TestDissectKafkaCoverage:
                 'kafka.api_key == 1 && kafka.fetch_session_id', 'kafka.fetch_session_id')
         assert len(rows) > 0
 
+    @staticmethod
+    def robustness_run(cmd_tshark, capture_file, test_env, *args, passes=()):
+        '''(stdout, stderr) of tshark on kafka_robustness.pcap.gz, which
+        must exit with status 0.'''
+        proc = subprocess.run((cmd_tshark, *passes,
+                '-r', capture_file('kafka_robustness.pcap.gz'), *args),
+                capture_output=True, encoding='utf-8', env=test_env, timeout=300)
+        assert proc.returncode == 0, proc.returncode
+        return proc.stdout, proc.stderr
+
+    def test_kafka_message_set_length(self, cmd_tshark, capture_file, test_env):
+        '''kafka_robustness.pcap.gz frame 1 is a Produce request whose
+        message set size is 0xffffffff and whose message size is
+        0xfffffff0 (fixed in "Kafka: Bound the message set size by the
+        remaining data"). It gets the bad message set length expert info
+        and no dissector bug, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            out, err = self.robustness_run(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number == 1', '-Tfields', '-e_ws.expert.message',
+                    passes=passes)
+            assert out.splitlines() == ['Message set size does not match content']
+            assert 'Dissector bug' not in err
+
+    def test_kafka_nested_decompression_budget(self, cmd_tshark, capture_file, test_env):
+        '''kafka_robustness.pcap.gz frame 2 holds an old format message
+        that inflates to a message set of 20 messages, each of which
+        inflates to 1 MiB (fixed in "Kafka: Limit the total decompressed
+        size per packet"). Decompression stops with the bad decompression
+        length expert info once 16 MiB are passed: the outer message and
+        16 inner messages are inflated and the 17th is refused, so 17
+        messages show their compression reduction instead of 21.
+        Skipped without zlib.'''
+        if '+zlib' not in subprocess.check_output((cmd_tshark, '--version'),
+                encoding='utf-8', env=test_env):
+            pytest.skip('Needs tshark with zlib')
+        for passes in ((), ('-2',)):
+            out, err = self.robustness_run(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number == 2', '-Tfields',
+                    '-ekafka.message_compression_reduction', passes=passes)
+            assert len(out.strip().split(',')) == 17
+            assert 'Dissector bug' not in err
+            out, _ = self.robustness_run(cmd_tshark, capture_file, test_env,
+                    '-q', '-zexpert,warn', passes=passes)
+            assert out.count('Decompression size too large') == 1
+
+    def test_kafka_tagged_field_arrays(self, cmd_tshark, capture_file, test_env):
+        '''kafka_robustness.pcap.gz frame 3 is a BrokerHeartbeat request
+        with 100 tagged fields of 3 bytes whose array count claims as many
+        UUIDs as the rest of the packet holds (fixed in "Kafka: Dissect
+        tagged field arrays within the field"). All 100 fields are shown,
+        no UUID is dissected from outside the fields, the 96 arrays that
+        do not fit in their field get the invalid array length expert
+        info, and there is no dissector bug, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            out, err = self.robustness_run(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number == 3', '-Tfields', '-ekafka.tagged_field_tag',
+                    '-ekafka.offline_log_dir', passes=passes)
+            tags, uuids = out.rstrip('\n').split('\t')
+            assert tags.split(',') == ['0x0000000000000000'] * 100
+            assert uuids == ''
+            assert 'Dissector bug' not in err
+            out, _ = self.robustness_run(cmd_tshark, capture_file, test_env,
+                    '-q', '-zexpert,warn', passes=passes)
+            assert [l.split()[0] for l in out.splitlines() if 'Invalid array length field' in l] == ['96']
+
 
 class TestDissectKdp:
     '''Kontiki Delivery Protocol (UDP port 19948) from the synthetic
