@@ -1610,7 +1610,9 @@ static void dissect_rar(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
     }
 
     /* Update padding bytes in stats */
-    tap_info->padding_bytes += (p_mac_nr_info->length - offset);
+    if (offset <= p_mac_nr_info->length) {
+        tap_info->padding_bytes += (p_mac_nr_info->length - offset);
+    }
 }
 
 static void dissect_msgb(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
@@ -1729,7 +1731,9 @@ static void dissect_msgb(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
     }
 
     /* Update padding bytes in stats */
-    tap_info->padding_bytes += (p_mac_nr_info->length - offset);
+    if (offset <= p_mac_nr_info->length) {
+        tap_info->padding_bytes += (p_mac_nr_info->length - offset);
+    }
 }
 
 
@@ -1775,6 +1779,48 @@ static bool is_fixed_sized_lcid(uint8_t lcid, uint8_t direction)
             default:
                 return false;
         }
+    }
+}
+
+/* Size in octets of the payload of the fixed-size eLCID control elements
+   whose size is documented below, or -1 if not known */
+static int fixed_elcid_size(uint8_t elcid, uint8_t direction)
+{
+    if (direction == DIRECTION_UPLINK) {
+        switch (elcid) {
+        case POSITIONING_MEASUREMENT_GAP_ACTIVATION_DEACTIVATION_REQUEST:
+            return 0;
+        case EXTENDED_SHORT_TRUNCATED_BSR:
+        case EXTENDED_SHORT_BSR:
+        case SIDELINK_CONFIGURED_GRANT_CONFIRMATION:
+            return 1;
+        case ENHANCED_SINGLE_ENTRY_PHR_FOR_MULTIPLE_TRP:
+        case DESIRED_GUARD_SYMBOLS:
+            return 3;
+        case MULTIPLE_ENTRY_CONFIGURED_GRANT_CONFIRMATION:
+            return 4;
+        default:
+            return -1;
+        }
+    }
+    switch (elcid) {
+    case DIFFERENTIAL_KOFFSET_ELCD:
+    case POSITIONING_MEASUREMENT_GAP_ACTIVATION_DEACTIVATION_COMMAND_ELCD:
+    case DUPLICATION_RLC_ACTIVATION_DEACTIVATION_ELCD:
+        return 1;
+    case CASE_7_TIMING_ADVANCE_OFFSET_ELCD:
+    case ABSOLUTE_TIMING_ADVANCE_COMMAND_ELCD:
+    case TIMING_DELTA_ELCD:
+        return 2;
+    case ENHANCED_TCI_STATES_INDICATION_FOR_UE_SPECIFIC_PDCCH_ELCD:
+    case PROVIDED_GUARD_SYMBOLS_FOR_CASE_6_TIMING_ELCD:
+    case PROVIDED_GUARD_SYMBOLS_FOR_CASE_7_TIMING_ELCD:
+    case SRS_PATHLOSS_REFERENCE_RS_UPDATE_ELCD:
+        return 3;
+    case PROVIDED_GUARD_SYMBOLS_ELCD:
+        return 4;
+    default:
+        return -1;
     }
 }
 
@@ -2132,7 +2178,8 @@ static unsigned dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_
         switch (lcid) {
             case TWO_OCTET_ELCID_FIELD:
                 elcid = tvb_get_uint16(tvb, offset+1, ENC_BIG_ENDIAN);
-                fixed_len = true;
+                /* Has an L field and a MAC SDU (TS 38.321, 6.1.2) */
+                fixed_len = false;
                 break;
             case ONE_OCTET_ELCID_FIELD:
                 elcid = tvb_get_uint8(tvb, offset+1);
@@ -2199,6 +2246,9 @@ static unsigned dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_
                 offset++;
             }
         }
+
+        unsigned ce_body_start = offset;
+        bool is_ce = false;
 
         if (lcid <= 32 || (p_mac_nr_info->direction == DIRECTION_UPLINK &&
                            (lcid == 35 || lcid == 36 || lcid == CCCH_48_BITS_LCID))) {
@@ -2337,6 +2387,7 @@ static unsigned dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_
         }
         else {
             /* UL Control Elements */
+            is_ce = true;
 
             /* Add some space to info column between entries */
             if (data_seen || ces_seen) {
@@ -3267,6 +3318,20 @@ static unsigned dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_
                             offset = tvb_reported_length(tvb);
                         }
                         break;
+                }
+            }
+        }
+
+        /* Skip to the end of the control element using its length, so that
+           the content is not parsed as further subheaders */
+        if (is_ce && lcid != PADDING_LCID) {
+            if (!fixed_len) {
+                offset = ce_body_start + SDU_length;
+            }
+            else if (lcid == ONE_OCTET_ELCID_FIELD) {
+                int fixed_size = fixed_elcid_size((uint8_t)elcid, p_mac_nr_info->direction);
+                if (fixed_size >= 0) {
+                    offset = ce_body_start + (unsigned)fixed_size;
                 }
             }
         }

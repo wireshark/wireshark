@@ -148,6 +148,10 @@ DL_FIXED = {33, 34, 47, 48, 49, 51, 52, 56, 57, 58, 59, 60, 61, 62, 63}
 UL_FIXED_ELCID = {231, 238, 242, 243, 244, 245, 247, 252, 253, 254}
 DL_FIXED_ELCID = {230, 236, 237, 242, 243, 244, 247, 251, 252, 254, 255}
 
+# Payload sizes of the fixed size eLCIDs that the dissector skips (fixed_elcid_size())
+UL_ELCID_SIZE = {231: 3, 238: 0, 245: 1, 247: 1, 252: 4, 253: 1, 254: 3}
+DL_ELCID_SIZE = {236: 3, 237: 1, 242: 2, 247: 3, 243: 3, 244: 3, 251: 1, 252: 2, 254: 4, 255: 2}
+
 PAD = b'\x3f'  # a padding subheader: ends the dissection of a CE whose
 #                payload the dissector does not consume
 
@@ -155,7 +159,7 @@ PAD = b'\x3f'  # a padding subheader: ends the dissection of a CE whose
 def sub(lcid, payload=b'', direction=UL, elcid=None, long_len=False, length=None):
     """One subPDU: header, optional eLCID, optional length, payload."""
     if lcid == 33:
-        fixed = True
+        fixed = False                  # two octet eLCID: an L field and a MAC SDU
     elif lcid == 34:
         fixed = elcid in (UL_FIXED_ELCID if direction == UL else DL_FIXED_ELCID)
     else:
@@ -318,7 +322,8 @@ def build():
         if e == 230:
             continue
         fixed = e in DL_FIXED_ELCID
-        f(framed(dlctx(), sub(34, PAD + b'\x00\x00', direction=DL, elcid=e)))
+        p = bytes(range(1, DL_ELCID_SIZE[e] + 1)) if e in DL_ELCID_SIZE else PAD + b'\x00\x00'
+        f(framed(dlctx(), sub(34, p, direction=DL, elcid=e)))
 
     f(framed(dlctx(), sub(34, PAD + b'\x00', direction=DL, elcid=100)))        # DL eLCID without a name
 
@@ -373,8 +378,8 @@ def build():
     # UL eLCIDs (the two octet field, and the one octet field for 229..255)
     f(framed(ulctx(), data + sub(33, direction=UL, elcid=0x0102)))
     for e in range(229, 256):
-        if e == 231:
-            p = b'\x01\x02\x03'                       # consumed, fixed size 3
+        if e in UL_ELCID_SIZE:
+            p = bytes(range(1, UL_ELCID_SIZE[e] + 1))    # skipped, fixed size
         elif e in (229, 230, 232, 233, 234, 235, 236, 237, 239):
             p = bytes(range(1, 6))                      # consumed, variable size
         elif e in UL_FIXED_ELCID:
