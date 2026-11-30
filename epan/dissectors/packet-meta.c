@@ -512,6 +512,7 @@ dissect_meta(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     dissector_handle_t  next_dissector = data_handle;
     void               *next_dissector_data = NULL;
     struct atm_phdr     atm_info = {0};
+    uint8_t             traffic_type;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "META");
 
@@ -557,9 +558,11 @@ dissect_meta(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                     next_dissector = fphint_handle;
                     break;
                 case META_PROTO_DXT_ATM:
+                    /* keep the traffic type hint set by an AAL5 protocol item */
+                    traffic_type = atm_info.type;
                     memset(&atm_info, 0, sizeof atm_info);
                     atm_info.aal  = AAL_OAMCELL;
-                    atm_info.type = TRAF_UNKNOWN;
+                    atm_info.type = traffic_type;
                     next_dissector = atm_untrunc_handle;
                     next_dissector_data = &atm_info;
                     break;
