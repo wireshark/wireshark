@@ -218,13 +218,13 @@ dissect_iso10681(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t f
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "ISO10681");
     col_clear(pinfo->cinfo, COL_INFO);
 
-    iso10681_info = (iso10681_identifier_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_iso10681, 0);
+    iso10681_info = (iso10681_identifier_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_iso10681, pinfo->curr_layer_num);
 
     if (!iso10681_info) {
         iso10681_info = wmem_new0(wmem_file_scope(), iso10681_identifier_t);
         iso10681_info->id = frame_id;
         iso10681_info->last = false;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_iso10681, 0, iso10681_info);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_iso10681, pinfo->curr_layer_num, iso10681_info);
     }
 
     ti = proto_tree_add_item(tree, proto_iso10681, tvb, 0, -1, ENC_NA);
