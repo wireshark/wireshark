@@ -7586,7 +7586,7 @@ static int dissect_mac_lte(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     unsigned            pdu_instance = GPOINTER_TO_UINT(data);
 
     /* Allocate and zero tap struct */
-    mac_3gpp_tap_info *tap_info = wmem_new0(wmem_file_scope(), mac_3gpp_tap_info);
+    mac_3gpp_tap_info *tap_info = wmem_new0(pinfo->pool, mac_3gpp_tap_info);
     tap_info->rat = MAC_RAT_LTE;
 
     /* Set protocol name */
