@@ -86,6 +86,7 @@ static bool http3_decompress_body;
 
 #define PROTO_DATA_KEY_HEADER 0
 #define PROTO_DATA_KEY_QPACK 1
+#define PROTO_DATA_KEY_BUDGET 2
 
 static int proto_http3;
 static int hf_http3_stream_uni;
@@ -519,6 +520,7 @@ static http3_session_info_t *http3_session_lookup_or_create(packet_info *pinfo);
  * https://stackoverflow.com/questions/3326210/can-http-headers-be-too-big-for-browsers
  */
 #define QPACK_MAX_HEADER_SIZE   1048576 /**< Max size of decompressed headers (1 MiB) */
+#define QPACK_MAX_PACKET_SIZE   1048576 /**< Max size of decompressed headers per packet, all header blocks together (1 MiB) */
 
 /**
  * Header caching scheme
@@ -1218,6 +1220,11 @@ decode_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
                 "HTTP3 header data block already in use");
             return tvb_offset;
         }
+        unsigned *packet_used = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_http3, PROTO_DATA_KEY_BUDGET);
+        if (packet_used == NULL) {
+            packet_used = wmem_new0(pinfo->pool, unsigned);
+            p_add_proto_data(pinfo->pool, pinfo, proto_http3, PROTO_DATA_KEY_BUDGET, packet_used);
+        }
 
         header_data->encoded.bytes = tvb_memdup(wmem_file_scope(), tvb, tvb_offset, length);
         header_data->encoded.pos   = 0;
@@ -1241,7 +1248,7 @@ decode_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
             nghttp3_qpack_nv nv;
             uint8_t          flags;
 
-            if (header_len >= QPACK_MAX_HEADER_SIZE) {
+            if (header_len >= QPACK_MAX_HEADER_SIZE || *packet_used + header_len >= QPACK_MAX_PACKET_SIZE) {
                 header_data->header_size_exceeded = true;
                 break;
             }
@@ -1319,6 +1326,7 @@ decode_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
             HEADER_BLOCK_ENC_ITER_INC(header_data, nread);
         }
         nghttp3_qpack_stream_context_del(sctx);
+        *packet_used += header_len;
 
         if (stream_info->from_server) {
             if (!http3_stream->response_header_data) {
@@ -1353,6 +1361,9 @@ decode_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
     }
 
     if ((header_data->header_fields == NULL) || (wmem_array_get_count(header_data->header_fields) == 0)) {
+        if (header_data->header_size_exceeded) {
+            proto_tree_add_expert(tree, pinfo, &ei_http3_header_size, tvb, tvb_offset, 0);
+        }
         return tvb_offset;
     }
 
