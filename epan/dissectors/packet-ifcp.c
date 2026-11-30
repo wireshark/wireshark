@@ -264,6 +264,7 @@ dissect_ifcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, voi
 {
     int         offset = 0, frame_len = 0;
     uint8_t     sof    = 0, eof = 0;
+    bool        have_eof;
     proto_item *ti;
     proto_tree *tree           = NULL;
     tvbuff_t   *next_tvb;
@@ -285,32 +286,23 @@ dissect_ifcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, voi
     frame_len = (tvb_get_ntohs (tvb, offset+12) & 0x03FF)*4;
 
 
-        if (parent_tree) {
-            if (tvb_bytes_exist (tvb, offset, frame_len-4)) {
-                sof = tvb_get_uint8 (tvb, offset+iFCP_ENCAP_HEADER_LEN);
-                eof = tvb_get_uint8 (tvb, offset+frame_len - 4);
+    /* sof/eof drive FC reassembly, so read them whether or not there is a tree */
+    sof = tvb_get_uint8 (tvb, offset+iFCP_ENCAP_HEADER_LEN);
+    have_eof = tvb_bytes_exist (tvb, offset, frame_len-4);
+    if (have_eof) {
+        eof = tvb_get_uint8 (tvb, offset+frame_len - 4);
+    }
 
-                ti = proto_tree_add_protocol_format (parent_tree, proto_ifcp, tvb, offset,
-                                                     iFCP_ENCAP_HEADER_LEN,
-                                                     "iFCP (%s/%s)",
-                                                     val_to_str(pinfo->pool, sof, ifcp_sof_vals,
-                                                                 "0x%x"),
-                                                     val_to_str(pinfo->pool, eof, ifcp_eof_vals,
-                                                                 "0x%x"));
-            } else {
-                sof = tvb_get_uint8 (tvb, offset+iFCP_ENCAP_HEADER_LEN);
-
-                ti = proto_tree_add_protocol_format (parent_tree, proto_ifcp, tvb, offset,
-                                                     iFCP_ENCAP_HEADER_LEN,
-                                                     "iFCP (%s/%s)",
-                                                     val_to_str(pinfo->pool, sof, ifcp_sof_vals,
-                                                                 "0x%x"),
-                                                     "NA");
-            }
-            tree = proto_item_add_subtree (ti, ett_ifcp);
-        }
-
-
+    if (parent_tree) {
+        ti = proto_tree_add_protocol_format (parent_tree, proto_ifcp, tvb, offset,
+                                             iFCP_ENCAP_HEADER_LEN,
+                                             "iFCP (%s/%s)",
+                                             val_to_str(pinfo->pool, sof, ifcp_sof_vals,
+                                                         "0x%x"),
+                                             have_eof ? val_to_str(pinfo->pool, eof, ifcp_eof_vals,
+                                                         "0x%x") : "NA");
+        tree = proto_item_add_subtree (ti, ett_ifcp);
+    }
 
     /* The Common FC Encap header */
     /* protocol */
@@ -418,12 +410,13 @@ dissect_ifcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, voi
         fc_data.sof_eof = FC_DATA_SOF_SOFF;
         break;
     default:
-        if(sof){
-            if (eof != iFCP_EOFn) {
-                fc_data.sof_eof |= FC_DATA_EOF_LAST_FRAME;
-                    } else if (eof != iFCP_EOFt) {
-                fc_data.sof_eof |= FC_DATA_EOF_INVALID;
-            }
+        break;
+    }
+
+    if (have_eof && eof != iFCP_EOFn) {
+        fc_data.sof_eof |= FC_DATA_EOF_LAST_FRAME;
+        if (eof != iFCP_EOFt) {
+            fc_data.sof_eof |= FC_DATA_EOF_INVALID;
         }
     }
 
