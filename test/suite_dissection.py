@@ -88937,6 +88937,49 @@ class TestDissectIpsec:
                             ['frame.number', 'exported_pdu.prot_name', '_ws.col.protocol'])
         assert [r[:2] for r in rows] == [['110', 'esp'], ['111', 'esp'], ['112', 'ah'], ['113', 'ipcomp']]
 
+    def test_esp_esn_aead_aad(self, cmd_tshark, capture_file, test_env):
+        '''esp_esn_aead_aad_overflow.pcapng.gz: an ESP packet whose SA (from
+        a Decryption Secrets Block) is AES-GCM with 64-bit sequence
+        numbers.  With decryption and the authentication check enabled the
+        additional authenticated data for ESN is built (it used to
+        overflow its buffer): the packet decodes, the ICV is reported as
+        bad and the output is the same in one and two passes.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-o', self.DECODE, '-o', self.AUTH,
+                    '-r', capture_file('esp_esn_aead_aad_overflow.pcapng.gz'),
+                    '-Tfields', '-eesp.spi', '-eesp.sequence', '-eesp.icv_bad',
+                    '-eesp.decrypted_data', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            fields = stdout.rstrip('\n').split('\t')
+            assert fields[:3] == ['0x00000100', '1', 'True']
+            assert len(fields[3]) == 80    # 40 decrypted bytes (garbage: placeholder key)
+            assert fields[4] == ''
+        assert outputs[0] == outputs[1]
+
+    def test_esp_dsb_bad_keylen(self, cmd_tshark, capture_file, test_env):
+        '''esp_dsb_bad_keylen_cbc/gcm.pcapng.gz: SAs from a Decryption
+        Secrets Block whose key length does not fit the algorithm (a 4-byte
+        AES-CBC key, a 2-byte AES-GCM key shorter than the salt).  With
+        decryption enabled the SA is not used: there is no dissector bug
+        and no decrypted data, but a Decryption warning "Bad Keylen" is
+        reported on the ESP packet, in one and two passes.'''
+        for name, bits in (('cbc', '32'), ('gcm', '0')):
+            for passes in ((), ('-2',)):
+                stdout = subprocess.check_output((cmd_tshark, *passes,
+                        '-o', self.DECODE,
+                        '-r', capture_file('esp_dsb_bad_keylen_%s.pcapng.gz' % name),
+                        '-Tfields', '-eesp.spi', '-eesp.decrypted_data',
+                        '-e_ws.expert.message', '-e_ws.malformed',
+                    ), encoding='utf-8', env=test_env, timeout=120)
+                spi, decrypted, expert, malformed = stdout.rstrip('\n').split('\t')
+                assert spi == '0x00001234'
+                assert decrypted == ''
+                assert 'Bad Keylen (%s Bits)' % bits in expert
+                assert malformed == ''
+
 
 class TestDissectIpsecTcp:
     '''TCP Encapsulation of IPsec Packets (the Cisco VPN 3000 trailer),
