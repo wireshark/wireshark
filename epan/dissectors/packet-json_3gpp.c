@@ -541,7 +541,7 @@ dissect_3gpp_supportfeatures_naf_eventexposure(tvbuff_t* suppfeat_tvb, proto_tre
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -577,7 +577,7 @@ dissect_3gpp_supportfeatures_nlmf_broadcast(tvbuff_t* suppfeat_tvb, proto_tree* 
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -616,7 +616,7 @@ dissect_3gpp_supportfeatures_nlmf_loc(tvbuff_t* suppfeat_tvb, proto_tree* sub_tr
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -681,7 +681,7 @@ dissect_3gpp_supportfeatures_npcf_am_policy_control(tvbuff_t* suppfeat_tvb, prot
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -943,7 +943,7 @@ dissect_3gpp_supportfeatures_npcf_sm_policy_control(tvbuff_t* suppfeat_tvb, prot
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -994,7 +994,7 @@ dissect_3gpp_supportfeatures_npcf_ue_policy_control(tvbuff_t* suppfeat_tvb, prot
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 
 }
@@ -1088,7 +1088,7 @@ dissect_3gpp_supportfeatures_nsmf_pdu_session(tvbuff_t* suppfeat_tvb, proto_tree
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -1170,7 +1170,7 @@ dissect_3gpp_supportfeatures_nudm_sdm(tvbuff_t* suppfeat_tvb, proto_tree* sub_tr
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -1207,7 +1207,7 @@ dissect_3gpp_supportfeatures_nudm_uecm(tvbuff_t* suppfeat_tvb, proto_tree* sub_t
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -1244,7 +1244,7 @@ dissect_3gpp_supportfeatures_nudm_ee(tvbuff_t* suppfeat_tvb, proto_tree* sub_tre
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -1269,7 +1269,7 @@ dissect_3gpp_supportfeatures_nudm_pp(tvbuff_t* suppfeat_tvb, proto_tree* sub_tre
 	}
 
 	if (offset_reverse > -1) {
-		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse - len));
+		proto_tree_add_format_text(sub_tree, suppfeat_tvb, 0, (offset_reverse + 1));
 	}
 }
 
@@ -1442,7 +1442,7 @@ dissect_3gpp_supi(tvbuff_t* tvb, proto_tree* tree, packet_info* pinfo, int offse
 		if (matched_imsi && (strcmp(matched_imsi, "") != 0)) {
 			add_assoc_imsi_item(supi_tvb, pinfo, tree, matched_imsi);
 			/* Add Associate IMSI to HTTP2 stream */
-			if (proto_is_frame_protocol(pinfo->layers, "http2")) {
+			if (!PINFO_FD_VISITED(pinfo) && proto_is_frame_protocol(pinfo->layers, "http2")) {
 				http2_set_stream_imsi(pinfo, matched_imsi);
 			}
 		}
@@ -1481,7 +1481,7 @@ dissect_3gpp_notifyuri(tvbuff_t* tvb, proto_tree* tree _U_, packet_info* pinfo, 
 	if (g_match_info_matches(match_info)) {
 		matched_notifyuri = g_match_info_fetch(match_info, 1); //will be empty string if notify uri does not contain http or https
 		if (matched_notifyuri && (strcmp(matched_notifyuri, "") != 0)) {
-			if (proto_is_frame_protocol(pinfo->layers, "http2")) {
+			if (!PINFO_FD_VISITED(pinfo) && proto_is_frame_protocol(pinfo->layers, "http2")) {
 				imsi = http2_get_stream_imsi(pinfo);
 				if(imsi) {
 					http2_add_notifyuri_imsi(matched_notifyuri, imsi);
