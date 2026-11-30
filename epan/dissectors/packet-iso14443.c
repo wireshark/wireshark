@@ -698,8 +698,10 @@ static int dissect_iso14443_ats(tvbuff_t *tvb, int offset,
     col_set_str(pinfo->cinfo, COL_INFO, "ATS");
     proto_item_append_text(ti, ": ATS");
 
-    conv = conversation_new_by_id(pinfo->num, CONVERSATION_ISO14443, ISO14443_CIRCUIT_ID);
-    conversation_add_proto_data(conv, proto_iso14443, GUINT_TO_POINTER((unsigned)ISO14443_A));
+    if (!PINFO_FD_VISITED(pinfo)) {
+        conv = conversation_new_by_id(pinfo->num, CONVERSATION_ISO14443, ISO14443_CIRCUIT_ID);
+        conversation_add_proto_data(conv, proto_iso14443, GUINT_TO_POINTER((unsigned)ISO14443_A));
+    }
 
     offset_tl = offset;
     tl = tvb_get_uint8(tvb, offset);
@@ -929,8 +931,10 @@ dissect_iso14443_cmd_type_attrib(tvbuff_t *tvb, packet_info *pinfo,
         col_set_str(pinfo->cinfo, COL_INFO, "Response to Attrib");
         proto_item_append_text(ti, ": Response to Attrib");
 
-        conv = conversation_new_by_id(pinfo->num, CONVERSATION_ISO14443, ISO14443_CIRCUIT_ID);
-        conversation_add_proto_data(conv, proto_iso14443, GUINT_TO_POINTER((unsigned)ISO14443_B));
+        if (!PINFO_FD_VISITED(pinfo)) {
+            conv = conversation_new_by_id(pinfo->num, CONVERSATION_ISO14443, ISO14443_CIRCUIT_ID);
+            conversation_add_proto_data(conv, proto_iso14443, GUINT_TO_POINTER((unsigned)ISO14443_B));
+        }
 
         mbli = tvb_get_uint8(tvb, offset) >> 4;
         proto_tree_add_uint_bits_format_value(tree, hf_iso14443_mbli,
@@ -1314,7 +1318,10 @@ dissect_iso14443_msg(tvbuff_t *tvb, packet_info *pinfo,
         return -1;
 
     cmd = iso14443_get_cmd_type(tvb, pinfo, iso14443_trans);
-    if (cmd != CMD_TYPE_UNKNOWN)
+    /* Only the request frame sets the command, and only on the first pass;
+       a response must not overwrite what the request was classified as. */
+    if (cmd != CMD_TYPE_UNKNOWN && !PINFO_FD_VISITED(pinfo) &&
+            iso14443_trans->rqst_frame == pinfo->num)
         iso14443_trans->cmd = cmd;
 
     msg_tree = proto_tree_add_subtree(
