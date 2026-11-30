@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="1023"
+   height="390"
+   viewBox="0 0 270.66874 103.1875"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   sodipodi:docname="tipstricks.svg"
+   inkscape:export-filename="tipstricks.png"
+   inkscape:export-xdpi="96"
+   inkscape:export-ydpi="96"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="px"
+     inkscape:zoom="0.35878223"
+     inkscape:cx="512.84591"
+     inkscape:cy="193.71082"
+     inkscape:window-width="1216"
+     inkscape:window-height="736"
+     inkscape:window-x="2668"
+     inkscape:window-y="30"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="layer3"
+     showgrid="false" />
+  <defs
+     id="defs1">
+    <linearGradient
+       id="linearGradient7"
+       inkscape:collect="always">
+      <stop
+         style="stop-color:#173b69;stop-opacity:1;"
+         offset="0"
+         id="stop7" />
+      <stop
+         style="stop-color:#0e0e19;stop-opacity:1;"
+         offset="1"
+         id="stop8" />
+    </linearGradient>
+    <rect
+       x="33.099877"
+       y="-41.374847"
+       width="755.78053"
+       height="251.0074"
+       id="rect5" />
+    <radialGradient
+       inkscape:collect="always"
+       xlink:href="#linearGradient7"
+       id="radialGradient8"
+       cx="99.368813"
+       cy="36.021191"
+       fx="99.368813"
+       fy="36.021191"
+       r="135.83437"
+       gradientTransform="matrix(0.99983002,-0.01843665,0.01085805,0.58883843,-0.54365037,23.970894)"
+       gradientUnits="userSpaceOnUse" />
+  </defs>
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1" />
+  <g
+     inkscape:groupmode="layer"
+     id="layer3"
+     inkscape:label="Background">
+    <rect
+       style="fill:url(#radialGradient8);fill-opacity:1;stroke:none;stroke-width:1;stroke-linecap:round;stroke-linejoin:round"
+       id="rect7"
+       width="270.66876"
+       height="103.1875"
+       x="0"
+       y="0" />
+  </g>
+  <g
+     inkscape:groupmode="layer"
+     id="layer2"
+     inkscape:label="Text layout">
+    <text
+       xml:space="preserve"
+       style="font-size:32.6475px;line-height:1.25;font-family:Helvetica;-inkscape-font-specification:Helvetica;text-align:center;word-spacing:0px;text-anchor:middle;stroke-width:0.264584;fill:#eeeeec;fill-opacity:1"
+       x="134.29819"
+       y="41.428482"
+       id="text1"><tspan
+         sodipodi:role="line"
+         id="tspan1"
+         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-family:'Bitstream Vera Sans';-inkscape-font-specification:'Bitstream Vera Sans Bold';stroke-width:0.264584;fill:#eeeeec;fill-opacity:1"
+         x="134.29819"
+         y="41.428482"><tspan
+   style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:'Bitstream Vera Sans';-inkscape-font-specification:'Bitstream Vera Sans';stroke-width:0.264584;fill:#eeeeec;fill-opacity:1"
+   id="tspan6">WIRE</tspan>SHARK</tspan></text>
+    <text
+       xml:space="preserve"
+       style="font-size:24.8491px;line-height:1.25;font-family:Helvetica;-inkscape-font-specification:Helvetica;text-align:center;word-spacing:0px;text-anchor:middle;stroke-width:0.264584;fill:#eeeeec;fill-opacity:1"
+       x="136.06236"
+       y="70.036446"
+       id="text3"><tspan
+         sodipodi:role="line"
+         id="tspan3"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:'Bitstream Vera Sans';-inkscape-font-specification:'Bitstream Vera Sans';stroke-width:0.264584;fill:#eeeeec;fill-opacity:1"
+         x="136.06236"
+         y="70.036446">TIPS AND TRICKS</tspan></text>
+    <text
+       xml:space="preserve"
+       style="font-size:12.7207px;line-height:1.25;font-family:Helvetica;-inkscape-font-specification:Helvetica;text-align:center;letter-spacing:2.77667px;word-spacing:0px;text-anchor:middle;fill:#eeeeec;fill-opacity:1;stroke-width:0.264583"
+       x="135.09213"
+       y="90.228363"
+       id="text4"><tspan
+         sodipodi:role="line"
+         id="tspan4"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:'Bitstream Vera Sans';-inkscape-font-specification:'Bitstream Vera Sans';letter-spacing:2.77667px;fill:#eeeeec;fill-opacity:1;stroke-width:0.264583"
+         x="136.48047"
+         y="90.228363">Unlock network insights</tspan></text>
+    <text
+       xml:space="preserve"
+       transform="scale(0.26458333)"
+       id="text5"
+       style="font-size:58.6666px;line-height:1.25;font-family:Helvetica;-inkscape-font-specification:Helvetica;text-align:center;word-spacing:0px;white-space:pre;shape-inside:url(#rect5);display:inline" />
+  </g>
+</svg>
