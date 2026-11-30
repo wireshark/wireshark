@@ -174,7 +174,10 @@ dissect_kismet(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void * da
 						linelen -= (int) (next_token - line);
 						line = next_token;
 						tokenlen = get_token_len(line, line + linelen, &next_token);
-						proto_tree_add_item(reqresp_tree, hf_kismet_server_name, tvb, offset+1, tokenlen-2, ENC_ASCII);
+						if (tokenlen >= 2)
+							proto_tree_add_item(reqresp_tree, hf_kismet_server_name, tvb, offset+1, tokenlen-2, ENC_ASCII);
+						else
+							proto_tree_add_item(reqresp_tree, hf_kismet_server_name, tvb, offset, tokenlen, ENC_ASCII);
 
 						offset += (int) (next_token - line);
 						linelen -= (int) (next_token - line);
