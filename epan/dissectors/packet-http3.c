@@ -1211,9 +1211,13 @@ decode_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
 
         DISSECTOR_ASSERT(decoder);
         DISSECTOR_ASSERT(header_data);
-        DISSECTOR_ASSERT(header_data->encoded.bytes == NULL);
-        DISSECTOR_ASSERT(header_data->encoded.len == 0);
-        DISSECTOR_ASSERT(header_data->header_fields == NULL);
+        if (header_data->encoded.bytes != NULL || header_data->encoded.len != 0 ||
+            header_data->header_fields != NULL) {
+            /* The header data block was already used by another frame. */
+            proto_tree_add_expert_format(tree, pinfo, &ei_http3_header_decoding_failed, tvb, tvb_offset, 0,
+                "HTTP3 header data block already in use");
+            return tvb_offset;
+        }
 
         header_data->encoded.bytes = tvb_memdup(wmem_file_scope(), tvb, tvb_offset, length);
         header_data->encoded.pos   = 0;
@@ -2148,7 +2152,7 @@ dissect_http3_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int off
     } break;
     case HTTP3_HEADERS: {
         tvbuff_t *next_tvb = tvb_new_subset_length(tvb, offset, payload_length);
-        dissect_http3_headers(next_tvb, pinfo, ft_tree, 0, offset, stream_info, http3_stream);
+        dissect_http3_headers(next_tvb, pinfo, ft_tree, 0, 0, stream_info, http3_stream);
     } break;
     case HTTP3_CANCEL_PUSH: {
         uint64_t push_id;
@@ -2168,7 +2172,7 @@ dissect_http3_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int off
         proto_item_append_text(ti_ft, " Push ID=%" PRIu64, push_id);
         if (payload_length > push_id_len) {
             tvbuff_t *next_tvb = tvb_new_subset_length(tvb, offset + push_id_len, payload_length - push_id_len);
-            dissect_http3_headers(next_tvb, pinfo, ft_tree, 0, offset + push_id_len, stream_info, http3_stream);
+            dissect_http3_headers(next_tvb, pinfo, ft_tree, 0, 0, stream_info, http3_stream);
         }
     } break;
     case HTTP3_GOAWAY: {
