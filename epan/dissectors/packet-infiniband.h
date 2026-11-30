@@ -21,6 +21,7 @@ typedef struct {
     uint64_t service_id;         /* service id specified when the (RC) channel was set-up */
     bool client_to_server;  /* message direction */
     bool do_rc_send_reassembling; /* the subdissector requested RC Send reassembling */
+    uint32_t rc_reassembling_start_frame; /* first frame that used RC Send reassembling */
     heur_dtbl_entry_t *rc_hdtbl_entry;
     uint32_t src_qp;             /* originator src qp as this is not present in RC packets */
 

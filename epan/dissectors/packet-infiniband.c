@@ -1789,14 +1789,26 @@ static int
 dissect_roce(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
     /* this is a RoCE packet, so signal the IB dissector not to look for LRH */
+    port_type saved_ptype = pinfo->ptype;
+    uint32_t saved_srcport = pinfo->srcport;
+    uint32_t saved_destport = pinfo->destport;
     dissect_infiniband_common(tvb, pinfo, tree, IB_PACKET_STARTS_WITH_GRH);
+    pinfo->ptype = saved_ptype;
+    pinfo->srcport = saved_srcport;
+    pinfo->destport = saved_destport;
     return tvb_captured_length(tvb);
 }
 
 static int
 dissect_infiniband(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
+    port_type saved_ptype = pinfo->ptype;
+    uint32_t saved_srcport = pinfo->srcport;
+    uint32_t saved_destport = pinfo->destport;
     dissect_infiniband_common(tvb, pinfo, tree, IB_PACKET_STARTS_WITH_LRH);
+    pinfo->ptype = saved_ptype;
+    pinfo->srcport = saved_srcport;
+    pinfo->destport = saved_destport;
     return tvb_captured_length(tvb);
 }
 
@@ -1838,7 +1850,7 @@ dissect_infiniband_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, i
     struct infinibandinfo info = { NULL, 0, 0, 0, 0, 0, 0, 0, false, false};
     int32_t nextHeaderSequence = -1; /* defined by this dissector. #define which indicates the upcoming header sequence from OpCode */
     uint8_t nxtHdr = 0;              /* Keyed off for header dissection order */
-    uint16_t packetLength = 0;       /* Packet Length.  We track this as tvb_length - offset.   */
+    int32_t packetLength = 0;        /* Packet Length.  We track this as tvb_length - offset.   */
                                     /*  It provides the parsing methods a known size            */
                                     /*   that must be available for that header.                */
     int crc_length = 0;
@@ -1867,7 +1879,7 @@ dissect_infiniband_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, i
         /* this is a RoCE packet, skip LRH parsing */
         col_set_str(pinfo->cinfo, COL_PROTOCOL, "RoCE");
         lnh_val = IBA_GLOBAL;
-        packetLength = tvb_reported_length_remaining(tvb, offset);
+        packetLength = (int32_t)MIN(tvb_reported_length_remaining(tvb, offset), (unsigned)INT32_MAX);
         crclen = 4;
         goto skip_lrh;
     }
@@ -1875,7 +1887,7 @@ dissect_infiniband_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, i
          /* this is a RRoCE packet, skip LRH/GRH parsing and go directly to BTH */
          col_set_str(pinfo->cinfo, COL_PROTOCOL, "RRoCE");
          lnh_val = IBA_LOCAL;
-         packetLength = tvb_reported_length_remaining(tvb, offset);
+         packetLength = (int32_t)MIN(tvb_reported_length_remaining(tvb, offset), (unsigned)INT32_MAX);
          crclen = 4;
          goto skip_lrh;
      }
@@ -2783,10 +2795,14 @@ static bool parse_PAYLOAD_do_rc_send_reassembling(packet_info *pinfo,
         return false;
     }
 
-    if (proto_data->do_rc_send_reassembling) {
+    /* Frames before the one that started reassembling were dissected
+     * without it, so they must be on later passes too. */
+    if (proto_data->do_rc_send_reassembling &&
+        pinfo->num >= proto_data->rc_reassembling_start_frame) {
         *_hdtbl_entry = proto_data->rc_hdtbl_entry;
+        return true;
     }
-    return proto_data->do_rc_send_reassembling;
+    return false;
 }
 
 static tvbuff_t *parse_PAYLOAD_reassemble_tvb(packet_info *pinfo,
@@ -2832,8 +2848,9 @@ static tvbuff_t *parse_PAYLOAD_reassemble_tvb(packet_info *pinfo,
                                     proto_data);
     }
 
-    if (!PINFO_FD_VISITED(pinfo)) {
+    if (!PINFO_FD_VISITED(pinfo) && !proto_data->do_rc_send_reassembling) {
         proto_data->do_rc_send_reassembling = true;
+        proto_data->rc_reassembling_start_frame = pinfo->num;
         proto_data->rc_hdtbl_entry = rc_hdtbl_entry;
     }
 
@@ -3275,7 +3292,7 @@ static bool dissect_eth_over_ib(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 
         /* now create payload entry to show Ethertype */
         PAYLOAD_header_item = proto_tree_add_item(info->payload_tree, hf_infiniband_payload, tvb, 0,
-            tvb_reported_length(tvb) - 6, ENC_NA);
+            -1, ENC_NA);
         proto_item_set_text(PAYLOAD_header_item, "%s", "IBA Payload - appears to be EtherType encapsulated");
         PAYLOAD_header_tree = proto_item_add_subtree(PAYLOAD_header_item, ett_payload);
 
@@ -4104,7 +4121,7 @@ static void parse_CM_DRsp(proto_tree *top_tree, packet_info *pinfo, tvbuff_t *tv
 
     /* connection is closing so remove entry from the connection table */
     connection = try_connection_dissectors(top_tree, pinfo, tvb, &pinfo->dst, MadData, info, local_offset, 224);
-    if (connection)
+    if (connection && !PINFO_FD_VISITED(pinfo))
         remove_connection(MadData->transactionID, &pinfo->dst);
 
     local_offset += 224;
