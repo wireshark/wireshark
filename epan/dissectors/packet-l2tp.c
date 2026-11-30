@@ -2063,12 +2063,21 @@ static void process_control_avps(tvbuff_t *tvb,
 
         /* Special Case for handling Extended Vendor Id */
         if (avp_type == EXTENDED_VENDOR_ID) {
+            /* avp_len is what remains after the 2 byte header */
+            if (avp_len < 6) {
+                proto_tree_add_expert_format(l2tp_avp_tree, pinfo, &ei_l2tp_avp_length, tvb, idx - 2, 2,
+                                             "Extended Vendor ID AVP length must be >= 8, got %u", avp_len + 2);
+                idx += avp_len;
+                continue;
+            }
             idx += 2;
             proto_tree_add_item(l2tp_avp_tree, hf_l2tp_avp_vendor_id,
                                 tvb, idx, 4, ENC_BIG_ENDIAN);
 
 
             idx += 4;
+            /* Skip whatever follows, as the AVP length says */
+            idx += avp_len - 6;
             continue;
         }
         else {
@@ -2616,6 +2625,11 @@ process_l2tpv3_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         idx += 4;
         break;
     case L2TPv3_L2_SPECIFIC_ATM:
+        /*
+         * As per RFC 4454, the T bit specifies whether
+         * we're transporting an OAM cell or an AAL5 frame.
+         */
+        oam_cell = tvb_get_uint8(tvb, idx) & 0x08;
         if (tree) {
             ti = proto_tree_add_item(l2tp_tree, hf_l2tp_l2_spec_atm,
                                      tvb, idx, 4, ENC_NA);
@@ -2625,11 +2639,6 @@ process_l2tpv3_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                                 1, ENC_BIG_ENDIAN);
             proto_tree_add_item(l2_specific, hf_l2tp_l2_spec_t, tvb, idx,
                                 1, ENC_BIG_ENDIAN);
-            /*
-             * As per RFC 4454, the T bit specifies whether
-             * we're transporting an OAM cell or an AAL5 frame.
-             */
-            oam_cell = tvb_get_uint8(tvb, idx) & 0x08;
             proto_tree_add_item(l2_specific, hf_l2tp_l2_spec_g, tvb, idx,
                                 1, ENC_BIG_ENDIAN);
             proto_tree_add_item(l2_specific, hf_l2tp_l2_spec_c, tvb, idx,
