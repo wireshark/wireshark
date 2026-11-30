@@ -182,7 +182,10 @@ static QIcon inheritedSizedIcon(const char *name, const QColor &color)
     QSize size(inherited_icon_size(), inherited_icon_size());
     qreal ratio = qApp->devicePixelRatio();
     QIcon icon;
-    ThemedIcon themed(name);
+    // Selected rows draw their text in HighlightedText
+    ThemedIcon themed(QStringLiteral(":/svg_icons/%1.svg").arg(QLatin1String(name)),
+                      ThemeManager::PaletteText, ThemeManager::NoRole,
+                      ThemeManager::PaletteHighlightedText, size);
     QPixmap normal = themed.pixmap(size, ratio, QIcon::Normal);
     if (color.isValid()) {
         // Draw the icon in the given color, keeping its shape
