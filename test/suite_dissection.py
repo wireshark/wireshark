@@ -97862,6 +97862,30 @@ class TestDissectLdp:
         assert stdout.splitlines() == ['8738,100,100,5\t17,1,1,1\t0x0005,0x0004,0x0007,0x0005']
 
 
+class TestDissectLdss:
+    def test_ldss_digest_at_frame_end(self, cmd_tshark, capture_file, test_env):
+        '''A broadcast offer and a TCP pull request whose digest line
+        (md5: and 62 hex digits) runs to the very end of the frame: the
+        digest is decoded from the line only (the 31 bytes, zero padded to
+        32), without an error, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ldss_digest_end.pcap.gz'), '-Y', 'ldss',
+                    '-Tfields', '-eframe.number', '-eldss.digest_type',
+                    '-eldss.digest', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['1', '1', '0' * 64, 'LDSS Broadcast (Will send - offer)'],
+                ['5', '1', '0123456789abcdef' * 3 + '0123456789abcd00',
+                 'LDSS File Transfer (Requesting file - pull)']]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ldss_digest_end.pcap.gz'),
+                    '-Y', 'ldss && (_ws.malformed || _ws.expert.severity >= error)',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout == ''
+
+
 class TestDissectLg8979:
     # L&G 8979 has no default port: the capture uses TCP port 29998
     OPTS = ('-d', 'tcp.port==29998,lg8979')
