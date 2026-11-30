@@ -60,6 +60,8 @@ ProtocolIE-Field/value ie_field_value
 #.FN_PARS ProtocolExtensionField/extensionValue  FN_VARIANT=_pdu_new  TYPE_REF_FN=dissect_ProtocolExtensionFieldExtensionValue
 
 #.FN_PARS Payload-Type VAL_PTR=&PayloadType
+#.FN_FTR Payload-Type
+  register_frame_end_routine(actx->pinfo, lcsap_frame_end);
 
 # LCSAP connectionless-transfer
 # procedures, which according to 3GPP TS 29.171 LCS-AP, can only contain an LPPa
@@ -68,6 +70,7 @@ ProtocolIE-Field/value ie_field_value
 #.FN_HDR Connectionless-Information
 
   PayloadType = 1;  /* LPPa */
+  register_frame_end_routine(actx->pinfo, lcsap_frame_end);
 
 #.FN_BODY APDU VAL_PTR = &parameter_tvb
 

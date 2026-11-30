@@ -30,6 +30,7 @@
 
 #include "packet-ber.h"
 #include "packet-per.h"
+#include "packet-frame.h"
 #include "packet-e212.h"
 #include "packet-sccp.h"
 #include "packet-lcsap.h"
@@ -336,6 +337,17 @@ static uint32_t ProcedureCode;
 static uint32_t ProtocolIE_ID;
 static uint32_t ProtocolExtensionID;
 static uint32_t PayloadType = -1;
+
+/*
+ * PayloadType is set while one message is dissected. Reset it at the
+ * end of the frame, so that an APDU reached directly through the
+ * "lcsap.ies" table doesn't use the value of an earlier frame.
+ */
+static void
+lcsap_frame_end(void)
+{
+  PayloadType = -1;
+}
 
 /* Dissector handles */
 static dissector_handle_t lcsap_handle;
@@ -2224,6 +2236,9 @@ dissect_lcsap_Payload_Type(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *a
   offset = dissect_per_enumerated(tvb, offset, actx, tree, hf_index,
                                      2, &PayloadType, true, 0, NULL);
 
+  register_frame_end_routine(actx->pinfo, lcsap_frame_end);
+
+
   return offset;
 }
 
@@ -2481,6 +2496,7 @@ static unsigned
 dissect_lcsap_Connectionless_Information(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
 
   PayloadType = 1;  /* LPPa */
+  register_frame_end_routine(actx->pinfo, lcsap_frame_end);
 
   offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
                                    ett_lcsap_Connectionless_Information, Connectionless_Information_sequence);
