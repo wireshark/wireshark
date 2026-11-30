@@ -1203,6 +1203,11 @@ dissect_lg8979(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
                     break;
 
                 default:
+                    /* Unknown function code: skip its data so the next block starts in the right place */
+                    if (data_len > 0) {
+                        call_data_dissector(tvb_new_subset_length(tvb, offset, data_len), pinfo, lg8979_tree);
+                        offset += data_len;
+                    }
                     break;
             }
 
