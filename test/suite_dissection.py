@@ -96609,6 +96609,26 @@ class TestDissectLbmpdm:
                                   'frame.number', 'lbmpdm.def_id')
         assert rows == [['32', ''], ['34', ''], ['35', ''], ['50', '']]
 
+    def test_lbmpdm_array_and_offsets(self, cmd_tshark, capture_file, test_env):
+        '''lbmpdm_array_and_offsets.pcap.gz: in frame 1 an array of 1000
+        timestamps has an element length of 0xFFFFFFF4 that used to move
+        the offset backwards; the element is reported once with the
+        invalid field length expert info and the array ends. In frame 2
+        an offset table with ids 0, 65534 and 65535 is followed by 20 data
+        segments; field 0 is decoded in each of them and the undefined
+        ids add nothing. One pass and two passes agree.'''
+        cap = capture_file('lbmpdm_array_and_offsets.pcap.gz')
+        for passes in ((), ('-2',)):
+            expert = subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-Y', '_ws.expert',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message'),
+                encoding='utf-8', env=test_env, timeout=120)
+            assert expert.splitlines() == ['1\tArray element has zero length']
+            fields = subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-Y', 'frame.number == 2',
+                    '-Tfields', '-elbmpdm.segment_ofs.entry.id', '-elbmpdm.field.id', '-elbmpdm.field.type'),
+                encoding='utf-8', env=test_env, timeout=120)
+            assert fields.splitlines() == ['\t'.join(['0,65534,65535', ','.join(['0'] * 20), ','.join(['3'] * 20)])]
+
+
 
 class TestDissectLbmpdmTcp:
     '''LBMPDM-TCP (PDM messages over TCP, ports 14371-14390 by default),
