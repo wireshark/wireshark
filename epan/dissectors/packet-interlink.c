@@ -64,6 +64,7 @@ dissect_interlink(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 	uint8_t		ilb_type;
 	uint8_t		ilb_version;
 	uint16_t		type_version = 0;
+	uint16_t		block_length;
 	dissector_handle_t	handle;
 	tvbuff_t	*next_tvb;
 
@@ -109,6 +110,8 @@ dissect_interlink(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 	col_append_fstr(pinfo->cinfo, COL_INFO, "Type: %d, Version: %d",
 		ilb_type, ilb_version);
 
+	block_length = tvb_get_letohs(tvb, offset + 2);
+
 	if (ilb_tree) {
 		proto_tree_add_item(ilb_tree, hf_interlink_block_type, tvb, offset, 1, ENC_BIG_ENDIAN);
 		offset += 1;
@@ -120,8 +123,12 @@ dissect_interlink(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 		offset += 4;
 	}
 
-	/* Generate a new tvb for the rest. */
-	next_tvb = tvb_new_subset_remaining(tvb, offset);
+	/* Generate a new tvb for the rest, limited to the block length
+	 * when that is present and shorter than the rest of the packet. */
+	if (block_length != 0 && (unsigned)block_length < tvb_reported_length_remaining(tvb, offset))
+		next_tvb = tvb_new_subset_length(tvb, offset, block_length);
+	else
+		next_tvb = tvb_new_subset_remaining(tvb, offset);
 
 	/* Probably a sub-dissector exists for this type/version combination. */
 	handle = dissector_get_uint_handle(subdissector_table, type_version);
@@ -139,7 +146,8 @@ dissect_interlink(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 static bool
 dissect_interlink_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-	if (!tvb_bytes_exist(tvb, 0, 4)) {
+	/* Magic, header and block header: 16 bytes */
+	if (!tvb_bytes_exist(tvb, 0, 16)) {
 		return false;
 	}
 	if (
