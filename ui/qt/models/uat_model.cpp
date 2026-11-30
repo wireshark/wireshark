@@ -667,10 +667,15 @@ bool UatModel::insertRows(int row, int count, const QModelIndex &/*parent*/)
     beginInsertRows(QModelIndex(), row, row);
 
     // Initialize with empty values, caller should use setData to populate it.
+    // A new record is enabled.
     void *record = g_malloc0(uat_->record_size);
     for (int col = 0; col < columnCount(); col++) {
         uat_field_t *field = &uat_->fields[col];
-        field->cb.set(record, "", 0, field->cbdata.set, field->fld_data);
+        if (col == uat_->enabled_field && field->mode == PT_TXTMOD_BOOL) {
+            field->cb.set(record, "true", 4, field->cbdata.set, field->fld_data);
+        } else {
+            field->cb.set(record, "", 0, field->cbdata.set, field->fld_data);
+        }
     }
     uat_insert_record_idx(uat_, row, record);
     if (uat_->free_cb) {
