@@ -3377,6 +3377,34 @@ WS_DLL_PUBLIC tvbuff_t *tvb_uncompress_zlib(tvbuff_t *tvb, const unsigned offset
 WS_DLL_PUBLIC tvbuff_t *tvb_child_uncompress_zlib(tvbuff_t *parent, tvbuff_t *tvb,
     const unsigned offset, unsigned comprlen);
 
+/**
+ * @brief Like @ref tvb_uncompress_zlib, but fails if the uncompressed data
+ *        would be longer than `max_out` octets.
+ *
+ * @param tvb       The tvbuff_t containing compressed data.
+ * @param offset    The offset in the tvbuff where compressed data begins.
+ * @param comprlen  The number of bytes of compressed data to uncompress.
+ * @param max_out   The maximum allowed length of the uncompressed data.
+ *
+ * @return A new tvbuff_t with uncompressed data, or NULL on failure.
+ */
+WS_DLL_PUBLIC tvbuff_t *tvb_uncompress_zlib_max(tvbuff_t *tvb, const unsigned offset,
+    unsigned comprlen, unsigned max_out);
+
+/**
+ * @brief Like @ref tvb_child_uncompress_zlib, with a maximum output length.
+ *
+ * @param parent    The parent tvbuff_t to which the result is attached.
+ * @param tvb       The tvbuff_t containing compressed data.
+ * @param offset    The offset in the tvbuff where compressed data begins.
+ * @param comprlen  The number of bytes of compressed data to uncompress.
+ * @param max_out   The maximum allowed length of the uncompressed data.
+ *
+ * @return A new tvbuff_t attached to `parent`, or NULL on failure.
+ */
+WS_DLL_PUBLIC tvbuff_t *tvb_child_uncompress_zlib_max(tvbuff_t *parent, tvbuff_t *tvb,
+    const unsigned offset, unsigned comprlen, unsigned max_out);
+
 /* From tvbuff_brotli.c */
 
 /**
