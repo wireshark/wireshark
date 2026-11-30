@@ -366,7 +366,7 @@ dissect_lltd_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t o
         }
         else
         {
-            type_tree = proto_tree_add_subtree(tree, tvb, offset+2, 4, ett_characteristics, &type_item, "Characteristics");
+            type_tree = proto_tree_add_subtree(tlv_tree, tvb, offset+2, 4, ett_characteristics, &type_item, "Characteristics");
             proto_tree_add_item(type_tree, hf_lltd_char_p, tvb, offset+2, 4, ENC_BIG_ENDIAN);
             proto_tree_add_item(type_tree, hf_lltd_char_x, tvb, offset+2, 4, ENC_BIG_ENDIAN);
             proto_tree_add_item(type_tree, hf_lltd_char_f, tvb, offset+2, 4, ENC_BIG_ENDIAN);
@@ -523,7 +523,7 @@ dissect_lltd_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t o
         proto_tree_add_item(tlv_tree, hf_lltd_sees_list_working_set, tvb, offset+2, 2, ENC_BIG_ENDIAN);
         break;
     case 0x1B: /* Repeater AP Lineage */
-        type_tree = proto_tree_add_subtree(tree, tvb, offset+2, length, ett_repeater_ap_lineage, NULL, "Repeater AP Lineage");
+        type_tree = proto_tree_add_subtree(tlv_tree, tvb, offset+2, length, ett_repeater_ap_lineage, NULL, "Repeater AP Lineage");
         for (i = 0; i < length; i += 6)
             proto_tree_add_item(type_tree, hf_lltd_repeater_ap_lineage, tvb, offset+2+i, 6, ENC_NA);
 
@@ -621,7 +621,7 @@ dissect_lltd_discovery(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int 
         if (temp16 > 0)
         {
             func_tree = proto_tree_add_subtree(tree, tvb, offset+16, temp16*20, ett_recvee_descs, NULL, "RecveeDescs");
-            for (loop_offset = 0; loop_offset < temp16*14; loop_offset += 20)
+            for (loop_offset = 0; loop_offset < temp16*20; loop_offset += 20)
             {
                 func_subtree = proto_tree_add_subtree(func_tree, tvb, offset+16+loop_offset, 20,
                                                     ett_recvee_descs_item, NULL, "RecveeDescs Item");
@@ -745,15 +745,15 @@ dissect_lltd_qos(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset
         temp16 = tvb_get_uint8(tvb, offset+17);
         if (temp16 > 0)
         {
-            func_tree = proto_tree_add_subtree(tree, tvb, offset+18, temp16*4, ett_qos_snapshot_list, NULL, "Snapshot List");
-            for (loop_offset = 0; loop_offset < temp16*4; loop_offset += 4)
+            func_tree = proto_tree_add_subtree(tree, tvb, offset+18, temp16*8, ett_qos_snapshot_list, NULL, "Snapshot List");
+            for (loop_offset = 0; loop_offset < temp16*8; loop_offset += 8)
             {
-                func_subtree = proto_tree_add_subtree(func_tree, tvb, offset+18+loop_offset, 4, ett_qos_snapshot_item, NULL, "Snapshot");
+                func_subtree = proto_tree_add_subtree(func_tree, tvb, offset+18+loop_offset, 8, ett_qos_snapshot_item, NULL, "Snapshot");
 
-                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_bytes_recv, tvb, offset+16+loop_offset, 2, ENC_BIG_ENDIAN);
-                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_packets_recv, tvb, offset+16+loop_offset+2, 2, ENC_BIG_ENDIAN);
-                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_bytes_sent, tvb, offset+16+loop_offset+4, 2, ENC_BIG_ENDIAN);
-                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_packets_sent, tvb, offset+16+loop_offset+6, 2, ENC_BIG_ENDIAN);
+                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_bytes_recv, tvb, offset+18+loop_offset, 2, ENC_BIG_ENDIAN);
+                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_packets_recv, tvb, offset+18+loop_offset+2, 2, ENC_BIG_ENDIAN);
+                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_bytes_sent, tvb, offset+18+loop_offset+4, 2, ENC_BIG_ENDIAN);
+                proto_tree_add_item(func_subtree, hf_lltd_qos_snapshot_packets_sent, tvb, offset+18+loop_offset+6, 2, ENC_BIG_ENDIAN);
             }
         }
         break;
