@@ -1620,6 +1620,11 @@ static int dissect_jxta_message_element_1(tvbuff_t * tvb, packet_info * pinfo, p
         return -needed;
     }
 
+    /* Called only to measure the element: do not dissect it a second time */
+    if (names_table == NULL) {
+        return offset;
+    }
+
     /* Second pass : build the proto tree */
     unsigned tree_offset = 0;
     proto_item *jxta_elem_tree_item = proto_tree_add_item(tree, hf_jxta_element, tvb, tree_offset, -1, ENC_NA);
@@ -1882,6 +1887,11 @@ static int dissect_jxta_message_element_2(tvbuff_t * tvb, packet_info * pinfo, p
         return -needed;
     }
 
+    /* Called only to measure the element: do not dissect it a second time */
+    if (names_table == NULL) {
+        return offset;
+    }
+
     /* Second (optional) pass : build the proto tree */
     unsigned tree_offset = 0;
     proto_item *jxta_elem_tree_item = proto_tree_add_item(tree, hf_jxta_element, tvb, tree_offset, -1, ENC_NA);
@@ -1993,7 +2003,9 @@ static int dissect_jxta_message_element_2(tvbuff_t * tvb, packet_info * pinfo, p
     if ((flags & JXTAMSG2_ELMFLAG_SIGNATURE) != 0) {
         tvbuff_t *jxta_message_element_tvb = tvb_new_subset_remaining(tvb, tree_offset);
 
-        tree_offset += dissect_jxta_message_element_1(jxta_message_element_tvb, pinfo, jxta_elem_tree, names_count, names_table);
+        increment_dissection_depth(pinfo);
+        tree_offset += dissect_jxta_message_element_2(jxta_message_element_tvb, pinfo, jxta_elem_tree, names_count, names_table);
+        decrement_dissection_depth(pinfo);
     }
 
     proto_item_set_end(jxta_elem_tree_item, tvb, tree_offset);
