@@ -6973,6 +6973,10 @@ static int hf_ieee80211_vs_huawei_subtype;
 static int hf_ieee80211_vs_huawei_apname;
 static int hf_ieee80211_vs_huawei_data;
 
+static int hf_ieee80211_vs_eero_type;
+static int hf_ieee80211_vs_eero_ap_name;
+static int hf_ieee80211_vs_eero_data;
+
 static int hf_ieee80211_vs_mist_type;
 static int hf_ieee80211_vs_mist_ap_name;
 static int hf_ieee80211_vs_mist_data;
@@ -22285,6 +22289,44 @@ dissect_vendor_ie_common(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, ie
   else
   {
     proto_tree_add_item(tree, hf_data, tvb, offset, tvb_reported_length_remaining(tvb, offset), ENC_NA);
+  }
+
+  return tvb_captured_length(tvb);
+}
+
+#define EERO_APNAME 0x05
+static const value_string ieee80211_vs_eero_type_vals[] = {
+    { EERO_APNAME, "AP Name"},
+    { 0,           NULL }
+};
+
+/*
+ * eero sends the AP name as UTF-8, so this does not use
+ * dissect_vendor_ie_common(), which decodes the name as ASCII.
+ */
+static int
+dissect_vendor_ie_eero(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data)
+{
+  ieee80211_tagged_field_data_t* field_data = (ieee80211_tagged_field_data_t*)data;
+  int offset = 0;
+  uint32_t type;
+  const uint8_t* apname;
+
+  /* VS OUI Type */
+  proto_tree_add_item_ret_uint(tree, hf_ieee80211_vs_eero_type, tvb, offset, 1, ENC_NA, &type);
+  proto_item_append_text(field_data->item_tag, ": %s", val_to_str_const(type, ieee80211_vs_eero_type_vals, "Unknown"));
+  offset += 1;
+
+  switch (type) {
+  case EERO_APNAME:
+    proto_tree_add_item_ret_string(tree, hf_ieee80211_vs_eero_ap_name, tvb, offset,
+      tvb_reported_length_remaining(tvb, offset), ENC_UTF_8 | ENC_NA, pinfo->pool, &apname);
+    proto_item_append_text(field_data->item_tag, " (%s)", apname);
+    break;
+
+  default:
+    proto_tree_add_item(tree, hf_ieee80211_vs_eero_data, tvb, offset, tvb_reported_length_remaining(tvb, offset), ENC_NA);
+    break;
   }
 
   return tvb_captured_length(tvb);
@@ -56245,6 +56287,22 @@ proto_register_ieee80211(void)
        FT_BYTES, BASE_NONE, NULL, 0,
        NULL, HFILL }},
 
+    /* Vendor Specific : eero */
+    { &hf_ieee80211_vs_eero_type,
+     {"Subtype", "wlan.vs.eero.type",
+      FT_UINT8, BASE_HEX, VALS(ieee80211_vs_eero_type_vals), 0,
+      NULL, HFILL } },
+
+    {&hf_ieee80211_vs_eero_ap_name,
+     {"AP Name", "wlan.vs.eero.apname",
+       FT_STRING, BASE_NONE, NULL, 0,
+       NULL, HFILL }},
+
+    {&hf_ieee80211_vs_eero_data,
+     {"Data", "wlan.vs.eero.data",
+       FT_BYTES, BASE_NONE, NULL, 0,
+       NULL, HFILL }},
+
     /* Vendor Specific : Mist */
     { &hf_ieee80211_vs_mist_type,
      {"Subtype", "wlan.vs.mist.type",
@@ -64229,6 +64287,7 @@ proto_reg_handoff_ieee80211(void)
   dissector_add_uint("wlan.tag.vendor.oui", OUI_ZEBRA_EXTREME, create_checked_tag_handle(dissect_vendor_ie_extreme));
   dissector_add_uint("wlan.tag.vendor.oui", OUI_AEROHIVE, create_checked_tag_handle(dissect_vendor_ie_aerohive));
   dissector_add_uint("wlan.tag.vendor.oui", OUI_HUAWEI, create_checked_tag_handle(dissect_vendor_ie_huawei));
+  dissector_add_uint("wlan.tag.vendor.oui", OUI_EERO, create_checked_tag_handle(dissect_vendor_ie_eero));
   dissector_add_uint("wlan.tag.vendor.oui", OUI_MIST, create_checked_tag_handle(dissect_vendor_ie_mist));
   dissector_add_uint("wlan.tag.vendor.oui", OUI_UBIQUITI, create_checked_tag_handle(dissect_vendor_ie_ubiquiti));
   dissector_add_uint("wlan.tag.vendor.oui", OUI_METER, create_checked_tag_handle(dissect_vendor_ie_meter));
