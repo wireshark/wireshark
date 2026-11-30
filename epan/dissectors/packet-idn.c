@@ -561,7 +561,7 @@ static int dissect_idn_dmx_sample_values(tvbuff_t *tvb, packet_info* pinfo, int 
 
 	for(i=0; i+16<=data_size; i+=16) {
 		values = wmem_strbuf_new(pinfo->pool, "");
-		for(j=1; j<16; j++){
+		for(j=0; j<16; j++){
 			wmem_strbuf_append_printf(values, " %3u", tvb_get_uint8(tvb, offset+j));
 		}
 		proto_tree_add_bytes_format(idn_dmx_subtree, hf_idn_gts_sample, tvb, offset, 16, NULL, "%3d: %s", base+i+1, wmem_strbuf_get_str(values));
@@ -651,6 +651,10 @@ static int dissect_idn_dmx_data(tvbuff_t *tvb, packet_info *pinfo, int offset, p
 			idn_dmx_subtree = proto_tree_add_subtree_format(idn_samples_tree, tvb, offset, data_size, ett_dmx_subtree, NULL, "Range: %3d - %3d", base[i], base_value+data_size);
 		}else {
 			int	base_size = MAX_CHANNELS - base_value;
+			if(base_size < 0) {
+				expert_add_info_format(pinfo, idn_samples_tree, &ei_idn_channels_over, "Over %5d Channels", MAX_CHANNELS);
+				return offset;
+			}
 			data_size = tvb_reported_length_remaining(tvb, offset);
 			if(data_size > base_size) {
 				data_size = base_size;
@@ -912,7 +916,12 @@ static int dissect_idn_laser_dictionary(tvbuff_t *tvb, int offset, proto_tree *i
 	proto_tree *gts_tree = proto_tree_add_subtree(idn_tree, tvb, offset, -1, ett_dic_tree, NULL, "Dictionary");
 
 	/* Reset the sample column data */
-	config->sample_column_string = wmem_strbuf_new_len(wmem_file_scope(), "", 0);
+	if (config->sample_column_string == NULL) {
+		config->sample_column_string = wmem_strbuf_new_len(wmem_file_scope(), "", 0);
+	} else {
+		/* Reuse the string instead of allocating a new one on every pass */
+		wmem_strbuf_truncate(config->sample_column_string, 0);
+	}
 	wmem_strbuf_append(config->sample_column_string, "(");
 	for(i=0; i < config->word_count*2; i++) {
 		catsub = tvb_get_uint16(tvb, offset, ENC_BIG_ENDIAN);
@@ -1324,13 +1333,13 @@ static int dissect_idn_formatted_audio_samples(tvbuff_t *tvb, packet_info *pinfo
 	wmem_strbuf_t *group_numbers;
 
 	if (channels == 0 || byte_len <= 0) {
-		expert_add_info_format(NULL, idn_tree, &ei_idn_audio_sample_size_mismatch, "Audio samples with zero channels or zero sample length");
+		expert_add_info_format(pinfo, idn_tree, &ei_idn_audio_sample_size_mismatch, "Audio samples with zero channels or zero sample length");
 		return offset;
 	}
 
 	uint16_t expected_length = max_samples * byte_len * channels;
 	if(expected_length != tvb_reported_length_remaining(tvb, offset)) {
-		expert_add_info_format(NULL, idn_tree, &ei_idn_audio_sample_size_mismatch, "Audio sample size mismatch: expected %u bytes, got %u bytes (max_samples:%u, channels %u, byte_len: %d)",expected_length, tvb_reported_length_remaining(tvb, offset), max_samples, channels, byte_len);
+		expert_add_info_format(pinfo, idn_tree, &ei_idn_audio_sample_size_mismatch, "Audio sample size mismatch: expected %u bytes, got %u bytes (max_samples:%u, channels %u, byte_len: %d)",expected_length, tvb_reported_length_remaining(tvb, offset), max_samples, channels, byte_len);
 	}
 	{
 		/* Do not claim more samples than the remaining bytes can hold. */
@@ -1601,22 +1610,22 @@ static bool add_stagefeed_info(tvbuff_t *tvb, int offset, packet_info *pinfo) {
 	uint8_t first_byte = tvb_get_uint8(tvb, offset);
 	switch (first_byte) {
 	case 0x70:
-		expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Start", first_byte);
+		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Start", first_byte);
 		 col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x70: Start");
 		return true;
 		break;
 	case 0x71:
-		expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Stop", first_byte);
+		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Stop", first_byte);
 		col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x71: Stop");
 		return true;
 		break;
 	case 0x78:
-		expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Request", first_byte);
+		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Request", first_byte);
 		col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x78: Drainroute Request");
 		return true;
 		break;
 	case 0x79:
-		expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Response", first_byte);
+		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Response", first_byte);
 		col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x79: Drainroute Response");
 		return true;
 		break;
