@@ -25,6 +25,7 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/in_cksum.h>
 #include <epan/sequence_analysis.h>
 #include <epan/to_str.h>
@@ -885,10 +886,10 @@ dissect_interface_information_object(tvbuff_t * tvb, packet_info *pinfo, int off
 
 			proto_tree_add_item(int_name_object_tree, hf_icmp_int_info_name_length, tvb, offset, 1, ENC_BIG_ENDIAN);
 			offset += 1;
-		}
-		if (obj_end_offset >= offset + int_name_length) {
-			proto_tree_add_item(int_name_object_tree, hf_icmp_int_info_name_string, tvb, offset, int_name_length - 1, ENC_ASCII);
-			offset += int_name_length - 1;
+			if (obj_end_offset >= offset + int_name_length) {
+				proto_tree_add_item(int_name_object_tree, hf_icmp_int_info_name_string, tvb, offset, int_name_length - 1, ENC_ASCII);
+				offset += int_name_length - 1;
+			}
 		}
 	}
 	/* MTU Sub Object */
@@ -933,7 +934,17 @@ dissect_interface_identification_object(tvbuff_t * tvb, packet_info* pinfo, int 
 
 	switch(c_type) {
 		case ICMP_EXT_ECHO_IDENT_NAME:
-			proto_tree_add_item(ext_object_tree, hf_icmp_int_ident_name_string, tvb, offset, obj_length - 4, ENC_ASCII);
+			{
+				int name_len = (int)tvb_reported_length_remaining(tvb, offset);
+				if (obj_length < 4) {
+					name_len = 0;
+				} else if (name_len > obj_length - 4) {
+					name_len = obj_length - 4;
+				}
+				if (name_len > 0) {
+					proto_tree_add_item(ext_object_tree, hf_icmp_int_ident_name_string, tvb, offset, name_len, ENC_ASCII);
+				}
+			}
 			break;
 		case ICMP_EXT_ECHO_IDENT_INDEX:
 			proto_tree_add_item(ext_object_tree, hf_icmp_int_ident_index, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -1508,6 +1519,20 @@ capture_icmp(const unsigned char *pd _U_, int offset _U_, int len _U_, capture_p
 	return true;
 }
 
+/* Dissect the IP datagram carried in an ICMP error. Restore the "we're
+ * inside an error packet" flag also if the embedded datagram throws. */
+static void
+call_ip_in_error_pkt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool save_in_error_pkt)
+{
+	TRY {
+		call_dissector(ip_handle, tvb, pinfo, tree);
+	}
+	FINALLY {
+		pinfo->flags.in_error_pkt = save_in_error_pkt;
+	}
+	ENDTRY;
+}
+
 /*
  * RFC 792 for basic ICMP.
  * RFC 1191 for ICMP_FRAG_NEEDED (with MTU of next hop).
@@ -1860,7 +1885,7 @@ dissect_icmp(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* data)
 			ti = proto_tree_add_item(icmp_tree, hf_icmp_data, next_tvb, 0, -1, ENC_NA);
 			expert_add_info(pinfo, ti, &ei_icmp_nested_error);
 		} else {
-			call_dissector(ip_handle, next_tvb, pinfo, icmp_tree);
+			call_ip_in_error_pkt(next_tvb, pinfo, icmp_tree, save_in_error_pkt);
 		}
 
 		/* Restore the "we're inside an error packet" flag. */
@@ -1873,8 +1898,14 @@ dissect_icmp(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* data)
 		    && (tvb_get_ntohs(tvb, 8 + 2) <= 128
 			|| favor_icmp_mpls_ext)) {
 			int ext_offset = MAX(icmp_original_dgram_length * 4, 128) + 8;
-			tvbuff_t * extension_tvb = tvb_new_subset_remaining(tvb, ext_offset);
-			dissect_icmp_extension(extension_tvb, pinfo, icmp_tree, NULL);
+			if ((unsigned)ext_offset >= tvb_reported_length(tvb)) {
+				proto_tree_add_expert_format(icmp_tree, pinfo, &ei_icmp_ext_obj_len_invalid, tvb, 5, 1,
+						"Original datagram length (%u words) places the extension structure beyond the end of the packet",
+						icmp_original_dgram_length);
+			} else {
+				tvbuff_t * extension_tvb = tvb_new_subset_remaining(tvb, ext_offset);
+				dissect_icmp_extension(extension_tvb, pinfo, icmp_tree, NULL);
+			}
 		}
 		break;
 	case ICMP_ECHOREPLY:
