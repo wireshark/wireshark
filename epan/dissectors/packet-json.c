@@ -623,6 +623,9 @@ json_key_lookup_array(proto_tree* tree, tvbuff_t* tvb, packet_info* pinfo, const
 	return ti;
 }
 
+#define JSON_MAX_PATH_LEN 1024
+#define JSON_PATH_TOO_LONG "[path too long]"
+
 static char*
 join_strings(wmem_allocator_t *pool, const char* string_a, const char* string_b, char separator)
 {
@@ -633,6 +636,13 @@ join_strings(wmem_allocator_t *pool, const char* string_a, const char* string_b,
 	if (string_b == NULL)
 	{
 		return NULL;
+	}
+
+	/* The path is copied for every member, array and value; bound it
+	 * so that a long key does not make the copies quadratic. */
+	if (strlen(string_a) + strlen(string_b) + 1 > JSON_MAX_PATH_LEN)
+	{
+		return wmem_strdup(pool, JSON_PATH_TOO_LONG);
 	}
 
 	wmem_strbuf_t* output_string_buffer = wmem_strbuf_new(pool, string_a);
@@ -2083,6 +2093,12 @@ jsonplus_build_json_path(wmem_allocator_t *pool, const char **path_parts, int de
 			wmem_strbuf_append_c(path_buf, '.');
 		}
 		wmem_strbuf_append(path_buf, path_parts[i]);
+		/* Bound the path, it is copied for every node */
+		if (wmem_strbuf_get_len(path_buf) > JSON_MAX_PATH_LEN) {
+			wmem_strbuf_truncate(path_buf, JSON_MAX_PATH_LEN);
+			wmem_strbuf_append(path_buf, "...");
+			break;
+		}
 	}
 
 	return wmem_strbuf_finalize(path_buf);
