@@ -84625,6 +84625,27 @@ class TestDissectImap:
                 ), encoding='utf-8', env=test_env)
             assert stdout.split() == ['6', '5', '8', '7', '46', '45']
 
+    def test_imap_fetch_lines_and_literals(self, cmd_tshark, capture_file, test_env):
+        '''imap_fetch_lines.pcap.gz: a FETCH response of 336 lines without
+        a literal (reassembled from four segments, frame 7), one FETCH
+        response whose literal follows the parenthesis (frame 8) and one
+        whose "(" is on the next line (frame 9). The literals of frames 8
+        and 9 are dissected as IMF, in one and two passes; the first PDU is
+        reassembled whole (4387 bytes from frames 4 to 7).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('imap_fetch_lines.pcap.gz'),
+                    '-Y', 'imap && frame.number >= 7',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-eimf.subject', '-etcp.reassembled.length',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '7\tIMAP/IMF\t\t4387\t',
+                '8\tIMAP/IMF\tliteral after the parenthesis\t\t',
+                '9\tIMAP/IMF\tparenthesis on the next line\t\t',
+            ]
+
 
 class TestDissectImf:
     '''IMF (Internet Message Format) from the synthetic capture
