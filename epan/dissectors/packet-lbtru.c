@@ -39,10 +39,37 @@ static int lbtru_tap_handle = -1;
 
 static const address lbtru_null_address = ADDRESS_INIT_NONE;
 
+/*
+ * The transport conversation (source, none, sport, 0) and a client
+ * conversation (source, receiver, sport, rport) can be the same conversation
+ * (for example when an Exported PDU has no address or port tags), so both
+ * kinds of session tree live in one structure.
+ */
+typedef struct
+{
+    wmem_tree_t * transport_sessions;
+    wmem_tree_t * client_sessions;
+} lbtru_conv_data_t;
+
+static lbtru_conv_data_t * lbtru_conv_data_get(conversation_t * conv)
+{
+    lbtru_conv_data_t * conv_data;
+
+    conv_data = (lbtru_conv_data_t *) conversation_get_proto_data(conv, proto_lbtru);
+    if (conv_data == NULL)
+    {
+        conv_data = wmem_new(wmem_file_scope(), lbtru_conv_data_t);
+        conv_data->transport_sessions = wmem_tree_new(wmem_file_scope());
+        conv_data->client_sessions = wmem_tree_new(wmem_file_scope());
+        conversation_add_proto_data(conv, proto_lbtru, (void *) conv_data);
+    }
+    return conv_data;
+}
+
 static lbtru_transport_t * lbtru_transport_find(const address * source_address, uint16_t source_port, uint32_t session_id, uint32_t frame)
 {
     lbtru_transport_t * entry = NULL;
-    wmem_tree_t * session_tree = NULL;
+    lbtru_conv_data_t * conv_data = NULL;
     conversation_t * conv = NULL;
 
     conv = find_conversation(frame, source_address, &lbtru_null_address, CONVERSATION_UDP, source_port, 0, 0);
@@ -59,10 +86,10 @@ static lbtru_transport_t * lbtru_transport_find(const address * source_address, 
                 conv->last_frame = frame;
             }
         }
-        session_tree = (wmem_tree_t *) conversation_get_proto_data(conv, proto_lbtru);
-        if (session_tree != NULL)
+        conv_data = (lbtru_conv_data_t *) conversation_get_proto_data(conv, proto_lbtru);
+        if (conv_data != NULL)
         {
-            entry = (lbtru_transport_t *) wmem_tree_lookup32(session_tree, session_id);
+            entry = (lbtru_transport_t *) wmem_tree_lookup32(conv_data->transport_sessions, session_id);
         }
     }
     return (entry);
@@ -71,7 +98,7 @@ static lbtru_transport_t * lbtru_transport_find(const address * source_address, 
 lbtru_transport_t * lbtru_transport_add(const address * source_address, uint16_t source_port, uint32_t session_id, uint32_t frame)
 {
     lbtru_transport_t * entry = NULL;
-    wmem_tree_t * session_tree = NULL;
+    lbtru_conv_data_t * conv_data = NULL;
     conversation_t * conv = NULL;
 
     conv = find_conversation(frame, source_address, &lbtru_null_address, CONVERSATION_UDP, source_port, 0, 0);
@@ -90,13 +117,8 @@ lbtru_transport_t * lbtru_transport_add(const address * source_address, uint16_t
             conv->last_frame = frame;
         }
     }
-    session_tree = (wmem_tree_t *) conversation_get_proto_data(conv, proto_lbtru);
-    if (session_tree == NULL)
-    {
-        session_tree = wmem_tree_new(wmem_file_scope());
-        conversation_add_proto_data(conv, proto_lbtru, (void *)session_tree);
-    }
-    entry = (lbtru_transport_t *) wmem_tree_lookup32(session_tree, session_id);
+    conv_data = lbtru_conv_data_get(conv);
+    entry = (lbtru_transport_t *) wmem_tree_lookup32(conv_data->transport_sessions, session_id);
     if (entry != NULL)
     {
         return (entry);
@@ -108,7 +130,7 @@ lbtru_transport_t * lbtru_transport_add(const address * source_address, uint16_t
     entry->channel = lbm_channel_assign(LBM_CHANNEL_TRANSPORT_LBTRU);
     entry->next_client_id = 1;
     entry->client_list = wmem_list_new(wmem_file_scope());
-    wmem_tree_insert32(session_tree, session_id, (void *) entry);
+    wmem_tree_insert32(conv_data->transport_sessions, session_id, (void *) entry);
     return (entry);
 }
 
@@ -124,12 +146,12 @@ static lbtru_client_transport_t * lbtru_client_transport_find(lbtru_transport_t 
     client_conv = find_conversation(frame, &(transport->source_address), receiver_address, CONVERSATION_UDP, transport->source_port, receiver_port, 0);
     if (client_conv != NULL)
     {
-        wmem_tree_t * session_tree = NULL;
+        lbtru_conv_data_t * client_data = NULL;
 
-        session_tree = (wmem_tree_t *) conversation_get_proto_data(client_conv, proto_lbtru);
-        if (session_tree != NULL)
+        client_data = (lbtru_conv_data_t *) conversation_get_proto_data(client_conv, proto_lbtru);
+        if (client_data != NULL)
         {
-            entry = (lbtru_client_transport_t *) wmem_tree_lookup32(session_tree, transport->session_id);
+            entry = (lbtru_client_transport_t *) wmem_tree_lookup32(client_data->client_sessions, transport->session_id);
         }
     }
     return (entry);
@@ -139,7 +161,7 @@ static lbtru_client_transport_t * lbtru_client_transport_add(lbtru_transport_t *
 {
     lbtru_client_transport_t * entry = NULL;
     conversation_t * client_conv = NULL;
-    wmem_tree_t * session_tree = NULL;
+    lbtru_conv_data_t * client_data = NULL;
 
     if (transport == NULL)
     {
@@ -174,19 +196,9 @@ static lbtru_client_transport_t * lbtru_client_transport_add(lbtru_transport_t *
     if (client_conv == NULL)
     {
         client_conv = conversation_new(frame, &(transport->source_address), receiver_address, CONVERSATION_UDP, transport->source_port, receiver_port, 0);
-        session_tree = wmem_tree_new(wmem_file_scope());
-        conversation_add_proto_data(client_conv, proto_lbtru, (void *) session_tree);
     }
-    else
-    {
-        session_tree = (wmem_tree_t *) conversation_get_proto_data(client_conv, proto_lbtru);
-        if (session_tree == NULL)
-        {
-            session_tree = wmem_tree_new(wmem_file_scope());
-            conversation_add_proto_data(client_conv, proto_lbtru, (void *) session_tree);
-        }
-    }
-    wmem_tree_insert32(session_tree, transport->session_id, (void *) entry);
+    client_data = lbtru_conv_data_get(client_conv);
+    wmem_tree_insert32(client_data->client_sessions, transport->session_id, (void *) entry);
 
     /* Add this client to the transport. */
     wmem_list_append(transport->client_list, (void *) entry);
