@@ -234,7 +234,7 @@ dissect_kingfisher(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_
 
     /* verify the length */
     kfp.length = tvb_get_uint8(tvb, 2);
-    if((kfp.length+1) != (uint8_t)tvb_captured_length(tvb)){
+    if((unsigned)(kfp.length+1) != tvb_captured_length(tvb)){
         return 0;
     }
 
