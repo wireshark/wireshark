@@ -993,7 +993,9 @@ typedef struct l2tpv3_tunnel {
     char    *shared_key_secret;
     uint8_t  shared_key[HASH_MD5_LENGTH];
 
-    GSList  *sessions;
+    /* Sessions by local (lcce1) and remote (lcce2) session ID */
+    wmem_map_t *sessions1;
+    wmem_map_t *sessions2;
 } l2tpv3_tunnel_t;
 
 typedef struct lcce_settings {
@@ -1010,8 +1012,6 @@ typedef struct l2tpv3_session {
 } l2tpv3_session_t;
 
 static const char* shared_secret = "";
-
-static GSList *list_heads;
 
 static void update_shared_key(l2tpv3_tunnel_t *tunnel)
 {
@@ -1222,21 +1222,14 @@ static l2tpv3_session_t *find_session(l2tpv3_tunnel_t *tunnel,
                                       uint32_t lcce2_id)
 {
     l2tpv3_session_t *session = NULL;
-    GSList *iterator;
 
-    iterator = tunnel->sessions;
-    while (iterator) {
-        session = (l2tpv3_session_t *)iterator->data;
+    /* ID 0 means "not known", it never identifies a session */
+    if (lcce1_id != 0 && tunnel->sessions1 != NULL)
+        session = (l2tpv3_session_t *)wmem_map_lookup(tunnel->sessions1, GUINT_TO_POINTER(lcce1_id));
+    if (session == NULL && lcce2_id != 0 && tunnel->sessions2 != NULL)
+        session = (l2tpv3_session_t *)wmem_map_lookup(tunnel->sessions2, GUINT_TO_POINTER(lcce2_id));
 
-        if ((session->lcce1.id == lcce1_id) ||
-            (session->lcce2.id == lcce2_id)) {
-                return session;
-        }
-
-        iterator = g_slist_next(iterator);
-    }
-
-    return NULL;
+    return session;
 }
 
 static void init_session(l2tpv3_session_t *session)
@@ -1460,14 +1453,18 @@ static void update_session(l2tpv3_tunnel_t *tunnel, l2tpv3_session_t *session)
     if (session->pw_type != L2TPv3_PW_DEFAULT)
         existing->pw_type = session->pw_type;
 
-    if (!is_new)
-        return;
-
-    if (tunnel->sessions == NULL) {
-        tunnel->sessions = g_slist_append(tunnel->sessions, existing);
-        list_heads = g_slist_append(list_heads, tunnel->sessions);
-    } else {
-        tunnel->sessions = g_slist_append(tunnel->sessions, existing);
+    /* Index the session by the IDs it now has */
+    if (existing->lcce1.id != 0) {
+        if (tunnel->sessions1 == NULL)
+            tunnel->sessions1 = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        if (is_new || session->lcce1.id != 0)
+            wmem_map_insert(tunnel->sessions1, GUINT_TO_POINTER(existing->lcce1.id), existing);
+    }
+    if (existing->lcce2.id != 0) {
+        if (tunnel->sessions2 == NULL)
+            tunnel->sessions2 = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        if (is_new || session->lcce2.id != 0)
+            wmem_map_insert(tunnel->sessions2, GUINT_TO_POINTER(existing->lcce2.id), existing);
     }
 }
 
@@ -3166,21 +3163,6 @@ static int dissect_atm_oam_llc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
     return tvb_captured_length(tvb);
 }
 
-static void l2tp_cleanup(void)
-{
-    GSList *iterator = list_heads;
-
-    while (iterator) {
-        g_slist_free((GSList *)iterator->data);
-        iterator = g_slist_next(iterator);
-    }
-
-    if (list_heads != NULL) {
-        g_slist_free(list_heads);
-        list_heads = NULL;
-    }
-}
-
 /* registration with the filtering engine */
 void
 proto_register_l2tp(void)
@@ -3763,7 +3745,6 @@ proto_register_l2tp(void)
                                    "Shared secret used for control message digest authentication",
                                    &shared_secret);
 
-    register_cleanup_routine(l2tp_cleanup);
     register_decode_as(&l2tp_da);
 }
 
