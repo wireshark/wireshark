@@ -103899,9 +103899,9 @@ class TestDissectMidiSysexDigitech:
                 'frame.number <= 5',
                 'midi.sysex.digitech.procedure_id', 'midi.sysex.digitech.product_id',
                 'midi.sysex.digitech.os_mode')
-        assert lines == ['1\t0x01\t0x05\t', '2\t0x02\t0x05,0x05\t0x00',
-                         '3\t0x02\t0x05,0x03\t0x01', '4\t0x02\t0x05,0x07\t0x00',
-                         '5\t0x02\t0x01,0x01\t']
+        assert lines == ['1\t0x01\t0x05\t', '2\t0x02\t0x01,0x01\t',
+                         '3\t0x02\t0x05,0x05\t0x00', '4\t0x02\t0x05,0x03\t0x01',
+                         '5\t0x02\t0x05,0x07\t0x00']
 
     def test_digitech_presets(self, cmd_tshark, capture_file, test_env):
         '''Preset names (counted list, empty list), the preset request and

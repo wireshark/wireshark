@@ -11,6 +11,7 @@
 #include <epan/packet.h>
 #include <epan/conversation.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 
@@ -937,6 +938,7 @@ dissect_digitech_procedure(uint8_t procedure, const int offset,
     uint8_t digitech_helper;
     conversation_t *conversation;
     digitech_conv_data_t *conv_data;
+    digitech_conv_data_t *frame_version;
 
     conversation = find_or_create_conversation(pinfo);
     conv_data = (digitech_conv_data_t *)conversation_get_proto_data(conversation, proto_midi_sysex_digitech);
@@ -945,6 +947,19 @@ dissect_digitech_procedure(uint8_t procedure, const int offset,
     {
         conv_data = wmem_new(wmem_file_scope(), digitech_conv_data_t);
         conv_data->protocol_version = 1; /* Default to version 1 */
+        conversation_add_proto_data(conversation, proto_midi_sysex_digitech, conv_data);
+    }
+
+    /* The conversation holds the latest version seen on the first pass;
+     * keep the version in effect for this frame so that later passes
+     * decode it the same way. */
+    frame_version = p_get_proto_data(wmem_file_scope(), pinfo, proto_midi_sysex_digitech, 0);
+    if (frame_version == NULL)
+    {
+        frame_version = wmem_new(wmem_file_scope(), digitech_conv_data_t);
+        frame_version->protocol_version = conv_data->protocol_version;
+        if (!PINFO_FD_VISITED(pinfo))
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_midi_sysex_digitech, 0, frame_version);
     }
 
     /* Procedure data starts at offset and ends one byte before end
@@ -988,12 +1003,14 @@ dissect_digitech_procedure(uint8_t procedure, const int offset,
             if (data_len == 3)
             {
                 /* Version 0, everything already decoded */
-                conv_data->protocol_version = 0;
+                if (!PINFO_FD_VISITED(pinfo))
+                    conv_data->protocol_version = 0;
             }
             else if (data_len == 4)
             {
                 /* Version 1 and later */
-                conv_data->protocol_version = 1;
+                if (!PINFO_FD_VISITED(pinfo))
+                    conv_data->protocol_version = 1;
 
                 proto_tree_add_item(tree, hf_digitech_os_mode, data_tvb, data_offset, 1, ENC_BIG_ENDIAN);
                 data_offset++;
@@ -1054,12 +1071,12 @@ dissect_digitech_procedure(uint8_t procedure, const int offset,
             data_offset += 2;
             while (count > 0)
             {
-                data_offset = dissect_digitech_parameter(data_tvb, tree, conv_data, data_offset);
+                data_offset = dissect_digitech_parameter(data_tvb, tree, frame_version, data_offset);
                 count--;
             }
             break;
         case DIGITECH_PROCEDURE_RECEIVE_PARAMETER_VALUE:
-            data_offset = dissect_digitech_parameter(data_tvb, tree, conv_data, data_offset);
+            data_offset = dissect_digitech_parameter(data_tvb, tree, frame_version, data_offset);
             break;
         case DIGITECH_PROCEDURE_ACK:
             proto_tree_add_item(tree, hf_digitech_ack_request_proc_id, data_tvb, data_offset, 1, ENC_BIG_ENDIAN);

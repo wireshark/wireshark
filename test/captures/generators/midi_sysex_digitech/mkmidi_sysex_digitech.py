@@ -70,10 +70,12 @@ def build():
     # WhoAmI: request, replies (version 1 with OS mode, other families,
     # version 0 with three octets, extra octets), different device IDs
     add(msg(0x01, bytes([0x7F, 0x5E, 0x05])))
+    # the version 0 reply (three octets) comes first: the last reply with three
+    # or four octets sets the version of the frames after it, version 1 here
+    add(msg(0x02, bytes([0x00, 0x5F, 0x01]), family=0x5F, product=0x01))
     add(msg(0x02, bytes([0x00, 0x5E, 0x05, 0x00])))                    # RP500, normal OS mode
     add(msg(0x02, bytes([0x01, 0x5E, 0x03, 0x01]), device=0x01))       # RP350, flash update
     add(msg(0x02, bytes([0x00, 0x5C, 0x07, 0x00]), family=0x5C))       # X floor, unknown product
-    add(msg(0x02, bytes([0x00, 0x5F, 0x01]), family=0x5F, product=0x01))   # version 0 reply (three octets)
     add(msg(0x02, bytes([0x00, 0x5E, 0x05, 0x00, 0x42, 0x43])))        # extra octets (undecoded)
     add(msg(0x01, bytes([0x00, 0x7F, 0x7F]), family=0x7F, product=0x01))   # family All
     add(msg(0x01, bytes([0x00, 0x60, 0x02]), family=0x60, product=0x02))   # Vocalist
@@ -144,9 +146,10 @@ def build():
     # DigiTech header cut short
     madd(exp_pdu('midi_sysex', b'\xF0\x00\x00\x10\x7F\x5E\xF7'))
     madd(exp_pdu('midi_sysex', b'\xF0\x00\x00\x10\xF7'))
-    # reproducer of the version tracking bug (not fixed on the branch): the
-    # WhoAmI reply with three data octets means "version 0", but the next
-    # message is decoded as version 1 (a position octet that is not there)
+    # reproducer of the version tracking bug (fixed by "DigiTech: Keep the
+    # protocol version of the conversation"): the WhoAmI reply with three data
+    # octets means "version 0", the next message is decoded as version 0 (no
+    # position octet)
     madd(msg(0x02, bytes([0x00, 0x5E, 0x05])))
     madd(msg(0x41, P('>HB', 10, 5)))
     return main, mal, marks
