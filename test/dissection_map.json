@@ -2847,6 +2847,7 @@
    "epan/dissectors/packet-gsm_a_rr.c",
    "epan/dissectors/packet-log3gpp.c",
    "epan/dissectors/packet-lte-rrc.c",
+   "epan/dissectors/packet-pdcp-lte.c",
    "epan/dissectors/packet-rrc.c",
    "epan/dissectors/packet-sndcp-xid.c",
    "epan/dissectors/packet-sndcp.c",
@@ -2899,9 +2900,6 @@
   "TestDissectLsdp": [
    "epan/dissectors/packet-lsdp.c"
   ],
-  "TestDissectLtp": [
-   "epan/dissectors/packet-ltp.c"
-  ],
   "TestDissectLustre": [
    "epan/dissectors/packet-lustre.c"
   ],
@@ -2945,12 +2943,6 @@
   "TestDissectMaap": [
    "epan/dissectors/packet-maap.c"
   ],
-  "TestDissectMacLte": [
-   "epan/dissectors/packet-mac-lte.c"
-  ],
-  "TestDissectMacLteFramed": [
-   "epan/dissectors/packet-mac-lte.c"
-  ],
   "TestDissectMacNr": [
    "epan/dissectors/packet-mac-nr.c"
   ],
@@ -2986,12 +2978,6 @@
   "TestDissectMausb": [
    "epan/dissectors/packet-mausb.c"
   ],
-  "TestDissectMbim": [
-   "epan/dissectors/packet-etsi_card_app_toolkit.c",
-   "epan/dissectors/packet-gsm_sim.c",
-   "epan/dissectors/packet-gsm_sms.c",
-   "epan/dissectors/packet-mbim.c"
-  ],
   "TestDissectMbtcp": [
    "epan/dissectors/packet-mbtcp.c"
   ],
@@ -3002,9 +2988,6 @@
   ],
   "TestDissectMcdata": [
    "epan/dissectors/packet-mcdata.c"
-  ],
-  "TestDissectMcpe": [
-   "epan/dissectors/packet-mcpe.c"
   ],
   "TestDissectMctp": [
    "epan/dissectors/packet-mctp-control.c",
@@ -3043,10 +3026,6 @@
    "epan/dissectors/packet-media-type.c",
    "epan/dissectors/packet-text-media.c",
    "epan/dissectors/packet-xml.c"
-  ],
-  "TestDissectMegaco": [
-   "epan/dissectors/packet-h248.c",
-   "epan/dissectors/packet-megaco.c"
   ],
   "TestDissectMemcache": [
    "epan/dissectors/packet-memcache.c"
