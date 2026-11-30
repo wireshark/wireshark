@@ -173,7 +173,7 @@ typedef struct {
 	uint8_t seg_type;
 	/// Session ID
 	ltp_session_id_t sess_id;
-	/// Text form of session name, scoped to file
+	/// Text form of session name, scoped to the packet
 	const char *sess_name;
 	/// Full segment size
 	unsigned seg_size;
@@ -301,6 +301,7 @@ static expert_field ei_ltp_block_partial_decode;
 static expert_field ei_csid1_concat;
 static expert_field ei_csid2_recurse;
 static expert_field ei_ltp_refs_truncated;
+static expert_field ei_ltp_value_too_large;
 
 static dissector_handle_t bundle_handle;
 static dissector_handle_t bpv7_handle;
@@ -640,20 +641,29 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 	col_append_sep_fstr(pinfo->cinfo, COL_INFO, NULL, "CSID=%" PRIu64, client_service_id);
 
 	/* data segment offset */
-	add_sdnv64_to_tree(ltp_data_tree, tvb, frame_offset, hf_ltp_data_offset, &data_offset, &sdnv_length);
+	ti = add_sdnv64_to_tree(ltp_data_tree, tvb, frame_offset, hf_ltp_data_offset, &data_offset, &sdnv_length);
 	if (sdnv_length > 0) {
 		frame_offset += sdnv_length;
 		segment_size += sdnv_length;
 	} else {
 		return 0;
 	}
+	if (data_offset > UINT32_MAX) {
+		/* Reassembly and the lengths below only handle 32 bits */
+		expert_add_info(pinfo, ti, &ei_ltp_value_too_large);
+		return 0;
+	}
 
 	/* data segment length */
-	add_sdnv64_to_tree(ltp_data_tree, tvb, frame_offset, hf_ltp_data_length, &data_length, &sdnv_length);
+	ti = add_sdnv64_to_tree(ltp_data_tree, tvb, frame_offset, hf_ltp_data_length, &data_length, &sdnv_length);
 	if (sdnv_length > 0) {
 		frame_offset += sdnv_length;
 		segment_size += sdnv_length;
 	} else {
+		return 0;
+	}
+	if (data_length > INT32_MAX) {
+		expert_add_info(pinfo, ti, &ei_ltp_value_too_large);
 		return 0;
 	}
 	/* add in the data length also */
@@ -665,7 +675,7 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 	bool newdata = true;
 	if (ltp_analyze_sequence && session)
 	{
-		if (data_fst <= data_lst)
+		if (data_length > 0)
 		{
 			unsigned shown = 0;
 			wmem_list_t *found = wmem_itree_find_intervals(session->data_segs, pinfo->pool, data_fst, data_lst);
@@ -689,7 +699,7 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 				);
 			}
 
-			if (newdata && ltp_session_interval_room(session))
+			if (newdata && !PINFO_FD_VISITED(pinfo) && ltp_session_interval_room(session))
 			{
 				ltp_frame_info_t *val = ltp_frame_info_new(pinfo);
 				wmem_itree_insert(session->data_segs, data_fst, data_lst, val);
@@ -702,7 +712,10 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 		data_seg_info.data_fst = data_fst;
 		data_seg_info.data_lst = data_lst;
 		data_seg_info.shown = 0;
-		wmem_map_foreach(session->rpt_segs, ltp_data_seg_find_report, &data_seg_info);
+		if (data_length > 0)
+		{
+			wmem_map_foreach(session->rpt_segs, ltp_data_seg_find_report, &data_seg_info);
+		}
 
 	}
 	tap->corr_orig = newdata;
@@ -751,7 +764,7 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 	const bool is_green = (ltp_type >= 4) && (ltp_type <= 7);
 	const bool is_eorp = (ltp_type == 2) || (ltp_type == 3);
 	const bool is_eob = (ltp_type == 3) || (ltp_type == 7);
-	if (session)
+	if (session && !PINFO_FD_VISITED(pinfo))
 	{
 		if ((is_green && (data_offset == 0)) && !(session->red_size))
 		{
@@ -935,9 +948,13 @@ ltp_dissect_client_service_id_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 		uint64_t sda_client_id = 0;
 		unsigned sdnv_length;
 
-		add_sdnv64_to_tree(tree, tvb, parse_offset, hf_ltp_data_sda_clid, &sda_client_id, &sdnv_length);
+		proto_item *sda_item = add_sdnv64_to_tree(tree, tvb, parse_offset, hf_ltp_data_sda_clid, &sda_client_id, &sdnv_length);
 		parse_offset += sdnv_length;
 		if (sdnv_length <= 0) {
+			return 0;
+		}
+		if (sda_client_id > UINT32_MAX) {
+			expert_add_info(pinfo, sda_item, &ei_ltp_value_too_large);
 			return 0;
 		}
 
@@ -1131,7 +1148,7 @@ dissect_report_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ltp_tree, 
 
 		// All segments for a single report ID
 		wmem_itree_t *rpt = wmem_map_lookup(session->rpt_segs, &rpt_sno);
-		if (!rpt && ltp_session_interval_room(session))
+		if (!rpt && !PINFO_FD_VISITED(pinfo) && ltp_session_interval_room(session))
 		{
 			uint64_t *key = wmem_new(wmem_file_scope(), uint64_t);
 			*key = rpt_sno;
@@ -1161,7 +1178,7 @@ dissect_report_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ltp_tree, 
 				);
 			}
 
-			if (newdata && ltp_session_interval_room(session))
+			if (newdata && !PINFO_FD_VISITED(pinfo) && ltp_session_interval_room(session))
 			{
 				ltp_frame_info_t *val = ltp_frame_info_new(pinfo);
 				wmem_itree_insert(rpt, data_fst, data_lst, val);
@@ -1441,7 +1458,7 @@ dissect_ltp_segment(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
 	proto_item_set_end(ltp_session_item, tvb, frame_offset);
 
 	sess_name = wmem_strdup_printf(
-		wmem_file_scope(),
+		pinfo->pool,
 		"%" PRId64 "/%" PRIu64,
 		tap->sess_id.orig_eng_id, tap->sess_id.sess_num
 	);
@@ -1455,7 +1472,7 @@ dissect_ltp_segment(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
 	proto_item_append_text(ti,", Session: %s", sess_name);
 	p_add_proto_data(pinfo->pool, pinfo, proto_ltp, pinfo->curr_layer_num, (void *)sess_name);
 
-	if (tree && ltp_analyze_sequence)
+	if (ltp_analyze_sequence)
 	{
 		// LTP sessions exist independently of network addresses and transport ports
 		conversation_element_t *conv_key = wmem_alloc_array(pinfo->pool, conversation_element_t, 3);
@@ -2239,7 +2256,8 @@ proto_register_ltp(void)
 		{ &ei_ltp_block_partial_decode, { "ltp.block_partial_decode", PI_MALFORMED, PI_ERROR, "Client service data failed to fully decode", EXPFILL }},
 		{ &ei_csid1_concat, { "ltp.client_service_1_concat", PI_PROTOCOL, PI_WARN, "Non-interoperable concatenation of bundles for Client Service ID 1", EXPFILL }},
 		{ &ei_csid2_recurse, { "ltp.client_service_2_recurse", PI_PROTOCOL, PI_ERROR, "SDA recursion is disallowed", EXPFILL }},
-		{ &ei_ltp_refs_truncated, { "ltp.refs_truncated", PI_SEQUENCE, PI_NOTE, "Reference list truncated", EXPFILL }}
+		{ &ei_ltp_refs_truncated, { "ltp.refs_truncated", PI_SEQUENCE, PI_NOTE, "Reference list truncated", EXPFILL }},
+		{ &ei_ltp_value_too_large, { "ltp.value_too_large", PI_MALFORMED, PI_ERROR, "Value does not fit in 32 bits", EXPFILL }}
 	};
 
 	expert_module_t* expert_ltp;
