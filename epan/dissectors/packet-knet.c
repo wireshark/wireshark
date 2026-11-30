@@ -131,10 +131,11 @@ count_vle_bytes(tvbuff_t *tvb, int offset)
 {
     unsigned byte_count = 1;
 
-    if(tvb_get_uint8(tvb, offset) & 0x80)     /* If the first bit of the first byte is 1 */
+    if(tvb_get_uint8(tvb, offset) & 0x80) {   /* If the first bit of the first byte is 1 */
         byte_count = 2;                                     /* There's at least 2 bytes of content length */
-    if(tvb_get_uint8(tvb, offset+1) & 0x80)   /* If the next one is also 1 */
-        byte_count = 4;
+        if(tvb_get_uint8(tvb, offset+1) & 0x80)   /* If the next one is also 1 */
+            byte_count = 4;
+    }
 
     return byte_count;
 }
