@@ -49,6 +49,7 @@ TaggingRulesDialog::TaggingRulesDialog(QWidget *parent) :
     tagRuleDelegate_(this)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->buttonBox);
 
     ListEditButtons::ToolTips tool_tips;
     tool_tips.add = tr("Add a new tagging rule.");

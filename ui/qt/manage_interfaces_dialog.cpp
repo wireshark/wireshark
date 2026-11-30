@@ -171,6 +171,7 @@ ManageInterfacesDialog::ManageInterfacesDialog(QWidget *parent) :
     ui(new Ui::ManageInterfacesDialog)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->buttonBox);
     loadGeometry();
     setAttribute(Qt::WA_DeleteOnClose, true);
 

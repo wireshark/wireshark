@@ -240,6 +240,7 @@ IOGraphDialog::IOGraphDialog(QWidget &parent, CaptureFile &cf, const char* type_
     datetime_ticker_(new QCPAxisTickerDateTime)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->buttonBox);
 
     ListEditButtons::ToolTips tool_tips;
     tool_tips.add = tr("Add a new graph.");

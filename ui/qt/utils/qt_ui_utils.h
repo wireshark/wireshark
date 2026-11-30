@@ -28,6 +28,7 @@
 #include <QUuid>
 
 class QAction;
+class QDialogButtonBox;
 class QFont;
 class QGroupBox;
 class QLabel;
@@ -238,6 +239,15 @@ void smooth_font_size(QFont &font);
  * @param box The group box.
  */
 void set_section_title_font(QGroupBox *box);
+
+/**
+ * Commit an open item view cell editor when a button in the button box is
+ * clicked. Clicked buttons don't take focus on macOS, so the editor would
+ * otherwise keep its text when the dialog is accepted.
+ *
+ * @param button_box The button box.
+ */
+void commit_editor_on_click(QDialogButtonBox *button_box);
 
 /**
  * Style a hint label: the application font in italic, drawn in the

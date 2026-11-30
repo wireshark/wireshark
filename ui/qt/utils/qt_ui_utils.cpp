@@ -35,10 +35,12 @@
 #include <wsutil/str_util.h>
 #include <wsutil/file_util.h>
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -272,6 +274,21 @@ void set_section_title_font(QGroupBox *box)
     for (qsizetype i = 0; i < children.size(); i++) {
         children[i]->setFont(child_fonts[i]);
     }
+}
+
+void commit_editor_on_click(QDialogButtonBox *button_box)
+{
+    // QDialogButtonBox emits clicked() before accepted() and rejected()
+    QObject::connect(button_box, &QDialogButtonBox::clicked, button_box, []() {
+        // A focused widget inside an item view is a cell editor
+        QWidget *focus = QApplication::focusWidget();
+        for (QWidget *widget = focus ? focus->parentWidget() : nullptr; widget; widget = widget->parentWidget()) {
+            if (QAbstractItemView *view = qobject_cast<QAbstractItemView *>(widget)) {
+                view->setFocus();
+                return;
+            }
+        }
+    });
 }
 
 void set_hint_label_style(QLabel *label)

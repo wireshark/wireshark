@@ -51,6 +51,7 @@ DecodeAsDialog::DecodeAsDialog(QWidget *parent, capture_file *cf, bool create_ne
     include_parent_check_box_(NULL)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->buttonBox);
 
     ListEditButtons::ToolTips tool_tips;
     tool_tips.add = tr("Change the dissection behavior for a protocol.");
