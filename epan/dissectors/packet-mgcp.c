@@ -36,6 +36,7 @@
 #include <epan/strutil.h>
 #include <epan/rtd_table.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include "packet-media-type.h"
 #include "packet-mgcp.h"
 #include "packet-sdp.h"
@@ -707,7 +708,7 @@ static bool is_mgcp_verb(tvbuff_t *tvb, unsigned offset, int maxlength, const ch
 	/* May be whitespace after verb code - anything else is an error.. */
 	if (returnvalue && maxlength >= 5)
 	{
-		char next = tvb_get_uint8(tvb, 4);
+		char next = tvb_get_uint8(tvb, offset + 4);
 		if ((next != ' ') && (next != '\t'))
 		{
 			returnvalue = false;
@@ -753,7 +754,7 @@ static bool is_mgcp_rspcode(tvbuff_t *tvb, unsigned offset, int maxlength)
 	/* Maybe some white space after the 3rd digit - anything else is an error */
 	if (returnvalue && maxlength >= 4)
 	{
-		char next = tvb_get_uint8(tvb, 3);
+		char next = tvb_get_uint8(tvb, offset + 3);
 		if ((next != ' ') && (next != '\t'))
 		{
 			returnvalue = false;
@@ -900,7 +901,7 @@ static int tvb_parse_param(tvbuff_t* tvb, packet_info* pinfo, unsigned offset, u
 								*hf = &hf_mgcp_param_extension_critical;
 								break;
 							case '-':
-								if (tvb_strncaseeql(tvb, tvb_current_offset, "OSMUX", ext_off) == 0) {
+								if (ext_off == 5 && tvb_strncaseeql(tvb, tvb_current_offset, "OSMUX", ext_off) == 0) {
 									*hf = &hf_mgcp_param_x_osmux;
 								} else {
 									*hf = &hf_mgcp_param_extension;
@@ -1315,7 +1316,8 @@ static void dissect_mgcp_firstline(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 						{
 							proto_item* item;
 							mi->request_available = true;
-							mgcp_call->responded = true;
+							if (!PINFO_FD_VISITED(pinfo))
+								mgcp_call->responded = true;
 							mi->req_num = mgcp_call->req_num;
 							(void) g_strlcpy(mi->code, mgcp_call->code, 5);
 							item = proto_tree_add_uint_format(tree, hf_mgcp_req_frame,
@@ -1328,41 +1330,50 @@ static void dissect_mgcp_firstline(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 							proto_item_set_generated(item);
 						}
 
-						if (mgcp_call->rsp_num == 0)
+						if (!PINFO_FD_VISITED(pinfo))
 						{
-							/* We have not yet seen a response to that call, so
-							   this must be the first response; remember its
-							   frame number. */
-							mgcp_call->rsp_num = pinfo->num;
-						}
-						else
-						{
-							/* We have seen a response to this call - but was it
-							   *this* response? (disregard provisional responses) */
-							if ((mgcp_call->rsp_num != pinfo->num) &&
-							    (mi->rspcode >= 200) &&
-							    (mi->rspcode == mgcp_call->rspcode))
+							bool dup_rsp = false;
+
+							if (mgcp_call->rsp_num == 0)
 							{
-								proto_item* item;
-
-								/* No, so it's a duplicate response. Mark it as such. */
-								mi->is_duplicate = true;
-								col_append_fstr(pinfo->cinfo, COL_INFO,
-										", Duplicate Response %u",
-										mi->transid);
-
-								item = proto_tree_add_uint(tree, hf_mgcp_dup, tvb, 0, 0, mi->transid);
-								proto_item_set_hidden(item);
-								item = proto_tree_add_uint(tree, hf_mgcp_rsp_dup,
-										tvb, 0, 0, mi->transid);
-								proto_item_set_generated(item);
-								item = proto_tree_add_uint(tree, hf_mgcp_rsp_dup_frame,
-										tvb, 0, 0, mgcp_call->rsp_num);
-								proto_item_set_generated(item);
+								/* We have not yet seen a response to that call, so
+								   this must be the first response; remember its
+								   frame number. */
+								mgcp_call->rsp_num = pinfo->num;
 							}
+							else if ((mgcp_call->rsp_num != pinfo->num) &&
+							         (mi->rspcode >= 200) &&
+							         (mi->rspcode == mgcp_call->rspcode))
+							{
+								/* We have seen a response to this call and this is not it
+								   (disregarding provisional responses): a duplicate. */
+								dup_rsp = true;
+							}
+							/* Keep the verdict for later passes */
+							if (dup_rsp)
+								p_add_proto_data(wmem_file_scope(), pinfo, proto_mgcp, 0, GUINT_TO_POINTER(1));
+							/* Now store the response code (after comparison above) */
+							mgcp_call->rspcode = mi->rspcode;
 						}
-						/* Now store the response code (after comparison above) */
-						mgcp_call->rspcode = mi->rspcode;
+						if (mgcp_call->rsp_num != pinfo->num && p_get_proto_data(wmem_file_scope(), pinfo, proto_mgcp, 0) != NULL)
+						{
+							proto_item* item;
+
+							/* It's a duplicate response. Mark it as such. */
+							mi->is_duplicate = true;
+							col_append_fstr(pinfo->cinfo, COL_INFO,
+									", Duplicate Response %u",
+									mi->transid);
+
+							item = proto_tree_add_uint(tree, hf_mgcp_dup, tvb, 0, 0, mi->transid);
+							proto_item_set_hidden(item);
+							item = proto_tree_add_uint(tree, hf_mgcp_rsp_dup,
+									tvb, 0, 0, mi->transid);
+							proto_item_set_generated(item);
+							item = proto_tree_add_uint(tree, hf_mgcp_rsp_dup_frame,
+									tvb, 0, 0, mgcp_call->rsp_num);
+							proto_item_set_generated(item);
+						}
 					}
 				}
 				break;
@@ -1600,7 +1611,7 @@ dissect_mgcp_connectionparams(proto_tree *parent_tree, packet_info* pinfo, tvbuf
 		int hf_uint = 0;
 		int hf_string = 0;
 
-		tokenlen = (unsigned)strlen(tokens[i]);
+		tokenlen = (unsigned)g_utf8_strlen(tokens[i], -1); /* ENC_ASCII: one UTF-8 character per packet byte */
 		typval = wmem_strsplit(pinfo->pool, tokens[i], "=", 2);
 		if ((typval[0] != NULL) && (typval[1] != NULL))
 		{
@@ -1704,7 +1715,7 @@ dissect_mgcp_localconnectionoptions(proto_tree *parent_tree, packet_info* pinfo,
 		hf_uint = -1;
 		hf_string = -1;
 
-		tokenlen = (int)strlen(tokens[i]);
+		tokenlen = (unsigned)g_utf8_strlen(tokens[i], -1); /* ENC_ASCII: one UTF-8 character per packet byte */
 		typval = wmem_strsplit(pinfo->pool, tokens[i], ":", 2);
 		if ((typval[0] != NULL) && (typval[1] != NULL))
 		{
@@ -1863,7 +1874,7 @@ dissect_mgcp_localvoicemetrics(proto_tree *parent_tree, packet_info* pinfo, tvbu
 	for (i = 0; tokens[i] != NULL; i++)
 	{
 
-		tokenlen = (int)strlen(tokens[i]);
+		tokenlen = (unsigned)g_utf8_strlen(tokens[i], -1); /* ENC_ASCII: one UTF-8 character per packet byte */
 		typval = wmem_strsplit(pinfo->pool, tokens[i], "=", 2);
 		if ((typval[0] != NULL) && (typval[1] != NULL))
 		{
@@ -2016,7 +2027,7 @@ dissect_mgcp_remotevoicemetrics(proto_tree *parent_tree, packet_info* pinfo, tvb
 	tokens = wmem_strsplit(pinfo->pool, tokenline, ",", -1);
 	for (i = 0; tokens[i] != NULL; i++)
 	{
-		tokenlen = (int)strlen(tokens[i]);
+		tokenlen = (unsigned)g_utf8_strlen(tokens[i], -1); /* ENC_ASCII: one UTF-8 character per packet byte */
 		typval = wmem_strsplit(pinfo->pool, tokens[i], "=", 2);
 		if ((typval[0] != NULL) && (typval[1] != NULL))
 		{
