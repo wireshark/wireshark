@@ -83261,6 +83261,57 @@ class TestDissectWlancap:
         ]
 
 
+class TestDissectIeee80211Robust:
+    '''IEEE 802.11 elements from the synthetic captures
+    ieee80211_epdu_null.pcap.gz and ieee80211_nesting.pcap.gz.'''
+
+    def test_ieee80211_epdu_null_data(self, cmd_tshark, capture_file, test_env):
+        '''Seven Exported PDU records call the dissector tables
+        wlan.tag.number (0 SSID, 45 HT capabilities, 255 extension),
+        wlan.tag.vendor.oui (0x000fac, 0x506f9a, 0x004096) and
+        wlan.anqp.wifi_alliance.subtype 17 without element data.  The
+        handlers used to dereference the missing data or assert; now all
+        seven frames decode as Exported PDU with no expert info and no
+        dissector bug, in one and two passes ("IEEE 802.11: Do not
+        dereference missing data in element handlers").'''
+        cap = capture_file('ieee80211_epdu_null.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.protocols',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['exported_pdu'] * 7
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
+    def test_ieee80211_element_nesting(self, cmd_tshark, capture_file, test_env):
+        '''Frame 1 is a beacon with 40 MSCS Descriptor elements, each the
+        subelement of the previous one; frame 2 has Multiple BSSID elements
+        nested 12 deep.  The nesting is cut at the limit: each frame has the
+        "Elements nested too deeply" warning (wlan.tag.nesting_too_deep) and
+        nothing else, in particular no "Maximum tree depth" dissector bug,
+        in one and two passes ("IEEE 802.11: Bound the nesting of
+        elements").'''
+        cap = capture_file('ieee80211_nesting.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-E', 'separator=/t',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\tElements nested too deeply',
+                '2\tElements nested too deeply',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'wlan.tag.nesting_too_deep',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['1', '2']
+
+
 class TestDissectIeee802154:
     # The capture holds DLT 195 (FCS), 230 (no FCS), 283 (TAP), 215 (non-ASK PHY),
     # Linux SLL, Ethernet with the 802.15.4 ethertype and ZEP.  Secured frames carry
