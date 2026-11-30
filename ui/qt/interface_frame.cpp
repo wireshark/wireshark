@@ -56,6 +56,7 @@
 #include <QHeaderView>
 #include <QResizeEvent>
 #include <QStyle>
+#include <QStyledItemDelegate>
 
 #include <epan/prefs.h>
 #include <epan/wmem_scopes.h>
@@ -64,6 +65,28 @@
 #define BTN_IFTYPE_PROPERTY "ifType"
 
 static constexpr const char *no_capture_link = "#no_capture";
+
+namespace {
+
+// The hover style sheet paints a hovered row the same whether selected or
+// not, so draw the extcap icon as on a row that is not selected.
+class ExtcapIconDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::initStyleOption(option, index);
+#if !defined(Q_OS_WIN)
+        if (option->state & QStyle::State_MouseOver)
+            option->state &= ~QStyle::State_Selected;
+#endif
+    }
+};
+
+} // namespace
 
 InterfaceFrame::InterfaceFrame(QWidget * parent)
 : QFrame(parent),
@@ -140,6 +163,7 @@ InterfaceFrame::InterfaceFrame(QWidget * parent)
     ui->interfaceTree->header()->setStretchLastSection(true);
 
     ui->interfaceTree->setItemDelegateForColumn(proxy_model_.mapSourceToColumn(IFTREE_COL_STATS), new SparkLineDelegate(this));
+    ui->interfaceTree->setItemDelegateForColumn(proxy_model_.mapSourceToColumn(IFTREE_COL_EXTCAP), new ExtcapIconDelegate(this));
 
     ui->interfaceTree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->interfaceTree, &QTreeView::customContextMenuRequested, this, &InterfaceFrame::showContextMenu);
