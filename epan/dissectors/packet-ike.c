@@ -6292,11 +6292,18 @@ dissect_sa_tek(tvbuff_t *tvb, packet_info *pinfo _U_, unsigned offset, unsigned 
     while (offset < payload_end) {
         offset += dissect_ipsec_attribute(tvb, pinfo, ntree, offset);
     }
-    if(PLOAD_IKE_SAT == next_payload)
+    if (PLOAD_IKE_SAT == next_payload && offset < offset_end && offset_end - offset >= 4)
     {
-        increment_dissection_depth(pinfo);
-        dissect_sa_tek(tvb, pinfo, offset, length, tree);
-        decrement_dissection_depth(pinfo);
+        unsigned depth = p_get_proto_depth(pinfo, proto_isakmp);
+        if (depth >= 16) {
+            proto_tree_add_expert(tree, pinfo, &ei_isakmp_payload_bad_length, tvb, offset, offset_end - offset);
+        } else {
+            p_set_proto_depth(pinfo, proto_isakmp, depth + 1);
+            increment_dissection_depth(pinfo);
+            dissect_sa_tek(tvb, pinfo, offset, offset_end - offset, tree);
+            decrement_dissection_depth(pinfo);
+            p_set_proto_depth(pinfo, proto_isakmp, depth);
+        }
     }
   } else {
     proto_tree_add_item(ntree, hf_isakmp_sat_payload, tvb, offset, offset_end - offset, ENC_NA);
@@ -6943,11 +6950,23 @@ dissect_iketcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
     offset += 2;
     proto_tree_add_item(tree, hf_isakmp_iketcp_non_esp_marker, tvb, offset, 4, ENC_NA);
     offset += 4;
+    /* The length includes the length field and the Non-ESP marker (RFC 9329). */
+    if (length < 6) {
+      proto_tree_add_expert_remaining(tree, pinfo, &ei_isakmp_payload_bad_length, tvb, offset);
+      return tvb_captured_length(tvb);
+    }
+    length -= 6;
     payload_tvb = tvb_new_subset_length(tvb, offset, length);
-    offset = dissect_isakmp(payload_tvb, pinfo, tree, data);
+    offset += dissect_isakmp(payload_tvb, pinfo, tree, data);
   } else {
     proto_tree_add_item_ret_uint(tree, hf_isakmp_iketcp_length, tvb, offset, 2, ENC_BIG_ENDIAN, &length);
     offset += 2;
+    /* The length includes the length field itself (RFC 9329). */
+    if (length < 2) {
+      proto_tree_add_expert_remaining(tree, pinfo, &ei_isakmp_payload_bad_length, tvb, offset);
+      return tvb_captured_length(tvb);
+    }
+    length -= 2;
     payload_tvb = tvb_new_subset_length(tvb, offset, length);
     call_dissector(esp_handle, payload_tvb, pinfo, tree);
     offset += length;
