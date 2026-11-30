@@ -100163,6 +100163,31 @@ class TestDissectLsdp:
         assert stdout.strip() == '0x41,0x44,0x51'
 
 
+class TestDissectLteRrc:
+    '''LTE RRC: nesting of LTE RRC and NR RRC messages, from the synthetic
+    capture lterrc_nr_mrdc_nesting.pcap.gz.'''
+
+    def test_lte_rrc_nr_mrdc_nesting(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU frames for lte_rrc.ul_dcch nest NR UL-DCCH and LTE
+        UL-DCCH messages through the MR-DC UL information transfer: frame 1
+        (3 cycles) is within the limit, frame 2 (10 cycles) gets the
+        "nesting too deep" expert info of LTE RRC after 8 levels, without a
+        dissector bug or a tree depth error. One and two passes agree.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('lterrc_nr_mrdc_nesting.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-elte_rrc.nesting_too_deep',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=60,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+            assert 'Dissector bug' not in stdout.stderr
+            assert 'Maximum' not in stdout.stderr
+            outputs.append(stdout.stdout)
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == ['1\t\t', '2\t1\t']
+
+
 class TestDissectLtp:
     '''Synthetic LTP capture generated with Python struct (mkltp.py).'''
 
