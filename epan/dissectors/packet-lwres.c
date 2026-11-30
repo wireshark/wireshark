@@ -187,10 +187,19 @@ static const value_string message_types_values[] = {
     { 0,        NULL },
 };
 
+/* An address of addrlen bytes: dotted quad for IPv4, otherwise hex bytes */
+static const char *
+lwres_addr_to_str(packet_info *pinfo, tvbuff_t *tvb, int offset, unsigned addrlen)
+{
+    if (addrlen == 4)
+        return tvb_ip_to_str(pinfo->pool, tvb, offset);
+    return tvb_bytes_to_str(pinfo->pool, tvb, offset, addrlen);
+}
+
 static void dissect_getnamebyaddr_request(tvbuff_t* tvb, packet_info *pinfo, proto_tree* lwres_tree)
 {
     uint32_t flags,family;
-    unsigned   addrlen, slen;
+    unsigned   addrlen;
     const char* addrs;
 
     proto_tree* nba_request_tree;
@@ -198,13 +207,12 @@ static void dissect_getnamebyaddr_request(tvbuff_t* tvb, packet_info *pinfo, pro
     flags = tvb_get_ntohl(tvb, LWRES_LWPACKET_LENGTH);
     family = tvb_get_ntohl(tvb, LWRES_LWPACKET_LENGTH + 4);
     addrlen = tvb_get_ntohs(tvb, LWRES_LWPACKET_LENGTH + 8);
-    addrs = tvb_ip_to_str(pinfo->pool, tvb, LWRES_LWPACKET_LENGTH + 10);
-    slen = (int)strlen(addrs);
+    addrs = lwres_addr_to_str(pinfo, tvb, LWRES_LWPACKET_LENGTH + 10, addrlen);
 
     if (lwres_tree == NULL)
         return;
 
-    nba_request_tree = proto_tree_add_subtree(lwres_tree,tvb,LWRES_LWPACKET_LENGTH,LWRES_LWPACKET_LENGTH+14,
+    nba_request_tree = proto_tree_add_subtree(lwres_tree,tvb,LWRES_LWPACKET_LENGTH,10+addrlen,
                                         ett_nba_request,NULL,"getnamebyaddr parameters");
 
     proto_tree_add_uint(nba_request_tree, hf_adn_flags, tvb,
@@ -217,7 +225,7 @@ static void dissect_getnamebyaddr_request(tvbuff_t* tvb, packet_info *pinfo, pro
                 LWRES_LWPACKET_LENGTH + 8, 2, addrlen);
 
     proto_tree_add_string(nba_request_tree, hf_adn_addr_addr, tvb,
-                  LWRES_LWPACKET_LENGTH + 10, slen, addrs);
+                  LWRES_LWPACKET_LENGTH + 10, addrlen, addrs);
 
 }
 
@@ -265,7 +273,7 @@ static void dissect_getnamebyaddr_response(tvbuff_t* tvb, packet_info *pinfo, pr
                         realnamelen,
                         ENC_ASCII);
 
-    offset=LWRES_LWPACKET_LENGTH + 8 + realnamelen;
+    offset=LWRES_LWPACKET_LENGTH + 8 + realnamelen + 1;
 
     if(naliases)
     {
@@ -348,7 +356,6 @@ static void dissect_getaddrsbyname_response(tvbuff_t* tvb, packet_info *pinfo, p
     uint32_t family ,i, offset;
     uint16_t naliases, naddrs, realnamelen, length, aliaslen;
     const char* addrs;
-    unsigned slen;
     char *aliasname;
 
     proto_tree *adn_resp_tree;
@@ -411,10 +418,9 @@ static void dissect_getaddrsbyname_response(tvbuff_t* tvb, packet_info *pinfo, p
         {
             family = tvb_get_ntohl(tvb, offset);
             length = tvb_get_ntohs(tvb, offset + 4);
-            addrs = tvb_ip_to_str(pinfo->pool, tvb, offset + 6);
-            slen = (int)strlen(addrs);
+            addrs = lwres_addr_to_str(pinfo, tvb, offset + 6, length);
 
-            addr_tree = proto_tree_add_subtree_format(adn_resp_tree,tvb, offset, 4+2+4, ett_adn_addr, NULL, "Address %s", addrs);
+            addr_tree = proto_tree_add_subtree_format(adn_resp_tree,tvb, offset, 4+2+length, ett_adn_addr, NULL, "Address %s", addrs);
 
             proto_tree_add_uint(addr_tree, hf_adn_family, tvb,
                         offset, 4, family);
@@ -423,9 +429,9 @@ static void dissect_getaddrsbyname_response(tvbuff_t* tvb, packet_info *pinfo, p
                         offset + 4, 2, length);
 
             proto_tree_add_string(addr_tree, hf_adn_addr_addr, tvb,
-                          offset + 6, slen, addrs);
+                          offset + 6, length, addrs);
 
-            offset+= 4 + 2 + 4;
+            offset+= 4 + 2 + length;
         }
     }
 
@@ -472,12 +478,13 @@ static void dissect_srv_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* t
     unsigned used_bytes;
     const char *dname;
 
-    proto_item* srv_rec_tree, *rec_tree;
+    proto_item* srv_rec_item;
+    proto_tree* srv_rec_tree, *rec_tree;
 
     if(tree == NULL)
         return;
 
-    srv_rec_tree = proto_tree_add_subtree_format(tree, tvb, offset, offset, ett_srv_rec, NULL, "SRV records (%d)", nrec);
+    srv_rec_tree = proto_tree_add_subtree_format(tree, tvb, offset, -1, ett_srv_rec, &srv_rec_item, "SRV records (%d)", nrec);
 
     curr = offset;
 
@@ -491,7 +498,7 @@ static void dissect_srv_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* t
 
         used_bytes = get_dns_name(pinfo->pool, tvb, curr + 8, 0, curr + 8, &dname, &dlen);
 
-        rec_tree = proto_tree_add_subtree_format(srv_rec_tree, tvb, curr, 6,
+        rec_tree = proto_tree_add_subtree_format(srv_rec_tree, tvb, curr, 8 + used_bytes,
                     ett_srv_rec_item, NULL,
                     "SRV record:pri=%d,w=%d,port=%d,dname=%s",
                     priority, weight, port, format_text(pinfo->pool, dname, dlen));
@@ -528,6 +535,7 @@ static void dissect_srv_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* t
         curr+=(int)((sizeof(short)*4) + used_bytes);
 
     }
+    proto_item_set_len(srv_rec_item, curr - offset);
 
 }
 
@@ -540,13 +548,14 @@ static void dissect_mx_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tr
     unsigned used_bytes;
     const char *dname;
 
+    proto_item* mx_rec_item;
     proto_tree* mx_rec_tree, *rec_tree;
 
 
     if(tree == NULL)
         return;
 
-    mx_rec_tree = proto_tree_add_subtree_format(tree, tvb, offset, offset, ett_mx_rec, NULL, "MX records (%d)", nrec);
+    mx_rec_tree = proto_tree_add_subtree_format(tree, tvb, offset, -1, ett_mx_rec, &mx_rec_item, "MX records (%d)", nrec);
 
     curr = offset;
     for(i=0; i < nrec; i++)
@@ -557,7 +566,7 @@ static void dissect_mx_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tr
 
         used_bytes  = get_dns_name(pinfo->pool, tvb, curr + 4, 0, curr + 4, &dname, &dlen);
 
-        rec_tree = proto_tree_add_subtree_format(mx_rec_tree, tvb, curr,6,ett_mx_rec_item,NULL,
+        rec_tree = proto_tree_add_subtree_format(mx_rec_tree, tvb, curr,4 + used_bytes,ett_mx_rec_item,NULL,
                         "MX record: pri=%d,dname=%s", priority,
                         format_text(pinfo->pool, dname, dlen));
 
@@ -580,6 +589,7 @@ static void dissect_mx_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tr
 
 
     }
+    proto_item_set_len(mx_rec_item, curr - offset);
 
 }
 
@@ -590,12 +600,13 @@ static void dissect_ns_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tr
     const char *dname;
     unsigned used_bytes;
 
+    proto_item* ns_rec_item;
     proto_tree* ns_rec_tree, *rec_tree;
 
     if(tree == NULL)
         return;
 
-    ns_rec_tree = proto_tree_add_subtree_format(tree, tvb, offset, offset, ett_ns_rec, NULL, "NS record (%d)", nrec);
+    ns_rec_tree = proto_tree_add_subtree_format(tree, tvb, offset, -1, ett_ns_rec, &ns_rec_item, "NS record (%d)", nrec);
 
     curr=offset;
 
@@ -606,7 +617,7 @@ static void dissect_ns_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tr
 
         used_bytes = get_dns_name(pinfo->pool, tvb, curr + 2, 0, curr + 2, &dname, &dlen);
 
-        rec_tree = proto_tree_add_subtree_format(ns_rec_tree, tvb, curr,4, ett_ns_rec_item, NULL, "NS record: dname=%s",
+        rec_tree = proto_tree_add_subtree_format(ns_rec_tree, tvb, curr,2 + used_bytes, ett_ns_rec_item, NULL, "NS record: dname=%s",
                         format_text(pinfo->pool, dname, dlen));
 
         proto_tree_add_string(rec_tree,
@@ -618,6 +629,7 @@ static void dissect_ns_records(tvbuff_t* tvb, packet_info *pinfo, proto_tree* tr
         curr+=(int)(sizeof(short) + used_bytes);
 
     }
+    proto_item_set_len(ns_rec_item, curr - offset);
 
 
 }

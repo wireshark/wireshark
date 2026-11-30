@@ -100749,10 +100749,7 @@ class TestDissectLwm:
 class TestDissectLwres:
     '''Synthetic lightweight resolver capture generated with Python struct
     (mklwres.py). lwres has no default port: the tests use Decode As of
-    UDP port 921. Responses that end in an address, in the "getnamebyaddr
-    parameters" subtree or in SRV/MX/NS records carry slack octets after
-    them, because the dissector adds those items with lengths that reach
-    past the data.'''
+    UDP port 921.'''
 
     OPTS = ('-d', 'udp.port==921,lwres')
 

@@ -71,13 +71,6 @@ def dns(n):
     return out + b'\0'
 
 
-# The dissector adds the address string with the length of the text ("192.0.2.10", 10 octets) to
-# a 4 octet address, and the "getnamebyaddr parameters" subtree with a length that includes the
-# 28 octets of the header: frames that end in those items need slack after them to decode.
-SLACK12 = bytes(12)
-SLACK28 = bytes(28)
-
-
 def main_frames():
     F = []
 
@@ -94,27 +87,23 @@ def main_frames():
         body += struct.pack('>H', len(a)) + name(a)
     for ip in ((192, 0, 2, 10), (192, 0, 2, 11), (198, 51, 100, 7)):
         body += struct.pack('>IH', 2, 4) + bytes(ip)
-    add(pkt(ADDRSBYNAME, body + SLACK12, response=True), True)
+    add(pkt(ADDRSBYNAME, body, response=True), True)
     # no aliases, no addresses
     add(pkt(ADDRSBYNAME, struct.pack('>IHHH', 0, 0, 0, 7) + name('lonely'), response=True), True)
     # getnamebyaddr: request, response with aliases
-    add(pkt(NAMEBYADDR, struct.pack('>IIH', 0, 2, 4) + bytes((192, 0, 2, 10)) + SLACK28))
-    body = struct.pack('>IHH', 0, 2, 11) + b'example.com'
+    add(pkt(NAMEBYADDR, struct.pack('>IIH', 0, 2, 4) + bytes((192, 0, 2, 10))))
+    body = struct.pack('>IHH', 0, 2, 11) + name('example.com')
     for a in ('a.example.com', 'b.example.com'):
         body += struct.pack('>H', len(a)) + name(a)
     add(pkt(NAMEBYADDR, body, response=True), True)
-    add(pkt(NAMEBYADDR, struct.pack('>IHH', 0, 0, 4) + b'host', response=True), True)
+    add(pkt(NAMEBYADDR, struct.pack('>IHH', 0, 0, 4) + name('host'), response=True), True)
     # getrdatabyname request for every type
     for t in (T_A, T_NS, T_MX, T_SRV):
         add(pkt(RDATABYNAME, struct.pack('>IHHH', 0, 1, t, 11) + name('example.com')))
 
     def rdata(t, nrdatas, records, realname='example.com', ttl=3600, nsigs=0):
-        # the SRV, MX and NS record subtrees are added with the offset of the records as their
-        # length, so those responses need as much slack after the records as the offset says
         body = (struct.pack('>IHHIHHH', 0, 1, t, ttl, nrdatas, nsigs, len(realname))
                 + name(realname) + records)
-        off = 28 + 18 + len(realname) + 1
-        body += bytes(max(0, 2 * off + 8 - (28 + len(body))))
         return pkt(RDATABYNAME, body, response=True)
     # A records
     add(rdata(T_A, 2, b''.join(struct.pack('>H', 4) + bytes(ip) for ip in ((192, 0, 2, 1), (192, 0, 2, 2)))), True)
