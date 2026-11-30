@@ -465,7 +465,10 @@ static bool lbttcp_packet_is_transport_client(packet_info * pinfo, const lbttcp_
 static unsigned get_lbttcp_pdu_length(packet_info * pinfo _U_, tvbuff_t * tvb,
                                    int offset, void *data _U_)
 {
-    return lbmc_get_message_length(tvb, offset);
+    unsigned msglen = lbmc_get_message_length(tvb, offset);
+
+    /* A zero length would make tcp_dissect_pdus() ask for one more segment forever. */
+    return (msglen != 0) ? msglen : 1;
 }
 
 static int dissect_lbttcp_pdu(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void * dissector_data _U_)
