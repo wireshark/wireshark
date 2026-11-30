@@ -376,7 +376,8 @@ get_jdwp_message_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *da
   /* Handshake messages don't contain the length field and
    * they all are strictly identical in length and content
    */
-  if (tvb_reported_length(tvb) == JDWP_HANDSHAKE_LENGTH) {
+  /* The handshake may be followed by more data in the same segment */
+  if (tvb_captured_length_remaining(tvb, offset) >= JDWP_HANDSHAKE_LENGTH) {
     if (tvb_strneql(tvb, offset, JDWP_HANDSHAKE_MSG, JDWP_HANDSHAKE_LENGTH) == 0) {
       return JDWP_HANDSHAKE_LENGTH;
     }
