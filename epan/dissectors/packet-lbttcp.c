@@ -37,9 +37,32 @@ typedef struct
 {
     wmem_tree_t * frame_tree;
     wmem_tree_t * session_tree;
+    wmem_tree_t * client_tree;
 } lbttcp_transport_conv_data_t;
 
 static const address lbttcp_null_address = ADDRESS_INIT_NONE;
+
+/*
+ * The transport conversation (source, none, sport, 0) and a client
+ * conversation (source, receiver, sport, rport) can be the same conversation
+ * (for example when an Exported PDU has no address or port tags), so both
+ * kinds of data live in one structure.
+ */
+static lbttcp_transport_conv_data_t * lbttcp_conv_data_get(conversation_t * conv)
+{
+    lbttcp_transport_conv_data_t * conv_data;
+
+    conv_data = (lbttcp_transport_conv_data_t *) conversation_get_proto_data(conv, proto_lbttcp);
+    if (conv_data == NULL)
+    {
+        conv_data = wmem_new(wmem_file_scope(), lbttcp_transport_conv_data_t);
+        conv_data->frame_tree = wmem_tree_new(wmem_file_scope());
+        conv_data->session_tree = wmem_tree_new(wmem_file_scope());
+        conv_data->client_tree = wmem_tree_new(wmem_file_scope());
+        conversation_add_proto_data(conv, proto_lbttcp, (void *) conv_data);
+    }
+    return conv_data;
+}
 
 lbttcp_transport_t * lbttcp_transport_find(const address * source_address, uint16_t source_port, uint32_t session_id, uint32_t frame)
 {
@@ -84,14 +107,7 @@ lbttcp_transport_t * lbttcp_transport_add(const address * source_address, uint16
     {
         conv = conversation_new(frame, source_address, &lbttcp_null_address, CONVERSATION_TCP, source_port, 0, 0);
     }
-    conv_data = (lbttcp_transport_conv_data_t *) conversation_get_proto_data(conv, proto_lbttcp);
-    if (conv_data == NULL)
-    {
-        conv_data = wmem_new(wmem_file_scope(), lbttcp_transport_conv_data_t);
-        conv_data->frame_tree = wmem_tree_new(wmem_file_scope());
-        conv_data->session_tree = wmem_tree_new(wmem_file_scope());
-        conversation_add_proto_data(conv, proto_lbttcp, (void *) conv_data);
-    }
+    conv_data = lbttcp_conv_data_get(conv);
     entry = (lbttcp_transport_t *) wmem_tree_lookup32(conv_data->session_tree, session_id);
     if (entry != NULL)
     {
@@ -115,12 +131,12 @@ static lbttcp_client_transport_t * lbttcp_client_transport_find(lbttcp_transport
     client_conv = find_conversation(frame, &(transport->source_address), receiver_address, CONVERSATION_TCP, transport->source_port, receiver_port, 0);
     if (client_conv != NULL)
     {
-        wmem_tree_t * session_tree = NULL;
+        lbttcp_transport_conv_data_t * client_data;
 
-        session_tree = (wmem_tree_t *) conversation_get_proto_data(client_conv, proto_lbttcp);
-        if (session_tree != NULL)
+        client_data = (lbttcp_transport_conv_data_t *) conversation_get_proto_data(client_conv, proto_lbttcp);
+        if (client_data != NULL)
         {
-            entry = (lbttcp_client_transport_t *) wmem_tree_lookup32(session_tree, transport->session_id);
+            entry = (lbttcp_client_transport_t *) wmem_tree_lookup32(client_data->client_tree, transport->session_id);
         }
     }
     return (entry);
@@ -130,7 +146,7 @@ static lbttcp_client_transport_t * lbttcp_client_transport_add(lbttcp_transport_
 {
     lbttcp_client_transport_t * entry;
     conversation_t * client_conv = NULL;
-    wmem_tree_t * session_tree = NULL;
+    lbttcp_transport_conv_data_t * client_data = NULL;
 
     if (transport == NULL)
     {
@@ -151,16 +167,9 @@ static lbttcp_client_transport_t * lbttcp_client_transport_add(lbttcp_transport_
     if (client_conv == NULL)
     {
         client_conv = conversation_new(frame, &(transport->source_address), receiver_address, CONVERSATION_TCP, transport->source_port, receiver_port, 0);
-        session_tree = wmem_tree_new(wmem_file_scope());
-        conversation_add_proto_data(client_conv, proto_lbttcp, (void *) session_tree);
     }
-    session_tree = (wmem_tree_t *) conversation_get_proto_data(client_conv, proto_lbttcp);
-    if (session_tree == NULL)
-    {
-        session_tree = wmem_tree_new(wmem_file_scope());
-        conversation_add_proto_data(client_conv, proto_lbttcp, (void *) session_tree);
-    }
-    wmem_tree_insert32(session_tree, transport->session_id, (void *) entry);
+    client_data = lbttcp_conv_data_get(client_conv);
+    wmem_tree_insert32(client_data->client_tree, transport->session_id, (void *) entry);
 
     /* Add this client to the transport. */
     wmem_list_append(transport->client_list, (void *) entry);
@@ -222,14 +231,7 @@ void lbttcp_transport_sid_add(const address * source_address, uint16_t source_po
     {
         conv = conversation_new(frame, source_address, &lbttcp_null_address, CONVERSATION_TCP, source_port, 0, 0);
     }
-    conv_data = (lbttcp_transport_conv_data_t *) conversation_get_proto_data(conv, proto_lbttcp);
-    if (conv_data == NULL)
-    {
-        conv_data = wmem_new(wmem_file_scope(), lbttcp_transport_conv_data_t);
-        conv_data->frame_tree = wmem_tree_new(wmem_file_scope());
-        conv_data->session_tree = wmem_tree_new(wmem_file_scope());
-        conversation_add_proto_data(conv, proto_lbttcp, (void *) conv_data);
-    }
+    conv_data = lbttcp_conv_data_get(conv);
     /* Lookup by frame */
     transport = (lbttcp_transport_t *) wmem_tree_lookup32_le(conv_data->frame_tree, frame);
     if (transport != NULL)
