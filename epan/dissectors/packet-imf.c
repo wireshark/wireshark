@@ -401,7 +401,7 @@ dissect_imf_address(tvbuff_t *tvb, unsigned offset, unsigned length, proto_item 
     group_tree = proto_item_add_subtree(item, ett_imf_group);
 
     /* the display-name is mandatory */
-    group_item = proto_tree_add_item(group_tree, hf_imf_display_name, tvb, offset, addr_pos - offset - 1, ENC_ASCII);
+    group_item = proto_tree_add_item(group_tree, hf_imf_display_name, tvb, offset, addr_pos - offset, ENC_ASCII);
 
     /* consume any whitespace */
     for(addr_pos++ ;addr_pos < (offset + length); addr_pos++) {
@@ -410,7 +410,7 @@ dissect_imf_address(tvbuff_t *tvb, unsigned offset, unsigned length, proto_item 
       }
     }
 
-    if(tvb_get_uint8(tvb, addr_pos) != ';') {
+    if(addr_pos < (offset + length) && tvb_get_uint8(tvb, addr_pos) != ';') {
 
       dissect_imf_mailbox_list(tvb, addr_pos, length - (addr_pos - offset), group_item, pinfo);
 
@@ -666,7 +666,8 @@ dissect_imf_content_type(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, uns
        return;
     }
     end_offset = (unsigned)t_offset;
-    len = end_offset - (first_colon + 1) - 2;  /* Do not include the last CRLF */
+    /* imf_find_field_end() returns the offset of the CR that ends the field */
+    len = end_offset - (first_colon + 1);
     proto_tree_add_item_ret_string(ct_tree, hf_imf_content_type_parameters, tvb, first_colon + 1, len, ENC_ASCII|ENC_NA, pinfo->pool, (const uint8_t**)parameters);
   }
 }
@@ -732,6 +733,7 @@ dissect_imf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
   int   hf_id;
   unsigned start_offset = 0;
   unsigned value_offset = 0;
+  unsigned value_end;
   unsigned unknown_offset = 0;
   unsigned end_offset = 0;
   int t_offset;
@@ -807,6 +809,16 @@ dissect_imf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
       }
       end_offset = (unsigned)t_offset;
 
+      /* The end of the value, without the final CRLF. When the field is
+       * the last one in the buffer imf_find_field_end() returns the offset
+       * of that CRLF, otherwise the offset after it. */
+      if (end_offset >= start_offset + 2 && end_offset >= 2 &&
+          tvb_get_uint8(tvb, end_offset - 2) == '\r' && tvb_get_uint8(tvb, end_offset - 1) == '\n') {
+        value_end = end_offset - 2;
+      } else {
+        value_end = end_offset;
+      }
+
       /* remove any leading whitespace */
 
       for(value_offset = start_offset; value_offset < end_offset; value_offset++)
@@ -822,7 +834,7 @@ dissect_imf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
       if(hf_id == hf_imf_extension_type) {
 
         /* remove 2 bytes to take off the final CRLF to make things a little prettier */
-        item = proto_tree_add_item(tree, hf_imf_extension, tvb, unknown_offset, end_offset - unknown_offset - 2, ENC_ASCII);
+        item = proto_tree_add_item(tree, hf_imf_extension, tvb, unknown_offset, value_end - unknown_offset, ENC_ASCII);
 
         proto_item_append_text(item, " (Contact Wireshark developers if you want this supported.)");
 
@@ -831,23 +843,23 @@ dissect_imf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
         proto_tree_add_item(unknown_tree, hf_imf_extension_type, tvb, unknown_offset, start_offset - 1 - unknown_offset, ENC_ASCII);
 
         /* remove 2 bytes to take off the final CRLF to make things a little prettier */
-        item = proto_tree_add_item(unknown_tree, hf_imf_extension_value, tvb, value_offset, end_offset - value_offset - 2, ENC_ASCII);
+        item = proto_tree_add_item(unknown_tree, hf_imf_extension_value, tvb, value_offset, value_end - value_offset, ENC_ASCII);
 
       } else {
         /* remove 2 bytes to take off the final CRLF to make things a little prettier */
-        item = proto_tree_add_item(tree, hf_id, tvb, value_offset, end_offset - value_offset - 2, ENC_ASCII|ENC_NA);
+        item = proto_tree_add_item(tree, hf_id, tvb, value_offset, value_end - value_offset, ENC_ASCII|ENC_NA);
       }
       if(f_info->add_to_col_info) {
 
         col_append_fstr(pinfo->cinfo, COL_INFO, "%s: %s, ", f_info->name,
-                        tvb_format_text(pinfo->pool, tvb, value_offset, end_offset - value_offset - 2));
+                        tvb_format_text(pinfo->pool, tvb, value_offset, value_end - value_offset));
 
         /* if sender or subject, store for sending to the tap */
         if (eo_info && have_tap_listener(imf_eo_tap)) {
           if (*f_info->hf_id == hf_imf_from) {
-            eo_info->sender_data = (char*)tvb_get_string_enc(pinfo->pool, tvb, value_offset, end_offset - value_offset - 2, ENC_ASCII|ENC_NA);
+            eo_info->sender_data = (char*)tvb_get_string_enc(pinfo->pool, tvb, value_offset, value_end - value_offset, ENC_ASCII|ENC_NA);
           } else if(*f_info->hf_id == hf_imf_subject) {
-            eo_info->subject_data = (char*)tvb_get_string_enc(pinfo->pool, tvb, value_offset, end_offset - value_offset - 2, ENC_ASCII|ENC_NA);
+            eo_info->subject_data = (char*)tvb_get_string_enc(pinfo->pool, tvb, value_offset, value_end - value_offset, ENC_ASCII|ENC_NA);
           }
         }
       }
@@ -859,7 +871,7 @@ dissect_imf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
                                  &content_type_str, &parameters);
 
       } else if (hf_id == hf_imf_content_transfer_encoding) {
-        content_encoding_str = (char*)tvb_get_string_enc (pinfo->pool, tvb, value_offset, end_offset - value_offset - 2, ENC_ASCII);
+        content_encoding_str = (char*)tvb_get_string_enc (pinfo->pool, tvb, value_offset, value_end - value_offset, ENC_ASCII);
       } else if(f_info->subdissector) {
 
         /* we have a subdissector */
