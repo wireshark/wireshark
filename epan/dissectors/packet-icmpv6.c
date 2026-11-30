@@ -709,6 +709,7 @@ static expert_field ei_icmpv6_undecoded_type;
 static expert_field ei_icmpv6_rr_pco_mp_matchlen;
 static expert_field ei_icmpv6_rr_pco_mp_matchedlen;
 static expert_field ei_icmpv6_checksum;
+static expert_field ei_icmpv6_nested_error;
 static expert_field ei_icmpv6_resp_not_found;
 static expert_field ei_icmpv6_rpl_unknown_metric;
 static expert_field ei_icmpv6_rpl_p2p_hop_by_hop;
@@ -1635,6 +1636,13 @@ dissect_contained_icmpv6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
        that are the payload of error packets differently from
        "real" packets. */
     save_in_error_pkt = pinfo->flags.in_error_pkt;
+    if (save_in_error_pkt) {
+        /* An error message inside an error message; do not dissect the
+           embedded datagram any further, to bound the nesting. */
+        proto_item *ti = proto_tree_add_item(tree, hf_icmpv6_data, tvb, 0, -1, ENC_NA);
+        expert_add_info(pinfo, ti, &ei_icmpv6_nested_error);
+        return (int)tvb_captured_length(tvb);
+    }
     pinfo->flags.in_error_pkt = true;
 
     /* tiny sanity check */
@@ -7099,6 +7107,7 @@ proto_register_icmpv6(void)
         { &ei_icmpv6_rr_pco_mp_matchlen, { "icmpv6.rr.pco.mp.matchlen.gt128", PI_PROTOCOL, PI_WARN, "MatchLen is greater than 128", EXPFILL }},
         { &ei_icmpv6_rr_pco_mp_matchedlen, { "icmpv6.rr.pco.mp.matchedlen.gt128", PI_PROTOCOL, PI_WARN, "MatchedLen is greater than 128", EXPFILL }},
         { &ei_icmpv6_checksum, { "icmpv6.checksum_bad.expert", PI_CHECKSUM, PI_WARN, "Bad checksum", EXPFILL }},
+        { &ei_icmpv6_nested_error, { "icmpv6.nested_error", PI_MALFORMED, PI_WARN, "ICMPv6 error message nested inside an ICMPv6 error message", EXPFILL }},
         { &ei_icmpv6_resp_not_found, { "icmpv6.resp_not_found", PI_SEQUENCE, PI_WARN, "Response not found", EXPFILL }},
         { &ei_icmpv6_rpl_unknown_metric, { "icmpv6.rpl.unknown.metric", PI_UNDECODED, PI_NOTE, "Unknown RPL metric/constraint type", EXPFILL }},
         { &ei_icmpv6_rpl_p2p_hop_by_hop, { "icmpv6.rpl.p2p.hop_by_hop", PI_PROTOCOL, PI_WARN, "Reply MUST be set to one in order to establish a Hop-by-Hop Route", EXPFILL }},

@@ -80591,7 +80591,8 @@ class TestDissectIcmpv6Coverage:
         '''All frames decode without malformed packets or error expert
         infos in one and two passes. The ICMPv6 messages are in 246
         frames; one is an IPv6 fragment, one a Teredo ping and two
-        carry HiPerConTracer.'''
+        carry HiPerConTracer. Frame 67 has the nested error expert info,
+        which is in the malformed group.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('icmpv6_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -80605,10 +80606,22 @@ class TestDissectIcmpv6Coverage:
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('icmpv6_coverage.pcap.gz'),
-                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Y', '(_ws.malformed && !icmpv6.nested_error) || '
+                          '_ws.expert.severity >= 0x00800000',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env, timeout=120)
             assert count_output(stdout) == 0
+
+    def test_icmpv6_nested_error(self, cmd_tshark, capture_file, test_env):
+        '''Frame 67 is an ICMPv6 error message inside an ICMPv6 error
+        message: it is not dissected any further and carries the
+        icmpv6.nested_error expert info, which is in the malformed group
+        (since "ICMPv6: Do not dissect an error nested in an error"). It
+        is the only frame with that expert info.'''
+        rows = self._fields(cmd_tshark, capture_file, test_env, 'icmpv6.nested_error',
+                            '_ws.expert.message')
+        assert [r[0] for r in rows] == ['67']
+        assert 'ICMPv6 error message nested inside an ICMPv6 error message' in rows[0][1]
 
     def test_icmpv6_unreach_length(self, cmd_tshark, capture_file, test_env):
         '''The RFC 4884 length octet is unsigned: a length of 129 words
