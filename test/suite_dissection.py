@@ -80921,6 +80921,33 @@ class TestDissectIcmpv6Coverage:
         rows = self._fields(cmd_tshark, capture_file, test_env, 'icmpv6.rr.pco.mp.matchlen.gt128 || icmpv6.rr.pco.mp.matchedlen.gt128')
         assert [r[0] for r in rows] == ['156', '160']
 
+    def test_icmpv6_error_nesting(self, cmd_tshark, capture_file, test_env):
+        '''icmpv6_error_nesting.pcap.gz holds one packet with ten
+        Destination Unreachable errors nested in each other. Dissection
+        stops at the second level with the icmpv6.nested_error expert
+        info: two ICMPv6 type fields, no dissector bug and no "Maximum
+        protocol layer depth" error (before "ICMPv6: Do not dissect an
+        error nested in an error" it recursed to the layer limit), the
+        same in one and two passes.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('icmpv6_error_nesting.pcap.gz'),
+                    '-V',
+                ), encoding='utf-8', env=test_env, timeout=120,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            assert proc.returncode == 0
+            out = proc.stdout + proc.stderr
+            assert 'Dissector bug' not in out
+            assert 'Maximum' not in out
+            assert out.count('ICMPv6 error message nested inside an ICMPv6 error message') >= 1
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('icmpv6_error_nesting.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eicmpv6.type',
+                    '-eicmpv6.nested_error',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['1\t1,1\t1']
+
+
 
 class TestDissectIcp:
     def test_icp_protocols(self, cmd_tshark, capture_file, test_env):
