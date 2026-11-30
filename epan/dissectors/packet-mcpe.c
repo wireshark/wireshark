@@ -224,50 +224,48 @@ mcpe_dissect_string(packet_info *pinfo, proto_tree *tree, int hf, tvbuff_t *tvb,
 static int
 mcpe_dissect_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
-    if (tree) {
-        int item_size;
-        int offset = 1;
-        uint32_t comp_length;
-        proto_item *ti;
-        tvbuff_t *login_tvb;
+    int item_size;
+    int offset = 1;
+    uint32_t comp_length;
+    proto_item *ti;
+    tvbuff_t *login_tvb;
 
-        item_size = 4;
-        proto_tree_add_item(tree, hf_mcpe_protocol_version, tvb,
-                            offset, item_size, ENC_BIG_ENDIAN);
-        offset += item_size;
+    item_size = 4;
+    proto_tree_add_item(tree, hf_mcpe_protocol_version, tvb,
+                        offset, item_size, ENC_BIG_ENDIAN);
+    offset += item_size;
 
-        item_size = 4;
-        proto_tree_add_item_ret_uint(tree, hf_mcpe_login_data_length, tvb,
-                                     offset, item_size, ENC_BIG_ENDIAN, &comp_length);
-        offset += item_size;
+    item_size = 4;
+    proto_tree_add_item_ret_uint(tree, hf_mcpe_login_data_length, tvb,
+                                 offset, item_size, ENC_BIG_ENDIAN, &comp_length);
+    offset += item_size;
 
-        item_size = comp_length;
-        ti = proto_tree_add_item(tree, hf_mcpe_login_data, tvb,
+    item_size = comp_length;
+    ti = proto_tree_add_item(tree, hf_mcpe_login_data, tvb,
+                             offset, item_size, ENC_NA);
+
+    login_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, comp_length,
+                                              MCPE_MAX_INFLATED_LENGTH);
+    if (login_tvb) {
+        uint32_t decomp_length;
+        proto_tree *login_tree;
+
+        add_new_data_source(pinfo, login_tvb, "MCPE Decompressed login data");
+        decomp_length = tvb_captured_length(login_tvb);
+
+        offset = 0;
+        item_size = decomp_length;
+        ti = proto_tree_add_item(tree, hf_mcpe_login, login_tvb,
                                  offset, item_size, ENC_NA);
+        login_tree = proto_item_add_subtree(ti, ett_mcpe_login);
+        proto_item_append_text(ti, " (%u octets)", decomp_length);
+        proto_item_set_generated(ti);
 
-        login_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, comp_length,
-                                                  MCPE_MAX_INFLATED_LENGTH);
-        if (login_tvb) {
-            uint32_t decomp_length;
-            proto_tree *login_tree;
-
-            add_new_data_source(pinfo, login_tvb, "MCPE Decompressed login data");
-            decomp_length = tvb_captured_length(login_tvb);
-
-            offset = 0;
-            item_size = decomp_length;
-            ti = proto_tree_add_item(tree, hf_mcpe_login, login_tvb,
-                                     offset, item_size, ENC_NA);
-            login_tree = proto_item_add_subtree(ti, ett_mcpe_login);
-            proto_item_append_text(ti, " (%u octets)", decomp_length);
-            proto_item_set_generated(ti);
-
-            mcpe_dissect_string(pinfo, login_tree, hf_mcpe_chain_JSON     , login_tvb, &offset, ENC_LITTLE_ENDIAN | ENC_UTF_8);
-            mcpe_dissect_string(pinfo, login_tree, hf_mcpe_client_data_JWT, login_tvb, &offset, ENC_LITTLE_ENDIAN | ENC_UTF_8);
-        }
-        else {
-            expert_add_info(pinfo, ti, &ei_mcpe_decompression_failed);
-        }
+        mcpe_dissect_string(pinfo, login_tree, hf_mcpe_chain_JSON     , login_tvb, &offset, ENC_LITTLE_ENDIAN | ENC_UTF_8);
+        mcpe_dissect_string(pinfo, login_tree, hf_mcpe_client_data_JWT, login_tvb, &offset, ENC_LITTLE_ENDIAN | ENC_UTF_8);
+    }
+    else {
+        expert_add_info(pinfo, ti, &ei_mcpe_decompression_failed);
     }
     return tvb_reported_length(tvb);
 }
@@ -275,16 +273,16 @@ mcpe_dissect_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
 static int
 mcpe_dissect_server_to_client_handshake(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
-    if (tree) {
-        int offset = 1;
-        mcpe_session_state_t *state;
+    int offset = 1;
+    mcpe_session_state_t *state;
 
-        mcpe_dissect_string(pinfo, tree, hf_mcpe_public_key, tvb, &offset, ENC_BIG_ENDIAN | ENC_UTF_8);
-        mcpe_dissect_string(pinfo, tree, hf_mcpe_server_token, tvb, &offset, ENC_BIG_ENDIAN);
+    mcpe_dissect_string(pinfo, tree, hf_mcpe_public_key, tvb, &offset, ENC_BIG_ENDIAN | ENC_UTF_8);
+    mcpe_dissect_string(pinfo, tree, hf_mcpe_server_token, tvb, &offset, ENC_BIG_ENDIAN);
 
-        /*
-         * Everything will be encrypted once the server sends this.
-         */
+    /*
+     * Everything will be encrypted once the server sends this.
+     */
+    if (!PINFO_FD_VISITED(pinfo)) {
         state = mcpe_get_session_state(pinfo);
         state->encrypted = true;
         state->encryption_starts_after = pinfo->num;
@@ -295,111 +293,109 @@ mcpe_dissect_server_to_client_handshake(tvbuff_t *tvb, packet_info *pinfo, proto
 static int
 mcpe_dissect_batch(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
-    if (tree) {
-        uint32_t item_size;
-        uint32_t offset = 1;
-        proto_item *ti;
-        uint32_t comp_length;
-        tvbuff_t *batch_tvb;
+    uint32_t item_size;
+    uint32_t offset = 1;
+    proto_item *ti;
+    uint32_t comp_length;
+    tvbuff_t *batch_tvb;
 
-        item_size = 4;
-        proto_tree_add_item_ret_uint(tree, hf_mcpe_batch_length, tvb,
-                                     offset, item_size, ENC_BIG_ENDIAN, &comp_length);
-        offset += item_size;
+    item_size = 4;
+    proto_tree_add_item_ret_uint(tree, hf_mcpe_batch_length, tvb,
+                                 offset, item_size, ENC_BIG_ENDIAN, &comp_length);
+    offset += item_size;
 
-        item_size = comp_length;
-        ti = proto_tree_add_item(tree, hf_mcpe_batch_body, tvb,
+    item_size = comp_length;
+    ti = proto_tree_add_item(tree, hf_mcpe_batch_body, tvb,
+                             offset, item_size, ENC_NA);
+
+    batch_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, comp_length,
+                                              MCPE_MAX_INFLATED_LENGTH);
+    if (batch_tvb) {
+        uint32_t decomp_length;
+        proto_tree *batch_tree;
+        proto_item *batch_ti;
+
+        add_new_data_source(pinfo, batch_tvb, "MCPE Decompressed batch");
+        decomp_length = tvb_captured_length(batch_tvb);
+
+        offset = 0;
+        item_size = decomp_length;
+        ti = proto_tree_add_item(tree, hf_mcpe_batch_records, batch_tvb,
                                  offset, item_size, ENC_NA);
+        batch_ti = ti;
+        batch_tree = proto_item_add_subtree(ti, ett_mcpe_batch);
+        proto_item_append_text(ti, " (%u octets)", decomp_length);
+        proto_item_set_generated(ti);
 
-        batch_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, comp_length,
-                                                  MCPE_MAX_INFLATED_LENGTH);
-        if (batch_tvb) {
-            uint32_t decomp_length;
-            proto_tree *batch_tree;
-            proto_item *batch_ti;
+        col_append_str(pinfo->cinfo, COL_INFO, " [");
 
-            add_new_data_source(pinfo, batch_tvb, "MCPE Decompressed batch");
-            decomp_length = tvb_captured_length(batch_tvb);
+        while (true) {
+            uint32_t record_length;
+            tvbuff_t *record_tvb;
+            proto_tree *record_tree;
+            uint32_t packet_id;
+            unsigned batch_depth;
+            int dissected;
 
-            offset = 0;
-            item_size = decomp_length;
-            ti = proto_tree_add_item(tree, hf_mcpe_batch_records, batch_tvb,
-                                     offset, item_size, ENC_NA);
-            batch_ti = ti;
-            batch_tree = proto_item_add_subtree(ti, ett_mcpe_batch);
-            proto_item_append_text(ti, " (%u octets)", decomp_length);
-            proto_item_set_generated(ti);
+            item_size = 4;
+            proto_tree_add_item_ret_uint(batch_tree, hf_mcpe_batch_record_length, batch_tvb,
+                                         offset, item_size, ENC_BIG_ENDIAN, &record_length);
+            offset += item_size;
 
-            col_append_str(pinfo->cinfo, COL_INFO, " [");
+            if (record_length > decomp_length - offset) {
+                expert_add_info(pinfo, batch_ti, &ei_mcpe_batch_record_length);
+                break;
+            }
+            record_tvb = tvb_new_subset_length(batch_tvb, offset, record_length);
+            offset += record_length;
 
-            while (true) {
-                uint32_t record_length;
-                tvbuff_t *record_tvb;
-                proto_tree *record_tree;
-                uint32_t packet_id;
-                unsigned batch_depth;
-                int dissected;
+            /*
+             * Take the whole buffer as a single MCPE packet.
+             */
+            ti = proto_tree_add_item(batch_tree, hf_mcpe_batch_record, record_tvb,
+                                     0, -1, ENC_NA);
+            record_tree = proto_item_add_subtree(ti, ett_mcpe_batch_record);
 
-                item_size = 4;
-                proto_tree_add_item_ret_uint(batch_tree, hf_mcpe_batch_record_length, batch_tvb,
-                                             offset, item_size, ENC_BIG_ENDIAN, &record_length);
-                offset += item_size;
+            /*
+             * The first octet is the packet ID.
+             */
+            proto_tree_add_item_ret_uint(record_tree, hf_mcpe_packet_id,
+                                         record_tvb, 0, 1, ENC_NA, &packet_id);
 
-                if (record_length > decomp_length - offset) {
-                    expert_add_info(pinfo, batch_ti, &ei_mcpe_batch_record_length);
-                    break;
-                }
-                record_tvb = tvb_new_subset_length(batch_tvb, offset, record_length);
-                offset += record_length;
+            proto_item_append_text(ti, " (%s)",
+                                   val_to_str(pinfo->pool, packet_id, mcpe_packet_names, "Unknown ID: %#x"));
+            col_append_str(pinfo->cinfo, COL_INFO,
+                           val_to_str(pinfo->pool, packet_id, mcpe_packet_names, "Unknown packet ID: %#x"));
 
-                /*
-                 * Take the whole buffer as a single MCPE packet.
-                 */
-                ti = proto_tree_add_item(batch_tree, hf_mcpe_batch_record, record_tvb,
-                                         0, -1, ENC_NA);
-                record_tree = proto_item_add_subtree(ti, ett_mcpe_batch_record);
-
-                /*
-                 * The first octet is the packet ID.
-                 */
-                proto_tree_add_item_ret_uint(record_tree, hf_mcpe_packet_id,
-                                             record_tvb, 0, 1, ENC_NA, &packet_id);
-
-                proto_item_append_text(ti, " (%s)",
-                                       val_to_str(pinfo->pool, packet_id, mcpe_packet_names, "Unknown ID: %#x"));
-                col_append_str(pinfo->cinfo, COL_INFO,
-                               val_to_str(pinfo->pool, packet_id, mcpe_packet_names, "Unknown packet ID: %#x"));
-
-                /* A Batch can contain another Batch; bound the nesting. */
-                batch_depth = p_get_proto_depth(pinfo, proto_mcpe);
-                if (batch_depth >= MCPE_MAX_BATCH_NESTING) {
-                    expert_add_info(pinfo, ti, &ei_mcpe_batch_too_deep);
-                    break;
-                }
-                p_set_proto_depth(pinfo, proto_mcpe, batch_depth + 1);
-                increment_dissection_depth(pinfo);
-                dissected =
-                    dissector_try_uint_with_data(mcpe_packet_dissectors, packet_id,
-                                           record_tvb, pinfo, record_tree, true, data);
-                decrement_dissection_depth(pinfo);
-                p_set_proto_depth(pinfo, proto_mcpe, batch_depth);
-                if (!dissected) {
-                    expert_add_info(pinfo, ti, &ei_mcpe_unknown_packet_id);
-                }
-
-                if (offset < decomp_length) {
-                    col_append_str(pinfo->cinfo, COL_INFO, ", ");
-                }
-                else {
-                    break;
-                }
+            /* A Batch can contain another Batch; bound the nesting. */
+            batch_depth = p_get_proto_depth(pinfo, proto_mcpe);
+            if (batch_depth >= MCPE_MAX_BATCH_NESTING) {
+                expert_add_info(pinfo, ti, &ei_mcpe_batch_too_deep);
+                break;
+            }
+            p_set_proto_depth(pinfo, proto_mcpe, batch_depth + 1);
+            increment_dissection_depth(pinfo);
+            dissected =
+                dissector_try_uint_with_data(mcpe_packet_dissectors, packet_id,
+                                       record_tvb, pinfo, record_tree, true, data);
+            decrement_dissection_depth(pinfo);
+            p_set_proto_depth(pinfo, proto_mcpe, batch_depth);
+            if (!dissected) {
+                expert_add_info(pinfo, ti, &ei_mcpe_unknown_packet_id);
             }
 
-            col_append_str(pinfo->cinfo, COL_INFO, "]");
+            if (offset < decomp_length) {
+                col_append_str(pinfo->cinfo, COL_INFO, ", ");
+            }
+            else {
+                break;
+            }
         }
-        else {
-            expert_add_info(pinfo, ti, &ei_mcpe_decompression_failed);
-        }
+
+        col_append_str(pinfo->cinfo, COL_INFO, "]");
+    }
+    else {
+        expert_add_info(pinfo, ti, &ei_mcpe_decompression_failed);
     }
     return tvb_reported_length(tvb);
 }
