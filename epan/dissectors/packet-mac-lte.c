@@ -6547,18 +6547,24 @@ static void dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_tree
         if ((lcids[n] == 0) && (p_mac_lte_info->direction == DIRECTION_UPLINK) && (data_length >= 6)) {
             if (!PINFO_FD_VISITED(pinfo)) {
                 unsigned key = p_mac_lte_info->rnti;
-                Msg3Data *data = (Msg3Data *)g_hash_table_lookup(mac_lte_msg3_hash, GUINT_TO_POINTER(key));
+                uint8_t ccch[6];
+                Msg3Data *data;
+
+                /* Copy first: this throws if the data is truncated, and must
+                   do so before any state is changed */
+                tvb_memcpy(tvb, ccch, offset, 6);
+                data = (Msg3Data *)g_hash_table_lookup(mac_lte_msg3_hash, GUINT_TO_POINTER(key));
 
                 /* Look for previous entry for this UE */
                 if (data == NULL) {
                     /* Allocate space for data and add to table */
-                    data = wmem_new(wmem_file_scope(), Msg3Data);
+                    data = wmem_new0(wmem_file_scope(), Msg3Data);
                     g_hash_table_insert(mac_lte_msg3_hash, GUINT_TO_POINTER(key), data);
                 }
 
                 /* Fill in data details */
                 data->framenum = pinfo->num;
-                tvb_memcpy(tvb, data->data, offset, 6);
+                memcpy(data->data, ccch, 6);
                 data->msg3Time = pinfo->abs_ts;
             }
         }
