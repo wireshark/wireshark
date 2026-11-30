@@ -148,8 +148,8 @@ def main(out):
         main_pkts.append(exp_pdu('prot3gpp', rec(ts(), n, 0, '', DEFAULT)))
         main_pkts.append(exp_pdu('prot3gpp', rec(ts(), n, 1, '', DEFAULT)))
         txt.append('%s %s u $%s' % (ts(), n, DEFAULT.hex()))
-    # Option strings (only used for the MAC/RLC/PDCP pseudo headers, which
-    # are never selected, see README) and an empty data part
+    # Option strings (only used for the MAC/RLC/PDCP pseudo headers) and an
+    # empty data part
     for n, o in (('LTE-MAC', 'FDD C_RNTI 17 SFN 3'), ('LTE-PDCP', 'SRB SN_12b'), ('DATA', 'opt a b'), ('DATA', '')):
         main_pkts.append(exp_pdu('prot3gpp', rec(ts(), n, 0, o, DEFAULT)))
         txt.append('%s %s u %s$%s' % (ts(), n, o, DEFAULT.hex()))

@@ -173,7 +173,7 @@ dissector_element_compare(const void *protocol_name, const void *element)
 }
 
 static dissector_handle_t
-look_for_dissector(char* protocol_name, packet_direction_t direction, pseudo_hdr_func_ptr_t* func_ptr _U_)
+look_for_dissector(char* protocol_name, packet_direction_t direction, pseudo_hdr_func_ptr_t* func_ptr)
 {
     lookup_dissector_element_t* element_ptr;
     dissector_handle_t dissector_handle = NULL;
@@ -184,6 +184,7 @@ look_for_dissector(char* protocol_name, packet_direction_t direction, pseudo_hdr
         sizeof dissector_lookup_table[0],
         dissector_element_compare);
     if (element_ptr != NULL) {
+        *func_ptr = element_ptr->hdr_process;
         if (direction == UPLINK)
         {
             if (element_ptr->ul_dissector_handle == 0)
@@ -257,9 +258,14 @@ lte_mac_pseudo_hdr(char* option_str, packet_info* pinfo, uint16_t length, packet
     {
         return 1;
     }
+    if (PINFO_FD_VISITED(pinfo))
+    {
+        /* The first pass could not set up the info */
+        return 0;
+    }
 
     /* Allocate & zero struct */
-    p_mac_lte_info = (struct mac_lte_info*) wmem_new0(pinfo->pool, mac_lte_info);
+    p_mac_lte_info = (struct mac_lte_info*) wmem_new0(wmem_file_scope(), mac_lte_info);
 
     /* First mandatory parameter */
     par_opt_field = strtok(option, " ");
@@ -366,9 +372,14 @@ lte_rlc_pseudo_hdr(char* option_str, packet_info* pinfo, uint16_t length, packet
     {
         return 1;
     }
+    if (PINFO_FD_VISITED(pinfo))
+    {
+        /* The first pass could not set up the info */
+        return 0;
+    }
 
     /* Allocate & zero struct */
-    p_rlc_lte_info = (struct rlc_lte_info*) wmem_new0(pinfo->pool, rlc_lte_info);
+    p_rlc_lte_info = (struct rlc_lte_info*) wmem_new0(wmem_file_scope(), rlc_lte_info);
     /* First mandatory parameter */
     par_opt_field = strtok(option, " ");
     if (par_opt_field == NULL)
@@ -466,9 +477,14 @@ lte_pdcp_pseudo_hdr(char* option_str, packet_info* pinfo, uint16_t length _U_, p
     {
         return 1;
     }
+    if (PINFO_FD_VISITED(pinfo))
+    {
+        /* The first pass could not set up the info */
+        return 0;
+    }
 
     /* Allocate & zero struct */
-    p_pdcp_lte_info = (struct pdcp_lte_info*) wmem_new0(pinfo->pool, pdcp_lte_info);
+    p_pdcp_lte_info = (struct pdcp_lte_info*) wmem_new0(wmem_file_scope(), pdcp_lte_info);
     /* First mandatory parameter */
     par_opt_field = strtok(option, " ");
     if (par_opt_field == NULL)
@@ -626,7 +642,7 @@ dissect_log3gpp(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data 
             /* This part is optional, only for dissector that need pseudo header information */
             if (func_ptr != NULL && strlen(protocol_option) != 0)
             {
-                if (func_ptr(protocol_option, pinfo, offset, direction) == 0)
+                if (func_ptr(protocol_option, pinfo, (uint16_t)MIN(tvb_reported_length_remaining(tvb, offset), UINT16_MAX), direction) == 0)
                 {
                     /* There was an error, return */
                     return tvb_reported_length(tvb);

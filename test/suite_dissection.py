@@ -98911,7 +98911,7 @@ class TestDissectLog3gpp:
             ['6', 'DATA', '1', 'DATA', '1'],
             ['7', 'GAN.TCP', '0', 'UMA', '8'],
             ['8', 'GAN.TCP', '1', 'UMA', '8'],
-            ['141', 'LTE-MAC', '0', 'MAC-LTE', '8'],
+            ['141', 'LTE-MAC', '0', 'LTE RRC UL_CCCH', '8'],
             ['142', 'LTE-PDCP', '0', 'PDCP-LTE', '8'],
         ]
 
