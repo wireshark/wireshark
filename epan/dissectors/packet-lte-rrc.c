@@ -14067,6 +14067,7 @@ static expert_field ei_lte_rrc_unexpected_type_value;
 static expert_field ei_lte_rrc_unexpected_length_value;
 static expert_field ei_lte_rrc_too_many_group_a_rapids;
 static expert_field ei_lte_rrc_invalid_drx_config;
+static expert_field ei_lte_rrc_nesting_too_deep;
 
 static const unit_name_string units_sr_periods = { " SR period", " SR periods" };
 static const unit_name_string units_short_drx_cycles = { " shortDRX-Cycle", " shortDRX-Cycles" };
@@ -16460,6 +16461,31 @@ lte_rrc_call_dissector(dissector_handle_t handle, tvbuff_t *tvb, packet_info *pi
     show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
   }
   ENDTRY;
+}
+
+/* Nested NR RRC messages (ul-DCCH-MessageNR, RRCReconfiguration containers)
+ * can lead back into LTE RRC and so on, so bound the nesting per packet. */
+#define LTE_RRC_MAX_NESTING 8
+
+static bool
+lte_rrc_enter_nesting(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb)
+{
+  unsigned depth = p_get_proto_depth(pinfo, proto_lte_rrc);
+
+  if (depth >= LTE_RRC_MAX_NESTING) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_lte_rrc_nesting_too_deep, tvb, 0);
+    return false;
+  }
+  p_set_proto_depth(pinfo, proto_lte_rrc, depth + 1);
+  increment_dissection_depth(pinfo);
+  return true;
+}
+
+static void
+lte_rrc_leave_nesting(packet_info *pinfo)
+{
+  decrement_dissection_depth(pinfo);
+  p_set_proto_depth(pinfo, proto_lte_rrc, p_get_proto_depth(pinfo, proto_lte_rrc) - 1);
 }
 
 /*****************************************************************************/
@@ -57597,7 +57623,10 @@ dissect_lte_rrc_T_sourceOtherConfigSN_NR_r15(tvbuff_t *tvb _U_, uint32_t offset 
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_sourceOtherConfigSN_NR_r15);
-    dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
+      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+      lte_rrc_leave_nesting(actx->pinfo);
+    }
   }
 
 
@@ -80277,7 +80306,10 @@ dissect_lte_rrc_T_nr_SecondaryCellGroupConfig_r15(tvbuff_t *tvb _U_, uint32_t of
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_nr_SecondaryCellGroupConfig_r15);
-    dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
+      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+      lte_rrc_leave_nesting(actx->pinfo);
+    }
   }
 
 
@@ -80665,7 +80697,10 @@ dissect_lte_rrc_T_sl_ConfigDedicatedForNR_r16(tvbuff_t *tvb _U_, uint32_t offset
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_sl_ConfigDedicatedForNR_r16);
-    dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
+      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+      lte_rrc_leave_nesting(actx->pinfo);
+    }
   }
 
 
@@ -85048,7 +85083,10 @@ dissect_lte_rrc_T_nr_SecondaryCellGroupConfig_r16(tvbuff_t *tvb _U_, uint32_t of
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_nr_SecondaryCellGroupConfig);
-    dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
+      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
+      lte_rrc_leave_nesting(actx->pinfo);
+    }
   }
 
 
@@ -97126,7 +97164,10 @@ dissect_lte_rrc_T_ul_DCCH_MessageNR_r15(tvbuff_t *tvb _U_, uint32_t offset _U_, 
   if (nr_ul_dcch_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_ul_DCCH_MessageNR_r15);
-    dissect_nr_rrc_UL_DCCH_Message_PDU(nr_ul_dcch_tvb, actx->pinfo, subtree, NULL);
+    if (lte_rrc_enter_nesting(actx->pinfo, subtree, nr_ul_dcch_tvb)) {
+      dissect_nr_rrc_UL_DCCH_Message_PDU(nr_ul_dcch_tvb, actx->pinfo, subtree, NULL);
+      lte_rrc_leave_nesting(actx->pinfo);
+    }
   }
 
 
@@ -98481,7 +98522,10 @@ dissect_lte_rrc_T_ul_DCCH_MessageNR_r16(tvbuff_t *tvb _U_, uint32_t offset _U_, 
   if (nr_ul_dcch_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_ul_DCCH_MessageNR_r16);
-    dissect_nr_rrc_UL_DCCH_Message_PDU(nr_ul_dcch_tvb, actx->pinfo, subtree, NULL);
+    if (lte_rrc_enter_nesting(actx->pinfo, subtree, nr_ul_dcch_tvb)) {
+      dissect_nr_rrc_UL_DCCH_Message_PDU(nr_ul_dcch_tvb, actx->pinfo, subtree, NULL);
+      lte_rrc_leave_nesting(actx->pinfo);
+    }
   }
 
 
@@ -185616,6 +185660,7 @@ void proto_register_lte_rrc(void) {
      { &ei_lte_rrc_unexpected_type_value, { "lte_rrc.unexpected_type_value", PI_MALFORMED, PI_ERROR, "Unexpected type value", EXPFILL }},
      { &ei_lte_rrc_unexpected_length_value, { "lte_rrc.unexpected_length_value", PI_MALFORMED, PI_ERROR, "Unexpected type length", EXPFILL }},
      { &ei_lte_rrc_too_many_group_a_rapids, { "lte_rrc.too_many_groupa_rapids", PI_MALFORMED, PI_ERROR, "Too many group A RAPIDs", EXPFILL }},
+     { &ei_lte_rrc_nesting_too_deep, { "lte_rrc.nesting_too_deep", PI_PROTOCOL, PI_WARN, "Nested NR RRC message nesting too deep", EXPFILL }},
      { &ei_lte_rrc_invalid_drx_config, { "lte_rrc.invalid_drx_config", PI_MALFORMED, PI_ERROR, "Invalid dedicated DRX config detected", EXPFILL }},
   };
 
