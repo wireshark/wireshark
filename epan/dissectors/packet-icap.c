@@ -190,6 +190,11 @@ dissect_icap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 is_icap_header:
         proto_tree_add_format_text(icap_tree, tvb, offset, next_offset - offset);
         offset = next_offset;
+        if (linelen == 0) {
+            /* A blank line ends the ICAP headers; what follows is the
+             * encapsulated message. */
+            break;
+        }
     }
 
     if (tree) {
