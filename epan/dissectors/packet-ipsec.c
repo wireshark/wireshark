@@ -213,6 +213,8 @@ static const value_string cpi2val[] = {
 
 /* The length of the two fields (SPI and Sequence Number) preceding the Payload Data */
 #define ESP_HEADER_LEN 8
+/* RFC 3173, 2.2: the uncompressed datagram is at most 65535 octets */
+#define IPCOMP_MAX_INFLATED 65535
 #define ESP_SALT_LEN 4   /* nonce/salt appended to the key of CTR, GCM and ChaCha */
 
 
@@ -2693,11 +2695,13 @@ dissect_ipcomp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dissec
      * CPIs, we don't know the algorithm beforehand; if we get it
      * wrong, tvb_child_uncompress_zlib() returns NULL and nothing is displayed.
      */
-    decomp = tvb_child_uncompress_zlib(data, data, 0, tvb_captured_length(data));
+    decomp = tvb_child_uncompress_zlib_max(data, data, 0, tvb_captured_length(data), IPCOMP_MAX_INFLATED);
     if (decomp) {
         add_new_data_source(pinfo, decomp, "IPcomp inflated data");
         saved_match_uint  = pinfo->match_uint;
-        dissector_handle = dissector_get_uint_handle(ip_dissector_table, comp_nxt);
+        /* RFC 3173, 2.3: IPComp must not be nested. */
+        dissector_handle = (comp_nxt == IP_PROTO_IPCOMP) ? NULL :
+                           dissector_get_uint_handle(ip_dissector_table, comp_nxt);
         if (dissector_handle) {
           pinfo->match_uint = comp_nxt;
         } else {
