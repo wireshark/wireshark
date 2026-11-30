@@ -2585,7 +2585,9 @@ ieee802154_dissect_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, u
     }
 
     /* Save a pointer to the whole packet */
-    ieee_hints->packet = packet;
+    /* The packet lives in pinfo->pool, so it must not be kept in the
+     * file scope hints; MLE gets it from the per-packet proto data. */
+    p_add_proto_data(pinfo->pool, pinfo, proto_ieee802154, 1, packet);
 
     /* Create the protocol tree. */
     proto_root = proto_tree_add_protocol_format(tree, proto_ieee802154, tvb, 0, tvb_captured_length(tvb), "IEEE 802.15.4");
