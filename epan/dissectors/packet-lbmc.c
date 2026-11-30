@@ -6405,6 +6405,7 @@ typedef struct
     bool data_is_umq_cmd_resp;
     lbmc_fragment_entry_t * entry;
     uint32_t reassembled_frame;
+    int reassembled_offset;
     tvbuff_t * reassembled_data;
     tvbuff_t * data;
     tvbuff_t * msgprop;
@@ -6466,6 +6467,7 @@ static lbmc_message_entry_t * lbmc_message_create(uint64_t channel, const addres
     entry->data_is_umq_cmd_resp = false;
     entry->entry = NULL;
     entry->reassembled_frame = 0;
+    entry->reassembled_offset = 0;
     entry->reassembled_data = NULL;
     entry->data = NULL;
     entry->msgprop = NULL;
@@ -9657,30 +9659,30 @@ static int dissect_nhdr_umq_cmd_resp(tvbuff_t * tvb, unsigned offset, packet_inf
         switch (resp_type)
         {
             case LBMC_UMQ_CMD_RESP_TYPE_CTX_TOPIC_LIST:
-                len = dissect_nhdr_umq_cmd_resp_ctx_topic_list(tvb, len_dissected, pinfo, subtree);
+                len = dissect_nhdr_umq_cmd_resp_ctx_topic_list(tvb, offset + len_dissected, pinfo, subtree);
                 break;
             case LBMC_UMQ_CMD_RESP_TYPE_RCV_MSG_RETRIEVE:
                 if (data_msg)
                 {
-                    len = dissect_nhdr_umq_cmd_resp_rcv_xmsg_retrieve(tvb, len_dissected, pinfo, subtree);
+                    len = dissect_nhdr_umq_cmd_resp_rcv_xmsg_retrieve(tvb, offset + len_dissected, pinfo, subtree);
                 }
                 else
                 {
-                    len = dissect_nhdr_umq_cmd_resp_rcv_msg_retrieve(tvb, len_dissected, pinfo, subtree);
+                    len = dissect_nhdr_umq_cmd_resp_rcv_msg_retrieve(tvb, offset + len_dissected, pinfo, subtree);
                 }
                 break;
             case LBMC_UMQ_CMD_RESP_TYPE_RCV_MSG_LIST:
                 if (data_msg)
                 {
-                    len = dissect_nhdr_umq_cmd_resp_rcv_xmsg_list(tvb, len_dissected, pinfo, subtree);
+                    len = dissect_nhdr_umq_cmd_resp_rcv_xmsg_list(tvb, offset + len_dissected, pinfo, subtree);
                 }
                 else
                 {
-                    len = dissect_nhdr_umq_cmd_resp_rcv_msg_list(tvb, len_dissected, pinfo, subtree);
+                    len = dissect_nhdr_umq_cmd_resp_rcv_msg_list(tvb, offset + len_dissected, pinfo, subtree);
                 }
                 break;
             case LBMC_UMQ_CMD_RESP_TYPE_ERROR:
-                len = dissect_nhdr_umq_cmd_resp_err(tvb, len_dissected, pinfo, subtree);
+                len = dissect_nhdr_umq_cmd_resp_err(tvb, offset + len_dissected, pinfo, subtree);
                 break;
             default:
                 expert_add_info_format(pinfo, resp_type_item, &ei_lbmc_analysis_invalid_value, "Invalid LBMC UMQ CMD_RESP cmd_type 0x%02x", resp_type);
@@ -11118,6 +11120,10 @@ int lbmc_dissect_lbmc_packet(tvbuff_t * tvb, unsigned offset, packet_info * pinf
         proto_item * type_item = NULL;
         const char * msg_type = NULL;
 
+        /* The topic is looked up for each message, don't keep the previous one's. */
+        topic_name = NULL;
+        topic_index = 0;
+
         /* Get the version and type. */
         ver_type = tvb_get_uint8(tvb, tvb_lbmc_offset + O_LBMC_HDR_T_VER_TYPE);
         type = LBMC_HDR_TYPE(ver_type);
@@ -11797,11 +11803,12 @@ int lbmc_dissect_lbmc_packet(tvbuff_t * tvb, unsigned offset, packet_info * pinf
                                 {
                                     /* Store the frame number in which the message will be reassembled */
                                     msg->reassembled_frame = pinfo->num;
+                                    msg->reassembled_offset = pkt_offset;
                                 }
                                 msgprop_tvb = NULL;
                                 msg_reassembled = true;
                                 msg_complete = true;
-                                if (msg->reassembled_frame == pinfo->num)
+                                if (msg->reassembled_frame == pinfo->num && msg->reassembled_offset == pkt_offset)
                                 {
                                     /* We can only call a subdissector if this is the frame in which the message is reassembled */
                                     can_call_subdissector = true;
@@ -11827,7 +11834,9 @@ int lbmc_dissect_lbmc_packet(tvbuff_t * tvb, unsigned offset, packet_info * pinf
             /* For reassembled messages, show the frame or reassembly information. */
             if (msg_reassembled)
             {
-                if (msg->reassembled_frame == pinfo->num)
+                /* Fragments of the message that precede the one completing it in the same frame
+                   are shown as not yet reassembled, as on the first pass. */
+                if (msg->reassembled_frame == pinfo->num && msg->reassembled_offset == pkt_offset)
                 {
                     proto_tree * frag_tree = NULL;
                     proto_item * frag_item = NULL;
@@ -11910,7 +11919,7 @@ int lbmc_dissect_lbmc_packet(tvbuff_t * tvb, unsigned offset, packet_info * pinf
                 {
                     proto_item * pi;
 
-                    if (msg->reassembled_frame == 0)
+                    if (msg->reassembled_frame == 0 || msg->reassembled_frame == pinfo->num)
                     {
                         proto_tree_add_expert_remaining(subtree, pinfo, &ei_lbmc_analysis_missing_reassembly_frame, data_tvb, 0);
                     }
