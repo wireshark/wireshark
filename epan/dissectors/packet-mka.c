@@ -1149,7 +1149,8 @@ dissect_distributed_sak(proto_tree *mka_tree, packet_info *pinfo, tvbuff_t *tvb,
     uint16_t wrappedlen = WRAPPED_KEY_LEN(AES128_KEY_LEN);
     uint32_t kn;
     mka_sak_info_key_t *sak_info;
-    uint8_t *sak;
+    uint8_t sak[MKA_MAX_SAK_LEN];
+    unsigned sak_len;
 
     proto_tree_add_item_ret_uint(distributed_sak_tree, hf_mka_key_number, tvb, offset, 4, ENC_BIG_ENDIAN, &kn);
     offset += 4;
@@ -1221,18 +1222,19 @@ dissect_distributed_sak(proto_tree *mka_tree, packet_info *pinfo, tvbuff_t *tvb,
           goto out;
       }
 
-      sak_info = get_or_create_sak_info(rec, distributed_an, pinfo->num);
-
-      /* Unwrap the key with the KEK. */
-      sak = sak_info->sak;
-      sak_info->sak_len = wrappedlen - WRAPPED_KEY_IV_LEN;
-      if (gcry_cipher_decrypt(hd, sak, sak_info->sak_len, wrappedkey, wrappedlen) ) {
+      /* Unwrap the key with the KEK into a local buffer. The SAK record is
+       * only created once the unwrap has succeeded, so that a failed unwrap
+       * does not leave an empty record behind. */
+      sak_len = wrappedlen - WRAPPED_KEY_IV_LEN;
+      if (gcry_cipher_decrypt(hd, sak, sak_len, wrappedkey, wrappedlen) ) {
         ws_info("failed to unwrap SAK");
-        memset(sak, 0, MKA_MAX_SAK_LEN);
-        sak_info->sak_len = 0;
         gcry_cipher_close(hd);
         goto out;
       }
+
+      sak_info = get_or_create_sak_info(rec, distributed_an, pinfo->num);
+      memcpy(sak_info->sak, sak, sak_len);
+      sak_info->sak_len = sak_len;
 
       /* Add the Key Identifier */
       uint8_t *mi = p_get_proto_data(pinfo->pool, pinfo, proto_mka, MI_KEY);
@@ -1263,8 +1265,10 @@ dissect_distributed_sak(proto_tree *mka_tree, packet_info *pinfo, tvbuff_t *tvb,
         uint32_t mi_upper = pntohu32(mi);
         mi_upper ^= (kn >> 16);
         mi_upper ^= (kn & UINT16_MAX) << 16;
-        phtonu32(mi, mi_upper);
-        memcpy(sak_info->salt, mi, MACSEC_XPN_SALT_LEN);
+        uint8_t salt_mi[MKA_MI_LEN];
+        memcpy(salt_mi, mi, MKA_MI_LEN);
+        phtonu32(salt_mi, mi_upper);
+        memcpy(sak_info->salt, salt_mi, MACSEC_XPN_SALT_LEN);
       }
 
       /* Close the cipher context. */
@@ -1273,8 +1277,7 @@ dissect_distributed_sak(proto_tree *mka_tree, packet_info *pinfo, tvbuff_t *tvb,
       p_add_proto_data(pinfo->pool, pinfo, proto_mka, SAK_KEY, sak_info);
 
       if (ws_log_msg_is_active(WS_LOG_DOMAIN, LOG_LEVEL_DEBUG)) {
-        char *sak_str = bytes_to_str_maxlen(pinfo->pool, sak, sak_info->sak_len, 0);
-        ws_debug("unwrapped sak: %s", sak_str);
+        ws_debug("unwrapped sak: %s", bytes_to_str_maxlen(pinfo->pool, sak_info->sak, sak_info->sak_len, 0));
       }
     } else {
       /* Do not try to create on the second pass, only retrieve. */
