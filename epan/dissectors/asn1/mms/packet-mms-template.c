@@ -120,6 +120,10 @@ typedef enum _itemid_type {
     IEC61850_ITEM_ID_$SBOW
 } itemid_type;
 
+/* proto data key of the per-dissection transaction counter; the keys below
+   it hold the transactions of the frame */
+#define MMS_TRANS_COUNTER_KEY 255
+
 typedef struct _mms_transaction_t {
     uint32_t req_frame;
     uint32_t rep_frame;
@@ -498,7 +502,7 @@ void proto_register_mms(void) {
             NULL, HFILL }},
         { &hf_mms_iec61850_seqnum,
           { "SeqNum", "mms.iec61850.seqnum",
-            FT_INT32, BASE_DEC, NULL, 0,
+            FT_UINT32, BASE_DEC, NULL, 0,
             NULL, HFILL }},
         { &hf_mms_iec61850_timeofentry,
           { "TimeOfEntry", "mms.iec61850.timeofentry",
@@ -514,7 +518,7 @@ void proto_register_mms(void) {
             NULL, HFILL }},
         { &hf_mms_iec61850_confrev,
           { "ConfRev", "mms.iec61850.confrev",
-            FT_INT32, BASE_DEC, NULL, 0,
+            FT_UINT32, BASE_DEC, NULL, 0,
             NULL, HFILL }},
         { &hf_mms_iec61850_inclusion_bitstring,
           { "Inclusion-bitstring", "mms.iec61850.inclusion_bitstring",
@@ -642,7 +646,7 @@ void proto_register_mms(void) {
             NULL, HFILL } },
         { &hf_mms_iec61850_ctlNum,
         { "ctlNum", "mms.iec61850.ctlnum",
-            FT_INT8, BASE_DEC, NULL, 0,
+            FT_UINT8, BASE_DEC, NULL, 0,
             NULL, HFILL } },
         { &hf_mms_iec61850_T,
         { "T(Timestamp)", "mms.iec61850.timestamp",

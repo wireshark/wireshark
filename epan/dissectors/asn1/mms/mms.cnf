@@ -294,7 +294,10 @@ AlterEventEnrollment-Response/currentState/state    ABBREV=alterEventEnrollment-
             }else if(mms_priv->confirmedservice_type == MMS_CONFIRMEDSERVICE_READ){
                 mms_priv->mms_trans_p->conf_serv_pdu_type_req = MMS_IEC_61850_CONF_SERV_PDU_READ;
             }else if(mms_priv->confirmedservice_type == MMS_CONFIRMEDSERVICE_WRITE){
-                mms_priv->mms_trans_p->conf_serv_pdu_type_req = MMS_IEC_61850_CONF_SERV_PDU_WRITE;
+                /* An $SBOw item has already made this a SelectWithValue */
+                if (mms_priv->mms_trans_p->conf_serv_pdu_type_req != MMS_IEC_61850_CONF_SERV_PDU_SELECTWITHVALUE) {
+                    mms_priv->mms_trans_p->conf_serv_pdu_type_req = MMS_IEC_61850_CONF_SERV_PDU_WRITE;
+                }
             }else if(mms_priv->confirmedservice_type == MMS_CONFIRMEDSERVICE_GETVARIABLEACCESSATTRIBUTES){
                 mms_priv->mms_trans_p->conf_serv_pdu_type_req = MMS_IEC_61850_CONF_SERV_PDU_GETDATADIRECTORY;
             }
@@ -439,6 +442,41 @@ AlterEventEnrollment-Response/currentState/state    ABBREV=alterEventEnrollment-
 
 
 
+#.FN_BODY Start-Request/executionArgument
+    /* The ACSE EXTERNAL code uses actx->private_data as its own session data */
+    void *saved_private_data = actx->private_data;
+    actx->private_data = NULL;
+%(DEFAULT_BODY)s
+    actx->private_data = saved_private_data;
+
+#.FN_BODY Resume-Request/executionArgument
+    /* The ACSE EXTERNAL code uses actx->private_data as its own session data */
+    void *saved_private_data = actx->private_data;
+    actx->private_data = NULL;
+%(DEFAULT_BODY)s
+    actx->private_data = saved_private_data;
+
+#.FN_BODY GetProgramInvocationAttributes-Response/executionArgument
+    /* The ACSE EXTERNAL code uses actx->private_data as its own session data */
+    void *saved_private_data = actx->private_data;
+    actx->private_data = NULL;
+%(DEFAULT_BODY)s
+    actx->private_data = saved_private_data;
+
+#.FN_BODY DownloadSegment-Response/loadData
+    /* The ACSE EXTERNAL code uses actx->private_data as its own session data */
+    void *saved_private_data = actx->private_data;
+    actx->private_data = NULL;
+%(DEFAULT_BODY)s
+    actx->private_data = saved_private_data;
+
+#.FN_BODY UploadSegment-Response/loadData
+    /* The ACSE EXTERNAL code uses actx->private_data as its own session data */
+    void *saved_private_data = actx->private_data;
+    actx->private_data = NULL;
+%(DEFAULT_BODY)s
+    actx->private_data = saved_private_data;
+
 #.FN_BODY Unsigned32 VAL_PTR=&val
     uint32_t  val;
     conversation_t *conversation;
@@ -485,6 +523,15 @@ AlterEventEnrollment-Response/currentState/state    ABBREV=alterEventEnrollment-
                     break;
             }
 
+            /* Several PDUs in one frame each get their own entry, numbered per dissection */
+            uint32_t *trans_idx = (uint32_t *)p_get_proto_data(actx->pinfo->pool, actx->pinfo, proto_mms, MMS_TRANS_COUNTER_KEY);
+            uint32_t this_idx;
+            if (!trans_idx) {
+                trans_idx = wmem_new0(actx->pinfo->pool, uint32_t);
+                p_add_proto_data(actx->pinfo->pool, actx->pinfo, proto_mms, MMS_TRANS_COUNTER_KEY, trans_idx);
+            }
+            this_idx = (*trans_idx)++;
+
             if (!PINFO_FD_VISITED(actx->pinfo)) {
                 if (is_request==true) {
                     /* This is a request */
@@ -498,8 +545,24 @@ AlterEventEnrollment-Response/currentState/state    ABBREV=alterEventEnrollment-
                         mms_trans->rep_frame = actx->pinfo->num;
                     }
                 }
+                /* The invokeID can be reused, so keep the transaction of this frame for later passes */
+                if (mms_trans && this_idx < MMS_TRANS_COUNTER_KEY) {
+                    p_add_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, (uint8_t)this_idx, mms_trans);
+                }
             } else {
-                mms_trans=(mms_transaction_t *)wmem_map_lookup(mms_info->pdus, GUINT_TO_POINTER(mms_priv->invokeid));
+                mms_trans = NULL;
+                if (this_idx < MMS_TRANS_COUNTER_KEY) {
+                    mms_trans=(mms_transaction_t *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, (uint8_t)this_idx);
+                }
+                if (mms_trans) {
+                    /* The request info is derived while dissecting; use a copy so that later
+                       passes do not change the transaction shared by the request and response */
+                    mms_trans = (mms_transaction_t *)wmem_memdup(actx->pinfo->pool, mms_trans, sizeof(mms_transaction_t));
+                    if (is_request) {
+                        mms_trans->itemid = IEC61850_ITEM_ID_NOT_SET;
+                        mms_trans->conf_serv_pdu_type_req = 0;
+                    }
+                }
             }
             if (!mms_trans) {
                 /* create a "fake" mms_trans structure */
@@ -883,7 +946,7 @@ static int * const mms_iec61850_chec_bits[] = {
         }else if(mms_priv->mms_trans_p->itemid == IEC61850_ITEM_ID_BEH$STVAL){
             hf_index = hf_mms_iec61850_beh$stval;
         }else if(mms_priv->mms_trans_p->itemid == IEC61850_ITEM_ID_MOD$STVAL){
-            hf_index = hf_mms_iec61850_beh$stval;
+            hf_index = hf_mms_iec61850_mod$stval;
         }else if(mms_priv->mms_trans_p->itemid == IEC61850_ITEM_ID_HEALTH$STVAL){
             hf_index = hf_mms_iec61850_health$stval;
         }else if(mms_priv->mms_trans_p->conf_serv_pdu_type_req == MMS_IEC_61850_CONF_SERV_PDU_SELECTWITHVALUE){
