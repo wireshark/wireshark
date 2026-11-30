@@ -82134,8 +82134,10 @@ class TestDissectIeee1905:
     def test_ieee1905_frames(self, cmd_tshark, capture_file, test_env):
         '''All 705 frames are decoded as IEEE 1905 (the Wi-Fi DPP, EAP and
         EAPOL dissectors set the protocol column of four of them), nothing is
-        malformed and the only expert infos are four warnings, in one and
-        two passes.'''
+        malformed and the only expert infos are five warnings, in one and
+        two passes.  Frame 24 (a Vendor specific TLV of length 2, too short
+        for the OUI) has the "TLV is too short" warning since the "IEEE 1905:
+        Fix TLV length handling" fix.'''
         cap = capture_file('ieee1905_coverage.pcap.gz')
         stdout = self._fields(cmd_tshark, cap, test_env,
                 '-Tfields', '-e_ws.col.protocol')
@@ -82153,6 +82155,7 @@ class TestDissectIeee1905:
                     '-Y', '_ws.expert', '-Tfields', '-eframe.number',
                     '-e_ws.expert.message', '-E', 'separator=/t')
             assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['24', 'TLV is too short'],
                 ['697', 'TLV has extra data or an incorrect length'],
                 ['699', 'TLV has extra data or an incorrect length'],
                 ['700', 'TLV is too short'],

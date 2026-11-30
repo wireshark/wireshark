@@ -2703,9 +2703,13 @@ dissect_link_metric_result_code(tvbuff_t *tvb, packet_info *pinfo _U_,
  * Dissect a vendor specific TLV.
  */
 static int
-dissect_vendor_specific(tvbuff_t *tvb, packet_info *pinfo _U_,
+dissect_vendor_specific(tvbuff_t *tvb, packet_info *pinfo,
         proto_tree *tree, unsigned offset, uint16_t len)
 {
+    if (len < 3) {
+        expert_add_info(pinfo, tree, &ei_ieee1905_malformed_tlv);
+        return offset + len;
+    }
 
     proto_tree_add_item(tree, hf_ieee1905_vendor_specific_oui, tvb, offset,
                         3, ENC_BIG_ENDIAN);
@@ -10878,7 +10882,7 @@ dissect_ieee1905_tlvs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
             tlv_type = tvb_get_uint8(tvb, offset);
             tlv_len = tvb_get_ntohs(tvb, offset + 1);
 
-            if (tlv_len > tvb_reported_length_remaining(tvb, offset + 3)) {
+            if (tlv_len > tvb_captured_length_remaining(tvb, offset + 3)) {
                 /* Wrong length */
                 break;
             }
@@ -10926,8 +10930,18 @@ dissect_ieee1905_tlvs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
                              ett_ieee1905_tlv_len, tlv_len_headers, ENC_BIG_ENDIAN);
         offset += 2;
 
-        if (tlv_len)
+        if (tlv_len) {
+            /* Continue after the TLV as the length field says, whatever the
+             * TLV dissector consumed. */
+            unsigned tlv_end = offset + tlv_len;
+
             offset = dissect_ieee1905_tlv_data(tvb, pinfo, tlv_tree, offset, tlv_type, tlv_len);
+            if (offset > tlv_end) {
+                /* The TLV dissector read beyond the TLV */
+                expert_add_info(pinfo, tlv_tree, &ei_ieee1905_extraneous_tlv_data);
+            }
+            offset = tlv_end;
+        }
     } while (eom_seen == false);
 
     return offset;
@@ -11169,7 +11183,11 @@ dissect_ieee1905(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 
             tvb_set_reported_length(new_tvb, reassembled_next_offset);
             /* Calculate how many bytes of the last packet contributed to the reassembled payload */
-            next_offset = remaining_length - (reassembled_length - reassembled_next_offset);
+            if (reassembled_length - reassembled_next_offset > remaining_length) {
+                next_offset = 0;
+            } else {
+                next_offset = remaining_length - (reassembled_length - reassembled_next_offset);
+            }
         } else {
             col_append_fstr(pinfo->cinfo, COL_INFO,
                             " (Message ID: %u, Fragment ID: %u, VLAN ID: %u)",
