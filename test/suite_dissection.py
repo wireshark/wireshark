@@ -82425,6 +82425,25 @@ class TestDissectIeee1905:
                 ['701', 'TLV is too short'],
             ]
 
+    def test_ieee1905_tunnel_limit(self, cmd_tshark, capture_file, test_env):
+        '''One CMDU holds a Tunneled message type TLV and 70 Tunneled TLVs
+        with 802.11 association request bodies.  Only 64 bodies are
+        dissected: the "too many 802.11 bodies" warning appears once, nothing
+        else is flagged and the result is the same in one and two passes.'''
+        cap = capture_file('ieee1905_tunnel_limit.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = self._fields(cmd_tshark, cap, test_env, *passes,
+                    '-Y', '_ws.malformed || _ws.expert', '-Tfields',
+                    '-eframe.number', '-e_ws.expert.message', '-E', 'separator=/t')
+            assert stdout.splitlines() == [
+                '1\tToo many 802.11 bodies in the message, not dissecting the rest']
+            stdout = self._fields(cmd_tshark, cap, test_env, *passes,
+                    '-Tfields', '-eieee1905.tlv_type')
+            assert stdout.split(',').count('0xc2') == 70
+            stdout = self._fields(cmd_tshark, cap, test_env, *passes,
+                    '-Tfields', '-ewlan.fixed.capabilities')
+            assert len(stdout.split(',')) == 64
+
     def test_ieee1905_two_pass(self, cmd_tshark, capture_file, test_env):
         '''Info column, TLV types and decoded fields are the same in one and
         two passes (only the "Reassembled in" item of the earlier fragments
