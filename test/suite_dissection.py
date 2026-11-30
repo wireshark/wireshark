@@ -98774,6 +98774,27 @@ class TestDissectLlrpCoverage:
         assert lines[0].split('\t')[1] == '62,62'
 
 
+class TestDissectLls:
+    '''ATSC3 Low Level Signalling (UDP 4937).'''
+
+    def test_lls_table_inflate_limit(self, cmd_tshark, capture_file, test_env):
+        '''lls_zlib_cap.pcap.gz holds two SLT tables: a small one and one
+        whose payload inflates to 1 MiB + 12 bytes. Only the second gets the
+        "decompression failed or longer than 1 MiB" expert info ("LLS: Cap
+        the size of an inflated table payload"); the first still decodes.
+        One and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('lls_zlib_cap.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-ells.table.payload.uncompressed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t<SLT bsid="1"/>\t',
+                '2\t\tLLS table payload decompression failed or longer than 1 MiB',
+            ]
+
+
 class TestDissectLnpdqp:
     # The capture is SS7 over M3UA with ANSI point codes and SCCP addresses.
     OPTS = ('-o', 'mtp3.standard:ANSI')
