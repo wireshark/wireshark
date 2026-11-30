@@ -84331,6 +84331,46 @@ class TestDissectIke:
             'IKE_AUTH MID=01 Initiator Request (fragment 1/1)\t1\t'
             'Not enough data in IKEv2 Encrypted payload']
 
+    def test_ike_cisco_frag_nested(self, cmd_tshark, capture_file, test_env):
+        '''A Cisco IKE fragment (fixed reassembly id) whose single, last
+        fragment is again an IKE message with a Cisco fragment, nested five
+        deep in one frame, twice. The nesting is cut off with the "Nested
+        Cisco IKE fragmentation" expert info and one pass and -2 give the
+        same reassembly ("IKE: Bound Cisco fragment reassembly").'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ike_cisco_frag_nested.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout.splitlines())
+        assert results[0] == results[1]
+        info = ('Nested Cisco IKE fragmentation\t'
+                'Identity Protection (Main Mode) (Reassembled + Message fragment 1 - last)')
+        assert results[0] == ['1\t' + info, '2\t' + info]
+
+    def test_ike_v1_null_iv(self, cmd_tshark, capture_file, test_env):
+        '''IKEv1 main mode with an ikev1_decryption_table entry for the
+        initiator cookie and a placeholder key. The encrypted message with
+        message ID 0 is shorter than the cipher block, which used to leave
+        a NULL phase 1 IV that the next encrypted message (new message ID)
+        used ("IKE: Fix a NULL IV dereference in IKEv1 decryption"). tshark
+        must not crash, in one pass and -2, and the cleartext messages are
+        not malformed.'''
+        uat = ('uat:ikev1_decryption_table:'
+               '0102030405060708,00000000000000000000000000000000')
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-o', uat,
+                    '-r', capture_file('ike_v1_null_iv.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout.splitlines())
+        assert results[0] == results[1]
+        assert [r.split('\t')[0] for r in results[0]] == ['1', '2', '3', '4']
+        assert all(len(r.split('\t')) == 1 or r.split('\t')[1] == '' for r in results[0][:3])
+
 
 class TestDissectIlnp:
     @staticmethod
