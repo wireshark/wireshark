@@ -2863,7 +2863,6 @@ bool dissect_mac_lte_context_fields(struct mac_lte_info  *p_mac_lte_info, tvbuff
                     proto_tree_add_expert(subtree, pinfo, &ei_mac_lte_unknown_udp_framing_tag,
                                           tvb, offset-1, 1);
                 }
-                wmem_free(wmem_file_scope(), p_mac_lte_info);
                 return false;
         }
     }
@@ -2904,6 +2903,7 @@ static bool dissect_mac_lte_heur(tvbuff_t *tvb, packet_info *pinfo,
         p_mac_lte_info = wmem_new0(wmem_file_scope(), struct mac_lte_info);
         /* Dissect the fields to populate p_mac_lte */
         if (!dissect_mac_lte_context_fields(p_mac_lte_info, tvb, pinfo, tree, &offset)) {
+            wmem_free(wmem_file_scope(), p_mac_lte_info);
             return true;
         }
         /* Store info in packet */
