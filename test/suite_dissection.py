@@ -88980,6 +88980,32 @@ class TestDissectIpsec:
                 assert 'Bad Keylen (%s Bits)' % bits in expert
                 assert malformed == ''
 
+    def test_ipcomp_inflate_limit(self, cmd_tshark, capture_file, test_env):
+        '''ipcomp_zlib_bomb.pcap.gz: IPComp payloads that inflate to 100,
+        65535 and 65536 bytes, and a nested IPComp whose inner payload
+        would inflate to 1 MB.  RFC 3173 limits the inflated size to 65535
+        octets: the first two are inflated (second data item with that
+        length), the third is not inflated at all, and in the fourth
+        the inner IPComp is shown as data (1043 bytes, the inflated
+        outer payload) and not inflated again.  The same in two passes.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ipcomp_zlib_bomb.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-edata.len', '-eipcomp.cpi',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+        assert results[0] == results[1]
+        rows = [line.split('\t') for line in results[0].splitlines()]
+        assert [r[:3] for r in rows] == [
+            ['1', '12,100', '0x0002'],
+            ['2', '84,65535', '0x0002'],
+            ['3', '84', '0x0002'],       # 65536 bytes: not inflated
+            ['4', '44,1043', '0x0002'],  # nested: no second inflation, no second IPComp
+        ]
+        assert all(r[3] == '' for r in rows)
+
 
 class TestDissectIpsecTcp:
     '''TCP Encapsulation of IPsec Packets (the Cisco VPN 3000 trailer),
