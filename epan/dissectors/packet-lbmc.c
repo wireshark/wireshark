@@ -6474,6 +6474,10 @@ static lbmc_message_entry_t * lbmc_message_create(uint64_t channel, const addres
     return (entry);
 }
 
+/* Fragments of one message are kept in a list that is walked for each new
+ * fragment, so limit the list. */
+#define LBMC_MAX_FRAGMENTS_PER_MESSAGE 4096
+
 static bool lbmc_message_add_fragment(lbmc_message_entry_t * message, tvbuff_t * tvb, int data_offset, lbmc_fragment_info_t * info, uint32_t frame)
 {
     lbmc_fragment_entry_t * frag = NULL;
@@ -6503,6 +6507,10 @@ static bool lbmc_message_add_fragment(lbmc_message_entry_t * message, tvbuff_t *
         }
     }
     cur = NULL;
+    if (frag_len == 0 || message->fragment_count >= LBMC_MAX_FRAGMENTS_PER_MESSAGE)
+    {
+        return false;
+    }
     if (ckd_add(&total_len, info->offset, frag_len) || total_len > message->total_len) {
         return false;
     }
