@@ -1232,7 +1232,7 @@ static unsigned dissect_rsocket_frame(uint64_t rsocket_frame_type,proto_tree* rs
                     *can_dissect_further = false;
                     break;
                 }
-                proto_tree_add_item(rsocket_frame_tree, hf_lbmsrs_rsocket_resume_token, tvb, offset,resume_token_len, ENC_STRING);
+                proto_tree_add_item(rsocket_frame_tree, hf_lbmsrs_rsocket_resume_token, tvb, offset,resume_token_len, ENC_ASCII);
                 offset += resume_token_len;
             }
 
