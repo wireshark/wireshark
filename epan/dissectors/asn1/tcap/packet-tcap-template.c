@@ -8,7 +8,7 @@
  * Copyright 1998 Gerald Combs
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
- * References: ETSI 300 374
+ * References: ITU-T Q.773, ETSI ETS 300 287-1
  */
 
 #include "config.h"
