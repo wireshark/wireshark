@@ -806,8 +806,9 @@ dissect_hip_tlv(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_item *ti, i
                         } else {
                                 /* unknown or malformed locator type jumping over it */
                                 ti_loc = NULL;
-                                newoffset += (1 + tvb_get_uint8(tvb, newoffset + 2));
-                                tlv_len -= (1 + tvb_get_uint8(tvb, newoffset + 2));
+                                int loc_skip = 1 + tvb_get_uint8(tvb, newoffset + 2);
+                                newoffset += loc_skip;
+                                tlv_len -= loc_skip;
                         }
                         if (locator_type <= 2) {
                                 ti_loc = proto_item_add_subtree(ti_loc, ett_hip_locator_data);
@@ -947,7 +948,7 @@ dissect_hip_tlv(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_item *ti, i
                 newoffset += 2;
                 proto_tree_add_item(t, hf_hip_tlv_dh_pub, tvb, newoffset, pv_len, ENC_NA);
                 /* Check for the second group */
-                if ((pv_len + newoffset) < tlv_len) {
+                if ((int)(pv_len + newoffset) < offset + 4 + tlv_len) {
                         /* Second Group ID*/
                         newoffset += pv_len;
                         n = tvb_get_uint8(tvb, newoffset);
