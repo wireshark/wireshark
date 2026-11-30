@@ -159,6 +159,7 @@ static expert_field ei_http_header_name_trailing_ws;
 static expert_field ei_http_bad_header_value_nul;
 static expert_field ei_http_decompression_failed;
 static expert_field ei_http_decompression_disabled;
+static expert_field ei_http_decompression_too_big;
 static expert_field ei_http_response_code_invalid;
 static expert_field ei_http_request_uri_invalid;
 static expert_field ei_http_request_uri_whitespace;
@@ -305,6 +306,11 @@ static bool http_try_heuristic_first;
  *
  * 2710 is the XBT BitTorrent tracker
  */
+
+/* Maximum number of pending Range requests kept per conversation */
+#define HTTP_MAX_RANGE_REQS 256
+/* Maximum total output of Content-Encoding: xpress blocks */
+#define HTTP_MAX_XPRESS_TOTAL (16U * 1024 * 1024)
 
 #define TCP_DEFAULT_RANGE "80,3128,3132,5985,8080,8088,11371,1900,2869,2710"
 #define SCTP_DEFAULT_RANGE "80"
@@ -2312,6 +2318,7 @@ dissecting_body:
 			 * due to the aforementioned patent.
 			 */
 			tvbuff_t *uncomp_tvb = NULL;
+			bool xpress_too_big = false;
 			proto_item *e_ti = NULL;
 			proto_tree *e_tree = NULL;
 
@@ -2368,6 +2375,7 @@ dissecting_body:
 				 */
 				int comp_offset = 0;
 				int compressed_len;
+				unsigned xpress_total = 0;
 				tvbuff_t *block_tvb;
 				while (tvb_captured_length_remaining(next_tvb, comp_offset) >= 8) {
 					comp_offset += 4; // original length
@@ -2391,6 +2399,11 @@ dissecting_body:
 							uncomp_tvb = tvb_new_composite();
 						}
 						tvb_composite_append(uncomp_tvb, block_tvb);
+						xpress_total += tvb_captured_length(block_tvb);
+						if (xpress_total >= HTTP_MAX_XPRESS_TOTAL) {
+							xpress_too_big = true;
+							break;
+						}
 					} else {
 						break;
 					}
@@ -2428,6 +2441,9 @@ dissecting_body:
 				tvb_free(next_tvb);
 				*/
 				proto_item_append_text(e_ti, " -> %u bytes", tvb_captured_length(uncomp_tvb));
+				if (xpress_too_big) {
+					expert_add_info(pinfo, e_ti, &ei_http_decompression_too_big);
+				}
 				next_tvb = uncomp_tvb;
 				add_new_data_source(pinfo, next_tvb,
 				    "Uncompressed entity body");
@@ -4184,6 +4200,10 @@ process_header(tvbuff_t *tvb, unsigned offset, unsigned next_offset,
 				req_trans->abs_time = pinfo->fd->abs_ts;
 				req_trans->request_uri = curr_req_res->request_uri;
 
+				/* Bound the list: the oldest unmatched requests are dropped. */
+				if (wmem_list_count(conv_data->req_list) >= HTTP_MAX_RANGE_REQS) {
+					wmem_list_remove_frame(conv_data->req_list, wmem_list_head(conv_data->req_list));
+				}
 				wmem_list_append(conv_data->req_list, req_trans);
 				curr_req_res->req_has_range = true;
 			}
@@ -5136,6 +5156,9 @@ proto_register_http(void)
 	    {&ei_http_decompression_failed,
 	     {"http.decompression_failed", PI_UNDECODED, PI_WARN,
 	      "Decompression failed", EXPFILL}},
+	    {&ei_http_decompression_too_big,
+	     {"http.decompression_too_big", PI_UNDECODED, PI_WARN,
+	      "Decompressed data truncated at the size limit", EXPFILL}},
 	    {&ei_http_decompression_disabled,
 	     {"http.decompression_disabled", PI_UNDECODED, PI_CHAT,
 	      "Decompression disabled", EXPFILL}},
