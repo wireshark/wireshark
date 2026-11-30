@@ -123,6 +123,7 @@ sttype_slice_set(stnode_t *node, stnode_t *entity, GSList* drange_list)
 	ws_assert_magic(slice, SLICE_MAGIC);
 
 	slice->entity = entity;
+	stnode_update_depth(node, entity);
 
 	slice->drange = drange_new_from_list(drange_list);
 }
@@ -144,6 +145,7 @@ sttype_slice_set_drange(stnode_t *node, stnode_t *field, drange_t *dr)
 	ws_assert_magic(slice, SLICE_MAGIC);
 
 	slice->entity = field;
+	stnode_update_depth(node, field);
 
 	slice->drange = dr;
 }

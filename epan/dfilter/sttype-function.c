@@ -112,6 +112,9 @@ sttype_function_set_params(stnode_t *node, GSList *params)
 	ws_assert_magic(stfuncrec, FUNCTION_MAGIC);
 
 	stfuncrec->params = params;
+	for (GSList *l = params; l != NULL; l = l->next) {
+		stnode_update_depth(node, l->data);
+	}
 }
 
 /* Get the function-definition record for a function stnode_t. */

@@ -140,6 +140,15 @@ void Dfilter(void *yyp, int yymajor, stnode_t *yyminor, dfsyntax_t *);
 #define SCAN_FAILED -1
 
 /**
+ * @brief Deepest syntax tree the parser builds.
+ * The functions that check the tree and generate code from it are
+ * recursive, so this bounds how much stack they use. The parser's own
+ * stack limits nesting with parentheses and function calls, but not long
+ * chains of left-associative operators like "a or b or c ...".
+ */
+#define DFILTER_MAX_DEPTH 1000
+
+/**
  * @brief Report a failure in a display filter.
  *
  * This function is used to report an error in a display filter. If an error has already been reported, it will not overwrite the existing error.

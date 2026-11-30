@@ -200,6 +200,7 @@ stnode_clear(stnode_t *node)
 	node->location.col_start = -1;
 	node->location.col_len = 0;
 	node->flags = 0;
+	node->depth = 0;
 }
 
 void
@@ -214,6 +215,7 @@ stnode_init(stnode_t *node, sttype_id_t type_id, void *data, char *token, df_loc
 	node->repr_token = token;
 	node->location = loc;
 	node->flags = 0;
+	node->depth = 1;
 
 	if (type_id == STTYPE_UNINITIALIZED) {
 		node->type = NULL;
@@ -279,6 +281,7 @@ stnode_dup(const stnode_t *node)
 	new->repr_token = g_strdup(node->repr_token);
 	new->location = node->location;
 	new->flags = node->flags;
+	new->depth = node->depth;
 
 	new->type = node->type;
 	if (node->type == NULL)
@@ -380,6 +383,19 @@ stnode_merge_location(stnode_t *dst, stnode_t *n1, stnode_t *n2)
 		last = loc2;
 	dst->location.col_start = first.col_start;
 	dst->location.col_len = last.col_start - first.col_start + last.col_len;
+}
+
+unsigned
+stnode_depth(const stnode_t *node)
+{
+	return node->depth;
+}
+
+void
+stnode_update_depth(stnode_t *node, const stnode_t *child)
+{
+	if (child != NULL && child->depth >= node->depth)
+		node->depth = child->depth + 1;
 }
 
 #define IS_OPERATOR(node) \

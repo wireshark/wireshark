@@ -551,6 +551,47 @@ class TestDfilterXor:
         dfilter = 'eth ^^ ip.proto in {"udp", "tcp"}'
         checkDFilterCount(dfilter, 2)
 
+class TestDfilterDepth:
+    # Long chains of left-associative operators build deep syntax trees
+    # without nesting (which the parser's stack limits), and the functions
+    # that walk the tree are recursive. DFILTER_MAX_DEPTH is 1000.
+    error = "nested too deeply"
+
+    def test_depth_or_max(self, checkDFilterSucceed):
+        # 999 "or"s on top of the leaves make a tree 1000 deep.
+        dfilter = ' or '.join(['frame'] * 1000)
+        checkDFilterSucceed(dfilter)
+
+    def test_depth_or(self, checkDFilterFail):
+        dfilter = ' or '.join(['frame'] * 1001)
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_arithmetic(self, checkDFilterFail):
+        dfilter = 'frame.len == ' + '+'.join(['1'] * 5000)
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_slice(self, checkDFilterFail):
+        dfilter = 'frame' + '[1:]' * 5000
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_function_param(self, checkDFilterFail):
+        dfilter = 'len(frame' + '[1:]' * 5000 + ') == 1'
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_set_element(self, checkDFilterFail):
+        dfilter = 'frame.len in {1, ' + '+'.join(['1'] * 5000) + '}'
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_xor(self, checkDFilterFail):
+        # The parser copies the operands of "xor" (recursively).
+        dfilter = '(' + ' or '.join(['frame'] * 1001) + ') xor frame'
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_syntax_error(self, checkDFilterFail):
+        # The parser frees what it has built (recursively).
+        dfilter = 'frame.len == ' + '+'.join(['1'] * 5000) + ')'
+        checkDFilterFail(dfilter, self.error)
+
 class TestDfilterTFSValueString:
     trace_file = "http.pcap"
 

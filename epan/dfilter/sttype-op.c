@@ -213,6 +213,7 @@ sttype_oper_set1(stnode_t *node, stnode_op_t op, stnode_t *val1)
 	oper->op = op;
 	oper->val1 = val1;
 	oper->val2 = NULL;
+	stnode_update_depth(node, val1);
 }
 
 void
@@ -225,6 +226,8 @@ sttype_oper_set2(stnode_t *node, stnode_op_t op, stnode_t *val1, stnode_t *val2)
 	oper->op = op;
 	oper->val1 = val1;
 	oper->val2 = val2;
+	stnode_update_depth(node, val1);
+	stnode_update_depth(node, val2);
 }
 
 void
@@ -238,6 +241,7 @@ sttype_oper_set1_args(stnode_t *node, stnode_t *val1)
 	ws_assert(num_operands(oper->op) == 1);
 	oper->val1 = val1;
 	oper->val2 = NULL;
+	stnode_update_depth(node, val1);
 }
 
 void
@@ -251,6 +255,8 @@ sttype_oper_set2_args(stnode_t *node, stnode_t *val1, stnode_t *val2)
 	ws_assert(num_operands(oper->op) == 2);
 	oper->val1 = val1;
 	oper->val2 = val2;
+	stnode_update_depth(node, val1);
+	stnode_update_depth(node, val2);
 }
 
 void
