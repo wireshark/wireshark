@@ -1303,6 +1303,14 @@ static uint32_t dissect_ies(tvbuff_t *tvb, packet_info *pinfo, uint32_t offset,
         ie_data -> dataformat = tvb_get_ntohl(tvb, offset+2);
         break;
 
+      case IAX_IE_CALLNO:
+        if (ies_len != 2) {
+          proto_tree_add_expert(iax_tree, pinfo, &ei_iax_invalid_len, tvb, offset+1, 1);
+          break;
+        }
+        ie_data -> peer_callno = tvb_get_ntohs(tvb, offset+2) & 0x7FFF;
+        break;
+
       case IAX_IE_CALLED_NUMBER:
         iax2_info->calledParty = tvb_format_text(pinfo->pool, tvb, offset+2, ies_len);
         break;
@@ -1362,6 +1370,10 @@ static uint32_t dissect_ies(tvbuff_t *tvb, packet_info *pinfo, uint32_t offset,
 
       switch (ies_type) {
         case IAX_IE_DATETIME:
+          if (ies_len != 4) {
+            proto_tree_add_expert(ies_tree, pinfo, &ei_iax_invalid_len, tvb, offset+1, 1);
+            break;
+          }
           ie_item = dissect_datetime_ie(tvb, offset, ies_tree);
           break;
 
@@ -1623,7 +1635,7 @@ static uint32_t dissect_iax2_command(tvbuff_t *tvb, uint32_t offset,
   offset = dissect_ies(tvb, pinfo, offset, tree, ti, &ie_data);
 
   /* if this is a data call, set up a subdissector for the circuit */
-  if (iax_call && ie_data.dataformat != (uint32_t)-1 && iax_call -> subdissector == NULL) {
+  if (iax_call && iax_packet -> first_time && ie_data.dataformat != (uint32_t)-1 && iax_call -> subdissector == NULL) {
     iax_call -> subdissector = dissector_get_uint_handle(iax2_dataformat_dissector_table, ie_data.dataformat);
     iax_call -> dataformat = (iax_dataformat_t)ie_data.dataformat;
   }
@@ -1880,7 +1892,7 @@ dissect_fullpacket(tvbuff_t *tvb, uint32_t offset,
 
     offset += 10;
 
-    if (iax_call) {
+    if (iax_call && iax_packet -> first_time) {
       if (reversed) {
         iax_call->dst_codec = codec;
       } else {
@@ -2337,7 +2349,6 @@ static void desegment_iax(tvbuff_t *tvb, packet_info *pinfo, proto_tree *iax2_tr
     } else {
       fid = GPOINTER_TO_UINT(value);
       /* these values are unused by fragment_add if pinfo->fd->visited */
-      dirdata->current_frag_bytes = 0;
       complete = false;
     }
 
@@ -2363,7 +2374,9 @@ static void desegment_iax(tvbuff_t *tvb, packet_info *pinfo, proto_tree *iax2_tr
           (pinfo->desegment_offset < old_len)) {
         /* oops, it wasn't actually complete */
         fragment_set_partial_reassembly(&iax_reassembly_table, pinfo, fid, NULL);
-        if (pinfo->desegment_len == DESEGMENT_ONE_MORE_SEGMENT) {
+        if (pinfo->fd->visited) {
+          /* the per-direction state belongs to the first pass */
+        } else if (pinfo->desegment_len == DESEGMENT_ONE_MORE_SEGMENT) {
           /* only one more byte should be enough for a retry */
           dirdata->current_frag_minlen = fd_head->datalen + 1;
         } else {
@@ -2381,7 +2394,9 @@ static void desegment_iax(tvbuff_t *tvb, packet_info *pinfo, proto_tree *iax2_tr
         if (frag_tree_item && iax_tree_item)
           proto_tree_move_item(tree, iax_tree_item, frag_tree_item);
 
-        dirdata->current_frag_minlen = dirdata->current_frag_id = dirdata->current_frag_bytes = 0;
+        if (!pinfo->fd->visited) {
+          dirdata->current_frag_minlen = dirdata->current_frag_id = dirdata->current_frag_bytes = 0;
+        }
 
         if (pinfo->desegment_len) {
           /* there's a bit of data left to desegment */
@@ -2419,14 +2434,16 @@ static void desegment_iax(tvbuff_t *tvb, packet_info *pinfo, proto_tree *iax2_tr
     uint32_t fid = pinfo->num; /* a new fragment id */
     uint32_t deseg_offset = pinfo->desegment_offset;
     uint32_t frag_len = tvb_reported_length_remaining(tvb, deseg_offset);
-    dirdata->current_frag_id = fid;
-    dirdata->current_frag_bytes = frag_len;
+    if (!pinfo->fd->visited) {
+      dirdata->current_frag_id = fid;
+      dirdata->current_frag_bytes = frag_len;
 
-    if (pinfo->desegment_len == DESEGMENT_ONE_MORE_SEGMENT) {
-      /* only one more byte should be enough for a retry */
-      dirdata->current_frag_minlen = frag_len + 1;
-    } else {
-      dirdata->current_frag_minlen = frag_len + pinfo->desegment_len;
+      if (pinfo->desegment_len == DESEGMENT_ONE_MORE_SEGMENT) {
+        /* only one more byte should be enough for a retry */
+        dirdata->current_frag_minlen = frag_len + 1;
+      } else {
+        dirdata->current_frag_minlen = frag_len + pinfo->desegment_len;
+      }
     }
 
     fd_head = fragment_add(&iax_reassembly_table,
@@ -2513,7 +2530,7 @@ static void dissect_payload(tvbuff_t *tvb, uint32_t offset,
   iax2_info->payload_data = tvb_get_ptr(sub_tvb, 0, tvb_captured_length(sub_tvb));
 
   /* pass the rest of the block to a subdissector */
-  if (iax_packet->call_data)
+  if (iax_packet->call_data && !video)
     desegment_iax(sub_tvb, pinfo, iax2_tree, tree, video, iax_packet);
   else
     process_iax_pdu(sub_tvb, pinfo, tree, video, iax_packet);
