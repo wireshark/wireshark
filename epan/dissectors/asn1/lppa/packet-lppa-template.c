@@ -99,7 +99,8 @@ static int dissect_ProtocolExtensionFieldExtensionValue(tvbuff_t *tvb, packet_in
     lppa_ctx.message_type = lppa_data->message_type;
     lppa_ctx.ProcedureCode = lppa_data->procedure_code;
     lppa_ctx.ProtocolIE_ID = lppa_data->protocol_ie_id;
-    lppa_ctx.ProtocolExtensionID = lppa_data->protocol_extension_id;
+    /* ProtocolExtensionField/id is a ProtocolIE-ID, so it is stored in protocol_ie_id */
+    lppa_ctx.ProtocolExtensionID = lppa_data->protocol_ie_id;
 
   return (dissector_try_uint_with_data(lppa_extension_dissector_table, lppa_ctx.ProtocolExtensionID, tvb, pinfo, tree, false, &lppa_ctx)) ? tvb_captured_length(tvb) : 0;
 }
