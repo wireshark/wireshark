@@ -806,8 +806,11 @@ dissect_prism(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
             case PRISM_TYPE1_RATE:
             case PRISM_TYPE2_RATE:
                 rate = tvb_get_uint32(tvb, offset, byte_order);
-                phdr.has_data_rate = true;
-                phdr.data_rate = rate;
+                /* data_rate is 16 bits; don't pass on a truncated value */
+                if (rate <= UINT16_MAX) {
+                    phdr.has_data_rate = true;
+                    phdr.data_rate = (uint16_t)rate;
+                }
                 if (tree) {
                     proto_tree_add_item(prism_did_tree, hf_ieee80211_prism_did_rate, tvb, offset, 4, byte_order);
                     proto_item_append_text(ti_did, " %s Mb/s", prism_rate_return(pinfo->pool, rate));
