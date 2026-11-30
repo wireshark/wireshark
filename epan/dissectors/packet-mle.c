@@ -903,7 +903,9 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                         }
                         if ((original_packet->src_addr_mode == IEEE802154_FCF_ADDR_EXT) && haveShortTLV) {
                             /* Source TLV: use this to update src/long mapping */
-                            ieee802154_addr_update(&ieee802154_map, shortAddr, original_packet->src_pan, original_packet->src64, pinfo->current_proto, pinfo->fd->num);
+                            if (!PINFO_FD_VISITED(pinfo)) {
+                                ieee802154_addr_update(&ieee802154_map, shortAddr, original_packet->src_pan, original_packet->src64, pinfo->current_proto, pinfo->fd->num);
+                            }
                         }
                     }
                     proto_item_append_text(ti, ")");
@@ -982,6 +984,12 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                 break;
 
             case MLE_TLV_LINK_QUALITY:
+                if (tlv_len == 0) {
+                    /* Needs at least the flags byte */
+                    proto_item_append_text(ti, ")");
+                    expert_add_info(pinfo, proto_root, &ei_mle_tlv_length_failed);
+                    break;
+                }
                 {
                     unsigned numNeighbors;
                     uint8_t size = tvb_get_uint8(payload_tvb, offset) & LQI_FLAGS_SIZE;
@@ -1035,6 +1043,14 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                 break;
 
             case MLE_TLV_NETWORK_PARAMETER:
+                if (tlv_len < 5) {
+                    /* Needs the parameter ID and the 4 byte delay */
+                    proto_item_append_text(ti, ")");
+                    expert_add_info(pinfo, proto_root, &ei_mle_tlv_length_failed);
+                    proto_tree_add_item(tlv_tree, hf_mle_tlv_unknown, payload_tvb, offset, tlv_len, ENC_NA);
+                    offset += tlv_len;
+                    break;
+                }
                 {
                     uint8_t param_id = tvb_get_uint8(payload_tvb, offset);
 
@@ -1075,6 +1091,14 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                 break;
 
             case MLE_TLV_ROUTE64:
+                if (tlv_len < 9) {
+                    /* Needs the ID sequence number and the 8 byte ID mask */
+                    proto_item_append_text(ti, ")");
+                    expert_add_info(pinfo, proto_root, &ei_mle_tlv_length_failed);
+                    proto_tree_add_item(tlv_tree, hf_mle_tlv_unknown, payload_tvb, offset, tlv_len, ENC_NA);
+                    offset += tlv_len;
+                    break;
+                }
                 {
                     proto_tree *rtr_tree;
                     unsigned i, j;
@@ -1115,7 +1139,7 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                     if (count != (tlv_len - 9))
                     {
                         expert_add_info(pinfo, proto_root, &ei_mle_tlv_length_failed);
-                        proto_tree_add_item(tlv_tree, hf_mle_tlv_unknown, payload_tvb, offset, tlv_len, ENC_NA);
+                        proto_tree_add_item(tlv_tree, hf_mle_tlv_unknown, payload_tvb, offset, tlv_len - 9, ENC_NA);
                         offset += (tlv_len - 9);
                     } else {
                         /* Add subtrees */
@@ -1165,7 +1189,9 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                     proto_tree_add_item(tlv_tree, hf_mle_tlv_addr16, payload_tvb, offset, 2, ENC_NA);
                     if (original_packet->dst_addr_mode == IEEE802154_FCF_ADDR_EXT) {
                         /* Allocated Address16 TLV: use this to update dst/long mapping */
-                        ieee802154_addr_update(&ieee802154_map, addr16, original_packet->dst_pan, original_packet->dst64, pinfo->current_proto, pinfo->fd->num);
+                        if (!PINFO_FD_VISITED(pinfo)) {
+                            ieee802154_addr_update(&ieee802154_map, addr16, original_packet->dst_pan, original_packet->dst64, pinfo->current_proto, pinfo->fd->num);
+                        }
                     }
                 }
                 proto_item_append_text(ti, ")");
@@ -1558,7 +1584,11 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                         offset++;
                         break;
                     case ENHANCED_ACK_LINK_METRICS_CONFIGURATION_SUB_TLV:
-                        if(length_sub_tlv == 1)
+                        if(length_sub_tlv == 0)
+                        {
+                           /* Nothing to decode */
+                        }
+                        else if(length_sub_tlv == 1)
                         {
                            sub_item = proto_tree_add_item(sub_tree, hf_mle_tlv_link_enh_ack_flags, payload_tvb, offset, 1, ENC_NA);
                         }
@@ -1568,6 +1598,9 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                            sub_item = proto_tree_add_item(sub_tree, hf_mle_tlv_link_requested_type_id_flags, payload_tvb, offset+1, (length_sub_tlv-1), ENC_NA);
                         }
                         offset+= length_sub_tlv;
+                        break;
+                    default:
+                        offset += length_sub_tlv;
                         break;
                     }
                 }
