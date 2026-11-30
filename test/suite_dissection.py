@@ -93501,6 +93501,33 @@ class TestDissectJxta:
         assert stdout.splitlines() == ['1', '2']
 
 
+class TestDissectK12:
+    '''The K12 dissector reached through Exported PDU from the synthetic
+    capture k12_epdu_null_phdr.pcap.gz.'''
+
+    def test_k12_exported_pdu_without_pseudo_header(self, cmd_tshark, capture_file, test_env):
+        '''Two Exported PDUs, one naming the dissector "k12" and one using the
+        dissector table "wtap_encap" with the value 80 (WTAP_ENCAP_K12),
+        dissected with an entry in the "K12 Protocols" UAT (given with -o).
+        Exported PDUs have no K12 pseudo-header, so the input name is not
+        available: both frames are still dissected, there is no crash or
+        dissector bug, and one and two passes give the same output.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-o', 'uat:k12_protos:"mtp","mtp2"',
+                    '-r', capture_file('k12_epdu_null_phdr.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eexported_pdu.prot_name',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        rows = [line.split('\t') for line in outputs[0].splitlines()]
+        assert [r[0] for r in rows] == ['1', '2']
+        assert rows[0][1] == 'k12'
+        assert all(r[2] == '' for r in rows)
+
+
 class TestDissectKadm5:
     @staticmethod
     def _rows(cmd_tshark, capture_file, test_env, *args):
