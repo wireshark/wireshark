@@ -74790,6 +74790,32 @@ class TestDissectJson:
                 '-Y', 'json.plus.invalid_json && frame.number <= 18', '-Tfields', '-eframe.number')
         assert stdout.split() == ['5', '6']
 
+    def test_json_long_path(self, cmd_tshark, capture_file, test_env):
+        '''json_pathamp.pcap.gz holds two HTTP POSTs of application/json.
+        Frame 1 has a key of 4096 characters and an object of 200 members
+        under it, frame 2 a key of 100 characters and 3 members (fixed in
+        "JSON: Bound the length of the member paths"). A path of more than
+        1024 characters is replaced by "[path too long]": the 200 members
+        of frame 1 have the paths "[path too long]/a" and none is longer
+        than 1024 characters, while the paths of frame 2 are unchanged.
+        One and two passes give the same paths.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('json_pathamp.pcap.gz'),
+                    '-Y', 'json', '-Tfields', '-eframe.number', '-ejson.path',
+                    '-Eoccurrence=a', '-Eaggregator=,'),
+                    encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            rows = {int(l.split('\t')[0]): l.split('\t')[1].split(',')
+                    for l in stdout.splitlines()}
+            assert set(rows) == {1, 2}
+            assert max(len(p) for p in rows[1]) <= 1024
+            assert rows[1].count('[path too long]/a') == 200
+            assert rows[2].count('/' + 'k' * 100 + '/a') == 3
+            assert '[path too long]' not in ','.join(rows[2])
+        assert results[0] == results[1]
+
 
 class TestDissectJson3gppSession:
     def gtpu_imsi(self, cmd_tshark, capture_file, test_env, *args):
