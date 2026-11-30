@@ -167,6 +167,7 @@ static int hf_oran_reserved_last_7bits;
 static int hf_oran_reserved_8bits;
 static int hf_oran_reserved_16bits;
 static int hf_oran_reserved_15bits;
+static int hf_oran_reserved_24bits;
 static int hf_oran_reserved_bit1;
 static int hf_oran_reserved_bit2;
 static int hf_oran_reserved_bit3;
@@ -1135,6 +1136,16 @@ static const value_string beam_type_vals[] = {
     { 1,  "Range of beamId values" },
     { 0, NULL}
 };
+
+/* 7.7.3.4 */
+static const value_string txscheme_vals[] = {
+    { 0,  "Spatial Multiplexing with Large Delay CDD" },
+    { 1,  "Reserved" },
+    { 2,  "Transmit Diversity" },
+    /* 3-15 reserved */
+    { 0, NULL}
+};
+
 
 /* 7.7.24.3 */
 static const value_string entry_type_vals[] = {
@@ -3978,9 +3989,9 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 /* crsSymNum (4 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_crs_symnum, tvb, offset, 1, ENC_BIG_ENDIAN);
                 offset += 1;
-                /* reserved (8 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
-                offset += 1;
+                /* reserved (24 bits) */
+                add_reserved_field(extension_tree, hf_oran_reserved_24bits, tvb, offset, 3);
+                offset += 3;
 
                 /* reserved (1 bit) */
                 add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
@@ -9552,6 +9563,12 @@ proto_register_oran(void)
             NULL, 0x7fff,
             NULL, HFILL}
         },
+        { &hf_oran_reserved_24bits,
+          { "reserved", "oran_fh_cus.reserved",
+            FT_UINT24, BASE_HEX,
+            NULL, 0x0,
+            NULL, HFILL}
+        },
         { &hf_oran_reserved_bit1,
           { "reserved", "oran_fh_cus.reserved",
             FT_UINT8, BASE_HEX,
@@ -11362,7 +11379,7 @@ proto_register_oran(void)
         { &hf_oran_txscheme,
           { "txScheme", "oran_fh_cus.txScheme",
             FT_UINT8, BASE_DEC,
-            NULL, 0xf0,
+            VALS(txscheme_vals), 0xf0,
             "transmission scheme", HFILL}
         },
         /* 7.7.3.6 */
