@@ -3202,6 +3202,9 @@ static bool dissect_eth_over_ib(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     struct infinibandinfo *info = (struct infinibandinfo *)data;
     volatile bool   dissector_found = false;
 
+    if (!info)
+        return false;
+
     if (tvb_reported_length(tvb) < 4) {
         /* not even large enough to contain the eoib encap header. error! */
         return false;
