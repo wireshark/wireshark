@@ -85827,6 +85827,26 @@ class TestDissectIpCoverage:
         assert '192.0.2.20' in stdout and '192.0.2.31' in stdout
         assert 'IPv4 Conversations' in stdout
 
+    def test_ip_option_qs_null_data(self, cmd_tshark, capture_file, test_env):
+        '''ip_option_qs_null_data.pcap.gz is an Exported PDU record that
+        names the ip.option table and option 25 (Quick-Start), so the
+        option dissector gets data == NULL. The Rate Request used to
+        dereference it ("IP: Do not dereference missing data in the
+        Quick-Start option"); now the option is shown: function 0, rate
+        5 and QS TTL 64, with no malformed packet or expert info, in one
+        and two passes.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('ip_option_qs_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eip.opt.qs_func',
+                    '-eip.opt.qs_rate', '-eip.opt.qs_ttl',
+                    '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env, timeout=120,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            assert proc.returncode == 0
+            assert proc.stdout.splitlines() == ['1\t0\t5\t64\t\t']
+
+
 
 class TestDissectIpdc:
     '''IPDC (IP Device Control) on TCP 6668 from the synthetic capture
