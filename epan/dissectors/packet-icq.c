@@ -117,6 +117,7 @@ static int ett_icq_body_parts;
 static expert_field ei_icq_unknown_meta_subcmd;
 static expert_field ei_icq_unknown_command;
 static expert_field ei_icq_too_deep;
+static expert_field ei_icq_bad_length;
 
 /* This is not IANA registered */
 #define UDP_PORT_ICQ    4000
@@ -808,12 +809,18 @@ icqv5_srv_multi(proto_tree *tree, /* Tree to put the data in */
     for (i = 0; i < num; i++) {
         pktSz = tvb_get_letohs(tvb, offset);
         offset += 2;
+        if (pktSz < ICQ5_SRV_HDRSIZE || !tvb_bytes_exist(tvb, offset, pktSz)) {
+            /* The entry must fit in the data that is left; this also
+               stops entries from overlapping. */
+            proto_tree_add_expert(tree, pinfo, &ei_icq_bad_length, tvb, offset - 2, 2);
+            return;
+        }
         if (pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
             proto_tree_add_expert(tree, pinfo, &ei_icq_too_deep, tvb, offset, 0);
             return;
         }
         increment_dissection_depth(pinfo);
-        dissect_icqv5Server(tvb, offset, pinfo, tree, pktSz);
+        dissect_icqv5Server(tvb_new_subset_length(tvb, offset, pktSz), 0, pinfo, tree, pktSz);
         decrement_dissection_depth(pinfo);
         offset += pktSz;
     }
@@ -1160,7 +1167,7 @@ dissect_icqv5Server(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
     proto_tree_add_item(icq_header_tree, hf_icq_uin, tvb, offset + ICQ5_SRV_UIN, 4, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(icq_header_tree, hf_icq_checkcode, tvb, offset + ICQ5_SRV_CHECKCODE, 4, ENC_LITTLE_ENDIAN);
 
-    icq_body_tree = proto_tree_add_subtree(tree, tvb, ICQ5_CL_HDRSIZE, pktsize - ICQ5_SRV_HDRSIZE, ett_icq_body, NULL, "Body");
+    icq_body_tree = proto_tree_add_subtree(tree, tvb, offset + ICQ5_SRV_HDRSIZE, pktsize - ICQ5_SRV_HDRSIZE, ett_icq_body, NULL, "Body");
 
     switch (cmd) {
     case SRV_RAND_USER:
@@ -1356,6 +1363,7 @@ proto_register_icq(void)
         { &ei_icq_unknown_meta_subcmd, { "icq.unknown_meta_subcmd", PI_UNDECODED, PI_WARN, "Unknown meta subcmd", EXPFILL }},
         { &ei_icq_unknown_command, { "icq.unknown_command", PI_UNDECODED, PI_WARN, "Unknown command", EXPFILL }},
         { &ei_icq_too_deep, { "icq.too_deep", PI_PROTOCOL, PI_WARN, "Multi packet nesting too deep", EXPFILL }},
+        { &ei_icq_bad_length, { "icq.bad_length", PI_MALFORMED, PI_ERROR, "Invalid length", EXPFILL }},
     };
 
     expert_module_t *expert_icq;
