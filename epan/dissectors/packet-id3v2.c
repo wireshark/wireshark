@@ -264,8 +264,7 @@ dissect_id3v2_comment_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 	unsigned end = offset + length;
 	char *comment_value;
 
-	id3_encoding = tvb_get_uint8(tvb, offset);
-	proto_tree_add_item(tree, hf_id3v2_frame_text_encoding, tvb, offset, 1, ENC_NA);
+	proto_tree_add_item_ret_uint8(tree, hf_id3v2_frame_text_encoding, tvb, offset, 1, ENC_NA, &id3_encoding);
 	offset += 1;
 
 	proto_tree_add_item(tree, hf_id3v2_frame_comment_language, tvb, offset, 3, ENC_ISO_8859_1);
@@ -285,8 +284,7 @@ dissect_id3v2_apic_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, un
 	char *mime_type;
 	tvbuff_t *image_tvb;
 
-	id3_encoding = tvb_get_uint8(tvb, offset);
-	proto_tree_add_item(tree, hf_id3v2_frame_text_encoding, tvb, offset, 1, ENC_NA);
+	proto_tree_add_item_ret_uint8(tree, hf_id3v2_frame_text_encoding, tvb, offset, 1, ENC_NA, &id3_encoding);
 	offset += 1;
 
 	mime_type = id3v2_dissect_textz_item(pinfo->pool, tvb, tree, &offset, id3_encoding, hf_id3v2_frame_apic_mime_type);
@@ -307,8 +305,7 @@ dissect_id3v2_text_frame(tvbuff_t *tvb, packet_info *pinfo, proto_item *item, pr
 	char *text_value;
 	unsigned end = offset + length;
 
-	id3_encoding = tvb_get_uint8(tvb, offset);
-	proto_tree_add_item(tree, hf_id3v2_frame_text_encoding, tvb, offset, 1, ENC_NA);
+	proto_tree_add_item_ret_uint8(tree, hf_id3v2_frame_text_encoding, tvb, offset, 1, ENC_NA, &id3_encoding);
 	offset += 1;
 
 	if (is_txxx) {

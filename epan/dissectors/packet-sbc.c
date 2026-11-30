@@ -190,8 +190,7 @@ dissect_sbc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
         rtree = proto_tree_add_subtree_format(sbc_tree, tvb, offset, 4 + frame_length,
                 ett_sbc_list, NULL, "Frame: %3u/%3u", counter, number_of_frames);
 
-        pitem = proto_tree_add_item(rtree, hf_sbc_syncword, tvb, offset, 1, ENC_BIG_ENDIAN);
-        syncword = tvb_get_uint8(tvb, offset);
+        pitem = proto_tree_add_item_ret_uint8(rtree, hf_sbc_syncword, tvb, offset, 1, ENC_BIG_ENDIAN, &syncword);
         if (syncword != 0x9C) {
             expert_add_info(pinfo, pitem, &ei_sbc_syncword);
         }

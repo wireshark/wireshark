@@ -127,8 +127,7 @@ static int dissect_kdp(tvbuff_t *tvb,
       }
 
       if (packet_flags & (KDP_SYN_FLAG | KDP_BCST_FLAG)) {
-        proto_tree_add_item(kdp_tree, hf_kdp_srcflowid, tvb, offset, 4, ENC_BIG_ENDIAN);
-        src_flowid = tvb_get_ntohl(tvb, offset);
+        proto_tree_add_item_ret_uint(kdp_tree, hf_kdp_srcflowid, tvb, offset, 4, ENC_BIG_ENDIAN, &src_flowid);
         offset = offset + 4;
       }
 
@@ -150,14 +149,11 @@ static int dissect_kdp(tvbuff_t *tvb,
         uint8_t option_number;
         uint8_t option_len = 0;
 
-        option_number = tvb_get_uint8(tvb, offset);
-
-        proto_tree_add_item(kdp_tree, hf_kdp_optionnumber, tvb, offset, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item_ret_uint8(kdp_tree, hf_kdp_optionnumber, tvb, offset, 1, ENC_BIG_ENDIAN, &option_number);
         offset = offset + 1;
         if (option_number > 0) {
           proto_item *opt_len_item;
-          option_len = tvb_get_uint8(tvb, offset);
-          opt_len_item = proto_tree_add_item(kdp_tree, hf_kdp_optionlen, tvb, offset, 1, ENC_BIG_ENDIAN);
+          opt_len_item = proto_tree_add_item_ret_uint8(kdp_tree, hf_kdp_optionlen, tvb, offset, 1, ENC_BIG_ENDIAN, &option_len);
           offset = offset + 1;
           if (option_len < 2) {
             expert_add_info_format(pinfo, opt_len_item, &ei_kdp_optionlen_bad, "Illegal option length: %u (must be >= 2)", option_len);

@@ -1117,8 +1117,7 @@ dissect_lorawan_data(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree _U_
 
 	if (tvb_captured_length_remaining(tvb, current_offset) > 4) {
 		/* FPort present */
-		proto_tree_add_item(tree, hf_lorawan_frame_fport_type, tvb, current_offset, 1, ENC_NA);
-		fport = tvb_get_uint8(tvb, current_offset);
+		proto_tree_add_item_ret_uint8(tree, hf_lorawan_frame_fport_type, tvb, current_offset, 1, ENC_NA, &fport);
 		current_offset++;
 	}
 

@@ -4539,12 +4539,10 @@ dissect_iec60870_5_103(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 	if (frametype == IEC103_VAR_LEN) {
 
 		if (ctrlfield_prm) {
-			proto_tree_add_item(iec103_tree, hf_iec60870_5_103_asdu_typeid_ctrl, tvb, offset, 1, ENC_LITTLE_ENDIAN);
-			asdu_type = tvb_get_uint8(tvb, offset);
+			proto_tree_add_item_ret_uint8(iec103_tree, hf_iec60870_5_103_asdu_typeid_ctrl, tvb, offset, 1, ENC_LITTLE_ENDIAN, &asdu_type);
 		}
 		else {
-			proto_tree_add_item(iec103_tree, hf_iec60870_5_103_asdu_typeid_mon, tvb, offset, 1, ENC_LITTLE_ENDIAN);
-			asdu_type = tvb_get_uint8(tvb, offset);
+			proto_tree_add_item_ret_uint8(iec103_tree, hf_iec60870_5_103_asdu_typeid_mon, tvb, offset, 1, ENC_LITTLE_ENDIAN, &asdu_type);
 		}
 		proto_tree_add_item(iec103_tree, hf_iec60870_5_103_sq, tvb, offset+1, 1, ENC_LITTLE_ENDIAN);
 		sq_num_obj = tvb_get_uint8(tvb, offset+1) & 0x1F;

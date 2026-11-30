@@ -225,8 +225,7 @@ dissect_h224_cme_client_data(tvbuff_t* tvb, proto_tree* tree, unsigned offset)
             offset++;
             proto_tree_add_item(ext_tree, hf_h224_response_code, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset++;
-            proto_tree_add_item(ext_tree, hf_h224_number_of_clients, tvb, offset, 1, ENC_BIG_ENDIAN);
-            num = tvb_get_uint8(tvb, offset);
+            proto_tree_add_item_ret_uint8(ext_tree, hf_h224_number_of_clients, tvb, offset, 1, ENC_BIG_ENDIAN, &num);
             offset++;
             proto_tree_add_item(ext_tree, hf_h224_ex_caps_bit, tvb, offset, 1, ENC_BIG_ENDIAN);
             for (int i = 0; i < num; i++) {

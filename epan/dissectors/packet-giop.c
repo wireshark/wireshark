@@ -908,13 +908,6 @@ typedef enum LocateStatusType
 }
 LocateStatusType_t;
 
-typedef struct LocateReplyHeader
-{
-  uint32_t request_id;
-  uint32_t locate_status;
-}
-LocateReplyHeader_t;
-
 
 /*
  * DATA - complete_request_list
@@ -3334,7 +3327,7 @@ void get_CDR_fixed(tvbuff_t *tvb, packet_info *pinfo, proto_item *item, char **s
     tval = get_CDR_octet(tvb, offset);
     ws_debug("octet = %.2x", tval);
     tmpbuf[sindex] = (( tval & 0xf0)>> 4) + 0x30; /* convert top nibble to ascii */
-    sindex++;
+    /* sindex++; */
 
     sign = tval & 0x0f; /* get sign */
 
@@ -4924,7 +4917,7 @@ dissect_giop_locate_request( tvbuff_t * tvb, packet_info * pinfo,
 {
   int         offset = 0;
   uint32_t    request_id;
-  uint32_t    len    = 0;
+  uint32_t    len;
   proto_tree *locate_request_tree;
   proto_item *tf, *tl;
 
@@ -6306,14 +6299,14 @@ static void decode_IIOP_IOR_profile(tvbuff_t *tvb, packet_info *pinfo, proto_tre
      */
 
     if (repo_id_buf) {
-      if (pinfo && !giop_reading_ior_file) {
+      if (!giop_reading_ior_file) {
         if (!pinfo->fd->visited)
           insert_in_objkey_hash(giop_objkey_hash, objkey, seqlen, repo_id_buf, ior_src_req_res);
       }
       else {
 
         /*
-         * No pinfo, but store anyway if flag set. eg: IOR read from file
+         * Store anyway if flag set. eg: IOR read from file
          */
 
         if (store_flag)

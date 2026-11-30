@@ -1811,9 +1811,7 @@ dissect_lldp_chassis_id(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uin
 	case 5:	/* Network address */
 	{
 		/* Get network address family */
-		proto_tree_add_item(chassis_tree, hf_lldp_network_address_family, tvb, offset, 1, ENC_BIG_ENDIAN);
-		addr_family = tvb_get_uint8(tvb,offset);
-
+		proto_tree_add_item_ret_uint8(chassis_tree, hf_lldp_network_address_family, tvb, offset, 1, ENC_BIG_ENDIAN, &addr_family);
 		offset++;
 
 		idType="NA";
@@ -1984,8 +1982,7 @@ dissect_lldp_port_id(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32
 		break;
 	case 4: /* Network address */
 		/* Get network address family */
-		addr_family = tvb_get_uint8(tvb,offset);
-		proto_tree_add_item(port_tree, hf_lldp_network_address_family, tvb, offset, 1, ENC_BIG_ENDIAN);
+		proto_tree_add_item_ret_uint8(port_tree, hf_lldp_network_address_family, tvb, offset, 1, ENC_BIG_ENDIAN, &addr_family);
 
 		offset++;
 
@@ -4132,10 +4129,9 @@ dissect_profinet_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, pr
 	case 10:	/* LLDP_PNIO_NMEManagementAddr */
 	{
 		uint8_t management_string_length = 0;
-		management_string_length = tvb_get_uint8(tvb, offset);
 
 		/* Management Address String Length */
-		proto_tree_add_item(tree, hf_profinet_nme_management_addr_str_length, tvb, offset, 1, ENC_BIG_ENDIAN);
+		proto_tree_add_item_ret_uint8(tree, hf_profinet_nme_management_addr_str_length, tvb, offset, 1, ENC_BIG_ENDIAN, &management_string_length);
 		offset += 1;
 
 		/* Management Address Subtype */

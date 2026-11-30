@@ -3861,3 +3861,7 @@ zquarter
 zsssr
 zugtyp
 zürich
+pc5rlc
+nrcgi
+guami
+qinfo

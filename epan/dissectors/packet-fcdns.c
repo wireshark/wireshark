@@ -1155,15 +1155,14 @@ static void
 dissect_fcdns_zone_mbr (tvbuff_t *tvb, packet_info* pinfo, proto_tree *zmbr_tree, unsigned offset)
 {
     uint8_t mbrtype;
-    int idlen;
+    uint32_t idlen;
     proto_item* ti;
 
     mbrtype = tvb_get_uint8 (tvb, offset);
     ti = proto_tree_add_uint (zmbr_tree, hf_fcdns_zone_mbrtype, tvb,
                          offset, 1, mbrtype);
     proto_tree_add_item(zmbr_tree, hf_fcdns_zone_flags, tvb, offset+2, 1, ENC_NA);
-    idlen = tvb_get_uint8 (tvb, offset+3);
-    proto_tree_add_item(zmbr_tree, hf_fcdns_id_length, tvb, offset+3, 1, ENC_NA);
+    proto_tree_add_item_ret_uint(zmbr_tree, hf_fcdns_id_length, tvb, offset+3, 1, ENC_NA, &idlen);
     switch (mbrtype) {
     case FC_SWILS_ZONEMBR_WWN:
         proto_tree_add_item (zmbr_tree, hf_fcdns_zone_mbrid_wwn, tvb,

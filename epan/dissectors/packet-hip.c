@@ -941,8 +941,7 @@ dissect_hip_tlv(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_item *ti, i
                                            val_to_str_const(n, dh_group_id_vals, "Unknown"));
                 /* First Public value len */
                 newoffset++;
-                pv_len = tvb_get_ntohs(tvb, newoffset);
-                proto_tree_add_item(t, hf_hip_tlv_dh_pv_length, tvb, newoffset, 2, ENC_BIG_ENDIAN);
+                proto_tree_add_item_ret_uint16(t, hf_hip_tlv_dh_pv_length, tvb, newoffset, 2, ENC_BIG_ENDIAN, &pv_len);
 
                 /* First Public value */
                 newoffset += 2;
@@ -957,8 +956,7 @@ dissect_hip_tlv(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_item *ti, i
                                                    val_to_str_const(n, dh_group_id_vals, "Unknown"));
                         /* Second Public value len */
                         newoffset += 1;
-                        pv_len = tvb_get_ntohs(tvb, newoffset);
-                        proto_tree_add_item(t, hf_hip_tlv_dh_pv_length, tvb, newoffset, 2, ENC_BIG_ENDIAN);
+                        proto_tree_add_item_ret_uint16(t, hf_hip_tlv_dh_pv_length, tvb, newoffset, 2, ENC_BIG_ENDIAN, &pv_len);
                         /* Second Public Value */
                         newoffset += 2;
                         proto_tree_add_item(t, hf_hip_tlv_dh_pub, tvb, newoffset,
@@ -1048,8 +1046,7 @@ dissect_hip_tlv(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_item *ti, i
                 }
                 break;
         case PARAM_HOST_ID:
-                hi_len = tvb_get_ntohs(tvb, newoffset);
-                hi_len_item = proto_tree_add_item(t, hf_hip_tlv_host_id_len, tvb, newoffset, 2, ENC_BIG_ENDIAN);
+                hi_len_item = proto_tree_add_item_ret_uint16(t, hf_hip_tlv_host_id_len, tvb, newoffset, 2, ENC_BIG_ENDIAN, &hi_len);
                 newoffset += 2;
                 di_len = tvb_get_ntohs(tvb, newoffset);
                 di_type = (di_len >> 12) & 0x000F;        /* get 4 bits for DI type */

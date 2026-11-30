@@ -845,9 +845,8 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
     offset = 0;
 
     /* MLE Command */
-    proto_tree_add_item(mle_tree, hf_mle_command, payload_tvb, offset, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint8(mle_tree, hf_mle_command, payload_tvb, offset, 1, ENC_BIG_ENDIAN, &cmd);
 
-    cmd = tvb_get_uint8(payload_tvb, offset);
     col_add_str(pinfo->cinfo, COL_INFO, val_to_str(pinfo->pool, cmd, mle_command_vals, "Unknown (%x)"));
 
     offset++;

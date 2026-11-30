@@ -533,12 +533,10 @@ dissect_memcache (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
                    val_to_str(pinfo->pool, opcode, opcode_vals, "Unknown opcode (%d)"),
                    val_to_str(pinfo->pool, magic, magic_vals, "Unknown magic (%d)"));
 
-  key_len = tvb_get_ntohs (tvb, offset);
-  proto_tree_add_item (memcache_tree, hf_key_length, tvb, offset, 2, ENC_BIG_ENDIAN);
+  proto_tree_add_item_ret_uint16 (memcache_tree, hf_key_length, tvb, offset, 2, ENC_BIG_ENDIAN, &key_len);
   offset += 2;
 
-  extras_len = tvb_get_uint8 (tvb, offset);
-  proto_tree_add_item (memcache_tree, hf_extras_length, tvb, offset, 1, ENC_BIG_ENDIAN);
+  proto_tree_add_item_ret_uint8 (memcache_tree, hf_extras_length, tvb, offset, 1, ENC_BIG_ENDIAN, &extras_len);
   offset += 1;
 
   proto_tree_add_item (memcache_tree, hf_data_type, tvb, offset, 1, ENC_BIG_ENDIAN);

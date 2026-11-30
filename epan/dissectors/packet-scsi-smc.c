@@ -392,8 +392,7 @@ dissect_scsi_smc_element (tvbuff_t *tvb, packet_info *pinfo _U_,
 
     if (elem_bytecnt < 1)
         return;
-    ident_len = tvb_get_uint8 (tvb, offset);
-    proto_tree_add_item(tree, hf_scsi_smc_identifier_length, tvb, offset, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint8(tree, hf_scsi_smc_identifier_length, tvb, offset, 1, ENC_BIG_ENDIAN, &ident_len);
     offset += 1;
     elem_bytecnt -= 1;
 
