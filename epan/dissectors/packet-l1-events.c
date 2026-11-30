@@ -44,7 +44,9 @@ dissect_l1_events(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 	bool len_found;
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "Layer1");
-	col_set_str(pinfo->cinfo, COL_DEF_SRC,
+	/* Only the eyesdn file reader fills in the l1event pseudo-header */
+	if (pinfo->rec->rec_header.packet_header.pkt_encap == WTAP_ENCAP_LAYER1_EVENT)
+		col_set_str(pinfo->cinfo, COL_DEF_SRC,
 			    pinfo->pseudo_header->l1event.uton? "TE" : "NT");
 	len_found = tvb_find_line_end_remaining(tvb, 0, &len, &next_offset);
 	if(len_found && len>0)
