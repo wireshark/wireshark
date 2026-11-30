@@ -1241,6 +1241,10 @@ static int dissect_1722_61883(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
         }
 
         /* Calculate the remaining size by subtracting the CIP header size from the value in the packet data length field */
+        if (datalen < IEEE_1722_CIP_HEADER_SIZE) {
+            expert_add_info(pinfo, ti_datalen, &ei_1722_61883_incorrect_datalen);
+            return tvb_captured_length(tvb);
+        }
         datalen -= IEEE_1722_CIP_HEADER_SIZE;
 
         if (cip_dbs == 0) {
@@ -2357,14 +2361,16 @@ static int dissect_1722_tscf (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     offset += 4;
 
     ti = proto_tree_add_item_ret_uint(tree_tscf, hf_1722_tscf_data_length, tvb, offset, 2, ENC_BIG_ENDIAN, &datalen);
-    captured_payload_length = tvb_captured_length_remaining(tvb, offset);
-    if (captured_payload_length < 0 || (int)datalen > captured_payload_length) {
-        expert_add_info(pinfo, ti, &ei_1722_tscf_invalid_data_length);
-    }
     offset += 2;
 
     proto_tree_add_item(tree_tscf, hf_1722_tscf_rsv4, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
+
+    /* The payload follows the length and reserved fields */
+    captured_payload_length = tvb_captured_length_remaining(tvb, offset);
+    if (captured_payload_length < 0 || (int)datalen > captured_payload_length) {
+        expert_add_info(pinfo, ti, &ei_1722_tscf_invalid_data_length);
+    }
 
     if ((int)datalen > captured_payload_length) {
         datalen = captured_payload_length > 0
