@@ -299,11 +299,20 @@ void proto_register_link16(void)
 
 }
 
+/* The port tables pass their own data (struct tcpinfo for TCP), not a
+ * Link16State, so they get a handle that dissects without state. */
+static int dissect_link16_port(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+    return dissect_link16(tvb, pinfo, tree, NULL);
+}
+
 void
 proto_reg_handoff_link16(void)
 {
-    dissector_add_uint_range_with_preference("tcp.port", "", link16_handle);
-    dissector_add_uint_range_with_preference("udp.port", "", link16_handle);
+    dissector_handle_t port_handle = create_dissector_handle(dissect_link16_port, proto_link16);
+
+    dissector_add_uint_range_with_preference("tcp.port", "", port_handle);
+    dissector_add_uint_range_with_preference("udp.port", "", port_handle);
 }
 
 /*
