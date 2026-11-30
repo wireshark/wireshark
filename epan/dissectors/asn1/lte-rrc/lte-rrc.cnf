@@ -1442,6 +1442,10 @@ LogMeasResultBT-r15/rssi-BT-r15 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UNS(&u
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_absTimeInfo);
     str = tvb_bcd_dig_to_str_be(actx->pinfo->pool, abs_time_info_tvb, 0, 6, NULL, false);
+    if (strlen(str) < 12) {
+      expert_add_info(actx->pinfo, actx->created_item, &ei_lte_rrc_invalid_abs_time);
+      return offset;
+    }
     hf_str = wmem_strdup_printf(actx->pinfo->pool, "%c%c-%c%c-%c%c %c%c:%c%c:%c%c", str[0], str[1], str[2],
                                 str[3], str[4], str[5], str[6], str[7], str[8], str[9], str[10], str[11]);
     proto_tree_add_string(subtree, hf_lte_rrc_absolute_time, abs_time_info_tvb, 0, 6, hf_str);
@@ -1506,7 +1510,7 @@ SystemInformationBlockType11/messageIdentifier TYPE=FT_UINT16 DISPLAY=BASE_DEC|B
 
 #.FN_FTR SystemInformationBlockType11/messageIdentifier
   if (msg_id_tvb) {
-    private_data_set_message_identifier(actx, tvb_get_ntohs(msg_id_tvb, 0) << 16);
+    private_data_set_message_identifier(actx, (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16);
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 
@@ -1545,8 +1549,9 @@ SystemInformationBlockType11/messageIdentifier TYPE=FT_UINT16 DISPLAY=BASE_DEC|B
     uint32_t dataCodingScheme;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
+    /* Offset by one to distinguish DCS 0 from lookup failure */
     wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
-                        GUINT_TO_POINTER(dataCodingScheme));
+                        GUINT_TO_POINTER(dataCodingScheme + 1));
   }
 
 #.FN_BODY SystemInformationBlockType11/warningMessageSegment VAL_PTR=&warning_msg_seg_tvb
@@ -1568,7 +1573,7 @@ SystemInformationBlockType11/messageIdentifier TYPE=FT_UINT16 DISPLAY=BASE_DEC|B
                                         frag_data, &lte_rrc_sib11_frag_items, NULL, subtree);
     p_dcs = wmem_map_lookup(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)));
     if (frag_tvb && p_dcs) {
-      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, GPOINTER_TO_UINT(p_dcs));
+      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, (uint8_t)(GPOINTER_TO_UINT(p_dcs) - 1));
     }
   }
 
@@ -1581,7 +1586,7 @@ SystemInformationBlockType12-r9/messageIdentifier-r9 TYPE=FT_UINT16 DISPLAY=BASE
 
 #.FN_FTR SystemInformationBlockType12-r9/messageIdentifier-r9
   if (msg_id_tvb) {
-    private_data_set_message_identifier(actx, tvb_get_ntohs(msg_id_tvb, 0) << 16);
+    private_data_set_message_identifier(actx, (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16);
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 
@@ -1620,8 +1625,9 @@ SystemInformationBlockType12-r9/messageIdentifier-r9 TYPE=FT_UINT16 DISPLAY=BASE
     uint32_t dataCodingScheme;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
+    /* Offset by one to distinguish DCS 0 from lookup failure */
     wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
-                        GUINT_TO_POINTER(dataCodingScheme));
+                        GUINT_TO_POINTER(dataCodingScheme + 1));
   }
 
 #.FN_BODY SystemInformationBlockType12-r9/warningMessageSegment-r9 VAL_PTR=&warning_msg_seg_tvb
@@ -1643,7 +1649,7 @@ SystemInformationBlockType12-r9/messageIdentifier-r9 TYPE=FT_UINT16 DISPLAY=BASE
                                         frag_data, &lte_rrc_sib12_frag_items, NULL, subtree);
     p_dcs = wmem_map_lookup(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)));
     if (frag_tvb && p_dcs) {
-      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, GPOINTER_TO_UINT(p_dcs));
+      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, (uint8_t)(GPOINTER_TO_UINT(p_dcs) - 1));
     }
   }
 
@@ -2184,7 +2190,8 @@ SoundingRS-UL-ConfigDedicated/setup/duration STRINGS=TFS(&lte_rrc_duration_val)
     mac_lte_info *p_mac_lte_info;
     fragment_head *frag_data;
     tvbuff_t *frag_tvb, *reassembled_tvb;
-    wmem_tree_key_t key[3];
+    wmem_tree_key_t key[4];
+    uint32_t segment_idx = lte_rrc_next_segment_index(actx->pinfo);
 
     if ((p_mac_lte_info = (mac_lte_info *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mac_lte, 0)) != NULL) {
       ueid = p_mac_lte_info->ueid;
@@ -2199,8 +2206,10 @@ SoundingRS-UL-ConfigDedicated/setup/duration STRINGS=TFS(&lte_rrc_duration_val)
     key[0].key = &ueid;
     key[1].length = 1;
     key[1].key = &actx->pinfo->num;
-    key[2].length = 0;
-    key[2].key = NULL;
+    key[2].length = 1;
+    key[2].key = &segment_idx;
+    key[3].length = 0;
+    key[3].key = NULL;
     if (!PINFO_FD_VISITED(actx->pinfo)) {
       void *value;
 
@@ -2259,7 +2268,8 @@ SoundingRS-UL-ConfigDedicated/setup/duration STRINGS=TFS(&lte_rrc_duration_val)
     mac_lte_info *p_mac_lte_info;
     fragment_head *frag_data;
     tvbuff_t *frag_tvb, *reassembled_tvb;
-    wmem_tree_key_t key[3];
+    wmem_tree_key_t key[4];
+    uint32_t segment_idx = lte_rrc_next_segment_index(actx->pinfo);
 
     if ((p_mac_lte_info = (mac_lte_info *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mac_lte, 0)) != NULL) {
       ueid = p_mac_lte_info->ueid;
@@ -2274,8 +2284,10 @@ SoundingRS-UL-ConfigDedicated/setup/duration STRINGS=TFS(&lte_rrc_duration_val)
     key[0].key = &ueid;
     key[1].length = 1;
     key[1].key = &actx->pinfo->num;
-    key[2].length = 0;
-    key[2].key = NULL;
+    key[2].length = 1;
+    key[2].key = &segment_idx;
+    key[3].length = 0;
+    key[3].key = NULL;
     if (!PINFO_FD_VISITED(actx->pinfo)) {
       void *value;
 
@@ -2894,7 +2906,7 @@ SL-V2X-ConfigCommon-r14/offsetDFN-r14 DISPLAY=BASE_CUSTOM STRINGS=CF_FUNC(lte_rr
   }
 
   /* Clear out the struct again */
-  memset(&drb_mapping, 0, sizeof(drb_mapping));
+  memset(drb_mapping, 0, sizeof(*drb_mapping));
 
 
 #.FN_BODY DRB-Identity VAL_PTR=&value
@@ -4247,7 +4259,7 @@ SR-NPRACH-Resource-NB-r15/p0-SR-r15 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UN
   }
 
   /* Clear out the struct again */
-  memset(&drb_mapping, 0, sizeof(drb_mapping));
+  memset(drb_mapping, 0, sizeof(*drb_mapping));
 
 #.FN_BODY RLC-Config-NB-r13/am
   drb_mapping_t *mapping = private_data_get_drb_mapping(actx);

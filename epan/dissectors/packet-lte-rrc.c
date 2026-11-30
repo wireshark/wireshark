@@ -14068,6 +14068,7 @@ static expert_field ei_lte_rrc_unexpected_length_value;
 static expert_field ei_lte_rrc_too_many_group_a_rapids;
 static expert_field ei_lte_rrc_invalid_drx_config;
 static expert_field ei_lte_rrc_nesting_too_deep;
+static expert_field ei_lte_rrc_invalid_abs_time;
 
 static const unit_name_string units_sr_periods = { " SR period", " SR periods" };
 static const unit_name_string units_short_drx_cycles = { " shortDRX-Cycle", " shortDRX-Cycles" };
@@ -16488,6 +16489,28 @@ lte_rrc_leave_nesting(packet_info *pinfo)
   p_set_proto_depth(pinfo, proto_lte_rrc, p_get_proto_depth(pinfo, proto_lte_rrc) - 1);
 }
 
+/* Index of the DCCH segment reassembly within this frame, counted per
+ * dissection, so that several segmented messages in one frame each get
+ * their own reassembly id. */
+static uint32_t
+lte_rrc_next_segment_index(packet_info *pinfo)
+{
+  uint32_t *idx = (uint32_t *)p_get_proto_data(pinfo->pool, pinfo, proto_lte_rrc, 1);
+
+  if (idx == NULL) {
+    idx = wmem_new0(pinfo->pool, uint32_t);
+    p_add_proto_data(pinfo->pool, pinfo, proto_lte_rrc, 1, idx);
+  }
+  return (*idx)++;
+}
+
+static void
+lte_rrc_init(void)
+{
+  system_info_value_current = 0;
+  system_info_value_current_set = false;
+}
+
 /*****************************************************************************/
 /* Packet private data                                                       */
 /* For this dissector, all access to actx->private_data should be made       */
@@ -16510,7 +16533,7 @@ typedef struct lte_rrc_private_data_t
   uint8_t target_rat_type;
   uint8_t si_or_psi_geran;
   uint8_t ra_preambles;
-  uint16_t message_identifier;
+  uint32_t message_identifier;
   uint8_t warning_message_segment_type;
   uint8_t warning_message_segment_number;
   drb_mapping_t drb_mapping;
@@ -16600,13 +16623,13 @@ static void private_data_set_si_or_psi_geran(asn1_ctx_t *actx, uint8_t si_or_psi
 
 
 /* Message identifier */
-static uint16_t private_data_get_message_identifier(asn1_ctx_t *actx)
+static uint32_t private_data_get_message_identifier(asn1_ctx_t *actx)
 {
   lte_rrc_private_data_t *private_data = (lte_rrc_private_data_t*)lte_rrc_get_private_data(actx);
   return private_data->message_identifier;
 }
 
-static void private_data_set_message_identifier(asn1_ctx_t *actx, uint16_t message_identifier)
+static void private_data_set_message_identifier(asn1_ctx_t *actx, uint32_t message_identifier)
 {
   lte_rrc_private_data_t *private_data = (lte_rrc_private_data_t*)lte_rrc_get_private_data(actx);
   private_data->message_identifier = message_identifier;
@@ -27117,7 +27140,7 @@ dissect_lte_rrc_DRB_ToAddMod(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t 
   }
 
   /* Clear out the struct again */
-  memset(&drb_mapping, 0, sizeof(drb_mapping));
+  memset(drb_mapping, 0, sizeof(*drb_mapping));
 
 
 
@@ -68179,7 +68202,7 @@ dissect_lte_rrc_T_messageIdentifier_01(tvbuff_t *tvb _U_, uint32_t offset _U_, a
 
 
   if (msg_id_tvb) {
-    private_data_set_message_identifier(actx, tvb_get_ntohs(msg_id_tvb, 0) << 16);
+    private_data_set_message_identifier(actx, (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16);
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 
@@ -68267,7 +68290,7 @@ dissect_lte_rrc_T_warningMessageSegment(tvbuff_t *tvb _U_, uint32_t offset _U_, 
                                         frag_data, &lte_rrc_sib11_frag_items, NULL, subtree);
     p_dcs = wmem_map_lookup(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)));
     if (frag_tvb && p_dcs) {
-      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, GPOINTER_TO_UINT(p_dcs));
+      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, (uint8_t)(GPOINTER_TO_UINT(p_dcs) - 1));
     }
   }
 
@@ -68289,8 +68312,9 @@ dissect_lte_rrc_T_dataCodingScheme(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_
     uint32_t dataCodingScheme;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
+    /* Offset by one to distinguish DCS 0 from lookup failure */
     wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
-                        GUINT_TO_POINTER(dataCodingScheme));
+                        GUINT_TO_POINTER(dataCodingScheme + 1));
   }
 
   return offset;
@@ -68344,7 +68368,7 @@ dissect_lte_rrc_T_messageIdentifier_r9(tvbuff_t *tvb _U_, uint32_t offset _U_, a
 
 
   if (msg_id_tvb) {
-    private_data_set_message_identifier(actx, tvb_get_ntohs(msg_id_tvb, 0) << 16);
+    private_data_set_message_identifier(actx, (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16);
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 
@@ -68432,7 +68456,7 @@ dissect_lte_rrc_T_warningMessageSegment_r9(tvbuff_t *tvb _U_, uint32_t offset _U
                                         frag_data, &lte_rrc_sib12_frag_items, NULL, subtree);
     p_dcs = wmem_map_lookup(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)));
     if (frag_tvb && p_dcs) {
-      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, GPOINTER_TO_UINT(p_dcs));
+      dissect_lte_rrc_warningMessageSegment(frag_tvb, subtree, actx->pinfo, (uint8_t)(GPOINTER_TO_UINT(p_dcs) - 1));
     }
   }
 
@@ -68454,8 +68478,9 @@ dissect_lte_rrc_T_dataCodingScheme_r9(tvbuff_t *tvb _U_, uint32_t offset _U_, as
     uint32_t dataCodingScheme;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
+    /* Offset by one to distinguish DCS 0 from lookup failure */
     wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
-                        GUINT_TO_POINTER(dataCodingScheme));
+                        GUINT_TO_POINTER(dataCodingScheme + 1));
   }
 
   return offset;
@@ -83953,6 +83978,10 @@ dissect_lte_rrc_AbsoluteTimeInfo_r10(tvbuff_t *tvb _U_, uint32_t offset _U_, asn
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_absTimeInfo);
     str = tvb_bcd_dig_to_str_be(actx->pinfo->pool, abs_time_info_tvb, 0, 6, NULL, false);
+    if (strlen(str) < 12) {
+      expert_add_info(actx->pinfo, actx->created_item, &ei_lte_rrc_invalid_abs_time);
+      return offset;
+    }
     hf_str = wmem_strdup_printf(actx->pinfo->pool, "%c%c-%c%c-%c%c %c%c:%c%c:%c%c", str[0], str[1], str[2],
                                 str[3], str[4], str[5], str[6], str[7], str[8], str[9], str[10], str[11]);
     proto_tree_add_string(subtree, hf_lte_rrc_absolute_time, abs_time_info_tvb, 0, 6, hf_str);
@@ -85391,7 +85420,8 @@ dissect_lte_rrc_DLDedicatedMessageSegment_r16_IEs(tvbuff_t *tvb _U_, uint32_t of
     mac_lte_info *p_mac_lte_info;
     fragment_head *frag_data;
     tvbuff_t *frag_tvb, *reassembled_tvb;
-    wmem_tree_key_t key[3];
+    wmem_tree_key_t key[4];
+    uint32_t segment_idx = lte_rrc_next_segment_index(actx->pinfo);
 
     if ((p_mac_lte_info = (mac_lte_info *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mac_lte, 0)) != NULL) {
       ueid = p_mac_lte_info->ueid;
@@ -85406,8 +85436,10 @@ dissect_lte_rrc_DLDedicatedMessageSegment_r16_IEs(tvbuff_t *tvb _U_, uint32_t of
     key[0].key = &ueid;
     key[1].length = 1;
     key[1].key = &actx->pinfo->num;
-    key[2].length = 0;
-    key[2].key = NULL;
+    key[2].length = 1;
+    key[2].key = &segment_idx;
+    key[3].length = 0;
+    key[3].key = NULL;
     if (!PINFO_FD_VISITED(actx->pinfo)) {
       void *value;
 
@@ -97868,7 +97900,8 @@ dissect_lte_rrc_ULDedicatedMessageSegment_r16_IEs(tvbuff_t *tvb _U_, uint32_t of
     mac_lte_info *p_mac_lte_info;
     fragment_head *frag_data;
     tvbuff_t *frag_tvb, *reassembled_tvb;
-    wmem_tree_key_t key[3];
+    wmem_tree_key_t key[4];
+    uint32_t segment_idx = lte_rrc_next_segment_index(actx->pinfo);
 
     if ((p_mac_lte_info = (mac_lte_info *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mac_lte, 0)) != NULL) {
       ueid = p_mac_lte_info->ueid;
@@ -97883,8 +97916,10 @@ dissect_lte_rrc_ULDedicatedMessageSegment_r16_IEs(tvbuff_t *tvb _U_, uint32_t of
     key[0].key = &ueid;
     key[1].length = 1;
     key[1].key = &actx->pinfo->num;
-    key[2].length = 0;
-    key[2].key = NULL;
+    key[2].length = 1;
+    key[2].key = &segment_idx;
+    key[3].length = 0;
+    key[3].key = NULL;
     if (!PINFO_FD_VISITED(actx->pinfo)) {
       void *value;
 
@@ -122357,7 +122392,7 @@ dissect_lte_rrc_DRB_ToAddMod_NB_r13(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1
   }
 
   /* Clear out the struct again */
-  memset(&drb_mapping, 0, sizeof(drb_mapping));
+  memset(drb_mapping, 0, sizeof(*drb_mapping));
 
 
   return offset;
@@ -185661,6 +185696,7 @@ void proto_register_lte_rrc(void) {
      { &ei_lte_rrc_unexpected_length_value, { "lte_rrc.unexpected_length_value", PI_MALFORMED, PI_ERROR, "Unexpected type length", EXPFILL }},
      { &ei_lte_rrc_too_many_group_a_rapids, { "lte_rrc.too_many_groupa_rapids", PI_MALFORMED, PI_ERROR, "Too many group A RAPIDs", EXPFILL }},
      { &ei_lte_rrc_nesting_too_deep, { "lte_rrc.nesting_too_deep", PI_PROTOCOL, PI_WARN, "Nested NR RRC message nesting too deep", EXPFILL }},
+     { &ei_lte_rrc_invalid_abs_time, { "lte_rrc.invalid_abs_time", PI_MALFORMED, PI_WARN, "Invalid BCD digit in absolute time", EXPFILL }},
      { &ei_lte_rrc_invalid_drx_config, { "lte_rrc.invalid_drx_config", PI_MALFORMED, PI_ERROR, "Invalid dedicated DRX config detected", EXPFILL }},
   };
 
@@ -185741,6 +185777,7 @@ void proto_register_lte_rrc(void) {
   register_dissector("lte-rrc.ul.dcch.nb", dissect_UL_DCCH_Message_NB_PDU, proto_lte_rrc);
 
 
+  register_init_routine(&lte_rrc_init);
   lte_rrc_etws_cmas_dcs_hash = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
   lte_rrc_system_info_value_changed_hash = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
   lte_rrc_dcch_segment_ueid_count_hash = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);

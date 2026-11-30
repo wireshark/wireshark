@@ -358,6 +358,7 @@ static expert_field ei_lte_rrc_unexpected_length_value;
 static expert_field ei_lte_rrc_too_many_group_a_rapids;
 static expert_field ei_lte_rrc_invalid_drx_config;
 static expert_field ei_lte_rrc_nesting_too_deep;
+static expert_field ei_lte_rrc_invalid_abs_time;
 
 static const unit_name_string units_sr_periods = { " SR period", " SR periods" };
 static const unit_name_string units_short_drx_cycles = { " shortDRX-Cycle", " shortDRX-Cycles" };
@@ -2778,6 +2779,28 @@ lte_rrc_leave_nesting(packet_info *pinfo)
   p_set_proto_depth(pinfo, proto_lte_rrc, p_get_proto_depth(pinfo, proto_lte_rrc) - 1);
 }
 
+/* Index of the DCCH segment reassembly within this frame, counted per
+ * dissection, so that several segmented messages in one frame each get
+ * their own reassembly id. */
+static uint32_t
+lte_rrc_next_segment_index(packet_info *pinfo)
+{
+  uint32_t *idx = (uint32_t *)p_get_proto_data(pinfo->pool, pinfo, proto_lte_rrc, 1);
+
+  if (idx == NULL) {
+    idx = wmem_new0(pinfo->pool, uint32_t);
+    p_add_proto_data(pinfo->pool, pinfo, proto_lte_rrc, 1, idx);
+  }
+  return (*idx)++;
+}
+
+static void
+lte_rrc_init(void)
+{
+  system_info_value_current = 0;
+  system_info_value_current_set = false;
+}
+
 /*****************************************************************************/
 /* Packet private data                                                       */
 /* For this dissector, all access to actx->private_data should be made       */
@@ -2800,7 +2823,7 @@ typedef struct lte_rrc_private_data_t
   uint8_t target_rat_type;
   uint8_t si_or_psi_geran;
   uint8_t ra_preambles;
-  uint16_t message_identifier;
+  uint32_t message_identifier;
   uint8_t warning_message_segment_type;
   uint8_t warning_message_segment_number;
   drb_mapping_t drb_mapping;
@@ -2890,13 +2913,13 @@ static void private_data_set_si_or_psi_geran(asn1_ctx_t *actx, uint8_t si_or_psi
 
 
 /* Message identifier */
-static uint16_t private_data_get_message_identifier(asn1_ctx_t *actx)
+static uint32_t private_data_get_message_identifier(asn1_ctx_t *actx)
 {
   lte_rrc_private_data_t *private_data = (lte_rrc_private_data_t*)lte_rrc_get_private_data(actx);
   return private_data->message_identifier;
 }
 
-static void private_data_set_message_identifier(asn1_ctx_t *actx, uint16_t message_identifier)
+static void private_data_set_message_identifier(asn1_ctx_t *actx, uint32_t message_identifier)
 {
   lte_rrc_private_data_t *private_data = (lte_rrc_private_data_t*)lte_rrc_get_private_data(actx);
   private_data->message_identifier = message_identifier;
@@ -4657,6 +4680,7 @@ void proto_register_lte_rrc(void) {
      { &ei_lte_rrc_unexpected_length_value, { "lte_rrc.unexpected_length_value", PI_MALFORMED, PI_ERROR, "Unexpected type length", EXPFILL }},
      { &ei_lte_rrc_too_many_group_a_rapids, { "lte_rrc.too_many_groupa_rapids", PI_MALFORMED, PI_ERROR, "Too many group A RAPIDs", EXPFILL }},
      { &ei_lte_rrc_nesting_too_deep, { "lte_rrc.nesting_too_deep", PI_PROTOCOL, PI_WARN, "Nested NR RRC message nesting too deep", EXPFILL }},
+     { &ei_lte_rrc_invalid_abs_time, { "lte_rrc.invalid_abs_time", PI_MALFORMED, PI_WARN, "Invalid BCD digit in absolute time", EXPFILL }},
      { &ei_lte_rrc_invalid_drx_config, { "lte_rrc.invalid_drx_config", PI_MALFORMED, PI_ERROR, "Invalid dedicated DRX config detected", EXPFILL }},
   };
 
@@ -4704,6 +4728,7 @@ void proto_register_lte_rrc(void) {
   /* Register the dissectors defined in lte-rrc.conf */
 #include "packet-lte-rrc-dis-reg.c"
 
+  register_init_routine(&lte_rrc_init);
   lte_rrc_etws_cmas_dcs_hash = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
   lte_rrc_system_info_value_changed_hash = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
   lte_rrc_dcch_segment_ueid_count_hash = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
