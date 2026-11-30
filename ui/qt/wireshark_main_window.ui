@@ -296,7 +296,6 @@
     <addaction name="actionHelpWebsite"/>
     <addaction name="actionHelpFAQ"/>
     <addaction name="actionHelpDiscord"/>
-    <addaction name="actionHelpAsk"/>
     <addaction name="actionHelpDownloads"/>
     <addaction name="actionHelpWiki"/>
     <addaction name="actionHelpSampleCaptures"/>
@@ -1086,11 +1085,6 @@
   <action name="actionHelpDiscord">
    <property name="text">
     <string>Discord</string>
-   </property>
-  </action>
-  <action name="actionHelpAsk">
-   <property name="text">
-    <string>Ask (Q&amp;&amp;A)</string>
    </property>
   </action>
   <action name="actionGoNextPacket">
