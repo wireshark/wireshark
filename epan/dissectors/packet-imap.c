@@ -421,7 +421,8 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         bool need_more = false;
         for (unsigned token = 0; token < token_count; token++)
         {
-          if (!tvb_strncaseeql(tvb, tokens[token].token_start_offset, "FETCH", tokens[token].token_end_offset - tokens[token].token_start_offset))
+          if (tokens[token].token_end_offset - tokens[token].token_start_offset == 5 &&
+              !tvb_strncaseeql(tvb, tokens[token].token_start_offset, "FETCH", 5))
           {
             //FETCH command.  Presume we need more data until we find a complete command
             need_more = dissect_imap_fetch(tvb, pinfo, tree, imap_tree, &reqresp_tree,
@@ -492,7 +493,7 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         tokenbuf = (const char*)tvb_get_string_enc(pinfo->pool, tvb, offset, tokenlen, ENC_ASCII);
         tokenbuf = wmem_ascii_strdown(pinfo->pool, tokenbuf, tokenlen);
 
-        if (is_request && !tvb_strncaseeql(tvb, offset, "UID", tokenlen)) {
+        if (is_request && tokenlen == 3 && !tvb_strncaseeql(tvb, offset, "UID", 3)) {
           proto_tree_add_item(reqresp_tree, hf_imap_request_uid, tvb, offset, tokenlen, ENC_NA);
           /*
            * UID is a precursor to a command, if following the tag,
@@ -539,16 +540,16 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         }
 
         if (commandlen > 0) { // implies is_request (i.e. can be true only if is_request but is not equivalent)
-          if (strncmp(command_token, "select", commandlen) == 0 ||
-              strncmp(command_token, "examine", commandlen) == 0 ||
-              strncmp(command_token, "create", commandlen) == 0 ||
-              strncmp(command_token, "delete", commandlen) == 0 ||
-              strncmp(command_token, "rename", commandlen) == 0 ||
-              strncmp(command_token, "subscribe", commandlen) == 0 ||
-              strncmp(command_token, "unsubscribe", commandlen) == 0 ||
-              strncmp(command_token, "status", commandlen) == 0 ||
-              strncmp(command_token, "append", commandlen) == 0 ||
-              strncmp(command_token, "search", commandlen) == 0) {
+          if (strcmp(command_token, "select") == 0 ||
+              strcmp(command_token, "examine") == 0 ||
+              strcmp(command_token, "create") == 0 ||
+              strcmp(command_token, "delete") == 0 ||
+              strcmp(command_token, "rename") == 0 ||
+              strcmp(command_token, "subscribe") == 0 ||
+              strcmp(command_token, "unsubscribe") == 0 ||
+              strcmp(command_token, "status") == 0 ||
+              strcmp(command_token, "append") == 0 ||
+              strcmp(command_token, "search") == 0) {
 
             /*
              * These commands support folder as an argument,
@@ -557,7 +558,7 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
             if (folder_tokenlen != 0)
               proto_tree_add_item(reqresp_tree, hf_imap_request_folder, tvb, folder_offset, folder_tokenlen, ENC_ASCII);
           }
-          else if ((linelen > 0) && strncmp(command_token, "copy", commandlen) == 0) {
+          else if ((linelen > 0) && strcmp(command_token, "copy") == 0) {
             /*
              * Handle the copy command separately since folder
              * is the second argument for this command.
@@ -569,11 +570,11 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
             if (folder_tokenlen != 0)
               proto_tree_add_item(reqresp_tree, hf_imap_request_folder, tvb, folder_offset, folder_tokenlen, ENC_ASCII);
           }
-          else if (strncmp(command_token, "starttls", commandlen) == 0) {
+          else if (strcmp(command_token, "starttls") == 0) {
             /* If next response is OK, then TLS should be commenced. */
             session_state->ssl_requested = true;
           }
-          else if (strncmp(command_token, "login", commandlen) == 0) {
+          else if (strcmp(command_token, "login") == 0) {
             unsigned usernamelen = linelen - (next_token - offset);
             unsigned username_offset = next_token;
             unsigned username_next_token;
@@ -621,7 +622,7 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 
         /* If not yet switched to TLS, check for STARTTLS. */
         if (session_state->ssl_requested) {
-          if (!is_request && (tokenbuf != NULL) && strncmp(tokenbuf, "ok", tokenlen) == 0) {
+          if (!is_request && (tokenbuf != NULL) && strcmp(tokenbuf, "ok") == 0) {
             /* STARTTLS accepted, next reply will be TLS. */
             ssl_starttls_ack(tls_handle, pinfo, imap_handle);
             if (session_state->ssl_heur_tries_left > 0) {
