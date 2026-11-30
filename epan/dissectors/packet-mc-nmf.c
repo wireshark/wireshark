@@ -151,6 +151,11 @@ static bool get_size_length(tvbuff_t *tvb, int *offset, unsigned *len_length, pa
         expert_add_info(pinfo, NULL, &ei_mc_nmf_size_too_big);
         return false;
     }
+    if (size > (unsigned)tvb_reported_length_remaining(tvb, *offset)) {
+        /* The record cannot be longer than the data that is left. */
+        expert_add_info(pinfo, NULL, &ei_mc_nmf_size_too_big);
+        return false;
+    }
     *out_size = (uint32_t)size;
     return true;
 }
@@ -302,16 +307,18 @@ dissect_mc_nmf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
                 proto_tree_add_item(rec_tree, hf_mc_nmf_upgrade, tvb, offset, size, ENC_UTF_8);
                 upgrade_protocol = tvb_get_string_enc(pinfo->pool, tvb, offset, size, ENC_UTF_8|ENC_NA);
                 offset += size;
-                if (strcmp((char*)upgrade_protocol, "application/negotiate") == 0) {
-                    session_state->negotiate = true;
+                if (!PINFO_FD_VISITED(pinfo)) {
+                    if (strcmp((char*)upgrade_protocol, "application/negotiate") == 0) {
+                        session_state->negotiate = true;
+                    }
+                    else if (strcmp((char*)upgrade_protocol, "application/ssl-tls") == 0) {
+                        session_state->tls = true;
+                    }
+                    session_state->upgrade_req = true;
                 }
-                else if (strcmp((char*)upgrade_protocol, "application/ssl-tls") == 0) {
-                    session_state->tls = true;
-                }
-                session_state->upgrade_req = true;
                 break;
             case MC_NMF_REC_UPGRADE_RSP:
-                if ( session_state->upgrade_req == true) {
+                if (!PINFO_FD_VISITED(pinfo) && session_state->upgrade_req == true) {
                     session_state->upgrade_rsp = pinfo->num;
                 }
                 break;
