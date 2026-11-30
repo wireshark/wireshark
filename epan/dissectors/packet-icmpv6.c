@@ -28,6 +28,7 @@
 #include <epan/packet.h>
 #include <epan/in_cksum.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/conversation.h>
 #include <epan/sequence_analysis.h>
 #include <epan/tap.h>
@@ -1629,7 +1630,7 @@ static int
 dissect_contained_icmpv6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     bool      save_in_error_pkt;
-    int offset;
+    volatile int offset = 0;
 
     /* Save the current value of the "we're inside an error packet"
        flag, and set that flag; subdissectors may treat packets
@@ -1645,16 +1646,21 @@ dissect_contained_icmpv6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     }
     pinfo->flags.in_error_pkt = true;
 
-    /* tiny sanity check */
-    if ((tvb_get_uint8(tvb, 0) & 0xf0) == 0x60) {
-        /* The contained packet is an IPv6 datagram; dissect it. */
-        offset = call_dissector(ipv6_handle, tvb, pinfo, tree);
-    } else {
-        offset = call_data_dissector(tvb, pinfo, tree);
+    TRY {
+        /* tiny sanity check */
+        if ((tvb_get_uint8(tvb, 0) & 0xf0) == 0x60) {
+            /* The contained packet is an IPv6 datagram; dissect it. */
+            offset = call_dissector(ipv6_handle, tvb, pinfo, tree);
+        } else {
+            offset = call_data_dissector(tvb, pinfo, tree);
+        }
     }
-
-    /* Restore the "we're inside an error packet" flag. */
-    pinfo->flags.in_error_pkt = save_in_error_pkt;
+    FINALLY {
+        /* Restore the "we're inside an error packet" flag, also if the
+           contained packet threw an exception. */
+        pinfo->flags.in_error_pkt = save_in_error_pkt;
+    }
+    ENDTRY;
 
     return offset;
 }
@@ -3189,7 +3195,7 @@ dissect_icmpv6_rpl_opt(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree
                 /* N.B. keeping this as a signed value to detect potential underflow. */
                 int metric_len;
 
-                while (opt_offset < offset + opt_len) {
+                while (opt_offset < offset + 2 + opt_len) {
                     static int * const rpl_metric_flags[] = {
                         &hf_icmpv6_rpl_opt_metric_reserved,
                         &hf_icmpv6_rpl_opt_metric_flag_p,
@@ -3629,6 +3635,11 @@ dissect_icmpv6_rpl_opt(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree
                 int num_of_addr = 0;
                 uint8_t flags = 0, compr = 0, addr_len = 0, lt_mr_nh = 0;
                 uint8_t addr[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+
+                if (opt_len < 18) {
+                    /* Too short for the fixed part; reported as unknown data below */
+                    break;
+                }
 
                 /* Flags */
                 ti_opt = proto_tree_add_item(icmp6opt_tree, hf_icmpv6_rpl_opt_route_discovery_flag, tvb, opt_offset, 1, ENC_NA);
@@ -4567,7 +4578,7 @@ dissect_mpl_control(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
             expert_add_info_format(pinfo, ti, &ei_icmpv6_unknown_data,
                                    "Remaining data, %u bytes, is too short for Seed ID of %u bytes",
                                    remaining - length_of_fixed_part, id_len);
-            return remaining - length_of_fixed_part;
+            return body_offset + remaining - length_of_fixed_part;
         }
         switch (s) {
             case 0:
@@ -4596,7 +4607,7 @@ dissect_mpl_control(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
             expert_add_info_format(pinfo, ti, &ei_icmpv6_unknown_data,
                                    "Remaining data, %u bytes, is too short for Buffered Messages of %u bytes",
                                    remaining - length_of_fixed_part - id_len, bm_len);
-            return body_offset - length_of_fixed_part - id_len;
+            return body_offset + remaining - length_of_fixed_part - id_len;
         }
 
         if (bm_len > 0) {
@@ -4619,7 +4630,7 @@ dissect_mpl_control(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
 
     if (remaining != 0) {
         /* Invalid length; there is remaining data after dissecting MPL Control Message */
-        ti = proto_tree_add_item(tree, hf_icmpv6_unknown_data, tvb, body_offset, body_offset - offset, ENC_NA);
+        ti = proto_tree_add_item(tree, hf_icmpv6_unknown_data, tvb, body_offset, remaining, ENC_NA);
         expert_add_info_format(pinfo, ti, &ei_icmpv6_unknown_data,
                                "%u bytes data is left after dissecting MPL Control Message", remaining);
     }
@@ -4776,8 +4787,12 @@ dissect_icmpv6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
          */
 
         /* Set up the fields of the pseudo-header. */
-        SET_CKSUM_VEC_PTR(cksum_vec[0], (const uint8_t *)pinfo->src.data, pinfo->src.len);
-        SET_CKSUM_VEC_PTR(cksum_vec[1], (const uint8_t *)pinfo->dst.data, pinfo->dst.len);
+        /* Use the network layer addresses: an ILNP header rewrites
+         * pinfo->src and pinfo->dst with the 64-bit NIDs. */
+        const address *cksum_src = (pinfo->net_src.type == AT_IPv6) ? &pinfo->net_src : &pinfo->src;
+        const address *cksum_dst = (pinfo->net_dst.type == AT_IPv6) ? &pinfo->net_dst : &pinfo->dst;
+        SET_CKSUM_VEC_PTR(cksum_vec[0], (const uint8_t *)cksum_src->data, cksum_src->len);
+        SET_CKSUM_VEC_PTR(cksum_vec[1], (const uint8_t *)cksum_dst->data, cksum_dst->len);
         phdr[0] = g_htonl(reported_length);
         phdr[1] = g_htonl(IP_PROTO_IPV6_ICMP);
         SET_CKSUM_VEC_PTR(cksum_vec[2], (const uint8_t *)&phdr, 8);
