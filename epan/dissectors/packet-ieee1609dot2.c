@@ -1386,8 +1386,14 @@ dissect_ieee1609dot2_Psid(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *ac
 
 static unsigned
 dissect_ieee1609dot2_T_psPsid(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  uint64_t psid;
+  ieee1609_private_data_t *my_private_data = (ieee1609_private_data_t*)actx->private_data;
+
   offset = dissect_oer_constrained_integer_64b_no_ub(tvb, offset, actx, tree, hf_index,
-                                               0U, NO_BOUND, &((ieee1609_private_data_t*)actx->private_data)->psidssp, false);
+                                               0U, NO_BOUND, &psid, false);
+  if (my_private_data != NULL) {
+    my_private_data->psidssp = psid;
+  }
 
 
   return offset;
@@ -1402,7 +1408,7 @@ dissect_ieee1609dot2_T_opaque(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t
 
   offset = dissect_oer_octet_string(tvb, offset, actx, tree, hf_index,
                                        0, NO_BOUND, false, &ssp);
-  if (ssp) {
+  if (ssp && my_private_data != NULL && my_private_data->psidssp <= UINT32_MAX) {
     // Create subtree
     proto_tree *subtree = proto_item_add_subtree(actx->created_item, ett_ieee1609dot2_ssp);
     /* Call next dissector here */
@@ -2743,6 +2749,7 @@ static const oer_sequence_t SecuredCrl_sequence[] = {
 
 static unsigned
 dissect_ieee1609dot2_SecuredCrl(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  actx->private_data = (void*)wmem_new0(actx->pinfo->pool, ieee1609_private_data_t);
   offset = dissect_oer_sequence(tvb, offset, actx, tree, hf_index,
                                    ett_ieee1609dot2_SecuredCrl, SecuredCrl_sequence);
 
