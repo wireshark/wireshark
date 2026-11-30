@@ -81747,6 +81747,32 @@ class TestDissectIec104:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['569\t5\t9', '576\t5\t9']
 
+    def test_iec104_reassembly_null_tvb(self, cmd_tshark, capture_file, test_env):
+        '''iec104_reasm_null_tvb.pcap.gz has secure-authentication
+        (S_ER_NA_1) segments whose reassembly id is always 0: two
+        reassemblies completed in one TCP segment (frame 1), and one
+        completed in frame 3 after a single-segment message in frame 2.
+        The second pass finds a reassembly completed in another frame;
+        it used to hand a NULL tvb to the segment dissector (a failed
+        assertion, "IEC 104: Fix a failed assertion on a NULL reassembled
+        tvb"). Now no pass has a dissector bug, a malformed packet or an
+        expert info.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('iec104_reasm_null_tvb.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env, timeout=120,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            assert proc.returncode == 0
+            assert 'Dissector bug' not in proc.stdout + proc.stderr
+            assert proc.stdout.splitlines() == [
+                '1\tIEC 60870-5 ASDU\t\t',
+                '2\tIEC 60870-5 ASDU\t\t',
+                '3\tIEC 60870-5 ASDU\t\t',
+            ]
+
+
 
 class TestDissectIeee1609dot2:
     '''IEEE 1609.2 secured messages (OER) from the synthetic capture
