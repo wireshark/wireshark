@@ -10,6 +10,7 @@
  */
 #include "config.h"
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/unit_strings.h>
 #include <epan/iana-info.h>
 #include "packet-e212.h"
@@ -119,22 +120,61 @@ static const value_string attribute_type_vals[] = {
     {0, NULL}
 };
 
-static int
-// NOLINTNEXTLINE(misc-no-recursion)
-dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+/* Dissect the payload below the li5g tree. The tree is detached from its
+ * parent and pinfo's addresses and ports may be changed by the inner
+ * protocol, so restore them even if the inner dissector throws. */
+static void
+dissect_li5g_payload(tvbuff_t *payload_tvb, uint16_t payloadFormat, packet_info *pinfo, proto_tree *li5g_tree)
 {
-    proto_tree  *li5g_tree, *attr_tree, *parent=NULL;
-    proto_item  *ti, *attr_ti;
-    tvbuff_t    *payload_tvb;
-    int offset = LI_5G_HEADER_LEN_MIN, hf_attr;
-    uint32_t headerLen, payloadLen, pduType;
-    uint16_t payloadFormat, attrType, attrLen;
-    const char* info;
-
+    proto_tree * volatile parent = NULL;
     address src_addr;
     address dst_addr;
     uint32_t src_port;
     uint32_t dst_port;
+
+    /* the key is address+port+frame_num for reassemble list, the address/port can be changed in pinfo because of the inner TCP protocol */
+    copy_address_shallow(&src_addr, &pinfo->src);
+    copy_address_shallow(&dst_addr, &pinfo->dst);
+    src_port = pinfo->srcport;
+    dst_port = pinfo->destport;
+
+    /* to make all the sub protocol(such as DNS) under li5g*/
+    if (li5g_tree && li5g_tree->parent){
+        parent=li5g_tree->parent;
+        li5g_tree->parent=NULL;
+    }
+
+    TRY {
+        if (!dissector_try_uint(li5g_subdissector_table, payloadFormat, payload_tvb, pinfo, li5g_tree)) {
+            call_data_dissector(payload_tvb, pinfo, li5g_tree);
+        }
+    }
+    FINALLY {
+        if (parent)
+            li5g_tree->parent=parent;
+
+        /* copy back to the original value when return from innner protocol */
+        copy_address_shallow(&pinfo->src, &src_addr);
+        copy_address_shallow(&pinfo->dst, &dst_addr);
+        pinfo->srcport = src_port;
+        pinfo->destport = dst_port;
+    }
+    ENDTRY;
+}
+
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+{
+    proto_tree  *li5g_tree, *attr_tree;
+    proto_item  *ti, *attr_ti;
+    tvbuff_t    *payload_tvb;
+    unsigned offset = LI_5G_HEADER_LEN_MIN;
+    int hf_attr;
+    uint32_t headerLen, payloadLen, pduType;
+    uint64_t pdu_len;
+    uint16_t payloadFormat, attrType, attrLen;
+    const char* info;
 
     static int * const version_fields[] = {
         &hf_li5g_version_major,
@@ -154,11 +194,11 @@ dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     proto_tree_add_item(li5g_tree, hf_li5g_payloadLen, tvb, 8, 4, ENC_BIG_ENDIAN);
     proto_tree_add_item(li5g_tree, hf_li5g_payloadFormat, tvb, 12, 2, ENC_BIG_ENDIAN);
     proto_tree_add_item(li5g_tree, hf_li5g_payloadDirection, tvb, 14, 2, ENC_BIG_ENDIAN);
-    proto_tree_add_item(li5g_tree, hf_li5g_xid, tvb, 16, 16, ENC_NA);
+    proto_tree_add_item(li5g_tree, hf_li5g_xid, tvb, 16, 16, ENC_BIG_ENDIAN);
     proto_tree_add_item(li5g_tree, hf_li5g_cid, tvb, 32, 8, ENC_BIG_ENDIAN);
 
     /* Get the Conditional Attribute */
-    while(headerLen - offset > 0){
+    while (offset < headerLen) {
         attrType = tvb_get_ntohs(tvb, offset);
         attrLen = tvb_get_ntohs(tvb, offset+2);
         /* Type 0 is reserved and has no field */
@@ -210,30 +250,15 @@ dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 
     proto_tree_add_item(li5g_tree, hf_li5g_pld, tvb, headerLen, payloadLen, ENC_NA);
 
-    /* the key is address+port+frame_num for reassemble list, the address/port can be changed in pinfo because of the inner TCP protocol */
-    copy_address_shallow(&src_addr, &pinfo->src);
-    copy_address_shallow(&dst_addr, &pinfo->dst);
-    src_port = pinfo->srcport;
-    dst_port = pinfo->destport;
-
-    /* to make all the sub protocol(such as DNS) under li5g*/
-    if (li5g_tree && li5g_tree->parent){
-        parent=li5g_tree->parent;
-        li5g_tree->parent=NULL;
-    }
-
-    payload_tvb = tvb_new_subset_length(tvb, offset, payloadLen);
-    if (!dissector_try_uint(li5g_subdissector_table, payloadFormat, payload_tvb, pinfo, li5g_tree)) {
-        call_data_dissector(payload_tvb, pinfo, li5g_tree);
-    }
-
-    if (parent)
-        li5g_tree->parent=parent;
+    /* The payload starts at the end of the header, not where the attribute walk stopped */
+    payload_tvb = tvb_new_subset_length(tvb, headerLen, payloadLen);
+    dissect_li5g_payload(payload_tvb, payloadFormat, pinfo, li5g_tree);
 
     /* have another li5g in the same packet? */
-    if (tvb_captured_length(tvb)>offset+payloadLen) {
+    pdu_len = (uint64_t)headerLen + payloadLen;
+    if (tvb_captured_length(tvb) > pdu_len) {
         increment_dissection_depth(pinfo);
-        dissect_li5g(tvb_new_subset_remaining(tvb, offset+payloadLen), pinfo, tree, NULL);
+        dissect_li5g(tvb_new_subset_remaining(tvb, (int)pdu_len), pinfo, tree, NULL);
         decrement_dissection_depth(pinfo);
     }
 
@@ -245,12 +270,6 @@ dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     if (info != NULL) {
         col_set_str(pinfo->cinfo, COL_INFO, info);
     }
-
-    /* copy back to the original value when return from innner protocol */
-    copy_address_shallow(&pinfo->src, &src_addr);
-    copy_address_shallow(&pinfo->dst, &dst_addr);
-    pinfo->srcport = src_port;
-    pinfo->destport = dst_port;
 
     return tvb_captured_length(tvb);
 }
