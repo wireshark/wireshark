@@ -78839,6 +78839,29 @@ class TestDissectHpfeeds:
         assert any(l.split()[0:3] in (['1', '7.00', '7'], ['1', '7,00', '7'])
                    for l in stdout.splitlines() if l.startswith(' ') and len(l.split()) > 3)
 
+    def test_hpfeeds_stats_channels(self, cmd_tshark, capture_file, test_env):
+        '''-z hpfeeds,tree on 39 PUBLISH messages to 20 channels (channel
+        i is published i % 3 + 1 times): every channel is listed once with
+        its message count, the totals match, and the channel list is
+        a hash table ("HPFEEDS: Use a hash table for the channels of the
+        stats tree").'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-d', 'tcp.port==20000,hpfeeds',
+                '-r', capture_file('hpfeeds_stats_channels.pcap.gz'),
+                '-z', 'hpfeeds,tree', '-q',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        counts = {}
+        totals = {}
+        for line in stdout.splitlines():
+            cols = line.split()
+            if len(cols) > 1 and cols[0].startswith('c') and cols[0][1:].isdigit():
+                assert cols[0] not in counts
+                counts[cols[0]] = int(cols[1])
+            elif len(cols) > 1 and cols[1].isdigit():
+                totals[cols[0]] = int(cols[1])
+        assert counts == {'c%07d' % i: i % 3 + 1 for i in range(20)}
+        assert totals['Publish'] == 39
+
 
 class TestDissectHpsw:
     def test_hpsw_clean(self, cmd_tshark, capture_file, test_env):
