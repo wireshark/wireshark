@@ -103449,6 +103449,19 @@ class TestDissectMegaco:
                 '-Y', 'h245', '-Tfields', '-eframe.number')
         assert [l[0] for l in lines] == ['49', '90', '91', '92']
 
+    def test_megaco_termid_overlong_utf8(self, cmd_tshark, capture_file, test_env):
+        '''With the megaco.ctx_info preference on, a Modify command whose
+        termination ID holds 100 overlong UTF-8 sequences (C1 81, shown
+        as "A") is dissected: the termination ID string is "a" and 100
+        times "A" in one and two passes, nothing is malformed.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-o', 'megaco.ctx_info:TRUE',
+                    '-r', capture_file('megaco_termid_overlong_utf8.pcap.gz'),
+                    '-Tfields', '-emegaco.termid', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['a' + 'A' * 100 + '\t']
+
 
 class TestDissectMemcache:
     '''Memcache (binary and text protocol) over TCP and UDP port 11211 from
