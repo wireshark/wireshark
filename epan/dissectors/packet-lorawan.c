@@ -638,7 +638,7 @@ get_root_key(const uint8_t *deveui)
 }
 
 static uint32_t
-calculate_mic(const uint8_t *in, uint8_t length, const uint8_t *key)
+calculate_mic(const uint8_t *in, size_t length, const uint8_t *key)
 {
 	/*
 	 * cmac = aes128_cmac(key, in)
@@ -1111,7 +1111,8 @@ dissect_lorawan_data(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree _U_
 	if (fopts_length > 0) {
 		proto_item_set_len(tf, 7 + fopts_length);
 		tvbuff_t *next_tvb = tvb_new_subset_length(tvb, current_offset, fopts_length);
-		current_offset += dissect_lorawan_mac_commands(next_tvb, pinfo, tree, uplink);
+		dissect_lorawan_mac_commands(next_tvb, pinfo, tree, uplink);
+		current_offset += fopts_length;
 	}
 
 	if (tvb_captured_length_remaining(tvb, current_offset) > 4) {
