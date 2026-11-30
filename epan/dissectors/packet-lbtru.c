@@ -72,20 +72,14 @@ static lbtru_transport_t * lbtru_transport_find(const address * source_address, 
     lbtru_conv_data_t * conv_data = NULL;
     conversation_t * conv = NULL;
 
+    /*
+     * The conversation's setup and last frames are only extended by
+     * lbtru_transport_add() on the first pass; later passes must not
+     * change them.
+     */
     conv = find_conversation(frame, source_address, &lbtru_null_address, CONVERSATION_UDP, source_port, 0, 0);
     if (conv != NULL)
     {
-        if (frame != 0)
-        {
-            if (conv->setup_frame == 0)
-            {
-                conv->setup_frame = frame;
-            }
-            if (frame > conv->last_frame)
-            {
-                conv->last_frame = frame;
-            }
-        }
         conv_data = (lbtru_conv_data_t *) conversation_get_proto_data(conv, proto_lbtru);
         if (conv_data != NULL)
         {
