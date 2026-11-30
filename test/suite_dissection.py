@@ -86302,6 +86302,26 @@ class TestDissectIperf3:
                                  'frame.number in {113,114,115}', '_ws.col.protocol')
         assert out == ['113\tUDP', '114\tUDP', '115\tUDP']
 
+    def test_iperf3_shared_packet_data(self, cmd_tshark, capture_file, test_env):
+        '''iperf3_shared_packet_data.pcap.gz has an 802.11 A-MSDU frame
+        (frame 3) that carries segments of two iPerf3 connections, the
+        control connection of frame 1 and the data connection of frame 2.
+        The per-frame state used one key for both, and the second pass
+        gave one connection the state of the other (a failed assertion,
+        "iPerf3: Key per-frame state by layer and drop the assertions").
+        Now neither pass has a dissector bug or a malformed packet.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('iperf3_shared_packet_data.pcap.gz'),
+                    '-Y', 'iperf3', '-Tfields', '-eframe.number',
+                    '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env, timeout=120,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            assert proc.returncode == 0
+            assert 'Dissector bug' not in proc.stdout + proc.stderr
+            assert proc.stdout.splitlines() == ['1\t\t', '2\t\t', '3\t\t']
+
+
 
 class TestDissectIperf:
     '''iPerf2 over TCP and UDP port 5001 (selected with the
