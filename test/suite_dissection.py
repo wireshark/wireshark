@@ -1375,6 +1375,100 @@ class TestDissectHttp2:
             '5\t65505,65515\t65515,65535\t65505\t65535',
         ]
 
+    @staticmethod
+    def _http2_fields(cmd_tshark, capture_file, test_env, name, *fields, passes=(), filt=None):
+        args = [cmd_tshark, *passes, '-r', capture_file(name)]
+        if filt:
+            args += ['-Y', filt]
+        args += ['-Tfields', *('-e' + f for f in fields)]
+        stdout = subprocess.check_output(args, encoding='utf-8', env=test_env, timeout=120)
+        return stdout.splitlines()
+
+    def test_http2_streaming_mode_switch(self, cmd_tshark, features, capture_file, test_env):
+        '''http2_streaming_mode_switch.pcap.gz: a DATA frame that holds a
+        cut short gRPC message (frame 6) comes before the HEADERS frame
+        that sets "content-type: application/grpc" for the stream (frame
+        7). The reassembly mode of the stream stays as it was when the DATA
+        frame was dissected: the second pass gives no dissector bug and
+        the same output as the first.'''
+        if not features.have_nghttp2:
+            pytest.skip('Requires nghttp2.')
+        out = []
+        for passes in ((), ('-2',)):
+            out.append(self._http2_fields(cmd_tshark, capture_file, test_env,
+                    'http2_streaming_mode_switch.pcap.gz',
+                    'frame.number', 'http2.type', '_ws.col.info', '_ws.malformed',
+                    passes=passes, filt='http2'))
+        assert out[0] == out[1]
+        assert out[0] == [
+            '4\t4\tMagic, SETTINGS[0]\t',
+            '5\t1\tHEADERS[1]: POST /pkg.Svc/Call\t',
+            '6\t0\tDATA[1]\t',
+            '7\t1\tHEADERS[1]\t',
+        ]
+        assert not any('Dissector bug' in line for line in out[1])
+
+    def test_http2_hpack_packet_budget(self, cmd_tshark, features, capture_file, test_env):
+        '''http2_hpack_amp.pcap.gz: after a 4 KB header was added to the
+        HPACK dynamic table (frame 5), frame 6 holds 20 HEADERS frames that
+        reference it 32 and then 19 times 64 times (about 5 MB decoded).
+        The decoded size of the packet is limited to 256 KiB: 64 header
+        fields are decoded and the http2.header_size_exceeded expert info
+        appears, in one and two passes.'''
+        if not features.have_nghttp2:
+            pytest.skip('Requires nghttp2.')
+        for passes in ((), ('-2',)):
+            rows = self._http2_fields(cmd_tshark, capture_file, test_env,
+                    'http2_hpack_amp.pcap.gz',
+                    'frame.number', 'http2.header.name', '_ws.expert.message',
+                    passes=passes, filt='frame.number == 6')
+            assert len(rows) == 1
+            number, names, expert = rows[0].split('\t')
+            assert number == '6'
+            assert names == ','.join(['x'] * 64)
+            assert set(expert.split(',')) == {
+                'Decompression stopped after 260416 bytes (264485 attempted).'}
+            assert self._http2_fields(cmd_tshark, capture_file, test_env,
+                    'http2_hpack_amp.pcap.gz', 'frame.number',
+                    passes=passes, filt='http2.header_size_exceeded') == ['6']
+
+    def test_http2_settings_window_after_many_streams(self, cmd_tshark, features, capture_file, test_env):
+        '''http2_settings_walk.pcap.gz: the per-stream state of streams 1, 3
+        and 5 exists (ORIGIN frames) when the client SETTINGS frame sets
+        INITIAL_WINDOW_SIZE to 1001 and then 1000. The server DATA frames
+        of 10 bytes on stream 1 (frame 12, existing before the SETTINGS) and
+        on stream 101 (frame 14, first used after it) both start with the
+        1000 byte stream window and end with 990, in one and two passes.'''
+        if not features.have_nghttp2:
+            pytest.skip('Requires nghttp2.')
+        for passes in ((), ('-2',)):
+            rows = self._http2_fields(cmd_tshark, capture_file, test_env,
+                    'http2_settings_walk.pcap.gz',
+                    'frame.number', 'http2.streamid',
+                    'http2.calculated.stream.window_size.before',
+                    'http2.calculated.stream.window_size.after',
+                    passes=passes, filt='http2.type == 0')
+            assert rows == ['12\t1\t1000\t990', '14\t101\t1000\t990']
+
+    def test_http2_grpc_with_many_header_fields(self, cmd_tshark, features, capture_file, test_env):
+        '''http2_header_list_walk.pcap.gz: stream 1 has content-type
+        application/grpc and three HEADERS frames of 20 fields each (frames
+        6-8), then four DATA frames (frames 9-12) with one empty gRPC
+        message each. Every DATA frame is dissected as gRPC with message
+        length 0 and no error expert info, in one and two passes.'''
+        if not features.have_nghttp2:
+            pytest.skip('Requires nghttp2.')
+        for passes in ((), ('-2',)):
+            rows = self._http2_fields(cmd_tshark, capture_file, test_env,
+                    'http2_header_list_walk.pcap.gz',
+                    'frame.number', 'grpc.message_length', '_ws.col.info',
+                    passes=passes, filt='grpc')
+            assert rows == ['%d\t0\tDATA[1] (GRPC)' % n for n in range(9, 13)]
+            assert not self._http2_fields(cmd_tshark, capture_file, test_env,
+                    'http2_header_list_walk.pcap.gz', 'frame.number',
+                    passes=passes,
+                    filt='_ws.malformed || _ws.expert.severity >= 0x00800000')
+
 class TestDissectHttp3:
     def test_http3_qpack_reassembly(self, cmd_tshark, features, dirs, capture_file, test_env):
         '''HTTP/3 QPACK encoder stream reassembly'''
