@@ -100322,6 +100322,48 @@ class TestDissectLtp:
             '27\t2\t\t',
         ]
 
+    def test_ltp_client_service_null_data(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDU records for the ltp.client_service table with
+        values 1, 2 and 4 hand the dissector no data; the three frames
+        are read without a crash and without error expert infos, and
+        two passes give the same output as one.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ltp_client_service_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+            assert count_output(stdout) == 3
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ltp_client_service_null_data.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= "Error"',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+        assert outputs[0] == outputs[1]
+
+    def test_ltp_reference_list_cap(self, cmd_tshark, capture_file, test_env):
+        '''100 frames hold 3 cancel segments of the same session each, so
+        every segment refers to all the others. The reference lists stop
+        at 64 entries and the "Reference list truncated" expert info
+        (ltp.refs_truncated) says so: in one pass from frame 66 on, in
+        two passes (the later frames are known as well) in every frame.
+        Nothing is malformed in either.'''
+        for passes, first in (((), '66'), (('-2',), '1')):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ltp_dupe_refs.pcap.gz'),
+                    '-Y', 'ltp.refs_truncated', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            frames = stdout.split()
+            assert frames[0] == first and frames[-1] == '100'
+            assert frames == [str(n) for n in range(int(first), 101)]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ltp_dupe_refs.pcap.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
 
 class TestDissectLustre:
     '''Synthetic Lustre capture generated with Python struct (mklustre.py):
