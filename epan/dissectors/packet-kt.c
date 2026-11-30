@@ -174,7 +174,11 @@ dissect_kt_replication(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int 
             proto_tree_add_item(tree, hf_kt_flags, tvb, new_offset, 4, ENC_BIG_ENDIAN);
             new_offset += 4;
 
-            proto_tree_add_item(tree, hf_kt_ts, tvb, new_offset, 8, ENC_BIG_ENDIAN);
+            /* Nanoseconds since the epoch, as in the response */
+            ts = tvb_get_ntoh64(tvb, new_offset);
+            ns_ts.secs = (time_t)(ts/1000000000);
+            ns_ts.nsecs = (int)(ts%1000000000);
+            proto_tree_add_time(tree, hf_kt_ts, tvb, new_offset, 8, &ns_ts);
             new_offset += 8;
 
             proto_tree_add_item(tree, hf_kt_sid, tvb, new_offset, 2, ENC_BIG_ENDIAN);
