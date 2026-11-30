@@ -778,9 +778,9 @@ http3_get_request_full_uri(packet_info *pinfo, http3_stream_info_t *http3_stream
             /* The Extended CONNECT uses the standard URL construction
              * https://www.rfc-editor.org/rfc/rfc8441.html#section-4 */
             uri = wmem_strdup_printf(pinfo->pool, "%s://%s%s",
-                http3_stream->pseudo_headers.scheme,
+                http3_stream->pseudo_headers.scheme ? http3_stream->pseudo_headers.scheme : "",
                 http3_stream->pseudo_headers.authority,
-                http3_stream->pseudo_headers.path);
+                http3_stream->pseudo_headers.path ? http3_stream->pseudo_headers.path : "");
         }
     }
     return uri;
@@ -1274,13 +1274,10 @@ decode_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
              * Check whether the QPACK decoder is blocked on QPACK encoder stream.
              */
             if (flags & NGHTTP3_QPACK_DECODE_FLAG_BLOCKED) {
-                uint64_t wicnt, ricnt;
-
                 header_data->state  = HTTP3_HD_DECODER_BLOCKED;
-                ricnt               = nghttp3_qpack_stream_context_get_ricnt(sctx);
-                wicnt               = nghttp3_qpack_decoder_get_icnt(decoder);
                 ws_debug("Early return nread=%d blocked=%" PRIu8 " ricnt=%" PRIu64 " wicnt=%" PRIu64,
-                    nread, flags, ricnt, wicnt);
+                    nread, flags, nghttp3_qpack_stream_context_get_ricnt(sctx),
+                    nghttp3_qpack_decoder_get_icnt(decoder));
                 break;
             }
 
@@ -1527,7 +1524,7 @@ decode_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
         /* HTTP/1.1 and HTTP/2 only add the method and path here */
         uri = http3_get_request_full_uri(pinfo, http3_stream);
         col_append_sep_fstr(pinfo->cinfo, COL_INFO, ": ", "%s %s",
-            pseudo_headers.method, uri);
+            pseudo_headers.method, uri ? uri : (pseudo_headers.path ? pseudo_headers.path : ""));
     } else if (pseudo_headers.status != NULL) {
         DISSECTOR_ASSERT(pseudo_headers.reason_phrase); /* Must be filled together with `:status' */
         /* append the status code and the reason phrase (for example, HEADERS: 200 OK) */
