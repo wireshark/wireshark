@@ -90581,6 +90581,17 @@ class TestDissectIsisCoverage:
             '37\t0\t0x00\tL1 HELLO, System-ID: 0200.0000.0001\t',
         ]
 
+    def test_isis_epdu_null_data(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDUs for the dissector table isis.type with the nine
+        values 15..27 that dissect Hello, LSP and SNP PDUs without the
+        per-capture state (data is NULL) no longer crash: all nine frames
+        are read, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('isis_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == [str(n) for n in range(1, 10)]
 
 class TestDissectIsisClv:
     @staticmethod
@@ -90831,6 +90842,23 @@ class TestDissectIsisLsp:
                 '-eisis.lsp.hostname', '-e_ws.expert.message')
         assert lines == ['\trouter-key\tCRYPTO_AUTH (3), too short for Key ID (1 vs 2)']
 
+    def test_isis_lsp_subtlv_fanout(self, cmd_tshark, capture_file, test_env):
+        '''An LSP whose sub-TLV 16 blocks (Application-Specific Link
+        Attributes) each claim more bytes than the parent has left: the
+        sub-TLV length is bounded by the parent, so there is one malformed
+        expert info (the length 255 against the 2 bytes left) and the
+        output of two passes equals that of one.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('isis_subtlv_fanout.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.expert.message', '-e_ws.expert.severity',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == [
+            '1\tISIS LSP\tSub-TLV length 255 exceeds the 2 bytes left in the parent\t8388608']
 
 class TestDissectIsisSnp:
     @staticmethod
