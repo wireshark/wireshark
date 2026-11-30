@@ -18,6 +18,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/prefs.h>
+#include <epan/proto_data.h>
 
 #include <wsutil/array.h>
 #include <wsutil/str_util.h>
@@ -2094,17 +2095,12 @@ decompress_zstd(tvbuff_t *tvb _U_, packet_info *pinfo, int offset _U_, uint32_t 
 // Max is currently 2^22 in
 // https://github.com/apache/kafka/blob/trunk/clients/src/main/java/org/apache/kafka/common/compress/KafkaLZ4BlockOutputStream.java
 #define MAX_DECOMPRESSION_SIZE (1 << 22)
+#define KAFKA_DECOMP_KEY 0
+#define MAX_TOTAL_DECOMPRESSION_SIZE (4 * MAX_DECOMPRESSION_SIZE)
+
 static bool
-decompress(tvbuff_t *tvb, packet_info *pinfo, int offset, uint32_t length, int codec, tvbuff_t **decompressed_tvb, int *decompressed_offset)
+decompress_codec(tvbuff_t *tvb, packet_info *pinfo, int offset, uint32_t length, int codec, tvbuff_t **decompressed_tvb, int *decompressed_offset)
 {
-    if (length > MAX_DECOMPRESSION_SIZE) {
-        expert_add_info(pinfo, NULL, &ei_kafka_bad_decompression_length);
-        return false;
-    }
-    if (length == 0) {
-        expert_add_info(pinfo, NULL, &ei_kafka_zero_decompression_length);
-        return false;
-    }
     switch (codec) {
         case KAFKA_MESSAGE_CODEC_SNAPPY:
             return decompress_snappy(tvb, pinfo, offset, length, decompressed_tvb, decompressed_offset);
@@ -2120,6 +2116,40 @@ decompress(tvbuff_t *tvb, packet_info *pinfo, int offset, uint32_t length, int c
             col_append_str(pinfo->cinfo, COL_INFO, " [unsupported compression type]");
             return false;
     }
+}
+
+static bool
+decompress(tvbuff_t *tvb, packet_info *pinfo, int offset, uint32_t length, int codec, tvbuff_t **decompressed_tvb, int *decompressed_offset)
+{
+    uint64_t *total;
+
+    if (length > MAX_DECOMPRESSION_SIZE) {
+        expert_add_info(pinfo, NULL, &ei_kafka_bad_decompression_length);
+        return false;
+    }
+    if (length == 0) {
+        expert_add_info(pinfo, NULL, &ei_kafka_zero_decompression_length);
+        return false;
+    }
+    if (codec == KAFKA_MESSAGE_CODEC_NONE) {
+        return decompress_codec(tvb, pinfo, offset, length, codec, decompressed_tvb, decompressed_offset);
+    }
+
+    /* Bound the total decompressed size per packet (nested messages). */
+    total = (uint64_t *)p_get_proto_data(pinfo->pool, pinfo, proto_kafka, KAFKA_DECOMP_KEY);
+    if (total == NULL) {
+        total = wmem_new0(pinfo->pool, uint64_t);
+        p_add_proto_data(pinfo->pool, pinfo, proto_kafka, KAFKA_DECOMP_KEY, total);
+    }
+    if (*total > MAX_TOTAL_DECOMPRESSION_SIZE) {
+        expert_add_info(pinfo, NULL, &ei_kafka_bad_decompression_length);
+        return false;
+    }
+    if (!decompress_codec(tvb, pinfo, offset, length, codec, decompressed_tvb, decompressed_offset)) {
+        return false;
+    }
+    *total += tvb_captured_length(*decompressed_tvb);
+    return true;
 }
 
 /*
