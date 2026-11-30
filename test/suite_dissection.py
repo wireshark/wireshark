@@ -102472,6 +102472,34 @@ class TestDissectMbim:
                 '-embim.descriptor.extended_version', '-embim.descriptor.mtu')
         assert lines == ['415\t0x0100\t4096\t1500\t\t', '416\t\t\t\t0x0300\t1500']
 
+    def test_mbim_pairlist_bound(self, cmd_tshark, capture_file, test_env):
+        '''mbim_pairlist_bound.pcap.gz has three COMMAND_DONE messages: a
+        DEVICE_SERVICES and a SUBSCRIBER_READY_STATUS whose 300 offset/size
+        pairs all reference the same element or string, and a DEVICE_SERVICES
+        with two different elements. Pairs that together reference more
+        bytes than the buffer holds get the "Too many items" expert info
+        ("MBIM: Bound the data that offset/size pair lists reference"); the
+        third message has none. One and two passes give the same count.'''
+        counts = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mbim_pairlist_bound.pcap.gz'),
+                    '-z', 'expert,warn', '-q',
+                ), encoding='utf-8', env=test_env)
+            counts.append([l.split()[0] for l in stdout.splitlines()
+                           if l.endswith('Too many items')])
+        assert counts[0] == counts[1]
+        assert len(counts[0]) == 1 and int(counts[0][0]) > 100
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('mbim_pairlist_bound.pcap.gz'),
+                '-Tfields', '-eframe.number', '-e_ws.col.info',
+            ), encoding='utf-8', env=test_env)
+        assert [' '.join(l.split()) for l in stdout.splitlines()] == [
+            '1 COMMAND_DONE : DEVICE_SERVICES',
+            '2 COMMAND_DONE : SUBSCRIBER_READY_STATUS',
+            '3 COMMAND_DONE : DEVICE_SERVICES',
+        ]
+
 
 class TestDissectMbtcp:
     '''Modbus/TCP (TCP 502), Modbus/UDP (UDP 502), Modbus/TCP Security and
