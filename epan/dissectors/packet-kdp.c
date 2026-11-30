@@ -166,6 +166,25 @@ static int dissect_kdp(tvbuff_t *tvb,
         }
 
         switch (option_number) {
+        case 1:
+        case 2:
+        case 3:
+        case 7:
+        case 8:
+        case 9:
+          if (option_len != 4) {
+            /* The value is 2 bytes; skip the option as the length says */
+            proto_tree_add_expert_format(kdp_tree, pinfo, &ei_kdp_optionlen_bad, tvb, offset, option_len - 2,
+                                         "Illegal length for option %u: %u (must be 4)", option_number, option_len);
+            offset = offset + option_len - 2;
+            continue;
+          }
+          break;
+        default:
+          break;
+        }
+
+        switch (option_number) {
         case 0:
           break;
         case 1:
@@ -182,9 +201,11 @@ static int dissect_kdp(tvbuff_t *tvb,
           break;
         case 4:
           proto_tree_add_item(kdp_tree, hf_kdp_option4, tvb, offset, 0, ENC_NA);
+          offset = offset + option_len - 2;
           break;
         case 5:
           proto_tree_add_item(kdp_tree, hf_kdp_option5, tvb, offset, 0, ENC_NA);
+          offset = offset + option_len - 2;
           break;
         case 6:
           proto_tree_add_item(kdp_tree, hf_kdp_option6, tvb, offset, option_len - 2, ENC_NA);
@@ -394,7 +415,7 @@ void proto_register_kdp(void) {
   };
 
   static ei_register_info ei[] = {
-    { &ei_kdp_optionlen_bad, { "kdp.optionlen.bad", PI_MALFORMED, PI_WARN, "Illegal option length (must be >= 2)", EXPFILL }}
+    { &ei_kdp_optionlen_bad, { "kdp.optionlen.bad", PI_MALFORMED, PI_WARN, "Illegal option length", EXPFILL }}
   };
   expert_module_t *expert_kdp;
 
