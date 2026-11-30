@@ -2605,7 +2605,10 @@ static int dissect_iec60870_asdu_segment(tvbuff_t *tvb, packet_info *pinfo, prot
 // NOLINTNEXTLINE(misc-no-recursion)
 static void dissect_iec60870_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t *offset, uint8_t typeId, struct asdu_parms* parms)
 {
-	uint32_t msg_seqid = 0;
+	/* The reassembly table is already keyed on addresses and ports, so
+	 * each direction of a conversation has its own sequences; add the type
+	 * so that different message types do not share a reassembly. */
+	uint32_t msg_seqid = typeId;
 
 	bool final_segment = tvb_get_bits8(tvb, (*offset << 3) + 0, 1) == 1;
 
@@ -2645,7 +2648,7 @@ static void dissect_iec60870_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tr
 		pinfo->fragmented = !final_segment;
 	}
 
-	if (final_segment) {
+	if (final_segment && next_tvb) {
 		dissect_iec60870_asdu_segment(next_tvb, pinfo, tree, typeId, parms);
 	}
 
