@@ -72,9 +72,7 @@ TaggingRulesDialog::TaggingRulesDialog(QWidget *parent) :
     ui->taggingRulesTreeView->setModel(&tagRuleModel_);
     ui->taggingRulesTreeView->setItemDelegate(&tagRuleDelegate_);
 
-    for (int i = 0; i < tagRuleModel_.columnCount(); i++) {
-        ui->taggingRulesTreeView->resizeColumnToContents(i);
-    }
+    resizeColumns();
 
 #ifdef Q_OS_MACOS
     ui->pathLabel->setAttribute(Qt::WA_MacSmallSize, true);
@@ -181,6 +179,15 @@ void TaggingRulesDialog::copyFromProfile(QString filename)
     if (!tagRuleModel_.importRules(filename, err)) {
         simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err.toUtf8().constData());
     }
+    resizeColumns();
+}
+
+void TaggingRulesDialog::resizeColumns()
+{
+    // Without rules only the headers would set the widths
+    if (tagRuleModel_.rowCount() == 0)
+        return;
+
     for (int i = 0; i < tagRuleModel_.columnCount(); i++) {
         ui->taggingRulesTreeView->resizeColumnToContents(i);
     }
@@ -212,9 +219,7 @@ void TaggingRulesDialog::updateWidgets()
 void TaggingRulesDialog::includeParentChanged(bool include_parent)
 {
     tagRuleModel_.setIncludeParent(include_parent);
-    for (int i = 0; i < tagRuleModel_.columnCount(); i++) {
-        ui->taggingRulesTreeView->resizeColumnToContents(i);
-    }
+    resizeColumns();
     updatePathLabel();
     updateWidgets();
 }

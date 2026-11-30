@@ -90,6 +90,7 @@ private:
     void updateHint(QModelIndex idx = QModelIndex());
     void addRule(bool copy_from_current);
     bool isValidFilter(QString filter, QString *error);
+    void resizeColumns();
     void updatePathLabel();
     void updateWidgets();
 
