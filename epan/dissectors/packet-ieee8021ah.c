@@ -77,7 +77,7 @@ capture_ieee8021ah(const unsigned char *pd, int offset, int len, capture_packet_
 {
     uint16_t encap_proto;
 
-    if (!BYTES_ARE_IN_FRAME(offset, len, IEEE8021AH_LEN + 1))
+    if (!BYTES_ARE_IN_FRAME(offset, len, IEEE8021AH_LEN + 2))
         return false;
 
     encap_proto = pntohu16( &pd[offset + IEEE8021AH_LEN - 2] );
