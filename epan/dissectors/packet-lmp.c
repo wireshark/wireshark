@@ -1277,7 +1277,7 @@ dissect_lmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                     if (j < 4)
                         proto_item_append_text(ti, ": [IPv6-%s", tvb_ip6_to_str(pinfo->pool, tvb, offset2+l));
                     proto_item_append_text(ti2, ": IPv6 %s", tvb_ip6_to_str(pinfo->pool, tvb, offset2+l));
-                    proto_tree_add_item(lmp_subobj_tree, hf_lmp_interface_id_ipv6, tvb, offset2, 16, ENC_NA);
+                    proto_tree_add_item(lmp_subobj_tree, hf_lmp_interface_id_ipv6, tvb, offset2+l, 16, ENC_NA);
                     l += 16;
                     break;
 
@@ -1285,7 +1285,7 @@ dissect_lmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
                     if (j < 4)
                         proto_item_append_text(ti, ": [Unnum-%d",
                                                tvb_get_ntohl(tvb, offset2+l));
-                    proto_item_append_text(ti, ": Unnumbered %d",
+                    proto_item_append_text(ti2, ": Unnumbered %d",
                                            tvb_get_ntohl(tvb, offset2+l));
                     proto_tree_add_item(lmp_subobj_tree, hf_lmp_interface_id_unnumbered, tvb, offset2+l, 4, ENC_BIG_ENDIAN);
                     l += 4;
