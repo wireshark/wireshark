@@ -100,9 +100,9 @@ static lbtipc_transport_t * lbtipc_transport_add(uint32_t host_id, uint32_t sess
     return (entry);
 }
 
-static char * lbtipc_transport_source_string(uint32_t host_id _U_, uint32_t session_id, uint16_t xport_id)
+static char * lbtipc_transport_source_string(wmem_allocator_t * pool, uint32_t host_id _U_, uint32_t session_id, uint16_t xport_id)
 {
-    return (wmem_strdup_printf(wmem_file_scope(), "LBT-IPC:%x:%" PRIu16, session_id, xport_id));
+    return (wmem_strdup_printf(pool, "LBT-IPC:%x:%" PRIu16, session_id, xport_id));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -173,9 +173,9 @@ static lbtsmx_transport_t * lbtsmx_transport_add(uint32_t host_id, uint32_t sess
     return (entry);
 }
 
-static char * lbtsmx_transport_source_string(uint32_t host_id _U_, uint32_t session_id, uint16_t xport_id)
+static char * lbtsmx_transport_source_string(wmem_allocator_t * pool, uint32_t host_id _U_, uint32_t session_id, uint16_t xport_id)
 {
-    return (wmem_strdup_printf(wmem_file_scope(), "LBT-SMX:%x:%" PRIu16, session_id, xport_id));
+    return (wmem_strdup_printf(pool, "LBT-SMX:%x:%" PRIu16, session_id, xport_id));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -204,9 +204,12 @@ static void lbtrdma_transport_init(void)
 
 static void lbtrdma_transport_build_key(uint32_t * key_value, wmem_tree_key_t * key, const lbtrdma_transport_t * transport)
 {
-    uint32_t val;
+    uint32_t val = 0;
 
-    memcpy(&val, transport->source_address.data, sizeof(uint32_t));
+    if ((transport->source_address.data != NULL) && (transport->source_address.len >= (int)sizeof(uint32_t)))
+    {
+        memcpy(&val, transport->source_address.data, sizeof(uint32_t));
+    }
     key_value[LBTRDMA_KEY_ELEMENT_SOURCE_ADDRESS] = val;
     key_value[LBTRDMA_KEY_ELEMENT_SESSION_ID] = transport->session_id;
     key_value[LBTRDMA_KEY_ELEMENT_PORT] = (uint32_t) transport->port;
@@ -253,9 +256,9 @@ static lbtrdma_transport_t * lbtrdma_transport_add(const address * source_addres
     return (entry);
 }
 
-static char * lbtrdma_transport_source_string(const address * source_address _U_, uint32_t session_id, uint16_t port)
+static char * lbtrdma_transport_source_string(wmem_allocator_t * pool, const address * source_address _U_, uint32_t session_id, uint16_t port)
 {
-    return (wmem_strdup_printf(wmem_file_scope(), "LBT-RDMA:%x:%" PRIu16, session_id, port));
+    return (wmem_strdup_printf(pool, "LBT-RDMA:%x:%" PRIu16, session_id, port));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2019,14 +2022,14 @@ static void lbmr_tag_free_cb(void * record)
     }
 }
 
-static tap_packet_status lbmr_match_packet(packet_info * pinfo, const lbmr_tag_entry_t * entry)
+static bool lbmr_match_packet(packet_info * pinfo, const lbmr_tag_entry_t * entry)
 {
     uint32_t dest_addr_h;
     uint32_t src_addr_h;
 
     if ((pinfo->dst.type != AT_IPv4) || (pinfo->dst.len != 4) ||
         (pinfo->src.type != AT_IPv4) || (pinfo->src.len != 4))
-        return (TAP_PACKET_DONT_REDRAW);
+        return (false);
     dest_addr_h = pntohu32(pinfo->dst.data);
     src_addr_h = pntohu32(pinfo->src.data);
 
@@ -2036,21 +2039,21 @@ static tap_packet_status lbmr_match_packet(packet_info * pinfo, const lbmr_tag_e
         if ((dest_addr_h != entry->mc_incoming_address_val_h) && (dest_addr_h != entry->mc_outgoing_address_val_h))
         {
             /* No match. */
-            return (TAP_PACKET_DONT_REDRAW);
+            return (false);
         }
         /* Check for the correct port. */
         if ((dest_addr_h == entry->mc_incoming_address_val_h) && (pinfo->destport != entry->mc_incoming_udp_port))
         {
             /* Wrong incoming port. */
-            return (TAP_PACKET_DONT_REDRAW);
+            return (false);
         }
         if ((dest_addr_h == entry->mc_outgoing_address_val_h) && (pinfo->destport != entry->mc_outgoing_udp_port))
         {
             /* Wrong outgoing port. */
-            return (TAP_PACKET_DONT_REDRAW);
+            return (false);
         }
         /* Must be one of ours. */
-        return (TAP_PACKET_REDRAW);
+        return (true);
     }
     else
     {
@@ -2063,11 +2066,11 @@ static tap_packet_status lbmr_match_packet(packet_info * pinfo, const lbmr_tag_e
                     || ((pinfo->srcport <= entry->uc_port_high) && (pinfo->srcport >= entry->uc_port_low))))
             {
                 /* One of ours, so handle it. */
-                return (TAP_PACKET_REDRAW);
+                return (true);
             }
         }
     }
-    return (TAP_PACKET_DONT_REDRAW);
+    return (false);
 }
 
 static char * lbmr_tag_find(packet_info * pinfo)
@@ -3806,6 +3809,11 @@ static int dissect_lbmr_tir_options(tvbuff_t * tvb, int offset, packet_info * pi
                 opt_tree = proto_item_add_subtree(opt_item, ett_lbmr_topt_umq_qinfo);
                 proto_tree_add_item(opt_tree, hf_lbmr_topt_umq_qinfo_type, tvb, curr_offset + O_LBMR_TOPIC_OPT_T_TYPE, L_LBMR_TOPIC_OPT_T_TYPE, ENC_BIG_ENDIAN);
                 proto_tree_add_item(opt_tree, hf_lbmr_topt_umq_qinfo_len, tvb, curr_offset + O_LBMR_TOPIC_OPT_T_LEN, L_LBMR_TOPIC_OPT_T_LEN, ENC_BIG_ENDIAN);
+                if (((int) opt_len) < L_LBMR_TOPIC_OPT_T)
+                {
+                    expert_add_info_format(pinfo, opt_item, &ei_lbmr_analysis_length_incorrect, "UMQ queue info option length %u is shorter than the option header", opt_len);
+                    break;
+                }
                 qname_len = opt_len - L_LBMR_TOPIC_OPT_T;
                 proto_tree_add_bitmask(opt_tree, tvb, curr_offset + O_LBMR_TOPIC_OPT_T_FLAGS, hf_lbmr_topt_umq_qinfo_flags, ett_lbmr_topt_umq_qinfo_flags, opt_umq_qinfo_flags, ENC_BIG_ENDIAN);
                 proto_tree_add_item(opt_tree, hf_lbmr_topt_umq_qinfo_queue, tvb, curr_offset + L_LBMR_TOPIC_OPT_T, qname_len, ENC_ASCII);
@@ -3965,6 +3973,11 @@ static int dissect_lbmr_tir_transport(tvbuff_t * tvb, int offset, lbm_uint8_t tr
 
                 lbtrm_item = proto_tree_add_item(tree, hf_lbmr_tir_lbtrm, tvb, offset, (int)transport_len, ENC_NA);
                 lbtrm_tree = proto_item_add_subtree(lbtrm_item, ett_lbmr_tir_lbtrm);
+                if (transport_len != L_LBMR_TIR_LBTRM_T)
+                {
+                    expert_add_info_format(pinfo, transport_len_item, &ei_lbmr_analysis_length_incorrect, "Wrong transport length for LBMR TIR LBTRM info");
+                    return 0;
+                }
                 set_address_tvb(&multicast_group, AT_IPv4, L_LBMR_TIR_LBTRM_T_MCAST_ADDR, tvb, offset + O_LBMR_TIR_LBTRM_T_MCAST_ADDR);
                 session_id = tvb_get_ntohl(tvb, offset + O_LBMR_TIR_LBTRM_T_SESSION_ID);
                 udp_dest_port = tvb_get_ntohs(tvb, offset + O_LBMR_TIR_LBTRM_T_UDP_DEST_PORT);
@@ -3976,12 +3989,8 @@ static int dissect_lbmr_tir_transport(tvbuff_t * tvb, int offset, lbm_uint8_t tr
                 proto_tree_add_item(lbtrm_tree, hf_lbmr_tir_lbtrm_src_ucast_port, tvb, offset + O_LBMR_TIR_LBTRM_T_SRC_UCAST_PORT, L_LBMR_TIR_LBTRM_T_SRC_UCAST_PORT, ENC_BIG_ENDIAN);
                 lbtrm_transport = lbtrm_transport_add(&(pinfo->src), src_ucast_port, session_id, &multicast_group, udp_dest_port, pinfo->num);
                 channel = lbtrm_transport->channel;
-                add_contents_tir(pinfo->pool, contents, topic_name, lbtrm_transport_source_string(&(pinfo->src), src_ucast_port, session_id, &multicast_group, udp_dest_port), topic_index);
+                add_contents_tir(pinfo->pool, contents, topic_name, lbtrm_transport_source_string(pinfo->pool, &(pinfo->src), src_ucast_port, session_id, &multicast_group, udp_dest_port), topic_index);
                 len += L_LBMR_TIR_LBTRM_T;
-                if (transport_len != L_LBMR_TIR_LBTRM_T)
-                {
-                    expert_add_info_format(pinfo, transport_len_item, &ei_lbmr_analysis_length_incorrect, "Wrong transport length for LBMR TIR LBTRM info");
-                }
             }
             break;
         case LBMR_TRANSPORT_LBTRU:
@@ -4018,7 +4027,7 @@ static int dissect_lbmr_tir_transport(tvbuff_t * tvb, int offset, lbm_uint8_t tr
                 }
                 lbtru_transport = lbtru_transport_add(&(pinfo->src), port, session_id, pinfo->num);
                 channel = lbtru_transport->channel;
-                add_contents_tir(pinfo->pool, contents, topic_name, lbtru_transport_source_string(&(pinfo->src), port, session_id), topic_index);
+                add_contents_tir(pinfo->pool, contents, topic_name, lbtru_transport_source_string(pinfo->pool, &(pinfo->src), port, session_id), topic_index);
             }
             break;
         case LBMR_TRANSPORT_LBTIPC:
@@ -4045,7 +4054,7 @@ static int dissect_lbmr_tir_transport(tvbuff_t * tvb, int offset, lbm_uint8_t tr
                 proto_tree_add_item(lbtipc_tree, hf_lbmr_tir_lbtipc_xport_id, tvb, offset + O_LBMR_TIR_LBTIPC_T_XPORT_ID, L_LBMR_TIR_LBTIPC_T_XPORT_ID, ENC_BIG_ENDIAN);
                 lbtipc_transport = lbtipc_transport_add(host_id, session_id, xport_id);
                 channel = lbtipc_transport->channel;
-                add_contents_tir(pinfo->pool, contents, topic_name, lbtipc_transport_source_string(host_id, session_id, xport_id), topic_index);
+                add_contents_tir(pinfo->pool, contents, topic_name, lbtipc_transport_source_string(pinfo->pool, host_id, session_id, xport_id), topic_index);
                 len += L_LBMR_TIR_LBTIPC_T;
             }
             break;
@@ -4073,7 +4082,7 @@ static int dissect_lbmr_tir_transport(tvbuff_t * tvb, int offset, lbm_uint8_t tr
                 proto_tree_add_item(lbtrdma_tree, hf_lbmr_tir_lbtrdma_port, tvb, offset + O_LBMR_TIR_LBTRDMA_T_PORT, L_LBMR_TIR_LBTRDMA_T_PORT, ENC_BIG_ENDIAN);
                 lbtrdma_transport = lbtrdma_transport_add(&source_addr, session_id, port);
                 channel = lbtrdma_transport->channel;
-                add_contents_tir(pinfo->pool, contents, topic_name, lbtrdma_transport_source_string(&source_addr, session_id, port), topic_index);
+                add_contents_tir(pinfo->pool, contents, topic_name, lbtrdma_transport_source_string(pinfo->pool, &source_addr, session_id, port), topic_index);
                 len += L_LBMR_TIR_LBTRDMA_T;
             }
             break;
@@ -4091,6 +4100,7 @@ static int dissect_lbmr_tir_transport(tvbuff_t * tvb, int offset, lbm_uint8_t tr
                 if (transport_len != L_LBMR_TIR_LBTSMX_T)
                 {
                     expert_add_info_format(pinfo, transport_len_item, &ei_lbmr_analysis_length_incorrect, "Wrong transport length for LBMR TIR LBTSMX info");
+                    return 0;
                 }
                 host_id = tvb_get_ntohl(tvb, offset + O_LBMR_TIR_LBTSMX_T_HOST_ID);
                 session_id = tvb_get_ntohl(tvb, offset + O_LBMR_TIR_LBTSMX_T_SESSION_ID);
@@ -4100,7 +4110,7 @@ static int dissect_lbmr_tir_transport(tvbuff_t * tvb, int offset, lbm_uint8_t tr
                 proto_tree_add_item(lbtsmx_tree, hf_lbmr_tir_lbtsmx_xport_id, tvb, offset + O_LBMR_TIR_LBTSMX_T_XPORT_ID, L_LBMR_TIR_LBTSMX_T_XPORT_ID, ENC_BIG_ENDIAN);
                 lbtsmx_transport = lbtsmx_transport_add(host_id, session_id, xport_id);
                 channel = lbtsmx_transport->channel;
-                add_contents_tir(pinfo->pool, contents, topic_name, lbtsmx_transport_source_string(host_id, session_id, xport_id), topic_index);
+                add_contents_tir(pinfo->pool, contents, topic_name, lbtsmx_transport_source_string(pinfo->pool, host_id, session_id, xport_id), topic_index);
                 len += L_LBMR_TIR_LBTSMX_T;
             }
             break;
@@ -4420,9 +4430,9 @@ static int dissect_lbmr_pser(tvbuff_t * tvb, int offset, packet_info * pinfo, pr
         proto_item * opts_item = NULL;
         proto_tree * optlen_tree = NULL;
         proto_tree * optlen_item = NULL;
-        uint16_t opt_len = 0;
+        int opt_len = 0;    /* signed: the declared length can be shorter than the options */
 
-        opt_len = tvb_get_ntohs(tvb, curr_offset + O_LBMR_PSER_OPTLEN_T_OPTLEN);
+        opt_len = (int)tvb_get_ntohs(tvb, curr_offset + O_LBMR_PSER_OPTLEN_T_OPTLEN);
         opts_item = proto_tree_add_item(tree, hf_lbmr_pser_opts, tvb, curr_offset, -1, ENC_NA);
         opts_tree = proto_item_add_subtree(opts_item, ett_lbmr_pser_opts);
         optlen_item = proto_tree_add_item(opts_tree, hf_lbmr_pser_optlen, tvb, curr_offset, L_LBMR_PSER_OPTLEN_T, ENC_NA);
@@ -5243,9 +5253,8 @@ static int dissect_lbmr(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, 
                 len_dissected = dissect_lbmr_pser(packet_tvb, offset, pinfo, lbmr_tree);
                 break;
             case LBMR_HDR_EXT_TYPE_UMQ_QUEUE_MGMT:
-                offset += L_LBMR_UMQ_QMGMT_HDR_T_VER_TYPE + L_LBMR_UMQ_QMGMT_HDR_T_EXT_TYPE;
-                total_len_dissected += L_LBMR_UMQ_QMGMT_HDR_T_VER_TYPE + L_LBMR_UMQ_QMGMT_HDR_T_EXT_TYPE;
-                len_dissected = lbmr_dissect_umq_qmgmt(packet_tvb, offset - 2, pinfo, lbmr_tree);
+                /* The QMGMT header includes the ver_type and ext_type bytes, so the returned length already counts them. */
+                len_dissected = lbmr_dissect_umq_qmgmt(packet_tvb, offset, pinfo, lbmr_tree);
                 break;
             case LBMR_HDR_EXT_TYPE_CONTEXT_INFO:
                 len_dissected = dissect_lbmr_ctxinfo(packet_tvb, offset, pinfo, lbmr_tree);

@@ -405,10 +405,10 @@ static char * lbtru_transport_source_string_format(wmem_allocator_t *scope, cons
     return (bufptr);
 }
 
-char * lbtru_transport_source_string(const address * source_address, uint16_t source_port, uint32_t session_id)
+char * lbtru_transport_source_string(wmem_allocator_t * pool, const address * source_address, uint16_t source_port, uint32_t session_id)
 {
-    /* Returns a file-scoped string. */
-    return lbtru_transport_source_string_format(wmem_file_scope(), source_address, source_port, session_id);
+    /* Returns a string allocated from pool. */
+    return lbtru_transport_source_string_format(pool, source_address, source_port, session_id);
 }
 
 static char * lbtru_transport_source_string_transport(wmem_allocator_t *scope, lbtru_transport_t * transport)

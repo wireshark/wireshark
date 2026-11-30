@@ -331,10 +331,10 @@ static char * lbtrm_transport_source_string_format(wmem_allocator_t *pool, const
             address_to_str(pool, multicast_group), dest_port));
 }
 
-char * lbtrm_transport_source_string(const address * source_address, uint16_t source_port, uint32_t session_id, const address * multicast_group, uint16_t dest_port)
+char * lbtrm_transport_source_string(wmem_allocator_t * pool, const address * source_address, uint16_t source_port, uint32_t session_id, const address * multicast_group, uint16_t dest_port)
 {
-    /* Returns a file-scoped string. */
-    return lbtrm_transport_source_string_format(wmem_file_scope(), source_address, source_port, session_id, multicast_group, dest_port);
+    /* Returns a string allocated from pool. */
+    return lbtrm_transport_source_string_format(pool, source_address, source_port, session_id, multicast_group, dest_port);
 }
 
 static char * lbtrm_transport_source_string_transport(wmem_allocator_t *pool, lbtrm_transport_t * transport)

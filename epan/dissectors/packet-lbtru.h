@@ -45,7 +45,7 @@ typedef struct
 } lbtru_client_transport_t;
 
 lbtru_transport_t * lbtru_transport_add(const address * source_address, uint16_t source_port, uint32_t session_id, uint32_t frame);
-char * lbtru_transport_source_string(const address * source_address, uint16_t source_port, uint32_t session_id);
+char * lbtru_transport_source_string(wmem_allocator_t * pool, const address * source_address, uint16_t source_port, uint32_t session_id);
 
 #endif
 
