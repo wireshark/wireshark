@@ -120,17 +120,17 @@ dissect_marker(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
     }
     offset += 2;
 
-    proto_tree_add_item_ret_uint(marker_tree, hf_marker_tlv_type, tvb,
+    tlv_type_item = proto_tree_add_item_ret_uint(marker_tree, hf_marker_tlv_type, tvb,
         offset, 1, ENC_BIG_ENDIAN, &tlv_type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint(marker_tree, hf_marker_tlv_length, tvb,
+    tlv_length_item = proto_tree_add_item_ret_uint(marker_tree, hf_marker_tlv_length, tvb,
         offset, 1, ENC_BIG_ENDIAN, &tlv_length);
     offset += 1;
 
     if (tlv_type == MARKER_TERMINATOR) {
         if (tlv_length != 0) {
-            expert_add_info(pinfo, tlv_type_item, &ei_marker_wrong_tlv_length);
+            expert_add_info(pinfo, tlv_length_item, &ei_marker_wrong_tlv_length);
         }
     } else {
         expert_add_info(pinfo, tlv_type_item, &ei_marker_wrong_tlv_type);
