@@ -18,6 +18,7 @@
 #include <epan/conversation.h>
 #include <epan/dissectors/packet-rtp.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <epan/dissectors/packet-tcp.h>
 
 #define AXIA_MAGIC_NUMBER 0x03000207
@@ -178,12 +179,18 @@ typedef struct
 // Struct to keep track of master clock properties
 typedef struct
 {
-    address mac_address;
+    bool valid;
+    uint8_t mac_address[FT_ETHER_LEN];
     uint32_t priority;              // 7 = always master. 0 = never master
 } axia_clock_t;
 
-// The master clock last dissected
+// The master clock last dissected on the first pass over the file
 static axia_clock_t axia_master_clock;
+
+static void axia_clock_cleanup(void)
+{
+    memset(&axia_master_clock, 0, sizeof(axia_master_clock));
+}
 
 static dissector_handle_t axia_adv_handle;
 static dissector_handle_t axia_gpio_handle;
@@ -288,7 +295,7 @@ static bool validate_header(tvbuff_t *tvb)
     }
     return true;
 }
-static void write_src_info(axia_adv_info_t *info)
+static void write_src_info(packet_info *pinfo, axia_adv_info_t *info)
 {
     bool is_backfeed = info->src_info->fsid && info->src_info->bsid &&
                        info->src_info->fsid == info->src_info->bsid;
@@ -301,6 +308,14 @@ static void write_src_info(axia_adv_info_t *info)
        If not, insert the new src_info entry into the tree
        If the new src_info is already in the tree, do nothing. */
     axia_src_info_t *existing = (axia_src_info_t *)wmem_tree_lookup32(axia_sources, info->src_info->psid);
+    if (PINFO_FD_VISITED(pinfo))
+    {
+        /* The shared tables are only updated on the first pass. Keep this
+           frame's own data, and take the frame where the source was set up. */
+        if (existing && existing != info->src_info && existing->setup_frame)
+            info->src_info->setup_frame = existing->setup_frame;
+        return;
+    }
     if (existing && existing != info->src_info)
     {
         if (info->src_info->fsid)
@@ -455,15 +470,15 @@ static int dissect_axia_adv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                 ti = proto_tree_add_item(tree, hf_axia_term, tvb, offset - 4, term_len + 7, ENC_NA);
                 proto_tree *term_tree = proto_item_add_subtree(ti, ett_axia_adv);
                 proto_item_set_text(ti, "Terminal Information");
-                info->term_info = wmem_new0(wmem_file_scope(), axia_term_info_t);
+                info->term_info = wmem_new0(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), axia_term_info_t);
                 increment_dissection_depth(pinfo);
                 dissect_axia_adv_msg(tvb, pinfo, term_tree, offset + 3, SECTION_TERM, info);
                 decrement_dissection_depth(pinfo);
-                if (info->term_info->inip && info->term_info->atrn)
+                if (!PINFO_FD_VISITED(pinfo) && info->term_info->inip && info->term_info->atrn)
                 {
                     add_ipv4_name(info->term_info->inip, info->term_info->atrn, false);
                 }
-                if (info->term_info->inip && info->term_info->udpc)
+                if (!PINFO_FD_VISITED(pinfo) && info->term_info->inip && info->term_info->udpc)
                 {
                     setup_adv_conversation(pinfo, info->term_info);
                 }
@@ -480,14 +495,14 @@ static int dissect_axia_adv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                 ti = proto_tree_add_item(tree, hf_axia_src, tvb, offset - 4, src_len + 7, ENC_NA);
                 proto_tree *source_tree = proto_item_add_subtree(ti, ett_axia_adv);
                 proto_item_set_text(ti, "Source %d", src_num);
-                info->src_info = wmem_new0(wmem_file_scope(), axia_src_info_t);
+                info->src_info = wmem_new0(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), axia_src_info_t);
                 increment_dissection_depth(pinfo);
                 dissect_axia_adv_msg(tvb, pinfo, source_tree, offset + 3, SECTION_SOURCE, info);
                 decrement_dissection_depth(pinfo);
                 if (info->term_info)
                     info->src_info->term = info->term_info;
                 proto_item_append_text(ti, ": %d", info->src_info->psid);
-                write_src_info(info);
+                write_src_info(pinfo, info);
                 if (info->src_info->psnm)
                 {
                     proto_item_append_text(ti, " [%s", info->src_info->psnm);
@@ -541,7 +556,11 @@ static int dissect_axia_adv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                    If not, insert the new term_info entry into the tree
                    If the new term_info is already in the tree, do nothing. */
                 axia_term_info_t *existing = (axia_term_info_t *)wmem_tree_lookup32(axia_nodes, info->term_info->hwid);
-                if (existing && existing != info->term_info)
+                if (PINFO_FD_VISITED(pinfo))
+                {
+                    /* The shared tables are only updated on the first pass */
+                }
+                else if (existing && existing != info->term_info)
                 {
                     if (info->term_info->atrn)
                         existing->atrn = info->term_info->atrn;
@@ -582,7 +601,7 @@ static int dissect_axia_adv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             else if (strcmp(msg_type, "ATRN") == 0)
             {
                 int str_len = tvb_get_uint16(tvb, offset + 1, ENC_BIG_ENDIAN);
-                char *atrn = (char *)tvb_get_string_enc(wmem_file_scope(), tvb, offset + 3, str_len, ENC_ASCII);
+                char *atrn = (char *)tvb_get_string_enc(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), tvb, offset + 3, str_len, ENC_ASCII);
                 info->term_info->atrn = atrn;
                 return offset + axia_adv_tree_add_field(tree, tvb, offset, hf_axia_term_atrn);
             }
@@ -601,7 +620,7 @@ static int dissect_axia_adv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             else if (strcmp(msg_type, "PSNM") == 0)
             {
                 int str_len = tvb_get_uint16(tvb, offset + 1, ENC_BIG_ENDIAN);
-                char *psnm = (char *)tvb_get_string_enc(wmem_file_scope(), tvb, offset + 3, str_len, ENC_ASCII);
+                char *psnm = (char *)tvb_get_string_enc(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), tvb, offset + 3, str_len, ENC_ASCII);
                 info->src_info->psnm = psnm;
                 return offset + axia_adv_tree_add_field(tree, tvb, offset, hf_axia_src_psnm);
             }
@@ -780,7 +799,7 @@ static int dissect_lwclock(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     uint32_t type;
     uint32_t priority;
     uint8_t mac_address[FT_ETHER_LEN];
-    address current_clock_mac;
+    bool changed;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "LWCLOCK");
     col_clear(pinfo->cinfo, COL_INFO);
@@ -792,17 +811,29 @@ static int dissect_lwclock(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     proto_tree_add_item_ret_uint(axia_clock_tree, hf_axia_clock_type, tvb, 20, 1, ENC_NA, &type);
     proto_tree_add_item_ret_uint(axia_clock_tree, hf_axia_clock_prio, tvb, 27, 1, ENC_NA, &priority);
     ti = proto_tree_add_item_ret_ether(axia_clock_tree, hf_axia_clock_mac, tvb, 30, 6, ENC_NA, mac_address);
-    alloc_address_wmem(wmem_epan_scope(), &current_clock_mac, AT_ETHER, sizeof(mac_address), mac_address);
-    if (cmp_address(&current_clock_mac, &axia_master_clock.mac_address) || axia_master_clock.priority != priority)
+    /* The master clock state is only updated on the first pass over a
+       frame. Later passes use the result stored for the frame. */
+    if (!PINFO_FD_VISITED(pinfo))
     {
-        // they do not equal, so the clock has changed... or something
-        axia_master_clock.mac_address = current_clock_mac;
-        axia_master_clock.priority = priority;
-        expert_add_info(pinfo, ti, &ei_axia_clock_changed);
+        changed = !axia_master_clock.valid ||
+            memcmp(axia_master_clock.mac_address, mac_address, sizeof(mac_address)) != 0 ||
+            axia_master_clock.priority != priority;
+        if (changed)
+        {
+            // they do not equal, so the clock has changed... or something
+            axia_master_clock.valid = true;
+            memcpy(axia_master_clock.mac_address, mac_address, sizeof(mac_address));
+            axia_master_clock.priority = priority;
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_axia_clock, 0, GUINT_TO_POINTER(1));
+        }
     }
     else
     {
-        free_address_wmem(wmem_epan_scope(), &current_clock_mac);
+        changed = p_get_proto_data(wmem_file_scope(), pinfo, proto_axia_clock, 0) != NULL;
+    }
+    if (changed)
+    {
+        expert_add_info(pinfo, ti, &ei_axia_clock_changed);
     }
 
     bool fast_rate = type == 0x0a || type == 0x0b;
@@ -814,6 +845,10 @@ static int dissect_lwclock(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 }
 static int dissect_intercom(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
+    if (tvb_captured_length(tvb) < 37)
+    {
+        return 0;
+    }
     if (json_handle)
     {
         int json_length = tvb_captured_length(tvb) - 37;
@@ -934,17 +969,17 @@ static int dissect_lwcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
                 {
                     case 0:
                         proto_tree_add_item_ret_display_string(axia_lwcp_tree, hf_axia_lwcp_opcode, tvb, start, len, ENC_ASCII,
-                            wmem_file_scope(), &op);
+                            pinfo->pool, &op);
                         col_append_fstr(pinfo->cinfo, COL_INFO, "%s ", op);
                         break;
                     case 1:
                         proto_tree_add_item_ret_display_string(axia_lwcp_tree, hf_axia_lwcp_object, tvb, start, len, ENC_ASCII,
-                            wmem_file_scope(), &obj);
+                            pinfo->pool, &obj);
                         col_append_fstr(pinfo->cinfo, COL_INFO, "%s ", obj);
                         break;
                     default:
                         proto_tree_add_item_ret_display_string(axia_lwcp_tree, hf_axia_lwcp_property, tvb, start, len, ENC_ASCII,
-                            wmem_file_scope(), &prop);
+                            pinfo->pool, &prop);
                         col_append_str(pinfo->cinfo, COL_INFO, prop);
                         if (!over)
                         {
@@ -1164,6 +1199,7 @@ void proto_register_lwadv(void)
     expert_livewire = expert_register_protocol(proto_axia_adv);
     expert_register_field_array(expert_livewire, ei, array_length(ei));
 
+    register_cleanup_routine(axia_clock_cleanup);
     axia_adv_handle = register_dissector("axia_adv", dissect_lwadv, proto_axia_adv);
     axia_gpio_handle = register_dissector("axia_gpio", dissect_lwgpio, proto_axia_gpio);
     axia_clock_handle = register_dissector("axia_clock", dissect_lwclock, proto_axia_clock);
