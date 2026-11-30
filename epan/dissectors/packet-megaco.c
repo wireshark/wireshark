@@ -1518,8 +1518,10 @@ nextcontext:
                                 tvb_format_text(pinfo->pool, tvb, tvb_offset,
                                     tokenlen));
 
-                            term->len = tokenlen;
-                            term->buffer = (const uint8_t*)(term->str = tvb_format_text(pinfo->pool, tvb, tvb_offset, tokenlen));
+                            term->str = tvb_format_text(pinfo->pool, tvb, tvb_offset, tokenlen);
+                            term->buffer = (const uint8_t*)term->str;
+                            /* The formatted text can be shorter than the packet bytes */
+                            term->len = (int)strlen(term->str);
 
                             gcp_cmd_add_term(msg, trx, cmd, term, wild_term, pinfo, keep_persistent_data);
                             break;
