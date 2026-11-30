@@ -2593,6 +2593,21 @@ kafka_add_known_tagged_field(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 }
 
 /*
+ * The data of a tagged field, as a tvb of its own, so that what is dissected
+ * in it cannot read past the field.
+ */
+static tvbuff_t *
+kafka_tagged_field_tvb(tvbuff_t *tvb, int data, int end)
+{
+    int remaining = tvb_reported_length_remaining(tvb, data);
+    int length = end - data;
+
+    if (length < 0) length = 0;
+    if (length > remaining) length = remaining;
+    return tvb_new_subset_length(tvb, data, length);
+}
+
+/*
  * A port the newer KRaft messages carry as uint16, shown in the int32 field the others use.
  */
 static int
@@ -10450,7 +10465,7 @@ dissect_kafka_begin_quorum_epoch_response_tagged_field(tvbuff_t *tvb, packet_inf
     }
 
     subtree = kafka_add_known_tagged_field(tvb, pinfo, tree, offset, end, "Node Endpoints");
-    dissect_kafka_array(subtree, tvb, pinfo, data, 1, api_version,
+    dissect_kafka_array(subtree, kafka_tagged_field_tvb(tvb, data, end), pinfo, 0, 1, api_version,
                         &dissect_kafka_begin_quorum_epoch_response_node_endpoint, NULL);
 
     return end;
@@ -10705,11 +10720,11 @@ dissect_kafka_broker_heartbeat_request_tagged_field(tvbuff_t *tvb, packet_info *
 
     if (tag == 0 && api_version >= 1) {
         subtree = kafka_add_known_tagged_field(tvb, pinfo, tree, offset, end, "Offline Log Dirs");
-        dissect_kafka_array(subtree, tvb, pinfo, data, 1, api_version,
+        dissect_kafka_array(subtree, kafka_tagged_field_tvb(tvb, data, end), pinfo, 0, 1, api_version,
                             &dissect_kafka_broker_heartbeat_request_offline_log_dir, NULL);
     } else if (tag == 1 && api_version >= 2) {
         subtree = kafka_add_known_tagged_field(tvb, pinfo, tree, offset, end, "Cordoned Log Dirs");
-        dissect_kafka_array(subtree, tvb, pinfo, data, 1, api_version,
+        dissect_kafka_array(subtree, kafka_tagged_field_tvb(tvb, data, end), pinfo, 0, 1, api_version,
                             &dissect_kafka_broker_heartbeat_request_cordoned_log_dir, NULL);
     } else {
         return dissect_kafka_tagged_field(tvb, pinfo, tree, offset, api_version);
