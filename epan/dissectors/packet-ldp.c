@@ -1335,7 +1335,7 @@ dissect_tlv_fec(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *
                     return;
                 }
 
-                if ( (vc_len -intparam_len) <0 && (rem -intparam_len) <0 ) { /* error condition */
+                if ( (vc_len -intparam_len) <0 || (rem -intparam_len) <0 ) { /* error condition */
                     proto_tree_add_expert(fec_tree, pinfo, &ei_ldp_malformed_data, tvb, offset +2, MIN(vc_len,rem));
                     return;
                 }
@@ -1567,7 +1567,7 @@ dissect_tlv_fec(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *
                     return;
                 }
 
-                if ( ((uint32_t)intparam_len > pwid_len) && (rem -intparam_len) <0 ) { /* error condition */
+                if ( ((uint32_t)intparam_len > pwid_len) || (rem -intparam_len) <0 ) { /* error condition */
                     proto_tree_add_expert(fec_tree, pinfo, &ei_ldp_malformed_data, tvb, offset +2, MIN(pwid_len,(uint32_t)rem));
                     return;
                 }
@@ -2536,7 +2536,7 @@ dissect_tlv_ipv4_interface_id(tvbuff_t *tvb, packet_info *pinfo, unsigned offset
     /*Dissect Logical Interface ID*/
     proto_tree_add_item(val_tree, hf_ldp_tlv_logical_intID, tvb,offset + 4, 4, ENC_BIG_ENDIAN);
 
-    sub_tree = proto_tree_add_subtree(val_tree, tvb, offset + 8, rem, ett_ldp_sub_tlv, NULL, "Sub TLV");
+    sub_tree = proto_tree_add_subtree(val_tree, tvb, offset + 8, MAX(rem - 8, 0), ett_ldp_sub_tlv, NULL, "Sub TLV");
 
     if(rem != 20 && rem != 24 && rem != 28 && rem != 29)
     {
@@ -2969,7 +2969,7 @@ dissect_tlv(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree
                     break;
                 }
 
-                if ( (vc_len -intparam_len) <0 && (rem -intparam_len) <0 ) { /* error condition */
+                if ( (vc_len -intparam_len) <0 || (rem -intparam_len) <0 ) { /* error condition */
                     proto_tree_add_expert(tlv_tree, pinfo, &ei_ldp_malformed_data, tvb, offset +2, MIN(vc_len,rem));
                     break;
                 }
