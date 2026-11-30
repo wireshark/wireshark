@@ -723,7 +723,11 @@ dissect_mle(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
         /* For now, MLE only supported with IEEE802.15.4 as an underlying layer */
         return 0;
     }
-    original_packet = (ieee802154_packet *)ieee_hints->packet;
+    /* The packet is kept in per-packet data; it does not exist before the 802.15.4 header is dissected in this pass */
+    original_packet = (ieee802154_packet *)p_get_proto_data(pinfo->pool, pinfo, proto_ieee802154, 1);
+    if (original_packet == NULL) {
+        return 0;
+    }
 
     packet = wmem_new0(pinfo->pool, ieee802154_packet);
 
