@@ -13,6 +13,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/capture_dissectors.h>
 #include <wsutil/pint.h>
 #include <wsutil/802_11-utils.h>
@@ -63,6 +64,8 @@ static int hf_wlancap_receiver_addr;
 static int hf_wlancap_padding;
 
 static int ett_wlancap;
+
+static expert_field ei_wlancap_bad_length;
 
 static dissector_handle_t wlancap_handle;
 static capture_dissector_handle_t wlancap_cap_handle;
@@ -375,6 +378,14 @@ dissect_wlancap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
     length = tvb_get_ntohl(tvb, offset+4);
 
     col_add_fstr(pinfo->cinfo, COL_INFO, "AVS WLAN Capture v%x, Length %d",version, length);
+
+    if (version <= 2 && length < (version == 2 ? 80U : 64U)) {
+      /* Shorter than the AVS header, so the 802.11 frame can't start there. */
+      proto_tree_add_expert_format(tree, pinfo, &ei_wlancap_bad_length,
+                                   tvb, 0, tvb_captured_length(tvb),
+                                   "Header length %u is shorter than the AVS header", length);
+      return tvb_captured_length(tvb);
+    }
 
     if (version > 2) {
       goto skip;
@@ -849,6 +860,12 @@ static int *ett[] = {
 
 void proto_register_ieee80211_wlancap(void)
 {
+  static ei_register_info ei[] = {
+    { &ei_wlancap_bad_length, { "wlancap.length.invalid", PI_MALFORMED, PI_ERROR,
+        "Header length is shorter than the AVS header", EXPFILL }},
+  };
+  expert_module_t *expert_wlancap;
+
   proto_wlancap = proto_register_protocol("AVS WLAN Capture header",
                                           "AVS WLANCAP", "wlancap");
   proto_register_field_array(proto_wlancap, hf_wlancap,
@@ -858,6 +875,8 @@ void proto_register_ieee80211_wlancap(void)
   dissector_add_uint("wtap_encap", WTAP_ENCAP_IEEE_802_11_AVS,
                      wlancap_handle);
   proto_register_subtree_array(ett, array_length(ett));
+  expert_wlancap = expert_register_protocol(proto_wlancap);
+  expert_register_field_array(expert_wlancap, ei, array_length(ei));
 
   wlancap_cap_handle = register_capture_dissector("wlancap", capture_wlancap, proto_wlancap);
 }
