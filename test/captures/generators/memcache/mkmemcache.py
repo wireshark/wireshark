@@ -57,8 +57,11 @@ def ip_frame(proto, l4, c2s=True, ipid=[1]):
     return dmac + smac + b'\x08\x00' + ip + l4
 
 
-def udp(payload, c2s=True, cport=40300, sport=11211):
+def udp(payload, c2s=True, cport=40300, sport=11211, reqid=[1]):
     sp, dp = (cport, sport) if c2s else (sport, cport)
+    # the 8 octet frame header: request id, sequence number, number of datagrams, reserved
+    payload = struct.pack('>HHHH', reqid[0], 0, 1, 0) + payload
+    reqid[0] += 1
     l4 = struct.pack('>HHHH', sp, dp, 8 + len(payload), 0) + payload
     return ip_frame(17, l4, c2s)
 
