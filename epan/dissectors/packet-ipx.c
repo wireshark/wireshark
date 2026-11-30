@@ -292,15 +292,9 @@ dissect_ipx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 	char 		*str;
 	uint16_t		first_socket, second_socket;
 	uint32_t		ipx_snet, ipx_dnet;
-	static ipxhdr_t ipxh_arr[4];
-	static int ipx_current=0;
 	ipxhdr_t *ipxh;
 
-	ipx_current++;
-	if(ipx_current==4){
-		ipx_current=0;
-	}
-	ipxh=&ipxh_arr[ipx_current];
+	ipxh = wmem_new0(pinfo->pool, ipxhdr_t);
 
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "IPX");
@@ -923,13 +917,8 @@ dissect_ipxrip(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
 
 			proto_tree_add_item(rip_tree, hf_ipxrip_route_vector, tvb, cursor, 4, ENC_NA);
 			proto_tree_add_item(rip_tree, hf_ipxrip_hops, tvb, cursor+4, 2, ENC_BIG_ENDIAN);
-			if (operation == IPX_RIP_REQUEST - 1) {
-				proto_tree_add_item(rip_tree, hf_ipxrip_ticks, tvb, cursor+6, 2, ENC_BIG_ENDIAN);
-			}
-			else {
-				proto_tree_add_uint_format_value(rip_tree, hf_ipxrip_ticks, tvb, cursor+6, 2, ticks,
-					"%d ms", ticks * 1000 / 18);
-			}
+			proto_tree_add_uint_format_value(rip_tree, hf_ipxrip_ticks, tvb, cursor+6, 2, ticks,
+				"%d ms", ticks * 1000 / 18);
 		}
 	}
 	return tvb_captured_length(tvb);
