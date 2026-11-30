@@ -3881,7 +3881,7 @@ dissect_midi1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
     unsigned prev_offset = offset;
 
     while (tvb_reported_length_remaining(tvb, offset) > 0) {
-        offset = dissect_midi1_message(
+        int ret = dissect_midi1_message(
             tvb,
             pinfo,
             tree,
@@ -3890,6 +3890,13 @@ dissect_midi1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
             first_message
         );
         first_message = false;
+        if (ret < 0) {
+            /* A data byte without a running status */
+            proto_tree_add_item(tree, hf_midi_unknown_data, tvb, offset, -1, ENC_NA);
+            offset = tvb_captured_length(tvb);
+            break;
+        }
+        offset = (unsigned)ret;
         if (offset <= prev_offset)
             break;
         prev_offset = offset;
@@ -3966,7 +3973,7 @@ proto_register_midi(void) {
         { &hf_midi1_pitch_bend,
             { "Pitch Bend", "midi.pitch_bend",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
 
@@ -3991,7 +3998,7 @@ proto_register_midi(void) {
         { &hf_midi_spp,
             { "Song Position Pointer", "midi.song_position_pointer",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_song_select,
@@ -4675,7 +4682,7 @@ proto_register_midi(void) {
         { &hf_midi_sysex_manu_long,
             { "Manufacturer (long)", "midi.sysex.manufacturer_long",
             FT_UINT16, BASE_HEX | BASE_EXT_STRING,
-            &midi_sysex_extended_id_vals_ext, 0x7f7f,
+            &midi_sysex_extended_id_vals_ext, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_edu_data,
@@ -4713,7 +4720,7 @@ proto_register_midi(void) {
         { &hf_midi_sysex_sample_dump_sample_number,
             { "Sample Number", "midi.sysex.sample_dump.sample_number",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_sample_dump_sample_format,
@@ -4725,25 +4732,25 @@ proto_register_midi(void) {
         { &hf_midi_sysex_sample_dump_sample_period,
             { "Sample Period", "midi.sysex.sample_dump.sample_period",
             FT_UINT24, BASE_DEC,
-            NULL, 0x7f7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_sample_dump_sample_length,
             { "Sample Length", "midi.sysex.sample_dump.sample_length",
             FT_UINT24, BASE_DEC,
-            NULL, 0x7f7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_sample_dump_loop_start,
             { "Sustain Loop Start", "midi.sysex.sample_dump.loop_start",
             FT_UINT24, BASE_DEC,
-            NULL, 0x7f7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_sample_dump_loop_end,
             { "Sustain Loop End", "midi.sysex.sample_dump.loop_end",
             FT_UINT24, BASE_DEC,
-            NULL, 0x7f7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_sample_dump_loop_type,
@@ -4779,7 +4786,7 @@ proto_register_midi(void) {
         { &hf_midi_sysex_sample_dump_ext_loop_number,
             { "Loop Number", "midi.sysex.sample_dump.loop_number",
             FT_UINT16, BASE_DEC|BASE_SPECIAL_VALS,
-            VALS(midi_sysex_common_nrt_sd_loop_number), 0x7f7f,
+            VALS(midi_sysex_common_nrt_sd_loop_number), 0,
             NULL, HFILL }
         },
 
@@ -4894,7 +4901,7 @@ proto_register_midi(void) {
         { &hf_midi_sysex_mtc_cue_event_num,
             { "MTC Event Number", "midi.mtc.event_num",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_mtc_cue_add_info,
@@ -4913,19 +4920,19 @@ proto_register_midi(void) {
         { &hf_midi_sysex_gen_info_device_family,
             { "Device Family", "midi.sysex.general_info.device_family",
             FT_UINT16, BASE_HEX,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_gen_info_family_member,
             { "Device Family Member", "midi.sysex.general_info.device_family_member",
             FT_UINT16, BASE_HEX,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_gen_info_software_rev,
             { "Software Revision", "midi.sysex.general_info.software_revision",
             FT_UINT32, BASE_HEX,
-            NULL, 0x7f7f7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
 
@@ -4956,7 +4963,7 @@ proto_register_midi(void) {
         { &hf_midi_sysex_file_dump_file_length,
             { "File Length", "midi.sysex.file_dump.file_length",
             FT_UINT32, BASE_DEC,
-            NULL, 0x7f7f7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_file_dump_packet_num,
@@ -5005,7 +5012,7 @@ proto_register_midi(void) {
         { &hf_midi_sysex_tuning_freq,
             { "Frequency", "midi.sysex.tuning.freq",
             FT_UINT24, BASE_HEX,
-            NULL, 0x7f7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_tuning_checksum,
@@ -5145,13 +5152,13 @@ proto_register_midi(void) {
         { &hf_midi_sysex_msc_generic_controller_number,
             { "Controller Number", "midi.sysex.msc.generic_controller_number",
             FT_UINT16, BASE_DEC|BASE_RANGE_STRING|BASE_SPECIAL_VALS,
-            RVALS(midi_sysex_msc_generic_controllers), 0x7f7f,
+            RVALS(midi_sysex_msc_generic_controllers), 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_generic_controller_value,
             { "Controller Value", "midi.sysex.msc.generic_controller_value",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_macro_number,
@@ -5163,13 +5170,13 @@ proto_register_midi(void) {
         { &hf_midi_sysex_msc_checksum,
             { "Checksum", "midi.sysex.msc.checksum",
             FT_UINT16, BASE_HEX,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_seq_number,
             { "Sequence Number", "midi.sysex.msc.seq_number",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_d1,
@@ -5199,43 +5206,43 @@ proto_register_midi(void) {
         { &hf_midi_sysex_msc_status_code_lighting,
             { "Status Code", "midi.sysex.msc.status_code",
             FT_UINT16, BASE_HEX,
-            VALS(midi_sysex_msc_status_codes_lighting), 0x7f7f,
+            VALS(midi_sysex_msc_status_codes_lighting), 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_status_code_sound,
             { "Status Code", "midi.sysex.msc.status_code",
             FT_UINT16, BASE_HEX,
-            VALS(midi_sysex_msc_status_codes_sound), 0x7f7f,
+            VALS(midi_sysex_msc_status_codes_sound), 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_status_code_machinery,
             { "Status Code", "midi.sysex.msc.status_code",
             FT_UINT16, BASE_HEX,
-            VALS(midi_sysex_msc_status_codes_machinery), 0x7f7f,
+            VALS(midi_sysex_msc_status_codes_machinery), 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_status_code_video,
             { "Status Code", "midi.sysex.msc.status_code",
             FT_UINT16, BASE_HEX,
-            VALS(midi_sysex_msc_status_codes_video), 0x7f7f,
+            VALS(midi_sysex_msc_status_codes_video), 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_status_code_projection,
             { "Status Code", "midi.sysex.msc.status_code",
             FT_UINT16, BASE_HEX,
-            VALS(midi_sysex_msc_status_codes_projection), 0x7f7f,
+            VALS(midi_sysex_msc_status_codes_projection), 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_status_code_process_control,
             { "Status Code", "midi.sysex.msc.status_code",
             FT_UINT16, BASE_HEX,
-            VALS(midi_sysex_msc_status_codes_process_control), 0x7f7f,
+            VALS(midi_sysex_msc_status_codes_process_control), 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_msc_status_code_pyrotechnics,
             { "Status Code", "midi.sysex.msc.status_code",
             FT_UINT16, BASE_HEX,
-            VALS(midi_sysex_msc_status_codes_pyrotechnics), 0x7f7f,
+            VALS(midi_sysex_msc_status_codes_pyrotechnics), 0,
             NULL, HFILL }
         },
 
@@ -5248,7 +5255,7 @@ proto_register_midi(void) {
         { &hf_midi_sysex_note_info_bar_num,
             { "Bar Number", "midi.sysex.note_info.barnum",
             FT_UINT16, BASE_HEX,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_note_info_bytes,
@@ -5291,13 +5298,13 @@ proto_register_midi(void) {
         { &hf_midi_sysex_dev_ctrl_volume,
             { "Volume", "midi.sysex.dev_ctrl.volume",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
         { &hf_midi_sysex_dev_ctrl_balance,
             { "Balance", "midi.sysex.dev_ctrl.balance",
             FT_UINT16, BASE_DEC,
-            NULL, 0x7f7f,
+            NULL, 0,
             NULL, HFILL }
         },
 
