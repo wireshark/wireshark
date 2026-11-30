@@ -163,10 +163,10 @@ dissect_mdshdr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
         fc_data.sof_eof = FC_DATA_SOF_SOFF;
     }
 
-    if (eof != MDSHDR_EOFn) {
+    if (eof == MDSHDR_EOFt) {
         fc_data.sof_eof |= FC_DATA_EOF_LAST_FRAME;
     }
-    else if (eof != MDSHDR_EOFt) {
+    else if (eof != MDSHDR_EOFn) {
         fc_data.sof_eof |= FC_DATA_EOF_INVALID;
     }
 
