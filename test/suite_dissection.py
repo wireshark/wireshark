@@ -1248,6 +1248,38 @@ class TestDissectHttp:
             ), encoding='utf-8', env=test_env)
         assert grep_output(stdout, 'This is a test file for testing brotli decompression in Wireshark')
 
+    def test_http_range_request_list_bounded(self, cmd_tshark, capture_file, test_env):
+        '''http_range_reqlist.pcap.gz: 300 GET requests with "Range:
+        bytes=n-" (frames 4-303) and 300 206 responses with "Content-Range:
+        bytes n-" (frames 304-603) on one connection. Only the newest 256
+        pending Range requests are kept, so the responses 1 to 44 are not
+        matched and the responses 45 to 300 are, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('http_range_reqlist.pcap.gz'),
+                    '-Y', 'http.request_in || _ws.malformed',
+                    '-Tfields', '-eframe.number', '-ehttp.request_in',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert len(rows) == 256
+            assert rows[0] == ['348', '48']
+            assert rows[-1] == ['603', '303']
+            assert all(int(r[0]) - 300 == int(r[1]) for r in rows)
+
+    def test_http_xpress_total_limit(self, cmd_tshark, capture_file, test_env):
+        '''http_xpress_blocks.pcap.gz: a Content-Encoding: xpress response
+        (frame 5) of two 23 byte blocks that each expand to almost 16 MiB.
+        The decompression stops at the 16 MiB limit with the
+        http.decompression_too_big expert info, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('http_xpress_blocks.pcap.gz'),
+                    '-Y', 'http.decompression_too_big',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '5\tDecompressed data truncated at the size limit']
+
 class TestDissectHttp2:
     def test_http2_data_reassembly(self, cmd_tshark, features, dirs, capture_file, test_env):
         '''HTTP2 data reassembly'''
