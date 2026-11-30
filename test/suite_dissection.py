@@ -88620,6 +88620,38 @@ class TestDissectIpp:
         ]
 
 
+    def test_ipp_setof_summary(self, cmd_tshark, capture_file, test_env):
+        '''ipp_setof_quadratic.pcap.gz: three IPP requests with 1setOf
+        attributes of 500 values (integers, octetStrings and names).  The
+        attribute summary built from all the values is cut short (the item
+        label is truncated), but every value is present as a field and
+        the output is the same in one and two passes.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ipp_setof_quadratic.pcap.gz'), '-Y', 'ipp',
+                    '-Tfields', '-eipp.integer_value', '-eipp.octetstring_value',
+                    '-eipp.charstring_value', '-e_ws.malformed',
+                    '-E', 'occurrence=a',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        rows = [line.split('\t') for line in outputs[0].splitlines()]
+        assert len(rows) == 3
+        assert rows[0][0].split(',') == [str(1000 + i) for i in range(500)]
+        assert rows[1][1].split(',') == ['octets%d' % i for i in range(500)]
+        assert rows[2][2].split(',') == ['name%d' % i for i in range(500)]
+        assert all(r[3] == '' for r in rows)
+        tree = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('ipp_setof_quadratic.pcap.gz'),
+                '-Y', 'frame.number == 4', '-O', 'ipp',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        label = [line.strip() for line in tree.splitlines() if '(1setOf integer)' in line]
+        assert len(label) == 1
+        assert label[0].startswith('[…] values (1setOf integer): 1000,1001,')
+        assert len(label[0]) < 300
+
+
 class TestDissectIppusb:
     '''IPP over USB (usbmon, interface class 07/01/04 and the old HP
     ff/09/01) from the synthetic capture ippusb_coverage.pcap.gz: single
