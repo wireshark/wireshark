@@ -253,7 +253,7 @@ dissect_lda_neo_trailer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 
     /* Construct LDA Neo Device trailer PCS code tree and fields */
     proto_tree *pcs_tree = proto_tree_add_subtree(lda_neo_trailer_tree, tvb, offset, LDA_NEO_TRAILER_PCS_CODE_LENGTH,
-            ett_lda_neo_trailer_pcs_code, &ti_root, "PCS");
+            ett_lda_neo_trailer_pcs_code, NULL, "PCS");
     pcs_code = tvb_get_uint8(tvb, offset) & LDA_NEO_TRAILER_MASK_PCS_CODE;
     port = tvb_get_uint8(tvb, offset + LDA_NEO_TRAILER_PCS_CODE_LENGTH) & LDA_NEO_TRAILER_MASK_PORT_ID;
 
@@ -272,7 +272,7 @@ dissect_lda_neo_trailer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 
     /* Construct LDA Neo Device trailer port tree and fields */
     proto_tree *port_tree = proto_tree_add_subtree(lda_neo_trailer_tree, tvb, offset, LDA_NEO_TRAILER_PORTID_LENGTH,
-            ett_lda_neo_trailer_port, &ti_root, "Port");
+            ett_lda_neo_trailer_port, NULL, "Port");
     proto_item *port_id_item = proto_tree_add_item(port_tree, hf_lda_neo_trailer_port_id, tvb, offset,
             LDA_NEO_TRAILER_PORTID_LENGTH, ENC_LITTLE_ENDIAN);
     if (port <= LDA_NEO_TRAILER_40G_PORT_ID_MAX) {
