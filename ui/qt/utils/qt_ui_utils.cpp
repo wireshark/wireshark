@@ -35,6 +35,7 @@
 #include <wsutil/str_util.h>
 #include <wsutil/file_util.h>
 
+#include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
