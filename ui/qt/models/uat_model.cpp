@@ -717,13 +717,13 @@ bool UatModel::removeRows(int row, int count, const QModelIndex &/*parent*/)
     return true;
 }
 
-QModelIndex UatModel::copyRow(QModelIndex original)
+QModelIndex UatModel::copyRow(QModelIndex original, int row)
 {
     if (! original.isValid())
         return QModelIndex();
 
     // The copy is an own record, which comes before the inherited records
-    int newRow = ownRowCount();
+    int newRow = (row < 0) ? ownRowCount() : qMin(row, ownRowCount());
     int srcRow = original.row() >= newRow ? original.row() + 1 : original.row();
 
     beginInsertRows(QModelIndex(), newRow, newRow);

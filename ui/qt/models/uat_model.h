@@ -121,9 +121,10 @@ public:
     /**
      * @brief Copies an existing row and inserts the copy.
      * @param original The model index of the row to copy.
+     * @param row The row to insert the copy at, after the own rows if -1.
      * @return The model index of the new copied row.
      */
-    QModelIndex copyRow(QModelIndex original);
+    QModelIndex copyRow(QModelIndex original, int row = -1);
 
     /**
      * @brief Moves a row from one position to another.
