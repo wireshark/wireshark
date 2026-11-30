@@ -101639,6 +101639,31 @@ class TestDissectMacLte:
             ), encoding='utf-8', env=test_env, timeout=120)
         assert stdout.splitlines() == ['134\t10\t5\t3', '135\t10\t5\t3']
 
+    def test_mac_lte_msg3_truncated(self, cmd_tshark, capture_file, test_env):
+        '''maclte_framed_robustness.pcap.gz frame 4 is an UL CCCH PDU cut so
+        that the 6-byte Msg3 copy runs past the captured data. It gives no
+        malformed packet and no Msg3 entry is made: the contention
+        resolution identity of frame 5 finds no earlier Msg3 (before
+        "MAC-LTE: Copy the Msg3 CCCH bytes before changing the Msg3 table"
+        the entry kept uninitialised data, found by valgrind). Frame 4 is not
+        compared between the passes: the Msg3 copy is only done on the first
+        pass.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('maclte_framed_robustness.pcap.gz'),
+                    '-Y', '_ws.malformed',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('maclte_framed_robustness.pcap.gz'),
+                    '-Y', 'frame.number == 5',
+                    '-Tfields', '-eframe.number',
+                    '-emac-lte.control.ue-contention-resolution.msg3',
+                    '-emac-lte.control.ue-contention-resolution.identity',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            assert stdout.splitlines() == ['5\t\t414243444546']
+
 
 class TestDissectMacLteFramed:
     '''MAC-LTE-FRAMED: Exported PDU frames that name "mac-lte-framed" carry
@@ -101682,6 +101707,25 @@ class TestDissectMacLteFramed:
                 ), encoding='utf-8', env=test_env, timeout=120))
         assert outputs[0] == outputs[1]
         assert count_output(outputs[0]) > 100
+
+    def test_mac_lte_framed_unknown_tag(self, cmd_tshark, capture_file, test_env):
+        '''maclte_framed_robustness.pcap.gz frame 2 has an unknown context
+        tag (0x7f) between two valid frames: it is shown as an unknown UDP
+        framing tag warning and not decoded, the valid frames 1 and 3 still
+        decode, and one and two passes give the same result (before
+        "MAC-LTE: Do not free the info struct that the framed caller owns"
+        the frame freed the context kept in the file scope memory, found by
+        ASAN).'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            outputs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('maclte_framed_robustness.pcap.gz'),
+                    '-Y', 'frame.number in {1, 2, 3}',
+                    '-Tfields', '-eframe.number', '-emac-lte.lcid',
+                    '-emac-lte.unknown-udp-framing-tag', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=60))
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == ['1\t0x1f\t\t', '2\t\t1\t', '3\t0x1f\t\t']
 
 
 class TestDissectMacNr:
