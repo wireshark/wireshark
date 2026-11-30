@@ -1721,7 +1721,11 @@ http2_get_request_full_uri(packet_info *pinfo, http2_session_t *http2_session, u
         if (stream_info->is_stream_http_connect && !stream_info->protocol) {
             uri = wmem_strdup(pinfo->pool, stream_info->authority);
         } else {
-            uri = wmem_strdup_printf(pinfo->pool, "%s://%s%s", stream_info->scheme, stream_info->authority, stream_info->path);
+            uri = wmem_strdup_printf(pinfo->pool, "%s%s%s%s",
+                                     stream_info->scheme ? stream_info->scheme : "",
+                                     stream_info->scheme ? "://" : "",
+                                     stream_info->authority,
+                                     stream_info->path ? stream_info->path : "");
         }
     }
     return uri;
@@ -1931,7 +1935,11 @@ static unsigned read_integer(http2_header_repr_info_t *header_repr_info,
     }
 
     for(; p < len; ++p, shift += 7) {
-        n += (buf[p] & 0x7F) << shift;
+        /* Shifting by 32 or more is undefined; nghttp2 does the real
+         * decoding, this is only used to track the progress. */
+        if (shift < 32) {
+            n += (unsigned)(buf[p] & 0x7F) << shift;
+        }
 
         if((buf[p] & 0x80) == 0) {
             header_repr_info->complete = true;
@@ -2989,76 +2997,51 @@ http2_follow_conv_filter(epan_dissect_t *edt _U_, packet_info *pinfo, unsigned *
     return NULL;
 }
 
-static uint32_t
-get_http2_stream_count(unsigned streamid)
+/* Find the closest stream id at or below (le) or above (ge) sub_stream_id
+ * from the keys of the stream, without probing every possible id. */
+static bool
+http2_get_stream_id_closest(unsigned streamid, unsigned sub_stream_id, bool le, unsigned *sub_stream_id_out)
 {
-    uint32_t result = 0;
-    uint32_t key;
+    // HTTP/2 Stream IDs are always 31 bit.
+    unsigned id = sub_stream_id & MASK_HTTP2_STREAMID;
+    bool found = false;
+    unsigned best = 0;
     GHashTable *entry;
     GList *entry_set, *it;
-
-    entry = (GHashTable*)g_hash_table_lookup(streamid_hash, GUINT_TO_POINTER(streamid));
-    if (entry != NULL) {
-        entry_set = g_hash_table_get_keys(entry);
-
-        /* this is a doubly-linked list, g_list_sort has the same time complexity */
-        for (it = entry_set; it != NULL; it = it->next) {
-            key = GPOINTER_TO_UINT(it->data);
-            result = key > result ? key : result;
-        }
-        g_list_free(entry_set);
-    }
-
-    return result;
-}
-
-static bool
-is_http2_stream_contains(unsigned streamid, int sub_stream_id)
-{
-    GHashTable *entry;
 
     entry = (GHashTable*)g_hash_table_lookup(streamid_hash, GUINT_TO_POINTER(streamid));
     if (entry == NULL) {
         return false;
     }
 
-    if (!g_hash_table_contains(entry, GINT_TO_POINTER(sub_stream_id))) {
-        return false;
+    entry_set = g_hash_table_get_keys(entry);
+    for (it = entry_set; it != NULL; it = it->next) {
+        unsigned key = GPOINTER_TO_UINT(it->data);
+        if (le ? key <= id : key >= id) {
+            if (!found || (le ? key > best : key < best)) {
+                best = key;
+                found = true;
+            }
+        }
     }
+    g_list_free(entry_set);
 
-    return true;
+    if (found) {
+        *sub_stream_id_out = best;
+    }
+    return found;
 }
 
 bool
 http2_get_stream_id_le(unsigned streamid, unsigned sub_stream_id, unsigned *sub_stream_id_out)
 {
-    // HTTP/2 Stream IDs are always 31 bit.
-    int max_id = (int)get_http2_stream_count(streamid);
-    int id = (int)(sub_stream_id & MASK_HTTP2_STREAMID);
-    if (id > max_id) {
-        id = max_id;
-    }
-    for (; id >= 0; id--) {
-        if (is_http2_stream_contains(streamid, id)) {
-            *sub_stream_id_out = (unsigned)id;
-            return true;
-        }
-    }
-    return false;
+    return http2_get_stream_id_closest(streamid, sub_stream_id, true, sub_stream_id_out);
 }
 
 bool
 http2_get_stream_id_ge(unsigned streamid, unsigned sub_stream_id, unsigned *sub_stream_id_out)
 {
-    // HTTP/2 Stream IDs are always 31 bit.
-    int max_id = (int)get_http2_stream_count(streamid);
-    for (int id = (int)(sub_stream_id & MASK_HTTP2_STREAMID); id <= max_id; id++) {
-        if (is_http2_stream_contains(streamid, id)) {
-            *sub_stream_id_out = (unsigned)id;
-            return true;
-        }
-    }
-    return false;
+    return http2_get_stream_id_closest(streamid, sub_stream_id, false, sub_stream_id_out);
 }
 
 static bool
@@ -3387,7 +3370,7 @@ dissect_body_data(proto_tree *tree, packet_info *pinfo, http2_session_t* h2sessi
                     body_info->content_type = wmem_strndup(wmem_file_scope(), "application/json", 16);
                     dissector_handle_t handle = dissector_get_string_handle(media_type_dissector_table, body_info->content_type);
                     metadata_used_for_media_type_handle.media_str = body_info->content_type_parameters;
-                    if (handle) {
+                    if (handle && !PINFO_FD_VISITED(pinfo)) {
                         dissector_add_uint("http2.streamid", stream_info->stream_id, handle);
                     }
                     dissector_try_uint_with_data(stream_id_content_type_dissector_table, stream_id,
@@ -3954,7 +3937,7 @@ adjust_window_size(tvbuff_t *tvb, packet_info *pinfo, http2_session_t* http2_ses
         if (!PINFO_FD_VISITED(pinfo)) {
             window_sizes_before->stream_window_size = http2_stream_info->oneway_stream_info[flow_index].current_window_size;
             if (ckd_add(&http2_stream_info->oneway_stream_info[flow_index].current_window_size, http2_stream_info->oneway_stream_info[flow_index].current_window_size, finalAdjustment)) {
-                http2_session->current_connection_window_size[flow_index] = increaseWindow ? INT32_MAX : INT32_MIN;
+                http2_stream_info->oneway_stream_info[flow_index].current_window_size = increaseWindow ? INT32_MAX : INT32_MIN;
             }
         }
 
