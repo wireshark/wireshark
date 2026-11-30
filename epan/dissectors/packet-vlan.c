@@ -152,7 +152,7 @@ static const true_false_string tfs_eligible_ineligible = { "Eligible", "Ineligib
 static bool
 capture_vlan(const unsigned char *pd, int offset, int len, capture_packet_info_t *cpinfo, const union wtap_pseudo_header *pseudo_header _U_ ) {
   uint16_t encap_proto;
-  if ( !BYTES_ARE_IN_FRAME(offset,len,5) )
+  if ( !BYTES_ARE_IN_FRAME(offset,len,6) )
     return false;
 
   encap_proto = pntohu16( &pd[offset+2] );
