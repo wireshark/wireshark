@@ -460,6 +460,10 @@ void UatDialog::on_buttonBox_helpRequested()
 
 void UatDialog::resizeColumns()
 {
+    // Without records only the headers would set the widths
+    if (uat_model_->rowCount() == 0)
+        return;
+
     for (int i = 0; i < uat_model_->columnCount(); i++) {
         ui->uatTreeView->resizeColumnToContents(i);
     }
