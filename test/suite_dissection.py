@@ -97303,6 +97303,20 @@ class TestDissectLbtru:
                         '-Y', 'frame.number == 100', '-V')
         assert sum('(list truncated)' in line for line in out) == 1
 
+    def test_lbtru_epdu_client_confusion(self, cmd_tshark, capture_file, test_env):
+        '''lbtru_epdu_client_confusion.pcap.gz has two LBT-RU DATA PDUs in
+        Exported PDUs without address or port tags, so the transport and
+        client conversation keys are the same. With sequence analysis on
+        (once a crash) both frames decode as DATA, with the same
+        result in one and two passes.'''
+        cap = capture_file('lbtru_epdu_client_confusion.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            results.append(self._run(cmd_tshark, test_env, *passes, *self.SEQ, '-r', cap, '-Tfields',
+                                     '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info'))
+        assert results[0] == results[1] == ['1\tLBT-RU\tDATA sqn 0x1', '2\tLBT-RU\tDATA sqn 0x2']
+
+
 
 class TestDissectLbttcp:
     '''Ultra Messaging LBT-TCP (TCP transport) from the synthetic capture
