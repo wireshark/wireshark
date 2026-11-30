@@ -81857,6 +81857,26 @@ class TestDissectIeee1609dot2:
             ), encoding='utf-8', env=test_env)
         assert stdout.split() == ['21', '22', '23']
 
+    def test_ieee1609dot2_crl_null_private(self, cmd_tshark, capture_file, test_env):
+        '''A SecuredCrl whose HeaderInfo has a requested certificate with
+        appPermissions, reached directly by the dissector table
+        ieee1609dot2.psid (frame 1) and through a signed Ieee1609Dot2Data
+        whose payload has psid 256 (frame 2). The placeholder certificate
+        is cut short, so both frames are malformed, but tshark must not
+        crash on the unset private data ("IEEE 1609.2: Do not dereference
+        NULL in SecuredCrl"); one pass and -2 give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ieee1609dot2_crl_null_private.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eieee1609dot2.hiPsid',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout.splitlines())
+        assert results[0] == results[1]
+        assert results[0] == ['1\t256\tMalformed Packet (Exception occurred)',
+                              '2\t256,256\tMalformed Packet (Exception occurred)']
+
 
 class TestDissectWsa:
     '''IEEE 1609.3 WAVE Service Advertisements (UPER) from the synthetic
