@@ -172,9 +172,12 @@ static const inap_err_t inap_err_tab[] = {
 
 # ROS stuff here XXX change when TCAP is redone.
 
-#.FN_BODY Code/local  VAL_PTR = &opcode
+#.FN_BODY Code/local  VAL_PTR = &local_code
+  /* A Code inside an ExtensionField must not replace the operation code */
+  uint32_t local_code = 0;
   %(DEFAULT_BODY)s
   if (is_ExtensionField == false){
+    opcode = local_code;
     if (inap_opcode_type == INAP_OPCODE_RETURN_ERROR){
       errorCode = opcode;
       col_append_str(actx->pinfo->cinfo, COL_INFO, val_to_str(actx->pinfo->pool, errorCode, inap_err_code_string_vals, "Unknown INAP error (%%u)"));
@@ -236,6 +239,9 @@ static const inap_err_t inap_err_tab[] = {
   obj_id = NULL;
   is_ExtensionField =true;
 
+#.FN_FTR ExtensionField
+  is_ExtensionField = false;
+
 #.FN_PARS Code/global FN_VARIANT = _str  VAL_PTR = &obj_id
 
 #.FN_BODY ExtensionField/value
@@ -247,7 +253,6 @@ static const inap_err_t inap_err_tab[] = {
     call_data_dissector(tvb_new_subset_remaining(tvb, offset), actx->pinfo, ext_tree);
     offset += tvb_reported_length_remaining(tvb, offset);
   }
-  is_ExtensionField = false;
 
 
 

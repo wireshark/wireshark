@@ -1465,10 +1465,13 @@ dissect_inap_CriticalityType(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned 
 
 static unsigned
 dissect_inap_T_code_local(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* A Code inside an ExtensionField must not replace the operation code */
+  uint32_t local_code = 0;
     offset = dissect_ber_integer(implicit_tag, actx, tree, tvb, offset, hf_index,
-                                                &opcode);
+                                                &local_code);
 
   if (is_ExtensionField == false){
+    opcode = local_code;
     if (inap_opcode_type == INAP_OPCODE_RETURN_ERROR){
       errorCode = opcode;
       col_append_str(actx->pinfo->cinfo, COL_INFO, val_to_str(actx->pinfo->pool, errorCode, inap_err_code_string_vals, "Unknown INAP error (%u)"));
@@ -1530,7 +1533,6 @@ dissect_inap_T_value(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _
     call_data_dissector(tvb_new_subset_remaining(tvb, offset), actx->pinfo, ext_tree);
     offset += tvb_reported_length_remaining(tvb, offset);
   }
-  is_ExtensionField = false;
 
 
 
@@ -1554,6 +1556,8 @@ dissect_inap_ExtensionField(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned o
 
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    ExtensionField_sequence, hf_index, ett_inap_ExtensionField);
+
+  is_ExtensionField = false;
 
   return offset;
 }
