@@ -594,13 +594,12 @@ mctp_reassemble(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mctp_tree,
 }
 
 static int
-dissect_mctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+dissect_mctp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         void *data)
 {
     const mctp_dissector_data *binding_data = (const mctp_dissector_data *)data;
     proto_tree *mctp_tree;
     unsigned len, ver, type, seq = 0, fst;
-    bool save_fragmented;
     proto_item *ti, *tti = NULL, *ver_ti;
     tvbuff_t *next_tvb;
     unsigned assembly;
@@ -698,8 +697,6 @@ dissect_mctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     pinfo->ptype = PT_MCTP;
     pinfo->srcport = tag;
     pinfo->destport = tag ^ 0x08; /* flip tag-owner bit */
-
-    save_fragmented = pinfo->fragmented;
 
     /* One assembly per terminus (DSP0236 8.6); decided on the first pass. */
     if (!PINFO_FD_VISITED(pinfo)) {
@@ -885,9 +882,36 @@ dissect_mctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         }
     }
 
+    return tvb_captured_length(tvb);
+}
+
+/* The message dissector changes pinfo->fragmented and the port numbers
+ * (used as the tag); put them back if an exception ends the dissection. */
+static int
+dissect_mctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+        void *data)
+{
+    bool save_fragmented = pinfo->fragmented;
+    port_type save_ptype = pinfo->ptype;
+    uint32_t save_srcport = pinfo->srcport;
+    uint32_t save_destport = pinfo->destport;
+    volatile int ret = 0;
+
+    TRY {
+        ret = dissect_mctp_message(tvb, pinfo, tree, data);
+    }
+    CATCH_ALL {
+        pinfo->fragmented = save_fragmented;
+        pinfo->ptype = save_ptype;
+        pinfo->srcport = save_srcport;
+        pinfo->destport = save_destport;
+        RETHROW;
+    }
+    ENDTRY;
+
     pinfo->fragmented = save_fragmented;
 
-    return tvb_captured_length(tvb);
+    return ret;
 }
 
 /* Vendor Defined - PCI / - IANA messages (DSP0236 13.1 Table 40, 13.2
