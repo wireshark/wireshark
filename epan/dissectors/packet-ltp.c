@@ -818,6 +818,11 @@ static int
 ltp_dissect_client_service_id_1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
 	ltp_client_service_data_t *csd = data;
 
+	/* Exported PDU calls this without client service data */
+	if (!csd) {
+		return 0;
+	}
+
 	uint64_t data_count = 0;
 	int parse_offset = 0;
 	int parse_length = tvb_reported_length(tvb);
@@ -853,6 +858,10 @@ ltp_dissect_client_service_id_1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 static int
 ltp_dissect_client_service_id_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
 	ltp_client_service_data_t *csd = data;
+
+	if (!csd) {
+		return 0;
+	}
 
 	if (csd->depth > 0) {
 		// disallow recursion on this service ID
@@ -896,8 +905,12 @@ ltp_dissect_client_service_id_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 }
 
 static int
-ltp_dissect_client_service_id_4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_) {
+ltp_dissect_client_service_id_4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
 	ltp_client_service_data_t *csd = data;
+
+	if (!csd) {
+		return 0;
+	}
 
 	uint64_t data_count = 0;
 	int parse_offset = 0;
