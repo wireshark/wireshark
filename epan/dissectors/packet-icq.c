@@ -489,6 +489,20 @@ decrypt_v5(unsigned char *bfr, uint32_t size,uint32_t key)
     }
 }
 
+/*
+ * Size of a 0xFE-separated field starting at offset, including the
+ * separator; the rest of the data if there is no separator.
+ */
+static unsigned
+icq_sep_field_size(tvbuff_t *tvb, unsigned offset, unsigned left)
+{
+    unsigned sep_offset;
+
+    if (left != 0 && tvb_find_uint8_length(tvb, offset, left, 0xfe, &sep_offset))
+        return sep_offset - offset + 1;
+    return left;
+}
+
 static void
 icqv5_decode_msgType(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned size, packet_info *pinfo)
 {
@@ -531,6 +545,10 @@ icqv5_decode_msgType(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned 
     };
 #define N_USER_ADDED_FIELDS array_length(user_added_field_descr)
 
+    if (size < 2) {
+        proto_tree_add_expert(tree, pinfo, &ei_icq_bad_length, tvb, offset, 0);
+        return;
+    }
     msgType = tvb_get_letohs(tvb, offset);
     subtree = proto_tree_add_subtree_format(tree, tvb, offset, size, ett_icq_body_parts, NULL,
                  "%s Message", val_to_str_const(msgType, msgTypeCode, "Unknown"));
@@ -543,6 +561,10 @@ icqv5_decode_msgType(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned 
          * XXX - does a MSG_AUTH message really have 3 bytes of information
          * rather than a length field?
          */
+        if (left < 2) {
+            proto_tree_add_expert(subtree, pinfo, &ei_icq_bad_length, tvb, offset, 0);
+            return;
+        }
         proto_tree_add_item(subtree, hf_icq_msg_length, tvb, offset, 2, ENC_LITTLE_ENDIAN);
         offset += 2;
         left -= 2;
@@ -561,8 +583,7 @@ icqv5_decode_msgType(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned 
     case MSG_URL:
         for (n = 0; n < N_URL_FIELDS; n++) {
             if (n != N_URL_FIELDS - 1) {
-                tvb_find_uint8_length(tvb, offset, left, 0xfe, &sep_offset);
-                sz = sep_offset - offset + 1;
+                sz = icq_sep_field_size(tvb, offset, left);
             } else {
                 sz = left;
             }
@@ -579,8 +600,7 @@ icqv5_decode_msgType(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned 
     case MSG_EMAIL:
     for (n = 0; n < N_EMAIL_FIELDS; n++) {
         if (n != N_EMAIL_FIELDS - 1) {
-            tvb_find_uint8_length(tvb, offset, left, 0xfe, &sep_offset);
-            sz = sep_offset - offset + 1;
+            sz = icq_sep_field_size(tvb, offset, left);
         } else {
             sz = left;
         }
@@ -611,8 +631,7 @@ icqv5_decode_msgType(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned 
     case MSG_AUTH_REQ:
         for (n = 0; n < N_AUTH_REQ_FIELDS; n++) {
             if (n != N_AUTH_REQ_FIELDS - 1) {
-                tvb_find_uint8_length(tvb, offset, left, 0xfe, &sep_offset);
-                sz = sep_offset - offset + 1;
+                sz = icq_sep_field_size(tvb, offset, left);
             } else {
                 sz = left;
             }
@@ -629,8 +648,7 @@ icqv5_decode_msgType(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned 
     case MSG_USER_ADDED:
     for (n = 0; n < N_USER_ADDED_FIELDS; n++) {
         if (n != N_USER_ADDED_FIELDS - 1) {
-            tvb_find_uint8_length(tvb, offset, left, 0xfe, &sep_offset);
-            sz = sep_offset - offset + 1;
+            sz = icq_sep_field_size(tvb, offset, left);
         } else {
             sz = left;
         }
