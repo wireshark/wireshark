@@ -36,6 +36,7 @@ static int proto_lix2;
 #include "packet-lix2-hf.c"
 
 static int ett_lix2_eps_indicationflags;
+static int ett_lix2_msisdn;
 #include "packet-lix2-ett.c"
 
 #include "packet-lix2-fn.c"
@@ -51,6 +52,7 @@ void proto_register_lix2(void) {
   /* List of subtrees */
   static int *ett[] = {
     &ett_lix2_eps_indicationflags,
+    &ett_lix2_msisdn,
 #include "packet-lix2-ettarr.c"
   };
 

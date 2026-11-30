@@ -81,18 +81,20 @@ SIPCellularAccessInfo/accessInfo sipaccessinfo
 
   offset = tvb_len;
 
-#.FN_BODY MSISDN
-  unsigned tvb_len;
+#.FN_BODY MSISDN VAL_PTR = &msisdn_tvb
+  tvbuff_t *msisdn_tvb = NULL;
 
   /*
    * Derived from the MSISDN defined in TS 23.003 [19] clause 3.3.
+   * Decode only the content, as the tag and length of an item of a
+   * SEQUENCE OF are not part of the value.
    */
-
-  tvb_len = tvb_reported_length(tvb);
-
-  dissect_e164_msisdn(tvb, actx->pinfo, tree, offset, tvb_len, E164_ENC_UTF8);
-
-  offset = tvb_len;
+%(DEFAULT_BODY)s
+  if (msisdn_tvb) {
+    dissect_e164_msisdn(msisdn_tvb, actx->pinfo,
+                        proto_item_add_subtree(actx->created_item, ett_lix2_msisdn),
+                        0, tvb_reported_length(msisdn_tvb), E164_ENC_UTF8);
+  }
 
 #
 # GTPv2 8.13 Protocol Configuration Options (PCO)

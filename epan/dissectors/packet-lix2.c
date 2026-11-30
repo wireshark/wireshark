@@ -1912,6 +1912,7 @@ static int hf_lix2_bER;                           /* OCTET_STRING */
 static int hf_lix2_alignedPER;                    /* OCTET_STRING */
 
 static int ett_lix2_eps_indicationflags;
+static int ett_lix2_msisdn;
 static int ett_lix2_XIRIPayload;
 static int ett_lix2_XIRIEvent;
 static int ett_lix2_IRIPayload;
@@ -2984,17 +2985,22 @@ dissect_lix2_PEI(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, 
 
 static unsigned
 dissect_lix2_MSISDN(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-  unsigned tvb_len;
+  tvbuff_t *msisdn_tvb = NULL;
 
   /*
    * Derived from the MSISDN defined in TS 23.003 [19] clause 3.3.
+   * Decode only the content, as the tag and length of an item of a
+   * SEQUENCE OF are not part of the value.
    */
+  offset = dissect_ber_constrained_restricted_string(implicit_tag, BER_UNI_TAG_NumericString,
+                                                        actx, tree, tvb, offset,
+                                                        1, 15, hf_index, &msisdn_tvb);
 
-  tvb_len = tvb_reported_length(tvb);
-
-  dissect_e164_msisdn(tvb, actx->pinfo, tree, offset, tvb_len, E164_ENC_UTF8);
-
-  offset = tvb_len;
+  if (msisdn_tvb) {
+    dissect_e164_msisdn(msisdn_tvb, actx->pinfo,
+                        proto_item_add_subtree(actx->created_item, ett_lix2_msisdn),
+                        0, tvb_reported_length(msisdn_tvb), E164_ENC_UTF8);
+  }
 
 
 
@@ -29596,6 +29602,7 @@ void proto_register_lix2(void) {
   /* List of subtrees */
   static int *ett[] = {
     &ett_lix2_eps_indicationflags,
+    &ett_lix2_msisdn,
     &ett_lix2_XIRIPayload,
     &ett_lix2_XIRIEvent,
     &ett_lix2_IRIPayload,
