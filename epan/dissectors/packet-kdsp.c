@@ -469,7 +469,12 @@ dissect_kdsp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
     proto_tree_add_item(kdsp_tree, hf_kdsp_ch_num_ch,          tvb, offset, 2, ENC_BIG_ENDIAN);
     numChan = tvb_get_ntohs(tvb, offset);
     offset += 2;
-    sub_item = proto_tree_add_item(kdsp_tree, hf_kdsp_ch_data, tvb, offset, 2046, ENC_NA);
+    /* The channel data ends 4 bytes before the end of the frame (rate, dwell) */
+    uint32_t ch_data_end = length + FRAME_HEADER_LEN - 4;
+    uint32_t ch_data_len = (ch_data_end > offset) ? ch_data_end - offset : 0;
+    if (ch_data_len > tvb_reported_length_remaining(tvb, offset))
+        ch_data_len = tvb_reported_length_remaining(tvb, offset);
+    sub_item = proto_tree_add_item(kdsp_tree, hf_kdsp_ch_data, tvb, offset, ch_data_len, ENC_NA);
     sub_tree = proto_item_add_subtree(sub_item, ett_ch_data);
 
     for(i = 0; i<numChan; i++) {
