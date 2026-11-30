@@ -633,7 +633,8 @@ extern const ws_in6_addr *tvb_get_ptr_ipv6(tvbuff_t tvb, int offset);
 
 ipv6_pinfo_t *p_get_ipv6_pinfo(packet_info *pinfo)
 {
-    return (ipv6_pinfo_t *)p_get_proto_data(pinfo->pool, pinfo, proto_ipv6, (pinfo->curr_proto_layer_num << 8) | IPV6_PROTO_PINFO);
+    /* The innermost IPv6 header seen so far; see dissect_ipv6(). */
+    return (ipv6_pinfo_t *)p_get_proto_data(pinfo->pool, pinfo, proto_ipv6, IPV6_PROTO_PINFO);
 }
 
 /* Return tree pointer (for tree root preference) */
@@ -1197,17 +1198,23 @@ capture_ipv6_exthdr(const unsigned char *pd, int offset, int len, capture_packet
     if (!BYTES_ARE_IN_FRAME(offset, len, 2))
         return false;
     nxt = pd[offset];
-    switch (nxt) {
-        case IP_PROTO_IPV6_FRAG:
-            advance = IPv6_FRAGMENT_HDR_SIZE;
-            break;
-        default:
-            advance = (pd[offset+1] + 1) << 3;
-            break;
-    }
+    advance = (pd[offset+1] + 1) << 3;
     if (!BYTES_ARE_IN_FRAME(offset, len, advance))
         return false;
     offset += advance;
+
+    return try_capture_dissector("ip.proto", nxt, pd, offset, len, cpinfo, pseudo_header);
+}
+
+static bool
+capture_ipv6_fraghdr(const unsigned char *pd, int offset, int len, capture_packet_info_t *cpinfo, const union wtap_pseudo_header *pseudo_header)
+{
+    uint8_t nxt;
+
+    if (!BYTES_ARE_IN_FRAME(offset, len, IPv6_FRAGMENT_HDR_SIZE))
+        return false;
+    nxt = pd[offset];
+    offset += IPv6_FRAGMENT_HDR_SIZE;
 
     return try_capture_dissector("ip.proto", nxt, pd, offset, len, cpinfo, pseudo_header);
 }
@@ -3304,6 +3311,11 @@ dissect_opts(tvbuff_t *tvb, int offset, proto_tree *tree, packet_info *pinfo, ws
                                 offset, opt_start + opt_len - offset, ENC_NA);
             expert_add_info(pinfo, ti, &ei_ipv6_opt_unknown_data);
             offset = opt_start + opt_len;
+        } else if (offset > opt_start + opt_len) {
+            /* The option dissector read more than the option length says;
+             * continue with the option the length points to. */
+            expert_add_info(pinfo, opt_ti.len, &ei_ipv6_opt_invalid_len);
+            offset = opt_start + opt_len;
         }
     }
 
@@ -4026,7 +4038,12 @@ dissect_ipv6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         ipv6_pinfo->ipv6_tree = ipv6_tree;
         ipv6_pinfo->ipv6_item_len = IPv6_HDR_SIZE;
     }
+    /* The layer-keyed copy is read by other dissectors (UET). The fixed key
+     * is what the extension header dissectors use: the outer header's chain
+     * has finished before an inner IPv6 header starts, so the innermost
+     * header replaces it. */
     p_add_proto_data(pinfo->pool, pinfo, proto_ipv6, (pinfo->curr_proto_layer_num << 8) | IPV6_PROTO_PINFO, ipv6_pinfo);
+    p_set_proto_data(pinfo->pool, pinfo, proto_ipv6, IPV6_PROTO_PINFO, ipv6_pinfo);
 
     /* Adjust the length of this tvbuff to include only the IPv6 datagram. */
     set_actual_length(tvb, IPv6_HDR_SIZE + plen);
@@ -6077,7 +6094,7 @@ proto_reg_handoff_ipv6(void)
     capture_dissector_add_uint("ip.proto", IP_PROTO_HOPOPT, ipv6_ext_cap_handle);
     ipv6_ext_cap_handle = create_capture_dissector_handle(capture_ipv6_exthdr, proto_ipv6_routing);
     capture_dissector_add_uint("ip.proto", IP_PROTO_IPV6_ROUTE, ipv6_ext_cap_handle);
-    ipv6_ext_cap_handle = create_capture_dissector_handle(capture_ipv6_exthdr, proto_ipv6_fraghdr);
+    ipv6_ext_cap_handle = create_capture_dissector_handle(capture_ipv6_fraghdr, proto_ipv6_fraghdr);
     capture_dissector_add_uint("ip.proto", IP_PROTO_IPV6_FRAG, ipv6_ext_cap_handle);
     ipv6_ext_cap_handle = create_capture_dissector_handle(capture_ipv6_exthdr, proto_ipv6_dstopts);
     capture_dissector_add_uint("ip.proto", IP_PROTO_IPV6_OPTS, ipv6_ext_cap_handle);
