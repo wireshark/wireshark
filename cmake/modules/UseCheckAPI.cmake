@@ -18,7 +18,7 @@ macro( CHECKAPI )
 	endif()
 
 	if( CHECKAPI_DEBUG )
-		set (CHECKAPI_SWITCHES ${CHECKAPI_SWITCHES --debug)
+		set (CHECKAPI_SWITCHES ${CHECKAPI_SWITCHES} --debug)
 	endif()
 
 	# The "checkAPI" target/prefix should probably be "checkapi".
