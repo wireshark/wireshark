@@ -496,6 +496,15 @@ isis_dissect_clvs(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offse
     int q;
     proto_tree    *clv_tree;
 
+    /*
+     * The CLV area starts at the header length given in the PDU (the
+     * callers pass an offset based on the fixed fields they dissected,
+     * and the tvbuff starts at the beginning of the PDU), and its length
+     * was computed from that header length.
+     */
+    if (offset < (int)isis->header_length)
+        offset = isis->header_length;
+
     while ( len != 0 ) {
         code = tvb_get_uint8(tvb, offset);
         offset += 1;

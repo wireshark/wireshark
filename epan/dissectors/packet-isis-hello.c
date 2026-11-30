@@ -699,10 +699,18 @@ dissect_hello_ip_authentication_clv(tvbuff_t *tvb, packet_info* pinfo _U_,
  * Name: dissect_hello_trill_neighbor_clv
  */
 static void
-dissect_hello_trill_neighbor_clv(tvbuff_t *tvb, packet_info* pinfo _U_,
+dissect_hello_trill_neighbor_clv(tvbuff_t *tvb, packet_info* pinfo,
         proto_tree *tree, int offset, isis_data_t *isis _U_, int length) {
 
-    uint8_t size = (tvb_get_uint8(tvb, offset)) & 0x1f;
+    uint8_t size;
+
+    if (length < 1) {
+        proto_tree_add_expert_format_remaining(tree, pinfo, &ei_isis_hello_short_clv, tvb, offset,
+                "Short TRILL neighbor TLV (%d vs 1)", length);
+        return;
+    }
+
+    size = (tvb_get_uint8(tvb, offset)) & 0x1f;
 
     if(size==0)
         size=6;
@@ -738,8 +746,8 @@ dissect_hello_trill_neighbor_clv(tvbuff_t *tvb, packet_info* pinfo _U_,
  * Name: dissect_hello_reverse_metric_clv
  */
 static void
-dissect_hello_reverse_metric_clv(tvbuff_t *tvb, packet_info* pinfo _U_,
-        proto_tree *tree, int offset, isis_data_t *isis _U_, int length _U_) {
+dissect_hello_reverse_metric_clv(tvbuff_t *tvb, packet_info* pinfo,
+        proto_tree *tree, int offset, isis_data_t *isis _U_, int length) {
 
     uint32_t sub_length;
 
@@ -750,12 +758,23 @@ dissect_hello_reverse_metric_clv(tvbuff_t *tvb, packet_info* pinfo _U_,
         NULL
     };
 
+    if (length < 5) {
+        proto_tree_add_expert_format_remaining(tree, pinfo, &ei_isis_hello_short_clv, tvb, offset,
+                "Short Reverse Metric TLV (%d vs 5)", length);
+        return;
+    }
+
     proto_tree_add_bitmask(tree, tvb, offset, hf_isis_hello_reverse_metric_flags, ett_isis_hello_reverse_metric_flags, flags, ENC_NA);
     offset += 1;
     proto_tree_add_item(tree, hf_isis_hello_reverse_metric_metric, tvb, offset, 3, ENC_BIG_ENDIAN);
     offset += 3;
     proto_tree_add_item_ret_uint(tree, hf_isis_hello_reverse_metric_sub_length, tvb, offset, 1, ENC_BIG_ENDIAN, &sub_length);
     offset += 1;
+    if (sub_length > (unsigned)(length - 5)) {
+        proto_tree_add_expert_format_remaining(tree, pinfo, &ei_isis_hello_short_clv, tvb, offset,
+                "Reverse Metric sub-TLV length %u exceeds the %d bytes left", sub_length, length - 5);
+        return;
+    }
     if (sub_length > 0) {
         proto_tree_add_item(tree, hf_isis_hello_reverse_metric_sub_data, tvb, offset, sub_length, ENC_NA);
     }

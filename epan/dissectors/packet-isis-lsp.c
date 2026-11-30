@@ -1214,6 +1214,13 @@ dissect_bierinfo_subtlv (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         }
         subsub_type = tvb_get_uint8(tvb, offset);
         subsub_len  = tvb_get_uint8(tvb, offset+1);
+        if ((int)subsub_len > len - 2) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_isis_lsp_malformed_subtlv,
+                    tvb, offset, len,
+                    "Invalid sub-sub-TLV length (%u) bytes: only %d bytes left",
+                    subsub_len, len - 2);
+            return;
+        }
         subsub_tree = proto_tree_add_subtree(tree, tvb, offset, subsub_len+2,
                                              ett_isis_lsp_clv_bier_subsub_tlv,
                                              &ti_subsub, "sub-subTLV");
@@ -1461,6 +1468,12 @@ dissect_lsp_ext_ip_reachability_clv(tvbuff_t *tvb, packet_info* pinfo, proto_tre
                 clv_offset = offset + len + 1 + i; /* skip the total subtlv len indicator */
                 clv_code = tvb_get_uint8(tvb, clv_offset);
                 clv_len  = tvb_get_uint8(tvb, clv_offset+1);
+                if (subclvs_len - i < 2 || clv_len > subclvs_len - i - 2) {
+                    proto_tree_add_expert_format(subtree, pinfo, &ei_isis_lsp_short_clv,
+                                                 tvb, clv_offset, subclvs_len - i,
+                                                 "Sub-TLV length %u exceeds the bytes left in the sub-TLVs", clv_len);
+                    break;
+                }
                 subclv_tree = proto_tree_add_subtree(subtree, tvb, clv_offset, clv_len + 2,
                                                  ett_isis_lsp_clv_ip_reach_subclv,
                                                  &ti_subclvs, "subTLV");
@@ -1535,8 +1548,9 @@ dissect_isis_grp_address_clv(tvbuff_t *tvb, packet_info* pinfo _U_, proto_tree *
                 proto_tree_add_uint(rt_tree, hf_isis_lsp_grp_macaddr_length, tvb, offset, 1, subtlv_len);
 
                 if(subtlv_len < 5) {
-                    length -= subtlv_len;
-                    offset += subtlv_len;
+                    /* Skip the length byte and the value */
+                    length -= subtlv_len + 1;
+                    offset += subtlv_len + 1;
                     break;
                 }
 
@@ -1601,8 +1615,9 @@ dissect_isis_grp_address_clv(tvbuff_t *tvb, packet_info* pinfo _U_, proto_tree *
                 proto_tree_add_uint(rt_tree, hf_isis_lsp_grp_ipv4addr_length, tvb, offset, 1, subtlv_len);
 
                 if(subtlv_len < 5) {
-                    length -= subtlv_len;
-                    offset += subtlv_len;
+                    /* Skip the length byte and the value */
+                    length -= subtlv_len + 1;
+                    offset += subtlv_len + 1;
                     break;
                 }
 
@@ -1667,8 +1682,9 @@ dissect_isis_grp_address_clv(tvbuff_t *tvb, packet_info* pinfo _U_, proto_tree *
                 proto_tree_add_uint(rt_tree, hf_isis_lsp_grp_ipv6addr_length, tvb, offset, 1, subtlv_len);
 
                 if(subtlv_len < 5) {
-                    length -= subtlv_len;
-                    offset += subtlv_len;
+                    /* Skip the length byte and the value */
+                    length -= subtlv_len + 1;
+                    offset += subtlv_len + 1;
                     break;
                 }
 
@@ -2257,6 +2273,12 @@ dissect_lsp_ipv6_reachability_clv(tvbuff_t *tvb, packet_info* pinfo, proto_tree 
                 clv_offset = offset + len + 1 + i; /* skip the total subtlv len indicator */
                 clv_code = tvb_get_uint8(tvb, clv_offset);
                 clv_len  = tvb_get_uint8(tvb, clv_offset+ 1);
+                if (subclvs_len - i < 2 || clv_len > subclvs_len - i - 2) {
+                    proto_tree_add_expert_format(subtree, pinfo, &ei_isis_lsp_short_clv,
+                                                 tvb, clv_offset, subclvs_len - i,
+                                                 "Sub-TLV length %u exceeds the bytes left in the sub-TLVs", clv_len);
+                    break;
+                }
                 subtree2 = proto_tree_add_subtree_format(subtree, tvb, clv_offset, clv_len + 2,
                                                          ett_isis_lsp_clv_ip_reach_subclv,
                                                          &ti_subclvs, "subTLV");
@@ -2273,7 +2295,7 @@ dissect_lsp_ipv6_reachability_clv(tvbuff_t *tvb, packet_info* pinfo, proto_tree 
             }
             len += 1 + subclvs_len;
         } else {
-            proto_tree_add_uint_format(subtree, hf_isis_lsp_ext_ip_reachability_subclvs_len, tvb, offset, len, 0, "no sub-TLVs present");
+            proto_tree_add_uint_format(subtree, hf_isis_lsp_ext_ip_reachability_subclvs_len, tvb, offset+len, 0, 0, "no sub-TLVs present");
         }
         offset += len;
         length -= len;
@@ -2696,13 +2718,18 @@ dissect_isis_lsp_clv_mt_cap_spb_instance(tvbuff_t *tvb, packet_info *pinfo,
     }
 }
 static void
-dissect_isis_lsp_clv_mt_cap_spb_oalg(tvbuff_t   *tvb,
-    proto_tree *tree, int offset, int subtype _U_, int sublen _U_)
+dissect_isis_lsp_clv_mt_cap_spb_oalg(tvbuff_t   *tvb, packet_info *pinfo,
+    proto_tree *tree, int offset, int subtype _U_, int sublen)
 {
+    if (sublen < 4) {
+        proto_tree_add_expert_format_remaining(tree, pinfo, &ei_isis_lsp_short_clv, tvb, offset,
+                              "Short SPB Opaque Algorithm subTLV (%d vs 4)", sublen);
+        return;
+    }
 
     proto_tree_add_item(tree, hf_isis_lsp_mt_cap_spb_opaque_algorithm, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
-    proto_tree_add_item(tree, hf_isis_lsp_mt_cap_spb_opaque_information, tvb, offset, -1, ENC_NA);
+    proto_tree_add_item(tree, hf_isis_lsp_mt_cap_spb_opaque_information, tvb, offset, sublen - 4, ENC_NA);
 
 }
 static void
@@ -2861,7 +2888,7 @@ dissect_isis_lsp_clv_mt_cap(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree,
                 dissect_isis_lsp_clv_mt_cap_spb_instance(tvb, pinfo, tree, offset, subtype, subtlvlen);
             }
             else if (subtype == 0x02) { /* OALG */
-                dissect_isis_lsp_clv_mt_cap_spb_oalg(tvb, tree, offset, subtype, subtlvlen);
+                dissect_isis_lsp_clv_mt_cap_spb_oalg(tvb, pinfo, tree, offset, subtype, subtlvlen);
             }
             else if (subtype == 0x03) { /* SPBM Service Identifier */
                 dissect_isis_lsp_clv_mt_cap_spbm_service_identifier(tvb, pinfo, tree, offset, subtype, subtlvlen);
@@ -4164,11 +4191,11 @@ dissect_lsp_mt_is_reachability_clv(tvbuff_t *tvb, packet_info* pinfo, proto_tree
  */
 static void
 dissect_lsp_ori_buffersize_clv(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offset,
-    isis_data_t *isis, int length)
+    isis_data_t *isis _U_, int length)
 {
     if ( length != 2 ) {
         proto_tree_add_expert_format_remaining(tree, pinfo, &ei_isis_lsp_short_clv, tvb, offset,
-                "short lsp partition DIS(%d vs %d)", length, isis->system_id_len );
+                "Invalid originating LSP buffer size length (%d vs 2)", length );
         return;
     }
     /*
