@@ -81135,6 +81135,26 @@ class TestDissectIcq:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['48\t3', '49\t2,2']
 
+    def test_icq_multi_entries(self, cmd_tshark, capture_file, test_env):
+        '''SRV_MULTI entries (icq_multi_fanout.pcap.gz): frame 1 has three
+        consistent entries, each shown once; frame 2 is a tree of depth 4
+        whose pktSz values make the entries overlap, so only the first
+        entries are decoded and the icq.bad_length expert info is shown
+        instead of a fan-out ("ICQ: Bound SRV_MULTI entries to the data
+        they cover"). One pass and -2 give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('icq_multi_fanout.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eicq.server_cmd',
+                    '-eicq.multi.num_packets', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout.splitlines())
+        assert results[0] == results[1]
+        assert results[0] == [
+            '1\t530,0,0,0\t3\tUnknown command,Unknown command,Unknown command',
+            '2\t530,530,530\t2,2,2\tInvalid length,Invalid length']
+
 
 class TestDissectId3v2:
     @staticmethod
