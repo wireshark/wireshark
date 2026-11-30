@@ -17,6 +17,7 @@
 #include <epan/conversation.h>
 #include <epan/prefs.h>
 #include <epan/addr_resolv.h>
+#include <epan/exceptions.h>
 
 #include "packet-ipmi.h"
 
@@ -78,6 +79,8 @@ typedef wmem_list_t ipmi_request_list_t;
 /* Per-command data */
 typedef struct {
 	uint32_t		matched_frame_num;
+	/* Response for which no request was found: no saved request data */
+	bool			unmatched_rsp;
 	uint32_t		saved_data[NSAVED_DATA];
 } ipmi_cmd_data_t;
 
@@ -359,6 +362,8 @@ match_request_response(ipmi_packet_data_t * data, const ipmi_header_t * hdr,
 
 			/* delete request data */
 			wmem_free(wmem_file_scope(), rq);
+		} else {
+			rs_data->unmatched_rsp = true;
 		}
 
 		/* save command data pointer in frame */
@@ -445,7 +450,7 @@ add_command_info(packet_info *pinfo, const ipmi_cmd_t * cmd,
 }
 
 static int
-dissect_ipmi_cmd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+dissect_ipmi_cmd_level(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 		int hf_parent_item, int ett_tree, const ipmi_context_t * ctx)
 {
 	ipmi_packet_data_t * data;
@@ -791,6 +796,30 @@ dissect_ipmi_cmd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 	return tvb_captured_length(tvb);
 }
 
+static int
+dissect_ipmi_cmd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+		int hf_parent_item, int ett_tree, const ipmi_context_t * ctx)
+{
+	ipmi_packet_data_t * data = get_packet_data(pinfo);
+	uint8_t saved_curr = data->curr_level;
+	uint8_t saved_next = data->next_level;
+	volatile int ret = 0;
+
+	/* A command handler may throw an exception (truncated data); the nest
+	 * levels must be restored then too, or the next dissection of the
+	 * frame would start at a stale level. */
+	TRY {
+		ret = dissect_ipmi_cmd_level(tvb, pinfo, tree, hf_parent_item, ett_tree, ctx);
+	}
+	FINALLY {
+		data->curr_level = saved_curr;
+		data->next_level = saved_next;
+	}
+	ENDTRY;
+
+	return ret;
+}
+
 /* Get currently parsed message header */
 const ipmi_header_t * ipmi_get_hdr(packet_info * pinfo)
 {
@@ -823,6 +852,7 @@ void ipmi_set_data(packet_info *pinfo, unsigned idx, uint32_t value)
 bool ipmi_get_data(packet_info *pinfo, unsigned idx, uint32_t * value)
 {
 	ipmi_packet_data_t * data = get_packet_data(pinfo);
+	ipmi_cmd_data_t * cd;
 
 	/* check bounds */
 	if (data->curr_level >= MAX_NEST_LEVEL || idx >= NSAVED_DATA || !data->curr_frame ) {
@@ -830,7 +860,15 @@ bool ipmi_get_data(packet_info *pinfo, unsigned idx, uint32_t * value)
 	}
 
 	/* get data */
-	*value = data->curr_frame->cmd_data[data->curr_level]->saved_data[idx];
+	cd = data->curr_frame->cmd_data[data->curr_level];
+	if (!cd) {
+		return false;
+	}
+	/* a response without a matching request has no saved request data */
+	if (cd->unmatched_rsp) {
+		return false;
+	}
+	*value = cd->saved_data[idx];
 	return true;
 }
 

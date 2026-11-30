@@ -87106,7 +87106,7 @@ class TestDissectIpmiStorage:
             ['146', '', '0x000157', ''],
             ['148', '', '', '010000000200000003000000'],
             ['150', '2', '', ''],
-            ['151', '5', '', ''],
+            ['151', '', '', '0010000005000000'],   # response without a request
         ]
         rows = self.stor_fields(cmd_tshark, capture_file, test_env,
                 'ipmi.st5b.log_type', 'ipmi.st5b.num_entries', 'ipmi.st5b.iana',
