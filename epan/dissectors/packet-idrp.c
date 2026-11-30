@@ -529,6 +529,7 @@ static int dissect_BISPDU_UPDATE(tvbuff_t * tvb, int offset, proto_tree * tree)
     uint16_t nb_unfeasible_routes;
     uint16_t path_attrs_len;
     int     path_attrs_start_offset;
+    int     path_attr_end_offset;
     uint8_t path_attr_type;
     uint16_t path_attr_len;
     int     start_offset;
@@ -576,6 +577,7 @@ static int dissect_BISPDU_UPDATE(tvbuff_t * tvb, int offset, proto_tree * tree)
         proto_tree_add_item(tree, hf_idrp_update_path_attr_length, tvb,
                 offset, 2, ENC_BIG_ENDIAN);
         offset += 2;
+        path_attr_end_offset = offset + path_attr_len;
         /* Path attribute value */
         switch (path_attr_type) {
             case IDRP_PATH_ATTR_TYPE_ROUTE_SEPARATOR:
@@ -906,6 +908,11 @@ static int dissect_BISPDU_UPDATE(tvbuff_t * tvb, int offset, proto_tree * tree)
                 break;
             default:
                 break;
+        }
+        /* Skip what the attribute length says is left of the value, e.g.
+           for unknown attributes. */
+        if (offset < path_attr_end_offset) {
+            offset = path_attr_end_offset;
         }
     }
 
