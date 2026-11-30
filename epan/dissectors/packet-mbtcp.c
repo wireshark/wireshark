@@ -716,10 +716,13 @@ get_mbtcp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data 
 /* Return length of Modbus RTU over TCP message */
 static unsigned
 get_mbrtu_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
-                  int offset _U_, void *data _U_)
+                  int offset, void *data _U_)
 {
     int packet_type;
     uint8_t function_code;
+
+    /* Look at the PDU that starts at offset, not at the start of the data. */
+    tvb = tvb_new_subset_remaining(tvb, offset);
 
     function_code = tvb_get_uint8(tvb, 1);
 
@@ -1390,7 +1393,7 @@ dissect_modbus_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *modbus_tr
             proto_tree_add_item(modbus_tree, hf_modbus_status, tvb, payload_start+1, 2, ENC_BIG_ENDIAN);
             proto_tree_add_item(modbus_tree, hf_modbus_event_count, tvb, payload_start+3, 2, ENC_BIG_ENDIAN);
             proto_tree_add_item(modbus_tree, hf_modbus_message_count, tvb, payload_start+5, 2, ENC_BIG_ENDIAN);
-            if (byte_cnt-6 > 0) {
+            if (byte_cnt > 6) {
                 byte_cnt -= 6;
                 event_index = 0;
                 event_tree = proto_tree_add_subtree(modbus_tree, tvb, payload_start+7, byte_cnt, ett_events, NULL, "Events");
