@@ -1643,6 +1643,10 @@ dissect_kafka_string_new(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, in
         pi = proto_tree_add_string_format_value(tree, hf_item, tvb, offset+len, 0, NULL, "<INVALID>");
         expert_add_info(pinfo, pi, &ei_kafka_bad_varint);
         return tvb_captured_length(tvb);
+    } else if (val > INT_MAX) {
+        pi = proto_tree_add_string_format_value(tree, hf_item, tvb, offset+len, 0, NULL, "<INVALID>");
+        expert_add_info(pinfo, pi, &ei_kafka_bad_string_length);
+        val = 0;
     } else if (val > 0) {
         // there is payload available, possibly with 0 octets
         if (p_display_string != NULL)
@@ -1701,6 +1705,11 @@ dissect_kafka_bytes_new(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
         pi = proto_tree_add_bytes_format_value(tree, hf_item, tvb, offset+len, 0, NULL, "<INVALID>");
         expert_add_info(pinfo, pi, &ei_kafka_bad_varint);
         return tvb_captured_length(tvb);
+    } else if (val > INT_MAX) {
+        pi = proto_tree_add_bytes_format_value(tree, hf_item, tvb, offset+len, 0, NULL, "<INVALID>");
+        expert_add_info(pinfo, pi, &ei_kafka_bad_bytes_length);
+        val = 0;
+        *p_invalid = true;
     } else if (val > 0) {
         // there is payload available, possibly with 0 octets
         proto_tree_add_item(tree, hf_item, tvb, offset+len, (int)val, ENC_NA);
@@ -1842,10 +1851,16 @@ dissect_kafka_record(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, in
 }
 
 static bool
-decompress_none(tvbuff_t *tvb, packet_info *pinfo _U_, int offset, uint32_t length _U_, tvbuff_t **decompressed_tvb, int *decompressed_offset)
+decompress_none(tvbuff_t *tvb, packet_info *pinfo _U_, int offset, uint32_t length, tvbuff_t **decompressed_tvb, int *decompressed_offset)
 {
-    *decompressed_tvb = tvb;
-    *decompressed_offset = offset;
+    /* the records end with the batch, not with the message set */
+    int remaining = tvb_reported_length_remaining(tvb, offset);
+
+    if (remaining < 0 || length > (unsigned)remaining) {
+        length = remaining < 0 ? 0 : (unsigned)remaining;
+    }
+    *decompressed_tvb = tvb_new_subset_length(tvb, offset, length);
+    *decompressed_offset = 0;
     return true;
 }
 
@@ -4274,6 +4289,38 @@ dissect_kafka_produce_request_topic(tvbuff_t *tvb, packet_info *pinfo, proto_tre
     proto_item_set_end(ti, tvb, offset);
 
     return offset;
+}
+
+/*
+ * RequiredAcks of a produce request: it follows the transactional id (version 3 and
+ * later), a nullable string.
+ */
+static int
+kafka_produce_acks(tvbuff_t *tvb, int offset, kafka_api_version_t api_version)
+{
+    if (api_version >= 9) {
+        uint64_t length;
+        unsigned len = tvb_get_varint(tvb, offset, FT_VARINT_MAX_LEN, &length, ENC_VARINT_PROTOBUF);
+
+        if (len == 0) {
+            return -1;
+        }
+        offset += len;
+        if (length > 1) {
+            if (length - 1 > (uint64_t)INT_MAX - (uint64_t)offset) {
+                return -1;
+            }
+            offset += (int)(length - 1);
+        }
+    } else if (api_version >= 3) {
+        int16_t length = tvb_get_ntohis(tvb, offset);
+
+        offset += 2;
+        if (length > 0) {
+            offset += length;
+        }
+    }
+    return tvb_get_ntohs(tvb, offset);
 }
 
 static int
@@ -10946,7 +10993,7 @@ dissect_kafka(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
                  * simply don't queue produce requests here. If it is a produce
                  * request with a non-zero RequiredAcks field it gets queued later.
                  */
-                if (tvb_get_ntohs(tvb, offset) == KAFKA_ACK_NOT_REQUIRED) {
+                if (kafka_produce_acks(tvb, offset, dissect_api_version) == KAFKA_ACK_NOT_REQUIRED) {
                     has_response = 0;
                 }
                 offset = dissect_kafka_produce_request(tvb, pinfo, kafka_tree, offset, dissect_api_version);
