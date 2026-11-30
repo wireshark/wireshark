@@ -88869,8 +88869,11 @@ class TestDissectIpsec:
             assert d['80'] == (0, '1', '0x11')       # 10.1.2.3 -> 10.4.5.6
             assert d['81'] == (12, '2', '0x01')
             # no matching SA, a pad length that is too large, no dissector, a payload shorter than the ICV
-            for n in (82, 83, 84, 85, 86, 91, 92, 98):
+            for n in (82, 83, 84, 85, 86, 92, 98):
                 assert d[str(n)][1:] == ('', ''), n
+            # the "fd00::/8" filter of its SA keeps its mask now ("ESP: Do not modify the SA
+            # address strings when matching")
+            assert d['91'] == (0, '1', '0x11')
             assert d['88'] == (0, '1', '0x11')       # IPv6
             assert d['90'] == (16, '2', '0x06')
             assert d['93'] == (0, '1', '0x11')       # protocol Any, IPv6
@@ -88880,7 +88883,8 @@ class TestDissectIpsec:
         # Authentication check only: the payload is shown without the ICV
         rows = self._fields(cmd_tshark, capture_file, test_env, 'frame.number >= 72 && frame.number <= 81',
                             ['frame.number', 'esp.icv', 'data.len'], self.AUTH)
-        assert [r[2] for r in rows] == ['32', '32', '', '32', '32', '32', '32', '32', '32', '28']
+        # frame 74 matches its masked SA (192.0.2.0/24) now that the mask is kept
+        assert [r[2] for r in rows] == ['32', '32', '44', '32', '32', '32', '32', '32', '32', '28']
 
     def test_ipsec_twofish_bad_length(self, cmd_tshark, capture_file, test_env):
         '''A TWOFISH-CBC SA with ciphertext that is not a multiple of the block

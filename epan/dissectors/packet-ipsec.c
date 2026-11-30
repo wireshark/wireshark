@@ -1104,15 +1104,16 @@ filter_address_match(wmem_allocator_t* scope, char *addr, char *filter, int typ)
       case IPSEC_SA_ANY:
         return true;
       case IPSEC_SA_IPV4:
-        if (!get_full_ipv4_addr(addr_hex, addr))
+        /* The parsers overwrite the '/' of a mask: work on copies. */
+        if (!get_full_ipv4_addr(addr_hex, wmem_strdup(scope, addr)))
             return false;
-        if (!get_full_ipv4_addr(filter_hex, filter))
+        if (!get_full_ipv4_addr(filter_hex, wmem_strdup(scope, filter)))
             return false;
         break;
       case IPSEC_SA_IPV6:
-        if (get_full_ipv6_addr(scope, addr_hex, addr))
+        if (get_full_ipv6_addr(scope, addr_hex, wmem_strdup(scope, addr)))
             return false;
-        if (get_full_ipv6_addr(scope, filter_hex, filter))
+        if (get_full_ipv6_addr(scope, filter_hex, wmem_strdup(scope, filter)))
             return false;
         break;
       case IPSEC_SA_UNKNOWN:
@@ -1533,7 +1534,7 @@ dissect_ah(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
   increment_dissection_depth(pinfo);
 
   if (pinfo->dst.type == AT_IPv6) {
-    ipv6_dissect_next(ah_nxt, next_tvb, pinfo, tree, (ws_ip6 *)data);
+    ipv6_dissect_next(ah_nxt, next_tvb, pinfo, tree, WS_IP6_PTR(data));
   } else {
     /* do lookup with the subdissector table */
     saved_match_uint  = pinfo->match_uint;
