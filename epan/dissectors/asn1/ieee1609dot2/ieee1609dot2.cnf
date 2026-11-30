@@ -95,6 +95,10 @@ SspRange/opaque                      ABBREV=srRange.opaque
   actx->private_data = (void*)wmem_new0(actx->pinfo->pool, ieee1609_private_data_t);
 #.END
 
+#.FN_HDR SecuredCrl
+  actx->private_data = (void*)wmem_new0(actx->pinfo->pool, ieee1609_private_data_t);
+#.END
+
 #.FN_BODY Ieee1609Dot2Content/unsecuredData
   ieee1609_private_data_t *my_private_data = (ieee1609_private_data_t*)actx->private_data;
 
@@ -132,8 +136,14 @@ SspRange/opaque                      ABBREV=srRange.opaque
 #.END
 
 #.FN_BODY PsidSsp/psid
+  uint64_t psid;
+  ieee1609_private_data_t *my_private_data = (ieee1609_private_data_t*)actx->private_data;
+
   offset = dissect_oer_constrained_integer_64b_no_ub(tvb, offset, actx, tree, hf_index,
-                                               0U, NO_BOUND, &((ieee1609_private_data_t*)actx->private_data)->psidssp, false);
+                                               0U, NO_BOUND, &psid, false);
+  if (my_private_data != NULL) {
+    my_private_data->psidssp = psid;
+  }
 
 #.FN_BODY ServiceSpecificPermissions/opaque
   tvbuff_t *ssp;
@@ -141,7 +151,7 @@ SspRange/opaque                      ABBREV=srRange.opaque
 
   offset = dissect_oer_octet_string(tvb, offset, actx, tree, hf_index,
                                        0, NO_BOUND, false, &ssp);
-  if (ssp) {
+  if (ssp && my_private_data != NULL && my_private_data->psidssp <= UINT32_MAX) {
     // Create subtree
     proto_tree *subtree = proto_item_add_subtree(actx->created_item, ett_ieee1609dot2_ssp);
     /* Call next dissector here */
