@@ -142,8 +142,11 @@ int barIconSize();
  * above it, the regular control size and the regular font, so the
  * controls grow with the zoomed text.  A QComboBox also drops the
  * explicit font Qt gives it on each control size change, so its text
- * follows the zoom.  The widget follows every later zoom change for its
- * lifetime; a repeated call only re-applies.  Declared on macOS only;
+ * follows the zoom.  A QPushButton or QDialogButtonBox loses its maximum
+ * height, here and in scaleSizeLimits(), since QMacStyle draws a push
+ * button that is not exactly its bezel height as a square bezel.  The
+ * widget follows every later zoom change for its lifetime; a repeated
+ * call only re-applies.  Declared on macOS only;
  * guard every call with Q_OS_MACOS.
  *
  * @param widget  the widget; nullptr is ignored.

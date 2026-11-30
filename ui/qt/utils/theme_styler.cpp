@@ -26,6 +26,7 @@
 #include <QPen>
 #include <QRectF>
 #include <QStyleOptionButton>
+#include <QStyleOptionComboBox>
 #include <QStyleOptionMenuItem>
 #include <QStyleOptionToolBar>
 #include <QStyleOptionToolButton>
@@ -35,6 +36,7 @@
 #ifdef Q_OS_MACOS
 #include <ui/qt/utils/themes/native_push_button.h>
 
+#include <QComboBox>
 #include <QFocusFrame>
 #include <QGuiApplication>
 #include <QPushButton>
@@ -255,6 +257,36 @@ static int macMenuItemShift(const QStyleOptionMenuItem *mi)
     return ZoomScaling::scaledPixels(macMenuItemTextIndent) - macMenuItemTextIndent;
 }
 #endif
+
+QRect ThemeStyler::subElementRect(SubElement element, const QStyleOption *option,
+    const QWidget *widget) const
+{
+    QRect rect = QProxyStyle::subElementRect(element, option, widget);
+#ifdef Q_OS_MACOS
+    // QMacStyle's layout item margins of these controls are larger below
+    // the bezel than above it, while it draws the bezel centered in the
+    // widget, and a small non-editable combo box (a popup button) lower
+    // still. Center the layout item rect there instead, keeping its size,
+    // so the bezels line up with the line edits next to them. The popup
+    // button offset is measured: three points puts its bezel level with a
+    // line edit of the same height. The base margins do not depend on the
+    // widget height, so neither do the corrected ones.
+    if ((element == SE_ComboBoxLayoutItem || element == SE_PushButtonLayoutItem)
+            && option && !(option->state & State_Mini) && rect.isValid()
+            && baseStyleName() == QLatin1String("macos")) {
+        int offset = 0;
+        if (element == SE_ComboBoxLayoutItem && (option->state & State_Small)) {
+            const QStyleOptionComboBox *combo = qstyleoption_cast<const QStyleOptionComboBox *>(option);
+            const QComboBox *comboBox = qobject_cast<const QComboBox *>(widget);
+            const bool editable = combo ? combo->editable : (comboBox && comboBox->isEditable());
+            if (!editable)
+                offset = 3;
+        }
+        rect.moveTop(option->rect.top() + (option->rect.height() - rect.height()) / 2 + offset);
+    }
+#endif
+    return rect;
+}
 
 QSize ThemeStyler::sizeFromContents(ContentsType type, const QStyleOption *option,
     const QSize &contentsSize, const QWidget *widget) const

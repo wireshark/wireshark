@@ -80,6 +80,27 @@ public:
         const QSize &contentsSize, const QWidget *widget = nullptr) const override;
 
     /**
+     * Return a sub-element rect of the base style, with the layout item
+     * rects of combo boxes and push buttons corrected on macOS.
+     *
+     * Layouts line up widgets by their layout item rects, which should
+     * cover the visible control. The macOS style returns layout item rects
+     * for combo boxes and push buttons that sit higher in the widget than
+     * the bezel it draws, by up to four points for a small non-editable
+     * combo box, so those controls end up below the line edits, labels and
+     * check boxes next to them. On the macOS base style these rects are
+     * moved to where the bezel is drawn. Mini controls, the other elements
+     * and the other styles are returned unchanged.
+     *
+     * @param element The sub-element.
+     * @param option The style option, may be null.
+     * @param widget The widget the rect is for, may be null.
+     * @return The rect of the sub-element.
+     */
+    QRect subElementRect(SubElement element, const QStyleOption *option,
+        const QWidget *widget = nullptr) const override;
+
+    /**
      * Draw a primitive through the base style, with two adjustments.
      *
      * On macOS 26 and later, item view check boxes are drawn on a
