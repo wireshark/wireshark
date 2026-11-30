@@ -2499,18 +2499,9 @@
   "TestDissectIpos": [
    "epan/dissectors/packet-ipos.c"
   ],
-  "TestDissectIpp": [
-   "epan/dissectors/packet-ipp.c"
-  ],
   "TestDissectIppusb": [
    "epan/dissectors/packet-ipp.c",
    "epan/dissectors/packet-ippusb.c"
-  ],
-  "TestDissectIpsec": [
-   "epan/dissectors/packet-ike.c",
-   "epan/dissectors/packet-ipsec.c",
-   "epan/dissectors/packet-x11.c",
-   "epan/dissectors/packet-x29.c"
   ],
   "TestDissectIpsecTcp": [
    "epan/dissectors/packet-ike.c",
@@ -2575,17 +2566,8 @@
    "epan/dissectors/packet-isis-lsp.c",
    "epan/dissectors/packet-isis-snp.c"
   ],
-  "TestDissectIsisCoverage": [
-   "epan/dissectors/packet-isis-hello.c",
-   "epan/dissectors/packet-isis-lsp.c",
-   "epan/dissectors/packet-isis-snp.c",
-   "epan/dissectors/packet-isis.c"
-  ],
   "TestDissectIsisHello": [
    "epan/dissectors/packet-isis-hello.c"
-  ],
-  "TestDissectIsisLsp": [
-   "epan/dissectors/packet-isis-lsp.c"
   ],
   "TestDissectIsisSnp": [
    "epan/dissectors/packet-isis-snp.c"
@@ -2652,10 +2634,6 @@
    "epan/dissectors/packet-rsl.c",
    "epan/dissectors/packet-x25.c"
   ],
-  "TestDissectIuup": [
-   "epan/dissectors/packet-iuup.c",
-   "epan/dissectors/packet-sdp.c"
-  ],
   "TestDissectIwarpDdpRdmap": [
    "epan/dissectors/packet-iwarp-ddp-rdmap.c"
   ],
@@ -2681,19 +2659,12 @@
    "epan/dissectors/file-jpeg.c",
    "epan/dissectors/packet-jpeg.c"
   ],
-  "TestDissectJson": [
-   "epan/dissectors/packet-json.c",
-   "epan/dissectors/packet-text-media.c"
-  ],
   "TestDissectJsonDictionary": [
    "epan/dissectors/packet-text-media.c",
    "epan/dissectors/packet-wsp.c"
   ],
   "TestDissectKadm5": [
    "epan/dissectors/packet-kadm5.c"
-  ],
-  "TestDissectKafkaCoverage": [
-   "epan/dissectors/packet-kafka.c"
   ],
   "TestDissectKdp": [
    "epan/dissectors/packet-kdp.c"
@@ -2745,11 +2716,6 @@
   "TestDissectL1Events": [
    "epan/dissectors/packet-l1-events.c"
   ],
-  "TestDissectL2tp": [
-   "epan/dissectors/packet-atm.c",
-   "epan/dissectors/packet-l2tp.c",
-   "epan/dissectors/packet-ppp.c"
-  ],
   "TestDissectLacp": [
    "epan/dissectors/packet-lacp.c"
   ],
@@ -2797,38 +2763,15 @@
    "epan/dissectors/packet-lbtru.c",
    "epan/dissectors/packet-lbttcp.c"
   ],
-  "TestDissectLbmc": [
-   "epan/dissectors/packet-lbmc.c",
-   "epan/dissectors/packet-lbmr.c",
-   "epan/dissectors/packet-lbtrm.c",
-   "epan/dissectors/packet-lbttcp.c",
-   "epan/dissectors/packet-pcap.c"
-  ],
-  "TestDissectLbmpdm": [
-   "epan/dissectors/packet-lbmpdm.c",
-   "epan/dissectors/packet-lbmpdmtcp.c"
-  ],
   "TestDissectLbmpdmTcp": [
    "epan/dissectors/packet-lbmpdm.c",
    "epan/dissectors/packet-lbmpdmtcp.c"
-  ],
-  "TestDissectLbmr": [
-   "epan/dissectors/packet-classicstun.c",
-   "epan/dissectors/packet-lbmr.c",
-   "epan/dissectors/packet-wireguard.c"
   ],
   "TestDissectLbmsrs": [
    "epan/dissectors/packet-lbmsrs.c"
   ],
   "TestDissectLbtrm": [
    "epan/dissectors/packet-lbtrm.c"
-  ],
-  "TestDissectLbtru": [
-   "epan/dissectors/packet-lbtru.c"
-  ],
-  "TestDissectLbttcp": [
-   "epan/dissectors/packet-lbttcp.c",
-   "epan/dissectors/packet-smpp.c"
   ],
   "TestDissectLcsap": [
    "epan/dissectors/packet-lcsap.c"
@@ -2846,17 +2789,6 @@
   ],
   "TestDissectLg8979": [
    "epan/dissectors/packet-lg8979.c"
-  ],
-  "TestDissectLi5g": [
-   "epan/dissectors/packet-HI2Operations.c",
-   "epan/dissectors/packet-dhcp.c",
-   "epan/dissectors/packet-li-ps-pdu.c",
-   "epan/dissectors/packet-li5g.c",
-   "epan/dissectors/packet-lix2.c",
-   "epan/dissectors/packet-radius.c",
-   "epan/dissectors/packet-rtp.c",
-   "epan/dissectors/packet-sip.c",
-   "epan/dissectors/packet-text-media.c"
   ],
   "TestDissectLiPsPdu": [
    "epan/dissectors/packet-li-ps-pdu.c",
@@ -5183,12 +5115,6 @@
   ],
   "TestDissectTapa": [
    "epan/dissectors/packet-tapa.c"
-  ],
-  "TestDissectTcap": [
-   "epan/dissectors/packet-ansi_tcap.c",
-   "epan/dissectors/packet-camel.c",
-   "epan/dissectors/packet-inap.c",
-   "epan/dissectors/packet-tcap.c"
   ],
   "TestDissectTcapGaps": [
    "epan/dissectors/packet-gsm_map.c"
