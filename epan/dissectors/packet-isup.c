@@ -4898,9 +4898,10 @@ dissect_bat_ase_Encapsulated_Application_Information(tvbuff_t *parameter_tvb, pa
   proto_tree *bat_ase_tree, *bat_ase_element_tree, *bat_ase_iwfa_tree;
   proto_item *bat_ase_element_item, *bat_ase_iwfa_item;
   uint8_t     identifier, content, BCTP_Indicator_field_1, BCTP_Indicator_field_2;
-  uint8_t     tempdata, element_no, number_of_indicators;
+  uint8_t     tempdata, element_no;
+  unsigned    number_of_indicators;
   uint16_t    sdp_length;
-  uint8_t     diagnostic_len;
+  unsigned    diagnostic_len;
   uint8_t     length_ind_len;
   unsigned    tempdata16;
   unsigned    content_len, length_indicator;
@@ -5026,7 +5027,7 @@ dissect_bat_ase_Encapsulated_Application_Information(tvbuff_t *parameter_tvb, pa
         offset = offset + 1;
 
         diagnostic_len = content_len - 1;
-        while (diagnostic_len > 0) {
+        while (diagnostic_len >= 3) {
           tempdata = tvb_get_uint8(parameter_tvb, offset);
           proto_tree_add_uint(bat_ase_element_tree, hf_BAT_ASE_Comp_Report_ident, parameter_tvb, offset, 1, tempdata);
           offset = offset + 1;
@@ -5139,7 +5140,8 @@ dissect_bat_ase_Encapsulated_Application_Information(tvbuff_t *parameter_tvb, pa
         break;
       case BEARER_REDIRECTION_INDICATORS :
         number_of_indicators = 0;
-        while (number_of_indicators < content_len) {
+        /* length_indicator 0 makes content_len wrap: show nothing */
+        while (length_indicator > 0 && number_of_indicators < content_len) {
           tempdata = tvb_get_uint8(parameter_tvb, offset);
           proto_tree_add_uint(bat_ase_element_tree, hf_bat_ase_bearer_redir_ind , parameter_tvb, offset, 1, tempdata);
           offset = offset + 1;
@@ -9849,12 +9851,19 @@ dissect_ansi_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree 
       /* call dissect_isup_message recursively */
     {
       uint8_t pa_message_type;
+      /* the nested message resets the tap values: keep the outer ones */
+      char    *saved_called  = tap_called_number;
+      char    *saved_calling = tap_calling_number;
+      uint8_t  saved_cause   = tap_cause_value;
       pa_message_type = tvb_get_uint8(parameter_tvb, 0);
       pass_along_tree = proto_tree_add_subtree_format(isup_tree, parameter_tvb, offset, -1,
                                             ett_isup_pass_along_message, NULL, "Pass-along: %s Message (%u)",
                                             val_to_str_ext_const(pa_message_type, &isup_message_type_value_acro_ext, "reserved"),
                                             pa_message_type);
       dissect_ansi_isup_message(parameter_tvb, pinfo, pass_along_tree, itu_isup_variant, circuit_id);
+      tap_called_number  = saved_called;
+      tap_calling_number = saved_calling;
+      tap_cause_value    = saved_cause;
       break;
     }
     case MESSAGE_TYPE_CIRC_GRP_RST_ACK:
@@ -10147,6 +10156,10 @@ dissect_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup
       /* call dissect_isup_message recursively */
     {
       uint8_t pa_message_type;
+      /* the nested message resets the tap values: keep the outer ones */
+      char    *saved_called  = tap_called_number;
+      char    *saved_calling = tap_calling_number;
+      uint8_t  saved_cause   = tap_cause_value;
       pa_message_type = tvb_get_uint8(parameter_tvb, 0);
       pass_along_tree = proto_tree_add_subtree_format(isup_tree, parameter_tvb, offset, -1,
                                             ett_isup_pass_along_message, NULL,
@@ -10154,6 +10167,9 @@ dissect_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup
                                             val_to_str_ext_const(pa_message_type, &isup_message_type_value_acro_ext, "reserved"),
                                             pa_message_type);
       dissect_isup_message(parameter_tvb, pinfo, pass_along_tree, itu_isup_variant, circuit_id);
+      tap_called_number  = saved_called;
+      tap_calling_number = saved_calling;
+      tap_cause_value    = saved_cause;
       break;
     }
     case MESSAGE_TYPE_CIRC_GRP_RST_ACK:
