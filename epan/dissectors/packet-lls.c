@@ -28,6 +28,9 @@
 
 #define LLS_PORT 4937 // IANA Registered (atsc-mh-ssc)
 
+/* Maximum size of an inflated table payload (1 MiB) */
+#define LLS_MAX_TABLE_SIZE (1024 * 1024)
+
 void proto_reg_handoff_lls(void);
 void proto_register_lls(void);
 
@@ -102,7 +105,7 @@ dissect_lls_table_payload(uint8_t lls_table_id, tvbuff_t *tvb, packet_info *pinf
     }
 
     proto_tree *uncompress_tree = proto_item_add_subtree(ti, ett_lls_table_payload);
-    tvbuff_t *uncompress_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, len);
+    tvbuff_t *uncompress_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, len, LLS_MAX_TABLE_SIZE);
     proto_tree *xml_tree = NULL;
     if (uncompress_tvb) {
         const char *table_type_short = val_to_str_const(lls_table_id, hf_lls_table_type_short_vals, "Unknown");
@@ -273,7 +276,7 @@ proto_register_lls(void)
     static ei_register_info ei[] = {
         { &ei_lls_table_decompression_failed,
           { "lls.table.decompression.failed", PI_MALFORMED, PI_ERROR,
-            "LLS table payload decompression failed",
+            "LLS table payload decompression failed or longer than 1 MiB",
             EXPFILL }
         },
     };
