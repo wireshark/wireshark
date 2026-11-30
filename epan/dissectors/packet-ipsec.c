@@ -2382,7 +2382,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
               uint8_t *aad = wmem_alloc(pinfo->pool, ESP_HEADER_LEN + 4);
               tvb_memcpy(tvb, aad, 0, 4);
               phtonu32(&aad[4], sn_upper);
-              tvb_memcpy(tvb, &aad[ESP_HEADER_LEN], 4, ESP_HEADER_LEN);
+              tvb_memcpy(tvb, &aad[ESP_HEADER_LEN], 4, 4);
               err = gcry_cipher_authenticate(*cipher_hd, aad, ESP_HEADER_LEN + 4);
             }
 
