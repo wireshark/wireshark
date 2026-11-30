@@ -989,11 +989,52 @@ static kerberos_conv_t *krb5_conv_find_or_create(packet_info *pinfo)
 	return kconv;
 }
 
+/*
+ * The frames of a conversation are kept in a list sorted by frame number.
+ * Frames are normally dissected in order on the first pass, so a new
+ * entry goes at the tail. The entry of each frame is remembered in the
+ * frame's proto data, so that later passes don't have to search the
+ * list (searching from the head made a long conversation quadratic).
+ */
+#define KRB5_FRAME_PROTO_KEY 0
+
+static wmem_list_frame_t *
+krb5_conf_frame_entry(kerberos_conv_t *kconv, packet_info *pinfo,
+		      kerberos_frame_t *kf)
+{
+	wmem_list_frame_t *wf;
+
+	if (pinfo->fd->visited) {
+		return (wmem_list_frame_t *)p_get_proto_data(wmem_file_scope(),
+							     pinfo, proto_kerberos,
+							     KRB5_FRAME_PROTO_KEY);
+	}
+
+	wf = wmem_list_tail(kconv->frames);
+	if (wf == NULL ||
+	    ((kerberos_frame_t *)wmem_list_frame_data(wf))->frame <= kf->frame) {
+		wmem_list_append(kconv->frames, kf);
+		wf = wmem_list_tail(kconv->frames);
+	} else {
+		wmem_list_insert_sorted(kconv->frames, kf, krb5_frame_compare);
+		wf = wmem_list_find_custom(kconv->frames, kf, krb5_frame_compare);
+	}
+
+	/* A second message in the same frame uses the entry of the first. */
+	wmem_list_frame_t *first = (wmem_list_frame_t *)p_get_proto_data(
+		wmem_file_scope(), pinfo, proto_kerberos, KRB5_FRAME_PROTO_KEY);
+	if (first != NULL) {
+		return first;
+	}
+	p_add_proto_data(wmem_file_scope(), pinfo, proto_kerberos,
+			 KRB5_FRAME_PROTO_KEY, wf);
+	return wf;
+}
+
 static void krb5_conf_add_request(asn1_ctx_t *actx)
 {
 	kerberos_private_data_t *private_data = kerberos_get_private_data(actx);
 	packet_info *pinfo = actx->pinfo;
-	kerberos_frame_t _krqf = { .frame = 0, };
 	kerberos_frame_t *krqf = NULL;
 	wmem_list_frame_t *wf = NULL;
 	kerberos_frame_t *krpf = NULL;
@@ -1014,27 +1055,19 @@ static void krb5_conf_add_request(asn1_ctx_t *actx)
 		if (krqf == NULL) {
 			return;
 		}
-	} else {
-		krqf = &_krqf;
-	}
 
-	krqf->frame = pinfo->num;
-	krqf->frame_time = pinfo->abs_ts;
-	krqf->msg_type = private_data->msg_type;
+		krqf->frame = pinfo->num;
+		krqf->frame_time = pinfo->abs_ts;
+		krqf->msg_type = private_data->msg_type;
 #ifdef HAVE_KERBEROS
-	if (private_data->PA_TGS_REQ_subkey != NULL) {
-		krqf->tgs_authenticator_subkey = true;
-	}
+		if (private_data->PA_TGS_REQ_subkey != NULL) {
+			krqf->tgs_authenticator_subkey = true;
+		}
 #endif
-	krqf->srt_idx = -1;
-
-	if (!pinfo->fd->visited) {
-		wmem_list_insert_sorted(private_data->krb5_conv->frames,
-					krqf, krb5_frame_compare);
+		krqf->srt_idx = -1;
 	}
 
-	wf = wmem_list_find_custom(private_data->krb5_conv->frames,
-				   krqf, krb5_frame_compare);
+	wf = krb5_conf_frame_entry(private_data->krb5_conv, pinfo, krqf);
 	if (wf != NULL) {
 		/* The next one should be the response */
 		wf = wmem_list_frame_next(wf);
@@ -1060,7 +1093,6 @@ static void krb5_conf_add_response(asn1_ctx_t *actx)
 {
 	kerberos_private_data_t *private_data = kerberos_get_private_data(actx);
 	packet_info *pinfo = actx->pinfo;
-	kerberos_frame_t _krpf = { .frame = 0, };
 	kerberos_frame_t *krpf = NULL;
 	wmem_list_frame_t *wf = NULL;
 	kerberos_frame_t *krqf = NULL;
@@ -1082,22 +1114,14 @@ static void krb5_conf_add_response(asn1_ctx_t *actx)
 		if (krpf == NULL) {
 			return;
 		}
-	} else {
-		krpf = &_krpf;
+
+		krpf->frame = pinfo->num;
+		krpf->frame_time = pinfo->abs_ts;
+		krpf->msg_type = private_data->msg_type;
+		krpf->srt_idx = -1;
 	}
 
-	krpf->frame = pinfo->num;
-	krpf->frame_time = pinfo->abs_ts;
-	krpf->msg_type = private_data->msg_type;
-	krpf->srt_idx = -1;
-
-	if (!pinfo->fd->visited) {
-		wmem_list_insert_sorted(private_data->krb5_conv->frames,
-					krpf, krb5_frame_compare);
-	}
-
-	wf = wmem_list_find_custom(private_data->krb5_conv->frames,
-				   krpf, krb5_frame_compare);
+	wf = krb5_conf_frame_entry(private_data->krb5_conv, pinfo, krpf);
 	if (wf != NULL) {
 		/*
 		 * replace the pointer with the one allocated on
@@ -8288,8 +8312,14 @@ static const ber_sequence_t AD_CAMMAC_sequence[] = {
 
 static unsigned
 dissect_kerberos_AD_CAMMAC(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    AD_CAMMAC_sequence, hf_index, ett_kerberos_AD_CAMMAC);
+
+  kerberos_nesting_leave(actx);
 
   return offset;
 }
@@ -8302,8 +8332,14 @@ static const ber_sequence_t IAKERB_FINISHED_sequence[] = {
 
 static unsigned
 dissect_kerberos_IAKERB_FINISHED(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    IAKERB_FINISHED_sequence, hf_index, ett_kerberos_IAKERB_FINISHED);
+
+  kerberos_nesting_leave(actx);
 
   return offset;
 }
