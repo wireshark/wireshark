@@ -137,8 +137,6 @@ static void dissect_isobus_ecu_identification_information(tvbuff_t *tvb, packet_
 
 /* Desegmentation of isobus transport protocol streams */
 static reassembly_table isobus_reassembly_table;
-static unsigned int reassembly_total_size;
-static unsigned int reassembly_current_size;
 
 #define VT_TO_ECU 230
 #define ECU_TO_VT 231
@@ -369,6 +367,8 @@ struct reassemble_identifier {
     uint32_t startFrameId;
     uint32_t endFrameId;
     uint32_t identifier;
+    unsigned total_size;
+    unsigned current_size;
 };
 
 struct address_reassemble_table {
@@ -727,14 +727,20 @@ dissect_isobus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) 
                 reassembleIdentifierTableEntry->startFrameId = pinfo->num;
                 reassembleIdentifierTableEntry->endFrameId = pinfo->num;
 
+                reassembleIdentifierTableEntry->total_size = 0;
+                reassembleIdentifierTableEntry->current_size = 0;
+
                 wmem_list_append(address_reassemble_table_item->reassembleIdentifierTable, reassembleIdentifierTableEntry);
                 rememberIdentifierFor(pinfo, reassembleIdentifierTableEntry);
+                identifier = reassembleIdentifierTableEntry;
             }
 
-            fragment_add_seq(&isobus_reassembly_table, tvb, 5, pinfo, seqnr, NULL, 0, 3, true, 0);
-            fragment_set_tot_len(&isobus_reassembly_table, pinfo, seqnr, NULL, number_of_packets);
-            reassembly_current_size = 3;
-            reassembly_total_size = total_size + 3;
+            if (!PINFO_FD_VISITED(pinfo)) {
+                fragment_add_seq(&isobus_reassembly_table, tvb, 5, pinfo, seqnr, NULL, 0, 3, true, 0);
+                fragment_set_tot_len(&isobus_reassembly_table, pinfo, seqnr, NULL, number_of_packets);
+                identifier->current_size = 3;
+                identifier->total_size = total_size + 3;
+            }
 
             col_append_fstr(pinfo->cinfo, COL_INFO, "Request to send message of %u bytes in %u fragments", total_size, number_of_packets);
         } else if (control_byte == 17) {
@@ -802,14 +808,20 @@ dissect_isobus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) 
                 reassembleIdentifierTableEntry->startFrameId = pinfo->num;
                 reassembleIdentifierTableEntry->endFrameId = pinfo->num;
 
+                reassembleIdentifierTableEntry->total_size = 0;
+                reassembleIdentifierTableEntry->current_size = 0;
+
                 wmem_list_append(address_reassemble_table_item->reassembleIdentifierTable, reassembleIdentifierTableEntry);
                 rememberIdentifierFor(pinfo, reassembleIdentifierTableEntry);
+                identifier = reassembleIdentifierTableEntry;
             }
 
-            fragment_add_seq(&isobus_reassembly_table, tvb, 5, pinfo, seqnr, NULL, 0, 3, true, 0);
-            fragment_set_tot_len(&isobus_reassembly_table, pinfo, seqnr, NULL, number_of_packets);
-            reassembly_current_size = 3;
-            reassembly_total_size = total_size + 3;
+            if (!PINFO_FD_VISITED(pinfo)) {
+                fragment_add_seq(&isobus_reassembly_table, tvb, 5, pinfo, seqnr, NULL, 0, 3, true, 0);
+                fragment_set_tot_len(&isobus_reassembly_table, pinfo, seqnr, NULL, number_of_packets);
+                identifier->current_size = 3;
+                identifier->total_size = total_size + 3;
+            }
 
             col_append_fstr(pinfo->cinfo, COL_INFO, "Broadcast Announcement Message, %u bytes sent in %u packets", total_size, number_of_packets);
         } else {
@@ -844,16 +856,31 @@ dissect_isobus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) 
         }
 
         if (identifier != NULL) {
-            if (reassembly_total_size > reassembly_current_size + 7) {
-                fragment_size = 7;
-                lastPacket = false;
-            } else {
-                fragment_size = reassembly_total_size - reassembly_current_size;
-                lastPacket = true;
+            /* The size of each fragment depends on the bytes seen so far;
+             * work it out on the first pass and keep it for later passes. */
+            struct isobus_dt_size {
+                uint16_t size;
+                bool last;
+            } *dt_size = (struct isobus_dt_size *)p_get_proto_data(wmem_file_scope(), pinfo, proto_isobus, 1);
+            if (dt_size == NULL) {
+                dt_size = wmem_new(wmem_file_scope(), struct isobus_dt_size);
+                if (identifier->total_size > identifier->current_size + 7) {
+                    dt_size->size = 7;
+                    dt_size->last = false;
+                } else {
+                    dt_size->size = (identifier->total_size > identifier->current_size) ?
+                        (uint16_t)(identifier->total_size - identifier->current_size) : 0;
+                    dt_size->last = true;
+                }
+                if (!PINFO_FD_VISITED(pinfo)) {
+                    identifier->current_size += dt_size->size;
+                    p_add_proto_data(wmem_file_scope(), pinfo, proto_isobus, 1, dt_size);
+                }
             }
+            fragment_size = dt_size->size;
+            lastPacket = dt_size->last;
 
             fg_head = fragment_add_seq(&isobus_reassembly_table, tvb, 1, pinfo, identifier->identifier, NULL, sequenceId, fragment_size, !lastPacket, 0);
-            reassembly_current_size += fragment_size;
 
             reassembled_data = process_reassembled_data(tvb, 0, pinfo, "Reassembled data", fg_head, &isobus_frag_items, NULL, isobus_tree);
 
