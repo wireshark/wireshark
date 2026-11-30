@@ -48,6 +48,7 @@
 #include <epan/unit_strings.h>
 #include <epan/iana-info.h>
 #include <epan/exceptions.h>
+#include <epan/proto_data.h>
 #include <wiretap/wtap.h>
 #include <wsutil/ws_padding_to.h>
 
@@ -4256,9 +4257,9 @@ mbim_dissect_signal_state_info(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
             proto_tree_add_item_ret_uint(tree, hf_mbim_signal_state_info_elem_count, tvb, offset, 4, ENC_LITTLE_ENDIAN, &elem_count);
             offset += 4;
             for (i = 0; i < elem_count; i++) {
-                offset += signal_state_elem_size * i;
                 subtree = proto_tree_add_subtree_format(tree, tvb, offset, signal_state_elem_size, ett_mbim_pair_list, NULL, "RSRP SNR Info #%u", i + 1);
                 mbim_dissect_signal_state_element(tvb, pinfo, subtree, offset);
+                offset += signal_state_elem_size;
             }
         }
     }
@@ -5670,16 +5671,18 @@ mbim_dissect_sim_auth_info(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tr
 }
 
 static void
-mbim_dissect_set_dss_connect(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
+mbim_dissect_set_dss_connect(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
 {
     uint32_t dss_session_id;
     struct mbim_uuid_ext *uuid_ext_info = NULL;
 
     mbim_dissect_service_id_uuid(tvb, pinfo, tree, hf_mbim_set_dss_connect_device_service_id, &offset, &uuid_ext_info, true);
     dss_session_id = tvb_get_letohl(tvb, offset);
-    dissector_delete_uint("mbim.dss_session_id", dss_session_id, NULL);
-    if ((dss_session_id <= 255) && uuid_ext_info && uuid_ext_info->dss_handle) {
-        dissector_add_uint("mbim.dss_session_id", dss_session_id, uuid_ext_info->dss_handle);
+    if (!PINFO_FD_VISITED(pinfo)) {
+        dissector_delete_uint("mbim.dss_session_id", dss_session_id, NULL);
+        if ((dss_session_id <= 255) && uuid_ext_info && uuid_ext_info->dss_handle) {
+            dissector_add_uint("mbim.dss_session_id", dss_session_id, uuid_ext_info->dss_handle);
+        }
     }
     proto_tree_add_uint(tree, hf_mbim_set_dss_connect_dss_session_id, tvb, offset, 4, dss_session_id);
     offset += 4;
@@ -7021,7 +7024,7 @@ mbim_dissect_base_station_info(tvbuff_t* tvb, proto_tree* tree, unsigned offset,
 
     if (cdma_mrl_offset && cdma_mrl_size) {
         offset = base_offset + cdma_mrl_offset;
-        subtree = proto_tree_add_subtree_format(tree, tvb, offset, lte_mrl_size, ett_mbim_pair_list, NULL, "Cdma Mrl");
+        subtree = proto_tree_add_subtree_format(tree, tvb, offset, cdma_mrl_size, ett_mbim_pair_list, NULL, "Cdma Mrl");
         proto_tree_add_item_ret_uint(subtree, hf_mbim_base_station_count, tvb, offset, 4, ENC_LITTLE_ENDIAN, &count);
         offset += 4;
         for (uint32_t i = 0; i < count; i++) {
@@ -7033,7 +7036,7 @@ mbim_dissect_base_station_info(tvbuff_t* tvb, proto_tree* tree, unsigned offset,
     if (nr_serving_cells_offset && nr_serving_cells_size)
     {
         offset = base_offset + nr_serving_cells_offset;
-        subtree = proto_tree_add_subtree_format(tree, tvb, offset, lte_mrl_size, ett_mbim_pair_list, NULL, "Nr Serving Cells");
+        subtree = proto_tree_add_subtree_format(tree, tvb, offset, nr_serving_cells_size, ett_mbim_pair_list, NULL, "Nr Serving Cells");
         proto_tree_add_item_ret_uint(subtree, hf_mbim_base_station_count, tvb, offset, 4, ENC_LITTLE_ENDIAN, &count);
         offset += 4;
         for (uint32_t i = 0; i < count; i++) {
@@ -7045,7 +7048,7 @@ mbim_dissect_base_station_info(tvbuff_t* tvb, proto_tree* tree, unsigned offset,
     if (nr_neighbor_cells_offset && nr_neighbor_cells_size)
     {
         offset = base_offset + nr_neighbor_cells_offset;
-        subtree = proto_tree_add_subtree_format(tree, tvb, offset, lte_mrl_size, ett_mbim_pair_list, NULL, "Nr Neighbor Cells");
+        subtree = proto_tree_add_subtree_format(tree, tvb, offset, nr_neighbor_cells_size, ett_mbim_pair_list, NULL, "Nr Neighbor Cells");
         proto_tree_add_item_ret_uint(subtree, hf_mbim_base_station_count, tvb, offset, 4, ENC_LITTLE_ENDIAN, &count);
         offset += 4;
         for (uint32_t i = 0; i < count; i++) {
@@ -7671,6 +7674,22 @@ dissect_mbim_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *
         mbim_conv->open_count = 0;
         wmem_tree_insert32(mbim_conv->open, pinfo->num, GUINT_TO_POINTER(mbim_conv->open_count));
         conversation_add_proto_data(conversation, proto_mbim, mbim_conv);
+    }
+
+    /* The cellular class and the extended version are learned from earlier
+     * messages. Keep the values seen by each frame on the first pass and
+     * restore them on later passes, so that every pass decodes alike. */
+    {
+        struct mbim_conv_info *seen = (struct mbim_conv_info *)p_get_proto_data(wmem_file_scope(), pinfo, proto_mbim, 0);
+        if (seen) {
+            mbim_conv->cellular_class = seen->cellular_class;
+            mbim_conv->mbim_extended_version = seen->mbim_extended_version;
+        } else if (!PINFO_FD_VISITED(pinfo)) {
+            seen = wmem_new0(wmem_file_scope(), struct mbim_conv_info);
+            seen->cellular_class = mbim_conv->cellular_class;
+            seen->mbim_extended_version = mbim_conv->mbim_extended_version;
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_mbim, 0, seen);
+        }
     }
 
     ti = proto_tree_add_item(tree, proto_mbim, tvb, offset, -1, ENC_NA);
