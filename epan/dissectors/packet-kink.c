@@ -699,13 +699,15 @@ dissect_payload_kink_encrypt(packet_info *pinfo, tvbuff_t *tvb, int offset, prot
 #ifdef HAVE_KERBEROS
     tvbuff_t *next_tvb;
     uint8_t *plaintext=NULL;
+    int plain_len=0;
 
     next_tvb=tvb_new_subset_length(tvb, offset, encrypt_length);
-    plaintext=decrypt_krb5_data(tree, pinfo, 0, next_tvb, keytype, NULL);
-    if(plaintext){
-      next_tvb=tvb_new_child_real_data(tvb, plaintext, encrypt_length, encrypt_length);
+    plaintext=decrypt_krb5_data(tree, pinfo, 0, next_tvb, keytype, &plain_len);
+    /* The plaintext is shorter than the ciphertext; the rest of the buffer is not data */
+    if(plaintext && plain_len > 0 && plain_len <= encrypt_length){
+      next_tvb=tvb_new_child_real_data(tvb, plaintext, plain_len, plain_len);
       add_new_data_source(pinfo, next_tvb, "decrypted kink encrypt");
-      dissect_decrypt_kink_encrypt(pinfo, next_tvb, tree, encrypt_length);
+      dissect_decrypt_kink_encrypt(pinfo, next_tvb, tree, plain_len);
     }
 #endif
   }
