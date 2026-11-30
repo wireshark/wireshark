@@ -9456,41 +9456,73 @@ kerberos_keylog_parse_etype(const char *token, int *etypep)
 	return false;
 }
 
+/*
+ * The keys of a decryption secrets block are tried for every encrypted
+ * part of the same etype, so their number is limited. They are also
+ * indexed by (etype, key), so that adding a key and checking whether
+ * a key came from the block don't have to walk the list.
+ */
+#define KERBEROS_MAX_DSB_KEYS 1000
+
+static wmem_map_t *kerberos_dsb_map;
+static bool kerberos_dsb_cap_logged;
+
+static unsigned
+kerberos_dsb_key_hash(const void *k)
+{
+	const enc_key_t *ek = (const enc_key_t *)k;
+	unsigned hash = 2166136261u ^ (unsigned)ek->keytype;
+	int i;
+
+	for (i = 0; i < ek->keylength && i < KRB_MAX_KEY_LENGTH; i++) {
+		hash = (hash ^ ek->keyvalue[i]) * 16777619u;
+	}
+	return hash;
+}
+
+static gboolean
+kerberos_dsb_key_equal(const void *a, const void *b)
+{
+	const enc_key_t *ka = (const enc_key_t *)a;
+	const enc_key_t *kb = (const enc_key_t *)b;
+
+	return ka->keytype == kb->keytype && ka->keylength == kb->keylength &&
+	       ka->keylength >= 0 && ka->keylength <= KRB_MAX_KEY_LENGTH &&
+	       memcmp(ka->keyvalue, kb->keyvalue, (size_t)ka->keylength) == 0;
+}
+
+static enc_key_t *
+kerberos_dsb_lookup(int etype, const uint8_t *key, unsigned keylength)
+{
+	enc_key_t probe;
+
+	if (kerberos_dsb_map == NULL || keylength > KRB_MAX_KEY_LENGTH) {
+		return NULL;
+	}
+	memset(&probe, 0, sizeof(probe));
+	probe.keytype = etype;
+	probe.keylength = (int)keylength;
+	memcpy(probe.keyvalue, key, keylength);
+	return (enc_key_t *)wmem_map_lookup(kerberos_dsb_map, &probe);
+}
+
 static bool
 kerberos_dsb_have_key(int etype, const uint8_t *key, unsigned keylength)
 {
-	wmem_list_frame_t *frame;
-
-	if (kerberos_dsb_keys == NULL) {
-		return false;
-	}
-	for (frame = wmem_list_head(kerberos_dsb_keys); frame != NULL;
-	     frame = wmem_list_frame_next(frame)) {
-		const enc_key_t *ek = (const enc_key_t *)wmem_list_frame_data(frame);
-
-		if (ek->keytype == etype && (unsigned)ek->keylength == keylength &&
-		    memcmp(ek->keyvalue, key, keylength) == 0) {
-			return true;
-		}
-	}
-	return false;
+	return kerberos_dsb_lookup(etype, key, keylength) != NULL;
 }
 
 static bool
 kerberos_dsb_is_key(const enc_key_t *ek)
 {
-	wmem_list_frame_t *frame;
-
-	if (ek == NULL || kerberos_dsb_keys == NULL) {
+	if (ek == NULL || kerberos_dsb_map == NULL) {
 		return false;
 	}
-	for (frame = wmem_list_head(kerberos_dsb_keys); frame != NULL;
-	     frame = wmem_list_frame_next(frame)) {
-		if (wmem_list_frame_data(frame) == (void *)ek) {
-			return true;
-		}
-	}
-	return false;
+	/* Several keys can't have the same contents, so this is the one key
+	 * of the block with the contents of ek, if any. */
+	return kerberos_dsb_lookup(ek->keytype, ek->keyvalue,
+				   (ek->keylength < 0) ? KRB_MAX_KEY_LENGTH + 1 :
+				   (unsigned)ek->keylength) == ek;
 }
 
 static void
@@ -9514,9 +9546,21 @@ kerberos_keylog_add_key(int etype, const uint8_t *key, unsigned keylength)
 
 	if (kerberos_dsb_keys == NULL) {
 		kerberos_dsb_keys = wmem_list_new(wmem_file_scope());
+		kerberos_dsb_map = wmem_map_new(wmem_file_scope(),
+						kerberos_dsb_key_hash,
+						kerberos_dsb_key_equal);
+		kerberos_dsb_cap_logged = false;
 		dsb_ids = 0;
 	}
-	if (kerberos_dsb_keys == NULL) {
+	if (kerberos_dsb_keys == NULL || kerberos_dsb_map == NULL) {
+		return;
+	}
+	if (wmem_list_count(kerberos_dsb_keys) >= KERBEROS_MAX_DSB_KEYS) {
+		if (!kerberos_dsb_cap_logged) {
+			kerberos_dsb_cap_logged = true;
+			ws_info("kerberos key log: more than %d keys, ignoring the rest",
+				KERBEROS_MAX_DSB_KEYS);
+		}
 		return;
 	}
 
@@ -9532,6 +9576,7 @@ kerberos_keylog_add_key(int etype, const uint8_t *key, unsigned keylength)
 	new_key->next = (enc_key_t *)keytab_get_enc_key_list();
 	keytab_set_enc_key_list(new_key);
 	wmem_list_append(kerberos_dsb_keys, new_key);
+	wmem_map_insert(kerberos_dsb_map, new_key, new_key);
 	kerberos_dsb_decrypt = true;
 }
 
@@ -9676,6 +9721,8 @@ kerberos_secrets_cleanup(void)
 	keytab_set_enc_key_list(head);
 
 	kerberos_dsb_keys = NULL;
+	kerberos_dsb_map = NULL;
+	kerberos_dsb_cap_logged = false;
 	kerberos_dsb_decrypt = false;
 }
 
