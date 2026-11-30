@@ -13127,6 +13127,21 @@ class TestDissectLi5g:
             ['29', '1', '0', '1'],
             ['33', '2', '0', '2'],
         ]
+    def test_li5g_regex_leak(self, cmd_tshark, capture_file, test_env):
+        '''A Matched Target Identifier with a SUPI followed by a second one
+        whose length runs past the packet: the exception of the later
+        attribute must not leak the SUPI regular expression (the ASAN run
+        checks that). The frames are dissected up to the error: the first
+        SUPI is shown and the packet is marked malformed, in one and two
+        passes.'''
+        supi = '<supiimsi>001010123456789</supiimsi>'
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('li5g_regex_leak.pcap.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number', '-eli5g.mti',
+                ), encoding='utf-8', env=test_env)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                [str(n), supi + ',' + supi] for n in (1, 2, 3)]
 
 
 # li_ps_pdu_coverage.pcap.gz is synthetic: every packet was generated. Each
