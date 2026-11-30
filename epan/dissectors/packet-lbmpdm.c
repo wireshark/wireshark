@@ -658,8 +658,15 @@ static void dissect_field_value(tvbuff_t * tvb, int offset, proto_tree * tree, u
             {
                 nstime_t timestamp;
 
+                uint32_t usecs = tvb_get_uint32(tvb, offset + 4, encoding);
+
                 timestamp.secs = (time_t)tvb_get_uint32(tvb, offset, encoding);
-                timestamp.nsecs = (int)(tvb_get_uint32(tvb, offset + 4, encoding) * 1000);
+                /* Out of range microseconds are clamped to the last valid value. */
+                if (usecs > 999999)
+                {
+                    usecs = 999999;
+                }
+                timestamp.nsecs = (int)(usecs * 1000);
                 proto_tree_add_time(tree, hf_lbmpdm_field_value_timestamp, tvb, offset, field_length, &timestamp);
             }
             break;
