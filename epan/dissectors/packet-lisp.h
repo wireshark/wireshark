@@ -22,7 +22,7 @@
 
 #define LISP_CONTROL_PORT   4342
 
-const char * get_addr_str(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t afi, uint16_t *addr_len);
+const char * get_addr_str(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t afi, unsigned *addr_len);
 int dissect_lcaf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_item *tip);
 int dissect_lisp_mapping(tvbuff_t *tvb, packet_info *pinfo, proto_tree *lisp_tree,
         uint8_t rec_cnt, int rec, bool referral, int offset, proto_item *tim);

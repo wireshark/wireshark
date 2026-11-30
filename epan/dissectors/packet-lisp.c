@@ -17,6 +17,7 @@
 #include <epan/to_str.h>
 #include <epan/oui.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/tfs.h>
 #include <epan/iana-info.h>
 #include <wsutil/array.h>
@@ -493,7 +494,7 @@ static const value_string oui_vals[] = {
 };
 
 static int
-get_lcaf_data(tvbuff_t *tvb, int offset, uint8_t *lcaf_type, uint16_t *len)
+get_lcaf_data(tvbuff_t *tvb, int offset, uint8_t *lcaf_type, unsigned *len)
 {
     /* Jump over Rsvd1 and Flags (16 bits) */
     offset += 2;
@@ -519,13 +520,13 @@ get_lcaf_data(tvbuff_t *tvb, int offset, uint8_t *lcaf_type, uint16_t *len)
 
 static const char *
 // NOLINTNEXTLINE(misc-no-recursion)
-get_addr_str_level(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t afi, uint16_t *addr_len, unsigned level)
+get_addr_str_level(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t afi, unsigned *addr_len, unsigned level)
 {
     const char        *notset_str = "not set";
     const char        *addr_str;
     uint8_t            lcaf_type;
     uint32_t           iid, asn;
-    uint16_t           cur_len;
+    unsigned           cur_len;
 
     switch (afi) {
         case AFNUM_RESERVED_0:
@@ -578,7 +579,7 @@ get_addr_str_level(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t afi, 
 }
 
 const char *
-get_addr_str(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t afi, uint16_t *addr_len)
+get_addr_str(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t afi, unsigned *addr_len)
 {
     return get_addr_str_level(tvb, pinfo, offset, afi, addr_len, 0);
 }
@@ -594,7 +595,7 @@ static int
 dissect_lcaf_natt_rloc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         int offset, const char *str, int idx)
 {
-    uint16_t     addr_len = 0;
+    unsigned     addr_len = 0;
     uint16_t     rloc_afi;
     const char *rloc_str;
     proto_item  *ti;
@@ -644,7 +645,7 @@ static int
 dissect_lcaf_elp_hop(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         int offset, int idx, proto_item *tip)
 {
-    uint16_t     addr_len = 0;
+    unsigned     addr_len = 0;
     uint16_t     hop_afi;
     uint16_t     hop_flags;
     const char *hop_str;
@@ -717,7 +718,7 @@ dissect_lcaf_rle_entry(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         int offset, int idx, proto_item *tip)
 {
     uint8_t      level;
-    uint16_t     addr_len = 0;
+    unsigned     addr_len = 0;
     uint16_t     entry_afi;
     const char *entry_str;
     proto_item  *ti;
@@ -788,7 +789,7 @@ dissect_lcaf_afi_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     int i = 1;
     int str_len;
 
-    uint16_t           addr_len = 0;
+    unsigned           addr_len = 0;
     uint16_t           afi;
     const char        *lcaf_str;
     char              *disp_str;
@@ -876,7 +877,8 @@ static int
 dissect_lcaf_iid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_item *tip)
 {
     const char *ip_address;
-    uint16_t afi, addr_len = 0;
+    uint16_t afi;
+    unsigned addr_len = 0;
     int str_len;
 
     /* Instance ID (4 bytes) */
@@ -950,7 +952,8 @@ static int
 dissect_lcaf_asn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_item *tip)
 {
     const char *addr;
-    uint16_t afi, addr_len = 0;
+    uint16_t afi;
+    unsigned addr_len = 0;
     int str_len;
 
     /* AS Number (4 bytes) */
@@ -1027,7 +1030,7 @@ static int
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_lcaf_geo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_item *tir)
 {
-    uint16_t addr_len = 0;
+    unsigned addr_len = 0;
     bool north, east;
     uint16_t deg, hemisphere;
     uint8_t min, sec;
@@ -1254,7 +1257,8 @@ static int
 dissect_lcaf_nonce_loc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_item *tip)
 {
     const char *addr;
-    uint16_t afi, addr_len = 0;
+    uint16_t afi;
+    unsigned addr_len = 0;
     int str_len;
 
     /* Reserved (1 byte) */
@@ -1338,7 +1342,8 @@ dissect_lcaf_mcast_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         int offset, proto_item *tir)
 {
     uint8_t      src_masklen, grp_masklen;
-    uint16_t     afi, addr_len = 0;
+    uint16_t     afi;
+    unsigned     addr_len = 0;
     uint32_t     iid;
     const char *src_str, *grp_str;
     proto_item  *ti_src, *ti_grp;
@@ -1496,7 +1501,8 @@ dissect_lcaf_src_dst_key(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         int offset, proto_item *tir)
 {
     uint8_t      src_masklen, dst_masklen;
-    uint16_t     afi, addr_len = 0;
+    uint16_t     afi;
+    unsigned     addr_len = 0;
     const char *src_str, *dst_str;
     proto_item  *ti_src, *ti_dst;
     proto_tree  *src_tree, *dst_tree;
@@ -1657,7 +1663,8 @@ static int
 dissect_lcaf_kv_addr_pair(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         int offset)
 {
-    uint16_t     afi, addr_len = 0;
+    uint16_t     afi;
+    unsigned     addr_len = 0;
     const char *key_str, *value_str;
     proto_item  *ti_key, *ti_value;
     proto_tree  *key_tree, *value_tree;
@@ -1953,7 +1960,7 @@ static int
 dissect_lisp_locator(tvbuff_t *tvb, packet_info *pinfo, proto_tree *lisp_mapping_tree, int rec)
 {
     int          offset   = 0;
-    uint16_t     addr_len = 0;
+    unsigned     addr_len = 0;
     uint8_t      prio;
     uint8_t      weight;
     uint8_t      m_prio;
@@ -2048,7 +2055,7 @@ dissect_lisp_mapping(tvbuff_t *tvb, packet_info *pinfo, proto_tree *lisp_tree,
 {
     int          i;
     int          str_len;
-    uint16_t     addr_len      = 0;
+    unsigned     addr_len      = 0;
     uint8_t      prefix_mask, loc_cnt;
     uint16_t     flags;
     uint16_t     act;
@@ -2216,7 +2223,7 @@ static void
 dissect_lisp_map_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *lisp_tree)
 {
     int                i;
-    uint16_t           addr_len    = 0;
+    unsigned           addr_len    = 0;
     int                offset      = 0;
     uint16_t           flags;
     bool               mrep;
@@ -2832,7 +2839,7 @@ dissect_lisp_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *lisp_tree)
     uint8_t      prefix_mask;
     uint16_t     prefix_afi, afi;
     const char *prefix;
-    uint16_t     addr_len = 0;
+    unsigned     addr_len = 0;
     proto_item  *tir, *ti_prefix;
     proto_tree  *prefix_tree;
 
@@ -2988,7 +2995,7 @@ dissect_lisp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
 {
     uint8_t type;
 
-    proto_tree *lisp_tree = NULL;
+    proto_tree * volatile lisp_tree = NULL;
 
     /* Clear Info column before fetching data in case an exception is thrown */
     col_clear(pinfo->cinfo, COL_INFO);
@@ -3048,7 +3055,16 @@ dissect_lisp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
         break;
     case LISP_ECM:
         encapsulated = true;
-        dissect_lisp_ecm(tvb, pinfo, tree, lisp_tree);
+        /* The flags must not leak into the next packet if the
+           inner dissection throws. */
+        TRY {
+            dissect_lisp_ecm(tvb, pinfo, tree, lisp_tree);
+        }
+        FINALLY {
+            encapsulated = false;
+            ddt_originated = false;
+        }
+        ENDTRY;
         break;
     default:
         call_data_dissector(tvb, pinfo, tree);
