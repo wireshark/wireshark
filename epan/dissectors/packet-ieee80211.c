@@ -358,6 +358,9 @@ typedef enum {
   PASN_DATA_KEY,
   HE_CHANNEL_WIDTH_KEY,
   FRAME_TYPE_KEY,
+  EAPOL_MIC_LEN_KEY,
+  BEACON_PADDING_KEY,
+  TIMESTAMP_KEY,
   MLD_MAC_KEY,
   MLO_LINK_COUNT,
   MLO_LINK_ID_FIRST,
@@ -9083,7 +9086,21 @@ static int wlan_bssid_address_type = -1;
 static int wlan_ra_ta_address_type = -1;
 static int wlan_aid_address_type = -1;
 
-static int beacon_padding; /* beacon padding bug */
+/*
+ * The beacon padding bug workaround counts the SSID elements in the list of
+ * elements being dissected, keep the count with the packet.
+ */
+static unsigned
+get_beacon_padding(packet_info *pinfo)
+{
+  return GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_wlan, BEACON_PADDING_KEY));
+}
+
+static void
+set_beacon_padding(packet_info *pinfo, unsigned count)
+{
+  p_set_proto_data(pinfo->pool, pinfo, proto_wlan, BEACON_PADDING_KEY, GUINT_TO_POINTER(count));
+}
 
 /*
  * Check if we have an S1G STA
@@ -12306,12 +12323,14 @@ dissect_gas_comeback_response(proto_tree *tree, tvbuff_t *tvb, packet_info *pinf
 /*              Dissect and add fixed mgmt fields to protocol tree           */
 /* ************************************************************************* */
 
-static uint64_t last_timestamp;
-
+/* Keep the timestamp of the frame for the Time Advertisement element. */
 static unsigned
-add_ff_timestamp(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo _U_, int offset)
+add_ff_timestamp(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int offset)
 {
-  last_timestamp = tvb_get_letoh64(tvb, offset);
+  uint64_t *timestamp = wmem_new(pinfo->pool, uint64_t);
+
+  *timestamp = tvb_get_letoh64(tvb, offset);
+  p_set_proto_data(pinfo->pool, pinfo, proto_wlan, TIMESTAMP_KEY, timestamp);
   proto_tree_add_item(tree, hf_ieee80211_ff_timestamp, tvb, offset, 8,
                       ENC_LITTLE_ENDIAN);
   return 8;
@@ -23991,11 +24010,17 @@ static uint16_t get_mic_len(uint32_t akm_suite) {
 
 static conversation_t *find_wlan_conversation_pinfo(packet_info *pinfo)
 {
+  conversation_t *conversation;
+  uint32_t srcport = pinfo->srcport, destport = pinfo->destport;
+
   /* HACK to avoid collision with conversation in EAP dissector */
   pinfo->srcport = GPOINTER_TO_UINT(
     p_get_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY));
   pinfo->destport = pinfo->srcport;
-  return find_conversation_pinfo(pinfo, 0);
+  conversation = find_conversation_pinfo(pinfo, 0);
+  pinfo->srcport = srcport;
+  pinfo->destport = destport;
+  return conversation;
 }
 
 static bool determine_nonce_is_set(tvbuff_t *tvb) {
@@ -27020,7 +27045,7 @@ static const value_string time_adv_timing_capab_vals[] = {
 };
 
 static int
-dissect_time_adv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+dissect_time_adv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
   int offset = 0;
   uint8_t capab;
@@ -27084,7 +27109,8 @@ dissect_time_adv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* 
     tm.tm_isdst = -1;
     t = mktime(&tm);
     if (t != -1) {
-      t += (time_t)(last_timestamp / 1000000);
+      const uint64_t *timestamp = (const uint64_t *)p_get_proto_data(pinfo->pool, pinfo, proto_wlan, TIMESTAMP_KEY);
+      t += (time_t)(timestamp ? *timestamp / 1000000 : 0);
       now = localtime(&t);
       if (now)
         proto_item_append_text(item,
@@ -27586,7 +27612,7 @@ dissect_multiple_bssid_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
       profile_tvb = tvb_new_subset_length(tvb, offset, sub_tag_len);
       s_offset = 0;
       s_end = sub_tag_len;
-      beacon_padding = 0; /* this is for the beacon padding confused with ssid fix */
+      set_beacon_padding(pinfo, 0); /* this is for the beacon padding confused with ssid fix */
       while (s_offset < s_end) {
         int tlen = add_tagged_field_with_validation(pinfo, sub_tag_tree, profile_tvb, s_offset, 0,
           invalid_ids, G_N_ELEMENTS(invalid_ids), true,
@@ -31208,7 +31234,7 @@ ieee80211_tag_ssid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
   char ssid[MAX_SSID_LEN]; /* The SSID may consist of arbitrary bytes */
   int ssid_len;
 
-  if (beacon_padding != 0) /* padding bug */
+  if (get_beacon_padding(pinfo) != 0) /* padding bug */
     return offset;
 
   if (tag_len > MAX_SSID_LEN) {
@@ -31324,7 +31350,7 @@ ieee80211_tag_ssid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
     offset += 1; // Make sure we return non-zero
   }
 
-  beacon_padding += 1; /* padding bug */
+  set_beacon_padding(pinfo, get_beacon_padding(pinfo) + 1); /* padding bug */
 
   return offset + tag_len;
 }
@@ -38208,7 +38234,7 @@ ieee_80211_add_tagged_parameters(tvbuff_t *tvb, int offset, packet_info *pinfo,
                                   association_sanity_check_t *association_sanity_check)
 {
   int next_len;
-  beacon_padding = 0; /* this is for the beacon padding confused with ssid fix */
+  set_beacon_padding(pinfo, 0); /* this is for the beacon padding confused with ssid fix */
   while (tagged_parameters_len > 0) {
     uint8_t tag_no = tvb_get_uint8(tvb, offset);
 
@@ -38260,20 +38286,25 @@ ieee_80211_do_association_sanity_check(packet_info *pinfo, association_sanity_ch
 
 static conversation_t *find_or_create_wlan_conversation(packet_info *pinfo)
 {
+  conversation_t *conversation;
+  uint32_t srcport = pinfo->srcport, destport = pinfo->destport;
+
   /* HACK to avoid collision with conversation in EAP dissector */
   pinfo->srcport = GPOINTER_TO_UINT(
     p_get_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY));
   pinfo->destport = pinfo->srcport;
-  return find_or_create_conversation(pinfo);
+  conversation = find_or_create_conversation(pinfo);
+  pinfo->srcport = srcport;
+  pinfo->destport = destport;
+  return conversation;
 }
 
 static ieee80211_conversation_data_t* get_or_create_conversation_data(conversation_t *conversation) {
   ieee80211_conversation_data_t *conversation_data = (ieee80211_conversation_data_t*)conversation_get_proto_data(conversation, proto_wlan);
   if (!conversation_data) {
-    conversation_data = wmem_new(wmem_file_scope(), ieee80211_conversation_data_t);
+    conversation_data = wmem_new0(wmem_file_scope(), ieee80211_conversation_data_t);
     conversation_add_proto_data(conversation, proto_wlan, conversation_data);
   }
-  memset(conversation_data, 0, sizeof(ieee80211_conversation_data_t));
   return conversation_data;
 }
 
@@ -38355,11 +38386,13 @@ dissect_ieee80211_mgt(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tre
         p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
                          GUINT_TO_POINTER(association_counter));
       }
-      conversation = find_or_create_wlan_conversation(pinfo);
-      conversation_data = get_or_create_conversation_data(conversation);
-      set_conversation_last_akm_suite(conversation_data,
-                                      association_sanity_check.last_akm_suite);
-      conversation_data->owe_group = association_sanity_check.owe_group;
+      if (!PINFO_FD_VISITED(pinfo)) {
+        conversation = find_or_create_wlan_conversation(pinfo);
+        conversation_data = get_or_create_conversation_data(conversation);
+        set_conversation_last_akm_suite(conversation_data,
+                                        association_sanity_check.last_akm_suite);
+        conversation_data->owe_group = association_sanity_check.owe_group;
+      }
       break;
 
 
@@ -38404,11 +38437,13 @@ dissect_ieee80211_mgt(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tre
         p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
                          GUINT_TO_POINTER(association_counter));
       }
-      conversation = find_or_create_wlan_conversation(pinfo);
-      conversation_data = get_or_create_conversation_data(conversation);
-      set_conversation_last_akm_suite(conversation_data,
-                                      association_sanity_check.last_akm_suite);
-      conversation_data->owe_group = association_sanity_check.owe_group;
+      if (!PINFO_FD_VISITED(pinfo)) {
+        conversation = find_or_create_wlan_conversation(pinfo);
+        conversation_data = get_or_create_conversation_data(conversation);
+        set_conversation_last_akm_suite(conversation_data,
+                                        association_sanity_check.last_akm_suite);
+        conversation_data->owe_group = association_sanity_check.owe_group;
+      }
       break;
 
     case MGT_REASSOC_RESP:
@@ -38504,7 +38539,7 @@ dissect_ieee80211_mgt(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tre
       }
 
       conversation = find_wlan_conversation_pinfo(pinfo);
-      if (conversation) {
+      if (conversation && !PINFO_FD_VISITED(pinfo)) {
         conversation_delete_proto_data(conversation, proto_wlan);
       }
       break;
@@ -38543,7 +38578,7 @@ dissect_ieee80211_mgt(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tre
       }
 
       conversation = find_wlan_conversation_pinfo(pinfo);
-      if (conversation) {
+      if (conversation && !PINFO_FD_VISITED(pinfo)) {
         conversation_delete_proto_data(conversation, proto_wlan);
       }
       break;
@@ -42648,7 +42683,6 @@ dissect_ieee80211_common(tvbuff_t *tvb, packet_info *pinfo,
   bool             isDMG = (phdr->phy == PHDR_802_11_PHY_11AD);
   bool             isS1G = (phdr->phy == PHDR_802_11_PHY_11AH);
   uint16_t         fcf;
-  static wlan_hdr_t whdrs[4];
   wlan_hdr_t *whdr;
 
   /* Update these so the info is available down the line */
@@ -42659,8 +42693,7 @@ dissect_ieee80211_common(tvbuff_t *tvb, packet_info *pinfo,
 
   p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_DMG_KEY, GINT_TO_POINTER(isDMG));
 
-  memset(&whdrs[0], 0, sizeof(wlan_hdr_t) * 4);
-  whdr= &whdrs[0];
+  whdr = wmem_alloc0_array(pinfo->pool, wlan_hdr_t, 4);
 
   p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_S1G_KEY, GINT_TO_POINTER(isS1G));
 
@@ -43197,9 +43230,15 @@ try_scan_ft_assoc_keys(packet_info *pinfo, const wlan_hdr_t *whdr)
 static void
 discover_key_mic_len1(tvbuff_t *tvb, packet_info *pinfo, unsigned offset)
 {
-  conversation_t *conversation = find_or_create_wlan_conversation(pinfo);
-  ieee80211_conversation_data_t *conversation_data = get_or_create_conversation_data(conversation);
+  conversation_t *conversation;
+  ieee80211_conversation_data_t *conversation_data;
   uint16_t mic_len = 16;
+
+  /* The conversation is only updated on the first pass. */
+  if (PINFO_FD_VISITED(pinfo))
+    return;
+  conversation = find_or_create_wlan_conversation(pinfo);
+  conversation_data = get_or_create_conversation_data(conversation);
 
   /*
    * The first sixteen bytes at offset should 0. If not, get out of here
@@ -43239,9 +43278,15 @@ discover_key_mic_len1(tvbuff_t *tvb, packet_info *pinfo, unsigned offset)
 static void
 discover_key_mic_len2(tvbuff_t *tvb, packet_info *pinfo, unsigned offset)
 {
-  conversation_t *conversation = find_or_create_wlan_conversation(pinfo);
-  ieee80211_conversation_data_t *conversation_data = get_or_create_conversation_data(conversation);
+  conversation_t *conversation;
+  ieee80211_conversation_data_t *conversation_data;
   uint16_t mic_len = 16;
+
+  /* The conversation is only updated on the first pass. */
+  if (PINFO_FD_VISITED(pinfo))
+    return;
+  conversation = find_or_create_wlan_conversation(pinfo);
+  conversation_data = get_or_create_conversation_data(conversation);
 
   /*
    * The KeyMIC should have a 2-byte length field following it, and that
@@ -43275,6 +43320,33 @@ discover_key_mic_len2(tvbuff_t *tvb, packet_info *pinfo, unsigned offset)
   }
 }
 
+/*
+ * The MIC length of an EAPOL-Key frame depends on conversation state that
+ * later frames can change, so keep the length used on the first pass with the
+ * frame and use it on later passes.
+ */
+static uint16_t
+determine_eapol_mic_len(packet_info *pinfo, bool *defaulted, bool *group_depend)
+{
+  uint16_t mic_len;
+
+  if (PINFO_FD_VISITED(pinfo) && !wlan_key_mic_len_enable) {
+    unsigned stored = GPOINTER_TO_UINT(p_get_proto_data(wmem_file_scope(), pinfo,
+                                                        proto_wlan, EAPOL_MIC_LEN_KEY));
+    if (stored != 0) {
+      *defaulted = false;
+      *group_depend = false;
+      return (uint16_t)(stored - 1);
+    }
+  }
+  mic_len = determine_mic_len(pinfo, false, defaulted, group_depend);
+  if (!PINFO_FD_VISITED(pinfo)) {
+    p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, EAPOL_MIC_LEN_KEY,
+                     GUINT_TO_POINTER((unsigned)mic_len + 1));
+  }
+  return mic_len;
+}
+
 static int
 dissect_wlan_rsna_eapol_wpa_or_rsn_key(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
@@ -43300,7 +43372,7 @@ dissect_wlan_rsna_eapol_wpa_or_rsn_key(tvbuff_t *tvb, packet_info *pinfo, proto_
   uint16_t eapol_data_offset = 76;  /* 92 - 16 */
   bool has_nonce = determine_nonce_is_set(tvb);
   bool defaulted_mic_len = false, group_depended_mic_len = false;
-  uint16_t eapol_key_mic_len = determine_mic_len(pinfo, false, &defaulted_mic_len, &group_depended_mic_len);
+  uint16_t eapol_key_mic_len = determine_eapol_mic_len(pinfo, &defaulted_mic_len, &group_depended_mic_len);
   save_proto_data_value(pinfo, eapol_key_mic_len, MIC_LEN_KEY);
   eapol_data_offset += eapol_key_mic_len;
   DOT11DECRYPT_HS_MSG_TYPE msg_type = DOT11DECRYPT_HS_MSG_TYPE_INVALID;
@@ -43334,7 +43406,7 @@ dissect_wlan_rsna_eapol_wpa_or_rsn_key(tvbuff_t *tvb, packet_info *pinfo, proto_
       if (defaulted_mic_len) {
         discover_key_mic_len1(tvb, pinfo, 76);
         /* Must reset the MIC len */
-        eapol_key_mic_len = determine_mic_len(pinfo, false, &defaulted_mic_len, &group_depended_mic_len);
+        eapol_key_mic_len = determine_eapol_mic_len(pinfo, &defaulted_mic_len, &group_depended_mic_len);
         save_proto_data_value(pinfo, eapol_key_mic_len, MIC_LEN_KEY);
         eapol_data_offset = 76 + eapol_key_mic_len;
         eapol_data_len = tvb_get_ntohs(tvb, offset + eapol_data_offset);
@@ -43351,7 +43423,7 @@ dissect_wlan_rsna_eapol_wpa_or_rsn_key(tvbuff_t *tvb, packet_info *pinfo, proto_
       /* Get correct MIC LEN if there is no M1 and M2 */
       if (defaulted_mic_len) {
         discover_key_mic_len2(tvb, pinfo, 76);
-        eapol_key_mic_len = determine_mic_len(pinfo, false, &defaulted_mic_len, &group_depended_mic_len);
+        eapol_key_mic_len = determine_eapol_mic_len(pinfo, &defaulted_mic_len, &group_depended_mic_len);
         save_proto_data_value(pinfo, eapol_key_mic_len, MIC_LEN_KEY);
         eapol_data_offset = 76 + eapol_key_mic_len;
         eapol_data_len = tvb_get_ntohs(tvb, offset + eapol_data_offset);
@@ -43380,7 +43452,7 @@ dissect_wlan_rsna_eapol_wpa_or_rsn_key(tvbuff_t *tvb, packet_info *pinfo, proto_
         col_set_str(pinfo->cinfo, COL_INFO, "Key (Message 2 of 4)");
         if (defaulted_mic_len) {
           discover_key_mic_len2(tvb, pinfo, 76);
-          eapol_key_mic_len = determine_mic_len(pinfo, false, &defaulted_mic_len, &group_depended_mic_len);
+          eapol_key_mic_len = determine_eapol_mic_len(pinfo, &defaulted_mic_len, &group_depended_mic_len);
           save_proto_data_value(pinfo, eapol_key_mic_len, MIC_LEN_KEY);
           eapol_data_offset = 76 + eapol_key_mic_len;
           eapol_data_len = tvb_get_ntohs(tvb, offset + eapol_data_offset);
