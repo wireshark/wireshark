@@ -97401,6 +97401,22 @@ class TestDissectLbttcp:
         assert out[0] == '4\ttcp'
         assert {t for line in out for t in line.split('\t')[1].split(',')} == {'tcp'}
 
+    def test_lbttcp_epdu_client_confusion(self, cmd_tshark, capture_file, test_env):
+        '''lbttcp_epdu_client_confusion.pcap.gz: an Exported PDU with a
+        topic advertisement for an LBT-TCP transport on port 14371 and an
+        Exported PDU for LBT-TCP with source port 14371 and destination
+        port 0 and no addresses, which has the transport's conversation
+        key (once taken for a client conversation: heap read). Both frames
+        decode, the second as LBT-TCP DATA, the same in one and two
+        passes.'''
+        cap = capture_file('lbttcp_epdu_client_confusion.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            results.append(self._run(cmd_tshark, test_env, *passes, '-r', cap, '-Tfields',
+                                     '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info'))
+        assert results[0] == results[1] == ['1\tLBMR\tTQRs 0 TIRs 1', '2\tLBT-TCP\tDATA']
+
+
 
 class TestDissectLcsap:
     LCSAP_PROCEDURES = [
