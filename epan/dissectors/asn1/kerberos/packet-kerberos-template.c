@@ -445,7 +445,7 @@ kerberos_nesting_enter(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, unsign
 	kerberos_private_data_t *private_data = kerberos_get_private_data(actx);
 
 	if (private_data->nesting >= KERBEROS_MAX_NESTING) {
-		proto_tree_add_expert(tree, actx->pinfo, &ei_kerberos_nesting, tvb, offset, -1);
+		proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_kerberos_nesting, tvb, offset);
 		return false;
 	}
 	private_data->nesting++;

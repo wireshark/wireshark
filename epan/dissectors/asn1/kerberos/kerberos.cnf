@@ -127,6 +127,22 @@ KrbFastArmorTypes PROT_PREFIX UPPER_CASE
 #.FN_FTR AD-IF-RELEVANT
   kerberos_nesting_leave(actx);
 
+#.FN_HDR AD-CAMMAC
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
+#.FN_FTR AD-CAMMAC
+  kerberos_nesting_leave(actx);
+
+#.FN_HDR IAKERB-FINISHED
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
+#.FN_FTR IAKERB-FINISHED
+  kerberos_nesting_leave(actx);
+
 #.FN_HDR AD-KDCIssued
   if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
     return tvb_reported_length(tvb);
