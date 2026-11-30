@@ -97984,6 +97984,21 @@ class TestDissectLg8979:
                 'RTU -> Master, Address: 10, Indication Force Report, Accumulator Change Report\t7,12\t4,249']
 
 
+class TestDissectLink16:
+    def test_link16_tcpinfo_not_state(self, cmd_tshark, capture_file, test_env):
+        '''Exported PDUs naming the dissector link16 with a TCP info tag
+        hand it a struct tcpinfo, which it must not use as its own state:
+        the Info column shows the label J0.0E0 of the extension word, not
+        the TCP sequence numbers (J1234.5678E9), in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('link16_tcpinfo.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['1', 'Link 16', ' J0.0E0'], ['2', 'Link 16', ' J0.0E0']]
+
+
 class TestDissectLisp:
     CAP = 'lisp_coverage.pcap.gz'
 
