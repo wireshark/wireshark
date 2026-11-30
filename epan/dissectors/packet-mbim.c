@@ -1233,9 +1233,45 @@ struct mbim_conv_info {
 struct mbim_pair_list {
     uint32_t offset;
     uint32_t size;
+    uint32_t total; /* bytes referenced by this and all earlier pairs */
 };
 
 #define MBIM_MAX_ITEMS 1000
+
+/*
+ * Append an offset/size pair to a pair list. A pair must lie inside the
+ * information buffer (which starts at base_offset), and all the pairs
+ * of one list together must not reference more bytes than the buffer
+ * holds. Otherwise many pairs could point at the same large region and
+ * make the dissector do work quadratic in the size of the buffer. A
+ * pair that breaks the rule is reported and replaced by an empty one,
+ * which the consumers of the lists skip.
+ */
+static void
+mbim_pair_list_append(packet_info *pinfo, tvbuff_t *tvb, unsigned base_offset,
+                      wmem_array_t *pair_list, struct mbim_pair_list *item)
+{
+    unsigned buf_len = tvb_reported_length(tvb);
+    unsigned avail = (base_offset < buf_len) ? buf_len - base_offset : 0;
+    unsigned count = wmem_array_get_count(pair_list);
+    uint32_t total = 0;
+
+    if (count) {
+        total = ((struct mbim_pair_list *)wmem_array_index(pair_list, count - 1))->total;
+    }
+    if (item->offset && item->size) {
+        if (item->offset > avail || item->size > avail - item->offset ||
+            item->size > avail - total) {
+            expert_add_info(pinfo, NULL, &ei_mbim_too_many_items);
+            item->offset = 0;
+            item->size = 0;
+        } else {
+            total += item->size;
+        }
+    }
+    item->total = total;
+    wmem_array_append_one(pair_list, *item);
+}
 
 #define MBIM_OPEN_MSG            0x00000001
 #define MBIM_CLOSE_MSG           0x00000002
@@ -3839,7 +3875,7 @@ mbim_dissect_subscriber_ready_status(tvbuff_t *tvb, packet_info *pinfo, proto_tr
             offset += 4;
             proto_tree_add_item_ret_uint(subtree, hf_mbim_subscr_ready_status_tel_nb_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
     }
     if (subscriber_id_offset && subscriber_id_size) {
@@ -4002,7 +4038,7 @@ mbim_dissect_providers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsi
             offset += 4;
             proto_tree_add_item_ret_uint(subtree, hf_mbim_providers_provider_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -4461,7 +4497,7 @@ mbim_dissect_provisioned_contexts_info(tvbuff_t *tvb, packet_info *pinfo, proto_
             proto_tree_add_item_ret_uint(subtree, hf_mbim_provisioned_contexts_info_provisioned_context_size,
                                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -4646,7 +4682,7 @@ mbim_dissect_device_services_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
             proto_tree_add_item_ret_uint(subtree, hf_mbim_device_services_info_device_services_size,
                                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < device_services_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -4711,7 +4747,7 @@ mbim_dissect_device_service_subscribe_list(tvbuff_t *tvb, packet_info *pinfo, pr
             proto_tree_add_item_ret_uint(subtree, hf_mbim_device_service_subscribe_device_service_size,
                                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < element_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -4797,7 +4833,7 @@ mbim_dissect_packet_filters(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             proto_tree_add_item_ret_uint(subtree, hf_mbim_packet_filters_packet_filters_packet_filter_size,
                                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < packet_filters_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -5050,7 +5086,7 @@ mbim_dissect_sms_read_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
             proto_tree_add_item_ret_uint(subtree, hf_mbim_sms_read_info_sms_size,
                                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < element_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -5355,7 +5391,7 @@ mbim_dissect_phonebook_read_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
             proto_tree_add_item_ret_uint(subtree, hf_mbim_phonebook_read_info_phonebook_size,
                                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < element_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -5762,7 +5798,7 @@ mbim_dissect_ms_sar_config(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, 
             offset += 4;
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_sar_config_element_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -5828,7 +5864,7 @@ mbim_dissect_adpclk_freq_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
             offset += 4;
             proto_tree_add_item_ret_uint(subtree, hf_mbim_adpclk_freq_info_adpclk_freq_value_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -5957,7 +5993,7 @@ mbim_dissect_atds_operators(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             offset += 4;
             proto_tree_add_item_ret_uint(subtree, hf_mbim_atds_operators_operator_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -6034,7 +6070,7 @@ mbim_dissect_atds_projection_tables(tvbuff_t *tvb, packet_info *pinfo, proto_tre
             proto_tree_add_item_ret_uint(subtree, hf_mbim_atds_projection_tables_projection_table_size,
                                          tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -6071,7 +6107,7 @@ mbim_dissect_multiflow_tft_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             proto_tree_add_item_ret_uint(subtree, hf_mbim_multiflow_tft_info_tft_list_size,
                                          tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -6178,7 +6214,7 @@ mbim_dissect_ms_provisioned_context_info_v2(tvbuff_t *tvb, packet_info *pinfo, p
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_provisioned_context_info_v2_list_size,
                                          tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -6220,7 +6256,7 @@ mbim_dissect_ms_network_blacklist_info(packet_info *pinfo, tvbuff_t *tvb, proto_
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_network_blacklist_info_list_size,
                                          tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -6461,7 +6497,7 @@ mbim_dissect_lte_attach_config_info(tvbuff_t* tvb, packet_info* pinfo, proto_tre
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_lte_attach_context_size,
                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -6498,7 +6534,7 @@ mbim_dissect_set_lte_attach_config(tvbuff_t* tvb, packet_info* pinfo, proto_tree
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_lte_attach_context_size,
                 tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -6552,7 +6588,7 @@ mbim_dissect_ms_device_slot_mapping_info(tvbuff_t *tvb, packet_info *pinfo, prot
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_device_slot_mapping_info_map_size,
                                          tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
         for (i = 0; i < elem_count; i++) {
             p_pair_list_item = (struct mbim_pair_list*)wmem_array_index(pair_list, i);
@@ -7296,7 +7332,7 @@ mbim_dissect_ms_terminal_capability_info(tvbuff_t* tvb, packet_info* pinfo, prot
             offset += 4;
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_terminal_capability_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, information_buffer_base_offset, pair_list, &pair_list_item);
         }
     }
     for (uint32_t i = 0; i < capability_count; i++) {
@@ -7397,7 +7433,7 @@ mbim_dissect_ms_app_list(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, un
             offset += 4;
             proto_tree_add_item_ret_uint(subtree, hf_mbim_ms_app_list_app_info_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pair_list_item.size);
             offset += 4;
-            wmem_array_append_one(pair_list, pair_list_item);
+            mbim_pair_list_append(pinfo, tvb, base_offset, pair_list, &pair_list_item);
         }
     }
     for (uint32_t i = 0; i < app_count; i++) {
