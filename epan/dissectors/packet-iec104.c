@@ -1396,7 +1396,7 @@ static const value_string iec103_quadstate_types[] = {
 /* ====================================================================
    CP24Time2a: 7.2.6.19 Three octet binary time
    ==================================================================== */
-static void get_CP24Time(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_CP24Time(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	uint16_t ms;
 	uint8_t min;
@@ -1429,7 +1429,7 @@ static void get_CP24Time(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_head
 /* ====================================================================
    CP56Time2a: 60870-5-103 7.2.6.28 Four octet binary time
    ==================================================================== */
-static void get_CP32TimeA(tvbuff_t *tvb, uint8_t *offset, proto_tree *tree)
+static void get_CP32TimeA(tvbuff_t *tvb, unsigned *offset, proto_tree *tree)
 {
 	uint16_t ms;
 	uint8_t value;
@@ -1472,7 +1472,7 @@ static void get_CP32TimeA(tvbuff_t *tvb, uint8_t *offset, proto_tree *tree)
 /* ====================================================================
    CP56Time2a: 7.2.6.18 Seven octet binary time
    ==================================================================== */
-static void decode_CP56Time(tvbuff_t *tvb, uint8_t *offset, int hfindex, proto_tree *iec104_header_tree)
+static void decode_CP56Time(tvbuff_t *tvb, unsigned *offset, int hfindex, proto_tree *iec104_header_tree)
 {
 	uint16_t ms;
 	uint8_t value;
@@ -1547,17 +1547,17 @@ static void decode_CP56Time(tvbuff_t *tvb, uint8_t *offset, int hfindex, proto_t
 	(*offset) ++;
 }
 
-static void get_CP56Time(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_CP56Time(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	decode_CP56Time(tvb, offset, hf_cp56time, iec104_header_tree);
 }
 
-static void get_RangeStartCP56Time(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_RangeStartCP56Time(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	decode_CP56Time(tvb, offset, hf_range_start_cp56time, iec104_header_tree);
 }
 
-static void get_RangeStopCP56Time(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_RangeStopCP56Time(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	decode_CP56Time(tvb, offset, hf_range_stop_cp56time, iec104_header_tree);
 }
@@ -1565,7 +1565,7 @@ static void get_RangeStopCP56Time(tvbuff_t* tvb, uint8_t* offset, proto_tree* ie
 /* ====================================================================
    CP16Time2a: 7.2.6.20 Two octet binary time
    ==================================================================== */
-static void get_CP16Time(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_CP16Time(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_cp16time, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
 	(*offset) += 2;
@@ -1575,7 +1575,7 @@ static void get_CP16Time(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_head
    Information object address (Identifier)
    ASDU -> Inform Object #1 -> Information object address
    ==================================================================== */
-static proto_item* get_InfoObjectAddress(uint32_t *asdu_info_obj_addr, tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree, unsigned ioa_len)
+static proto_item* get_InfoObjectAddress(uint32_t *asdu_info_obj_addr, tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree, unsigned ioa_len)
 {
 	proto_item* ti = NULL;
 
@@ -1612,7 +1612,7 @@ static uint8_t get_TypeIdLength(uint8_t TypeId)
 /* ====================================================================
    SIQ: 7.2.6.1 Single-point information (IEV 371-02-07) w quality descriptor
    ==================================================================== */
-static void get_SIQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_SIQ(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* siq_tree;
@@ -1632,7 +1632,7 @@ static void get_SIQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    DIQ: 7.2.6.2 Double-point information (IEV 371-02-08) w quality descriptor
    ==================================================================== */
-static void get_DIQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_DIQ(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* diq_tree;
@@ -1652,7 +1652,7 @@ static void get_DIQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    QDS: 7.2.6.3 Quality descriptor (separate octet)
    ==================================================================== */
-static void get_QDS(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_QDS(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* qds_tree;
@@ -1673,7 +1673,7 @@ static void get_QDS(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
    QDP: 7.2.6.4 Quality descriptor for events of protection equipment
    (separate octet)
    ==================================================================== */
-static void get_QDP(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_QDP(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* qdp_tree;
@@ -1693,7 +1693,7 @@ static void get_QDP(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    VTI: 7.2.6.5 Value with transient state indication
    ==================================================================== */
-static void get_VTI(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_VTI(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* vti_tree;
@@ -1710,7 +1710,7 @@ static void get_VTI(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    NVA: 7.2.6.6 Normalized value
    ==================================================================== */
-static void get_NVA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_NVA(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	int16_t value;
 	float fvalue;
@@ -1724,7 +1724,7 @@ static void get_NVA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 	(*offset) += 2;
 }
 
-static void get_NVAspt(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_NVAspt(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	int16_t value;
 	float fvalue;
@@ -1741,7 +1741,7 @@ static void get_NVAspt(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header
 /* ====================================================================
    SVA: 7.2.6.7 Scaled value
    ==================================================================== */
-static void get_SVA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_SVA(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	/* Scaled value I16[1..16]<-2^15..+2^15-1> */
 	proto_tree_add_item(iec104_header_tree, hf_asdu_scalval, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
@@ -1749,7 +1749,7 @@ static void get_SVA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 	(*offset) += 2;
 }
 
-static void get_SVAspt(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_SVAspt(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	/* Scaled value I16[1..16]<-2^15..+2^15-1> */
 	proto_tree_add_item(iec104_header_tree, hf_asdu_scalval, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
@@ -1760,7 +1760,7 @@ static void get_SVAspt(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header
 /* ====================================================================
    FLT: 7.2.6.8 Short floating point number
    ==================================================================== */
-static void get_FLT(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_FLT(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	/* --------  IEEE 754 float value */
 	proto_tree_add_item(iec104_header_tree, hf_asdu_float, tvb, *offset, 4, ENC_LITTLE_ENDIAN);
@@ -1768,7 +1768,7 @@ static void get_FLT(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 	(*offset) += 4;
 }
 
-static void get_FLTspt(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_FLTspt(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	/* --------  IEEE 754 float value */
 	proto_tree_add_item(iec104_header_tree, hf_asdu_float, tvb, *offset, 4, ENC_LITTLE_ENDIAN);
@@ -1779,7 +1779,7 @@ static void get_FLTspt(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header
 /* ====================================================================
    BCR: 7.2.6.9 Binary counter reading
    ==================================================================== */
-static void get_BCR(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_BCR(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* bcr_tree;
@@ -1800,7 +1800,7 @@ static void get_BCR(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    SEP: 7.2.6.10 Single event of protection equipment
    ==================================================================== */
-static void get_SEP(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_SEP(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* sep_tree;
@@ -1821,7 +1821,7 @@ static void get_SEP(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    SPE: 7.2.6.11 Start events of protection equipment
    ==================================================================== */
-static void get_SPE(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_SPE(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* spe_tree;
@@ -1842,7 +1842,7 @@ static void get_SPE(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    OCI: 7.2.6.12 Output circuit information of protection equipment
    ==================================================================== */
-static void get_OCI(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_OCI(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* oci_tree;
@@ -1861,14 +1861,14 @@ static void get_OCI(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    BSI: 7.2.6.13 Binary state information (IEV 371-02-03) 32 bit
    ==================================================================== */
-static void get_BSI(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_BSI(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_bits_item(iec104_header_tree, hf_asdu_bitstring, tvb, *offset * 8, 32, ENC_LITTLE_ENDIAN);
 
 	(*offset) += 4;
 }
 
-static void get_BSIspt(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_BSIspt(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_bits_item(iec104_header_tree, hf_asdu_bitstring, tvb, *offset * 8, 32, ENC_LITTLE_ENDIAN);
 
@@ -1878,7 +1878,7 @@ static void get_BSIspt(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header
 /* ====================================================================
    FBP: 7.2.6.14 Fixed test bit pattern, two octets
    ==================================================================== */
-static void get_FBP(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_FBP(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_fbp, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
 
@@ -1888,7 +1888,7 @@ static void get_FBP(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    SCO: 7.2.6.15 Single Command (IEV 371-03-02)
    ==================================================================== */
-static void get_SCO(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_SCO(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* sco_tree;
@@ -1906,7 +1906,7 @@ static void get_SCO(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    DCO: 7.2.6.16 Double Command (IEV 371-03-03)
    ==================================================================== */
-static void get_DCO(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_DCO(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* dco_tree;
@@ -1924,7 +1924,7 @@ static void get_DCO(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    RCO: 7.2.6.17 Regulating step command (IEV 371-03-13)
    ==================================================================== */
-static void get_RCO(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_RCO(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* rco_tree;
@@ -1942,7 +1942,7 @@ static void get_RCO(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    COI: 7.2.6.21 Cause of initialisation
    ==================================================================== */
-static void get_COI(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_COI(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* coi_tree;
@@ -1959,7 +1959,7 @@ static void get_COI(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    QOI: 7.2.6.22 Qualifier of interrogation
    ==================================================================== */
-static void get_QOI(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_QOI(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_qoi, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -1969,7 +1969,7 @@ static void get_QOI(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    QCC: 7.2.6.23 Qualifier of counter interrogation
    ==================================================================== */
-static void get_QCC(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_QCC(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* qcc_tree;
@@ -1986,7 +1986,7 @@ static void get_QCC(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    QPM: 7.2.6.24 Qualifier of parameter of measured value
    ==================================================================== */
-static void get_QPM(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_QPM(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* qpm_tree;
@@ -2004,7 +2004,7 @@ static void get_QPM(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    QPA: 7.2.6.25 Qualifier of parameter activation
    ==================================================================== */
-static void get_QPA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_QPA(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_qpa, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -2014,7 +2014,7 @@ static void get_QPA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    QRP: 7.2.6.27 Qualifier of reset process command
    ==================================================================== */
-static void get_QRP(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_QRP(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_qrp, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -2024,7 +2024,7 @@ static void get_QRP(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    FRQ: 7.2.6.28 File request qualifier
    ==================================================================== */
-static void get_FRQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_FRQ(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* frq_tree;
@@ -2041,7 +2041,7 @@ static void get_FRQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    SRQ: 7.2.6.29 Section ready qualifier
    ==================================================================== */
-static void get_SRQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_SRQ(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* srq_tree;
@@ -2058,7 +2058,7 @@ static void get_SRQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    SCQ: 7.2.6.30 Select and call qualifier
    ==================================================================== */
-static void get_SCQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_SCQ(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* scq_tree;
@@ -2075,7 +2075,7 @@ static void get_SCQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    LSQ: 7.2.6.31 Last section or segment qualifier
    ==================================================================== */
-static void get_LSQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_LSQ(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_lsq, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 	(*offset)++;
@@ -2084,7 +2084,7 @@ static void get_LSQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    AFQ: 7.2.6.32 Acknowledge file or section qualifier
    ==================================================================== */
-static void get_AFQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_AFQ(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* afq_tree;
@@ -2101,7 +2101,7 @@ static void get_AFQ(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    NOF: 7.2.6.33 Name of file
    ==================================================================== */
-static void get_NOF(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_NOF(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_nof, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
 	(*offset) += 2;
@@ -2110,7 +2110,7 @@ static void get_NOF(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    NOS: 7.2.6.34 Name of section
    ==================================================================== */
-static void get_NOS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_NOS(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_nos, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 	(*offset) ++;
@@ -2119,7 +2119,7 @@ static void get_NOS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    LOF: 7.2.6.35 Length of file
    ==================================================================== */
-static void get_LOF(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_LOF(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_lof, tvb, *offset, 3, ENC_LITTLE_ENDIAN);
 	(*offset) += 3;
@@ -2128,7 +2128,7 @@ static void get_LOF(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    LOS: 7.2.6.36 Length of segment
    ==================================================================== */
-static uint8_t get_LOS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static uint8_t get_LOS(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	uint8_t value = tvb_get_uint8(tvb, *offset);
 
@@ -2141,7 +2141,7 @@ static uint8_t get_LOS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header
 /* ====================================================================
    CHS: 7.2.6.37 Checksum
    ==================================================================== */
-static void get_CHS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_CHS(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_chs, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 	(*offset)++;
@@ -2150,7 +2150,7 @@ static void get_CHS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    SOF: 7.2.6.38 Status of file
    ==================================================================== */
-static void get_SOF(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_SOF(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* sof_tree;
@@ -2169,7 +2169,7 @@ static void get_SOF(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    QOS: 7.2.6.39 Qualifier Of Set-point command
    ==================================================================== */
-static void get_QOS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_QOS(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* qos_tree;
@@ -2186,7 +2186,7 @@ static void get_QOS(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    SCD: 7.2.6.40 Status and status change detection
    ==================================================================== */
-static void get_SCD(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_SCD(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_item* ti;
 	proto_tree* scd_tree;
@@ -2204,7 +2204,7 @@ static void get_SCD(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    TSC: Test sequence counter
    ==================================================================== */
-static void get_TSC(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree)
+static void get_TSC(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_asdu_tsc, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
 
@@ -2214,7 +2214,7 @@ static void get_TSC(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    SEG: Segment data
    ==================================================================== */
-static void get_SEG(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tree, int length)
+static void get_SEG(tvbuff_t* tvb, unsigned *offset, proto_tree* iec104_header_tree, int length)
 {
 	proto_tree_add_item(iec104_header_tree, hf_segment_data, tvb, *offset, length, ENC_NA);
 	(*offset) += length;
@@ -2223,7 +2223,7 @@ static void get_SEG(tvbuff_t* tvb, uint8_t* offset, proto_tree* iec104_header_tr
 /* ====================================================================
    USR: User Number
    ==================================================================== */
-static void get_USR(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_USR(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_usr, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
 
@@ -2233,7 +2233,7 @@ static void get_USR(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    MAL: MAC algorithm
    ==================================================================== */
-static void get_MAL(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_MAL(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_mal, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -2243,7 +2243,7 @@ static void get_MAL(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    RSC: Reason for challenge
    ==================================================================== */
-static void get_RSC(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_RSC(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_rsc, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -2253,7 +2253,7 @@ static void get_RSC(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    CSQ: Challenge sequence number
    ==================================================================== */
-static void get_CSQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_CSQ(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_csq, tvb, *offset, 4, ENC_LITTLE_ENDIAN);
 
@@ -2263,7 +2263,7 @@ static void get_CSQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    KSQ: Key change sequence number
    ==================================================================== */
-static void get_KSQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_KSQ(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_ksq, tvb, *offset, 4, ENC_LITTLE_ENDIAN);
 
@@ -2273,7 +2273,7 @@ static void get_KSQ(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    KWA: Key wrap algorithm
    ==================================================================== */
-static void get_KWA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_KWA(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_kwa, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -2283,7 +2283,7 @@ static void get_KWA(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    KST: Key status
    ==================================================================== */
-static void get_KST(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_KST(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_kst, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -2293,7 +2293,7 @@ static void get_KST(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    HLN: MAC length
    ==================================================================== */
-static uint16_t get_HLN(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static uint16_t get_HLN(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	uint16_t value = tvb_get_letohs(tvb, *offset);
 
@@ -2306,7 +2306,7 @@ static uint16_t get_HLN(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_heade
 /* ====================================================================
    HAL: MAC algorithm
    ==================================================================== */
-static uint8_t get_HAL(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static uint8_t get_HAL(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	uint8_t hal = tvb_get_uint8(tvb, *offset);
 	proto_tree_add_item(iec104_header_tree, hf_hal, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
@@ -2327,7 +2327,7 @@ static uint8_t get_HAL(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header
 /* ====================================================================
    CLN: Challenge data length
    ==================================================================== */
-static uint16_t get_CLN(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static uint16_t get_CLN(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	uint16_t value = tvb_get_letohs(tvb, *offset);
 
@@ -2340,7 +2340,7 @@ static uint16_t get_CLN(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_heade
 /* ====================================================================
    WKL: Wrapped key data length
    ==================================================================== */
-static uint16_t get_WKL(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static uint16_t get_WKL(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	uint16_t value = tvb_get_letohs(tvb, *offset);
 
@@ -2353,7 +2353,7 @@ static uint16_t get_WKL(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_heade
 /* ====================================================================
    Pseudo-random challenge data
    ==================================================================== */
-static void get_PRCD(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree, int length)
+static void get_PRCD(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree, int length)
 {
 	proto_tree_add_item(iec104_header_tree, hf_prcd_raw_data, tvb, *offset, length, ENC_NA);
 	(*offset) += length;
@@ -2362,7 +2362,7 @@ static void get_PRCD(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_t
 /* ====================================================================
    MAC value
    ==================================================================== */
-static void get_HMAC(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree, int length)
+static void get_HMAC(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree, int length)
 {
 	if (length)
 	{
@@ -2374,7 +2374,7 @@ static void get_HMAC(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_t
 /* ====================================================================
    Wrapped key data
    ==================================================================== */
-static void get_WKD(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree, int length)
+static void get_WKD(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree, int length)
 {
 	proto_tree_add_item(iec104_header_tree, hf_wkd_raw_data, tvb, *offset, length, ENC_NA);
 	(*offset) += length;
@@ -2383,7 +2383,7 @@ static void get_WKD(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    AID: Association ID
    ==================================================================== */
-static void get_AID(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_AID(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_aid, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
 
@@ -2393,7 +2393,7 @@ static void get_AID(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    ERR: Error code
    ==================================================================== */
-static void get_ERR(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_ERR(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	proto_tree_add_item(iec104_header_tree, hf_err, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
@@ -2403,7 +2403,7 @@ static void get_ERR(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    ETM: Error time stamp (7-octet binary time)
    ==================================================================== */
-static void get_ETM(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static void get_ETM(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	uint16_t ms;
 	uint8_t value;
@@ -2480,7 +2480,7 @@ static void get_ETM(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tr
 /* ====================================================================
    ELN: Error length
    ==================================================================== */
-static uint16_t get_ELN(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree)
+static uint16_t get_ELN(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree)
 {
 	uint16_t value = tvb_get_letohs(tvb, *offset);
 	proto_tree_add_item(iec104_header_tree, hf_eln, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
@@ -2492,7 +2492,7 @@ static uint16_t get_ELN(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_heade
 /* ====================================================================
    Error text
    ==================================================================== */
-static void get_ErrorText(tvbuff_t *tvb, uint8_t *offset, proto_tree *iec104_header_tree, int length)
+static void get_ErrorText(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_tree, int length)
 {
 	if (length)
 	{
@@ -2510,16 +2510,17 @@ static unsigned get_iec104apdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
                                 int offset, void *data _U_)
 {
 	uint8_t Val;
-	uint32_t Off;
+	unsigned Off;
+	unsigned remaining = tvb_reported_length_remaining(tvb, offset);
 
-	for (Off = 0; Off <= tvb_reported_length(tvb) - 2; Off++) {
+	for (Off = 0; Off + 2 <= remaining; Off++) {
 		Val = tvb_get_uint8(tvb, offset + Off);
 		if (Val == APCI_START) {
 			return (unsigned)(Off + tvb_get_uint8(tvb, offset + Off + 1) + 2);
 		}
 	}
 
-	return (unsigned)(tvb_reported_length(tvb));
+	return remaining;
 }
 
 /* Dissect reassembled extended IEC60870-5-7 secure authentication ASDUs */
@@ -2527,7 +2528,7 @@ static unsigned get_iec104apdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
 static int dissect_iec60870_asdu_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *it_segment_tree, uint8_t type_id, struct asdu_parms* parms)
 {
 	unsigned Len = tvb_reported_length(tvb);
-	uint8_t offset = 0;
+	unsigned offset = 0;
 	uint8_t i, encapsulated_type, encapsulated_length;
 	uint16_t j;
 	tvbuff_t *encapsulated_tvb = NULL;
@@ -2603,7 +2604,7 @@ static int dissect_iec60870_asdu_segment(tvbuff_t *tvb, packet_info *pinfo, prot
 
 /* Handle segmentation of IEC60870-5-7 secure authentication APDUs */
 // NOLINTNEXTLINE(misc-no-recursion)
-static void dissect_iec60870_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t *offset, uint8_t typeId, struct asdu_parms* parms)
+static void dissect_iec60870_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset, uint8_t typeId, struct asdu_parms* parms)
 {
 	/* The reassembly table is already keyed on addresses and ports, so
 	 * each direction of a conversation has its own sequences; add the type
@@ -2670,7 +2671,7 @@ static int dissect_iec60870_asdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 	proto_tree *it104tree;
 	wmem_strbuf_t * res;
 
-	uint8_t offset = 0;  /* byte offset, signal dissection */
+	unsigned offset = 0;  /* byte offset, signal dissection */
 	uint8_t i;
 	uint8_t seg_len;
 	uint32_t asdu_info_obj_addr = 0;
@@ -3350,6 +3351,11 @@ dissect_iec60870_101(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
 		proto_tree_add_item(iec101_tree, hf_iec60870_101_length, tvb, offset, 1, ENC_LITTLE_ENDIAN);
 		expert_item = proto_tree_add_item_ret_uint(iec101_tree, hf_iec60870_101_num_user_octets, tvb, offset+1, 1, ENC_LITTLE_ENDIAN, &data_len);
 		if (data_len != tvb_get_uint8(tvb, offset)) {
+			expert_add_info(pinfo, expert_item, &ei_iec101_length_mismatch);
+			col_set_str(pinfo->cinfo, COL_INFO, "Continuation");
+			return tvb_captured_length(tvb);
+		}
+		if (data_len < (unsigned)(1 + global_iec60870_link_addr_len)) {
 			expert_add_info(pinfo, expert_item, &ei_iec101_length_mismatch);
 			col_set_str(pinfo->cinfo, COL_INFO, "Continuation");
 			return tvb_captured_length(tvb);
@@ -4478,7 +4484,7 @@ dissect_iec60870_5_103(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 	proto_item	*iec103_item, *ctrlfield_item;
 	proto_tree	*iec103_tree, *ctrlfield_tree;
 	uint8_t		frametype, ctrlfield_prm, linkaddr, asdu_type, sq_num_obj;
-	uint8_t		offset = 0;
+	unsigned	offset = 0;
 	int         i;
 
 	/* Make entries in Protocol column on summary display */
@@ -4645,6 +4651,10 @@ get_iec103_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset _U_, void *data
 			len = 5;
 			break;
 		case IEC103_VAR_LEN:
+			if (tvb_captured_length_remaining(tvb, offset) < 2) {
+				/* We need another segment. */
+				return 0;
+			}
 			len = tvb_get_uint8(tvb, offset+1) + 6;
 			break;
 	}
