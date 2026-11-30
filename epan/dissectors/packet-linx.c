@@ -32,6 +32,7 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/conversation.h>
 #include <epan/etypes.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
@@ -133,7 +134,32 @@ static int hf_linx_tcp_rlnh_msg_reserved;
 static int hf_linx_tcp_payload;
 
 
-static unsigned rlnh_version;
+/* The RLNH version negotiated by RLNH_INIT is kept per conversation. */
+static unsigned
+linx_get_rlnh_version(packet_info *pinfo, int proto)
+{
+	conversation_t *conv = find_or_create_conversation(pinfo);
+	unsigned *ver = (unsigned *)conversation_get_proto_data(conv, proto);
+
+	return ver ? *ver : 0;
+}
+
+static void
+linx_set_rlnh_version(packet_info *pinfo, int proto, unsigned version)
+{
+	conversation_t *conv;
+	unsigned *ver;
+
+	if (PINFO_FD_VISITED(pinfo))
+		return;
+	conv = find_or_create_conversation(pinfo);
+	ver = (unsigned *)conversation_get_proto_data(conv, proto);
+	if (!ver) {
+		ver = wmem_new(wmem_file_scope(), unsigned);
+		conversation_add_proto_data(conv, proto, ver);
+	}
+	*ver = version;
+}
 
 static int ett_linx;
 static int ett_linx_multicore;
@@ -279,6 +305,7 @@ dissect_linx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 	int	pkgsize;
 	int	payloadsize;
 	unsigned str_size;
+	unsigned rlnh_version;
 	int	version;
 	int     conntype;
 	proto_tree *multicore_header_tree;
@@ -411,7 +438,11 @@ dissect_linx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 					/* Feature Negotiation String */
 					if(version > 2) {
 					        proto_tree_add_item(conn_header_tree, hf_linx_conn_feat_neg_str, tvb, offset, -1, ENC_ASCII);
-						offset += tvb_strnlen(tvb, offset, -1);
+						{
+							int slen = tvb_strnlen(tvb, offset, -1);
+							/* -1: no NUL, the string runs to the end of the tvb */
+							offset += (slen < 0) ? tvb_captured_length_remaining(tvb, offset) : (unsigned)slen;
+						}
 					}
 					break;
 
@@ -547,13 +578,14 @@ dissect_linx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 								break;
 							case RLNH_INIT:
 									proto_tree_add_item_ret_uint(rlnh_header_tree, hf_linx_rlnh_version, tvb, offset, 4, ENC_BIG_ENDIAN, &rlnh_version);
-									/* This is not working if nodes are at different versions. Only the latest value will be saved in rlnh_version */
+									/* This is not working if nodes are at different versions. Only the latest value will be saved per conversation */
+									linx_set_rlnh_version(pinfo, proto_linx, rlnh_version);
 									offset += 4;
 								break;
 							case RLNH_INIT_REPLY:
 									proto_tree_add_item(rlnh_header_tree, hf_linx_rlnh_status, tvb, offset, 4, ENC_BIG_ENDIAN);
 									offset += 4;
-									if(rlnh_version > 1) {
+									if(linx_get_rlnh_version(pinfo, proto_linx) > 1) {
 									        proto_tree_add_item_ret_length(rlnh_header_tree, hf_linx_rlnh_feat_neg_str, tvb, offset, -1, ENC_ASCII, &str_size);
 										offset += str_size;
 									}
@@ -561,8 +593,8 @@ dissect_linx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 							case RLNH_PUBLISH_PEER:
 									proto_tree_add_item(rlnh_header_tree, hf_linx_rlnh_src_linkaddr, tvb, offset, 4, ENC_BIG_ENDIAN);
 									offset += 4;
-									proto_tree_add_item_ret_length(rlnh_header_tree, hf_linx_rlnh_peer_linkaddr, tvb, offset, -1, ENC_BIG_ENDIAN, &str_size);
-									offset += str_size;
+									proto_tree_add_item(rlnh_header_tree, hf_linx_rlnh_peer_linkaddr, tvb, offset, 4, ENC_BIG_ENDIAN);
+									offset += 4;
 								break;
 							default:
 									/* no known Message type... */
@@ -573,7 +605,7 @@ dissect_linx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 						/* Is there payload? */
 						/* anything better to do with that? */
 						payloadsize = pkgsize-offset;
-						if (payloadsize) {
+						if (payloadsize > 0) {
 							proto_tree_add_item(linx_tree, hf_linx_udata_payload, tvb, offset, payloadsize, ENC_NA);
 						}
 					}
@@ -836,6 +868,7 @@ dissect_linx_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 	proto_tree *tcp_header_tree;
 	proto_tree *rlnh_header_tree;
 	int payloadsize;
+	unsigned rlnh_version;
 	int version;
 	int size;
 	int type;
@@ -928,12 +961,13 @@ dissect_linx_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 					break;
 				case RLNH_INIT:
 					proto_tree_add_item_ret_uint(rlnh_header_tree, hf_linx_tcp_rlnh_version, tvb, offset, 4, ENC_BIG_ENDIAN, &rlnh_version);
+					linx_set_rlnh_version(pinfo, proto_linx_tcp, rlnh_version);
 					/*offset += 4;*/
 					break;
 				case RLNH_INIT_REPLY:
 					proto_tree_add_item(rlnh_header_tree, hf_linx_tcp_rlnh_status, tvb, offset, 4, ENC_BIG_ENDIAN);
 					offset += 4;
-					if(rlnh_version > 1) {
+					if(linx_get_rlnh_version(pinfo, proto_linx_tcp) > 1) {
 						proto_tree_add_item(rlnh_header_tree, hf_linx_tcp_rlnh_feat_neg_str, tvb, offset, -1, ENC_ASCII);
 						/* no ret_length and increment offset to avoid dead store */
 					}
@@ -941,8 +975,8 @@ dissect_linx_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 				case RLNH_PUBLISH_PEER:
 					proto_tree_add_item(rlnh_header_tree, hf_linx_tcp_rlnh_src_linkaddr, tvb, offset, 4, ENC_BIG_ENDIAN);
 					offset += 4;
-					proto_tree_add_item(rlnh_header_tree, hf_linx_tcp_rlnh_peer_linkaddr, tvb, offset, -1, ENC_BIG_ENDIAN);
-					/* no ret_length and increment offset to avoid dead store */
+					proto_tree_add_item(rlnh_header_tree, hf_linx_tcp_rlnh_peer_linkaddr, tvb, offset, 4, ENC_BIG_ENDIAN);
+					/* no increment offset to avoid dead store */
 					break;
 				default:
 					/* No known Message type */
@@ -952,7 +986,7 @@ dissect_linx_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 		} else {
 			/* User payload */
 			payloadsize = size-offset;
-			if (payloadsize) {
+			if (payloadsize > 0) {
 				proto_tree_add_item(linx_tcp_tree, hf_linx_tcp_payload, tvb, offset, payloadsize, ENC_NA);
 			}
 		}
