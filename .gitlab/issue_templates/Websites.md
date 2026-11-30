@@ -5,7 +5,7 @@
 
 ## Affected website
 
-(URL or name of the Wireshark website, including www.wireshark.org, ask.wireshark.org, and gitlab.com/wireshark etc.)
+(URL or name of the Wireshark website, including www.wireshark.org, and gitlab.com/wireshark etc.)
 
 
 ## What is the exact issue

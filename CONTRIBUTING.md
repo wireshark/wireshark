@@ -15,8 +15,8 @@ There are many ways to contribute and help improve Wireshark.
 ## Help People Use Wireshark
 
 It’s not always obvious how to capture traffic or interpret what Wireshark shows you.
-We provide two primary ways to ask for help: the question and answer site at
-https://ask.wireshark.org/
+We provide two primary ways to ask for help: the Discord server at
+https://discord.gg/fT2jvkawGj
 and a mailing list at
 [wireshark-users@wireshark.org](https://www.wireshark.org/lists/).
 Your constructive and respectful assistance is welcome in both places.

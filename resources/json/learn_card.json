@@ -15,12 +15,6 @@
 			"tooltip": "Browse the Wireshark Wiki for how-tos and other information."
 		},
 		{
-			"url": "https://ask.wireshark.org/",
-			"label": "Questions and Answers",
-			"short_label": "Q&A",
-			"tooltip": "Get answers to your Wireshark questions from the community."
-		},
-		{
 			"url": "https://www.wireshark.org/docs/wsdg_html_chunked/",
 			"label": "Developer Documentation",
 			"short_label": "Dev Docs",
