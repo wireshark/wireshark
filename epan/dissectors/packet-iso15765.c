@@ -610,14 +610,14 @@ dissect_iso15765(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t b
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "ISO15765");
     col_clear(pinfo->cinfo, COL_INFO);
 
-    iso15765_info = (iso15765_identifier_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_iso15765, 0);
+    iso15765_info = (iso15765_identifier_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_iso15765, pinfo->curr_layer_num);
 
     if (!iso15765_info) {
         iso15765_info = wmem_new0(wmem_file_scope(), iso15765_identifier_t);
         iso15765_info->id = frame_id;
         iso15765_info->last = false;
         iso15765_info->bytes_used = 0;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_iso15765, 0, iso15765_info);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_iso15765, pinfo->curr_layer_num, iso15765_info);
     }
 
     ti = proto_tree_add_item(tree, proto_iso15765, tvb, 0, -1, ENC_NA);
