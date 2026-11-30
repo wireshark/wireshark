@@ -559,7 +559,7 @@ dissect_mip_extensions( tvbuff_t *tvb, unsigned offset, proto_tree *tree, packet
       ext_len = tvb_get_ntohs(tvb, offset + 2);
       hdrLen = 4;
     }
-    else if(ext_type==CVSE_EXT){
+    else if(ext_type==CVSE_EXT || ext_type==OLD_CVSE_EXT){
       /*
        * CVSE also breaks since it added reserved field before
        * the length field
@@ -580,7 +580,8 @@ dissect_mip_extensions( tvbuff_t *tvb, unsigned offset, proto_tree *tree, packet
     offset++;
     if (ext_type != GEN_AUTH_EXT &&
         ext_type != PMIPv4_NON_SKIP_EXT &&
-        ext_type != CVSE_EXT) {
+        ext_type != CVSE_EXT &&
+        ext_type != OLD_CVSE_EXT) {
       /* Another nasty hack since GEN_AUTH_EXT and PMIPv4_NON_SKIP_EXT broke everything */
       proto_tree_add_uint(ext_tree, hf_mip_ext_len, tvb, offset, 1, ext_len);
       offset++;

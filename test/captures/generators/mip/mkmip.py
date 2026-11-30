@@ -82,8 +82,8 @@ F(req() + struct.pack('!BBH', 38, 0, 6 + 4) + struct.pack('!IH', 5535, 0x0401) +
         + ext(132, b'challenge'))
 F(req() + struct.pack('!BBH', 38, 0, 6 + 3) + struct.pack('!IH', 4491, 0x0102) + b'abc' + ext(129, b'\0\0'))
 F(req() + struct.pack('!BBH', 38, 0, 6 + 2) + struct.pack('!IH', 5535, 0x0101) + b'\0\0')
-# old CVSE (37): the length is one octet but the dissector reads it as a 2 octet length
-F(req() + bytes([37, 8]) + b'\0' + struct.pack('!H', 8) + struct.pack('!IH', 4491, 0x0102) + b'ab')
+# old CVSE (37): the same layout as CVSE 38 (reserved octet, 2 octet length)
+F(req() + struct.pack('!BBH', 37, 0, 6 + 2) + struct.pack('!IH', 4491, 0x0102) + b'ab')
 # normal vendor extensions 134 / 133 with the 3GPP2 and a generic vendor
 F(rep() + ext(134, b'\0\0' + struct.pack('!IHH', 5535, 16, 1)))                            # PPP link indicator
 F(rep() + ext(134, b'\0\0' + struct.pack('!IH', 5535, 17) + bytes([1, 0x11, 4]) + bytes([8,8,8,8]) + bytes([0x12, 4]) + bytes([8,8,4,4])))
@@ -133,7 +133,7 @@ B(req() + bytes([134, 4, 0, 0, 0, 0]))             # NVSE shorter than six octet
 B(req() + bytes([134, 8]) + bytes(8))              # NVSE, unknown vendor, short
 B(rep() + ext(134, b'\0\0' + struct.pack('!IH', 5535, 17) + b'\x01'))   # DNS truncated
 B(req() + struct.pack('!BBH', 38, 0, 3) + bytes(3))
-B(req() + bytes([37, 3, 0, 0, 0]))
+B(req() + struct.pack('!BBH', 37, 0, 3) + bytes(3))
 B(rep() + ext(134, b'\0\0' + struct.pack('!IH', 5535, 99) + b'\0\0'))      # unknown 3GPP2 type
 B(req() + bytes([44, 3, 0, 0, 0]))
 B(req() + bytes([139, 2, 1, 2]))
