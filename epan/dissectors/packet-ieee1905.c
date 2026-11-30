@@ -26,6 +26,7 @@
 #include <epan/etypes.h>
 #include <epan/addr_resolv.h>
 #include <epan/exceptions.h>
+#include <epan/show_exception.h>
 #include <epan/expert.h>
 #include <epan/address.h>
 #include <epan/reassemble.h>
@@ -1195,6 +1196,8 @@ static expert_field ei_ieee1905_extraneous_tlv_data;
 static expert_field ei_ieee1905_mic_check_unsupported;
 static expert_field ei_ieee1905_mic_too_short;
 static expert_field ei_ieee1905_mic_check_failed;
+static expert_field ei_ieee1905_too_many_80211_bodies;
+static expert_field ei_ieee1905_encrypted_nesting;
 
 typedef enum {
     DECRYPT_MIC_CMDU_OCTETS_KEY,
@@ -1202,8 +1205,17 @@ typedef enum {
     MIC_TLVS_LEN_KEY,
     MIC_EOM_KEY,
     TUNNELED_MESSAGE_TYPE_KEY,
-    TUNNELED_MESSAGE_TYPE_SET_KEY
+    TUNNELED_MESSAGE_TYPE_SET_KEY,
+    IEEE80211_BODY_COUNT_KEY
 } ieee1905_proto_key_t;
+
+/* Most 802.11 bodies (tunneled or RSN diagnostic) dissected per CMDU */
+#define IEEE1905_MAX_80211_BODIES 64
+/* Deepest nesting of Encrypted TLVs inside decrypted data */
+#define IEEE1905_MAX_ENCRYPTED_NESTING 4
+
+static void
+dissect_80211_body(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree);
 
 #define TOPOLOGY_DISCOVERY_MESSAGE                     0x0000
 #define TOPOLOGY_NOTIFICATION_MESSAGE                  0x0001
@@ -2128,6 +2140,13 @@ decrypt_encrypted_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
         return;
     }
 
+    unsigned nesting = p_get_proto_depth(pinfo, proto_ieee1905);
+    if (nesting >= IEEE1905_MAX_ENCRYPTED_NESTING ||
+            wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth) {
+        expert_add_info(pinfo, decrypt_item, &ei_ieee1905_encrypted_nesting);
+        return;
+    }
+
     for (unsigned int i = 0; i < uat_num_keys; i++) {
          uat_key_record_t *rec = &uat_key_records[i];
 
@@ -2213,7 +2232,11 @@ decrypt_encrypted_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
 
         decrypted_tvb = tvb_new_child_real_data(tvb, decrypted_data, (unsigned)decrypted_data_len, (unsigned)decrypted_data_len);
 
+        p_set_proto_depth(pinfo, proto_ieee1905, nesting + 1);
+        increment_dissection_depth(pinfo);
         dissect_ieee1905_tlvs(decrypted_tvb, pinfo, decrypt_tree);
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_ieee1905, nesting);
 
         success = true;
         break;
@@ -5265,7 +5288,7 @@ dissect_client_capability_report(tvbuff_t *tvb, packet_info *pinfo _U_,
         mgmt_tvb = tvb_new_subset_length(tvb, offset, len);
         mgmt_tree = proto_item_add_subtree(frame_item, ett_client_capability_body);
 
-        dissect_ieee80211_mgt(MGT_TO_FCF(MGT_ASSOC_REQ), mgmt_tvb, pinfo, mgmt_tree);
+        dissect_80211_body(MGT_TO_FCF(MGT_ASSOC_REQ), mgmt_tvb, pinfo, mgmt_tree);
 
         offset += len;
     }
@@ -7845,6 +7868,34 @@ static const range_string tunneled_message_type_rvals[] = {
     { 0, 0, NULL }
 };
 
+/*
+ * Dissect an 802.11 body carried in a TLV. Only a limited number are
+ * dissected per CMDU, and an exception in one body must not end the
+ * dissection of the following TLVs.
+ */
+static void
+dissect_80211_body(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+    unsigned count = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_ieee1905, IEEE80211_BODY_COUNT_KEY));
+
+    if (count >= IEEE1905_MAX_80211_BODIES) {
+        if (count == IEEE1905_MAX_80211_BODIES) {
+            expert_add_info(pinfo, tree, &ei_ieee1905_too_many_80211_bodies);
+            p_set_proto_data(pinfo->pool, pinfo, proto_ieee1905, IEEE80211_BODY_COUNT_KEY, GUINT_TO_POINTER(count + 1));
+        }
+        return;
+    }
+    p_set_proto_data(pinfo->pool, pinfo, proto_ieee1905, IEEE80211_BODY_COUNT_KEY, GUINT_TO_POINTER(count + 1));
+
+    TRY {
+        dissect_ieee80211_mgt(fcf, tvb, pinfo, tree);
+    }
+    CATCH_NONFATAL_ERRORS {
+        show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
+    }
+    ENDTRY;
+}
+
 static int
 dissect_tunneled_message_type(tvbuff_t *tvb, packet_info *pinfo _U_,
         proto_tree *tree, unsigned offset, uint16_t len _U_)
@@ -7884,17 +7935,17 @@ dissect_tunneled(tvbuff_t *tvb, packet_info *pinfo _U_,
 
         switch (message_type) {
             case TUNNELED_MESSAGE_TYPE_ASSOCIATION_REQUEST:
-                dissect_ieee80211_mgt(MGT_TO_FCF(MGT_ASSOC_REQ), mgmt_tvb, pinfo, mgmt_tree);
+                dissect_80211_body(MGT_TO_FCF(MGT_ASSOC_REQ), mgmt_tvb, pinfo, mgmt_tree);
             break;
             case TUNNELED_MESSAGE_TYPE_REASSOCIATION_REQUEST:
-                dissect_ieee80211_mgt(MGT_TO_FCF(MGT_REASSOC_REQ), mgmt_tvb, pinfo, mgmt_tree);
+                dissect_80211_body(MGT_TO_FCF(MGT_REASSOC_REQ), mgmt_tvb, pinfo, mgmt_tree);
             break;
             case TUNNELED_MESSAGE_TYPE_BTM_QUERY:
             case TUNNELED_MESSAGE_TYPE_WNM_REQUEST:
             case TUNNELED_MESSAGE_TYPE_ANQP_REQUEST:
             case TUNNELED_MESSAGE_TYPE_DSCP_POLICY_QUERY:
             case TUNNELED_MESSAGE_TYPE_DSCP_POLICY_RESPONSE:
-                dissect_ieee80211_mgt(MGT_TO_FCF(MGT_ACTION), mgmt_tvb, pinfo, mgmt_tree);
+                dissect_80211_body(MGT_TO_FCF(MGT_ACTION), mgmt_tvb, pinfo, mgmt_tree);
             break;
             case TUNNELED_MESSAGE_TYPE_DPP_MESSAGE:
                 /* TODO */
@@ -9911,10 +9962,10 @@ dissect_rsn_diagnostic_report(tvbuff_t *tvb, packet_info *pinfo _U_,
         /* Call other dissector depending on frame type */
         switch (error_frame) {
             case RSN_ERROR_FRAME_TYPE_AUTHENTICATION:
-                dissect_ieee80211_mgt(MGT_TO_FCF(MGT_AUTHENTICATION), frame_tvb, pinfo, frame_tree);
+                dissect_80211_body(MGT_TO_FCF(MGT_AUTHENTICATION), frame_tvb, pinfo, frame_tree);
             break;
             case RSN_ERROR_FRAME_TYPE_ASSOCIATION:
-                dissect_ieee80211_mgt(MGT_TO_FCF(MGT_ASSOC_REQ), frame_tvb, pinfo, frame_tree);
+                dissect_80211_body(MGT_TO_FCF(MGT_ASSOC_REQ), frame_tvb, pinfo, frame_tree);
             break;
             case RSN_ERROR_FRAME_TYPE_EAPOL_MESSAGE_2:
             case RSN_ERROR_FRAME_TYPE_EAPOL_MESSAGE_4: {
@@ -15305,6 +15356,14 @@ proto_register_ieee1905(void)
         { &ei_ieee1905_mic_check_failed,
           { "ieee1905.mic.check.failed", PI_PROTOCOL, PI_WARN,
             "MIC check failed", EXPFILL }},
+
+        { &ei_ieee1905_too_many_80211_bodies,
+          { "ieee1905.too_many_80211_bodies", PI_PROTOCOL, PI_WARN,
+            "Too many 802.11 bodies in the message, not dissecting the rest", EXPFILL }},
+
+        { &ei_ieee1905_encrypted_nesting,
+          { "ieee1905.encrypted.nesting", PI_PROTOCOL, PI_WARN,
+            "Too many nested Encrypted TLVs, not decrypting", EXPFILL }},
     };
 
     /* Decryption User Access Table */
