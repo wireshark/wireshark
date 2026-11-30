@@ -487,6 +487,7 @@ static expert_field ei_isakmp_enc_pad_length_big;
 static expert_field ei_isakmp_attribute_value_empty;
 static expert_field ei_isakmp_payload_bad_length;
 static expert_field ei_isakmp_bad_fragment_number;
+static expert_field ei_isakmp_cisco_frag_nested;
 static expert_field ei_isakmp_notify_data_3gpp_unknown_device_identity;
 static expert_field ei_isakmp_notify_data_nat_payload_sha1_mismatch;
 static expert_field ei_isakmp_notify_data_nat_payload_sha1_unchecked;
@@ -4870,10 +4871,26 @@ dissect_cisco_fragmentation(tvbuff_t *tvb, unsigned offset, unsigned length, pro
 {
   uint8_t seq; /* Packet sequence number, starting from 1 */
   uint8_t last;
+  uint16_t packet_id;
+  uint32_t frag_id;
   proto_tree *ptree;
   ptree = proto_tree_get_parent(tree);
   if (length < 4)
     return;
+
+  /* Do not reassemble inside a message that was itself reassembled
+   * from Cisco fragments in this frame. */
+  if (p_get_proto_depth(pinfo, proto_isakmp) != 0) {
+    proto_tree_add_expert(tree, pinfo, &ei_isakmp_cisco_frag_nested, tvb, offset, length);
+    return;
+  }
+  if (tvb_captured_length(tvb) < 8 || tvb_get_uint8(tvb, offset + 2) == 0)
+    return;
+  length -= 4;
+  packet_id = tvb_get_ntohs(tvb, offset);
+  /* Reassembly id: initiator cookie and fragmented packet id. */
+  frag_id = tvb_get_ntohl(tvb, 0) ^ (tvb_get_ntohl(tvb, 4) * 0x9e3779b1U) ^
+            ((uint32_t)packet_id << 16) ^ packet_id;
 
   proto_tree_add_item(tree, hf_isakmp_cisco_frag_packetid, tvb, offset, 2, ENC_BIG_ENDIAN);
   offset += 2;
@@ -4893,10 +4910,10 @@ dissect_cisco_fragmentation(tvbuff_t *tvb, unsigned offset, unsigned length, pro
     pinfo->fragmented = true;
     frag_msg = fragment_add_seq_check(&isakmp_cisco_reassembly_table, tvb, offset,
                                       pinfo,
-                                      12345,                    /*FIXME:  Fragmented packet id, uint16_t, somehow get CKY here */
+                                      frag_id,
                                       NULL,
                                       seq-1,                    /* fragment sequence number, starting from 0 */
-                                      tvb_reported_length_remaining(tvb, offset), /* fragment length - to the end */
+                                      length,                   /* fragment length */
                                       !last);                   /* More fragments? */
     defrag_isakmp_tvb = process_reassembled_data(tvb, offset, pinfo,
                                                  "Reassembled Cisco IKE", frag_msg,
@@ -4904,7 +4921,9 @@ dissect_cisco_fragmentation(tvbuff_t *tvb, unsigned offset, unsigned length, pro
                                                  NULL, ptree);
 
     if (last && defrag_isakmp_tvb) { /* take it all */
+      p_set_proto_depth(pinfo, proto_isakmp, 1);
       dissect_isakmp(defrag_isakmp_tvb, pinfo, ptree, NULL);
+      p_set_proto_depth(pinfo, proto_isakmp, 0);
     }
     col_append_fstr(pinfo->cinfo, COL_INFO,
                       " (%sMessage fragment %u%s)",
@@ -8773,6 +8792,7 @@ proto_register_isakmp(void)
      { &ei_isakmp_attribute_value_empty, { "ike.attribute_value_empty", PI_PROTOCOL, PI_NOTE, "Attribute value is empty", EXPFILL }},
      { &ei_isakmp_payload_bad_length, { "ike.payloadlength.invalid", PI_MALFORMED, PI_ERROR, "Invalid payload length", EXPFILL }},
      { &ei_isakmp_bad_fragment_number, { "ike.fragment_number.invalid", PI_MALFORMED, PI_ERROR, "Invalid fragment numbering", EXPFILL }},
+     { &ei_isakmp_cisco_frag_nested, { "ike.cisco_frag.nested", PI_MALFORMED, PI_ERROR, "Nested Cisco IKE fragmentation", EXPFILL }},
      { &ei_isakmp_notify_data_3gpp_unknown_device_identity, { "ike.notify.priv.3gpp.unknown_device_identity", PI_PROTOCOL, PI_WARN, "Type of device identity not known", EXPFILL }},
      { &ei_isakmp_notify_data_nat_payload_sha1_mismatch, { "ike.notify.nat_payload.sha1_mismatch", PI_PROTOCOL, PI_NOTE, "SHA1 mismatch in NAT payload. NAT was detected", EXPFILL }},
      { &ei_isakmp_notify_data_nat_payload_sha1_unchecked, { "ike.notify.nat_payload.sha1_unchecked", PI_PROTOCOL, PI_NOTE, "Could not check SHA1 to detect NAT as frame address is not IP", EXPFILL }},
