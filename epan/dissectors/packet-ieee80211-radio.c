@@ -818,7 +818,7 @@ dissect_wlan_radio_phdr(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, 
    * frame order (subsequent dissections may be random access) */
   if (!pinfo->fd->visited) {
     wlan_radio_info = wmem_new0(wmem_file_scope(), struct wlan_radio);
-    p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan_radio, 0, wlan_radio_info);
+    p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan_radio, pinfo->curr_layer_num, wlan_radio_info);
 
     /* A-MPDU / aggregate detection
      * Different generators need different detection algorithms
@@ -907,7 +907,7 @@ dissect_wlan_radio_phdr(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, 
     previous_frame.phy_info = phdr->phy_info;
   } else {
     /* this frame has already been seen, so get its info structure */
-    wlan_radio_info = (struct wlan_radio *) p_get_proto_data(wmem_file_scope(), pinfo, proto_wlan_radio, 0);
+    wlan_radio_info = (struct wlan_radio *) p_get_proto_data(wmem_file_scope(), pinfo, proto_wlan_radio, pinfo->curr_layer_num);
 
     if (wlan_radio_info && wlan_radio_info->aggregate) {
       phy = wlan_radio_info->aggregate->phy;
@@ -1241,7 +1241,7 @@ dissect_wlan_radio_phdr(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, 
             * If we can calculate the data rate for this user, do so.
             */
           if (can_calculate_rate && info_11be->user[i].mcs < EHT_MAX_MCS &&
-              nsts < EHT_MAX_NSTS) {
+              nsts <= EHT_MAX_NSTS) {
             data_rate = ieee80211_eht_rate(nsts, info_11be->user[i].mcs, bw_idx, info_11be->gi);
             if (data_rate != 0.0f) {
               //have_data_rate = true;
