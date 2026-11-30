@@ -1554,13 +1554,20 @@ dissect_ipopt_qs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void * dat
   if (function == QS_RATE_REQUEST) {
     proto_tree_add_item(field_tree, hf_ip_opt_qs_rate, tvb, offset, 1, ENC_NA);
     proto_tree_add_item(field_tree, hf_ip_opt_qs_ttl, tvb, offset + 1, 1, ENC_NA);
-    ttl_diff = (iph->ip_ttl - tvb_get_uint8(tvb, offset + 1) % 256);
-    ti = proto_tree_add_uint(field_tree, hf_ip_opt_qs_ttl_diff,
-                                          tvb, offset + 1, 1, ttl_diff);
-    proto_item_set_generated(ti);
-    proto_item_append_text(tf, ", %s, QS TTL %u, QS TTL diff %u",
-                           val_to_str_ext(pinfo->pool, rate, &qs_rate_vals_ext, "Unknown (%u)"),
-                           tvb_get_uint8(tvb, offset + 1), ttl_diff);
+    if (iph != NULL) {
+      ttl_diff = (iph->ip_ttl - tvb_get_uint8(tvb, offset + 1) % 256);
+      ti = proto_tree_add_uint(field_tree, hf_ip_opt_qs_ttl_diff,
+                                            tvb, offset + 1, 1, ttl_diff);
+      proto_item_set_generated(ti);
+      proto_item_append_text(tf, ", %s, QS TTL %u, QS TTL diff %u",
+                             val_to_str_ext(pinfo->pool, rate, &qs_rate_vals_ext, "Unknown (%u)"),
+                             tvb_get_uint8(tvb, offset + 1), ttl_diff);
+    } else {
+      /* No IP header (e.g. Exported PDU): the TTL difference is unknown */
+      proto_item_append_text(tf, ", %s, QS TTL %u",
+                             val_to_str_ext(pinfo->pool, rate, &qs_rate_vals_ext, "Unknown (%u)"),
+                             tvb_get_uint8(tvb, offset + 1));
+    }
     proto_tree_add_item(field_tree, hf_ip_opt_qs_nonce, tvb, offset + 2, 4, ENC_BIG_ENDIAN);
     proto_tree_add_item(field_tree, hf_ip_opt_qs_reserved, tvb, offset + 2, 4, ENC_BIG_ENDIAN);
   } else if (function == QS_RATE_REPORT) {
