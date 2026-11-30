@@ -7,6 +7,8 @@
 
 import subprocess
 
+import pytest
+
 
 def test_kdc_issued_login_alias(cmd_tshark, capture_file, test_env):
     # Synthetic ticket data contains a type-80 alias inside AD-KDC-ISSUED.
@@ -33,9 +35,12 @@ def test_kdc_issued_login_alias(cmd_tshark, capture_file, test_env):
         assert rows[1][6]
 
 
-def test_kdc_issued_login_alias_mit_realm(cmd_tshark, capture_file, test_env):
+def test_kdc_issued_login_alias_mit_realm(cmd_tshark, capture_file, features, test_env):
     # Genuine AS and TGS exchange from an isolated MIT EXAMPLE.TEST realm.
     # The keytab contains only the disposable host/service.example.test key.
+    if not features.have_kerberos:
+        pytest.skip('Requires Kerberos.')
+
     output = subprocess.check_output((
         cmd_tshark,
         '-r', capture_file('kerberos-login-alias-mit.pcap'),
