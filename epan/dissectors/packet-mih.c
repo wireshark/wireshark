@@ -950,20 +950,20 @@ static unsigned dissect_ip_addr(tvbuff_t *tvb, unsigned offset, proto_tree *tlv_
         if(addr_type == 1 )
         {
                 /*IPv4 Addr*/
-                len = tvb_get_uint8(tvb, offset + 3);
-                proto_tree_add_item(tlv_tree, hf_ipv4_addr, tvb, offset+2, len, ENC_BIG_ENDIAN);
+                len = tvb_get_uint8(tvb, offset + 2);
+                proto_tree_add_item(tlv_tree, hf_ipv4_addr, tvb, offset+3, len, ENC_BIG_ENDIAN);
                 return (offset+3+len);
         }
         if(addr_type == 2)
         {
                 /*IPv6 Addr*/
-                len = tvb_get_uint8(tvb, offset + 3);
-                proto_tree_add_item(tlv_tree,hf_ipv6_addr, tvb, offset+2, len, ENC_NA);
+                len = tvb_get_uint8(tvb, offset + 2);
+                proto_tree_add_item(tlv_tree,hf_ipv6_addr, tvb, offset+3, len, ENC_NA);
                 return (offset+3+len);
         }
         else
         {
-                len = tvb_get_uint8(tvb, offset + 3);
+                len = tvb_get_uint8(tvb, offset + 2);
                 return (offset+3+len);
         }
 }
@@ -1614,6 +1614,7 @@ static void dissect_mih_tlv(tvbuff_t *tvb, unsigned offset, proto_tree *tlv_tree
         uint8_t mihf_id_len = 0;
         char mihf_id_first_char = 0;
         uint8_t i = 0;
+        uint8_t count;
         uint8_t len = 0;
 
         tvbuff_t *volatile tvb_mihf_id = NULL;
@@ -1898,11 +1899,13 @@ static void dissect_mih_tlv(tvbuff_t *tvb, unsigned offset, proto_tree *tlv_tree
 
                 case IQ_RDF_SCHM_LIST :
                         /*IQ_RDF_SCHM*/
-                        for(i=0; i < tvb_get_uint8(tvb, offset); i++)
+                        count = tvb_get_uint8(tvb, offset);
+                        offset++;
+                        for(i=0; i < count; i++)
                         {
-                                len = tvb_get_uint8(tvb, offset+1);
-                                proto_tree_add_item(tlv_tree, hf_rdf_sch, tvb, offset+2, len, ENC_ASCII);
-                                offset += len;
+                                len = tvb_get_uint8(tvb, offset);
+                                proto_tree_add_item(tlv_tree, hf_rdf_sch, tvb, offset+1, len, ENC_ASCII);
+                                offset += 1 + len;
                         }
                         break;
 
@@ -1918,11 +1921,13 @@ static void dissect_mih_tlv(tvbuff_t *tvb, unsigned offset, proto_tree *tlv_tree
 
                 case IR_SCHM_URL_LIST :
                         /*IR_SCHM_URL*/
-                        for(i=0; i < tvb_get_uint8(tvb, offset); i++)
+                        count = tvb_get_uint8(tvb, offset);
+                        offset++;
+                        for(i=0; i < count; i++)
                         {
-                                len = tvb_get_uint8(tvb, offset+1);
-                                proto_tree_add_item(tlv_tree, hf_rdf_sch_url, tvb, offset+2, len, ENC_ASCII);
-                                offset += len;
+                                len = tvb_get_uint8(tvb, offset);
+                                proto_tree_add_item(tlv_tree, hf_rdf_sch_url, tvb, offset+1, len, ENC_ASCII);
+                                offset += 1 + len;
                         }
                         break;
 
@@ -2162,11 +2167,12 @@ static int dissect_mih(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
                 if(len <= (uint64_t)payload_length)
                 {
                         /*for type...*/
+                        type = tvb_get_uint8(tvb, offset);
                         tlv_tree = proto_tree_add_subtree_format(mih_tree, tvb, offset, 1 + len_of_len + (uint32_t)len, ett_tlv, NULL,
                                                 "MIH TLV : %s", val_to_str_const(tvb_get_uint8(tvb, offset), typevaluenames, "UNKNOWN"));
                         if(tlv_tree)
                         {
-                                proto_tree_add_item_ret_uint8(tlv_tree, hf_mih_type, tvb, offset, 1, ENC_BIG_ENDIAN, &type);
+                                proto_tree_add_item(tlv_tree, hf_mih_type, tvb, offset, 1, ENC_BIG_ENDIAN);
 
                                 /*for length...*/
                                 if(len_of_len == 1)
