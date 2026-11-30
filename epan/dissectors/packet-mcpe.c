@@ -38,6 +38,9 @@
 /* How deeply a Batch may be nested in other Batches. */
 #define MCPE_MAX_BATCH_NESTING 16
 
+/* The largest inflated Login or Batch body that is dissected. */
+#define MCPE_MAX_INFLATED_LENGTH (4U * 1024 * 1024)
+
 static unsigned mcpe_udp_port_requested = MCPE_UDP_PORT_DEFAULT;
 
 static int proto_mcpe;
@@ -60,6 +63,7 @@ static expert_field ei_mcpe_unknown_packet_id;
 static expert_field ei_mcpe_decompression_failed;
 static expert_field ei_mcpe_encrypted_packet;
 static expert_field ei_mcpe_batch_too_deep;
+static expert_field ei_mcpe_batch_record_length;
 
 /*
  * Common Header fields
@@ -235,7 +239,8 @@ mcpe_dissect_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
         ti = proto_tree_add_item(tree, hf_mcpe_login_data, tvb,
                                  offset, item_size, ENC_NA);
 
-        login_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, comp_length);
+        login_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, comp_length,
+                                                  MCPE_MAX_INFLATED_LENGTH);
         if (login_tvb) {
             uint32_t decomp_length;
             proto_tree *login_tree;
@@ -300,10 +305,12 @@ mcpe_dissect_batch(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
         ti = proto_tree_add_item(tree, hf_mcpe_batch_body, tvb,
                                  offset, item_size, ENC_NA);
 
-        batch_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, comp_length);
+        batch_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, comp_length,
+                                                  MCPE_MAX_INFLATED_LENGTH);
         if (batch_tvb) {
             uint32_t decomp_length;
             proto_tree *batch_tree;
+            proto_item *batch_ti;
 
             add_new_data_source(pinfo, batch_tvb, "MCPE Decompressed batch");
             decomp_length = tvb_captured_length(batch_tvb);
@@ -312,6 +319,7 @@ mcpe_dissect_batch(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             item_size = decomp_length;
             ti = proto_tree_add_item(tree, hf_mcpe_batch_records, batch_tvb,
                                      offset, item_size, ENC_NA);
+            batch_ti = ti;
             batch_tree = proto_item_add_subtree(ti, ett_mcpe_batch);
             proto_item_append_text(ti, " (%u octets)", decomp_length);
             proto_item_set_generated(ti);
@@ -331,6 +339,10 @@ mcpe_dissect_batch(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
                                              offset, item_size, ENC_BIG_ENDIAN, &record_length);
                 offset += item_size;
 
+                if (record_length > decomp_length - offset) {
+                    expert_add_info(pinfo, batch_ti, &ei_mcpe_batch_record_length);
+                    break;
+                }
                 record_tvb = tvb_new_subset_length(batch_tvb, offset, record_length);
                 offset += record_length;
 
@@ -667,6 +679,11 @@ proto_register_mcpe(void)
         { &ei_mcpe_batch_too_deep,
           { "mcpe.batch.too_deep", PI_PROTOCOL, PI_WARN,
             "MCPE batch nested too deeply",
+            EXPFILL }
+        },
+        { &ei_mcpe_batch_record_length,
+          { "mcpe.batch.record_length", PI_MALFORMED, PI_ERROR,
+            "MCPE batch record length exceeds the batch data",
             EXPFILL }
         },
         { &ei_mcpe_encrypted_packet,
