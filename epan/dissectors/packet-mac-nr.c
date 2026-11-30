@@ -3293,7 +3293,7 @@ static int dissect_mac_nr(tvbuff_t *tvb, packet_info *pinfo,
     struct mac_nr_info *p_mac_nr_info;
 
     /* Allocate and zero tap struct */
-    mac_3gpp_tap_info *tap_info = wmem_new0(wmem_file_scope(), mac_3gpp_tap_info);
+    mac_3gpp_tap_info *tap_info = wmem_new0(pinfo->pool, mac_3gpp_tap_info);
     tap_info->rat = MAC_RAT_NR;
 
     /* Set protocol name */
