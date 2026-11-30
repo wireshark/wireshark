@@ -49,6 +49,10 @@ static dissector_handle_t li5g_handle;
 
 static dissector_table_t li5g_subdissector_table;
 
+/* Compiled once at registration, so that nothing is allocated per packet
+ * (an exception thrown while dissecting would leak it). */
+static GRegex *regex_imsi;
+
 static const value_string pdu_type_vals[] = {
     {1, "X2 xIRI"},
     {2, "X3 xCC"},
@@ -154,7 +158,6 @@ dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     proto_tree_add_item(li5g_tree, hf_li5g_cid, tvb, 32, 8, ENC_BIG_ENDIAN);
 
     /* Get the Conditional Attribute */
-    GRegex *regex_imsi = NULL;
     while(headerLen - offset > 0){
         attrType = tvb_get_ntohs(tvb, offset);
         attrLen = tvb_get_ntohs(tvb, offset+2);
@@ -171,8 +174,9 @@ dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                 proto_tree_add_item_ret_string(attr_tree, hf_attr, tvb, offset+4, attrLen, ENC_UTF_8 | ENC_NA, pinfo->pool, (const uint8_t**)&supi_str);
 
                 /* 3GPP Supi look up */
-                GMatchInfo *match_info_imsi;
+                GMatchInfo *match_info_imsi = NULL;
                 char *matched_imsi = NULL;
+                const char *imsi_str = NULL;
 
                 /*
                 * String identifying a Supi that shall contain either an IMSI, a network specific identifier,
@@ -181,30 +185,27 @@ dissect_li5g(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                 * We are interested in IMSI and will be formatted as follows:
                 *   Pattern: '<supiimsi>[0-9]{5,15}</supiimsi>'
                 */
-                if (regex_imsi == NULL) {
-                    regex_imsi = g_regex_new (
-                        ".*<supiimsi>([0-9]{5,15})</supiimsi>",
-                        G_REGEX_CASELESS | G_REGEX_FIRSTLINE, 0, NULL);
-                }
+                if (regex_imsi != NULL) {
+                    g_regex_match(regex_imsi, supi_str, 0, &match_info_imsi);
 
-                g_regex_match(regex_imsi, supi_str, 0, &match_info_imsi);
-
-                if (g_match_info_matches(match_info_imsi)) {
-                    matched_imsi = g_match_info_fetch(match_info_imsi, 1); //will be empty string if imsi is not in supi
-                    if (matched_imsi && (strcmp(matched_imsi, "") != 0)) {
-                        add_assoc_imsi_item(tvb, pinfo, attr_tree, matched_imsi);
+                    if (g_match_info_matches(match_info_imsi)) {
+                        matched_imsi = g_match_info_fetch(match_info_imsi, 1); //will be empty string if imsi is not in supi
+                        if (matched_imsi && (strcmp(matched_imsi, "") != 0)) {
+                            imsi_str = wmem_strdup(pinfo->pool, matched_imsi);
+                        }
+                        g_free(matched_imsi);
                     }
-                    g_free(matched_imsi);
+                    g_match_info_free(match_info_imsi);
                 }
-                g_match_info_free(match_info_imsi);
+                /* Free the GLib allocations before this call, it can throw. */
+                if (imsi_str != NULL) {
+                    add_assoc_imsi_item(tvb, pinfo, attr_tree, imsi_str);
+                }
             } else {
                 proto_tree_add_item(attr_tree, hf_attr, tvb, offset+4, attrLen, ENC_BIG_ENDIAN);
             }
         }
         offset = offset + 4 + attrLen;
-    }
-    if (regex_imsi != NULL) {
-        g_regex_unref(regex_imsi);
     }
 
     proto_tree_add_item(li5g_tree, hf_li5g_pld, tvb, headerLen, payloadLen, ENC_NA);
@@ -353,6 +354,14 @@ proto_register_li5g(void)
     proto_li5g = proto_register_protocol("Lawful Interception 5G", "LI5G", "li5g");
 
     li5g_handle = register_dissector("li5g", dissect_li5g, proto_li5g);
+
+    /*
+     * String identifying a Supi that shall contain either an IMSI, a network specific identifier,
+     * a Global Cable Identifier (GCI) or a Global Line Identifier (GLI) as specified in clause 2.2A of 3GPP TS 23.003.
+     * Only the IMSI form is of interest: '<supiimsi>[0-9]{5,15}</supiimsi>'
+     */
+    regex_imsi = g_regex_new(".*<supiimsi>([0-9]{5,15})</supiimsi>",
+                             G_REGEX_CASELESS | G_REGEX_FIRSTLINE, 0, NULL);
 
     li5g_subdissector_table = register_dissector_table("li5g.payload", "LI5G Payload Format", proto_li5g, FT_UINT16, BASE_DEC);
 
