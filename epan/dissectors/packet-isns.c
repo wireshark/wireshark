@@ -897,6 +897,7 @@ AddAttribute(packet_info *pinfo, tvbuff_t *tvb, proto_tree *tree, unsigned offse
             proto_tree_add_item(attr_tree, hf_isns_portal_ip_addr, tvb, offset, len, ENC_NA);
             break;
         case ISNS_ATTR_TAG_PORTAL_PORT:
+            ISNS_REQUIRE_ATTR_LEN(4);
             dissect_isns_attr_port(tvb, offset, attr_tree, hf_isns_portal_port, ISNS_OTHER_PORT, pinfo);
             break;
         case ISNS_ATTR_TAG_PORTAL_SYMBOLIC_NAME:
@@ -906,18 +907,21 @@ AddAttribute(packet_info *pinfo, tvbuff_t *tvb, proto_tree *tree, unsigned offse
             proto_tree_add_item(attr_tree, hf_isns_esi_interval, tvb, offset, len, ENC_BIG_ENDIAN);
             break;
         case ISNS_ATTR_TAG_ESI_PORT:
+            ISNS_REQUIRE_ATTR_LEN(4);
             dissect_isns_attr_port(tvb, offset, attr_tree, hf_isns_esi_port, ISNS_ESI_PORT, pinfo);
             break;
         case ISNS_ATTR_TAG_PORTAL_INDEX:
             proto_tree_add_item(attr_tree, hf_isns_portal_index, tvb, offset, len, ENC_BIG_ENDIAN);
             break;
         case ISNS_ATTR_TAG_SCN_PORT:
+            ISNS_REQUIRE_ATTR_LEN(4);
             dissect_isns_attr_port(tvb, offset, attr_tree, hf_isns_scn_port, ISNS_SCN_PORT, pinfo);
             break;
         case ISNS_ATTR_TAG_PORTAL_NEXT_INDEX:
             proto_tree_add_item(attr_tree, hf_isns_portal_next_index, tvb, offset, len, ENC_BIG_ENDIAN);
             break;
         case ISNS_ATTR_TAG_PORTAL_SECURITY_BITMAP:
+            ISNS_REQUIRE_ATTR_LEN(4);
             dissect_isns_attr_portal_security_bitmap(tvb, offset, attr_tree);
             break;
         case ISNS_ATTR_TAG_ISCSI_NAME:
