@@ -115,7 +115,7 @@ You can use menu:Help[About Stratoshark,Folders] to find the default locations o
 // https://www.wireshark.org/docs/
 
 Community support is available on
-https://ask.wireshark.org/[Wireshark’s Q&A site]
+https://discord.gg/fT2jvkawGj[Discord]
 and on the wireshark-users mailing list.
 Subscription information and archives for all of Wireshark’s mailing lists can be found on https://lists.wireshark.org/lists/[the mailing list site].
 

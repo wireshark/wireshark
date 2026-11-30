@@ -363,6 +363,7 @@ of the APIs available to the dissector developer, etc.
 
 [#ChIntroQA]
 
+////
 ==== Q&amp;A Site
 
 The Wireshark Q&amp;A site at {wireshark-qa-url} offers a resource where
@@ -371,6 +372,7 @@ questions were asked before and what answers were given by people who
 knew about the issue. Answers are graded, so you can pick out the best
 ones easily. If your issue isn't discussed before you can post one
 yourself.
+////
 
 [#ChIntroMailingLists]
 
