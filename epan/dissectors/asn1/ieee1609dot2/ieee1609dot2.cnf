@@ -125,9 +125,11 @@ SspRange/opaque                      ABBREV=srRange.opaque
   offset = dissect_oer_constrained_integer_64b_no_ub(tvb, offset, actx, tree, hf_index,
                                                             0U, NO_BOUND, &psid, false);
   if ((my_private_data != NULL) && (my_private_data->unsecured_data != NULL)) {
-    /* Call next dissector here */
-    ieee1609dot2_set_next_default_psid(actx->pinfo, (uint32_t)psid);
-    dissector_try_uint(unsecured_data_subdissector_table, (uint32_t) psid, my_private_data->unsecured_data, actx->pinfo, tree);
+    /* Call next dissector here; a psid that does not fit in 32 bits
+       has no dissector */
+    if (psid <= UINT32_MAX) {
+      dissector_try_uint(unsecured_data_subdissector_table, (uint32_t) psid, my_private_data->unsecured_data, actx->pinfo, tree);
+    }
     my_private_data->unsecured_data = NULL;
   }
 

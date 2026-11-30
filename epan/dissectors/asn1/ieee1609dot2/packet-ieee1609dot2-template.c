@@ -58,6 +58,9 @@ typedef struct ieee1609_private_data {
 void
 ieee1609dot2_set_next_default_psid(packet_info *pinfo, uint32_t psid)
 {
+  /* This is called again on every pass over the frame; do not let the
+     list of protocol data grow */
+  p_remove_proto_data(wmem_file_scope(), pinfo, proto_ieee1609dot2, 0);
   p_add_proto_data(wmem_file_scope(), pinfo, proto_ieee1609dot2, 0, GUINT_TO_POINTER(psid));
 }
 
@@ -71,10 +74,12 @@ ieee1609dot2_NinetyDegreeInt_fmt(char *s, uint32_t v)
   if (lat == 900000001) {
     snprintf(s, ITEM_LABEL_LENGTH, "unavailable(%d)", lat);
   } else {
+    /* magnitude without the signed overflow of abs(INT32_MIN) */
+    uint32_t mag = (lat < 0) ? (0U - v) : v;
     snprintf(s, ITEM_LABEL_LENGTH, "%u°%u'%.3f\"%c (%d)",
-               abs(lat) / 10000000,
-               abs(lat) % 10000000 * 6 / 1000000,
-               abs(lat) % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
+               mag / 10000000,
+               mag % 10000000 * 6 / 1000000,
+               mag % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
                (lat >= 0) ? 'N' : 'S',
                lat);
   }
@@ -87,10 +92,11 @@ ieee1609dot2_OneEightyDegreeInt_fmt(char *s, uint32_t v)
   if (lng == 1800000001) {
     snprintf(s, ITEM_LABEL_LENGTH, "unavailable(%d)", lng);
   } else {
+    uint32_t mag = (lng < 0) ? (0U - v) : v;
     snprintf(s, ITEM_LABEL_LENGTH, "%u°%u'%.3f\"%c (%d)",
-               abs(lng) / 10000000,
-               abs(lng) % 10000000 * 6 / 1000000,
-               abs(lng) % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
+               mag / 10000000,
+               mag % 10000000 * 6 / 1000000,
+               mag % 10000000 * 6 % 1000000 * 6.0 / 100000.0,
                (lng >= 0) ? 'E' : 'W',
                lng);
   }
