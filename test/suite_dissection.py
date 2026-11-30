@@ -85290,6 +85290,25 @@ class TestDissectInfiniband:
         assert stdout.splitlines() == ['RRoCE\tRC Send Only QP=0x000820 ',
                                        'RRoCE\tUD Send Only QP=0x000820 ']
 
+    def test_infiniband_eth_over_ib_null_data(self, cmd_tshark, capture_file, test_env):
+        '''infiniband_eth_over_ib_null_data.pcap.gz is an Exported PDU
+        record that names the eth_over_ib heuristic dissector, which gets
+        no InfiniBand info (data is NULL). It used to dereference it and
+        crash ("InfiniBand: Check for NULL data in the eth_over_ib
+        heuristic"); now the heuristic declines and the payload stays
+        data: no IPv4 dissection, no malformed packet or expert info, in
+        one and two passes.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('infiniband_eth_over_ib_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-eip.src', '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env, timeout=120,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            assert proc.returncode == 0
+            assert proc.stdout.splitlines() == ['1\texported_pdu:data\t\t\t']
+
+
 
 class TestDissectInfinibandSdp:
     '''Infiniband SDP (Sockets Direct Protocol) from the synthetic capture
