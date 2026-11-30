@@ -925,23 +925,25 @@ dissect_iscsi_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned 
         (opcode == ISCSI_OPCODE_SCSI_DATA_OUT) ||
         (opcode == ISCSI_OPCODE_R2T)) {
         /* first time we see this packet. check if we can find the request */
-        switch(opcode){
-        case ISCSI_OPCODE_SCSI_RESPONSE:
-            cdata->itlq.last_exchange_frame=pinfo->num;
-            break;
-        case ISCSI_OPCODE_R2T:
-            cdata->r2t_frame=pinfo->num;
-            break;
-        case ISCSI_OPCODE_SCSI_DATA_IN:
-            /* a bit ugly but we need to check the S bit here */
-            if(tvb_get_uint8(tvb, offset+1)&ISCSI_SCSI_DATA_FLAG_S){
+        if (!PINFO_FD_VISITED(pinfo)) {
+            switch(opcode){
+            case ISCSI_OPCODE_SCSI_RESPONSE:
                 cdata->itlq.last_exchange_frame=pinfo->num;
+                break;
+            case ISCSI_OPCODE_R2T:
+                cdata->r2t_frame=pinfo->num;
+                break;
+            case ISCSI_OPCODE_SCSI_DATA_IN:
+                /* a bit ugly but we need to check the S bit here */
+                if(tvb_get_uint8(tvb, offset+1)&ISCSI_SCSI_DATA_FLAG_S){
+                    cdata->itlq.last_exchange_frame=pinfo->num;
+                }
+                cdata->data_in_frame=pinfo->num;
+                break;
+            case ISCSI_OPCODE_SCSI_DATA_OUT:
+                cdata->data_out_frame=pinfo->num;
+                break;
             }
-            cdata->data_in_frame=pinfo->num;
-            break;
-        case ISCSI_OPCODE_SCSI_DATA_OUT:
-            cdata->data_out_frame=pinfo->num;
-            break;
         }
 
     } else if (opcode == ISCSI_OPCODE_SCSI_COMMAND) {
@@ -2605,7 +2607,7 @@ dissect_iscsi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool check_po
             uint32_t crc;
             /* we have enough data to test if HeaderDigest is enabled */
             crc= ~crc32c_tvb_offset_calculate(tvb, offset, 48+ahsLen*4, CRC32C_PRELOAD);
-            if(crc==tvb_get_ntohl(tvb,48+ahsLen*4)){
+            if(crc==tvb_get_ntohl(tvb,offset+48+ahsLen*4)){
                 iscsi_session->header_digest = ISCSI_DIGEST_CRC32;
             } else {
                 iscsi_session->header_digest = ISCSI_DIGEST_NONE;
@@ -2637,8 +2639,8 @@ dissect_iscsi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool check_po
             (iscsi_session->data_digest == ISCSI_DIGEST_AUTO)) {
             uint32_t crc;
             /* we have enough data to test if DataDigest is enabled */
-            crc = ~crc32c_tvb_offset_calculate(tvb, data_segment_offset, data_segment_len_padded, CRC32C_PRELOAD);
-            if (crc == tvb_get_ntohl(tvb, data_segment_offset + data_segment_len_padded)) {
+            crc = ~crc32c_tvb_offset_calculate(tvb, offset + data_segment_offset, data_segment_len_padded, CRC32C_PRELOAD);
+            if (crc == tvb_get_ntohl(tvb, offset + data_segment_offset + data_segment_len_padded)) {
                 iscsi_session->data_digest = ISCSI_DIGEST_CRC32;
             } else {
                 iscsi_session->data_digest = ISCSI_DIGEST_NONE;
