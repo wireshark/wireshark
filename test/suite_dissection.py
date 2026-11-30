@@ -96900,6 +96900,28 @@ class TestDissectLbmr:
                                         '-o', 'lbmr.mc_outgoing_address:224.9.20.20'))
         assert rows == [['1', 'UDP'], ['3', 'LBMR'], ['7', 'UDP']]
 
+    def test_lbmr_qir_queue_blocks(self, cmd_tshark, capture_file, test_env):
+        '''lbmr_qir_queue_blocks.pcap.gz is one queue resolution packet with a
+        QIR whose queue name is 300 bytes long and that has 50 queue
+        blocks (once every block copied the names). All 50 blocks are
+        shown with their addresses and ports 14400-14449, there is no
+        malformed or error expert info, and one and two passes agree.
+        (There is no lbmr statistics tap to check the name lengths.)'''
+        cap = capture_file('lbmr_qir_queue_blocks.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-Y', 'lbmr',
+                    '-Tfields', '-elbmr.qir.queue_blks', '-elbmr.qir.queue.port', '-elbmr.qir.queue.ip',
+                    '-e_ws.expert.severity'), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+        assert results[0] == results[1]
+        blocks, ports, addrs, severity = results[0].rstrip('\n').split('\t')
+        assert blocks == '50'
+        assert ports.split(',') == [str(p) for p in range(14400, 14450)]
+        assert addrs.split(',') == ['10.0.0.%d' % n for n in range(1, 51)]
+        assert severity == ''
+
+
 
 class TestDissectLbmsrs:
     '''Ultra Messaging Stateful Resolution Service (SRS) over RSocket on
