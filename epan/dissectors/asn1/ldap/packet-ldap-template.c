@@ -205,6 +205,7 @@ static dissector_table_t ldap_name_dissector_table;
 static const char *object_identifier_id; /* LDAP OID */
 
 static bool do_protocolop;
+static uint32_t ldap_msg_idx; /* index of the ProtocolOp in the frame */
 static char     *attr_type;
 static bool ldap_found_in_frame;
 
@@ -1056,6 +1057,7 @@ ldap_frame_end(void)
   Filter_elements = 0;
   Filter_length = 0;
   do_protocolop = false;
+  ldap_msg_idx = 0;
 
 /* seems to be ok, but reset just in case */
   matching_rule_string = NULL;
@@ -1132,9 +1134,11 @@ static void
       }
   }
   if (detected_sasl_security) {
-      ldap_info->auth_type=LDAP_AUTH_SASL;
-      ldap_info->first_auth_frame=pinfo->num;
-      ldap_info->auth_mech=wmem_strdup(wmem_file_scope(), "GSS-SPNEGO");
+      if (!pinfo->fd->visited) {
+        ldap_info->auth_type=LDAP_AUTH_SASL;
+        ldap_info->first_auth_frame=pinfo->num;
+        ldap_info->auth_mech=wmem_strdup(wmem_file_scope(), "GSS-SPNEGO");
+      }
       doing_sasl_security=true;
   }
 

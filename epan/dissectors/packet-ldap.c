@@ -404,6 +404,7 @@ static dissector_table_t ldap_name_dissector_table;
 static const char *object_identifier_id; /* LDAP OID */
 
 static bool do_protocolop;
+static uint32_t ldap_msg_idx; /* index of the ProtocolOp in the frame */
 static char     *attr_type;
 static bool ldap_found_in_frame;
 
@@ -1276,7 +1277,9 @@ ldap_conv_info_t *ldap_info;
 
 
   ldap_info = (ldap_conv_info_t *)actx->private_data;
-  ldap_info->auth_type = LDAP_AUTH_SIMPLE;
+  if (!actx->pinfo->fd->visited) {
+    ldap_info->auth_type = LDAP_AUTH_SIMPLE;
+  }
 
 
   return offset;
@@ -1294,7 +1297,9 @@ char *mechanism = NULL;
                                        &parameter_tvb);
 
   ldap_info = (ldap_conv_info_t *)actx->private_data;
-  ldap_info->auth_type = LDAP_AUTH_SASL;
+  if (!actx->pinfo->fd->visited) {
+    ldap_info->auth_type = LDAP_AUTH_SASL;
+  }
 
   if (!parameter_tvb)
     return offset;
@@ -1665,7 +1670,9 @@ ldap_conv_info_t *ldap_info;
      * assumption that we won't have more than 2^24 bytes of
      * encapsulated stuff.
      */
-    ldap_info->first_auth_frame = actx->pinfo->num + 1;
+    if (!actx->pinfo->fd->visited) {
+      ldap_info->first_auth_frame = actx->pinfo->num + 1;
+    }
     if (ldap_info->auth_mech != NULL &&
       strcmp(ldap_info->auth_mech, "GSS-SPNEGO") == 0) {
       /* It could be the second leg of GSS-SPNEGO wrapping NTLMSSP
@@ -3147,24 +3154,50 @@ dissect_ldap_ProtocolOp(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offse
   /* XXX: the count will not work if the results span multiple TCP packets */
 
   if(ldap_info) { /* only count once */
+    /*
+     * The running count is kept per message: the conversation holds only
+     * the final total after the first pass. The key is the index of the
+     * message in the frame.
+     */
+    uint32_t msg_idx = ldap_msg_idx++;
+    uint32_t num_results = ldap_info->num_results;
+    void *saved;
+
     switch(ProtocolOp) {
 
     case LDAP_RES_SEARCH_ENTRY:
-      if (!actx->pinfo->fd->visited)
-        ldap_info->num_results++;
+    case LDAP_RES_SEARCH_RESULT:
+      saved = p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_ldap, msg_idx);
+      if (!actx->pinfo->fd->visited) {
+        if (ProtocolOp == LDAP_RES_SEARCH_ENTRY)
+          ldap_info->num_results++;
+        num_results = ldap_info->num_results;
+        if (saved == NULL)
+          p_add_proto_data(wmem_file_scope(), actx->pinfo, proto_ldap, msg_idx,
+                           GUINT_TO_POINTER(num_results + 1));
+      } else if (saved != NULL) {
+        num_results = GPOINTER_TO_UINT(saved) - 1;
+      }
+      break;
+    default:
+      break;
+    }
 
+    switch(ProtocolOp) {
+
+    case LDAP_RES_SEARCH_ENTRY:
       proto_item_append_text(tree, " [%d result%s]",
-                             ldap_info->num_results, ldap_info->num_results == 1 ? "" : "s");
+                             num_results, num_results == 1 ? "" : "s");
 
     break;
 
     case LDAP_RES_SEARCH_RESULT:
 
       col_append_fstr(actx->pinfo->cinfo, COL_INFO, " [%d result%s]",
-                      ldap_info->num_results, ldap_info->num_results == 1 ? "" : "s");
+                      num_results, num_results == 1 ? "" : "s");
 
       proto_item_append_text(tree, " [%d result%s]",
-                             ldap_info->num_results, ldap_info->num_results == 1 ? "" : "s");
+                             num_results, num_results == 1 ? "" : "s");
 
     break;
     default:
@@ -3879,6 +3912,7 @@ ldap_frame_end(void)
   Filter_elements = 0;
   Filter_length = 0;
   do_protocolop = false;
+  ldap_msg_idx = 0;
 
 /* seems to be ok, but reset just in case */
   matching_rule_string = NULL;
@@ -3955,9 +3989,11 @@ static void
       }
   }
   if (detected_sasl_security) {
-      ldap_info->auth_type=LDAP_AUTH_SASL;
-      ldap_info->first_auth_frame=pinfo->num;
-      ldap_info->auth_mech=wmem_strdup(wmem_file_scope(), "GSS-SPNEGO");
+      if (!pinfo->fd->visited) {
+        ldap_info->auth_type=LDAP_AUTH_SASL;
+        ldap_info->first_auth_frame=pinfo->num;
+        ldap_info->auth_mech=wmem_strdup(wmem_file_scope(), "GSS-SPNEGO");
+      }
       doing_sasl_security=true;
   }
 
