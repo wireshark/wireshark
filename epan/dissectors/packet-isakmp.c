@@ -2289,6 +2289,8 @@ get_iv(uint32_t message_id, decrypt_data_t *decr) {
    * and is not NULL.
    */
   iv1 = g_hash_table_lookup(decr->iv_hash, GINT_TO_POINTER(0));
+  if (!iv1)
+    return NULL;
   msgid_net = g_htonl(message_id);
   iv = generate_iv(iv1, cipher_blklen,
                    &msgid_net, sizeof(msgid_net),
@@ -2324,6 +2326,13 @@ update_ivs(packet_info *pinfo, const uint8_t *buf, unsigned buf_len, uint32_t me
   iv = get_iv(message_id, decr);
   p_add_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_CBC_IV, iv);
 
+  if (buf_len < decr->cipher_blklen) {
+    /* Too short to provide a new IV: keep the old one (get_iv() took it
+     * out of the table), so a later message can still derive from it. */
+    if (iv)
+      g_hash_table_insert(decr->iv_hash, GINT_TO_POINTER(message_id), iv);
+    return;
+  }
   set_next_iv(buf, buf_len, message_id, decr);
 }
 
