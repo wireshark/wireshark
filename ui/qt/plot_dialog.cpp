@@ -123,6 +123,8 @@ PlotDialog::PlotDialog(QWidget& parent, CaptureFile& cf) :
     last_right_clicked_pos_(0.0)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->leftButtonBox);
+    commit_editor_on_click(ui->rightButtonBox);
 
     ListEditButtons::ToolTips tool_tips;
     tool_tips.add = tr("Add a new plot.");

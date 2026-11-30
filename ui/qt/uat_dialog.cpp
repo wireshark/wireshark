@@ -44,6 +44,7 @@ UatDialog::UatDialog(QWidget *parent, epan_uat *uat) :
     include_parent_check_box_(NULL)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->buttonBox);
 
     ListEditButtons::ToolTips tool_tips;
     tool_tips.add = tr("Create a new entry.");

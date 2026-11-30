@@ -107,6 +107,7 @@ CaptureOptionsDialog::CaptureOptionsDialog(QWidget *parent) :
     ui(new Ui::CaptureOptionsDialog)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->buttonBox);
     loadGeometry();
     setWindowTitle(mainApp->windowTitleString(tr("Capture Options")));
 

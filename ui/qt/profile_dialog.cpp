@@ -54,6 +54,7 @@ ProfileDialog::ProfileDialog(QWidget *parent) :
     sort_model_(Q_NULLPTR)
 {
     pd_ui_->setupUi(this);
+    commit_editor_on_click(pd_ui_->buttonBox);
     loadGeometry();
     setWindowTitle(mainApp->windowTitleString(tr("Configuration Profiles")));
 

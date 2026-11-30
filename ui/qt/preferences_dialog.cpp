@@ -165,6 +165,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     // Some classes depend on pref_ptr_to_pref_ so this MUST be called after
     // model_.populate().
     pd_ui_->setupUi(this);
+    commit_editor_on_click(pd_ui_->buttonBox);
     geometry_restored_ = loadGeometry();
 
     setWindowTitle(mainApp->windowTitleString(tr("Preferences")));

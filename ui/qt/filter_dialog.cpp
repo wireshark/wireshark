@@ -43,6 +43,7 @@ FilterDialog::FilterDialog(QWidget *parent, FilterType filter_type, QString new_
     include_parent_check_box_(nullptr)
 {
     ui->setupUi(this);
+    commit_editor_on_click(ui->buttonBox);
 
     if (parent) loadGeometry(parent->width() * 2 / 3, parent->height() * 2 / 3);
     setWindowIcon(mainApp->normalIcon());
