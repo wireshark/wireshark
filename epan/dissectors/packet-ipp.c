@@ -785,6 +785,25 @@ parse_attributes(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree
     return offset;
 }
 
+/*
+ * Append one more value to the summary of a 1setOf attribute. The summary
+ * is shown in a label that is truncated at ITEM_LABEL_LENGTH anyway, so stop
+ * appending once it is that long; this keeps the memory used for an attribute
+ * with many values linear instead of quadratic.
+ */
+static char *
+ipp_append_value(wmem_allocator_t *pool, char *value, const char *temp)
+{
+    size_t len = strlen(value);
+
+    if (len >= ITEM_LABEL_LENGTH) {
+        if (len >= 3 && strcmp(value + len - 3, "...") == 0)
+            return value;
+        return wmem_strconcat(pool, value, "...", NULL);
+    }
+    return wmem_strconcat(pool, value, ",", temp ? temp : "", NULL);
+}
+
 static proto_tree *
 add_integer_tree(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, int offset,
                  int name_length, const char *name, int value_length, uint8_t tag)
@@ -835,7 +854,7 @@ add_integer_tree(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, int offset
                 }
 
                 if (value)
-                    value = wmem_strconcat(pinfo->pool, value, ",", temp, NULL);
+                    value = ipp_append_value(pinfo->pool, value, temp);
                 else
                     value = wmem_strdup(pinfo->pool, temp);
 
@@ -906,7 +925,7 @@ add_integer_tree(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, int offset
                 }
 
                 if (value)
-                    value = wmem_strconcat(pinfo->pool, value, ",", temp, NULL);
+                    value = ipp_append_value(pinfo->pool, value, temp);
                 else
                     value = wmem_strdup(pinfo->pool, temp);
 
@@ -1022,10 +1041,14 @@ add_octetstring_tree(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int of
                 */
 
                 count ++;
-                if (value)
-                    value = wmem_strconcat(pinfo->pool, value, ",'", tvb_format_text(pinfo->pool, tvb, valoffset + 1 + 2 + name_length + 2, value_length), "'", NULL);
-                else
-                    value = wmem_strconcat(pinfo->pool, "'", tvb_format_text(pinfo->pool, tvb, valoffset + 1 + 2 + name_length + 2, value_length), "'", NULL);
+                {
+                    char *temp = wmem_strdup_printf(pinfo->pool, "'%s'", tvb_format_text(pinfo->pool, tvb, valoffset + 1 + 2 + name_length + 2, value_length));
+
+                    if (value)
+                        value = ipp_append_value(pinfo->pool, value, temp);
+                    else
+                        value = temp;
+                }
 
                /*
                 * Move to the next value...
@@ -1097,7 +1120,7 @@ add_octetstring_tree(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int of
                 }
 
                 if (value)
-                    value = wmem_strconcat(pinfo->pool, value, ",", temp, NULL);
+                    value = ipp_append_value(pinfo->pool, value, temp);
                 else
                     value = wmem_strdup(pinfo->pool, temp);
 
@@ -1149,7 +1172,7 @@ add_octetstring_tree(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int of
                 }
 
                 if (value)
-                    value = wmem_strconcat(pinfo->pool, value, ",", temp, NULL);
+                    value = ipp_append_value(pinfo->pool, value, temp);
                 else
                     value = wmem_strdup(pinfo->pool, temp);
 
@@ -1199,7 +1222,7 @@ add_octetstring_tree(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int of
                 }
 
                 if (value)
-                    value = wmem_strconcat(pinfo->pool, value, ",", temp, NULL);
+                    value = ipp_append_value(pinfo->pool, value, temp);
                 else
                     value = wmem_strdup(pinfo->pool, temp);
 
@@ -1235,7 +1258,7 @@ add_octetstring_tree(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int of
                 valoffset = ipp_fmt_collection(tvb, pinfo, valoffset + 1 + 2 + name_length + 2 + value_length, temp, sizeof(temp));
 
                 if (value)
-                    value = wmem_strconcat(pinfo->pool, value, ",", temp, NULL);
+                    value = ipp_append_value(pinfo->pool, value, temp);
                 else
                     value = wmem_strdup(pinfo->pool, temp);
 
@@ -1406,7 +1429,7 @@ add_charstring_tree(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, int off
         }
 
         if (value)
-            value = wmem_strconcat(pinfo->pool, value, ",", temp, NULL);
+            value = ipp_append_value(pinfo->pool, value, temp);
         else
             value = wmem_strdup(pinfo->pool, temp);
 
