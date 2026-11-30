@@ -368,11 +368,11 @@ def build(outdir, verbose=False):
                       (0x0c, 'selector int16'), (0x0d, 'selector uint16'), (0x0e, 'selector int32'),
                       (0x0f, 'selector uint32'), (0x10, 'selector int64'), (0x11, 'selector uint64'),
                       (0x12, 'selector float'), (0x13, 'selector double'), (0x14, 'string'),
-                      (0x15, 'bode plot'), (0x16, 'array uint8'), (0x1f, 'utf8'), (0x3ffe, 'vendor'),
+                      (0x20, 'bode plot'), (0x16, 'array uint8'), (0x1f, 'utf8'), (0x3ffe, 'vendor'),
                       (0xfffe, 'vendor (0xfffe)'), (0x0020, 'bode (0x20)')):
         csets = [(O('CONTROL_OFFSET_CONTROL_VALUE_TYPE'), 2, vt),
                  (O('CONTROL_OFFSET_VALUES_OFFSET'), 2, ARR),
-                 (O('CONTROL_OFFSET_NUMBER_OF_VALUES'), 2, 2 if vt != 0x15 else 1)]
+                 (O('CONTROL_OFFSET_NUMBER_OF_VALUES'), 2, 2 if vt != 0x20 else 1)]
         if vt == 0xfffe:
             csets.append((ARR + 8, 4, 4))
         descs.append(('control ' + label, D_(0x1a, 0, 700, csets, [(ARR, 'abc')] if vt == 0x14 else [])))

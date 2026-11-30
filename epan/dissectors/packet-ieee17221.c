@@ -2734,8 +2734,9 @@ dissect_17221_media_format(tvbuff_t *tvb, proto_tree *tree)
 /* TODO following updates in Draft 18 and the pending Draft 19 this section will require major overhaul */
 static void
 dissect_17221_ctrl_val(tvbuff_t *tvb, proto_tree *tree, uint16_t num_ctrl_vals, uint16_t ctrl_val_type,
-                       uint16_t ctrl_offset)
+                       uint16_t ctrl_offset_in)
 {
+   unsigned ctrl_offset = ctrl_offset_in;
    proto_item *ctrl_item;
    proto_item *ctrl_subtree;
    int i;
@@ -2755,10 +2756,13 @@ dissect_17221_ctrl_val(tvbuff_t *tvb, proto_tree *tree, uint16_t num_ctrl_vals, 
       will ideally be eliminated and this section will be a lot cleaner
       if/when that happens */
 
+   /* The two top bits of the type are flags, not part of the type value */
+   ctrl_val_type &= 0x3fff;
+
    ref = get_ctrl_ref_vals(ctrl_val_type);
 
    /* LINEAR TYPES */
-   if (ctrl_val_type < 0xa) {
+   if (ctrl_val_type < AEM_CONTROL_SELECTOR_INT8) {
       for(i = 0; i < num_ctrl_vals; ++i) {
          proto_tree_add_item(ctrl_subtree, ref.hf, tvb,
                ctrl_offset, ref.size, ENC_BIG_ENDIAN);
@@ -2784,28 +2788,28 @@ dissect_17221_ctrl_val(tvbuff_t *tvb, proto_tree *tree, uint16_t num_ctrl_vals, 
       }
 
       /* SELECTOR TYPES */
-   } else if (ctrl_val_type > 0x9 && ctrl_val_type < 0x14) {
+   } else if (ctrl_val_type >= AEM_CONTROL_SELECTOR_INT8 && ctrl_val_type < AEM_CONTROL_SELECTOR_STRING) {
       proto_tree_add_item(ctrl_subtree, ref.hf, tvb,
             ctrl_offset, ref.size, ENC_BIG_ENDIAN);
-      ctrl_offset += 2;
+      ctrl_offset += ref.size;
       proto_tree_add_item(ctrl_subtree, ref.hf, tvb,
             ctrl_offset, ref.size, ENC_BIG_ENDIAN);
-      ctrl_offset += 2;
+      ctrl_offset += ref.size;
       for(i = 0; i < num_ctrl_vals; ++i) {
          proto_tree_add_item(ctrl_subtree, ref.hf, tvb,
                ctrl_offset, ref.size, ENC_BIG_ENDIAN);
-         ctrl_offset += 2;
+         ctrl_offset += ref.size;
       }
       proto_tree_add_item(ctrl_subtree, hf_aem_unit, tvb,
             ctrl_offset, 2, ENC_BIG_ENDIAN);
 
       /* UTF8 STRING TYPE */
-   } else if (ctrl_val_type == 0x14) {
+   } else if (ctrl_val_type == AEM_CONTROL_SELECTOR_STRING) {
       proto_tree_add_item(ctrl_subtree, hf_aem_string, tvb,
             ctrl_offset, -1, ENC_ASCII);
 
       /* BODE_PLOT TYPE */
-   } else if (ctrl_val_type == 0x15) {
+   } else if (ctrl_val_type == AEM_CONTROL_BODE_PLOT) {
       for(i = 0; i < 12 + (num_ctrl_vals * 3); ++i) {
          proto_tree_add_item(ctrl_subtree, hf_aem_ctrl_float, tvb,
                ctrl_offset, 4, ENC_BIG_ENDIAN);
@@ -2813,9 +2817,9 @@ dissect_17221_ctrl_val(tvbuff_t *tvb, proto_tree *tree, uint16_t num_ctrl_vals, 
       }
 
       /* ARRAY TYPES */
-   } else if (ctrl_val_type > 0x15 && ctrl_val_type < 0x1f) {
+   } else if (ctrl_val_type >= AEM_CONTROL_ARRAY_INT8 && ctrl_val_type <= AEM_CONTROL_ARRAY_DOUBLE) {
       /* VENDOR CONTROL TYPE */
-   } else if (ctrl_val_type == 0xfffe) {
+   } else if (ctrl_val_type == AEM_CONTROL_VENDOR) {
       proto_tree_add_item(ctrl_subtree, hf_aem_guid, tvb,
             ctrl_offset, 8, ENC_BIG_ENDIAN);
       ctrl_offset += 8;
