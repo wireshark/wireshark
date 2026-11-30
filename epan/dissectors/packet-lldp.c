@@ -2275,7 +2275,7 @@ dissect_lldp_system_name(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
 
 /* Dissect System Capabilities TLV */
 static int32_t
-dissect_lldp_system_capabilities(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, uint32_t offset)
+dissect_lldp_system_capabilities(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset)
 {
 	uint16_t tempShort;
 	uint32_t dataLen = 0;
@@ -2284,6 +2284,7 @@ dissect_lldp_system_capabilities(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tr
 	proto_tree	*capabilities_summary_tree;
 	proto_tree	*capabilities_enabled_tree;
 	proto_item	*tf;
+	uint32_t endOffset;
 
 	/* Get tlv type and length */
 	tempShort = tvb_get_ntohs(tvb, offset);
@@ -2293,9 +2294,16 @@ dissect_lldp_system_capabilities(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tr
 
 	/* Set system capabilities tree */
 	system_capabilities_tree = proto_tree_add_subtree(tree, tvb, offset, (dataLen + 2), ett_system_cap, NULL, "Capabilities");
+	endOffset = offset + dataLen + 2;
 
 	proto_tree_add_item(system_capabilities_tree, hf_lldp_tlv_type, tvb, offset, 2, ENC_BIG_ENDIAN);
 	proto_tree_add_item(system_capabilities_tree, hf_lldp_tlv_len, tvb, offset, 2, ENC_BIG_ENDIAN);
+
+	if (dataLen < 4) {
+		expert_add_info_format(pinfo, system_capabilities_tree, &ei_lldp_bad_length,
+			"System Capabilities TLV length %u is less than 4", dataLen);
+		return endOffset;
+	}
 
 	offset += 2;
 	/* Display system capability information */
@@ -2333,9 +2341,7 @@ dissect_lldp_system_capabilities(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tr
 	proto_tree_add_item(capabilities_enabled_tree, hf_lldp_tlv_enable_system_cap_svlan_component, tvb, offset, 2, ENC_BIG_ENDIAN);
 	proto_tree_add_item(capabilities_enabled_tree, hf_lldp_tlv_enable_system_cap_tpmr_component, tvb, offset, 2, ENC_BIG_ENDIAN);
 
-	offset += 2;
-
-	return offset;
+	return endOffset;
 }
 
 /* Dissect Management Address TLV */
@@ -2346,6 +2352,7 @@ dissect_lldp_management_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 	uint32_t dataLen = 0;
 	uint8_t subtypeByte;
 	uint8_t stringLen = 0;
+	uint32_t endOffset;
 
 	proto_tree	*system_mgm_addr;
 
@@ -2357,6 +2364,7 @@ dissect_lldp_management_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 
 	/* Set system capabilities tree */
 	system_mgm_addr = proto_tree_add_subtree(tree, tvb, offset, (dataLen + 2), ett_management_address, NULL, "Management Address");
+	endOffset = offset + dataLen + 2;
 
 	proto_tree_add_item(system_mgm_addr, hf_lldp_tlv_type, tvb, offset, 2, ENC_BIG_ENDIAN);
 	proto_tree_add_item(system_mgm_addr, hf_lldp_tlv_len, tvb, offset, 2, ENC_BIG_ENDIAN);
@@ -2373,7 +2381,7 @@ dissect_lldp_management_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 		/* There is no room for the address subtype, skip the TLV */
 		expert_add_info_format(pinfo, system_mgm_addr, &ei_lldp_bad_length,
 			"Management address string length is 0");
-		return offset - 3 + dataLen + 2;
+		return endOffset;
 	}
 
 	/* Get management address subtype */
@@ -2423,7 +2431,12 @@ dissect_lldp_management_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 		offset += stringLen;
 	}
 
-	return offset;
+	if (offset != endOffset) {
+		expert_add_info_format(pinfo, system_mgm_addr, &ei_lldp_bad_length,
+			"Management Address TLV length %u does not match its contents", dataLen);
+	}
+
+	return endOffset;
 }
 
 /* Dissect DCBX TLVs */
@@ -2431,7 +2444,7 @@ static void
 dissect_dcbx_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree)
 {
 	uint8_t subType;
-	uint32_t offset = 0;
+	uint32_t offset = 0, startOffset;
 	uint8_t priomaskByte, prioCounter, appCount = 0;
 	uint16_t dataLen;
 	uint16_t tempShort;
@@ -2444,8 +2457,10 @@ dissect_dcbx_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree)
 	offset++;
 
 	/* One org specific OUI holds many DCBx TLVs */
-	while (tvb_reported_length_remaining(tvb, offset) && tree) {
+	while (tvb_reported_length_remaining(tvb, offset)) {
 
+		startOffset = offset;
+		subtlv_tree = NULL;
 		tempShort = tvb_get_ntohs(tvb, offset);
 
 		/* Get TLV type & len. Actual TLV len = len + 2 */
@@ -2496,8 +2511,6 @@ dissect_dcbx_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree)
 			offset +=4;
 
 			proto_tree_add_item(subtlv_tree, hf_dcbx_control_ack, tvb, offset, 4, ENC_BIG_ENDIAN);
-
-			offset +=4;
 		} else {
 			/* Common to all feature TLVs */
 			proto_tree_add_item(subtlv_tree, hf_dcbx_feature_flag_enabled, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -2589,7 +2602,7 @@ dissect_dcbx_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree)
 			case 0x4: /* Application */
 			{
 				/* One App TLV can hold 4 byte header & multiple apps, each app takes 6 bytes */
-				appCount = (dataLen - 4)/6;
+				appCount = (dataLen >= 4) ? (dataLen - 4)/6 : 0;
 
 				while(appCount--) {
 					tempShort = tvb_get_ntohs(tvb, offset);
@@ -2630,6 +2643,8 @@ dissect_dcbx_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree)
 			}
 		}
 
+		/* Step over the sub-TLV by its length, whatever was decoded */
+		offset = startOffset + dataLen + 2;
 	}
 
 	return;
@@ -3921,8 +3936,22 @@ set_name_of_station_for_profinet_specialized_column_info
 				pn_lldp_column_info->is_nos_assigned = true;
 				pn_lldp_column_info->is_port_id_assigned = true;
 				lldpPortIdCombinedWithNameOfStation = wmem_strdup(pinfo->pool, pn_lldp_column_info->port_id_locally_assigned);
-				tokenPortId = strtok(lldpPortIdCombinedWithNameOfStation, delimForProfinetv23);
-				tokenNameOfStation = strtok(NULL, delimForProfinetv23);
+				/* Split at the first dot: "<port id>.<name of station>[.<more>]".
+				 * Either part may be empty. */
+				tokenPortId = lldpPortIdCombinedWithNameOfStation;
+				tokenNameOfStation = strchr(lldpPortIdCombinedWithNameOfStation, '.');
+				if (tokenNameOfStation != NULL)
+				{
+					char *endOfName;
+					*tokenNameOfStation++ = '\0';
+					endOfName = strchr(tokenNameOfStation, '.');
+					if (endOfName != NULL)
+						*endOfName = '\0';
+				}
+				else
+				{
+					tokenNameOfStation = (char *)"";
+				}
 				col_append_fstr(pinfo->cinfo, COL_INFO, "NoS = %s ", tokenNameOfStation);
 				col_append_fstr(pinfo->cinfo, COL_INFO, "Port Id = %s ", tokenPortId);
 			}
