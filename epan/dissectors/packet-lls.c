@@ -106,7 +106,7 @@ dissect_lls_table_payload(uint8_t lls_table_id, tvbuff_t *tvb, packet_info *pinf
 
     proto_tree *uncompress_tree = proto_item_add_subtree(ti, ett_lls_table_payload);
     tvbuff_t *uncompress_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, len, LLS_MAX_TABLE_SIZE);
-    proto_tree *xml_tree = NULL;
+    bool xml_dissected = false;
     if (uncompress_tvb) {
         const char *table_type_short = val_to_str_const(lls_table_id, hf_lls_table_type_short_vals, "Unknown");
         char *source_name = wmem_strdup_printf(pinfo->pool, "Table ID %u (%s)", lls_table_id, table_type_short);
@@ -117,14 +117,15 @@ dissect_lls_table_payload(uint8_t lls_table_id, tvbuff_t *tvb, packet_info *pinf
         proto_item_set_generated(ti_uncomp);
 
         if (xml_handle) {
-            xml_tree = proto_item_add_subtree(ti_uncomp, ett_lls_table_payload_xml);
+            proto_tree *xml_tree = proto_item_add_subtree(ti_uncomp, ett_lls_table_payload_xml);
             call_dissector(xml_handle, uncompress_tvb, pinfo, xml_tree);
+            xml_dissected = true;
         }
     } else {
         expert_add_info(pinfo, ti, &ei_lls_table_decompression_failed);
     }
 
-    if (lls_table_id == LLS_TABLE_TYPE_SLT && xml_tree != NULL) {
+    if (lls_table_id == LLS_TABLE_TYPE_SLT && xml_dissected && !PINFO_FD_VISITED(pinfo)) {
         lls_extract_save_slt_table(pinfo, xml_handle);
     }
 }
@@ -200,8 +201,8 @@ dissect_lls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
             call_dissector(cms_handle, cms_tvb, pinfo, cms_tree);
 
             /* Restore Protocol and Info columns */
-            col_set_str(pinfo->cinfo, COL_INFO, col_info_text);
-            col_set_str(pinfo->cinfo, COL_PROTOCOL, col_protocol_text);
+            col_add_str(pinfo->cinfo, COL_INFO, col_info_text);
+            col_add_str(pinfo->cinfo, COL_PROTOCOL, col_protocol_text);
         }
     } else {
         int table_payload_length = tvb_captured_length(tvb) - 4;

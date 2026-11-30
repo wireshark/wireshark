@@ -70,6 +70,12 @@ xml_value_to_gchar(xml_frame_t *xml_frame, wmem_allocator_t *scope) {
 void
 lls_extract_save_slt_table(packet_info *pinfo, dissector_handle_t xml_handle)
 {
+    /* Only the first pass fills the table, later passes would add copies
+     * and let earlier frames see entries of later frames. */
+    if (PINFO_FD_VISITED(pinfo)) {
+        return;
+    }
+
     /* Extract data saved by xml */
     int proto_xml = dissector_handle_get_protocol_index(xml_handle);
     xml_frame_t *xml_dissector_frame = (xml_frame_t *)p_get_proto_data(pinfo->pool, pinfo, proto_xml, 0);
