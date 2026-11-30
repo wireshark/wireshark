@@ -579,7 +579,16 @@ static int dissect_jxta_stream(tvbuff_t * tvb, packet_info * pinfo, proto_tree *
 
         tpt_conv_data = get_tpt_conversation(pinfo);
 
-        if (0 == tpt_conv_data->initiator_welcome_frame) {
+        if (tpt_conv_data->initiator_welcome_frame == pinfo->num) {
+            /* Dissected before: do not change the conversation state again */
+            welcome_addr = &tpt_conv_data->initiator_address;
+            initiator = true;
+        } else if (tpt_conv_data->receiver_welcome_frame == pinfo->num) {
+            welcome_addr = &tpt_conv_data->receiver_address;
+            initiator = false;
+        } else if (PINFO_FD_VISITED(pinfo)) {
+            welcome_addr = NULL;
+        } else if (0 == tpt_conv_data->initiator_welcome_frame) {
             /* The initiator welcome frame */
             tpt_conv_data->tpt_ptype = pinfo->ptype;
             tpt_conv_data->initiator_welcome_frame = pinfo->num;
@@ -894,7 +903,7 @@ dissect_jxta_welcome(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, add
             col_append_str(pinfo->cinfo, COL_INFO, (initiator ? " -> " : " <- ") );
             col_append_str(pinfo->cinfo, COL_INFO, *current_token);
 
-            if (NULL != found_addr) {
+            if (NULL != found_addr && !PINFO_FD_VISITED(pinfo)) {
                 set_address(found_addr, uri_address_type, (int)strlen(*current_token) + 1, wmem_strdup(wmem_file_scope(), *current_token));
             }
 
@@ -1006,9 +1015,9 @@ static int dissect_jxta_message_framing(tvbuff_t * tvb, packet_info * pinfo, pro
      */
     do {
         uint8_t headername_len;
-        uint8_t headername_offset;
+        unsigned headername_offset;
         uint16_t headervalue_len;
-        uint16_t headervalue_offset;
+        unsigned headervalue_offset;
 
         available = tvb_reported_length_remaining(tvb, offset);
         if (available < 1) {
@@ -1287,7 +1296,7 @@ static int dissect_jxta_message(tvbuff_t * tvb, packet_info * pinfo, proto_tree 
         }
 
         if ((uri_address_type == pinfo->src.type) && (uri_address_type == pinfo->dst.type)) {
-            jxta_tap_header *tap_header = wmem_new(wmem_file_scope(), jxta_tap_header);
+            jxta_tap_header *tap_header = wmem_new(pinfo->pool, jxta_tap_header);
 
             copy_address_shallow(&tap_header->src_address, &pinfo->src);
             copy_address_shallow(&tap_header->dest_address, &pinfo->dst);
