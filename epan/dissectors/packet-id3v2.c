@@ -246,6 +246,11 @@ id3v2_dissect_text_item(wmem_allocator_t *scope, tvbuff_t *tvb, proto_tree *tree
 
 	encoding = id3v2_decode_encoding(id3_encoding);
 
+	if (*offset > end) {
+		/* The previous items already ran past the end of the frame */
+		return wmem_strdup(scope, "");
+	}
+
 	text_value = (char*)tvb_get_string_enc(scope, tvb, *offset, (end - *offset), encoding);
 	proto_tree_add_item(tree, hf, tvb, *offset, (end - *offset), encoding);
 
@@ -354,7 +359,14 @@ dissect_id3v2_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigne
 	proto_tree_add_item(frame_tree, hf_id3v2_frame_flags, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset += 2;
 
-	if (frame_id[0] == 'T') {
+	if (frame_id[0] == 'T' && size < 1) {
+		proto_tree_add_expert_format(frame_tree, pinfo, &ei_id3v2_bad_frame_size, tvb, offset, 0,
+			"Text frame is too short for the text encoding byte");
+	} else if (!strcmp(frame_id, "COMM") && size < 4) {
+		proto_tree_add_expert_format(frame_tree, pinfo, &ei_id3v2_bad_frame_size, tvb, offset, size,
+			"Comment frame is too short for the encoding and language");
+		offset += size;
+	} else if (frame_id[0] == 'T') {
 		char *tv;
 
 		tv = dissect_id3v2_text_frame(tvb, pinfo, frame_item, frame_tree, offset, size, !strcmp(frame_id, "TXXX"));
