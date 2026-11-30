@@ -92789,6 +92789,27 @@ class TestDissectIuup:
         assert rows[1][2] == 'Initialization '
         assert rows[2][2] == 'Data (no CRC)FN: 0 RFCI: 0'
 
+    def test_iuup_find_scan_limit(self, cmd_tshark, capture_file, test_env):
+        '''iuup_find_scan.pcap.gz holds four Exported PDUs naming
+        "find_iuup" (fixed in "IuUP: Bound the find_iuup resync scan",
+        which stops the scan for an IuUP header after 64 offsets). Frame 1
+        is 2000 zero bytes and a final 0x01 that pass the header CRC at
+        every offset and fail the payload CRC: it dissects without IuUP.
+        Frames 2 and 3 hold a rate control PDU at offset 10 and at offset
+        63, which are found; frame 4 holds it at offset 64, which is not.
+        One and two passes agree and nothing is malformed.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('iuup_find_scan.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eiuup.pdu_type', '-eiuup.procedure',
+                    '-e_ws.malformed', '-e_ws.expert.message'),
+                    encoding='utf-8', env=test_env, timeout=120)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['1', '', '', '', ''],
+                ['2', '14', '1', '', ''],
+                ['3', '14', '1', '', ''],
+                ['4', '', '', '', '']]
+
 
 class TestDissectIwarpDdpRdmap:
     '''iWARP DDP/RDMAP (RFC 5040/5041) carried in MPA FPDUs over TCP, from
