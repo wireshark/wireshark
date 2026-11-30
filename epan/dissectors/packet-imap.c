@@ -205,9 +205,13 @@ dissect_imap_fetch(tvbuff_t *tvb, packet_info *pinfo,
 
   //All information in encapsulated in () so make sure there are existing and matching parenthesis
   unsigned first_parenthesis;
-  if (tvb_find_uint8_remaining(tvb, fetch_offset, '(', &first_parenthesis))
+  unsigned paren_linelen, paren_next_offset;
+  /* The size field of a literal ends the line that holds the parenthesis:
+   * do not search the rest of the buffer for it. */
+  if (tvb_find_uint8_remaining(tvb, fetch_offset, '(', &first_parenthesis) &&
+      tvb_find_line_end_remaining(tvb, first_parenthesis, &paren_linelen, &paren_next_offset))
   {
-    unsigned remaining_size = tvb_reported_length_remaining(tvb, first_parenthesis + 1);
+    unsigned remaining_size = paren_next_offset - first_parenthesis - 1;
     if (remaining_size > 0)
     {
       //look for the size field
@@ -221,7 +225,8 @@ dissect_imap_fetch(tvbuff_t *tvb, packet_info *pinfo,
           uint32_t size = 0;
           if (tvb_get_string_uint(tvb, size_start + 1, size_end - size_start - 1, ENC_STR_DEC, &size, NULL))
           {
-            unsigned remaining = tvb_reported_length_remaining(tvb, size_end + size);
+            unsigned avail = tvb_reported_length_remaining(tvb, size_end);
+            unsigned remaining = (size < avail) ? avail - size : 0;
             if (remaining > 0)
             {
               //Look for the ) after the size field
