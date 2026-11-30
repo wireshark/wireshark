@@ -78,14 +78,17 @@ fill_fp_info(fp_info* p_fp_info, unsigned char* extra_info, uint32_t length)
 {
 	unsigned adj = 0;
 			/* 0x11=control frame 0x30=data frame */
-	unsigned info_type = pntohu16(extra_info);
+	unsigned info_type;
 			/* 1=FDD, 2=TDD 3.84, 3=TDD 1.28 */
-	unsigned char radio_mode = extra_info[14];
+	unsigned char radio_mode;
 	unsigned char channel_type = 0;
 	unsigned i;
 
-	if (!p_fp_info || length < 22)
+	if (!p_fp_info || !extra_info || length < 22)
 		return;
+
+	info_type = pntohu16(extra_info);
+	radio_mode = extra_info[14];
 
 	/* Store division type */
 	p_fp_info->division = (enum division_type)radio_mode;
@@ -93,6 +96,10 @@ fill_fp_info(fp_info* p_fp_info, unsigned char* extra_info, uint32_t length)
 	/* Format used by K15, later fields are shifted by 8 bytes. */
 	if (pntohu16(extra_info+2) == 5)
 		adj = 8;
+
+	/* The last byte read below is extra_info[23 + adj] */
+	if (length < 24 + adj)
+		return;
 
 	p_fp_info->iface_type = IuB_Interface;
 
@@ -183,6 +190,10 @@ dissect_k12(tvbuff_t* tvb,packet_info* pinfo,proto_tree* tree, void* data _U_)
 	dissector_handle_t* handles;
 	unsigned i;
 
+	/* Only the K12 file reader fills in the K12 pseudo-header */
+	if (pinfo->rec->rec_header.packet_header.pkt_encap != WTAP_ENCAP_K12)
+		return call_data_dissector(tvb, pinfo, tree);
+
 	k12_item = proto_tree_add_protocol_format(tree, proto_k12, tvb, 0, 0,
 						  "Packet from: '%s' (0x%.8x)",
 						  pinfo->pseudo_header->k12.input_name,
@@ -233,8 +244,10 @@ dissect_k12(tvbuff_t* tvb,packet_info* pinfo,proto_tree* tree, void* data _U_)
 
 	if (! handles ) {
 		for (i=0 ; i < nk12_handles; i++) {
-			if ( ws_ascii_strcasestr(pinfo->pseudo_header->k12.stack_file, k12_handles[i].match)
-			     || ws_ascii_strcasestr(pinfo->pseudo_header->k12.input_name, k12_handles[i].match) ) {
+			if ( (pinfo->pseudo_header->k12.stack_file &&
+			      ws_ascii_strcasestr(pinfo->pseudo_header->k12.stack_file, k12_handles[i].match))
+			     || (pinfo->pseudo_header->k12.input_name &&
+			      ws_ascii_strcasestr(pinfo->pseudo_header->k12.input_name, k12_handles[i].match)) ) {
 				handles = k12_handles[i].handles;
 				break;
 			}
