@@ -311,11 +311,14 @@ void UatDialog::addRecord(bool copy_from_current)
     if (copy_from_current && !current.isValid()) return;
 
     QModelIndex new_index;
+    // New records go below the current record, before the inherited records
+    int row = uat_model_->ownRowCount();
+    if (current.isValid()) {
+        row = qMin(current.row() + 1, row);
+    }
     if (copy_from_current) {
-        new_index = uat_model_->copyRow(current);
+        new_index = uat_model_->copyRow(current, row);
     }  else {
-        // New records go after the own records, before the inherited records
-        int row = uat_model_->ownRowCount();
         // should not fail, but you never know.
         if (!uat_model_->insertRows(row, 1)) {
             qDebug() << "Failed to add a new record";
@@ -358,13 +361,13 @@ void UatDialog::copyClicked()
     QModelIndexList selectedRows = ui->uatTreeView->selectionModel()->selectedRows();
     if (selectedRows.size() > 0) {
         std::sort(selectedRows.begin(), selectedRows.end());
-        // A copy goes before the inherited rows, which moves them down
+        // A copy goes below its row, before the inherited rows
         const QList<QPersistentModelIndex> rows(selectedRows.begin(), selectedRows.end());
 
         QModelIndex copyIdx;
 
         for (const QPersistentModelIndex &idx : rows) {
-            copyIdx = uat_model_->copyRow(idx);
+            copyIdx = uat_model_->copyRow(idx, idx.row() + 1);
             if (!copyIdx.isValid())
             {
                 qDebug() << "Failed to copy row" << idx.row();
