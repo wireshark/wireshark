@@ -31680,8 +31680,6 @@ class TestDissectOran:
                            '-Tfields', '-eoran_fh_cus.iSample')[0].split(',')
         assert i_samples[:30] == ['32', '88', '144', '200', '40', '96', '152', '208', '264', '320', '376',
                                   '432'] + ['0'] * 18
-        print(f'FIELDS are {fields('-Y', 'frame.number == 85 && count(oran_fh_cus.iSample) == 34', '-Tfields',
-                     '-eoran_fh_cus.sReSMask1', '-eoran_fh_cus.sReSMask2')}')
         assert fields('-Y', 'frame.number == 85 && count(oran_fh_cus.iSample) == 35', '-Tfields',
                       '-eoran_fh_cus.sReSMask1', '-eoran_fh_cus.sReSMask2') == ['0x000f,0x03f0,0x0801\t0x0ff0,0x0000,0x0700']
         # The last section of frame 85 has smaller PRBs than the first
