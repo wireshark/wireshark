@@ -102814,6 +102814,27 @@ class TestDissectMcpe:
                 '14\tMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE\t746f6b656e746f6b656e746f6b656e'
             ]
 
+    def test_mcpe_batch_record_length(self, cmd_tshark, capture_file, test_env):
+        '''mcpe_batch_wrap.pcap.gz holds four Batch messages (Exported PDU).
+        In three of them the record length (0xFFFFFFFC, the same with a
+        nested Batch, and one more than the data) does not fit the inflated
+        data: they get the mcpe.batch.record_length expert info and the
+        dissection of the batch stops ("MCPE: Check the Batch record length
+        against the inflated data"). The fourth, whose record fits, has no
+        such expert info. One and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mcpe_batch_wrap.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\tBatch []\tMCPE batch record length exceeds the batch data',
+                '2\tBatch []\tMCPE batch record length exceeds the batch data',
+                '3\tBatch []\tMCPE batch record length exceeds the batch data',
+                '4\tBatch [Unknown packet ID: 0]\tMCPE unknown packet ID',
+            ]
+
 
 class TestDissectMctp:
     @staticmethod
