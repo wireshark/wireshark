@@ -1488,6 +1488,27 @@ class TestDissectHttp3:
         assert grep_output(stdout, 'Mozilla/5.0')
         assert grep_output(stdout, '21') # Total number of QPACK insertions
 
+    def test_http3_headers_one_packet_two_streams(self, cmd_tshark, features, capture_file, test_env):
+        '''http3_hdr_key_collision.pcapng.gz (aioquic over 127.0.0.1, the
+        TLS secrets are in the capture): eight connections whose first
+        client packet holds, for two streams, a reserved frame and a HEADERS
+        frame (stream A) and a HEADERS frame (stream B). Both HEADERS
+        frames are decoded (:method GET) in every packet, with no dissector
+        bug and no header decoding failure, in one and two passes.'''
+        if not features.have_nghttp3:
+            pytest.skip('Requires nghttp3.')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('http3_hdr_key_collision.pcapng.gz'),
+                    '-Y', 'http3.frame_type == "HEADERS"',
+                    '-Tfields', '-eframe.number', '-ehttp3.headers.method',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert len(rows) == 8
+            assert all(r[1] == 'GET,GET' for r in rows)
+            assert not any(r[2] for r in rows)
+
 class TestDissectProtobuf:
     def test_protobuf_udp_message_mapping(self, cmd_tshark, features, dirs, capture_file, test_env):
         '''Test Protobuf UDP Message Mapping and parsing google.protobuf.Timestamp features'''
