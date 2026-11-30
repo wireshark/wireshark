@@ -2344,7 +2344,10 @@ dissect_kafka_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
         message_offset = dissect_kafka_message_new(tvb, pinfo, tree, offset);
     }
     decrement_dissection_depth(pinfo);
-    DISSECTOR_ASSERT_CMPINT(message_offset, >, offset);
+    if (message_offset <= offset) {
+        expert_add_info(pinfo, tree, &ei_kafka_bad_message_set_length);
+        return tvb_reported_length(tvb);
+    }
     return message_offset;
 }
 
@@ -2397,7 +2400,11 @@ dissect_kafka_message_set(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, u
         offset = offset + len;
 
         if (length > 0) {
-            offset = dissect_kafka_regular_message_set(tvb, pinfo, tree, offset, (int)length - 1, codec);
+            if (length - 1 > (uint64_t)tvb_reported_length_remaining(tvb, offset)) {
+                expert_add_info(pinfo, tree, &ei_kafka_bad_message_set_length);
+                return tvb_captured_length(tvb);
+            }
+            offset = dissect_kafka_regular_message_set(tvb, pinfo, tree, offset, (unsigned)(length - 1), codec);
         }
     }
     else {
@@ -2405,6 +2412,10 @@ dissect_kafka_message_set(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, u
         offset += 4;
 
         if (len > 0) {
+            if (len > (unsigned)tvb_reported_length_remaining(tvb, offset)) {
+                expert_add_info(pinfo, tree, &ei_kafka_bad_message_set_length);
+                return tvb_captured_length(tvb);
+            }
             offset = dissect_kafka_regular_message_set(tvb, pinfo, tree, offset, len, codec);
         }
     }
