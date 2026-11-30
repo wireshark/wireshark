@@ -821,7 +821,9 @@ static int find_iuup(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
     int len = tvb_captured_length(tvb);
     unsigned offset = 0;
 
-    while (len > 3) {
+    /* Each try may run a CRC over the rest of the buffer: bound the
+     * resync scan to the first 64 offsets so the work stays linear. */
+    while (len > 3 && offset < 64) {
         if ( dissect_iuup_heur(tvb_new_subset_remaining(tvb,offset), pinfo, tree, data) )
             return tvb_captured_length(tvb);
 
