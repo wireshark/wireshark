@@ -21,6 +21,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/prefs.h>
 #include <epan/address_types.h>
 #include <epan/tap.h>
@@ -37,6 +38,8 @@ void proto_register_m3ua(void);
 void proto_reg_handoff_m3ua(void);
 
 static int m3ua_pref_mtp3_standard;
+/* True while mtp3_standard holds a heuristic value instead of the preference */
+static bool m3ua_standard_switched;
 
 #define SCTP_PORT_M3UA         2905
 #define TCP_PORT_M3UA          2905
@@ -1148,6 +1151,7 @@ static void
 m3ua_reset_mtp3_standard(void)
 {
   mtp3_standard = m3ua_pref_mtp3_standard;
+  m3ua_standard_switched = false;
 }
 
 static void
@@ -1170,7 +1174,10 @@ dissect_protocol_data_parameter(tvbuff_t *parameter_tvb, packet_info *pinfo, pro
   dpc = tvb_get_ntohl(parameter_tvb, DATA_DPC_OFFSET);
   opc = tvb_get_ntohl(parameter_tvb, DATA_OPC_OFFSET);
 
-  m3ua_pref_mtp3_standard = mtp3_standard;
+  /* Do not take a switched heuristic value, left behind by an earlier
+   * parameter that threw an exception, for the preference. */
+  if (!m3ua_standard_switched)
+    m3ua_pref_mtp3_standard = mtp3_standard;
 
   if (mtp3_heuristic_standard) {
     heuristic_standard = m3ua_heur_mtp3_standard(payload_tvb, pinfo, opc, dpc, si);
@@ -1182,6 +1189,7 @@ dissect_protocol_data_parameter(tvbuff_t *parameter_tvb, packet_info *pinfo, pro
         "%s", val_to_str_const(heuristic_standard, mtp3_standard_vals, "unknown"));
 
       mtp3_standard = heuristic_standard;
+      m3ua_standard_switched = true;
 
       /* Register a frame-end routine to ensure mtp3_standard is set
        * back even if an exception is thrown.
@@ -1258,6 +1266,7 @@ dissect_protocol_data_parameter(tvbuff_t *parameter_tvb, packet_info *pinfo, pro
     call_data_dissector(payload_tvb, pinfo, tree);
 
   mtp3_standard = m3ua_pref_mtp3_standard;
+  m3ua_standard_switched = false;
 }
 
 #define CORR_ID_OFFSET PARAMETER_VALUE_OFFSET
@@ -1954,20 +1963,11 @@ dissect_parameter(tvbuff_t *parameter_tvb, packet_info *pinfo, proto_tree *tree,
 
 static void
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_parameters(tvbuff_t *parameters_tvb, packet_info *pinfo, proto_tree *tree, proto_tree *m3ua_tree)
+dissect_one_parameter(tvbuff_t *parameter_tvb, packet_info *pinfo, proto_tree *tree, proto_tree *m3ua_tree)
 {
-  int offset, length, total_length, remaining_length;
-  tvbuff_t *parameter_tvb;
-
-  offset = 0;
-  while((remaining_length = tvb_reported_length_remaining(parameters_tvb, offset))) {
-    length       = tvb_get_ntohs(parameters_tvb, offset + PARAMETER_LENGTH_OFFSET);
-    total_length = WS_ROUNDUP_4(length);
-    if (remaining_length >= length)
-      total_length = MIN(total_length, remaining_length);
-    /* create a tvb for the parameter including the padding bytes */
-    parameter_tvb    = tvb_new_subset_length(parameters_tvb, offset, total_length);
-    increment_dissection_depth(pinfo);
+  increment_dissection_depth(pinfo);
+  /* Restore the depth even when the parameter throws an exception. */
+  TRY {
     switch(version) {
       case M3UA_V5:
         dissect_v5_parameter(parameter_tvb, pinfo, tree, m3ua_tree);
@@ -1982,7 +1982,29 @@ dissect_parameters(tvbuff_t *parameters_tvb, packet_info *pinfo, proto_tree *tre
         dissect_parameter(parameter_tvb, pinfo, tree, m3ua_tree);
         break;
     }
+  }
+  FINALLY {
     decrement_dissection_depth(pinfo);
+  }
+  ENDTRY;
+}
+
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_parameters(tvbuff_t *parameters_tvb, packet_info *pinfo, proto_tree *tree, proto_tree *m3ua_tree)
+{
+  int offset, length, total_length, remaining_length;
+  tvbuff_t *parameter_tvb;
+
+  offset = 0;
+  while((remaining_length = tvb_reported_length_remaining(parameters_tvb, offset))) {
+    length       = tvb_get_ntohs(parameters_tvb, offset + PARAMETER_LENGTH_OFFSET);
+    total_length = WS_ROUNDUP_4(length);
+    if (remaining_length >= length)
+      total_length = MIN(total_length, remaining_length);
+    /* create a tvb for the parameter including the padding bytes */
+    parameter_tvb    = tvb_new_subset_length(parameters_tvb, offset, total_length);
+    dissect_one_parameter(parameter_tvb, pinfo, tree, m3ua_tree);
     /* get rid of the handled parameter */
     offset += total_length;
   }
