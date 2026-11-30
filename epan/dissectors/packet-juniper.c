@@ -517,7 +517,8 @@ dissect_juniper_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, prot
 {
   proto_item *tisub, *magic_item;
   uint8_t    proto,ext_type,ext_len;
-  uint16_t   ext_total_len,ext_offset=6,hdr_len;
+  uint16_t   ext_total_len;
+  uint32_t   ext_offset=6,hdr_len; /* 6 + ext_total_len does not fit 16 bits */
   uint32_t   magic_number,ext_val;
 
   proto_tree *juniper_ext_subtree = NULL, *juniper_ext_subtree_item = NULL;
