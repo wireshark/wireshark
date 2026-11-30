@@ -17,6 +17,7 @@
 #include <config.h>
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 
@@ -6943,6 +6944,13 @@ dissect_struct_msg_v2(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree 
         offset += 4;
     }
 
+    if (bufcount == 0) {
+        /* There is no buflens[0] and no ptlrpc_body */
+        expert_add_info_format(pinfo, tree, &ei_lustre_buflen, "No buffers (lm_bufcount is 0)");
+        proto_item_set_len(tree, offset-old_offset);
+        return offset;
+    }
+
     current_buf_len = tvb_get_letohl(tvb, buf_len_offset);
     offset = dissect_struct_ptlrpc_body(tvb, pinfo, tree, offset, current_buf_len, trans, &pb_type);
 
@@ -6970,11 +6978,29 @@ dissect_lustre(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     proto_tree *lustre_tree = NULL;
     struct lnet_trans_info *info = (struct lnet_trans_info *)data;
     lustre_trans_t *trans;
+    lustre_trans_t *saved;
+    lustre_trans_t local_trans;
 
     if (!info) {
         return 0;
     }
     trans = lustre_get_trans(pinfo, info);
+
+    /*
+     * The transaction is shared by all frames with the same match bits and
+     * is updated while dissecting. Keep the state this frame started from
+     * on the first pass and start every later pass from it, so that the
+     * result does not depend on the other frames dissected in between.
+     */
+    saved = (lustre_trans_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_lustre, pinfo->curr_layer_num);
+    if (!saved) {
+        saved = wmem_new(wmem_file_scope(), lustre_trans_t);
+        *saved = *trans;
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_lustre, pinfo->curr_layer_num, saved);
+    } else {
+        local_trans = *saved;
+        trans = &local_trans;
+    }
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "Lustre");
     col_clear(pinfo->cinfo, COL_INFO);
