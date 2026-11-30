@@ -563,7 +563,12 @@ http_add_path_components_to_tree(tvbuff_t* tvb, packet_info* pinfo, proto_item* 
 	 */
 	q_off_found = tvb_find_uint8_length(tvb, offset, length, '?', &query_offset);
 	end_path_offset = (q_off_found == false) ? end_offset : query_offset;
-	par_off_found = tvb_ws_mempbrk_uint8_length(tvb, offset + 1, end_path_offset - offset - 1, &pbrk_sub_delims, &parameter_offset, NULL);
+	/* The first character of the path is skipped; an empty path (or one
+	 * of a single character) has nothing to search. */
+	par_off_found = false;
+	if (end_path_offset - offset > 1) {
+		par_off_found = tvb_ws_mempbrk_uint8_length(tvb, offset + 1, end_path_offset - offset - 1, &pbrk_sub_delims, &parameter_offset, NULL);
+	}
 	if (q_off_found == false && par_off_found == false) {
 		/* Nothing interesting, no need to split. */
 		return;
@@ -571,7 +576,7 @@ http_add_path_components_to_tree(tvbuff_t* tvb, packet_info* pinfo, proto_item* 
 	uri_tree = proto_item_add_subtree(item, ett_http_request_uri);
 	path_len = end_path_offset - offset;
 	proto_tree_add_item(uri_tree, hf_http_request_path, tvb, offset, path_len, ENC_ASCII);
-	if (!tvb_ws_mempbrk_uint8_length(tvb, offset + 1, end_path_offset - offset - 1, &pbrk_sub_delims, &parameter_offset, NULL)) {
+	if (!par_off_found) {
 		proto_tree* path_tree = proto_item_add_subtree(item, ett_http_request_path);
 		while (offset < end_path_offset) {
 			if (!tvb_ws_mempbrk_uint8_length(tvb, offset + 1, end_path_offset - offset - 1, &pbrk_sub_delims, &parameter_offset, NULL)) {
@@ -1890,7 +1895,19 @@ dissect_http_message(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 			/*
 			 * Header.
 			 */
-			if (header_value_map == NULL && conv_data->req_res_tail) {
+			if (header_value_map == NULL && PINFO_FD_VISITED(pinfo)) {
+				/* The map of the message of this frame, not of the
+				 * last message of the conversation. */
+				if (curr && curr->private_data) {
+					http_req_res_private_data_t *frame_prv = (http_req_res_private_data_t*)curr->private_data;
+					header_value_map_allocator = wmem_file_scope();
+					if (frame_prv->req_fwd_flow == direction) {
+						header_value_map = frame_prv->request_headers;
+					} else {
+						header_value_map = frame_prv->response_headers;
+					}
+				}
+			} else if (header_value_map == NULL && conv_data->req_res_tail) {
 				prv_data = (http_req_res_private_data_t*)conv_data->req_res_tail->private_data;
 				if (prv_data) {
 					header_value_map_allocator = wmem_file_scope();
@@ -2741,9 +2758,6 @@ basic_request_dissector(packet_info *pinfo, tvbuff_t *tvb, proto_tree *tree,
 
 	/* Save the request URI for various later uses */
 	request_uri = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, tokenlen, ENC_ASCII);
-
-	if (request_uri == NULL && curr)
-	       request_uri = curr->request_uri;
 
 	stat_info->request_uri = wmem_strdup(pinfo->pool, request_uri);
 	if (!PINFO_FD_VISITED(pinfo) && curr) {
@@ -3888,11 +3902,11 @@ process_header(tvbuff_t *tvb, unsigned offset, unsigned next_offset,
 				break;	/* dissected NTLMSSP */
 			if (check_auth_basic(hdr_item, tvb, pinfo, value))
 				break; /* dissected basic auth */
-			if (check_auth_citrixbasic(hdr_item, tvb, pinfo, value, offset))
+			if (check_auth_citrixbasic(hdr_item, tvb, pinfo, value, value_offset))
 				break; /* dissected citrix basic auth */
 			if (check_auth_kerberos(hdr_item, tvb, pinfo, value))
 				break;
-			if (check_auth_digest(hdr_item, tvb, pinfo, value, offset, value_len))
+			if (check_auth_digest(hdr_item, tvb, pinfo, value, value_offset, value_bytes_len))
 				break;/* dissected digest basic auth */
 			auth = wmem_new0(pinfo->pool, tap_credential_t);
 			auth->num = pinfo->num;
@@ -4446,7 +4460,7 @@ check_auth_digest(proto_item* hdr_item, tvbuff_t* tvb, packet_info* pinfo _U_, c
 	if (strncmp(value, "Digest", 6) == 0) {
 		hdr_tree = proto_item_add_subtree(hdr_item, ett_http_ntlmssp);
 		tvbuff_t *digest_tvb = tvb_new_subset_length(tvb, offset, len);
-		offset = 21; // strlen("Authorization: Digest");
+		offset = 6; // strlen("Digest")
 		while (tvb_captured_length_remaining(digest_tvb, offset)) {
 			/* Find comma/end of line */
 			tvb_find_uint8_remaining(digest_tvb, offset, ',', &queried_offset);
@@ -4484,7 +4498,7 @@ check_auth_citrixbasic(proto_item *hdr_item, tvbuff_t *tvb, packet_info *pinfo, 
 			hdr_tree = proto_item_add_subtree(hdr_item,
 			    ett_http_ntlmssp);
 			value += hdrlen;
-			offset += (unsigned)hdrlen + 15;
+			offset += (unsigned)hdrlen;
 			hidden_item = proto_tree_add_boolean(hdr_tree,
 					    hf_http_citrix, tvb, 0, 0, 1);
 			proto_item_set_hidden(hidden_item);
@@ -4611,7 +4625,15 @@ dissect_http_on_stream(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 			if (conv_data->next_handle) {
 				conv_data->upgrade_info->from_server = pinfo->srcport == conv_data->server_port && addresses_equal(
 					                                       &pinfo->src, &conv_data->server_addr);
-				call_dissector_only(conv_data->next_handle, tvb_new_subset_remaining(tvb, offset), pinfo, tree, conv_data->upgrade_info);
+				/* Only the WebSocket and HTTP/2 dissectors expect an
+				 * http_upgrade_info_t; others (TLS, SPDY) take other
+				 * structures as their data. */
+				const char *next_name = dissector_handle_get_dissector_name(conv_data->next_handle);
+				void *upgrade_data = NULL;
+				if (next_name && (strcmp(next_name, "websocket") == 0 || strcmp(next_name, "http2") == 0)) {
+					upgrade_data = conv_data->upgrade_info;
+				}
+				call_dissector_only(conv_data->next_handle, tvb_new_subset_remaining(tvb, offset), pinfo, tree, upgrade_data);
 			} else {
 				call_data_dissector(tvb_new_subset_remaining(tvb, offset), pinfo, tree);
 			}

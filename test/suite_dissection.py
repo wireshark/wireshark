@@ -70021,7 +70021,7 @@ class TestDissectGrpc:
     def test_grpc_protocols(self, cmd_tshark, capture_file, test_env):
         '''88 frames, no malformed packets or error expert infos in one
         and two passes; the warnings are the undecompressable message of
-        frame 10 (one pass only) and the three overflowing message lengths.'''
+        frame 10 and the three overflowing message lengths.'''
         assert len(self._fields(cmd_tshark, capture_file, test_env, (), 'frame')) == 88
         for passes in ((), ('-2',)):
             rows = self._fields(cmd_tshark, capture_file, test_env, passes,
@@ -70029,11 +70029,11 @@ class TestDissectGrpc:
             assert rows == []
             rows = self._fields(cmd_tshark, capture_file, test_env, passes,
                                 '_ws.expert.severity == "warning"', '_ws.expert.message')
-            # In the second pass of -2 the grpc-encoding of an HTTP/1 message is not
-            # available any more, so the bad gzip message of frame 10 is not tried
-            # (a dissector issue, see the README).
-            first = [] if passes else [['10', 'Body decompression failed']]
-            assert rows == first + [
+            # Since "HTTP: Fix header maps on later passes, auth and path decoding"
+            # the grpc-encoding of an HTTP/1 message is also available in the
+            # second pass of -2, so the bad gzip message of frame 10 is tried there too.
+            assert rows == [
+                ['10', 'Body decompression failed'],
                 ['77', 'GRPC Malformed message data: only 11 bytes left, need at least 4294967300 bytes.'],
                 ['82', 'GRPC Malformed message data: only 11 bytes left, need at least 4294967296 bytes.'],
                 ['87', 'GRPC Malformed message data: only 11 bytes left, need at least 4294967297 bytes.'],
