@@ -130,17 +130,10 @@ ltp_frame_info_new(const packet_info *pinfo)
 	return obj;
 }
 
-/** Function to match the GCompareFunc signature.
- */
-static int
-ltp_frame_info_find_pinfo(const void *a, const void *b)
-{
-	const ltp_frame_info_t *aobj = a;
-	const packet_info *bobj = b;
-	if (aobj->frame_num < bobj->num) return -1;
-	if (aobj->frame_num > bobj->num) return 1;
-	return 0;
-}
+/** Most references listed per segment item, and most first-seen
+ * intervals kept per session; they bound the work done per frame. */
+#define LTP_MAX_REFS 64
+#define LTP_MAX_INTERVALS 256
 
 /// A session is an LTP conversation
 typedef struct {
@@ -168,6 +161,8 @@ typedef struct {
 	wmem_map_t *cancels;
 	/** Map from cancel segment type (uint64_t) to wmem_list_t of frame info (ltp_frame_info_t*) */
 	wmem_map_t *cancel_acks;
+	/** Number of intervals and interval trees kept in data_segs and rpt_segs */
+	unsigned intervals;
 } ltp_session_data_t;
 
 /// Tap info for single segment
@@ -305,6 +300,7 @@ static expert_field ei_ltp_cancel_ack_nocancel;
 static expert_field ei_ltp_block_partial_decode;
 static expert_field ei_csid1_concat;
 static expert_field ei_csid2_recurse;
+static expert_field ei_ltp_refs_truncated;
 
 static dissector_handle_t bundle_handle;
 static dissector_handle_t bpv7_handle;
@@ -416,7 +412,36 @@ static const fragment_items ltp_frag_items = {
 	"LTP fragments"
 };
 
+/** Reserve room for one more interval (or interval tree) in the session.
+ * Only called on the first pass; later passes see the same trees.
+ * @param session The session to check.
+ * @return false when the session already keeps LTP_MAX_INTERVALS of them.
+ */
+static bool
+ltp_session_interval_room(ltp_session_data_t *session)
+{
+	if (session->intervals >= LTP_MAX_INTERVALS)
+	{
+		return false;
+	}
+	session->intervals++;
+	return true;
+}
+
+/** Note that a list of references was cut short.
+ * @param pinfo The packet to add the expert info to.
+ * @param tree The tree holding the shown references.
+ */
+static void
+ltp_refs_truncated(packet_info *pinfo, proto_tree *tree)
+{
+	expert_add_info_format(pinfo, proto_tree_get_parent(tree), &ei_ltp_refs_truncated,
+		"Only the first %u references are shown, more exist", LTP_MAX_REFS);
+}
+
 /** Add a cross-reference value source.
+ * Frames are seen in order on the first pass, so only the tail of the list
+ * can hold this frame. Later passes keep the list as it is.
  * @param map The map to add to.
  * @param ref_num The cross-reference value.
  * @param pinfo The source frame of the value.
@@ -424,6 +449,10 @@ static const fragment_items ltp_frag_items = {
 static void
 ltp_ref_src(wmem_map_t *map, uint64_t ref_num, const packet_info *pinfo)
 {
+	if (PINFO_FD_VISITED(pinfo))
+	{
+		return;
+	}
 	wmem_list_t *found = wmem_map_lookup(map, &ref_num);
 	if (!found)
 	{
@@ -433,7 +462,8 @@ ltp_ref_src(wmem_map_t *map, uint64_t ref_num, const packet_info *pinfo)
 		wmem_map_insert(map, key, found);
 	}
 
-	if (wmem_list_find_custom(found, pinfo, ltp_frame_info_find_pinfo))
+	wmem_list_frame_t *tail = wmem_list_tail(found);
+	if (tail && ((const ltp_frame_info_t *)wmem_list_frame_data(tail))->frame_num == pinfo->num)
 	{
 		return;
 	}
@@ -464,6 +494,7 @@ ltp_ref_use(wmem_map_t *map, uint64_t ref_num, packet_info *pinfo, proto_tree *t
 		return;
 	}
 
+	unsigned shown = 0;
 	for (wmem_list_frame_t *it = wmem_list_head(found); it != NULL;
 		it = wmem_list_frame_next(it))
 	{
@@ -471,6 +502,11 @@ ltp_ref_use(wmem_map_t *map, uint64_t ref_num, packet_info *pinfo, proto_tree *t
 		if (frame_refd->frame_num == pinfo->num)
 		{
 			continue;
+		}
+		if (shown++ >= LTP_MAX_REFS)
+		{
+			ltp_refs_truncated(pinfo, tree);
+			break;
 		}
 		PROTO_ITEM_SET_GENERATED(
 			proto_tree_add_uint(tree, hf_ref, NULL, 0, 0, frame_refd->frame_num)
@@ -519,13 +555,15 @@ typedef struct {
 	uint64_t data_fst;
 	/// The last offset of this segment
 	uint64_t data_lst;
+	/// Number of reports shown so far
+	unsigned shown;
 } ltp_data_seg_info_t;
 
 static void
 ltp_data_seg_find_report(void *key _U_, void *value, void *user_data)
 {
 	wmem_itree_t *rpt_clms = value;
-	const ltp_data_seg_info_t *data_seg = user_data;
+	ltp_data_seg_info_t *data_seg = user_data;
 	if (!(data_seg->data_fst <= data_seg->data_lst))
 	{
 		return;
@@ -541,6 +579,16 @@ ltp_data_seg_find_report(void *key _U_, void *value, void *user_data)
 		{
 			continue;
 		}
+		if (data_seg->shown >= LTP_MAX_REFS)
+		{
+			if (data_seg->shown == LTP_MAX_REFS)
+			{
+				data_seg->shown++;
+				ltp_refs_truncated(data_seg->pinfo, data_seg->ltp_data_tree);
+			}
+			return;
+		}
+		data_seg->shown++;
 		PROTO_ITEM_SET_GENERATED(
 			proto_tree_add_uint(data_seg->ltp_data_tree, hf_ltp_data_clm_rpt, NULL, 0, 0, frame->frame_num)
 		);
@@ -605,12 +653,11 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 	if (sdnv_length > 0) {
 		frame_offset += sdnv_length;
 		segment_size += sdnv_length;
-
-		/* add in the data length also */
-		segment_size += (unsigned int) data_length;
 	} else {
 		return 0;
 	}
+	/* add in the data length also */
+	segment_size += (unsigned int) data_length;
 	*data_len = (int) data_length;
 
 	const uint64_t data_fst = data_offset;
@@ -620,22 +667,29 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 	{
 		if (data_fst <= data_lst)
 		{
+			unsigned shown = 0;
 			wmem_list_t *found = wmem_itree_find_intervals(session->data_segs, pinfo->pool, data_fst, data_lst);
 			for (wmem_list_frame_t *it = wmem_list_head(found); it != NULL;
 				it = wmem_list_frame_next(it))
 			{
 				const ltp_frame_info_t *frame = wmem_list_frame_data(it);
-				if (frame->frame_num == pinfo->num)
+				/* only earlier frames hold the first-seen data */
+				if (frame->frame_num >= pinfo->num)
 				{
 					continue;
+				}
+				newdata = false;
+				if (shown++ >= LTP_MAX_REFS)
+				{
+					ltp_refs_truncated(pinfo, ltp_data_tree);
+					break;
 				}
 				PROTO_ITEM_SET_GENERATED(
 					proto_tree_add_uint(ltp_data_tree, hf_ltp_data_retrans, NULL, 0, 0, frame->frame_num)
 				);
-				newdata = false;
 			}
 
-			if (newdata)
+			if (newdata && ltp_session_interval_room(session))
 			{
 				ltp_frame_info_t *val = ltp_frame_info_new(pinfo);
 				wmem_itree_insert(session->data_segs, data_fst, data_lst, val);
@@ -647,6 +701,7 @@ dissect_data_segment(proto_tree *ltp_tree, tvbuff_t *tvb,packet_info *pinfo,int 
 		data_seg_info.ltp_data_tree = ltp_data_tree;
 		data_seg_info.data_fst = data_fst;
 		data_seg_info.data_lst = data_lst;
+		data_seg_info.shown = 0;
 		wmem_map_foreach(session->rpt_segs, ltp_data_seg_find_report, &data_seg_info);
 
 	}
@@ -970,6 +1025,7 @@ ltp_check_reception_gap(proto_tree *ltp_rpt_tree, packet_info *pinfo,
 			proto_tree_add_uint64(gap_tree, hf_ltp_rpt_gap_lst, NULL, 0, 0, gap_lst)
 		);
 
+		unsigned shown = 0;
 		wmem_list_t *found = wmem_itree_find_intervals(session->data_segs, pinfo->pool, gap_fst, gap_lst);
 		for (wmem_list_frame_t *it = wmem_list_head(found); it != NULL;
 			it = wmem_list_frame_next(it))
@@ -978,6 +1034,11 @@ ltp_check_reception_gap(proto_tree *ltp_rpt_tree, packet_info *pinfo,
 			if (frame->frame_num > pinfo->num)
 			{
 				continue;
+			}
+			if (shown++ >= LTP_MAX_REFS)
+			{
+				ltp_refs_truncated(pinfo, gap_tree);
+				break;
 			}
 			PROTO_ITEM_SET_GENERATED(
 				proto_tree_add_uint(gap_tree, hf_ltp_rpt_gap_ref, NULL, 0, 0, frame->frame_num)
@@ -1070,7 +1131,7 @@ dissect_report_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ltp_tree, 
 
 		// All segments for a single report ID
 		wmem_itree_t *rpt = wmem_map_lookup(session->rpt_segs, &rpt_sno);
-		if (!rpt)
+		if (!rpt && ltp_session_interval_room(session))
 		{
 			uint64_t *key = wmem_new(wmem_file_scope(), uint64_t);
 			*key = rpt_sno;
@@ -1078,23 +1139,29 @@ dissect_report_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ltp_tree, 
 			wmem_map_insert(session->rpt_segs, key, rpt);
 		}
 
-		if (data_fst <= data_lst) {
+		if (rpt && data_fst <= data_lst) {
+			unsigned shown = 0;
 			wmem_list_t *found = wmem_itree_find_intervals(rpt, pinfo->pool, data_fst, data_lst);
 			for (wmem_list_frame_t *it = wmem_list_head(found); it != NULL;
 				it = wmem_list_frame_next(it))
 			{
 				const ltp_frame_info_t *frame = wmem_list_frame_data(it);
-				if (frame->frame_num == pinfo->num)
+				if (frame->frame_num >= pinfo->num)
 				{
 					continue;
+				}
+				newdata = false;
+				if (shown++ >= LTP_MAX_REFS)
+				{
+					ltp_refs_truncated(pinfo, ltp_rpt_tree);
+					break;
 				}
 				PROTO_ITEM_SET_GENERATED(
 					proto_tree_add_uint(ltp_rpt_tree, hf_ltp_rpt_retrans, NULL, 0, 0, frame->frame_num)
 				);
-				newdata = false;
 			}
 
-			if (newdata)
+			if (newdata && ltp_session_interval_room(session))
 			{
 				ltp_frame_info_t *val = ltp_frame_info_new(pinfo);
 				wmem_itree_insert(rpt, data_fst, data_lst, val);
@@ -1149,6 +1216,7 @@ dissect_report_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ltp_tree, 
 
 		if (ltp_analyze_sequence && session && (clm_fst <= clm_lst))
 		{
+			unsigned shown = 0;
 			wmem_list_t *found = wmem_itree_find_intervals(session->data_segs, pinfo->pool, clm_fst, clm_lst);
 			for (wmem_list_frame_t *it = wmem_list_head(found); it != NULL;
 				it = wmem_list_frame_next(it))
@@ -1157,6 +1225,11 @@ dissect_report_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ltp_tree, 
 				if (frame->frame_num > pinfo->num)
 				{
 					continue;
+				}
+				if (shown++ >= LTP_MAX_REFS)
+				{
+					ltp_refs_truncated(pinfo, ltp_rpt_clm_tree);
+					break;
 				}
 				PROTO_ITEM_SET_GENERATED(
 					proto_tree_add_uint(ltp_rpt_clm_tree, hf_ltp_rpt_clm_ref, NULL, 0, 0, frame->frame_num)
@@ -2165,7 +2238,8 @@ proto_register_ltp(void)
 		{ &ei_ltp_cancel_ack_nocancel, { "ltp.cancel_ack_nocancel", PI_SEQUENCE, PI_CHAT, "Cancel acknowledgement has no corresponding cancel segment", EXPFILL }},
 		{ &ei_ltp_block_partial_decode, { "ltp.block_partial_decode", PI_MALFORMED, PI_ERROR, "Client service data failed to fully decode", EXPFILL }},
 		{ &ei_csid1_concat, { "ltp.client_service_1_concat", PI_PROTOCOL, PI_WARN, "Non-interoperable concatenation of bundles for Client Service ID 1", EXPFILL }},
-		{ &ei_csid2_recurse, { "ltp.client_service_2_recurse", PI_PROTOCOL, PI_ERROR, "SDA recursion is disallowed", EXPFILL }}
+		{ &ei_csid2_recurse, { "ltp.client_service_2_recurse", PI_PROTOCOL, PI_ERROR, "SDA recursion is disallowed", EXPFILL }},
+		{ &ei_ltp_refs_truncated, { "ltp.refs_truncated", PI_SEQUENCE, PI_NOTE, "Reference list truncated", EXPFILL }}
 	};
 
 	expert_module_t* expert_ltp;
