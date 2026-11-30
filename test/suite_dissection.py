@@ -187449,3 +187449,57 @@ class TestDissectArcnet:
                 '-Y', '!arcnet.split_flag && arcnet.protID in {0xf0,0xf1,0x80,0xcd}',
                 '-Tfields', '-eframe.number')
         assert stdout.split() == ['1', '2', '17', '18', '24', '25', '26', '41', '42']
+
+
+class TestDissectUrBackup:
+    '''UrBackup client protocol (UDP 35622/35623 discovery, TCP 35623 commands),
+    from the synthetic capture urbackup.pcap.'''
+
+    @staticmethod
+    def fields(cmd_tshark, test_env, cap, flt, *fields, passes=()):
+        args = [cmd_tshark, *passes, '-r', cap, '-Y', flt, '-Tfields']
+        for f in fields:
+            args += ['-e', f]
+        out = subprocess.check_output(args, encoding='utf-8', env=test_env, timeout=120)
+        return out.splitlines()
+
+    def test_urbackup_frames(self, cmd_tshark, capture_file, test_env):
+        '''16 frames are UrBackup, with no malformed packets or error expert
+        infos, in one and two passes.'''
+        cap = capture_file('urbackup.pcap')
+        for passes in ((), ('-2',)):
+            assert len(self.fields(cmd_tshark, test_env, cap, 'urbackup', 'frame.number', passes=passes)) == 16
+            assert self.fields(cmd_tshark, test_env, cap,
+                '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                'frame.number', passes=passes) == []
+
+    def test_urbackup_discovery(self, cmd_tshark, capture_file, test_env):
+        '''Discovery: a one-byte ping, and a pong carrying the file service
+        version and the client's name, over IPv4 and IPv6.'''
+        cap = capture_file('urbackup.pcap')
+        assert self.fields(cmd_tshark, test_env, cap, 'urbackup.discovery.id == 3', 'frame.number') == ['1', '3']
+        assert self.fields(cmd_tshark, test_env, cap, 'urbackup.discovery.id == 0',
+            'urbackup.discovery.version', 'urbackup.discovery.name') == ['36\tSAMPLE-PC', '36\tSAMPLE-PC']
+
+    def test_urbackup_commands(self, cmd_tshark, capture_file, test_env):
+        '''Commands carry an identity; the challenge reply is split into its
+        random part, time and counter.'''
+        cap = capture_file('urbackup.pcap')
+        assert self.fields(cmd_tshark, test_env, cap, 'urbackup.identity', 'urbackup.identity', 'urbackup.command') == [
+            'SampleServerIdent0001x\tGET CHALLENGE with_enc=1',
+            'SampleServerIdent0001x\tSIGNATURE',
+            'UnknownServerIdent001\tADD IDENTITY',
+            'UnknownServerIdent001\tSTART BACKUP',
+            'SampleSessionIdent001\tENC',
+        ]
+        assert self.fields(cmd_tshark, test_env, cap, 'urbackup.challenge',
+            'urbackup.challenge.random', 'urbackup.challenge.uptime') == ['abcdefghijABCDEFGHIJ0123456789\t12345678']
+        assert self.fields(cmd_tshark, test_env, cap, 'urbackup.reply', 'urbackup.reply') == [
+            'ok', 'failed', 'ERR', 'ok=1&keyadd=U0FNUExFLUtFWUFERA--']
+
+    def test_urbackup_encrypted(self, cmd_tshark, capture_file, test_env):
+        '''After the client accepts ENC, the rest of that connection is shown
+        as encrypted data and is not parsed as text messages.'''
+        cap = capture_file('urbackup.pcap')
+        for passes in ((), ('-2',)):
+            assert self.fields(cmd_tshark, test_env, cap, 'urbackup.encrypted', 'frame.number', passes=passes) == ['42', '43']

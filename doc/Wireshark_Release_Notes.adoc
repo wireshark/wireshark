@@ -166,6 +166,7 @@ Celestron AUX bus (Celestron AUX)
 ETSI TS 102 232-1 LI-PS-PDU (LI-PS-PDU)
 IEEE 1609.3 WAVE Service Advertisement (WSA)
 Network MIDI 2.0
+UrBackup
 --
 
 === Updated Protocol Support

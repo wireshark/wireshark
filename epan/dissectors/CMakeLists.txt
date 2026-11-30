@@ -1815,6 +1815,7 @@ set(DISSECTOR_SRC
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-umts_fp.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-umts_mac.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-umts_rlc.c
+	${CMAKE_CURRENT_SOURCE_DIR}/packet-urbackup.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-usb-audio.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-usb-ccid.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-usb-com.c
