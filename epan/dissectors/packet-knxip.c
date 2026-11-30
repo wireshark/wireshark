@@ -2199,7 +2199,7 @@ static uint8_t dissect_dib_mfrdata( tvbuff_t* tvb, packet_info* pinfo,
 /* Dissect DIB
 */
 static uint8_t dissect_dib( tvbuff_t* tvb, packet_info* pinfo, proto_item* item, proto_tree* tree,
-  int* p_offset, wmem_strbuf_t* output, char separator, uint8_t* p_count, uint8_t* p_ok )
+  int* p_offset, wmem_strbuf_t* output, char separator, unsigned* p_count, uint8_t* p_ok )
 {
   int offset = *p_offset;
   int remaining_len = tvb_captured_length_remaining( tvb, offset );
@@ -2354,7 +2354,7 @@ static uint8_t dissect_dib( tvbuff_t* tvb, packet_info* pinfo, proto_item* item,
 
 /* Dissect sequence of DIBs
 */
-static char dissect_dibs( tvbuff_t* tvb, packet_info* pinfo, proto_item* item, proto_tree* tree, int* p_offset, wmem_strbuf_t* output, char separator, uint8_t* p_count, uint8_t* p_ok )
+static char dissect_dibs( tvbuff_t* tvb, packet_info* pinfo, proto_item* item, proto_tree* tree, int* p_offset, wmem_strbuf_t* output, char separator, unsigned* p_count, uint8_t* p_ok )
 {
   while( dissect_dib( tvb, pinfo, item, tree, p_offset, output, separator, p_count, p_ok ) )
   {
@@ -3197,7 +3197,7 @@ static void dissect_knxip_data( uint8_t header_length, uint8_t protocol_version 
           if( dissect_hpai( tvb, pinfo, kip_item, kip_tree, &offset, &ok, "Control", 0 ) )
           {
             /* DIBs */
-            uint8_t dib_count[ 256 ] = { 0 };
+            unsigned dib_count[ 256 ] = { 0 };
             wmem_strbuf_t* output;
             char *info;
 
@@ -3237,7 +3237,7 @@ static void dissect_knxip_data( uint8_t header_length, uint8_t protocol_version 
       case KIP_DESCRIPTION_RESPONSE:
         {
           /* DIBs */
-          uint8_t dib_count[ 256 ] = { 0 };
+          unsigned dib_count[ 256 ] = { 0 };
           dissect_dibs( tvb, pinfo, kip_item, kip_tree, &offset, NULL, ':', dib_count, &ok );
           if( !dib_count[ KIP_DIB_DEVICE_INFO ] )
           {
@@ -3581,7 +3581,7 @@ static void dissect_knxip_data( uint8_t header_length, uint8_t protocol_version 
           if( dissect_selector( tvb, pinfo, kip_item, kip_tree, &offset, &ok ) )
           {
             /* DIBs */
-            uint8_t dib_count[ 256 ] = { 0 };
+            unsigned dib_count[ 256 ] = { 0 };
             dissect_dibs( tvb, pinfo, kip_item, kip_tree, &offset, NULL, ',', dib_count, &ok );
             if( !dib_count[ KIP_DIB_IP_CONFIG ] )
             {
