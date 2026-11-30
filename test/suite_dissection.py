@@ -96455,6 +96455,29 @@ class TestDissectLbmc:
         assert stdout.splitlines() == [
             'flag\tInvalid LBMC Message Properties key/value offset']
 
+    def test_lbmc_fragment_limit(self, cmd_tshark, capture_file, test_env):
+        '''lbmc_fragment_limit.pcap.gz has 5001 fragments of one 5002 byte
+        message in 51 LBT-TCP frames (heuristic, port 14391): a zero-length
+        fragment in frame 1, then 5000 one-byte fragments. With
+        reassembly the zero-length fragment and every fragment after the
+        4096th (offsets 4097-5000, frames 42-51) get the invalid fragment
+        expert info, in one pass and in two; the message is never
+        completed.'''
+        cap = capture_file('lbmc_fragment_limit.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            rows = self._fields(cmd_tshark, capture_file, test_env, *passes, '-r', cap, *self.REASSEMBLE,
+                                '-Y', '_ws.expert.message contains "Invalid fragment"',
+                                '-Tfields', '-eframe.number', '-e_ws.expert.message')
+            counts = {}
+            for row in rows:
+                number, messages = row.split('\t')
+                counts[int(number)] = messages.count('Invalid fragment')
+            assert counts == {1: 1, 42: 4, **{n: 100 for n in range(43, 52)}}
+            results.append(rows)
+        assert results[0] == results[1]
+
+
 
 class TestDissectLbmpdm:
     '''LBMPDM (29West/Informatica Ultra Messaging Pre-Defined Messages) in
