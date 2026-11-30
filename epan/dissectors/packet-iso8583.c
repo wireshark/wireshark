@@ -607,7 +607,7 @@ static char *get_bit(const struct iso_type *data_type, int hf, packet_info *pinf
         if(len%2)
           len++;
 
-        tvb_memcpy(tvb, aux, offset, len);
+        tvb_memcpy(tvb, aux, offset, len/2);
         tmp = aux;
 
         checksize((len/2));
@@ -834,20 +834,16 @@ static int dissect_iso8583_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
     return 0;
   }
 
-  /* Heuristic: 16 bytes Bitmap1 - all HEX digits */
-
-  if(bin_encode_pref == BIN_BIN_ENC) /* ASCII NUMBER REPRESENTATION */
-    msg_bitmap = (char *)tvb_get_string_enc(pinfo->pool, tvb, 6, BM_LEN*2 , ENC_ASCII);
-  else
+  /* Heuristic: Bitmap1 is 16 ASCII hex digits when binary data is
+   * hex encoded, any 8 bytes otherwise. It follows the 2 byte length
+   * and the MTI (4 bytes in ASCII, 2 in BCD). */
+  if(bin_encode_pref == BIN_ASCII_ENC)
   {
-    tvb_memcpy(tvb, aux, 6, BM_LEN);
-    if((msg_bitmap = bin2hex(pinfo->pool, (uint8_t *)aux, TYPE_BCD, BM_LEN)) == NULL)
+    msg_bitmap = (char *)tvb_get_string_enc(pinfo->pool, tvb, 2 + len, BM_LEN*2, ENC_ASCII);
+    if(!ishex_str(msg_bitmap, BM_LEN*2))
+    {
       return 0;
-  }
-
-  if(strlen(msg_bitmap) == 16 && !ishex_str(msg_bitmap, BM_LEN*2)) /*MTI is composed of 4 digits*/
-  {
-    return 0;
+    }
   }
 
   /* check for message type format */
