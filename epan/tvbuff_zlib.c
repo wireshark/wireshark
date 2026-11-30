@@ -31,7 +31,7 @@
 #define TVB_Z_MAX_BUFSIZ 1048576 * 10
 
 tvbuff_t *
-tvb_uncompress_zlib(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
+tvb_uncompress_zlib_max(tvbuff_t *tvb, const unsigned offset, unsigned comprlen, unsigned max_out)
 {
 	int        err;
 	/* bytes_out is an unsigned because tvb_new_real_data does not accept
@@ -86,11 +86,26 @@ tvb_uncompress_zlib(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
 	while (1) {
 		strm.next_out  = &strmbuf[bytes_out];
 		strm.avail_out = bufsiz;
+		if (max_out - bytes_out < bufsiz) {
+			/* One more byte than allowed, to detect the excess. */
+			strm.avail_out = max_out - bytes_out + 1;
+		}
 
 		err = ZLIB_PREFIX(inflate)(&strm, Z_SYNC_FLUSH);
 
 		if (err == Z_OK || err == Z_STREAM_END) {
-			unsigned bytes_pass = bufsiz - strm.avail_out;
+			unsigned bytes_pass;
+
+			if (max_out - bytes_out < bufsiz) {
+				bytes_pass = max_out - bytes_out + 1 - strm.avail_out;
+				if (bytes_pass > max_out - bytes_out) {
+					/* Longer than the caller allows. */
+					ZLIB_PREFIX(inflateEnd)(&strm);
+					goto exit_err;
+				}
+			} else {
+				bytes_pass = bufsiz - strm.avail_out;
+			}
 
 			// This is an unsigned long, but won't overflow even
 			// on platforms where that is 32-bit, because bufsize
@@ -113,6 +128,8 @@ tvb_uncompress_zlib(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
 			bytes_out += bytes_pass;
 			ws_assert(bytes_out == strm.total_out);
 
+			/* Grow the buffer even at max_out: the next pass
+			 * asks for one more byte to detect the excess. */
 			if (strm.avail_out == 0) {
 				strmbuf = (uint8_t*)g_realloc(strmbuf, bytes_out + bufsiz);
 			}
@@ -288,7 +305,19 @@ exit_err:
 	g_free(strmbuf);
 	return NULL;
 }
+
+tvbuff_t *
+tvb_uncompress_zlib(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
+{
+	return tvb_uncompress_zlib_max(tvb, offset, comprlen, UINT_MAX);
+}
 #else /* USE_ZLIB_OR_ZLIBNG */
+tvbuff_t *
+tvb_uncompress_zlib_max(tvbuff_t *tvb _U_, const unsigned offset _U_, unsigned comprlen _U_, unsigned max_out _U_)
+{
+	return NULL;
+}
+
 tvbuff_t *
 tvb_uncompress_zlib(tvbuff_t *tvb _U_, const unsigned offset _U_, unsigned comprlen _U_)
 {
@@ -300,6 +329,15 @@ tvbuff_t *
 tvb_child_uncompress_zlib(tvbuff_t *parent, tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
 {
 	tvbuff_t *new_tvb = tvb_uncompress_zlib(tvb, offset, comprlen);
+	if (new_tvb)
+		tvb_set_child_real_data_tvbuff (parent, new_tvb);
+	return new_tvb;
+}
+
+tvbuff_t *
+tvb_child_uncompress_zlib_max(tvbuff_t *parent, tvbuff_t *tvb, const unsigned offset, unsigned comprlen, unsigned max_out)
+{
+	tvbuff_t *new_tvb = tvb_uncompress_zlib_max(tvb, offset, comprlen, max_out);
 	if (new_tvb)
 		tvb_set_child_real_data_tvbuff (parent, new_tvb);
 	return new_tvb;
