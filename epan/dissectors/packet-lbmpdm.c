@@ -237,6 +237,11 @@ typedef struct
     uint32_t num_flds;
     int32_t * min_set_offset;
     int32_t * offset_list;
+    /* The entries actually present in the segment, so that data segments
+       do not have to walk all num_flds slots. */
+    uint32_t entry_count;
+    int32_t * entry_ids;
+    int32_t * entry_offsets;
 } lbmpdm_offset_table_t;
 
 struct lbmpdm_definition_field_t_stct;
@@ -733,6 +738,11 @@ static int dissect_field(tvbuff_t * tvb, int offset, packet_info * pinfo, proto_
         {
             proto_tree_add_item(field_tree, hf_lbmpdm_field_length, tvb, ofs, 4, encoding);
             value_len = tvb_get_uint32(tvb, ofs, encoding);
+            if (value_len > (uint32_t)INT32_MAX - 4)
+            {
+                expert_add_info(pinfo, field_item, &ei_lbmpdm_invalid_field_len);
+                break;
+            }
             field_len = value_len + 4;
             value_offset += 4;
         }
@@ -741,9 +751,10 @@ static int dissect_field(tvbuff_t * tvb, int offset, packet_info * pinfo, proto_
             value_len = field->fixed_string_len;
         }
         dissect_field_value(tvb, value_offset, field_tree, field->base_type, value_len, encoding);
-        if (field_len == 0 && element_count > 1)
+        if (element_count > 1 && (field_len == 0 || field_len > (uint32_t)tvb_reported_length_remaining(tvb, ofs)))
         {
-            /* Zero-size elements never advance, don't loop element_count times. */
+            /* Zero-size elements never advance, don't loop element_count times;
+               elements running past the end of the data end the array. */
             expert_add_info(pinfo, field_item, &ei_lbmpdm_invalid_field_len);
             break;
         }
@@ -798,12 +809,14 @@ static int dissect_segment_data(tvbuff_t * tvb, int offset, packet_info * pinfo,
             fld_offset += dissect_field(tvb, fld_offset, pinfo, subtree, field, string_field_names, encoding);
         }
         /* Step through the offset table. */
-        for (idx = 0; idx < id->offset_table->num_flds; ++idx)
+        for (idx = 0; idx < id->offset_table->entry_count; ++idx)
         {
-            int32_t ofs = id->offset_table->offset_list[idx];
-            if (ofs != -1 && (uint32_t)ofs < (uint32_t)datalen)
+            int32_t fld_id = id->offset_table->entry_ids[idx];
+            int32_t ofs = id->offset_table->entry_offsets[idx];
+            /* A repeated id keeps the last offset in the table. */
+            if (ofs != -1 && ofs == id->offset_table->offset_list[fld_id] && (uint32_t)ofs < (uint32_t)datalen)
             {
-                field = lbmpdm_definition_field_find(def, idx);
+                field = lbmpdm_definition_field_find(def, (uint32_t)fld_id);
                 if (field != NULL)
                 {
                     (void)dissect_field(tvb, offset + L_LBMPDM_SEG_HDR_T + ofs, pinfo, subtree, field, string_field_names, encoding);
@@ -881,6 +894,9 @@ static int dissect_segment_ofstable(tvbuff_t * tvb, int offset, packet_info * pi
     ofs_table = wmem_new(pinfo->pool, lbmpdm_offset_table_t);
     ofs_table->num_flds = max_index + 1;
     ofs_table->min_set_offset = NULL;
+    ofs_table->entry_count = (uint32_t)field_count;
+    ofs_table->entry_ids = id_list;
+    ofs_table->entry_offsets = ofs_list;
     ofs_table->offset_list = wmem_alloc_array(pinfo->pool, int32_t, ofs_table->num_flds);
     for (idx = 0; idx < (int)ofs_table->num_flds; ++idx)
     {
