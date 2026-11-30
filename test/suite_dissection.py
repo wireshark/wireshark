@@ -144195,12 +144195,13 @@ class TestDissectSftp:
         'SSH_FXP_LINK', 'SSH_FXP_BLOCK', 'SSH_FXP_UNBLOCK', 'SSH_FXP_STATUS',
         'SSH_FXP_STATUS', 'SSH_FXP_STATUS', 'SSH_FXP_HANDLE', 'SSH_FXP_DATA',
         'SSH_FXP_DATA', 'SSH_FXP_NAME', 'SSH_FXP_NAME', 'SSH_FXP_ATTRS', 'SSH_FXP_ATTRS',
-        'SSH_FXP_EXTENDED', 'SSH_FXP_EXTENDED_REPLY', 'Unknown (99)', 'Unknown (250)',
+        'SSH_FXP_EXTENDED', 'SSH_FXP_EXTENDED_REPLY', 'Unknown (99)',
+        'Unknown (250)[Malformed Packet]',
     )
 
     def test_sftp_frames(self, cmd_tshark, capture_file, test_env):
-        '''Every frame is one SFTP packet, none is malformed or has an
-        expert info, in one and two passes; the Info column names the
+        '''Every frame is one SFTP packet, the last is malformed, some have
+        incomplete dissection and raise expert info; the Info column names the
         packet type.'''
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
@@ -144213,8 +144214,21 @@ class TestDissectSftp:
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('sftp_coverage.pcap.gz'),
                     '-Y', '_ws.malformed || _ws.expert', '-Tfields', '-eframe.number',
+                    '-e_ws.expert.message', '-e_ws.col.Info',
                 ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            assert stdout.splitlines() == [
+                '13\t20 trailing bytes were unprocessed\tSSH_FXP_FSETSTAT',
+                '17\t16 trailing bytes were unprocessed\tSSH_FXP_MKDIR',
+                '18\t12 trailing bytes were unprocessed\tSSH_FXP_RMDIR',
+                '22\t13 trailing bytes were unprocessed\tSSH_FXP_READLINK',
+                '23\t21 trailing bytes were unprocessed\tSSH_FXP_LINK',
+                '24\t32 trailing bytes were unprocessed\tSSH_FXP_BLOCK',
+                '25\t12 trailing bytes were unprocessed\tSSH_FXP_UNBLOCK',
+                '36\t5 trailing bytes were unprocessed\tSSH_FXP_EXTENDED',
+                '37\t16 trailing bytes were unprocessed\tSSH_FXP_EXTENDED_REPLY',
+                # mandatory request-ID field is missing, hence the error.
+                '39\tMalformed Packet (Exception occurred)\tUnknown (250)[Malformed Packet]',
+            ]
 
     def test_sftp_titles(self, cmd_tshark, capture_file, test_env):
         '''The summary line of the SFTP tree names the request, including
