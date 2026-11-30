@@ -94458,6 +94458,74 @@ class TestDissectKerberosRegress:
             experts = self.regress_experts(cmd_tshark, test_env, cap, 13, passes)
             assert self.regress_count(experts, 'Learnt encTicketPart_key') >= 1, passes
 
+    @staticmethod
+    def walks_run(cmd_tshark, capture_file, test_env, *args, passes=()):
+        '''(stdout, stderr) of tshark on kerberos_walks.pcapng.gz, which
+        must exit with status 0.'''
+        proc = subprocess.run((cmd_tshark, *passes,
+                '-r', capture_file('kerberos_walks.pcapng.gz'), *args),
+                capture_output=True, encoding='utf-8', env=test_env, timeout=300)
+        assert proc.returncode == 0, proc.returncode
+        return proc.stdout, proc.stderr
+
+    def test_walks_request_response_links(self, cmd_tshark, capture_file, test_env):
+        '''kerberos_walks.pcapng.gz frames 1-200 are 100 AS-REQ and AS-REP
+        pairs on one UDP flow to port 88 (the conversation frame list is no
+        longer searched from the head, "Kerberos: Don't walk the
+        conversation frame list from the head"). Every request has its
+        reply as "Response in" (the next frame; known only in the second
+        pass) and every reply its request as "Response to" (the previous
+        frame), in one and two passes.'''
+        for passes in ((), ('-2',)):
+            out, _ = self.walks_run(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number <= 200', '-Tfields', '-eframe.number',
+                    '-ekerberos.msg_type', '-ekerberos.response_in',
+                    '-ekerberos.response_to', passes=passes)
+            rows = [l.split('\t') for l in out.splitlines()]
+            assert len(rows) == 200
+            for n, msg_type, response_in, response_to in rows:
+                if int(n) % 2:
+                    assert (msg_type, response_in, response_to) == (
+                        '10', str(int(n) + 1) if passes else '', '')
+                else:
+                    assert (msg_type, response_in, response_to) == ('11', '', str(int(n) - 1))
+
+    def test_walks_nesting(self, cmd_tshark, capture_file, test_env):
+        '''kerberos_walks.pcapng.gz frame 201 nests AD-CAMMAC elements and
+        frame 202 nests GSS checksums holding an IAKERB-FINISHED message,
+        20 levels each, where the limit is 16 ("Kerberos: Bound recursion
+        through AD-CAMMAC and IAKERB-FINISHED"). Each frame gets one
+        nesting expert info and there is no dissector bug, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            out, err = self.walks_run(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number in {201, 202}', '-Tfields', '-eframe.number',
+                    '-e_ws.expert.message', passes=passes)
+            assert out.splitlines() == ['201\tKerberos messages nested too deeply',
+                                        '202\tKerberos messages nested too deeply']
+            assert 'Dissector bug' not in err
+
+    def test_walks_dsb_key_cap(self, cmd_tshark, capture_file, test_env, features):
+        '''kerberos_walks.pcapng.gz has a Kerberos key log in a decryption
+        secrets block with 1100 keys of etype 18 (placeholder bytes), and
+        frames 203 and 204 are AS-REQs with 3 PA-DATA holding an encrypted
+        part of etype 18 ("Kerberos: Limit and index the keys from a
+        decryption secrets block"). Only 1000 keys are kept: it is logged
+        once (at info level), and every encrypted part is tried against 1000
+        keys. Skipped without Kerberos support.'''
+        if not features.have_kerberos:
+            pytest.skip('Needs tshark with Kerberos support')
+        for passes in ((), ('-2',)):
+            out, err = self.walks_run(cmd_tshark, capture_file, test_env,
+                    '--log-level', 'info',
+                    '-Y', 'frame.number in {203, 204}', '-Tfields', '-eframe.number',
+                    '-e_ws.expert.message', passes=passes)
+            rows = [l.split('\t') for l in out.splitlines()]
+            assert [r[0] for r in rows] == ['203', '204']
+            for r in rows:
+                assert r[1].count('Used keymap=all_keys num_keys=1000 num_tries=1000') == 3
+            assert err.count('kerberos key log: more than 1000 keys, ignoring the rest') == 1
+
 
 class TestDissectKerberos4:
     @staticmethod
