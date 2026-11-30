@@ -103849,6 +103849,32 @@ class TestDissectMle:
         assert all(l[1] == '' for l in lines)
         assert all(l[2] == '1' or l[2] == 'True' for l in lines)
 
+    def test_mle_before_wpan_header(self, cmd_tshark, capture_file, test_env):
+        '''One PPP Multiplexing frame holds an MLE datagram (IPv6, UDP port
+        19788) before a Bridging Control frame with an IEEE 802.15.4 data
+        frame.  MLE runs before the 802.15.4 header is dissected; it used to
+        read the packet pointer that the 802.15.4 dissector had stored in its
+        hints (freed after the first pass), and now takes the packet from
+        per-packet data ("IEEE 802.15.4: Fix use-after-free of the packet
+        pointer in the hints").  MLE is not decoded in either pass, there is
+        no error and the full tree is the same in one and two passes.'''
+        cap = capture_file('wpan_mle_hints.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.protocols',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.strip() == 'ppp:pppmux:ipv6:udp:data:bcp_bpdu:eth:ethertype:wpan:data'
+            outputs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-V',
+                ), encoding='utf-8', env=test_env))
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectMms:
     '''MMS (ISO 9506) and its IEC 61850-8-1 mapping from the synthetic
