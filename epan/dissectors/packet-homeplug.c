@@ -463,13 +463,17 @@ static void dissect_homeplug_mctrl(ptvcursor_t * cursor)
 {
   proto_item * it = NULL;
 
-  if (!ptvcursor_tree(cursor))
-    return;
-
-  it = ptvcursor_add_no_advance(cursor, hf_homeplug_mctrl, 1, ENC_NA);
-  /* Extract Number Of MAC Data Entries */
+  /* Extract Number Of MAC Data Entries, also when there is no tree, so that
+   * the Info column does not depend on values left by an earlier packet */
   homeplug_ne = tvb_get_uint8(ptvcursor_tvbuff(cursor),
       ptvcursor_current_offset(cursor)) & HOMEPLUG_MCTRL_NE;
+
+  if (!ptvcursor_tree(cursor)) {
+    ptvcursor_advance(cursor, HOMEPLUG_MCTRL_LEN);
+    return;
+  }
+
+  it = ptvcursor_add_no_advance(cursor, hf_homeplug_mctrl, 1, ENC_NA);
 
   ptvcursor_push_subtree(cursor, it, ett_homeplug_mctrl);
   {
@@ -484,12 +488,15 @@ static void dissect_homeplug_mehdr(ptvcursor_t * cursor)
 {
   proto_item * it = NULL;
 
-  if (!ptvcursor_tree(cursor))
-    return;
-
-  it = ptvcursor_add_no_advance(cursor, hf_homeplug_mehdr, 1, ENC_NA);
   homeplug_metype = tvb_get_uint8(ptvcursor_tvbuff(cursor),
       ptvcursor_current_offset(cursor)) & HOMEPLUG_MEHDR_METYPE;
+
+  if (!ptvcursor_tree(cursor)) {
+    ptvcursor_advance(cursor, HOMEPLUG_MEHDR_LEN);
+    return;
+  }
+
+  it = ptvcursor_add_no_advance(cursor, hf_homeplug_mehdr, 1, ENC_NA);
 
   ptvcursor_push_subtree(cursor, it, ett_homeplug_mehdr);
   {
@@ -502,10 +509,13 @@ static void dissect_homeplug_mehdr(ptvcursor_t * cursor)
 /* dissection of MELEN */
 static void dissect_homeplug_melen(ptvcursor_t * cursor)
 {
-  if (!ptvcursor_tree(cursor))
-    return;
-
   homeplug_melen = tvb_get_uint8(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
+
+  if (!ptvcursor_tree(cursor)) {
+    ptvcursor_advance(cursor, HOMEPLUG_MELEN_LEN);
+    return;
+  }
+
   ptvcursor_add(cursor, hf_homeplug_melen, 1, ENC_BIG_ENDIAN);
 
 }
@@ -1294,6 +1304,7 @@ dissect_homeplug(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* d
   proto_item * it;
   proto_tree * homeplug_tree;
   ptvcursor_t * cursor;
+  unsigned me_end;
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "HomePlug");
   /* Clear out stuff in the info column */
@@ -1329,7 +1340,14 @@ dissect_homeplug(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* d
         break;
       dissect_homeplug_melen(cursor);
 
+      /* The entry data is MELEN bytes long; skip all of it, whatever the
+       * entry dissector consumed */
+      me_end = (unsigned)ptvcursor_current_offset(cursor) + homeplug_melen;
       dissect_homeplug_mme(cursor, pinfo);
+      if (me_end > tvb_reported_length(tvb))
+        break;
+      if ((unsigned)ptvcursor_current_offset(cursor) < me_end)
+        ptvcursor_advance(cursor, me_end - (unsigned)ptvcursor_current_offset(cursor));
     }
   }
 
