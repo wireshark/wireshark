@@ -119,6 +119,7 @@ static int ett_ipcomp;
 
 static expert_field ei_esp_sequence_analysis_wrong_sequence_number;
 static expert_field ei_esp_pad_bogus;
+static expert_field ei_esp_crypt_error;
 static expert_field ei_ah_nesting_too_deep;
 
 
@@ -212,6 +213,7 @@ static const value_string cpi2val[] = {
 
 /* The length of the two fields (SPI and Sequence Number) preceding the Payload Data */
 #define ESP_HEADER_LEN 8
+#define ESP_SALT_LEN 4   /* nonce/salt appended to the key of CTR, GCM and ChaCha */
 
 
 static const value_string esp_encryption_type_vals[] = {
@@ -412,6 +414,39 @@ compute_ascii_key(char **ascii_key, const char *key, char **err)
 }
 
 
+/* Check that a key length (in bytes, including the salt of the CTR, GCM and
+   ChaCha algorithms) is one that dissect_esp() accepts for the algorithm. */
+static bool
+esp_encr_key_len_valid(unsigned algo, unsigned key_len)
+{
+  switch (algo) {
+  case IPSEC_ENCRYPT_3DES_CBC:
+    return key_len == 24;
+  case IPSEC_ENCRYPT_DES_CBC:
+    return key_len == 8;
+  case IPSEC_ENCRYPT_AES_CBC:
+    return key_len == 16 || key_len == 24 || key_len == 32;
+  case IPSEC_ENCRYPT_CAST5_CBC:
+  case IPSEC_ENCRYPT_BLOWFISH_CBC:
+    return key_len == 16;
+  case IPSEC_ENCRYPT_TWOFISH_CBC:
+    return key_len == 16 || key_len == 32;
+  case IPSEC_ENCRYPT_AES_CTR:
+  case IPSEC_ENCRYPT_AES_GCM:
+  case IPSEC_ENCRYPT_AES_GCM_8:
+  case IPSEC_ENCRYPT_AES_GCM_12:
+  case IPSEC_ENCRYPT_AES_GCM_16:
+  case IPSEC_ENCRYPT_AES_GCM_16_IIV:
+    return key_len >= ESP_SALT_LEN &&
+      (key_len - ESP_SALT_LEN == 16 || key_len - ESP_SALT_LEN == 24 || key_len - ESP_SALT_LEN == 32);
+  case IPSEC_ENCRYPT_CHACHA20_POLY1305:
+  case IPSEC_ENCRYPT_CHACHA20_POLY1305_IIV:
+    return key_len == 32 + ESP_SALT_LEN;
+  default:
+    return true;
+  }
+}
+
 static bool uat_esp_sa_record_update_cb(void* r, char** err) {
   uat_esp_sa_record_t* rec = (uat_esp_sa_record_t *)r;
 
@@ -436,6 +471,13 @@ static bool uat_esp_sa_record_update_cb(void* r, char** err) {
   else {
     rec->authentication_key_length = 0;
     rec->authentication_key = NULL;
+  }
+
+  /* An empty key is accepted: the row may not be complete yet. */
+  if (*err == NULL && rec->encryption_key_length != 0 &&
+      !esp_encr_key_len_valid(rec->encryption_algo, (unsigned)rec->encryption_key_length)) {
+    *err = ws_strdup_printf("Bad key length (%u bytes) for the encryption algorithm",
+                            (unsigned)rec->encryption_key_length);
   }
 
   /* TODO: Make sure IP addresses have a valid conversion */
@@ -1829,7 +1871,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
           if (err)
           {
             gcry_md_close(md_hd);
-            REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s, gcry_md_open failed: %s\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s, gcry_md_open failed: %s",
                                  gcry_md_algo_name(auth_algo_libgcrypt), gcry_strerror(err));
           }
           else
@@ -1837,8 +1879,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             md_len = gcry_md_get_algo_dlen (auth_algo_libgcrypt);
             if (md_len < 1 || md_len < esp_icv_len)
             {
-              gcry_md_close(md_hd);
-              REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s, grcy_md_get_algo_dlen failed: %d\n",
+              expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s, grcy_md_get_algo_dlen failed: %d",
                                    gcry_md_algo_name(auth_algo_libgcrypt), md_len);
             }
             else
@@ -1858,14 +1899,12 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
               }
 
               esp_icv_computed = gcry_md_read (md_hd, auth_algo_libgcrypt);
-              if (esp_icv_computed == 0)
+              if (esp_icv_computed == NULL)
               {
-                gcry_md_close(md_hd);
-                REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s, gcry_md_read failed\n",
+                expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s, gcry_md_read failed",
                                      gcry_md_algo_name(auth_algo_libgcrypt));
               }
-
-              if(memcmp (esp_icv_computed, esp_icv, esp_icv_len) == 0) {
+              else if(memcmp (esp_icv_computed, esp_icv, esp_icv_len) == 0) {
                 icv_checked = true;
                 icv_correct = true;
               } else {
@@ -1905,7 +1944,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
           if (esp_encr_key_len != gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt))
           {
-              REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm 3DES-CBC : Bad Keylen (got %u Bits, need %lu)\n",
+              expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm 3DES-CBC : Bad Keylen (got %u Bits, need %lu)",
                                    esp_encr_key_len * 8,
                                    (unsigned long) gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt) * 8);
               decrypt_ok = false;
@@ -1945,7 +1984,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             break;
 
           default:
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm AES-CBC : Bad Keylen (%u Bits)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm AES-CBC : Bad Keylen (%u Bits)",
                                  esp_encr_key_len * 8);
             decrypt_ok = false;
           }
@@ -1971,7 +2010,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             decrypt_using_libgcrypt = true;
             break;
           default:
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm CAST5-CBC : Bad Keylen (%u Bits)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm CAST5-CBC : Bad Keylen (%u Bits)",
                                  esp_encr_key_len * 8);
             decrypt_ok = false;
           }
@@ -1992,7 +2031,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
           if (esp_encr_key_len != gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt))
           {
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm DES-CBC : Bad Keylen (%u Bits, need %lu)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm DES-CBC : Bad Keylen (%u Bits, need %lu)",
                                  esp_encr_key_len * 8, (unsigned long) gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt) * 8);
             decrypt_ok = false;
           }
@@ -2015,8 +2054,8 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
           esp_iv_len = 8;
           esp_block_len = 1;
           /* The counter mode key includes a 4 byte nonce following the key, which is used as the salt */
-          esp_salt_len = 4;
-          esp_encr_key_len -= esp_salt_len;
+          esp_salt_len = ESP_SALT_LEN;
+          esp_encr_key_len = (esp_encr_key_len >= ESP_SALT_LEN) ? esp_encr_key_len - ESP_SALT_LEN : 0;
 
           crypt_mode_libgcrypt =
             (esp_encr_algo == IPSEC_ENCRYPT_AES_CTR) ? GCRY_CIPHER_MODE_CTR : GCRY_CIPHER_MODE_GCM;
@@ -2038,7 +2077,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             break;
 
           default:
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm %s : Bad Keylen (%u Bits)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm %s : Bad Keylen (%u Bits)",
                                  (esp_encr_algo == IPSEC_ENCRYPT_AES_CTR)  ? "AES-CTR" : "AES-GCM",
                                  esp_encr_key_len * 8);
             decrypt_ok = false;
@@ -2046,7 +2085,8 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
           if (esp_encr_algo == IPSEC_ENCRYPT_AES_GCM) {
             if (esp_auth_algo != IPSEC_AUTH_NULL) {
-              REPORT_DISSECTOR_BUG("<ESP Preferences> Error: AES-GCM encryption can only be used with NULL authentication\n");
+              expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error: AES-GCM encryption can only be used with NULL authentication");
+              decrypt_using_libgcrypt = false;
             }
             icv_type = ICV_TYPE_AEAD;
           }
@@ -2077,7 +2117,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             break;
 
           default:
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm TWOFISH-CBC : Bad Keylen (%u Bits)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm TWOFISH-CBC : Bad Keylen (%u Bits)",
                                  esp_encr_key_len * 8);
             decrypt_ok = false;
           }
@@ -2100,7 +2140,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
           if (esp_encr_key_len != gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt))
           {
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm BLOWFISH-CBC : Bad Keylen (%u Bits, need %lu)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm BLOWFISH-CBC : Bad Keylen (%u Bits, need %lu)",
                                  esp_encr_key_len * 8, (unsigned long) gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt) * 8);
             decrypt_ok = false;
           }
@@ -2115,8 +2155,8 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
           crypt_mode_libgcrypt = GCRY_CIPHER_MODE_GCM;
 
           /* The key includes a 4 byte nonce following the key, which is used as the salt */
-          esp_salt_len = 4;
-          esp_encr_key_len -= esp_salt_len;
+          esp_salt_len = ESP_SALT_LEN;
+          esp_encr_key_len = (esp_encr_key_len >= ESP_SALT_LEN) ? esp_encr_key_len - ESP_SALT_LEN : 0;
 
           switch(esp_encr_key_len * 8)
           {
@@ -2136,7 +2176,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             break;
 
           default:
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm AES_GCM16: Bad Keylen (%u Bits)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm AES_GCM16: Bad Keylen (%u Bits)",
                                  esp_encr_key_len * 8);
             decrypt_ok = false;
           }
@@ -2152,12 +2192,12 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
           auth_algo_libgcrypt = GCRY_MAC_POLY1305;
 
           /* The key includes a 4 byte nonce following the key, which is used as the salt */
-          esp_salt_len = 4;
-          esp_encr_key_len -= esp_salt_len;
+          esp_salt_len = ESP_SALT_LEN;
+          esp_encr_key_len = (esp_encr_key_len >= ESP_SALT_LEN) ? esp_encr_key_len - ESP_SALT_LEN : 0;
 
           if (esp_encr_key_len != gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt))
           {
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm CHACHA20_POLY1305: Bad Keylen (%u Bits, need %lu)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm CHACHA20_POLY1305: Bad Keylen (%u Bits, need %lu)",
                                  esp_encr_key_len * 8, (unsigned long) gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt) * 8);
             decrypt_ok = false;
           }
@@ -2175,12 +2215,12 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
           auth_algo_libgcrypt = GCRY_MAC_POLY1305;
 
           /* The counter mode key includes a 4 byte nonce following the key, which is used as the salt */
-          esp_salt_len = 4;
-          esp_encr_key_len -= esp_salt_len;
+          esp_salt_len = ESP_SALT_LEN;
+          esp_encr_key_len = (esp_encr_key_len >= ESP_SALT_LEN) ? esp_encr_key_len - ESP_SALT_LEN : 0;
 
           if (esp_encr_key_len != gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt))
           {
-            REPORT_DISSECTOR_BUG("<ESP Preferences> Error in Encryption Algorithm CHACHA20_POLY1305_IIV: Bad Keylen (%u Bits, need %lu)\n",
+            expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<ESP Preferences> Error in Encryption Algorithm CHACHA20_POLY1305_IIV: Bad Keylen (%u Bits, need %lu)",
                                  esp_encr_key_len * 8, (unsigned long) gcry_cipher_get_algo_keylen (crypt_algo_libgcrypt) * 8);
             decrypt_ok = false;
           }
@@ -2287,157 +2327,157 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
           if (!(*cipher_hd_created)) {
             err = gcry_cipher_open(cipher_hd, crypt_algo_libgcrypt, crypt_mode_libgcrypt, 0);
             if (err) {
-              REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, grcy_open_cipher failed: %s\n",
+              expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, grcy_open_cipher failed: %s",
                                    gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt, gcry_strerror(err));
             }
             else
             {
               /* OK, set the key */
-              if (*cipher_hd_created == false)
+              err = gcry_cipher_setkey(*cipher_hd, esp_encr_key, esp_encr_key_len);
+
+              if (err) {
+                gcry_cipher_close(*cipher_hd);
+                expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, gcry_cipher_setkey(key_len=%u) failed: %s",
+                                     gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt, esp_encr_key_len, gcry_strerror(err));
+              }
+              else
               {
-                err = gcry_cipher_setkey(*cipher_hd, esp_encr_key, esp_encr_key_len);
+                /* Key is created and has its key set now */
+                *cipher_hd_created = true;
+              }
+            }
+          }
 
-                if (err) {
-                  gcry_cipher_close(*cipher_hd);
-                  *cipher_hd_created = false;
-                  REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, gcry_cipher_setkey(key_len=%u) failed: %s\n",
-                                       gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt, esp_encr_key_len, gcry_strerror(err));
+          /* Only go on if there is a cipher with its key set */
+          if (*cipher_hd_created) {
+            /* Now try to decrypt */
+            if (esp_encr_algo == IPSEC_ENCRYPT_AES_CTR || esp_encr_algo == IPSEC_ENCRYPT_AES_GCM)
+            {
+              unsigned int  ctr_block_size = sizeof(ctr_block);
+
+              /* Set CTR first */
+              memset(ctr_block, 0, ctr_block_size);
+              memcpy(ctr_block, esp_encr_key + esp_encr_key_len, esp_salt_len);
+              memcpy(ctr_block + esp_salt_len, esp_iv, esp_iv_len);
+
+              if (crypt_mode_libgcrypt == GCRY_CIPHER_MODE_CTR) {
+                ctr_block[ctr_block_size-1] = 1;
+                if (esp_encr_algo == IPSEC_ENCRYPT_AES_GCM) {
+                  /* AES-CTR is used as fallback for AES-GCM (only) if gcrypt does not have AEAD ciphers.
+                   * The extra increment is necessary because AES-GCM reserves counter 0 for the final
+                   * step to create the authentication tag and starts encryption with counter 1.
+                   */
+                  ctr_block[ctr_block_size-1]++;
                 }
+                err = gcry_cipher_setctr(*cipher_hd, ctr_block, 16);
+              } else {
+                err = gcry_cipher_setiv(*cipher_hd, ctr_block, esp_salt_len + esp_iv_len);
               }
-
-              /* Key is created and has its key set now */
-              *cipher_hd_created = true;
             }
-          }
-
-          /* Now try to decrypt */
-          if (esp_encr_algo == IPSEC_ENCRYPT_AES_CTR || esp_encr_algo == IPSEC_ENCRYPT_AES_GCM)
-          {
-            unsigned int  ctr_block_size = sizeof(ctr_block);
-
-            /* Set CTR first */
-            memset(ctr_block, 0, ctr_block_size);
-            memcpy(ctr_block, esp_encr_key + esp_encr_key_len, esp_salt_len);
-            memcpy(ctr_block + esp_salt_len, esp_iv, esp_iv_len);
-
-            if (crypt_mode_libgcrypt == GCRY_CIPHER_MODE_CTR) {
-              ctr_block[ctr_block_size-1] = 1;
-              if (esp_encr_algo == IPSEC_ENCRYPT_AES_GCM) {
-                /* AES-CTR is used as fallback for AES-GCM (only) if gcrypt does not have AEAD ciphers.
-                 * The extra increment is necessary because AES-GCM reserves counter 0 for the final
-                 * step to create the authentication tag and starts encryption with counter 1.
-                 */
-                ctr_block[ctr_block_size-1]++;
-              }
-              err = gcry_cipher_setctr(*cipher_hd, ctr_block, 16);
-            } else {
-              err = gcry_cipher_setiv(*cipher_hd, ctr_block, esp_salt_len + esp_iv_len);
+            else if (esp_encr_algo == IPSEC_ENCRYPT_CHACHA20_POLY1305_IIV || esp_encr_algo == IPSEC_ENCRYPT_AES_GCM_16_IIV)
+            {
+              // Implicit IV, see https://www.rfc-editor.org/rfc/rfc8750.html
+              unsigned int nonce_size = sizeof(nonce);
+              memset(nonce, 0, nonce_size);
+              memcpy(nonce, esp_encr_key + esp_encr_key_len, esp_salt_len);
+              nonce[8] = (sequence_number >> 24) & 0xff;
+              nonce[9] = (sequence_number >> 16) & 0xff;
+              nonce[10] = (sequence_number >> 8) & 0xff;
+              nonce[11] = sequence_number & 0xff;
+              err = gcry_cipher_setiv(*cipher_hd, nonce, 12);
             }
-          }
-          else if (esp_encr_algo == IPSEC_ENCRYPT_CHACHA20_POLY1305_IIV || esp_encr_algo == IPSEC_ENCRYPT_AES_GCM_16_IIV)
-          {
-            // Implicit IV, see https://www.rfc-editor.org/rfc/rfc8750.html
-            unsigned int nonce_size = sizeof(nonce);
-            memset(nonce, 0, nonce_size);
-            memcpy(nonce, esp_encr_key + esp_encr_key_len, esp_salt_len);
-            nonce[8] = (sequence_number >> 24) & 0xff;
-            nonce[9] = (sequence_number >> 16) & 0xff;
-            nonce[10] = (sequence_number >> 8) & 0xff;
-            nonce[11] = sequence_number & 0xff;
-            err = gcry_cipher_setiv(*cipher_hd, nonce, 12);
-          }
-          else if (esp_encr_algo == IPSEC_ENCRYPT_CHACHA20_POLY1305)
-          {
-            // see https://www.rfc-editor.org/rfc/rfc7634.html
-            unsigned int nonce_size = sizeof(nonce);
+            else if (esp_encr_algo == IPSEC_ENCRYPT_CHACHA20_POLY1305)
+            {
+              // see https://www.rfc-editor.org/rfc/rfc7634.html
+              unsigned int nonce_size = sizeof(nonce);
 
-            memset(nonce, 0, nonce_size);
-            memcpy(nonce, esp_encr_key + esp_encr_key_len, esp_salt_len);
-            memcpy(nonce + esp_salt_len, esp_iv, esp_iv_len);
+              memset(nonce, 0, nonce_size);
+              memcpy(nonce, esp_encr_key + esp_encr_key_len, esp_salt_len);
+              memcpy(nonce + esp_salt_len, esp_iv, esp_iv_len);
 
-            err = gcry_cipher_setiv(*cipher_hd, nonce, esp_salt_len + esp_iv_len);
-          }
-          else
-          {
-            err = gcry_cipher_setiv(*cipher_hd, esp_iv, esp_iv_len);
-          }
-
-          if (err) {
-            gcry_cipher_close(*cipher_hd);
-            *cipher_hd_created = false;
-            REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, gcry_cipher_set%s() failed: %s\n",
-                                 gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt,
-                                 (crypt_mode_libgcrypt == GCRY_CIPHER_MODE_CTR) ? "ctr" : "iv",
-                                 gcry_strerror(err));
-          }
-
-
-          if (g_esp_enable_authentication_check && icv_type == ICV_TYPE_AEAD) {
-            /* Allocate buffer for ICV  */
-            esp_icv = (uint8_t *)tvb_memdup(pinfo->pool, tvb, esp_packet_len - esp_icv_len, esp_icv_len);
-
-            if (sn_length == IPSEC_SA_SN) {
-              err = gcry_cipher_authenticate(*cipher_hd, tvb_get_ptr(tvb, 0, ESP_HEADER_LEN), ESP_HEADER_LEN);
-            } else {
-              uint8_t *aad = wmem_alloc(pinfo->pool, ESP_HEADER_LEN + 4);
-              tvb_memcpy(tvb, aad, 0, 4);
-              phtonu32(&aad[4], sn_upper);
-              tvb_memcpy(tvb, &aad[ESP_HEADER_LEN], 4, 4);
-              err = gcry_cipher_authenticate(*cipher_hd, aad, ESP_HEADER_LEN + 4);
+              err = gcry_cipher_setiv(*cipher_hd, nonce, esp_salt_len + esp_iv_len);
+            }
+            else
+            {
+              err = gcry_cipher_setiv(*cipher_hd, esp_iv, esp_iv_len);
             }
 
             if (err) {
               gcry_cipher_close(*cipher_hd);
               *cipher_hd_created = false;
-              REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, gcry_cipher_authenticate() failed: %s\n",
-                                   gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt, gcry_strerror(err));
+              expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, gcry_cipher_set%s() failed: %s",
+                                   gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt,
+                                   (crypt_mode_libgcrypt == GCRY_CIPHER_MODE_CTR) ? "ctr" : "iv",
+                                   gcry_strerror(err));
             }
-          }
 
-          if (!err)
-          {
-            err = gcry_cipher_decrypt(*cipher_hd, esp_decr_data, esp_decr_data_len, esp_encr_data, esp_encr_data_len);
-          }
 
-          if (err)
-          {
-            gcry_cipher_close(*cipher_hd);
-            *cipher_hd_created = false;
-            REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s, Mode %d, gcry_cipher_decrypt failed: %s\n",
-                                 gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt, gcry_strerror(err));
-          }
-          else
-          {
-            /* Decryption has finished */
-            decrypt_ok = true;
+            if (!err && g_esp_enable_authentication_check && icv_type == ICV_TYPE_AEAD) {
+              /* Allocate buffer for ICV  */
+              esp_icv = (uint8_t *)tvb_memdup(pinfo->pool, tvb, esp_packet_len - esp_icv_len, esp_icv_len);
 
-            if (g_esp_enable_authentication_check && icv_type == ICV_TYPE_AEAD) {
-              unsigned char *esp_icv_computed;
-              int tag_len;
-
-	      tag_len = (auth_algo_libgcrypt == GCRY_MAC_POLY1305) ? 16 : (int)gcry_cipher_get_algo_blklen(crypt_algo_libgcrypt);
-
-              if (tag_len < esp_icv_len) {
-                ws_warning("<IPsec/ESP Dissector> Error in Algorithm %s, tag length (%d) is less than icv length (%d)",
-                         gcry_md_algo_name(crypt_algo_libgcrypt), tag_len, esp_icv_len);
+              if (sn_length == IPSEC_SA_SN) {
+                err = gcry_cipher_authenticate(*cipher_hd, tvb_get_ptr(tvb, 0, ESP_HEADER_LEN), ESP_HEADER_LEN);
+              } else {
+                uint8_t *aad = wmem_alloc(pinfo->pool, ESP_HEADER_LEN + 4);
+                tvb_memcpy(tvb, aad, 0, 4);
+                phtonu32(&aad[4], sn_upper);
+                tvb_memcpy(tvb, &aad[ESP_HEADER_LEN], 4, 4);
+                err = gcry_cipher_authenticate(*cipher_hd, aad, ESP_HEADER_LEN + 4);
               }
 
-              esp_icv_computed = (unsigned char *)wmem_alloc(pinfo->pool, tag_len);
-              err = gcry_cipher_gettag(*cipher_hd, esp_icv_computed, tag_len);
               if (err) {
                 gcry_cipher_close(*cipher_hd);
                 *cipher_hd_created = false;
-                REPORT_DISSECTOR_BUG("<IPsec/ESP Dissector> Error in Algorithm %s:  gcry_cipher_gettag failed: %s",
-                                     gcry_md_algo_name(crypt_algo_libgcrypt), gcry_strerror(err));
+                expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s Mode %d, gcry_cipher_authenticate() failed: %s",
+                                     gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt, gcry_strerror(err));
               }
+            }
 
-              if (memcmp(esp_icv_computed, esp_icv, esp_icv_len) == 0) {
+            if (!err)
+            {
+              err = gcry_cipher_decrypt(*cipher_hd, esp_decr_data, esp_decr_data_len, esp_encr_data, esp_encr_data_len);
+              if (err)
+              {
+                gcry_cipher_close(*cipher_hd);
+                *cipher_hd_created = false;
+                expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s, Mode %d, gcry_cipher_decrypt failed: %s",
+                                     gcry_cipher_algo_name(crypt_algo_libgcrypt), crypt_mode_libgcrypt, gcry_strerror(err));
+              }
+            }
+
+            if (!err)
+            {
+              /* Decryption has finished */
+              decrypt_ok = true;
+
+              if (g_esp_enable_authentication_check && icv_type == ICV_TYPE_AEAD) {
+                unsigned char *esp_icv_computed;
+                int tag_len;
+
+  	      tag_len = (auth_algo_libgcrypt == GCRY_MAC_POLY1305) ? 16 : (int)gcry_cipher_get_algo_blklen(crypt_algo_libgcrypt);
+
+                if (tag_len < esp_icv_len) {
+                  ws_warning("<IPsec/ESP Dissector> Error in Algorithm %s, tag length (%d) is less than icv length (%d)",
+                           gcry_md_algo_name(crypt_algo_libgcrypt), tag_len, esp_icv_len);
+                }
+
+                esp_icv_computed = (unsigned char *)wmem_alloc(pinfo->pool, tag_len);
+                err = gcry_cipher_gettag(*cipher_hd, esp_icv_computed, tag_len);
+                if (err) {
+                  gcry_cipher_close(*cipher_hd);
+                  *cipher_hd_created = false;
+                  expert_add_info_format(pinfo, item, &ei_esp_crypt_error, "<IPsec/ESP Dissector> Error in Algorithm %s:  gcry_cipher_gettag failed: %s",
+                                       gcry_md_algo_name(crypt_algo_libgcrypt), gcry_strerror(err));
+                }
+                else if (memcmp(esp_icv_computed, esp_icv, esp_icv_len) == 0) {
+                    icv_checked = true;
+                    icv_correct = true;
+                } else {
                   icv_checked = true;
-                  icv_correct = true;
-              } else {
-                icv_checked = true;
-                icv_correct = false;
-                esp_icv_expected = bytes_to_str(pinfo->pool, esp_icv_computed, esp_icv_len);
+                  icv_correct = false;
+                  esp_icv_expected = bytes_to_str(pinfo->pool, esp_icv_computed, esp_icv_len);
+                }
               }
             }
           }
@@ -2831,7 +2871,8 @@ proto_register_ipsec(void)
 
   static ei_register_info ei[] = {
     { &ei_esp_sequence_analysis_wrong_sequence_number, { "esp.sequence-analysis.wrong-sequence-number", PI_SEQUENCE, PI_WARN, "Wrong Sequence Number", EXPFILL }},
-    { &ei_esp_pad_bogus, { "esp.pad.bogus", PI_PROTOCOL, PI_WARN, "Padding MUST increment starting with 1 [RFC 4303 2.4]", EXPFILL }}
+    { &ei_esp_pad_bogus, { "esp.pad.bogus", PI_PROTOCOL, PI_WARN, "Padding MUST increment starting with 1 [RFC 4303 2.4]", EXPFILL }},
+    { &ei_esp_crypt_error, { "esp.crypt_error", PI_DECRYPTION, PI_WARN, "Cannot decrypt or authenticate", EXPFILL }}
   };
 
   static const value_string esp_proto_type_vals[] = {
