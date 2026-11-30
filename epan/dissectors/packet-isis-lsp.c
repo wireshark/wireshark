@@ -3726,6 +3726,13 @@ dissect_sub_clv_tlv_22_22_23_141_222_223(tvbuff_t *tvb, packet_info* pinfo, prot
         proto_item_append_text(ti_subclvs, ": %s (c=%u, l=%u)",
                                val_to_str_const(clv_code, isis_lsp_ext_is_reachability_code_vals, "Unknown"),
                                clv_code, clv_len);
+        if (subclvs_len - i < 2 || clv_len > (unsigned)(subclvs_len - i - 2)) {
+            /* Do not let a sub-TLV claim bytes past its parent. */
+            expert_add_info_format(pinfo, ti_subclvs, &ei_isis_lsp_malformed_subtlv,
+                                   "Sub-TLV length %u exceeds the %d bytes left in the parent",
+                                   clv_len, subclvs_len - i - 2);
+            break;
+        }
         proto_item_set_len(ti_subclvs, clv_len+2);
 
         sub_tlv_offset += 2;
