@@ -40,7 +40,8 @@ static const char* st_str_opcodes = "Opcodes";
 static int st_node_channels_payload = -1;
 static int st_node_opcodes = -1;
 
-static wmem_list_t* channels_list;
+static wmem_allocator_t *channels_scope;
+static wmem_map_t *channels_map;
 
 struct channel_node {
     uint8_t* channel;
@@ -158,7 +159,11 @@ hpfeeds_get_payload_size(tvbuff_t* tvb, unsigned offset)
     unsigned message_len = tvb_get_ntohl(tvb, offset);
     unsigned ident_len = tvb_get_uint8(tvb, offset + 5);
     unsigned channel_len = tvb_get_uint8(tvb, offset + 6 + ident_len);
-    return (message_len - 2 - ident_len - 1 - channel_len);
+    unsigned overhead = 2 + ident_len + 1 + channel_len;
+    /* A message shorter than its header fields has no payload */
+    if (message_len < overhead)
+        return 0;
+    return message_len - overhead;
 }
 
 static void
@@ -208,32 +213,29 @@ static void hpfeeds_stats_tree_init(stats_tree* st)
     st_node_channels_payload = stats_tree_create_node(st, st_str_channels_payload, 0, STAT_DT_INT, true);
     st_node_opcodes = stats_tree_create_pivot(st, st_str_opcodes, 0);
 
-    channels_list = wmem_list_new(wmem_epan_scope());
+    /* Own scope for the map and its nodes, so that they cannot outlive the
+     * map, and a reset of the tree starts from an empty map. */
+    if (channels_scope)
+        wmem_destroy_allocator(channels_scope);
+    channels_scope = wmem_allocator_new(WMEM_ALLOCATOR_SIMPLE);
+    channels_map = wmem_map_new(channels_scope, g_str_hash, g_str_equal);
 }
 
 static tap_packet_status hpfeeds_stats_tree_packet(stats_tree* st _U_, packet_info* pinfo _U_, epan_dissect_t* edt _U_, const void* p, tap_flags_t flags _U_)
 {
     const struct HpfeedsTap *pi = (const struct HpfeedsTap *)p;
-    wmem_list_frame_t* head = wmem_list_head(channels_list);
-    wmem_list_frame_t* cur = head;
     struct channel_node* ch_node;
 
     if (pi->opcode == OP_PUBLISH) {
-        /* search an existing channel node and create it if it does not */
-        while(cur != NULL) {
-            ch_node = (struct channel_node*)wmem_list_frame_data(cur);
-            if (strcmp((char*)ch_node->channel, (char*)pi->channel) == 0) {
-                break;
-            }
-            cur = wmem_list_frame_next(cur);
-        }
+        /* search an existing channel node and create it if it does not exist */
+        ch_node = (struct channel_node*)wmem_map_lookup(channels_map, pi->channel);
 
-        if (cur == NULL) {
-            ch_node = wmem_new0(wmem_file_scope(), struct channel_node);
-            ch_node->channel = (unsigned char*)wmem_strdup(wmem_file_scope(), (char*)pi->channel);
+        if (ch_node == NULL) {
+            ch_node = wmem_new0(channels_scope, struct channel_node);
+            ch_node->channel = (unsigned char*)wmem_strdup(channels_scope, (char*)pi->channel);
             ch_node->st_node_channel_payload = stats_tree_create_node(st, (char*)ch_node->channel,
                 st_node_channels_payload, STAT_DT_INT, false);
-            wmem_list_append(channels_list, ch_node);
+            wmem_map_insert(channels_map, ch_node->channel, ch_node);
         }
 
         avg_stat_node_add_value_int(st, st_str_channels_payload, 0, false, pi->payload_size);
