@@ -127,6 +127,7 @@ static expert_field ei_mpa_res_field_not_set0;
 static expert_field ei_mpa_rev_field_not_set1;
 static expert_field ei_mpa_reject_bit_responder;
 static expert_field ei_mpa_bad_length;
+static expert_field ei_mpa_marker_removal;
 
 /* handles of our subdissectors */
 static dissector_handle_t ddp_rdmap_handle;
@@ -278,8 +279,8 @@ get_first_marker_offset(mpa_state_t *state, struct tcpinfo *tcpinfo,
 	}
 
 	if (tcpinfo->seq < state->minfo[endpoint].seq) {
-		offset = state->minfo[endpoint].seq
-		+ (TCP_MAX_SEQ - tcpinfo->seq) % MPA_MARKER_INTERVAL;
+		offset = (state->minfo[endpoint].seq
+		+ (TCP_MAX_SEQ - tcpinfo->seq)) % MPA_MARKER_INTERVAL;
 	}
 
 	return (MPA_MARKER_INTERVAL - offset) % MPA_MARKER_INTERVAL;
@@ -326,8 +327,9 @@ number_of_markers(mpa_state_t *state, struct tcpinfo *tcpinfo, uint8_t endpoint)
 }
 
 /*
- * Removes any Markers from this FPDU by using memcpy or throws an out of memory
- * exception.
+ * Removes any Markers from this FPDU by using memcpy. Returns NULL (after
+ * adding an expert info) if the FPDU length does not fit the Markers or the
+ * frame is not complete.
  */
 static tvbuff_t *
 remove_markers(tvbuff_t *tvb, packet_info *pinfo, uint32_t marker_offset,
@@ -338,9 +340,12 @@ remove_markers(tvbuff_t *tvb, packet_info *pinfo, uint32_t marker_offset,
 	uint32_t source_offset;
 	tvbuff_t *mfree_tvb = NULL;
 
-	DISSECTOR_ASSERT(num_markers > 0);
-	DISSECTOR_ASSERT(orig_length > MPA_MARKER_LEN * num_markers);
-	DISSECTOR_ASSERT(tvb_captured_length(tvb) == orig_length);
+	if (num_markers == 0 ||
+	    orig_length <= MPA_MARKER_LEN * num_markers ||
+	    tvb_captured_length(tvb) != orig_length) {
+		expert_add_info(pinfo, NULL, &ei_mpa_marker_removal);
+		return NULL;
+	}
 
 	/* allocate memory for the marker-free buffer */
 	mfree_buff_length = orig_length - (MPA_MARKER_LEN * num_markers);
@@ -943,10 +948,13 @@ dissect_iwarp_mpa(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
 		/* removes Markers if any and prepares new tvbuff for next dissector */
 		if (endpoint <= MPA_RESPONDER && state->minfo[endpoint].valid
 				&& number_of_markers(state, tcpinfo, endpoint) > 0) {
-			next_tvb = tvb_new_subset_length(remove_markers(tvb, pinfo,
+			tvbuff_t *mfree_tvb = remove_markers(tvb, pinfo,
 					get_first_marker_offset(state, tcpinfo, endpoint),
 					number_of_markers(state, tcpinfo, endpoint),
-					fpdu_total_length(tcpinfo)), MPA_ULPDU_LENGTH_LEN,
+					fpdu_total_length(tcpinfo));
+			if (mfree_tvb == NULL)
+				return true;
+			next_tvb = tvb_new_subset_length(mfree_tvb, MPA_ULPDU_LENGTH_LEN,
 					ulpdu_length);
 		} else {
 			next_tvb = tvb_new_subset_length(tvb, MPA_ULPDU_LENGTH_LEN, ulpdu_length);
@@ -1302,6 +1310,7 @@ void proto_register_mpa(void)
 		{ &ei_mpa_rev_field_not_set1, { "iwarp_mpa.rev.not_set1", PI_REQUEST_CODE, PI_WARN, "Rev field is NOT set to one as required by RFC 5044", EXPFILL }},
 		{ &ei_mpa_reject_bit_responder, { "iwarp_mpa.reject_bit_responder", PI_RESPONSE_CODE, PI_NOTE, "Reject bit set by Responder", EXPFILL }},
 		{ &ei_mpa_bad_length, { "iwarp_mpa.bad_length", PI_MALFORMED, PI_ERROR, "Bad length", EXPFILL }},
+		{ &ei_mpa_marker_removal, { "iwarp_mpa.marker_removal", PI_MALFORMED, PI_ERROR, "Cannot remove the Markers: FPDU length does not match the frame", EXPFILL }},
 	};
 
 	expert_module_t* expert_iwarp_mpa;
