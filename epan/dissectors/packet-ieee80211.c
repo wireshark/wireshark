@@ -8812,6 +8812,7 @@ static expert_field ei_ieee80211_ff_anqp_nai_realm_eap_len;
 static expert_field ei_hs20_anqp_nai_hrq_length;
 static expert_field ei_ieee80211_extra_data;
 static expert_field ei_ieee80211_tag_data;
+static expert_field ei_ieee80211_tag_nesting;
 static expert_field ei_ieee80211_tdls_setup_confirm_malformed;
 static expert_field ei_ieee80211_ff_anqp_nai_field_len;
 static expert_field ei_ieee80211_rsn_pcs_count;
@@ -27510,6 +27511,7 @@ dissect_multiple_bssid_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
   const uint8_t invalid_ext_ids[] = { ETAG_HE_CAPABILITIES, ETAG_HE_OPERATION,
     ETAG_HE_6GHZ_BAND_CAPABILITIES, ETAG_BSS_COLOR_CHANGE_ANNOUNCEMENT, ETAG_SPATIAL_REUSE_PARAMETER_SET };
   uint32_t s_offset, s_end;
+  tvbuff_t *profile_tvb;
 
   if (tag_len < 1)
   {
@@ -27545,11 +27547,17 @@ dissect_multiple_bssid_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
     case MULTIPLE_BSSID_SUBELEM_NO_BSSID_PROFILE:
       proto_tree_add_item(sub_tag_tree, hf_ieee80211_tag_multiple_bssid_subelem_nontrans_profile, tvb, offset, sub_tag_len, ENC_NA);
 
-      s_offset = offset;
-      s_end = offset + sub_tag_len;
+      /*
+       * Dissect the elements of the profile on a subset limited to the
+       * subelement, so that an element cannot extend past its end and be
+       * dissected again as the next subelement.
+       */
+      profile_tvb = tvb_new_subset_length(tvb, offset, sub_tag_len);
+      s_offset = 0;
+      s_end = sub_tag_len;
       beacon_padding = 0; /* this is for the beacon padding confused with ssid fix */
       while (s_offset < s_end) {
-        int tlen = add_tagged_field_with_validation(pinfo, sub_tag_tree, tvb, s_offset, 0,
+        int tlen = add_tagged_field_with_validation(pinfo, sub_tag_tree, profile_tvb, s_offset, 0,
           invalid_ids, G_N_ELEMENTS(invalid_ids), true,
           invalid_ext_ids, G_N_ELEMENTS(invalid_ext_ids), true, NULL);
         if (tlen==0)
@@ -32212,6 +32220,31 @@ build_defrag_tvb(packet_info *pinfo _U_, proto_tree *tree _U_, tvbuff_t *tvb,
   return new_tvb;
 }
 
+/* How deeply elements may be nested in other elements. */
+#define IEEE80211_MAX_ELEMENT_NESTING 8
+
+/* The element dissector can throw, so restore the counters in FINALLY. */
+static bool
+try_tagged_field_dissector(packet_info *pinfo, proto_tree *tree, uint32_t tag_no,
+                           tvbuff_t *tag_tvb, ieee80211_tagged_field_data_t *field_data,
+                           unsigned nesting)
+{
+  volatile bool dissected = false;
+
+  p_set_proto_depth(pinfo, proto_wlan, nesting + 1);
+  increment_dissection_depth(pinfo);
+  TRY {
+    dissected = dissector_try_uint_with_data(tagged_field_table, tag_no, tag_tvb, pinfo, tree, false, field_data);
+  }
+  FINALLY {
+    decrement_dissection_depth(pinfo);
+    p_set_proto_depth(pinfo, proto_wlan, nesting);
+  }
+  ENDTRY;
+
+  return dissected;
+}
+
 int
 add_tagged_field_with_validation(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, int offset, int ftype,
                  const uint8_t *element_ids, unsigned element_ids_count, bool element_ids_assume_invalid,
@@ -32221,6 +32254,7 @@ add_tagged_field_with_validation(packet_info *pinfo, proto_tree *tree, tvbuff_t 
   tvbuff_t     *tag_tvb;
   uint32_t      tag_no, tag_len, tag_overhead;
   uint32_t      ext_tag_no = 0;
+  unsigned      nesting;
   proto_tree   *orig_tree = tree;
   proto_item   *ti        = NULL;
   proto_item   *ti_len, *ti_tag;
@@ -32334,7 +32368,14 @@ add_tagged_field_with_validation(packet_info *pinfo, proto_tree *tree, tvbuff_t 
     .item_tag = ti,
     .item_tag_length = ti_len
   };
-  if (!dissector_try_uint_with_data(tagged_field_table, tag_no, tag_tvb, pinfo, tree, false, &field_data))
+  /* Some elements contain other elements, bound how far they can nest. */
+  nesting = p_get_proto_depth(pinfo, proto_wlan);
+  if (nesting >= IEEE80211_MAX_ELEMENT_NESTING ||
+      pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
+    expert_add_info(pinfo, ti_tag, &ei_ieee80211_tag_nesting);
+    return tag_len + tag_overhead;
+  }
+  if (!try_tagged_field_dissector(pinfo, tree, tag_no, tag_tvb, &field_data, nesting))
   {
       proto_tree_add_item(tree, hf_ieee80211_tag_data, tvb, offset, tag_len, ENC_NA);
       expert_add_info_format(pinfo, ti_tag, &ei_ieee80211_tag_data,
@@ -63364,6 +63405,10 @@ proto_register_ieee80211(void)
     { &ei_ieee80211_tag_measure_report_lci_unknown,
       { "wlan.measure.rep.lci.unknown.expert", PI_UNDECODED, PI_WARN,
         "Unknown Report LCI Data (not interpreted)", EXPFILL }},
+
+    { &ei_ieee80211_tag_nesting,
+      { "wlan.tag.nesting_too_deep", PI_MALFORMED, PI_WARN,
+        "Elements nested too deeply", EXPFILL }},
 
     { &ei_ieee80211_tag_data,
       { "wlan.tag.data.undecoded", PI_UNDECODED, PI_NOTE,
