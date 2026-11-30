@@ -147,7 +147,8 @@ dissect_lisp_tcp_message_eid_prefix(tvbuff_t *tvb, packet_info *pinfo, proto_tre
     proto_tree *prefix_tree, *lcaf_tree;
     int str_len;
     uint8_t prefix_length;
-    uint16_t prefix_afi, addr_len = 0;
+    uint16_t prefix_afi;
+    unsigned addr_len = 0;
     const char *prefix;
 
     prefix_length = tvb_get_uint8(tvb, offset);
@@ -158,7 +159,8 @@ dissect_lisp_tcp_message_eid_prefix(tvbuff_t *tvb, packet_info *pinfo, proto_tre
     if (prefix == NULL) {
         expert_add_info_format(pinfo, message_tree, &ei_lisp_tcp_unexpected_afi,
                                "Unexpected EID prefix AFI (%d), cannot decode", prefix_afi);
-        return offset + addr_len;
+        /* Skip the prefix length and the AFI, the address length is unknown */
+        return offset + 3;
     }
 
     proto_item_append_text(tim, " for %s/%d", prefix, prefix_length);
@@ -209,7 +211,7 @@ dissect_lisp_tcp_message_eid_prefix(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 
 static unsigned
 dissect_lisp_tcp_reliable_transport_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *message_tree,
-        unsigned offset, uint16_t type, uint16_t data_len, proto_item *tim)
+        unsigned offset, uint16_t type, int data_len, proto_item *tim)
 {
     unsigned initial_offset = offset;
     proto_tree *map_register_tree;
@@ -250,7 +252,7 @@ dissect_lisp_tcp_reliable_transport_message(tvbuff_t *tvb, packet_info *pinfo, p
         data_len -= 4;
 
         /* Offending message data */
-        if (data_len) {
+        if (data_len > 0) {
             proto_tree_add_item(message_tree, hf_lisp_tcp_message_err_offending_msg_data, tvb, offset, data_len, ENC_NA);
             offset += data_len;
         }
@@ -262,14 +264,14 @@ dissect_lisp_tcp_reliable_transport_message(tvbuff_t *tvb, packet_info *pinfo, p
         map_register_tree = proto_tree_add_subtree(message_tree, tvb, offset, data_len,
                 ett_lisp_tcp_map_register, NULL, "Map-Register");
         offset = dissect_lisp_map_register(tvb, pinfo, map_register_tree, offset, tim, false);
-        data_len -= offset - initial_offset;
+        data_len -= (int)(offset - initial_offset);
         break;
 
     /* Registration ACK */
     case TRANSPORT_BASE + 2:
         /* EID */
         offset = dissect_lisp_tcp_message_eid_prefix(tvb, pinfo, message_tree, offset, tim);
-        data_len -= offset - initial_offset;
+        data_len -= (int)(offset - initial_offset);
         break;
 
     /* Registration Reject */
@@ -286,7 +288,7 @@ dissect_lisp_tcp_reliable_transport_message(tvbuff_t *tvb, packet_info *pinfo, p
 
         /* EID */
         offset = dissect_lisp_tcp_message_eid_prefix(tvb, pinfo, message_tree, offset, tim);
-        data_len -= offset - initial_offset;
+        data_len -= (int)(offset - initial_offset);
         break;
 
     /* Registration Refresh */
@@ -317,7 +319,7 @@ dissect_lisp_tcp_reliable_transport_message(tvbuff_t *tvb, packet_info *pinfo, p
 
         /* EID */
         offset = dissect_lisp_tcp_message_eid_prefix(tvb, pinfo, message_tree, offset, tim);
-        data_len -= offset - initial_offset;
+        data_len -= (int)(offset - initial_offset);
         break;
 
     /* Mapping Notification */
@@ -332,11 +334,14 @@ dissect_lisp_tcp_reliable_transport_message(tvbuff_t *tvb, packet_info *pinfo, p
 
         /* Mapping Record */
         offset = dissect_lisp_mapping(tvb, pinfo, message_tree, 0, 1, false, offset, tim);
-        data_len -= offset - initial_offset;
+        data_len -= (int)(offset - initial_offset);
         break;
     }
 
-    if (data_len) {
+    if (data_len < 0) {
+        expert_add_info_format(pinfo, message_tree, &ei_lisp_tcp_invalid_length,
+                "Message content is longer than the message length");
+    } else if (data_len > 0) {
         proto_tree_add_item(message_tree, hf_lisp_tcp_message_data, tvb, offset, data_len, ENC_NA);
         offset += data_len;
         expert_add_info_format(pinfo, message_tree, &ei_lisp_tcp_undecoded, "Work-in-progress");
@@ -352,7 +357,7 @@ dissect_lisp_tcp_reliable_transport_message(tvbuff_t *tvb, packet_info *pinfo, p
 
 static unsigned
 dissect_lisp_tcp_membership_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *message_tree,
-        unsigned offset, uint16_t type, uint16_t data_len, proto_item *tim)
+        unsigned offset, uint16_t type, int data_len, proto_item *tim)
 {
     uint32_t iid, sid, rid;
     uint8_t err;
@@ -434,7 +439,10 @@ dissect_lisp_tcp_membership_message(tvbuff_t *tvb, packet_info *pinfo, proto_tre
         break;
     }
 
-    if (data_len) {
+    if (data_len < 0) {
+        expert_add_info_format(pinfo, message_tree, &ei_lisp_tcp_invalid_length,
+                "Message content is longer than the message length");
+    } else if (data_len > 0) {
         proto_tree_add_item(message_tree, hf_lisp_tcp_message_data, tvb, offset, data_len, ENC_NA);
         offset += data_len;
         expert_add_info_format(pinfo, message_tree, &ei_lisp_tcp_undecoded, "Work-in-progress");
@@ -452,7 +460,8 @@ static int
 dissect_lisp_tcp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
     unsigned offset = 0;
-    uint16_t type, len, data_len;
+    uint16_t type, len;
+    int data_len;
     uint32_t id, marker;
     proto_item *tim, *til, *tiem;
     proto_tree *message_tree;
@@ -493,8 +502,10 @@ dissect_lisp_tcp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
             offset = dissect_lisp_tcp_membership_message(tvb, pinfo, message_tree, offset, type, data_len, tim);
         } else {
             /* Message Data (variable length) */
-            proto_tree_add_item(message_tree, hf_lisp_tcp_message_data, tvb, offset, data_len, ENC_NA);
-            offset += data_len;
+            if (data_len > 0) {
+                proto_tree_add_item(message_tree, hf_lisp_tcp_message_data, tvb, offset, data_len, ENC_NA);
+                offset += data_len;
+            }
         }
     }
 
