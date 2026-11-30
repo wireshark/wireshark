@@ -91,6 +91,7 @@ static int ett_matter_tlv_control;
 
 static expert_field ei_matter_tlv_unsupported_control;
 static expert_field ei_matter_short_secured_payload;
+static expert_field ei_matter_tlv_length;
 
 /* message flags + session ID + security flags + counter */
 #define MATTER_MIN_LENGTH 8
@@ -487,6 +488,11 @@ dissect_matter_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
             int size = elem_sizes[control_element & 0x03];
             proto_tree_add_item_ret_uint64(tree_element, hf_matter_tlv_elem_length, tvb, offset, size, ENC_LITTLE_ENDIAN, &str_length);
             offset += size;
+            if (str_length > (unsigned)tvb_reported_length_remaining(tvb, offset)) {
+                expert_add_info(pinfo, ti_element, &ei_matter_tlv_length);
+                proto_item_set_len(ti_element, offset - base_offset);
+                return length;
+            }
             proto_tree_add_item(tree_element, hf_matter_tlv_elem_value_bytes, tvb, offset, (int)str_length, ENC_NA);
             offset += (int)str_length;
             break;
@@ -737,6 +743,10 @@ proto_register_matter(void)
         { &ei_matter_tlv_unsupported_control,
           { "matter.tlv.control.unsupported", PI_UNDECODED, PI_WARN,
             "Unsupported Matter-TLV control byte", EXPFILL }
+        },
+        { &ei_matter_tlv_length,
+          { "matter.tlv.length.invalid", PI_MALFORMED, PI_ERROR,
+            "Matter-TLV string length exceeds the remaining data", EXPFILL }
         },
         { &ei_matter_short_secured_payload,
           { "matter.payload.too_short", PI_MALFORMED, PI_ERROR,
