@@ -9991,11 +9991,11 @@ capture_ieee80211_common(const unsigned char * pd, int offset, int len,
          * Look at the Mesh Control subfield of the QoS field and at the
          * purported mesh flag fields.
          */
-        if (!BYTES_ARE_IN_FRAME(offset, hdr_length, 1))
+        if (!BYTES_ARE_IN_FRAME(offset + hdr_length, len, 1))
           return false;
 
-        mesh_flags = pd[hdr_length];
-        if (has_mesh_control(fcf, pletohu16(&pd[qosoff]), mesh_flags)) {
+        mesh_flags = pd[offset + hdr_length];
+        if (has_mesh_control(fcf, pletohu16(&pd[offset + qosoff]), mesh_flags)) {
           /* Yes, add the length of that in as well. */
           hdr_length += find_mesh_control_length(mesh_flags);
         }
@@ -10387,7 +10387,8 @@ dissect_advertisement_protocol_common(packet_info *pinfo, proto_tree *tree,
                                tvbuff_t *tvb, int offset, unsigned *type,
                                unsigned *subtype)
 {
-  uint8_t     tag_no = 0, tag_len, left;
+  uint8_t     tag_no = 0;
+  unsigned    tag_len, left;
   proto_item *item = NULL, *adv_item;
   proto_tree *adv_tree, *adv_tuple_tree;
 
@@ -10468,7 +10469,8 @@ dissect_advertisement_protocol_common(packet_info *pinfo, proto_tree *tree,
       left   -= 1;
       if (type)
         *type = ADV_PROTO_ID_VS;
-      if (len > left) {
+      /* The OUI and the subtype must fit in the vendor specific info */
+      if (len > left || len < 4) {
         expert_add_info_format(pinfo, item, &ei_ieee80211_tag_length,
                                "Vendor specific info length error");
         return 2 + tag_len;
@@ -10482,6 +10484,11 @@ dissect_advertisement_protocol_common(packet_info *pinfo, proto_tree *tree,
       offset += 1;
       left   -= 1;
       if (oui == OUI_WFA) {
+        if (left < 1) {
+          expert_add_info_format(pinfo, item, &ei_ieee80211_tag_length,
+                                 "Vendor specific info length error");
+          return 2 + tag_len;
+        }
         proto_tree_add_item(adv_tuple_tree, hf_ieee80211_dpp_subtype, tvb, offset, 1, ENC_NA);
         if (subtype && wfa_subtype == WFA_SUBTYPE_DPP) {
           *subtype = WFA_SUBTYPE_DPP;
@@ -10572,11 +10579,15 @@ dissect_anqp_capab_list(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int
         len--;
         switch (subtype) {
         case WFA_ANQP_SUBTYPE_HS20:
+          if (len < 2) {
+            expert_add_info(pinfo, tree, &ei_ieee80211_ff_anqp_capability);
+            return;
+          }
           proto_tree_add_item(vtree, hf_ieee80211_hs20_anqp_subtype, tvb, offset, 1, ENC_NA);
           proto_tree_add_item(vtree, hf_ieee80211_hs20_anqp_reserved, tvb, offset + 1, 1, ENC_NA);
           offset += 2;
           len -= 2;
-          dissect_hs20_anqp_hs_capability_list(vtree, tvb, offset, end);
+          dissect_hs20_anqp_hs_capability_list(vtree, tvb, offset, offset + len);
           break;
         default:
           proto_tree_add_item(vtree, hf_ieee80211_ff_anqp_capability_vendor,
@@ -10700,24 +10711,24 @@ dissect_anqp_network_auth_type_timestamp(proto_tree *tree, tvbuff_t *tvb, int of
                Octet 6: Seconds (0-59)
                Octet 7-8: Milliseconds (0-999)
                Octet 9: Reserved */
-    if ((offset + 10) < end) {
+    if ((offset + 10) <= end) {
       /* Enough bytes to dissect a timestamp */
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_year,
                           tvb, offset, 2, ENC_LITTLE_ENDIAN);
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_mon,
-                          tvb, offset, 1, ENC_NA);
+                          tvb, offset + 2, 1, ENC_NA);
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_day,
-                          tvb, offset, 1, ENC_NA);
+                          tvb, offset + 3, 1, ENC_NA);
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_hr,
-                          tvb, offset, 1, ENC_NA);
+                          tvb, offset + 4, 1, ENC_NA);
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_min,
-                          tvb, offset, 1, ENC_NA);
+                          tvb, offset + 5, 1, ENC_NA);
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_sec,
-                          tvb, offset, 1, ENC_NA);
+                          tvb, offset + 6, 1, ENC_NA);
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_msec,
-                          tvb, offset, 2, ENC_LITTLE_ENDIAN);
+                          tvb, offset + 7, 2, ENC_LITTLE_ENDIAN);
       proto_tree_add_item(tree, hf_ieee80211_ff_anqp_nw_auth_type_ts_rsvd,
-                          tvb, offset, 1, ENC_NA);
+                          tvb, offset + 9, 1, ENC_NA);
       offset += 10;
     } else {
       /* Not enough bytes to dissect a timestamp */
@@ -11517,6 +11528,12 @@ dissect_hs20_osu_provider(proto_tree *tree, tvbuff_t *tvb,
       proto_tree *desc_duple = NULL;
       uint8_t serv_desc_len = tvb_get_uint8(tvb, offset);
 
+      /* The language code takes three octets */
+      if (serv_desc_len < 3) {
+        expert_add_info(pinfo, desc_tree, &ei_ieee80211_bad_length);
+        break;
+      }
+
       desc_duple = proto_tree_add_subtree_format(desc_tree, tvb, offset,
                                 1 + serv_desc_len,
                                 ett_hs20_osu_service_desc_tree, NULL,
@@ -12030,6 +12047,10 @@ dissect_anqp_info(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int offse
     }
     break;
   case ANQP_INFO_ANQP_VENDOR_SPECIFIC_LIST:
+    if (len < 3) {
+      expert_add_info(pinfo, tree, &ei_ieee80211_ff_anqp_info_length);
+      break;
+    }
     proto_tree_add_item_ret_uint(tree, hf_ieee80211_tag_oui, tvb, offset, 3, ENC_BIG_ENDIAN, &oui);
     offset += 3;
     vendor_tvb = tvb_new_subset_length(tvb, offset, len - 3);
@@ -14670,12 +14691,12 @@ wnm_bss_trans_mgmt_query(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, in
                         tvb, offset, left, ENC_NA);
 
     while (left > 0){
-      tmp_sublen = tvb_get_uint8(tvb, offset + 1);
-      if(add_tagged_field(pinfo, tree, tvb, offset, 0, ids, G_N_ELEMENTS(ids), NULL) == 0){
+      tmp_sublen = add_tagged_field(pinfo, tree, tvb, offset, 0, ids, G_N_ELEMENTS(ids), NULL);
+      if (tmp_sublen == 0) {
         break;
       }
-      left -= (tmp_sublen + 2);
-      offset += (tmp_sublen + 2);
+      left -= tmp_sublen;
+      offset += tmp_sublen;
     }
   }
 
@@ -14787,12 +14808,12 @@ wnm_bss_trans_mgmt_req(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int 
                         tvb, offset, left, ENC_NA);
 
     while (left > 0){
-      tmp_sublen = tvb_get_uint8(tvb, offset + 1);
-      if(add_tagged_field(pinfo, tree, tvb, offset, 0, ids, G_N_ELEMENTS(ids), NULL) == 0){
+      tmp_sublen = add_tagged_field(pinfo, tree, tvb, offset, 0, ids, G_N_ELEMENTS(ids), NULL);
+      if (tmp_sublen == 0) {
         break;
       }
-      left -= (tmp_sublen + 2);
-      offset += (tmp_sublen + 2);
+      left -= tmp_sublen;
+      offset += tmp_sublen;
     }
   }
 
@@ -14823,12 +14844,12 @@ wnm_bss_trans_mgmt_resp(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int
     proto_tree_add_item(tree, hf_ieee80211_ff_bss_transition_candidate_list_entries,
                         tvb, offset, left, ENC_NA);
     while (left > 0){
-      tmp_sublen = tvb_get_uint8(tvb, offset + 1);
-      if(add_tagged_field(pinfo, tree, tvb, offset, 0, ids, G_N_ELEMENTS(ids), NULL) == 0){
+      tmp_sublen = add_tagged_field(pinfo, tree, tvb, offset, 0, ids, G_N_ELEMENTS(ids), NULL);
+      if (tmp_sublen == 0) {
         break;
       }
-      left -= (tmp_sublen + 2);
-      offset += (tmp_sublen + 2);
+      left -= tmp_sublen;
+      offset += tmp_sublen;
     }
   }
 
@@ -17706,7 +17727,7 @@ add_ff_action_protected_eht(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo,
     ext_ids[0] = ETAG_TID_TO_LINK_MAPPING;
     offset += add_ff_dialog_token(tree, tvb, pinfo, offset);
 
-    status = tvb_get_ntohs(tvb, offset);
+    status = tvb_get_letohs(tvb, offset);
     offset += add_ff_status_code(tree, tvb, pinfo, offset);
     if (status == 134) {
       /* There should be one or two TID-To-Link mappings. */
@@ -20462,7 +20483,7 @@ ieee80211_frame_classifier(tvbuff_t *tvb, packet_info *pinfo _U_,
                            proto_tree *tree, int offset, int tag_len);
 
 static int
-dissect_qos_mgmt(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+dissect_qos_mgmt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
   int offset = 0;
   uint8_t attr_id;
@@ -20488,33 +20509,34 @@ dissect_qos_mgmt(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* 
 
     switch (attr_id) {
     case 1:
-      sub_tree = proto_tree_add_subtree(attr, tvb, offset, 1,
+      sub_tree = proto_tree_add_subtree(attr, tvb, offset, attr_len,
                           ett_qos_mgmt_dscp_policy_capabilities, NULL,
                           "Port Range");
-      proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_start_port_range,
-                          tvb, offset, 2, ENC_BIG_ENDIAN);
-      offset += 2;
-
-      proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_end_port_range, tvb,
-                          offset, 2, ENC_BIG_ENDIAN);
-      offset += 2;
+      if (attr_len < 4) {
+        expert_add_info(pinfo, sub_tree, &ei_ieee80211_bad_length);
+      } else {
+        proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_start_port_range,
+                            tvb, offset, 2, ENC_BIG_ENDIAN);
+        proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_end_port_range, tvb,
+                            offset + 2, 2, ENC_BIG_ENDIAN);
+      }
+      offset += attr_len;
       break;
     case 2:
       sub_tree = proto_tree_add_subtree(attr, tvb, offset, attr_len,
                           ett_qos_mgmt_dscp_policy, NULL,
                           "DSCP Policy");
-
-      proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_dscp_pol_id, tvb,
-                          offset, 1, ENC_NA);
-      offset += 1;
-
-      proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_dscp_pol_req_type,
-                          tvb, offset, 1, ENC_NA);
-      offset += 1;
-
-      proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_dscp_pol_dscp, tvb,
-                          offset, 1, ENC_NA);
-      offset += 1;
+      if (attr_len < 3) {
+        expert_add_info(pinfo, sub_tree, &ei_ieee80211_bad_length);
+      } else {
+        proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_dscp_pol_id, tvb,
+                            offset, 1, ENC_NA);
+        proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_dscp_pol_req_type,
+                            tvb, offset + 1, 1, ENC_NA);
+        proto_tree_add_item(sub_tree, hf_ieee80211_qos_mgmt_dscp_pol_dscp, tvb,
+                            offset + 2, 1, ENC_NA);
+      }
+      offset += attr_len;
       break;
     case 3:
       sub_tree = proto_tree_add_subtree(attr, tvb, offset, attr_len,
@@ -20879,11 +20901,17 @@ dissect_wfa_60g_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
   int offset = 0;
   uint8_t id;
   uint16_t len;
+  int attr_end;
   proto_tree *wf60g_tree;
   proto_item *attrs;
 
   while (offset < end) {
     if (end - offset < 2) {
+      expert_add_info_format(pinfo, tree, &ei_ieee80211_wfa_60g_attr_len_invalid, "Packet too short for Wi-Fi 60G attribute");
+      break;
+    }
+
+    if (end - offset < 3) {
       expert_add_info_format(pinfo, tree, &ei_ieee80211_wfa_60g_attr_len_invalid, "Packet too short for Wi-Fi 60G attribute");
       break;
     }
@@ -20896,29 +20924,32 @@ dissect_wfa_60g_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
     wf60g_tree = proto_item_add_subtree(attrs, ett_ieee80211_wfa_60g_attr);
     proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_id, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_len, tvb, offset, 1, ENC_BIG_ENDIAN);
-    offset += 1;
+    proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_len, tvb, offset, 2, ENC_BIG_ENDIAN);
+    offset += 2;
 
+    attr_end = offset + len;
+    if (attr_end > end) {
+      expert_add_info_format(pinfo, tree, &ei_ieee80211_wfa_60g_attr_len_invalid, "Attribute length longer than the remaining data");
+      break;
+    }
 
     switch (id) {
     case WIFI_60G_ATTR_CAPABILITY:
-      if (len - offset < 7) {
+      if (len < 7) {
         expert_add_info_format(pinfo, tree, &ei_ieee80211_wfa_60g_attr_len_invalid, "Packet too short for 60G capability attribute");
         break;
       }
 
       proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_cap_sta_mac_addr, tvb, offset, 6, ENC_NA);
-      offset += 6;
-      proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_cap_recv_amsdu_frames, tvb, offset, 1, ENC_BIG_ENDIAN);
-      proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_cap_reserved, tvb, offset, 1, ENC_BIG_ENDIAN);
-      offset += 1;
+      proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_cap_recv_amsdu_frames, tvb, offset + 6, 1, ENC_BIG_ENDIAN);
+      proto_tree_add_item(wf60g_tree, hf_ieee80211_wfa_60g_attr_cap_reserved, tvb, offset + 6, 1, ENC_BIG_ENDIAN);
       break;
     default:
       proto_tree_add_expert_format(tree, pinfo, &ei_ieee80211_wfa_60g_unknown_attribute, tvb,
-                                         offset, len+2, "Unknown attribute ID (%u)", id);
+                                         offset, len, "Unknown attribute ID (%u)", id);
     }
 
-    offset += len;
+    offset = attr_end;
   }
   return offset;
 }
@@ -20947,8 +20978,8 @@ dissect_owe_transition_mode(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
   }
 
   proto_tree_add_item(tree, hf_ieee80211_wfa_ie_owe_ssid, tvb, offset, ssid_len, ENC_ASCII);
-  offset  += len;
-  len -= len;
+  offset  += ssid_len;
+  len -= ssid_len;
 
   if (len >= 2) {
     proto_tree_add_item(tree, hf_ieee80211_wfa_ie_owe_band_info, tvb, offset, 1, ENC_NA);
@@ -24774,13 +24805,13 @@ dissect_channel_switch_wrapper(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
         (4) Bandwidth Indication subelement
   */
   while (tag_len > 0){
-    tmp_sublen = tvb_get_uint8(tvb, offset + 1);
-    if (add_tagged_field_with_validation(pinfo, tree, tvb, offset, 0, ids,
-        G_N_ELEMENTS(ids), false, ext_ids, G_N_ELEMENTS(ext_ids), false, NULL) == 0) {
+    tmp_sublen = add_tagged_field_with_validation(pinfo, tree, tvb, offset, 0, ids,
+        G_N_ELEMENTS(ids), false, ext_ids, G_N_ELEMENTS(ext_ids), false, NULL);
+    if (tmp_sublen == 0) {
       break;
     }
-    tag_len -= (tmp_sublen + 2);
-    offset += (tmp_sublen + 2);
+    tag_len -= tmp_sublen;
+    offset += tmp_sublen;
   }
   return offset;
 }
@@ -32293,7 +32324,7 @@ add_tagged_field_with_validation(packet_info *pinfo, proto_tree *tree, tvbuff_t 
   }
 
   if (tree) {
-    if (tag_no == TAG_ELEMENT_ID_EXTENSION) {
+    if (tag_no == TAG_ELEMENT_ID_EXTENSION && tag_len >= 1) {
       ext_tag_no  = tvb_get_uint8(tvb, offset + 2);
       ti = proto_tree_add_item(orig_tree, hf_ieee80211_ext_tag, tvb, offset, 2 + tag_len + tag_overhead - 2, ENC_NA);
       proto_item_append_text(ti, ": %s", val_to_str_ext(pinfo->pool, ext_tag_no, &tag_num_vals_eid_ext_ext, "Unknown (%d)"));
@@ -32309,7 +32340,7 @@ add_tagged_field_with_validation(packet_info *pinfo, proto_tree *tree, tvbuff_t 
   ti_tag = proto_tree_add_item(tree, hf_ieee80211_tag_number, tvb, offset, 1, ENC_NA);
   offset += 1;
   ti_len = proto_tree_add_uint(tree, hf_ieee80211_tag_length, tvb, offset, 1, tag_len);
-  if (tag_no == TAG_ELEMENT_ID_EXTENSION) {
+  if (tag_no == TAG_ELEMENT_ID_EXTENSION && tag_len >= 1) {
     proto_item_set_generated(proto_tree_add_uint(tree, hf_ieee80211_ext_tag_length, tvb, offset, 1, tag_len - 1));
     ti_tag = proto_tree_add_item(tree, hf_ieee80211_ext_tag_number, tvb, offset + 1, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
