@@ -86,6 +86,7 @@ static int hf_netrix_header_get_conversiontable_none_type;
 static int hf_netrix_header_get_conversiontable_result_type;
 static int hf_netrix_header_search_conversiontables_type;
 static int hf_netrix_header_search_conversiontables_none_type;
+static int hf_netrix_header_search_conversiontables_result_type;
 static int hf_netrix_header_boschcall_type;
 
 static int hf_netrix_ack_type;
@@ -234,7 +235,7 @@ dissect_netrix(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree _U_, void *da
 				col_add_fstr(pinfo->cinfo, COL_INFO, "Get Conversiontable result %d:", header - INDIGOCARE_NETRIX_GET_CONVERSIONTABLE_BEGIN);
 			} else if ((header >= INDIGOCARE_NETRIX_SEARCH_CONVERSIONTABLES_BEGIN) && (header <= INDIGOCARE_NETRIX_SEARCH_CONVERSIONTABLES_END)) {
 				ett = ett_netrix_search_conversiontables_result;
-				header_item = proto_tree_add_item(netrix_tree, hf_netrix_header_get_conversiontable_result_type, tvb, current_offset, header_offset - current_offset, ENC_NA);
+				header_item = proto_tree_add_item(netrix_tree, hf_netrix_header_search_conversiontables_result_type, tvb, current_offset, header_offset - current_offset, ENC_NA);
 				col_add_fstr(pinfo->cinfo, COL_INFO, "Search Conversiontables result %d:", header - INDIGOCARE_NETRIX_SEARCH_CONVERSIONTABLES_BEGIN);
 			} else {
 				proto_tree_add_expert_format(netrix_tree, pinfo, &ei_netrix_unexpected_header, tvb, current_offset, header_offset -  current_offset, "Unexpected header %d", header);
@@ -462,6 +463,12 @@ proto_register_netrix(void)
 	},
 	{ &hf_netrix_header_search_conversiontables_none_type,
 		{ "Search conversiontables: no results", "netrix.searchconversiontables.noresult",
+		FT_NONE, BASE_NONE,
+		NULL, 0x0,
+		NULL, HFILL }
+	},
+	{ &hf_netrix_header_search_conversiontables_result_type,
+		{ "Search conversiontables result", "netrix.searchconversiontables.result",
 		FT_NONE, BASE_NONE,
 		NULL, 0x0,
 		NULL, HFILL }
