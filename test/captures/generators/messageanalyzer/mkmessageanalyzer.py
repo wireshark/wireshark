@@ -233,7 +233,7 @@ def build():
     # 64-bit OOB data, OOB size that does not match, no destinations
     oob32 = bytes(range(48))
     oob64 = bytes(range(96))
-    ndis(1003, vmswitch(2, eth_frame(), b'\1\2\3'), keyword=K_START | K_ETH)
+    ndis(1003, vmswitch(2, eth_frame(), oob32), keyword=K_START | K_ETH)
     ndis(1003, vmswitch(3, b'fragment-bytes', oob32), keyword=K_ETH)
     ndis(1003, vmswitch(1, b'fragment-bytes', oob64), keyword=K_ETH, flags=FLAG_64)
     ndis(1003, vmswitch(0, b'fragment-bytes', b'oob-raw-data', 4), keyword=K_ETH)

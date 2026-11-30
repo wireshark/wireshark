@@ -921,6 +921,7 @@ dissect_etw_ndis(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 			{
 				call_dissector(ip_handle, next_tvb, pinfo, tree);
 			}
+			offset += length;
 		}
 		else
 		{
@@ -1004,6 +1005,7 @@ dissect_etw_ndis(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 			{
 				call_dissector(ip_handle, next_tvb, pinfo, tree);
 			}
+			offset += length;
 		}
 		else
 		{
