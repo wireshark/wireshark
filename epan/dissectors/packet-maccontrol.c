@@ -135,7 +135,7 @@ dissect_macctrl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
 
   opcode = tvb_get_ntohs(tvb, 0);
 
-  ti = proto_tree_add_item(tree, proto_macctrl, tvb, 0, 46, ENC_NA);
+  ti = proto_tree_add_item(tree, proto_macctrl, tvb, 0, -1, ENC_NA);
   macctrl_tree = proto_item_add_subtree(ti, ett_macctrl);
 
   opcode_item = proto_tree_add_uint(macctrl_tree, hf_macctrl_opcode, tvb, offset, 2, opcode);
