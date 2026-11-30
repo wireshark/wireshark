@@ -131,6 +131,7 @@ static bool iperf3_pref_64bit_seq_no;
 static bool iperf3_pref_detect_udp_order = true;
 /* expert info */
 static expert_field ei_udp_out_of_order;
+static expert_field ei_tcp_bad_state;
 
 #define IPERF3_UDP_HDR_SIZE 12
 #define COOKIE_SIZE 37
@@ -276,7 +277,8 @@ dissect_iperf3_control_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
         }
         // ------
         default:
-            DISSECTOR_ASSERT_NOT_REACHED();
+            expert_add_info(pinfo, ti, &ei_tcp_bad_state);
+            break;
     }
 
     return tvb_reported_length(tvb);
@@ -310,7 +312,8 @@ dissect_iperf3_data_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
             break;
         }
         default:
-            DISSECTOR_ASSERT_NOT_REACHED();
+            expert_add_info(pinfo, ti, &ei_tcp_bad_state);
+            break;
     }
 
     return tvb_reported_length(tvb);
@@ -348,7 +351,7 @@ dissect_iperf3_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
     uint8_t cookie[COOKIE_SIZE];
 
     iperf3_tcp_conversation_data *conversation_data = conversation_get_proto_data(find_conversation_pinfo(pinfo, 0), proto_iperf3);
-    iperf3_tcp_packet_data       *packet_data       = p_get_proto_data(wmem_file_scope(), pinfo, proto_iperf3, 0);
+    iperf3_tcp_packet_data       *packet_data       = p_get_proto_data(wmem_file_scope(), pinfo, proto_iperf3, pinfo->curr_layer_num);
 
     if (!conversation_data) {
         conversation_data = wmem_new0(wmem_file_scope(), iperf3_tcp_conversation_data);
@@ -391,9 +394,10 @@ dissect_iperf3_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
         packet_data = wmem_new0(wmem_file_scope(), iperf3_tcp_packet_data);
         packet_data->pdu_size = conversation_data->pdu_size;
         packet_data->sequence = conversation_data->sequence;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_iperf3, 0, packet_data);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_iperf3, pinfo->curr_layer_num, packet_data);
     } else {
-        DISSECTOR_ASSERT(packet_data);
+        if (!packet_data)
+            return 0;
 
         conversation_data->pdu_size = packet_data->pdu_size;
         conversation_data->sequence = packet_data->sequence;
@@ -593,6 +597,9 @@ void proto_register_iperf3(void)
         {&ei_udp_out_of_order,
         {"iperf3.outoforder", PI_SEQUENCE, PI_NOTE,
             "UDP packet loss or out of order delivery", EXPFILL}},
+        {&ei_tcp_bad_state,
+        {"iperf3.bad_state", PI_PROTOCOL, PI_WARN,
+            "Unexpected iPerf3 connection state", EXPFILL}},
     };
     /* Register expert mode warnings */
     expert_module_t* expert_iperf3 = expert_register_protocol(proto_iperf3);
