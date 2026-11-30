@@ -2720,8 +2720,8 @@ typedef struct qqr_node_t_stct qqr_node_t;
 struct qir_node_t_stct;
 struct qir_node_t_stct
 {
-    char * queue;
-    char * topic;
+    const char * queue;
+    const char * topic;
     uint16_t port;
     struct qir_node_t_stct * next;
 };
@@ -2830,8 +2830,12 @@ static void add_contents_qir(wmem_allocator_t* allocator, lbmr_contents_t * cont
     qir_node_t * node = NULL;
 
     node = wmem_new(allocator, qir_node_t);
-    node->queue = wmem_strdup(allocator, queue);
-    node->topic = wmem_strdup(allocator, topic);
+    /*
+     * The names are strings in pinfo->pool, the same lifetime as the node;
+     * one QIR can have 65535 queue blocks, so do not copy them per block.
+     */
+    node->queue = queue;
+    node->topic = topic;
     node->port = port;
     node->next = contents->contents.queue.qir;
     contents->contents.queue.qir = node;
@@ -5065,7 +5069,7 @@ static void lbmr_tap_queue_packet(packet_info * pinfo, const lbmr_contents_t * c
                 {
                     lbm_lbmr_topic_query_tap_info_t * tqr_tap = wmem_new0(pinfo->pool, lbm_lbmr_topic_query_tap_info_t);
                     tqr_tap->size = (uint16_t) sizeof(lbm_lbmr_topic_query_tap_info_t);
-                    tqr_tap->topic_length = (uint8_t)strlen(tqr->topic);
+                    tqr_tap->topic_length = (uint8_t)strnlen(tqr->topic, UINT8_MAX);
                     memcpy(tqr_tap->topic, tqr->topic, tqr_tap->topic_length);
                     tap_queue_packet(lbmr_topic_query_tap_handle, pinfo, (void *) tqr_tap);
                     tqr = tqr->next;
@@ -5078,8 +5082,8 @@ static void lbmr_tap_queue_packet(packet_info * pinfo, const lbmr_contents_t * c
                 {
                     lbm_lbmr_topic_advertisement_tap_info_t * tir_tap = wmem_new0(pinfo->pool, lbm_lbmr_topic_advertisement_tap_info_t);
                     tir_tap->size = (uint16_t) sizeof(lbm_lbmr_topic_advertisement_tap_info_t);
-                    tir_tap->topic_length = (uint8_t)strlen(tir->topic);
-                    tir_tap->source_length = (uint8_t)strlen(tir->source_string);
+                    tir_tap->topic_length = (uint8_t)strnlen(tir->topic, UINT8_MAX);
+                    tir_tap->source_length = (uint8_t)strnlen(tir->source_string, UINT8_MAX);
                     tir_tap->topic_index = tir->idx;
                     memcpy(tir_tap->topic, tir->topic, tir_tap->topic_length);
                     memcpy(tir_tap->source, tir->source_string, tir_tap->source_length);
@@ -5095,7 +5099,7 @@ static void lbmr_tap_queue_packet(packet_info * pinfo, const lbmr_contents_t * c
                     lbm_lbmr_pattern_query_tap_info_t * wctqr_tap = wmem_new0(pinfo->pool, lbm_lbmr_pattern_query_tap_info_t);
                     wctqr_tap->size = (uint16_t) sizeof(lbm_lbmr_pattern_query_tap_info_t);
                     wctqr_tap->type = wctqr->type;
-                    wctqr_tap->pattern_length = (uint8_t)strlen(wctqr->pattern);
+                    wctqr_tap->pattern_length = (uint8_t)strnlen(wctqr->pattern, UINT8_MAX);
                     memcpy(wctqr_tap->pattern, wctqr->pattern, wctqr_tap->pattern_length);
                     tap_queue_packet(lbmr_pattern_query_tap_handle, pinfo, (void *) wctqr_tap);
                     wctqr = wctqr->next;
@@ -5111,7 +5115,7 @@ static void lbmr_tap_queue_packet(packet_info * pinfo, const lbmr_contents_t * c
                 {
                     lbm_lbmr_queue_query_tap_info_t * qqr_tap = wmem_new0(pinfo->pool, lbm_lbmr_queue_query_tap_info_t);
                     qqr_tap->size = (uint16_t) sizeof(lbm_lbmr_queue_query_tap_info_t);
-                    qqr_tap->queue_length = (uint8_t)strlen(qqr->queue);
+                    qqr_tap->queue_length = (uint8_t)strnlen(qqr->queue, UINT8_MAX);
                     memcpy(qqr_tap->queue, qqr->queue, qqr_tap->queue_length);
                     tap_queue_packet(lbmr_queue_advertisement_tap_handle, pinfo, (void *) qqr_tap);
                     qqr = qqr->next;
@@ -5125,8 +5129,8 @@ static void lbmr_tap_queue_packet(packet_info * pinfo, const lbmr_contents_t * c
                     lbm_lbmr_queue_advertisement_tap_info_t * qir_tap = wmem_new0(pinfo->pool, lbm_lbmr_queue_advertisement_tap_info_t);
                     qir_tap->size = (uint16_t) sizeof(lbm_lbmr_queue_advertisement_tap_info_t);
                     qir_tap->port = qir->port;
-                    qir_tap->queue_length = (uint8_t)strlen(qir->queue);
-                    qir_tap->topic_length = (uint8_t)strlen(qir->topic);
+                    qir_tap->queue_length = (uint8_t)strnlen(qir->queue, UINT8_MAX);
+                    qir_tap->topic_length = (uint8_t)strnlen(qir->topic, UINT8_MAX);
                     memcpy(qir_tap->queue, qir->queue, qir_tap->queue_length);
                     memcpy(qir_tap->topic, qir->topic, qir_tap->topic_length);
                     tap_queue_packet(lbmr_queue_query_tap_handle, pinfo, (void *) qir_tap);
