@@ -194,7 +194,6 @@ static bool ieee802154_ack_tracking;
 static bool ieee802154e_compatibility;
 
 /* TSCH ASN for nonce in decryption */
-static uint64_t ieee802154_tsch_asn;
 
 static const char  *ieee802154_user    = "User";
 
@@ -854,6 +853,7 @@ static expert_field ei_ieee802154_ack_not_found;
 static expert_field ei_ieee802154_ack_request_not_found;
 static expert_field ei_ieee802154_time_correction_error;
 static expert_field ei_ieee802154_6top_unsupported_type;
+static expert_field ei_ieee802154_6top_cell_count;
 static expert_field ei_ieee802154_6top_unsupported_return_code;
 static expert_field ei_ieee802154_6top_unsupported_command;
 static expert_field ei_ieee802154_ie_unsupported_id;
@@ -1787,8 +1787,13 @@ dissect_ieee802154_fcf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, ieee
         NULL
     };
 
-    /* Get the FCF field. */
-    fcf = tvb_get_letohs(tvb, *offset);
+    /* Get the FCF field. A multipurpose FCF can be only one byte long;
+     * the second byte is only present if the long frame control bit is set. */
+    fcf = tvb_get_uint8(tvb, *offset);
+    if (((fcf & IEEE802154_FCF_TYPE_MASK) != IEEE802154_FCF_MULTIPURPOSE) ||
+        (fcf & IEEE802154_MPF_FCF_LONG_FC)) {
+        fcf = tvb_get_letohs(tvb, *offset);
+    }
 
      /* Parse FCF Flags. */
     packet->frame_type          = (fcf & IEEE802154_FCF_TYPE_MASK);
@@ -1886,7 +1891,7 @@ void register_ieee802154_mac_key_hash_handler(unsigned hash_identifier, ieee8021
     wmem_tree_insert32(mac_key_hash_handlers, hash_identifier, (void*)key_func);
 }
 
-void dissect_ieee802154_aux_sec_header_and_key_with_hf(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, ieee802154_packet *packet, unsigned *offset, const ieee802154_aux_sec_hf_t *aux_sec_hf)
+void dissect_ieee802154_aux_sec_header_and_key_with_hf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, ieee802154_packet *packet, unsigned *offset, const ieee802154_aux_sec_hf_t *aux_sec_hf)
 {
     proto_tree *field_tree, *header_tree;
     proto_item *ti, *hidden_item;
@@ -1943,7 +1948,8 @@ void dissect_ieee802154_aux_sec_header_and_key_with_hf(tvbuff_t *tvb, packet_inf
         (*offset) += 4;
     }
     else {
-        packet->asn = ieee802154_tsch_asn;
+        uint64_t *asn = (uint64_t *)p_get_proto_data(pinfo->pool, pinfo, proto_ieee802154, 2);
+        packet->asn = asn ? *asn : 0;
     }
 
     /* Key identifier field(s). */
@@ -3411,13 +3417,26 @@ dissect_ieee802154_tap_sun_phy(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 } /* dissect_ieee802154_tap_sun_phy */
 
 static void
-dissect_ieee802154_tap_phy_header(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, unsigned length)
+dissect_ieee802154_tap_phy_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned length)
 {
     uint32_t phr_type;
     uint32_t phr_bits;
 
+    if (length < 4) {
+        expert_add_info(pinfo, proto_tree_get_parent(tree), &ei_ieee802154_tap_tlv_invalid_length);
+        if (length > 0) {
+            proto_tree_add_item(tree, hf_ieee802154_tap_phr_data, tvb, offset, length, ENC_NA);
+        }
+        return;
+    }
+
     proto_tree_add_item_ret_uint(tree, hf_ieee802154_tap_phr_type, tvb, offset, 2, ENC_LITTLE_ENDIAN, &phr_type);
     proto_tree_add_item_ret_uint(tree, hf_ieee802154_tap_phr_bits, tvb, offset+2, 2, ENC_LITTLE_ENDIAN, &phr_bits);
+
+    if (length < 6 && (phr_type == PHR_WISUN_FSK_MS || phr_type == PHR_SUN_FSK)) {
+        /* No room for the 2 byte PHR, show the data raw */
+        phr_type = PHR_RAW;
+    }
 
     switch (phr_type) {
         case PHR_WISUN_FSK_MS: {
@@ -3652,8 +3671,14 @@ dissect_ieee802154_tap_tlvs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
                 proto_item_append_text(proto_tree_get_parent(tlvtree), ": %s s", rel_time_to_secs_str(pinfo->pool, &nstime));
                 break;
             case IEEE802154_TAP_ASN:
-                proto_tree_add_item_ret_uint64(tlvtree, hf_ieee802154_asn, tvb, offset, 8, ENC_LITTLE_ENDIAN, &ieee802154_tsch_asn);
-                proto_item_append_text(proto_tree_get_parent(tlvtree), ": %"PRIu64, ieee802154_tsch_asn);
+            {
+                uint64_t *tap_asn = wmem_new(pinfo->pool, uint64_t);
+                proto_tree_add_item_ret_uint64(tlvtree, hf_ieee802154_asn, tvb, offset, 8, ENC_LITTLE_ENDIAN, tap_asn);
+                proto_item_append_text(proto_tree_get_parent(tlvtree), ": %"PRIu64, *tap_asn);
+                /* Per packet, for the nonce of a following frame that suppresses the frame counter */
+                p_remove_proto_data(pinfo->pool, pinfo, proto_ieee802154, 2);
+                p_add_proto_data(pinfo->pool, pinfo, proto_ieee802154, 2, tap_asn);
+            }
                 break;
             case IEEE802154_TAP_SLOT_START_TS:
                 proto_tree_add_item_ret_uint64(tlvtree, hf_ieee802154_slot_start_ts, tvb, offset, 8,
@@ -4133,6 +4158,11 @@ dissect_ietf_ie(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *ies_tree, voi
         if (type == IETF_6TOP_TYPE_REQUEST && code == IETF_6TOP_CMD_RELOCATE) {
             cell_list_item = proto_tree_add_item(sixtop_tree, hf_ieee802154_6top_rel_cell_list, tvb, offset, pie_length, ENC_NA);
             cell_list_tree = proto_item_add_subtree(cell_list_item, ett_ieee802154_p_ie_6top_rel_cell_list);
+            if ((unsigned)num_cells * 4 > pie_length) {
+                /* More cells than there is data for */
+                expert_add_info(pinfo, cell_list_item, &ei_ieee802154_6top_cell_count);
+                num_cells = (uint8_t)(pie_length / 4);
+            }
             /* num_cells is expected to be set properly */
             for (i = 0; i < num_cells; offset += 4, i++) {
                 cell_item = proto_tree_add_item(cell_list_tree, hf_ieee802154_6top_cell, tvb, offset, 4, ENC_NA);
@@ -5005,8 +5035,10 @@ dissect_ieee802154_assoc_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 
     /* Update the address table. */
     if ((status == IEEE802154_CMD_ASRSP_AS_SUCCESS) && (short_addr != IEEE802154_NO_ADDR16)) {
-        ieee802154_addr_update(&ieee802154_map, short_addr, packet->dst_pan, packet->dst64,
-                pinfo->current_proto, pinfo->num);
+        if (!PINFO_FD_VISITED(pinfo)) {
+            ieee802154_addr_update(&ieee802154_map, short_addr, packet->dst_pan, packet->dst64,
+                    pinfo->current_proto, pinfo->num);
+        }
     }
 
     /* Call the data dissector for any leftover bytes. */
@@ -5118,7 +5150,8 @@ dissect_ieee802154_realign(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     }
     offset += 2;
     /* Update the address table. */
-    if ((short_addr != IEEE802154_NO_ADDR16) && (packet->dst_addr_mode == IEEE802154_FCF_ADDR_EXT)) {
+    if ((short_addr != IEEE802154_NO_ADDR16) && (packet->dst_addr_mode == IEEE802154_FCF_ADDR_EXT) &&
+        !PINFO_FD_VISITED(pinfo)) {
         ieee802154_addr_update(&ieee802154_map, short_addr, packet->dst_pan, packet->dst64,
                 pinfo->current_proto, pinfo->num);
     }
@@ -7365,6 +7398,8 @@ void proto_register_ieee802154(void)
                 "Request not found", EXPFILL }},
         { &ei_ieee802154_seqno_suppression, { "wpan.seqno_suppression_invalid",  PI_MALFORMED, PI_WARN,
                 "Sequence Number Suppression invalid for 802.15.4-2003 and 2006", EXPFILL }},
+        { &ei_ieee802154_6top_cell_count, { "wpan.6top_cell_count", PI_MALFORMED, PI_WARN,
+                "Number of cells is larger than the cell list", EXPFILL }},
         { &ei_ieee802154_6top_unsupported_type, { "wpan.6top_unsupported_type", PI_PROTOCOL, PI_WARN,
                 "Unsupported Type of Message", EXPFILL }},
         { &ei_ieee802154_6top_unsupported_command, { "wpan.6top_unsupported_command", PI_PROTOCOL, PI_WARN,
