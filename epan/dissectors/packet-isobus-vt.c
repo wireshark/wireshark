@@ -14,6 +14,7 @@
 
 #include <epan/packet.h>
 #include <epan/prefs.h>
+#include <epan/proto_data.h>
 #include <wsutil/file_util.h>
 #include <wsutil/strtoi.h>
 
@@ -22,10 +23,28 @@
 void proto_register_isobus_vt(void);
 void proto_reg_handoff_isobus_vt(void);
 
+/* VT version of the last Working Set Maintenance seen on the first pass. */
 static uint8_t current_vt_version;
 
-/* Initialize the protocol and registered fields */
 static int proto_vt;
+
+/* The version in effect for this frame, fixed on the first pass so later
+ * passes decode the frame the same way. */
+static uint8_t
+isobus_vt_frame_version(packet_info *pinfo)
+{
+    uint8_t *version = (uint8_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_vt, 0);
+    if (version == NULL) {
+        version = wmem_new(wmem_file_scope(), uint8_t);
+        *version = current_vt_version;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_vt, 0, version);
+        }
+    }
+    return *version;
+}
+
+/* Initialize the protocol and registered fields */
 static int hf_isobus_vt;
 static int hf_isobus_vt_command;
 static int hf_isobus_vt_objectid;
@@ -950,6 +969,7 @@ dissect_vt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, enum vt_directio
     case VT_POINTING_EVENT:
     {
         uint32_t x_position, y_position, touch_state = 0;
+        uint8_t vt_version = isobus_vt_frame_version(pinfo);
 
         proto_tree_add_item_ret_uint(tree,
             hf_isobus_vt_pointing_xposition, tvb, offset, 2, ENC_LITTLE_ENDIAN, &x_position);
@@ -959,7 +979,7 @@ dissect_vt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, enum vt_directio
             hf_isobus_vt_pointing_yposition, tvb, offset, 2, ENC_LITTLE_ENDIAN, &y_position);
         offset += 2;
 
-        if(current_vt_version >= 4)
+        if(vt_version >= 4)
         {
             proto_tree_add_item_ret_uint(tree,
                 hf_isobus_vt_pointing_touchstate, tvb, offset, 1, ENC_LITTLE_ENDIAN, &touch_state);
@@ -968,7 +988,7 @@ dissect_vt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, enum vt_directio
         col_append_fstr(pinfo->cinfo, COL_INFO, "Touch at [%d;%d]",
             x_position, y_position);
 
-        if(current_vt_version >= 4)
+        if(vt_version >= 4)
         {
             col_append_fstr(pinfo->cinfo, COL_INFO, " %s", val_to_str_const(touch_state, pointing_touch_state_info_postfix, "unknown action"));
         }
@@ -977,6 +997,7 @@ dissect_vt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, enum vt_directio
     case VT_VT_SELECT_INPUT_OBJECT:
     {
         uint32_t object_id;
+        uint8_t vt_version = isobus_vt_frame_version(pinfo);
 
         proto_tree_add_item_ret_uint(tree,
             hf_isobus_vt_vtselectinputobject_objectid, tvb, offset, 2, ENC_LITTLE_ENDIAN, &object_id);
@@ -989,7 +1010,7 @@ dissect_vt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, enum vt_directio
             hf_isobus_vt_vtselectinputobject_selection, tvb, offset, 1, ENC_LITTLE_ENDIAN);
         offset += 1;
 
-        if(current_vt_version >= 4)
+        if(vt_version >= 4)
         {
             proto_tree_add_item(tree,
                 hf_isobus_vt_vtselectinputobject_openforinput, tvb, offset, 1, ENC_LITTLE_ENDIAN);
@@ -4346,7 +4367,9 @@ dissect_vt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, enum vt_directio
         col_append_fstr(pinfo->cinfo, COL_INFO, "Working Set Maintenance, VT version is %d",
             version);
 
-        current_vt_version = version;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            current_vt_version = (uint8_t)version;
+        }
     }
         break;
     case VT_SCREEN_CAPTURE:
@@ -4481,6 +4504,7 @@ static void read_object_id_file(void)
 
 static void isobus_vt_init(void)
 {
+    current_vt_version = 0;
     read_object_id_file();
 }
 
