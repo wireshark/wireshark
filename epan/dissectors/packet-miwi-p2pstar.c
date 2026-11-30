@@ -873,9 +873,6 @@ miwi_dissect_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_t
         p_add_proto_data(wmem_file_scope(), pinfo, proto_miwi_p2pstar, 0, ieee_hints);
     }
 
-    /* Save a pointer to the whole packet */
-    ieee_hints->packet = packet;
-
     /* Create the protocol tree. */
     proto_root = proto_tree_add_protocol_format(tree, proto_miwi_p2pstar, tvb, 0, tvb_captured_length(tvb), "IEEE 802.15.4-MiWi");
     miwi_tree = proto_item_add_subtree(proto_root, ett_miwi_p2pstar);
@@ -1519,10 +1516,10 @@ dissect_miwi_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigne
 
         if(packet->frame_type == IEEE802154_FCF_DATA){
             if((!fcs_ok && miwi_fcs_ok)){
-                call_data_dissector(tvb_new_subset_remaining(tvb, offset), pinfo, tree);
+                call_data_dissector(tvb_new_subset_remaining(no_fcs_tvb, offset), pinfo, tree);
             }
         } else{
-            miwi_dissect_frame_payload(tvb, pinfo, miwi_tree, packet, fcs_ok, &offset);
+            miwi_dissect_frame_payload(no_fcs_tvb, pinfo, miwi_tree, packet, fcs_ok, &offset);
         }
 }
 

@@ -104575,11 +104575,10 @@ class TestDissectMiwiP2pstar:
     def test_miwi_data_payload_after_header(self, cmd_tshark, capture_file, test_env):
         '''The data dissector gets only what follows the header (not the
         whole frame from offset 0): the unknown command 0x55 in frame 89
-        carries 01 02 and the FCS.'''
+        carries 01 02, without the FCS.'''
         lines = self.fields(cmd_tshark, capture_file, test_env, 'frame.number == 89',
                             'data.data')
-        assert lines == ['0102' + lines[0][4:]]
-        assert len(lines[0]) == 8
+        assert lines == ['0102']
 
 
 class TestDissectMka:
