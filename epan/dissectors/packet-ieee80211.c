@@ -12355,7 +12355,7 @@ add_ff_cap_info(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo _U_, int off
     if (((tvb_get_letohs(tvb, offset) & 0x0003) == 0x1 &&
         (l_frame_type == MGT_BEACON || l_frame_type == MGT_PROBE_RESP)) ||
         l_frame_type == MGT_ASSOC_RESP || l_frame_type == MGT_REASSOC_RESP) {
-      p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_AP_KEY, GINT_TO_POINTER(true));
+      p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_AP_KEY, GINT_TO_POINTER(true));
     }
 
     proto_tree_add_bitmask_with_flags(tree, tvb, offset,
@@ -29600,7 +29600,7 @@ dissect_multi_link_per_sta(tvbuff_t *tvb, packet_info *pinfo _U_,
     }
 
     // Set he capa settings back
-    p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, HE_CHANNEL_WIDTH_KEY,
+    p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, HE_CHANNEL_WIDTH_KEY,
                      GINT_TO_POINTER(channel_width_set | (1<<31)));
   }
   return len;
@@ -35084,7 +35084,7 @@ dissect_he_capabilities(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
   /* Get and isolate the phy channel width set */
   phy_channel_width_set = tvb_get_uint8(tvb, offset) >> 1;
   /* Save this info so we can refer to it later. It might need to be global */
-  p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, HE_CHANNEL_WIDTH_KEY,
+  p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, HE_CHANNEL_WIDTH_KEY,
                    GINT_TO_POINTER(phy_channel_width_set | (1<<31)));
 
   phy_cap_tree = proto_tree_add_subtree(tree, tvb, offset, 11, ett_he_phy_capabilities,
@@ -38300,7 +38300,7 @@ dissect_ieee80211_mgt(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tre
    * XXX - Is there any reason why this is file scoped? Couldn't this
    * be pinfo->pool?
    */
-  p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, FRAME_TYPE_KEY, GINT_TO_POINTER(COMPOSE_FRAME_TYPE(fcf)));
+  p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, FRAME_TYPE_KEY, GINT_TO_POINTER(COMPOSE_FRAME_TYPE(fcf)));
 
   switch (COMPOSE_FRAME_TYPE(fcf))
   {
@@ -38321,7 +38321,7 @@ dissect_ieee80211_mgt(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tre
 
       if (!pinfo->fd->visited) {
         association_counter++;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
+        p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
                          GUINT_TO_POINTER(association_counter));
       }
       conversation = find_or_create_wlan_conversation(pinfo);
@@ -38370,7 +38370,7 @@ dissect_ieee80211_mgt(uint16_t fcf, tvbuff_t *tvb, packet_info *pinfo, proto_tre
 
       if (!pinfo->fd->visited) {
         association_counter++;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
+        p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
                          GUINT_TO_POINTER(association_counter));
       }
       conversation = find_or_create_wlan_conversation(pinfo);
@@ -40133,7 +40133,7 @@ check_s1g_setting(packet_info *pinfo, tvbuff_t *tvb, int offset)
   tvb_memcpy(tvb, src_addr, offset, 6);
   unsigned result = GPOINTER_TO_UINT(wmem_map_lookup(sta_prop_hash, &src_addr));
   if (result == STA_IS_S1G) {
-    p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_S1G_KEY, GINT_TO_POINTER(true));
+    p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_S1G_KEY, GINT_TO_POINTER(true));
   }
 }
 
@@ -42626,16 +42626,16 @@ dissect_ieee80211_common(tvbuff_t *tvb, packet_info *pinfo,
     pinfo->pseudo_header->ieee_802_11.frequency = phdr->frequency;
   }
 
-  p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_DMG_KEY, GINT_TO_POINTER(isDMG));
+  p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_DMG_KEY, GINT_TO_POINTER(isDMG));
 
   memset(&whdrs[0], 0, sizeof(wlan_hdr_t) * 4);
   whdr= &whdrs[0];
 
-  p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_S1G_KEY, GINT_TO_POINTER(isS1G));
+  p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_S1G_KEY, GINT_TO_POINTER(isS1G));
 
   /* Handling for one-one mapping between associations and conversations */
   if (!pinfo->fd->visited) {
-    p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
+    p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, ASSOC_COUNTER_KEY,
                      GUINT_TO_POINTER(association_counter));
   }
 
