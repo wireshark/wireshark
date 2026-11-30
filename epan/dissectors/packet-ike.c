@@ -2082,7 +2082,8 @@ static const value_string device_identity_types[] = {
 #define MAX_DIGEST_SIZE     64
 #define MAX_OAKLEY_KEY_LEN  32
 
-#define PINFO_CBC_IV 1
+#define PINFO_CBC_IV_BASE 0x80000000U /* ORed with the message ID: one IV per message in a frame */
+#define PINFO_SPIS   2
 
 #define DECR_PARAMS_INIT    0
 #define DECR_PARAMS_READY   1
@@ -2521,7 +2522,7 @@ update_ivs(packet_info *pinfo, const uint8_t *buf, unsigned buf_len, uint32_t me
 
   /* Get the current IV and store it as per-packet data. */
   iv = get_iv(message_id, decr);
-  p_add_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_CBC_IV, iv);
+  p_add_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_CBC_IV_BASE | message_id, iv);
 
   if (buf_len < decr->cipher_blklen) {
     /* Too short to provide a new IV: keep the old one (get_iv() took it
@@ -2603,7 +2604,7 @@ create_decrypt_data(void) {
 }
 
 static tvbuff_t *
-decrypt_payload(tvbuff_t *tvb, packet_info *pinfo, const uint8_t *buf, unsigned buf_len, decrypt_data_t *decr) {
+decrypt_payload(tvbuff_t *tvb, packet_info *pinfo, const uint8_t *buf, unsigned buf_len, uint32_t message_id, decrypt_data_t *decr) {
   uint8_t *decrypted_data;
   gcry_cipher_hd_t decr_ctx;
   tvbuff_t *encr_tvb;
@@ -2613,7 +2614,7 @@ decrypt_payload(tvbuff_t *tvb, packet_info *pinfo, const uint8_t *buf, unsigned 
   if (buf_len < decr->cipher_blklen)
     return NULL;
 
-  iv = p_get_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_CBC_IV);
+  iv = p_get_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_CBC_IV_BASE | message_id);
   if (!iv)
     return NULL;
 
@@ -3609,6 +3610,17 @@ dissect_isakmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
     return 1;
   }
 
+  {
+    /* Remember the SPIs of this message for the NAT detection payloads,
+     * which may be dissected from a decrypted or reassembled tvb. */
+    uint8_t *spis = (uint8_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_SPIS);
+    if (!spis) {
+      spis = (uint8_t *)wmem_alloc(wmem_file_scope(), 2 * COOKIE_SIZE);
+      p_add_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_SPIS, spis);
+    }
+    tvb_memcpy(tvb, spis, 0, 2 * COOKIE_SIZE);
+  }
+
   hdr.length = tvb_get_ntohl(tvb, offset + ISAKMP_HDR_SIZE - 4);
   hdr.exch_type = tvb_get_uint8(tvb, COOKIE_SIZE + COOKIE_SIZE + 1 + 1);
   hdr.version = tvb_get_uint8(tvb, COOKIE_SIZE + COOKIE_SIZE + 1);
@@ -3760,7 +3772,7 @@ dissect_isakmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
         if (!PINFO_FD_VISITED(pinfo))
           if (prepare_decrypt(decr))
             update_ivs(pinfo, tvb_get_ptr(tvb, offset, len), len, hdr.message_id, decr);
-        decr_tvb = decrypt_payload(tvb, pinfo, tvb_get_ptr(tvb, offset, len), len, decr);
+        decr_tvb = decrypt_payload(tvb, pinfo, tvb_get_ptr(tvb, offset, len), len, hdr.message_id, decr);
         if (decr_tvb) {
           decr_tree = proto_item_add_subtree(ti, ett_isakmp);
           dissect_payloads(decr_tvb, decr_tree, isakmp_version,
@@ -5078,6 +5090,12 @@ dissect_ikev2_fragmentation(tvbuff_t *tvb, unsigned offset, proto_tree *tree,
     return;
   }
 
+  if (iv_len < 0 || icd_len < 0 ||
+      tvb_reported_length_remaining(tvb, offset) < (unsigned)(iv_len + icd_len)) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_isakmp_enc_iv, tvb, offset);
+    return;
+  }
+
   /* Initialization Vector */
   iv_offset = offset;
   proto_tree_add_item(tree, hf_isakmp_enc_iv, tvb, offset, iv_len, ENC_NA);
@@ -5097,7 +5115,7 @@ dissect_ikev2_fragmentation(tvbuff_t *tvb, unsigned offset, proto_tree *tree,
     tvbuff_t *isakmp_decrypted_fragment_tvb;
     fragment_head *frag_msg;
     uint8_t padding_length;
-    uint16_t fragment_length;
+    unsigned fragment_length;
 
     /* Decrypt but don't dissect this encrypted payload. */
     isakmp_decrypted_fragment_tvb = dissect_enc(tvb, iv_offset, tvb_reported_length_remaining(tvb, iv_offset), tree, pinfo,
@@ -5119,6 +5137,12 @@ dissect_ikev2_fragmentation(tvbuff_t *tvb, unsigned offset, proto_tree *tree,
 
     /* Remove padding length + any padding bytes from reassembled payload */
     padding_length = tvb_get_uint8(isakmp_decrypted_fragment_tvb, tvb_reported_length(isakmp_decrypted_fragment_tvb)-1);
+    if (padding_length >= tvb_reported_length(isakmp_decrypted_fragment_tvb)) {
+      proto_tree_add_expert(tree, pinfo, &ei_isakmp_enc_pad_length_big, isakmp_decrypted_fragment_tvb,
+                            tvb_reported_length(isakmp_decrypted_fragment_tvb) - 1, 1);
+      pinfo->fragmented = save_fragmented;
+      return;
+    }
     fragment_length = tvb_reported_length(isakmp_decrypted_fragment_tvb) - 1 - padding_length;
 
     /* Adding decrypted tvb into reassembly table here */
@@ -5292,6 +5316,12 @@ dissect_notif(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned lengt
         }
         DISSECTOR_ASSERT_CMPINT(pinfo->src.len, <=, 16);
 
+        const uint8_t *spis = (const uint8_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_SPIS);
+        if (!spis) {
+            expert_add_info(pinfo, data_item, &ei_isakmp_notify_data_nat_payload_sha1_unchecked);
+            break;
+        }
+
         /* The SHA1 hash is calculated over the concatenation of the initiator SPI, responder SPI, source IP address and source port. */
         /* Buffer size derived from components: 2 SPIs (8 bytes each), max IP (16 bytes), and port (2 bytes). */
         unsigned char buf[2 * sizeof(uint64_t) + 16 + sizeof(uint16_t)];
@@ -5301,13 +5331,9 @@ dissect_notif(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned lengt
         /* Convert pinfo->srcport to uint16_t and to little endian */
         uint16_t src_port = g_htons((uint16_t)pinfo->srcport);
 
-        /* Add initiator SPI */
-        tvb_memcpy(tvb, buf + offset_buf, 0, sizeof(uint64_t));
-        offset_buf += 8;
-
-        /* Add responder SPI */
-        tvb_memcpy(tvb, buf + offset_buf, sizeof(uint64_t), sizeof(uint64_t));
-        offset_buf += 8;
+        /* Add initiator and responder SPI */
+        memcpy(buf + offset_buf, spis, 2 * sizeof(uint64_t));
+        offset_buf += 16;
 
         /* Add source IP address */
         memcpy(buf + offset_buf, pinfo->src.data, pinfo->src.len);
@@ -5351,6 +5377,12 @@ dissect_notif(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned lengt
         }
         DISSECTOR_ASSERT_CMPINT(pinfo->dst.len, <=, 16);
 
+        const uint8_t *spis = (const uint8_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_isakmp, PINFO_SPIS);
+        if (!spis) {
+            expert_add_info(pinfo, data_item, &ei_isakmp_notify_data_nat_payload_sha1_unchecked);
+            break;
+        }
+
         /* The SHA1 hash is calculated over the concatenation of the initiator SPI, responder SPI, destination IP address and destination port. */
         /* Buffer size derived from components: 2 SPIs (8 bytes each), max IP (16 bytes), and port (2 bytes). */
         unsigned char buf[2 * sizeof(uint64_t) + 16 + sizeof(uint16_t)];
@@ -5360,13 +5392,9 @@ dissect_notif(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned lengt
         /* Convert pinfo->dstport to uint16_t and to little endian */
         uint16_t dst_port = g_htons((uint16_t)pinfo->destport);
 
-        /* Add initiator SPI */
-        tvb_memcpy(tvb, buf + offset_buf, 0, sizeof(uint64_t));
-        offset_buf += 8;
-
-        /* Add responder SPI */
-        tvb_memcpy(tvb, buf + offset_buf, sizeof(uint64_t), sizeof(uint64_t));
-        offset_buf += 8;
+        /* Add initiator and responder SPI */
+        memcpy(buf + offset_buf, spis, 2 * sizeof(uint64_t));
+        offset_buf += 16;
 
         /* Add destination IP address */
         memcpy(buf + offset_buf, pinfo->dst.data, pinfo->dst.len);
@@ -6841,7 +6869,7 @@ dissect_enc(tvbuff_t *tvb,
      * We dissect the inner payloads at last in order to ensure displaying Padding, Pad Length and ICD
      * even if the dissection fails. This may occur when the user specify wrong encryption key.
      */
-    if (dissect_payload_now) {
+    if (dissect_payload_now && payloads_len > 0) {
       dissect_payloads(decr_tvb, decr_payloads_tree, 2, inner_payload, 0, payloads_len, pinfo, 0, is_request, decr_info);
     }
   }else{
