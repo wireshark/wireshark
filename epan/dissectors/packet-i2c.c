@@ -319,7 +319,7 @@ dissect_i2c_kontron(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
 		return tvb_captured_length(tvb);
 	}
 	if (captured < I2C_KONTRON_MIN_LEN) {
-		ti = proto_tree_add_protocol_format(tree, proto_i2c, tvb, 0, -1,
+		proto_tree_add_protocol_format(tree, proto_i2c, tvb, 0, -1,
 				"Inter-Integrated Circuit");
 		tvb_ensure_bytes_exist(tvb, 0, I2C_KONTRON_MIN_LEN);
 		return tvb_captured_length(tvb);
