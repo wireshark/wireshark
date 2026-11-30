@@ -12,6 +12,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/unit_strings.h>
 
 #include <wiretap/wtap.h>
@@ -53,6 +54,8 @@ static dissector_handle_t netmon_802_11_handle;
 
 static int hf_netmon_802_11_version;
 static int hf_netmon_802_11_length;
+
+static expert_field ei_netmon_802_11_bad_length;
 static int hf_netmon_802_11_op_mode;
 static int hf_netmon_802_11_op_mode_sta;
 static int hf_netmon_802_11_op_mode_ap;
@@ -349,6 +352,13 @@ dissect_netmon_802_11(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
   /*offset += 8;*/
 
 skip:
+  if (length > tvb_captured_length(tvb)) {
+    /* The 802.11 frame would start past the data. */
+    proto_tree_add_expert_format(tree, pinfo, &ei_netmon_802_11_bad_length,
+                                 tvb, 0, tvb_captured_length(tvb),
+                                 "Invalid header length %u", length);
+    return tvb_captured_length(tvb);
+  }
   offset = length;
 
   /* dissect the 802.11 packet next */
@@ -414,12 +424,20 @@ proto_register_netmon_802_11(void)
     &ett_netmon_802_11_op_mode
   };
 
+  static ei_register_info ei[] = {
+    { &ei_netmon_802_11_bad_length, { "netmon_802_11.length.invalid", PI_MALFORMED, PI_ERROR,
+        "Invalid header length", EXPFILL }},
+  };
+  expert_module_t *expert_netmon_802_11;
+
   proto_netmon_802_11 = proto_register_protocol("NetMon 802.11 capture header",
                                                 "NetMon 802.11",
                                                 "netmon_802_11");
   netmon_802_11_handle = register_dissector("netmon_802_11", dissect_netmon_802_11, proto_netmon_802_11);
   proto_register_field_array(proto_netmon_802_11, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_netmon_802_11 = expert_register_protocol(proto_netmon_802_11);
+  expert_register_field_array(expert_netmon_802_11, ei, array_length(ei));
 }
 
 void
