@@ -1442,6 +1442,8 @@ static int
 dissect_isis_l1_hello(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     isis_data_t* isis = (isis_data_t*)data;
+    if (isis == NULL)
+        return 0;
     dissect_isis_hello(tvb, pinfo, tree, 0, clv_l1_hello_opts, isis);
     return tvb_captured_length(tvb);
 }
@@ -1450,6 +1452,8 @@ static int
 dissect_isis_l2_hello(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     isis_data_t* isis = (isis_data_t*)data;
+    if (isis == NULL)
+        return 0;
     dissect_isis_hello(tvb, pinfo, tree, 0, clv_l2_hello_opts, isis);
     return tvb_captured_length(tvb);
 }
@@ -1458,6 +1462,8 @@ static int
 dissect_isis_ptp_hello(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     isis_data_t* isis = (isis_data_t*)data;
+    if (isis == NULL)
+        return 0;
     dissect_isis_hello(tvb, pinfo, tree, 0, clv_ptp_hello_opts, isis);
     return tvb_captured_length(tvb);
 }

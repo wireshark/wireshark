@@ -5318,6 +5318,8 @@ static int
 dissect_isis_l1_lsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     isis_data_t* isis = (isis_data_t*)data;
+    if (isis == NULL)
+        return 0;
     dissect_isis_lsp(tvb, pinfo, tree, 0, clv_l1_lsp_opts, isis);
     return tvb_reported_length(tvb);
 }
@@ -5326,6 +5328,8 @@ static int
 dissect_isis_l2_lsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     isis_data_t* isis = (isis_data_t*)data;
+    if (isis == NULL)
+        return 0;
     dissect_isis_lsp(tvb, pinfo, tree, 0, clv_l2_lsp_opts, isis);
     return tvb_reported_length(tvb);
 }
