@@ -95614,6 +95614,33 @@ class TestDissectL2tp:
             assert 'Bad AVP length' not in stdout
         assert counts == {160: 1, 161: 2, 162: 0}
 
+    def test_l2tp_session_lookup(self, cmd_tshark, capture_file, test_env):
+        '''l2tp_session_walk.pcap.gz holds an L2TPv3 SCCRQ, 200 ICRQs that
+        each name a new local session ID (0x10000 + i) and a pseudowire
+        type (5 for an even i, 4 for an odd one), and five data messages
+        (fixed in "L2TP: Look up L2TPv3 sessions in per-tunnel hash
+        tables"). The data messages for the sessions of ICRQ 0, 5, 100
+        and 199 get the pseudowire type of their session, the one for
+        a session ID no ICRQ used gets none (0). One and two passes give
+        the same result and no frame is malformed.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('l2tp_session_walk.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-el2tp.sid',
+                    '-el2tp.avp.pseudowire_type', '-e_ws.malformed',
+                    '-e_ws.expert.severity'),
+                    encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 206
+            assert all(r[3] == '' and r[4] == '' for r in rows)
+            assert [r[2] for r in rows[1:201]] == ['5', '4'] * 100
+            assert [(r[1], r[2]) for r in rows[201:]] == [
+                ('0x00010000', '5'), ('0x00010005', '4'), ('0x00010064', '5'),
+                ('0x000100c7', '4'), ('0xfffffff0', '0')]
+        assert results[0] == results[1]
+
 
 class TestDissectLacp:
     '''LACP (IEEE 802.1AX Link Aggregation Control Protocol) over the Slow
