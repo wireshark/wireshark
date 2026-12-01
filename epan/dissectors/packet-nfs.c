@@ -1451,11 +1451,13 @@ nfs_name_snoop_fh(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, int fh_of
 			wmem_tree_key_t fhkey[3];
 
 			fhlen = nns->fh_length;
-			/* align it */
-			fhdata = (uint32_t *)g_memdup2(nns->fh, fhlen);
+			/* align it, and zero pad it to whole words so the
+			 * trailing bytes are part of the key */
+			fhdata = (uint32_t *)g_malloc0(4 * (((size_t)fhlen + 3) / 4) + 4);
+			memcpy(fhdata, nns->fh, fhlen);
 			fhkey[0].length = 1;
 			fhkey[0].key	= &fhlen;
-			fhkey[1].length = fhlen/4;
+			fhkey[1].length = (fhlen + 3)/4;
 			fhkey[1].key	= fhdata;
 			fhkey[2].length = 0;
 			wmem_tree_insert32_array(nfs_name_snoop_known, &fhkey[0], nns);
@@ -1482,11 +1484,12 @@ nfs_name_snoop_fh(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, int fh_of
 		wmem_tree_key_t fhkey[3];
 
 		fhlen = fh_length;
-		/* align it */
-		fhdata = (uint32_t *)tvb_memdup(pinfo->pool, tvb, fh_offset, fh_length);
+		/* align it, and zero pad it to whole words */
+		fhdata = (uint32_t *)wmem_alloc0(pinfo->pool, 4 * (((size_t)fhlen + 3) / 4) + 4);
+		tvb_memcpy(tvb, fhdata, fh_offset, fh_length);
 		fhkey[0].length = 1;
 		fhkey[0].key	= &fhlen;
-		fhkey[1].length = fhlen/4;
+		fhkey[1].length = (fhlen + 3)/4;
 		fhkey[1].key	= fhdata;
 		fhkey[2].length = 0;
 
@@ -5010,8 +5013,10 @@ dissect_nfs3_access_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 
 	/* Get access mask to check and save it for comparison to the access reply. */
 	amask = tvb_get_ntohl(tvb, offset);
-	acc_request = (uint32_t *)wmem_memdup(wmem_file_scope(),  &amask, sizeof(uint32_t));
-	civ->private_data = acc_request;
+	if (!PINFO_FD_VISITED(pinfo)) {
+		acc_request = (uint32_t *)wmem_memdup(wmem_file_scope(),  &amask, sizeof(uint32_t));
+		civ->private_data = acc_request;
+	}
 
 	/* Append filehandle to Info column and main tree header */
 	col_append_fstr(pinfo->cinfo, COL_INFO, ", FH: 0x%08x", fhhash);
@@ -6568,6 +6573,9 @@ dissect_nfs4_bitmap(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tr
 				bit_num = 32*i + j;
 				bit_set = ((bitmap >> j) & 1);
 				if (bit_set) {
+					attr_item = NULL;
+					attr_tree = NULL;
+					hf_item = 0;
 					if (bitmap_tree) {
 						if (bitmap_info->vse_names_ext) {
 							/* Append this attribute name to the 'attr mask' header line */
@@ -6590,21 +6598,25 @@ dissect_nfs4_bitmap(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tr
 
 					attr_offset = offset;
 
-					if (skip_attr_values && attr_item) {
+					if (skip_attr_values) {
 						/* Skip dissecting anymore attribute values since
 						 * a previous attribute value was not dissected */
-						attr_tree = proto_item_add_subtree(attr_item, ett_nfs4_bitmap);
-						expert_add_info(pinfo, attr_tree, &ei_nfs_bitmap_skip_value);
-					} else if (type == NFS4_BITMAP_VALUES && attr_item) {
-						/* Display bit value */
-						attr_tree = proto_item_add_subtree(attr_item, ett_nfs4_bitmap);
+						if (attr_item) {
+							attr_tree = proto_item_add_subtree(attr_item, ett_nfs4_bitmap);
+							expert_add_info(pinfo, attr_tree, &ei_nfs_bitmap_skip_value);
+						}
+					} else if (type == NFS4_BITMAP_VALUES) {
+						/* Dissect the value, also without a tree (attr_tree is NULL then) */
+						if (attr_item)
+							attr_tree = proto_item_add_subtree(attr_item, ett_nfs4_bitmap);
 						if (bitmap_info->dissect_battr)
 							offset = bitmap_info->dissect_battr(tvb, offset, pinfo, civ, opcode, fh_idx,
 									attr_tree, attr_item, bit_num, bitmap_info->battr_data);
 						if (offset == attr_offset) {
 							/* No value was dissected, this attribute is most likely not
 							 * supported yet so stop dissecting the rest of the bitmap data */
-							expert_add_info(pinfo, attr_tree, &ei_nfs_bitmap_no_dissector);
+							if (attr_tree)
+								expert_add_info(pinfo, attr_tree, &ei_nfs_bitmap_no_dissector);
 							skip_attr_values = true;
 						}
 					}
@@ -7883,7 +7895,7 @@ dissect_nfs4_open_claim(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 	switch (open_claim_type4)
 	{
 		case CLAIM_NULL:
-			if (nfs_file_name_snooping) {
+			if (nfs_file_name_snooping && !PINFO_FD_VISITED(pinfo)) {
 				name_offset = offset+4;
 				name_len = tvb_get_ntohl(tvb, offset);
 				nfs_name_snoop_add_name(((uint64_t)fh_idx << 32) | civ->xid, tvb,
@@ -10289,8 +10301,10 @@ dissect_nfs4_request_op(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, prot
 
 				/* Get access mask to check and save it for comparison in the reply. */
 				amask = tvb_get_ntohl(tvb, offset);
-				acc_request = (uint32_t *)wmem_memdup(wmem_file_scope(),  &amask, sizeof(uint32_t));
-				civ->private_data = acc_request;
+				if (!PINFO_FD_VISITED(pinfo)) {
+					acc_request = (uint32_t *)wmem_memdup(wmem_file_scope(),  &amask, sizeof(uint32_t));
+					civ->private_data = acc_request;
+				}
 
 				if (last_fh_hash != 0)
 					wmem_strbuf_append_printf (op_summary[ops_counter].optext, " FH: 0x%08x", last_fh_hash);
@@ -10348,7 +10362,7 @@ dissect_nfs4_request_op(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, prot
 				offset = dissect_nfs_utf8string(tvb, pinfo, offset, newftree, hf_nfs4_component, &name);
 				offset = dissect_nfs4_fattrs(tvb, offset, pinfo, newftree, FATTR4_DISSECT_VALUES, civ, opcode, -1);
 
-				if (nfs_file_name_snooping) {
+				if (nfs_file_name_snooping && !PINFO_FD_VISITED(pinfo)) {
 					nfs_name_snoop_add_name(((uint64_t)ops_counter << 32) | civ->xid, tvb, -1, (int)strlen(name), last_fh_offset, last_fh_length, name);
 				}
 			}
@@ -10422,7 +10436,7 @@ dissect_nfs4_request_op(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, prot
 		case NFS4_OP_LOOKUP:
 			/*name_offset = offset;*/
 			offset = dissect_nfs_utf8string(tvb, pinfo, offset, newftree, hf_nfs4_component, &name);
-			if (nfs_file_name_snooping) {
+			if (nfs_file_name_snooping && !PINFO_FD_VISITED(pinfo)) {
 				nfs_name_snoop_add_name(((uint64_t)ops_counter << 32) | civ->xid, tvb, -1, (int)strlen(name), last_fh_offset, last_fh_length, name);
 			}
 			wmem_strbuf_append_printf (op_summary[ops_counter].optext, " ");
@@ -10483,7 +10497,7 @@ dissect_nfs4_request_op(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, prot
 			break;
 
 		case NFS4_OP_PUTROOTFH:
-			if (nfs_file_name_snooping)
+			if (nfs_file_name_snooping && !PINFO_FD_VISITED(pinfo))
 				nfs_name_snoop_add_name(((uint64_t)ops_counter << 32) | civ->xid, tvb, -1, 1, 0, 0, "/");
 			break;
 
