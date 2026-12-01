@@ -15090,13 +15090,37 @@ class TestDissectAx25:
                           ['', 'N0SRC']]
 
     def test_ax25_digipeaters(self, cmd_tshark, capture_file, test_env):
-        '''Eight digipeaters are shown; a ninth is skipped.'''
+        '''Eight digipeaters are shown; a ninth is skipped. Those that
+        have repeated the frame (H bit set: Via 1, 3, 5 and 7 here) get a
+        "*" after the callsign. ax25.via is the shown ones, comma-separated.'''
         frames = self.run_fields(cmd_tshark, capture_file, test_env,
                                  '-Y', 'frame.number >= 12 && frame.number <= 13',
                                  *['-eax25.via%d' % i for i in range(1, 9)],
-                                 '-e_ws.col.info')
-        vias = ['DIGI1'] + ['DIGI%d-%d' % (i + 1, i) for i in range(1, 8)]
-        assert frames == [vias + ['Text'], vias + ['Text']]
+                                 '-eax25.via', '-e_ws.col.info')
+        vias = ['DIGI1*'] + ['DIGI%d-%d%s' % (i + 1, i, '' if i % 2 else '*') for i in range(1, 8)]
+        assert frames == [vias + [','.join(vias), 'Text']] * 2
+        frames = self.run_fields(cmd_tshark, capture_file, test_env,
+                                 '-Y', 'frame.number >= 4 && frame.number <= 7',
+                                 '-eax25.via')
+        assert frames == [[''], ['DIGI1*'], ['DIGI1*,DIGI2-1'], ['DIGI1*,DIGI2-1,DIGI3-2*']]
+
+    def test_ax25_path_tree(self, cmd_tshark, capture_file, test_env):
+        '''The vias are below a "Path" item, and each one that has repeated
+        the frame has a Chat expert info.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('ax25_coverage.pcap.gz'),
+                '-Y', 'frame.number == 7', '-O', 'ax25', '-V',
+            ), encoding='utf-8', env=test_env)
+        lines = stdout.splitlines()
+        path = lines.index('    Path: DIGI1*,DIGI2-1,DIGI3-2*')
+        assert [l for l in lines[path + 1:] if l.startswith('        Via')] == \
+            ['        Via 1: DIGI1*', '        Via 2: DIGI2-1', '        Via 3: DIGI3-2*']
+        assert not any(l.startswith('    Via') for l in lines)
+        assert stdout.count('[Expert Info (Chat/Protocol): Frame has been repeated by this digipeater]') == 2
+        frames = self.run_fields(cmd_tshark, capture_file, test_env,
+                                 '-Y', 'ax25.via.repeated && frame.number <= 13',
+                                 '-eframe.number')
+        assert frames == [[str(n)] for n in range(5, 14)]
 
     def test_ax25_control(self, cmd_tshark, capture_file, test_env):
         '''S and U frames show the command or response modifier from the
@@ -15142,7 +15166,7 @@ class TestDissectAx25:
                                  '-Y', 'ip.proto == 93 || ipv6.nxt == 93',
                                  '-eframe.number', '-eax25.src', '-eax25.dst', '-eax25.via1')
         assert frames == [['62', 'N0SRC,AXIP-5', 'N0DST,CQ', ''],
-                          ['63', 'N0SRC,N1SRC', 'N0DST,N1DST', 'RELAY-1']]
+                          ['63', 'N0SRC,N1SRC', 'N0DST,N1DST', 'RELAY-1*']]
 
 
 class TestDissectAx25Kiss:

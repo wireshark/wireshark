@@ -122,6 +122,7 @@ static int proto_ax25;
 static int hf_ax25_dst;
 static int hf_ax25_src;
 static int hf_ax25_via[ AX25_MAX_DIGIS ];
+static int hf_ax25_path;
 
 static int hf_ax25_ctl;
 static int hf_ax25_ctl_ext;
@@ -298,6 +299,7 @@ static expert_field ei_ax25_refused;
 static expert_field ei_ax25_fallback;
 static expert_field ei_ax25_frmr_xid;
 static expert_field ei_ax25_dup;
+static expert_field ei_ax25_via_repeated;
 static expert_field ei_ax25_n1_exceeded;
 static expert_field ei_ax25_xid_rule;
 static expert_field ei_ax25_sabm_xid;
@@ -445,6 +447,7 @@ static const value_string ax25_u_short_vals[] = {
 };
 
 static int ett_ax25;
+static int ett_ax25_path;
 static int ett_ax25_ctl;
 static int ett_ax25_link;
 static int ett_ax25_params;
@@ -4959,6 +4962,9 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 	int offset;
 	int ctl_offset;
 	int via_index;
+	int via_offset;
+	wmem_strbuf_t *path;
+	char *via_str[ AX25_MAX_DIGIS ];
 	const char *ax25_version;
 	int control;
 	uint8_t pid = AX25_P_NO_L3;
@@ -5034,14 +5040,28 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 
 	/* handle the vias, if any */
 	via_index = 0;
+	via_offset = offset;
+	path = wmem_strbuf_new( pinfo->pool, "" );
 	while ( ( tvb_get_uint8( tvb, offset - 1 ) & 0x01 ) == 0 )
 		{
 		if ( via_index < AX25_MAX_DIGIS )
 			{
-			proto_tree_add_item( ax25_tree, hf_ax25_via[ via_index ], tvb, offset, AX25_ADDR_LEN, ENC_NA);
+			address via_addr;
+			bool repeated;
+
+			/* The H bit: this digipeater has repeated the frame */
+			repeated = ( tvb_get_uint8( tvb, offset + AX25_ADDR_LEN - 1 ) & AX25_SSID_CR ) != 0;
+			/* Show it the usual (TNC2) way, a "*" after the callsign */
+			set_address_tvb( &via_addr, AT_AX25, AX25_ADDR_LEN, tvb, offset );
+			via_str[ via_index ] = wmem_strdup_printf( pinfo->pool, "%s%s",
+				address_to_str( pinfo->pool, &via_addr ), repeated ? "*" : "" );
+			/* and the whole path, the shown vias separated by commas */
+			if ( via_index > 0 )
+				wmem_strbuf_append_c( path, ',' );
+			wmem_strbuf_append( path, via_str[ via_index ] );
 			/* H bits, for recognizing digipeated copies */
 			frame.digi_ssid_offset[ via_index ] = offset + AX25_ADDR_LEN - 1;
-			if ( tvb_get_uint8( tvb, offset + AX25_ADDR_LEN - 1 ) & AX25_SSID_CR )
+			if ( repeated )
 				frame.hbits |= 1U << via_index;
 			via_index++;
 			}
@@ -5050,6 +5070,27 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 		}
 	frame.ndigis = via_index;
 	ctl_offset = offset;
+
+	/* The path, with each via below it */
+	if ( via_index > 0 )
+		{
+		proto_item *path_item;
+		proto_tree *path_tree;
+		int i;
+
+		path_item = proto_tree_add_string( ax25_tree, hf_ax25_path, tvb, via_offset,
+			via_index * AX25_ADDR_LEN, wmem_strbuf_get_str( path ) );
+		path_tree = proto_item_add_subtree( path_item, ett_ax25_path );
+		for ( i = 0; i < via_index; i++ )
+			{
+			proto_item *via_item;
+
+			via_item = proto_tree_add_string( path_tree, hf_ax25_via[ i ], tvb,
+				via_offset + i * AX25_ADDR_LEN, AX25_ADDR_LEN, via_str[ i ] );
+			if ( frame.hbits & ( 1U << i ) )
+				expert_add_info( pinfo, via_item, &ei_ax25_via_repeated );
+			}
+		}
 
 	/* What the frame is, before decoding the control field */
 	frame.ctl_offset = ctl_offset;
@@ -5454,6 +5495,11 @@ proto_register_ax25(void)
 			{ "Via 8",			"ax25.via8",
 			FT_AX25, BASE_NONE, NULL, 0x0,
 			"Via callsign 8", HFILL }
+		},
+		{ &hf_ax25_path,
+			{ "Path",			"ax25.via",
+			FT_STRING, BASE_NONE, NULL, 0x0,
+			"The via callsigns, separated by commas, each with a \"*\" if it has repeated the frame", HFILL }
 		},
 		{ &hf_ax25_ctl,
 			{ "Control",			"ax25.ctl",
@@ -6215,6 +6261,7 @@ proto_register_ax25(void)
 	/* Setup protocol subtree array */
 	static int *ett[] = {
 		&ett_ax25,
+		&ett_ax25_path,
 		&ett_ax25_ctl,
 		&ett_ax25_link,
 		&ett_ax25_params,
@@ -6292,6 +6339,10 @@ proto_register_ax25(void)
 		{ &ei_ax25_frmr_xid,
 			{ "ax25.link.frmr_xid.expert", PI_PROTOCOL, PI_NOTE,
 			"FRMR answering XID: the peer uses AX.25 v2.0", EXPFILL }
+		},
+		{ &ei_ax25_via_repeated,
+			{ "ax25.via.repeated", PI_PROTOCOL, PI_CHAT,
+			"Frame has been repeated by this digipeater", EXPFILL }
 		},
 		{ &ei_ax25_dup,
 			{ "ax25.link.dup", PI_SEQUENCE, PI_NOTE,
