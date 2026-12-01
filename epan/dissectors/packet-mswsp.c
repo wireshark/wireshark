@@ -3189,7 +3189,8 @@ static int parse_CTableColumn(tvbuff_t *tvb, packet_info *pinfo, int offset, pro
 	tree = proto_tree_add_subtree(parent_tree, tvb, offset, 0, ett_CTableColumn, &item, txt);
 
 	offset = parse_CFullPropSpec(tvb, pinfo, offset, tree, pad_tree, &v, "PropSpec");
-	col->name = get_name_from_fullpropspec(&v, wmem_file_scope());
+	/* only the first pass keeps the name; later passes must not grow file scope memory */
+	col->name = get_name_from_fullpropspec(&v, PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope());
 	col->vtype = tvb_get_letohl(tvb, offset);
 	vtype_val = (enum vType)col->vtype;
 	vtype_valhi = (enum vType)(col->vtype & 0xFF00);
@@ -3299,7 +3300,7 @@ static int parse_CFullPropSpec(tvbuff_t *tvb, packet_info* pinfo, int offset, pr
 
 	if (v->kind == PRSPEC_LPWSTR) {
 		int len = 2*v->u.propid;
-		proto_tree_add_item_ret_display_string(tree, hf_mswsp_cfullpropspec_propname, tvb, offset, len, ENC_LITTLE_ENDIAN | ENC_UCS_2, wmem_file_scope(), &v->u.name);
+		proto_tree_add_item_ret_display_string(tree, hf_mswsp_cfullpropspec_propname, tvb, offset, len, ENC_LITTLE_ENDIAN | ENC_UCS_2, pinfo->pool, &v->u.name);
 		offset += len;
 	}
 
@@ -3961,7 +3962,7 @@ static void vvalue_strbuf_append_ui2(wmem_strbuf_t *strbuf, void *ptr)
 static void vvalue_strbuf_append_ui4(wmem_strbuf_t *strbuf, void *ptr)
 {
 	uint32_t ui4 = *(uint32_t*)ptr;
-	wmem_strbuf_append_printf(strbuf, "%d", ui4);
+	wmem_strbuf_append_printf(strbuf, "%u", ui4);
 }
 
 static void vvalue_strbuf_append_ui8(wmem_strbuf_t *strbuf, void *ptr)
@@ -4175,7 +4176,7 @@ static int parse_CBaseStorageVariant(tvbuff_t *tvb, packet_info *pinfo, int offs
 	case VT_ARRAY: {
 		uint16_t cDims, fFeatures;
 		uint32_t cbElements, cElements, lLbound;
-		int num = 1;
+		uint64_t num = 1;
 
 		proto_item_append_text(ti_type, "|VT_ARRAY");
 		tr = proto_item_add_subtree(ti_val, ett_CBaseStorageVariant_Array);
@@ -4197,9 +4198,13 @@ static int parse_CBaseStorageVariant(tvbuff_t *tvb, packet_info *pinfo, int offs
 			proto_tree_add_string_format(tr, hf_mswsp_cbasestorvariant_rgsabound, tvb, offset, 8, "", "Rgsabound[%d]: (%d:%d)", i, cElements, lLbound);
 			offset += 8;
 			num *= cElements;
+			if (num > MAX_VT_VECTOR_SIZE) {
+				/* too many elements; vvalue_tvb_vector_internal() rejects this */
+				num = MAX_VT_VECTOR_SIZE + 1;
+			}
 		}
 
-		len = vvalue_tvb_vector_internal(tvb, pinfo, offset, &value->vValue.vt_array.vData, value->type, num);
+		len = vvalue_tvb_vector_internal(tvb, pinfo, offset, &value->vValue.vt_array.vData, value->type, (unsigned)num);
 		offset += len;
 		break;
 	}
@@ -4245,7 +4250,12 @@ static int parse_CDbColId(tvbuff_t *tvb, packet_info* pinfo, int offset, proto_t
 
 	if (eKind == DBKIND_GUID_NAME) {
 		char *name;
-		int len = ulId;
+		int len;
+		if (ulId > (unsigned)tvb_reported_length_remaining(tvb, offset)) {
+			expert_add_info(pinfo, tree_item, &ei_mswsp_invalid_length);
+			THROW(ReportedBoundsError);
+		}
+		len = (int)ulId;
 		name = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, len, ENC_LITTLE_ENDIAN | ENC_UCS_2);
 		proto_item_append_text(tree_item, " \"%s\"", name);
 		proto_tree_add_string_format_value(tree, hf_mswsp_cdbcolid_vstring, tvb, offset, len, name, "\"%s\"", name);
@@ -4980,7 +4990,8 @@ static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset,
 			proto_tree_add_uint64_format(sub_tree, hf_mswsp_rowvariant_item_address64, tvb, address_of_address, size, item_address, "address[%d] 0x%" PRIx64, i, item_address);
 		} else {
 			size = 4;
-			item_address = tvb_get_letohl(tvb, buf_offset + (i * size));
+			address_of_address = buf_offset + (i * size);
+			item_address = tvb_get_letohl(tvb, address_of_address);
 			proto_tree_add_uint_format(sub_tree, hf_mswsp_rowvariant_item_address32, tvb, address_of_address, size, (uint32_t)item_address, "address[%d] 0x%x", i, (uint32_t)item_address);
 		}
 		strbuf = wmem_strbuf_new(pinfo->pool, "");
@@ -5623,13 +5634,13 @@ static int dissect_CPMSetBindings(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
 
 		ct = get_create_converstation_data(pinfo);
 
-		request.acolumns = wmem_alloc0_array(wmem_file_scope(), struct CTableColumn, num);
+		request.acolumns = wmem_alloc0_array(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), struct CTableColumn, num);
 		for (n=0; n<num; n++) {
 			offset = parse_padding(tvb, offset, 4, pad_tree, wmem_strdup_printf(pinfo->pool, "padding_aColumns[%u]", n));
 			offset = parse_CTableColumn(tvb, pinfo, offset, tree, pad_tree, &request.acolumns[n], wmem_strdup_printf(pinfo->pool, "aColumns[%u]", n));
 		}
 		data = find_or_create_message_data(ct, pinfo,0xD0,in, private_data);
-		if (data) {
+		if (data && !PINFO_FD_VISITED(pinfo)) {
 			data->content.bindingsin = request;
 		}
 
