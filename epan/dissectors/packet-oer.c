@@ -84,6 +84,15 @@ dissect_oer_not_decoded_yet(proto_tree* tree, packet_info* pinfo, tvbuff_t *tvb,
     THROW(ReportedBoundsError);
 }
 
+/* A length determinant that exceeds the remaining data is malformed. */
+static void
+oer_check_length_remaining(tvbuff_t *tvb, uint32_t offset, uint32_t length, proto_tree *tree, packet_info *pinfo)
+{
+    if (length > tvb_reported_length_remaining(tvb, offset)) {
+        dissect_oer_not_decoded_yet(tree, pinfo, tvb, "length exceeds data");
+    }
+}
+
 /* Given the ordinal of the option in the sequence, print the name. eg find the 1:th then the 2:nd etc*/
 static const char *
 index_get_optional_name(const oer_sequence_t *sequence, int idx)
@@ -759,6 +768,7 @@ dissect_oer_octet_string(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto
      * followed by the octets of the octetstring value (zero or more octets).
      */
     offset = dissect_oer_length_determinant(tvb, offset, actx, tree, hf_oer_length_determinant, &length);
+    oer_check_length_remaining(tvb, offset, length, tree, actx->pinfo);
     actx->created_item = proto_tree_add_item(tree, hf_index, tvb, offset, length, ENC_NA);
     if (value_tvb) {
         *value_tvb = oer_tvb_new_subset_length(tvb, offset, length);
@@ -1107,6 +1117,7 @@ dissect_oer_any_oid(tvbuff_t* tvb, uint32_t offset, asn1_ctx_t* actx, proto_tree
     DEBUG_ENTRY("dissect_oer_any_oid");
 
     offset = dissect_oer_length_determinant(tvb, offset, actx, tree, hf_oer_length_determinant, &length);
+    oer_check_length_remaining(tvb, offset, length, tree, actx->pinfo);
 
     actx->created_item = NULL;
     hfi = proto_registrar_get_nth(hf_index);
@@ -1160,6 +1171,7 @@ dissect_oer_IA5String(tvbuff_t* tvb, uint32_t offset, asn1_ctx_t* actx, proto_tr
     }
     else {
         offset = dissect_oer_length_determinant(tvb, offset, actx, tree, hf_oer_length_determinant, &length);
+        oer_check_length_remaining(tvb, offset, length, tree, actx->pinfo);
     }
     actx->created_item = proto_tree_add_item(tree, hf_index, tvb, offset, length, ENC_ASCII | ENC_NA);
 
@@ -1175,6 +1187,7 @@ dissect_oer_UTF8String(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_t
      * (see 8.6) followed by the series of octets specified in 27.4.
      */
     offset = dissect_oer_length_determinant(tvb, offset, actx, tree, hf_oer_length_determinant, &length);
+    oer_check_length_remaining(tvb, offset, length, tree, actx->pinfo);
     actx->created_item = proto_tree_add_item( tree, hf_index, tvb, offset, length, ENC_UTF_8 | ENC_NA);
 
     return offset + length;
@@ -1202,6 +1215,7 @@ dissect_oer_open_type_internal(tvbuff_t* tvb, uint32_t offset, asn1_ctx_t* actx,
 
 
     offset = dissect_oer_length_determinant(tvb, offset, actx, tree, hf_oer_open_type_length, &type_length);
+    oer_check_length_remaining(tvb, offset, type_length, tree, actx->pinfo);
     val_tvb = tvb_new_subset_length(tvb, offset, type_length);
 
     actx->created_item = proto_tree_add_item(tree, hf_index, val_tvb, 0, type_length, ENC_BIG_ENDIAN);
