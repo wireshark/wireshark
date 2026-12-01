@@ -106093,6 +106093,34 @@ class TestDissectMp2t:
             encoding='utf-8', env=test_env, timeout=300)
         assert 'Filter: mp2t.stream == 0 && mp2t.pid == 0x0101' in stdout
 
+    def test_mp2t_pes_depth(self, cmd_tshark, capture_file, test_env):
+        '''mp2t_pes_depth.pcap.gz. Frames 1 and 3 hold one TS packet and
+        frame 2 holds 22 TS packets (PID 0x101), each with a PES of 22
+        nested start codes that ends in a short picture start code and
+        throws. All 22 TS packets of frame 2 are reported as malformed and
+        tshark does not abort on a dissection depth assertion ("MP2T:
+        Restore the dissection depth when a TS packet throws"), in one and
+        two passes with the same result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mp2t_pes_depth.pcap.gz'),
+                    '-Y', 'mp2t.pid == 0x101',
+                    '-Tfields', '-eframe.number', '-emp2t.pid',
+                    '-e_ws.col.protocol',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [(r[0], len(r[1].split(',')), r[2]) for r in rows] == [
+                ('1', 1, 'MPEG PES'), ('2', 22, 'MPEG PES'), ('3', 1, 'MPEG PES')]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mp2t_pes_depth.pcap.gz'),
+                    '-Y', 'frame.number == 2 && _ws.malformed',
+                    '-Tfields', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.count('Malformed Packet (Exception occurred)') == 22
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectMp4ves:
     '''MP4V-ES (RFC 6416, MPEG-4 Visual over RTP) from the synthetic
