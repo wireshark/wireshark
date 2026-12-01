@@ -1432,9 +1432,30 @@ dissect_nts_ext(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ext_tree, proto_t
 	}
 }
 
+static int dissect_ntp_ext_body(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ntp_tree, int offset, uint64_t flags);
+
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_ntp_ext(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ntp_tree, int offset, uint64_t flags)
+{
+	volatile int ret = 0;
+
+	increment_dissection_depth(pinfo);
+	/* Restore the depth if an exception ends the extension */
+	TRY {
+		ret = dissect_ntp_ext_body(tvb, pinfo, ntp_tree, offset, flags);
+	}
+	FINALLY {
+		decrement_dissection_depth(pinfo);
+	}
+	ENDTRY;
+
+	return ret;
+}
+
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_ntp_ext_body(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ntp_tree, int offset, uint64_t flags)
 {
 	proto_tree *ext_tree;
 	proto_item *tf, *ti, *ei;
@@ -1443,8 +1464,6 @@ dissect_ntp_ext(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ntp_tree, int off
 	nstime_t correction;
 	int value_length, offset_m = offset;
 	const char *ext_historic;
-
-	increment_dissection_depth(pinfo);
 
 	extlen = tvb_get_ntohs(tvb, offset+2);
 	tf = proto_tree_add_item(ntp_tree, hf_ntp_ext, tvb, offset, extlen, ENC_NA);
@@ -1465,7 +1484,6 @@ dissect_ntp_ext(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ntp_tree, int off
 	if (extlen < 8 || extlen % 4) {
 		/* Bad length, already reported: stop dissecting extensions
 		 * instead of moving the offset backwards. */
-		decrement_dissection_depth(pinfo);
 		return tvb_reported_length(tvb);
 	}
 
@@ -1500,8 +1518,6 @@ dissect_ntp_ext(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ntp_tree, int off
 	}
 
 	offset += value_length;
-
-	decrement_dissection_depth(pinfo);
 
 	return offset;
 }
@@ -2925,7 +2941,7 @@ dissect_ntp_priv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ntp_tree, ntp_co
 
 		uint16_t numitems;
 		uint16_t itemsize;
-		uint16_t offset;
+		unsigned offset;
 		unsigned i;
 
 		proto_tree_add_item(ntp_tree, hf_ntppriv_errcode, tvb, 4, 1, ENC_BIG_ENDIAN);
