@@ -8166,7 +8166,9 @@ static void dissect_nvme_get_logpage_dev_pers_resp(proto_item *ti, tvbuff_t *tvb
         }
     }
     /* Each Personality Properties structure is 5 bytes (PPS shall be 5h). */
-    for (unsigned i = 0, rel; i < count; i++) {
+    /* Start at the first entry the window can hold, not at entry 0. */
+    unsigned first = off > l.first ? (off - l.first) / 5 : 0;
+    for (unsigned i = first, rel; i < count; i++) {
         uint64_t at = (uint64_t)l.first + (uint64_t)i * 5;
         if (at >= (uint64_t)off + len)
             break;
