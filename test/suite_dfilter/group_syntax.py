@@ -592,6 +592,19 @@ class TestDfilterDepth:
         dfilter = 'frame.len == ' + '+'.join(['1'] * 5000) + ')'
         checkDFilterFail(dfilter, self.error)
 
+    # Nesting is limited by the parser's stack (YYSTACKDEPTH).
+    def test_depth_parens(self, checkDFilterFail):
+        dfilter = '(' * 200 + 'frame' + ')' * 200
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_not(self, checkDFilterFail):
+        dfilter = 'not ' * 200 + 'frame'
+        checkDFilterFail(dfilter, self.error)
+
+    def test_depth_function(self, checkDFilterFail):
+        dfilter = 'len(' * 200 + 'frame' + ')' * 200 + ' == 1'
+        checkDFilterFail(dfilter, self.error)
+
 class TestDfilterTFSValueString:
     trace_file = "http.pcap"
 

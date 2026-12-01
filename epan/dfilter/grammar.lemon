@@ -91,6 +91,20 @@ any "error" symbols are shifted, if possible. */
     FAIL(dfs, TOKEN, "\"%s\" was unexpected in this context.", stnode_token(TOKEN));
 }
 
+/* This is called if the parser's stack (YYSTACKDEPTH entries) overflows,
+ * e.g. with deeply nested parentheses or function calls. The parser
+ * has emptied its stack, and would otherwise carry on parsing the rest
+ * of the filter as if it were at the start. It also drops the token it
+ * was given without calling the destructor, so free that (it's the
+ * token the scanner just returned). */
+%stack_overflow {
+    if (dfs->lval) {
+        stnode_free(dfs->lval);
+        dfs->lval = NULL;
+    }
+    dfilter_fail(dfs, DF_ERROR_GENERIC, DFILTER_LOC_EMPTY, "Filter expression is nested too deeply.");
+}
+
 /* ----------------- The grammar -------------- */
 
 /* Associativity */
