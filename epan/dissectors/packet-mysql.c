@@ -2380,6 +2380,7 @@ mysql_dissect_exec_string(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offs
 	lenfle = tvb_get_fle(tvb, field_tree, *param_offset, &param_len, NULL);
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_string_length, tvb, *param_offset, lenfle, ENC_BIG_ENDIAN);
 	*param_offset += lenfle;
+	param_len = mysql_check_length(tvb, pinfo, field_tree, *param_offset, param_len);
 
 	if (encoding == ENC_NA) {
 		proto_tree_add_item(field_tree, hf_mysql_exec_field_blob,
@@ -2392,7 +2393,7 @@ mysql_dissect_exec_string(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offs
 }
 
 static void
-mysql_dissect_exec_bit(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offset, proto_item *field_tree, unsigned encoding _U_)
+mysql_dissect_exec_bit(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, proto_item *field_tree, unsigned encoding _U_)
 {
 	int lenfle;
 	uint64_t param_len;
@@ -2400,6 +2401,7 @@ mysql_dissect_exec_bit(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offset,
 	lenfle = tvb_get_fle(tvb, field_tree, *param_offset, &param_len, NULL);
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_bit_length, tvb, *param_offset, lenfle, ENC_BIG_ENDIAN);
 	*param_offset += lenfle;
+	param_len = mysql_check_length(tvb, pinfo, field_tree, *param_offset, param_len);
 
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_bit,
 			    tvb, *param_offset, (int)param_len, ENC_NA);
@@ -2407,7 +2409,7 @@ mysql_dissect_exec_bit(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offset,
 }
 
 static void
-mysql_dissect_exec_blob(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offset, proto_item *field_tree, unsigned encoding _U_)
+mysql_dissect_exec_blob(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, proto_item *field_tree, unsigned encoding _U_)
 {
 	int lenfle;
 	uint64_t param_len;
@@ -2415,6 +2417,7 @@ mysql_dissect_exec_blob(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offset
 	lenfle = tvb_get_fle(tvb, field_tree, *param_offset, &param_len, NULL);
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_blob_length, tvb, *param_offset, lenfle, ENC_BIG_ENDIAN);
 	*param_offset += lenfle;
+	param_len = mysql_check_length(tvb, pinfo, field_tree, *param_offset, param_len);
 
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_blob,
 			    tvb, *param_offset, (int)param_len, ENC_NA);
@@ -2422,7 +2425,7 @@ mysql_dissect_exec_blob(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offset
 }
 
 static void
-mysql_dissect_exec_geometry(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_offset, proto_item *field_tree, unsigned encoding _U_)
+mysql_dissect_exec_geometry(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, proto_item *field_tree, unsigned encoding _U_)
 {
 	int lenfle;
 	uint64_t param_len;
@@ -2430,6 +2433,7 @@ mysql_dissect_exec_geometry(tvbuff_t *tvb, packet_info *pinfo _U_, int *param_of
 	lenfle = tvb_get_fle(tvb, field_tree, *param_offset, &param_len, NULL);
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_geometry_length, tvb, *param_offset, lenfle, ENC_BIG_ENDIAN);
 	*param_offset += lenfle;
+	param_len = mysql_check_length(tvb, pinfo, field_tree, *param_offset, param_len);
 
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_geometry,
 			    tvb, *param_offset, (int)param_len, ENC_NA);
@@ -2448,6 +2452,7 @@ mysql_dissect_exec_json(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, pr
 	lenfle = tvb_get_fle(tvb, field_tree, *param_offset, &param_len, NULL);
 	proto_tree_add_item(field_tree, hf_mysql_exec_field_json_length, tvb, *param_offset, lenfle, ENC_BIG_ENDIAN);
 	*param_offset += lenfle;
+	param_len = mysql_check_length(tvb, pinfo, field_tree, *param_offset, param_len);
 
 	next_tvb = tvb_new_subset_length(tvb, *param_offset, (int)param_len);
 	call_dissector_only(json_handle, next_tvb, pinfo, field_tree, NULL);
@@ -2618,6 +2623,7 @@ mysql_dissect_exec_param(proto_item *req_tree, tvbuff_t *tvb, int *offset,
 	if (queryattrs) {
 		lenfle = tvb_get_fle(tvb, field_tree, *offset, &param_name_len, NULL);
 		*offset += lenfle;
+		mysql_check_length(tvb, pinfo, field_tree, *offset, param_name_len);
 		if (param_name_len>0) {
 			proto_tree_add_item(field_tree, hf_mysql_param_name, tvb, *offset, (int)param_name_len, ENC_ASCII);
 			*offset += (int)param_name_len;
@@ -2658,7 +2664,8 @@ mysql_exec_param_offset(tvbuff_t *tvb, proto_tree *req_tree, int offset, int par
 		lenfle = tvb_get_fle(tvb, req_tree, offset, &param_length, NULL);
 		offset += lenfle;
 		// param data
-		tvb_ensure_bytes_exist(tvb, offset, (int)param_length);
+		if (param_length > (uint64_t)tvb_reported_length_remaining(tvb, offset))
+			THROW(ReportedBoundsError);
 		offset += (int)param_length;
 	}
 
@@ -3065,6 +3072,11 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 				uint8_t lenfle = tvb_get_fle(tvb, req_tree, offset, &param_count, NULL);
 				proto_tree_add_uint64(req_tree, hf_mysql_num_params, tvb, offset, lenfle, param_count);
 				offset += lenfle;
+			}
+			if (param_count > (uint64_t)tvb_reported_length_remaining(tvb, offset) * 8) {
+				/* The NULL bitmap alone would not fit. */
+				expert_add_info_format(pinfo, req_tree, &ei_mysql_invalid_length, "Invalid length: %" PRIu64, param_count);
+				THROW(ReportedBoundsError);
 			}
 			if (param_count != 0) {
 				uint8_t stmt_bound;
