@@ -41,6 +41,9 @@ static int    hf_msmms_command_common_header;
 static int    hf_msmms_command_signature;
 static int    hf_msmms_command_length;
 static int    hf_msmms_command_protocol_type;
+/* String length for a command with length_remaining bytes after a fixed part of n bytes */
+#define MMS_STR_LEN(len, n) (((len) > (n)) ? ((len) - (n)) : 0)
+
 static int    hf_msmms_command_length_remaining;
 static int    hf_msmms_command_sequence_number;
 static int    hf_msmms_command_timestamp;
@@ -467,7 +470,10 @@ static int dissect_msmms_command(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
                         val_to_str_const(command_id, to_client_command_vals, "Unknown"));
 
     /* Adjust length_remaining for command-specific details */
-    length_remaining = (length_remaining*8) - 8;
+    {
+        uint64_t len64 = (uint64_t)length_remaining * 8;
+        length_remaining = (len64 > 8) ? (uint32_t)MIN(len64 - 8, (uint64_t)UINT32_MAX) : 0;
+    }
 
     /* Now parse any command-specific params */
     if (command_dir == TO_SERVER)
@@ -691,8 +697,10 @@ static int dissect_msmms_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     }
 
     /* Everything else is marked as unparsed data */
-    proto_tree_add_item(msmms_tree, hf_msmms_data_unparsed, tvb, offset, packet_length-offset, ENC_NA);
-    offset = packet_length;
+    if (packet_length > offset) {
+        proto_tree_add_item(msmms_tree, hf_msmms_data_unparsed, tvb, offset, packet_length-offset, ENC_NA);
+        offset = packet_length;
+    }
 
     /* Show summary in info column */
     col_add_fstr(pinfo->cinfo, COL_INFO, "Data: seq=%05u, len=%05u",
@@ -730,10 +738,10 @@ static void dissect_client_transport_info(tvbuff_t *tvb, packet_info *pinfo, pro
     offset += 4;
 
     /* Extract and show the string in tree and info column */
-    transport_info = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, length_remaining - 20, ENC_UTF_16|ENC_LITTLE_ENDIAN);
+    transport_info = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, MMS_STR_LEN(length_remaining, 20), ENC_UTF_16|ENC_LITTLE_ENDIAN);
 
     proto_tree_add_string(tree, hf_msmms_command_client_transport_info, tvb,
-                                 offset, length_remaining-20, transport_info);
+                                 offset, MMS_STR_LEN(length_remaining, 20), transport_info);
 
     col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)",
                     format_text_string(pinfo->pool, transport_info));
@@ -881,7 +889,7 @@ static void dissect_client_player_info(tvbuff_t *tvb, packet_info *pinfo, proto_
 
     /* Extract and show the string in tree and info column */
     proto_tree_add_item_ret_string(tree, hf_msmms_command_client_player_info, tvb,
-                        offset, length_remaining-12,
+                        offset, MMS_STR_LEN(length_remaining, 12),
                         ENC_UTF_16|ENC_LITTLE_ENDIAN, pinfo->pool, (const uint8_t**)&player_info);
 
     col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)",
@@ -956,7 +964,7 @@ static void dissect_request_server_file(tvbuff_t *tvb, packet_info *pinfo, proto
 
     /* File path on server */
     proto_tree_add_item_ret_string(tree, hf_msmms_command_server_file, tvb,
-                        offset, length_remaining-16,
+                        offset, MMS_STR_LEN(length_remaining, 16),
                         ENC_UTF_16|ENC_LITTLE_ENDIAN, pinfo->pool, (const uint8_t**)&server_file);
 
     col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)",
@@ -1038,7 +1046,7 @@ static void dissect_transport_info_response(tvbuff_t *tvb, proto_tree *tree,
 
     /* Read this strange string */
     proto_tree_add_item(tree, hf_msmms_command_strange_string, tvb,
-                        offset, length_remaining-12,
+                        offset, MMS_STR_LEN(length_remaining, 12),
                         ENC_UTF_16|ENC_LITTLE_ENDIAN);
 }
 
