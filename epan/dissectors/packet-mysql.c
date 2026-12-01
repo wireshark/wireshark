@@ -1434,6 +1434,7 @@ static expert_field ei_mysql_unknown_response;
 static expert_field ei_mysql_command;
 static expert_field ei_mysql_invalid_length;
 static expert_field ei_mysql_compression;
+static expert_field ei_mysql_too_many_pdus;
 
 /* Reassembly of decompressed packets in compressed packets {{{ */
 
@@ -4730,6 +4731,11 @@ get_mysql_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data 
 	return len;
 }
 
+#define MYSQL_FRAME_TREE_KEY 0
+/* Most PDUs dissected from one (decompressed) segment; each of them takes
+ * memory for its state for the lifetime of the capture file. */
+#define MYSQL_MAX_PDUS_PER_CALL 16384
+
 /* dissector main function: handle one PDU */
 static int
 dissect_mysql_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
@@ -4747,6 +4753,7 @@ dissect_mysql_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 	proto_item *pi;
 #endif
 	struct mysql_frame_data  *mysql_frame_data_p;
+	wmem_tree_t     *frame_tree;
 
 	/* get conversation, create if necessary*/
 	conversation= find_or_create_conversation(pinfo);
@@ -4754,9 +4761,15 @@ dissect_mysql_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 	/* get associated state information, create if necessary */
 	conn_data = find_or_create_mysql_conn_data(conversation);
 
-	/* Using tvb_raw_offset(tvb) allows storage of multiple "proto data" in a single frame
-	 * (when there are multiple MySQL pdus in a single frame) */
-	mysql_frame_data_p = (struct mysql_frame_data *)p_get_proto_data(wmem_file_scope(), pinfo, proto_mysql, tvb_raw_offset(tvb));
+	/* There can be many MySQL PDUs in a single frame. The per-PDU data
+	 * is kept in one tree per frame, keyed by tvb_raw_offset(tvb), because
+	 * the proto data of a frame is a list searched linearly. */
+	frame_tree = (wmem_tree_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_mysql, MYSQL_FRAME_TREE_KEY);
+	if (!frame_tree) {
+		frame_tree = wmem_tree_new(wmem_file_scope());
+		p_add_proto_data(wmem_file_scope(), pinfo, proto_mysql, MYSQL_FRAME_TREE_KEY, frame_tree);
+	}
+	mysql_frame_data_p = (struct mysql_frame_data *)wmem_tree_lookup32(frame_tree, (uint32_t)tvb_raw_offset(tvb));
 	if (!mysql_frame_data_p) {
 		/*  We haven't seen this frame before.  Store the state of the
 		 *  conversation now so if/when we dissect the frame again
@@ -4770,7 +4783,7 @@ dissect_mysql_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 		mysql_frame_data_p->field_metas = conn_data->field_metas;
 		mysql_frame_data_p->encoding_client = conn_data->encoding_client;
 		mysql_frame_data_p->encoding_results = conn_data->encoding_results;
-		p_add_proto_data(wmem_file_scope(), pinfo, proto_mysql, tvb_raw_offset(tvb), mysql_frame_data_p);
+		wmem_tree_insert32(frame_tree, (uint32_t)tvb_raw_offset(tvb), mysql_frame_data_p);
 	}
 
 	ti = proto_tree_add_item(tree, proto_mysql, tvb, offset, -1, ENC_NA);
@@ -4889,7 +4902,12 @@ dissect_mysql_decompressed_pdus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 	volatile int offset = 0;
 	int offset_before;
 	unsigned int remaining, pdu_len;
+	volatile unsigned num_pdus = 0;
 	while (tvb_reported_length_remaining(tvb, offset)) {
+		if (++num_pdus > MYSQL_MAX_PDUS_PER_CALL) {
+			proto_tree_add_expert_remaining(tree, pinfo, &ei_mysql_too_many_pdus, tvb, offset);
+			break;
+		}
 		remaining = tvb_ensure_reported_length_remaining(tvb, offset);
 		if (remaining < 3) {
 			pinfo->desegment_offset = offset;
@@ -4994,7 +5012,7 @@ dissect_mysql_compressed_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 #endif
 		case MYSQL_COMPRESS_ALG_ZLIB:
 		default:
-			next_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, clen);
+			next_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, clen, ulen);
 			break;
 		}
 		if (next_tvb) {
@@ -6442,6 +6460,7 @@ void proto_register_mysql(void)
 		{ &ei_mysql_unknown_response, { "mysql.unknown_response", PI_UNDECODED, PI_WARN, "unknown/invalid response", EXPFILL }},
 		{ &ei_mysql_invalid_length, { "mysql.invalid_length", PI_MALFORMED, PI_ERROR, "Invalid length", EXPFILL }},
 		{ &ei_mysql_compression, { "mysql.uncompress_failure", PI_MALFORMED, PI_WARN, "Uncompression failed", EXPFILL }},
+		{ &ei_mysql_too_many_pdus, { "mysql.too_many_pdus", PI_PROTOCOL, PI_WARN, "Too many MySQL PDUs in one packet, the rest is not dissected", EXPFILL }},
 	};
 
 	module_t *mysql_module;
