@@ -26,6 +26,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
+#include <limits.h>
 
 #include <glib.h>
 
@@ -3305,6 +3306,10 @@ tvb_strneql(tvbuff_t *tvb, const unsigned offset, const char *str, const size_t 
 {
 	const uint8_t *ptr;
 
+	/* A size that does not fit in the unsigned length cannot be checked. */
+	if (size > UINT_MAX)
+		return -1;
+
 	ptr = ensure_contiguous_unsigned_no_exception(tvb, offset, (unsigned)size, NULL);
 
 	if (ptr) {
@@ -3331,6 +3336,10 @@ int
 tvb_strncaseeql(tvbuff_t *tvb, const unsigned offset, const char *str, const size_t size)
 {
 	const uint8_t *ptr;
+
+	/* A size that does not fit in the unsigned length cannot be checked. */
+	if (size > UINT_MAX)
+		return -1;
 
 	ptr = ensure_contiguous_unsigned_no_exception(tvb, offset, (unsigned)size, NULL);
 
