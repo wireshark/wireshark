@@ -109166,6 +109166,31 @@ class TestDissectMtp2:
                             'frame.number', 'mtp3.opc', 'mtp3.dpc')
         assert lines == ['11\t200\t100', '12\t100\t200', '27\t2\t1', '36\t200\t100']
 
+    def test_mtp2_bitstream_buffer(self, cmd_tshark, capture_file, test_env):
+        '''mtp2_bitstream.pcap.gz has two Exported PDU frames for the
+        mtp2_bitstream dissector: a flag and 6000 zero octets without a
+        closing flag, and a frame with a closing flag, an MSU (a SLTM)
+        and a FISU. The 6000 octets are de-stuffed into one buffer and
+        reassembled with the first frame; the PDUs are dissected in the
+        first pass as well as with -2, with identical results for it.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mtp2_bitstream.pcap.gz'), '-Tfields',
+                    '-eframe.number', '-e_ws.col.protocol', '-emtp2.li',
+                    '-emtp2.msg.fragment.count', '-emtp2.msg.reassembled.length',
+                    '-emtp3.opc', '-emtp3.dpc', '-eframe.protocols',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 2
+            assert rows[0][:2] == ['1', 'MTP2']
+            assert rows[1][:7] == ['2', 'MTP2', '0,19,0', '2', '6000', '200', '100']
+            assert rows[1][7].endswith(':mtp2:mtp3:mtp3mg')
+        # frame 1 only shows its MTP2 layer once the later frame has
+        # completed the reassembly; frame 2 does not differ
+        assert results[0].splitlines()[1] == results[1].splitlines()[1]
+
 
 class TestDissectMtp3:
     '''MTP3 over LINKTYPE_MTP3 from the synthetic capture
