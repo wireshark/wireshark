@@ -1100,7 +1100,7 @@ dissect_dsmcc_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
 }
 
 static unsigned
-dissect_dsmcc_dii_compat_desc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+dissect_dsmcc_dii_compat_desc(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
         unsigned offset)
 {
     int         i, j;
@@ -1147,10 +1147,6 @@ dissect_dsmcc_dii_compat_desc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
                 offset += sub_len;
             }
-        }
-
-        if( 1000 == offset ) {
-            expert_add_info( pinfo, NULL, &ei_dsmcc_crc_invalid);
         }
     }
 
