@@ -166250,7 +166250,9 @@ class TestDissectUetCoverage:
     uet_coverage.pcap.gz: UDP port 4793 (default), IPv6, and 17 frames
     directly over IP protocol 253 with the entropy header, which are
     reached with -d ip.proto==253,uet (frames 244-250 and the entropy
-    frames of the CRC section). Every frame ends with a 4 byte CRC.'''
+    frames of the CRC section). Every frame ends with a 4 byte CRC.
+    Frames 266-277 are RODL requests and ACKs with the Unified Local
+    semantic headers of UE Specification 1.1.'''
 
     DA = ('-d', 'ip.proto==253,uet')
 
@@ -166265,7 +166267,7 @@ class TestDissectUetCoverage:
         return [line.split('\t') for line in stdout.splitlines()]
 
     def test_uet_protocols(self, cmd_tshark, capture_file, test_env):
-        '''265 frames; the 13 entropy frames are IPv4 without the Decode
+        '''277 frames; the 14 entropy frames are IPv4 without the Decode
         As. No malformed packets or error expert infos in one and two
         passes.'''
         stdout = subprocess.check_output((cmd_tshark,
@@ -166273,37 +166275,40 @@ class TestDissectUetCoverage:
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env, timeout=120)
         protos = stdout.split()
-        assert len(protos) == 265
-        assert protos.count('UET') == 252 and protos.count('IPv4') == 13
+        assert len(protos) == 277
+        assert protos.count('UET') == 263 and protos.count('IPv4') == 14
         for passes in ((), ('-2',)):
             rows = self.fields(cmd_tshark, capture_file, test_env, ['frame.number'],
                     '-Y', '_ws.malformed || _ws.expert.severity >= 0x00400000',
                     passes=passes)
             assert rows == []
         rows = self.fields(cmd_tshark, capture_file, test_env, ['_ws.col.protocol'])
-        assert {r[0] for r in rows} == {'UET'} and len(rows) == 265
+        assert {r[0] for r in rows} == {'UET'} and len(rows) == 277
 
     def test_uet_pds_types(self, cmd_tshark, capture_file, test_env):
-        '''Every PDS type, including the reserved and the undefined ones.'''
+        '''Every PDS type, including the reserved and the undefined ones.
+        Type 15 is RODL: frame 231 with a zeroed header and the requests
+        of frames 266-277.'''
         rows = self.fields(cmd_tshark, capture_file, test_env, ['uet.pds.type'])
         counts = {}
         for r in rows:
             counts[r[0]] = counts.get(r[0], 0) + 1
         assert counts == {
-            '0': 1, '2': 82, '3': 46, '4': 4, '5': 3, '6': 3, '7': 29, '8': 9,
+            '0': 1, '2': 82, '3': 46, '4': 4, '5': 3, '6': 3, '7': 32, '8': 9,
             '9': 4, '10': 14, '11': 19, '12': 1, '13': 41, '14': 5,
-            '15': 1, '16': 1, '17': 1, '31': 1,
+            '15': 10, '16': 1, '17': 1, '31': 1,
         }
 
     def test_uet_ses(self, cmd_tshark, capture_file, test_env):
         '''All 16 SES opcodes of the standard request header and the
         extension headers: atomic, dual operand atomic (compare and
-        swap), rendezvous.'''
+        swap), rendezvous. Frame 271 has two more atomic headers, behind
+        Unified Local requests.'''
         rows = self.fields(cmd_tshark, capture_file, test_env,
                            ['uet.ses.std.opcode'], '-Y', 'uet.ses.std.opcode')
         assert sorted({int(r[0]) for r in rows}) == list(range(16))
         for field, count in (('uet.ses.comp_swap_ext_hdr', 72),
-                             ('uet.ses.atomic_op_ext_hdr', 40),
+                             ('uet.ses.atomic_op_ext_hdr', 41),
                              ('uet.ses.rendv_ext_hdr', 2)):
             rows = self.fields(cmd_tshark, capture_file, test_env, ['frame.number'],
                                '-Y', field)
@@ -166352,10 +166357,10 @@ class TestDissectUetCoverage:
         (IPv4 and IPv6 over UDP, and over IP with the entropy header) and
         the bad ones do not.'''
         rows = self.fields(cmd_tshark, capture_file, test_env,
-                           ['uet.crc.status'], '-Y', 'frame.number >= 251')
+                           ['uet.crc.status'], '-Y', 'frame.number in {251..265}')
         assert [r[0] for r in rows] == ['2'] * 15
         rows = self.fields(cmd_tshark, capture_file, test_env,
-                           ['uet.crc.status'], '-Y', 'frame.number >= 251',
+                           ['uet.crc.status'], '-Y', 'frame.number in {251..265}',
                            '-o', 'uet.validate_crc:TRUE')
         assert [r[0] for r in rows] == ['1', '0', '1', '1', '0'] * 3
 
@@ -166366,6 +166371,88 @@ class TestDissectUetCoverage:
                            ['frame.number'], '-Y', 'uet.crc',
                            '-o', 'uet.has_crc:FALSE')
         assert rows == []
+
+    def rodl(self, cmd_tshark, capture_file, test_env, *fields):
+        '''The given fields of frames 266-277, every occurrence, with the
+        CRC validated.'''
+        return self.fields(cmd_tshark, capture_file, test_env, fields,
+                           '-Y', 'frame.number >= 266', '-E', 'occurrence=a',
+                           '-o', 'uet.validate_crc:TRUE')
+
+    def test_uet_rodl(self, cmd_tshark, capture_file, test_env):
+        '''RODL requests (PDS type 15) have the RUD/ROD header and a cack
+        flag that turns clear_psn_offset into the low 16 bits of the
+        reverse direction CACK PSN. The CRC is good over IPv4, IPv6 and
+        IP protocol 253.'''
+        rows = self.rodl(cmd_tshark, capture_file, test_env,
+                         'uet.pds.type', 'uet.crc.status', 'uet.pds.psn',
+                         'uet.pds.flags.syn', 'uet.pds.flags.ar', 'uet.pds.flags.cack',
+                         'uet.pds.flags.retx', 'uet.pds.rev_cack_psn_lsb',
+                         'uet.pds.clear_psn_offset')
+        assert [r[0] for r in rows] == ['15', '7', '15', '15', '15', '15', '7', '7',
+                                        '15', '15', '15', '15']
+        assert [r[1] for r in rows] == ['1'] * 12
+        assert [r[2] for r in rows] == ['1000', '', '1001', '1002', '1002', '1003', '', '',
+                                        '1004', '1005', '1006', '1007']
+        requests = [r for r in rows if r[0] == '15']
+        assert [r[3] for r in requests] == ['True'] + ['False'] * 8
+        assert [r[4] for r in requests] == ['True'] + ['False'] * 8
+        assert [r[5] for r in requests] == ['False', 'False', 'True'] + ['False'] * 6
+        assert [r[6] for r in requests] == ['False'] * 3 + ['True'] + ['False'] * 5
+        # With cack the 16 bit field is the reverse CACK PSN, otherwise
+        # the clear PSN offset.
+        assert [r[7] for r in requests] == ['', '', '0x1234'] + [''] * 6
+        assert [r[8] for r in requests] == ['0', '-1', ''] + ['-1'] * 6
+
+    def test_uet_unified_local_requests(self, cmd_tshark, capture_file, test_env):
+        '''Packed UET_HDR_REQUEST_LCL headers: the message count, address
+        compression with the chain of UE 1.1 Table 3-14, an inherited
+        extension header, padding, the atomic header and the request
+        length extension.'''
+        rows = self.rodl(cmd_tshark, capture_file, test_env,
+                         'frame.number', 'uet.ses.lcl.msg_count', 'uet.ses.lcl.ac',
+                         'uet.ses.lcl.opcode', 'uet.ses.lcl.target_address',
+                         'uet.ses.lcl.address_offset', 'uet.ses.lcl.ext_hdr',
+                         'uet.ses.lcl.padding', 'uet.ses.lcl.length',
+                         'uet.ses.lcl.job_id', '_ws.col.info')
+        by = {int(r[0]): r for r in rows}
+        assert [by[n][1] for n in sorted(by)] == ['1', '1', '2', '4', '3', '3', '4', '2',
+                                                  '1', '2', '1', '1']
+        assert by[268][2] == 'False,True' and by[268][3] == '1,1'
+        assert by[268][4] == '0x0000000200103500'
+        # Table 3-14: offsets +256, -768 and +32493056 from the address
+        # before.
+        assert by[269][5] == '256,-768,32493056'
+        assert by[269][4] == '0x0000000200103500,0x0000000200103200,0x0000000202000000'
+        # The second message takes the 4 byte extension header from the
+        # first; the third has none, so it cannot use ac. 53 bytes of
+        # payload are padded to 56.
+        assert by[270][2] == 'False,True,False'
+        assert by[270][6] == '55535231,55535232'
+        assert by[270][7] == '000000'
+        # Atomic and fetching atomic, then a write.
+        assert by[271][3] == '3,4,1'
+        # 4100 bytes need the request length extension.
+        assert by[274][8] == '4100'
+        # A last payload of 5 bytes is not padded.
+        assert by[275][3] == '0,1' and by[275][7] == ''
+        assert {r[9] for r in rows if r[9]} <= {'90', '90,90', '90,90,90', '90,90,90,90'}
+        assert by[269][10].endswith('UET_READ + UET_READ + UET_READ + UET_READ')
+
+    def test_uet_unified_local_responses(self, cmd_tshark, capture_file, test_env):
+        '''Packed UET_HDR_RESPONSE_DATA_LCL headers in ACKs: opcodes,
+        return codes, payload lengths and an extension header.'''
+        rows = self.rodl(cmd_tshark, capture_file, test_env,
+                         'frame.number', 'uet.ses.lcl.msg_count', 'uet.ses.lcl.rsp.opcode',
+                         'uet.ses.lcl.rsp.return_code', 'uet.ses.lcl.rsp.payload_length',
+                         'uet.ses.lcl.ext_hdr', 'uet.ses.lcl.data')
+        rows = [r for r in rows if r[2]]
+        assert [r[:5] for r in rows] == [
+            ['267', '1', '2', '1', '64'],
+            ['272', '4', '1,1,1,1', '1,1,1,29', '0,0,0,0'],
+            ['273', '2', '2,0', '1,1', '6,0'],
+        ]
+        assert rows[2][5] == '4558544844523038' and rows[2][6] == '111111111111'
 
 
 class TestDissectUftp4:

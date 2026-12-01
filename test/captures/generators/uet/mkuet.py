@@ -15,6 +15,8 @@
 # has_crc preference is on by default); the frames of the CRC section carry
 # CRC32C values computed over the bytes the specification names (a plain
 # error-detecting code, no keys), good and bad ones, for uet.validate_crc.
+# The last section has RODL requests and ACKs with the Unified Local semantic
+# headers of UE Specification 1.1, all with good CRCs.
 import os
 import struct
 import sys
@@ -112,6 +114,8 @@ T_RESERVED, T_TSS, T_RUD, T_ROD, T_RUDI, T_RUDI_RESP, T_UUD, T_ACK, T_ACK_CC, \
     T_ACK_CCX, T_NACK, T_CTRL, T_NACK_CCX, T_RUD_CC, T_ROD_CC = range(15)
 NH_NONE, NH_SMALL, NH_MED, NH_STD, NH_RSP, NH_RSP_DATA, NH_RSP_DATA_SMALL = range(7)
 RETX, AR, SYN = 0x10, 0x08, 0x04
+# UE 1.1: RODL and the Unified Local profile
+T_RODL, NH_REQ_LCL, NH_RSP_DATA_LCL, CACK = 15, 7, 8, 0x20
 
 def pro(t, nh, flags=0):
     return struct.pack('>H', (t << 11) | (nh << 7) | flags)
@@ -126,6 +130,13 @@ def rud_req(t, nh, ses=b'', flags=0, clear=-3, psn=1000, spd=0x1111, dpd=0x2222,
     if t in (T_RUD_CC, T_ROD_CC):
         h += bytes([ccc]) + struct.pack('>I', credit)[1:]
     return h + ses + payload
+
+def rodl_req(nh, ses=b'', flags=0, f16=-1, psn=1000, spd=0x0011, dpd=0x0022, psn_off=0):
+    """RODL request, general format (UE 1.1 Figure 3-67): the RUD/ROD layout,
+    where f16 is clear_psn_offset or, with CACK, the low 16 bits of the
+    reverse direction CACK PSN."""
+    return pro(T_RODL, nh, flags) + struct.pack('>HIHH', f16 & 0xffff, psn, spd,
+                                               psn_off if flags & SYN else dpd) + ses
 
 def rudi(t, nh, ses=b'', pkt_id=77, payload=b''):
     return pro(t, nh) + struct.pack('>HI', 0, pkt_id) + ses + payload
@@ -202,6 +213,40 @@ def cswap_ext(op, dtype=7, sem=3):
 
 def rendv_ext():
     return struct.pack('>IIQQ', 8192, 0x01020304, 0x1000, 0xfedcba9876543210)
+
+def lcl_reqs(msgs, job=0x5a):
+    """Packed UET_HDR_REQUEST_LCL headers (UE 1.1 Figures 3-17 and 3-19). A
+    message is (opcode, address, payload or the length of a read, extension
+    header, atomic header). The first one has the 12 byte header (ac = 0); a
+    later one has the 8 byte header with an address offset (ac = 1) when its
+    extension header is as long as the one of the last ac = 0 header.
+    Payloads are padded to 4 bytes, except the last one."""
+    out, prev, prev_ehl = b'', None, None
+    for i, (op, addr, body, ext, amo) in enumerate(msgs):
+        mm = 0x40 if i < len(msgs) - 1 else 0
+        length, data = (body, b'') if isinstance(body, int) else (len(body), body)
+        ehl = (0, 4, 8, 16).index(len(ext))
+        if prev is not None and ehl == prev_ehl and length < 4096:
+            out += bytes([0x80 | mm | op]) + struct.pack('>I', job << 12 | length)[1:] + \
+                struct.pack('>i', addr - prev)
+        else:
+            out += bytes([mm | op]) + struct.pack('>I', job << 12 | (length & 0xfff))[1:] + \
+                struct.pack('>Q', (length >> 12) << 62 | ehl << 60 | addr)
+            prev_ehl = ehl
+        out += ext + amo + data + (b'\0' * (-len(data) % 4) if mm else b'')
+        prev = addr
+    return out
+
+def lcl_rsps(msgs):
+    """Packed UET_HDR_RESPONSE_DATA_LCL headers (UE 1.1 Figure 3-28). A message
+    is (opcode, return code, payload, extension header)."""
+    out = b''
+    for i, (opcode, rc, data, ext) in enumerate(msgs):
+        mm = 0x40 if i < len(msgs) - 1 else 0
+        out += bytes([mm | opcode, rc]) + \
+            struct.pack('>H', (0, 4, 8, 16).index(len(ext)) << 14 | len(data)) + \
+            ext + data + (b'\0' * (-len(data) % 4) if mm else b'')
+    return out
 
 def rsp(opcode, rc=1, msgid=0x0042, rig=1, job=0x000102, mod=0, lst=0):
     return bytes([(lst << 6) | opcode, (1 << 6) | rc]) + struct.pack('>H', msgid) + \
@@ -281,7 +326,8 @@ def main(outdir):
     for ct in range(10):
         P(ctl(ct, flags=ct & 0x1c))
     P(ctl(6, flags=0x7f))
-    # --- reserved type: header only, and an undefined type (15..31)
+    # --- reserved type: header only, and an undefined type (16..31). Type 15
+    # is RODL: this one has a zeroed header and no semantic header
     P(pro(T_RESERVED, 0) + b'\0' * 6)
     for t in (15, 16, 17, 31):
         P(pro(t, 0) + b'\0' * 12)
@@ -311,9 +357,51 @@ def main(outdir):
         F.append(udp6(inner, crc='good'))
         F.append(ipproto(entropy(inner), crc='good'))
         F.append(ipproto(entropy(inner), crc='bad'))
+    # --- RODL and the Unified Local semantic headers (UE 1.1), with good CRCs
+    RODL = len(F)
+    R = lambda uet: F.append(udp4(uet, crc='good'))
+    WR, RD, AMO, FAMO = 0x01, 0x02, 0x03, 0x04
+    t314 = (0x200103400, 0x200103500, 0x200103200, 0x202000000)   # Table 3-14
+    one, two = bytes(range(256)), bytes(range(255, -1, -1))
+    # PDC setup with one read, and the ACK that returns its data
+    R(rodl_req(NH_REQ_LCL, lcl_reqs([(RD, t314[0], 64, b'', b'')]), flags=SYN | AR, f16=0))
+    R(ack(T_ACK, NH_RSP_DATA_LCL, lcl_rsps([(2, 1, bytes(range(64)), b'')])))
+    # two packed writes, the second one with a compressed address
+    R(rodl_req(NH_REQ_LCL, lcl_reqs([(WR, t314[0], one, b'', b''),
+                                     (WR, t314[1], two, b'', b'')]), psn=1001))
+    # cack: the reverse CACK PSN in place of clear_psn_offset; four reads with
+    # the address offsets of Table 3-14
+    R(rodl_req(NH_REQ_LCL, lcl_reqs([(RD, a, 64, b'', b'') for a in t314]),
+               flags=CACK, f16=0x1234, psn=1002))
+    # retransmission; a 4 byte extension header that the next message has
+    # too (ac = 1), then one without (ac = 0); a 53 byte payload padded to 56
+    R(rodl_req(NH_REQ_LCL, lcl_reqs([(WR, 0x3000, b'\xaa' * 53, b'USR1', b''),
+                                     (WR, 0x3040, b'\xbb' * 16, b'USR2', b''),
+                                     (WR, 0x3080, b'\xcc' * 8, b'', b'')]),
+               flags=RETX, psn=1002))
+    # atomic and fetching atomic, each with the atomic header, and a write
+    R(rodl_req(NH_REQ_LCL, lcl_reqs([(AMO, 0x9000, struct.pack('>Q', 7), b'', amo_ext(0x01, 7, 0)),
+                                     (FAMO, 0x9008, struct.pack('>Q', 1), b'', amo_ext(0x02, 7, 0)),
+                                     (WR, 0x9040, b'\x44' * 16, b'', b'')]), psn=1003))
+    # ACK with four packed responses, the last one RC_BAD_ADDR, and one with
+    # an 8 byte extension header
+    R(ack(T_ACK, NH_RSP_DATA_LCL, lcl_rsps([(1, 1, b'', b'')] * 3 + [(1, 0x1d, b'', b'')]),
+          cack=1003))
+    R(ack(T_ACK, NH_RSP_DATA_LCL, lcl_rsps([(2, 1, b'\x11' * 6, b'EXTHDR08'),
+                                           (0, 1, b'', b'')]), cack=1003))
+    # 4100 bytes: the request length extension
+    R(rodl_req(NH_REQ_LCL, lcl_reqs([(WR, 0x10000, b'\x5a' * 4100, b'', b'')]), psn=1004))
+    # a no-op, and a last payload that is not a multiple of 4 bytes
+    R(rodl_req(NH_REQ_LCL, lcl_reqs([(0x00, 0, 0, b'', b''),
+                                     (WR, 0x4000, b'\xee' * 5, b'', b'')]), psn=1005))
+    # over IPv6, and over IP protocol 253 with the entropy header
+    F.append(udp6(rodl_req(NH_REQ_LCL, lcl_reqs([(WR, t314[0], one[:32], b'', b'')]),
+                           psn=1006), crc='good'))
+    F.append(ipproto(entropy(rodl_req(NH_REQ_LCL, lcl_reqs([(RD, t314[0], 64, b'', b'')]),
+                                      psn=1007)), crc='good'))
     write(os.path.join(outdir, 'uet-coverage.pcap'), F)
     with open(os.path.join(outdir, 'layout.txt'), 'w') as f:
-        f.write('entropy %d\ncrc %d\ntotal %d\n' % (ENT + 1, CRC0 + 1, len(F)))
+        f.write('entropy %d\ncrc %d\nrodl %d\ntotal %d\n' % (ENT + 1, CRC0 + 1, RODL + 1, len(F)))
 
     # ---- malformed capture
     M = []
@@ -382,6 +470,18 @@ def main(outdir):
     bad_ip = bytearray(ipproto(entropy(ack(T_ACK)), crc='good'))
     bad_ip[16:18] = struct.pack('>H', 21)      # total length: header plus 1
     M.append(bytes(bad_ip))
+    # Unified Local: a request header cut short, in its fixed part and in the
+    # address; MM set with nothing behind it; the first header with ac = 1; a
+    # payload, an extension header and a response that run past the end
+    wr = lcl_reqs([(0x01, 0x3000, b'\xaa' * 16, b'USR1', b'')])
+    for cut in (3, 9):
+        Q(rodl_req(NH_REQ_LCL, wr[:cut]))
+    Q(rodl_req(NH_REQ_LCL, bytes([wr[0] | 0x40]) + wr[1:]))
+    Q(rodl_req(NH_REQ_LCL, bytes([0x80 | 0x01]) + b'\0\0\x04' + struct.pack('>i', 8) + b'data'))
+    Q(rodl_req(NH_REQ_LCL, wr[:-6]))
+    Q(rodl_req(NH_REQ_LCL, wr[:14]))
+    Q(ack(T_ACK, NH_RSP_DATA_LCL, lcl_rsps([(2, 1, b'\x11' * 32, b'')])[:20]))
+    Q(ack(T_ACK, NH_RSP_DATA_LCL, lcl_rsps([(1, 1, b'', b'')] * 2)[:6]))
     write(os.path.join(outdir, 'uet-coverage-malformed.pcap'), M)
 
 main(sys.argv[1] if len(sys.argv) > 1 else '.')

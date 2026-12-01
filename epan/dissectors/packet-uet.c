@@ -12,6 +12,9 @@
 /*
  * Protocol specification:
  * https://ultraethernet.org/wp-content/uploads/sites/20/2025/10/UE-Specification-1.0.1.pdf
+ *
+ * RODL and the Unified Local profile headers follow UE Specification 1.1:
+ * https://ultraethernet.org/specification
  */
 
 #include "config.h"
@@ -26,6 +29,7 @@
 #include <epan/tfs.h>
 #include <epan/crc32-tvb.h>
 #include <wsutil/crc32.h>
+#include <wsutil/str_util.h>
 
 #include "packet-ip.h"
 #include "packet-ipv6.h"
@@ -56,6 +60,9 @@ static int hf_uet_pds_ctl_type;
 static int hf_uet_pds_flags;
 static int hf_uet_pds_flags_m;
 static int hf_uet_pds_flags_retx;
+static int hf_uet_pds_flags_cack;
+static int hf_uet_pds_flags_rsvd_rodl;
+static int hf_uet_pds_rev_cack_psn_lsb;
 static int hf_uet_pds_flags_ar;
 static int hf_uet_pds_flags_p;
 static int hf_uet_pds_flags_nt;
@@ -176,6 +183,33 @@ static int hf_uet_ses_small_req_flags_rel;
 static int hf_uet_ses_small_req_flags_rsvd;
 static int hf_uet_ses_small_req_flags_eom;
 static int hf_uet_ses_small_req_flags_som;
+
+//SES Unified Local profile (UET_HDR_REQUEST_LCL, UET_HDR_RESPONSE_DATA_LCL)
+static int hf_uet_ses_lcl_msg;
+static int hf_uet_ses_lcl_msg_count;
+static int hf_uet_ses_lcl_ac;
+static int hf_uet_ses_lcl_mm;
+static int hf_uet_ses_lcl_opcode;
+static int hf_uet_ses_lcl_ver;
+static int hf_uet_ses_lcl_dc;
+static int hf_uet_ses_lcl_ie;
+static int hf_uet_ses_lcl_job_id;
+static int hf_uet_ses_lcl_req_length;
+static int hf_uet_ses_lcl_rle;
+static int hf_uet_ses_lcl_ehl;
+static int hf_uet_ses_lcl_address;
+static int hf_uet_ses_lcl_address_offset;
+static int hf_uet_ses_lcl_total_length;
+static int hf_uet_ses_lcl_target_address;
+static int hf_uet_ses_lcl_ext_hdr;
+static int hf_uet_ses_lcl_data;
+static int hf_uet_ses_lcl_padding;
+static int hf_uet_ses_lcl_rsp_rsvd;
+static int hf_uet_ses_lcl_rsp_opcode;
+static int hf_uet_ses_lcl_rsp_ver;
+static int hf_uet_ses_lcl_rsp_return_code;
+static int hf_uet_ses_lcl_rsp_ehl;
+static int hf_uet_ses_lcl_rsp_payload_length;
 static int hf_uet_ses_small_req_flags_rsv2;
 static int hf_uet_ses_small_req_req_length;
 static int hf_uet_ses_small_req_index_generation;
@@ -225,12 +259,14 @@ static int ett_uet_ses_rendv_ext_hdr;
 static int ett_uet_ses_comp_swap_ext_hdr;
 static int ett_uet_ses_small_req_flags;
 static int ett_uet_ses_med_req_flags;
+static int ett_uet_ses_lcl_msg;
 
 static expert_field ei_uet_pds_hdr_len_invalid;
 static expert_field ei_uet_pds_rud_rod_hdr_len_invalid;
 static expert_field ei_uet_pds_ack_ext_hdr_len_invalid;
 static expert_field ei_uet_ses_rsp_opcode_invalid;
 static expert_field ei_uet_ses_hdr_len_invalid;
+static expert_field ei_uet_ses_lcl_first_ac;
 static expert_field ei_uet_tss_hdr_len_invalid;
 static expert_field ei_uet_crc_bad;
 
@@ -267,6 +303,7 @@ static bool uet_validate_crc = false;
 #define UET_PDS_TYPE_NACK_CCX   12
 #define UET_PDS_TYPE_RUD_CC_REQ 13
 #define UET_PDS_TYPE_ROD_CC_REQ 14
+#define UET_PDS_TYPE_RODL_REQ   15
 
 //TSS
 static const value_string uet_tss_type_vals[] = {
@@ -293,6 +330,7 @@ static const value_string uet_pds_opcode_type_vals[] = {
     { UET_PDS_TYPE_NACK_CCX,    "NACK CCX"},
     { UET_PDS_TYPE_RUD_CC_REQ,  "RUD CC Request"},
     { UET_PDS_TYPE_ROD_CC_REQ,  "ROD CC Request"},
+    { UET_PDS_TYPE_RODL_REQ,    "RODL Request"},
     { 0, NULL }
 };
 
@@ -314,6 +352,7 @@ static const value_string uet_pds_opcode_type_vals_for_info[] = {
     { UET_PDS_TYPE_NACK_CCX,    "NACK_CCX"},
     { UET_PDS_TYPE_RUD_CC_REQ,  "RUD_CC_REQ"},
     { UET_PDS_TYPE_ROD_CC_REQ,  "ROD_CC_REQ"},
+    { UET_PDS_TYPE_RODL_REQ,    "RODL_REQ"},
     { 0, NULL }
 };
 
@@ -324,6 +363,8 @@ static const value_string uet_pds_opcode_type_vals_for_info[] = {
 #define UET_PDS_NH_RSP                4 /* SES response header */
 #define UET_PDS_NH_RSP_DATA           5 /* SES response header with data */
 #define UET_PDS_NH_RSP_DATA_SMALL     6 /* SES tiny response header with data */
+#define UET_PDS_NH_REQ_LCL            7 /* Unified Local SES request header */
+#define UET_PDS_NH_RSP_DATA_LCL       8 /* Unified Local SES response header */
 
 static const value_string uet_pds_nh_type_vals[] = {
     { UET_PDS_NH_NONE,              "NO SES"},
@@ -333,6 +374,8 @@ static const value_string uet_pds_nh_type_vals[] = {
     { UET_PDS_NH_RSP,               "SES RESPONSE"},
     { UET_PDS_NH_RSP_DATA,          "SES RESPONSE DATA"},
     { UET_PDS_NH_RSP_DATA_SMALL,    "SES RESPONSE DATA_SMALL"},
+    { UET_PDS_NH_REQ_LCL,           "SES REQUEST LCL"},
+    { UET_PDS_NH_RSP_DATA_LCL,      "SES RESPONSE DATA_LCL"},
     { 0, NULL }
 };
 static value_string_ext uet_pds_nh_vals_ext = VALUE_STRING_EXT_INIT(uet_pds_nh_type_vals);
@@ -345,6 +388,8 @@ static const value_string uet_pds_nh_type_vals_for_tree[] = {
     { UET_PDS_NH_RSP,               "RESPONSE"},
     { UET_PDS_NH_RSP_DATA,          "RESPONSE DATA"},
     { UET_PDS_NH_RSP_DATA_SMALL,    "RESPONSE DATA_SMALL"},
+    { UET_PDS_NH_REQ_LCL,           "REQUEST LCL"},
+    { UET_PDS_NH_RSP_DATA_LCL,      "RESPONSE DATA_LCL"},
     { 0, NULL }
 };
 
@@ -356,6 +401,8 @@ static const value_string uet_pds_nh_type_vals_for_info[] = {
     { UET_PDS_NH_RSP,               "RESP"},
     { UET_PDS_NH_RSP_DATA,          "RESP_DATA"},
     { UET_PDS_NH_RSP_DATA_SMALL,    "RESP_DATA_SMALL"},
+    { UET_PDS_NH_REQ_LCL,           "REQ_LCL"},
+    { UET_PDS_NH_RSP_DATA_LCL,      "RESP_DATA_LCL"},
     { 0, NULL }
 };
 
@@ -448,6 +495,7 @@ static value_string_ext uet_ses_opcode_vals_ext = VALUE_STRING_EXT_INIT(uet_ses_
 #define UET_PDS_RUD_ROD_FLAGS_RETX      0x10
 #define UET_PDS_RUD_ROD_FLAGS_AR        0x08
 #define UET_PDS_RUD_ROD_FLAGS_SYN       0x04
+#define UET_PDS_RODL_FLAGS_CACK          0x20
 
 #define UET_PDS_ACK_FLAGS_M             0x20
 #define UET_PDS_ACK_FLAGS_P             0x08
@@ -713,6 +761,14 @@ static const true_false_string uet_ses_std_rel_str = {
 #define UET_AMO_VENDOR0 0xE0
 #define UET_AMO_RESERVED 0xFF
 
+static const value_string uet_ses_lcl_ehl_vals[] = {
+    { 0, "No extension header" },
+    { 1, "4 bytes" },
+    { 2, "8 bytes" },
+    { 3, "16 bytes" },
+    { 0, NULL }
+};
+
 #define UET_COMMON_HDR_SIZE             4
 #define UET_PDS_RUD_ROD_MIN_HDR_LEN     12
 #define UET_PDS_RUD_ROD_CC_MIN_HDR_LEN  16
@@ -723,6 +779,9 @@ static const true_false_string uet_ses_std_rel_str = {
 #define UET_SES_SMALL_REQ_MIN_HDR_LEN   20
 #define UET_SES_MEDIUM_REQ_MIN_HDR_LEN  32
 #define UET_SES_RESP_HDR_LEN            12
+#define UET_SES_LCL_REQ_HDR_LEN         12
+#define UET_SES_LCL_REQ_AC_HDR_LEN      8
+#define UET_SES_LCL_RSP_HDR_LEN         4
 #define UET_SES_STD_MIN_HDR_LEN         44
 #define UET_TSS_MIN_HDR_LEN             12
 
@@ -1211,6 +1270,252 @@ dissect_ses_resp_data_small(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t
     return (offset - orig_offset);
 }
 
+/* Offset of the first byte after the SES headers and payloads, i.e. where the UET CRC (if any) starts. */
+static unsigned
+uet_ses_payload_end(tvbuff_t* tvb)
+{
+    unsigned len = tvb_reported_length(tvb);
+
+    if (uet_has_crc && (len >= UET_CRC_LEN)) {
+        len -= UET_CRC_LEN;
+    }
+    return len;
+}
+
+/* Extension header, payload and padding that follow a Unified Local header.
+ * A payload that is not a multiple of 4 bytes is zero-padded to a 4-byte boundary.
+ */
+static unsigned
+dissect_ses_lcl_trailer(proto_tree* msg_tree, proto_item* msg_item, tvbuff_t* tvb, packet_info* pinfo,
+    unsigned offset, unsigned end, unsigned ehl, bool atomic, unsigned data_len, bool more)
+{
+    static const unsigned ehl_bytes[] = { 0, 4, 8, 16 };
+    unsigned orig_offset = offset;
+    unsigned ext_len = ehl_bytes[ehl & 0x3];
+
+    if (ext_len > 0) {
+        if (offset + ext_len > end) {
+            expert_add_info_format(pinfo, msg_item, &ei_uet_ses_hdr_len_invalid,
+                "SES LCL extension header (%u bytes) runs past the end of the packet", ext_len);
+            return end - orig_offset;
+        }
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_ext_hdr, tvb, offset, ext_len, ENC_NA);
+        offset += ext_len;
+    }
+
+    if (atomic) {
+        offset += dissect_ses_atomic_hdr(msg_tree, tvb, pinfo, offset);
+    }
+
+    if (data_len > 0) {
+        if (offset + data_len > end) {
+            expert_add_info_format(pinfo, msg_item, &ei_uet_ses_hdr_len_invalid,
+                "SES LCL payload (%u bytes) runs past the end of the packet", data_len);
+            return end - orig_offset;
+        }
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_data, tvb, offset, data_len, ENC_NA);
+        offset += data_len;
+    }
+
+    if (data_len % 4) {
+        unsigned pad_len = 4 - (data_len % 4);
+
+        /* The next header starts on a 4-byte boundary. The last message may or may not be padded. */
+        if (!more) {
+            pad_len = MIN(pad_len, end - offset);
+        }
+        if ((pad_len > 0) && (offset + pad_len <= end)) {
+            proto_tree_add_item(msg_tree, hf_uet_ses_lcl_padding, tvb, offset, pad_len, ENC_NA);
+            offset += pad_len;
+        }
+    }
+
+    return (offset - orig_offset);
+}
+
+/* UET_HDR_REQUEST_LCL, UE 1.1 section 3.4.3.3.
+ * Figure 3-17 (ac = 0, 12 bytes) and Figure 3-19 (ac = 1, 8 bytes). Several requests can be
+ * packed into one PDS packet; ses.mm is set on every header except the last one.
+ */
+static int
+dissect_ses_lcl_req(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, packet_info* pinfo, unsigned offset)
+{
+    unsigned    orig_offset = offset;
+    unsigned    end = uet_ses_payload_end(tvb);
+    unsigned    count = 0;
+    unsigned    ehl = 0;
+    uint64_t    target_addr = 0;
+    bool        more = true;
+    proto_item* item;
+
+    while (more) {
+        proto_tree* msg_tree;
+        proto_item* msg_item;
+        unsigned    msg_offset = offset;
+        uint8_t     first;
+        uint8_t     opcode;
+        const char* opcode_str;
+        bool        ac;
+        bool        atomic;
+        unsigned    hdr_len;
+        uint32_t    length;
+        unsigned    data_len;
+
+        if (offset + UET_SES_LCL_REQ_AC_HDR_LEN > end) {
+            expert_add_info_format(pinfo, ses_item, &ei_uet_ses_hdr_len_invalid,
+                "SES LCL Req header must be at least %d bytes", UET_SES_LCL_REQ_AC_HDR_LEN);
+            break;
+        }
+
+        first = tvb_get_uint8(tvb, offset);
+        ac = (first & 0x80) != 0;
+        more = (first & 0x40) != 0;
+        opcode = first & 0x3f;
+        hdr_len = ac ? UET_SES_LCL_REQ_AC_HDR_LEN : UET_SES_LCL_REQ_HDR_LEN;
+
+        if (offset + hdr_len > end) {
+            expert_add_info_format(pinfo, ses_item, &ei_uet_ses_hdr_len_invalid,
+                "SES LCL Req header must be at least %u bytes", hdr_len);
+            break;
+        }
+        count++;
+
+        msg_item = proto_tree_add_item(ses_tree, hf_uet_ses_lcl_msg, tvb, offset, hdr_len, ENC_NA);
+        msg_tree = proto_item_add_subtree(msg_item, ett_uet_ses_lcl_msg);
+
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_ac, tvb, offset, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_mm, tvb, offset, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_opcode, tvb, offset, 1, ENC_BIG_ENDIAN);
+        offset += 1;
+
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_ver, tvb, offset, 3, ENC_BIG_ENDIAN);
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_dc, tvb, offset, 3, ENC_BIG_ENDIAN);
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_ie, tvb, offset, 3, ENC_BIG_ENDIAN);
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_job_id, tvb, offset, 3, ENC_BIG_ENDIAN);
+        proto_tree_add_item_ret_uint(msg_tree, hf_uet_ses_lcl_req_length, tvb, offset, 3, ENC_BIG_ENDIAN, &length);
+        offset += 3;
+
+        if (ac) {
+            /* The address is an offset from the target address of the previous request, and
+             * the extension header length is inherited from the last header with ac = 0. */
+            int32_t address_offset = tvb_get_ntohil(tvb, offset);
+
+            proto_tree_add_item(msg_tree, hf_uet_ses_lcl_address_offset, tvb, offset, 4, ENC_BIG_ENDIAN);
+            target_addr = (target_addr + (int64_t)address_offset) & UINT64_C(0x0FFFFFFFFFFFFFFF);
+            if (count == 1) {
+                expert_add_info(pinfo, msg_item, &ei_uet_ses_lcl_first_ac);
+            } else {
+                item = proto_tree_add_uint64(msg_tree, hf_uet_ses_lcl_target_address, tvb, offset, 4, target_addr);
+                proto_item_set_generated(item);
+            }
+            offset += 4;
+        } else {
+            uint64_t rle_ehl_address = tvb_get_ntoh64(tvb, offset);
+
+            proto_tree_add_item(msg_tree, hf_uet_ses_lcl_rle, tvb, offset, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item(msg_tree, hf_uet_ses_lcl_ehl, tvb, offset, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item(msg_tree, hf_uet_ses_lcl_address, tvb, offset, 8, ENC_BIG_ENDIAN);
+            ehl = (unsigned)((rle_ehl_address >> 60) & 0x3);
+            target_addr = rle_ehl_address & UINT64_C(0x0FFFFFFFFFFFFFFF);
+            if (rle_ehl_address >> 62) {
+                length |= (uint32_t)(rle_ehl_address >> 62) << 12;
+                item = proto_tree_add_uint(msg_tree, hf_uet_ses_lcl_total_length, tvb, offset, 1, length);
+                proto_item_set_generated(item);
+            }
+            offset += 8;
+        }
+
+        /* Reads return their data in the response; a no-op has none. */
+        data_len = ((opcode == UET_SES_OPCODE_READ) || (opcode == UET_SES_OPCODE_NO_OP)) ? 0 : length;
+        atomic = (opcode == UET_SES_OPCODE_ATOMIC) || (opcode == UET_SES_OPCODE_FETCHING_ATOMIC);
+
+        offset += dissect_ses_lcl_trailer(msg_tree, msg_item, tvb, pinfo, offset, end, ehl, atomic, data_len, more);
+
+        opcode_str = val_to_str(pinfo->pool, opcode, uet_ses_opcode_type_vals, "Unknown (%u)");
+        proto_item_set_len(msg_item, offset - msg_offset);
+        proto_item_append_text(msg_item, " %u: %s, %u byte%s", count, opcode_str, length, plurality(length, "", "s"));
+        if (count == 1) {
+            proto_item_append_text(ses_item, ", Type: %s", opcode_str);
+        }
+        col_append_fstr(pinfo->cinfo, COL_INFO, "%s%s", (count == 1) ? ", " : " + ", opcode_str);
+    }
+
+    item = proto_tree_add_uint(ses_tree, hf_uet_ses_lcl_msg_count, tvb, orig_offset, offset - orig_offset, count);
+    proto_item_set_generated(item);
+    if (count > 1) {
+        proto_item_append_text(ses_item, ", %u messages", count);
+    }
+
+    return (offset - orig_offset);
+}
+
+/* UET_HDR_RESPONSE_DATA_LCL, UE 1.1 Figure 3-28 (4 bytes). Responses are packed in the order
+ * of the requests they answer; ses.mm is set on every header except the last one.
+ */
+static int
+dissect_ses_lcl_rsp(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, packet_info* pinfo, unsigned offset)
+{
+    unsigned    orig_offset = offset;
+    unsigned    end = uet_ses_payload_end(tvb);
+    unsigned    count = 0;
+    bool        more = true;
+    proto_item* item;
+
+    while (more) {
+        proto_tree* msg_tree;
+        proto_item* msg_item;
+        unsigned    msg_offset = offset;
+        uint32_t    opcode;
+        const char* opcode_str;
+        uint32_t    return_code;
+        uint32_t    ehl;
+        uint32_t    length;
+
+        if (offset + UET_SES_LCL_RSP_HDR_LEN > end) {
+            expert_add_info_format(pinfo, ses_item, &ei_uet_ses_hdr_len_invalid,
+                "SES LCL Response header len must be %d", UET_SES_LCL_RSP_HDR_LEN);
+            break;
+        }
+        count++;
+
+        msg_item = proto_tree_add_item(ses_tree, hf_uet_ses_lcl_msg, tvb, offset, UET_SES_LCL_RSP_HDR_LEN, ENC_NA);
+        msg_tree = proto_item_add_subtree(msg_item, ett_uet_ses_lcl_msg);
+
+        more = (tvb_get_uint8(tvb, offset) & 0x40) != 0;
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_rsp_rsvd, tvb, offset, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_mm, tvb, offset, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item_ret_uint(msg_tree, hf_uet_ses_lcl_rsp_opcode, tvb, offset, 1, ENC_BIG_ENDIAN, &opcode);
+        offset += 1;
+
+        proto_tree_add_item(msg_tree, hf_uet_ses_lcl_rsp_ver, tvb, offset, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item_ret_uint(msg_tree, hf_uet_ses_lcl_rsp_return_code, tvb, offset, 1, ENC_BIG_ENDIAN, &return_code);
+        offset += 1;
+
+        proto_tree_add_item_ret_uint(msg_tree, hf_uet_ses_lcl_rsp_ehl, tvb, offset, 2, ENC_BIG_ENDIAN, &ehl);
+        proto_tree_add_item_ret_uint(msg_tree, hf_uet_ses_lcl_rsp_payload_length, tvb, offset, 2, ENC_BIG_ENDIAN, &length);
+        offset += 2;
+
+        offset += dissect_ses_lcl_trailer(msg_tree, msg_item, tvb, pinfo, offset, end, ehl, false, length, more);
+
+        opcode_str = val_to_str(pinfo->pool, opcode, uet_ses_rsp_opcode_vals, "Unknown (%u)");
+        proto_item_set_len(msg_item, offset - msg_offset);
+        proto_item_append_text(msg_item, " %u: %s, %s, %u byte%s", count, opcode_str,
+            val_to_str(pinfo->pool, return_code, uet_ses_rsp_return_code_vals, "Unknown (%u)"),
+            length, plurality(length, "", "s"));
+        if (count == 1) {
+            proto_item_append_text(ses_item, ", Type: %s", opcode_str);
+        }
+    }
+
+    item = proto_tree_add_uint(ses_tree, hf_uet_ses_lcl_msg_count, tvb, orig_offset, offset - orig_offset, count);
+    proto_item_set_generated(item);
+    if (count > 1) {
+        proto_item_append_text(ses_item, ", %u messages", count);
+    }
+
+    return (offset - orig_offset);
+}
+
 static int
 dissect_ses(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item* uet_item, int offset, uint8_t pds_next_hdr)
 {
@@ -1269,6 +1574,14 @@ dissect_ses(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item*
         //UET_RESPONSE_W_DATA Figure 1-17
         offset += dissect_ses_resp_data_small(ses_tree, ses_item, tvb, pinfo, offset);
         break;
+    case UET_PDS_NH_REQ_LCL:
+        //One or more Unified Local requests, each followed by its payload
+        offset += dissect_ses_lcl_req(ses_tree, ses_item, tvb, pinfo, offset);
+        break;
+    case UET_PDS_NH_RSP_DATA_LCL:
+        //One or more Unified Local responses, each followed by its payload
+        offset += dissect_ses_lcl_rsp(ses_tree, ses_item, tvb, pinfo, offset);
+        break;
     default:
         break;
     }
@@ -1294,12 +1607,17 @@ dissect_pds_rud_rod_req(tvbuff_t* tvb, packet_info* pinfo, proto_tree* pds_tree,
             UET_PDS_RUD_ROD_MIN_HDR_LEN);
     }
 
-    clear_psn_offset = tvb_get_ntohis(tvb, offset);
     psn = tvb_get_ntohl(tvb, offset + 2);
-    proto_tree_add_int_format_value(pds_tree, hf_uet_pds_clear_psn_offset, tvb, offset, 2, clear_psn_offset, "%+d", clear_psn_offset);
-    clear_psn = psn + clear_psn_offset;
-    item = proto_tree_add_uint(pds_tree, hf_uet_pds_clear_psn, tvb, offset, 2, clear_psn);
-    proto_item_set_generated(item);
+    if ((type == UET_PDS_TYPE_RODL_REQ) && (flags & UET_PDS_RODL_FLAGS_CACK)) {
+        /* UE 1.1 Table 3-41: the low 16 bits of the reverse direction CACK_PSN replace clear_psn_offset */
+        proto_tree_add_item(pds_tree, hf_uet_pds_rev_cack_psn_lsb, tvb, offset, 2, ENC_BIG_ENDIAN);
+    } else {
+        clear_psn_offset = tvb_get_ntohis(tvb, offset);
+        proto_tree_add_int_format_value(pds_tree, hf_uet_pds_clear_psn_offset, tvb, offset, 2, clear_psn_offset, "%+d", clear_psn_offset);
+        clear_psn = psn + clear_psn_offset;
+        item = proto_tree_add_uint(pds_tree, hf_uet_pds_clear_psn, tvb, offset, 2, clear_psn);
+        proto_item_set_generated(item);
+    }
     offset += 2;
     proto_tree_add_item(pds_tree, hf_uet_pds_psn, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
@@ -1522,6 +1840,19 @@ dissect_pds_flags(proto_tree* pds_tree, tvbuff_t* tvb, int offset, uint8_t type)
             proto_tree_add_bitmask(pds_tree, tvb, offset, hf_uet_pds_flags, ett_uet_pds_flags, fields, ENC_BIG_ENDIAN);
             break;
         }
+        case UET_PDS_TYPE_RODL_REQ:
+        {
+            static int * const fields[] = {
+                &hf_uet_pds_flags_cack,
+                &hf_uet_pds_flags_retx,
+                &hf_uet_pds_flags_ar,
+                &hf_uet_pds_flags_syn,
+                &hf_uet_pds_flags_rsvd_rodl,
+                NULL,
+            };
+            proto_tree_add_bitmask(pds_tree, tvb, offset, hf_uet_pds_flags, ett_uet_pds_flags, fields, ENC_BIG_ENDIAN);
+            break;
+        }
         case UET_PDS_TYPE_RUDI_REQ:
         case UET_PDS_TYPE_RUDI_RESP:
             proto_tree_add_item(pds_tree, hf_uet_pds_flags_rsvd_rudi, tvb, offset, 2, ENC_BIG_ENDIAN);
@@ -1624,6 +1955,7 @@ dissect_pds(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item*
     case UET_PDS_TYPE_ROD_REQ:
     case UET_PDS_TYPE_RUD_CC_REQ:
     case UET_PDS_TYPE_ROD_CC_REQ:
+    case UET_PDS_TYPE_RODL_REQ:
     {
         offset += dissect_pds_rud_rod_req(tvb, pinfo, pds_tree, pds_item, offset, flags, type);
 
@@ -2028,6 +2360,16 @@ proto_register_uet(void)
                 FT_UINT8, BASE_HEX, NULL, 0x63,
                 NULL, HFILL }
         },
+        { &hf_uet_pds_flags_cack,
+            { "Reverse CACK PSN (CACK)", "uet.pds.flags.cack",
+                FT_BOOLEAN, 8, TFS(&tfs_present_not_present), UET_PDS_RODL_FLAGS_CACK,
+                "Set when rev_cack_psn_lsb replaces clear_psn_offset", HFILL }
+        },
+        { &hf_uet_pds_flags_rsvd_rodl,
+            { "Reserved", "uet.pds.flags.rsvd_rodl",
+                FT_UINT8, BASE_HEX, NULL, 0x43,
+                NULL, HFILL }
+        },
         { &hf_uet_pds_flags_rsvd_uud,
             { "Reserved", "uet.pds.flags.rsvd_uud",
                 FT_UINT16, BASE_HEX, NULL, 0x003F,
@@ -2092,6 +2434,11 @@ proto_register_uet(void)
             { "Destination PDC ID", "uet.pds.dpdcid",
                 FT_UINT16, BASE_DEC, NULL, 0x0,
                 NULL, HFILL }
+        },
+        { &hf_uet_pds_rev_cack_psn_lsb,
+            { "Reverse CACK PSN (low 16 bits)", "uet.pds.rev_cack_psn_lsb",
+                FT_UINT16, BASE_HEX_DEC, NULL, 0x0,
+                "Low 16 bits of the cumulative ACK PSN for the reverse direction", HFILL }
         },
         { &hf_uet_pds_nack_psn,
             { "NACK PSN", "uet.pds.nack.psn",
@@ -2566,6 +2913,131 @@ proto_register_uet(void)
                 FT_UINT8, BASE_HEX, NULL, 0xc0,
                 NULL, HFILL }
         },
+        { &hf_uet_ses_lcl_msg,
+            { "Message", "uet.ses.lcl.msg",
+                FT_NONE, BASE_NONE, NULL, 0x0,
+                "One Unified Local request or response with its payload", HFILL }
+        },
+        { &hf_uet_ses_lcl_msg_count,
+            { "Messages in packet", "uet.ses.lcl.msg_count",
+                FT_UINT32, BASE_DEC, NULL, 0x0,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_ac,
+            { "Address Compression (AC)", "uet.ses.lcl.ac",
+                FT_BOOLEAN, 8, TFS(&tfs_yes_no), 0x80,
+                "The address is an offset from the previous request in the packet", HFILL }
+        },
+        { &hf_uet_ses_lcl_mm,
+            { "More Messages (MM)", "uet.ses.lcl.mm",
+                FT_BOOLEAN, 8, TFS(&tfs_yes_no), 0x40,
+                "Another semantic header follows this one's payload", HFILL }
+        },
+        { &hf_uet_ses_lcl_opcode,
+            { "Opcode", "uet.ses.lcl.opcode",
+                FT_UINT8, BASE_DEC | BASE_EXT_STRING, &uet_ses_opcode_vals_ext, 0x3f,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_ver,
+            { "Version", "uet.ses.lcl.ver",
+                FT_UINT24, BASE_DEC, NULL, 0xc00000,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_dc,
+            { "Delivery Complete (DC)", "uet.ses.lcl.dc",
+                FT_BOOLEAN, 24, TFS(&tfs_yes_no), 0x200000,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_ie,
+            { "Initiator Error (IE)", "uet.ses.lcl.ie",
+                FT_BOOLEAN, 24, TFS(&tfs_yes_no), 0x100000,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_job_id,
+            { "Job ID", "uet.ses.lcl.job_id",
+                FT_UINT24, BASE_DEC, NULL, 0x0ff000,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_req_length,
+            { "Request Length", "uet.ses.lcl.req_length",
+                FT_UINT24, BASE_DEC, NULL, 0x000fff,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_rle,
+            { "Request Length Extension (RLE)", "uet.ses.lcl.rle",
+                FT_UINT8, BASE_DEC, NULL, 0xc0,
+                "Most significant bits of the request length", HFILL }
+        },
+        { &hf_uet_ses_lcl_ehl,
+            { "Extension Header Length (EHL)", "uet.ses.lcl.ehl",
+                FT_UINT8, BASE_DEC, VALS(uet_ses_lcl_ehl_vals), 0x30,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_address,
+            { "Address", "uet.ses.lcl.address",
+                FT_UINT64, BASE_HEX, NULL, UINT64_C(0x0fffffffffffffff),
+                "Offset into the region identified by the Job ID", HFILL }
+        },
+        { &hf_uet_ses_lcl_address_offset,
+            { "Address Offset", "uet.ses.lcl.address_offset",
+                FT_INT32, BASE_DEC, NULL, 0x0,
+                "Two's complement offset from the target address of the previous request", HFILL }
+        },
+        { &hf_uet_ses_lcl_total_length,
+            { "Length", "uet.ses.lcl.length",
+                FT_UINT32, BASE_DEC, NULL, 0x0,
+                "Request length including the request length extension", HFILL }
+        },
+        { &hf_uet_ses_lcl_target_address,
+            { "Target Address", "uet.ses.lcl.target_address",
+                FT_UINT64, BASE_HEX, NULL, 0x0,
+                "Address of the previous request plus the address offset", HFILL }
+        },
+        { &hf_uet_ses_lcl_ext_hdr,
+            { "Extension Header", "uet.ses.lcl.ext_hdr",
+                FT_BYTES, BASE_NONE, NULL, 0x0,
+                "Implementation specific data", HFILL }
+        },
+        { &hf_uet_ses_lcl_data,
+            { "Payload", "uet.ses.lcl.data",
+                FT_BYTES, BASE_NONE, NULL, 0x0,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_padding,
+            { "Padding", "uet.ses.lcl.padding",
+                FT_BYTES, BASE_NONE, NULL, 0x0,
+                "Zero padding to the next 4-byte boundary", HFILL }
+        },
+        { &hf_uet_ses_lcl_rsp_rsvd,
+            { "Reserved", "uet.ses.lcl.rsp.rsvd",
+                FT_UINT8, BASE_HEX, NULL, 0x80,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_rsp_opcode,
+            { "Opcode", "uet.ses.lcl.rsp.opcode",
+                FT_UINT8, BASE_DEC | BASE_EXT_STRING, &uet_ses_rsp_opcode_vals_ext, 0x3f,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_rsp_ver,
+            { "Version", "uet.ses.lcl.rsp.ver",
+                FT_UINT8, BASE_DEC, NULL, 0xc0,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_rsp_return_code,
+            { "Return Code", "uet.ses.lcl.rsp.return_code",
+                FT_UINT8, BASE_DEC | BASE_EXT_STRING, &uet_ses_rsp_return_code_vals_ext, 0x3f,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_rsp_ehl,
+            { "Extension Header Length (EHL)", "uet.ses.lcl.rsp.ehl",
+                FT_UINT16, BASE_DEC, VALS(uet_ses_lcl_ehl_vals), 0xc000,
+                NULL, HFILL }
+        },
+        { &hf_uet_ses_lcl_rsp_payload_length,
+            { "Payload Length", "uet.ses.lcl.rsp.payload_length",
+                FT_UINT16, BASE_DEC, NULL, 0x3fff,
+                NULL, HFILL }
+        },
         { &hf_uet_ses_small_req_flags,
             { "Flags", "uet.ses.small_req.flags",
                 FT_UINT8, BASE_HEX, NULL, 0x0,
@@ -2774,7 +3246,8 @@ proto_register_uet(void)
         &ett_uet_ses_rendv_ext_hdr,
         &ett_uet_ses_comp_swap_ext_hdr,
         &ett_uet_ses_small_req_flags,
-        &ett_uet_ses_med_req_flags
+        &ett_uet_ses_med_req_flags,
+        &ett_uet_ses_lcl_msg
     };
 
     static ei_register_info ei_uet[] = {
@@ -2797,6 +3270,10 @@ proto_register_uet(void)
         { &ei_uet_ses_hdr_len_invalid,
             { "uet.ses.invalid_header", PI_MALFORMED, PI_ERROR,
                 "Invalid SES header length", EXPFILL }
+        },
+        { &ei_uet_ses_lcl_first_ac,
+            { "uet.ses.lcl.first_ac", PI_PROTOCOL, PI_WARN,
+                "The first Unified Local request in a packet must have AC cleared", EXPFILL }
         },
         { &ei_uet_tss_hdr_len_invalid,
             { "uet.tss.invalid_header", PI_MALFORMED, PI_ERROR,
