@@ -163,6 +163,11 @@ static int hf_mp2t_pointer;
  */
 #define MP2T_PROTO_DATA_STREAM 1
 #define MP2T_PROTO_DATA_PID 2
+/* Per frame (this pass only): number of PES calls made so far */
+#define MP2T_PROTO_DATA_PES_COUNT 3
+/* Per frame, file scope: the stream info resolved for the Nth PES call
+ * is stored under MP2T_PROTO_DATA_PES_BASE + N. */
+#define MP2T_PROTO_DATA_PES_BASE 0x10000
 
 static const value_string mp2t_sync_byte_vals[] = {
     { MP2T_SYNC_BYTE, "Correct" },
@@ -624,6 +629,10 @@ mp2t_add_stream_type(packet_info *pinfo, uint32_t pid, uint32_t stream_type)
 {
     mp2t_stream_key *stream;
 
+    if (PINFO_FD_VISITED(pinfo)) {
+        return;
+    }
+
     stream = (mp2t_stream_key *)p_get_proto_data(pinfo->pool, pinfo, proto_mp2t, MP2T_PROTO_DATA_STREAM);
     if (!stream) {
         return;
@@ -644,6 +653,10 @@ mp2t_add_registration_id(packet_info *pinfo, uint32_t pid, uint32_t registration
 {
     mp2t_stream_key *stream;
     uint32_t *stored_id;
+
+    if (PINFO_FD_VISITED(pinfo)) {
+        return;
+    }
 
     stream = (mp2t_stream_key *)p_get_proto_data(pinfo->pool, pinfo,
             proto_mp2t, MP2T_PROTO_DATA_STREAM);
@@ -673,16 +686,38 @@ mp2t_dissect_packet(tvbuff_t *tvb, const pid_analysis_data_t *pid_analysis,
             break;
         case pid_pload_pes:
         {
-            mpeg_pes_stream_info_t stream_info = {
-                .stream_type = (uint8_t)GPOINTER_TO_UINT(
-                    wmem_tree_lookup32_le(pid_analysis->stream_types, pinfo->num)),
-                .registration_id = 0,
-            };
-            uint32_t *registration_id = (uint32_t *)wmem_tree_lookup32_le(
-                pid_analysis->registration_ids, pinfo->num);
+            mpeg_pes_stream_info_t stream_info = { 0, 0 };
+            mpeg_pes_stream_info_t *saved_info;
+            unsigned call_num = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool,
+                        pinfo, proto_mp2t, MP2T_PROTO_DATA_PES_COUNT));
 
-            if (registration_id != NULL) {
-                stream_info.registration_id = *registration_id;
+            p_remove_proto_data(pinfo->pool, pinfo, proto_mp2t, MP2T_PROTO_DATA_PES_COUNT);
+            p_add_proto_data(pinfo->pool, pinfo, proto_mp2t,
+                    MP2T_PROTO_DATA_PES_COUNT, GUINT_TO_POINTER(call_num + 1));
+
+            /* The PMT and its PES can be in the same frame, so the lookup
+             * depends on what has been seen so far. Resolve it on the
+             * first pass and reuse the result on later passes. */
+            saved_info = (mpeg_pes_stream_info_t *)p_get_proto_data(wmem_file_scope(),
+                    pinfo, proto_mp2t, MP2T_PROTO_DATA_PES_BASE + call_num);
+            if (saved_info != NULL) {
+                stream_info = *saved_info;
+            } else {
+                uint32_t *registration_id;
+
+                stream_info.stream_type = (uint8_t)GPOINTER_TO_UINT(
+                    wmem_tree_lookup32_le(pid_analysis->stream_types, pinfo->num));
+                registration_id = (uint32_t *)wmem_tree_lookup32_le(
+                    pid_analysis->registration_ids, pinfo->num);
+                if (registration_id != NULL) {
+                    stream_info.registration_id = *registration_id;
+                }
+                if (!PINFO_FD_VISITED(pinfo)) {
+                    saved_info = wmem_new(wmem_file_scope(), mpeg_pes_stream_info_t);
+                    *saved_info = stream_info;
+                    p_add_proto_data(wmem_file_scope(), pinfo, proto_mp2t,
+                            MP2T_PROTO_DATA_PES_BASE + call_num, saved_info);
+                }
             }
 
             call_dissector_with_data(mpeg_pes_handle, tvb, pinfo, tree, &stream_info);
