@@ -4908,7 +4908,7 @@ dissect_nl80211_attrs(tvbuff_t *tvb, void *data, struct packet_netlink_data *nl_
             };
             uint32_t cipher_suite;
             int * const *cipher_suite_fields;
-            while (offset < offset_end) {
+            while (offset + 4 <= offset_end) {
                 cipher_suite = tvb_get_uint32(tvb, offset, nl_data->encoding);
                 cipher_suite_fields = ((cipher_suite >> 8) == OUI_RSN) ?
                     cipher_suite_80211_fields : cipher_suite_non80211_fields;
