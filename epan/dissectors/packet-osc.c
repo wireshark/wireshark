@@ -34,6 +34,7 @@
 
 #include <epan/packet.h>
 #include <epan/exceptions.h>
+#include <epan/expert.h>
 #include <epan/unit_strings.h>
 
 #include <wsutil/array.h>
@@ -359,6 +360,11 @@ static int ett_osc_message_header;
 static int ett_osc_blob;
 static int ett_osc_rgba;
 static int ett_osc_midi;
+
+static expert_field ei_osc_bundle_nesting;
+
+/* Maximum nesting of bundles inside bundles. */
+#define OSC_MAX_BUNDLE_DEPTH 32
 
 /* check for valid path string */
 static bool
@@ -729,13 +735,23 @@ dissect_osc_message(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti, proto_tre
 /* Dissect OSC bundle */
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_osc_bundle(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti, proto_tree *osc_tree, int offset, int len)
+dissect_osc_bundle(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti, proto_tree *osc_tree, int offset, int len, unsigned depth)
 {
     proto_tree  *bundle_tree;
     int          end = offset + len;
     uint32_t     sec;
     uint32_t     frac;
     nstime_t     ns = NSTIME_INIT_ZERO;
+
+    /*
+     * Bound the nesting with a counter passed down the calls, so that
+     * nothing is left behind in pinfo when an exception is thrown.
+     */
+    if(depth >= OSC_MAX_BUNDLE_DEPTH)
+    {
+        expert_add_info(pinfo, osc_tree, &ei_osc_bundle_nesting);
+        return -1;
+    }
 
     /* check for valid #bundle */
     if(tvb_strneql(tvb, offset, bundle_str, 8) != 0)
@@ -772,26 +788,19 @@ dissect_osc_bundle(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti, proto_tree
             continue;
 
         /* peek first bundle element char */
-        increment_dissection_depth(pinfo);
         switch(tvb_get_uint8(tvb, offset))
         {
             case '#': /* this is a bundle */
-                if(dissect_osc_bundle(tvb, pinfo, ti, bundle_tree, offset, size)) {
-                    decrement_dissection_depth(pinfo);
+                if(dissect_osc_bundle(tvb, pinfo, ti, bundle_tree, offset, size, depth + 1))
                     return -1;
-                }
                 break;
             case '/': /* this is a message */
-                if(dissect_osc_message(tvb, pinfo, ti, bundle_tree, offset, size)) {
-                    decrement_dissection_depth(pinfo);
+                if(dissect_osc_message(tvb, pinfo, ti, bundle_tree, offset, size))
                     return -1;
-                }
                 break;
             default:
-                decrement_dissection_depth(pinfo);
                 return -1; /* neither message nor bundle */
         }
-        decrement_dissection_depth(pinfo);
 
         /* check for integer overflow */
         if(size > INT_MAX - offset)
@@ -826,7 +835,7 @@ dissect_osc_pdu_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         switch(tvb_get_uint8(tvb, offset))
         {
             case '#': /* this is a bundle */
-                if(dissect_osc_bundle(tvb, pinfo, ti, osc_tree, offset, len))
+                if(dissect_osc_bundle(tvb, pinfo, ti, osc_tree, offset, len, 0))
                     return;
                 else
                     break;
@@ -1285,8 +1294,17 @@ proto_register_osc(void)
 
     proto_osc = proto_register_protocol("Open Sound Control Encoding", "OSC", "osc");
 
+    static ei_register_info ei[] = {
+        { &ei_osc_bundle_nesting, { "osc.bundle.nesting", PI_MALFORMED, PI_ERROR,
+                "Bundles nested too deeply", EXPFILL }}
+    };
+    expert_module_t *expert_osc;
+
     proto_register_field_array(proto_osc, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+
+    expert_osc = expert_register_protocol(proto_osc);
+    expert_register_field_array(expert_osc, ei, array_length(ei));
 
     osc_tcp_handle = register_dissector("osc.tcp", dissect_osc_tcp, proto_osc);
     osc_udp_handle = register_dissector("osc.udp", dissect_osc_udp, proto_osc);

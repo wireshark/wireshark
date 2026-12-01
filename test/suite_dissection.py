@@ -121217,7 +121217,10 @@ class TestDissectOsc:
     def test_osc_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every frame is OSC (frame 33 is an empty SLIP frame, which has no
         OSC item) and none is malformed or has an expert info, in one and
-        two passes.'''
+        two passes, except frame 37: its six 100-deep bundle nests are
+        reported as nested too deeply since "OSC: Fix the dissection depth
+        leak in nested bundles" (limit 32), and the valid PDU after them is
+        still decoded.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file(self.CAP),
                 '-Tfields', '-eframe.number', '-e_ws.col.protocol',
@@ -121231,7 +121234,13 @@ class TestDissectOsc:
                     '-Y', '_ws.malformed || _ws.expert',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            assert stdout.split() == ['37']
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file(self.CAP),
+                '-Y', 'frame.number == 37',
+                '-Tfields', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.strip().split(',') == ['Bundles nested too deeply'] * 6
 
     def test_osc_arguments(self, cmd_tshark, capture_file, test_env):
         '''All argument types of one message, and the MIDI variants.'''
