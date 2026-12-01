@@ -635,8 +635,11 @@ TimeSynchronizationAssistanceInformation/uuTimeSynchronizationErrorBudget DISPLA
     unsigned i;
 
     for (i = 0; i < wmem_array_get_count(ngap_data->supported_ta->plmn); i++) {
+      uint64_t k = (((uint64_t)*(uint32_t*)wmem_array_index(ngap_data->supported_ta->plmn, i)) << 24) | ngap_data->supported_ta->tac;
+      if (wmem_map_contains(ngap_data->ngap_conv->nbiot_ta, &k))
+        continue;
       key = wmem_new(wmem_file_scope(), uint64_t);
-      *key = (((uint64_t)*(uint32_t*)wmem_array_index(ngap_data->supported_ta->plmn, i)) << 24) | ngap_data->supported_ta->tac;
+      *key = k;
       wmem_map_insert(ngap_data->ngap_conv->nbiot_ta, key, GUINT_TO_POINTER(1));
     }
   }
@@ -678,18 +681,7 @@ TimeSynchronizationAssistanceInformation/uuTimeSynchronizationErrorBudget DISPLA
     return offset;
 
   subtree = proto_item_add_subtree(actx->created_item, ett_ngap_NGAP_Message);
-  {
-    unsigned depth = p_get_proto_depth(actx->pinfo, proto_ngap);
-    if (depth >= NGAP_MAX_MESSAGE_NESTING) {
-      expert_add_info(actx->pinfo, actx->created_item, &ei_ngap_too_deep);
-      return offset;
-    }
-    p_set_proto_depth(actx->pinfo, proto_ngap, depth + 1);
-    increment_dissection_depth(actx->pinfo);
-    call_dissector(ngap_handle, parameter_tvb, actx->pinfo, subtree);
-    decrement_dissection_depth(actx->pinfo);
-    p_set_proto_depth(actx->pinfo, proto_ngap, depth);
-  }
+  ngap_dissect_nested_message(parameter_tvb, actx->pinfo, subtree, actx->created_item);
 
 #.FN_BODY NGRANTraceID VAL_PTR = &parameter_tvb
   tvbuff_t *parameter_tvb;

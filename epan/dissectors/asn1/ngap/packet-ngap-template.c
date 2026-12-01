@@ -666,6 +666,41 @@ ngap_depth_restore(packet_info *pinfo, const ngap_depth_state_t *state)
   ngap_get_private_data(pinfo)->ie_nesting = state->ie_nesting;
 }
 
+/* Dissect an NGAP-Message inside an NGAP message. The nested message
+ * overwrites the message state of the outer one, restore it afterwards. */
+static void
+ngap_dissect_nested_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_item *item)
+{
+  struct ngap_private_data *volatile ngap_data = ngap_get_private_data(pinfo);
+  unsigned depth = p_get_proto_depth(pinfo, proto_ngap);
+  volatile uint32_t procedure_code, message_type, handover_type_value;
+  volatile uint8_t transparent_container_type;
+  ngap_depth_state_t state;
+
+  if (depth >= NGAP_MAX_MESSAGE_NESTING) {
+    expert_add_info(pinfo, item, &ei_ngap_too_deep);
+    return;
+  }
+  procedure_code = ngap_data->procedure_code;
+  message_type = ngap_data->message_type;
+  handover_type_value = ngap_data->handover_type_value;
+  transparent_container_type = ngap_data->transparent_container_type;
+  ngap_depth_save(pinfo, &state);
+  p_set_proto_depth(pinfo, proto_ngap, depth + 1);
+  increment_dissection_depth(pinfo);
+  TRY {
+    call_dissector(ngap_handle, tvb, pinfo, tree);
+  }
+  FINALLY {
+    ngap_depth_restore(pinfo, &state);
+    ngap_data->procedure_code = procedure_code;
+    ngap_data->message_type = message_type;
+    ngap_data->handover_type_value = handover_type_value;
+    ngap_data->transparent_container_type = transparent_container_type;
+  }
+  ENDTRY;
+}
+
 static void set_message_label(asn1_ctx_t *actx, int type)
 {
   const char *label = val_to_str_ext_const(type, &mtype_names_ext, "Unknown");
@@ -1132,7 +1167,7 @@ find_n2_info_content(char *json_data, jsmntok_t *token, const char *n2_info_cont
  * and not once per part that refers to it. */
 typedef struct {
     tvbuff_t *json_tvb;
-    char *json_data;
+    char *json_copy;
     jsmntok_t *tokens;
 } ngap_json_cache_t;
 
@@ -1146,11 +1181,11 @@ ngap_get_json(packet_info *pinfo, tvbuff_t *json_tvb)
         return jc;
     jc = wmem_new0(pinfo->pool, ngap_json_cache_t);
     jc->json_tvb = json_tvb;
-    jc->json_data = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
-    ret = json_parse(jc->json_data, NULL, 0);
+    jc->json_copy = (char*)tvb_get_string_enc(pinfo->pool, json_tvb, 0, tvb_reported_length(json_tvb), ENC_UTF_8|ENC_NA);
+    ret = json_parse(jc->json_copy, NULL, 0);
     if (ret > 0) {
         jc->tokens = wmem_alloc_array(pinfo->pool, jsmntok_t, ret);
-        if (json_parse(jc->json_data, jc->tokens, ret) <= 0)
+        if (json_parse(jc->json_copy, jc->tokens, ret) <= 0)
             jc->tokens = NULL;
     }
     p_remove_proto_data(pinfo->pool, pinfo, proto_ngap, 1);
@@ -1175,7 +1210,8 @@ dissect_ngap_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
   jc = ngap_get_json(pinfo, json_tvb);
   if (!jc->tokens)
     return 0;
-  json_data = jc->json_data;
+  /* json_get_string() unescapes in place: work on a pristine copy */
+  json_data = wmem_strdup(pinfo->pool, jc->json_copy);
   tokens = jc->tokens;
   cur_tok = json_get_object(json_data, tokens, "n2InfoContainer");
   if (!cur_tok) {
