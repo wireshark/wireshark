@@ -1145,6 +1145,7 @@ static int hf_nas_5gs_home_epdg_id_cont_len;
 static int hf_nas_5gs_home_epdg_fqdn;
 
 static expert_field ei_nas_5gs_extraneous_data;
+static expert_field ei_nas_5gs_invalid_len;
 static expert_field ei_nas_5gs_unknown_pd;
 static expert_field ei_nas_5gs_mm_unknown_msg_type;
 static expert_field ei_nas_5gs_sm_unknown_msg_type;
@@ -3670,12 +3671,23 @@ de_nas_5gs_mm_pld_cont(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
                     }
                     curr_offset += opt_ie_len;
                 }
-                type_backup = nas5gs_data->payload_container_type;
-                nas5gs_data->payload_container_type = payload_type;
-                /* N.B. this recursive call can overwrite nas5gs_data->payload_container_type */
-                de_nas_5gs_mm_pld_cont(tvb, subtree, pinfo, curr_offset, payload_len - (curr_offset - entry_offset), NULL, 0);
+                if (curr_offset - entry_offset > payload_len) {
+                    proto_tree_add_expert(subtree, pinfo, &ei_nas_5gs_invalid_len, tvb, entry_offset, payload_len);
+                    break;
+                }
+                if (payload_type == 15) {
+                    /* Multiple payloads cannot be nested */
+                    proto_tree_add_expert(subtree, pinfo, &ei_nas_5gs_invalid_len, tvb, curr_offset, payload_len - (curr_offset - entry_offset));
+                } else {
+                    type_backup = nas5gs_data->payload_container_type;
+                    nas5gs_data->payload_container_type = payload_type;
+                    /* N.B. this recursive call can overwrite nas5gs_data->payload_container_type */
+                    /* Each entry is dissected from a tvb of its own length so entries cannot overlap */
+                    de_nas_5gs_mm_pld_cont(tvb_new_subset_length(tvb, curr_offset, payload_len - (curr_offset - entry_offset)),
+                                           subtree, pinfo, 0, payload_len - (curr_offset - entry_offset), NULL, 0);
+                    nas5gs_data->payload_container_type = type_backup;
+                }
                 curr_offset = entry_offset + payload_len;
-                nas5gs_data->payload_container_type = type_backup;
             }
         }
         break;
@@ -18369,6 +18381,7 @@ proto_register_nas_5gs(void)
 
     static ei_register_info ei[] = {
     { &ei_nas_5gs_extraneous_data, { "nas-5gs.extraneous_data", PI_PROTOCOL, PI_NOTE, "Extraneous Data, dissector bug or later version spec (report to wireshark.org)", EXPFILL }},
+    { &ei_nas_5gs_invalid_len, { "nas-5gs.invalid_len", PI_MALFORMED, PI_ERROR, "Invalid length", EXPFILL }},
     { &ei_nas_5gs_unknown_pd,{ "nas-5gs.unknown_pd", PI_PROTOCOL, PI_ERROR, "Unknown protocol discriminator", EXPFILL } },
     { &ei_nas_5gs_mm_unknown_msg_type,{ "nas-5gs.mm.unknown_msg_type", PI_PROTOCOL, PI_WARN, "Unknown Message Type", EXPFILL } },
     { &ei_nas_5gs_sm_unknown_msg_type,{ "nas-5gs.sm.unknown_msg_type", PI_PROTOCOL, PI_WARN, "Unknown Message Type", EXPFILL } },
