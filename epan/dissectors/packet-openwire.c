@@ -1290,6 +1290,23 @@ dissect_openwire_command(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, in
     return (offset - startOffset);
 }
 
+/* Dissect the command and restore the dissection depth if a nested type
+ * throws: tcp_dissect_pdus() continues with the next PDU after an exception. */
+static int
+dissect_openwire_command_restore_depth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int command)
+{
+    unsigned saved_depth = pinfo->dissection_depth;
+    volatile int used = 0;
+
+    TRY {
+        used = dissect_openwire_command(tvb, pinfo, tree, offset, command);
+    } FINALLY {
+        pinfo->dissection_depth = saved_depth;
+    } ENDTRY;
+
+    return used;
+}
+
 static int
 dissect_openwire(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
@@ -1334,7 +1351,7 @@ dissect_openwire(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
         }
 
         offset += 4;
-        offset += dissect_openwire_command(tvb, pinfo, openwireroot_tree, offset, iCommand);
+        offset += dissect_openwire_command_restore_depth(tvb, pinfo, openwireroot_tree, offset, iCommand);
         if (tvb_reported_length_remaining(tvb, offset) > 0)
         {
             expert_add_info_format(pinfo, tree, &ei_openwire_command_not_supported, "OpenWire command fields unknown to Wireshark: %d", iCommand);
