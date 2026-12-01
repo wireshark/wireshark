@@ -1159,14 +1159,8 @@ static unsigned
 nfs_name_snoop_matched_hash(const void *k)
 {
 	const nfs_name_snoop_key_t *key = (const nfs_name_snoop_key_t *)k;
-	int i;
-	unsigned hash;
 
-	hash = key->key;
-	for (i=0; i<key->fh_length; i++)
-		hash ^= key->fh[i];
-
-	return hash;
+	return (unsigned)(key->key ^ wmem_strong_hash(key->fh, key->fh_length));
 }
 
 
@@ -2438,7 +2432,8 @@ dissect_fhandle_data(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_t
 {
 	/* this is to set up fhandle display filters to find both packets
 	   of an RPC call */
-	if (nfs_fhandle_reqrep_matching && (!hidden) ) {
+	/* Valid handles are at most 128 bytes (NFSv4): do not build huge keys */
+	if (nfs_fhandle_reqrep_matching && (!hidden) && fhlen <= 128) {
 		nfs_fhandle_data_t *old_fhd = NULL;
 
 		if ( !pinfo->fd->visited ) {
