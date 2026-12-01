@@ -2918,7 +2918,9 @@ static uint32_t dissect_bfw_bundle(tvbuff_t *tvb, proto_tree *tree, packet_info 
         bit_offset += iq_width;
         proto_item_append_text(bfw_ti, "I%u=%f ", w, value);
 
-        tap_bfws_info->i[tap_bfws_info->i_count++] = value;
+        if (tap_bfws_info->i_count < array_length(tap_bfws_info->i)) {
+            tap_bfws_info->i[tap_bfws_info->i_count++] = value;
+        }
 
         /* Q */
         /* Get bits, and convert to float. */
@@ -2934,7 +2936,9 @@ static uint32_t dissect_bfw_bundle(tvbuff_t *tvb, proto_tree *tree, packet_info 
         bit_offset += iq_width;
         proto_item_append_text(bfw_ti, "Q%u=%f)", w, value);
 
-        tap_bfws_info->q[tap_bfws_info->q_count++] = value;
+        if (tap_bfws_info->q_count < array_length(tap_bfws_info->q)) {
+            tap_bfws_info->q[tap_bfws_info->q_count++] = value;
+        }
     }
 
     if (!non_zero_weights_seen) {
@@ -3847,7 +3851,9 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                                          (bfwcomphdr_iq_width+7)/8, value);
                     bit_offset += bfwcomphdr_iq_width;
                     proto_item_append_text(bfw_ti, "I=%f ", value);
-                    tap_bfws_info->i[tap_bfws_info->i_count++] = value;
+                    if (tap_bfws_info->i_count < array_length(tap_bfws_info->i)) {
+            tap_bfws_info->i[tap_bfws_info->i_count++] = value;
+        }
 
                     /* Leave a gap between I and Q values */
                     proto_item_append_text(bfw_ti, "  ");
@@ -3868,7 +3874,9 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     proto_item_append_text(bfw_ti, "Q=%f", value);
 
                     proto_item_append_text(bfw_ti, ")");
-                    tap_bfws_info->q[tap_bfws_info->q_count++] = value;
+                    if (tap_bfws_info->q_count < array_length(tap_bfws_info->q)) {
+            tap_bfws_info->q[tap_bfws_info->q_count++] = value;
+        }
 
                     proto_item_set_len(bfw_ti, (bit_offset+7)/8  - bfw_offset);
                 }
