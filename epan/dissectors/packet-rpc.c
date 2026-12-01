@@ -1843,13 +1843,16 @@ dissect_rpc_indir_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 			   Prepare the value data.
 			   Not all of it is needed for handling indirect
 			   calls, so we set a bunch of items to 0. */
-			rpc_call = wmem_new(store ? wmem_file_scope() : pinfo->pool, rpc_call_info_value);
+			rpc_call = wmem_new0(store ? wmem_file_scope() : pinfo->pool, rpc_call_info_value);
 			rpc_call->req_num = 0;
 			rpc_call->rep_num = 0;
 			rpc_call->prog = prog;
 			rpc_call->vers = vers;
 			rpc_call->proc = proc;
 			rpc_call->private_data = NULL;
+			rpc_call->xid = xid;
+			rpc_call->request = true;
+			rpc_call->req_time = pinfo->abs_ts;
 
 			/*
 			 * XXX - what about RPCSEC_GSS?
