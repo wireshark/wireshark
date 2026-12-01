@@ -2152,12 +2152,15 @@ ncp_eid_hash_insert(uint32_t nw_eid)
     return request_eid_value;
 }
 
+#define NCP_MAX_EPOCH_LOOKBACK 16
+
 /* Returns the ncp_rec*, or NULL if not found. */
 static ncp_req_hash_value*
 ncp_hash_lookup(conversation_t *conversation, uint8_t nw_sequence, uint32_t pkt_num)
 {
     ncp_req_hash_key  request_key;
     ncp_req_hash_value *temp_value;
+    unsigned          i;
 
     request_key.conversation = conversation;
     /* Find unique sequence number */
@@ -2166,11 +2169,13 @@ ncp_hash_lookup(conversation_t *conversation, uint8_t nw_sequence, uint32_t pkt_
     /* Since masking of sequence number utilizes the packet number as
      * part of its algorithm, it is possible for a packet to sit right
      * on the boundary and fail. (depending on number of packets in trace)
-     * Loop through all the previous sequence numbers in the hash to see
-     * if the original request packet can be found.
+     * Loop through the previous sequence numbers in the hash to see
+     * if the original request packet can be found. The loop is bounded
+     * (NCP_MAX_EPOCH_LOOKBACK epochs of 16 frames) so that a reply
+     * without a request does not cost a lookup per earlier epoch.
      */
     temp_value = (ncp_req_hash_value *)wmem_map_lookup(ncp_req_hash, &request_key);
-    while(!temp_value)
+    for (i = 0; !temp_value && i < NCP_MAX_EPOCH_LOOKBACK; i++)
     {
        request_key.nw_sequence_long = request_key.nw_sequence_long-0x10000;
        if((request_key.nw_sequence_long & 0xffff0000) == 0){
