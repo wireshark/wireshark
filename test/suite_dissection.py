@@ -121791,6 +121791,33 @@ class TestDissectOsiTp:
             '79\teth:ethertype:ip:data', '80\teth:ethertype:ip:data',
             '81\teth:ethertype:ip:cotp:data', '82\teth:ethertype:ip:cotp:data']
 
+    def test_cotp_reassembly_state(self, cmd_tshark, capture_file, test_env):
+        '''cotp_reassembly.pcap.gz, TPKT on TCP port 102: frame 1 holds two
+        complete class 2 TSDUs (DT without and with EOT) that use one
+        dst-ref, and must not pass a NULL tvb on in two passes ("COTP: Do not
+        pass a NULL tvb to the subdissectors"). Frames 2-5: a CR, a class 0 DT
+        sent before the CC that sets the reference, the CC and another DT; a
+        DT shows the same dst-ref in one and two passes ("COTP: Fix per-pass
+        state and the variable part decoding").'''
+        cap = capture_file('cotp_reassembly.pcap.gz')
+        expected = [
+            '1\tCOTP\tDT TPDU (0) dst-ref: 0x1234 EOT',
+            '2\tCOTP\tCR TPDU src-ref: 0x1111 dst-ref: 0x0000',
+            '3\tCOTP\tDT TPDU (0) dst-ref: 0x0000 EOT',
+            '4\tCOTP\tCC TPDU src-ref: 0x2222 dst-ref: 0x1111',
+            '5\tCOTP\tDT TPDU (0) dst-ref: 0x2222 EOT',
+        ]
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == expected
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00600000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == []
+
 
 class TestDissectOsmoTrx:
     # osmo_trx_coverage.pcapng.gz: Exported PDU frames naming osmo_trxd (1-159)
