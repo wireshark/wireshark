@@ -340,6 +340,7 @@ typedef struct _ntlmssp_info {
 } ntlmssp_info;
 
 #define NTLMSSP_PACKET_INFO_KEY 1
+#define NTLMSSP_CHALLENGE_INFO_KEY 2
 /* If this struct exists in the payload_decrypt, then we have already
    decrypted it once */
 typedef struct _ntlmssp_packet_info {
@@ -1416,8 +1417,13 @@ dissect_ntlmssp_blob (tvbuff_t *tvb, packet_info *pinfo,
   *end = blob_offset + blob_length;
 
   if (blob_length < NTLMSSP_BLOB_MAX_SIZE) {
-    result->length = blob_length;
-    result->contents = (uint8_t *)tvb_memdup(wmem_file_scope(), tvb, blob_offset, blob_length);
+    if (result->contents != NULL && result->length == blob_length) {
+      /* Dissected before: reuse the copy instead of allocating another. */
+      tvb_memcpy(tvb, result->contents, blob_offset, blob_length);
+    } else {
+      result->length = blob_length;
+      result->contents = (uint8_t *)tvb_memdup(wmem_file_scope(), tvb, blob_offset, blob_length);
+    }
   } else {
     expert_add_info_format(pinfo, tf, &ei_ntlmssp_v2_key_too_long,
                            "NTLM v2 key is %d bytes long, too big for our %d buffer", blob_length, NTLMSSP_BLOB_MAX_SIZE);
@@ -1760,6 +1766,13 @@ dissect_ntlmv2_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
   proto_tree *ntlmv2_tree = NULL;
   const int   orig_offset = offset;
 
+  if (len < 44) {
+    /* The fixed part of an NTLMv2_RESPONSE is 16 + 28 bytes. */
+    proto_tree_add_expert(tree, pinfo, &ei_ntlmssp_target_info_invalid,
+                          tvb, offset, len);
+    return offset+len;
+  }
+
   /* XXX - make sure we don't go past len? */
   if (tree) {
     ntlmv2_item = proto_tree_add_item(
@@ -1910,6 +1923,7 @@ dissect_ntlmssp_challenge (tvbuff_t *tvb, packet_info *pinfo, int offset,
   bool            unicode_strings   = false;
   uint8_t         tmp[8];
   uint8_t         sspkey[NTLMSSP_KEY_LEN]; /* NTLMSSP cipher key */
+  ntlmssp_info   *frame_info;
   int             ssp_key_len;  /* Either 8 or 16 (40 bit or 128) */
 
   /*
@@ -1959,7 +1973,13 @@ dissect_ntlmssp_challenge (tvbuff_t *tvb, packet_info *pinfo, int offset,
    *      (in whatever order). Thus it seems to me that "multiple exchanges" might not be
    *      handled well depending on the order that frames are visited after the initial dissection.
    */
-  if (!conv_ntlmssp_info || memcmp(tmp, conv_ntlmssp_info->server_challenge, 8) != 0) {
+  frame_info = PINFO_FD_VISITED(pinfo) ?
+      (ntlmssp_info *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ntlmssp, NTLMSSP_CHALLENGE_INFO_KEY) : NULL;
+  if (frame_info) {
+    /* Seen before: reuse the state created for this frame the first time. */
+    conv_ntlmssp_info = frame_info;
+    conversation_add_proto_data(conversation, proto_ntlmssp, conv_ntlmssp_info);
+  } else if (!conv_ntlmssp_info || memcmp(tmp, conv_ntlmssp_info->server_challenge, 8) != 0) {
     conv_ntlmssp_info = wmem_new0(wmem_file_scope(), ntlmssp_info);
     wmem_register_callback(wmem_file_scope(), ntlmssp_sessions_destroy_cb, conv_ntlmssp_info);
     /* Insert the flags into the conversation */
@@ -2015,6 +2035,9 @@ dissect_ntlmssp_challenge (tvbuff_t *tvb, packet_info *pinfo, int offset,
       }
     }
     conversation_add_proto_data(conversation, proto_ntlmssp, conv_ntlmssp_info);
+  }
+  if (!PINFO_FD_VISITED(pinfo)) {
+    p_add_proto_data(wmem_file_scope(), pinfo, proto_ntlmssp, NTLMSSP_CHALLENGE_INFO_KEY, conv_ntlmssp_info);
   }
   offset += 8;
 
@@ -2327,6 +2350,7 @@ dissect_ntlmssp_auth (tvbuff_t *tvb, packet_info *pinfo, int offset,
   data_end = MAX(data_end, item_end);
 
   sessionblob.length = 0;
+  sessionblob.contents = NULL;
   if (offset < data_start) {
     /* Session Key */
     offset = dissect_ntlmssp_blob(tvb, pinfo, ntlmssp_tree, offset,
@@ -2898,7 +2922,8 @@ decrypt_verifier(tvbuff_t *tvb, packet_info *pinfo)
         check_buf = (uint8_t *)wmem_alloc(pinfo->pool, packet_ntlmssp_info->payload_len+4);
         tvb_memcpy(tvb, &sequence, packet_ntlmssp_info->verifier_offset+8, 4);
         memcpy(check_buf, &sequence, 4);
-        memcpy(check_buf+4, packet_ntlmssp_info->decrypted_payload, packet_ntlmssp_info->payload_len);
+        if (packet_ntlmssp_info->payload_len > 0)
+          memcpy(check_buf+4, packet_ntlmssp_info->decrypted_payload, packet_ntlmssp_info->payload_len);
         if (ws_hmac_buffer(GCRY_MD_MD5, calculated_md5, check_buf, (int)(packet_ntlmssp_info->payload_len+4), sign_key, NTLMSSP_KEY_LEN)) {
           return;
         }
@@ -3270,7 +3295,8 @@ dissect_ntlmssp_NTLM_REMOTE_SUPPLEMENTAL_CREDENTIAL(tvbuff_t *tvb, int offset, p
 	if (EncryptedCredsSize == 0)
 		return offset;
 
-	if (tvb_captured_length(tvb) < (36 + EncryptedCredsSize))
+	if (tvb_captured_length(tvb) < 36 ||
+	    EncryptedCredsSize > tvb_captured_length(tvb) - 36)
 		return offset;
 
 	proto_tree_add_item(subtree, hf_ntlmssp_NTLM_REMOTE_SUPPLEMENTAL_CREDENTIAL_EncryptedCreds,
