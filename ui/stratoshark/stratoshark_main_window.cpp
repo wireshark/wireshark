@@ -376,7 +376,7 @@ StratosharkMainWindow::StratosharkMainWindow(QWidget *parent) :
 #ifdef HAVE_SOFTWARE_UPDATE
     main_ui_->actionHelpCheckUpdates->setEnabled(SoftwareUpdate::plattformSupported());
 #else
-    delete main_ui_->actionHelpCheckUpdates;
+    main_ui_->actionHelpCheckUpdates->setVisible(false);
 #endif
 
     menu_groups_ = QList<register_stat_group_t>()

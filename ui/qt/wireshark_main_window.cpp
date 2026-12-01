@@ -411,7 +411,7 @@ WiresharkMainWindow::WiresharkMainWindow(QWidget *parent) :
 #ifdef HAVE_SOFTWARE_UPDATE
     main_ui_->actionHelpCheckUpdates->setEnabled(SoftwareUpdate::plattformSupported());
 #else
-    delete main_ui_->actionHelpCheckUpdates;
+    main_ui_->actionHelpCheckUpdates->setVisible(false);
 #endif
 
 #if defined(HAVE_LIBNL) && defined(HAVE_NL80211)
