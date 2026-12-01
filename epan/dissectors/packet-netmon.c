@@ -409,6 +409,15 @@ dissect_netmon_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
 	ti = proto_tree_add_item(tree, proto_netmon_header, tvb, 0, 0, ENC_NA);
 	header_tree = proto_item_add_subtree(ti, ett_netmon_header);
 
+	/* Only records of Network Monitor files have the netmon pseudo-header;
+	 * when reached in any other way, for example through Exported PDU,
+	 * the pseudo-header holds something else. */
+	if (pinfo->rec->rec_type != REC_TYPE_PACKET ||
+	    pinfo->rec->rec_header.packet_header.pkt_encap != WTAP_ENCAP_NETMON_HEADER) {
+		call_data_dissector(tvb, pinfo, tree);
+		return tvb_captured_length(tvb);
+	}
+
 	if (pinfo->pseudo_header->netmon.title != NULL) {
 		ti = proto_tree_add_string(header_tree, hf_netmon_header_title_comment, tvb, 0, 0, (char*)pinfo->pseudo_header->netmon.title);
 		proto_item_set_generated(ti);
