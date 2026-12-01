@@ -485,7 +485,7 @@ dissect_nts_ke(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
             conv_data->req_frame = (direction == DIRECTION_REQUEST) ? pinfo->num : 0;
             conv_data->resp_frame = (direction == DIRECTION_RESPONSE) ? pinfo->num : 0;
             conversation_add_proto_data(conv, proto_nts_ke, conv_data);
-        } else {
+        } else if(!PINFO_FD_VISITED(pinfo)) {
             conv_data->req_frame = (direction == DIRECTION_REQUEST) ? pinfo->num : conv_data->req_frame;
             conv_data->resp_frame = (direction == DIRECTION_RESPONSE) ? pinfo->num : conv_data->resp_frame;
         }
