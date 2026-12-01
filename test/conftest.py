@@ -287,6 +287,7 @@ def features(cmd_tshark, make_env):
         have_mit_kerberos='Kerberos (MIT)' in tshark_v,
         have_gcrypt_1_10=gcry_m and gcry_ver >= (1, 10),
         have_gnutls='+GnuTLS' in tshark_v,
+        have_lz4='+LZ4' in tshark_v,
         have_pkcs11='PKCS#11' in tshark_v,
         have_brotli='+brotli' in tshark_v,
         have_zstd='+Zstandard' in tshark_v,
