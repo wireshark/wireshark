@@ -531,10 +531,10 @@ struct obdii_packet_info
 	packet_info *pinfo;
 	uint32_t can_id;
 
-	uint8_t data_bytes;
+	uint32_t data_bytes;
 	uint8_t mode;
 
-	uint8_t value_bytes;
+	uint32_t value_bytes;
 	int value_offset;
 	uint8_t valueA, valueB, valueC, valueD, valueE;
 };
@@ -1341,7 +1341,8 @@ dissect_obdii_response(tvbuff_t *tvb, struct obdii_packet_info *oinfo, proto_tre
 		return tvb_captured_length(tvb);
 	}
 
-	oinfo->value_bytes = oinfo->data_bytes - OBDII_VAL_OFF;
+	/* The mode and PID take the first two bytes. */
+	oinfo->value_bytes = oinfo->data_bytes >= OBDII_VAL_OFF ? oinfo->data_bytes - OBDII_VAL_OFF : 0;
 
 	if (oinfo->value_bytes >= 1) oinfo->valueA = tvb_get_uint8(tvb, OBDII_VAL_OFF);
 	if (oinfo->value_bytes >= 2) oinfo->valueB = tvb_get_uint8(tvb, OBDII_VAL_OFF + 1);
@@ -1374,7 +1375,7 @@ dissect_obdii_iso15765(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 	proto_tree *obdii_tree;
 	proto_item *ti;
 
-	uint8_t data_bytes;
+	uint32_t data_bytes;
 	uint8_t mode;
 	bool id_is_query;
 	bool id_is_response;
@@ -1468,7 +1469,7 @@ dissect_obdii_uds(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     proto_tree               *obdii_tree;
     proto_item               *ti;
 
-    uint8_t                   data_bytes;
+    uint32_t                  data_bytes;
     uint8_t                   mode;
     bool                      response;
 
