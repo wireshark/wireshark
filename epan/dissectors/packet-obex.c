@@ -1082,6 +1082,9 @@ static value_string_ext bip_application_parameters_vals_ext = VALUE_STRING_EXT_I
 void proto_register_obex(void);
 void proto_reg_handoff_obex(void);
 
+/* Longest path kept per SetPath response; longer ones become unknown. */
+#define OBEX_MAX_PATH_LEN 1024
+
 static void
 save_path(packet_info *pinfo, const char *current_path, const char *name,
         bool go_up, obex_proto_data_t *obex_proto_data)
@@ -1133,7 +1136,9 @@ save_path(packet_info *pinfo, const char *current_path, const char *name,
             }
         }
 
-        if (name && *name == '\0')
+        if (name && *name != '\0' && strlen(current_path) + strlen(name) + 1 > OBEX_MAX_PATH_LEN)
+            path = path_unknown;
+        else if (name && *name == '\0')
             path = path_root;
         else if (name && current_path == path_root)
             path = wmem_strdup_printf(wmem_file_scope(), "/%s", name);
