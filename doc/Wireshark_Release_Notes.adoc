@@ -182,6 +182,7 @@ ETSI TS 102 232-1 LI-PS-PDU (LI-PS-PDU)
 Fortinet Single Sign On - Collector Agent to FortiGate (FSSO FortiGate)
 IEEE 1609.3 WAVE Service Advertisement (WSA)
 Network MIDI 2.0
+Redis Cluster Bus (RCMB)
 TNC-2 Monitor Format (TNC2)
 UrBackup
 --

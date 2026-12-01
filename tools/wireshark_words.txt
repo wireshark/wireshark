@@ -1161,6 +1161,7 @@ foffset
 followup
 fondelli
 foobar
+forceack
 format0
 forti
 fortigate
@@ -1827,6 +1828,8 @@ meterset
 metre
 metres
 mfgfield
+mflags
+mfstart
 mgmtmsg
 miami
 michal
@@ -2067,6 +2070,7 @@ nmslew
 nmtcommand
 nnnnnnnn
 nnsvc
+noaddr
 noalign
 noascii
 noauth
@@ -2075,6 +2079,7 @@ nodeset
 nodiscriminant
 noemit
 noexpandtab
+nofailover
 nofcs
 nokey
 nokia
@@ -2351,6 +2356,7 @@ peristency
 persian
 persistency
 persresv
+pfail
 pfcpsr
 pflog
 pfname
@@ -2658,6 +2664,7 @@ redir
 redirection
 redirector
 redirects
+redis
 redissect
 redissecting
 redissection
@@ -3670,6 +3677,7 @@ va40ext
 valgrind
 validations
 validator
+valkey
 valstringname
 varbyte
 varinfo

@@ -196200,3 +196200,103 @@ class TestDissectUrBackup:
         cap = capture_file('urbackup.pcap')
         for passes in ((), ('-2',)):
             assert self.fields(cmd_tshark, test_env, cap, 'urbackup.encrypted', 'frame.number', passes=passes) == ['42', '43']
+
+
+class TestDissectRedisCluster:
+    '''Redis cluster bus, from the synthetic captures redis_cluster.pcap and
+    redis_cluster_tls.pcapng. The bus is on its default port 16379, on port
+    17000 where it is found by its signature, and in TLS.'''
+
+    @staticmethod
+    def fields(cmd_tshark, test_env, cap, flt, *fields, passes=()):
+        args = [cmd_tshark, *passes, '-r', cap, '-Y', flt, '-Tfields']
+        for f in fields:
+            args += ['-e', f]
+        out = subprocess.check_output(args, encoding='utf-8', env=test_env, timeout=120)
+        return out.splitlines()
+
+    def test_redis_cluster_frames(self, cmd_tshark, capture_file, test_env):
+        '''18 frames are cluster bus messages, in one and two passes. One has
+        a total length below the header size, on purpose, and one has a type
+        that is not decoded.'''
+        cap = capture_file('redis_cluster.pcap')
+        for passes in ((), ('-2',)):
+            assert len(self.fields(cmd_tshark, test_env, cap, 'redis_cluster', 'frame.number', passes=passes)) == 18
+            assert self.fields(cmd_tshark, test_env, cap, '_ws.malformed', 'frame.number', passes=passes) == ['38']
+            assert self.fields(cmd_tshark, test_env, cap, 'redis_cluster.data', 'frame.number', passes=passes) == ['29']
+
+    def test_redis_cluster_header(self, cmd_tshark, capture_file, test_env):
+        '''The full header describes the sender. A message is larger than a
+        TCP segment and is put back together.'''
+        cap = capture_file('redis_cluster.pcap')
+        assert self.fields(cmd_tshark, test_env, cap, 'frame.number == 7',
+            'redis_cluster.total_length', 'redis_cluster.type', 'redis_cluster.sender', 'redis_cluster.port', 'redis_cluster.bus_port', 'redis_cluster.current_epoch',
+            'redis_cluster.slot_count', 'redis_cluster.gossip_count', 'redis_cluster.extension_count', 'redis_cluster.flags.primary',
+            'redis_cluster.mflags.ext_data') == [
+            '2624\t1\ta1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\t6379\t16379\t5\t5461\t2\t4\tTrue,True,False\tTrue']
+        assert self.fields(cmd_tshark, test_env, cap, 'frame.number == 17',
+            'redis_cluster.type', 'redis_cluster.replica_of', 'redis_cluster.flags.replica', 'redis_cluster.mflags.forceack') == [
+            '5\tc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\tTrue\tTrue']
+
+    def test_redis_cluster_gossip_and_extensions(self, cmd_tshark, capture_file, test_env):
+        '''PING, PONG and MEET carry gossip about other nodes and extensions
+        about the sender.'''
+        cap = capture_file('redis_cluster.pcap')
+        assert self.fields(cmd_tshark, test_env, cap, 'frame.number == 7',
+            'redis_cluster.gossip.node', 'redis_cluster.gossip.ip', 'redis_cluster.gossip.port', 'redis_cluster.flags.pfail') == [
+            'c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3,d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4\t'
+            '192.0.2.13,192.0.2.14\t6379,6379\tFalse,False,True']
+        assert self.fields(cmd_tshark, test_env, cap, 'frame.number == 7',
+            'redis_cluster.ext.type', 'redis_cluster.ext.hostname', 'redis_cluster.ext.human_nodename', 'redis_cluster.ext.shard_id',
+            'redis_cluster.ext.forgotten_node', 'redis_cluster.ext.forgotten_ttl') == [
+            '0,1,3,2\tnode-a.example.net\texample-node-a\t5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\t'
+            'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4\t60']
+        assert self.fields(cmd_tshark, test_env, cap, 'frame.number == 9',
+            'redis_cluster.ext.client_ipv4', 'redis_cluster.ext.client_port', 'redis_cluster.ext.availability_zone') == [
+            '192.0.2.112\t6379\texample-zone-1']
+
+    def test_redis_cluster_redis_internal_secret(self, cmd_tshark, capture_file, test_env):
+        '''Extension type 4 is the client IPv4 address in Valkey and the
+        shard's internal secret in Redis, told apart by its length.'''
+        cap = capture_file('redis_cluster.pcap')
+        assert self.fields(cmd_tshark, test_env, cap, 'redis_cluster.ext.internal_secret',
+            'redis_cluster.ext.type', 'redis_cluster.ext.hostname', 'redis_cluster.ext.internal_secret', 'redis_cluster.ext.client_ipv4') == [
+            '0,3,4\tnode-c.example.net\t1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e\t']
+
+    def test_redis_cluster_messages(self, cmd_tshark, capture_file, test_env):
+        '''The data of the other message types.'''
+        cap = capture_file('redis_cluster.pcap')
+        assert self.fields(cmd_tshark, test_env, cap, 'redis_cluster.fail.node', 'redis_cluster.fail.node') == [
+            'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4']
+        assert self.fields(cmd_tshark, test_env, cap, 'redis_cluster.type == 7',
+            'redis_cluster.update.config_epoch', 'redis_cluster.update.node') == ['6\tc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3']
+        assert self.fields(cmd_tshark, test_env, cap, 'redis_cluster.type == 11', 'redis_cluster.nack.epoch', 'redis_cluster.nack.reason') == ['7\t3']
+        assert self.fields(cmd_tshark, test_env, cap, 'redis_cluster.type == 9',
+            'redis_cluster.module.id', 'redis_cluster.module.length', 'redis_cluster.module.type', 'redis_cluster.module.data') == [
+            '0x0123456789abcdef\t5\t9\t68656c6c6f']
+        assert self.fields(cmd_tshark, test_env, cap, 'frame.number == 25',
+            'redis_cluster.publish.channel', 'redis_cluster.publish.message_length') == ['example-channel\t15']
+
+    def test_redis_cluster_light_header_and_signature(self, cmd_tshark, capture_file, test_env):
+        '''A bus on another port is found by its signature. Two messages with
+        the light header in one segment are both dissected.'''
+        cap = capture_file('redis_cluster.pcap')
+        assert self.fields(cmd_tshark, test_env, cap, 'frame.number == 36',
+            'tcp.dstport', 'redis_cluster.type.light', 'redis_cluster.type', 'redis_cluster.publish.channel', '_ws.col.info') == [
+            '17000\tTrue,True\t4,10\texample-channel,example-shard\t'
+            'PUBLISH (light header): channel example-channel, 5 bytes | '
+            'PUBLISHSHARD (light header): channel example-shard, 6 bytes']
+
+    def test_redis_cluster_tls(self, cmd_tshark, capture_file, test_env):
+        '''In TLS on the default port, from the synthetic capture
+        redis_cluster_tls.pcapng, which carries its own TLS secrets. A message
+        sent in two TLS records is put back together, and two messages in one
+        record are both dissected.'''
+        cap = capture_file('redis_cluster_tls.pcapng')
+        for passes in ((), ('-2',)):
+            assert self.fields(cmd_tshark, test_env, cap, 'redis_cluster',
+                'frame.number', 'redis_cluster.type', 'redis_cluster.sender', 'redis_cluster.ext.hostname',
+                'redis_cluster.publish.channel', passes=passes) == [
+                '20\t0\tb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\tnode-b.example.net\t',
+                '23\t1\ta1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\tnode-a.example.net\t',
+                '25\t4,10\t\t\texample-channel,example-shard']
