@@ -459,7 +459,7 @@ dissect_mstp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 {
 	uint8_t mstp_frame_type = 0;
 	uint32_t mstp_frame_pdu_len = 0; /* PDU length reported in the header */
-	uint16_t mstp_tvb_pdu_len = 0; /* Reported space in parent tvb for PDU */
+	unsigned mstp_tvb_pdu_len = 0; /* Reported space in parent tvb for PDU */
 	uint16_t vendorid = 0;
 	tvbuff_t *next_tvb = NULL;
 	proto_item *item;
