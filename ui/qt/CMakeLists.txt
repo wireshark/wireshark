@@ -69,6 +69,7 @@ set(WIRESHARK_WIDGET_HEADERS
 	widgets/resolved_addresses_view.h
 	widgets/rowmove_tree_view.h
 	widgets/rtp_audio_graph.h
+	widgets/shark_swim_widget.h
 	widgets/splash_overlay.h
 	widgets/syntax_line_edit.h
 	widgets/tabnav_tree_view.h
@@ -439,6 +440,7 @@ set(WIRESHARK_WIDGET_SRCS
 	widgets/resolved_addresses_view.cpp
 	widgets/rowmove_tree_view.cpp
 	widgets/rtp_audio_graph.cpp
+	widgets/shark_swim_widget.cpp
 	widgets/splash_overlay.cpp
 	widgets/syntax_line_edit.cpp
 	widgets/tabnav_tree_view.cpp

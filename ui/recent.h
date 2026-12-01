@@ -291,6 +291,7 @@ typedef struct recent_settings_tag {
      */
     int      gui_contrast;
     bool     gui_welcome_page_sidebar_tips_slides_test;    /**< True if test/debug slides are included in the banner rotation */
+    bool     gui_welcome_page_shark_hidden;                /**< True if the shark row is not shown on the welcome page on shark day */
 
 } recent_settings_t;
 

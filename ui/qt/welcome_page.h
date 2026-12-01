@@ -119,6 +119,27 @@ private:
     /** @brief Overlay widget shown during application initialization. */
     SplashOverlay *splash_overlay_;
 
+    /** @brief True once the shark has been summoned with its shortcut. */
+    bool shark_summoned_;
+
+    /** @brief True once the shark row has been hidden for the rest of the session. */
+    bool shark_dismissed_;
+
+    /** @brief Shows the shark row on shark day unless hidden, or once summoned. */
+    void updateSharkRow();
+
+    /** @brief Shows the shark row for the rest of the session and lets the shark swim. */
+    void summonShark();
+
+    /** @brief Hides the shark row for the rest of the session, until summoned again. */
+    void dismissShark();
+
+    /**
+     * @brief Sets whether the shark row is shown on shark day, and hides it now if not.
+     * @param hidden True to stop showing the shark row on shark day.
+     */
+    void setSharkHidden(bool hidden);
+
     /**
      * @brief Recalculates and applies the sidebar layout based on current geometry.
      */
