@@ -31,6 +31,8 @@
 
 #include <wsutil/array.h>
 #include <wsutil/str_util.h>
+#include <wsutil/strtoi.h>
+#include <wsutil/inet_addr.h>
 #include <wsutil/ws_padding_to.h>
 
 #include "packet-nfs.h"
@@ -7998,12 +8000,44 @@ dissect_nfs4_openflag(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 }
 
 
+/*
+ * Parse an RFC 5665 universal IPv6 address, "<ipv6 address>.<p1>.<p2>",
+ * where the address has up to 8 groups and may use "::".
+ */
+static bool
+nfs4_parse_uaddr_ipv6(const char *str, ws_in6_addr *addr, uint16_t *port)
+{
+	const char *dot2, *dot1;
+	char *host;
+	uint16_t p1, p2;
+	bool ok;
+
+	dot2 = strrchr(str, '.');
+	if (dot2 == NULL || dot2 == str)
+		return false;
+	for (dot1 = dot2 - 1; dot1 > str && *dot1 != '.'; dot1--)
+		;
+	if (*dot1 != '.' || dot1 == str)
+		return false;
+	if (!ws_strtou16(dot1 + 1, &dot2, &p1) || *dot2 != '.' || p1 > 255)
+		return false;
+	dot2++;
+	if (!ws_strtou16(dot2, NULL, &p2) || p2 > 255)
+		return false;
+	host = g_strndup(str, dot1 - str);
+	ok = ws_inet_pton6(host, addr);
+	g_free(host);
+	if (ok)
+		*port = (uint16_t)((p1 << 8) | p2);
+	return ok;
+}
+
 static unsigned
 dissect_nfs4_clientaddr(tvbuff_t *tvb, packet_info* pinfo, unsigned offset, proto_tree *tree)
 {
 	const char *universal_ip_address = NULL;
 	const char *protocol		 = NULL;
-	unsigned	b1, b2, b3, b4, b5, b6, b7, b8, b9, b10;
+	unsigned	b1, b2, b3, b4, b5, b6;
 	uint16_t port;
 	int	addr_offset;
 	uint32_t ipv4;
@@ -8031,13 +8065,7 @@ dissect_nfs4_clientaddr(tvbuff_t *tvb, packet_info* pinfo, unsigned offset, prot
 			port = (b1<<8) | b2;
 			ti = proto_tree_add_ipv4_format(tree, hf_nfs4_universal_address_ipv4, tvb, addr_offset, offset-addr_offset, 0, "ip address NOT SPECIFIED, protocol=%s, port=%u", protocol, port);
 			proto_item_set_generated(ti);
-		} else if (universal_ip_address && sscanf(universal_ip_address,
-						"%2x:%2x:%2x:%2x:%2x:%2x:%2x:%2x.%u.%u",
-						&b1, &b2, &b3, &b4, &b5, &b6, &b7, &b8, &b9, &b10) == 10) {
-			port = (b9<<8) | b10;
-			memset(&ipv6, 0, sizeof(ipv6));
-			ipv6.bytes[0] = b1; ipv6.bytes[1] = b2; ipv6.bytes[2] = b3; ipv6.bytes[3] = b4;
-			ipv6.bytes[4] = b5; ipv6.bytes[5] = b6; ipv6.bytes[6] = b7; ipv6.bytes[7] = b8;
+		} else if (universal_ip_address && nfs4_parse_uaddr_ipv6(universal_ip_address, &ipv6, &port)) {
 			set_address(&addr, AT_IPv6, 16, &ipv6);
 			ti = proto_tree_add_ipv6_format(tree, hf_nfs4_universal_address_ipv6, tvb, addr_offset, offset-addr_offset, &ipv6, "IPv6 address %s, protocol=%s, port=%u",
 				address_to_str(pinfo->pool, &addr), protocol, port);
@@ -8141,13 +8169,13 @@ dissect_nfs4_gdd_fattrs(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, prot
 {
 	proto_item *item;
 	proto_tree *subtree;
-	int len;
+	unsigned start_offset = offset;
 
-	len = tvb_get_ntohl(tvb, offset);
-
-	item = proto_tree_add_item(tree, hfindex, tvb, offset, len * 4, ENC_NA);
+	item = proto_tree_add_item(tree, hfindex, tvb, offset, 0, ENC_NA);
 	subtree = proto_item_add_subtree(item, ett_nfs4_notify_attrs);
-	return dissect_nfs4_fattrs(tvb, offset, pinfo, subtree, type, civ, opcode, fh_idx);
+	offset = dissect_nfs4_fattrs(tvb, offset, pinfo, subtree, type, civ, opcode, fh_idx);
+	proto_item_set_len(item, offset - start_offset);
+	return offset;
 }
 
 /* NFSv4 Operations  */
@@ -9007,12 +9035,15 @@ dissect_nfs4_app_data_block(tvbuff_t *tvb, unsigned offset, proto_tree *tree, ui
 	pattern_len = tvb_get_ntohl(tvb, offset);
 	offset += 4;
 
+	if (pattern_len > tvb_reported_length_remaining(tvb, offset))
+		THROW(ReportedBoundsError);
 	pattern_hash = crc32_ccitt_tvb_offset(tvb, offset, pattern_len);
 	fitem = proto_tree_add_uint(tree, hf_nfs4_pattern_hash, tvb, offset, pattern_len, pattern_hash);
 	proto_item_set_generated(fitem);
 	proto_item_set_len(fitem, pattern_len);
 
-	offset += pattern_len;
+	/* XDR opaque data is padded to a multiple of four bytes. */
+	offset += pattern_len + WS_PADDING_TO_4(pattern_len);
 
 	if (hash)
 		*hash = pattern_hash;
@@ -9463,9 +9494,12 @@ dissect_nfs4_devices_scsi_base_volume(tvbuff_t *tvb, unsigned offset, proto_tree
 
 	desig_len = tvb_get_ntohl(tvb, offset);
 	offset += 4;
+	if (desig_len > tvb_reported_length_remaining(tvb, offset))
+		THROW(ReportedBoundsError);
 	proto_tree_add_item(tree, hf_nfs4_devaddr_scsi_vpd_designator,
 		tvb, offset, desig_len, ENC_NA);
-	offset += desig_len;
+	/* XDR opaque data is padded to a multiple of four bytes. */
+	offset += desig_len + WS_PADDING_TO_4(desig_len);
 
 	proto_tree_add_item(tree, hf_nfs4_devaddr_scsi_private_key,
 		tvb, offset, 8, ENC_NA);
@@ -10854,26 +10888,26 @@ dissect_nfs4_request_op(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, prot
 		case NFS4_OP_LAYOUTERROR:
 			file_offset = tvb_get_ntoh64(tvb, offset);
 			offset = dissect_rpc_uint64(tvb, newftree, hf_nfs4_offset, offset);
-			length = tvb_get_ntohl(tvb, offset);
+			length64 = tvb_get_ntoh64(tvb, offset);
 			offset = dissect_rpc_uint64(tvb, newftree, hf_nfs4_length, offset);
 			offset = dissect_nfs4_stateid(tvb, offset, newftree, &sid_hash);
 			if (sid_hash != 0)
 				wmem_strbuf_append_printf (op_summary[ops_counter].optext,
-					" StateID: 0x%04x Offset: %" PRIu64 " Len: %u",
-					sid_hash, file_offset, length);
+					" StateID: 0x%04x Offset: %" PRIu64 " Len: %" PRIu64,
+					sid_hash, file_offset, length64);
 			offset = dissect_nfs4_device_errors(tvb, offset, newftree);
 			break;
 
 		case NFS4_OP_LAYOUTSTATS:
 			file_offset = tvb_get_ntoh64(tvb, offset);
 			offset = dissect_rpc_uint64(tvb, newftree, hf_nfs4_offset, offset);
-			length = tvb_get_ntohl(tvb, offset);
+			length64 = tvb_get_ntoh64(tvb, offset);
 			offset = dissect_rpc_uint64(tvb, newftree, hf_nfs4_length, offset);
 			offset = dissect_nfs4_stateid(tvb, offset, newftree, &sid_hash);
 			if (sid_hash != 0)
 				wmem_strbuf_append_printf (op_summary[ops_counter].optext,
-					" StateID: 0x%04x Offset: %" PRIu64 " Len: %u",
-					sid_hash, file_offset, length);
+					" StateID: 0x%04x Offset: %" PRIu64 " Len: %" PRIu64,
+					sid_hash, file_offset, length64);
 			offset = dissect_nfs4_layoutstats(tvb, offset, pinfo, newftree, civ, true);
 			break;
 
@@ -11934,6 +11968,7 @@ static int ett_nfs4_cb_notifydeviceid;
 static int ett_nfs4_cb_notify;
 static int ett_nfs4_cb_reflists;
 static int ett_nfs4_cb_refcalls;
+static int ett_nfs4_cb_offload;
 static int ett_nfs4_cb_illegal;
 
 static const value_string names_nfs_cb_operation[] = {
@@ -11969,6 +12004,7 @@ static int *nfs4_cb_operation_ett[] =
 	&ett_nfs4_cb_wantscancelled,
 	&ett_nfs4_cb_notifylock,
 	&ett_nfs4_cb_notifydeviceid,
+	&ett_nfs4_cb_offload,
 	&ett_nfs4_cb_illegal
 };
 
@@ -15382,6 +15418,7 @@ proto_register_nfs(void)
 		&ett_nfs4_cb_notify,
 		&ett_nfs4_cb_reflists,
 		&ett_nfs4_cb_refcalls,
+		&ett_nfs4_cb_offload,
 		&ett_nfs4_cb_illegal,
 		&ett_nfs4_chan_attrs,
 		&ett_nfs4_create_session_flags,
