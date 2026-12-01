@@ -118432,6 +118432,26 @@ class TestDissectNvmeRdma:
             '82\tRC RDMA Write Middle QP=0x000a10 ',
         ]
 
+    def test_nvme_rdma_exported_pdu_without_info(self, cmd_tshark, capture_file, test_env):
+        '''nvme_rdma_null_data.pcap.gz (Exported PDU frames): frame 1 is a
+        RoCE v2 CM REQ for port 4420 that creates the InfiniBand
+        conversations; frames 2 and 3 name the heuristics nvme_rdma_cm_private
+        and nvme_rdma with the same addresses. Exported PDU passes no
+        InfiniBand data, so both heuristics decline and the frames stay data
+        (they used to dereference NULL, fix "NVMe-RDMA: Check for missing
+        infiniband info"). The same in one and two passes, nothing malformed.'''
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('nvme_rdma_null_data.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+            assert lines == ['1\tNVMe Fabrics RDMA\t', '2\t\t', '3\t\t']
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('nvme_rdma_null_data.pcap.gz'),
+                    '-Y', 'data', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+            assert lines == ['2', '3']
+
 
 class TestDissectNvmeTcp:
     # Warning and error expert infos and malformed packets
