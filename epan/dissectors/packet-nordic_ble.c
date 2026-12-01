@@ -440,7 +440,7 @@ static uint16_t packet_time_get(nordic_ble_context_t *nordic_ble_context, uint8_
         case LE_CODED_PHY:
         {
             /* Subtract Access address and CI */
-            uint16_t fec2_block_len = ble_payload_length - 4 - 1;
+            uint16_t fec2_block_len = ble_payload_length > 4 + 1 ? ble_payload_length - 4 - 1 : 0;
 
             switch (ci) {
                 case CI_S8:
@@ -460,6 +460,12 @@ typedef struct
     uint32_t packet_start_time;
     uint32_t packet_end_time;
 } packet_times_t;
+
+/* Saved on the first pass for each frame, so that later passes show the same. */
+typedef struct {
+    bool prev_frame_seen;
+    uint32_t prev_packet_time;
+} saved_packet_time_t;
 
 typedef struct {
     bool first_frame_seen;
@@ -513,6 +519,7 @@ static int
 dissect_ble_delta_time(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree, nordic_ble_context_t *nordic_ble_context)
 {
     uint32_t delta_time, delta_time_ss, prev_packet_time, packet_time;
+    bool prev_frame_seen;
     proto_item *pi;
     packet_time_context_t *packet_times_context;
 
@@ -526,13 +533,17 @@ dissect_ble_delta_time(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree
 
     if (!pinfo->fd->visited) {
         /* First time visiting this packet, store previous BLE packet time */
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_nordic_ble, pinfo->curr_layer_num * 2, GUINT_TO_POINTER(packet_times_context->packet_time));
-        prev_packet_time = packet_times_context->packet_time;
-    } else {
-        prev_packet_time = GPOINTER_TO_UINT(p_get_proto_data(wmem_file_scope(), pinfo, proto_nordic_ble, pinfo->curr_layer_num * 2));
+        saved_packet_time_t *saved = wmem_new0(wmem_file_scope(), saved_packet_time_t);
+        saved->prev_frame_seen = packet_times_context->first_frame_seen;
+        saved->prev_packet_time = packet_times_context->packet_time;
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_nordic_ble, pinfo->curr_layer_num * 2, saved);
     }
+    saved_packet_time_t *saved_time = (saved_packet_time_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_nordic_ble, pinfo->curr_layer_num * 2);
+    prev_frame_seen = saved_time && saved_time->prev_frame_seen;
+    prev_packet_time = saved_time ? saved_time->prev_packet_time : 0;
 
-    if (!packet_times_context->first_frame_seen) {
+    if (prev_frame_seen) {
+        /* Not valid for the first frame: there is no previous frame. */
         delta_time_ss = prev_packet_time + delta_time;
         pi = proto_tree_add_uint(tree, hf_nordic_ble_delta_time_ss, tvb, offset, 4, delta_time_ss);
         proto_item_set_generated(pi);
