@@ -120824,6 +120824,31 @@ class TestDissectOpensafety:
             '12\t\tc0c1c2c3c4c5c6c7c8c9cacb\tSPDO Data with Time Response - 0x012',
         ]
 
+    def test_opensafety_truncated_frame(self, cmd_tshark, capture_file, test_env):
+        '''opensafety_truncated.pcap.gz: three UDP frames on port 9877 cut
+        right after the first openSAFETY frame of the pair (an SSDO service
+        request with a valid CRC-8), so the second frame is not captured. The
+        SCM UDID validity check reads frame 2 and throws; every frame still
+        decodes as an SSDO Service Request, flagged as cut by the capture
+        ("openSAFETY: Do not leak the SCM UDID array when a tvb read
+        throws"; the leak itself is checked by the ASAN runs). One and two
+        passes agree.'''
+        cap = capture_file('opensafety_truncated.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            assert stdout.splitlines() == [
+                '%d\topenSAFETY/UDP\tSSDO Service Request[Packet size limited during capture]' % i
+                for i in (1, 2, 3)]
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == []
+        assert results[0] == results[1]
+
 
 class TestDissectOpenflowV6:
     '''OpenFlow 1.5 over TCP 6653 and Exported PDU, from the synthetic
