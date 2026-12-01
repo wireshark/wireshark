@@ -115291,6 +115291,34 @@ class TestDissectNgapCoverage:
         row = [l.split() for l in lines if l.strip().startswith('ErrorIndication')][0]
         assert row[1] == '7'
 
+    def test_ngap_ie_nesting(self, cmd_tshark, capture_file, test_env):
+        '''ngap_ie_recursion.pcap.gz: a Cause IE nests itself through
+        choice-Extensions. Frame 1 nests 20 levels (the limit is 8): the
+        ngap.ie_too_deep expert info, no assertion. Frame 2 has three
+        SCTP DATA chunks: two nest 20 levels and end truncated, the third
+        is valid and is still dissected (the dissection depth is not
+        leaked from the first two). Frame 3 is valid. One and two passes
+        give the same result.'''
+        cap = capture_file('ngap_ie_recursion.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            outputs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env))
+            lines = [line.split('\t') for line in outputs[-1].splitlines()]
+            assert [line[0] for line in lines] == ['1', '2', '3']
+            assert lines[0][1] == 'ErrorIndication'
+            assert lines[1][1] == 'ErrorIndication, ErrorIndication, ErrorIndication [Cause: RadioNetwork=unspecified]'
+            assert lines[2][1] == 'ErrorIndication [Cause: RadioNetwork=unspecified]'
+            assert lines[0][2].split(',').count('IE nesting too deep') == 1
+            assert lines[1][2].split(',').count('IE nesting too deep') == 2
+            assert 'IE nesting too deep' not in lines[2][2]
+        assert outputs[0] == outputs[1]
+        stdout = subprocess.check_output((cmd_tshark, '-2', '-r', cap, '-V'),
+                encoding='utf-8', env=test_env)
+        assert stdout.count('[Expert Info (Error/Malformed): IE nesting too deep]') == 3
+
 
 class TestDissectNhrp:
     @staticmethod
