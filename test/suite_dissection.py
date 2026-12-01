@@ -109939,6 +109939,44 @@ class TestDissectMysql:
                           'mysql.load_data.filename', 'mysql.load_data.payload')
         assert rows == [['74', '/tmp/x.csv', ''], ['75', '', '312c610a322c620a'], ['76', '', '']]
 
+    def test_mysql_robust(self, cmd_tshark, capture_file, test_env):
+        '''mysql_robust.pcap.gz has four connections. COM_STMT_PREPARE
+        responses announcing 65535 parameters and fields are decoded
+        (frames 5 to 13, no arrays are allocated from the counts). A session
+        tracker name length of 0x100000005 with 5 octets left is reported as
+        an invalid length (frame 18). A compressed packet of 65544 zero
+        octets has its first 16384 PDUs dissected and mysql.too_many_pdus on
+        the rest (frame 25). A bulk execute with a JSON length of -1 is
+        reported as an invalid length (frame 31). One and two passes give the
+        same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mysql_robust.pcap.gz'),
+                    '-Y', 'mysql', '-Tfields', '-eframe.number', '-emysql.num_fields',
+                    '-emysql.too_many_pdus', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout.splitlines())
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mysql_robust.pcap.gz'),
+                    '-Y', 'frame.number in {18, 31}', '-Tfields', '-eframe.number',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '18\tInvalid length: 16,Malformed Packet (Exception occurred)',
+                '31\tInvalid length: 72057594037927935,Malformed Packet (Exception occurred)',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mysql_robust.pcap.gz'),
+                    '-Y', 'frame.number == 25', '-Tfields', '-emysql.packet_length',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert len(stdout.strip().split(',')) == 16384
+        assert results[0] == results[1]
+        by_frame = {line.split('\t')[0]: line.split('\t') for line in results[0]}
+        for frame in ('5', '7', '9', '11', '13'):
+            assert by_frame[frame][1] == '65535'
+        assert by_frame['25'][2] == '1'
+
 
 class TestDissectMysqlx:
     '''MySQL X Protocol on TCP 33060 from the synthetic capture
