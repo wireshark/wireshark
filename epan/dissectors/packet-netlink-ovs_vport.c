@@ -257,12 +257,16 @@ dissect_ovs_vport_attrs(tvbuff_t *tvb, void *data,
 
 	switch (type) {
 	case WS_OVS_VPORT_ATTR_PORT_NO:
+		if (len != 4)
+			return 0;
 		proto_tree_add_item_ret_uint(tree, hf_ovs_vport_port_no, tvb,
 			offset, 4, nl_data->encoding, &value);
 		proto_item_append_text(tree, ": %u", value);
 		return 1;
 
 	case WS_OVS_VPORT_ATTR_TYPE:
+		if (len != 4)
+			return 0;
 		DISSECTOR_ASSERT(info);
 		proto_tree_add_item_ret_uint(tree, hf_ovs_vport_type,
 			tvb, offset, 4, nl_data->encoding, &value);
@@ -339,12 +343,16 @@ dissect_ovs_vport_attrs(tvbuff_t *tvb, void *data,
 		return 0;
 
 	case WS_OVS_VPORT_ATTR_IFINDEX:
+		if (len != 4)
+			return 0;
 		proto_tree_add_item_ret_uint(tree, hf_ovs_vport_ifindex, tvb,
 			offset, 4, nl_data->encoding, &value);
 		proto_item_append_text(tree, ": %u", value);
 		return 1;
 
 	case WS_OVS_VPORT_ATTR_NETNSID:
+		if (len != 4)
+			return 0;
 		proto_tree_add_item_ret_uint(tree, hf_ovs_vport_netnsid, tvb,
 			offset, 4, nl_data->encoding, &value);
 		proto_item_append_text(tree, ": %u", value);
