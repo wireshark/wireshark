@@ -1148,6 +1148,7 @@ static tvbparse_wanted_t *want_ignore;
 static nts_cookie_t *nts_cookie;
 static int nts_tvb_uid_offset;
 static int nts_tvb_uid_length;
+static unsigned nts_used_frames_listed; /* "used in frame" items added to this packet */
 static int nts_aad_start;
 
 /*
@@ -1299,7 +1300,6 @@ dissect_nts_cookie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ext_tree, int 
 {
 	proto_item *ct;
 	nts_cookie_t *new_cookie;
-	nts_used_frames_lookup_t lookup_data = {.tvb = tvb, .hfindex = hf_ntp_nts_cookie_used_frame};
 
 	if ((flags & NTP_MODE_MASK) == NTP_MODE_CLIENT) {
 		nts_cookie = nts_use_cookie(
@@ -1316,8 +1316,7 @@ dissect_nts_cookie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ext_tree, int 
 
 		if(new_cookie) {
 			/* List all packets which made use of that cookie */
-			lookup_data.tree = ext_tree;
-			wmem_list_foreach(new_cookie->frames_used, nts_append_used_frames_to_tree, &lookup_data);
+			nts_append_used_frames(new_cookie->frames_used, ext_tree, tvb, hf_ntp_nts_cookie_used_frame, &nts_used_frames_listed);
 		}
 	}
 }
@@ -2987,6 +2986,7 @@ dissect_ntp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
 	/* Reset NTS cookie, UID TVB and AAD reminders */
 	nts_cookie = NULL;
+	nts_used_frames_listed = 0;
 	nts_tvb_uid_offset = 0;
 	nts_tvb_uid_length = 0;
 	nts_aad_start = 0;

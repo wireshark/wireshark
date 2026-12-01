@@ -27,19 +27,11 @@ typedef struct _nts_aead {
 typedef struct _nts_cookie_t {
     uint32_t    frame_received;                    /* Frame no. which provided the cookie */
     wmem_list_t *frames_used;                      /* List of frame no. which used the cookie */
-    wmem_list_t *frames_used_uid;                  /* List of request UIDs which used the cookie */
     uint16_t    aead;                              /* AEAD parameter */
     bool        keys_present;                      /* Are keys present (export successful) */
     uint8_t     key_c2s[NTS_KE_TLS13_KEY_MAX_LEN]; /* Derived client to server key */
     uint8_t     key_s2c[NTS_KE_TLS13_KEY_MAX_LEN]; /* Derived server to client key */
 } nts_cookie_t;
-
-/* Helper structure to pass data to nts_append_used_frames_to_tree() */
-typedef struct _nts_used_frames_lookup_t {
-    tvbuff_t *tvb;
-    proto_tree *tree;
-    int hfindex;
-} nts_used_frames_lookup_t;
 
 /** Append a NTS cookie to the file-scoped wmem map and extract C2S and S2C keys.
  *
@@ -82,10 +74,16 @@ nts_cookie_t* nts_find_cookie_by_uid(tvbuff_t *tvb_uid);
  * @return A pointer to the AEAD's nts_aead algorithm data if found. */
 const nts_aead * nts_find_aead(uint16_t id);
 
-/** Helper function for wmem_list_foreach() to append used cookies to proto_tree.
+/** Append the frames which used a cookie to the proto_tree.
  *
- * @param data pointer to wmem_list_t of frame numbers. Typically frames_used in a nts_cookie_t.
- * @param user_data pointer to nts_used_frames_lookup_t with tree and field infos. */
-void nts_append_used_frames_to_tree(void *data, void *user_data);
+ * At most a fixed number of items is added per packet, the caller keeps
+ * the count of the items already added in *listed.
+ *
+ * @param frames wmem_list_t of frame numbers. Typically frames_used in a nts_cookie_t.
+ * @param tree The tree to add the items to.
+ * @param tvb The tvbuff of the packet.
+ * @param hfindex The field of the items.
+ * @param listed Number of items already added for this packet, updated. */
+void nts_append_used_frames(wmem_list_t *frames, proto_tree *tree, tvbuff_t *tvb, int hfindex, unsigned *listed);
 
 #endif

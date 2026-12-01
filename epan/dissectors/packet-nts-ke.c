@@ -210,38 +210,22 @@ typedef struct _nts_ke_req_resp_t {
 /* Cookie map */
 static wmem_map_t *nts_cookies;
 
-struct nts_ke_uid_lookup {
-    uint32_t uid_hash;
-    nts_cookie_t *cookie;
-};
+/* Map of the hash of a request UID to the cookie used by that request */
+static wmem_map_t *nts_uid_cookies;
 
-static int
-nts_find_list_callback(const void *a, const void *b)
-{
-    const uint32_t *x = (const uint32_t*)a;
-    if(*x == GPOINTER_TO_UINT(b)) return 0; else return -1;
-}
-
-static void
-nts_uid_lookup_callback(void *key _U_, void *val, void *userdata)
-{
-    nts_cookie_t *current_cookie = (nts_cookie_t *)val;
-    struct nts_ke_uid_lookup *func_data = (struct nts_ke_uid_lookup *)userdata;
-
-    if(wmem_list_find_custom(current_cookie->frames_used_uid, GUINT_TO_POINTER(func_data->uid_hash), nts_find_list_callback))
-        func_data->cookie = current_cookie;
-}
+/* At most this many "used in frame" items are added per packet */
+#define NTS_MAX_USED_FRAMES_LISTED 100
 
 void
-nts_append_used_frames_to_tree(void *data, void *user_data)
+nts_append_used_frames(wmem_list_t *frames, proto_tree *tree, tvbuff_t *tvb, int hfindex, unsigned *listed)
 {
-    proto_item *ct;
+    wmem_list_frame_t *f;
 
-    uint32_t *pnum = (uint32_t *)data;
-    nts_used_frames_lookup_t *func_data = (nts_used_frames_lookup_t *)user_data;
-
-    ct = proto_tree_add_uint(func_data->tree, func_data->hfindex, func_data->tvb, 0, 0, *pnum);
-    proto_item_set_generated(ct);
+    for(f = wmem_list_head(frames); f != NULL && *listed < NTS_MAX_USED_FRAMES_LISTED; f = wmem_list_frame_next(f)) {
+        proto_item *ct = proto_tree_add_uint(tree, hfindex, tvb, 0, 0, *(uint32_t *)wmem_list_frame_data(f));
+        proto_item_set_generated(ct);
+        (*listed)++;
+    }
 }
 
 nts_cookie_t*
@@ -321,7 +305,6 @@ nts_new_cookie(tvbuff_t *tvb, uint16_t aead, packet_info *pinfo)
 
         cookie->frame_received  = pinfo->num;
         cookie->frames_used     = wmem_list_new(wmem_file_scope());
-        cookie->frames_used_uid = wmem_list_new(wmem_file_scope());
         cookie->aead            = aead;
         if(k1 && k2) {
             cookie->keys_present = true;
@@ -365,7 +348,6 @@ nts_new_cookie_copy(tvbuff_t *tvb, nts_cookie_t *ref_cookie, packet_info *pinfo)
 
         cookie->frame_received  = pinfo->num;
         cookie->frames_used     = wmem_list_new(wmem_file_scope());
-        cookie->frames_used_uid = wmem_list_new(wmem_file_scope());
         cookie->aead            = ref_cookie->aead;
         if(ref_cookie->keys_present) {
             cookie->keys_present = true;
@@ -390,7 +372,7 @@ nts_cookie_t* nts_use_cookie(tvbuff_t *tvb_cookie, tvbuff_t *tvb_uid, packet_inf
     nts_cookie_t *cookie;
 
     uint32_t strong_hash_cookie, strong_hash_uid;
-    uint32_t *pnum, *uid;
+    uint32_t *pnum;
 
     if(cookie_len < 1 || uid_len < 1)
         return NULL;
@@ -405,19 +387,19 @@ nts_cookie_t* nts_use_cookie(tvbuff_t *tvb_cookie, tvbuff_t *tvb_uid, packet_inf
     /* Find cookie by hash */
     cookie = (nts_cookie_t*) wmem_map_lookup(nts_cookies, GUINT_TO_POINTER(strong_hash_cookie));
 
-    if(cookie) {
+    /* The state is only updated on the first pass. Frames are visited in
+     * order, so it is enough to compare with the last frame in the list. */
+    if(cookie && !PINFO_FD_VISITED(pinfo)) {
         /* In theory a cookie can be used multiple times, so remember all packets which used it */
-        if(!wmem_list_find_custom(cookie->frames_used, GUINT_TO_POINTER(pinfo->num), nts_find_list_callback)) {
+        wmem_list_frame_t *last = wmem_list_tail(cookie->frames_used);
+        if(!last || *(uint32_t *)wmem_list_frame_data(last) != pinfo->num) {
             pnum = wmem_new0(wmem_file_scope(), uint32_t);
             wmem_list_append(cookie->frames_used, pnum);
             *pnum = pinfo->num;
         }
 
-        if(!wmem_list_find_custom(cookie->frames_used_uid, GUINT_TO_POINTER(strong_hash_uid), nts_find_list_callback)) {
-            uid = wmem_new0(wmem_file_scope(), uint32_t);
-            wmem_list_append(cookie->frames_used_uid, uid);
-            *uid = strong_hash_uid;
-        }
+        if(!wmem_map_contains(nts_uid_cookies, GUINT_TO_POINTER(strong_hash_uid)))
+            wmem_map_insert(nts_uid_cookies, GUINT_TO_POINTER(strong_hash_uid), cookie);
     }
 
     return cookie;
@@ -429,21 +411,18 @@ nts_find_cookie_by_uid(tvbuff_t *tvb_uid)
     unsigned int uid_len = tvb_reported_length(tvb_uid);
 
     uint8_t *tvb_uid_bytes;
-    struct nts_ke_uid_lookup lookup;
+    uint32_t uid_hash;
 
     if(uid_len < 1)
         return NULL;
 
     /* Hash UID */
     tvb_uid_bytes = (uint8_t *)tvb_memdup(NULL, tvb_uid, 0, uid_len);
-    lookup.uid_hash = wmem_strong_hash(tvb_uid_bytes, uid_len);
-    lookup.cookie = NULL;
+    uid_hash = wmem_strong_hash(tvb_uid_bytes, uid_len);
     wmem_free(NULL, tvb_uid_bytes);
 
     /* Find cookie by UID hash */
-    wmem_map_foreach(nts_cookies, nts_uid_lookup_callback, &lookup);
-
-    return lookup.cookie;
+    return (nts_cookie_t *)wmem_map_lookup(nts_uid_cookies, GUINT_TO_POINTER(uid_hash));
 }
 
 static int
@@ -466,7 +445,7 @@ dissect_nts_ke(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
     nts_ke_req_resp_t *conv_data;
     nts_cookie_t *cookie;
     struct tcp_analysis *tcp_conv;
-    nts_used_frames_lookup_t lookup_data = {.tvb = tvb, .hfindex = hf_nts_ke_cookie_used_frame};
+    unsigned used_frames_listed = 0;
     const char *alpn;
 
     offset = 0;
@@ -655,8 +634,7 @@ dissect_nts_ke(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
 
                 if(cookie) {
                     /* List all packets which made use of that cookie */
-                    lookup_data.tree = record_tree;
-                    wmem_list_foreach(cookie->frames_used, nts_append_used_frames_to_tree, &lookup_data);
+                    nts_append_used_frames(cookie->frames_used, record_tree, tvb, hf_nts_ke_cookie_used_frame, &used_frames_listed);
                 }
 
                 break;
@@ -897,6 +875,7 @@ proto_register_nts_ke(void)
     module_t *nts_ke_module;
 
     nts_cookies = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
+    nts_uid_cookies = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
 
     proto_nts_ke = proto_register_protocol ("NTS Key Establishment Protocol", "NTS-KE", "nts-ke");
 
