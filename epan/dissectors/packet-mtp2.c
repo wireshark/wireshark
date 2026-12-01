@@ -540,31 +540,14 @@ get_bit(uint8_t byte, uint8_t bit)
 }
 
 /* store new byte of an MTP2 frame in an array
- * after the whole packet is stored the array will be used to construct a new tvb */
+ * after the whole packet is stored the array will be used to construct a new tvb.
+ * The array is allocated once by the caller; de-stuffing never produces more
+ * octets than the bitstream holds, capacity is checked anyway. */
 static void
-new_byte(wmem_allocator_t* allocator, char full_byte, uint8_t **data, unsigned *data_len)
+new_byte(char full_byte, uint8_t *data, unsigned *data_len, unsigned capacity)
 {
-  uint8_t *new_data = NULL;
-  unsigned i = 0;
-
-  if ((*data_len) == 0) {
-    /* if data was never stored in this buffer before */
-    *data = wmem_new(allocator, uint8_t);
-    (**data) = full_byte;
-    (*data_len)++;
-  } else {
-    /* if this buffer is used -> create a completely new one
-     * note, that after the dissection of this packet
-     * the old data will be freed automatically (because of the wmem_alloc) */
-    new_data = wmem_alloc_array(allocator, uint8_t, (*data_len)+1);
-    /* copy the old one's content */
-    for (i = 0;i<(*data_len);i++) {
-      *(new_data+i) = *((*data)+i);
-    }
-    /* store the new data */
-    *(new_data+*data_len) = full_byte;
-    /* re-point the pointer to the new structure's head */
-    *data = new_data;
+  if ((*data_len) < capacity) {
+    data[*data_len] = full_byte;
     (*data_len)++;
   }
 }
@@ -653,6 +636,10 @@ dissect_mtp2_tvb(tvbuff_t* tvb, packet_info* pinfo, mtp2_mtp2_flag_search_t back
   /* determine how many byte are in the RTP payload */
   available_bytes_in_rtp_payload = tvb_reported_length_remaining(tvb, offset);
 
+  /* the de-stuffed data is never longer than the input plus the octet
+   * carried over from the previous packet: allocate the buffer once */
+  found_data_buff_byte = (uint8_t *)wmem_alloc(pinfo->pool, available_bytes_in_rtp_payload + 1);
+
   /* walk through the tvb in means of octets */
   while (offset < available_bytes_in_rtp_payload) {
     /* get actual packet's byte */
@@ -695,7 +682,7 @@ dissect_mtp2_tvb(tvbuff_t* tvb, packet_info* pinfo, mtp2_mtp2_flag_search_t back
             if (data_buff != 0x7E) {
               /* store the data and change the state */
               state = DATA;
-              new_byte(pinfo->pool, data_buff, &found_data_buff_byte, &data_len);
+              new_byte(data_buff, found_data_buff_byte, &data_len, available_bytes_in_rtp_payload + 1);
             }
             /* clear data_buff and it's offset */
             data_buff = 0x00;
@@ -743,7 +730,6 @@ dissect_mtp2_tvb(tvbuff_t* tvb, packet_info* pinfo, mtp2_mtp2_flag_search_t back
           }
           /* clear data array (free will be done automatically) */
           data_len = 0;
-          found_data_buff_byte = NULL;
         }
 
         flag_beginning_offset_for_align_check = i;
@@ -758,7 +744,6 @@ dissect_mtp2_tvb(tvbuff_t* tvb, packet_info* pinfo, mtp2_mtp2_flag_search_t back
         /* set the state and clear everything */
         state = OUT_OF_SYNC;
         data_len = 0;
-        found_data_buff_byte = NULL;
         data_buff = 0x00;
         data_buff_offset = 0;
 #ifdef MTP2_BITSTREAM_DEBUG
