@@ -4949,6 +4949,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
     case MVTYPE_READ_REPLICAS:    /* Read Replicas */
         for (i = 1 ; i <= values->vvalue; i++ )
         {
+            oldioffset = ioffset;
             bvalue = 0x00000001;
 
             for (r = 0 ; r < 9; r++ )
@@ -5031,6 +5032,12 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
             }
             if(tvb_captured_length_remaining(tvb, ioffset) < 4 )
             {
+                break;
+            }
+            if (ioffset == oldioffset)
+            {
+                /* This replica consumed nothing (no flags selected):
+                 * the remaining ones would not either. */
                 break;
             }
         }
