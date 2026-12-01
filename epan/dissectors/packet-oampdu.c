@@ -1265,9 +1265,10 @@ static int ett_oampdu_lpbk_ctrl;
 
 static expert_field ei_oampdu_event_length_bad;
 static expert_field ei_oampdu_mvl_length_zero;
+static expert_field ei_oampdu_org_info_length_bad;
 
 static void
-dissect_oampdu_information(tvbuff_t *tvb, proto_tree *tree);
+dissect_oampdu_information(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree);
 
 static void
 dissect_oampdu_event_notification(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree);
@@ -1357,7 +1358,7 @@ dissect_oampdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
     switch (oampdu_code)
     {
         case OAMPDU_INFORMATION:
-            dissect_oampdu_information(tvb, oampdu_tree);
+            dissect_oampdu_information(tvb, pinfo, oampdu_tree);
             break;
         case OAMPDU_EVENT_NOTIFICATION:
             dissect_oampdu_event_notification(tvb, pinfo, oampdu_tree);
@@ -1399,7 +1400,7 @@ dissect_oampdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
  *      + add support for 802.3ah-2004.
  */
 static void
-dissect_oampdu_information(tvbuff_t *tvb, proto_tree *tree)
+dissect_oampdu_information(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     uint8_t   raw_octet;
     uint8_t   info_type;
@@ -1510,6 +1511,12 @@ dissect_oampdu_information(tvbuff_t *tvb, proto_tree *tree)
         {
             /* see IEEE802.3, section 57.5.2.3 for more details */
             raw_octet = tvb_get_uint8(tvb, offset);
+            if (raw_octet < 5)
+            {
+                /* Type, length and OUI take 5 octets */
+                expert_add_info(pinfo, info_item, &ei_oampdu_org_info_length_bad);
+                break;
+            }
             proto_tree_add_item(info_tree, hf_oampdu_info_len,
                     tvb, offset, 1, ENC_BIG_ENDIAN);
 
@@ -3387,6 +3394,7 @@ proto_register_oampdu(void)
 
     static ei_register_info ei[] = {
         { &ei_oampdu_event_length_bad, { "oampdu.event.length.bad", PI_MALFORMED, PI_ERROR, "Event length should be at least 2", EXPFILL }},
+        { &ei_oampdu_org_info_length_bad, { "oampdu.info.org.length.bad", PI_MALFORMED, PI_ERROR, "Organization Specific Information length should be at least 5", EXPFILL }},
         { &ei_oampdu_mvl_length_zero, { "oampdu.event.mvl.zero", PI_UNDECODED, PI_CHAT, "Match Value Field Length is Zero, Match Value Field not Decoded", EXPFILL }},
     };
 
