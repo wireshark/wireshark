@@ -2455,9 +2455,13 @@ nbap_hsdsch_channel_info = nbap_private_data->nbap_hsdsch_channel_info;
                                CONVERSATION_UDP, nbap_hsdsch_channel_info[i].crnc_port, 0, NO_ADDR_B);
             if(conversation != NULL){
                 umts_fp_conversation_info = (umts_fp_conversation_info_t *)conversation_get_proto_data(conversation, proto_fp);
-                DISSECTOR_ASSERT(umts_fp_conversation_info != NULL);
+                /* Only HS-DSCH conversations have an fp_hsdsch_channel_info_t */
+                if (umts_fp_conversation_info == NULL || umts_fp_conversation_info->channel_specific_info == NULL ||
+                    (umts_fp_conversation_info->channel != CHANNEL_HSDSCH &&
+                     umts_fp_conversation_info->channel != CHANNEL_HSDSCH_COMMON)) {
+                    continue;
+                }
                 fp_hsdsch_channel_info = (fp_hsdsch_channel_info_t*)umts_fp_conversation_info->channel_specific_info;
-                DISSECTOR_ASSERT(fp_hsdsch_channel_info != NULL);
                 fp_hsdsch_channel_info->hrnti = nbap_private_data->hrnti;
             }
          }
