@@ -110232,6 +110232,50 @@ class TestDissectNano:
         assert rows == [['42', '1', '0x00000005']]
 
 
+class TestDissectNas5gs:
+    '''NAS-5GS from the synthetic capture nas_5gs_nesting.pcap.gz (Exported
+    PDU records for the "nas-5gs" dissector): payload containers of type 15
+    whose entries overlap (frames 1 and 2), NAS message containers that nest
+    (frames 3 and 4) and an ordinary message (frame 5).'''
+
+    @staticmethod
+    def rows(cmd_tshark, capture_file, test_env, passes=()):
+        stdout = subprocess.check_output((cmd_tshark, *passes,
+                '-r', capture_file('nas_5gs_nesting.pcap.gz'),
+                '-Tfields', '-eframe.number', '-enas-5gs.invalid_len',
+                '-enas-5gs.msg_cont_nesting', '-e_ws.malformed',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        return [line.split('\t') for line in stdout.splitlines()]
+
+    def test_nas_5gs_payload_container_entries(self, cmd_tshark, capture_file, test_env):
+        '''The entries of a payload container of type 15 are confined to their
+        own length (Confine payload container entries to their own length,
+        a115050592): the overlapping entries of frame 1 (12 levels) and
+        frame 2 (20 entries, 2^20 paths before the fix) get the
+        nas-5gs.invalid_len expert info and stop, 20 of them in frame 2, and
+        the frame is malformed. One and two passes give the same result.'''
+        for passes in ((), ('-2',)):
+            rows = self.rows(cmd_tshark, capture_file, test_env, passes)
+            assert rows[0] == ['1', '1', '', '_ws.malformed']
+            assert rows[1][:3] == ['2', ','.join(['1'] * 20), '']
+            assert set(rows[1][3].split(',')) == {'_ws.malformed'}
+
+    def test_nas_5gs_message_container_nesting(self, cmd_tshark, capture_file, test_env):
+        '''NAS message containers nest at most 4 deep (Bound the nesting of NAS
+        message containers, 6cd73bad72): 8 levels (frame 3) end with the
+        nas-5gs.msg_cont_nesting expert info and a malformed packet, 3 levels
+        (frame 4) and an ordinary message (frame 5) decode without any.
+        One and two passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            rows = self.rows(cmd_tshark, capture_file, test_env, passes)
+            assert rows[2] == ['3', '', '1', '_ws.malformed']
+            assert rows[3] == ['4', '', '', '']
+            assert rows[4] == ['5', '', '', '']
+            results.append(rows)
+        assert results[0] == results[1]
+
+
 class TestDissectNasdaqItch:
     '''Nasdaq TotalView-ITCH from the synthetic capture
     nasdaq_itch_coverage.pcap.gz. ITCH has no port of its own: the capture
