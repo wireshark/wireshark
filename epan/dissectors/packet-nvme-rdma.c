@@ -401,7 +401,7 @@ bind_cmd_to_qctx(packet_info *pinfo, struct nvme_q_ctx *q_ctx,
          * rest of the processing.
          */
         if (!ctx)
-            ctx = wmem_new0(wmem_file_scope(), struct nvme_rdma_cmd_ctx);
+            ctx = wmem_new0(pinfo->pool, struct nvme_rdma_cmd_ctx);
     }
     return ctx;
 }
@@ -586,7 +586,8 @@ dissect_nvme_to_host(tvbuff_t *nvme_tvb, packet_info *pinfo,
             proto_item *ti = proto_tree_add_item(nvme_tree,
                     hf_nvmeof_read_to_host_req, nvme_tvb, 0, 0, ENC_NA);
             proto_tree *rdma_tree = proto_item_add_subtree(ti, ett_data);
-            cmd->data_req_pkt_num = pinfo->num;
+            if (!PINFO_FD_VISITED(pinfo))
+                cmd->data_req_pkt_num = pinfo->num;
             nvme_publish_to_data_resp_link(rdma_tree, nvme_tvb,
                                     hf_nvmeof_data_resp, cmd);
             nvme_publish_to_cmd_link(rdma_tree, nvme_tvb,
