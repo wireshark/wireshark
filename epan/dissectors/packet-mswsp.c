@@ -365,6 +365,10 @@ static int SMB2 = 2;
 void proto_reg_handoff_mswsp(void);
 
 static expert_field ei_mswsp_invalid_variant_type;
+static expert_field ei_mswsp_invalid_restriction_type;
+static expert_field ei_mswsp_invalid_relop;
+static expert_field ei_mswsp_invalid_sort_type;
+static expert_field ei_mswsp_invalid_length;
 static expert_field ei_mswsp_invalid_cbreserved;
 static expert_field ei_missing_msg_context;
 static expert_field ei_mswsp_msg_cpmsetbinding_ccolumns;
@@ -745,6 +749,9 @@ static struct message_data *find_or_create_message_data(struct mswsp_ct *conv_da
 	struct message_data* msg_data = NULL;
 	GSList *result = NULL;
 	int *p_smb_level = (int*)p_get_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0);
+	if (!p_smb_level) {
+		return NULL;
+	}
 	to_find.is_request = is_request;
 	to_find.msg_id = msg_id;
 	to_find.smb_level = *p_smb_level;
@@ -3303,7 +3310,12 @@ static int parse_relop(tvbuff_t *tvb, packet_info* pinfo, int offset,  proto_tre
 	const char *str1 = NULL, *str2 = NULL;
 	uint32_t tmp = tvb_get_letohl(tvb, offset);
 	uint32_t modifier = (tmp & 0xF00);
-	DISSECTOR_ASSERT((tmp & 0xf) < PRSomeBits +1);
+	proto_item *ti;
+	bool invalid = false;
+
+	*relop = tmp & 0xf;
+	if ((tmp & 0xf) > PRSomeBits)
+		invalid = true;
 
 	switch(tmp & 0xf) {
 		case PRLT:
@@ -3348,7 +3360,7 @@ static int parse_relop(tvbuff_t *tvb, packet_info* pinfo, int offset,  proto_tre
 				*relop |= PRAny;
 				break;
 			default:
-				DISSECTOR_ASSERT(false);
+				invalid = true;
 				break;
 		}
 		str1 = try_val_to_str((modifier), PR_VALS);
@@ -3357,7 +3369,10 @@ static int parse_relop(tvbuff_t *tvb, packet_info* pinfo, int offset,  proto_tre
 			str2 = wmem_strdup_printf(pinfo->pool, "%s%s", str1, str2);
 		}
 	}
-	proto_tree_add_string_format_value(tree, hf_mswsp_cproprestrict_relop, tvb, offset, 4, str2, "%s (0x%04x)", str2[0]=='\0' ? "" : str2, *relop);
+	ti = proto_tree_add_string_format_value(tree, hf_mswsp_cproprestrict_relop, tvb, offset, 4, str2, "%s (0x%04x)", str2[0]=='\0' ? "" : str2, *relop);
+	if (invalid) {
+		expert_add_info(pinfo, ti, &ei_mswsp_invalid_relop);
+	}
 
 	if (str) {
 		*str = str2;
@@ -3500,13 +3515,15 @@ static const value_string RT_VALS[] =  {
 	{RTReldoc, "RTReldoc"},
 	{RTReuseWhere, "RTReuseWhere"},
 	{RTInternalProp, "RTInternalProp"},
-	{RTPhrase, "RTInternalProp"},
+	{RTPhrase, "RTPhrase"},
 	{0, NULL}
 };
 
 static int parse_rType(tvbuff_t *tvb, packet_info* pinfo, int offset, proto_tree *tree, enum rType *rtype, const char **str)
 {
 	const char *txt = NULL;
+	proto_item *ti;
+	bool unknown = false;
 	uint32_t type = tvb_get_letohl(tvb, offset);
 	switch(type) {
 		case RTNone:
@@ -3563,12 +3580,21 @@ static int parse_rType(tvbuff_t *tvb, packet_info* pinfo, int offset, proto_tree
 		case RTInternalProp:
 			*rtype = RTInternalProp;
 			break;
+		case RTPhrase:
+			*rtype = RTPhrase;
+			break;
 		default:
-			DISSECTOR_ASSERT(false);
+			*rtype = RTNone;
+			unknown = true;
 			break;
 	}
-	txt = val_to_str(pinfo->pool, *rtype, RT_VALS, "0x%.8x");
-	proto_tree_add_string_format_value(tree, hf_mswsp_crestrict_ultype, tvb, offset, 4, txt, "%s (0x%.8x)",  txt[0] == '0' ? "" : txt, *rtype);
+	txt = val_to_str(pinfo->pool, type, RT_VALS, "0x%.8x");
+	ti = proto_tree_add_string_format_value(tree, hf_mswsp_crestrict_ultype, tvb, offset, 4, txt, "%s (0x%.8x)",  txt[0] == '0' ? "" : txt, type);
+	if (unknown) {
+		/* the contents of the restriction cannot be parsed */
+		expert_add_info(pinfo, ti, &ei_mswsp_invalid_restriction_type);
+		THROW(ReportedBoundsError);
+	}
 	if (str) {
 		*str = txt;
 	}
@@ -3817,7 +3843,13 @@ static int vvalue_tvb_vector_internal(tvbuff_t *tvb, packet_info* pinfo, int off
 	/*
 	 * No huge numbers from the wire; now make sure we at least have that data.
 	 */
-	tvb_ensure_bytes_exist(tvb, offset, elsize * num);
+	if (type->tvb_get == NULL) {
+		/* a type whose values this dissector cannot decode */
+		expert_add_info(pinfo, NULL, &ei_mswsp_invalid_variant_type);
+		THROW(ReportedBoundsError);
+	}
+	/* an element of a variable size type is at least a 4 octet length */
+	tvb_ensure_bytes_exist(tvb, offset, (varsize ? 4U : elsize) * num);
 
 	/*
 	 * OK, it exists; allocate a buffer into which to fetch it.
@@ -3829,8 +3861,6 @@ static int vvalue_tvb_vector_internal(tvbuff_t *tvb, packet_info* pinfo, int off
 	DISSECTOR_ASSERT((void*)&val->u == ((void*)&val->u.vt_ui1));
 
 	for (i=0; i<num; i++) {
-		DISSECTOR_ASSERT_HINT(type->tvb_get != 0,
-				      "type that we don't know yet how to handle, please submit a bug with trace");
 		len = type->tvb_get(tvb, pinfo, offset, data);
 		data += elsize;
 		offset += len;
@@ -3944,6 +3974,11 @@ static void vvalue_strbuf_append_vector(wmem_strbuf_t *strbuf, struct vt_vector 
 	unsigned i;
 	uint8_t *data = val.u.vt_ui1;
 	wmem_strbuf_append_c(strbuf, '[');
+	if (type->strbuf_append == NULL) {
+		wmem_strbuf_append(strbuf, "unsupported");
+		wmem_strbuf_append_c(strbuf, ']');
+		return;
+	}
 	for (i=0; i<val.len; i++) {
 		if (i>0) {
 			wmem_strbuf_append_c(strbuf, ',');
@@ -4020,6 +4055,10 @@ static const char *str_CBaseStorageVariant(struct CBaseStorageVariant *value, bo
 
 	switch (value->vType & 0xFF00) {
 	case 0:
+		if (value->type->strbuf_append == NULL) {
+			wmem_strbuf_append(strbuf, "unsupported");
+			break;
+		}
 		value->type->strbuf_append(strbuf, &value->vValue);
 		break;
 	case VT_ARRAY:
@@ -4076,8 +4115,11 @@ static int parse_CBaseStorageVariant(tvbuff_t *tvb, packet_info *pinfo, int offs
 
 	switch (highType) {
 	case VT_EMPTY:
-		DISSECTOR_ASSERT_HINT(value->type->tvb_get != 0,
-				      "type that we don't know yet how to handle, please submit a bug with trace");
+		if (value->type->tvb_get == NULL) {
+			/* a type that this dissector cannot decode */
+			expert_add_info(pinfo, ti_type, &ei_mswsp_invalid_variant_type);
+			THROW(ReportedBoundsError);
+		}
 		len = value->type->tvb_get(tvb, pinfo, offset, &value->vValue.vt_single);
 		offset += len;
 		break;
@@ -4272,7 +4314,9 @@ static int parse_PropertySetArray(tvbuff_t *tvb, packet_info *pinfo, int offset,
 	}
 
 	proto_item_set_end(item, tvb, offset);
-	DISSECTOR_ASSERT(offset - offset_in == (int)size);
+	if (offset - offset_in != (int)size) {
+		expert_add_info(pinfo, item, &ei_mswsp_invalid_length);
+	}
 	return offset;
 }
 
@@ -4504,9 +4548,10 @@ enum CInGroupSortAggregSet_type {
 	GroupIdValue = 0x03
 };
 
-static int parse_CInGroupSortAggregSet_type(tvbuff_t *tvb, int offset, proto_tree *tree, enum CInGroupSortAggregSet_type *type)
+static int parse_CInGroupSortAggregSet_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, enum CInGroupSortAggregSet_type *type)
 {
 	uint8_t tmp = tvb_get_uint8(tvb, offset);
+	proto_item *ti;
 	switch(tmp) {
 		case GroupIdDefault:
 			*type = GroupIdDefault;
@@ -4521,10 +4566,13 @@ static int parse_CInGroupSortAggregSet_type(tvbuff_t *tvb, int offset, proto_tre
 			*type = GroupIdValue;
 			break;
 		default:
-			DISSECTOR_ASSERT(false);
+			*type = GroupIdDefault;
 			break;
 	}
-	proto_tree_add_uint(tree, hf_mswsp_cingroupsortaggregset_type, tvb, offset, 1, *type);
+	ti = proto_tree_add_uint(tree, hf_mswsp_cingroupsortaggregset_type, tvb, offset, 1, tmp);
+	if (tmp > GroupIdValue) {
+		expert_add_info(pinfo, ti, &ei_mswsp_invalid_sort_type);
+	}
 	return offset + 1;
 }
 
@@ -4537,7 +4585,7 @@ static int parse_CInGroupSortAggregSet(tvbuff_t *tvb, packet_info *pinfo, int of
 
 	tree = proto_tree_add_subtree(parent_tree, tvb, offset, 0, ett_CInGroupSortAggregSet, &item, txt);
 
-	offset = parse_CInGroupSortAggregSet_type(tvb, offset, tree, &type);
+	offset = parse_CInGroupSortAggregSet_type(tvb, pinfo, offset, tree, &type);
 	offset = parse_padding(tvb, offset, 4, pad_tree, "CInGroupSortAggregSet");
 
 	if (type == GroupIdValue) {
@@ -4872,6 +4920,12 @@ static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset,
 		count = variant->content.array_vector.i32.count;
 	}
 	sub_tree = proto_tree_add_subtree(tree, tvb, buf_offset, 0, ett_CRowVariant_Vector, NULL, "values");
+	if (count > 0 && (vt_list_type->size == -1 ?
+			vt_list_type->tvb_get_value_only == NULL : vt_list_type->tvb_get == NULL)) {
+		/* a vector of a type that this dissector cannot decode */
+		expert_add_info(pinfo, sub_tree, &ei_mswsp_invalid_variant_type);
+		THROW(ReportedBoundsError);
+	}
 	for (i = 0; i < count; i++) {
 		uint64_t item_address = 0;
 		int address_of_address = 0;
@@ -4891,8 +4945,6 @@ static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset,
 		strbuf = wmem_strbuf_new(pinfo->pool, "");
 		if (vt_list_type->size == -1) {
 			/* dynamic type */
-			DISSECTOR_ASSERT_HINT(vt_list_type->tvb_get_value_only != 0,
-								  "appears this is a vector of dynamic types that we don't know yet how to handle, please submit a bug with trace");
 			len = vt_list_type->tvb_get_value_only(tvb, pinfo, (int)(item_address - base_address), 0, &value);
 			vt_list_type->strbuf_append(strbuf, &value);
 		} else {
@@ -4901,9 +4953,6 @@ static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset,
 			 * Note: not test as not seen in the wild.
 			 */
 			len = vt_list_type->size;
-			DISSECTOR_ASSERT_HINT(vt_list_type->tvb_get != 0,
-					      "appears this is a vector of fixed types that we don't know yet how to handle, please submit a bug with trace");
-
 			vt_list_type->tvb_get(tvb, pinfo, (int)(item_address - base_address), &value);
 			vt_list_type->strbuf_append(strbuf, &value);
 		}
@@ -4969,8 +5018,10 @@ static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto
 			/* single fixed size value type */
 			const char* desc = vt_type->str;
 
-			DISSECTOR_ASSERT_HINT(vt_type->tvb_get != 0,
-					      "appears fixed type that we don't know yet how to handle, please submit a bug with trace");
+			if (vt_type->tvb_get == NULL || vt_type->strbuf_append == NULL) {
+				expert_add_info(pinfo, item, &ei_mswsp_invalid_variant_type);
+				THROW(ReportedBoundsError);
+			}
 			vt_type->tvb_get(tvb, pinfo, offset, &variant->content);
 			vt_type->strbuf_append(strbuf, &variant->content);
 			proto_tree_add_string_format_value(tree, hf_mswsp_rowvariant_item_value, tvb, offset, size, desc, "%s: %s", desc, wmem_strbuf_get_str(strbuf));
@@ -4979,7 +5030,10 @@ static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto
 			int buf_offset = offset;
 			int len;
 			union vt_single non_fixed_size_val;
-			DISSECTOR_ASSERT_HINT(vt_type->tvb_get_value_only != 0, "appears this is a dynamic type that we don't know yet how to handle, please submit a bug with network trace");
+			if (vt_type->tvb_get_value_only == NULL || vt_type->strbuf_append == NULL) {
+				expert_add_info(pinfo, item, &ei_mswsp_invalid_variant_type);
+				THROW(ReportedBoundsError);
+			}
 			if (is_64bit) {
 				variant->content.hyperw = tvb_get_letoh64(tvb, offset);
 				offset += 8;
@@ -5133,7 +5187,9 @@ static int dissect_CPMConnect(tvbuff_t *tvb, packet_info *pinfo, proto_tree *par
 
 		offset = parse_padding(tvb, offset, 8, pad_tree, "???");
 
-		DISSECTOR_ASSERT(offset == (int)tvb_reported_length(tvb));
+		if (offset != (int)tvb_reported_length(tvb)) {
+			expert_add_info(pinfo, ti, &ei_mswsp_invalid_length);
+		}
 
 		/* make "Padding" the last item */
 		proto_tree_move_item(tree, ti, proto_tree_get_parent(pad_tree));
@@ -7623,6 +7679,10 @@ proto_register_mswsp(void)
 
 	static ei_register_info ei[] = {
 		{ &ei_mswsp_invalid_variant_type, { "mswsp.invalid_variant_type", PI_PROTOCOL, PI_ERROR, "Invalid variant type", EXPFILL }},
+		{ &ei_mswsp_invalid_restriction_type, { "mswsp.invalid_restriction_type", PI_PROTOCOL, PI_ERROR, "Invalid restriction type", EXPFILL }},
+		{ &ei_mswsp_invalid_relop, { "mswsp.invalid_relop", PI_PROTOCOL, PI_WARN, "Invalid relational operator", EXPFILL }},
+		{ &ei_mswsp_invalid_sort_type, { "mswsp.invalid_sort_type", PI_PROTOCOL, PI_ERROR, "Invalid sort aggregate type", EXPFILL }},
+		{ &ei_mswsp_invalid_length, { "mswsp.invalid_length", PI_MALFORMED, PI_ERROR, "Length does not match the message contents", EXPFILL }},
 		{ &ei_mswsp_invalid_cbreserved, { "mswsp.invalid_cbreserved", PI_PROTOCOL, PI_WARN, "Invalid cbReserved", EXPFILL }},
 		{ &ei_missing_msg_context, { "mswsp.msg.cpmgetrows.missing_msg_context", PI_SEQUENCE, PI_WARN, "previous messages needed for context not captured", EXPFILL }},
 		{ &ei_mswsp_msg_cpmsetbinding_ccolumns, { "mswsp.msg.cpmsetbinding.ccolumns.invalid", PI_PROTOCOL, PI_WARN, "Invalid number of cColumns for packet", EXPFILL }}
