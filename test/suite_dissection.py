@@ -106777,6 +106777,31 @@ class TestDissectMpegDescriptor:
                           list(expected))
         assert got == expected
 
+    def test_mpeg_descriptor_st2038_nesting(self, cmd_tshark, capture_file, test_env):
+        '''mpeg_descriptor_st2038.pcap.gz. Frame 1 is a PMT section of 4098
+        bytes (23 TS packets) whose program info loop is "C4 FF" repeated:
+        SMPTE ST 2038 descriptors, each nested in the one before. The
+        nesting stops at 16 levels with the expert info "Nested
+        descriptors too deep" and tshark does not stop on the tree depth
+        ("MPEG Descriptor: Bound the nesting of ST 2038 descriptors").
+        Frame 2 has an ST 2038 descriptor with one nested descriptor and
+        no expert info. One pass and two passes give the same result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mpeg_descriptor_st2038.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-empeg_descr.nesting_too_deep',
+                    '-empeg_descr.tag',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2']
+            assert rows[0][1] != ''
+            assert rows[0][2].split(',').count('0xc4') >= 16
+            assert rows[1][1:] == ['', '0xc4,0x05']
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectMpegDsmcc:
     '''MPEG DSM-CC from the synthetic capture mpeg_dsmcc_coverage.pcap.gz:
