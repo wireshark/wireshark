@@ -308,13 +308,14 @@ dissect_sock_diag_meminfo(proto_tree *tree, netlink_sock_diag_info_t *info _U_, 
 /* Sock diag Cookie */
 
 static void
-sock_diag_proto_tree_add_cookie(proto_tree *tree, netlink_sock_diag_info_t *info _U_, struct packet_netlink_data *nl_data _U_, tvbuff_t *tvb, int offset)
+sock_diag_proto_tree_add_cookie(proto_tree *tree, netlink_sock_diag_info_t *info _U_, struct packet_netlink_data *nl_data, tvbuff_t *tvb, int offset)
 {
 	uint64_t cookie;
 
-	cookie = tvb_get_letohl(tvb, offset + 4);
+	/* The cookie is two 32-bit words in host byte order, low word first. */
+	cookie = tvb_get_uint32(tvb, offset + 4, nl_data->encoding);
 	cookie <<= 32;
-	cookie |= tvb_get_letohl(tvb, offset);
+	cookie |= tvb_get_uint32(tvb, offset, nl_data->encoding);
 
 	/* XXX support for INET_DIAG_NOCOOKIE (~0) */
 
@@ -355,7 +356,7 @@ static const value_string netlink_sock_diag_unix_attr_vals[] = {
 static int
 dissect_netlink_unix_sock_diag_reply_attrs(tvbuff_t *tvb, void *data, struct packet_netlink_data *nl_data, proto_tree *tree, int nla_type, int offset, int len)
 {
-	enum ws_unix_diag_attr_type type = (enum ws_unix_diag_attr_type) nla_type;
+	enum ws_unix_diag_attr_type type = (enum ws_unix_diag_attr_type) (nla_type & NLA_TYPE_MASK);
 	netlink_sock_diag_info_t *info = (netlink_sock_diag_info_t *) data;
 
 	switch (type) {
@@ -521,7 +522,7 @@ static const value_string netlink_sock_diag_inet_attr_vals[] = {
 static int
 dissect_sock_diag_inet_attributes(tvbuff_t *tvb, void *data, struct packet_netlink_data *nl_data, proto_tree *tree, int nla_type, int offset, int len)
 {
-	enum ws_inet_diag_attr_type type = (enum ws_inet_diag_attr_type) nla_type;
+	enum ws_inet_diag_attr_type type = (enum ws_inet_diag_attr_type) (nla_type & NLA_TYPE_MASK);
 	netlink_sock_diag_info_t *info = (netlink_sock_diag_info_t *) data;
 
 	switch (type) {
@@ -700,7 +701,7 @@ static const value_string netlink_sock_diag_netlink_vals[] = {
 static int
 dissect_sock_diag_netlink_attributes(tvbuff_t *tvb, void *data, struct packet_netlink_data *nl_data, proto_tree *tree, int nla_type, int offset, int len)
 {
-	enum ws_netlink_diag_attr_type type = (enum ws_netlink_diag_attr_type) nla_type;
+	enum ws_netlink_diag_attr_type type = (enum ws_netlink_diag_attr_type) (nla_type & NLA_TYPE_MASK);
 	netlink_sock_diag_info_t *info = (netlink_sock_diag_info_t *) data;
 
 	switch (type) {
@@ -809,7 +810,7 @@ dissect_sock_diag_netlink_request(tvbuff_t *tvb, netlink_sock_diag_info_t *info,
 static int
 dissect_netlink_packet_sock_diag_reply_attrs(tvbuff_t *tvb, void *data, struct packet_netlink_data *nl_data, proto_tree *tree, int nla_type, int offset, int len)
 {
-	enum ws_packet_diag_attr_type type = (enum ws_packet_diag_attr_type) nla_type;
+	enum ws_packet_diag_attr_type type = (enum ws_packet_diag_attr_type) (nla_type & NLA_TYPE_MASK);
 	netlink_sock_diag_info_t *info = (netlink_sock_diag_info_t *) data;
 
 	switch (type) {
