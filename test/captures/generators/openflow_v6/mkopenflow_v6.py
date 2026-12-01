@@ -256,8 +256,8 @@ def flow_desc(mt, instrs, st, table=1):
     return u16(2 + len(body)) + body
 
 def flow_stats_entry(mt, st, table=1, prio=100):
-    # the dissector's header is 7 octets: length, 1 octet of padding, table, reason, priority
-    body = pad(1) + struct.pack('!BBH', table, 1, prio) + mt + stats(*st, *ALL_FILL)
+    # the header is 8 octets: length, 2 octets of padding, table, reason, priority
+    body = pad(2) + struct.pack('!BBH', table, 1, prio) + mt + stats(*st, *ALL_FILL)
     return u16(2 + len(body)) + body
 
 def group_desc(typ, gid, buckets):

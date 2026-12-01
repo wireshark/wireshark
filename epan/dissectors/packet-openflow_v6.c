@@ -18,6 +18,7 @@
 #include <epan/etypes.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/addr_resolv.h>
 #include <wsutil/ws_roundup.h>
 #include <epan/iana-info.h>
@@ -1482,10 +1483,16 @@ dissect_openflow_oxm_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
         }
     } else if (header.oxm_class == OFPXMC_EXPERIMENTER) {
         /* uint32_t experimenter; */
-        proto_tree_add_item(oxm_tree, hf_openflow_v6_oxm_experimenter_experimenter, tvb, offset, 4, ENC_BIG_ENDIAN);
-        offset+=4;
-        proto_tree_add_item(oxm_tree, hf_openflow_v6_oxm_experimenter_value, tvb, offset, header.oxm_length - 4, ENC_NA);
-        offset+=(header.oxm_length - 4);
+        if (header.oxm_length < 4) {
+            proto_tree_add_expert_format(oxm_tree, pinfo, &ei_openflow_v6_oxm_undecoded,
+                                         tvb, offset, header.oxm_length, "Experimenter OXM too short.");
+            offset+=header.oxm_length;
+        } else {
+            proto_tree_add_item(oxm_tree, hf_openflow_v6_oxm_experimenter_experimenter, tvb, offset, 4, ENC_BIG_ENDIAN);
+            offset+=4;
+            proto_tree_add_item(oxm_tree, hf_openflow_v6_oxm_experimenter_value, tvb, offset, header.oxm_length - 4, ENC_NA);
+            offset+=(header.oxm_length - 4);
+        }
     } else {
         proto_tree_add_expert_format(oxm_tree, pinfo, &ei_openflow_v6_oxm_undecoded,
                                      tvb, offset, header.oxm_length, "Unknown OXM body.");
@@ -2015,11 +2022,73 @@ dissect_openflow_nested_message_v6(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 
     p_set_proto_depth(pinfo, proto_openflow_v6, depth + 1);
     increment_dissection_depth(pinfo);
-    dissect_openflow_message_v6(next_tvb, pinfo, tree, 0);
-    decrement_dissection_depth(pinfo);
-    p_set_proto_depth(pinfo, proto_openflow_v6, depth);
+    TRY {
+        dissect_openflow_message_v6(next_tvb, pinfo, tree, 0);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_openflow_v6, depth);
+    }
+    ENDTRY;
 
     return offset + inner_length;
+}
+
+/* Dissect the data of a PACKET_IN/PACKET_OUT as an Ethernet frame. The state
+ * changed for the inner dissection is restored also when it throws, as
+ * tcp_dissect_pdus() goes on with the next PDU of the frame. */
+static void
+dissect_openflow_eth_data_v6(tvbuff_t *next_tvb, packet_info *pinfo, proto_tree *data_tree)
+{
+    bool save_writable = col_get_writable(pinfo->cinfo, -1);
+    bool save_in_error_pkt = pinfo->flags.in_error_pkt;
+    unsigned save_depth = pinfo->dissection_depth;
+    address save_dl_src, save_dl_dst, save_net_src, save_net_dst, save_src, save_dst;
+
+    copy_address_shallow(&save_dl_src, &pinfo->dl_src);
+    copy_address_shallow(&save_dl_dst, &pinfo->dl_dst);
+    copy_address_shallow(&save_net_src, &pinfo->net_src);
+    copy_address_shallow(&save_net_dst, &pinfo->net_dst);
+    copy_address_shallow(&save_src, &pinfo->src);
+    copy_address_shallow(&save_dst, &pinfo->dst);
+
+    col_set_writable(pinfo->cinfo, -1, false);
+    TRY {
+        call_dissector(eth_withoutfcs_handle, next_tvb, pinfo, data_tree);
+    }
+    FINALLY {
+        col_set_writable(pinfo->cinfo, -1, save_writable);
+        pinfo->flags.in_error_pkt = save_in_error_pkt;
+        pinfo->dissection_depth = save_depth;
+        copy_address_shallow(&pinfo->dl_src, &save_dl_src);
+        copy_address_shallow(&pinfo->dl_dst, &save_dl_dst);
+        copy_address_shallow(&pinfo->net_src, &save_net_src);
+        copy_address_shallow(&pinfo->net_dst, &save_net_dst);
+        copy_address_shallow(&pinfo->src, &save_src);
+        copy_address_shallow(&pinfo->dst, &save_dst);
+    }
+    ENDTRY;
+}
+
+/* Dissect the request carried in an error message with the columns frozen and
+ * in_error_pkt set, restoring both also when the inner message throws. */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_openflow_error_data_v6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *data_tree, int offset)
+{
+    bool save_in_error_pkt = pinfo->flags.in_error_pkt;
+    bool save_writable = col_get_writable(pinfo->cinfo, -1);
+
+    pinfo->flags.in_error_pkt = true;
+    col_set_writable(pinfo->cinfo, -1, false);
+    TRY {
+        dissect_openflow_nested_message_v6(tvb, pinfo, data_tree, offset);
+    }
+    FINALLY {
+        pinfo->flags.in_error_pkt = save_in_error_pkt;
+        col_set_writable(pinfo->cinfo, -1, save_writable);
+    }
+    ENDTRY;
 }
 
 static void
@@ -2118,25 +2187,10 @@ dissect_openflow_error_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tre
     case OFPET_METER_MOD_FAILED:
     case OFPET_TABLE_FEATURES_FAILED: {
         /* uint8_t data[0]; contains at least the first 64 bytes of the failed request. */
-        bool save_in_error_pkt;
-
-        data_ti = proto_tree_add_item(tree, hf_openflow_v6_error_data_body, tvb, offset, length - 20, ENC_NA);
+        data_ti = proto_tree_add_item(tree, hf_openflow_v6_error_data_body, tvb, offset, length - 12, ENC_NA);
         data_tree = proto_item_add_subtree(data_ti, ett_openflow_v6_error_data);
 
-        /* Save error pkt */
-        save_in_error_pkt = pinfo->flags.in_error_pkt;
-        pinfo->flags.in_error_pkt = true;
-
-        /* Disable update/change of column info */
-        col_set_writable(pinfo->cinfo, -1, false);
-
-        dissect_openflow_nested_message_v6(tvb, pinfo, data_tree, offset);
-
-        /* Restore the "we're inside an error packet" flag. */
-        pinfo->flags.in_error_pkt = save_in_error_pkt;
-
-        /* Restore the capability of update/change column info */
-        col_set_writable(pinfo->cinfo, -1, true);
+        dissect_openflow_error_data_v6(tvb, pinfo, data_tree, offset);
 
         /*offset += length - 12;*/
         }
@@ -2299,9 +2353,6 @@ dissect_openflow_packet_in_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree 
 {
     proto_tree *data_tree;
     tvbuff_t *next_tvb;
-    bool     save_writable;
-    bool save_in_error_pkt;
-    address save_dl_src, save_dl_dst, save_net_src, save_net_dst, save_src, save_dst;
 
     /* uint32_t buffer_id; */
     proto_tree_add_item(tree, hf_openflow_v6_packet_in_buffer_id, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -2334,30 +2385,8 @@ dissect_openflow_packet_in_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree 
     if (offset < length) {
         data_tree = proto_tree_add_subtree(tree, tvb, offset, length - offset, ett_openflow_v6_packet_in_data, NULL, "Data");
 
-        /* save some state */
-        save_writable = col_get_writable(pinfo->cinfo, -1);
-        save_in_error_pkt = pinfo->flags.in_error_pkt;
-        copy_address_shallow(&save_dl_src, &pinfo->dl_src);
-        copy_address_shallow(&save_dl_dst, &pinfo->dl_dst);
-        copy_address_shallow(&save_net_src, &pinfo->net_src);
-        copy_address_shallow(&save_net_dst, &pinfo->net_dst);
-        copy_address_shallow(&save_src, &pinfo->src);
-        copy_address_shallow(&save_dst, &pinfo->dst);
-
-        /* dissect data */
-        col_set_writable(pinfo->cinfo, -1, false);
         next_tvb = tvb_new_subset_length(tvb, offset, length - offset);
-        call_dissector(eth_withoutfcs_handle, next_tvb, pinfo, data_tree);
-
-        /* restore saved state */
-        col_set_writable(pinfo->cinfo, -1, save_writable);
-        pinfo->flags.in_error_pkt = save_in_error_pkt;
-        copy_address_shallow(&pinfo->dl_src, &save_dl_src);
-        copy_address_shallow(&pinfo->dl_dst, &save_dl_dst);
-        copy_address_shallow(&pinfo->net_src, &save_net_src);
-        copy_address_shallow(&pinfo->net_dst, &save_net_dst);
-        copy_address_shallow(&pinfo->src, &save_src);
-        copy_address_shallow(&pinfo->dst, &save_dst);
+        dissect_openflow_eth_data_v6(next_tvb, pinfo, data_tree);
     }
 }
 
@@ -3072,9 +3101,6 @@ dissect_openflow_packet_out_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
     uint32_t acts_len;
     int32_t acts_end;
     tvbuff_t *next_tvb;
-    bool save_writable;
-    bool save_in_error_pkt;
-    address save_dl_src, save_dl_dst, save_net_src, save_net_dst, save_src, save_dst;
 
     /* uint32_t buffer_id; */
     proto_tree_add_item(tree, hf_openflow_v6_packet_out_buffer_id, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -3102,30 +3128,8 @@ dissect_openflow_packet_out_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
     if (offset < length) {
         data_tree = proto_tree_add_subtree(tree, tvb, offset, length - offset, ett_openflow_v6_packet_out_data, NULL, "Data");
 
-        /* save some state */
-        save_writable = col_get_writable(pinfo->cinfo, -1);
-        save_in_error_pkt = pinfo->flags.in_error_pkt;
-        copy_address_shallow(&save_dl_src, &pinfo->dl_src);
-        copy_address_shallow(&save_dl_dst, &pinfo->dl_dst);
-        copy_address_shallow(&save_net_src, &pinfo->net_src);
-        copy_address_shallow(&save_net_dst, &pinfo->net_dst);
-        copy_address_shallow(&save_src, &pinfo->src);
-        copy_address_shallow(&save_dst, &pinfo->dst);
-
-        /* dissect data */
-        col_set_writable(pinfo->cinfo, -1, false);
         next_tvb = tvb_new_subset_length(tvb, offset, length - offset);
-        call_dissector(eth_withoutfcs_handle, next_tvb, pinfo, data_tree);
-
-        /* restore saved state */
-        col_set_writable(pinfo->cinfo, -1, save_writable);
-        pinfo->flags.in_error_pkt = save_in_error_pkt;
-        copy_address_shallow(&pinfo->dl_src, &save_dl_src);
-        copy_address_shallow(&pinfo->dl_dst, &save_dl_dst);
-        copy_address_shallow(&pinfo->net_src, &save_net_src);
-        copy_address_shallow(&pinfo->net_dst, &save_net_dst);
-        copy_address_shallow(&pinfo->src, &save_src);
-        copy_address_shallow(&pinfo->dst, &save_dst);
+        dissect_openflow_eth_data_v6(next_tvb, pinfo, data_tree);
     }
 }
 
@@ -4545,9 +4549,10 @@ dissect_openflow_switch_description_v6(tvbuff_t *tvb, packet_info *pinfo _U_, pr
 }
 
 
+/* Dissect one flow desc. Returns the offset after its instructions and stores
+ * the end given by its length field in *desc_end_p. */
 static int
-// NOLINTNEXTLINE(misc-no-recursion)
-dissect_openflow_flow_desc_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset, uint16_t length _U_)
+dissect_openflow_one_flow_desc_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset, uint16_t length _U_, int32_t *desc_end_p)
 {
     proto_item *ti;
     proto_tree *desc_tree, *flags_tree;
@@ -4615,8 +4620,23 @@ dissect_openflow_flow_desc_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree 
     while (offset < desc_end) {
         offset = dissect_openflow_instruction_v6(tvb, pinfo, desc_tree, offset, length);
     }
-    if (desc_end < length)
-               return dissect_openflow_flow_desc_v6(tvb, pinfo, tree, offset, length);
+    *desc_end_p = desc_end;
+    return offset;
+}
+
+static int
+dissect_openflow_flow_desc_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset, uint16_t length _U_)
+{
+    int32_t desc_end;
+
+    /* One flow desc after the other, each starting at the end of the previous one. */
+    do {
+        offset = dissect_openflow_one_flow_desc_v6(tvb, pinfo, tree, offset, length, &desc_end);
+        if (desc_end > offset) {
+            offset = desc_end;
+        }
+    } while (offset < length);
+
     return offset;
 }
 
@@ -4645,7 +4665,7 @@ dissect_openflow_flow_stats_v6(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
 
     /* uint8_t pad2[2]; */
     proto_tree_add_item(stats_tree, hf_openflow_v6_flow_stats_pad2, tvb, offset, 2, ENC_NA);
-    offset+=1;
+    offset+=2;
 
     /* uint8_t table_id; */
     proto_tree_add_item(stats_tree, hf_openflow_v6_flow_stats_table_id, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -5714,7 +5734,7 @@ dissect_openflow_controller_status_prop_v6(tvbuff_t *tvb, packet_info *pinfo _U_
     case OFPCSPT_URI:
         /* uint8_t uri[0]; */
         proto_tree_add_item(tree, hf_openflow_v6_controller_status_prop_uri, tvb, offset, prop_length - 4, ENC_ASCII);
-        offset += body_end;
+        offset = body_end;
         break;
     case OFPCSPT_EXPERIMENTER:
         /* uint32_t experimenter; */
@@ -5801,8 +5821,9 @@ dissect_openflow_controller_status_v6(tvbuff_t *tvb, packet_info *pinfo _U_, pro
     offset+=6;
 
     /* struct ofp_controller_status_prop_header properties[0]; */
-    // XXX Should it be a while loop?
-    dissect_openflow_controller_status_prop_v6(tvb, pinfo, tree, offset, length);
+    while (offset < length) {
+        offset = dissect_openflow_controller_status_prop_v6(tvb, pinfo, tree, offset, length);
+    }
 
     return offset;
 }
