@@ -27,6 +27,7 @@
 #include "packet-scsi.h"
 #include <epan/prefs.h>
 #include <epan/reassemble.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 
@@ -312,7 +313,8 @@ typedef struct _ndmp_task_data_t {
 } ndmp_task_data_t;
 
 typedef struct _ndmp_conv_data_t {
-	uint8_t version;
+	uint32_t version;	/* version in effect for the frame being dissected */
+	wmem_tree_t *versions;	/* indexed by packet#: version from that frame on */
 	wmem_map_t *tasks;	/* indexed by Sequence# */
 	wmem_tree_t *itl;	/* indexed by packet# */
 	wmem_map_t *fragsA; 	/* indexed by Sequence# */
@@ -337,7 +339,7 @@ get_itl_nexus(packet_info *pinfo, bool create_new)
 	return itl;
 }
 
-static uint8_t
+static uint32_t
 get_ndmp_protocol_version(void)
 {
 	if(!ndmp_conv_data || (ndmp_conv_data->version==NDMP_PROTOCOL_UNKNOWN)){
@@ -636,7 +638,7 @@ check_ndmp_hdr(tvbuff_t *tvb )
 }
 
 static unsigned
-dissect_connect_open_request(tvbuff_t *tvb, unsigned offset, packet_info *pinfo _U_,
+dissect_connect_open_request(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		proto_tree *tree, uint32_t seq _U_)
 {
 	uint32_t version;
@@ -644,7 +646,13 @@ dissect_connect_open_request(tvbuff_t *tvb, unsigned offset, packet_info *pinfo 
 	/* version number */
 	proto_tree_add_item(tree, hf_ndmp_version, tvb, offset, 4, ENC_BIG_ENDIAN);
 	version=tvb_get_ntohl(tvb, offset);
-	ndmp_conv_data->version=version;
+	/*
+	 * The version applies from the next frame on.  Remember it per
+	 * frame, so that later passes see the same version as the first.
+	 */
+	if(!pinfo->fd->visited){
+		wmem_tree_insert32(ndmp_conv_data->versions, pinfo->num+1, GUINT_TO_POINTER(version));
+	}
 	offset += 4;
 
 	return offset;
@@ -2968,6 +2976,7 @@ dissect_ndmp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
 	if(!ndmp_conv_data){
 		ndmp_conv_data=wmem_new(wmem_file_scope(), ndmp_conv_data_t);
 		ndmp_conv_data->version = NDMP_PROTOCOL_UNKNOWN;
+		ndmp_conv_data->versions = wmem_tree_new(wmem_file_scope());
 		ndmp_conv_data->tasks   = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
 		ndmp_conv_data->itl     = wmem_tree_new(wmem_file_scope());
 		ndmp_conv_data->conversation = conversation;
@@ -3185,7 +3194,9 @@ dissect_ndmp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
 		ndmp_tree = proto_item_add_subtree(ndmp_item, ett_ndmp);
 	}
 
-	/* ndmp version (and autodetection) */
+	/* ndmp version (and autodetection): the version in effect for this frame */
+	ndmp_conv_data->version = GPOINTER_TO_UINT(wmem_tree_lookup32_le(ndmp_conv_data->versions, pinfo->num));
+
 	if(ndmp_conv_data->version!=NDMP_PROTOCOL_UNKNOWN){
 		vers_item=proto_tree_add_uint(ndmp_tree, hf_ndmp_version, new_tvb, offset, 0, ndmp_conv_data->version);
 	} else {
@@ -3204,8 +3215,9 @@ dissect_ndmp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
 			ndmp_conv_data->task->ndmp_time=pinfo->abs_ts;
 			ndmp_conv_data->task->itlq=NULL;
 			wmem_map_insert(ndmp_conv_data->tasks, GUINT_TO_POINTER(nh.seq), ndmp_conv_data->task);
+			p_add_proto_data(wmem_file_scope(), pinfo, proto_ndmp, nh.seq, ndmp_conv_data->task);
 		} else {
-			ndmp_conv_data->task=(ndmp_task_data_t *)wmem_map_lookup(ndmp_conv_data->tasks, GUINT_TO_POINTER(nh.seq));
+			ndmp_conv_data->task=(ndmp_task_data_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ndmp, nh.seq);
 		}
 		if(ndmp_conv_data->task && ndmp_conv_data->task->response_frame){
 			proto_item *it;
@@ -3215,7 +3227,14 @@ dissect_ndmp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
 		}
 		break;
 	case NDMP_MESSAGE_REPLY:
-		ndmp_conv_data->task=(ndmp_task_data_t *)wmem_map_lookup(ndmp_conv_data->tasks, GUINT_TO_POINTER(nh.rep_seq));
+		if(!pinfo->fd->visited){
+			ndmp_conv_data->task=(ndmp_task_data_t *)wmem_map_lookup(ndmp_conv_data->tasks, GUINT_TO_POINTER(nh.rep_seq));
+			if(ndmp_conv_data->task){
+				p_add_proto_data(wmem_file_scope(), pinfo, proto_ndmp, nh.rep_seq, ndmp_conv_data->task);
+			}
+		} else {
+			ndmp_conv_data->task=(ndmp_task_data_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ndmp, nh.rep_seq);
+		}
 
 		if(ndmp_conv_data->task && !pinfo->fd->visited){
 			ndmp_conv_data->task->response_frame=pinfo->num;
