@@ -701,6 +701,12 @@ static int *linkstat_txerr_hfs[] = {
 	&hf_netlink_route_ifla_linkstats_tx_window_errs,
 };
 
+static bool
+netlink_route_ifla_linkstats_fits(int len, int byte_size)
+{
+	return len >= 0 && (size_t)len >= byte_size * (array_length(linkstat_root_hfs) + array_length(linkstat_rxerr_hfs) + array_length(linkstat_txerr_hfs));
+}
+
 static int
 dissect_netlink_route_ifla_linkstats(tvbuff_t *tvb, struct netlink_route_info *info _U_, struct packet_netlink_data *nl_data, proto_tree *tree, int offset, int byte_size)
 {
@@ -796,9 +802,13 @@ dissect_netlink_route_ifla_attrs(tvbuff_t *tvb, void *data, struct packet_netlin
 			proto_tree_add_item(tree, hf_netlink_route_ifla_broadcast, tvb, offset, len, nl_data->encoding);
 			return 1;
 		case WS_IFLA_STATS:
+			if (!netlink_route_ifla_linkstats_fits(len, 4))
+				return 0;
 			subtree = proto_tree_add_subtree(tree, tvb, offset, len, ett_netlink_route_attr_linkstats, NULL, "Statistics");
 			return dissect_netlink_route_ifla_linkstats(tvb, info, nl_data, subtree, offset, 4);
 		case WS_IFLA_STATS64:
+			if (!netlink_route_ifla_linkstats_fits(len, 8))
+				return 0;
 			subtree = proto_tree_add_subtree(tree, tvb, offset, len, ett_netlink_route_attr_linkstats, NULL, "Statistics");
 			return dissect_netlink_route_ifla_linkstats(tvb, info, nl_data, subtree, offset, 8);
 		case WS_IFLA_QDISC:
@@ -806,6 +816,8 @@ dissect_netlink_route_ifla_attrs(tvbuff_t *tvb, void *data, struct packet_netlin
 			proto_item_append_text(tree, ": %s", str);
 			return 1;
 		case WS_IFLA_MAP:
+			if (len < 28)
+				return 0;
 			proto_tree_add_item(tree, hf_netlink_route_ifla_map_memstart, tvb, offset, 8, nl_data->encoding);
 			proto_tree_add_item(tree, hf_netlink_route_ifla_map_memend, tvb, offset + 8, 8, nl_data->encoding);
 			proto_tree_add_item(tree, hf_netlink_route_ifla_map_baseaddr, tvb, offset + 16, 8, nl_data->encoding);
@@ -926,6 +938,8 @@ dissect_netlink_route_ifa_attrs(tvbuff_t *tvb, void *data _U_, struct packet_net
 			return 1;
 
 		case WS_IFA_FLAGS:
+			if (len != 4)
+				return 0;
 			proto_tree_add_item(tree, hf_netlink_route_ifa_flags32, tvb, offset, 4, nl_data->encoding);
 			return 1;
 		case WS_IFA_ADDRESS:
@@ -934,9 +948,11 @@ dissect_netlink_route_ifa_attrs(tvbuff_t *tvb, void *data _U_, struct packet_net
 			if (len == 4) {
 				proto_item_append_text(tree, ": %s", tvb_ip_to_str(info->pinfo->pool, tvb, offset));
 				proto_tree_add_item(tree, hf_netlink_route_ifa_addr4, tvb, offset, len, ENC_BIG_ENDIAN);
-			} else {
+			} else if (len == 16) {
 				proto_item_append_text(tree, ": %s", tvb_ip6_to_str(info->pinfo->pool, tvb, offset));
 				proto_tree_add_item(tree, hf_netlink_route_ifa_addr6, tvb, offset, len, ENC_NA);
+			} else {
+				return 0;
 			}
 			return 1;
 		default:
