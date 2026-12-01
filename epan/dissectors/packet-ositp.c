@@ -431,14 +431,15 @@ static uint16_t get_cotp_frag_id(packet_info *pinfo, cotp_flow_info_t *flow_info
   if (!used_flow_list) {
     used_flow_list = wmem_list_new(pinfo->pool);
     p_add_proto_data(pinfo->pool, pinfo, proto_cotp, 0, used_flow_list);
+    wmem_list_append(used_flow_list, flow_info);
   } else {
     if (wmem_list_find(used_flow_list, flow_info)) {
       flow_first_seen = false;
     } else {
       flow_index = wmem_list_count(used_flow_list);
+      wmem_list_append(used_flow_list, flow_info);
     }
   }
-  wmem_list_append(used_flow_list, flow_info);
   if (flow_first_seen) {
     /* If this is the first time this COTP conversation has been
      * seen in this frame on this pass, and last TPDU completed a
@@ -454,10 +455,13 @@ static uint16_t get_cotp_frag_id(packet_info *pinfo, cotp_flow_info_t *flow_info
      * this point in the first pass. */
     prev_dst_ref = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_cotp, flow_index);
     if (!prev_dst_ref) {
-      DISSECTOR_ASSERT(!PINFO_FD_VISITED(pinfo));
-      prev_dst_ref = wmem_new(wmem_file_scope(), uint32_t);
-      *prev_dst_ref = flow_info->frag_id;
-      p_add_proto_data(wmem_file_scope(), pinfo, proto_cotp, flow_index, prev_dst_ref);
+      /* Nothing was saved on the first pass for this flow (the passes
+       * saw different flows in this frame): keep the current id. */
+      if (!PINFO_FD_VISITED(pinfo)) {
+        prev_dst_ref = wmem_new(wmem_file_scope(), uint32_t);
+        *prev_dst_ref = flow_info->frag_id;
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_cotp, flow_index, prev_dst_ref);
+      }
     } else {
       flow_info->frag_id = *prev_dst_ref;
     }
@@ -475,7 +479,45 @@ static uint16_t get_cotp_frag_id(packet_info *pinfo, cotp_flow_info_t *flow_info
 
 /* Keys for the proto data of a frame (the keys below COTP_KEY_DT_COUNT are
  * the flow indices used by get_cotp_frag_id()). */
+#define COTP_KEY_DT_COUNT   0x10000U /* pinfo->pool: class 0/1 DTs seen so far in this frame */
+#define COTP_KEY_DT_REF     0x20000U /* file scope: + index of the DT in the frame */
 #define COTP_KEY_EOT_COUNT  0x30000U /* pinfo->pool: map dst-ref -> TSDUs completed in this frame */
+
+typedef struct _cotp_dt_ref_t {
+  uint16_t ref;
+  bool     ref_set;
+} cotp_dt_ref_t;
+
+/* The dst-ref of a class 0/1 DT comes from the conversation state, which the
+ * CR and CC TPDUs update on the first pass only. Keep what the first pass saw
+ * for each DT so that later passes show the same value. */
+static void get_cotp_dt_ref(packet_info *pinfo, cotp_flow_info_t *flow_info,
+                            uint32_t *ref, bool *ref_set)
+{
+  unsigned *dt_count;
+  cotp_dt_ref_t *saved;
+  unsigned key;
+
+  dt_count = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_cotp, COTP_KEY_DT_COUNT);
+  if (!dt_count) {
+    dt_count = wmem_new0(pinfo->pool, unsigned);
+    p_add_proto_data(pinfo->pool, pinfo, proto_cotp, COTP_KEY_DT_COUNT, dt_count);
+  }
+  key = COTP_KEY_DT_REF + *dt_count;
+  (*dt_count)++;
+
+  saved = (cotp_dt_ref_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_cotp, key);
+  if (!saved) {
+    saved = wmem_new(wmem_file_scope(), cotp_dt_ref_t);
+    saved->ref = flow_info->ref;
+    saved->ref_set = flow_info->ref_set;
+    if (!PINFO_FD_VISITED(pinfo)) {
+      p_add_proto_data(wmem_file_scope(), pinfo, proto_cotp, key, saved);
+    }
+  }
+  *ref = saved->ref;
+  *ref_set = saved->ref_set;
+}
 
 /* For classes 2-4 the dst-ref identifies the reassembly. If a frame holds
  * several TSDUs for the same dst-ref, the later ones get the number of TSDUs
@@ -633,11 +675,11 @@ static bool ositp_decode_var_part(tvbuff_t *tvb, int offset, int vp_length,
       s = tvb_get_uint8(tvb, offset);
       proto_tree_add_uint_format_value(tree, hf_cotp_res_error_rate_target_value, tvb, offset, 1, s, "10^%u", s);
 
-      s = tvb_get_uint8(tvb, offset);
-      proto_tree_add_uint_format_value(tree, hf_cotp_res_error_rate_min_accept, tvb, offset, 1, s, "10^%u", s);
+      s = tvb_get_uint8(tvb, offset + 1);
+      proto_tree_add_uint_format_value(tree, hf_cotp_res_error_rate_min_accept, tvb, offset + 1, 1, s, "10^%u", s);
 
-      s = tvb_get_uint8(tvb, offset);
-      proto_tree_add_uint_format_value(tree, hf_cotp_res_error_rate_tdsu, tvb, offset, 1, s, "2^%u", s);
+      s = tvb_get_uint8(tvb, offset + 2);
+      proto_tree_add_uint_format_value(tree, hf_cotp_res_error_rate_tdsu, tvb, offset + 2, 1, s, "2^%u", s);
       break;
 
     case VP_PRIORITY:
@@ -647,11 +689,11 @@ static bool ositp_decode_var_part(tvbuff_t *tvb, int offset, int vp_length,
     case VP_TRANSIT_DEL:
       proto_tree_add_item(tree, hf_cotp_transit_delay_targ_calling_called, tvb, offset, 2, ENC_BIG_ENDIAN);
 
-      proto_tree_add_item(tree, hf_cotp_transit_delay_max_accept_calling_called, tvb, offset, 2, ENC_BIG_ENDIAN);
+      proto_tree_add_item(tree, hf_cotp_transit_delay_max_accept_calling_called, tvb, offset + 2, 2, ENC_BIG_ENDIAN);
 
-      proto_tree_add_item(tree, hf_cotp_transit_delay_targ_called_calling, tvb, offset, 2, ENC_BIG_ENDIAN);
+      proto_tree_add_item(tree, hf_cotp_transit_delay_targ_called_calling, tvb, offset + 4, 2, ENC_BIG_ENDIAN);
 
-      proto_tree_add_item(tree, hf_cotp_transit_delay_max_accept_called_calling, tvb, offset, 2, ENC_BIG_ENDIAN);
+      proto_tree_add_item(tree, hf_cotp_transit_delay_max_accept_called_calling, tvb, offset + 6, 2, ENC_BIG_ENDIAN);
       break;
 
     case VP_THROUGHPUT:
@@ -673,10 +715,13 @@ static bool ositp_decode_var_part(tvbuff_t *tvb, int offset, int vp_length,
 
       if (length != 0) {    /* XXX - should be 0 or 12 */
         proto_tree_add_item(tree, hf_cotp_avg_throughput_targ_calling_called, tvb, offset, 3, ENC_BIG_ENDIAN);
+        offset += 3;
 
         proto_tree_add_item(tree, hf_cotp_avg_throughput_min_accept_calling_called, tvb, offset, 3, ENC_BIG_ENDIAN);
+        offset += 3;
 
         proto_tree_add_item(tree, hf_cotp_avg_throughput_targ_called_calling, tvb, offset, 3, ENC_BIG_ENDIAN);
+        offset += 3;
 
         proto_tree_add_item(tree, hf_cotp_avg_throughput_min_accept_called_calling, tvb, offset, 3, ENC_BIG_ENDIAN);
       }
@@ -693,9 +738,9 @@ static bool ositp_decode_var_part(tvbuff_t *tvb, int offset, int vp_length,
     case VP_FLOW_CNTL:
       proto_tree_add_item(tree, hf_cotp_lower_window_edge, tvb, offset, 4, ENC_BIG_ENDIAN);
 
-      proto_tree_add_item(tree, hf_cotp_sequence_number, tvb, offset, 2, ENC_BIG_ENDIAN);
+      proto_tree_add_item(tree, hf_cotp_sequence_number, tvb, offset + 4, 2, ENC_BIG_ENDIAN);
 
-      proto_tree_add_item(tree, hf_cotp_credit, tvb, offset, 2, ENC_BIG_ENDIAN);
+      proto_tree_add_item(tree, hf_cotp_credit, tvb, offset + 6, 2, ENC_BIG_ENDIAN);
 
       break;
 
@@ -932,6 +977,7 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
   bool               is_class_234;
   cotp_conv_info_t  *conv_info = NULL;
   uint32_t           dst_ref;
+  bool               ref_set         = false;
   unsigned           tpdu_nr;
   bool               fragment        = false;
   uint32_t           fragment_length = 0;
@@ -1007,7 +1053,8 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
         /* For these classes the DST_REF is not included, we have to get
          * it from the underlying transport and generate a frag id. */
         conv_info = get_cotp_conv_info(pinfo);
-        dst_ref = conv_info->fwd->ref; // Note this may default to zero if not set
+        // Note this may default to zero if not set
+        get_cotp_dt_ref(pinfo, conv_info->fwd, &dst_ref, &ref_set);
         break;
 
       default : /* bad TPDU */
@@ -1095,7 +1142,7 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
   pinfo->clnp_dstref = dst_ref;
 
   pinfo->fragmented = fragment;
-  if (is_class_234 || conv_info->fwd->ref_set) {
+  if (is_class_234 || ref_set) {
     col_append_fstr(pinfo->cinfo, COL_INFO, "DT TPDU (%u) dst-ref: 0x%04x",
                       tpdu_nr, dst_ref);
   } else {
@@ -1119,9 +1166,9 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
     proto_tree_add_uint(cotp_tree, hf_cotp_destref, tvb, offset, 2, dst_ref);
     offset += 2;
     li -= 2;
-  } else if (conv_info->fwd->ref_set) {
+  } else if (ref_set) {
     ti = proto_tree_add_uint (cotp_tree, hf_cotp_destref, tvb, offset, 0,
-                              conv_info->fwd->ref);
+                              dst_ref);
     proto_item_set_generated (ti);
   }
 
@@ -2068,7 +2115,7 @@ static int ositp_decode_ER(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
   proto_tree *cotp_tree = NULL;
   proto_item *ti;
   uint16_t dst_ref;
-  uint8_t tpdu_len;
+  unsigned tpdu_len;
 
   /* ATN: except for modified LI checking nothing to be done here */
   if (!cotp_decode_atn) {
