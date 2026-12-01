@@ -108972,6 +108972,35 @@ class TestDissectMsNns:
         ]
 
 
+class TestDissectMsproxy:
+    '''MS Proxy from the synthetic capture msproxy_conv_loop.pcap.gz: a
+    Connect request (frame 1) and a Connect Acknowledge (frame 2) whose
+    server port is the remote port of the request, and a TCP segment on
+    the conversation that the acknowledge sets up (frame 3).'''
+
+    def test_msproxy_conversation_loop(self, cmd_tshark, capture_file, test_env):
+        '''The conversation that the Connect Acknowledge sets up, for the
+        port the request asked for, does not make MS Proxy find itself again
+        (it did until the layer limit): frame 3 has MS Proxy once, handing
+        the payload to X11, and there is no malformed packet, dissector bug
+        or expert info. One and two passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('msproxy_conv_loop.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert rows == [
+                ['1', 'eth:ethertype:ip:udp:msproxy', '', ''],
+                ['2', 'eth:ethertype:ip:udp:msproxy', '', ''],
+                ['3', 'eth:ethertype:ip:tcp:msproxy:x11', '', ''],
+            ]
+            results.append(rows)
+        assert results[0] == results[1]
+
+
 class TestDissectMtp2:
     '''MTP2 over LINKTYPE_MTP2 and MTP2_WITH_PHDR, and the MTP2 bit
     stream in RTP (the SDP names the payload type "MTP2"), from the
