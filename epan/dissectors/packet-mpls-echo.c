@@ -23,6 +23,7 @@
 #include <epan/packet.h>
 #include <epan/addr_resolv.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/to_str.h>
 
 #include <wsutil/ws_padding_to.h>
@@ -1578,17 +1579,30 @@ dissect_mpls_echo_tlv(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_
  */
 static void
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_mpls_echo_tlv_errored(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree, int rem)
+dissect_mpls_echo_tlv_errored_list(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree, int rem)
 {
     int errored_tlv_length;
 
-    increment_dissection_depth(pinfo);
     while (rem >= 4) {
         errored_tlv_length = dissect_mpls_echo_tlv(tvb, pinfo, offset, tree, rem, true);
         rem    -= errored_tlv_length;
         offset += errored_tlv_length;
     }
+}
+
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_mpls_echo_tlv_errored(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree, int rem)
+{
     increment_dissection_depth(pinfo);
+    /* Restore the depth also when a nested TLV throws. */
+    TRY {
+        dissect_mpls_echo_tlv_errored_list(tvb, pinfo, offset, tree, rem);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+    }
+    ENDTRY;
 }
 
 /*
