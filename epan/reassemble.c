@@ -3581,6 +3581,15 @@ reassemble_streaming_data_and_call_subdissector(
 			call_dissector_only(subdissector_handle, reassembled_tvb, pinfo, subdissector_tree, subdissector_data);
 		}
 
+		if (pinfo->desegment_len && PINFO_FD_VISITED(pinfo)) {
+			/* The subdissector may learn state during the first pass that makes it
+			 * ask for more data only on a later pass. The reassembly state was
+			 * built during the first pass, so ignore the request and treat the
+			 * data as consumed. */
+			pinfo->desegment_len = 0;
+			pinfo->desegment_offset = 0;
+		}
+
 		if (pinfo->desegment_len) {
 			/* that must only happen during first scan the reassembly_info->prev_deseg_len might be only the
 			 * head length of entire message. */
@@ -3667,6 +3676,12 @@ reassemble_streaming_data_and_call_subdissector(
 
 			call_dissector_only(subdissector_handle, tvb_new_subset_length(tvb, offset, datalen),
 				pinfo, subdissector_tree, subdissector_data);
+
+			if (pinfo->desegment_len && PINFO_FD_VISITED(pinfo)) {
+				/* Same as above: ignore a request that only a later pass makes */
+				pinfo->desegment_len = 0;
+				pinfo->desegment_offset = 0;
+			}
 
 			if (pinfo->desegment_len) {
 				DISSECTOR_ASSERT_HINT(pinfo->desegment_len != DESEGMENT_UNTIL_FIN, "Subdissector MUST NOT "
