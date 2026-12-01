@@ -49,6 +49,8 @@ static const char *global_attribute_name;
 
 /* proto data key for the per-frame fragment flag (key 0 holds the request value) */
 #define NDPS_FRAG_FLAG_KEY 1
+#define NDPS_DEFRAG_REQ_KEY 2
+#define NDPS_REPLY_REQ_KEY 3
 
 static unsigned dissect_ndps_request(tvbuff_t*, packet_info*, proto_tree*, uint32_t, uint32_t, unsigned);
 
@@ -2087,7 +2089,7 @@ objectidentifier(tvbuff_t* tvb, wmem_allocator_t* allocator, proto_tree *ndps_tr
     length = tvb_get_ntohl(tvb, foffset);
     if (length==0)
     {
-        return foffset;
+        return foffset+4;
     }
     if (ndps_show_oids)
     {
@@ -4229,12 +4231,12 @@ ndps_defrag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, spx_info *spx_i
             request_value = ndps_hash_insert(conversation, (uint32_t) pinfo->srcport);
         }
         /* Add it to pinfo so we can get it on further dissection requests */
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_ndps, 0, (void*) request_value);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_ndps, NDPS_DEFRAG_REQ_KEY, (void*) request_value);
     }
     else
     {
         /* Get request value data */
-        request_value = (ndps_req_hash_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ndps, 0);
+        request_value = (ndps_req_hash_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ndps, NDPS_DEFRAG_REQ_KEY);
     }
     if (!request_value)
     {
@@ -4287,7 +4289,8 @@ ndps_defrag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, spx_info *spx_i
                         tid++;
                     }
                     /* Remember this fragment number so we can dissect again */
-                    request_value->ndps_end_frag = pinfo->num;
+                    if (!PINFO_FD_VISITED(pinfo))
+                        request_value->ndps_end_frag = pinfo->num;
 
                 }
                 else
@@ -6638,12 +6641,12 @@ dissect_ndps_reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ndps_tree, uns
             /* find the record telling us the request made that caused
             this reply */
             request_value = ndps_hash_lookup(conversation, (uint32_t) pinfo->destport);
-            p_add_proto_data(wmem_file_scope(), pinfo, proto_ndps, 0, (void*) request_value);
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_ndps, NDPS_REPLY_REQ_KEY, (void*) request_value);
         }
         /* else... we haven't seen an NDPS Request for that conversation. */
     }
     else {
-        request_value = (ndps_req_hash_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ndps, 0);
+        request_value = (ndps_req_hash_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ndps, NDPS_REPLY_REQ_KEY);
     }
     if (request_value) {
         ndps_prog = request_value->ndps_prog;
