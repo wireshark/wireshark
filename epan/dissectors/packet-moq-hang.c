@@ -191,19 +191,26 @@ typedef struct _hang_broadcast {
 /*
  * A DEFLATE compressed group. Frames are only decodable with the preceding
  * frames of the group as history, so their compressed bytes are kept and the
- * prefix up to the frame is inflated whenever the frame is dissected.
+ * prefix up to the frame is inflated when the frame is first dissected. The
+ * frame's output is kept, so later passes never inflate again.
  */
 typedef struct _hang_zframe {
-    uint32_t comp_start;    /* Start of this frame in the group buffer. */
-    uint32_t comp_end;      /* End of this frame in the group buffer. */
-    uint32_t plain_start;   /* Start of this frame's output; set lazily. */
-    bool     plain_known;
+    uint32_t       comp_end;    /* End of this frame in the group buffer. */
+    uint32_t       plain_len;   /* Length of this frame's output. */
+    const uint8_t *plain;       /* This frame's output, NULL if none. */
+    bool           failed;      /* Inflation failed or was refused. */
 } hang_zframe_t;
 
 typedef struct _hang_zgroup {
-    wmem_array_t *comp;     /* Compressed bytes, with sync flush trailers. */
-    wmem_map_t   *frames;   /* moq-lite frame offset -> hang_zframe_t */
+    wmem_array_t *comp;         /* Compressed bytes, with sync flush trailers. */
+    wmem_map_t   *frames;       /* moq-lite frame offset -> hang_zframe_t */
+    uint32_t      plain_total;  /* Output length after the last frame. */
+    uint64_t      work;         /* Bytes inflated or fed to inflate so far. */
 } hang_zgroup_t;
+
+/* Cap on the inflated size of a group, and on the work spent on it. */
+#define HANG_MAX_GROUP_PLAIN        (16U * 1024 * 1024)
+#define HANG_MAX_GROUP_WORK         (128ULL * 1024 * 1024)
 
 /* Broadcast path -> hang_broadcast_t */
 static wmem_map_t *hang_broadcasts;
@@ -536,7 +543,9 @@ hang_note_catalog(packet_info *pinfo, const moql_payload_info_t *info, tvbuff_t 
 
 /*
  * Return the decompressed output of one frame of a DEFLATE compressed group,
- * or NULL. The group's first frame must have been captured.
+ * or NULL. The group's first frame must have been captured. The output of
+ * the whole group is limited to HANG_MAX_GROUP_PLAIN octets and the total
+ * work on a group to HANG_MAX_GROUP_WORK octets; frames beyond are refused.
  */
 static tvbuff_t *
 hang_inflate_frame(tvbuff_t *tvb, packet_info *pinfo, const moql_payload_info_t *info)
@@ -551,7 +560,7 @@ hang_inflate_frame(tvbuff_t *tvb, packet_info *pinfo, const moql_payload_info_t 
         tvb_memcpy(tvb, buf, 0, len);
         memcpy(buf + len, hang_sync_flush, sizeof(hang_sync_flush));
         tvbuff_t *ctvb = tvb_new_child_real_data(tvb, buf, len + 4, len + 4);
-        return tvb_child_uncompress_zlib(tvb, ctvb, 0, len + 4);
+        return tvb_child_uncompress_zlib_max(tvb, ctvb, 0, len + 4, HANG_MAX_GROUP_PLAIN);
     }
 
     grp = (hang_zgroup_t *)wmem_map_lookup(hang_zgroups, info->group_key);
@@ -566,51 +575,59 @@ hang_inflate_frame(tvbuff_t *tvb, packet_info *pinfo, const moql_payload_info_t 
     }
 
     zf = (hang_zframe_t *)wmem_map_lookup(grp->frames, &info->frame_offset);
-    if (zf == NULL) {
-        if (PINFO_FD_VISITED(pinfo)) {
+    if (zf != NULL) {
+        /* Already inflated on the first pass. */
+        if (zf->failed) {
             return NULL;
         }
-        uint32_t comp_start = wmem_array_get_count(grp->comp);
-        /* The trailer is stripped on the wire, as in RFC 7692. */
-        wmem_array_append(grp->comp, tvb_get_ptr(tvb, 0, len), len);
-        if (len < 4 || tvb_memeql(tvb, len - 4, hang_sync_flush, 4) != 0) {
-            wmem_array_append(grp->comp, hang_sync_flush, sizeof(hang_sync_flush));
-        }
-        uint64_t *key = wmem_new(wmem_file_scope(), uint64_t);
-        *key = info->frame_offset;
-        zf = wmem_new0(wmem_file_scope(), hang_zframe_t);
-        zf->comp_start = comp_start;
-        zf->comp_end = wmem_array_get_count(grp->comp);
-        wmem_map_insert(grp->frames, key, zf);
+        return tvb_new_child_real_data(tvb, zf->plain, zf->plain_len, zf->plain_len);
     }
+    if (PINFO_FD_VISITED(pinfo)) {
+        return NULL;
+    }
+
+    /* The trailer is stripped on the wire, as in RFC 7692. */
+    wmem_array_append(grp->comp, tvb_get_ptr(tvb, 0, len), len);
+    if (len < 4 || tvb_memeql(tvb, len - 4, hang_sync_flush, 4) != 0) {
+        wmem_array_append(grp->comp, hang_sync_flush, sizeof(hang_sync_flush));
+    }
+    uint64_t *key = wmem_new(wmem_file_scope(), uint64_t);
+    *key = info->frame_offset;
+    zf = wmem_new0(wmem_file_scope(), hang_zframe_t);
+    zf->comp_end = wmem_array_get_count(grp->comp);
+    wmem_map_insert(grp->frames, key, zf);
+
+    zf->failed = true;
+    if (grp->work >= HANG_MAX_GROUP_WORK) {
+        return NULL;
+    }
+    grp->work += zf->comp_end;
 
     /* Inflate the group up to and including this frame. */
     tvbuff_t *ctvb = tvb_new_child_real_data(tvb, (const uint8_t *)wmem_array_get_raw(grp->comp),
                                              zf->comp_end, zf->comp_end);
-    tvbuff_t *ptvb = tvb_child_uncompress_zlib(tvb, ctvb, 0, zf->comp_end);
+    tvbuff_t *ptvb = tvb_child_uncompress_zlib_max(tvb, ctvb, 0, zf->comp_end,
+                                                   HANG_MAX_GROUP_PLAIN);
     if (ptvb == NULL) {
         return NULL;
     }
-    int plain_len = tvb_captured_length(ptvb);
+    uint32_t plain_len = tvb_captured_length(ptvb);
+    grp->work += plain_len;
 
-    if (!zf->plain_known) {
-        /* The previous frame's output ends where this one starts. */
-        uint32_t start = 0;
-        if (zf->comp_start > 0) {
-            /* Inflate the prefix without this frame to find the boundary. */
-            tvbuff_t *prev = tvb_child_uncompress_zlib(tvb, ctvb, 0, zf->comp_start);
-            if (prev == NULL) {
-                return NULL;
-            }
-            start = tvb_captured_length(prev);
-        }
-        zf->plain_start = start;
-        zf->plain_known = true;
-    }
-    if (zf->plain_start > (uint32_t)plain_len) {
+    /* The previous frame's output ends where this one starts. */
+    if (grp->plain_total > plain_len) {
         return NULL;
     }
-    return tvb_new_subset_length(ptvb, zf->plain_start, plain_len - (int)zf->plain_start);
+    uint32_t start = grp->plain_total;
+    grp->plain_total = plain_len;
+    zf->plain_len = plain_len - start;
+    if (zf->plain_len > 0) {
+        zf->plain = (const uint8_t *)tvb_memdup(wmem_file_scope(), ptvb, start, zf->plain_len);
+    } else {
+        zf->plain = hang_sync_flush;    /* Never read: the length is zero. */
+    }
+    zf->failed = false;
+    return tvb_new_child_real_data(tvb, zf->plain, zf->plain_len, zf->plain_len);
 }
 
 /* ------------------------------------------------------------------------- */
