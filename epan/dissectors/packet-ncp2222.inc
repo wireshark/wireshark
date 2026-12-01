@@ -3704,6 +3704,7 @@ print_es_type(proto_tree *estree, packet_info *pinfo, tvbuff_t *tvb, nds_val *va
         break;
     case 3: /* Hinted */
         number_of_referrals = tvb_get_letohl(tvb, ioffset);
+        ioffset += 4;
 
         for (r = 1 ; r <= number_of_referrals; r++ )
         {
@@ -4715,7 +4716,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
     uint32_t        ioffset = 0, oldioffset;
     uint32_t        value1 = 0;
     uint32_t        value2 = 0;
-    uint8_t         value3 = 0;
+    uint32_t        value3 = 0;
     uint32_t        value4 = 0;
     uint32_t        value5 = 0;
     uint32_t        value6 = 0;
@@ -6377,8 +6378,8 @@ static void
 dissect_ncp_8x20reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *volatile ncp_tree,
                       const ncp_record *ncp_rec, ncp_req_hash_value *request_value)
 {
-    uint32_t            x;
-    uint32_t            loffset, number_of_items, str_length;
+    uint32_t            x, y;
+    uint32_t            loffset, number_of_items, number_of_streams, str_length;
     ptvcursor_t         *ptvc = NULL;
     proto_tree          *atree, *btree;
     proto_item          *aitem, *bitem;
@@ -6620,9 +6621,9 @@ dissect_ncp_8x20reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *volatile nc
         if (request_value->req_mask & 0x8000) {
             btree = proto_tree_add_subtree(atree, tvb, loffset, -1, ett_ncp, &bitem, "Logical");
             proto_tree_add_item(btree, hf_ncp_number_of_data_streams_long, tvb, loffset, 4, ENC_LITTLE_ENDIAN);
-            number_of_items = tvb_get_letohs(tvb, loffset);
+            number_of_streams = tvb_get_letohl(tvb, loffset);
             loffset += 4;
-            for (x = 1; x <= number_of_items; x++ )
+            for (y = 1; y <= number_of_streams; y++ )
             {
                 proto_tree_add_item(btree, hf_ncp_data_stream_num_long, tvb, loffset, 4, ENC_LITTLE_ENDIAN);
                 proto_tree_add_item(btree, hf_ncp_data_stream_size, tvb, loffset+4, 4, ENC_LITTLE_ENDIAN);
@@ -8048,14 +8049,7 @@ dissect_ncp_reply(tvbuff_t *tvb, packet_info *pinfo,
         }
     }
     else {
-        /*request_value = p_get_proto_data(wmem_file_scope(), pinfo, proto_ncp);*/
-        conversation = find_conversation(pinfo->num, &pinfo->src, &pinfo->dst,
-                                         CONVERSATION_NCP, nw_connection, nw_connection, 0);
-        if (conversation != NULL) {
-
-             request_value = ncp_hash_lookup(conversation,
-                               sequence, pinfo->num);
-        }
+        request_value = (ncp_req_hash_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ncp, 0);
         if (request_value) {
             ncp_rec = request_value->ncp_rec;
         }
@@ -9010,6 +9004,7 @@ dissect_nds_request(tvbuff_t *tvb, packet_info *pinfo,
                     temp_value.voffset = foffset;
                     temp_value.mvtype = MVTYPE_MODIFY_CLASS;
                     temp_value.hfname= hf_nds_att_add;
+                    process_multivalues(ncp_tree, tvb, pinfo, &temp_value);
                     break;
                 case 0x11:
                     proto_tree_add_item(ncp_tree, hf_nds_ver, tvb, foffset, 4, ENC_LITTLE_ENDIAN);

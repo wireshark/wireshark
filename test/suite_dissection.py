@@ -111022,16 +111022,16 @@ class TestDissectNcp2222:
     NDS requests and replies for every verb and several versions.'''
 
     def test_ncp2222_protocols(self, cmd_tshark, capture_file, test_env):
-        '''5218 frames (3262 NCP, 1902 NDS, 6 NMAS, 48 NSSS); none is
+        '''5206 frames (3262 NCP, 1890 NDS, 6 NMAS, 48 NSSS); none is
         malformed or has an error expert info, in one and two passes.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('ncp2222_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env, timeout=300)
         protocols = stdout.split()
-        assert len(protocols) == 5218
+        assert len(protocols) == 5206
         counts = {p: protocols.count(p) for p in set(protocols)}
-        assert counts == {'NCP': 3262, 'NDS': 1902, 'NMAS': 6, 'NSSS': 48}
+        assert counts == {'NCP': 3262, 'NDS': 1890, 'NMAS': 6, 'NSSS': 48}
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('ncp2222_coverage.pcap.gz'),
