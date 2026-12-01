@@ -112453,6 +112453,24 @@ class TestDissectNegoex:
             ), encoding='utf-8', env=test_env, timeout=120)
         assert 'Extensions: 1 at 96' in stdout
 
+    def test_negoex_message_length_beyond_payload(self, cmd_tshark, capture_file, test_env):
+        '''negoex_offset_wrap.pcapng.gz (Reject a message length beyond the
+        payload, dd174bcb63): two ALERT messages, the second one with a
+        message length of 2^32 - 72 that used to wrap the next offset to 0
+        and loop. Frame 1 is an Exported PDU for the "negoex" dissector,
+        frame 2 an HTTP Negotiate token. In both the two messages are
+        decoded and the second gets the negoex.message_len.too_long expert
+        info and ends the dissection, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('negoex_offset_wrap.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-enegoex.message.type',
+                    '-enegoex.message_len.too_long', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert rows == [['1', '0x00000007,0x00000007', '1', 'Message length is larger than the remaining payload'],
+                            ['2', '0x00000007,0x00000007', '1', 'Message length is larger than the remaining payload']]
+
 
 class TestDissectNetanalyzer:
     '''netANALYZER records (link types 240 and 241) from the synthetic
