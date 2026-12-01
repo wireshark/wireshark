@@ -121608,11 +121608,13 @@ class TestDissectOsiOptions:
         security options" (frames 13-15): a record of route with nothing
         recorded has no hops, the field of the reason for discard is shown at
         its own position, and source routing reads its next hop at the right
-        offset.'''
+        offset. Since "OSI options: Fix the option length check and the
+        source route" the NETs of the source route (frame 15, 49.0002) are
+        listed as hops of the route too.'''
         lines = self._tshark(cmd_tshark, capture_file, test_env, '-Y', 'frame.number >= 13 && frame.number <= 15',
                 '-Tfields', '-eframe.number', '-eosi.options.route', '-eosi.options.last_hop',
                 '-eosi.options.rfd.field', '-eosi.options.source_routing')
-        assert lines == ['13\t\t0x03\t\t', '14\t\t\t5\t', '15\t\t\t\t0']
+        assert lines == ['13\t\t0x03\t\t', '14\t\t\t5\t', '15\t49.0002\t\t\t0']
         stdout = '\n'.join(self._tshark(cmd_tshark, capture_file, test_env, '-Y', 'frame.number == 14',
                 '-Tfields', '-eosi.options.rfd.field'))
         assert stdout == '5'

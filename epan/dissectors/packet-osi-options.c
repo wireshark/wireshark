@@ -102,6 +102,7 @@ static int ett_osi_redirect;
 
 static expert_field ei_osi_options_none;
 static expert_field ei_osi_options_rfd_error_class;
+static expert_field ei_osi_options_bad_length;
 
 static const value_string osi_opt_sec_vals[] = {
   {OSI_OPT_SEC_RESERVED,      "Reserved"},
@@ -205,6 +206,7 @@ dissect_option_route(unsigned char parm_type, int offset, unsigned char parm_len
   unsigned char      last_hop = 0;
   unsigned char      cnt_hops = 0;
   unsigned char      crr      = 0;
+  int        end_hop  = offset;
   char*      str;
 
   proto_tree *osi_route_tree = NULL;
@@ -218,6 +220,9 @@ dissect_option_route(unsigned char parm_type, int offset, unsigned char parm_len
                         tvb_get_uint8(tvb, offset), "%s   ( Next Hop Highlighted In Data Buffer )",
                         (tvb_get_uint8(tvb, offset) == 0) ? "Partial Source Routing" :
                                                              "Complete Source Routing");
+    osi_route_tree = proto_tree_add_subtree(tree, tvb, offset, parm_len, ett_osi_route, NULL, "Source Route");
+    /* the NETs run to the end of the parameter */
+    end_hop = offset + parm_len;
   }
   else if ( parm_type == OSI_OPT_RECORD_OF_ROUTE ) {
     crr = tvb_get_uint8(tvb, offset);
@@ -249,9 +254,10 @@ dissect_option_route(unsigned char parm_type, int offset, unsigned char parm_len
                                            * or not begun, nothing to show */
     else
       this_hop = offset + 2;         /* points to first netl */
+    end_hop = offset + last_hop - 2;
   }
 
-  while ( this_hop < offset + last_hop -2 ) { /* -2 for crr and last_hop */
+  while ( this_hop < end_hop ) { /* -2 for crr and last_hop */
     netl = tvb_get_uint8(tvb, this_hop);
     str = print_nsap_net(pinfo->pool, tvb, this_hop + 1, netl);
     proto_tree_add_string_format(osi_route_tree, hf_osi_options_route, tvb, this_hop, netl + 1, str,
@@ -336,6 +342,12 @@ dissect_osi_options(unsigned char opt_len, tvbuff_t *tvb, int offset, proto_tree
     while ( 0 < opt_len ) {
       parm_type = tvb_get_uint8(tvb, offset++);
       parm_len = tvb_get_uint8(tvb, offset++);
+
+      /* the parameter must fit in the option section */
+      if ( (unsigned)parm_len + 2 > opt_len ) {
+        expert_add_info(pinfo, ti, &ei_osi_options_bad_length);
+        return;
+      }
 
       switch ( parm_type ) {
         case OSI_OPT_QOS_MAINTANANCE:
@@ -480,6 +492,7 @@ proto_register_osi_options(void) {
   static ei_register_info ei[] = {
       { &ei_osi_options_none, { "osi.options.none", PI_PROTOCOL, PI_NOTE, "No Options for this PDU", EXPFILL }},
       { &ei_osi_options_rfd_error_class, { "osi.options.rfd.error_class.unknown", PI_PROTOCOL, PI_WARN, "UNKNOWN Error Class", EXPFILL }},
+      { &ei_osi_options_bad_length, { "osi.options.bad_length", PI_MALFORMED, PI_ERROR, "Parameter length exceeds the option section", EXPFILL }},
   };
 
   expert_module_t *expert_osi_options;
