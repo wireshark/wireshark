@@ -132,6 +132,7 @@
 #include <epan/sminmpec.h>
 #include <epan/to_str.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/addr_resolv.h>
 #include <epan/conversation.h>
 #include <epan/proto_data.h>
@@ -5294,18 +5295,62 @@ enum duration_type_e {
     duration_type_max    /* not used - for sizing only */
 };
 
+/* Dissect the items of a subTemplateList; the dissection depth is restored
+   also when an exception unwinds. *offset_p is advanced past the items. */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_subtemplate_items(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pdutree, int *offset_p,
+                          int end_offset, v9_v10_tmplt_t *subtmplt_p, hdrinfo_t *hdrinfo_p)
+{
+    int count = 1;
+
+    increment_dissection_depth(pinfo);
+    TRY {
+        while (*offset_p < end_offset) {
+            proto_tree *sub_tree = proto_tree_add_subtree_format(pdutree, tvb, *offset_p, subtmplt_p->length,
+                                                     ett_subtemplate_list, NULL, "List Item %d", count++);
+            unsigned consumed = dissect_v9_v10_pdu_data(tvb, pinfo, sub_tree, *offset_p, subtmplt_p, hdrinfo_p, TF_ENTRIES);
+            if (0 == consumed) {
+                /* To protect against infinite loop in case of malformed records with
+                   0 length template or tmplt_p->fields_p[1] == NULL or tmplt_p->field_count == 0
+                */
+                break;
+            }
+            *offset_p += consumed;
+        }
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+    }
+    ENDTRY;
+}
+
 /* SubTemplateList reference https://tools.ietf.org/html/rfc6313#section-4.5.2 */
 static void
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_v10_pdu_subtemplate_list(tvbuff_t* tvb, packet_info* pinfo, proto_item* pduitem, int offset,
                                  uint16_t length, hdrinfo_t* hdrinfo_p)
 {
-    int            start_offset = offset;
-    int            end_offset   = offset + length;
+    int            start_offset;
+    int            end_offset;
     uint32_t       semantic, subtemplate_id;
     v9_v10_tmplt_t *subtmplt_p;
     v9_v10_tmplt_t  tmplt_key;
     proto_tree     *pdutree = proto_item_add_subtree(pduitem, ett_subtemplate_list);
+
+    if (length < 3) {
+        proto_tree_add_expert_format(pdutree, pinfo, &ei_cflow_subtemplate_bad_length,
+                                     tvb, offset, length,
+                                     "Field Length (%u bytes) is too short for a subTemplateList header",
+                                     length);
+        return;
+    }
+    /* Confine the list to its own field, so that the items cannot overlap
+       the following fields of the record. */
+    tvb = tvb_new_subset_length(tvb, offset, length);
+    offset = 0;
+    start_offset = offset;
+    end_offset   = offset + length;
 
     proto_tree_add_item_ret_uint(pdutree, hf_cflow_subtemplate_semantic, tvb, offset, 1, ENC_BIG_ENDIAN, &semantic);
     proto_tree_add_item_ret_uint(pdutree, hf_cflow_subtemplate_id, tvb, offset+1, 2, ENC_BIG_ENDIAN, &subtemplate_id);
@@ -5318,9 +5363,6 @@ dissect_v10_pdu_subtemplate_list(tvbuff_t* tvb, packet_info* pinfo, proto_item* 
 
     if (subtmplt_p != NULL) {
         proto_item *ti;
-        int        count = 1;
-        proto_tree *sub_tree;
-        unsigned   consumed;
 
         /* Provide a link back to template frame */
         ti = proto_tree_add_uint(pdutree, hf_template_frame, tvb,
@@ -5330,20 +5372,7 @@ dissect_v10_pdu_subtemplate_list(tvbuff_t* tvb, packet_info* pinfo, proto_item* 
         }
         proto_item_set_generated(ti);
 
-        increment_dissection_depth(pinfo);
-        while (offset < end_offset) {
-            sub_tree = proto_tree_add_subtree_format(pdutree, tvb, offset, subtmplt_p->length,
-                                                     ett_subtemplate_list, NULL, "List Item %d", count++);
-            consumed = dissect_v9_v10_pdu_data(tvb, pinfo, sub_tree, offset, subtmplt_p, hdrinfo_p, TF_ENTRIES);
-            if (0 == consumed) {
-                /* To protect against infinite loop in case of malformed records with
-                   0 length template or tmplt_p->fields_p[1] == NULL or tmplt_p->field_count == 0
-                */
-                break;
-            }
-            offset += consumed;
-        }
-        decrement_dissection_depth(pinfo);
+        dissect_subtemplate_items(tvb, pinfo, pdutree, &offset, end_offset, subtmplt_p, hdrinfo_p);
         if (offset != end_offset) {
             int data_bytes = offset - start_offset;
             proto_tree_add_expert_format(pdutree, NULL, &ei_cflow_subtemplate_bad_length,
