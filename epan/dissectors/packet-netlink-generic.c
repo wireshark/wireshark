@@ -13,6 +13,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 #include <wsutil/array.h>
 #include "packet-netlink.h"
 
@@ -167,6 +168,13 @@ static int ett_genl_nested_attr;
  * Maps family IDs (integers) to family names (strings) within a capture file.
  */
 static wmem_multimap_t *genl_family_map;
+
+/* Family resolved for a message on the first pass, kept per message so
+ * later passes decode it the same way. */
+typedef struct {
+	const char *family_name;
+	uint32_t    newfamily_frame_num;
+} genl_msg_family_t;
 
 static int * const genl_ctrl_op_flags_fields[] = {
 	&hf_genl_ctrl_op_flags_admin_perm,
@@ -376,7 +384,23 @@ dissect_netlink_generic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 
 	/* Netlink message header (nlmsghdr) */
 	offset = dissect_netlink_header(tvb, pinfo, nlmsg_tree, offset, nl_data->encoding, hf_genl_family_id, &pi_type);
-	family_name = (const char *)wmem_multimap_lookup32_le_full(genl_family_map, GUINT_TO_POINTER(nl_data->type), pinfo->num, &newfamily_frame_num);
+	{
+		unsigned msg_key = (unsigned)tvb_raw_offset(tvb);
+		genl_msg_family_t *mf = (genl_msg_family_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_netlink_generic, msg_key);
+		if (mf == NULL) {
+			newfamily_frame_num = 0;
+			family_name = (const char *)wmem_multimap_lookup32_le_full(genl_family_map, GUINT_TO_POINTER(nl_data->type), pinfo->num, &newfamily_frame_num);
+			if (!PINFO_FD_VISITED(pinfo)) {
+				mf = wmem_new(wmem_file_scope(), genl_msg_family_t);
+				mf->family_name = family_name;
+				mf->newfamily_frame_num = newfamily_frame_num;
+				p_add_proto_data(wmem_file_scope(), pinfo, proto_netlink_generic, msg_key, mf);
+			}
+		} else {
+			family_name = mf->family_name;
+			newfamily_frame_num = mf->newfamily_frame_num;
+		}
+	}
 	proto_item_append_text(pi_type, " (%s)", family_name ? family_name : "Unknown");
 
 	/* Populate info from Generic Netlink message header (genlmsghdr) */
