@@ -22814,16 +22814,19 @@ static unsigned
 get_netflow_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
     unsigned int    ver;
-    uint16_t        plen;
+    unsigned        plen;
 
     ver = tvb_get_ntohs(tvb, offset);
     if (ver == 10) {
         plen = tvb_get_ntohs(tvb, offset+2);
-    } else {
-        plen = tvb_reported_length(tvb);
+        /* A length shorter than the IPFIX header is bogus; do not ask TCP
+           for one more segment again and again, take what is left. */
+        if (plen < 16)
+            return tvb_reported_length_remaining(tvb, offset);
+        return plen;
     }
 
-  return plen;
+    return tvb_reported_length_remaining(tvb, offset);
 }
 
 static int
