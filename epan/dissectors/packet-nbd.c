@@ -984,7 +984,9 @@ dissect_nbd_opt_reply_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_
 	offset += 4;
 
 	if (nbd_opt && nbd_opt->opt == opt) {
-		nbd_opt->rep_frame = pinfo->num;
+		if (!PINFO_FD_VISITED(pinfo)) {
+			nbd_opt->rep_frame = pinfo->num;
+		}
 
 		gen_item = proto_tree_add_uint(tree, hf_nbd_response_to, tvb, 0, 0, nbd_opt->req_frame);
 		proto_item_set_generated(gen_item);
@@ -1043,7 +1045,9 @@ dissect_nbd_export_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tre
 	nbd_opt = (nbd_option_t*)wmem_tree_lookup32_le(nbd_info->opts, pinfo->num);
 
 	if (nbd_opt && nbd_opt->opt == NBD_OPT_EXPORT_NAME) {
-		nbd_opt->rep_frame = pinfo->num;
+		if (!PINFO_FD_VISITED(pinfo)) {
+			nbd_opt->rep_frame = pinfo->num;
+		}
 
 		item = proto_tree_add_uint(tree, hf_nbd_response_to, tvb, 0, 0, nbd_opt->req_frame);
 		proto_item_set_generated(item);
@@ -1227,7 +1231,7 @@ dissect_nbd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* da
 					proto_tree_add_bitmask_ret_uint64(tree, tvb, offset, hf_nbd_cli_flags,
 						ett_nbd_hnd_flags, nbd_cli_flags, ENC_BIG_ENDIAN, &flags);
 					col_set_str(pinfo->cinfo, COL_INFO, "Client Flags");
-					if (flags & NBD_FLAG_NO_ZEROES) {
+					if (!PINFO_FD_VISITED(pinfo) && (flags & NBD_FLAG_NO_ZEROES)) {
 						nbd_info->no_zeroes = true;
 					}
 				}
