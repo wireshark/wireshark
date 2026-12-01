@@ -21,6 +21,8 @@
 #include <epan/oids.h>
 #include <epan/asn1.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
+#include <epan/expert.h>
 #include <wsutil/array.h>
 
 #include "packet-ber.h"
@@ -39,6 +41,13 @@ static uint32_t seqno;
 
 /* Initialize the protocol and registered fields */
 static int proto_p7;
+
+/* Maximum nesting of Filter inside Filter */
+#define P7_MAX_FILTER_NESTING 32
+/* Dissection depth added by the generated code around dissect_p7_Filter */
+#define P7_FILTER_DEPTH_STEP 2
+
+static expert_field ei_p7_filter_too_deep;
 
 #define op_ms_submission_control       2
 #define op_ms_message_submission       3
@@ -633,6 +642,8 @@ static const value_string p7_err_code_string_vals[] = {
 	  { 0, NULL }
 };
 
+
+static unsigned p7_dissect_nested_filter(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, unsigned offset, int hf_index, unsigned nesting);
 
 /*--- Cyclic dependencies ---*/
 
@@ -1611,9 +1622,20 @@ static unsigned
 dissect_p7_Filter(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // Filter -> Filter/and -> Filter
   increment_dissection_depth_by_n(actx->pinfo, 2);
-  offset = dissect_ber_choice(actx, tree, tvb, offset,
-                                 Filter_choice, hf_index, ett_p7_Filter,
-                                 NULL);
+	/* Filter -> Filter/and -> Filter (and Filter/not) can nest without limit.
+	 * Stop at P7_MAX_FILTER_NESTING levels, and put the dissection depth
+	 * (raised by P7_FILTER_DEPTH_STEP by the generated code before this body)
+	 * and the nesting counter back if an exception passes through, as a caller
+	 * (TPKT) may continue with the next PDU. */
+	unsigned nesting = p_get_proto_depth(actx->pinfo, proto_p7);
+
+	if (nesting >= P7_MAX_FILTER_NESTING) {
+		proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_p7_filter_too_deep, tvb, offset);
+		offset = tvb_reported_length(tvb);
+	} else {
+		offset = p7_dissect_nested_filter(implicit_tag, actx, tree, tvb, offset, hf_index, nesting);
+	}
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 2);
   return offset;
@@ -4142,6 +4164,28 @@ static int dissect_RTSE_apdus_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, pro
 }
 
 
+/* Dissect one nested filter level; the nesting counter and the dissection
+ * depth raised by the generated code are put back if an exception passes
+ * through, as a caller (TPKT) may continue with the next PDU. */
+static unsigned
+p7_dissect_nested_filter(bool implicit_tag _U_, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, unsigned offset, int hf_index, unsigned nesting)
+{
+  volatile unsigned new_offset = offset;
+
+  p_set_proto_depth(actx->pinfo, proto_p7, nesting + 1);
+  TRY {
+    new_offset = dissect_ber_choice(actx, tree, tvb, offset, Filter_choice, hf_index, ett_p7_Filter, NULL);
+  }
+  CATCH_ALL {
+    p_set_proto_depth(actx->pinfo, proto_p7, nesting);
+    actx->pinfo->dissection_depth -= P7_FILTER_DEPTH_STEP;
+    RETHROW;
+  }
+  ENDTRY;
+  p_set_proto_depth(actx->pinfo, proto_p7, nesting);
+  return new_offset;
+}
+
 
 static const ros_opr_t p7_opr_tab[] = {
   /* ms-bind */
@@ -5816,7 +5860,14 @@ void proto_register_p7(void) {
   module_t *p7_module;
 
   /* Register protocol */
+  expert_module_t *expert_p7;
+  static ei_register_info ei[] = {
+    { &ei_p7_filter_too_deep, { "p7.filter_too_deep", PI_PROTOCOL, PI_WARN, "Filter nested too deeply, not dissected", EXPFILL }},
+  };
+
   proto_p7 = proto_register_protocol("X.413 Message Store Service", "P7", "p7");
+  expert_p7 = expert_register_protocol(proto_p7);
+  expert_register_field_array(expert_p7, ei, array_length(ei));
 
   /* Register fields and subtrees */
   proto_register_field_array(proto_p7, hf, array_length(hf));

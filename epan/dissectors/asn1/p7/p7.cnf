@@ -392,6 +392,21 @@ RTSE-apdus	B	"2.6.0.2.10"	"id-as-ms-rtse"
 	%(DEFAULT_BODY)s
 	col_append_str(actx->pinfo->cinfo, COL_INFO, ")");
 
+#.FN_BODY	Filter
+	/* Filter -> Filter/and -> Filter (and Filter/not) can nest without limit.
+	 * Stop at P7_MAX_FILTER_NESTING levels, and put the dissection depth
+	 * (raised by P7_FILTER_DEPTH_STEP by the generated code before this body)
+	 * and the nesting counter back if an exception passes through, as a caller
+	 * (TPKT) may continue with the next PDU. */
+	unsigned nesting = p_get_proto_depth(actx->pinfo, proto_p7);
+
+	if (nesting >= P7_MAX_FILTER_NESTING) {
+		proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_p7_filter_too_deep, tvb, offset);
+		offset = tvb_reported_length(tvb);
+	} else {
+		offset = p7_dissect_nested_filter(implicit_tag, actx, tree, tvb, offset, hf_index, nesting);
+	}
+
 #.FN_FTR	NumberRange/from
 	col_append_fstr(actx->pinfo->cinfo, COL_INFO, " from %u", seqno);
 
