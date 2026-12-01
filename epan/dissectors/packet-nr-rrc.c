@@ -20750,11 +20750,26 @@ nr_rrc_enter_nesting(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb)
   return true;
 }
 
+/* Dissect a nested NR RRC message. The nesting counter and the dissection
+ * depth are restored also when the nested message throws an exception. */
 static void
-nr_rrc_leave_nesting(packet_info *pinfo)
+nr_rrc_dissect_nested_pdu(int (*dissect)(tvbuff_t *, packet_info *, proto_tree *, void *),
+                          tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
-  decrement_dissection_depth(pinfo);
-  p_set_proto_depth(pinfo, proto_nr_rrc, p_get_proto_depth(pinfo, proto_nr_rrc) - 1);
+  volatile unsigned saved_depth = pinfo->dissection_depth;
+  volatile unsigned saved_nesting = p_get_proto_depth(pinfo, proto_nr_rrc);
+
+  if (!nr_rrc_enter_nesting(pinfo, tree, tvb)) {
+    return;
+  }
+  TRY {
+    dissect(tvb, pinfo, tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_nr_rrc, saved_nesting);
+  }
+  ENDTRY;
 }
 
 /* Forward declarations */
@@ -20822,10 +20837,14 @@ nr_rrc_get_private_data(asn1_ctx_t *actx)
 static void
 nr_rrc_call_dissector(dissector_handle_t handle, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
+  volatile unsigned saved_depth = pinfo->dissection_depth;
+
   TRY {
     call_dissector(handle, tvb, pinfo, tree);
   }
   CATCH_BOUNDS_ERRORS {
+    /* The depth guards of the generated code do not unwind */
+    pinfo->dissection_depth = saved_depth;
     show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
   }
   ENDTRY;
@@ -39424,8 +39443,10 @@ dissect_nr_rrc_T_dataCodingScheme(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_c
     uint32_t dataCodingScheme;
     subtree = proto_item_add_subtree(actx->created_item, ett_nr_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
-    wmem_map_insert(nr_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)nr_priv->message_identifier),
-                    GUINT_TO_POINTER(dataCodingScheme));
+    /* Later passes must not see the scheme of a later warning */
+    if (!PINFO_FD_VISITED(actx->pinfo))
+      wmem_map_insert(nr_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)nr_priv->message_identifier),
+                      GUINT_TO_POINTER(dataCodingScheme));
   }
 
   return offset;
@@ -39595,8 +39616,10 @@ dissect_nr_rrc_T_dataCodingScheme_01(tvbuff_t *tvb _U_, uint32_t offset _U_, asn
     uint32_t dataCodingScheme;
     subtree = proto_item_add_subtree(actx->created_item, ett_nr_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
-    wmem_map_insert(nr_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)nr_priv->message_identifier),
-                    GUINT_TO_POINTER(dataCodingScheme));
+    /* Later passes must not see the scheme of a later warning */
+    if (!PINFO_FD_VISITED(actx->pinfo))
+      wmem_map_insert(nr_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)nr_priv->message_identifier),
+                      GUINT_TO_POINTER(dataCodingScheme));
   }
 
   return offset;
@@ -82668,16 +82691,26 @@ static unsigned
 dissect_nr_rrc_RRCReconfiguration(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   proto_item *prot_ti = proto_tree_add_item(tree, proto_nr_rrc, tvb, 0, -1, ENC_NA);
   proto_item_set_hidden(prot_ti);
+  volatile uint32_t _offset = offset;
+  volatile unsigned saved_depth = actx->pinfo->dissection_depth;
+  volatile unsigned saved_nesting = p_get_proto_depth(actx->pinfo, proto_nr_rrc);
   col_append_sep_str(actx->pinfo->cinfo, COL_INFO, NULL, "RRC Reconfiguration");
   /* The message can be nested in itself through the SCG containers */
   if (!nr_rrc_enter_nesting(actx->pinfo, tree, tvb)) {
     return offset;
   }
-
-  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+  TRY {
+    _offset = dissect_per_sequence(tvb, _offset, actx, tree, hf_index,
                                    ett_nr_rrc_RRCReconfiguration, RRCReconfiguration_sequence);
+  }
+  FINALLY {
+    /* Also on an exception, so that the next PDU does not inherit the nesting */
+    actx->pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(actx->pinfo, proto_nr_rrc, saved_nesting);
+  }
+  ENDTRY;
+  offset = _offset;
 
-  nr_rrc_leave_nesting(actx->pinfo);
 
   return offset;
 }
@@ -85428,10 +85461,7 @@ dissect_nr_rrc_DLDedicatedMessageSegment_r16_IEs(tvbuff_t *tvb _U_, uint32_t off
       if (reassembled_tvb) {
         /* The reassembled message can itself be a segment, which would
          * reassemble and dissect recursively, so bound the depth. */
-        if (nr_rrc_enter_nesting(actx->pinfo, tree, reassembled_tvb)) {
-          dissect_DL_DCCH_Message_PDU(reassembled_tvb, actx->pinfo, tree, NULL);
-          nr_rrc_leave_nesting(actx->pinfo);
-        }
+        nr_rrc_dissect_nested_pdu(dissect_DL_DCCH_Message_PDU, reassembled_tvb, actx->pinfo, tree);
       }
     }
   }
@@ -85856,10 +85886,7 @@ dissect_nr_rrc_T_dl_DCCH_MessageNR_r16(tvbuff_t *tvb _U_, uint32_t offset _U_, a
   if (dl_dcch_msg_nr_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_nr_rrc_dl_DCCH_MessageNR);
-    if (nr_rrc_enter_nesting(actx->pinfo, subtree, dl_dcch_msg_nr_tvb)) {
-      dissect_DL_DCCH_Message_PDU(dl_dcch_msg_nr_tvb, actx->pinfo, subtree, NULL);
-      nr_rrc_leave_nesting(actx->pinfo);
-    }
+    nr_rrc_dissect_nested_pdu(dissect_DL_DCCH_Message_PDU, dl_dcch_msg_nr_tvb, actx->pinfo, subtree);
   }
 
 
@@ -90861,16 +90888,26 @@ static unsigned
 dissect_nr_rrc_RRCReconfigurationComplete(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   proto_item *prot_ti = proto_tree_add_item(tree, proto_nr_rrc, tvb, 0, -1, ENC_NA);
   proto_item_set_hidden(prot_ti);
+  volatile uint32_t _offset = offset;
+  volatile unsigned saved_depth = actx->pinfo->dissection_depth;
+  volatile unsigned saved_nesting = p_get_proto_depth(actx->pinfo, proto_nr_rrc);
   col_append_sep_str(actx->pinfo->cinfo, COL_INFO, NULL, "RRC Reconfiguration Complete");
   /* The message can be nested in itself through the SCG containers */
   if (!nr_rrc_enter_nesting(actx->pinfo, tree, tvb)) {
     return offset;
   }
-
-  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+  TRY {
+    _offset = dissect_per_sequence(tvb, _offset, actx, tree, hf_index,
                                    ett_nr_rrc_RRCReconfigurationComplete, RRCReconfigurationComplete_sequence);
+  }
+  FINALLY {
+    /* Also on an exception, so that the next PDU does not inherit the nesting */
+    actx->pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(actx->pinfo, proto_nr_rrc, saved_nesting);
+  }
+  ENDTRY;
+  offset = _offset;
 
-  nr_rrc_leave_nesting(actx->pinfo);
 
   return offset;
 }
@@ -94820,10 +94857,7 @@ dissect_nr_rrc_T_ul_DCCH_MessageNR(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_
   if (ul_dcch_msg_nr_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_nr_rrc_ul_DCCH_MessageNR);
-    if (nr_rrc_enter_nesting(actx->pinfo, subtree, ul_dcch_msg_nr_tvb)) {
-      dissect_nr_rrc_UL_DCCH_Message_PDU(ul_dcch_msg_nr_tvb, actx->pinfo, subtree, NULL);
-      nr_rrc_leave_nesting(actx->pinfo);
-    }
+    nr_rrc_dissect_nested_pdu(dissect_nr_rrc_UL_DCCH_Message_PDU, ul_dcch_msg_nr_tvb, actx->pinfo, subtree);
   }
 
 
@@ -96013,10 +96047,7 @@ dissect_nr_rrc_ULDedicatedMessageSegment_r16_IEs(tvbuff_t *tvb _U_, uint32_t off
       if (reassembled_tvb) {
         /* The reassembled message can itself be a segment, which would
          * reassemble and dissect recursively, so bound the depth. */
-        if (nr_rrc_enter_nesting(actx->pinfo, tree, reassembled_tvb)) {
-          dissect_nr_rrc_UL_DCCH_Message_PDU(reassembled_tvb, actx->pinfo, tree, NULL);
-          nr_rrc_leave_nesting(actx->pinfo);
-        }
+        nr_rrc_dissect_nested_pdu(dissect_nr_rrc_UL_DCCH_Message_PDU, reassembled_tvb, actx->pinfo, tree);
       }
     }
   }

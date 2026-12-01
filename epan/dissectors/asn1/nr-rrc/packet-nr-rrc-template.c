@@ -208,11 +208,26 @@ nr_rrc_enter_nesting(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb)
   return true;
 }
 
+/* Dissect a nested NR RRC message. The nesting counter and the dissection
+ * depth are restored also when the nested message throws an exception. */
 static void
-nr_rrc_leave_nesting(packet_info *pinfo)
+nr_rrc_dissect_nested_pdu(int (*dissect)(tvbuff_t *, packet_info *, proto_tree *, void *),
+                          tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
-  decrement_dissection_depth(pinfo);
-  p_set_proto_depth(pinfo, proto_nr_rrc, p_get_proto_depth(pinfo, proto_nr_rrc) - 1);
+  volatile unsigned saved_depth = pinfo->dissection_depth;
+  volatile unsigned saved_nesting = p_get_proto_depth(pinfo, proto_nr_rrc);
+
+  if (!nr_rrc_enter_nesting(pinfo, tree, tvb)) {
+    return;
+  }
+  TRY {
+    dissect(tvb, pinfo, tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_nr_rrc, saved_nesting);
+  }
+  ENDTRY;
 }
 
 /* Forward declarations */
@@ -280,10 +295,14 @@ nr_rrc_get_private_data(asn1_ctx_t *actx)
 static void
 nr_rrc_call_dissector(dissector_handle_t handle, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
+  volatile unsigned saved_depth = pinfo->dissection_depth;
+
   TRY {
     call_dissector(handle, tvb, pinfo, tree);
   }
   CATCH_BOUNDS_ERRORS {
+    /* The depth guards of the generated code do not unwind */
+    pinfo->dissection_depth = saved_depth;
     show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
   }
   ENDTRY;
