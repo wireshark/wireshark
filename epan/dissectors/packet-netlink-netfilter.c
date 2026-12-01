@@ -773,6 +773,8 @@ dissect_nfct_attrs(tvbuff_t *tvb, void *data, struct packet_netlink_data *nl_dat
 
 	switch (type) {
 		case WS_CTA_STATUS:
+			if (len != 4)
+				return 0;
 			proto_tree_add_bitmask(tree, tvb, offset, hf_nfct_attr_status,
 					       ett_nfct_status_attr, hf_nfct_attr_status_flags, ENC_BIG_ENDIAN);
 			return 1;
@@ -930,6 +932,8 @@ dissect_nfexp_attrs(tvbuff_t *tvb, void *data, struct packet_netlink_data *nl_da
 			return 1;
 
 		case WS_CTA_EXPECT_FLAGS:
+			if (len != 4)
+				return 0;
 			proto_tree_add_bitmask(tree, tvb, offset, hf_nfexp_attr_flags,
 					       ett_nfexp_flags_attr, hf_nfexp_attr_flags_bitfield, ENC_BIG_ENDIAN);
 			return 1;
