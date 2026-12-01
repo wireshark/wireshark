@@ -1021,8 +1021,12 @@ dissect_mtp2_bitstream(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
       set_direction_fields_based_on_result_and_reass_seq_num(convo_data->backward, result, reass_seq_num);
     }
 
-  /* if the packet was seen before */
-  } else {
+  }
+
+  /* dissect the found packets and the completed reassembly, on the first
+   * pass as well as on later ones: the reassembly of the data before the
+   * first flag is already complete here, so the result is the same */
+  {
     tvbuff_t            *new_tvb = NULL;
     fragment_head       *frag_msg_before_fh = NULL;
     fragment_head       *frag_msg_after_lh = NULL;

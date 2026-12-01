@@ -108796,8 +108796,8 @@ class TestDissectMtp2:
     are raw MTP2, 19-27 have the pseudo header (19-25 with Annex A,
     extended sequence numbers), 28-29 and 78-79 are SIP with the SDP,
     30-77 are the bit stream, 80-86 are a second bit stream
-    conversation. The bit stream is only decoded in a second pass, so
-    these tests use -2 for it.'''
+    conversation. The bit stream is decoded in the first pass as well;
+    most of these tests use -2.'''
 
     @staticmethod
     def fields(cmd_tshark, capture_file, test_env, flt, *fields, passes=('-2',)):
@@ -108809,7 +108809,7 @@ class TestDissectMtp2:
 
     def test_mtp2_protocols(self, cmd_tshark, capture_file, test_env):
         '''Protocol counts, and no malformed packets or warnings.'''
-        for passes, expect in (((), (17, 10)), (('-2',), (64, 18))):
+        for passes, expect in (((), (64, 18)), (('-2',), (64, 18))):
             lines = self.fields(cmd_tshark, capture_file, test_env, 'frame',
                                 '_ws.col.protocol', passes=passes)
             assert len(lines) == 86
