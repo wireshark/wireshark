@@ -218,7 +218,6 @@ dissect_mvrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         uint8_t attribute_type;
         uint8_t attribute_length;
         uint16_t number_of_values;
-        unsigned offset = 0;
         unsigned int vect_attr_len;
         unsigned int msg_offset;  /* Use when handling multiple messages.  This points to current msg being decoded. */
         unsigned int vect_offset; /* Use when handling multiple vector attributes.  This points to the current vector attribute being decoded. */
@@ -312,7 +311,7 @@ dissect_mvrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                                         MVRP_FIRST_VALUE_GROUP_OFFSET + msg_offset + vect_offset, 2, ENC_BIG_ENDIAN);
 
                     /* Decode three packed events. */
-                    offset = dissect_mvrp_three_packed_event(vect_attr_tree, tvb,
+                    dissect_mvrp_three_packed_event(vect_attr_tree, tvb,
                                                              MVRP_VID_THREE_PACKED_OFFSET + msg_offset + vect_offset,
                                                              number_of_values);
 
@@ -322,7 +321,7 @@ dissect_mvrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
             } /* Multiple VectorAttribute while() */
 
             if (MVRP_VECTOR_HEADER_OFFSET + msg_offset + vect_offset < tvb_reported_length(tvb)) {
-                proto_tree_add_item(attr_list_tree, hf_mvrp_end_mark, tvb, offset, 2, ENC_BIG_ENDIAN); /* VectorAttribute EndMark */
+                proto_tree_add_item(attr_list_tree, hf_mvrp_end_mark, tvb, MVRP_VECTOR_HEADER_OFFSET + msg_offset + vect_offset, 2, ENC_BIG_ENDIAN); /* VectorAttribute EndMark */
             }
 
             proto_item_set_len(attr_list_ti, vect_offset); /*without an endmark*/
@@ -332,7 +331,7 @@ dissect_mvrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         } /* Multiple Message while() */
 
         if (MVRP_ATTRIBUTE_TYPE_OFFSET + msg_offset < tvb_reported_length(tvb)) {
-            proto_tree_add_item(mvrp_tree, hf_mvrp_end_mark, tvb, offset+2, 2, ENC_BIG_ENDIAN); /* Message EndMark */
+            proto_tree_add_item(mvrp_tree, hf_mvrp_end_mark, tvb, MVRP_ATTRIBUTE_TYPE_OFFSET + msg_offset, 2, ENC_BIG_ENDIAN); /* Message EndMark */
         }
     }
     return tvb_captured_length(tvb);
