@@ -13624,12 +13624,23 @@ static unsigned
 v9_v10_tmplt_table_hash(const void *k)
 {
     const v9_v10_tmplt_t *tmplt_p = (const v9_v10_tmplt_t *)k;
+    uint32_t              key[6];
     uint32_t              val;
 
-    val = tmplt_p->src_id + (tmplt_p->tmplt_id << 9) + tmplt_p->src_port + tmplt_p->dst_port;
+    /* The exporter chooses every field of the key, so use the seeded hash
+       over all of them; a linear combination is easy to make collide. */
+    key[0] = tmplt_p->src_id;
+    key[1] = tmplt_p->tmplt_id;
+    key[2] = tmplt_p->src_port;
+    key[3] = tmplt_p->dst_port;
+    key[4] = (uint32_t)tmplt_p->src_addr.type << 16 | (uint32_t)tmplt_p->src_addr.len;
+    key[5] = (uint32_t)tmplt_p->dst_addr.type << 16 | (uint32_t)tmplt_p->dst_addr.len;
+    val = (uint32_t)wmem_strong_hash((const uint8_t *)key, sizeof key);
 
-    val = add_address_to_hash(val, &tmplt_p->src_addr);
-    val = add_address_to_hash(val, &tmplt_p->dst_addr);
+    if (tmplt_p->src_addr.len > 0 && tmplt_p->src_addr.data != NULL)
+        val ^= (uint32_t)wmem_strong_hash((const uint8_t *)tmplt_p->src_addr.data, (size_t)tmplt_p->src_addr.len) * 31;
+    if (tmplt_p->dst_addr.len > 0 && tmplt_p->dst_addr.data != NULL)
+        val ^= (uint32_t)wmem_strong_hash((const uint8_t *)tmplt_p->dst_addr.data, (size_t)tmplt_p->dst_addr.len) * 37;
 
     return val;
 }
