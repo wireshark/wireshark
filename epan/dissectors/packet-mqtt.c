@@ -932,7 +932,7 @@ static int dissect_mqtt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
   proto_tree *mqtt_tree;
   uint64_t    mqtt_con_flags;
   uint64_t    msg_len      = 0;
-  int         mqtt_msg_len = 0;
+  uint64_t    mqtt_msg_len = 0;
   uint32_t    mqtt_str_len;
   uint16_t    mqtt_len_offset;
   int         mqtt_payload_len;
@@ -1021,8 +1021,7 @@ static int dissect_mqtt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 
   mqtt_len_offset = tvb_get_varint(tvb, (offset + MQTT_HDR_SIZE_BEFORE_LEN), FT_VARINT_MAX_LEN, &msg_len, ENC_VARINT_PROTOBUF);
 
-  /* Explicit downcast, typically maximum length of message could be 4 bytes */
-  mqtt_msg_len = (int) msg_len;
+  mqtt_msg_len = msg_len;
 
   /* Add the type to the MQTT tree item */
   proto_item_append_text(mqtt_tree, ", %s", val_to_str_ext(pinfo->pool, mqtt_msg_type, &mqtt_msgtype_vals_ext, "Unknown (0x%02x)"));
@@ -1224,7 +1223,8 @@ static int dissect_mqtt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
             {
               topic = (char *)wmem_map_lookup(mqtt->topic_alias_map, GUINT_TO_POINTER(mqtt_properties.topic_alias));
             }
-            pdu_data->topic = topic;
+            if (pdu_data != NULL)
+              pdu_data->topic = topic;
           }
           else if (pdu_data != NULL)
           {
