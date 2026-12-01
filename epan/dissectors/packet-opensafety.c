@@ -1633,6 +1633,24 @@ dissect_opensafety_snmt_message(tvbuff_t *message_tvb, packet_info *pinfo, proto
     }
 }
 
+
+/* Parse the configured SCM UDID into udid. Returns the number of bytes parsed,
+ * *valid is set if it is a usable 6 byte UDID. The GByteArray is freed before
+ * returning, so that no tvb access can throw while it is allocated. */
+static unsigned
+opensafety_get_scm_udid(uint8_t *udid, bool *valid)
+{
+    GByteArray *scmUDID = g_byte_array_new();
+    unsigned    len;
+
+    *valid = hex_str_to_bytes((local_scm_udid != NULL ? local_scm_udid : global_scm_udid), scmUDID, true) && scmUDID->len == 6;
+    if (*valid)
+        memcpy(udid, scmUDID->data, 6);
+    len = scmUDID->len;
+    g_byte_array_free(scmUDID, true);
+    return len;
+}
+
 static bool
 dissect_opensafety_checksum(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *opensafety_tree,
                             opensafety_packet_info *packet )
@@ -1648,7 +1666,8 @@ dissect_opensafety_checksum(tvbuff_t *message_tvb, packet_info *pinfo, proto_tre
     bool        isSlim = false;
     bool        isSNMT = false;
     bool        isSPDO = false;
-    GByteArray *scmUDID = NULL;
+    uint8_t     scmUDID[6] = { 0 };
+    bool        scmUDID_valid = false;
 
     dataLength = OSS_FRAME_LENGTH_T(message_tvb, packet->frame.subframe1);
     start = OSS_FRAME_POS_DATA + dataLength + packet->frame.subframe1;
@@ -1718,14 +1737,15 @@ dissect_opensafety_checksum(tvbuff_t *message_tvb, packet_info *pinfo, proto_tre
         if ( isSlim == true )
             dataLength = 0;
 
-        scmUDID = g_byte_array_new();
+        if ( !isSNMT )
+            opensafety_get_scm_udid(scmUDID, &scmUDID_valid);
         packet->crc.valid2 = false;
-        if ( isSNMT || ( hex_str_to_bytes((local_scm_udid != NULL ? local_scm_udid : global_scm_udid), scmUDID, true) && scmUDID->len == 6 ) )
+        if ( isSNMT || scmUDID_valid )
         {
             if ( !isSNMT )
             {
                 for ( ctr = 0; ctr < 6; ctr++ )
-                    bytesf2[ctr] = bytesf2[ctr] ^ (uint8_t)(scmUDID->data[ctr]);
+                    bytesf2[ctr] = bytesf2[ctr] ^ (uint8_t)(scmUDID[ctr]);
                 if ( isSPDO )
                 {
 
@@ -1743,7 +1763,7 @@ dissect_opensafety_checksum(tvbuff_t *message_tvb, packet_info *pinfo, proto_tre
                 }
 
                 if ( isSlim || packet->frame.length == 11 )
-                    frame2_crc ^= ((uint8_t)scmUDID->data[5]);
+                    frame2_crc ^= ((uint8_t)scmUDID[5]);
 
                 /*
                  * If the second frame is 6 or 7 (slim) bytes in length, we have to decode the found
@@ -1793,8 +1813,6 @@ dissect_opensafety_checksum(tvbuff_t *message_tvb, packet_info *pinfo, proto_tre
         }
         else
             expert_add_info(pinfo, item, &ei_crc_frame_2_unknown_scm_udid );
-
-        g_byte_array_free(scmUDID, true);
     }
 
     /* For a correct calculation of the second crc we need to know the scm udid.
@@ -1808,17 +1826,18 @@ static int
 check_scmudid_validity(opensafety_packet_info *packet, tvbuff_t *message_tvb)
 {
     uint8_t     b_ID, spdoFlags, udidLen;
-    GByteArray *scmUDID = NULL;
+    uint8_t     scmUDID[6] = { 0 };
+    bool        scmUDID_valid = false;
 
     packet->scm_udid_valid = false;
-    scmUDID = g_byte_array_new();
+    udidLen = (uint8_t)opensafety_get_scm_udid(scmUDID, &scmUDID_valid);
 
-    if ( hex_str_to_bytes((local_scm_udid != NULL ? local_scm_udid : global_scm_udid), scmUDID, true) && scmUDID->len == 6 )
+    if ( scmUDID_valid )
     {
         packet->scm_udid_valid = true;
 
         /* Now confirm, that the xor operation was successful. The ID fields of both frames have to be the same */
-        b_ID = tvb_get_uint8(message_tvb, packet->frame.subframe2 + 1) ^ (uint8_t)(scmUDID->data[OSS_FRAME_POS_ID]);
+        b_ID = tvb_get_uint8(message_tvb, packet->frame.subframe2 + 1) ^ (uint8_t)(scmUDID[OSS_FRAME_POS_ID]);
         if ( ( OSS_FRAME_ID_T(message_tvb, packet->frame.subframe1) ^ (b_ID & 0xFC)) != 0 )
             packet->scm_udid_valid = false;
 
@@ -1827,19 +1846,15 @@ check_scmudid_validity(opensafety_packet_info *packet, tvbuff_t *message_tvb)
          * flags, but only if the package is a SPDO Data Only (because everything else uses 16 bit. */
         if ( packet->msg_id == OPENSAFETY_MSG_SPDO_DATA_ONLY )
         {
-            spdoFlags = ( tvb_get_uint8(message_tvb, packet->frame.subframe2 + 4 ) ^ scmUDID->data[4] ) ;
+            spdoFlags = ( tvb_get_uint8(message_tvb, packet->frame.subframe2 + 4 ) ^ scmUDID[4] ) ;
             spdoFlags = ( spdoFlags >> 2 ) & OPENSAFETY_SPDO_FEATURE_FLAGS;
             if ( ( spdoFlags & OPENSAFETY_SPDO_FEAT_40BIT_USED ) == OPENSAFETY_SPDO_FEAT_40BIT_USED )
                 packet->scm_udid_valid = true;
         }
 
         if ( packet->scm_udid_valid == true )
-            memcpy(packet->scm_udid, scmUDID->data, 6);
+            memcpy(packet->scm_udid, scmUDID, 6);
     }
-
-    udidLen = scmUDID->len;
-
-    g_byte_array_free( scmUDID, true);
 
     return udidLen;
 }
