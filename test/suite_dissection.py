@@ -105639,6 +105639,39 @@ class TestDissectMongo:
             ), encoding='utf-8', env=test_env, timeout=120)
         assert stdout.splitlines() == ['42\t36;36', '45\t3052']
 
+    def test_mongo_limits(self, cmd_tshark, capture_file, test_env):
+        '''mongo_limits.pcap.gz. Frame 1 is a zlib OP_COMPRESSED OP_MSG with
+        a correct uncompressedSize (18) and decodes. Frame 2 says 1024 but
+        inflates to 65536 bytes; the inflate stops and "Error uncompressing
+        zlib data" is reported ("MongoDB: Limit the inflated size of zlib
+        OP_COMPRESSED messages"). Frame 3 has two OP_REPLY PDUs in one
+        segment; the first nests 60 BSON documents and is cut short, the
+        second nests 45 valid ones and shows no recursion error, as in
+        frame 4 where it is alone ("MongoDB: Reset the nesting count for
+        each PDU"). One pass and two passes give the same result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mongo_limits.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-emongo.compression.original_size', '-emongo.request_id',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            assert stdout.splitlines() == [
+                '1\tMONGO\t18\t0x00000001\t',
+                '2\tMONGO\t1024\t0x00000002\tError uncompressing zlib data',
+                '3\tMONGO\t\t0x00000001,0x00000002\tMalformed Packet (Exception occurred)',
+                '4\tMONGO\t\t0x00000002\t',
+            ]
+        assert outputs[0] == outputs[1]
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('mongo_limits.pcap.gz'),
+                '-Y', 'mongo.document.recursion_exceeded',
+                '-Tfields', '-eframe.number',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert count_output(stdout) == 0
+
 
 class TestDissectMoqFile:
     '''MoQ Object File ("moq_file" Exported PDU records produced by the
