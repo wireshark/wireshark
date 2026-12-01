@@ -89,6 +89,8 @@ static int ett_mqpcf_cfh;
 
 static uint32_t dissect_mqpcf_getDigits(unsigned uCnt)
 {
+    if (uCnt == 0)
+        return 1;
     return (uint32_t)(log10((double)uCnt) + 1);
 }
 
@@ -202,6 +204,12 @@ uint32_t dissect_mqpcf_parm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mq_tr
             if (uLen < 16)
             {
                 proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_PrmCnt, tvb, xOfs, 16, sPrmCnt, uLen, uCnt);
+                break;
+            }
+            if (uLen > (uint32_t)tvb_reported_length_remaining(tvb, xOfs))
+            {
+                /* Last parameter, or one that runs past the data. */
+                uCnt++;
                 break;
             }
             uCnt++;
@@ -337,7 +345,7 @@ uint32_t dissect_mqpcf_parm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mq_tr
                 }
                 if (u2 != uCnt)
                 {
-                    proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_MaxInt, tvb, offset, (uCnt - u2) * 4, sMaxLst, u2, uCnt);
+                    proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_MaxInt, tvb, offset, tvb_reported_length_remaining(tvb, offset), sMaxLst, u2, uCnt);
                 }
             }
             break;
@@ -366,6 +374,12 @@ uint32_t dissect_mqpcf_parm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mq_tr
                 uDigit = dissect_mqpcf_getDigits(uCnt);
 
                 offset += uLenF + 12;
+                if (uSLn == 0 && uCnt > 0)
+                {
+                    /* Items without any data: nothing to decode. */
+                    proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_MaxStr, tvb, offset, 0, sMaxLst, 0, uCnt);
+                    uCnt = 0;
+                }
                 for (u2 = 0; u2 < uCnt && u2 < mq_pcf_maxlst; u2++)
                 {
                     sStr = tvb_get_string_enc(pinfo->pool, tvb, offset,
@@ -381,7 +395,7 @@ uint32_t dissect_mqpcf_parm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mq_tr
                 }
                 if (u2 != uCnt)
                 {
-                    proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_MaxStr, tvb, offset, (uCnt - u2) * uSLn, sMaxLst, u2, uCnt);
+                    proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_MaxStr, tvb, offset, tvb_reported_length_remaining(tvb, offset), sMaxLst, u2, uCnt);
                 }
             }
             break;
@@ -560,7 +574,7 @@ uint32_t dissect_mqpcf_parm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mq_tr
                 proto_tree_add_item(tree, hf_mq_pcf_prmcount, tvb, offset + 12, 4, bLittleEndian);
 
                 offset += uLenF + 4;
-                for (u2 = 0; u2 < uCnt && u2 < mq_pcf_maxlst; u2++)
+                for (u2 = 0; u2 < uCnt && u2 < mq_pcf_maxlst && tvb_reported_length_remaining(tvb, offset) >= 8; u2++)
                 {
                     uVal64 = tvb_get_uint64(tvb, offset, bLittleEndian);
                     proto_tree_add_int64_format(tree, hf_mq_pcf_int64list, tvb, offset, 8, uVal64,
@@ -570,7 +584,7 @@ uint32_t dissect_mqpcf_parm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mq_tr
                 }
                 if (u2 != uCnt)
                 {
-                    proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_MaxI64, tvb, offset, (uCnt - u2) * 8, sMaxLst, u2, uCnt);
+                    proto_tree_add_expert_format(tree, pinfo, &ei_mq_pcf_MaxI64, tvb, offset, tvb_reported_length_remaining(tvb, offset), sMaxLst, u2, uCnt);
                 }
             }
             break;
