@@ -113015,6 +113015,29 @@ class TestDissectNetlink:
             ), encoding='utf-8', env=test_env, timeout=300)
         assert set(stdout.split()) == {'net_dm'}
 
+    def test_netlink_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''netlink_depth_leak.pcap.gz. One rpcap segment (the capture is
+        linktype netlink) holds 20 captured generic netlink packets; each
+        has 31 nested nl80211 attributes ending in a short
+        NL80211_ATTR_CIPHER_SUITES whose u32 read throws. rpcap catches
+        that for each packet. The nesting depth used to stay raised after
+        each throw, so the 20 packets aborted tshark ("Netlink: Do not
+        leak the dissection depth on exceptions"). All 20 packets reach
+        the cipher suites attribute, in one and two passes with the same
+        result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('netlink_depth_leak.pcap.gz'),
+                    '-Y', 'frame.number == 2',
+                    '-Tfields', '-enl80211.attr_type',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            types = stdout.strip().split(',')
+            assert types.count('57') == 20
+            assert types.count('230') == 20 * 31
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectNetlinkGeneric:
     '''Generic netlink (family ids mapped to names by nlctrl NEWFAMILY
