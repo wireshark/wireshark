@@ -197,8 +197,6 @@ dissect_netlink_attributes_common(tvbuff_t *tvb, int hf_type, int ett_tree, int 
 		return offset + data_length;
 	}
 	nl_data->depth++;
-	if (nl_data->pinfo)
-		increment_dissection_depth(nl_data->pinfo);
 
 	while (data_length >= 4) {
 		unsigned rta_len, rta_type, type;
@@ -282,9 +280,7 @@ dissect_netlink_attributes_common(tvbuff_t *tvb, int hf_type, int ett_tree, int 
 			offset += 2;
 			proto_item_append_text(ti, " %u", rta_type);
 
-			// In theory we should use increment_dissection_depth here, but that
-			// requires adding pinfo all over packet-netlink*.[ch] and we're limited
-			// to 262144 bytes (WTAP_MAX_PACKET_SIZE_STANDARD).
+			// Recursion is bounded by NETLINK_MAX_NESTING (nl_data->depth).
 			dissect_netlink_attributes(tvb, hf_type, ett_attrib, data, nl_data, attr_tree, offset, rta_len - 4, cb);
 		}
 
@@ -304,8 +300,6 @@ dissect_netlink_attributes_common(tvbuff_t *tvb, int hf_type, int ett_tree, int 
 		data_length -= rta_len;
 	}
 
-	if (nl_data->pinfo)
-		decrement_dissection_depth(nl_data->pinfo);
 	nl_data->depth--;
 
 	return offset;
