@@ -110791,6 +110791,18 @@ class TestDissectNats:
             ), encoding='utf-8', env=test_env, timeout=120)
         assert stdout.splitlines() == ['8\t\tworkers', '12\t10\t']
 
+    def test_nats_header_version_line(self, cmd_tshark, capture_file, test_env):
+        '''nats_hdrver.pcap.gz has one segment of 40 HPUB operations whose
+        header block "X" has no line end: the header version field of each
+        ends at the line end and is just "X" (it used to run to the end of
+        the frame), in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('nats_hdrver.pcap.gz'),
+                    '-Y', 'nats', '-Tfields', '-eframe.number', '-enats.header.version',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['4\t' + ','.join(['X'] * 40)]
+
 
 class TestDissectNavitrol:
     '''Navitrol (Navitec Systems) from the synthetic capture
@@ -110858,6 +110870,7 @@ class TestDissectNavitrol:
             '14\t\t\t192.168.1.50', '15\t\t\t192.168.1.50', '16\t\t\t192.168.1.50',
             '17\t\t\t192.168.1.50', '21\t\t\t', '49\t20301\t3\t', '60\t20400\t3\t',
         ]
+
 
 
 class TestDissectNbd:
