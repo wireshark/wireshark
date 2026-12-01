@@ -3442,6 +3442,10 @@ get_omron_fins_tcp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, vo
 {
     uint32_t length = tvb_get_ntohl(tvb, offset + 4);
 
+    // a length that wraps with the 8 byte header is not a valid PDU
+    if (length > UINT32_MAX - 8)
+        return 0;
+
     // length field does not include magic or length fields
     return 8 + length;
 }
