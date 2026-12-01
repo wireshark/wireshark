@@ -19590,7 +19590,8 @@ class TestDissectBpq:
     def test_bpq_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every BPQ frame hands its AX.25 frame to the AX.25 dissector,
         which decodes text, IPv4 and ARP, without malformed packets or
-        expert infos in one and two passes.'''
+        expert infos above Chat in one and two passes. Chat ones are
+        expected: frame 2 was repeated by a digipeater.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('bpq_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -19604,7 +19605,7 @@ class TestDissectBpq:
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('bpq_coverage.pcap.gz'),
-                    '-Y', '_ws.malformed || _ws.expert || !bpq || !ax25',
+                    '-Y', '_ws.malformed || _ws.expert.severity > chat || !bpq || !ax25',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
             assert count_output(stdout) == 0
