@@ -157,6 +157,8 @@ static int ett_openflow_port_cf;
 /* static expert_field ei_openflow_undecoded_data; */
 static expert_field ei_openflow_action_type;
 static expert_field ei_openflow_1_0_type;
+static expert_field ei_openflow_length;
+static expert_field ei_openflow_action_len;
 
 static const value_string openflow_version_values[] = {
     { 0x01, "1.0" },
@@ -415,11 +417,45 @@ dissect_openflow_action_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
         break;
     default:
         expert_add_info(pinfo, ti, &ei_openflow_action_type);
-        offset+=(action_len-4);
         break;
     }
 
     return offset;
+}
+
+/* Dissect the actions in the actions_len bytes at offset. Returns the offset
+ * after the action list.
+ */
+static unsigned
+dissect_openflow_actions(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned actions_len)
+{
+    unsigned end, avail, action_len;
+
+    avail = tvb_captured_length_remaining(tvb, offset);
+    if (actions_len > avail) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_openflow_action_len, tvb, offset, avail,
+                                     "Actions length %u is larger than the message", actions_len);
+        actions_len = avail;
+    }
+    end = offset + actions_len;
+
+    while (offset < end) {
+        if (end - offset < 8) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_openflow_action_len, tvb, offset, end - offset,
+                                         "Truncated action");
+            break;
+        }
+        action_len = tvb_get_ntohs(tvb, offset + 2);
+        if (action_len < 8 || (action_len % 8) != 0 || action_len > end - offset) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_openflow_action_len, tvb, offset + 2, 2,
+                                         "Invalid action length %u", action_len);
+            break;
+        }
+        dissect_openflow_action_header(tvb, pinfo, tree, offset);
+        offset += action_len;
+    }
+
+    return end;
 }
 static void
 dissect_openflow_phy_port(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset)
@@ -647,9 +683,13 @@ dissect_openflow_pkt_in(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
     proto_tree_add_item(tree, hf_openflow_pkt_in_pad, tvb, offset, 1, ENC_NA);
     offset+=1;
 
-    next_tvb = tvb_new_subset_length(tvb, offset, length-offset);
-    call_dissector(eth_withoutfcs_handle, next_tvb, pinfo, tree);
-
+    if (length > offset) {
+        next_tvb = tvb_new_subset_length(tvb, offset, length-offset);
+        call_dissector(eth_withoutfcs_handle, next_tvb, pinfo, tree);
+    } else {
+        proto_tree_add_expert_format(tree, pinfo, &ei_openflow_length, tvb, offset, 0,
+                                     "Length %u is too short for the message", length);
+    }
 }
 
 #define OFPRR_IDLE_TIMEOUT  0
@@ -714,6 +754,7 @@ dissect_openflow_pkt_out(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, in
 {
     tvbuff_t *next_tvb;
     int32_t buffer_id;
+    uint16_t actions_len;
 
     /* uint32_t buffer_id;  ID assigned by datapath. */
     buffer_id = tvb_get_ntohl(tvb, offset);
@@ -725,18 +766,23 @@ dissect_openflow_pkt_out(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, in
     offset+=2;
 
     /* uint16_t actions_len;  Size of action array in bytes. */
-    proto_tree_add_item(tree, hf_openflow_actions_len, tvb, offset, 2, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint16(tree, hf_openflow_actions_len, tvb, offset, 2, ENC_BIG_ENDIAN, &actions_len);
     offset+=2;
 
     /* struct ofp_action_header actions[0];  Action list. */
-    offset = dissect_openflow_action_header(tvb, pinfo, tree, offset);
+    offset = dissect_openflow_actions(tvb, pinfo, tree, offset, actions_len);
     /* Packet data. The length is inferred
        from the length field in the header.
        (Only meaningful if buffer_id == -1.)
      */
     if(buffer_id == -1){
-        next_tvb = tvb_new_subset_length(tvb, offset, length-offset);
-        call_dissector(eth_withoutfcs_handle, next_tvb, pinfo, tree);
+        if (length > offset) {
+            next_tvb = tvb_new_subset_length(tvb, offset, length-offset);
+            call_dissector(eth_withoutfcs_handle, next_tvb, pinfo, tree);
+        } else {
+            proto_tree_add_expert_format(tree, pinfo, &ei_openflow_length, tvb, offset, 0,
+                                         "Length %u is too short for the message", length);
+        }
     }
 }
 
@@ -756,7 +802,7 @@ static const value_string openflow_command_values[] = {
 };
 
 static void
-dissect_openflow_flow_mod(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint16_t length _U_)
+dissect_openflow_flow_mod(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint16_t length)
 {
 
     /* struct ofp_match match;  Fields to match */
@@ -795,7 +841,9 @@ dissect_openflow_flow_mod(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, i
     proto_tree_add_item(tree, hf_openflow_flags, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset+=2;
 
-    dissect_openflow_action_header(tvb, pinfo, tree, offset);
+    if (length > offset) {
+        dissect_openflow_actions(tvb, pinfo, tree, offset, length - offset);
+    }
 }
 
 
@@ -1551,6 +1599,8 @@ proto_register_openflow_v1(void)
         { &ei_openflow_undecoded_data, { "openflow.undecoded_data", PI_UNDECODED, PI_WARN, "Data not dissected yet", EXPFILL }},
 #endif
         { &ei_openflow_action_type, { "openflow.action_typ.undecoded", PI_UNDECODED, PI_WARN, "Action not dissected yet", EXPFILL }},
+        { &ei_openflow_length, { "openflow.length.invalid", PI_MALFORMED, PI_ERROR, "Invalid length", EXPFILL }},
+        { &ei_openflow_action_len, { "openflow.action_len.invalid", PI_MALFORMED, PI_ERROR, "Invalid action length", EXPFILL }},
         { &ei_openflow_1_0_type, { "openflow_1_0.type.undecoded", PI_UNDECODED, PI_WARN, "Message data not dissected yet", EXPFILL }},
     };
 
