@@ -759,6 +759,8 @@ dissect_mux27010(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
     uint8_t frame_type;
     /*private MUX frame header (PPP)*/
     uint8_t sizeMuxPPPHeader;
+    int64_t fcs_len;
+    unsigned fcs_start;
     struct controlchannel_type cc_type;
     struct controlchannel cc;
 
@@ -976,7 +978,14 @@ dissect_mux27010(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
     field_tree = proto_item_add_subtree(tf, ett_mux27010_checksum);
 
     /*Call method check_checksum and validate checksum*/
-    if (check_fcs(tvb,offset-sizeMuxPPPHeader-3-length_info, sizeMuxPPPHeader+3, tvb_get_uint8(tvb, offset))){
+    /* check_fcs() takes 8-bit length and offset: do not validate when the
+     * values do not fit, a wrapped value would checksum the wrong bytes. */
+    fcs_len = (int64_t)offset - sizeMuxPPPHeader - 3 - (int64_t)length_info;
+    fcs_start = (unsigned)sizeMuxPPPHeader + 3;
+    if (fcs_len < 0 || fcs_len > UINT8_MAX || fcs_start > UINT8_MAX) {
+        /* Cannot validate the checksum */
+    }
+    else if (check_fcs(tvb, (uint8_t)fcs_len, (uint8_t)fcs_start, tvb_get_uint8(tvb, offset))){
         /*Checksum is correct*/
         proto_tree_add_boolean(field_tree, hf_mux27010_checksum_correct, tvb, offset, 1, true);
     }
