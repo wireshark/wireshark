@@ -113,6 +113,7 @@ dissect_openflow_heur(tvbuff_t *tvb, packet_info *pinfo,
                      proto_tree *tree, void *data)
 {
     conversation_t *conversation = NULL;
+    uint8_t version;
 
     if ((pinfo->destport != OFP_LEGACY_PORT) &&
         (pinfo->destport != OFP_LEGACY2_PORT) &&
@@ -121,8 +122,21 @@ dissect_openflow_heur(tvbuff_t *tvb, packet_info *pinfo,
         return false;
     }
 
-    conversation = find_or_create_conversation(pinfo);
-    conversation_set_dissector(conversation, openflow_handle);
+    /* Sanity check the header: version 1.0 - 1.5 and a length that
+     * covers at least the header. */
+    if (tvb_captured_length(tvb) < OFP_HEADER_LEN) {
+        return false;
+    }
+    version = tvb_get_uint8(tvb, 0);
+    if (version < OFP_VERSION_1_0 || version > OFP_VERSION_1_5 ||
+        tvb_get_ntohs(tvb, 2) < OFP_HEADER_LEN) {
+        return false;
+    }
+
+    if (!PINFO_FD_VISITED(pinfo)) {
+        conversation = find_or_create_conversation(pinfo);
+        conversation_set_dissector(conversation, openflow_handle);
+    }
 
     dissect_openflow(tvb, pinfo, tree, data);
     return true;
