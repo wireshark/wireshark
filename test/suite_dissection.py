@@ -118139,6 +118139,31 @@ class TestDissectNvme:
             '1321\t0x00000077\t4\t0x00000101,0x00000102',
         ]
 
+    def test_nvme_devpers_window_and_fdp_events(self, cmd_tshark, capture_file, test_env):
+        '''nvme_devpers_fdp.pcap.gz, two NVMe/TCP connections. Frame 7 is
+        the data of a Get Log Page for Device Personalities at the Log Page
+        Offset 0xfffffff0: the 16 bytes decode as the personalities 858993455
+        and 858993456 without any warning (the entries before the window
+        were walked one by one, fix "NVMe: Start the Device Personalities
+        walk at the window"). Frame 15 is the data of a Get Features for FDP
+        Events that precedes the completion with the event count: one pass
+        shows it raw, two passes decode it with the count of that
+        completion.'''
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('nvme_devpers_fdp.pcap.gz'),
+                    '-Y', 'frame.number in {7, 15}', '-V', '-O', 'nvme',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert out.count('Personality 858993455') == 1
+            assert out.count('Personality 858993456') == 1
+            assert out.count('Personality Properties Size (PPS): 5') == 2
+            raw = 'Structure-specific decode skipped; the bytes are shown raw' in out
+            assert raw == (not passes)
+            lines = self._fields(cmd_tshark, capture_file, test_env,
+                    'nvme && (_ws.malformed || _ws.expert.severity >= 0x00600000)',
+                    'frame.number', opts=passes, pcap='nvme_devpers_fdp.pcap.gz')
+            assert lines == []
+
 
 class TestDissectNvmeMiMi:
     # Malformed packets and warning or error expert infos
