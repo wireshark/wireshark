@@ -467,6 +467,10 @@ dissect_osc_message(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti, proto_tre
                 proto_tree *blob_tree;
 
                 int32_t blen = tvb_get_ntohl(tvb, offset);
+
+                /* a negative or oversized length is malformed */
+                if( (blen < 0) || (end - offset < 4) || (blen > end - offset - 4) )
+                    return -1;
                 slen = blen;
                 if( (rem = slen%4) ) slen += 4-rem;
 
@@ -855,7 +859,12 @@ dissect_osc_pdu_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 static unsigned
 get_osc_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-    return tvb_get_ntohl(tvb, offset) + 4;
+    uint32_t size = tvb_get_ntohl(tvb, offset);
+
+    /* do not let the size prefix wrap around */
+    if(size > UINT_MAX - 4)
+        return UINT_MAX;
+    return size + 4;
 }
 
 static int
@@ -932,19 +941,24 @@ slip_decode(uint8_t *dst, const uint8_t *src, unsigned available)
     uint8_t *tar = dst;
     const uint8_t *end = src + available;
 
+    bool escaped = false;
+
     for(ptr = src; ptr < end; ptr++)
     {
+        if(escaped)
+        {
+            /* slip_decoded_len() has checked that only these two follow */
+            escaped = false;
+            *tar++ = (*ptr == SLIP_END_REPLACE) ? SLIP_END : SLIP_ESC;
+            continue;
+        }
+
         switch(*ptr)
         {
             case SLIP_END:
                 return;
             case SLIP_ESC:
-                break;
-            case SLIP_END_REPLACE:
-                *tar++ = SLIP_END;
-                break;
-            case SLIP_ESC_REPLACE:
-                *tar++ = SLIP_ESC;
+                escaped = true;
                 break;
             default:
                 *tar++ = *ptr;
