@@ -339,7 +339,7 @@ check_msrp_header(tvbuff_t *tvb)
 
     token_1_len = space_offset;
     token_2_start = space_offset + 1;
-    if (!tvb_find_uint8_length(tvb, token_2_start, linelen, ' ', &space_offset)) {
+    if (!tvb_find_uint8_length(tvb, token_2_start, linelen - token_2_start, ' ', &space_offset)) {
         /*
          * There's no space after the second token, so we don't
          * have a third token.
@@ -370,9 +370,12 @@ find_end_line(tvbuff_t *tvb, unsigned start, unsigned *next_offset)
         /* 'desegment' is false so will set next_offset to beyond the end of
            the buffer if no line ending is found */
         if (!tvb_find_line_end_remaining(tvb, offset, &linelen, next_offset)) {
-            return -1;
+            /* No line end: the message is incomplete */
+            *next_offset = tvb_captured_length(tvb);
+            return false;
         }
-        if (tvb_strneql(tvb, *next_offset, (const char *)"-------", 7) == 0){
+        if (tvb_captured_length_remaining(tvb, *next_offset) >= 7 &&
+            tvb_strneql(tvb, *next_offset, (const char *)"-------", 7) == 0){
             return true;
         }
         offset = *next_offset;
@@ -390,7 +393,7 @@ dissect_msrp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
         /*
          * TODO Set up conversation here
          */
-        if (pinfo->fd->visited){
+        if (!PINFO_FD_VISITED(pinfo)){
             /* Look for existing conversation */
             conversation = find_or_create_conversation(pinfo);
             /* Set dissector */
@@ -438,6 +441,7 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
     media_content_info_t content_info = { MEDIA_CONTAINER_OTHER, NULL, NULL, NULL };
     tvbuff_t *next_tvb;
     unsigned parameter_offset;
+    unsigned body_len;
     unsigned semi_colon_offset;
     char* hdr_str;
 
@@ -453,11 +457,15 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
     tvb_find_line_end_remaining(tvb, 0, &linelen , &next_offset);
 
     /* Find the first SP and skip the first token */
-    token_2_start = tvb_find_uint8_length(tvb, 0, linelen, ' ', &token_2_start);
-    token_2_start =+1;
+    if (!tvb_find_uint8_length(tvb, 0, linelen, ' ', &space_offset)) {
+        return 0;
+    }
+    token_2_start = space_offset + 1;
 
     /* Work out 2nd token's length by finding next space */
-    tvb_find_uint8_length(tvb, token_2_start, linelen-token_2_start, ' ', &space_offset);
+    if (!tvb_find_uint8_length(tvb, token_2_start, linelen-token_2_start, ' ', &space_offset)) {
+        return 0;
+    }
     token_2_len = space_offset - token_2_start;
 
     /* Look for another space in this line to indicate a 4th token */
@@ -496,8 +504,13 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
         pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
         return tvb_reported_length_remaining(tvb, offset);
     }
-    tvb_find_line_end_remaining(tvb, end_line_offset, &end_line_len , &next_offset);
-    message_end_offset = end_line_offset + end_line_len + 2;
+    if (!tvb_find_line_end_remaining(tvb, end_line_offset, &end_line_len , &next_offset)) {
+        /* The end line is not complete yet */
+        pinfo->desegment_offset = 0;
+        pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
+        return tvb_reported_length_remaining(tvb, offset);
+    }
+    message_end_offset = next_offset;
 
     /* Make entries in Protocol column and Info column on summary display */
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "MSRP");
@@ -519,7 +532,9 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
                 tvb_format_text(pinfo->pool, tvb, token_2_start, token_2_len));
     }
 
-    if (tree) {
+    /* The proto_tree_add_* calls accept a NULL tree; the body must be
+     * handed to the subdissectors even if there is no tree. */
+    {
         ti = proto_tree_add_item(tree, proto_msrp, tvb, 0, message_end_offset, ENC_NA);
         msrp_tree = proto_item_add_subtree(ti, ett_msrp);
 
@@ -614,7 +629,7 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
 
                         case MSRP_CONTENT_TYPE :
                             content_type_len = value_len;
-                            if ( tvb_find_uint8_length(tvb, value_offset,linelen, ';', &semi_colon_offset)) {
+                            if ( tvb_find_uint8_length(tvb, value_offset, line_end_offset - value_offset, ';', &semi_colon_offset)) {
                                 parameter_offset = semi_colon_offset +1;
                                 /*
                                  * Skip whitespace after the semicolon.
@@ -648,21 +663,28 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
             proto_item_set_end(msrp_headers_item, tvb, next_offset);
 
             /* Create new tree & tvb for data */
-            next_tvb = tvb_new_subset_remaining(tvb, next_offset);
+            /* The body ends before the line end preceding the end line */
+            body_len = end_line_offset - next_offset;
+            if (body_len >= 2 && tvb_strneql(tvb, end_line_offset - 2, "\r\n", 2) == 0) {
+                body_len -= 2;
+            } else if (body_len >= 1 && tvb_get_uint8(tvb, end_line_offset - 1) == '\n') {
+                body_len -= 1;
+            }
+            next_tvb = tvb_new_subset_length(tvb, next_offset, body_len);
             ti = proto_tree_add_item(msrp_tree, hf_msrp_data, tvb,
-                                     next_offset, -1, ENC_UTF_8);
+                                     next_offset, body_len, ENC_UTF_8);
             msrp_data_tree = proto_item_add_subtree(ti, ett_msrp_data);
 
             /* give the content type parameters to sub dissectors */
 
-            if ( media_type_str_lower_case != NULL ) {
+            if ( media_type_str_lower_case != NULL && body_len > 0 ) {
                 found_match = dissector_try_string_with_data(media_type_dissector_table,
                                                media_type_str_lower_case,
                                                next_tvb, pinfo,
                                                msrp_data_tree, true, &content_info);
                 /* If no match dump as text */
             }
-            if ( found_match == 0 )
+            if ( found_match == 0 && msrp_data_tree != NULL )
             {
                 offset = 0;
                 while (tvb_offset_exists(next_tvb, offset)) {
@@ -690,7 +712,7 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
             tvb_raw_text_add(tvb,raw_tree);
         }
 
-    }/* if tree */
+    }/* tree block */
     return message_end_offset;
     /*  return tvb_captured_length(tvb); */
 
