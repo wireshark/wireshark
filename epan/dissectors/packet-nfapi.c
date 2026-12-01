@@ -20,6 +20,7 @@
 #include <epan/expert.h>
 #include <epan/reassemble.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <unit_strings.h>
 #include <ptvcursor.h>
 #include <wsutil/array.h>
@@ -1213,6 +1214,7 @@ static int hf_nfapi_transmission_scheme;
 static int hf_nfapi_ul_transmission_scheme;
 static int hf_nfapi_number_of_layers;
 static int hf_nfapi_number_of_subbands;
+static int hf_nfapi_number_of_subbands_16;
 static int hf_nfapi_codebook_index;
 static int hf_nfapi_ue_category_capacity;
 static int hf_nfapi_pa;
@@ -1240,6 +1242,7 @@ static int hf_nfapi_pucch_index;
 static int hf_nfapi_size;
 static int hf_nfapi_resource_block_start;
 static int hf_nfapi_number_of_resource_blocks;
+static int hf_nfapi_number_of_resource_blocks_16;
 static int hf_nfapi_cyclic_shift_2_for_drms;
 static int hf_nfapi_frequency_hopping_enabled_flag;
 static int hf_nfapi_frequency_hopping_bits;
@@ -1372,6 +1375,7 @@ static int hf_nfapi_initial_partial_sf;
 static int hf_nfapi_frequency_band_indicator;
 static int hf_nfapi_measurement_period;
 static int hf_nfapi_bandwidth;
+static int hf_nfapi_bandwidth_16;
 static int hf_nfapi_timeout;
 static int hf_nfapi_number_of_earfcns;
 static int hf_nfapi_uarfcn;
@@ -2003,7 +2007,7 @@ static void dissect_received_interference_power_result_value(ptvcursor_t * ptvc,
 static void dissect_received_interference_power_measurement_value(ptvcursor_t * ptvc, packet_info* pinfo)
 {
 	uint32_t num_resource_block;
-	ptvcursor_add_ret_uint(ptvc, hf_nfapi_number_of_resource_blocks, 2, ENC_BIG_ENDIAN, &num_resource_block);
+	ptvcursor_add_ret_uint(ptvc, hf_nfapi_number_of_resource_blocks_16, 2, ENC_BIG_ENDIAN, &num_resource_block);
 	dissect_array_value(ptvc, pinfo, "Results", ett_nfapi_received_interference_power_mesurement_results, num_resource_block, dissect_received_interference_power_result_value);
 }
 static void dissect_thermal_noise_power_measurement_value(ptvcursor_t * ptvc, packet_info* pinfo _U_)
@@ -2218,7 +2222,7 @@ static void dissect_pusch_hopping_offset_value(ptvcursor_t * ptvc, packet_info* 
 static void dissect_pusch_number_of_subbands_value(ptvcursor_t * ptvc, packet_info* pinfo)
 {
 	uint32_t test_value;
-	proto_item* item = ptvcursor_add_ret_uint(ptvc, hf_nfapi_number_of_subbands, 2, ENC_BIG_ENDIAN, &test_value);
+	proto_item* item = ptvcursor_add_ret_uint(ptvc, hf_nfapi_number_of_subbands_16, 2, ENC_BIG_ENDIAN, &test_value);
 
 	if (!(test_value >= 1 && test_value <= 4))
 	{
@@ -7078,7 +7082,7 @@ static void dissect_lte_system_information_schedule_request_value(ptvcursor_t * 
 	ptvcursor_add(ptvc, hf_nfapi_pci, 2, ENC_BIG_ENDIAN);
 
 	// Bandwidth
-	item = ptvcursor_add_ret_uint(ptvc, hf_nfapi_bandwidth, 2, ENC_BIG_ENDIAN, &test_value);
+	item = ptvcursor_add_ret_uint(ptvc, hf_nfapi_bandwidth_16, 2, ENC_BIG_ENDIAN, &test_value);
 	if (!(test_value == 6 || test_value == 15 || test_value == 25 ||
 		test_value == 50 || test_value == 75 || test_value == 100))
 	{
@@ -7716,6 +7720,23 @@ static proto_item* dissect_tl_header(ptvcursor_t * ptvc, packet_info* pinfo _U_)
 
 #define NFAPI_MAX_TLV_NESTING 8
 
+/* Decode a nested TLV one level deeper; the depths are restored even if it throws. */
+static void dissect_tlv_nested(const tlv_t* tlv, ptvcursor_t* sub_ptvc, packet_info* pinfo, unsigned depth)
+{
+	p_set_proto_depth(pinfo, proto_nfapi, depth + 1);
+	increment_dissection_depth(pinfo);
+	TRY
+	{
+		tlv->decode(sub_ptvc, pinfo);
+	}
+	FINALLY
+	{
+		decrement_dissection_depth(pinfo);
+		p_set_proto_depth(pinfo, proto_nfapi, depth);
+	}
+	ENDTRY;
+}
+
 static void dissect_tlv_list(ptvcursor_t* ptvc, packet_info* pinfo, unsigned len)
 {
 	while (ptvcursor_current_offset(ptvc) < len)
@@ -7747,11 +7768,7 @@ static void dissect_tlv_list(ptvcursor_t* ptvc, packet_info* pinfo, unsigned len
 					}
 					else
 					{
-						p_set_proto_depth(pinfo, proto_nfapi, depth + 1);
-						increment_dissection_depth(pinfo);
-						tlv->decode(sub_ptvc, pinfo);
-						decrement_dissection_depth(pinfo);
-						p_set_proto_depth(pinfo, proto_nfapi, depth);
+						dissect_tlv_nested(tlv, sub_ptvc, pinfo, depth);
 					}
 
 					if (ptvcursor_current_offset(sub_ptvc) != tlv_len)
@@ -7852,6 +7869,12 @@ static void dissect_rx_indication_body_value(ptvcursor_t * ptvc, packet_info* pi
 			else if (tlv_id == 0x2025)
 			{
 				dissect_rx_indication_rel9_value(ptvc, pinfo);
+			}
+			else
+			{
+				/* Unknown TLV in the list: skip its value */
+				unsigned tlv_len = tvb_get_ntohs(ptvcursor_tvbuff(ptvc), ptvcursor_current_offset(ptvc) - 2);
+				ptvcursor_advance(ptvc, MIN(tlv_len, tvb_reported_length_remaining(ptvcursor_tvbuff(ptvc), ptvcursor_current_offset(ptvc))));
 			}
 
 			ptvcursor_pop_subtree(ptvc);
@@ -8161,6 +8184,7 @@ static int dissect_nfapi_ul_p7(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 
 		if (fd_head == NULL)
 		{
+			pinfo->fragmented = save_fragmented;
 			return tvb_captured_length(tvb);
 		}
 
@@ -8173,6 +8197,7 @@ static int dissect_nfapi_ul_p7(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 		else
 		{
 			col_append_fstr(pinfo->cinfo, COL_INFO, "[NFAPI P7 Segment %d]", seg);
+			pinfo->fragmented = save_fragmented;
 			return tvb_captured_length(save_tvb);
 		}
 	}
@@ -8230,6 +8255,7 @@ static int dissect_nfapi_dl_p7(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 
 		if (fd_head == NULL)
 		{
+			pinfo->fragmented = save_fragmented;
 			return tvb_captured_length(tvb);
 		}
 
@@ -8242,6 +8268,7 @@ static int dissect_nfapi_dl_p7(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 		else
 		{
 			col_append_fstr(pinfo->cinfo, COL_INFO, "[NFAPI P7 Segment %d]", seg);
+			pinfo->fragmented = save_fragmented;
 			return tvb_captured_length(save_tvb);
 		}
 	}
@@ -8348,11 +8375,11 @@ static void sfn_sf_conversion_fn(char* s, uint16_t v)
 {
 	snprintf(s, ITEM_LABEL_LENGTH, "%d/%d (%d)", v >> 0x4, v & 0x000F, v);
 }
-static void rssi_conversion_fn(char* s, uint16_t v)
+static void rssi_conversion_fn(char* s, int32_t v)
 {
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", ((float)v * 0.1), v);
 }
-static void dl_rs_tx_pow_measment_conversion_fn(char* s, uint16_t v)
+static void dl_rs_tx_pow_measment_conversion_fn(char* s, int32_t v)
 {
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", ((float)v * 0.1), v);
 }
@@ -9592,6 +9619,12 @@ void proto_register_nfapi(void)
 			"Only valid when transmission scheme = 3, 4, 5. Defines the number of subbands and "
 			"codebooks used for PMI.If value = 1 then a single PMI value is supplied which should be used over all RB", HFILL }
 		},
+		{ &hf_nfapi_number_of_subbands_16,
+			{ "Number of subbands", "nfapi.number.of.subbands.16",
+			FT_UINT16, BASE_DEC, NULL, 0x0,
+			"Only valid when transmission scheme = 3, 4, 5. Defines the number of subbands and "
+			"codebooks used for PMI.If value = 1 then a single PMI value is supplied which should be used over all RB", HFILL }
+		},
 		{ &hf_nfapi_codebook_index,
 			{ "Codebook Index", "nfapi.number.of.codebook.index",
 			FT_UINT8, BASE_DEC, NULL, 0x0,
@@ -9825,7 +9858,7 @@ void proto_register_nfapi(void)
 		},
 		{ &hf_nfapi_epdcch_id,
 			{ "EPDCCH ID", "nfapi.epdcch.id",
-			FT_UINT8, BASE_DEC, NULL, 0x0,
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"EPDCCH Index- used for the scrambler initiation The DMRS scrambling sequence initialization parameter defined in[11] section 6.10.3A.1", HFILL }
 		},
 		{ &hf_nfapi_epdcch_start_symbol,
@@ -10205,7 +10238,7 @@ void proto_register_nfapi(void)
 		},
 		{ &hf_nfapi_drms_scrambling_init,
 			{ "DMRS scrambling init", "nfapi.drms.scrambling.init",
-			FT_UINT8, BASE_DEC, NULL, 0x0,
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"The DMRS scrambling sequence initialization", HFILL }
 		},
 		{ &hf_nfapi_pusch_repetition_levels,
@@ -10276,6 +10309,11 @@ void proto_register_nfapi(void)
 		{ &hf_nfapi_number_of_resource_blocks,
 			{ "Number of resource blocks", "nfapi.resource.blocks",
 			FT_UINT8, BASE_DEC, NULL, 0x0,
+			"The number of resource blocks allocated to this ULSCH grant", HFILL }
+		},
+		{ &hf_nfapi_number_of_resource_blocks_16,
+			{ "Number of resource blocks", "nfapi.resource.blocks.16",
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"The number of resource blocks allocated to this ULSCH grant", HFILL }
 		},
 		{ &hf_nfapi_cyclic_shift_2_for_drms,
@@ -10540,22 +10578,22 @@ void proto_register_nfapi(void)
 		},
 		{ &hf_nfapi_n_pucch_1_0,
 			{ "N PUCCH 1 0", "nfapi.n.pucch.1.0",
-			FT_UINT8, BASE_DEC, NULL, 0x0,
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"HARQ resource 0", HFILL }
 		},
 		{ &hf_nfapi_n_pucch_1_1,
 			{ "N PUCCH 1 1", "nfapi.n.pucch.1.1",
-			FT_UINT8, BASE_DEC, NULL, 0x0,
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"HARQ resource 1", HFILL }
 		},
 		{ &hf_nfapi_n_pucch_1_2,
 			{ "N PUCCH 1 2", "nfapi.n.pucch.1.2",
-			FT_UINT8, BASE_DEC, NULL, 0x0,
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"HARQ resource 2", HFILL }
 		},
 		{ &hf_nfapi_n_pucch_1_3,
 			{ "N PUCCH 1 3", "nfapi.n.pucch.1.3",
-			FT_UINT8, BASE_DEC, NULL, 0x0,
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"HARQ resource 3", HFILL }
 		},
 		{ &hf_nfapi_srs_bandwidth,
@@ -10580,7 +10618,7 @@ void proto_register_nfapi(void)
 		},
 		{ &hf_nfapi_i_srs,
 			{ "I SRS", "nfapi.i.srs",
-			FT_UINT8, BASE_DEC, NULL, 0x0,
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"Defines the periodicity and subframe location of the SRS. SRS Configuration Index. This value is fixed for a UE and allocated in RRC connection setup.", HFILL }
 		},
 		{ &hf_nfapi_sounding_reference_cyclic_shift,
@@ -10986,6 +11024,11 @@ void proto_register_nfapi(void)
 		{ &hf_nfapi_bandwidth,
 			{ "Bandwidth", "nfapi.bandwidth",
 			FT_UINT8, BASE_DEC, NULL, 0x0,
+			"The bandwidth (in resource blocks) over which the RSSI is measured.", HFILL }
+		},
+		{ &hf_nfapi_bandwidth_16,
+			{ "Bandwidth", "nfapi.bandwidth.16",
+			FT_UINT16, BASE_DEC, NULL, 0x0,
 			"The bandwidth (in resource blocks) over which the RSSI is measured.", HFILL }
 		},
 		{ &hf_nfapi_timeout,

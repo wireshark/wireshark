@@ -114672,8 +114672,12 @@ class TestDissectNfapi:
             assert count_output(stdout) == 0
 
     def test_nfapi_tlv_tags(self, cmd_tshark, capture_file, test_env):
-        '''The capture carries 347 different TLV tags (every table entry
-        with a name, plus unknown ones).'''
+        '''The capture carries 282 different TLV tags (every table entry
+        with a name, plus unknown ones). It was 347 before "nFAPI: Restore
+        the TLV depth on exceptions and fix field decoding": the unknown TLVs
+        of an RX indication (0x2023, frame 359) are now skipped by their
+        length, where their values were read as tags (65 values, none of them
+        a named table entry).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('nfapi_coverage.pcap.gz'),
                 '-Y', 'frame.number <= 558',
@@ -114683,7 +114687,7 @@ class TestDissectNfapi:
         for line in stdout.splitlines():
             tags.update(line.split(','))
         tags.discard('')
-        assert len(tags) == 347
+        assert len(tags) == 282
 
     def test_nfapi_reassembly(self, cmd_tshark, capture_file, test_env):
         '''P7 messages split into segments (UL and DL, two and three
