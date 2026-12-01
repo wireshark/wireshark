@@ -456,7 +456,6 @@ dissect_mrcpv2_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
         event-line    = mrcp-version SP message-length SP event-name  SP request-id  SP request-state CRLF
     */
     /* version */
-    sp_end = tvb_find_uint8_length(tvb, 0, linelen, ' ', &sp_end);
     if ((!tvb_find_uint8_length(tvb, 0, linelen, ' ', &sp_end)) || (sp_end > tvb_len) || (sp_end > linelen)) {
         return -1;
     }
