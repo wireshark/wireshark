@@ -270,14 +270,13 @@ dissect_navitrol_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
 	{
 		proto_tree_add_item(navitrol_tree, hf_navitrol_protocol_version, tvb, offset, 2, navitrol_endian);
 		offset += 2;
-		message_item = proto_tree_add_item(navitrol_tree, hf_navitrol_message_id, tvb, offset, 2, navitrol_endian);
+		message_item = proto_tree_add_item_ret_uint(navitrol_tree, hf_navitrol_message_id, tvb, offset, 2, navitrol_endian, &message_id);
 		offset += 2;
-		message_id = ((message_id >> 16) & 0xFFFF);
 	}
 	else
 	{
 		proto_tree_add_uint(navitrol_tree, hf_navitrol_protocol_version, tvb, offset, 0, 1);
-		message_item = proto_tree_add_item(navitrol_tree, hf_navitrol_message_id, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		message_item = proto_tree_add_item(navitrol_tree, hf_navitrol_message_id, tvb, offset, 4, navitrol_endian);
 		offset += 4;
 	}
 
