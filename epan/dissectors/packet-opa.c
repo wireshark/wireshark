@@ -12,6 +12,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 #include <wiretap/erf_record.h>
@@ -527,6 +528,8 @@ static int hf_opa_psm_nargs;
 static int hf_opa_psm_hidx;
 static int hf_opa_psm_arg;
 static int hf_opa_psm_payload;
+
+static expert_field ei_opa_bad_length;
 /* TID RDMA */
 static int hf_opa_TIDRDMA;
 static int hf_opa_TIDRDMA_reserved;
@@ -973,6 +976,11 @@ static void parse_PSM(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsig
         proto_tree_add_item(PSM_header_tree, hf_opa_psm_msglen, tvb, local_offset, 4, ENC_LITTLE_ENDIAN);
         payLength = tvb_get_letohl(tvb, local_offset);
         local_offset += 8;
+        if (payLength > tvb_reported_length_remaining(tvb, local_offset)) {
+            proto_tree_add_expert_format(PSM_header_tree, pinfo, &ei_opa_bad_length, tvb, local_offset, 0,
+                "Payload length %u exceeds the remaining data", payLength);
+            payLength = tvb_reported_length_remaining(tvb, local_offset);
+        }
         proto_tree_add_item(PSM_header_tree, hf_opa_psm_payload, tvb, local_offset, payLength, ENC_NA);
         local_offset += payLength;
         break;
@@ -1278,8 +1286,11 @@ static void parse_TIDRDMA(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, u
 }
 static void parse_IPvSix(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
+    unsigned length = tvb_reported_length(tvb);
+
     call_dissector(ipv6_handle, tvb_new_subset_remaining(tvb, *offset), pinfo, tree);
-    *offset = tvb_reported_length(tvb);
+    /* The last 4 bytes of the packet are the ICRC, which the caller shows. */
+    *offset = (length >= *offset + 4) ? length - 4 : length;
 }
 
 static int dissect_opa_9b(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -1512,6 +1523,11 @@ static int dissect_opa_9b(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
     /* Display the ICRC */
     reported_length = tvb_reported_length_remaining(tvb, offset);
+    if (reported_length < 4) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_opa_bad_length, tvb, offset, reported_length,
+            "Not enough data for the ICRC");
+        return offset + reported_length;
+    }
     if (reported_length != 4) {
         offset += reported_length - 4;
     }
@@ -1980,11 +1996,19 @@ void proto_register_opa_9b(void)
         &ett_tidrdma
     };
 
+    static ei_register_info ei[] = {
+        { &ei_opa_bad_length, { "opa.bad_length", PI_MALFORMED, PI_ERROR,
+            "Bad length", EXPFILL }}
+    };
+    expert_module_t *expert_opa;
+
     proto_opa_9b = proto_register_protocol("Intel Omni-Path", "OPA", "opa");
     opa_9b_handle = register_dissector("opa", dissect_opa_9b, proto_opa_9b);
 
     proto_register_field_array(proto_opa_9b, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+    expert_opa = expert_register_protocol(proto_opa_9b);
+    expert_register_field_array(expert_opa, ei, array_length(ei));
 }
 
 void proto_reg_handoff_opa_9b(void)
