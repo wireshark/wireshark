@@ -1960,6 +1960,7 @@ typedef struct {
 
 typedef struct {
     uint32_t frame_number;
+    unsigned msg_offset;     /* offset of the eCPRI message in the frame (flow results key) */
     nstime_t frame_time;
 
     /* Timing to match */
@@ -2216,8 +2217,12 @@ typedef struct {
     uint16_t numPrbu;
 } corresponding_uplane_frame;
 
-/* Table consulted on subsequent passes: frame_num -> flow_result_t* */
+/* Table consulted on subsequent passes: (frame_num, message offset in frame) -> flow_result_t*.
+ * A frame may contain several eCPRI messages, each with its own result. */
 static wmem_tree_t *flow_results_table;
+
+/* Offset in the frame of the message being dissected (set in dissect_oran()) */
+static unsigned current_msg_offset;
 
 typedef struct {
     /* Sequence analysis */
@@ -2241,6 +2246,28 @@ typedef struct {
     int      ul_ud_comp_hdr_compression;
     unsigned ul_ud_comp_hdr_frame;
 } flow_result_t;
+
+static flow_result_t *flow_result_lookup(uint32_t frame_num, unsigned msg_offset)
+{
+    uint32_t key_vals[2] = { frame_num, msg_offset };
+    wmem_tree_key_t key[2];
+    key[0].length = 2;
+    key[0].key = key_vals;
+    key[1].length = 0;
+    key[1].key = NULL;
+    return (flow_result_t *)wmem_tree_lookup32_array(flow_results_table, key);
+}
+
+static void flow_result_insert(uint32_t frame_num, unsigned msg_offset, flow_result_t *result)
+{
+    uint32_t key_vals[2] = { frame_num, msg_offset };
+    wmem_tree_key_t key[2];
+    key[0].length = 2;
+    key[0].key = key_vals;
+    key[1].length = 0;
+    key[1].key = NULL;
+    wmem_tree_insert32_array(flow_results_table, key, result);
+}
 
 
 /* Uplink timing */
@@ -2857,7 +2884,6 @@ static uint32_t dissect_bfw_bundle(tvbuff_t *tvb, proto_tree *tree, packet_info 
     proto_tree_add_item_ret_uint(bundle_tree, hf_oran_beam_id, tvb, offset, 2, ENC_BIG_ENDIAN, &beam_id);
     proto_item_append_text(bundle_ti, " (beamId:%5u) ", beam_id);
     bit_offset += 16;
-    offset += 2;
     add_beam_id_to_tap(tap_info, beam_id);
 
     tap_bfws_info->beam_id = beam_id;
@@ -3717,6 +3743,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             details->numSymbols = numSymbol;
 
             details->frame_number = pinfo->num;
+            details->msg_offset = current_msg_offset;
             details->frame_time = pinfo->abs_ts;
             data_section->sectionId = sectionId;
             details->startPrb = startPrbc;
@@ -3814,6 +3841,10 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 offset = dissect_bfwCompParam(tvb, extension_tree, pinfo, offset, comp_meth_ti,
                                               &bfwcomphdr_comp_meth, &exponent, &compression_method_supported,
                                               &num_trx, &trx);
+                if (num_trx == 0 && trx == NULL) {
+                    /* dissect_bfwCompParam() reset the count; no mask, so use the preference */
+                    num_trx = pref_num_bf_antennas;
+                }
 
                 /* Can't show details of unsupported compression method */
                 if (!compression_method_supported) {
@@ -6812,7 +6843,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
             result->expected_sequence_number = state->next_expected_sequence_number[direction];
             result->previous_frame = state->last_frame[direction];
             result->u_plane_frames = wmem_list_new(wmem_file_scope());
-            wmem_tree_insert32(flow_results_table, pinfo->num, result);
+            flow_result_insert(pinfo->num, current_msg_offset, result);
         }
         /* Update conversation info */
         state->last_frame[direction] = pinfo->num;
@@ -6821,7 +6852,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     }
 
     /* Show any issues associated with this frame number */
-    flow_result_t *result = wmem_tree_lookup32(flow_results_table, pinfo->num);
+    flow_result_t *result = flow_result_lookup(pinfo->num, current_msg_offset);
     if (result!=NULL && result->unexpected_seq_number) {
         expert_add_info_format(pinfo, seq_id_ti,
                                (direction == DIR_UPLINK) ?
@@ -8139,11 +8170,11 @@ static int dissect_oran_u_section_header(tvbuff_t *tvb, packet_info *pinfo, unsi
 
                     if (!PINFO_FD_VISITED(pinfo)) {
                         /* Look up 'result' for c-plane frame, and tell it about this frame.. */
-                        flow_result_t *cplane_result = wmem_tree_lookup32(flow_results_table, section_details->frame_number);
+                        flow_result_t *cplane_result = flow_result_lookup(section_details->frame_number, section_details->msg_offset);
                         if (!cplane_result) {
                             cplane_result = wmem_new0(wmem_file_scope(), flow_result_t);
                             cplane_result->u_plane_frames = wmem_list_new(wmem_file_scope());
-                            wmem_tree_insert32(flow_results_table, section_details->frame_number, cplane_result);
+                            flow_result_insert(section_details->frame_number, section_details->msg_offset, cplane_result);
                         }
                         /* PRB range filled in below.. */
 
@@ -8729,7 +8760,7 @@ dissect_oran_u(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         result->u_plane_frames = wmem_list_new(wmem_file_scope());
         result->cplane_seen = (cplane_state != NULL);
 
-        wmem_tree_insert32(flow_results_table, pinfo->num, result);
+        flow_result_insert(pinfo->num, current_msg_offset, result);
 
         /* Check sequence analysis status (but not if later part of radio layer fragmentation) */
         if (state->last_frame_seen[direction] && (subSeqId==0) && (seqId != state->next_expected_sequence_number[direction])) {
@@ -8745,7 +8776,7 @@ dissect_oran_u(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     }
 
     /* Show any issues associated with this frame number */
-    result = wmem_tree_lookup32(flow_results_table, pinfo->num);
+    result = flow_result_lookup(pinfo->num, current_msg_offset);
     if (result) {
         if (result->unexpected_seq_number) {
             expert_add_info_format(pinfo, seqIdItem,
@@ -8904,6 +8935,7 @@ dissect_oran(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     }
     uint32_t ecpri_message_type = *(uint32_t *)data;
     unsigned offset = 0;
+    current_msg_offset = tvb_raw_offset(tvb);
 
     /* Allocate and zero tap struct */
     oran_tap_info *tap_info = wmem_new0(pinfo->pool, oran_tap_info);
