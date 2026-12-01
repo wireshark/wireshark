@@ -31,7 +31,7 @@
 void proto_register_nbt(void);
 void proto_reg_handoff_nbt(void);
 
-static dissector_handle_t nbns_handle, nbdgm_handle, nbss_handle;
+static dissector_handle_t nbns_handle, nbdgm_handle, nbss_handle, nbss_quic_handle;
 
 static int proto_nbns;
 static int hf_nbns_flags;
@@ -658,7 +658,7 @@ dissect_nbns_answer(tvbuff_t *tvb, packet_info *pinfo, int offset, int nbns_data
     switch (type) {
     case T_NB:          /* "NB" record */
         if (cinfo != NULL) {
-            if (opcode != OPCODE_WACK) {
+            if (opcode != OPCODE_WACK && data_len >= 6) {
                 col_append_fstr(cinfo, COL_INFO, " %s %s",
                                 type_name,
                                 tvb_ip_to_str(pinfo->pool, tvb, cur_offset+2));
@@ -729,6 +729,7 @@ dissect_nbns_answer(tvbuff_t *tvb, packet_info *pinfo, int offset, int nbns_data
         num_names = tvb_get_uint8(tvb, cur_offset);
         proto_tree_add_item(rr_tree, hf_nbns_number_of_names, tvb, cur_offset, 1, ENC_BIG_ENDIAN);
         cur_offset += 1;
+        data_len   -= 1;
 
         while (num_names != 0) {
             if (data_len < NETBIOS_NAME_LEN) {
@@ -2008,6 +2009,17 @@ proto_register_nbt(void)
                                    &nbss_desegment);
 }
 
+/* QUIC passes its own stream info, not a struct tcpinfo, as the data
+ * argument; QUIC streams carry whole NBSS messages, never TCP-reassembled ones. */
+static int
+dissect_nbss_quic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+    struct tcpinfo tcpinfo;
+
+    memset(&tcpinfo, 0, sizeof(tcpinfo));
+    return dissect_nbss(tvb, pinfo, tree, &tcpinfo);
+}
+
 void
 proto_reg_handoff_nbt(void)
 {
@@ -2017,7 +2029,8 @@ proto_reg_handoff_nbt(void)
 
     netbios_heur_subdissector_list = find_heur_dissector_list("netbios");
 
-    dissector_add_string("quic.proto", "smb", nbss_handle);
+    nbss_quic_handle = create_dissector_handle(dissect_nbss_quic, proto_nbss);
+    dissector_add_string("quic.proto", "smb", nbss_quic_handle);
 }
 
 /*
