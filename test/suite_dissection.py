@@ -117773,6 +117773,34 @@ class TestDissectNtsKe:
         assert stdout.count('NTS-KE Record (New Cookie for NTPv4)') == 10000
         assert stdout.count('Next Protocol ID: Unassigned (1)') == 16001
 
+    def test_nts_ke_cookie_frames(self, cmd_tshark, capture_file, test_env):
+        '''nts_ke_cookie_frames.pcapng.gz: the cookie of the NTS-KE record
+        in frame 1 is used by 120 NTP client packets (frames 2-121, each with
+        a Unique Identifier and a Cookie extension) and by one packet with 20
+        extension pairs (frame 122); every one of them still resolves the
+        cookie ("Received cookie in" frame 1, once per Cookie extension).
+        Frame 123 repeats the cookie record three times: the "Used cookie
+        in" list is capped at 100 items per packet, not 360 (fix "NTS-KE:
+        Fix quadratic cookie and UID tracking"). The same in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('nts_ke_cookie_frames.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-entp.nts.cookie.receive_frame',
+                    '-ents-ke.cookie.use_frame',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [l.split('\t') for l in out.splitlines()]
+            assert len(rows) == 123
+            for r in rows[1:121]:
+                assert r[1] == '1'
+            assert rows[121][1] == ','.join(['1'] * 20)
+            # the record of frame 1 lists the later uses on the second pass
+            assert rows[0][1] == '' and len(rows[0][2].split(',')) <= 100
+            assert rows[122][1] == ''
+            used = rows[122][2].split(',')
+            assert len(used) == 100
+            assert used[:3] == ['2', '3', '4'] and used[-1] == '101'
+
 
 class TestDissectNtTpcp:
     '''Alteon Transparent Proxy Cache Protocol (TPCP, UDP 3121), versions
