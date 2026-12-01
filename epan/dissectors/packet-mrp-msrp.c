@@ -514,7 +514,9 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
              * instead of a Vector Header (guaranteed to not be 0x0000).
              */
             vect_offset = 0;
-            while (tvb_get_ntohs(tvb, MSRP_VECTOR_HEADER_OFFSET + msg_offset + vect_offset) != MSRP_END_MARK) {
+            /* The Vector Attributes and their EndMark lie within AttributeListLength. */
+            while (vect_offset + 2 <= attribute_list_length &&
+                   tvb_get_ntohs(tvb, MSRP_VECTOR_HEADER_OFFSET + msg_offset + vect_offset) != MSRP_END_MARK) {
                 /* MSRP VectorAttribute is a group of fields
                  *
                  * Contains VectorHeader (2 bytes)
@@ -614,8 +616,10 @@ dissect_msrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                 vect_offset += vect_attr_len; /* Move to next Vector Attribute, if there is one */
             } /* Multiple VectorAttribute while() */
 
-            proto_tree_add_item(attr_list_tree, hf_msrp_end_mark, tvb,
-                                MSRP_VECTOR_HEADER_OFFSET + msg_offset + vect_offset, 2, ENC_BIG_ENDIAN); /* VectorAttribute EndMark */
+            if (vect_offset + 2 <= attribute_list_length) {
+                proto_tree_add_item(attr_list_tree, hf_msrp_end_mark, tvb,
+                                    MSRP_VECTOR_HEADER_OFFSET + msg_offset + vect_offset, 2, ENC_BIG_ENDIAN); /* VectorAttribute EndMark */
+            }
 
             msg_offset += msg_length; /* Move to next Message, if there is one */
         } /* Multiple Message while() */
@@ -761,7 +765,7 @@ proto_register_mrp_msrp(void)
     };
 
     static ei_register_info ei[] = {
-        { &ei_msrp_attribute_type, { "mrp-msrp.attribute_type.unknown", PI_PROTOCOL, PI_WARN, "Malformed TCP/IP Status", EXPFILL }},
+        { &ei_msrp_attribute_type, { "mrp-msrp.attribute_type.unknown", PI_PROTOCOL, PI_WARN, "Unknown MSRP attribute type", EXPFILL }},
     };
 
     expert_module_t* expert_msrp;
