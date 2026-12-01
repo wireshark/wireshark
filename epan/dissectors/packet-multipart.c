@@ -46,6 +46,7 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/media_params.h>
 #include <epan/prefs.h>
@@ -398,7 +399,8 @@ find_first_boundary(tvbuff_t *tvb, unsigned start, const char *boundary,
             }
             /* Look for line end of the boundary line */
             if (!tvb_find_line_end_remaining(tvb, offset, &line_len, &offset)) {
-                *boundary_line_len = -1;
+                /* No line end: the delimiter runs to the end of the data. */
+                *boundary_line_len = tvb_captured_length_remaining(tvb, boundary_start);
             } else {
                 *boundary_line_len = offset - boundary_start;
             }
@@ -845,6 +847,32 @@ process_body_part(proto_tree *tree, tvbuff_t *tvb,
  * Call this method to actually dissect the multipart body.
  * NOTE - Only do so if a boundary string has been found!
  */
+/* Process all body parts one nesting level deeper; the depth is restored
+ * even if a part throws an exception. */
+static bool
+process_body_parts(proto_tree *tree, tvbuff_t *tvb, media_content_info_t *content_info,
+        multipart_info_t *m_info, packet_info *pinfo, unsigned *header_start,
+        bool *last_boundary, unsigned depth)
+{
+    unsigned body_index = 0;
+    volatile bool ok = true;
+
+    p_set_proto_depth(pinfo, proto_multipart, depth + 1);
+    TRY {
+        while (*last_boundary == false) {
+            if (!process_body_part(tree, tvb, content_info, m_info, pinfo, header_start, body_index++, last_boundary)) {
+                ok = false;
+                break;
+            }
+        }
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_multipart, depth);
+    }
+    ENDTRY;
+    return ok;
+}
+
 static int dissect_multipart(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     proto_tree *subtree;
@@ -853,7 +881,6 @@ static int dissect_multipart(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
     media_content_info_t *content_info = (media_content_info_t *)data;
     multipart_info_t *m_info = get_multipart_info(pinfo, content_info);
     unsigned header_start = 0;
-    unsigned body_index = 0;
     bool last_boundary = false;
     unsigned depth = p_get_proto_depth(pinfo, proto_multipart);
 
@@ -899,14 +926,9 @@ static int dissect_multipart(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
     /*
      * Process the encapsulated bodies
      */
-    p_set_proto_depth(pinfo, proto_multipart, depth + 1);
-    while (last_boundary == false) {
-        if (!process_body_part(subtree, tvb, content_info, m_info, pinfo, &header_start, body_index++, &last_boundary)) {
-            p_set_proto_depth(pinfo, proto_multipart, depth);
-            return tvb_reported_length(tvb);
-        }
+    if (!process_body_parts(subtree, tvb, content_info, m_info, pinfo, &header_start, &last_boundary, depth)) {
+        return tvb_reported_length(tvb);
     }
-    p_set_proto_depth(pinfo, proto_multipart, depth);
     /*
      * Process the multipart trailer
      */
