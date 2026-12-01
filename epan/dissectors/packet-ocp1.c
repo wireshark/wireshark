@@ -53,7 +53,12 @@ struct oca_request_hash_val {
     uint16_t tree_level;
     uint16_t method_index;
 };
+/* (conversation, handle) -> latest command with that handle */
 static wmem_map_t *oca_request_hash_map;
+/* (frame number in the conv_index field, handle) -> the command a message
+ * of that frame belongs to, so that redissection of a frame sees the same
+ * pair after a handle was reused */
+static wmem_map_t *oca_frame_hash_map;
 
 void proto_register_ocp1(void);
 void proto_reg_handoff_ocp1(void);
@@ -640,17 +645,28 @@ decode_params_OcaString(tvbuff_t *tvb, packet_info* pinfo, unsigned offset, prot
     proto_item *ti;
 
     unsigned offset_m = offset;
+    /* The length is the number of Unicode code points, not bytes */
     uint16_t length = tvb_get_uint16(tvb, offset, ENC_BIG_ENDIAN);
+    unsigned str_start = offset + 2;
+    unsigned str_end = str_start;
 
-    ti = proto_tree_add_item(tree, hf_ocp1_params_string, tvb, offset_m, 2 + length, ENC_NA);
+    for (uint16_t i = 0; i < length; i++) {
+        uint8_t lead = tvb_get_uint8(tvb, str_end);
+        str_end += (lead >= 0xF0) ? 4 : (lead >= 0xE0) ? 3 : (lead >= 0xC0) ? 2 : 1;
+    }
+    if (str_end > tvb_reported_length(tvb)) {
+        str_end = tvb_reported_length(tvb);
+    }
+
+    ti = proto_tree_add_item(tree, hf_ocp1_params_string, tvb, offset_m, str_end - offset_m, ENC_NA);
     l_tree = proto_item_add_subtree(ti, ett_ocp1_params_string);
 
     proto_tree_add_item(l_tree, hf_ocp1_params_string_length, tvb, offset_m, 2, ENC_BIG_ENDIAN);
     offset_m += 2;
 
-    proto_tree_add_item(l_tree, hf_ocp1_params_string_value, tvb, offset_m, length, ENC_UTF_8);
-    proto_item_set_text(ti,"%s: %s", fname, tvb_get_string_enc(pinfo->pool, tvb, offset_m, length, ENC_UTF_8));
-    offset_m += length;
+    proto_tree_add_item(l_tree, hf_ocp1_params_string_value, tvb, offset_m, str_end - str_start, ENC_UTF_8);
+    proto_item_set_text(ti,"%s: %s", fname, tvb_get_string_enc(pinfo->pool, tvb, offset_m, str_end - str_start, ENC_UTF_8));
+    offset_m = str_end;
 
     return offset_m - offset;
 }
@@ -2310,7 +2326,7 @@ dissect_ocp1_msg_command(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, un
     proto_item *ti, *tf, *t_occ, *r_pkt;
     conversation_t *conversation;
 
-    struct oca_request_hash_key request_key, *new_request_key;
+    struct oca_request_hash_key request_key, frame_key, *new_request_key, *new_frame_key;
     struct oca_request_hash_val *request_val=NULL;
 
     message_tree = proto_tree_add_subtree_format(tree, tvb, 0, tvb_reported_length(tvb), ett_ocp1_keepalive, &ti, "Command Message %d", msg_counter);
@@ -2355,9 +2371,11 @@ dissect_ocp1_msg_command(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, un
     request_key.conv_index = conversation->conv_index;
     request_key.handle     = handle;
 
-    request_val = (struct oca_request_hash_val *) wmem_map_lookup(oca_request_hash_map, &request_key);
+    frame_key.conv_index = pinfo->num;
+    frame_key.handle     = handle;
 
-    if(!request_val) {
+    if (!PINFO_FD_VISITED(pinfo)) {
+        /* A reused handle starts a new request/response pair */
         new_request_key = wmem_new(wmem_file_scope(), struct oca_request_hash_key);
         *new_request_key = request_key;
 
@@ -2369,10 +2387,15 @@ dissect_ocp1_msg_command(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, un
         request_val->method_index = method_index;
 
         wmem_map_insert(oca_request_hash_map, new_request_key, request_val);
+
+        new_frame_key = wmem_new(wmem_file_scope(), struct oca_request_hash_key);
+        *new_frame_key = frame_key;
+        wmem_map_insert(oca_frame_hash_map, new_frame_key, request_val);
     } else {
+        request_val = (struct oca_request_hash_val *) wmem_map_lookup(oca_frame_hash_map, &frame_key);
 
         /* If response has populated response packet num */
-        if(request_val->pnum_resp > 0) {
+        if(request_val && request_val->pnum_resp > 0) {
             r_pkt = proto_tree_add_uint(message_tree , hf_ocp1_response_in, tvb, 0, 0, request_val->pnum_resp);
             proto_item_set_generated(r_pkt);
         }
@@ -2446,7 +2469,7 @@ dissect_ocp1_msg_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, u
     proto_tree *message_tree;
     proto_item *ti, *r_pkt;
     conversation_t *conversation;
-    struct oca_request_hash_key request_key;
+    struct oca_request_hash_key request_key, frame_key, *new_frame_key;
     struct oca_request_hash_val *request_val=NULL, request_val_empty;
 
     message_tree = proto_tree_add_subtree_format(tree, tvb, 0, tvb_reported_length(tvb), ett_ocp1_keepalive, &ti, "Response Message %d", msg_counter);
@@ -2479,7 +2502,22 @@ dissect_ocp1_msg_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, u
      * if wmem lookup fails, reference this one to force the parameter dissectors to fail */
     request_val_empty = (struct oca_request_hash_val) {0};
 
-    request_val = (struct oca_request_hash_val *) wmem_map_lookup(oca_request_hash_map, &request_key);
+    frame_key.conv_index = pinfo->num;
+    frame_key.handle     = handle;
+
+    if (!PINFO_FD_VISITED(pinfo)) {
+        request_val = (struct oca_request_hash_val *) wmem_map_lookup(oca_request_hash_map, &request_key);
+        if (request_val) {
+            if (request_val->pnum_resp == 0) {
+                request_val->pnum_resp = pinfo->num;
+            }
+            new_frame_key = wmem_new(wmem_file_scope(), struct oca_request_hash_key);
+            *new_frame_key = frame_key;
+            wmem_map_insert(oca_frame_hash_map, new_frame_key, request_val);
+        }
+    } else {
+        request_val = (struct oca_request_hash_val *) wmem_map_lookup(oca_frame_hash_map, &frame_key);
+    }
     if(!request_val) {
         request_val = &request_val_empty;
     }
@@ -2497,7 +2535,6 @@ dissect_ocp1_msg_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, u
     /* Add generated/expert info for packet lookup (request_val is available either way) */
     if(request_val->pnum > 0) {
         r_pkt = proto_tree_add_uint(message_tree , hf_ocp1_response_to, tvb, 0, 0, request_val->pnum);
-        request_val->pnum_resp = pinfo->num;
         proto_item_set_generated(r_pkt);
     } else {
         expert_add_info(pinfo, ti, &ei_ocp1_handle_fail);
@@ -2511,15 +2548,19 @@ static int
 dissect_ocp1_pdu(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, unsigned *pdu_counter)
 {
 
-    if (tvb_get_uint8(tvb, offset) != OCP1_SYNC_VAL)
-        return offset;
+    if (tvb_get_uint8(tvb, offset) != OCP1_SYNC_VAL) {
+        expert_add_info(pinfo, tree, &ei_ocp1_invalid_length);
+        return 0;
+    }
 
     unsigned offset_d = offset;                         /* Increment counter for dissection */
     unsigned offset_m = offset + OCP1_FRAME_HEADER_LEN; /* Set offset to start of first message, will increment to next message later */
     unsigned message_size;                              /* Message size (per iteration) */
 
-    if (tvb_captured_length_remaining(tvb, offset) < OCP1_FRAME_HEADER_LEN)
-        return offset;
+    if (tvb_captured_length_remaining(tvb, offset) < OCP1_FRAME_HEADER_LEN) {
+        expert_add_info(pinfo, tree, &ei_ocp1_invalid_length);
+        return 0;
+    }
 
     uint32_t header_pdu_size = tvb_get_uint32(tvb, offset + 3, ENC_BIG_ENDIAN);
     uint8_t pdu_type        = tvb_get_uint8(tvb, offset + 7);
@@ -3357,6 +3398,7 @@ proto_register_ocp1(void)
     expert_module_t* expert_ocp1;
 
     oca_request_hash_map = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), oca_handle_hash, oca_handle_equal);
+    oca_frame_hash_map = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), oca_handle_hash, oca_handle_equal);
 
     proto_ocp1 = proto_register_protocol("Open Control Protocol (OCP.1/AES70)", "OCP.1", "ocp1");
 

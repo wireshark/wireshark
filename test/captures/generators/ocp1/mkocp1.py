@@ -333,7 +333,7 @@ def main(outdir):
     udp(cap, 49400, 50222, pdu(CMD, [cmd(3, DEV, 3, 4, 0)]) + pdu(CMD, [cmd(4, DEV, 3, 3, 0)]))
     udp(cap, 50222, 49400, pdu(RSP, [rsp(3, 0, 1, Str('A')), ]) + pdu(RSP, [rsp(4, 0, 1, Str('B'))]), False)
     # UDP datagram of a valid PDU followed by an unknown PDU type
-    udp(cap, 49400, 50222, pdu(CMD, [cmd(5, DEV, 3, 4, 0)]) + pdu(7, [], 0)[:10] + b'\x00')
+    udp(cap, 49400, 50222, pdu(CMD, [cmd(5, DEV, 3, 4, 0)]) + pdu(7, [], 0))
     # more conversations using the same small handle numbers: the request
     # table is keyed by (conversation, handle) and the keys collide
     for k in range(3):
