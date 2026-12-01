@@ -473,6 +473,31 @@ static uint16_t get_cotp_frag_id(packet_info *pinfo, cotp_flow_info_t *flow_info
   return frag_id;
 }
 
+/* Keys for the proto data of a frame (the keys below COTP_KEY_DT_COUNT are
+ * the flow indices used by get_cotp_frag_id()). */
+#define COTP_KEY_EOT_COUNT  0x30000U /* pinfo->pool: map dst-ref -> TSDUs completed in this frame */
+
+/* For classes 2-4 the dst-ref identifies the reassembly. If a frame holds
+ * several TSDUs for the same dst-ref, the later ones get the number of TSDUs
+ * already completed in this frame in the upper 16 bits so that each one has
+ * its own reassembly. */
+static uint32_t get_cotp_frag_id_234(packet_info *pinfo, uint16_t dst_ref, bool fragment)
+{
+  wmem_map_t *eot_count;
+  unsigned    count;
+
+  eot_count = (wmem_map_t *)p_get_proto_data(pinfo->pool, pinfo, proto_cotp, COTP_KEY_EOT_COUNT);
+  if (!eot_count) {
+    eot_count = wmem_map_new(pinfo->pool, g_direct_hash, g_direct_equal);
+    p_add_proto_data(pinfo->pool, pinfo, proto_cotp, COTP_KEY_EOT_COUNT, eot_count);
+  }
+  count = GPOINTER_TO_UINT(wmem_map_lookup(eot_count, GUINT_TO_POINTER((unsigned)dst_ref)));
+  if (!fragment) {
+    wmem_map_insert(eot_count, GUINT_TO_POINTER((unsigned)dst_ref), GUINT_TO_POINTER(count + 1));
+  }
+  return ((uint32_t)(count & 0xFFFF) << 16) | dst_ref;
+}
+
 static char *print_tsap(wmem_allocator_t *scope, tvbuff_t *tvb, int offset, int length)
 {
   const unsigned char *tsap = tvb_get_ptr(tvb, offset, length);
@@ -905,7 +930,7 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
   proto_item        *ti;
   bool               is_extended;
   bool               is_class_234;
-  cotp_conv_info_t  *conv_info;
+  cotp_conv_info_t  *conv_info = NULL;
   uint32_t           dst_ref;
   unsigned           tpdu_nr;
   bool               fragment        = false;
@@ -1156,7 +1181,7 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
      */
     uint32_t frag_id;
     if (is_class_234) {
-        frag_id = dst_ref;
+        frag_id = get_cotp_frag_id_234(pinfo, (uint16_t)dst_ref, fragment);
     } else {
         frag_id = get_cotp_frag_id(pinfo, conv_info->fwd, fragment);
     }
@@ -1170,9 +1195,14 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
 
       if (!fragment) {
         /* This is the last packet */
-        next_tvb = process_reassembled_data (next_tvb, offset, pinfo,
+        tvbuff_t *reassembled_tvb = process_reassembled_data (next_tvb, offset, pinfo,
                                              "Reassembled COTP", fd_head,
                                              &cotp_frag_items, NULL, tree);
+        /* NULL if the reassembly was completed in another layer of this
+         * frame; never pass that on, dissect this segment instead. */
+        if (reassembled_tvb) {
+          next_tvb = reassembled_tvb;
+        }
       } else if (pinfo->num != fd_head->reassembled_in) {
         /* Add a "Reassembled in" link if not reassembled in this frame */
         proto_tree_add_uint(cotp_tree, *(cotp_frag_items.hf_reassembled_in),
