@@ -24,6 +24,8 @@
 #include <epan/prefs.h>
 #include <epan/addr_resolv.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
+#include <epan/proto_data.h>
 #include <epan/etypes.h>
 #include <epan/in_cksum.h>
 #include <epan/iana-info.h>
@@ -152,6 +154,10 @@ static expert_field ei_nhrp_hdr_chksum;
 static expert_field ei_nhrp_ext_not_allowed;
 static expert_field ei_nhrp_ext_malformed;
 static expert_field ei_nhrp_ext_extra;
+static expert_field ei_nhrp_nesting;
+
+/* Limit on NHRP packets nested in Error and Traffic Indications */
+#define NHRP_MAX_NESTING 8
 
 static bool pref_auth_ext_has_addr = true;
 
@@ -1036,6 +1042,29 @@ static int dissect_nhrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
     return tvb_captured_length(tvb);
 }
 
+/*
+ * Dissect the mandatory part with the nesting depth raised by one. The
+ * depth and the in-error flag are restored even if an exception is thrown.
+ */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_nhrp_mand_nested(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+    oui_info_t *oui_info, e_nhrp_hdr *hdr, unsigned *srcLen, bool codeinfo,
+    unsigned depth)
+{
+    bool save_in_error_pkt = pinfo->flags.in_error_pkt;
+
+    p_set_proto_depth(pinfo, proto_nhrp, depth + 1);
+    TRY {
+        dissect_nhrp_mand(tvb, pinfo, tree, oui_info, hdr, srcLen, codeinfo);
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_nhrp, depth);
+        pinfo->flags.in_error_pkt = save_in_error_pkt;
+    }
+    ENDTRY;
+}
+
 // NOLINTNEXTLINE(misc-no-recursion)
 static void _dissect_nhrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     bool nested, bool codeinfo)
@@ -1048,6 +1077,7 @@ static void _dissect_nhrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_tree *nhrp_tree;
     oui_info_t *oui_info = NULL;
     unsigned    srcLen   = 0;
+    unsigned    depth    = p_get_proto_depth(pinfo, proto_nhrp);
 
     if (!nested) {
         col_set_str(pinfo->cinfo, COL_PROTOCOL, "NHRP");
@@ -1068,6 +1098,11 @@ static void _dissect_nhrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         val_to_str(pinfo->pool, hdr.ar_op_type, nhrp_op_type_vals, "0x%02X - unknown"));
     nhrp_tree = proto_item_add_subtree(ti, ett_nhrp);
 
+    if (depth >= NHRP_MAX_NESTING) {
+        expert_add_info(pinfo, ti, &ei_nhrp_nesting);
+        return;
+    }
+
     if (!dissect_nhrp_hdr(tvb, pinfo, nhrp_tree, &offset, &mandLen, &extLen,
         &oui_info, &hdr)) {
         /*
@@ -1078,8 +1113,8 @@ static void _dissect_nhrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     if (mandLen) {
         tvbuff_t *mand_tvb = tvb_new_subset_length(tvb, offset, mandLen);
         // We recurse here, but we'll run out of packet before we run out of stack.
-        dissect_nhrp_mand(mand_tvb, pinfo, nhrp_tree, oui_info, &hdr, &srcLen,
-            codeinfo);
+        dissect_nhrp_mand_nested(mand_tvb, pinfo, nhrp_tree, oui_info, &hdr,
+            &srcLen, codeinfo, depth);
         offset += mandLen;
     }
 
@@ -1499,6 +1534,7 @@ proto_register_nhrp(void)
         { &ei_nhrp_hdr_chksum, { "nhrp.hdr.bad_checksum", PI_CHECKSUM, PI_ERROR, "Bad checksum", EXPFILL }},
         { &ei_nhrp_ext_not_allowed, { "nhrp.ext.not_allowed", PI_MALFORMED, PI_ERROR, "Extensions not allowed per RFC2332 section 5.2.7", EXPFILL }},
         { &ei_nhrp_ext_malformed, { "nhrp.ext.malformed", PI_MALFORMED, PI_ERROR, "Incomplete Authentication Extension", EXPFILL }},
+        { &ei_nhrp_nesting, { "nhrp.nesting", PI_MALFORMED, PI_ERROR, "Too many nested NHRP packets", EXPFILL }},
         { &ei_nhrp_ext_extra, { "nhrp.ext.extra", PI_MALFORMED, PI_ERROR, "Superfluous data follows End Extension", EXPFILL }},
     };
 
