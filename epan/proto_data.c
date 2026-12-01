@@ -139,6 +139,34 @@ p_get_proto_data(wmem_allocator_t *scope, struct _packet_info* pinfo, int proto,
 }
 
 void
+p_foreach_proto_data(wmem_allocator_t *scope, struct _packet_info* pinfo, int proto, uint32_t key, GFunc func, void *user_data)
+{
+  wmem_list_t  *proto_list;
+  proto_data_t *p1;
+
+  if (scope == pinfo->pool) {
+    proto_list = pinfo->proto_data;
+  } else if (scope == wmem_file_scope()) {
+    proto_list = pinfo->fd->pfd;
+  } else {
+    DISSECTOR_ASSERT(!"invalid wmem scope");
+  }
+
+  if (!proto_list)
+    return;
+
+  /* p_add_proto_data() prepends, so start at the tail for the order of addition. */
+  for (wmem_list_frame_t *frame = wmem_list_tail(proto_list);
+      frame; frame = wmem_list_frame_prev(frame)) {
+
+    p1 = (proto_data_t *)wmem_list_frame_data(frame);
+    if (p1->proto == proto && p1->key == key) {
+      func(p1->proto_data, user_data);
+    }
+  }
+}
+
+void
 p_remove_proto_data(wmem_allocator_t *scope, struct _packet_info* pinfo, int proto, uint32_t key)
 {
   proto_data_t  temp;

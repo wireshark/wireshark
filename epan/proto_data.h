@@ -74,6 +74,22 @@ WS_DLL_PUBLIC void p_set_proto_data(wmem_allocator_t *scope, struct _packet_info
 WS_DLL_PUBLIC void *p_get_proto_data(wmem_allocator_t *scope, struct _packet_info* pinfo, int proto, uint32_t key);
 
 /**
+ * Call a function for every data entry associated with a protocol and key.
+ *
+ * Use this when p_add_proto_data() can add more than one entry with the
+ * same protocol ID and key to a frame, for example one per message.
+ *
+ * @param scope The memory scope, typically pinfo->pool or wmem_file_scope().
+ * @param pinfo This dissection's packet info.
+ * @param proto The protocol ID.
+ * @param key The key of the data.
+ * @param func Called with each matching entry's data and user_data, in the
+ * order in which the entries were added.
+ * @param user_data Passed to func.
+ */
+WS_DLL_PUBLIC void p_foreach_proto_data(wmem_allocator_t *scope, struct _packet_info* pinfo, int proto, uint32_t key, GFunc func, void *user_data);
+
+/**
  * Remove data associated with a protocol.
  *
  * @param scope The memory scope, typically pinfo->pool or wmem_file_scope().
