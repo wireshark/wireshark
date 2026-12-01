@@ -123009,6 +123009,33 @@ class TestDissectP22:
             ), encoding='utf-8', env=test_env)
         assert count_output(stdout) == 18
 
+    def test_p22_ipm_nesting(self, cmd_tshark, capture_file, test_env):
+        '''p22_ipm_nesting.pcap.gz: seven P3 message-delivery PDUs in one
+        TCP segment, each holding an IPM. Five are nested 6 levels and
+        truncated at the innermost level (malformed, an exception leaves
+        the nested IPMs: the dissection depth must not leak into the next
+        PDU), then a valid IPM nested once (its text is dissected), then a
+        valid IPM nested 12 levels, beyond the limit of 8: the
+        p22.ipm_too_deep expert info, no assertion. One and two passes
+        give the same result.'''
+        cap = capture_file('p22_ipm_nesting.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            outputs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Y', 'p22', '-O', 'p3,p22',
+                ), encoding='utf-8', env=test_env))
+        assert outputs[0] == outputs[1]
+        assert outputs[0].count('[Expert Info (Warning/Protocol): IPM nested too deeply, not dissected]') == 1
+        assert outputs[0].count('data: ok') == 1
+        stdout = subprocess.check_output((cmd_tshark, '-r', cap,
+                '-Y', 'p22', '-Tfields', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.split(',').count('Malformed Packet (Exception occurred)') == 5
+        stdout = subprocess.check_output((cmd_tshark, '-r', cap,
+                '-Y', 'p22.ipm_too_deep', '-Tfields', '-eframe.number',
+            ), encoding='utf-8', env=test_env)
+        assert count_output(stdout) == 1
+
 
 class TestDissectP4rpc:
     '''P4RPC (Perforce) from the synthetic capture p4rpc_coverage.pcapng.gz.
