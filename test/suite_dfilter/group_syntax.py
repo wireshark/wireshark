@@ -551,6 +551,27 @@ class TestDfilterXor:
         dfilter = 'eth ^^ ip.proto in {"udp", "tcp"}'
         checkDFilterCount(dfilter, 2)
 
+    def test_xor_6(self, checkDFilterCount):
+        # True for an odd number of true operands. ipoipoip.pcap has
+        # a TCP frame with IP in IP in IP, and a UDP frame with one IP
+        # layer, so this matches only the UDP frame.
+        dfilter = 'tcp xor udp xor ip#3'
+        checkDFilterCount(dfilter, 1)
+
+    def test_xor_7(self, checkDFilterCount):
+        # This matches only the TCP frame.
+        dfilter = 'tcp xor (udp xor ip#2) xor ip'
+        checkDFilterCount(dfilter, 1)
+
+    def test_xor_8(self, checkDFilterCount):
+        dfilter = 'tcp xor udp xor ip'
+        checkDFilterCount(dfilter, 0)
+
+    def test_xor_chain(self, checkDFilterSucceed):
+        # This used to take time and memory exponential in the length.
+        dfilter = ' xor '.join(['frame'] * 100)
+        checkDFilterSucceed(dfilter)
+
 class TestDfilterDepth:
     # Long chains of left-associative operators build deep syntax trees
     # without nesting (which the parser's stack limits), and the functions
@@ -583,7 +604,7 @@ class TestDfilterDepth:
         checkDFilterFail(dfilter, self.error)
 
     def test_depth_xor(self, checkDFilterFail):
-        # The parser copies the operands of "xor" (recursively).
+        # A too-deep operand of "xor" fails like any other.
         dfilter = '(' + ' or '.join(['frame'] * 1001) + ') xor frame'
         checkDFilterFail(dfilter, self.error)
 

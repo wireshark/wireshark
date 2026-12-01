@@ -1820,6 +1820,7 @@ check_test(dfwork_t *dfw, stnode_t *st_node)
 			break;
 		case STNODE_OP_AND:
 		case STNODE_OP_OR:
+		case STNODE_OP_XOR:
 			semcheck(dfw, st_arg1);
 			semcheck(dfw, st_arg2);
 			break;

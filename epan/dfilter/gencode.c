@@ -531,6 +531,7 @@ gen_arithmetic(dfwork_t *dfw, stnode_t *st_arg, GSList **jumps_ptr)
 		case STNODE_OP_NOT:
 		case STNODE_OP_AND:
 		case STNODE_OP_OR:
+		case STNODE_OP_XOR:
 		case STNODE_OP_ALL_EQ:
 		case STNODE_OP_ANY_EQ:
 		case STNODE_OP_ALL_NE:
@@ -720,6 +721,7 @@ gen_test(dfwork_t *dfw, stnode_t *st_node)
 	stnode_t	*st_arg1, *st_arg2;
 	dfvm_insn_t	*insn;
 	dfvm_value_t	*jmp;
+	dfvm_value_t	*slot;
 
 
 	sttype_oper_get(st_node, &st_op, &st_arg1, &st_arg2);
@@ -754,6 +756,23 @@ gen_test(dfwork_t *dfw, stnode_t *st_node)
 
 			gencode(dfw, st_arg2);
 			jmp->value.numeric = dfw->next_insn_id;
+			break;
+
+		case STNODE_OP_XOR:
+			/* Both operands must be evaluated, so we can't short
+			 * circuit with jumps; save the result of the first,
+			 * and combine it with the result of the second. (Each
+			 * operand's code jumps only within itself.) */
+			slot = dfvm_value_new_uint(dfw->next_saved_accum++);
+			gencode(dfw, st_arg1);
+			insn = dfvm_insn_new(DFVM_SAVE_ACCUM);
+			insn->arg1 = dfvm_value_ref(slot);
+			dfw_append_insn(dfw, insn);
+
+			gencode(dfw, st_arg2);
+			insn = dfvm_insn_new(DFVM_XOR_SAVED);
+			insn->arg1 = dfvm_value_ref(slot);
+			dfw_append_insn(dfw, insn);
 			break;
 
 		case STNODE_OP_ALL_EQ:

@@ -112,6 +112,9 @@ stnode_op_name(const stnode_op_t op)
 		case STNODE_OP_OR:
 			s = "TEST_OR";
 			break;
+		case STNODE_OP_XOR:
+			s = "TEST_XOR";
+			break;
 		case STNODE_OP_ALL_EQ:
 			s = "TEST_ALL_EQ";
 			break;
