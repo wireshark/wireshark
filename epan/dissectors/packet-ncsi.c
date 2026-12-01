@@ -853,7 +853,8 @@ dissect_ncsi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         proto_tree_add_item(ncsi_payload_tree, hf_ncsi_oem_id, tvb,
                 16 + poffset, 4, ENC_BIG_ENDIAN);
 
-        if (tvb_get_uint32(tvb, 16 + poffset, ENC_BIG_ENDIAN) == NCSI_OEM_MLX) {
+        if (tvb_get_uint32(tvb, 16 + poffset, ENC_BIG_ENDIAN) == NCSI_OEM_MLX &&
+            plen >= poffset + 7) {
             proto_item *opti;
             proto_tree *oem_payload_tree;
             unsigned mlnx_cmd, mlnx_param;
