@@ -359,6 +359,10 @@ dissect_nvme_ib_cm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     conversation_infiniband_data *conv_data = NULL;
     struct infinibandinfo *info = (struct infinibandinfo *)data;
 
+    /* Exported PDU passes no infiniband info. */
+    if (!info)
+        return false;
+
     conv_data = find_ib_cm_conversation(pinfo);
     if (!conv_data)
         return false;
@@ -660,6 +664,10 @@ dissect_nvme_ib(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     proto_item *ti;
     struct nvme_rdma_q_ctx *q_ctx;
     unsigned len = tvb_reported_length(tvb);
+
+    /* Exported PDU passes no infiniband info. */
+    if (!info)
+        return false;
 
     conv = find_ib_conversation(pinfo, &conv_data);
     if (!conv)
