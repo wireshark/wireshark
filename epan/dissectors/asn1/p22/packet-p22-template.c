@@ -15,6 +15,8 @@
 #include <epan/oids.h>
 #include <epan/asn1.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
+#include <epan/expert.h>
 #include <wsutil/array.h>
 
 #include "packet-ber.h"
@@ -64,6 +66,13 @@ static const value_string charsetreg_vals [] = {
   { 0, NULL}
 };
 
+/* Maximum nesting of an IPM inside an IPM (through a message body part) */
+#define P22_MAX_IPM_NESTING 8
+/* Dissection depth added by the generated code around dissect_p22_IPM */
+#define P22_IPM_DEPTH_STEP 6
+
+static expert_field ei_p22_ipm_too_deep;
+
 #include "packet-p22-val.h"
 
 #include "packet-p22-hf.c"
@@ -72,7 +81,31 @@ static const value_string charsetreg_vals [] = {
 static int ett_p22;
 #include "packet-p22-ett.c"
 
+static unsigned p22_dissect_nested_ipm(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, unsigned offset, int hf_index, unsigned nesting);
+
 #include "packet-p22-fn.c"
+
+/* Dissect one nested ipm level; the nesting counter and the dissection
+ * depth raised by the generated code are put back if an exception passes
+ * through, as a caller (TPKT) may continue with the next PDU. */
+static unsigned
+p22_dissect_nested_ipm(bool implicit_tag _U_, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, unsigned offset, int hf_index, unsigned nesting)
+{
+  volatile unsigned new_offset = offset;
+
+  p_set_proto_depth(actx->pinfo, proto_p22, nesting + 1);
+  TRY {
+    new_offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset, IPM_sequence, hf_index, ett_p22_IPM);
+  }
+  CATCH_ALL {
+    p_set_proto_depth(actx->pinfo, proto_p22, nesting);
+    actx->pinfo->dissection_depth -= P22_IPM_DEPTH_STEP;
+    RETHROW;
+  }
+  ENDTRY;
+  p_set_proto_depth(actx->pinfo, proto_p22, nesting);
+  return new_offset;
+}
 
 /*
 * Dissect P22 PDUs inside a PPDU.
@@ -115,7 +148,14 @@ void proto_register_p22(void) {
   };
 
   /* Register protocol */
+  expert_module_t *expert_p22;
+  static ei_register_info ei[] = {
+    { &ei_p22_ipm_too_deep, { "p22.ipm_too_deep", PI_PROTOCOL, PI_WARN, "IPM nested too deeply, not dissected", EXPFILL }},
+  };
+
   proto_p22 = proto_register_protocol("X.420 Information Object", "P22", "p22");
+  expert_p22 = expert_register_protocol(proto_p22);
+  expert_register_field_array(expert_p22, ei, array_length(ei));
   register_dissector("p22", dissect_p22, proto_p22);
   /* Register fields and subtrees */
   proto_register_field_array(proto_p22, hf, array_length(hf));

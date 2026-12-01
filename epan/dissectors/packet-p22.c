@@ -20,6 +20,8 @@
 #include <epan/oids.h>
 #include <epan/asn1.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
+#include <epan/expert.h>
 #include <wsutil/array.h>
 
 #include "packet-ber.h"
@@ -68,6 +70,13 @@ static const value_string charsetreg_vals [] = {
   { 203, "Gn: Latin Alphabet No.9, European Rim Supplementary Set (GR area of ISO-8859-15)"},
   { 0, NULL}
 };
+
+/* Maximum nesting of an IPM inside an IPM (through a message body part) */
+#define P22_MAX_IPM_NESTING 8
+/* Dissection depth added by the generated code around dissect_p22_IPM */
+#define P22_IPM_DEPTH_STEP 6
+
+static expert_field ei_p22_ipm_too_deep;
 
 #define id_ipms                        "2.6.1"
 #define id_mod                         id_ipms".0"
@@ -823,6 +832,8 @@ static int ett_p22_ForwardedContentToken;
 static int ett_p22_ForwardedContentToken_item;
 static int ett_p22_T_body_part_token_choice;
 static int ett_p22_T_choice;
+
+static unsigned p22_dissect_nested_ipm(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, unsigned offset, int hf_index, unsigned nesting);
 
 /*--- Cyclic dependencies ---*/
 
@@ -1821,12 +1832,21 @@ unsigned
 dissect_p22_IPM(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // IPM -> Body -> BodyPart -> BodyPart/basic -> MessageBodyPart -> MessageData -> IPM
   increment_dissection_depth_by_n(actx->pinfo, 6);
+  /* IPM -> Body -> BodyPart -> BodyPart/basic -> MessageBodyPart -> MessageData -> IPM
+   * can nest without limit.  Stop at P22_MAX_IPM_NESTING levels, and put the
+   * dissection depth (which the generated code raised by P22_IPM_DEPTH_STEP
+   * before this body) and the nesting counter back if an exception passes through,
+   * as a caller (TPKT) may continue with the next PDU. */
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_p22);
 
- col_append_str(actx->pinfo->cinfo, COL_INFO, " Message");
+  col_append_str(actx->pinfo->cinfo, COL_INFO, " Message");
 
-    offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
-                                   IPM_sequence, hf_index, ett_p22_IPM);
-
+  if (nesting >= P22_MAX_IPM_NESTING) {
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_p22_ipm_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
+    offset = p22_dissect_nested_ipm(implicit_tag, actx, tree, tvb, offset, hf_index, nesting);
+  }
 
 
 
@@ -4649,6 +4669,28 @@ static int dissect_ForwardedContentToken_PDU(tvbuff_t *tvb _U_, packet_info *pin
 }
 
 
+/* Dissect one nested ipm level; the nesting counter and the dissection
+ * depth raised by the generated code are put back if an exception passes
+ * through, as a caller (TPKT) may continue with the next PDU. */
+static unsigned
+p22_dissect_nested_ipm(bool implicit_tag _U_, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, unsigned offset, int hf_index, unsigned nesting)
+{
+  volatile unsigned new_offset = offset;
+
+  p_set_proto_depth(actx->pinfo, proto_p22, nesting + 1);
+  TRY {
+    new_offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset, IPM_sequence, hf_index, ett_p22_IPM);
+  }
+  CATCH_ALL {
+    p_set_proto_depth(actx->pinfo, proto_p22, nesting);
+    actx->pinfo->dissection_depth -= P22_IPM_DEPTH_STEP;
+    RETHROW;
+  }
+  ENDTRY;
+  p_set_proto_depth(actx->pinfo, proto_p22, nesting);
+  return new_offset;
+}
+
 /*
 * Dissect P22 PDUs inside a PPDU.
 */
@@ -6321,7 +6363,14 @@ void proto_register_p22(void) {
   };
 
   /* Register protocol */
+  expert_module_t *expert_p22;
+  static ei_register_info ei[] = {
+    { &ei_p22_ipm_too_deep, { "p22.ipm_too_deep", PI_PROTOCOL, PI_WARN, "IPM nested too deeply, not dissected", EXPFILL }},
+  };
+
   proto_p22 = proto_register_protocol("X.420 Information Object", "P22", "p22");
+  expert_p22 = expert_register_protocol(proto_p22);
+  expert_register_field_array(expert_p22, ei, array_length(ei));
   register_dissector("p22", dissect_p22, proto_p22);
   /* Register fields and subtrees */
   proto_register_field_array(proto_p22, hf, array_length(hf));

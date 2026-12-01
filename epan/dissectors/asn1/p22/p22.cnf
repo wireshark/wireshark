@@ -240,10 +240,21 @@ IpnSecurityResponse			B	"2.6.1.18.1"	"id-sec-security-common-fields"
   offset=call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
 
 #.FN_BODY IPM
+  /* IPM -> Body -> BodyPart -> BodyPart/basic -> MessageBodyPart -> MessageData -> IPM
+   * can nest without limit.  Stop at P22_MAX_IPM_NESTING levels, and put the
+   * dissection depth (which the generated code raised by P22_IPM_DEPTH_STEP
+   * before this body) and the nesting counter back if an exception passes through,
+   * as a caller (TPKT) may continue with the next PDU. */
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_p22);
 
- col_append_str(actx->pinfo->cinfo, COL_INFO, " Message");
+  col_append_str(actx->pinfo->cinfo, COL_INFO, " Message");
 
-  %(DEFAULT_BODY)s
+  if (nesting >= P22_MAX_IPM_NESTING) {
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_p22_ipm_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
+    offset = p22_dissect_nested_ipm(implicit_tag, actx, tree, tvb, offset, hf_index, nesting);
+  }
 
 
 #.FN_BODY IPN
