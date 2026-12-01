@@ -6079,7 +6079,7 @@ dissect_ncp_123_17_reply(tvbuff_t *tvb, packet_info* pinfo, proto_tree *volatile
     proto_tree              *atree;
     proto_item              *aitem;
     uint32_t loffset, number_of_items, addr_type;
-    uint16_t x;
+    uint32_t x;
 
     number_of_items = tvb_get_letohl(tvb, 36);
     proto_tree_add_item(ncp_tree, hf_ncp_items_in_packet, tvb, 36, 4, ENC_LITTLE_ENDIAN);
@@ -6117,7 +6117,7 @@ dissect_ncp_123_17_reply(tvbuff_t *tvb, packet_info* pinfo, proto_tree *volatile
             expert_add_info(pinfo, aitem, &ei_ncp_address_type);
             /* unknown type so read the length field and then
              * just skip the record and move on to the next */
-            loffset += tvb_get_letohl(tvb, loffset - 4);
+            loffset = check_offset_addition(loffset, tvb_get_letohl(tvb, loffset - 4), atree, pinfo, tvb);
             break;
         }
         proto_item_set_end(aitem, tvb, loffset);
@@ -6346,7 +6346,7 @@ static void
 dissect_ncp_8x20reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *volatile ncp_tree,
                       const ncp_record *ncp_rec, ncp_req_hash_value *request_value)
 {
-    uint16_t            x;
+    uint32_t            x;
     uint32_t            loffset, number_of_items, str_length;
     ptvcursor_t         *ptvc = NULL;
     proto_tree          *atree, *btree;
