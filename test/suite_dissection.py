@@ -121201,6 +121201,41 @@ class TestDissectOpenwire:
             '43\t\t',
         ]
 
+    def test_openwire_nesting_and_empty_array(self, cmd_tshark, capture_file, test_env):
+        '''openwire_loops.pcap.gz: frame 1 is a first PDU that the heuristic
+        claims, frame 2 four ExceptionResponse PDUs whose Throwable nests 150
+        causes and ends before its stack trace depth (malformed, each one
+        throws), frame 3 a BrokerInfo whose peerBrokerInfos array claims
+        65535 elements at the end of the PDU, followed by a KeepAliveInfo.
+        The dissection depth is restored when a nested type throws
+        ("OpenWire: Restore the dissection depth when a nested type
+        throws"), so nothing asserts and the commands after the exceptions
+        are decoded; the empty array ends at once ("OpenWire: Stop loops that
+        consume no data ..."): the array item is shown with its size and the
+        KeepAliveInfo behind it is decoded. One and two passes agree.'''
+        cap = capture_file('openwire_loops.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            lines = stdout.splitlines()
+            assert len(lines) == 3
+            assert lines[0] == '1\tOpenWire\tWireFormatInfo'
+            assert lines[1].startswith('2\tOpenWire\tExceptionResponse | ExceptionResponse | ')
+            assert lines[2] == '3\tOpenWire\tBrokerInfo | KeepAliveInfo'
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 3', '-V', '-O', 'openwire',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert 'PeerBrokerInfos: ObjectArray (Size : 65535)' in stdout
+            assert 'Command: KeepAliveInfo (10)' in stdout
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['2']
+        assert results[0] == results[1]
+
 
 class TestDissectOpsi:
     '''OPSI (Open Policy Service Interface, TCP port 4002) from the
