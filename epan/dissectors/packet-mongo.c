@@ -323,6 +323,7 @@ dissect_fullcollectionname(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
 /* http://docs.mongodb.org/manual/reference/limits/ */
 /* http://www.mongodb.org/display/DOCS/Documents */
 #define BSON_MAX_NESTING 100
+#define MONGO_MAX_MESSAGE_SIZE 48000000U
 #define BSON_MAX_DOC_SIZE (16 * 1000 * 1000)
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
@@ -799,9 +800,9 @@ dissect_mongo_op_compressed(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, 
 #endif
 
   case MONGO_COMPRESSOR_ZLIB: {
-    tvbuff_t* compressed_tvb = NULL;
-
-    compressed_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, tvb_captured_length_remaining(tvb, offset));
+    /* Do not inflate beyond the advertised size, or the 48 MB MongoDB message limit. */
+    unsigned max_out = MIN(tvb_get_letohl(tvb, offset - 5), MONGO_MAX_MESSAGE_SIZE);
+    tvbuff_t* compressed_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, tvb_captured_length_remaining(tvb, offset), max_out);
 
     if (compressed_tvb) {
       add_new_data_source(pinfo, compressed_tvb, "Decompressed Data");
