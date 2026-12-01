@@ -951,12 +951,12 @@ get_mrcpv2_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data
 
     /* first string is version */
     if (!tvb_find_uint8_length(tvb, offset, MRCPV2_MIN_PDU_LEN, ' ', &len_start))
-        return 0;
+        return 1;
     len_start += 1; /* skip whitespace */
 
     /* Offsets are absolute, the limit is relative to the PDU start. */
     if (len_start - offset >= MRCPV2_MIN_PDU_LEN)
-        return 0;
+        return 1;
     max_len = MRCPV2_MIN_PDU_LEN - (len_start - offset);
 
     /* second string is message length */
@@ -965,9 +965,11 @@ get_mrcpv2_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data
     else
         msg_len = (char*)tvb_get_string_enc(pinfo->pool, tvb, len_start, len_end - len_start, ENC_ASCII);
 
-    /* A length that is not a number is bogus: return less than the fixed
-     * length so that tcp_dissect_pdus() reports it instead of buffering. */
-    if (!ws_strtou32(msg_len, NULL, &num_msg_len))
+    /* A length that is not a number or is shorter than the minimum PDU is
+     * bogus: return less than the fixed length so that tcp_dissect_pdus()
+     * reports it instead of buffering. Never return 0, which asks for one
+     * more segment. */
+    if (!ws_strtou32(msg_len, NULL, &num_msg_len) || num_msg_len < MRCPV2_MIN_PDU_LEN)
         return 1;
     return num_msg_len;
 }
