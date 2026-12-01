@@ -117622,6 +117622,43 @@ class TestDissectNtp:
         assert rows[0][2] == '50123,123' and rows[1][2] == '123,50123'
         assert rows[2][3] == '319' and rows[3][3] == '319'
 
+    def test_ntp_ctrl_items(self, cmd_tshark, capture_file, test_env):
+        '''ntp_ctrl_items.pcap.gz: READVAR responses whose data is parsed
+        with the tvbparse grammar. Frame 1 holds a=1, b=2, c="x y" and gives
+        three items; frames 2 and 3 hold 200 and 800 identifiers without a
+        comma, each decoded as one item (the parser rescanned the rest of the
+        data for a comma after every identifier, fix "NTP: Fix quadratic
+        parsing of control message data"). The items are the same in one
+        pass and in two, and nothing is malformed.'''
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ntp_ctrl_items.pcap.gz'), '-V', '-O', 'ntp',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            items = {}
+            frame = None
+            in_data = False
+            for line in out.splitlines():
+                if line.startswith('Frame '):
+                    frame = int(line.split()[1].rstrip(':'))
+                    items[frame] = []
+                    in_data = False
+                elif line == '    Data':
+                    in_data = True
+                elif in_data and line.startswith('        '):
+                    if line[8] != ' ':
+                        items[frame].append(line.strip())
+                else:
+                    in_data = False
+            assert items[1] == ['a=1,', 'b=2,', 'c="x y"']
+            assert items[2] == ['a'] * 200
+            assert items[3] == ['a'] * 800
+            assert items[4] == []
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ntp_ctrl_items.pcap.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert out == ''
+
 
 class TestDissectNtsKe:
     '''NTS-KE records, from the synthetic capture nts_ke_coverage.pcapng.gz.
