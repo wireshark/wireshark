@@ -3116,9 +3116,6 @@
   "TestDissectMonero": [
    "epan/dissectors/packet-monero.c"
   ],
-  "TestDissectMongo": [
-   "epan/dissectors/packet-mongo.c"
-  ],
   "TestDissectMoqFile": [
    "epan/dissectors/packet-moq-file.c"
   ],
@@ -3130,12 +3127,6 @@
   ],
   "TestDissectMount": [
    "epan/dissectors/packet-mount.c"
-  ],
-  "TestDissectMp2t": [
-   "epan/dissectors/packet-knet.c",
-   "epan/dissectors/packet-mp2t.c",
-   "epan/dissectors/packet-mpeg-pes.c",
-   "epan/dissectors/packet-sdp.c"
   ],
   "TestDissectMp4ves": [
    "epan/dissectors/packet-mp4ves.c"
@@ -3151,13 +3142,6 @@
   "TestDissectMpegCa": [
    "epan/dissectors/packet-mpeg-ca.c",
    "epan/dissectors/packet-mpeg-descriptor.c"
-  ],
-  "TestDissectMpegDescriptor": [
-   "epan/dissectors/packet-ff.c",
-   "epan/dissectors/packet-mpeg-descriptor.c",
-   "epan/dissectors/packet-mpeg-pmt.c",
-   "epan/dissectors/packet-x11.c",
-   "epan/dissectors/packet-x75.c"
   ],
   "TestDissectMpegDsmcc": [
    "epan/dissectors/packet-mpeg-dsmcc.c"
@@ -3183,9 +3167,6 @@
   "TestDissectMpls": [
    "epan/dissectors/packet-bfd.c",
    "epan/dissectors/packet-mpls.c"
-  ],
-  "TestDissectMplsEcho": [
-   "epan/dissectors/packet-mpls-echo.c"
   ],
   "TestDissectMplsMac": [
    "epan/dissectors/packet-mpls-mac.c"
@@ -3213,9 +3194,6 @@
   ],
   "TestDissectMqttsn": [
    "epan/dissectors/packet-mqtt-sn.c"
-  ],
-  "TestDissectMrcpv2": [
-   "epan/dissectors/packet-mrcpv2.c"
   ],
   "TestDissectMrd": [
    "epan/dissectors/packet-mrd.c"
@@ -3253,12 +3231,6 @@
   "TestDissectMsnlb": [
    "epan/dissectors/packet-msnlb.c"
   ],
-  "TestDissectMtp2": [
-   "epan/dissectors/packet-mtp2.c",
-   "epan/dissectors/packet-mtp3mg.c",
-   "epan/dissectors/packet-rtp.c",
-   "epan/dissectors/packet-sdp.c"
-  ],
   "TestDissectMtp3": [
    "epan/dissectors/packet-isup.c",
    "epan/dissectors/packet-mtp3.c",
@@ -3270,12 +3242,6 @@
   ],
   "TestDissectMudurl": [
    "epan/dissectors/packet-mudurl.c"
-  ],
-  "TestDissectMultipart": [
-   "epan/dissectors/packet-isup.c",
-   "epan/dissectors/packet-multipart.c",
-   "epan/dissectors/packet-ppp.c",
-   "epan/dissectors/packet-xml.c"
   ],
   "TestDissectMux27010": [
    "epan/dissectors/packet-mux27010.c"
@@ -3302,10 +3268,6 @@
   "TestDissectNatPmp": [
    "epan/dissectors/packet-nat-pmp.c"
   ],
-  "TestDissectNats": [
-   "epan/dissectors/packet-json.c",
-   "epan/dissectors/packet-nats.c"
-  ],
   "TestDissectNavitrol": [
    "epan/dissectors/packet-navitrol.c"
   ],
@@ -3324,12 +3286,6 @@
   ],
   "TestDissectNbt": [
    "epan/dissectors/packet-nbt.c"
-  ],
-  "TestDissectNcp": [
-   "epan/dissectors/packet-ipx.c",
-   "epan/dissectors/packet-ncp-nmas.c",
-   "epan/dissectors/packet-ncp-sss.c",
-   "epan/dissectors/packet-ncp.c"
   ],
   "TestDissectNcp2222": [
    "epan/dissectors/packet-ncp.c",
@@ -3361,9 +3317,6 @@
    "epan/dissectors/packet-ipx.c",
    "epan/dissectors/packet-ndps.c"
   ],
-  "TestDissectNegoex": [
-   "epan/dissectors/packet-negoex.c"
-  ],
   "TestDissectNetanalyzer": [
    "epan/dissectors/packet-arp.c",
    "epan/dissectors/packet-netanalyzer.c"
@@ -3377,10 +3330,6 @@
   ],
   "TestDissectNetgearEnsemble": [
    "epan/dissectors/packet-netgear-ensemble.c"
-  ],
-  "TestDissectNetlink": [
-   "epan/dissectors/packet-netlink-net_dm.c",
-   "epan/dissectors/packet-netlink.c"
   ],
   "TestDissectNetlinkGeneric": [
    "epan/dissectors/packet-netlink-generic.c",
