@@ -80213,6 +80213,16 @@ class TestDissectHttpCoverage:
                          'frame.number', 'http.chunk_size', passes=('-2',))
         assert rows == [['235', '7,8,5,0'], ['237', '12,0'], ['247', '300,300,100,0']]
 
+    def test_http_last_chunk_info(self, cmd_tshark, capture_file, test_env):
+        '''A frame that starts with the last chunk gets "[Last Chunk]" in
+        the Info column also when no protocol tree is built (summary lines
+        without a display filter).'''
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output((cmd_tshark, *passes, '-r', capture_file(self.CAP)),
+                                          encoding='utf-8', env=test_env, timeout=180)
+            frames = [line.split()[0] for line in out.splitlines() if '[Last Chunk]' in line]
+            assert '241' in frames and '543' in frames
+
     def test_http_connect(self, cmd_tshark, capture_file, test_env):
         '''CONNECT tunnels: the proxied host and port, the nested tunnel.'''
         rows = self.rows(cmd_tshark, capture_file, test_env, 'http.proxy_connect_host and frame.number in {382, 393, 404, 423}',

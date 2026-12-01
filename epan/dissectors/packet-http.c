@@ -2977,6 +2977,10 @@ chunked_encoding_dissector(tvbuff_t **tvb_ptr, packet_info *pinfo,
 
 		++chunk_counter;
 
+		if (chunk_size == 0) {
+			last_chunk_id = chunk_counter - 1;
+		}
+
 		if (subtree) {
 			proto_tree *chunk_subtree;
 			proto_item *chunk_size_item;
@@ -2987,7 +2991,6 @@ chunked_encoding_dissector(tvbuff_t **tvb_ptr, packet_info *pinfo,
 					    chunk_offset - offset + chunk_size + 2,
 					    ett_http_chunk_data, NULL,
 					    "End of chunked encoding");
-				last_chunk_id = chunk_counter - 1;
 			} else {
 				chunk_subtree = proto_tree_add_subtree_format(subtree, tvb,
 					    offset,
