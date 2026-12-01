@@ -593,7 +593,7 @@ dissect_portcontrol_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uin
 
         default:
           /* Unknown option */
-          expert_add_info_format(pinfo, option_ti, &ei_pcp_option_unknown, "Unknown option: %d", option);
+          expert_add_info_format(pinfo, suboption_ti, &ei_pcp_option_unknown, "Unknown option: %d", option);
           break;
         }
       }
@@ -610,7 +610,10 @@ dissect_portcontrol_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uin
     proto_item_set_len(option_ti, offset-start_option_offset);
   }
 
-  proto_item_set_len(opcode_ti, offset-start_opcode_offset);
+  if (try_val_to_str(ropcode, pcp_ropcode_vals) != NULL) {
+    /* For an unknown opcode opcode_ti is still the opcode field */
+    proto_item_set_len(opcode_ti, offset-start_opcode_offset);
+  }
 
   bool is_map_opcode = (ropcode == MAP_REQUEST || ropcode == MAP_RESPONSE);
   if (is_map_opcode && port_set_size != 0) {
