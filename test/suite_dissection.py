@@ -123321,6 +123321,28 @@ class TestDissectP7:
             '60\tInterPersonal Message (Test subject)',
         ]
 
+    def test_p7_filter_nesting(self, cmd_tshark, capture_file, test_env):
+        '''p7_filter_nesting.pcap.gz: two List arguments. Frame 8 has a
+        filter nested 40 'and' levels (the limit is 32): the
+        p7.filter_too_deep expert info, no assertion. Frame 9 has a
+        filter nested twice, which is dissected completely. One and two
+        passes give the same result.'''
+        cap = capture_file('p7_filter_nesting.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            outputs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Y', 'p7', '-Tfields', '-eframe.number',
+                    '-e_ws.col.info', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env))
+            assert outputs[-1].splitlines() == [
+                '8\tlist_argument\tFilter nested too deeply, not dissected',
+                '9\tlist_argument\t',
+            ]
+        assert outputs[0] == outputs[1]
+        stdout = subprocess.check_output((cmd_tshark, '-2', '-r', cap, '-V'),
+                encoding='utf-8', env=test_env)
+        assert stdout.count('Filter nested too deeply, not dissected') == 3
+
 
 class TestDissectPackclient:
     '''PackClient (launcher and core transport) over TCP, from the
