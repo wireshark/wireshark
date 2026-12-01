@@ -20,6 +20,7 @@
 #include <epan/prefs.h>
 #include <epan/oids.h>
 #include <epan/asn1.h>
+#include <epan/exceptions.h>
 #include <epan/expert.h>
 #include <epan/strutil.h>
 #include <epan/proto_data.h>
@@ -980,6 +981,26 @@ static void do_address_str_tree(const char* addr, tvbuff_t* tvb_string, asn1_ctx
             proto_item_append_text (tree, " (%s=%s)", wmem_strbuf_get_str(ddatype), tvb_format_text(actx->pinfo->pool, tvb_string, 0, tvb_captured_length(tvb_string)));
         }
     }
+}
+
+/* Call the extension-attribute sub-dissector with the OR-address context
+ * visible to it, and remove the context again even if the sub-dissector
+ * throws (a later PDU in the same frame must not see a stale one). */
+static bool
+p1_try_extension_attribute(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, asn1_ctx_t *actx)
+{
+	volatile bool found = false;
+
+	p_add_proto_data(pinfo->pool, pinfo, proto_p1, 0, actx->subtree.tree_ctx);
+	TRY {
+		found = dissector_try_uint(p1_extension_attribute_dissector_table, actx->external.indirect_reference, tvb, pinfo, tree);
+	}
+	FINALLY {
+		p_remove_proto_data(pinfo->pool, pinfo, proto_p1, 0);
+	}
+	ENDTRY;
+
+	return found;
 }
 
 /*--- Cyclic dependencies ---*/
@@ -2182,8 +2203,7 @@ dissect_p1_T_extension_attribute_value(bool implicit_tag _U_, tvbuff_t *tvb _U_,
   increment_dissection_depth_by_n(actx->pinfo, 1);
 
 	proto_item_append_text(tree, " (%s)", val_to_str(actx->pinfo->pool, actx->external.indirect_reference, p1_ExtensionAttributeType_vals, "extension-attribute-type %d"));
-	p_add_proto_data(actx->pinfo->pool, actx->pinfo, proto_p1, 0, actx->subtree.tree_ctx);
-	if (dissector_try_uint(p1_extension_attribute_dissector_table, actx->external.indirect_reference, tvb, actx->pinfo, tree)) {
+	if (p1_try_extension_attribute(tvb, actx->pinfo, tree, actx)) {
 		offset =tvb_reported_length(tvb);
 	} else {
 		proto_item *item;
@@ -2194,7 +2214,6 @@ dissect_p1_T_extension_attribute_value(bool implicit_tag _U_, tvbuff_t *tvb _U_,
 		offset = dissect_unknown_ber(actx->pinfo, tvb, offset, next_tree);
 		expert_add_info(actx->pinfo, item, &ei_p1_unknown_extension_attribute_type);
 	}
-	p_remove_proto_data(actx->pinfo->pool, actx->pinfo, proto_p1, 0);
 
 
 
