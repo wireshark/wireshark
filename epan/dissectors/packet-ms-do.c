@@ -143,7 +143,7 @@ dissect_do_handshake(tvbuff_t* tvb, packet_info* pinfo, proto_tree* do_tree, uns
     let's just do that every time without preserving a complex context. */
     protocol_name_length = tvb_get_uint8(tvb, *offset_ptr);
     calculated_length = 1 + protocol_name_length + 8 + 32 + 16 + 4;
-    if (calculated_length != tvb_reported_length(tvb))
+    if (calculated_length != tvb_reported_length_remaining(tvb, *offset_ptr))
     {
         return false;
     }
