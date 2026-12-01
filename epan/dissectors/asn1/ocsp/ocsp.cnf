@@ -48,8 +48,13 @@ Version
   /* skip past the T and L  */
   offset = dissect_ber_identifier(actx->pinfo, tree, tvb, offset, &appclass, &pc, &tag);
   offset = dissect_ber_length(actx->pinfo, tree, tvb, offset, &len, &ind);
-  if (actx->external.direct_ref_present) {
-    offset = call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+  /* The OCTET STRING content is the response, whether or not it is decoded */
+  if (ind || len > tvb_reported_length_remaining(tvb, offset)) {
+    len = tvb_reported_length_remaining(tvb, offset);
   }
+  if (actx->external.direct_ref_present) {
+    call_ber_oid_callback(actx->external.direct_reference, tvb_new_subset_length(tvb, offset, len), 0, actx->pinfo, tree, NULL);
+  }
+  offset += len;
 
 #.END
