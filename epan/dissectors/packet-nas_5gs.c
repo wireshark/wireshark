@@ -1015,6 +1015,7 @@ static int hf_nas_5gs_home_epdg_fqdn;
 
 static expert_field ei_nas_5gs_extraneous_data;
 static expert_field ei_nas_5gs_invalid_len;
+static expert_field ei_nas_5gs_msg_cont_nesting;
 static expert_field ei_nas_5gs_unknown_pd;
 static expert_field ei_nas_5gs_mm_unknown_msg_type;
 static expert_field ei_nas_5gs_sm_unknown_msg_type;
@@ -3025,10 +3026,13 @@ de_nas_5gs_mm_nas_key_set_id_h1(tvbuff_t* tvb, proto_tree* tree, packet_info* pi
 }
 
 
+#define NAS_5GS_MAX_MSG_CONT_NESTING 4
+
 /*
  *   9.11.3.33    NAS message container
  */
 static uint16_t
+// NOLINTNEXTLINE(misc-no-recursion)
 de_nas_5gs_mm_nas_msg_cont(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
     uint32_t offset, unsigned len,
     char *add_string _U_, int string_len _U_)
@@ -3038,7 +3042,22 @@ de_nas_5gs_mm_nas_msg_cont(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
     struct nas5gs_private_data *nas5gs_data = nas5gs_get_private_data(pinfo);
 
     if (nas5gs_data->sec_hdr_type == NAS_5GS_PLAIN_NAS_MSG || g_nas_5gs_null_decipher) {
-        dissect_nas_5gs(tvb_new_subset_length(tvb, offset, len), pinfo, tree, NULL);
+        /* A message container can hold another message container: bound the nesting */
+        unsigned nesting = p_get_proto_depth(pinfo, proto_nas_5gs);
+        if (nesting >= NAS_5GS_MAX_MSG_CONT_NESTING) {
+            proto_tree_add_expert(tree, pinfo, &ei_nas_5gs_msg_cont_nesting, tvb, offset, len);
+            return len;
+        }
+        p_set_proto_depth(pinfo, proto_nas_5gs, nesting + 1);
+        increment_dissection_depth(pinfo);
+        TRY {
+            dissect_nas_5gs(tvb_new_subset_length(tvb, offset, len), pinfo, tree, NULL);
+        }
+        FINALLY {
+            decrement_dissection_depth(pinfo);
+            p_set_proto_depth(pinfo, proto_nas_5gs, nesting);
+        }
+        ENDTRY;
     } else {
         proto_tree_add_subtree(tree, tvb, offset, len, ett_nas_5gs_enc, NULL, "Encrypted data");
     }
@@ -16879,6 +16898,7 @@ proto_register_nas_5gs(void)
     static ei_register_info ei[] = {
     { &ei_nas_5gs_extraneous_data, { "nas-5gs.extraneous_data", PI_PROTOCOL, PI_NOTE, "Extraneous Data, dissector bug or later version spec (report to wireshark.org)", EXPFILL }},
     { &ei_nas_5gs_invalid_len, { "nas-5gs.invalid_len", PI_MALFORMED, PI_ERROR, "Invalid length", EXPFILL }},
+    { &ei_nas_5gs_msg_cont_nesting, { "nas-5gs.msg_cont_nesting", PI_MALFORMED, PI_ERROR, "Too many nested NAS message containers", EXPFILL }},
     { &ei_nas_5gs_unknown_pd,{ "nas-5gs.unknown_pd", PI_PROTOCOL, PI_ERROR, "Unknown protocol discriminator", EXPFILL } },
     { &ei_nas_5gs_mm_unknown_msg_type,{ "nas-5gs.mm.unknown_msg_type", PI_PROTOCOL, PI_WARN, "Unknown Message Type", EXPFILL } },
     { &ei_nas_5gs_sm_unknown_msg_type,{ "nas-5gs.sm.unknown_msg_type", PI_PROTOCOL, PI_WARN, "Unknown Message Type", EXPFILL } },
