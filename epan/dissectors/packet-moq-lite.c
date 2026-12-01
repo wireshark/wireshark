@@ -1582,10 +1582,13 @@ moql_dissect_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int of
             body_used += moql_add_varint(body_tvb, msg_tree, body_used, hf_moql_frame_start, NULL);
         }
 
-        stream->subscription = (moql_subscription_t *)wmem_map_lookup(session->subscriptions,
-                                                                     &subscribe_id);
-        stream->group_sequence = group_sequence;
-        stream->group_sequence_known = true;
+        /* Later passes would see subscriptions added after this frame. */
+        if (!PINFO_FD_VISITED(pinfo)) {
+            stream->subscription = (moql_subscription_t *)wmem_map_lookup(session->subscriptions,
+                                                                         &subscribe_id);
+            stream->group_sequence = group_sequence;
+            stream->group_sequence_known = true;
+        }
 
         proto_item_append_text(msg_ti, ": Subscribe ID %" PRIu64 ", Group %" PRIu64,
                                subscribe_id, group_sequence);
