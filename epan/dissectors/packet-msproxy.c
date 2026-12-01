@@ -28,6 +28,8 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
+#include <epan/proto_data.h>
 
 #include "packet-tcp.h"
 #include "packet-udp.h"
@@ -176,6 +178,33 @@ typedef struct {
 /************** negotiated conversation hash stuff ***************/
 
 
+/* Call the TCP or UDP port dissection with one port rewritten. The
+ * rewritten port and the re-entry guard are restored even if the
+ * sub-dissector throws an exception. */
+static void
+msproxy_redirect(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	redirect_entry_t *redirect_info, uint32_t *ptr)
+{
+	uint32_t saved_port = *ptr;
+
+	p_set_proto_depth(pinfo, proto_msproxy, 1);
+	*ptr = redirect_info->remote_port;
+
+	TRY {
+		if ( redirect_info->ctype == CONVERSATION_TCP)
+			decode_tcp_ports( tvb, 0, pinfo, tree, pinfo->srcport,
+				pinfo->destport, NULL, NULL);
+		else
+			decode_udp_ports( tvb, 0, pinfo, tree, pinfo->srcport,
+				pinfo->destport, -1);
+	}
+	FINALLY {
+		*ptr = saved_port;
+		p_set_proto_depth(pinfo, proto_msproxy, 0);
+	}
+	ENDTRY;
+}
+
 static int msproxy_sub_dissector( tvbuff_t *tvb, packet_info *pinfo,
 		proto_tree *tree, void* data _U_) {
 
@@ -197,6 +226,10 @@ static int msproxy_sub_dissector( tvbuff_t *tvb, packet_info *pinfo,
 	redirect_info = (redirect_entry_t *)conversation_get_proto_data(conversation,
 		proto_msproxy);
 	if ( redirect_info == NULL)
+		return 0;
+
+	/* Do not re-enter through the redirected ports (conversation loop) */
+	if ( p_get_proto_depth(pinfo, proto_msproxy) > 0)
 		return 0;
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "MS Proxy");
@@ -226,16 +259,7 @@ static int msproxy_sub_dissector( tvbuff_t *tvb, packet_info *pinfo,
 	else
 		ptr = &pinfo->srcport;
 
-	*ptr = redirect_info->remote_port;
-
-	if ( redirect_info->ctype == CONVERSATION_TCP)
-		decode_tcp_ports( tvb, 0, pinfo, tree, pinfo->srcport,
-			pinfo->destport, NULL, NULL);
-	else
-		decode_udp_ports( tvb, 0, pinfo, tree, pinfo->srcport,
-			pinfo->destport, -1);
-
-	*ptr = redirect_info->server_int_port;
+	msproxy_redirect(tvb, pinfo, tree, redirect_info, ptr);
 	return tvb_captured_length(tvb);
 }
 
