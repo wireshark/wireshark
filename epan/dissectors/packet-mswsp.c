@@ -370,6 +370,7 @@ static expert_field ei_mswsp_invalid_relop;
 static expert_field ei_mswsp_invalid_sort_type;
 static expert_field ei_mswsp_invalid_length;
 static expert_field ei_mswsp_invalid_cbreserved;
+static expert_field ei_mswsp_invalid_rows;
 static expert_field ei_missing_msg_context;
 static expert_field ei_mswsp_msg_cpmsetbinding_ccolumns;
 
@@ -5105,6 +5106,14 @@ static int parse_RowsBuffer(tvbuff_t *tvb, packet_info *pinfo, int offset, uint3
 
 	tree = proto_tree_add_subtree(parent_tree, tvb, offset, 0, ett_GetRowsRow, &item, txt);
 
+	/* every row needs cbRow octets of the buffer; with a zero row size or
+	 * more rows than fit the loop would only walk the same octets */
+	if (num_rows > 0 && (bindingsin->brow == 0 ||
+			(uint64_t)num_rows * bindingsin->brow > (uint64_t)tvb_reported_length_remaining(tvb, offset))) {
+		expert_add_info(pinfo, item, &ei_mswsp_invalid_rows);
+		return offset;
+	}
+
 	for (num = 0; num < num_rows; ++num) {
 		uint32_t col;
 		proto_tree *row_tree;
@@ -7684,6 +7693,7 @@ proto_register_mswsp(void)
 		{ &ei_mswsp_invalid_sort_type, { "mswsp.invalid_sort_type", PI_PROTOCOL, PI_ERROR, "Invalid sort aggregate type", EXPFILL }},
 		{ &ei_mswsp_invalid_length, { "mswsp.invalid_length", PI_MALFORMED, PI_ERROR, "Length does not match the message contents", EXPFILL }},
 		{ &ei_mswsp_invalid_cbreserved, { "mswsp.invalid_cbreserved", PI_PROTOCOL, PI_WARN, "Invalid cbReserved", EXPFILL }},
+		{ &ei_mswsp_invalid_rows, { "mswsp.invalid_rows", PI_MALFORMED, PI_ERROR, "Invalid row count or row size", EXPFILL }},
 		{ &ei_missing_msg_context, { "mswsp.msg.cpmgetrows.missing_msg_context", PI_SEQUENCE, PI_WARN, "previous messages needed for context not captured", EXPFILL }},
 		{ &ei_mswsp_msg_cpmsetbinding_ccolumns, { "mswsp.msg.cpmsetbinding.ccolumns.invalid", PI_PROTOCOL, PI_WARN, "Invalid number of cColumns for packet", EXPFILL }}
 	};
