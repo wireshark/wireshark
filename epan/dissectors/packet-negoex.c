@@ -60,6 +60,7 @@ static int ett_negoex_authscheme_vector;
 static int ett_negoex_extension_vector;
 
 static expert_field ei_negoex_message_len;
+static expert_field ei_negoex_message_len_payload;
 static int ett_negoex_exchange;
 static int ett_negoex_checksum;
 static int ett_negoex_checksum_vector;
@@ -432,6 +433,13 @@ dissect_negoex(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
         goto bad_message;
       }
 
+      if (message_len > payload_len - start_offset) {
+        /* Also catches a wrap of start_offset + message_len */
+        expert_add_info(pinfo, msg, &ei_negoex_message_len_payload);
+        offset = payload_len; /* Can't do any more */
+        goto bad_message;
+      }
+
       /* Set the message len so the tree item has correct len */
       proto_item_set_len(msg, message_len);
 
@@ -608,6 +616,9 @@ proto_register_negoex(void)
     { &ei_negoex_message_len,
       { "negoex.message_len.invalid", PI_MALFORMED, PI_ERROR,
         "Message length is smaller than the header", EXPFILL }},
+    { &ei_negoex_message_len_payload,
+      { "negoex.message_len.too_long", PI_MALFORMED, PI_ERROR,
+        "Message length is larger than the remaining payload", EXPFILL }},
   };
   expert_module_t *expert_negoex;
   /*module_t *negoex_module = NULL; */
