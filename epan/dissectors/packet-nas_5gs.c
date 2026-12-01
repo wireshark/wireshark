@@ -2822,14 +2822,14 @@ de_nas_5gs_mm_ciphering_key_data(tvbuff_t* tvb, proto_tree* tree, packet_info* p
         curr_offset += 2;
         proto_tree_add_item(sub_tree, hf_nas_5gs_mm_ciph_key_data_ciphering_key, tvb, curr_offset, 16, ENC_NA);
         curr_offset += 16;
-        proto_tree_add_bits_item(sub_tree, hf_nas_5gs_spare_bits, tvb, offset<<3, 3, ENC_BIG_ENDIAN);
+        proto_tree_add_bits_item(sub_tree, hf_nas_5gs_spare_bits, tvb, curr_offset<<3, 3, ENC_BIG_ENDIAN);
         proto_tree_add_item_ret_uint(sub_tree, hf_nas_5gs_mm_ciph_key_data_c0_len, tvb, curr_offset, 1, ENC_BIG_ENDIAN, &c0_len);
         curr_offset++;
         if (c0_len) {
             proto_tree_add_item(sub_tree, hf_nas_5gs_mm_ciph_key_data_c0, tvb, curr_offset, c0_len, ENC_NA);
             curr_offset += c0_len;
         }
-        proto_tree_add_bits_item(sub_tree, hf_nas_5gs_spare_bits, tvb, offset<<3, 4, ENC_BIG_ENDIAN);
+        proto_tree_add_bits_item(sub_tree, hf_nas_5gs_spare_bits, tvb, curr_offset<<3, 4, ENC_BIG_ENDIAN);
         proto_tree_add_item_ret_uint(sub_tree, hf_nas_5gs_mm_ciph_key_data_eutra_pos_sib_len, tvb, curr_offset, 1, ENC_BIG_ENDIAN, &pos_sib_len);
         curr_offset++;
         if (pos_sib_len > 0) {
@@ -2846,7 +2846,7 @@ de_nas_5gs_mm_ciphering_key_data(tvbuff_t* tvb, proto_tree* tree, packet_info* p
                 proto_tree_add_bitmask_list(sub_tree, tvb, curr_offset + 5, 1, eutra_flags6, ENC_NA);
             curr_offset += pos_sib_len;
         }
-        proto_tree_add_bits_item(sub_tree, hf_nas_5gs_spare_bits, tvb, offset<<3, 4, ENC_BIG_ENDIAN);
+        proto_tree_add_bits_item(sub_tree, hf_nas_5gs_spare_bits, tvb, curr_offset<<3, 4, ENC_BIG_ENDIAN);
         proto_tree_add_item_ret_uint(sub_tree, hf_nas_5gs_mm_ciph_key_data_nr_pos_sib_len, tvb, curr_offset, 1, ENC_BIG_ENDIAN, &pos_sib_len);
         curr_offset++;
         if (pos_sib_len > 0) {
@@ -6447,6 +6447,10 @@ de_nas_5gs_sm_qos_flow_des(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo _
                     hf_unit = hf_nas_5gs_sm_unit_for_mfbr_dl;
                     hf_val = hf_nas_5gs_sm_mfbr_dl;
                 }
+                if (param_len == 0) {
+                    proto_tree_add_expert(sub_tree2, pinfo, &ei_nas_5gs_invalid_len, tvb, curr_offset - 1, 1);
+                    break;
+                }
                 proto_tree_add_item_ret_uint(sub_tree2, hf_unit, tvb, curr_offset, 1, ENC_BIG_ENDIAN, &unit);
                 curr_offset++;
                 mult = get_ext_ambr_unit(unit, &unit_str);
@@ -6572,6 +6576,11 @@ de_nas_5gs_sm_qos_rules(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
 
         saved_offset = curr_offset;
         proto_item_set_len(item, length + 3);
+        if (length == 0) {
+            /* The rule contains at least the rule operation code octet */
+            proto_tree_add_expert(sub_tree, pinfo, &ei_nas_5gs_invalid_len, tvb, curr_offset - 2, 2);
+            break;
+        }
 
         /* Rule operation code    DQR bit    Number of packet filters */
         num_pkt_flt = tvb_get_uint8(tvb, curr_offset);
@@ -6816,7 +6825,12 @@ de_nas_5gs_sm_qos_rules(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
                         pfc_len = pf_len;
                         break;
                     }
-                    pf_len -= pfc_len;
+                    if (pfc_len > pf_len) {
+                        proto_tree_add_expert(sub_tree3, pinfo, &ei_nas_5gs_invalid_len, tvb, curr_offset - pfc_len, pfc_len);
+                        pf_len = 0;
+                    } else {
+                        pf_len -= pfc_len;
+                    }
                     k++;
                     proto_item_set_len(item2, pfc_len + 1);
                 }
@@ -11653,7 +11667,7 @@ de_nas_5gs_ue_policies_andsp_wlansp_rule(tvbuff_t* tvb, packet_info* pinfo _U_, 
 
                 proto_tree_add_item_ret_uint(sel_crit_set_sub_tree, hf_nas_5gs_wlansp_sel_crit_num_sub_entr, tvb, offset, 1, ENC_BIG_ENDIAN, &num_sub_entr);
                 offset++;
-                uint32_t k, req_prot_port_len, ssid_len, fqdn_match_len, country_len, num_ports;
+                uint32_t k, port, req_prot_port_len, ssid_len, fqdn_match_len, country_len, num_ports;
                 for (k = 0; k < num_sub_entr; k++) {
                     switch (sel_crit_set_type) {
                     case 1: /* preferred SSID list*/
@@ -11713,7 +11727,7 @@ de_nas_5gs_ue_policies_andsp_wlansp_rule(tvbuff_t* tvb, packet_info* pinfo _U_, 
                         offset++;
                         /* Port number */
                         num_ports = req_prot_port_len >> 1;
-                        for (k = 0; k < num_ports; k++){
+                        for (port = 0; port < num_ports; port++){
                             proto_tree_add_item(sel_crit_set_sub_tree, hf_nas_5gs_wlansp_req_prot_port, tvb, offset, 2, ENC_BIG_ENDIAN);
                             offset += 2;
                         }
@@ -11744,7 +11758,8 @@ de_nas_5gs_ue_policies_andsp_wlansp_rule(tvbuff_t* tvb, packet_info* pinfo _U_, 
                     default:
                         /* Skip over the list*/
                         k = num_sub_entr;
-                        offset += sel_crit_set_len - 1;
+                        if (sel_crit_set_len > 1)
+                            offset += sel_crit_set_len - 1;
                         break;
                     }
                 }
@@ -11771,6 +11786,10 @@ de_nas_5gs_ue_policies_andsp_wlansp_rule(tvbuff_t* tvb, packet_info* pinfo _U_, 
                 proto_tree_add_item_ret_uint(loc_tree, hf_nas_5gs_wlansp_loc_entry_len, tvb, offset, 2, ENC_BIG_ENDIAN, &loc_entry_len);
                 proto_item_set_len(item, loc_entry_len + 2);
                 offset += 2;
+                if (loc_entry_len == 0) {
+                    proto_tree_add_expert(loc_tree, pinfo, &ei_nas_5gs_invalid_len, tvb, offset - 2, 2);
+                    break;
+                }
                 /* entry type {3GPP, WLAN, Geo} number of sub entries */
                 proto_tree_add_item_ret_uint(loc_tree, hf_nas_5gs_wlansp_loc_entry_type, tvb, offset, 1, ENC_BIG_ENDIAN, &loc_entry_type);
                 /* number of sub entries */
@@ -11804,6 +11823,10 @@ de_nas_5gs_ue_policies_andsp_wlansp_rule(tvbuff_t* tvb, packet_info* pinfo _U_, 
                             /* Length of 3GPP location field */
                             proto_tree_add_item_ret_uint(loc_tree_sub_tree, hf_nas_5gs_wlansp_loc_3gpp_loc_field_len, tvb, current_offset, 1, ENC_BIG_ENDIAN, &loc_field_len);
                             current_offset++;
+                            if (loc_field_len == 0) {
+                                proto_tree_add_expert(loc_tree_sub_tree, pinfo, &ei_nas_5gs_invalid_len, tvb, current_offset - 1, 1);
+                                break;
+                            }
                             /* field type  */
                             proto_tree_add_item_ret_uint(loc_tree_sub_tree, hf_nas_5gs_wlansp_loc_3gpp_loc_field_type, tvb, current_offset, 1, ENC_BIG_ENDIAN, &loc_field_type);
                             current_offset++;
@@ -11844,6 +11867,10 @@ de_nas_5gs_ue_policies_andsp_wlansp_rule(tvbuff_t* tvb, packet_info* pinfo _U_, 
                                     /* Length of WLAN location field */
                                 proto_tree_add_item_ret_uint(loc_tree_sub_tree, hf_nas_5gs_wlansp_loc_wlan_loc_field_len, tvb, current_offset, 1, ENC_BIG_ENDIAN, &wlan_sub_ent_len);
                                 current_offset++;
+                                if (wlan_sub_ent_len == 0) {
+                                    proto_tree_add_expert(loc_tree_sub_tree, pinfo, &ei_nas_5gs_invalid_len, tvb, current_offset - 1, 1);
+                                    break;
+                                }
                                 /* WLAN location field type */
                                 proto_tree_add_item_ret_uint(loc_tree_sub_tree, hf_nas_5gs_wlansp_loc_wlan_sub_ent_type, tvb, current_offset, 1, ENC_BIG_ENDIAN, &wlan_sub_ent_type);
                                 current_offset++;
@@ -12149,6 +12176,7 @@ de_nas_5gs_ue_policies_andsp(tvbuff_t* tvb, packet_info* pinfo _U_, proto_tree* 
             break;
         case 2: /* N3NAN TS 24.526 */
             de_nas_5gs_ue_policies_andsp_n3nan(tvb_new_subset_length(tvb, curr_offset, info_len), pinfo, sub_tree);
+            break;
         default:
             break;
         }
@@ -12218,6 +12246,11 @@ de_nas_5gs_updp_ue_policy_section_mgm_lst(tvbuff_t* tvb, proto_tree* tree, packe
                 proto_tree_add_item_ret_uint(sub_tree3, hf_nas_5gs_updp_policy_len, tvb, curr_offset, 2, ENC_BIG_ENDIAN, &policy_len);
                 curr_offset += 2;
                 proto_item_set_len(item, policy_len + 2);
+                if (policy_len == 0) {
+                    /* The length covers at least the UE policy part type octet */
+                    proto_tree_add_expert(sub_tree3, pinfo, &ei_nas_5gs_invalid_len, tvb, curr_offset - 2, 2);
+                    break;
+                }
                 /* UE policy part type */
                 proto_tree_add_item_ret_uint(sub_tree3, hf_nas_5gs_updp_ue_policy_part_type, tvb, curr_offset, 1, ENC_BIG_ENDIAN, &ue_policy_type);
                 curr_offset++;
