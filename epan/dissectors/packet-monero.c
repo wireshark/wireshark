@@ -401,6 +401,8 @@ static int dissect_monero_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
   col_add_str(pinfo->cinfo, COL_INFO, command_label);
 
   /* data payload */
+  /* The length is 64 bits wide; never let it wrap to a negative int. */
+  length = MIN(length, (uint64_t)tvb_reported_length_remaining(tvb, offset));
   payload_ti = proto_tree_add_item(tree, hf_monero_payload, tvb, offset, (int) length, ENC_NA);
   payload_tree = proto_item_add_subtree(payload_ti, ett_payload);
   dissect_encoded_payload(tvb_new_subset_length(tvb, offset, (int) length), pinfo, payload_tree);
