@@ -62,11 +62,25 @@ static int hf_nasdaq_soup_session;
 static int hf_nasdaq_soup_seq_number;
 static int hf_nasdaq_soup_reject_code;
 
+/* Add a fixed size field, limited to the end of the line so that a short line
+ * does not run into the next message. Returns the offset after the field. */
+static int
+add_soup_field(proto_tree *tree, int hf, tvbuff_t *tvb, int offset, int len, int line_end)
+{
+    if (offset >= line_end)
+        return offset;
+    if (len > line_end - offset)
+        len = line_end - offset;
+    proto_tree_add_item(tree, hf, tvb, offset, len, ENC_ASCII);
+    return offset + len;
+}
+
 static void
 dissect_nasdaq_soup_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, proto_tree *tree, int offset, int linelen)
 {
     uint8_t  nasdaq_soup_type;
     tvbuff_t *new_tvb = NULL;
+    int      line_end = offset + linelen;
 
     nasdaq_soup_type = tvb_get_uint8(tvb, offset);
     proto_tree_add_item(tree, hf_nasdaq_soup_packet_type, tvb, offset, 1, ENC_ASCII);
@@ -78,15 +92,11 @@ dissect_nasdaq_soup_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent
         offset += linelen -1;
         break;
     case 'A': /* login accept */
-        proto_tree_add_item(tree, hf_nasdaq_soup_session, tvb, offset, 10, ENC_ASCII);
-        offset += 10;
-
-        proto_tree_add_item(tree, hf_nasdaq_soup_seq_number, tvb, offset, 10, ENC_ASCII);
-        offset += 10;
+        offset = add_soup_field(tree, hf_nasdaq_soup_session, tvb, offset, 10, line_end);
+        offset = add_soup_field(tree, hf_nasdaq_soup_seq_number, tvb, offset, 10, line_end);
         break;
     case 'J': /* login reject */
-        proto_tree_add_item(tree, hf_nasdaq_soup_reject_code, tvb, offset, 1, ENC_ASCII);
-        offset++;
+        offset = add_soup_field(tree, hf_nasdaq_soup_reject_code, tvb, offset, 1, line_end);
         break;
 
     case 'U': /* unsequenced data packed */
@@ -100,17 +110,10 @@ dissect_nasdaq_soup_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent
         break;
 
     case 'L': /* login request */
-        proto_tree_add_item(tree, hf_nasdaq_soup_username, tvb, offset, 6, ENC_ASCII);
-        offset += 6;
-
-        proto_tree_add_item(tree, hf_nasdaq_soup_password, tvb, offset, 10, ENC_ASCII);
-        offset += 10;
-
-        proto_tree_add_item(tree, hf_nasdaq_soup_session, tvb, offset, 10, ENC_ASCII);
-        offset += 10;
-
-        proto_tree_add_item(tree, hf_nasdaq_soup_seq_number, tvb, offset, 10, ENC_ASCII);
-        offset += 10;
+        offset = add_soup_field(tree, hf_nasdaq_soup_username, tvb, offset, 6, line_end);
+        offset = add_soup_field(tree, hf_nasdaq_soup_password, tvb, offset, 10, line_end);
+        offset = add_soup_field(tree, hf_nasdaq_soup_session, tvb, offset, 10, line_end);
+        offset = add_soup_field(tree, hf_nasdaq_soup_seq_number, tvb, offset, 10, line_end);
         break;
 
     case 'H': /* server heartbeat */
@@ -125,7 +128,8 @@ dissect_nasdaq_soup_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent
         break;
     }
 
-    proto_tree_add_item(tree, hf_nasdaq_soup_packet_eol, tvb, offset, 1, ENC_ASCII);
+    if (tvb_offset_exists(tvb, offset))
+        proto_tree_add_item(tree, hf_nasdaq_soup_packet_eol, tvb, offset, 1, ENC_ASCII);
     if (new_tvb) {
         call_dissector(nasdaq_itch_handle, new_tvb, pinfo, parent_tree);
     }
@@ -154,9 +158,14 @@ dissect_nasdaq_soup(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
          * (we may need more, but we'll try again if what we get next
          * isn't enough), and return.
          */
-        pinfo->desegment_offset = offset;
-        pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
-        return tvb_captured_length(tvb);
+        if (nasdaq_soup_desegment) {
+          pinfo->desegment_offset = offset;
+          pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
+          return tvb_captured_length(tvb);
+        }
+        /* Not reassembling: dissect what there is as the last line */
+        linelen = tvb_captured_length_remaining(tvb, offset);
+        next_offset = offset + linelen;
       }
 
       if (linelen == 0) {
@@ -177,7 +186,7 @@ dissect_nasdaq_soup(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
       col_append_str(pinfo->cinfo, COL_INFO, val_to_str(pinfo->pool, nasdaq_soup_type, message_types_val, "Unknown packet type (0x%02x)"));
 
       counter++;
-      ti = proto_tree_add_item(tree, proto_nasdaq_soup, tvb, offset, linelen +1, ENC_NA);
+      ti = proto_tree_add_item(tree, proto_nasdaq_soup, tvb, offset, MIN(linelen + 1, tvb_captured_length_remaining(tvb, offset)), ENC_NA);
       nasdaq_soup_tree = proto_item_add_subtree(ti, ett_nasdaq_soup);
 
       dissect_nasdaq_soup_packet(tvb, pinfo, tree, nasdaq_soup_tree, offset, linelen);
