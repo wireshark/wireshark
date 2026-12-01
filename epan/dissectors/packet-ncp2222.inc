@@ -3364,7 +3364,7 @@ print_nds_values(proto_tree *vtree, packet_info* pinfo, tvbuff_t *tvb, uint32_t 
             proto_tree_add_item_ret_string(nvtree, hf_server_distinguished_name,
                     tvb, voffset, value3, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&vvalues->vstring);
-            voffset = voffset+value3;
+            voffset = check_offset_addition(voffset, value3, nvtree, pinfo, tvb);
             voffset += align_4(tvb, voffset);
             break;
         case 0x00000018:        /* Time */
@@ -3393,7 +3393,7 @@ print_nds_values(proto_tree *vtree, packet_info* pinfo, tvbuff_t *tvb, uint32_t 
             proto_tree_add_item_ret_string(nvtree, hf_distinguished_name,
                     tvb, voffset, value4, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&vvalues->vstring);
-            voffset = voffset+value4;
+            voffset = check_offset_addition(voffset, value4, nvtree, pinfo, tvb);
             voffset += align_4(tvb, voffset);
             break;
         case 0x0000001a:        /* Hold */
@@ -3410,7 +3410,7 @@ print_nds_values(proto_tree *vtree, packet_info* pinfo, tvbuff_t *tvb, uint32_t 
             proto_tree_add_item_ret_string(nvtree, hf_subject,
                     tvb, voffset, value3, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&vvalues->vstring);
-            voffset = voffset+value3;
+            voffset = check_offset_addition(voffset, value3, nvtree, pinfo, tvb);
             voffset += align_4(tvb, voffset);
             break;
         case 0x00000001:        /* Distinguished Name */
@@ -3480,7 +3480,7 @@ print_nds_values(proto_tree *vtree, packet_info* pinfo, tvbuff_t *tvb, uint32_t 
                         tvb, voffset, value1, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                         pinfo->pool, (const uint8_t**)&vvalues->vstring);
             }
-            voffset = voffset + value1;
+            voffset = check_offset_addition(voffset, value1, nvtree, pinfo, tvb);
             voffset += align_4(tvb, voffset);
             break;
         }
@@ -3523,7 +3523,7 @@ print_es_type(proto_tree *estree, packet_info *pinfo, tvbuff_t *tvb, nds_val *va
         proto_tree_add_item_ret_string(estree, hf_delimiter,
                 tvb, ioffset, value1, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset=ioffset + value1;
+        ioffset = check_offset_addition(ioffset, value1, estree, pinfo, tvb);
         ioffset += align_4(tvb, ioffset);
         value2 = tvb_get_letohl(tvb, ioffset);
         ioffset = ioffset + 4;
@@ -3561,7 +3561,7 @@ print_es_type(proto_tree *estree, packet_info *pinfo, tvbuff_t *tvb, nds_val *va
             proto_tree_add_item_ret_string(nestree, hf_mv_string,
                     tvb, ioffset, value3, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            values->voffset=ioffset + value3;
+            values->voffset = check_offset_addition(ioffset, value3, nestree, pinfo, tvb);
             ioffset = values->voffset;
             ioffset += align_4(tvb, ioffset);
             break;
@@ -3594,14 +3594,14 @@ print_es_type(proto_tree *estree, packet_info *pinfo, tvbuff_t *tvb, nds_val *va
             proto_tree_add_item_ret_string(nestree, hf_mv_string,
                     tvb, ioffset, value4, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            ioffset=ioffset + value4;
+            ioffset = check_offset_addition(ioffset, value4, nestree, pinfo, tvb);
             ioffset += align_4(tvb, ioffset);
             value5 = tvb_get_letohl(tvb, ioffset);   /* RDN */
             ioffset = ioffset + 4;
             proto_tree_add_item_ret_string(nestree, hf_rdn_string,
                     tvb, ioffset, value5, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            ioffset=ioffset + value5;
+            ioffset = check_offset_addition(ioffset, value5, nestree, pinfo, tvb);
             ioffset += align_4(tvb, ioffset);
             break;
         case 5: /* GUID */
@@ -3642,7 +3642,7 @@ print_es_type(proto_tree *estree, packet_info *pinfo, tvbuff_t *tvb, nds_val *va
             proto_tree_add_item_ret_string(nestree, hf_mv_string,
                     tvb, ioffset, value3, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            values->voffset=ioffset + value3;
+            values->voffset = check_offset_addition(ioffset, value3, nestree, pinfo, tvb);
             ioffset = values->voffset;
             ioffset += align_4(tvb, ioffset);
             break;
@@ -3675,14 +3675,14 @@ print_es_type(proto_tree *estree, packet_info *pinfo, tvbuff_t *tvb, nds_val *va
             proto_tree_add_item_ret_string(nestree, hf_mv_string,
                     tvb, ioffset, value4, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            ioffset=ioffset + value4;
+            ioffset = check_offset_addition(ioffset, value4, nestree, pinfo, tvb);
             ioffset += align_4(tvb, ioffset);
             value5 = tvb_get_letohl(tvb, ioffset);   /* RDN */
             ioffset = ioffset + 4;
             proto_tree_add_item_ret_string(nestree, hf_rdn_string,
                     tvb, ioffset, value5, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            ioffset=ioffset + value5;
+            ioffset = check_offset_addition(ioffset, value5, nestree, pinfo, tvb);
             ioffset += align_4(tvb, ioffset);
             break;
         case 5: /* GUID */
@@ -3914,7 +3914,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutAttribute */
 
         ioffset += align_4(tvb, ioffset);
@@ -3927,7 +3927,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutValue */
 
         break;
@@ -3954,7 +3954,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         break;
     case NDS_SEARCH_BASE_CLASS:
     case NDS_SEARCH_ENTRY_FLAGS:
@@ -3971,7 +3971,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutValue */
         break;
     case DCS_VALUE_GE_WITH_ATTR:        /* Deprecated, use DS_SEARCH_VALUE_MTS_GE */
@@ -3993,7 +3993,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutAttribute */
 
         ioffset += align_4(tvb, ioffset);
@@ -4006,7 +4006,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutValue */
         break;
     case DCS_MOD_GE_WITH_ATTR:        /* Deprecated, use DS_SEARCH_ENTRY_MTS */
@@ -4028,7 +4028,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutAttribute */
 
         ioffset += align_4(tvb, ioffset);
@@ -4041,7 +4041,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutValue */
 
         break;
@@ -4059,7 +4059,7 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
         proto_tree_add_item_ret_string(it_tree, hf_mv_string,
                 tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                 pinfo->pool, (const uint8_t**)&values->vstring);
-        ioffset += values->vvalue;
+        ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
         /* end of DCWPutValue */
 
         break;
@@ -4117,7 +4117,7 @@ process_search_match(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb, nds
     values->vvalue = tvb_get_letohl(tvb, ioffset);
     ioffset += 4;
     proto_tree_add_item(it_tree, hf_nds_oid, tvb, ioffset, values->vvalue, ENC_NA);
-    ioffset += values->vvalue;
+    ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
 
     ioffset += align_4(tvb, ioffset);
 
@@ -4145,7 +4145,7 @@ process_search_match(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb, nds
     proto_tree_add_item_ret_string(it_tree, hf_mv_string,
             tvb, ioffset, values->vvalue, ENC_UTF_16|ENC_LITTLE_ENDIAN,
             pinfo->pool, (const uint8_t**)&values->vstring);
-    ioffset += values->vvalue;
+    ioffset = check_offset_addition(ioffset, values->vvalue, it_tree, pinfo, tvb);
     /* end of DCWPutValue */
 
     ioffset += align_4(tvb, ioffset);
@@ -4767,7 +4767,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
                 proto_tree_add_item_ret_string(ntree, hf_mv_string,
                         tvb, ioffset, value2, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                         pinfo->pool, (const uint8_t**)&values->vstring);
-                ioffset += value2;
+                ioffset = check_offset_addition(ioffset, value2, ntree, pinfo, tvb);
                 ioffset += align_4(tvb, ioffset);
                 values->voffset = ioffset;
 
@@ -4786,7 +4786,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
                         tvb, ioffset, value2, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                         pinfo->pool, (const uint8_t**)&values->vstring);
                 values->voffset = check_offset_addition(ioffset, value2, ntree, pinfo, tvb);
-                ioffset += value2;
+                ioffset = check_offset_addition(ioffset, value2, ntree, pinfo, tvb);
                 ioffset += align_4(tvb, ioffset);
                 value3 = tvb_get_letohl(tvb, ioffset);
 
@@ -5797,7 +5797,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
             proto_tree_add_item_ret_string(ntree, hf_mv_string,
                     tvb, ioffset, value1, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            ioffset = ioffset + value1;
+            ioffset = check_offset_addition(ioffset, value1, ntree, pinfo, tvb);
         }
         if(tvb_captured_length_remaining(tvb, ioffset) < 4 )
         {
@@ -5892,7 +5892,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
                 proto_tree_add_item_ret_string(ntree, hf_mv_string,
                         tvb, ioffset, value2, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                         pinfo->pool, (const uint8_t**)&values->vstring);
-                ioffset += value2;
+                ioffset = check_offset_addition(ioffset, value2, ntree, pinfo, tvb);
                 ioffset += align_4(tvb, ioffset);
                 ns.secs = tvb_get_letohl(tvb, ioffset);   /* Seconds */
                 ns.nsecs = 0;
@@ -5941,7 +5941,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
                         proto_tree_add_item_ret_string(sub2tree, hf_mv_string,
                             tvb, ioffset, value2, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                             pinfo->pool, (const uint8_t**)&values->vstring);
-                        ioffset += value2;
+                        ioffset = check_offset_addition(ioffset, value2, sub2tree, pinfo, tvb);
                     }
                     /* XXX: What if "multiple items" ?                 */
                     /*      What if "Undefined ... " ?                 */
@@ -5960,7 +5960,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
             proto_tree_add_item_ret_string(ntree, hf_mv_string,
                     tvb, ioffset, values->vlength, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            values->voffset=ioffset + values->vlength;
+            values->voffset = check_offset_addition(ioffset, values->vlength, ntree, pinfo, tvb);
             /*ioffset = values->voffset;
             ioffset += align_4(tvb, ioffset);*/
             break;
@@ -5992,7 +5992,7 @@ process_multivalues(proto_tree *ncp_tree, tvbuff_t *tvb, packet_info *pinfo, nds
             proto_tree_add_item_ret_string(sub2tree, hf_nds_attribute_dn,
                     tvb, ioffset, value3, ENC_UTF_16|ENC_LITTLE_ENDIAN,
                     pinfo->pool, (const uint8_t**)&values->vstring);
-            ioffset = ioffset + value3;
+            ioffset = check_offset_addition(ioffset, value3, sub2tree, pinfo, tvb);
 
             if(tvb_captured_length_remaining(tvb, ioffset) < 4 )
             {
@@ -7344,7 +7344,7 @@ dissect_ncp_request(tvbuff_t *tvb, packet_info *pinfo,
 }
 
 static void
-dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo _U_,
+dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo,
                        proto_tree *ncp_tree, ncp_req_hash_value *request_value)
 {
     uint8_t    ping_version;
@@ -7359,8 +7359,8 @@ dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo _U_,
     proto_tree_add_item(ncp_tree, hf_ping_version, tvb, 8, 1, ENC_NA);
     if (ping_version == 9) {
         nds_string_len = tvb_get_ntohl(tvb, 9);
-        nds_offset = nds_string_len+16;
         proto_tree_add_item(ncp_tree, hf_nds_tree_name, tvb, 16, nds_string_len, ENC_ASCII|ENC_NA);
+        nds_offset = check_offset_addition(16, nds_string_len, ncp_tree, pinfo, tvb);
         proto_tree_add_item(ncp_tree, hf_nds_reply_depth, tvb, nds_offset, 4, ENC_BIG_ENDIAN);
         proto_tree_add_item(ncp_tree, hf_nds_reply_rev, tvb, (nds_offset+4), 4, ENC_BIG_ENDIAN);
         proto_tree_add_item(ncp_tree, hf_nds_reply_flags, tvb, (nds_offset+8), 4, ENC_LITTLE_ENDIAN);
@@ -7439,7 +7439,7 @@ dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo _U_,
                     nds_string_len = tvb_get_letohl(tvb, nds_offset);
                     nds_offset += 4;
                     proto_tree_add_item(ncp_tree, hf_sap_name, tvb, nds_offset, nds_string_len, ENC_ASCII|ENC_NA);
-                    nds_offset += nds_string_len;
+                    nds_offset = check_offset_addition(nds_offset, nds_string_len, ncp_tree, pinfo, tvb);
                     nds_offset += align_4(tvb, nds_offset);
                     break;
                 case 0x00020000:
@@ -7450,7 +7450,7 @@ dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo _U_,
                     nds_string_len = tvb_get_letohl(tvb, nds_offset);
                     nds_offset += 4;
                     proto_tree_add_item(ncp_tree, hf_nds_tree_name, tvb, nds_offset, nds_string_len, ENC_ASCII|ENC_NA);
-                    nds_offset += nds_string_len;
+                    nds_offset = check_offset_addition(nds_offset, nds_string_len, ncp_tree, pinfo, tvb);
                     nds_offset += align_4(tvb, nds_offset);
                     break;
                 case 0x00040000:
@@ -7461,7 +7461,7 @@ dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo _U_,
                     nds_string_len = tvb_get_letohl(tvb, nds_offset);
                     nds_offset += 4;
                     proto_tree_add_item(ncp_tree, hf_os_name, tvb, nds_offset, nds_string_len, ENC_ASCII|ENC_NA);
-                    nds_offset += nds_string_len;
+                    nds_offset = check_offset_addition(nds_offset, nds_string_len, ncp_tree, pinfo, tvb);
                     nds_offset += align_4(tvb, nds_offset);
                     break;
                 case 0x00080000:
@@ -7472,7 +7472,7 @@ dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo _U_,
                     nds_string_len = tvb_get_letohl(tvb, nds_offset);
                     nds_offset += 4;
                     proto_tree_add_item(ncp_tree, hf_hardware_name, tvb, nds_offset, nds_string_len, ENC_ASCII|ENC_NA);
-                    nds_offset += nds_string_len;
+                    nds_offset = check_offset_addition(nds_offset, nds_string_len, ncp_tree, pinfo, tvb);
                     nds_offset += align_4(tvb, nds_offset);
                     break;
                 case 0x00100000:
@@ -7483,7 +7483,7 @@ dissect_nds_ping_reply(tvbuff_t *tvb, packet_info *pinfo _U_,
                     nds_string_len = tvb_get_letohl(tvb, nds_offset);
                     nds_offset += 4;
                     proto_tree_add_item(ncp_tree, hf_vendor_name, tvb, nds_offset, nds_string_len, ENC_ASCII|ENC_NA);
-                    nds_offset += nds_string_len;
+                    nds_offset = check_offset_addition(nds_offset, nds_string_len, ncp_tree, pinfo, tvb);
                     nds_offset += align_4(tvb, nds_offset);
                     break;
                 default:
@@ -7826,7 +7826,8 @@ dissect_nds_reply(tvbuff_t *tvb, packet_info *pinfo,
 
         temp_value.voffset = nds_offset;
         process_multivalues(ncp_tree, tvb, pinfo, &temp_value);
-        nds_offset += temp_value.vlength + 4;
+        nds_offset = check_offset_addition(nds_offset, temp_value.vlength, ncp_tree, pinfo, tvb);
+        nds_offset = check_offset_addition(nds_offset, 4, ncp_tree, pinfo, tvb);
         nds_offset += align_4(tvb, nds_offset);
 
         temp_value.vvalue = tvb_get_letohl(tvb, nds_offset);
