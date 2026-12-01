@@ -756,7 +756,11 @@ deciphering_eea2_msg(packet_info *pinfo, tvbuff_t *tvb, int offset, int len)
     siv[1] = 0x00; // Missing calculation of overflow
     siv[2] = 0x00; // Missing calculation of overflow
     siv[3] = seqn;
-    siv[4] = (direction << 2) & 0x04; // Direction...
+    siv[4] = ((unsigned)direction << 2) & 0x04; // Direction...
+
+    /* Get the ciphered bytes first: this throws on a truncated frame and must
+     * not leave an open cipher handle behind */
+    const uint8_t *ciphered_msg = tvb_get_ptr(tvb, offset, len);
 
     err = gcry_cipher_open(&cipher, GCRY_CIPHER_AES128, GCRY_CIPHER_MODE_CTR, 0);
     if (gcry_err_code(err))
@@ -777,7 +781,6 @@ deciphering_eea2_msg(packet_info *pinfo, tvbuff_t *tvb, int offset, int len)
     }
 
     decipher_msg = (uint8_t *)wmem_alloc(pinfo->pool, len);
-    const uint8_t *ciphered_msg = tvb_get_ptr(tvb, offset, len);
     err = gcry_cipher_decrypt(cipher, decipher_msg, len, ciphered_msg, len);
     if (gcry_err_code(err))
     {
@@ -3129,7 +3132,7 @@ de_emm_ciph_key_data(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, uint32
         curr_offset += 2;
         proto_tree_add_item(sub_tree, hf_nas_eps_emm_ciph_key_data_ciphering_key, tvb, curr_offset, 16, ENC_NA);
         curr_offset += 16;
-        proto_tree_add_bits_item(sub_tree, hf_nas_eps_spare_bits, tvb, offset<<3, 3, ENC_BIG_ENDIAN);
+        proto_tree_add_bits_item(sub_tree, hf_nas_eps_spare_bits, tvb, curr_offset<<3, 3, ENC_BIG_ENDIAN);
         proto_tree_add_item_ret_uint(sub_tree, hf_nas_eps_emm_ciph_key_data_c0_len, tvb, curr_offset, 1, ENC_BIG_ENDIAN, &c0_len);
         curr_offset++;
         if (c0_len) {
