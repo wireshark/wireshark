@@ -62,7 +62,9 @@ dissect_mpeg_pat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
     mpeg_pat_tree = proto_item_add_subtree(ti, ett_mpeg_pat);
 
     offset += packet_mpeg_sect_header(tvb, offset, mpeg_pat_tree, &length, NULL);
-    length -= 4;
+    /* The section_length counts the bytes after the 3 byte header, the last
+     * four of which are the CRC. */
+    length = (length >= 4) ? offset + length - 4 : 0;
 
     proto_tree_add_item(mpeg_pat_tree, hf_mpeg_pat_transport_stream_id, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
@@ -79,7 +81,7 @@ dissect_mpeg_pat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
     offset += 1;
 
     /* Parse all the programs */
-    while (offset < length) {
+    while (offset + 4 <= length) {
 
         prog_num = tvb_get_ntohs(tvb, offset);
         prog_pid = tvb_get_ntohs(tvb, offset + 2) & MPEG_PAT_PROGRAM_MAP_PID_MASK;
