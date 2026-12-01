@@ -19,6 +19,7 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/to_str.h>
 #include <epan/decode_as.h>
@@ -6378,6 +6379,12 @@ dissect_nfs4_bitmap(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
 
 	/* Get the number of bitmap masks */
 	num_bitmaps = tvb_get_ntohl(tvb, offset);
+	if (num_bitmaps > MAX_BITMAPS) {
+		/* Check before computing any offset: 4*num_bitmaps can wrap */
+		bitmap_item = proto_tree_add_uint(tree, hf_nfs4_huge_bitmap_length, tvb, offset, 4, num_bitmaps);
+		expert_add_info(pinfo, bitmap_item, &ei_nfs_too_many_bitmaps);
+		THROW(ReportedBoundsError);
+	}
 	mask_offset = offset + 4;  /* Offset of first bitmap mask */
 	opaque_offset = mask_offset + 4*num_bitmaps;
 
@@ -6403,11 +6410,7 @@ dissect_nfs4_bitmap(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *t
 		return end_offset;
 	}
 
-	if (num_bitmaps > MAX_BITMAPS) {
-		proto_tree_add_uint(name_tree, hf_nfs4_huge_bitmap_length, tvb, offset, 4, num_bitmaps);
-		expert_add_info(pinfo, name_tree, &ei_nfs_too_many_bitmaps);
-		return end_offset;
-	} else if (bitmap_info->hf_mask_count) {
+	if (bitmap_info->hf_mask_count) {
 		/* Display the number of bitmap masks if the label is given */
 		proto_tree_add_uint(name_tree, *bitmap_info->hf_mask_count, tvb, offset, 4, num_bitmaps);
 	}
@@ -8202,6 +8205,8 @@ dissect_nfs4_dirlist(tvbuff_t *tvb, int offset, packet_info *pinfo,
 
 			/* Attrmask(s) */
 			offset = dissect_nfs4_fattrs(tvb, offset, pinfo, entry_tree, FATTR4_DISSECT_VALUES, civ);
+			if (offset <= start_off)
+				THROW(ReportedBoundsError);
 			proto_item_set_len(eitem, offset - start_off);
 		} else {
 			break;
@@ -11886,6 +11891,7 @@ dissect_nfs4_cb_notify_args(tvbuff_t *tvb, int offset, proto_tree *tree, packet_
 	for (i = 0; i < changes; ++i) {
 		uint32_t len, mask = 0;
 		proto_tree *ntree;
+		int start_offset = offset;
 
 		/*
 		 * Grab the first word of the bitmap. This will need to be modified if
@@ -11945,6 +11951,8 @@ dissect_nfs4_cb_notify_args(tvbuff_t *tvb, int offset, proto_tree *tree, packet_
 			offset = dissect_notify_rename4(tvb, offset, rtree, pinfo, civ);
 		}
 		/* FIXME: NOTIFY4_CHANGE_COOKIE_VERIFIER */
+		if (offset <= start_offset)
+			THROW(ReportedBoundsError);
 	}
 	return offset;
 }
