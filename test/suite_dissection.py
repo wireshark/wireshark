@@ -107871,6 +107871,35 @@ class TestDissectMplsY1711:
         assert rows == []
 
 
+class TestDissectMqPcf:
+    '''MQ PCF messages of the synthetic capture mq_pcf_robust.pcap.gz (one
+    TCP connection to port 1414, four MQPUT messages).'''
+
+    def test_mq_pcf_robust(self, cmd_tshark, capture_file, test_env):
+        '''Frame 4 is a group with count 0xffffffff and a nested parameter of
+        length 0, frame 5 holds three nested groups, frame 6 is an LPOO
+        message with a parameter length that wrapped the offset of the
+        pre-count loop and frame 7 has six string lists with string length
+        0. All of them are dissected, the group loop stops at the zero length
+        parameter (mqpcf.parm.len0) and the empty string lists report
+        mqpcf.parm.StrList, in one and two passes.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mq_pcf_robust.pcap.gz'),
+                    '-Y', 'mq', '-Tfields', '-eframe.number',
+                    '-emqpcf.parm.id', '-emqpcf.parm.len0', '-emqpcf.parm.StrList',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout.splitlines())
+        assert results[0] == results[1]
+        assert results[0] == [
+            '4\t8000\t\t',
+            '5\t8000,8000,8000\t1\t',
+            '6\t\t\t',
+            '7\t2001,2001,2001,2001,2001,2001\t\t1,1,1,1,1,1',
+        ]
+
+
 class TestDissectMqtt:
     '''MQTT v3.1, v3.1.1 and v5.0 over TCP 1883, with TCP reassembly, topic
     aliases, content types and the message decoding table, from the
