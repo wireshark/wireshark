@@ -662,12 +662,18 @@ struct rows_data {
 };
 
 
-struct message_data {
+/* Key of a message in the per conversation message map, and of the
+ * per-request-type tree used to find the latest earlier request. */
+struct message_key {
 	uint32_t fid;
 	unsigned frame;
 	uint16_t msg_id;
 	bool is_request;
 	int smb_level;
+};
+
+struct message_data {
+	struct message_key key;
 	union {
 		struct CPMSetBindingsIn bindingsin;/* CPMBindingIn request */
 		struct rows_data rowsin; /*CPMGetRowsIn request*/
@@ -676,20 +682,32 @@ struct message_data {
 };
 
 struct mswsp_ct {
-	GSList *GSL_message_data;
+	wmem_map_t *messages;  /* struct message_key -> struct message_data */
+	wmem_map_t *requests;  /* struct message_key (frame 0) -> wmem_tree_t (frame -> message_data) */
 };
 
-static int msg_data_find(struct message_data *a, struct message_data *b)
+static unsigned message_key_hash(const void *k)
 {
-	if (a->fid == b->fid
-		&& a->frame == b->frame
-		&& a->msg_id == b->msg_id
-		&& a->smb_level == b->smb_level
-		&& a->is_request == b->is_request) {
-		return 0;
-	}
-	return 1;
+	const struct message_key *key = (const struct message_key *)k;
+	unsigned h = key->fid;
+	h = h * 31 + key->frame;
+	h = h * 31 + key->msg_id;
+	h = h * 31 + (key->is_request ? 1 : 0);
+	h = h * 31 + (unsigned)key->smb_level;
+	return h;
 }
+
+static gboolean message_key_equal(const void *a, const void *b)
+{
+	const struct message_key *ka = (const struct message_key *)a;
+	const struct message_key *kb = (const struct message_key *)b;
+	return ka->fid == kb->fid
+		&& ka->frame == kb->frame
+		&& ka->msg_id == kb->msg_id
+		&& ka->smb_level == kb->smb_level
+		&& ka->is_request == kb->is_request;
+}
+
 static  smb_fid_info_t *find_fid_info(smb_info_t *si, uint32_t frame)
 {
 	smb_fid_info_t *fid_info = NULL;
@@ -746,9 +764,8 @@ static bool get_fid_and_frame(packet_info *pinfo, uint32_t *fid, unsigned *frame
 
 static struct message_data *find_or_create_message_data(struct mswsp_ct *conv_data, packet_info *pinfo, uint16_t msg_id, bool is_request, void *data)
 {
-	struct message_data to_find = {0};
+	struct message_key to_find = {0};
 	struct message_data* msg_data = NULL;
-	GSList *result = NULL;
 	int *p_smb_level = (int*)p_get_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0);
 	if (!p_smb_level) {
 		return NULL;
@@ -759,14 +776,28 @@ static struct message_data *find_or_create_message_data(struct mswsp_ct *conv_da
 	if (!get_fid_and_frame(pinfo, &to_find.fid, &to_find.frame, data) || !conv_data) {
 		return msg_data;
 	}
-	result = g_slist_find_custom(conv_data->GSL_message_data,
-								 &to_find, (GCompareFunc)msg_data_find);
-	if (!result) {
-		msg_data = wmem_new(wmem_file_scope(), struct message_data);
-		*msg_data = to_find;
-		conv_data->GSL_message_data = g_slist_prepend(conv_data->GSL_message_data, msg_data);
-	} else {
-		msg_data = (struct message_data*)result->data;
+	msg_data = (struct message_data *)wmem_map_lookup(conv_data->messages, &to_find);
+	if (!msg_data) {
+		struct message_key req_key = {0};
+		wmem_tree_t *tree;
+
+		msg_data = wmem_new0(wmem_file_scope(), struct message_data);
+		msg_data->key = to_find;
+		wmem_map_insert(conv_data->messages, &msg_data->key, msg_data);
+
+		/* index by (fid, msg_id, is_request, smb_level), then by frame */
+		req_key.fid = to_find.fid;
+		req_key.msg_id = to_find.msg_id;
+		req_key.is_request = to_find.is_request;
+		req_key.smb_level = to_find.smb_level;
+		tree = (wmem_tree_t *)wmem_map_lookup(conv_data->requests, &req_key);
+		if (!tree) {
+			struct message_key *tree_key = wmem_new0(wmem_file_scope(), struct message_key);
+			*tree_key = req_key;
+			tree = wmem_tree_new(wmem_file_scope());
+			wmem_map_insert(conv_data->requests, tree_key, tree);
+		}
+		wmem_tree_insert32(tree, msg_data->key.frame, msg_data);
 	}
 	return msg_data;
 }
@@ -783,7 +814,8 @@ static struct mswsp_ct *get_create_converstation_data(packet_info *pinfo)
 	ct = (struct mswsp_ct*)conversation_get_proto_data(conversation, proto_mswsp);
 	if (!ct) {
 		ct = wmem_new(wmem_file_scope(), struct mswsp_ct);
-		ct->GSL_message_data = NULL;
+		ct->messages = wmem_map_new(wmem_file_scope(), message_key_hash, message_key_equal);
+		ct->requests = wmem_map_new(wmem_file_scope(), message_key_hash, message_key_equal);
 		conversation_add_proto_data(conversation, proto_mswsp, ct);
 	}
 
@@ -793,22 +825,30 @@ static struct mswsp_ct *get_create_converstation_data(packet_info *pinfo)
 static struct message_data *
 find_matching_request_by_fid(struct mswsp_ct *ct, packet_info *pinfo, uint32_t msg, bool in, void *private_data)
 {
-	uint32_t fid = 0;
-	unsigned frame = 0;
-	GSList *iter;
+	struct message_key key = {0};
+	unsigned frame;
+	wmem_tree_t *tree;
 	int *p_smb_level = (int*)p_get_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0);
 
-	struct message_data *result = NULL;
-	get_fid_and_frame(pinfo, &fid, &frame, private_data);
-	for (iter = ct->GSL_message_data; iter; iter = iter->next) {
-		struct message_data* data = (struct message_data*)iter->data;
-		if (data->frame < frame && data->fid == fid && data->is_request == in
-			&& data->msg_id == msg && data->smb_level == *p_smb_level) {
-			result = data;
-			break;
-		}
+	if (!ct || !p_smb_level) {
+		return NULL;
 	}
-	return result;
+	get_fid_and_frame(pinfo, &key.fid, &key.frame, private_data);
+	if (key.frame == 0) {
+		return NULL;
+	}
+	key.msg_id = (uint16_t)msg;
+	key.is_request = in;
+	key.smb_level = *p_smb_level;
+	/* the map of trees is keyed with frame 0 */
+	frame = key.frame;
+	key.frame = 0;
+	tree = (wmem_tree_t *)wmem_map_lookup(ct->requests, &key);
+	if (!tree) {
+		return NULL;
+	}
+	/* the latest request in an earlier frame */
+	return (struct message_data *)wmem_tree_lookup32_le(tree, frame - 1);
 }
 
 static struct CPMSetBindingsIn *
