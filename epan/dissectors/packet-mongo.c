@@ -998,6 +998,9 @@ dissect_mongo_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "MONGO");
 
+    /* An exception in an earlier PDU of this frame can leave the nesting count raised. */
+    p_set_proto_depth(pinfo, proto_mongo, 0);
+
     ti = proto_tree_add_item(tree, proto_mongo, tvb, 0, -1, ENC_NA);
 
     mongo_tree = proto_item_add_subtree(ti, ett_mongo);
