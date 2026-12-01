@@ -3755,6 +3755,35 @@ class TestDissectMoqHang:
         assert not grep_output(stdout, 'Warns')
         assert not grep_output(stdout, 'Notes')
 
+    def test_moq_hang_limits(self, cmd_tshark, features, capture_file, test_env, pass_args):
+        '''moq_hang_limits.pcapng.gz (aioquic over QUIC, the TLS secrets are in
+        the capture). Connection 1: a DEFLATE group of 20 frames of 1 MiB of
+        zero octets each; the group is bounded to 16 MiB of output
+        (Bound the inflation of DEFLATE compressed groups, 3051f41a42), so 16
+        frames are inflated and the other 4 get the moq_hang.decompress_failed
+        expert info. Connection 2: the catalog is sent with 40 duplicate "v"
+        renditions three times, then the media frames of "v", a catalog with
+        another codec and more media frames (Look up the track definition
+        in a tree, 1e3215de13); each media frame has the codec of the
+        catalog in effect when it was sent.'''
+        if not features.have_gnutls:
+            pytest.skip('Requires GnuTLS.')
+        def fields(display_filter, *names):
+            stdout = subprocess.check_output((cmd_tshark, *pass_args,
+                    '-r', capture_file('moq_hang_limits.pcapng.gz'),
+                    '-Y', display_filter, '-Tfields', *('-e' + n for n in names),
+                ), encoding='utf-8', env=test_env, timeout=120)
+            return [line.split('\t') for line in stdout.splitlines()]
+        lengths = [n for row in fields('moq_hang.decompressed_length', 'moq_hang.decompressed_length')
+                   for n in row[0].split(',')]
+        assert lengths == ['1048576'] * 16
+        failed = [m for row in fields('moq_hang.decompress_failed', '_ws.expert.message')
+                  for m in row[0].split(',')]
+        assert failed == ["Cannot decompress: the group's earlier frames were not captured"] * 4
+        codecs = [c for row in fields('moq_hang.codec', 'moq_hang.codec') for c in row[0].split(',')]
+        assert codecs == ['avc1.64001f'] * 5 + ['vp09.00.10.08'] * 5
+        assert not fields('_ws.malformed || _ws.expert.severity >= 0x00800000', 'frame.number')
+
     @staticmethod
     def read(cmd_tshark, capture_file, test_env, pass_args, display_filter, *fields):
         command = [

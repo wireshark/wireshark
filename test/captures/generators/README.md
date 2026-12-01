@@ -44,7 +44,7 @@ ASN.1 modules (`epan/dissectors/asn1`) or PIDL files
   `shared/asnlib.py`, `shared/asngen.py` and `shared/asnsample.py`).
 - `cryptography` (pip) for the generators that encrypt (`btmesh`,
   `btmesh_proxy`, `cemi`, `coap`, `dof`, `dtls`, `edhoc`), and `aioquic`
-  (pip) for `quic_decrypt` and `http3_decrypt`.
+  (pip) for `quic_decrypt`, `http3_decrypt` and `moq_hang`.
 - Perl with `JSON::PP` and `Parse::Yapp` for the DCE/RPC generators that
   read PIDL files through `shared/idl2json.pl`.
 - A tshark for the few generators that check candidate frames with it:
@@ -55,7 +55,8 @@ ASN.1 modules (`epan/dissectors/asn1`) or PIDL files
 Running a generator recreates its committed capture byte for byte, with
 these exceptions:
 
-- `kerberos`, `dcerpc_netlogon`, `quic_decrypt` and `http3_decrypt` use
+- `kerberos`, `dcerpc_netlogon`, `quic_decrypt`, `http3_decrypt` and
+  `moq_hang` use
   random keys and nonces from the cryptography libraries. Their output has
   the same frames and dissects the same way, but the bytes differ on every
   run. In `quic_decrypt` the number of deliberately damaged packets that
