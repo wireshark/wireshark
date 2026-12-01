@@ -111678,6 +111678,42 @@ class TestDissectNcp:
         assert rows[0][1] == 'C File Set Lock'
         assert rows[3][1].startswith('Burst Read 4096 bytes')
 
+    def test_ncp_robust(self, cmd_tshark, capture_file, test_env):
+        '''ncp_robust.pcap.gz has five NCP over UDP conversations, each
+        with a small packet that used to loop, recurse or take quadratic
+        time: an NDS iterator search filter with 0xffffffff items and
+        string lengths (frame 1, an "offset too large" error instead of
+        decoding the packet again for every item), a List Partitions
+        reply with 0xffffffff replicas and no info flags (frame 3, the
+        loop ends at once), a 123/17 reply with 70000 addresses of an
+        unknown type and length 0xfffffff8 (frame 5), an iterator with
+        400 nested OR filters (frame 6, stopped at 32 levels with an
+        expert info) and 200 replies without a request after a request
+        (frame 7), then a reply that still matches it (frame 208).
+        One pass and -2 give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ncp_robust.pcap.gz'), '-Tfields',
+                    '-eframe.number', '-e_ws.col.protocol', '-encp.req_frame_num',
+                    '-encp.nds_replicas', '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            rows = {r[0]: r[1:] for r in (l.split('\t') for l in stdout.splitlines())}
+            assert len(rows) == 208
+            assert rows['1'][0] == 'NDS'
+            assert 'Offset value too large: 4294967295' in rows['1'][4]
+            assert rows['3'][:3] == ['NDS', '2', '0xffffffff']
+            assert rows['3'][4] == ''
+            assert 'Unknown Address Type' in rows['5'][4]
+            assert 'Offset value too large: 4294967288' in rows['5'][4]
+            assert rows['5'][1] == '4'
+            assert 'Search filter nested more than 32 levels' in rows['6'][4]
+            for n in range(8, 208):
+                assert rows[str(n)][1:] == ['', '', '', 'No request record found.']
+            assert rows['208'][1:] == ['7', '', '', '']
+        assert results[0] == results[1]
+
 
 class TestDissectNcpNmas:
     '''Novell Modular Authentication Service (NMAS, NCP function 0x5e) from
