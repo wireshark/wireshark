@@ -110872,6 +110872,41 @@ class TestDissectNavitrol:
         ]
 
 
+class TestDissectNbap:
+    '''NBAP on SCTP port 5000 from the synthetic capture nbap_robust.pcap.gz
+    (six messages in one association).'''
+
+    def test_nbap_robust(self, cmd_tshark, capture_file, test_env):
+        '''H-RNTIs of HS-DSCH MAC-d flows whose address and port belong to a
+        RACH conversation (frame 1), to no FP data (frames 2 and 5) and to a
+        FACH conversation (frames 3 and 4) are decoded without an assertion
+        or a write into the wrong structure. Frame 6 has 16 E-DCH logical
+        channels and a nested list of 8 items: all 16 DDI values are decoded
+        and the DDI entry count is bounded with the expert info "Too many
+        E-DCH DDI entries" (set while the frame is first dissected, so only
+        the first pass shows it). Two passes decode the same fields.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('nbap_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-enbap.HSDSCH_RNTI', '-enbap.e_DCH_DDI_Value',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout.splitlines())
+        assert results[0] == results[1]
+        assert results[0] == [
+            '1\tNBAP\t16705\t',
+            '2\tNBAP\t16705\t',
+            '3\tNBAP\t\t',
+            '4\tNBAP\t16962\t',
+            '5\tNBAP\t16962\t',
+            '6\tNBAP\t\t' + ','.join(str(i) for i in range(16)),
+        ]
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('nbap_robust.pcap.gz'), '-q', '-zexpert,warn',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert 'Too many E-DCH DDI entries' in stdout
+
 
 class TestDissectNbd:
     '''Network Block Device (NBD) over TCP 10809 and, by heuristic, other
