@@ -117,6 +117,8 @@ int mtp3_standard = ITU_STANDARD;
 bool mtp3_heuristic_standard;
 
 static int pref_mtp3_standard;
+/* true while mtp3_standard holds a heuristic result instead of the preference */
+static bool mtp3_standard_overridden;
 
 const value_string mtp3_standard_vals[] = {
   { ITU_STANDARD,         "ITU_STANDARD" },
@@ -704,6 +706,7 @@ static void
 reset_mtp3_standard(void)
 {
     mtp3_standard = pref_mtp3_standard;
+    mtp3_standard_overridden = false;
 }
 
 /* Code to actually dissect the packets */
@@ -720,7 +723,10 @@ dissect_mtp3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   proto_item *mtp3_item = NULL, *gen_item;
   proto_tree *mtp3_tree;
 
-  pref_mtp3_standard = mtp3_standard;
+  /* Remember the preference, unless a surrounding MTP3 already replaced it
+   * with its heuristic result. */
+  if (!mtp3_standard_overridden)
+    pref_mtp3_standard = mtp3_standard;
 
   mtp3_item = proto_tree_add_item(tree, proto_mtp3, tvb, 0, -1, ENC_NA);
 
@@ -734,6 +740,7 @@ dissect_mtp3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
       gen_item = proto_tree_add_uint_format(tree, hf_mtp3_heuristic_standard, tvb, 0, 0, heuristic_standard,
                                             "%s", val_to_str_const(heuristic_standard, mtp3_standard_vals, "unknown"));
       mtp3_standard = heuristic_standard;
+      mtp3_standard_overridden = true;
 
       /* Register a frame-end routine to ensure mtp3_standard is set
        * back even if an exception is thrown.
@@ -785,6 +792,7 @@ dissect_mtp3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   dissect_mtp3_payload(tvb, pinfo, tree);
 
   mtp3_standard = pref_mtp3_standard;
+  mtp3_standard_overridden = false;
   return tvb_captured_length(tvb);
 }
 
