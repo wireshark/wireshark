@@ -143,6 +143,18 @@ static int ett_netsync;
 
 static bool netsync_desegment = true;
 
+/* A varint length is 64 bits wide; never let it become a negative int
+ * or move the offset past the end of the tvb. */
+static int
+netsync_clamp_len(tvbuff_t *tvb, uint64_t len)
+{
+	unsigned reported = tvb_reported_length(tvb);
+
+	if (len > reported)
+		return (int)reported;
+	return (int)len;
+}
+
 static int dissect_netsync_cmd_error( tvbuff_t *tvb,  int offset, proto_tree *tree, unsigned size _U_)
 {
 	uint64_t len = 0;
@@ -150,8 +162,8 @@ static int dissect_netsync_cmd_error( tvbuff_t *tvb,  int offset, proto_tree *tr
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 
 	proto_tree_add_item(tree, hf_netsync_cmd_error_msg, tvb,
-				offset, (int)len, ENC_ASCII );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_ASCII );
+	offset += netsync_clamp_len(tvb, len);
 
 	return offset;
 }
@@ -168,14 +180,14 @@ static int dissect_netsync_cmd_hello(tvbuff_t *tvb,  int offset, proto_tree *tre
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_hello_keyname, tvb,
-				offset, (int)len, ENC_ASCII );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_ASCII );
+	offset += netsync_clamp_len(tvb, len);
 
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_hello_key, tvb,
-				offset, (int)len, ENC_NA );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_NA );
+	offset += netsync_clamp_len(tvb, len);
 
 	proto_tree_add_item(tree, hf_netsync_cmd_nonce, tvb,
 				offset, NETSNYC_MERKLE_HASH_LENGTH, ENC_NA );
@@ -195,8 +207,8 @@ static int dissect_netsync_cmd_anonymous(tvbuff_t *tvb,  int offset, proto_tree 
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_anonymous_collection, tvb,
-				offset, (int)len, ENC_ASCII );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_ASCII );
+	offset += netsync_clamp_len(tvb, len);
 
 	proto_tree_add_item(tree, hf_netsync_cmd_nonce, tvb,
 				offset, NETSNYC_MERKLE_HASH_LENGTH, ENC_NA );
@@ -217,20 +229,16 @@ static int dissect_netsync_cmd_auth(tvbuff_t *tvb,  int offset, proto_tree *tree
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_auth_collection, tvb,
-				offset, (int)len, ENC_ASCII );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_ASCII );
+	offset += netsync_clamp_len(tvb, len);
 
 	proto_tree_add_item(tree, hf_netsync_cmd_auth_id, tvb,
 				offset, NETSNYC_MERKLE_HASH_LENGTH, ENC_NA );
 	offset += NETSNYC_MERKLE_HASH_LENGTH;
 
-	offset += (int)len;
-
 	proto_tree_add_item(tree, hf_netsync_cmd_auth_nonce1, tvb,
 				offset, NETSNYC_MERKLE_HASH_LENGTH, ENC_NA );
 	offset += NETSNYC_MERKLE_HASH_LENGTH;
-
-	offset += (int)len;
 
 	proto_tree_add_item(tree, hf_netsync_cmd_auth_nonce2, tvb,
 				offset, NETSNYC_MERKLE_HASH_LENGTH, ENC_NA );
@@ -238,8 +246,8 @@ static int dissect_netsync_cmd_auth(tvbuff_t *tvb,  int offset, proto_tree *tree
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_auth_sig, tvb,
-				offset, (int)len, ENC_NA );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_NA );
+	offset += netsync_clamp_len(tvb, len);
 
 	return offset;
 }
@@ -251,8 +259,8 @@ static int dissect_netsync_cmd_confirm(tvbuff_t *tvb,  int offset, proto_tree *t
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_confirm_sig, tvb,
-				offset, (int)len, ENC_NA );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_NA );
+	offset += netsync_clamp_len(tvb, len);
 
 
 	return offset;
@@ -336,8 +344,8 @@ static int dissect_netsync_cmd_data(tvbuff_t *tvb,  int offset, proto_tree *tree
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_data_payload, tvb,
-				offset, (int)len, ENC_NA );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_NA );
+	offset += netsync_clamp_len(tvb, len);
 
 	return offset;
 }
@@ -365,8 +373,8 @@ static int dissect_netsync_cmd_delta(tvbuff_t *tvb,  int offset, proto_tree *tre
 
 	offset += tvb_get_varint( tvb, offset, FT_VARINT_MAX_LEN, &len, ENC_VARINT_PROTOBUF );
 	proto_tree_add_item(tree, hf_netsync_cmd_delta_payload, tvb,
-				offset, (int)len, ENC_NA );
-	offset += (int)len;
+				offset, netsync_clamp_len(tvb, len), ENC_NA );
+	offset += netsync_clamp_len(tvb, len);
 
 	return offset;
 }
@@ -401,6 +409,9 @@ get_netsync_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *dat
 	 * length (size_bytes bytes) and checksum (4 bytes)
 	 */
 
+	/* Do not let a 64-bit varint wrap the 32-bit PDU length. */
+	if (size > 0x7fffffff - 6 - size_bytes)
+		return 0x7fffffff;
 	return 1 + 1 + size_bytes + (unsigned)size + 4;
 }
 
