@@ -70,7 +70,8 @@ static int ett_mpls;
 static int ett_mpls_pw_ach;
 static int ett_mpls_pw_ach_mcc;
 static int ett_mpls_pw_mcw;
-static char PW_ACH[50] = "PW Associated Channel Header";
+static const char PW_ACH[] = "PW Associated Channel Header";
+#define PW_ACH_DATA_GACH 1 /* proto data key: reached through a GAL label */
 
 const value_string special_labels[] = {
     {MPLS_LABEL_IP4_EXPLICIT_NULL,   "IPv4 Explicit-Null"},
@@ -324,6 +325,8 @@ dissect_pw_ach(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
     uint16_t    res;
 
     ti = proto_tree_add_item(tree, proto_pw_ach, tvb, 0, 4, ENC_NA);
+    if (p_get_proto_data(pinfo->pool, pinfo, proto_pw_ach, PW_ACH_DATA_GACH))
+        proto_item_set_text(ti, "Generic Associated Channel Header");
     mpls_pw_ach_tree = proto_item_add_subtree(ti, ett_mpls_pw_ach);
 
     proto_tree_add_item(mpls_pw_ach_tree, hf_mpls_pw_ach_ver,
@@ -503,13 +506,12 @@ dissect_mpls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         }
 
         if ((label == MPLS_LABEL_GACH) && bos) {
-            (void) g_strlcpy(PW_ACH, "Generic Associated Channel Header",50);
+            p_add_proto_data(pinfo->pool, pinfo, proto_pw_ach, PW_ACH_DATA_GACH, GUINT_TO_POINTER(1));
             next_tvb = tvb_new_subset_remaining(tvb, offset);
             call_dissector(dissector_pw_ach, next_tvb, pinfo, tree );
+            p_remove_proto_data(pinfo->pool, pinfo, proto_pw_ach, PW_ACH_DATA_GACH);
             return tvb_captured_length(tvb);
         }
-        else
-            (void) g_strlcpy(PW_ACH, "PW Associated Channel Header",50);
 
         if (bos)
             break;
