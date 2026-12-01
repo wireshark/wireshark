@@ -182,7 +182,7 @@ typedef struct nbap_ib_segment_t {
 
 static nbap_ib_segment_t* nbap_parse_ib_sg_data_var1(packet_info *pinfo, tvbuff_t *tvb,bool is_short)
 {
-  uint8_t bit_length;
+  unsigned bit_length;
   uint8_t* data;
   nbap_ib_segment_t* output;
   if ( tvb_captured_length(tvb) < 2 ) {

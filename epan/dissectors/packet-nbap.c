@@ -6554,7 +6554,7 @@ typedef struct nbap_ib_segment_t {
 
 static nbap_ib_segment_t* nbap_parse_ib_sg_data_var1(packet_info *pinfo, tvbuff_t *tvb,bool is_short)
 {
-  uint8_t bit_length;
+  unsigned bit_length;
   uint8_t* data;
   nbap_ib_segment_t* output;
   if ( tvb_captured_length(tvb) < 2 ) {
@@ -8566,7 +8566,7 @@ dissect_nbap_UL_ScramblingCodeNumber(tvbuff_t *tvb _U_, int offset _U_, asn1_ctx
 
   nbap_get_private_data(actx->pinfo)->ul_scrambling_code = ul_scrambling_code;
   com_context_id = nbap_get_private_data(actx->pinfo)->com_context_id;
-  if(ul_scrambling_code != 0 && com_context_id != 0) {
+  if(!PINFO_FD_VISITED(actx->pinfo) && ul_scrambling_code != 0 && com_context_id != 0) {
     wmem_tree_insert32(nbap_scrambling_code_crncc_map,ul_scrambling_code,GUINT_TO_POINTER(com_context_id));
   }
 
@@ -26530,7 +26530,7 @@ dissect_nbap_IB_SG_DATA(tvbuff_t *tvb _U_, int offset _U_, asn1_ctx_t *actx _U_,
   wmem_list_t *list = NULL;
   wmem_list_frame_t *curr_frame;
   uint8_t *final_arr;
-  uint8_t final_byte_off = 0;
+  uint32_t final_byte_off = 0;
   uint8_t final_bit_off = 0x80;
   uint8_t *source;
   uint32_t bit_length;
