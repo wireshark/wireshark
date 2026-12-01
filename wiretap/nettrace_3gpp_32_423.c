@@ -1162,6 +1162,10 @@ nettrace_3gpp_32_423_file_open(wtap *wth, int *err, char **err_info)
 
 	file_info = g_new0(nettrace_3gpp_32_423_file_info_t, 1);
 	file_info->start_time = start_time;
+	/* No <traceRecSession stime=""> has been read yet. Zeroed, it would be
+	 * a set time, the epoch, and changeTime would count from it rather
+	 * than from beginTime. */
+	nstime_set_unset(&file_info->session_time);
 	file_info->start_offset = 0;
 	file_info->buffer = g_byte_array_sized_new(RINGBUFFER_START_SIZE);
 	file_info->offset_pkt_ctx = g_hash_table_new_full(g_int64_hash, g_int64_equal,

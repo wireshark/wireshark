@@ -837,3 +837,70 @@ class TestFileFormatMdf:
                 # tshark reports files it cannot read with a return code,
                 # a negative one means that it was killed by a signal
                 assert 0 <= proc.returncode < 128, proc.stderr
+
+
+# A GTPv2 Echo Request with a Recovery IE
+NETTRACE_RAW_MSG = '40010009000001000300010001'
+
+
+def nettrace_file(begin_time, sessions):
+    '''Returns a 3GPP TS 32.423 trace file. sessions is a list of
+    (stime, [changeTime, ...]) pairs, one <traceRecSession> each, with no
+    stime attribute when stime is None.'''
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>\n',
+        '<traceCollecFile xmlns="http://www.3gpp.org/ftp/specs/archive/32_series/32.423#traceData">\n',
+        '  <fileHeader fileFormatVersion="32.423 V11.5.0" vendorName="Acme">\n',
+        '    <fileSender elementType="SGW"/>\n',
+        f'    <traceCollec beginTime="{begin_time}"/>\n',
+        '  </fileHeader>\n',
+    ]
+    for stime, change_times in sessions:
+        stime_attribute = f' stime="{stime}"' if stime else ''
+        parts.append(f'  <traceRecSession traceSessionRef="1" traceRecSessionRef="1"{stime_attribute}>\n')
+        parts.append('    <ue idType="IMSI" idValue="001010000000001"/>\n')
+        for change_time in change_times:
+            parts += [
+                f'    <msg function="S4/S11" name="Echo Request" changeTime="{change_time}" vendorSpecific="false">\n',
+                '      <initiator type="MME">Address=192.0.2.1,Port=2123</initiator>\n',
+                '      <target type="SGW">Address=192.0.2.2,Port=2123</target>\n',
+                f'      <rawMsg protocol="Gtp" version="002">{NETTRACE_RAW_MSG}</rawMsg>\n',
+                '    </msg>\n',
+            ]
+        parts.append('  </traceRecSession>\n')
+    parts.append('</traceCollecFile>\n')
+    return ''.join(parts)
+
+
+class TestFileFormatNettrace:
+    @pytest.mark.parametrize('options', ((), ('-2',)))
+    def test_nettrace_time_from_begin_time(self, cmd_tshark, result_file, test_env, options):
+        '''Without a session start time, changeTime counts from beginTime.'''
+        path = result_file('nettrace_begin_time.xml')
+        with open(path, 'w') as fh:
+            # 2025-07-14T17:45:05+02:00 is 1752507905
+            fh.write(nettrace_file('2025-07-14T17:45:05+02:00', [
+                (None, ['0.544']),
+                (None, ['888.881']),
+            ]))
+        stdout = subprocess.check_output((cmd_tshark, *options, '-r', path,
+                '-Tfields', '-eframe.time_epoch', '-egtpv2.message_type',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == [
+            '1752507905.544000000\t1',
+            '1752508793.881000000\t1',
+        ]
+
+    @pytest.mark.parametrize('options', ((), ('-2',)))
+    def test_nettrace_time_from_session_time(self, cmd_tshark, result_file, test_env, options):
+        '''A session start time takes the place of beginTime.'''
+        path = result_file('nettrace_session_time.xml')
+        with open(path, 'w') as fh:
+            # 2025-07-14T18:00:00+02:00 is 1752508800
+            fh.write(nettrace_file('2025-07-14T17:45:05+02:00', [
+                ('2025-07-14T18:00:00+02:00', ['1.250']),
+            ]))
+        stdout = subprocess.check_output((cmd_tshark, *options, '-r', path,
+                '-Tfields', '-eframe.time_epoch',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['1752508801.250000000']
