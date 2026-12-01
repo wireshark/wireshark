@@ -4075,7 +4075,7 @@ proto_mpeg_descriptor_dissect_nordig_lcd_v2(tvbuff_t *tvb, unsigned offset, unsi
         cnt    -= 1;
 
         descriptor_length = MIN(descriptor_length, cnt);
-        while (descriptor_length > 0) {
+        while (descriptor_length >= 4) {
             uint16_t svc_id;
             proto_tree * svc_tree;
 
@@ -4098,7 +4098,10 @@ proto_mpeg_descriptor_dissect_nordig_lcd_v2(tvbuff_t *tvb, unsigned offset, unsi
             cnt    -= 2;
             descriptor_length -= 2;
         }
-
+        /* Skip a trailing partial service entry (an odd or short length)
+         * so the next channel list starts where the descriptor says. */
+        offset += descriptor_length;
+        cnt    -= descriptor_length;
     }
 }
 
@@ -4403,17 +4406,21 @@ proto_mpeg_descriptor_dissect_private_ciplus(tvbuff_t *tvb, unsigned offset, pro
     offset += 1;
 
     if (tag==CIPLUS_DESC_TAG_CNT_LBL) {
-        proto_tree_add_item(tree, hf_mpeg_descr_ciplus_cl_cb_min, tvb, offset, 1, ENC_BIG_ENDIAN);
+        /* min, max and the language code take 5 octets, the rest of the
+         * descriptor is the label. */
+        unsigned label_len = len > 5 ? len - 5U : 0;
+
+        proto_tree_add_item(descriptor_tree, hf_mpeg_descr_ciplus_cl_cb_min, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset += 1;
 
-        proto_tree_add_item(tree, hf_mpeg_descr_ciplus_cl_cb_max, tvb, offset, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item(descriptor_tree, hf_mpeg_descr_ciplus_cl_cb_max, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset += 1;
 
-        proto_tree_add_item(tree, hf_mpeg_descr_ciplus_cl_lang, tvb, offset, 3, ENC_ASCII);
+        proto_tree_add_item(descriptor_tree, hf_mpeg_descr_ciplus_cl_lang, tvb, offset, 3, ENC_ASCII);
         offset += 3;
 
-        proto_tree_add_item(tree, hf_mpeg_descr_ciplus_cl_label, tvb, offset, len-offset, ENC_ASCII);
-        offset += len-offset;
+        proto_tree_add_item(descriptor_tree, hf_mpeg_descr_ciplus_cl_label, tvb, offset, label_len, ENC_ASCII);
+        offset += label_len;
     }
     else if (tag==CIPLUS_DESC_TAG_SVC) {
         uint8_t str_len_byte;
