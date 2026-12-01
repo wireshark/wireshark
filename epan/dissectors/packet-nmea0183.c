@@ -3365,6 +3365,20 @@ nmea0183_field_value(tvbuff_t *tvb, packet_info *pinfo, int offset)
                                              end_of_field_offset - offset, ENC_ASCII);
 }
 
+/* Return the length in bytes of the current field, without advancing the offset.
+ * This is not the length of the decoded string: ENC_ASCII turns each
+ * non-ASCII byte into a 3-byte U+FFFD. */
+static int
+nmea0183_field_len(tvbuff_t *tvb, int offset)
+{
+    if (offset > (int)tvb_captured_length(tvb))
+    {
+        return 0;
+    }
+
+    return tvb_find_end_of_nmea0183_field(tvb, offset) - offset;
+}
+
 /* Dissect a string field and optionally return its item. */
 static int
 dissect_nmea0183_field_ret_item(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset,
@@ -4582,7 +4596,7 @@ dissect_nmea0183_sentence_dtm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     /* Datum Code */
     value = nmea0183_field_value(tvb, pinfo, offset);
     datum_code = try_str_to_str(value, datum_vals);
-    proto_tree_add_string(subtree, hf_nmea0183_dtm_datum, tvb, offset, (int)strlen(value),
+    proto_tree_add_string(subtree, hf_nmea0183_dtm_datum, tvb, offset, nmea0183_field_len(tvb, offset),
                           datum_code ? datum_code : "Unknown Datum/Unavailable");
     offset += dissect_nmea0183_field_skip(tvb, offset);
 
@@ -4619,7 +4633,7 @@ dissect_nmea0183_sentence_dtm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     /* Reference Datum Code */
     value = nmea0183_field_value(tvb, pinfo, offset);
     datum_code = try_str_to_str(value, datum_vals);
-    proto_tree_add_string(subtree, hf_nmea0183_dtm_ref_datum, tvb, offset, (int)strlen(value),
+    proto_tree_add_string(subtree, hf_nmea0183_dtm_ref_datum, tvb, offset, nmea0183_field_len(tvb, offset),
                           datum_code ? datum_code : "Unknown Datum/Unavailable");
 
     return tvb_captured_length(tvb);
@@ -4700,7 +4714,7 @@ dissect_nmea0183_sentence_gbs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
     /* ID Number of Most Likely Failed Satellite */
     value = nmea0183_field_value(tvb, pinfo, offset);
-    length = (int)strlen(value);
+    length = nmea0183_field_len(tvb, offset);
     if (length == 0)
     {
         proto_tree_add_string(subtree, hf_nmea0183_gbs_sat_id, tvb, offset, 0,
@@ -4800,7 +4814,6 @@ static int
 dissect_nmea0183_sentence_gmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     unsigned offset = 0;
-    const char *mode;
     int mode_offset;
 
     proto_tree *subtree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_nmea0183_sentence,
@@ -4825,14 +4838,13 @@ dissect_nmea0183_sentence_gmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
     /* Mode Indicator */
     mode_offset = offset;
-    mode = nmea0183_field_value(tvb, pinfo, offset);
     dissect_nmea0183_field(tvb, pinfo, subtree, offset, hf_nmea0183_gmp_mode_string, NULL, NULL);
 
     /* This is a variable length string that uses a table lookup for each character.
      * The first character indicates use of GPS satellites.
      * The second character indicates use of GLONASS satellites.
      * The third to nth character indicates new satellite systems not-yet-incorporated */
-    for (int i = 0; mode[i] != '\0'; i++)
+    for (int i = 0, mode_len = nmea0183_field_len(tvb, mode_offset); i < mode_len; i++)
     {
         /* GPS Mode Indicator */
         if (i == 0)
@@ -4937,7 +4949,7 @@ dissect_nmea0183_sentence_gns(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
          * The first character indicates use of GPS satellites.
          * The second character indicates use of GLONASS satellites.
          * The third to nth character indicates new satellite systems not-yet-incorporated */
-        for (int i = 0; mode[i] != '\0'; i++)
+        for (int i = 0, mode_len = nmea0183_field_len(tvb, mode_offset); i < mode_len; i++)
         {
             /* GPS Mode Indicator */
             if (i == 0)
@@ -5045,7 +5057,7 @@ dissect_nmea0183_sentence_gsa(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     {
         /* Satellite ID */
         value = nmea0183_field_value(tvb, pinfo, offset);
-        length = (int)strlen(value);
+        length = nmea0183_field_len(tvb, offset);
         if (length == 0)
         {
             proto_tree_add_string(subtree, hf_nmea0183_gsa_sat_id, tvb, offset, 0,
@@ -5105,7 +5117,7 @@ dissect_nmea0183_sentence_gsv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
         pt = proto_item_add_subtree(pi, ett_nmea0183_legacy_satellite_info);
 
         /* Satellite type based on the numeric PRN range. */
-        length = (int)strlen(value);
+        length = nmea0183_field_len(tvb, satellite_offset);
         dissect_nmea0183_satellite_type(tvb, pinfo, pt, satellite_offset, length,
                                         hf_nmea0183_gsv_sat_type, value);
 
@@ -5439,7 +5451,6 @@ static int
 dissect_nmea0183_sentence_lrf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
     unsigned offset = 0;
-    const char *value;
     int field_offset;
 
     proto_tree *subtree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_nmea0183_sentence,
@@ -5455,11 +5466,10 @@ dissect_nmea0183_sentence_lrf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
     /* Function Request, 1 to 26 characters */
     field_offset = offset;
-    value = nmea0183_field_value(tvb, pinfo, offset);
     dissect_nmea0183_field(tvb, pinfo, subtree, offset, hf_nmea0183_lrf_function_req, NULL, NULL);
 
     /* This is a variable length string that uses a table lookup for each character. */
-    for (int i = 0; value[i] != '\0'; i++)
+    for (int i = 0, val_len = nmea0183_field_len(tvb, field_offset); i < val_len; i++)
     {
         /* Add each function request by looking it up and resolving it. */
         proto_tree_add_item(subtree, hf_nmea0183_lrf_function_req_val, tvb,
@@ -5469,11 +5479,10 @@ dissect_nmea0183_sentence_lrf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
     /* Function Reply Status */
     field_offset = offset;
-    value = nmea0183_field_value(tvb, pinfo, offset);
     dissect_nmea0183_field(tvb, pinfo, subtree, offset, hf_nmea0183_lrf_function_rep, NULL, NULL);
 
     /* This is a variable length string that uses a table lookup for each character. */
-    for (int i = 0; value[i] != '\0'; i++)
+    for (int i = 0, val_len = nmea0183_field_len(tvb, field_offset); i < val_len; i++)
     {
         /* Add each function reply by looking it up and resolving it. */
         proto_tree_add_item(subtree, hf_nmea0183_lrf_function_rep_val, tvb,
@@ -5981,7 +5990,7 @@ dissect_nmea0183_sentence_rmc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
     /* Magnetic Variation, degrees E/W */
     value = nmea0183_field_value(tvb, pinfo, offset);
-    length = (int)strlen(value);
+    length = nmea0183_field_len(tvb, offset);
     if (length == 0)
     {
         /* Sometimes this field is empty. */
@@ -7057,6 +7066,15 @@ dissect_nmea0183(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data
                 nmea0183_tree = proto_item_add_subtree(ti, ett_nmea0183);
             }
             offset = dissect_nmea0183_tag_blocks(tvb, pinfo, nmea0183_tree, offset);
+            if (offset >= end_offset) {
+                /* The tag block ran past the CRLF: find the end of the
+                 * message from here. */
+                if (tvb_find_uint16_remaining(tvb, offset, NMEA0183_CRLF, &end_offset)) {
+                    end_offset += 2;
+                } else {
+                    end_offset = tvb_reported_length(tvb);
+                }
+            }
             tvbuff_t* msg_tvb = tvb_new_subset_length(tvb, offset, end_offset - offset);
             dissect_nmea0183_msg(msg_tvb, pinfo, nmea0183_tree);
             offset += (end_offset - offset);
