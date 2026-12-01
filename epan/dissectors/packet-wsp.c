@@ -833,7 +833,7 @@ static value_string_ext vals_bearer_types_ext = VALUE_STRING_EXT_INIT(vals_beare
 
 static const value_string vals_content_types[] = {
     /* Well-known media types */
-    /* XXX: hack: "..." "..." used to define several strings so that checkAPIs & etc won't see a 'start of comment' */
+    /* XXX: hack: "..." "..." used to define several strings so that check_apis.py & etc won't see a 'start of comment' */
     { 0x00, "*" "/" "*" },
     { 0x01, "text/" "*" },
     { 0x02, "text/html" },

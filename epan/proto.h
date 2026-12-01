@@ -60,7 +60,7 @@ struct expert_field;
 /** Make a const val64_string[] look like a _val64_string pointer, used to set header_field_info.strings */
 #define VALS64(x)   (cast_same(const struct _val64_string*, (x)))
 
-/** Something to satisfy checkAPIs when you have a pointer to a value_string_ext (e.g., one built with value_string_ext_new()) */
+/** Something to satisfy check_apis when you have a pointer to a value_string_ext (e.g., one built with value_string_ext_new()) */
 #define VALS_EXT_PTR(x) (cast_same(value_string_ext*, (x)))
 
 /** Make a const time_value_string[] look like a _value_string pointer, used to set header_field_info.strings */

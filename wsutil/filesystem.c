@@ -336,7 +336,7 @@ static bool running_in_posix_directory_flag;
  * use realpath() if they want the real thing, but that's also true of
  * something obtained by looking at argv[0].
  */
-#define xx_free free  /* hack so checkAPIs doesn't complain */
+#define xx_free free  /* hack so check_apis.py doesn't complain */
 static const char *
 get_current_executable_path(void)
 {

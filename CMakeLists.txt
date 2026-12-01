@@ -1924,7 +1924,7 @@ if(ENABLE_CCACHE)
 	endif()
 endif()
 
-# The top level checkAPIs target, add before subdirectory calls so it's available to all
+# The top level checkAPI target, add before subdirectory calls so it's available to all
 add_custom_target(checkAPI)
 set_target_properties(checkAPI
 	PROPERTIES

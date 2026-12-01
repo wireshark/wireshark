@@ -222,7 +222,7 @@ static void smi_free(void *ptr) {
  #ifdef _WIN32
  #error Unsupported Windows libsmi version < 0.4.8
  #endif
-#define xx_free free  /* hack so checkAPIs.pl doesn't complain */
+#define xx_free free  /* hack so check_apis.py doesn't complain */
        xx_free(ptr);
 #endif
 }

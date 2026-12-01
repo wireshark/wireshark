@@ -1,7 +1,7 @@
-# Add a target to call checkAPIs.pl on the specified source files
+# Add a target to call check_apis.py on the specified source files
 # The target is excluded from the ALL target so must be manually
 # specified in a build command.
-# The target is added to the top-level checkAPIs target
+# The target is added to the top-level checkAPI target
 #
 # Parameters:
 #   NAME: 	The name of the target, must be unique

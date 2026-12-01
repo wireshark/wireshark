@@ -445,7 +445,8 @@ prt_sa32(char *buff, uint32_t val)
 	deg = floor(x);
 	min = floor(60.0 * (x - deg));
 	sec = 60.0 * (60.0 * (x - deg) - min);
-	/* checkAPI.pl doesn't like the unicode degree symbol, I don't know what to do... */
+	/* check_apis.py doesn't like the unicode degree symbol, I don't know what to do... */
+	/* XXX - UTF8_DEGREE_SIGN from wsutil/utf8_entities.h can be used. */
 	snprintf(buff, ITEM_LABEL_LENGTH, "%.8f degrees (%.0f %.0f\' %.2f\")", x, deg, min, sec);
 }
 
@@ -459,7 +460,8 @@ prt_ba32(char *buff, uint32_t val)
 	deg = floor(x);
 	min = floor(60.0 * (x - deg));
 	sec = 60.0 * (60.0 * (x - deg) - min);
-	/* checkAPI.pl doesn't like the unicode degree symbol, I don't know what to do... */
+	/* check_apis.py doesn't like the unicode degree symbol, I don't know what to do... */
+	/* XXX - UTF8_DEGREE_SIGN from wsutil/utf8_entities.h can be used. */
 	snprintf(buff, ITEM_LABEL_LENGTH, "%.8f degrees (%.0f %.0f\' %.2f\")", x, deg, min, sec);
 }
 

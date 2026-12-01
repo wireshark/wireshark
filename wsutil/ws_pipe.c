@@ -34,7 +34,7 @@
 #define HAS_G_SPAWN_LINUX_THREAD_SAFETY_BUG
 #include <fcntl.h>
 #include <sys/syscall.h>        /* for syscall and SYS_getdents64 */
-#include <wsutil/file_util.h>   /* for ws_open -> open to pacify checkAPIs.pl */
+#include <wsutil/file_util.h>   /* for ws_open -> open to pacify check_apis.py */
 #endif
 #endif
 

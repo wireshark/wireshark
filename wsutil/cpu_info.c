@@ -392,7 +392,7 @@ try_platform_cpuinfo(GTree *model_names) {
     }
 
     fclose(proc_cpuinfo);
-#define xx_free free  /* hack so checkAPIs doesn't complain */
+#define xx_free free  /* hack so check_apis.py doesn't complain */
     xx_free(line);    /* yes, free(), as getline() mallocates it */
 #elif defined(_WIN32)
     /*
