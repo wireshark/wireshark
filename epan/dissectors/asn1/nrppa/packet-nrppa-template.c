@@ -16,6 +16,10 @@
 
 #include <epan/packet.h>
 #include <epan/asn1.h>
+#include <epan/expert.h>
+#include <epan/prefs.h>
+#include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <wsutil/array.h>
 
 #include "packet-per.h"
@@ -32,6 +36,13 @@ static int proto_nrppa;
 /* Initialize the subtree pointers */
 static int ett_nrppa;
 #include "packet-nrppa-ett.c"
+
+static expert_field ei_nrppa_too_deep;
+
+/* A choice can carry the same IE again through choice-Extensions. Count the
+ * nesting of IEs per packet and stop at a small limit, well before the
+ * dissection depth limit is reached. */
+#define NRPPA_MAX_IE_NESTING 8
 
 /* Global variables */
 static uint32_t ProcedureCode;
@@ -55,14 +66,53 @@ static int dissect_UnsuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, p
 
 #include "packet-nrppa-fn.c"
 
+static int
+dissect_nrppa_nested_value(dissector_table_t table, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned depth = p_get_proto_depth(pinfo, proto_nrppa);
+  int ret;
+
+  if (depth >= NRPPA_MAX_IE_NESTING ||
+      wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth ||
+      pinfo->dissection_depth + 32 >= prefs.gui_max_tree_depth) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_nrppa_too_deep, tvb, 0);
+    return tvb_captured_length(tvb);
+  }
+  p_set_proto_depth(pinfo, proto_nrppa, depth + 1);
+  ret = (dissector_try_uint_with_data(table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  p_set_proto_depth(pinfo, proto_nrppa, depth);
+  return ret;
+}
+
 static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint_with_data(nrppa_ies_dissector_table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  return dissect_nrppa_nested_value(nrppa_ies_dissector_table, tvb, pinfo, tree);
 }
 
 static int dissect_ProtocolExtensionFieldExtensionValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint_with_data(nrppa_extension_dissector_table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  return dissect_nrppa_nested_value(nrppa_extension_dissector_table, tvb, pinfo, tree);
+}
+
+/* The asn2wrs depth guards and the nesting counter do not unwind on an
+ * exception. Restore them, so that the next PDU of the frame (NGAP
+ * through SCTP, for example) does not inherit them. */
+static int
+dissect_nrppa(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+{
+  volatile unsigned saved_depth = pinfo->dissection_depth;
+  volatile unsigned saved_nesting = p_get_proto_depth(pinfo, proto_nrppa);
+  volatile int ret = 0;
+
+  TRY {
+    ret = dissect_NRPPA_PDU_PDU(tvb, pinfo, tree, data);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_nrppa, saved_nesting);
+  }
+  ENDTRY;
+  return ret;
 }
 
 static int dissect_InitiatingMessageValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -94,13 +144,20 @@ void proto_register_nrppa(void) {
 #include "packet-nrppa-ettarr.c"
   };
 
+  static ei_register_info ei[] = {
+    { &ei_nrppa_too_deep, { "nrppa.ie_too_deep", PI_MALFORMED, PI_ERROR, "IE nesting too deep", EXPFILL }},
+  };
+  expert_module_t *expert_nrppa;
+
   /* Register protocol */
   proto_nrppa = proto_register_protocol("NR Positioning Protocol A (NRPPa)", "NRPPa", "nrppa");
-  register_dissector("nrppa", dissect_NRPPA_PDU_PDU, proto_nrppa);
+  register_dissector("nrppa", dissect_nrppa, proto_nrppa);
 
   /* Register fields and subtrees */
   proto_register_field_array(proto_nrppa, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_nrppa = expert_register_protocol(proto_nrppa);
+  expert_register_field_array(expert_nrppa, ei, array_length(ei));
 
    /* Register dissector tables */
   nrppa_ies_dissector_table = register_dissector_table("nrppa.ies", "NRPPA-PROTOCOL-IES", proto_nrppa, FT_UINT32, BASE_DEC);
