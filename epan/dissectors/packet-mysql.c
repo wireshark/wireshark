@@ -1706,6 +1706,21 @@ static int mariadb_dissect_caps_or_flags(tvbuff_t *tvb, int offset, enum ftenum 
 static int my_tvb_strsize(tvbuff_t *tvb, int offset);
 static int tvb_get_fle(tvbuff_t *tvb, proto_tree* tree, int offset, uint64_t *res, uint8_t *is_null);
 
+/*
+ * Check that a length taken from the packet fits in what is left of the
+ * tvbuff starting at offset, so that it can be used as an int length
+ * and offset step. Report it and stop dissecting otherwise.
+ */
+static unsigned
+mysql_check_length(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint64_t len)
+{
+	if (len > (uint64_t)tvb_reported_length_remaining(tvb, offset)) {
+		expert_add_info_format(pinfo, tree, &ei_mysql_invalid_length, "Invalid length: %" PRIu64, len);
+		THROW(ReportedBoundsError);
+	}
+	return (unsigned)len;
+}
+
 static int mysql_field_add_lestring(tvbuff_t *tvb, int offset, proto_tree *tree, int field, unsigned encoding);
 static int dissect_mysql_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_);
 static unsigned get_mysql_pdu_len(packet_info *pinfo, tvbuff_t *tvb, int offset, void *data _U_);
@@ -2113,7 +2128,7 @@ mysql_dissect_greeting(tvbuff_t *tvb, packet_info *pinfo, int offset,
   return bytes read
 */
 static int
-add_connattrs_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo _U_, proto_item *tree, int offset) {
+add_connattrs_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item *tree, int offset) {
 	uint64_t lenstr;
 	int orig_offset = offset, lenfle;
 	proto_item *ti;
@@ -2126,6 +2141,7 @@ add_connattrs_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo _U_, proto_item *t
 	lenfle = tvb_get_fle(tvb, connattrs_tree, offset, &lenstr, NULL);
 	proto_tree_add_uint64(connattrs_tree, hf_mysql_connattrs_name_length, tvb, offset, lenfle, lenstr);
 	offset += lenfle;
+	mysql_check_length(tvb, pinfo, connattrs_tree, offset, lenstr);
 
 	proto_tree_add_item_ret_string(connattrs_tree, hf_mysql_connattrs_name, tvb, offset, (int)lenstr, ENC_ASCII|ENC_NA, pinfo->pool, &str);
 	proto_item_append_text(ti, " - %s", str);
@@ -2134,6 +2150,7 @@ add_connattrs_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo _U_, proto_item *t
 	lenfle = tvb_get_fle(tvb, connattrs_tree, offset, &lenstr, NULL);
 	proto_tree_add_uint64(connattrs_tree, hf_mysql_connattrs_value_length, tvb, offset, lenfle, lenstr);
 	offset += lenfle;
+	mysql_check_length(tvb, pinfo, connattrs_tree, offset, lenstr);
 
 	proto_tree_add_item_ret_string(connattrs_tree, hf_mysql_connattrs_value, tvb, offset, (int)lenstr, ENC_ASCII|ENC_NA, pinfo->pool, &str);
 	proto_item_append_text(ti, ": %s", str);
@@ -3451,12 +3468,14 @@ add_session_tracker_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item 
 	lenfle = tvb_get_fle(tvb, session_track_tree, offset, &length, NULL);
 	proto_tree_add_uint64(session_track_tree, hf_mysql_session_track_length, tvb, offset, lenfle, length);
 	offset += lenfle;
+	mysql_check_length(tvb, pinfo, session_track_tree, offset, length);
 
 	switch (data_type) {
 	case 0: /* SESSION_SYSVARS_TRACKER */
 		lenfle = tvb_get_fle(tvb, session_track_tree, offset, &lenstr, NULL);
 		proto_tree_add_uint64(session_track_tree, hf_mysql_session_track_sysvar_length, tvb, offset, lenfle, lenstr);
 		offset += lenfle;
+		mysql_check_length(tvb, pinfo, session_track_tree, offset, lenstr);
 
 		proto_tree_add_item(session_track_tree, hf_mysql_session_track_sysvar_name, tvb, offset, (int)lenstr, ENC_ASCII);
 		if (tvb_strneql(tvb, offset, "character_set_client", lenstr) == 0) {
@@ -3469,6 +3488,7 @@ add_session_tracker_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item 
 		lenfle = tvb_get_fle(tvb, session_track_tree, offset, &lenstr, NULL);
 		proto_tree_add_uint64(session_track_tree, hf_mysql_session_track_sysvar_length, tvb, offset, lenfle, lenstr);
 		offset += lenfle;
+		mysql_check_length(tvb, pinfo, session_track_tree, offset, lenstr);
 
 		proto_tree_add_item_ret_string(session_track_tree, hf_mysql_session_track_sysvar_value, tvb, offset, (int)lenstr, ENC_ASCII, pinfo->pool, &sysvar_value);
 		if (charset_client) {
@@ -3482,6 +3502,7 @@ add_session_tracker_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item 
 		lenfle = tvb_get_fle(tvb, session_track_tree, offset, &lenstr, NULL);
 		proto_tree_add_uint64(session_track_tree, hf_mysql_session_track_schema_length, tvb, offset, lenfle, lenstr);
 		offset += lenfle;
+		mysql_check_length(tvb, pinfo, session_track_tree, offset, lenstr);
 
 		proto_tree_add_item(session_track_tree, hf_mysql_session_track_schema, tvb, offset, (int)lenstr, ENC_ASCII);
 		offset += (int)lenstr;
@@ -3496,6 +3517,7 @@ add_session_tracker_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item 
 		lenfle = tvb_get_fle(tvb, session_track_tree, offset, &lenstr, NULL);
 		proto_tree_add_uint64(session_track_tree, hf_mysql_session_track_gtids_length, tvb, offset, lenfle, lenstr);
 		offset += lenfle;
+		mysql_check_length(tvb, pinfo, session_track_tree, offset, lenstr);
 
 		proto_tree_add_item(session_track_tree, hf_mysql_session_track_gtids, tvb, offset, (int)lenstr, ENC_ASCII);
 		offset += (int)lenstr;
@@ -3504,6 +3526,7 @@ add_session_tracker_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item 
 		lenfle = tvb_get_fle(tvb, session_track_tree, offset, &lenstr, NULL);
 		proto_tree_add_uint64(session_track_tree, hf_mysql_session_track_transaction_characteristics_length, tvb, offset, lenfle, lenstr);
 		offset += lenfle;
+		mysql_check_length(tvb, pinfo, session_track_tree, offset, lenstr);
 
 		proto_tree_add_item(session_track_tree, hf_mysql_session_track_transaction_characteristics, tvb, offset, (int)lenstr, ENC_ASCII);
 		offset += (int)lenstr;
@@ -3512,6 +3535,7 @@ add_session_tracker_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item 
 		lenfle = tvb_get_fle(tvb, session_track_tree, offset, &lenstr, NULL);
 		proto_tree_add_uint64(session_track_tree, hf_mysql_session_track_transaction_state_length, tvb, offset, lenfle, lenstr);
 		offset += lenfle;
+		mysql_check_length(tvb, pinfo, session_track_tree, offset, lenstr);
 
 		proto_tree_add_item(session_track_tree, hf_mysql_session_track_transaction_state, tvb, offset, (int)lenstr, ENC_ASCII);
 		offset += (int)lenstr;
@@ -3550,6 +3574,7 @@ add_extended_meta_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item *t
 	lenfle = tvb_get_fle(tvb, extmeta_tree, offset, &lenstr, NULL);
 	proto_tree_add_uint64(extmeta_tree, hf_mariadb_extmeta_length, tvb, offset, lenfle, lenstr);
 	offset += lenfle;
+	mysql_check_length(tvb, pinfo, extmeta_tree, offset, lenstr);
 
 	switch (data_type) {
 	case 0: /* TYPE */
