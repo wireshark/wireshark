@@ -83,8 +83,13 @@ static int ett_multipart_body;
 static expert_field ei_multipart_no_required_parameter;
 static expert_field ei_multipart_decryption_not_possible;
 static expert_field ei_multipart_too_deep;
+static expert_field ei_multipart_uncompress_limit;
 
 #define MULTIPART_MAX_NESTING 16
+
+/* Maximum total size of inflated parts per frame */
+#define MULTIPART_MAX_UNCOMPRESSED (16*1024*1024)
+#define MULTIPART_PROTO_KEY_UNCOMPRESSED 1
 
 /* Not sure that compact_name exists for multipart, but choose to keep
  * the structure from SIP dissector, all the content- is also from SIP */
@@ -790,10 +795,22 @@ process_body_part(proto_tree *tree, tvbuff_t *tvb,
                    g_ascii_strncasecmp(content_encoding_str,"x-gzip",6) == 0 ||
                    g_ascii_strncasecmp(content_encoding_str,"x-deflate",9) == 0){
                    /* The body is gzip:ed */
-                    tvbuff_t *uncompress_tvb = tvb_child_uncompress_zlib(tmp_tvb, tmp_tvb, 0, tvb_reported_length(tmp_tvb));
+                    unsigned used = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_multipart, MULTIPART_PROTO_KEY_UNCOMPRESSED));
+                    tvbuff_t *uncompress_tvb = NULL;
+                    if (used < MULTIPART_MAX_UNCOMPRESSED) {
+                        uncompress_tvb = tvb_child_uncompress_zlib_max(tmp_tvb, tmp_tvb, 0,
+                                tvb_reported_length(tmp_tvb), MULTIPART_MAX_UNCOMPRESSED - used);
+                    }
                     if (uncompress_tvb) {
+                        if (p_get_proto_data(pinfo->pool, pinfo, proto_multipart, MULTIPART_PROTO_KEY_UNCOMPRESSED)) {
+                            p_remove_proto_data(pinfo->pool, pinfo, proto_multipart, MULTIPART_PROTO_KEY_UNCOMPRESSED);
+                        }
+                        p_add_proto_data(pinfo->pool, pinfo, proto_multipart, MULTIPART_PROTO_KEY_UNCOMPRESSED,
+                                GUINT_TO_POINTER(used + tvb_reported_length(uncompress_tvb)));
                         tmp_tvb = uncompress_tvb;
                         add_new_data_source(pinfo, tmp_tvb, "gunzipped data");
+                    } else if (used >= MULTIPART_MAX_UNCOMPRESSED) {
+                        proto_tree_add_expert(tree, pinfo, &ei_multipart_uncompress_limit, tmp_tvb, 0, 0);
                     }
                 }
             }
@@ -1055,6 +1072,7 @@ proto_register_multipart(void)
 
     static ei_register_info ei[] = {
         { &ei_multipart_no_required_parameter, { "mime_multipart.no_required_parameter", PI_PROTOCOL, PI_ERROR, "The multipart dissector could not find a required parameter.", EXPFILL }},
+        { &ei_multipart_uncompress_limit, { "mime_multipart.uncompress_limit", PI_PROTOCOL, PI_WARN, "Uncompressed data limit for this frame reached, part not inflated", EXPFILL }},
         { &ei_multipart_too_deep, { "mime_multipart.too_deep", PI_PROTOCOL, PI_WARN, "Multipart nesting too deep", EXPFILL }},
         { &ei_multipart_decryption_not_possible, { "mime_multipart.decryption_not_possible", PI_UNDECODED, PI_WARN, "The multipart dissector could not decrypt the message.", EXPFILL }},
     };
