@@ -411,8 +411,8 @@ sss_string(tvbuff_t* tvb, int hfinfo, proto_tree *sss_tree, int offset, bool lit
         return foffset;
     }
     if (str_length > (unsigned)length_remaining || str_length > (sizeof(buffer)-1)) {
-        proto_tree_add_string(sss_tree, hfinfo, tvb, foffset,
-            length_remaining + 4, "<String too long to process>");
+        proto_tree_add_string(sss_tree, hfinfo, tvb, offset,
+            (foffset - offset) + length_remaining, "<String too long to process>");
         foffset += length_remaining;
         return foffset;
     }
