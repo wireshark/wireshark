@@ -32146,6 +32146,41 @@ class TestDissectOran:
         assert ['C', '0:1:0:0', 'DL', '1', '46', '1', '1', '2', '10', '11', '1', '0'] in flows
         assert ' Unique DL beams      Unique UL beams' in lines
 
+    def test_oran_bfw_bounds(self, cmd_tshark, capture_file, test_env):
+        '''oran_bfw_bounds.pcap.gz: SE 21 before SE 11 with 100 weights (frame
+        1) and SE 1 with block floating point weights for the default 32
+        antennas (frame 2) show every weight; SE 1 with 128 weights (frame 3)
+        shows all of them with the num_bf_antennas preference 128, where the
+        tap arrays of 64 entries used to overflow (see "O-RAN: Bound the
+        beamforming weight tap arrays"); the two U-plane messages of frame 5
+        both report their sequence number gap, in one and two passes (see
+        "O-RAN: Key the flow results per message and fix SE1 BFP weights").'''
+        cap = capture_file('oran_bfw_bounds.pcap.gz')
+
+        def run(passes, prefs, *args):
+            return subprocess.check_output((cmd_tshark, *passes, *prefs, '-r', cap, *args),
+                                           encoding='utf-8', env=test_env, timeout=120)
+        for passes in ((), ('-2',)):
+            assert run(passes, (), '-Y', 'frame.number == 1', '-Tfields',
+                       '-eoran_fh_cus.bfwI').strip().count(',') == 99
+            assert run(passes, (), '-Y', 'frame.number == 2', '-Tfields',
+                       '-eoran_fh_cus.bfwI', '-eoran_fh_cus.bfwQ').strip().split('\t') == \
+                ['0.000129699707,' * 31 + '0.000129699707'] * 2
+            assert run(passes, (), '-Y', 'frame.number == 2', '-V').count('TRX ') == 32
+            prefs = ('-o', 'oran_fh_cus.oran.num_bf_antennas:128')
+            assert run(passes, prefs, '-Y', 'frame.number == 3', '-Tfields',
+                       '-eoran_fh_cus.bfwI').strip().count(',') == 127
+            assert run(passes, prefs, '-Y', 'frame.number == 3', '-Tfields',
+                       '-e_ws.expert.message').strip() == ''
+            stdout = run(passes, (), '-Y', 'frame.number == 5', '-Tfields',
+                         '-e_ws.expert.message')
+            assert stdout.strip() == ('Sequence number 4 expected, but got 8,'
+                                      'Sequence number 9 expected, but got 12')
+            # Only the SE 21 in an ST 1 section (frame 1) and the 128 weights that
+            # do not fit the default preference (frame 3) are reported
+            stdout = run(passes, (), '-Y', '_ws.malformed', '-Tfields', '-eframe.number')
+            assert stdout.split() == ['1', '3']
+
 
 class TestDissectCmpp:
     def test_cmpp_protocols(self, cmd_tshark, capture_file, test_env):
