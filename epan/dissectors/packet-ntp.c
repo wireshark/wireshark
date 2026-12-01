@@ -2009,8 +2009,9 @@ init_parser(void)
 		tvbparse_quoted(-1, NULL, NULL, tvbparse_shrink_token_cb, '\'', '\\'),
 		tvbparse_chars(-1, 1, 0, "abcdefghijklmnopqrstuvwxyz-_ABCDEFGHIJKLMNOPQRSTUVWXYZ.0123456789 ", NULL, NULL, NULL),
 		NULL);
-	tvbparse_wanted_t *want_comma = tvbparse_until(-1, NULL, NULL, NULL,
-		tvbparse_char(-1, ",", NULL, NULL, NULL), TP_UNTIL_SPEND);
+	/* a comma is matched directly: scanning ahead for one costs time
+	 * proportional to the rest of the message for every element */
+	tvbparse_wanted_t *want_comma = tvbparse_char(-1, ",", NULL, NULL, NULL);
 	/* the following specifies an identifier */
 	tvbparse_wanted_t *want_identifier = tvbparse_set_seq(-1, NULL, NULL, NULL,
 		want_identifier_str,
