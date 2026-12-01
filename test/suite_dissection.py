@@ -120196,6 +120196,29 @@ class TestDissectOpaMad:
                 fields=('opa.etype', '_ws.col.protocol'))
         assert [l.split('\t', 1)[1] for l in lines] == ['0x0800\tUDP', '0x0806\tARP']
 
+    def test_opa_mad_sa_record_overlap(self, cmd_tshark, test_env, capture_file):
+        '''opa_mad_sa_overlap.pcap.gz, SA VLArbitrationTableRecord responses on
+        TCP 3245: with AttributeOffset 1 (frame 4) each record only sees its own
+        8 bytes, so the tree stays small and has neither the "Dissector bug"
+        nor the one million items limit (see "OPA-MAD: Confine SA records and
+        aggregates to their length"); a response with two valid 264-byte
+        records (frame 5) decodes both, with no malformed packet.'''
+        import re
+        cap = capture_file('opa_mad_sa_overlap.pcap.gz')
+        for passes in ((), ('-2',)):
+            def tree(n):
+                return subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                        '-Y', f'frame.number == {n}', '-V'),
+                        encoding='utf-8', env=test_env, timeout=120)
+            overlap = tree(4)
+            assert len(overlap.splitlines()) < 300
+            assert 'Dissector bug' not in overlap and '1000000' not in overlap
+            assert 'Record 0:' in overlap
+            normal = tree(5)
+            assert len(re.findall(r'Attribute \(VLArbitrationTableRecord\) Record \d+:', normal)) == 2
+            assert 'Malformed' not in normal
+            assert 'VL: 0x01' in normal and 'VL: 0x02' in normal
+
 
 class TestDissectOpaSnc:
     '''Omni-Path SnC (Snoop and Capture metadata) header in ERF records of
