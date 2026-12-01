@@ -18,6 +18,7 @@
 
 #include <epan/packet.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
 
 /* Prototypes */
 void proto_reg_handoff_nns(void);
@@ -68,6 +69,9 @@ dissect_nns(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
     tvbuff_t        *nt_tvb;
     int             remaining;
     struct nns_session_state *session_state;
+    unsigned        *call_idx;
+    unsigned        pdu_key;
+    bool            is_data;
 
     if (tvb_reported_length(tvb) < MS_NNS_MIN_LENGTH)
         return 0;
@@ -87,11 +91,27 @@ dissect_nns(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 
     nns_tree = proto_item_add_subtree(ti, ett_nns);
 
+    /* The decision between a Handshake record and a Data record depends on
+     * the state left by earlier frames. Make it on the first pass only and
+     * remember it per frame and per call within the frame. */
+    call_idx = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_nns, 0);
+    if (!call_idx) {
+        call_idx = wmem_new0(pinfo->pool, unsigned);
+        p_add_proto_data(pinfo->pool, pinfo, proto_nns, 0, call_idx);
+    }
+    pdu_key = ++(*call_idx);
+    if (PINFO_FD_VISITED(pinfo)) {
+        is_data = (GPOINTER_TO_UINT(p_get_proto_data(wmem_file_scope(), pinfo, proto_nns, pdu_key)) == 2);
+    } else {
+        is_data = session_state->handshake_done && session_state->handshake_done < pinfo->num &&
+            !(session_state->first_handshake_done && tvb_get_ntoh24(tvb, offset) == 0x140100);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_nns, pdu_key, GUINT_TO_POINTER(is_data ? 2 : 1));
+    }
+
     /* As it is unknown if there is a one-way Handshake Done or a two-way Handshake Done we check the first frame
      * after the first Handshake Done if it looks like a Handshake Done message (0x140100). */
 
-    if ( session_state->handshake_done && session_state->handshake_done < pinfo->num &&
-            !(session_state->first_handshake_done && tvb_get_ntoh24(tvb, offset) == 0x140100)) {
+    if (is_data) {
         proto_tree_add_item_ret_uint(nns_tree, hf_nns_payload_size, tvb, offset, 4, ENC_LITTLE_ENDIAN, &payload_size);
         offset += 4;
         col_append_str(pinfo->cinfo, COL_INFO, "Data");
@@ -104,7 +124,9 @@ dissect_nns(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
             }
             proto_tree_add_item(nns_tree, hf_nns_payload, tvb, offset, payload_size, ENC_NA);
             offset += payload_size;
-            session_state->first_handshake_done = false;
+            if (!PINFO_FD_VISITED(pinfo)) {
+                session_state->first_handshake_done = false;
+            }
         }
     }
     else {
@@ -132,7 +154,7 @@ dissect_nns(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
             }
             offset += payload_size;
         }
-        if ( message_id == MS_NNS_MESSAGE_HANDSHAKE_DONE) {
+        if ( message_id == MS_NNS_MESSAGE_HANDSHAKE_DONE && !PINFO_FD_VISITED(pinfo)) {
             session_state->handshake_done = pinfo->num;
             session_state->first_handshake_done = (session_state->first_handshake_done ? false : true);
         }
