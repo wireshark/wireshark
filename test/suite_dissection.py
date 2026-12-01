@@ -109544,6 +109544,38 @@ class TestDissectMultipart:
             assert 'hello world hello world hello world' in stdout
             assert 'Malformed' not in stdout
 
+    def test_multipart_inflate_limit(self, cmd_tshark, capture_file, test_env):
+        '''multipart_inflate_limit.pcap.gz (Bound the inflated size of parts
+        per frame, bec8f021ec): frame 1 is an HTTP POST whose deflate
+        part holds a multipart with a short text, a part that inflates to
+        16 MiB minus the other inflated octets and two more parts. The
+        inflated octets of the frame add up to the 16 MiB limit, so the first
+        short text is inflated and the two parts after the large one are not
+        inflated and get the mime_multipart.uncompress_limit expert info (a
+        warning). Frame 2 has an ordinary deflate part that is inflated.
+        One and two passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('multipart_inflate_limit.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2']
+            limit = 'Uncompressed data limit for this frame reached, part not inflated'
+            assert rows[0][1] == ','.join([limit] * 2)
+            assert rows[1][1] == ''
+            assert rows[0][2] == rows[1][2] == ''
+            results.append(rows)
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('multipart_inflate_limit.pcap.gz'),
+                    '-V', '-Y', 'mime_multipart',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert count_output(stdout, 'a short inflated text') == 2
+            assert count_output(stdout, r'application/x-zero \(16737216 bytes\)') == 1
+        assert results[0] == results[1]
+
 
 class TestDissectMux27010:
     '''GSM 07.10 / 27.010 multiplexer frames (LINKTYPE_MUX27010, 236) from
