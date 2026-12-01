@@ -108225,6 +108225,25 @@ class TestDissectMrcpv2:
                           ['frame.number', 'tcp.dstport', 'mrcpv2.reqID', 'mrcpv2.status_code'])
         assert out == ['68\t30100\t1\t', '69\t40001\t1\t200']
 
+    def test_mrcpv2_bad_length(self, cmd_tshark, capture_file, test_env):
+        '''mrcpv2_badlen.pcap.gz has two connections to port 6075 that start
+        with a message length of "0" and with a start line without a space,
+        followed by five segments each. The first segment of each is reported
+        as a malformed PDU and no segment is buffered: no frame is
+        reassembled into another, in one and two passes (get_mrcpv2_pdu_len()
+        returned 0, which asks TCP for one more segment, until the end).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mrcpv2_badlen.pcap.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['4', '13']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mrcpv2_badlen.pcap.gz'),
+                    '-Y', 'tcp.reassembled_in || tcp.segments', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert count_output(stdout) == 0
+
 
 class TestDissectMrd:
     '''MRD (Multicast Router Discovery) over IGMP (RFC 4286 types 0x30-0x32,
