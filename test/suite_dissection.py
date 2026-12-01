@@ -112839,6 +112839,43 @@ class TestDissectNetgearEnsemble:
         ]
 
 
+class TestDissectNetflow:
+    '''NetFlow and IPFIX (cflow) from the synthetic capture
+    netflow_limits.pcap.gz: a subTemplateList fan-out, templates with
+    chosen observation domain IDs and IPFIX over TCP with Length 0.'''
+
+    def test_netflow_limits(self, cmd_tshark, capture_file, test_env):
+        '''Frame 1 (UDP) has four subTemplateList fields of fixed length 6
+        whose items overlap; the items are confined to their field and the
+        message is dissected without a blow-up, ending in a malformed item
+        ("NetFlow: Confine a subTemplateList to its field"). Frames 2-9
+        are templates 256-263 whose observation domain IDs made every old
+        hash equal; each template and its data set decode ("NetFlow: Use
+        a seeded hash for the template table"). Frames 10-15 are an IPFIX
+        message with Length 0 over TCP, in segments of 100 bytes; every
+        segment is dissected and none waits for more data (frame 10 shows
+        the "FlowSets impossible" error) ("NetFlow: Fix the PDU length
+        over TCP"). One pass and two passes give the same
+        result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('netflow_limits.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-ecflow.template_id', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert len(rows) == 15
+            assert all(r[1] == 'CFLOW' for r in rows)
+            assert rows[0][2] == '256,257'
+            assert rows[0][3] != ''
+            assert [r[2] for r in rows[1:9]] == [str(t) for t in range(256, 264)]
+            assert [r[3] for r in rows[1:]] == [''] * 8 + ['_ws.malformed'] + [''] * 5
+            assert all(r[2] == '' for r in rows[9:])
+        assert outputs[0] == outputs[1]
+
+
 class TestDissectNetlink:
     '''Linux netlink (LINKTYPE_NETLINK) from the synthetic capture
     netlink_coverage.pcap.gz: control messages, rtnetlink messages with
