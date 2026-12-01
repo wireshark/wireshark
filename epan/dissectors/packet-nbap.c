@@ -6437,6 +6437,7 @@ static expert_field ei_nbap_no_find_port_info;
 static expert_field ei_nbap_no_set_comm_context_id;
 static expert_field ei_nbap_hsdsch_entity_not_specified;
 static expert_field ei_nbap_invalid_transport_format;
+static expert_field ei_nbap_too_many_ddi_entries;
 
 static int proto_fp;
 
@@ -6543,7 +6544,7 @@ typedef struct nbap_ib_segment_t {
 
 static nbap_ib_segment_t* nbap_parse_ib_sg_data_var1(packet_info *pinfo, tvbuff_t *tvb,bool is_short)
 {
-  uint8_t bit_length;
+  unsigned bit_length;
   uint8_t* data;
   nbap_ib_segment_t* output;
   if ( tvb_captured_length(tvb) < 2 ) {
@@ -10447,9 +10448,13 @@ nbap_hsdsch_channel_info = nbap_private_data->nbap_hsdsch_channel_info;
                                CONVERSATION_UDP, nbap_hsdsch_channel_info[i].crnc_port, 0, NO_ADDR_B);
             if(conversation != NULL){
                 umts_fp_conversation_info = (umts_fp_conversation_info_t *)conversation_get_proto_data(conversation, proto_fp);
-                DISSECTOR_ASSERT(umts_fp_conversation_info != NULL);
+                /* Only HS-DSCH conversations have an fp_hsdsch_channel_info_t */
+                if (umts_fp_conversation_info == NULL || umts_fp_conversation_info->channel_specific_info == NULL ||
+                    (umts_fp_conversation_info->channel != CHANNEL_HSDSCH &&
+                     umts_fp_conversation_info->channel != CHANNEL_HSDSCH_COMMON)) {
+                    continue;
+                }
                 fp_hsdsch_channel_info = (fp_hsdsch_channel_info_t*)umts_fp_conversation_info->channel_specific_info;
-                DISSECTOR_ASSERT(fp_hsdsch_channel_info != NULL);
                 fp_hsdsch_channel_info->hrnti = nbap_private_data->hrnti;
             }
          }
@@ -70616,6 +70621,7 @@ void proto_register_nbap(void)
     { &ei_nbap_no_find_port_info, { "nbap.no_find_port_info", PI_MALFORMED, PI_WARN, "Couldn't not find port information for reconfigured E-DCH flow, unable to reconfigure", EXPFILL }},
     { &ei_nbap_hsdsch_entity_not_specified, { "nbap.hsdsch_entity_not_specified", PI_MALFORMED,PI_ERROR, "HSDSCH Entity not specified!", EXPFILL }},
     { &ei_nbap_invalid_transport_format, { "nbap.invalid_transport_format", PI_MALFORMED, PI_WARN, "Invalid transport format", EXPFILL }},
+    { &ei_nbap_too_many_ddi_entries, { "nbap.too_many_ddi_entries", PI_MALFORMED, PI_WARN, "Too many E-DCH DDI entries, ignoring the excess", EXPFILL }},
   };
 
   expert_module_t* expert_nbap;
