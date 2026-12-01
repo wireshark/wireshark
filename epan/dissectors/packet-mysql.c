@@ -1586,10 +1586,19 @@ typedef enum mysql_resultset_fmt {
 
 #define MAX_MY_METADATA_COUNT INT16_MAX // Arbitrary; is 32k enough?
 typedef struct {
+	uint16_t flags;
+	uint8_t type;
+	unsigned encoding;
+} my_metadata_t;
+
+/* The announced number of entries (taken from the packet) and the
+ * entries received so far. The entries are appended as the definitions
+ * are dissected, so the memory used follows the bytes received and
+ * not the announced count. The array is shared between copies of the
+ * list. */
+typedef struct {
 	uint16_t count;
-	uint16_t* flags;
-	uint8_t* types;
-	unsigned* encodings;
+	wmem_array_t *metas;
 } my_metadata_list_t;
 
 /* Data for the entire conversation. Most data is fixed once known.
@@ -1719,6 +1728,47 @@ mysql_check_length(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offs
 		THROW(ReportedBoundsError);
 	}
 	return (unsigned)len;
+}
+
+static my_metadata_list_t *
+mysql_new_metadata_list(wmem_allocator_t *scope, unsigned count)
+{
+	my_metadata_list_t *list = wmem_new(scope, my_metadata_list_t);
+
+	list->count = (uint16_t)count;
+	list->metas = wmem_array_new(scope, sizeof(my_metadata_t));
+	return list;
+}
+
+/* Entries which have not been received (yet) are all zero. */
+static my_metadata_t
+mysql_get_metadata(const my_metadata_list_t *list, unsigned pos)
+{
+	my_metadata_t zero = { 0, 0, 0 };
+
+	if (list->metas == NULL || pos >= list->count || pos >= wmem_array_get_count(list->metas))
+		return zero;
+	return *(my_metadata_t *)wmem_array_index(list->metas, pos);
+}
+
+/* Entries are normally set in order. A gap (lost frames) is filled
+ * only if it is small; the entry is dropped otherwise. */
+static void
+mysql_set_metadata(const my_metadata_list_t *list, unsigned pos, const my_metadata_t *meta)
+{
+	my_metadata_t zero = { 0, 0, 0 };
+	unsigned len;
+
+	if (list->metas == NULL || pos >= list->count)
+		return;
+	len = wmem_array_get_count(list->metas);
+	if (pos > len + 256)
+		return;
+	while (len <= pos) {
+		wmem_array_append_one(list->metas, zero);
+		len++;
+	}
+	*(my_metadata_t *)wmem_array_index(list->metas, pos) = *meta;
 }
 
 static int mysql_field_add_lestring(tvbuff_t *tvb, int offset, proto_tree *tree, int field, unsigned encoding);
@@ -2892,7 +2942,9 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 		if (stmt_data != NULL) {
 			uint16_t data_param = tvb_get_letohs(tvb, offset);
 			if (stmt_data->param_metas.count > data_param) {
-				stmt_data->param_metas.flags[data_param] |= MYSQL_PARAM_FLAG_STREAMED;
+				my_metadata_t meta = mysql_get_metadata(&stmt_data->param_metas, data_param);
+				meta.flags |= MYSQL_PARAM_FLAG_STREAMED;
+				mysql_set_metadata(&stmt_data->param_metas, data_param, &meta);
 			}
 		}
 
@@ -2934,12 +2986,14 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 				tf = proto_tree_add_item(req_tree, hf_mariadb_bulk_paramtypes, tvb, offset, -1, ENC_NA);
 				param_tree = proto_item_add_subtree(tf, ett_exec_param);
 				for (stmt_pos = 0; stmt_pos < stmt_data->param_metas.count; stmt_pos++) {
-					stmt_data->param_metas.types[stmt_pos] = tvb_get_uint8(tvb, offset);
+					my_metadata_t meta = mysql_get_metadata(&stmt_data->param_metas, (unsigned)stmt_pos);
+					meta.type = tvb_get_uint8(tvb, offset);
 					proto_tree_add_item(param_tree, hf_mysql_fld_type, tvb, offset, 1, ENC_NA);
 					offset+= 1;
-					stmt_data->param_metas.flags[stmt_pos] = tvb_get_uint8(tvb, offset);
+					meta.flags = tvb_get_uint8(tvb, offset);
 					proto_tree_add_item(param_tree, hf_mysql_exec_unsigned, tvb, offset, 1, ENC_NA);
 					offset+= 1;
+					mysql_set_metadata(&stmt_data->param_metas, (unsigned)stmt_pos, &meta);
 				}
 			}
 			while (tvb_reported_length_remaining(tvb, offset) > 0){
@@ -2957,7 +3011,7 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 					if (!indicator) {
 						int dissector_index= 0;
 						while (mysql_exec_dissectors[dissector_index].dissector != NULL) {
-							if (mysql_exec_dissectors[dissector_index].type == stmt_data->param_metas.types[stmt_pos])
+							if (mysql_exec_dissectors[dissector_index].type == mysql_get_metadata(&stmt_data->param_metas, (unsigned)stmt_pos).type)
 	/*	&&
 								mysql_exec_dissectors[dissector_index].unsigned_flag == stmt_data->param_flags[stmt_pos]) */
 							{
@@ -3037,7 +3091,7 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 							// this means we don't have flags for them.
 							flags = 0;
 						} else {
-							flags = (uint8_t)stmt_data->param_metas.flags[stmt_pos];
+							flags = (uint8_t)mysql_get_metadata(&stmt_data->param_metas, (unsigned)stmt_pos).flags;
 						}
 						if (!mysql_dissect_exec_param(req_tree, tvb, &offset, &param_offset,
 									      flags, pinfo, encoding,
@@ -3770,11 +3824,7 @@ mysql_dissect_result_header(tvbuff_t *tvb, packet_info *pinfo, int offset,
 		expert_add_info_format(pinfo, tree, &ei_mysql_invalid_length, "Invalid length: %" PRIu64, num_fields);
 		return tvb_reported_length_remaining(tvb, 0);
 	} else if (send_meta) {
-		field_metas = wmem_new(wmem_file_scope(), my_metadata_list_t);
-		field_metas->count = (uint16_t)num_fields;
-		field_metas->flags = (uint16_t *)wmem_alloc0_array(wmem_file_scope(), uint16_t, (size_t)num_fields);
-		field_metas->types = (uint8_t *)wmem_alloc0_array(wmem_file_scope(), uint8_t, (size_t)num_fields);
-		field_metas->encodings = (unsigned *)wmem_alloc0_array(wmem_file_scope(), unsigned, (size_t)num_fields);
+		field_metas = mysql_new_metadata_list(wmem_file_scope(), (unsigned)num_fields);
 		mysql_set_field_metas(pinfo, conn_data, field_metas);
 	} else {
 		if (my_frame_data->stmt_id) {
@@ -3960,11 +4010,13 @@ mysql_dissect_field_packet(tvbuff_t *tvb, proto_item *pi _U_, int offset, proto_
 				expert_add_info_format(pinfo, tree, &ei_mysql_invalid_length, "Invalid length: %" PRIu64, fieldpos);
 				return tvb_reported_length_remaining(tvb, 0);
 			}
-			my_frame_data->field_metas.types[fieldpos] = fld_type;
-			my_frame_data->field_metas.flags[fieldpos] = fld_flag;
+			my_metadata_t meta = mysql_get_metadata(&my_frame_data->field_metas, (unsigned)fieldpos);
+			meta.type = fld_type;
+			meta.flags = fld_flag;
 			if (conn_data->clnt_caps & MYSQL_CAPS_CU) {
-				my_frame_data->field_metas.encodings[fieldpos] = fld_encoding;
+				meta.encoding = fld_encoding;
 			}
+			mysql_set_metadata(&my_frame_data->field_metas, (unsigned)fieldpos, &meta);
 		}
 	}
 	/* If the state is PREPARED_PARAMETERS, then the information is about
@@ -3991,7 +4043,7 @@ mysql_dissect_text_row_packet(tvbuff_t *tvb, int offset, proto_tree *tree, const
 	unsigned encoding;
 	while (tvb_reported_length_remaining(tvb, offset) > 0) {
 		if (fieldpos < my_frame_data->field_metas.count) {
-			encoding = my_frame_data->field_metas.encodings[fieldpos];
+			encoding = mysql_get_metadata(&my_frame_data->field_metas, fieldpos).encoding;
 		} else {
 			encoding = my_frame_data->encoding_results;
 		}
@@ -4025,10 +4077,9 @@ mysql_dissect_binary_row_packet(tvbuff_t *tvb, packet_info *pinfo, proto_item *p
 				// data is not null
 				if (tvb_reported_length_remaining(tvb, offset) > 0) {
 					bf_tree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_mysql_binary_field, &ti, "Binary Field");
+					my_metadata_t meta = mysql_get_metadata(&my_frame_data->field_metas, fieldpos);
 					if (!mysql_dissect_binary_row_value(tvb, pinfo, pi, &offset, bf_tree,
-					                                    my_frame_data->field_metas.types[fieldpos],
-					                                    my_frame_data->field_metas.flags[fieldpos],
-														my_frame_data->field_metas.encodings[fieldpos]))
+					                                    meta.type, meta.flags, meta.encoding))
 						break;
 				}
 			} else {
@@ -4066,8 +4117,6 @@ mysql_dissect_response_prepare(tvbuff_t *tvb, packet_info *pinfo, int offset, pr
 {
 	my_stmt_data_t *stmt_data;
 	my_metadata_list_t *field_metas;
-	my_metadata_list_t *param_metas;
-
 	uint32_t stmt_id;
 	uint16_t stmt_num_fields;
 	uint16_t stmt_num_params;
@@ -4092,25 +4141,12 @@ mysql_dissect_response_prepare(tvbuff_t *tvb, packet_info *pinfo, int offset, pr
 		}
 #endif
 
-		stmt_data = wmem_new(wmem_file_scope(), struct my_stmt_data);
-		param_metas = wmem_new(wmem_file_scope(), my_metadata_list_t);
-		param_metas->count = stmt_num_params;
-		param_metas->flags = (uint16_t *)wmem_alloc0_array(wmem_file_scope(), uint16_t, param_metas->count);
-		param_metas->types = (uint8_t *)wmem_alloc0_array(wmem_file_scope(), uint8_t, param_metas->count);
-		/* parameters always come from the client, and so are always in
-		 * character_set_client, so this should not be used. We can
-		 * allocate it to reduce the chance of deferencing a NULL
-		 * pointer dereference, but perhaps the parameter metadata
-		 * should be a different type. */
-		param_metas->encodings = (unsigned *)wmem_alloc0_array(wmem_file_scope(), unsigned, param_metas->count);
-		stmt_data->param_metas = *param_metas;
-
-		field_metas = wmem_new(wmem_file_scope(), my_metadata_list_t);
-		field_metas->count = stmt_num_fields;
-		field_metas->flags = (uint16_t *)wmem_alloc0_array(wmem_file_scope(), uint16_t, field_metas->count);
-		field_metas->types = (uint8_t *)wmem_alloc0_array(wmem_file_scope(), uint8_t, field_metas->count);
-		field_metas->encodings = (unsigned *)wmem_alloc0_array(wmem_file_scope(), unsigned, field_metas->count);
-		stmt_data->field_metas = *field_metas;
+		stmt_data = wmem_new0(wmem_file_scope(), struct my_stmt_data);
+		/* The parameter and field definitions follow in later
+		 * packets; the entries are added as they are dissected. */
+		stmt_data->param_metas = *mysql_new_metadata_list(wmem_file_scope(), stmt_num_params);
+		stmt_data->field_metas = *mysql_new_metadata_list(wmem_file_scope(), stmt_num_fields);
+		field_metas = &stmt_data->field_metas;
 
 		wmem_tree_insert32(conn_data->stmts, stmt_id, stmt_data);
 
