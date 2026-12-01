@@ -312,14 +312,18 @@ dissect_negoex_nego_message(tvbuff_t *tvb,
 
     for (i = 0; i < extension_vector_count; i++) {
       uint32_t byte_vector_offset, byte_vector_count;
+      uint64_t vec_offset;
       proto_tree *bv_tree;
 
       /*
        * Dissect these things ... they consist of a byte vector, so we
        * add a subtree and point to the relevant bytes
        */
-      byte_vector_offset = tvb_get_letohl(tvb, offset);
-      byte_vector_count = tvb_get_letohs(tvb, offset + 4);
+      vec_offset = (uint64_t)extension_vector_offset + (uint64_t)i * 8;
+      if (vec_offset > INT32_MAX)
+        break;
+      byte_vector_offset = tvb_get_letohl(tvb, (int)vec_offset);
+      byte_vector_count = tvb_get_letohs(tvb, (int)vec_offset + 4);
 
       bv_tree = proto_tree_add_subtree_format(extension_vector, tvb,
                                   extension_vector_offset + i * 8, 8,
