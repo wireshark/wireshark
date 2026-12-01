@@ -192,11 +192,7 @@ workflow:
 
 .build-windows:
   variables:
-    # Keep the ccache cache in the runner's persistent builds directory,
-    # next to the libraries, instead of uploading and downloading it.
-    # The runners run jobs concurrently, and each slot has its own
-    # directory and so its own cache.
-    CCACHE_DIR: "$CI_PROJECT_DIR\\..\\ccache"
+    CCACHE_DIR: "C:\\cache\\ccache"
     CCACHE_MAXSIZE: "5G"
     AQT_HOST: "windows"
     AQT_ARCH: "msvc2022_64"
