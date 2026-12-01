@@ -75,6 +75,7 @@ static expert_field ei_nbap_no_find_port_info;
 static expert_field ei_nbap_no_set_comm_context_id;
 static expert_field ei_nbap_hsdsch_entity_not_specified;
 static expert_field ei_nbap_invalid_transport_format;
+static expert_field ei_nbap_too_many_ddi_entries;
 
 extern int proto_fp;
 
@@ -844,6 +845,7 @@ void proto_register_nbap(void)
     { &ei_nbap_no_find_port_info, { "nbap.no_find_port_info", PI_MALFORMED, PI_WARN, "Couldn't not find port information for reconfigured E-DCH flow, unable to reconfigure", EXPFILL }},
     { &ei_nbap_hsdsch_entity_not_specified, { "nbap.hsdsch_entity_not_specified", PI_MALFORMED,PI_ERROR, "HSDSCH Entity not specified!", EXPFILL }},
     { &ei_nbap_invalid_transport_format, { "nbap.invalid_transport_format", PI_MALFORMED, PI_WARN, "Invalid transport format", EXPFILL }},
+    { &ei_nbap_too_many_ddi_entries, { "nbap.too_many_ddi_entries", PI_MALFORMED, PI_WARN, "Too many E-DCH DDI entries, ignoring the excess", EXPFILL }},
   };
 
   expert_module_t* expert_nbap;

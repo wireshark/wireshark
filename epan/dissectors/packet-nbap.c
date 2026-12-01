@@ -6554,7 +6554,7 @@ typedef struct nbap_ib_segment_t {
 
 static nbap_ib_segment_t* nbap_parse_ib_sg_data_var1(packet_info *pinfo, tvbuff_t *tvb,bool is_short)
 {
-  unsigned bit_length;
+  uint8_t bit_length;
   uint8_t* data;
   nbap_ib_segment_t* output;
   if ( tvb_captured_length(tvb) < 2 ) {
@@ -18438,8 +18438,12 @@ nbap_edch_channel_info = nbap_private_data->nbap_edch_channel_info;
         return offset;
 
     no_ddi_entries = fp_edch_channel_info->no_ddi_entries = nbap_edch_channel_info[e_dch_macdflow_id].no_ddi_entries;
-    /* This should always hold because of the PER sequence constraint. */
-    DISSECTOR_ASSERT_CMPINT(no_ddi_entries, <=, MAX_EDCH_DDIS);
+    /* The count comes from the shared num_items, which nested lists in
+     * extensions can change, so it is not bounded by the PER constraint. */
+    if (no_ddi_entries > MAX_EDCH_DDIS) {
+        no_ddi_entries = fp_edch_channel_info->no_ddi_entries = MAX_EDCH_DDIS;
+        expert_add_info(actx->pinfo, NULL, &ei_nbap_too_many_ddi_entries);
+    }
     for (i = 0; i < no_ddi_entries; i++) {
         fp_edch_channel_info->edch_ddi[i]            = nbap_edch_channel_info[e_dch_macdflow_id].edch_ddi[i];
         fp_edch_channel_info->edch_macd_pdu_size[i]  = nbap_edch_channel_info[e_dch_macdflow_id].edch_macd_pdu_size[i];
@@ -18731,8 +18735,12 @@ nbap_private_data->num_items = 1;
         return offset;
 
     no_ddi_entries = fp_edch_channel_info->no_ddi_entries = nbap_edch_channel_info[e_dch_macdflow_id].no_ddi_entries;
-    /* This should always hold because of the PER sequence constraint. */
-    DISSECTOR_ASSERT_CMPINT(no_ddi_entries, <=, MAX_EDCH_DDIS);
+    /* The count comes from the shared num_items, which nested lists in
+     * extensions can change, so it is not bounded by the PER constraint. */
+    if (no_ddi_entries > MAX_EDCH_DDIS) {
+        no_ddi_entries = fp_edch_channel_info->no_ddi_entries = MAX_EDCH_DDIS;
+        expert_add_info(actx->pinfo, NULL, &ei_nbap_too_many_ddi_entries);
+    }
     for (i = 0; i < no_ddi_entries; i++) {
         fp_edch_channel_info->edch_ddi[i]            = nbap_edch_channel_info[e_dch_macdflow_id].edch_ddi[i];
         fp_edch_channel_info->edch_macd_pdu_size[i]  = nbap_edch_channel_info[e_dch_macdflow_id].edch_macd_pdu_size[i];
