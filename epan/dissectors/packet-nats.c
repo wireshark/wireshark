@@ -128,11 +128,13 @@ static nats_tvb_info_t* get_or_create_tvb_info(packet_info* pinfo)
     if (!PINFO_FD_VISITED(pinfo) && tvb_info == NULL)
     {
         tvb_info = wmem_alloc(wmem_file_scope(), sizeof(nats_tvb_info_t));
+        /* Keyed by the offset of the PDU in the tvb, as a frame can carry
+         * several PDUs that use the same subject */
         tvb_info->req_table =
-            wmem_map_new(wmem_file_scope(), g_str_hash, g_str_equal);
+            wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
 
         tvb_info->rsp_table =
-            wmem_map_new(wmem_file_scope(), g_str_hash, g_str_equal);
+            wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
 
         p_set_proto_data(wmem_file_scope(), pinfo, proto_nats, 0, tvb_info);
     }
@@ -316,7 +318,7 @@ static void nats_dissector_search(const char* table_name _U_, ftenum_t selector_
     //       But for now support only upper level dissectors
     //       which subscribe to exactly one subject (no wildcards)
     //       or all subjects using the ">" wildcard
-    if (context->dissector == NULL && strncmp(subject_regexp, context->subject, context->subject_length) == 0)
+    if (context->dissector == NULL && strcmp(subject_regexp, context->subject) == 0)
     {
         context->dissector = dissector_handle;
     }
@@ -426,7 +428,7 @@ static int dissect_nats_with_payload(tvbuff_t* tvb, unsigned offset, unsigned ne
             req_info->rsp_frame_num = pinfo->fd->num;
             req_info->rsp_abs_ts = pinfo->abs_ts;
 
-            wmem_map_insert(tvb_info->rsp_table, wmem_strdup(wmem_file_scope(), token_subject.value), req_info);
+            wmem_map_insert(tvb_info->rsp_table, GUINT_TO_POINTER(offset), req_info);
             wmem_map_remove(conv_data->matches_table, token_subject.value);
         }
 
@@ -446,7 +448,7 @@ static int dissect_nats_with_payload(tvbuff_t* tvb, unsigned offset, unsigned ne
             new_req_info->req_frame_num = pinfo->fd->num;
             new_req_info->req_abs_ts = pinfo->abs_ts;
 
-            wmem_map_insert(tvb_info->req_table, key, new_req_info);
+            wmem_map_insert(tvb_info->req_table, GUINT_TO_POINTER(offset), new_req_info);
             wmem_map_insert(conv_data->matches_table, key, new_req_info);
         }
     }
@@ -470,7 +472,7 @@ static int dissect_nats_with_payload(tvbuff_t* tvb, unsigned offset, unsigned ne
         if (tvb_info)
         {
             nats_request_info_t* req_info =
-                wmem_map_lookup(tvb_info->rsp_table, token_subject.value);
+                wmem_map_lookup(tvb_info->rsp_table, GUINT_TO_POINTER(offset));
             if (req_info && req_info->req_subject)
             {
                 subject = req_info->req_subject;
@@ -500,7 +502,7 @@ static int dissect_nats_with_payload(tvbuff_t* tvb, unsigned offset, unsigned ne
     if (tvb_info)
     {
         nats_request_info_t* req_info =
-            wmem_map_lookup(tvb_info->rsp_table, token_subject.value);
+            wmem_map_lookup(tvb_info->rsp_table, GUINT_TO_POINTER(offset));
         if (req_info)
         {
             nstime_t delta;
@@ -519,7 +521,7 @@ static int dissect_nats_with_payload(tvbuff_t* tvb, unsigned offset, unsigned ne
         if (token_reply_to)
         {
             nats_request_info_t* rsp_info =
-                wmem_map_lookup(tvb_info->req_table, token_reply_to->value);
+                wmem_map_lookup(tvb_info->req_table, GUINT_TO_POINTER(offset));
 
             if (rsp_info && rsp_info->rsp_frame_num)
             {
@@ -1117,8 +1119,9 @@ dissect_nats(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_
 
 static void nats_prompt(packet_info *pinfo, char* result)
 {
+    const char *subject = (const char *)p_get_proto_data(pinfo->pool, pinfo, proto_nats, pinfo->curr_layer_num);
     snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "Nats subject %s as",
-             (char *)p_get_proto_data(pinfo->pool, pinfo, proto_nats, pinfo->curr_layer_num));
+             subject ? subject : "");
 }
 
 static void *nats_value(packet_info *pinfo)
