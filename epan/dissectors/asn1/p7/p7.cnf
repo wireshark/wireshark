@@ -315,43 +315,61 @@ RTSE-apdus	B	"2.6.0.2.10"	"id-as-ms-rtse"
 
 #.FN_PARS	AttributeType	FN_VARIANT = _str VAL_PTR = &actx->external.direct_reference
 
+#.FN_HDR	Attribute
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	AttributeValueAssertion
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	FilterItem/substrings
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	MatchingRuleAssertion
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	Summary/present/_item
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	OrderedAttribute
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	AutoActionRegistration
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	AutoActionError
+	actx->external.direct_reference = NULL;
+
+#.FN_HDR	PAR-attribute-error/problems/_item
+	actx->external.direct_reference = NULL;
+
 #.FN_BODY 	Attribute/attribute-values/_item
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY 	AttributeValueAssertion/attribute-value
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY 	FilterItem/substrings/strings/_item/initial
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY 	FilterItem/substrings/strings/_item/any
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY 	FilterItem/substrings/strings/_item/final
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY 	MatchingRuleAssertion/match-value
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY 	Summary/present/_item/value
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY 	OrderedAttribute/attribute-values/_item/value
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_PARS	AutoActionType	FN_VARIANT = _str VAL_PTR = &actx->external.direct_reference
 
 #.FN_BODY	AutoActionRegistration/registration-parameter
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
 #.FN_BODY	AutoActionError/error-code
@@ -368,12 +386,10 @@ RTSE-apdus	B	"2.6.0.2.10"	"id-as-ms-rtse"
 #.END
 
 #.FN_BODY	AutoActionError/error-parameter
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 #.FN_BODY	PAR-attribute-error/problems/_item/value
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
 #.FN_BODY	MSBindArgument/initiator-name
@@ -384,8 +400,6 @@ RTSE-apdus	B	"2.6.0.2.10"	"id-as-ms-rtse"
 	if ((ora = p1_get_last_oraddress(actx))) {
 		col_append_fstr(actx->pinfo->cinfo, COL_INFO, " (initiator=%%s)", ora);
 	}
-
-#.FN_PARS	SequenceNumber	VAL_PTR = &seqno
 
 #.FN_BODY	NumberRange
 	col_append_str(actx->pinfo->cinfo, COL_INFO, " (range=");
@@ -407,11 +421,19 @@ RTSE-apdus	B	"2.6.0.2.10"	"id-as-ms-rtse"
 		offset = p7_dissect_nested_filter(implicit_tag, actx, tree, tvb, offset, hf_index, nesting);
 	}
 
-#.FN_FTR	NumberRange/from
-	col_append_fstr(actx->pinfo->cinfo, COL_INFO, " from %u", seqno);
+#.FN_BODY	NumberRange/from
+	uint32_t seqno = 0;
 
-#.FN_FTR	NumberRange/to
-	col_append_fstr(actx->pinfo->cinfo, COL_INFO, " to %u", seqno);
+	offset = dissect_ber_constrained_integer(implicit_tag, actx, tree, tvb, offset,
+	                                         0U, ub_messages, hf_index, &seqno);
+	col_append_fstr(actx->pinfo->cinfo, COL_INFO, " from %%u", seqno);
+
+#.FN_BODY	NumberRange/to
+	uint32_t seqno = 0;
+
+	offset = dissect_ber_constrained_integer(implicit_tag, actx, tree, tvb, offset,
+	                                         0U, ub_messages, hf_index, &seqno);
+	col_append_fstr(actx->pinfo->cinfo, COL_INFO, " to %%u", seqno);
 
 #.FN_PARS	SummarizeResult/count	VAL_PTR = &count
 

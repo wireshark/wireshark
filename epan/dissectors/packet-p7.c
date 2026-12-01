@@ -37,8 +37,6 @@
 void proto_register_p7(void);
 void proto_reg_handoff_p7(void);
 
-static uint32_t seqno;
-
 /* Initialize the protocol and registered fields */
 static int proto_p7;
 
@@ -48,6 +46,17 @@ static int proto_p7;
 #define P7_FILTER_DEPTH_STEP 2
 
 static expert_field ei_p7_filter_too_deep;
+
+/* Dissect an attribute value with the dissector for the attribute type seen
+ * last in the enclosing sequence (the sequences that hold a type reset it on
+ * entry, so that a missing type does not leave a stale one behind). */
+static void
+p7_call_attribute_value(tvbuff_t *tvb, unsigned offset, asn1_ctx_t *actx, proto_tree *tree)
+{
+	if (actx->external.direct_reference) {
+		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	}
+}
 
 #define op_ms_submission_control       2
 #define op_ms_message_submission       3
@@ -700,8 +709,7 @@ static unsigned
 dissect_p7_AttributeItem(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // Attribute/attribute-values/_item -> Attribute/attribute-values/_item
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -730,6 +738,8 @@ static const ber_sequence_t Attribute_sequence[] = {
 
 static unsigned
 dissect_p7_Attribute(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    Attribute_sequence, hf_index, ett_p7_Attribute);
 
@@ -761,8 +771,7 @@ static unsigned
 dissect_p7_T_registration_parameter(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // AutoActionRegistration/registration-parameter -> AutoActionRegistration/registration-parameter
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
 
@@ -780,6 +789,8 @@ static const ber_sequence_t AutoActionRegistration_sequence[] = {
 
 static unsigned
 dissect_p7_AutoActionRegistration(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    AutoActionRegistration_sequence, hf_index, ett_p7_AutoActionRegistration);
 
@@ -801,8 +812,7 @@ dissect_p7_T_error_code(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offse
 
 static unsigned
 dissect_p7_T_error_parameter(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   return offset;
@@ -817,6 +827,8 @@ static const ber_sequence_t AutoActionError_set[] = {
 
 static unsigned
 dissect_p7_AutoActionError(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_set(implicit_tag, actx, tree, tvb, offset,
                               AutoActionError_set, hf_index, ett_p7_AutoActionError);
 
@@ -893,7 +905,7 @@ dissect_p7_EntryType(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _
 unsigned
 dissect_p7_SequenceNumber(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_ber_constrained_integer(implicit_tag, actx, tree, tvb, offset,
-                                                            0U, ub_messages, hf_index, &seqno);
+                                                            0U, ub_messages, hf_index, NULL);
 
   return offset;
 }
@@ -1320,9 +1332,12 @@ dissect_p7_PAR_ms_bind_error(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned 
 
 static unsigned
 dissect_p7_T_from_number(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-  offset = dissect_p7_SequenceNumber(implicit_tag, tvb, offset, actx, tree, hf_index);
+	uint32_t seqno = 0;
 
+	offset = dissect_ber_constrained_integer(implicit_tag, actx, tree, tvb, offset,
+	                                         0U, ub_messages, hf_index, &seqno);
 	col_append_fstr(actx->pinfo->cinfo, COL_INFO, " from %u", seqno);
+
 
   return offset;
 }
@@ -1331,9 +1346,12 @@ dissect_p7_T_from_number(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offs
 
 static unsigned
 dissect_p7_T_to_number(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-  offset = dissect_p7_SequenceNumber(implicit_tag, tvb, offset, actx, tree, hf_index);
+	uint32_t seqno = 0;
 
+	offset = dissect_ber_constrained_integer(implicit_tag, actx, tree, tvb, offset,
+	                                         0U, ub_messages, hf_index, &seqno);
 	col_append_fstr(actx->pinfo->cinfo, COL_INFO, " to %u", seqno);
+
 
   return offset;
 }
@@ -1409,8 +1427,7 @@ static unsigned
 dissect_p7_T_attribute_value(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // AttributeValueAssertion/attribute-value -> AttributeValueAssertion/attribute-value
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -1426,6 +1443,8 @@ static const ber_sequence_t AttributeValueAssertion_sequence[] = {
 
 static unsigned
 dissect_p7_AttributeValueAssertion(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    AttributeValueAssertion_sequence, hf_index, ett_p7_AttributeValueAssertion);
 
@@ -1438,8 +1457,7 @@ static unsigned
 dissect_p7_T_initial(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // FilterItem/substrings/strings/_item/initial -> FilterItem/substrings/strings/_item/initial
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -1452,8 +1470,7 @@ static unsigned
 dissect_p7_T_any(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // FilterItem/substrings/strings/_item/any -> FilterItem/substrings/strings/_item/any
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -1466,8 +1483,7 @@ static unsigned
 dissect_p7_T_final(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // FilterItem/substrings/strings/_item/final -> FilterItem/substrings/strings/_item/final
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -1520,6 +1536,8 @@ static const ber_sequence_t T_substrings_sequence[] = {
 
 static unsigned
 dissect_p7_T_substrings(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    T_substrings_sequence, hf_index, ett_p7_T_substrings);
 
@@ -1532,8 +1550,7 @@ static unsigned
 dissect_p7_T_match_value(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // MatchingRuleAssertion/match-value -> MatchingRuleAssertion/match-value
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -1550,6 +1567,8 @@ static const ber_sequence_t MatchingRuleAssertion_sequence[] = {
 
 static unsigned
 dissect_p7_MatchingRuleAssertion(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    MatchingRuleAssertion_sequence, hf_index, ett_p7_MatchingRuleAssertion);
 
@@ -1918,8 +1937,7 @@ static unsigned
 dissect_p7_SummaryPresentItemValue(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // Summary/present/_item/value -> Summary/present/_item/value
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -1936,6 +1954,8 @@ static const ber_sequence_t T_summary_present_item_sequence[] = {
 
 static unsigned
 dissect_p7_T_summary_present_item(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    T_summary_present_item_sequence, hf_index, ett_p7_T_summary_present_item);
 
@@ -2637,8 +2657,7 @@ static unsigned
 dissect_p7_OrderedAttributeValue(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // OrderedAttribute/attribute-values/_item/value -> OrderedAttribute/attribute-values/_item/value
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
   decrement_dissection_depth_by_n(actx->pinfo, 1);
@@ -2682,6 +2701,8 @@ static const ber_sequence_t OrderedAttribute_sequence[] = {
 
 static unsigned
 dissect_p7_OrderedAttribute(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    OrderedAttribute_sequence, hf_index, ett_p7_OrderedAttribute);
 
@@ -2930,8 +2951,7 @@ static unsigned
 dissect_p7_T_attr_value(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // PAR-attribute-error/problems/_item/value -> PAR-attribute-error/problems/_item/value
   increment_dissection_depth_by_n(actx->pinfo, 1);
-	if(actx->external.direct_reference)
-		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	p7_call_attribute_value(tvb, offset, actx, tree);
 
 
 
@@ -2949,6 +2969,8 @@ static const ber_sequence_t AttributeProblemItem_set[] = {
 
 static unsigned
 dissect_p7_AttributeProblemItem(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	actx->external.direct_reference = NULL;
+
   offset = dissect_ber_set(implicit_tag, actx, tree, tvb, offset,
                               AttributeProblemItem_set, hf_index, ett_p7_AttributeProblemItem);
 

@@ -32,8 +32,6 @@
 void proto_register_p7(void);
 void proto_reg_handoff_p7(void);
 
-static uint32_t seqno;
-
 /* Initialize the protocol and registered fields */
 static int proto_p7;
 
@@ -43,6 +41,17 @@ static int proto_p7;
 #define P7_FILTER_DEPTH_STEP 2
 
 static expert_field ei_p7_filter_too_deep;
+
+/* Dissect an attribute value with the dissector for the attribute type seen
+ * last in the enclosing sequence (the sequences that hold a type reset it on
+ * entry, so that a missing type does not leave a stale one behind). */
+static void
+p7_call_attribute_value(tvbuff_t *tvb, unsigned offset, asn1_ctx_t *actx, proto_tree *tree)
+{
+	if (actx->external.direct_reference) {
+		call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
+	}
+}
 
 #include "packet-p7-val.h"
 
