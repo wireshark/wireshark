@@ -123,6 +123,8 @@ typedef enum {
     DFVM_STACK_PUSH,        /**< Push a register's value list onto the function argument stack */
     DFVM_STACK_POP,         /**< Pop N entries from the function argument stack */
     DFVM_NOT_ALL_ZERO,      /**< True if not all bytes in the register's values are zero */
+    DFVM_SAVE_ACCUM,        /**< Save the boolean at the top of the stack in a slot */
+    DFVM_XOR_SAVED,         /**< Exclusive OR the boolean at the top of the stack with the one saved in a slot */
     DFVM_NO_OP,             /**< No operation; placeholder or padding instruction */
 } dfvm_opcode_t;
 

@@ -132,6 +132,7 @@ typedef enum {
     STNODE_OP_NOT,           /**< Logical NOT */
     STNODE_OP_AND,           /**< Logical AND */
     STNODE_OP_OR,            /**< Logical OR */
+    STNODE_OP_XOR,           /**< Logical exclusive OR */
     STNODE_OP_ALL_EQ,        /**< All-quantified equality (all values ==) */
     STNODE_OP_ANY_EQ,        /**< Any-quantified equality (any value ==) */
     STNODE_OP_ALL_NE,        /**< All-quantified inequality (all values !=) */

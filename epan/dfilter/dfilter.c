@@ -200,6 +200,7 @@ dfilter_free(dfilter_t *df)
 		g_slist_free_full(df->warnings, g_free);
 
 	g_free(df->registers);
+	g_free(df->saved_accums);
 	g_free(df->expanded_text);
 	g_free(df->syntax_tree_str);
 	g_free(df);
@@ -522,6 +523,8 @@ dfwork_build(dfwork_t *dfw)
 	/* Initialize run-time space */
 	dfilter->num_registers = dfw->next_register;
 	dfilter->registers = g_new0(df_cell_t, dfilter->num_registers);
+	dfilter->num_saved_accums = dfw->next_saved_accum;
+	dfilter->saved_accums = g_new0(bool, dfilter->num_saved_accums);
 
 	return dfilter;
 }

@@ -83,6 +83,9 @@ oper_todisplay(const oper_t *oper)
 		case STNODE_OP_OR:
 			s = "||";
 			break;
+		case STNODE_OP_XOR:
+			s = "^^";
+			break;
 		case STNODE_OP_ALL_EQ:
 			s = "===";
 			break;
@@ -176,6 +179,7 @@ num_operands(stnode_op_t op)
 			return 1;
 		case STNODE_OP_AND:
 		case STNODE_OP_OR:
+		case STNODE_OP_XOR:
 		case STNODE_OP_ALL_EQ:
 		case STNODE_OP_ANY_EQ:
 		case STNODE_OP_ALL_NE:

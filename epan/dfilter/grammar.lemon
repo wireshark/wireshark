@@ -143,22 +143,10 @@ expr(X) ::= expr(Y) TEST_OR(T) expr(Z).
     CHECK_DEPTH(dfs, X);
 }
 
-expr(X) ::= expr(Y) TEST_XOR expr(Z).
+expr(X) ::= expr(Y) TEST_XOR(T) expr(Z).
 {
-    /* If we cared, we could check the XOR token and make all the derived
-     * tokens consistently either symbols or words. */
-
-    stnode_t *A = stnode_new(STTYPE_TEST, NULL, NULL, DFILTER_LOC_EMPTY);
-    sttype_oper_set2(A, STNODE_OP_OR, stnode_dup(Y), stnode_dup(Z));
-
-    stnode_t *B = stnode_new(STTYPE_TEST, NULL, NULL, DFILTER_LOC_EMPTY);
-    sttype_oper_set2(B, STNODE_OP_AND, Y, Z);
-
-    stnode_t *C = stnode_new(STTYPE_TEST, NULL, NULL, DFILTER_LOC_EMPTY);
-    sttype_oper_set1(C, STNODE_OP_NOT, B);
-
-    X = stnode_new_empty(STTYPE_TEST);
-    sttype_oper_set2(X, STNODE_OP_AND, A, C);
+    X = T;
+    sttype_oper_set2(X, STNODE_OP_XOR, Y, Z);
     stnode_merge_location(X, Y, Z);
     CHECK_DEPTH(dfs, X);
 }

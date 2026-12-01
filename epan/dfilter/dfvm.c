@@ -68,6 +68,8 @@ dfvm_opcode_tostr(dfvm_opcode_t code)
 		case DFVM_STACK_PUSH:		return "STACK_PUSH";
 		case DFVM_STACK_POP:		return "STACK_POP";
 		case DFVM_NOT_ALL_ZERO:		return "NOT_ALL_ZERO";
+		case DFVM_SAVE_ACCUM:		return "SAVE_ACCUM";
+		case DFVM_XOR_SAVED:		return "XOR_SAVED";
 		case DFVM_NO_OP:		return "NO_OP";
 	}
 	return "(fix-opcode-string)";
@@ -614,6 +616,11 @@ append_op_args(wmem_strbuf_t *buf, dfvm_insn_t *insn, GSList **stack_print,
 		case DFVM_IF_TRUE_GOTO:
 		case DFVM_IF_FALSE_GOTO:
 			wmem_strbuf_append_printf(buf, "%u", arg1->value.numeric);
+			break;
+
+		case DFVM_SAVE_ACCUM:
+		case DFVM_XOR_SAVED:
+			wmem_strbuf_append_printf(buf, "S%u", arg1->value.numeric);
 			break;
 
 		case DFVM_RETURN:
@@ -1702,6 +1709,14 @@ dfvm_apply_full(dfilter_t *df, proto_tree *tree, GPtrArray **fvals)
 
 			case DFVM_NOT_ALL_ZERO:
 				accum = !all_zero(df, arg1);
+				break;
+
+			case DFVM_SAVE_ACCUM:
+				df->saved_accums[arg1->value.numeric] = accum;
+				break;
+
+			case DFVM_XOR_SAVED:
+				accum = accum != df->saved_accums[arg1->value.numeric];
 				break;
 
 			case DFVM_ALL_CONTAINS:
