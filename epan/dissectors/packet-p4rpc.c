@@ -483,7 +483,7 @@ dissect_one_p4rpc_message( tvbuff_t *tvb, uint32_t offset, uint32_t *seqno _U_,
     uint32_t msg_start = offset;
 
     // add an item to the parent tree and attach a subtree to it
-    proto_item *ti = proto_tree_add_item( tree, proto_p4rpc, tvb, 0, -1, ENC_NA );
+    proto_item *ti = proto_tree_add_item( tree, proto_p4rpc, tvb, msg_start, -1, ENC_NA );
     proto_item *ti_tree = proto_item_add_subtree( ti, ett_p4rpc );
 
     // we need at least MSG_HEADER_LEN bytes to find the message length
@@ -526,6 +526,13 @@ dissect_one_p4rpc_message( tvbuff_t *tvb, uint32_t offset, uint32_t *seqno _U_,
 
         // don't try to dissect past the end of the captured data
         msg_len = tvb_len - MSG_HEADER_LEN;
+    }
+
+    // the item covers this message, not the rest of the tvb
+    {
+        uint32_t item_len = msg_len + MSG_HEADER_LEN;
+        uint32_t remaining = tvb_captured_length_remaining( tvb, msg_start );
+        proto_item_set_len( ti, item_len < remaining ? item_len : remaining );
     }
 
     // process each param {name, value}
@@ -932,9 +939,11 @@ dissect_p4rpc_heur( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
      * Assume that this is a P4RPC packet and set p4rpc as the dissector
      * for the rest of the packets in this conversation.
      */
-    conversation_t *conversation = find_or_create_conversation( pinfo );
-    if( conversation )
-        conversation_set_dissector( conversation, p4rpc_handle );
+    if( !PINFO_FD_VISITED(pinfo) ) {
+        conversation_t *conversation = find_or_create_conversation( pinfo );
+        if( conversation )
+            conversation_set_dissector( conversation, p4rpc_handle );
+    }
 
     // go ahead and dissect it
     int rslt = dissect_p4rpc( tvb, pinfo, tree, NULL );
