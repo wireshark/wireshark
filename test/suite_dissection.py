@@ -116584,6 +116584,24 @@ class TestDissectNrppa:
         assert 'nrppatransactionID: 77' in stdout
         assert 'typeOfError: missing (1)' in stdout
 
+    def test_nrppa_ie_nesting(self, cmd_tshark, capture_file, test_env):
+        '''nrppa_ie_recursion.pcap.gz: a Cause IE nests itself through
+        choice-Extension. Record 1 nests 20 levels (the limit is 8): the
+        nrppa.ie_too_deep expert info, no assertion. Record 2 is valid.
+        One and two passes give the same result.'''
+        cap = capture_file('nrppa_ie_recursion.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            outputs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env))
+            lines = [line.split('\t') for line in outputs[-1].splitlines()]
+            assert [line[:2] for line in lines] == [['1', 'NRPPa'], ['2', 'NRPPa']]
+            assert lines[0][2].split(',').count('IE nesting too deep') == 1
+            assert 'IE nesting too deep' not in lines[1][2]
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectNrRrc:
     CAP = 'nr_rrc_coverage.pcap.gz'
