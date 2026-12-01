@@ -3860,6 +3860,7 @@ zoneset
 zquarter
 zsssr
 zugtyp
+zypper
 zürich
 pc5rlc
 nrcgi

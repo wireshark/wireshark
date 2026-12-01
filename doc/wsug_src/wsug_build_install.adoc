@@ -272,6 +272,17 @@ rpm -ivh wireshark-2.0.0-1.x86_64.rpm wireshark-qt-2.0.0-1.x86_64.rpm
 If the above command fails because of missing dependencies, install the
 dependencies first, and then retry the step above.
 
+==== Installing from RPMs under SLES and openSUSE
+
+Use the following command to install Wireshark, including the Qt GUI, from the
+distribution repositories:
+
+----
+zypper install wireshark wireshark-ui-qt
+----
+
+Zypper should take care of all of the dependency issues for you.
+
 ==== Installing from debs under Debian, Ubuntu and other Debian derivatives
 
 If you can just install from the repository then use

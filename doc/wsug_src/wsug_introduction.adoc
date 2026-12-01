@@ -291,6 +291,8 @@ including the following platforms:
 
 * Red Hat Enterprise Linux / CentOS / Fedora
 
+* SUSE Linux Enterprise / openSUSE
+
 If a binary package is not available for your platform you can download
 the source and try to build it. Please report your experiences to
 mailto:{wireshark-dev-list-email}[].
