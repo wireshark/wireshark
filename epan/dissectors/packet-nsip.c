@@ -15,6 +15,7 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 
 #include <epan/prefs.h>
@@ -348,9 +349,15 @@ decode_iei_ns_pdu(nsip_ie_t *ie, build_info_t *bi, int ie_start_offset) {
     } else {
       p_set_proto_depth(bi->pinfo, proto_nsip, depth + 1);
       increment_dissection_depth(bi->pinfo);
-      call_dissector(nsip_handle, next_tvb, bi->pinfo, bi->nsip_tree);
-      decrement_dissection_depth(bi->pinfo);
-      p_set_proto_depth(bi->pinfo, proto_nsip, depth);
+      TRY {
+        call_dissector(nsip_handle, next_tvb, bi->pinfo, bi->nsip_tree);
+      }
+      FINALLY {
+        /* Restore the depths also when the nested PDU throws. */
+        decrement_dissection_depth(bi->pinfo);
+        p_set_proto_depth(bi->pinfo, proto_nsip, depth);
+      }
+      ENDTRY;
     }
   }
   bi->offset += ie->value_length;
