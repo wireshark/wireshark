@@ -3925,7 +3925,7 @@ static void vvalue_strbuf_append_blob(wmem_strbuf_t *strbuf, void *ptr)
 
 static void vvalue_strbuf_append_bool(wmem_strbuf_t *strbuf, void *ptr)
 {
-	uint16_t val = *(unsigned*)ptr;
+	uint16_t val = *(uint16_t*)ptr;
 	switch (val) {
 	case 0:
 		wmem_strbuf_append(strbuf, "False");
