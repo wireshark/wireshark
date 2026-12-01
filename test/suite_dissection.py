@@ -109001,6 +109001,72 @@ class TestDissectMsproxy:
         assert results[0] == results[1]
 
 
+class TestDissectMswsp:
+    '''MS-WSP (Windows Search Protocol) on the SMB2 named pipe MsFteWds,
+    reached by the smb2_wsp heuristic, from the synthetic capture
+    mswsp_robust.pcap.gz. Every case is its own TCP connection (tcp.stream
+    0-18) and a last connection (19) has a GetRows after 100 Connect
+    messages: 0 a valid Connect, 1-2 Connect with a wrong length, 3 an
+    unknown restriction type, 4 RTPhrase, 5-6 invalid relational
+    operators, 7-8 a VT_CLSID value and a VT_CLSID vector, 9 an invalid
+    sort aggregate type, 10 a VT_BOOL vector, 11 a GetRows with
+    cbReserved 0, 12-15 row values of types that cannot be decoded, 16-17
+    a GetRows with 0xffffffff and 0x7fffffff rows and a row size that
+    is 0 or too small, 18-19 a valid GetRows.'''
+
+    @staticmethod
+    def streams(cmd_tshark, capture_file, test_env, flt, passes=()):
+        stdout = subprocess.check_output((cmd_tshark, *passes,
+                '-r', capture_file('mswsp_robust.pcap.gz'), '-Y', flt,
+                '-Tfields', '-etcp.stream',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        return sorted({int(x) for x in stdout.split()})
+
+    def test_mswsp_robust_messages(self, cmd_tshark, capture_file, test_env):
+        '''Messages that used to assert, divide by zero or loop are
+        reported with expert infos, in one pass and with -2.'''
+        expected = (
+            ('mswsp.invalid_length', [1, 2]),
+            ('mswsp.invalid_restriction_type', [3]),
+            ('mswsp.invalid_relop', [5, 6]),
+            ('mswsp.invalid_variant_type', [7, 12, 13, 14, 15]),
+            ('mswsp.invalid_sort_type', [9]),
+            ('mswsp.invalid_cbreserved', [11]),
+            ('mswsp.invalid_rows', [16, 17]),
+            ('_ws.malformed', [1, 2, 3, 7, 8, 12, 13, 14, 15, 16, 17]),
+        )
+        for passes in ((), ('-2',)):
+            for flt, streams in expected:
+                assert self.streams(cmd_tshark, capture_file, test_env, flt, passes) == streams, flt
+
+    def test_mswsp_robust_rtphrase_boolvec(self, cmd_tshark, capture_file, test_env):
+        '''RTPhrase restrictions (stream 4) and a VT_BOOL vector (stream
+        10, whose element used to be read as 4 octets) have no expert info
+        and the vector shows its element.'''
+        for passes in ((), ('-2',)):
+            assert self.streams(cmd_tshark, capture_file, test_env,
+                                'mswsp && tcp.stream in {0, 4, 10} && _ws.expert', passes) == []
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mswsp_robust.pcap.gz'), '-Y',
+                    'tcp.stream in {4, 10} && mswsp', '-V',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert 'RTPhrase (0x00fffffd)' in stdout
+            assert 'prval VT_BOOL[1]: [True]' in stdout
+
+    def test_mswsp_robust_rows_context(self, cmd_tshark, capture_file, test_env):
+        '''The GetRows responses find the Connect, SetBindings and
+        GetRows requests of their pipe, also behind 100 other Connect
+        messages (stream 19), so there is no missing-context expert info
+        and the valid rows (streams 18, 19) show their status column.'''
+        for passes in ((), ('-2',)):
+            assert self.streams(cmd_tshark, capture_file, test_env,
+                                'mswsp.msg.cpmgetrows.missing_msg_context', passes) == []
+            assert self.streams(cmd_tshark, capture_file, test_env,
+                                'mswsp.msg.cpmgetrows.crowsreturned', passes) == list(range(11, 20))
+            assert self.streams(cmd_tshark, capture_file, test_env,
+                                'mswsp.ctablecolumn.status', passes) == [18, 19]
+
+
 class TestDissectMtp2:
     '''MTP2 over LINKTYPE_MTP2 and MTP2_WITH_PHDR, and the MTP2 bit
     stream in RTP (the SDP names the payload type "MTP2"), from the
