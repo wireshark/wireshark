@@ -27,6 +27,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 #include <epan/prefs.h>
 #include <epan/etypes.h>
 #include <epan/expert.h>
@@ -463,7 +464,7 @@ opensafety_packet_payloadtree(packet_info *pinfo, tvbuff_t *message_tvb, proto_t
 }
 
 static uint16_t
-findFrame1Position ( packet_info *pinfo, tvbuff_t *message_tvb, uint16_t byte_offset, uint8_t dataLength, bool checkIfSlimMistake )
+findFrame1Position ( packet_info *pinfo, tvbuff_t *message_tvb, unsigned byte_offset, unsigned dataLength, bool checkIfSlimMistake )
 {
     uint16_t i_wFrame1Position                   = 0;
     uint16_t i_payloadLength, i_calculatedLength = 0;
@@ -1399,9 +1400,10 @@ opensafety_parse_scm_udid ( tvbuff_t* tvb, packet_info *pinfo, proto_tree *tree,
         {
             packet->payload.snmt->scm_udid = scm_udid_test;
 
-            if ( ( global_scm_udid_autoset == true ) &&  ( memcmp ( global_scm_udid, scm_udid_test, 17 ) != 0 ) )
+            /* Learn the UDID on the first pass only, later passes must see the same state */
+            if ( !PINFO_FD_VISITED(pinfo) && ( global_scm_udid_autoset == true ) &&  ( g_strcmp0 ( global_scm_udid, scm_udid_test ) != 0 ) )
             {
-                if ( local_scm_udid == NULL || memcmp ( local_scm_udid, scm_udid_test, 17 ) != 0 )
+                if ( local_scm_udid == NULL || g_strcmp0 ( local_scm_udid, scm_udid_test ) != 0 )
                 {
                     local_scm_udid = wmem_strdup(wmem_file_scope(), scm_udid_test );
                     if ( global_opensafety_debug_verbose )
@@ -2116,7 +2118,7 @@ opensafety_package_dissector(const char *protocolName, const char *sub_diss_hand
             tempByte = swbytes [ 2 * i ]; swbytes [ 2 * i ] = swbytes [ 2 * i + 1 ]; swbytes [ 2 * i + 1 ] = tempByte;
         }
 
-        message_tvb = tvb_new_real_data(swbytes, length, length);
+        message_tvb = tvb_new_child_real_data(given_tvb, swbytes, length, length);
     } else {
         message_tvb = given_tvb;
     }
@@ -2577,8 +2579,8 @@ static int
 dissect_opensafety_udpdata(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *tree, void *data _U_ )
 {
     bool            result   = false;
-    static uint32_t frameNum = 0;
-    static uint32_t frameIdx = 0;
+    uint32_t *frameIdxp;
+    uint32_t  frameIdx;
 
     bool frameFound = false;
     unsigned frameOffset = 0;
@@ -2596,11 +2598,13 @@ dissect_opensafety_udpdata(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree
 
     /* More than one openSAFETY package could be transported in the same frame,
      * in such a case, we need to establish the number of packages inside the frame */
-    if ( pinfo->num != frameNum )
+    frameIdxp = (uint32_t *)p_get_proto_data(pinfo->pool, pinfo, proto_opensafety, 0);
+    if ( frameIdxp == NULL )
     {
-        frameIdx = 0;
-        frameNum = pinfo->num;
+        frameIdxp = wmem_new0(pinfo->pool, uint32_t);
+        p_add_proto_data(pinfo->pool, pinfo, proto_opensafety, 0, frameIdxp);
     }
+    frameIdx = *frameIdxp;
 
     /* check for openSAFETY frame at beginning of data */
 
@@ -2614,7 +2618,7 @@ dissect_opensafety_udpdata(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree
                                           false, frameIdx, message_tvb, pinfo, tree, OPENSAFETY_ACYCLIC_DATA );
 
     if ( result )
-        frameIdx++;
+        (*frameIdxp)++;
 
     return result;
 }
