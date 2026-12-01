@@ -106,14 +106,12 @@ static unsigned
 nlm_msg_res_unmatched_hash(const void *k)
 {
 	const nlm_msg_res_unmatched_data *umd = (const nlm_msg_res_unmatched_data *)k;
-	uint8_t hash=0;
-	int i;
 
-	for(i=0;i<umd->cookie_len;i++){
-		hash^=umd->cookie[i];
+	if (umd->cookie_len <= 0 || umd->cookie == NULL) {
+		return 0;
 	}
 
-	return hash;
+	return wmem_strong_hash(umd->cookie, (size_t)umd->cookie_len);
 }
 static unsigned
 nlm_msg_res_matched_hash(const void *k)
@@ -131,6 +129,10 @@ nlm_msg_res_unmatched_equal(const void *k1, const void *k2)
 
 	if(umd1->cookie_len!=umd2->cookie_len){
 		return 0;
+	}
+
+	if(umd1->cookie_len<=0){
+		return 1;
 	}
 
 	return (memcmp(umd1->cookie, umd2->cookie, umd1->cookie_len) == 0);
