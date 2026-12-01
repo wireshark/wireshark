@@ -121701,6 +121701,32 @@ class TestDissectOsc:
             ), encoding='utf-8', env=test_env)
         assert stdout.strip() == '/a'
 
+    def test_osc_bundle_nesting(self, cmd_tshark, capture_file, test_env):
+        '''osc_nesting.pcap.gz, Exported PDU osc.tcp: frame 1 has two TCP
+        PDUs whose bundles nest 40 deep (limit 32) and end in an element
+        size with no element, followed by a valid message PDU; frame 2 is a
+        valid message. Each deep PDU gets the osc.bundle.nesting expert info
+        ("OSC: Fix the dissection depth leak in nested bundles"), nothing
+        asserts, the messages after them are decoded, and one and two
+        passes give the same result.'''
+        cap = capture_file('osc_nesting.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-eosc.message.int32',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            assert stdout.splitlines() == [
+                '1\tOSC\t7\tBundles nested too deeply,Bundles nested too deeply',
+                '2\tOSC\t8\t',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'osc.bundle.nesting', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['1']
+        assert results[0] == results[1]
+
 
 class TestDissectOscore:
     # oscore_coverage.pcapng.gz: CoAP requests and responses on UDP port 5683
