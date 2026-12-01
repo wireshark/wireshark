@@ -300,7 +300,10 @@ static proto_item* dissect_pbb_tlvvalue(tvbuff_t *tvb, proto_tree *tlvTree, unsi
       break;
     }
     else if (tlvType == RFC7181_MSGTLV_CONT_SEQ_NUM) {
-      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_contseqnum, tvb, offset, len, ENC_BIG_ENDIAN);
+      if (len < 2) {
+        break;
+      }
+      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_contseqnum, tvb, offset, 2, ENC_BIG_ENDIAN);
       break;
     }
 
@@ -313,11 +316,11 @@ static proto_item* dissect_pbb_tlvvalue(tvbuff_t *tvb, proto_tree *tlvTree, unsi
 
     switch (tlvType) {
     case RFC5497_TLV_INTERVAL_TIME:
-      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_intervaltime, tvb, offset, len, ENC_NA);
+      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_intervaltime, tvb, offset, 1, ENC_NA);
       proto_item_append_text(tlv_decoded_value_item, " (%d)", uncompress_time(tvb_get_uint8(tvb, offset)));
       break;
     case RFC5497_TLV_VALIDITY_TIME:
-      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_validitytime, tvb, offset, len, ENC_NA);
+      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_validitytime, tvb, offset, 1, ENC_NA);
       proto_item_append_text(tlv_decoded_value_item, " (%d)", uncompress_time(tvb_get_uint8(tvb, offset)));
       break;
     case RFC6130_ADDRTLV_LOCAL_IF:
@@ -336,6 +339,9 @@ static proto_item* dissect_pbb_tlvvalue(tvbuff_t *tvb, proto_tree *tlvTree, unsi
       tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_timestamp, tvb, offset, len, ENC_NA);
       break;
     case RFC7181_ADDRTLV_LINK_METRIC:
+      if (len < 2) {
+        break;
+      }
       tlv_decoded_value_tree = proto_tree_add_subtree(tlvTree, tvb, offset, len, ett_packetbb_tlv_linkmetric, NULL, "Link metric");
       proto_tree_add_item(tlv_decoded_value_tree, hf_packetbb_tlv_linkmetric_flags_linkin, tvb, offset, 2, ENC_BIG_ENDIAN);
       proto_tree_add_item(tlv_decoded_value_tree, hf_packetbb_tlv_linkmetric_flags_linkout, tvb, offset, 2, ENC_BIG_ENDIAN);
@@ -345,13 +351,13 @@ static proto_item* dissect_pbb_tlvvalue(tvbuff_t *tvb, proto_tree *tlvTree, unsi
       proto_item_append_text(tlv_decoded_value_item, " (%d)", uncompress_metric(tvb_get_uint16(tvb, offset, ENC_BIG_ENDIAN)));
       break;
     case RFC7181_ADDRTLV_MPR:
-      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_mpr, tvb, offset, len, ENC_NA);
+      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_mpr, tvb, offset, 1, ENC_NA);
       break;
     case RFC7181_ADDRTLV_NBR_ADDR_TYPE:
-      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_nbraddrtype, tvb, offset, len, ENC_NA);
+      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_nbraddrtype, tvb, offset, 1, ENC_NA);
       break;
     case RFC7181_ADDRTLV_GATEWAY:
-      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_gateway, tvb, offset, len, ENC_NA);
+      tlv_decoded_value_item = proto_tree_add_item(tlvTree, hf_packetbb_tlv_gateway, tvb, offset, 1, ENC_NA);
       break;
     }
   }
@@ -436,6 +442,12 @@ static int dissect_pbb_tlvblock(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     }
 
     tlvLength = offset - tlvStart + length;
+    if (tlvStart + tlvLength > tlvblockEnd) {
+      proto_tree_add_expert_format(tlvblock_tree, pinfo, &ei_packetbb_error, tvb, tlvStart, tlvblockEnd - tlvStart,
+          "TLV extends beyond the end of the tlvblock");
+      offset = tlvblockEnd;
+      break;
+    }
     offset = tlvStart;
 
     tlv_item = proto_tree_add_item(tlvBlock_item, hf_packetbb_tlv, tvb, tlvStart, tlvLength, ENC_NA);
@@ -756,7 +768,8 @@ static int dissect_pbb_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 
   uint8_t messageType;
   uint8_t messageFlags;
-  uint16_t messageLength, headerLength, messageEnd;
+  uint16_t messageLength, headerLength;
+  unsigned messageEnd;
   uint8_t addressSize, addressType;
 
   if (tvb_reported_length(tvb) - offset < 6) {
