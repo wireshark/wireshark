@@ -1626,7 +1626,7 @@ static unsigned dissect_mq_pmr(tvbuff_t* tvb, proto_tree* tree, int offset, unsi
 
     if (offsetPMR != 0 && iSizePMR1 != 0)
     {
-        iSizePMR = iNbrRecords * iSizePMR1;
+        iSizePMR = (uint64_t)iNbrRecords * iSizePMR1;
         if (tvb_reported_length_remaining(tvb, offset) >= iSizePMR)
         {
             int iOffsetPMR = 0;
@@ -1669,7 +1669,7 @@ static unsigned dissect_mq_or(tvbuff_t* tvb, proto_tree* tree, int offset, unsig
     uint64_t iSizeOR = 0;
     if (offsetOR != 0)
     {
-        iSizeOR = iNbrRecords * 96;
+        iSizeOR = (uint64_t)iNbrRecords * 96;
         if (tvb_reported_length_remaining(tvb, offset) >= iSizeOR)
         {
             int iOffsetOR = 0;
@@ -1690,7 +1690,7 @@ static unsigned dissect_mq_rr(tvbuff_t* tvb, proto_tree* tree, int offset, unsig
     uint64_t iSizeRR = 0;
     if (offsetRR != 0)
     {
-        iSizeRR = iNbrRecords * 8;
+        iSizeRR = (uint64_t)iNbrRecords * 8;
         if (tvb_reported_length_remaining(tvb, offset) >= iSizeRR)
         {
             int iOffsetRR = 0;
@@ -1907,7 +1907,7 @@ static unsigned dissect_mq_od(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tre
 
                 uTyp = tvb_get_uint32(tvb, offset + 8, p_mq_parm->mq_int_enc);
                 sObj = tvb_get_string_enc(pinfo->pool, tvb, offset + 12, 48, p_mq_parm->mq_str_enc);
-                col_append_fstr(pinfo->cinfo, COL_INFO, " Typ=%s", try_val_to_str_ext(uTyp, &mq_MQOT_xvals));
+                col_append_fstr(pinfo->cinfo, COL_INFO, " Typ=%s", val_to_str_ext_const(uTyp, &mq_MQOT_xvals, "Unknown"));
                 if (strip_trailing_blanks(sObj, 48) > 0)
                 {
                     col_append_fstr(pinfo->cinfo, COL_INFO, " Obj=%s", sObj);
@@ -2454,11 +2454,18 @@ static void dissect_mq_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree)
     else if (p_mq_parm->mq_opcode == MQ_TST_CONAUTH_INFO && capLen >= 20)
     {
         int iSize = 24;
-        int iUsr = 0;
-        int iPsw = 0;
+        unsigned iUsr = 0;
+        unsigned iPsw = 0;
+        int iRem = tvb_reported_length_remaining(tvb, offset + iSize);
+        unsigned uRem = (iRem > 0) ? (unsigned)iRem : 0;
 
         iUsr = tvb_get_uint32(tvb, offset + 16, p_mq_parm->mq_int_enc);
         iPsw = tvb_get_uint32(tvb, offset + 20, p_mq_parm->mq_int_enc);
+        /* The user and password cannot be longer than the data present */
+        if (iUsr > uRem)
+            iUsr = uRem;
+        if (iPsw > uRem - iUsr)
+            iPsw = uRem - iUsr;
 
         mq_tree = proto_tree_add_subtree(mqroot_tree, tvb, offset, iSize, ett_mq_caut, NULL, MQ_TEXT_CAUT);
 
@@ -2914,7 +2921,7 @@ static void dissect_mq_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree)
         int   iGlbMsgIdx;
         int   iPadLen;
 
-        int8_t iStrLen;
+        uint8_t iStrLen;
         int   iHdl;
         int   iHdrL;
 
@@ -3507,7 +3514,7 @@ static void dissect_mq_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree)
                             }
                             else if (p_mq_parm->mq_strucID == MQ_STRUCTID_IIH || p_mq_parm->mq_strucID == MQ_STRUCTID_IIH_EBCDIC)
                             {
-                                int16_t sLen;
+                                uint16_t sLen;
                                 int32_t iPos;
                                 proto_tree* mq_ims;
 
@@ -3528,7 +3535,8 @@ static void dissect_mq_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree)
                                 proto_tree_add_item(mq_ims, hf_mq_ims_ll, tvb, iPos + 0, 2, p_mq_parm->mq_int_enc);
                                 proto_tree_add_item(mq_ims, hf_mq_ims_zz, tvb, iPos + 2, 2, p_mq_parm->mq_int_enc);
                                 proto_tree_add_item(mq_ims, hf_mq_ims_trx, tvb, iPos + 4, 8, p_mq_parm->mq_str_enc);
-                                proto_tree_add_item(mq_ims, hf_mq_ims_data, tvb, iPos + 12, sLen - 12, ENC_NA);
+                                if (sLen > 12)
+                                    proto_tree_add_item(mq_ims, hf_mq_ims_data, tvb, iPos + 12, sLen - 12, ENC_NA);
                                 offset += sLen;
                             }
                             else if (p_mq_parm->mq_strucID == MQ_STRUCTID_CIH || p_mq_parm->mq_strucID == MQ_STRUCTID_CIH_EBCDIC)
@@ -4052,6 +4060,7 @@ static int dissect_mq_tcp(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, v
 static int dissect_mq_spx(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_)
 {
     /* Since SPX has no standard desegmentation, MQ cannot be performed as well */
+    mq_in_reassembly = false;
     dissect_mq_pdu(tvb, pinfo, tree);
     return tvb_captured_length(tvb);
 }
