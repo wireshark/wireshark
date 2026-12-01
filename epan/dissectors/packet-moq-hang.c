@@ -184,7 +184,7 @@ typedef struct _hang_track_def {
 
 /* Per broadcast state, shared by every connection in the capture. */
 typedef struct _hang_broadcast {
-    /* Track name -> wmem_list_t of hang_track_def_t, in frame order. */
+    /* Track name -> wmem_tree_t (by frame) of hang_track_def_t. */
     wmem_map_t *tracks;
 } hang_broadcast_t;
 
@@ -242,15 +242,16 @@ hang_broadcast_lookup(const char *path, bool create)
 static void
 hang_track_def_add(hang_broadcast_t *bc, const char *name, const hang_track_def_t *def)
 {
-    wmem_list_t *history = (wmem_list_t *)wmem_map_lookup(bc->tracks, name);
+    wmem_tree_t *history = (wmem_tree_t *)wmem_map_lookup(bc->tracks, name);
 
     if (history == NULL) {
-        history = wmem_list_new(wmem_file_scope());
+        history = wmem_tree_new(wmem_file_scope());
         wmem_map_insert(bc->tracks, wmem_strdup(wmem_file_scope(), name), history);
     }
     hang_track_def_t *copy = wmem_new(wmem_file_scope(), hang_track_def_t);
     *copy = *def;
-    wmem_list_append(history, copy);
+    /* A later definition from the same frame replaces the earlier one. */
+    wmem_tree_insert32(history, def->frame_num, copy);
 }
 
 /* The definition of a track in effect at a frame, or NULL. */
@@ -258,23 +259,15 @@ static const hang_track_def_t *
 hang_track_def_lookup(const char *path, const char *name, uint32_t frame_num)
 {
     hang_broadcast_t *bc = hang_broadcast_lookup(path, false);
-    const hang_track_def_t *found = NULL;
 
     if (bc == NULL) {
         return NULL;
     }
-    wmem_list_t *history = (wmem_list_t *)wmem_map_lookup(bc->tracks, name);
+    wmem_tree_t *history = (wmem_tree_t *)wmem_map_lookup(bc->tracks, name);
     if (history == NULL) {
         return NULL;
     }
-    for (wmem_list_frame_t *f = wmem_list_head(history); f != NULL; f = wmem_list_frame_next(f)) {
-        const hang_track_def_t *def = (const hang_track_def_t *)wmem_list_frame_data(f);
-        if (def->frame_num > frame_num) {
-            break;
-        }
-        found = def;
-    }
-    return found;
+    return (const hang_track_def_t *)wmem_tree_lookup32_le(history, frame_num);
 }
 
 /* ------------------------------------------------------------------------- */
