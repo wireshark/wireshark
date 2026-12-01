@@ -723,7 +723,7 @@ mncp_hash_insert(conversation_t *conversation, uint32_t nwconnection, uint8_t nw
     key->nwconnection = nwconnection;
     key->nwtask = nwtask;
 
-    value = wmem_new(wmem_file_scope(), mncp_rhash_value);
+    value = wmem_new0(wmem_file_scope(), mncp_rhash_value);
 
     g_hash_table_insert(mncp_rhash, key, value);
 
