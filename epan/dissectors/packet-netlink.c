@@ -395,11 +395,7 @@ dissect_netlink_header(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int 
 static void
 dissect_netlink_error(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int offset, int encoding)
 {
-	/*
-	 * XXX - this should make sure we don't run past the end of the
-	 * message.
-	 */
-
+	/* tvb must end at the end of the netlink message. */
 	/*
 	 * Assume sizeof(int) == 4; RFC 3549 doesn't say "32 bits", it
 	 * says "integer (typically 32 bits)".
@@ -543,7 +539,13 @@ dissect_netlink(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data 
 			offset = dissect_netlink_header(tvb, pinfo, fh_msg, offset, encoding, -1, NULL);
 
 			if (msg_type == WS_NLMSG_ERROR) {
-				dissect_netlink_error(tvb, pinfo, fh_msg, offset, encoding);
+				if (pkt_end_offset - offset >= 4 + 16) {
+					tvbuff_t *err_tvb = tvb_new_subset_length(tvb, 0, pkt_end_offset);
+					dissect_netlink_error(err_tvb, pinfo, fh_msg, offset, encoding);
+				} else if (pkt_end_offset > offset) {
+					proto_tree_add_expert_format(fh_msg, pinfo, &ei_netlink_bad_length, tvb, offset, pkt_end_offset - offset,
+						"Error message too short");
+				}
 			} else if (pkt_len > 16) {
 				next_tvb = tvb_new_subset_length(tvb, offset, pkt_len - 16);
 				call_data_dissector(next_tvb, pinfo, fh_msg);
