@@ -114998,6 +114998,44 @@ class TestDissectNfsCoverage:
                      'Add Entry', 'Rename Entry'):
             assert kind in out
 
+    def test_nfs_bitmap_loops_and_callback_programs(self, cmd_tshark, capture_file, test_env):
+        '''nfs_bitmap_callbacks.pcap.gz (49 frames, UDP port 2049). A READDIR
+        reply (frame 2) and a CB_NOTIFY callback (frame 4) carry an attribute
+        bitmap count that wrapped the offset back; both stop with the "Too
+        many bitmap array items" expert info and a malformed packet, and the
+        walk over the directory entries and over the changes ends (fix "NFS:
+        Check the bitmap count before computing offsets"). 41 SETCLIENTID
+        calls name callback programs 0x40000000 to 0x40000028: at most 32
+        are registered (fix "NFS: Bound the NFSv4 callback programs
+        registered from packets"), so CB_COMPOUND calls to 0x4000001f decode
+        as NFS CB (frame 45) and those to 0x40000020 and 0x40000028 do not
+        (frames 46 and 47). A SETCLIENTID that names the NFS program 100003
+        does not take it over: the later COMPOUND PUTROOTFH (frame 49) still
+        decodes as NFS. One pass and two passes give the same result.'''
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output(
+                [cmd_tshark, *passes, '-r', capture_file('nfs_bitmap_callbacks.pcap.gz'),
+                 '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.malformed',
+                 '-e_ws.expert.message'],
+                encoding='utf-8', env=test_env, timeout=120).splitlines()
+            assert len(lines) == 49
+            rows = [line.split('\t') for line in lines]
+            proto = {int(r[0]): r[1] for r in rows}
+            assert [n for n, r in enumerate(rows, 1) if r[2]] == [2, 4]
+            for n in (2, 4):
+                assert 'Too many bitmap array items' in rows[n - 1][3]
+            assert proto[4] == 'NFS CB'
+            assert proto[45] == 'NFS CB'
+            assert proto[46] == 'UDP' and proto[47] == 'UDP'
+            assert proto[49] == 'NFS'
+            assert rows[44][2] == '' and rows[48][2] == ''
+            assert [n for n, r in enumerate(rows, 1) if r[1] == 'NFS CB'] == [4, 45]
+        lines = subprocess.check_output(
+            [cmd_tshark, '-r', capture_file('nfs_bitmap_callbacks.pcap.gz'),
+             '-Y', 'frame.number == 49', '-Tfields', '-enfs.opcode'],
+            encoding='utf-8', env=test_env, timeout=120).splitlines()
+        assert lines == ['24']
+
 
 class TestDissectNfsacl:
     '''NFSACL (RPC program 100227, versions 1-3) over UDP and TCP from the
