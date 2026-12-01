@@ -67,6 +67,7 @@ set(WIRESHARK_WIDGET_HEADERS
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/resize_header_view.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/resolved_addresses_view.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/rowmove_tree_view.h
+	${CMAKE_SOURCE_DIR}/ui/qt/widgets/shark_swim_widget.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/splash_overlay.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/syntax_line_edit.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/tabnav_tree_view.h
@@ -411,6 +412,7 @@ set(WIRESHARK_WIDGET_SRCS
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/resize_header_view.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/resolved_addresses_view.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/rowmove_tree_view.cpp
+	${CMAKE_SOURCE_DIR}/ui/qt/widgets/shark_swim_widget.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/splash_overlay.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/syntax_line_edit.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/tabnav_tree_view.cpp

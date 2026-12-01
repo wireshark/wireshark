@@ -243,6 +243,19 @@
      </item>
     </layout>
    </item>
+   <item>
+    <widget class="SharkSwimWidget" name="sharkSwimRow">
+     <property name="visible">
+      <bool>false</bool>
+     </property>
+     <property name="sizePolicy">
+      <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
+       <horstretch>0</horstretch>
+       <verstretch>0</verstretch>
+      </sizepolicy>
+     </property>
+    </widget>
+   </item>
   </layout>
  </widget>
  <customwidgets>
@@ -268,6 +281,11 @@
    <extends>QFrame</extends>
    <header>widgets/learn_card_widget.h</header>
    <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>SharkSwimWidget</class>
+   <extends>QWidget</extends>
+   <header>widgets/shark_swim_widget.h</header>
   </customwidget>
   <customwidget>
    <class>WelcomeHeaderWidget</class>

@@ -29,19 +29,29 @@
 
 #include "main_application.h"
 
+#include <QAction>
 #include <QBoxLayout>
 #include <QClipboard>
+#include <QDate>
 #include <QDesktopServices>
 #include <QDir>
 #include <QListWidget>
 #include <QMenu>
 #include <QResizeEvent>
+#include <QTimer>
 #include <QUrl>
 #include <QWidget>
 
 #ifndef VERSION_FLAVOR
 #define VERSION_FLAVOR ""
 #endif
+
+static bool isSharkDay()
+{
+    const QDate today = QDate::currentDate();
+    return (today.month() == 4 && today.day() == 1) ||
+           (today.month() == 7 && today.day() == 14);
+}
 
 WelcomePage::WelcomePage(QWidget *parent) :
     QFrame(parent),
@@ -51,7 +61,9 @@ WelcomePage::WelcomePage(QWidget *parent) :
     #else
     show_in_str_(tr("Show in Folder")),
     #endif
-    splash_overlay_(NULL)
+    splash_overlay_(NULL),
+    shark_summoned_(false),
+    shark_dismissed_(false)
 
 {
     welcome_ui_->setupUi(this);
@@ -123,6 +135,16 @@ WelcomePage::WelcomePage(QWidget *parent) :
         });
     }
 
+    // Added to the page rather than to a menu, so that it only works while
+    // the page is shown. The Keyboard Shortcuts dialog lists it from here.
+    auto *shark_action = new QAction(tr("Summon the Shark"), this);
+    shark_action->setToolTip(tr("Something lurks beneath the surface…"));
+    shark_action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::SHIFT | Qt::Key_B));
+    connect(shark_action, &QAction::triggered, this, &WelcomePage::summonShark);
+    addAction(shark_action);
+    connect(welcome_ui_->sharkSwimRow, &SharkSwimWidget::dismissRequested, this, &WelcomePage::dismissShark);
+    connect(welcome_ui_->sharkSwimRow, &SharkSwimWidget::hiddenOnSharkDayToggled, this, &WelcomePage::setSharkHidden);
+
     splash_overlay_ = new SplashOverlay(this);
 }
 
@@ -171,6 +193,8 @@ void WelcomePage::appInitialized()
     // Ensure sidebar layout adapts to the restored window size.
     // resizeEvent may have fired before the layout was finalized.
     updateSidebarLayout();
+
+    welcome_ui_->sharkSwimRow->swim();
 }
 
 void WelcomePage::applySidebarPreferences()
@@ -191,6 +215,8 @@ void WelcomePage::applySidebarPreferences()
 
     welcome_ui_->learnSectionCard->setVisible(recent.gui_welcome_page_sidebar_learn_visible);
 
+    updateSharkRow();
+
     // Hide the entire sidebar container when all sidebar widgets are disabled,
     // so the main content area can expand to fill the full window width.
     bool sidebar_visible = slidesAreVisible || recent.gui_welcome_page_sidebar_learn_visible;
@@ -202,6 +228,38 @@ void WelcomePage::applySidebarPreferences()
     // ResizeEvent occurred while hidden. But preference changes should be
     // rare.)
     updateSidebarLayout();
+}
+
+void WelcomePage::updateSharkRow()
+{
+    welcome_ui_->sharkSwimRow->setHiddenOnSharkDay(recent.gui_welcome_page_shark_hidden);
+    welcome_ui_->sharkSwimRow->setVisible((isSharkDay() && !recent.gui_welcome_page_shark_hidden && !shark_dismissed_) ||
+                                          shark_summoned_);
+}
+
+void WelcomePage::summonShark()
+{
+    shark_summoned_ = true;
+    updateSharkRow();
+
+    // Queued, so that the layout gives the newly shown row its width first.
+    QTimer::singleShot(0, welcome_ui_->sharkSwimRow, &SharkSwimWidget::swim);
+}
+
+void WelcomePage::dismissShark()
+{
+    shark_summoned_ = false;
+    shark_dismissed_ = true;
+    updateSharkRow();
+}
+
+void WelcomePage::setSharkHidden(bool hidden)
+{
+    if (hidden)
+        shark_summoned_ = false;
+    recent.gui_welcome_page_shark_hidden = hidden;
+    write_recent();
+    updateSharkRow();
 }
 
 bool WelcomePage::event(QEvent *event)
@@ -242,6 +300,10 @@ void WelcomePage::showEvent(QShowEvent *event)
     // (especially on macOS with restored window positions). Ensure the
     // sidebar layout adapts to the actual available space.
     updateSidebarLayout();
+
+    // While the splash overlay is up, appInitialized() starts the swim.
+    if (!splash_overlay_)
+        welcome_ui_->sharkSwimRow->swim();
 }
 
 /*
