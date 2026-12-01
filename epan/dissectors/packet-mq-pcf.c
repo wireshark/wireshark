@@ -157,15 +157,9 @@ int dissect_mqpcf_parm_grp(tvbuff_t* tvb, packet_info* pinfo, proto_tree* mq_tre
     uLen = tvb_get_uint32(tvb, offset + 4, bLittleEndian);
     uCnt = tvb_get_uint32(tvb, offset + 12, bLittleEndian);
 
-    dissect_mqpcf_parm(tvb, pinfo, mq_tree, offset + uLen, uCnt, bLittleEndian, bParse);
-    offset += uLen;
-    for (uint32_t u = 0; u < uCnt; u++)
-    {
-        offset += tvb_get_uint32(tvb, offset + 4, bLittleEndian);
-    }
-    offset -= uLen;
-
-    return offset;
+    /* The recursive call returns the number of bytes it consumed, already
+     * bounded by the data that is present. */
+    return offset + dissect_mqpcf_parm(tvb, pinfo, mq_tree, offset + uLen, uCnt, bLittleEndian, bParse);
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)
