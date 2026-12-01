@@ -168,6 +168,7 @@ static expert_field ei_opaque = EI_INIT;
 
 static dissector_handle_t ipfs_tcp_handle;
 static dissector_handle_t ipfs_ws_handle;
+static dissector_handle_t ipfs_rpc_post_handle;
 
 static bool pref_candidates = false;
 
@@ -175,8 +176,7 @@ static unsigned pref_peer_port = 4001;
 /* Off by default: 5001 is also Paltalk's and other protocols' port. */
 static unsigned pref_api_port;
 
-static int http_uri_id = -1;
-static int http_status_id = -1;
+static int proto_http = -1;
 static int tcp_len_id = -1;
 
 typedef struct
@@ -566,6 +566,55 @@ typedef struct
     bool candidate;
 } rpc_snapshot;
 
+/* The HTTP messages of a frame, as the HTTP dissector tracked them. */
+typedef struct
+{
+    packet_info *pinfo;
+    wmem_array_t *requests;  /* http_req_res_t *, requests seen */
+    wmem_array_t *uris;      /* const char *, as http.request.uri */
+    unsigned responses;      /* as http.response.code */
+    uint32_t status;
+} rpc_http_messages;
+
+static void
+ipfs_add_http_message(void *data, void *user_data)
+{
+    http_req_res_t *req_res = (http_req_res_t *)data;
+    rpc_http_messages *msgs = (rpc_http_messages *)user_data;
+    bool request;
+
+    /*
+     * HTTP adds an entry for each request and each response in the frame.
+     * A request and its response in the same frame share an entry's data;
+     * the request comes first.
+     */
+    request = req_res->req_framenum == msgs->pinfo->num;
+
+    for (unsigned i = 0; request && i < wmem_array_get_count(msgs->requests); i++) {
+        if (*(http_req_res_t **)wmem_array_index(msgs->requests, i) == req_res) {
+            request = false;
+        }
+    }
+
+    if (request) {
+        wmem_array_append_one(msgs->requests, req_res);
+
+        if (req_res->request_uri) {
+            wmem_array_append_one(msgs->uris, req_res->request_uri);
+        }
+    } else if (req_res->res_framenum == msgs->pinfo->num) {
+        msgs->responses++;
+        msgs->status = req_res->response_code;
+
+        /* HTTP shows the URI of the matched request in a response. */
+        if (req_res->req_framenum &&
+            req_res->request_uri &&
+            !req_res->resp_has_range) {
+            wmem_array_append_one(msgs->uris, req_res->request_uri);
+        }
+    }
+}
+
 static int
 dissect_ipfs_rpc_post(
     tvbuff_t *tvb,
@@ -579,23 +628,40 @@ dissect_ipfs_rpc_post(
         wmem_file_scope(), pinfo, proto_ipfs, 0x20000U);
 
     if (!rpc && !PINFO_FD_VISITED(pinfo)) {
-        GPtrArray *uris;
+        rpc_http_messages msgs;
         unsigned count;
         bool candidate;
 
-        uris = http_uri_id < 0 ?
-            NULL : proto_get_finfo_ptr_array(tree, http_uri_id);
+        msgs.pinfo = pinfo;
+        msgs.requests = NULL;
+        msgs.uris = NULL;
+        msgs.responses = 0;
+        msgs.status = 0;
+
+        /*
+         * Take the URIs and status from the requests and responses the HTTP
+         * dissector tracked for this frame, not from http.request.uri and
+         * http.response.code in the tree: wanting fields on the first pass
+         * makes every frame of every capture build a protocol tree.
+         */
+        if (proto_http >= 0 &&
+            p_get_proto_data(wmem_file_scope(), pinfo, proto_http,
+                HTTP_PROTO_DATA_REQRES)) {
+            msgs.requests = wmem_array_new(pinfo->pool, sizeof(http_req_res_t *));
+            msgs.uris = wmem_array_new(pinfo->pool, sizeof(const char *));
+
+            p_foreach_proto_data(wmem_file_scope(), pinfo, proto_http,
+                HTTP_PROTO_DATA_REQRES, ipfs_add_http_message, &msgs);
+        }
 
         count = 0;
 
-        for (unsigned i = 0; uris && i < uris->len; i++) {
-            field_info *fi;
+        for (unsigned i = 0; msgs.uris && i < wmem_array_get_count(msgs.uris); i++) {
             const char *uri;
 
-            fi = (field_info *)g_ptr_array_index(uris, i);
-            uri = fvalue_get_string(fi->value);
+            uri = *(const char **)wmem_array_index(msgs.uris, i);
 
-            if (uri && strncmp(uri, "/api/v0/", 8) == 0) {
+            if (strncmp(uri, "/api/v0/", 8) == 0) {
                 count++;
             }
         }
@@ -621,7 +687,6 @@ dissect_ipfs_rpc_post(
 
         if (count || candidate) {
             unsigned at;
-            GPtrArray *statuses;
 
             rpc = wmem_new0(wmem_file_scope(), rpc_snapshot);
 
@@ -635,27 +700,20 @@ dissect_ipfs_rpc_post(
 
             at = 0;
 
-            for (unsigned i = 0; uris && i < uris->len; i++) {
-                field_info *fi;
+            for (unsigned i = 0; msgs.uris && i < wmem_array_get_count(msgs.uris); i++) {
                 const char *uri;
 
-                fi = (field_info *)g_ptr_array_index(uris, i);
-                uri = fvalue_get_string(fi->value);
+                uri = *(const char **)wmem_array_index(msgs.uris, i);
 
-                if (uri && strncmp(uri, "/api/v0/", 8) == 0) {
+                if (strncmp(uri, "/api/v0/", 8) == 0) {
                     rpc->uris[at++] = wmem_strdup(wmem_file_scope(), uri);
                 }
             }
 
-            statuses = http_status_id < 0 ?
-                NULL : proto_get_finfo_ptr_array(tree, http_status_id);
-
-            if (uris && uris->len == 1 &&
-                statuses && statuses->len == 1) {
-                field_info *status;
-
-                status = (field_info *)g_ptr_array_index(statuses, 0);
-                rpc->status = fvalue_get_uinteger(status->value);
+            if (msgs.uris &&
+                wmem_array_get_count(msgs.uris) == 1 &&
+                msgs.responses == 1) {
+                rpc->status = msgs.status;
             }
 
             p_add_proto_data(
@@ -1058,9 +1116,6 @@ proto_reg_handoff_ipfs(void)
     static unsigned registered_api = 0;
 
     if (!initialized) {
-        dissector_handle_t post;
-        GArray *wanted;
-
         heur_dissector_add(
             "tcp",
             dissect_ipfs_heur_tcp,
@@ -1081,30 +1136,29 @@ proto_reg_handoff_ipfs(void)
 
         dissector_add_string("ws.protocol", "libp2p", ipfs_ws_handle);
 
-        post = create_dissector_handle(dissect_ipfs_rpc_post, proto_ipfs);
-        register_postdissector(post);
+        ipfs_rpc_post_handle = create_dissector_handle(
+            dissect_ipfs_rpc_post, proto_ipfs);
+        register_postdissector(ipfs_rpc_post_handle);
 
-        http_uri_id = proto_registrar_get_id_byname("http.request.uri");
-        http_status_id = proto_registrar_get_id_byname("http.response.code");
+        proto_http = proto_get_id_by_filter_name("http");
         tcp_len_id = proto_registrar_get_id_byname("tcp.len");
 
-        wanted = g_array_new(false, false, sizeof(int));
-
-        if (http_uri_id >= 0) {
-            g_array_append_val(wanted, http_uri_id);
-        }
-
-        if (http_status_id >= 0) {
-            g_array_append_val(wanted, http_status_id);
-        }
-
-        if (tcp_len_id >= 0) {
-            g_array_append_val(wanted, tcp_len_id);
-        }
-
-        set_postdissector_wanted_hfids(post, wanted);
-
         initialized = true;
+    }
+
+    /*
+     * Wanted fields make every frame of every capture build a protocol
+     * tree on the first pass, so ask for tcp.len only while the optional
+     * candidate annotations need it.
+     */
+    if (pref_candidates && tcp_len_id >= 0) {
+        GArray *wanted;
+
+        wanted = g_array_new(false, false, sizeof(int));
+        g_array_append_val(wanted, tcp_len_id);
+        set_postdissector_wanted_hfids(ipfs_rpc_post_handle, wanted);
+    } else {
+        set_postdissector_wanted_hfids(ipfs_rpc_post_handle, NULL);
     }
 
     if (registered_api && registered_api != pref_api_port) {
