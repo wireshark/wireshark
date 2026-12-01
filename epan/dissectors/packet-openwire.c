@@ -859,7 +859,12 @@ dissect_openwire_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsig
                     unsigned streamOffset = 0;
                     while (tvb_reported_length_remaining(next_tvb, streamOffset))
                     {
-                        streamOffset += dissect_openwire_type(next_tvb, pinfo, object_tree, streamOffset, hf_openwire_none, OPENWIRE_TYPE_NESTED, type, false);
+                        unsigned used = dissect_openwire_type(next_tvb, pinfo, object_tree, streamOffset, hf_openwire_none, OPENWIRE_TYPE_NESTED, type, false);
+                        if (used == 0)
+                        {
+                            break;
+                        }
+                        streamOffset += used;
                     }
                 }
                 else if (parentType == OPENWIRE_ACTIVEMQ_BYTES_MESSAGE
@@ -902,7 +907,13 @@ dissect_openwire_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsig
             offset += 2;
             for (unsigned iArrayItem = 0; iArrayItem < iArrayLength; iArrayItem++)
             {
-                offset += dissect_openwire_type(tvb, pinfo, object_tree, offset, hf_openwire_none, OPENWIRE_TYPE_NESTED, type, true);
+                unsigned used = dissect_openwire_type(tvb, pinfo, object_tree, offset, hf_openwire_none, OPENWIRE_TYPE_NESTED, type, true);
+                if (used == 0)
+                {
+                    /* Nothing left to dissect, do not loop for the remaining elements */
+                    break;
+                }
+                offset += used;
             }
         }
         else if (type == OPENWIRE_TYPE_MAP && tvb_reported_length_remaining(tvb, offset) >= 4)
@@ -929,6 +940,10 @@ dissect_openwire_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsig
                 /* Value */
                 offset += dissect_openwire_type(tvb, pinfo, entry_tree, offset, hf_openwire_none, OPENWIRE_TYPE_NESTED, type, false);
                 proto_item_set_len(map_entry, offset - entryStartOffset);
+                if (offset == (unsigned)entryStartOffset)
+                {
+                    break;
+                }
             }
         }
         else if (type == OPENWIRE_TYPE_THROWABLE && tvb_reported_length_remaining(tvb, offset) >= 2)
@@ -957,6 +972,11 @@ dissect_openwire_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsig
                     offset += dissect_openwire_type(tvb, pinfo, element_tree, offset, hf_openwire_throwable_filename, OPENWIRE_TYPE_STRING, type, true);
                     offset += dissect_openwire_type(tvb, pinfo, element_tree, offset, hf_openwire_throwable_linenumber, OPENWIRE_TYPE_INTEGER, type, false);
                     proto_item_set_len(element, offset - startElementOffset);
+                    if (offset == (unsigned)startElementOffset)
+                    {
+                        /* Nothing consumed, the rest of the stack trace is empty too */
+                        break;
+                    }
                 }
                 offset += dissect_openwire_type(tvb, pinfo, object_tree, offset, hf_openwire_exceptionresponse_exception, OPENWIRE_TYPE_THROWABLE, type, true);
             }
@@ -1364,7 +1384,12 @@ dissect_openwire(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 static unsigned
 get_openwire_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-    return (tvb_get_ntohl(tvb, offset) + 4);
+    uint32_t length = tvb_get_ntohl(tvb, offset);
+
+    /* A length that wraps with the 4 byte header is not a valid PDU */
+    if (length > UINT32_MAX - 4)
+        return 0;
+    return length + 4;
 }
 
 static int
