@@ -504,6 +504,12 @@ rpc_proc_name(wmem_allocator_t *allocator, uint32_t prog, uint32_t vers, uint32_
 /*----------------------------------------*/
 
 
+bool
+rpc_prog_is_registered(uint32_t prog)
+{
+	return uuid_type_lookup(rpc_uuid_id, GUINT_TO_POINTER(prog)) != NULL;
+}
+
 /*********************************/
 /* Hash array with program names */
 /*********************************/

@@ -144,6 +144,7 @@ extern const value_string rpc_auth_flavor[];
 
 WS_DLL_PUBLIC void rpc_init_prog(int proto, uint32_t prog, int ett, size_t nvers,
     const rpc_prog_vers_info *versions);
+WS_DLL_PUBLIC bool rpc_prog_is_registered(uint32_t prog);
 WS_DLL_PUBLIC const char *rpc_proc_name(wmem_allocator_t *allocator, uint32_t prog, uint32_t vers, uint32_t proc);
 WS_DLL_PUBLIC int rpc_prog_hf(uint32_t prog, uint32_t vers);
 

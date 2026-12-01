@@ -12490,20 +12490,12 @@ nfsstat_init(struct register_srt* srt _U_, GArray* srt_array)
 	}
 }
 
-/* Hash table with NFS4 CB program numbers */
+/*
+ * Hash table with NFS4 CB program numbers. The RPC registrations are never
+ * removed, so this set lives for the whole session.
+ */
+#define NFS4_MAX_CB_PROGS 32
 static GHashTable *nfs4_cb_progs;
-
-static void
-nfs4_cb_init(void)
-{
-	nfs4_cb_progs = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, NULL);
-}
-
-static void
-nfs4_cb_cleanup(void)
-{
-	g_hash_table_destroy(nfs4_cb_progs);
-}
 
 static void
 nfs4_cb_register_prog(tvbuff_t *tvb, int offset)
@@ -12511,6 +12503,14 @@ nfs4_cb_register_prog(tvbuff_t *tvb, int offset)
 	uint32_t prog = tvb_get_ntohl(tvb, offset);
 
 	if (g_hash_table_lookup(nfs4_cb_progs, GUINT_TO_POINTER(prog)) != NULL)
+		return;
+
+	/* Bound the permanent registrations made from packet data */
+	if (g_hash_table_size(nfs4_cb_progs) >= NFS4_MAX_CB_PROGS)
+		return;
+
+	/* Never replace an RPC program that is already registered */
+	if (rpc_prog_is_registered(prog))
 		return;
 
 	g_hash_table_insert(nfs4_cb_progs, GUINT_TO_POINTER(prog), GUINT_TO_POINTER(1));
@@ -15502,8 +15502,7 @@ proto_register_nfs(void)
 	nfs_fhandle_frame_table = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
 	register_init_routine(nfs_name_snoop_init);
 	register_cleanup_routine(nfs_name_snoop_cleanup);
-	register_init_routine(nfs4_cb_init);
-	register_cleanup_routine(nfs4_cb_cleanup);
+	nfs4_cb_progs = g_hash_table_new(g_direct_hash, g_direct_equal);
 
 	nfs_fhandle_table = register_decode_as_next_proto(proto_nfs, "nfs_fhandle.type",
 								"NFS File Handle types", nfs_prompt);
