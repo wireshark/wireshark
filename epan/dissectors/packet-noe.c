@@ -1433,6 +1433,12 @@ static int dissect_noe(tvbuff_t    *tvb,
         length);
     offset += 2;
 
+    /* The length counts the bytes after the length field: it cannot
+     * exceed what the packet holds */
+    if (length > (int)tvb_reported_length_remaining(tvb, offset)) {
+        length = (int)tvb_reported_length_remaining(tvb, offset);
+    }
+
     server = tvb_get_uint8(tvb, offset);
 
     /* add text to the frame "INFO" column */
