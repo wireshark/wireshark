@@ -365,6 +365,7 @@ static int SMB2 = 2;
 void proto_reg_handoff_mswsp(void);
 
 static expert_field ei_mswsp_invalid_variant_type;
+static expert_field ei_mswsp_invalid_cbreserved;
 static expert_field ei_missing_msg_context;
 static expert_field ei_mswsp_msg_cpmsetbinding_ccolumns;
 
@@ -2992,7 +2993,7 @@ static int parse_uin32_array(tvbuff_t *tvb, int offset, proto_tree *tree, uint32
 
 static int parse_padding(tvbuff_t *tvb, int offset, int alignment, proto_tree *pad_tree, const char * txt)
 {
-	if (offset % alignment) {
+	if (alignment > 0 && (offset % alignment)) {
 		const int padding = alignment - (offset % alignment);
 		proto_item *ti;
 		proto_tree_add_subtree(pad_tree, tvb, offset, padding, ett_mswsp_msg_padding, &ti, txt);
@@ -5366,7 +5367,13 @@ static int dissect_CPMGetRows(tvbuff_t *tvb, packet_info *pinfo, proto_tree *par
 		}
 
 		if (b_has_arch && bindingsin && rowsin) {
-			offset = parse_padding(tvb, offset, rowsin->cbreserved, pad_tree,
+			if (rowsin->cbreserved == 0 || rowsin->cbreserved > (unsigned)tvb_reported_length_remaining(tvb, offset)) {
+				/* the padding alignment is cbReserved; nothing sensible can follow */
+				int nbytes = tvb_reported_length_remaining(tvb, offset);
+				proto_tree_add_expert_format_remaining(tree, pinfo, &ei_mswsp_invalid_cbreserved, tvb, offset, "Invalid cbReserved %u, %d bytes not dissected", rowsin->cbreserved, nbytes);
+				return tvb_reported_length(tvb);
+			}
+			offset = parse_padding(tvb, offset, (int)rowsin->cbreserved, pad_tree,
 								   "paddingRows");
 			parse_RowsBuffer(tvb, pinfo, offset, num_rows, bindingsin, rowsin, b_64bit_mode, tree, "Rows");
 		} else {
@@ -7616,6 +7623,7 @@ proto_register_mswsp(void)
 
 	static ei_register_info ei[] = {
 		{ &ei_mswsp_invalid_variant_type, { "mswsp.invalid_variant_type", PI_PROTOCOL, PI_ERROR, "Invalid variant type", EXPFILL }},
+		{ &ei_mswsp_invalid_cbreserved, { "mswsp.invalid_cbreserved", PI_PROTOCOL, PI_WARN, "Invalid cbReserved", EXPFILL }},
 		{ &ei_missing_msg_context, { "mswsp.msg.cpmgetrows.missing_msg_context", PI_SEQUENCE, PI_WARN, "previous messages needed for context not captured", EXPFILL }},
 		{ &ei_mswsp_msg_cpmsetbinding_ccolumns, { "mswsp.msg.cpmsetbinding.ccolumns.invalid", PI_PROTOCOL, PI_WARN, "Invalid number of cColumns for packet", EXPFILL }}
 	};
