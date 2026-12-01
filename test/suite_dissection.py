@@ -107524,6 +107524,26 @@ class TestDissectMplsEcho:
         assert [r[3] for r in rows[:5]] == ['1', '1', '1', '3', '5']
         assert [r[4] for r in rows[7:10]] == ['1', '1,14', '15']
 
+    def test_mpls_echo_errored_depth(self, cmd_tshark, capture_file, test_env):
+        '''mpls_echo_errored_depth.pcap.gz. Three requests with 10, 260 and
+        10 top-level Errored TLVs. Each Errored TLV used to leave the
+        dissection depth raised by two, so 260 of them aborted tshark
+        ("MPLS-Echo: Fix the dissection depth leak in Errored TLVs"). All
+        TLVs are decoded and no frame has an error expert info, in one and
+        two passes with the same result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mpls_echo_errored_depth.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-empls_echo.tlv.type',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [(r[0], r[1].split(',').count('9'), r[2]) for r in rows] == [
+                ('1', 10, ''), ('2', 260, ''), ('3', 10, '')]
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectMplsMac:
     '''MPLS-MAC (MAC address withdrawal over a static pseudowire,
