@@ -855,6 +855,7 @@ mp2t_fragment_handle(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
          * ID and store the packet analysis data, which happens after this
          * back in the calling function.)
          */
+        unsigned saved_depth = pinfo->dissection_depth;
         TRY {
             mp2t_dissect_packet(new_tvb, pid_analysis, pinfo, tree);
         }
@@ -862,6 +863,9 @@ mp2t_fragment_handle(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
             show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
 
             pinfo->current_proto = save_proto;
+            /* A subdissector that was cut short by the exception did
+             * not restore the depth it had incremented. */
+            pinfo->dissection_depth = saved_depth;
         }
         ENDTRY;
     } else {
@@ -1612,6 +1616,7 @@ dissect_mp2t( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
     mp2t_stream_key      *stream;
     mp2t_analysis_data_t *mp2t_data;
     const char           *saved_proto;
+    unsigned              saved_depth;
 
     conv = find_or_create_conversation(pinfo);
     stream = wmem_new(pinfo->pool, mp2t_stream_key);
@@ -1648,6 +1653,7 @@ dissect_mp2t( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
          * data.
          */
         saved_proto = pinfo->current_proto;
+        saved_depth = pinfo->dissection_depth;
         export_pdu(tvb_new_subset_length(tvb, offset, MP2T_PACKET_SIZE), pinfo);
         TRY {
             mp2t_data = get_mp2t_conversation_data(stream);
@@ -1662,6 +1668,7 @@ dissect_mp2t( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
              * shows the protocol for which dissection failed.
              */
             pinfo->current_proto = saved_proto;
+            pinfo->dissection_depth = saved_depth;
         }
         ENDTRY;
     }
