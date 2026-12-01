@@ -329,7 +329,7 @@ uint32_t dissect_mqpcf_parm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mq_tr
                 proto_tree_add_item(tree, hf_mq_pcf_prmcount, tvb, offset + 12, 4, bLittleEndian);
 
                 offset += uLenF + 4;
-                for (u2 = 0; u2 < uCnt && u2 < mq_pcf_maxlst; u2++)
+                for (u2 = 0; u2 < uCnt && u2 < mq_pcf_maxlst && tvb_reported_length_remaining(tvb, offset) >= 4; u2++)
                 {
                     uVal = tvb_get_uint32(tvb, offset, bLittleEndian);
                     dissect_mqpcf_parm_int(tvb, tree, offset, uPrm, uVal, hf_mq_pcf_intlist, u2 + 1, uCnt, uDigit, bParse);
