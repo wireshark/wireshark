@@ -120816,6 +120816,25 @@ class TestDissectOpenvpn:
         assert [len(r[2]) for r in rows[5:]] == [64] * 4
         assert [r[3] for r in rows[5:]] == ['120', '2', '64', '']
 
+    def test_openvpn_streaming_second_pass(self, cmd_tshark, capture_file, test_env):
+        '''openvpn_streaming.pcap.gz: two UDP P_CONTROL_V1 frames. Frame 1
+        carries TLS data that starts with 0x16 but has no valid record
+        version, so the first pass takes it as continuation data; frame 2 is
+        a TLS 1.2 record that sets the version. A second pass (-2) lets TLS
+        ask for more data for frame 1, which no longer asserts in the
+        streaming reassembly ("Reassembly: Ignore later-pass desegment
+        requests in streaming mode"). Both passes show the same frames,
+        opcodes and TLS version of frame 2.'''
+        cap = capture_file('openvpn_streaming.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-eopenvpn.opcode', '-etls.record.version',
+                    '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert [l[:3] for l in lines] == [['1', '0x04', ''], ['2', '0x04', '0x0303']]
+            assert lines[1][3] == 'Application Data'
+
 
 class TestDissectOpenwire:
     '''OpenWire (ActiveMQ) from the synthetic capture
