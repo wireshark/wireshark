@@ -331,6 +331,7 @@ static int hf_json_3gpp_suppfeat_nudm_pp_3_membersdata;
 #define NLMF_LOC "/lmf-loc/v1/"
 #define NPCF_AM_POLICY_CONTROL "/npcf-am-policy-control/v1/policies"
 #define NPCF_SM_POLICY_CONTROL "/npcf-smpolicycontrol/v1/sm-policies" /* inconsistency naming from 3gpp */
+#define NPCF_SM_POLICY_CONTROL_UPDATE "/notifications/pcf/policycontrol-update/v1"
 #define NPCF_UE_POLICY_CONTROL "/npcf-ue-policy-control/v1/policies"
 #define NSMF_PDU_SESSION "/nsmf-pdusession/v1/"
 #define NUDM_EE "/nudm-ee/v1/"
@@ -1347,7 +1348,7 @@ dissect_3gpp_supportfeatures(tvbuff_t* tvb, proto_tree* tree, packet_info* pinfo
 		/* TS 29.507 ch5.8 Feature negotiation */
 		dissect_3gpp_supportfeatures_npcf_am_policy_control(suppfeat_tvb, sub_tree, pinfo, offset, len, hex_ascii);
 
-	} else if (strcmp(path, NPCF_SM_POLICY_CONTROL) == 0) {
+	} else if ((strcmp(path, NPCF_SM_POLICY_CONTROL) == 0) || (strncmp (path, NPCF_SM_POLICY_CONTROL_UPDATE, 42) == 0)) {
 		/* TS 29.512 ch5.8 Feature negotiation */
 		dissect_3gpp_supportfeatures_npcf_sm_policy_control(suppfeat_tvb, sub_tree, pinfo, offset, len, hex_ascii);
 
