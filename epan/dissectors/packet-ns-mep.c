@@ -12,6 +12,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/to_str.h>
 #include <epan/unit_strings.h>
 
@@ -28,6 +29,8 @@ static int proto_ns_mep;
 static int ett_nsmep;
 static int ett_nsmep_mfu;
 static int ett_nsmep_nwu;
+
+static expert_field ei_nsmep_vidlen;
 
 static int hf_nsmep_majver;
 static int hf_nsmep_minver;
@@ -506,6 +509,12 @@ dissect_ns_mep_v02xx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 				offset += cookiedomlen;
 			}
 
+			if (vidlen > (unsigned)tvb_reported_length_remaining(tvb, offset))
+			{
+				expert_add_info(pinfo, tf, &ei_nsmep_vidlen);
+				break;
+			}
+
 			proto_tree_add_item(ns_mep_di_tree, hf_ns_gslbVs, tvb, offset, vidlen, ENC_ASCII);
 			offset += vidlen;
 			if (prefixlen)
@@ -869,9 +878,18 @@ proto_register_ns_mep(void)
 		&ett_nsmep_nwu,
 	};
 
+	static ei_register_info ei[] = {
+		{ &ei_nsmep_vidlen,
+			{ "nstrace.mep.vidlen_bad", PI_MALFORMED, PI_ERROR,
+			"Virtual server ID length exceeds the remaining data", EXPFILL }},
+	};
+	expert_module_t *expert_nsmep;
+
 	proto_ns_mep = proto_register_protocol("NetScaler Metric Exchange Protocol", "NetScaler MEP", "nstrace.mep");
 	proto_register_field_array(proto_ns_mep, hf_nsmep, array_length(hf_nsmep));
 	proto_register_subtree_array(ett, array_length(ett));
+	expert_nsmep = expert_register_protocol(proto_ns_mep);
+	expert_register_field_array(expert_nsmep, ei, array_length(ei));
 
 	nsmep_handle = register_dissector("nstrace.mep", dissect_ns_mep, proto_ns_mep);
 }
