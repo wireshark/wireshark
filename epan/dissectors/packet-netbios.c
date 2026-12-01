@@ -1176,7 +1176,16 @@ dissect_netbios(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
 				    pinfo, session_id, NULL,
 				    len, command == NB_DATA_FIRST_MIDDLE);
 				if (fd_head != NULL) {
-					if (fd_head->next != NULL) {
+					if (fd_head->next != NULL &&
+					    fd_head->reassembled_in != pinfo->num) {
+						/*
+						 * On a later pass the head is
+						 * returned for every fragment;
+						 * show the reassembly only in
+						 * the frame that completes it.
+						 */
+						next_tvb = NULL;
+					} else if (fd_head->next != NULL) {
 						next_tvb = tvb_new_chain(tvb, fd_head->tvb_data);
 						add_new_data_source(pinfo,
 						    next_tvb,
