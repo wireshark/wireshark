@@ -119120,6 +119120,25 @@ class TestDissectObex:
                 'frame.number', 'obex.parameter.length.bad')
         assert lines == ['23\t', '24\t', '25\t1,1,1,1,1,1,1,1,1']
 
+    def test_obex_setpath_long_names(self, cmd_tshark, capture_file, test_env):
+        '''obex_setpath_long.pcap.gz, Exported PDU obex: three successful
+        SetPath requests (and responses) that each enter a folder with a 600
+        character name. The current path starts unknown ("?"), becomes
+        "?/" plus the name (602 bytes) after the first, and is "?" again when
+        the next one would exceed 1024 bytes ("OBEX: Bound the stored SetPath
+        path length"). A second pass shows the stored paths of the next
+        frame (existing behavior), so it only checks the two possible values.'''
+        cap = capture_file('obex_setpath_long.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-eobex.current_path',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            paths = [l.split('\t')[1] for l in stdout.splitlines()]
+            assert len(paths) == 6
+            assert set(paths) == {'?', '?/' + 'd' * 600}
+            if not passes:
+                assert [len(p) for p in paths] == [1, 1, 602, 602, 1, 1]
+
 
 class TestDissectOcfs2:
     '''OCFS2 networking (o2net and o2dlm messages) from the synthetic capture
