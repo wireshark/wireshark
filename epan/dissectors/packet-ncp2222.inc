@@ -4075,6 +4075,32 @@ process_search_expression(proto_tree *it_tree, packet_info* pinfo, tvbuff_t *tvb
     return;
 }
 
+#define NCP_MAX_FILTER_NESTING 32
+
+/* Dissect one nested search filter item. The nesting is bounded; the
+ * depth is restored on exceptions as well. */
+static void
+process_set_filter_nested(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, nds_val *values)
+{
+    unsigned depth = p_get_proto_depth(pinfo, proto_ncp);
+
+    if (depth >= NCP_MAX_FILTER_NESTING) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_ncp_invalid_offset, tvb, 0, 0,
+                                     "Search filter nested more than %u levels", NCP_MAX_FILTER_NESTING);
+        THROW(ReportedBoundsError);
+    }
+    p_set_proto_depth(pinfo, proto_ncp, depth + 1);
+    increment_dissection_depth(pinfo);
+    TRY {
+        process_set_filter(tree, tvb, pinfo, values);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_ncp, depth);
+    }
+    ENDTRY;
+}
+
 static void
 process_search_subexpression(proto_tree *it_tree, tvbuff_t *tvb, packet_info *pinfo, nds_val *values)
 {
@@ -4093,7 +4119,7 @@ process_search_subexpression(proto_tree *it_tree, tvbuff_t *tvb, packet_info *pi
             it_subtree1 = proto_tree_add_subtree_format(it_subtree, tvb, ioffset, -1, ett_nds, NULL, "Item #: %u", i+1);
 
             values->voffset = ioffset;
-            process_set_filter(it_subtree1, tvb, pinfo, values);
+            process_set_filter_nested(it_subtree1, tvb, pinfo, values);
             ioffset = values->voffset;
 
             if (tvb_captured_length_remaining(tvb, ioffset) < 4) {
