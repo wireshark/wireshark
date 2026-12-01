@@ -802,7 +802,7 @@ dissect_mpls_pm_combined(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     offset += 1;
 
     /* rtf, rptf */
-    rtf = tvb_get_uint8(tvb, offset) & 0xF0 >> 4;
+    rtf = (tvb_get_uint8(tvb, offset) & 0xF0) >> 4;
     proto_tree_add_item(pm_tree, hf_mpls_pm_rtf_combined, tvb,
                         offset, 1, ENC_BIG_ENDIAN);
 
