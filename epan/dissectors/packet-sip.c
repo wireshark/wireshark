@@ -300,9 +300,15 @@ static expert_field ei_sip_Status_Code_invalid;
 static expert_field ei_sip_authorization_invalid;
 static expert_field ei_sip_session_id_sess_id;
 static expert_field ei_sip_nesting_too_deep;
+static expert_field ei_sip_uncompress_limit;
 
 /* Maximum nesting of SIP messages carried as bodies of other SIP messages */
 #define SIP_MAX_NESTING 4
+
+/* Maximum total size of inflated message bodies per frame */
+#define SIP_MAX_UNCOMPRESSED (16*1024*1024)
+/* Proto data key; the keys 0.. are used for the layer number */
+#define SIP_PROTO_KEY_UNCOMPRESSED 0x40000000
 
 /* patterns used for tvb_ws_mempbrk_pattern_uint8 */
 static ws_mempbrk_pattern pbrk_comma_semi;
@@ -4728,8 +4734,18 @@ dissect_sip_common(tvbuff_t *tvb, unsigned offset, unsigned remaining_length, pa
             (!strncmp(content_encoding_parameter_str, "gzip", 4) ||
              !strncmp(content_encoding_parameter_str,"deflate",7))){
             /* The body is gzip:ed */
-            next_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset,  datalen);
+            unsigned inflated_used = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_sip, SIP_PROTO_KEY_UNCOMPRESSED));
+            next_tvb = NULL;
+            if (inflated_used < SIP_MAX_UNCOMPRESSED) {
+                next_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, datalen,
+                                                         SIP_MAX_UNCOMPRESSED - inflated_used);
+            }
             if (next_tvb) {
+                if (p_get_proto_data(pinfo->pool, pinfo, proto_sip, SIP_PROTO_KEY_UNCOMPRESSED)) {
+                    p_remove_proto_data(pinfo->pool, pinfo, proto_sip, SIP_PROTO_KEY_UNCOMPRESSED);
+                }
+                p_add_proto_data(pinfo->pool, pinfo, proto_sip, SIP_PROTO_KEY_UNCOMPRESSED,
+                                 GUINT_TO_POINTER(inflated_used + tvb_reported_length(next_tvb)));
                 add_new_data_source(pinfo, next_tvb, "gunzipped data");
                 if(sip_tree) {
                     ti_a = proto_tree_add_item(sip_tree, hf_sip_msg_body, next_tvb, 0, -1,
@@ -4742,6 +4758,9 @@ dissect_sip_common(tvbuff_t *tvb, unsigned offset, unsigned remaining_length, pa
                     ti_a = proto_tree_add_item(sip_tree, hf_sip_msg_body, next_tvb, 0, -1,
                                          ENC_NA);
                     message_body_tree = proto_item_add_subtree(ti_a, ett_sip_message_body);
+                }
+                if (inflated_used >= SIP_MAX_UNCOMPRESSED) {
+                    proto_tree_add_expert(sip_tree, pinfo, &ei_sip_uncompress_limit, next_tvb, 0, 0);
                 }
             }
         }else{
@@ -7555,6 +7574,7 @@ void proto_register_sip(void)
         { &ei_sip_Status_Code_invalid, { "sip.Status-Code.invalid", PI_MALFORMED, PI_NOTE, "Invalid Status-Code", EXPFILL }},
         { &ei_sip_authorization_invalid, { "sip.authorization.invalid", PI_PROTOCOL, PI_WARN, "Invalid authorization response for known credentials", EXPFILL }},
         { &ei_sip_session_id_sess_id,{ "sip.Session-ID.sess_id.invalid", PI_PROTOCOL, PI_WARN, "Session ID cannot be empty", EXPFILL }},
+        { &ei_sip_uncompress_limit, { "sip.uncompress_limit", PI_PROTOCOL, PI_WARN, "Uncompressed data limit for this frame reached, body not inflated", EXPFILL }},
         { &ei_sip_nesting_too_deep, { "sip.nesting_too_deep", PI_MALFORMED, PI_ERROR, "SIP message body nested too deeply", EXPFILL }}
     };
 
