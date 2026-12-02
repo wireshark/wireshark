@@ -279,8 +279,8 @@ static const value_string feature_names[] = {
 };
 
 static bool
-looks_like_rpc_negotiation(tvbuff_t *tvb) {
-    return tvb_memeql(tvb, 0, (const uint8_t *)"SSTARRPC", 8) == 0;
+looks_like_rpc_negotiation(tvbuff_t *tvb, int offset) {
+    return tvb_memeql(tvb, offset, (const uint8_t *)"SSTARRPC", 8) == 0;
 }
 
 static bool
@@ -294,20 +294,29 @@ typedef struct {
     uint32_t response_frame_num;
 } request_response_t;
 
+/* Header size plus the length from the PDU, without wrapping around */
+static unsigned
+scylla_total_len(uint32_t len, unsigned header_size)
+{
+    if (len > INT32_MAX - header_size)
+        return INT32_MAX;
+    return len + header_size;
+}
+
 static unsigned
 get_scylla_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
     uint64_t verb_type = LAST;
     uint32_t plen = 0;
     unsigned int reported_len;
-    if (looks_like_rpc_negotiation(tvb)) {
-        return tvb_get_letohl(tvb, offset + SCYLLA_NEGOTIATION_LEN_OFFSET) + SCYLLA_NEGOTIATION_SIZE;
+    if (looks_like_rpc_negotiation(tvb, offset)) {
+        return scylla_total_len(tvb_get_letohl(tvb, offset + SCYLLA_NEGOTIATION_LEN_OFFSET), SCYLLA_NEGOTIATION_SIZE);
     }
 
-    reported_len = tvb_reported_length(tvb);
+    reported_len = tvb_reported_length_remaining(tvb, offset);
 
     /* streaming */
-    if (reported_len == tvb_get_letohl(tvb, 0) + 4)
+    if (reported_len >= 4 && (uint64_t)reported_len == (uint64_t)tvb_get_letohl(tvb, offset) + 4)
         return reported_len - 4;
 
     if (reported_len >= SCYLLA_HEADER_SIZE) {
@@ -316,10 +325,10 @@ get_scylla_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data
     }
 
     if (looks_like_response(verb_type, plen)) {
-        return tvb_get_letohl(tvb, offset + SCYLLA_RESPONSE_LEN_OFFSET) + SCYLLA_RESPONSE_SIZE;
+        return scylla_total_len(tvb_get_letohl(tvb, offset + SCYLLA_RESPONSE_LEN_OFFSET), SCYLLA_RESPONSE_SIZE);
     }
 
-    return plen + SCYLLA_HEADER_SIZE;
+    return scylla_total_len(plen, SCYLLA_HEADER_SIZE);
 }
 
 static int
@@ -395,8 +404,10 @@ dissect_scylla_response_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *scyll
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "Scylla");
     if (req_resp) {
-        /* Fill in the response frame */
-        req_resp->response_frame_num = pinfo->num;
+        /* Fill in the response frame, on the first pass only so that
+         * later passes see the same link whatever the order. */
+        if (!PINFO_FD_VISITED(pinfo))
+            req_resp->response_frame_num = pinfo->num;
 
         proto_item *verb_item = proto_tree_add_uint64(scylla_response_tree, hf_scylla_verb, tvb, offset + len, 8, req_resp->verb_type);
         proto_item_set_generated(verb_item);
@@ -545,7 +556,7 @@ dissect_scylla_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
     uint64_t verb_type = LAST;
     uint32_t len = 0;
 
-    if (looks_like_rpc_negotiation(tvb)) {
+    if (looks_like_rpc_negotiation(tvb, 0)) {
         return dissect_scylla_negotiation_pdu(tvb, pinfo, scylla_tree);
     }
 
