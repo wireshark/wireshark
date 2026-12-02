@@ -137490,6 +137490,27 @@ class TestDissectRpcrdma:
             '94\tNFS\tV3 READ Call, FH: 0x52642f5c Offset: 0 Len: 5',
             '95\tDDP/RDMA\t20049 > 40000 Write [last DDP segment]']
 
+    def test_rpcrdma_readlist(self, cmd_tshark, capture_file, test_env):
+        '''rpcrdma_readlist.pcapng.gz (RoCEv2): a WRITE call whose read list
+        has six segments at three XDR positions (frame 4: 72, 72, 72, 80, 88,
+        88), a reassembled SEND (frames 5-7) whose read list has 40 segments at
+        40 positions, and a read list with 20 positions that each occur twice,
+        not next to each other (frame 8). The list is dissected in one pass
+        and in two with the same result, nothing is malformed ("RPCoRDMA: Fix
+        quadratic work in the read list").'''
+        positions = ','.join(str(72 + 8 * i) for i in range(40))
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rpcrdma_readlist.pcapng.gz'),
+                    '-Y', 'rpcordma', '-Tfields', '-eframe.number',
+                    '-e_ws.col.protocol', '-erpcordma.position', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '4\tRPCoRDMA\t72,72,72,80,88,88\t',
+                '7\tRPCoRDMA\t' + positions + '\t',
+                '8\tRPCoRDMA\t' + ','.join(str(72 + 8 * (i % 20)) for i in range(40)) + '\t',
+            ]
+
 
 class TestDissectRpkiRtr:
     '''RPKI-Router Protocol (TCP 323) from the synthetic capture
