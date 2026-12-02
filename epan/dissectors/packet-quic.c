@@ -475,7 +475,8 @@ typedef struct _quic_crypto_info {
 struct quic_packet_info {
     struct quic_packet_info *next;
     uint64_t                packet_number;  /**< Reconstructed full packet number. */
-    quic_decrypt_result_t   decryption;
+    quic_decrypt_result_t   decryption;     /**< Result of the payload decryption. */
+    const char             *context_error;  /**< Why the decryption context or the header protection failed, or NULL. */
     uint8_t                 pkn_len;        /**< Length of PKN (1/2/3/4) or unknown (0). */
     uint8_t                 first_byte;     /**< Decrypted flag byte, valid only if pkn_len is non-zero. */
     uint8_t                 packet_type;
@@ -4262,7 +4263,7 @@ quic_process_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_
      * pass and store the result for later use.
      */
     if (!PINFO_FD_VISITED(pinfo)) {
-        if (!quic_packet->decryption.error && quic_is_pp_cipher_initialized(pp_cipher)) {
+        if (!quic_packet->context_error && quic_is_pp_cipher_initialized(pp_cipher)) {
             quic_decrypt_message(pp_cipher, tvb, offset, first_byte, pkn_len, quic_packet->packet_number, &quic_packet->decryption, pinfo);
         }
     }
@@ -4435,7 +4436,9 @@ quic_add_grease_quic_bit(packet_info *pinfo)
     quic_info_data_t *conn;
 
     dgram_info = (quic_datagram *)p_get_proto_data(wmem_file_scope(), pinfo, proto_quic, proto_get_layer_num(pinfo, proto_quic));
-    if (dgram_info && dgram_info->conn) {
+    /* Only on the first pass: the coalesced packet checks must see the same
+     * state on every pass. */
+    if (!PINFO_FD_VISITED(pinfo) && dgram_info && dgram_info->conn) {
         conn = dgram_info->conn;
         if (dgram_info->from_server) {
             conn->server_grease_quic_bit = true;
@@ -4769,15 +4772,24 @@ dissect_quic_long_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tre
             int hp_cipher_algo = long_packet_type != QUIC_LPT_INITIAL ? conn->cipher_algo : GCRY_CIPHER_AES128;
             // PKN is after type(1) + version(4) + DCIL+DCID + SCIL+SCID
             unsigned pn_offset = 1 + 4 + 1 + dcid.len + 1 + scid.len;
+            bool bad_token_length = false;
             if (long_packet_type == QUIC_LPT_INITIAL) {
                 pn_offset += tvb_get_varint(tvb, pn_offset, 8, &token_length, ENC_VARINT_QUIC);
-                pn_offset += (unsigned)token_length;
+                if (token_length > tvb_reported_length_remaining(tvb, pn_offset)) {
+                    bad_token_length = true;
+                } else {
+                    pn_offset += (unsigned)token_length;
+                }
             }
-            pn_offset += tvb_get_varint(tvb, pn_offset, 8, &payload_length, ENC_VARINT_QUIC);
+            if (!bad_token_length) {
+                pn_offset += tvb_get_varint(tvb, pn_offset, 8, &payload_length, ENC_VARINT_QUIC);
+            }
 
             // Assume failure unless proven otherwise.
             error = "Header deprotection failed";
-            if (long_packet_type != QUIC_LPT_0RTT) {
+            if (bad_token_length) {
+                error = "Token length is out of range";
+            } else if (long_packet_type != QUIC_LPT_0RTT) {
                 if (quic_decrypt_header(tvb, pn_offset, &ciphers->hp_cipher, hp_cipher_algo, &first_byte, &pkn32, false)) {
                     error = NULL;
                 }
@@ -4796,7 +4808,7 @@ dissect_quic_long_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tre
             }
         }
         if (error) {
-            quic_packet->decryption.error = wmem_strdup(wmem_file_scope(), error);
+            quic_packet->context_error = wmem_strdup(wmem_file_scope(), error);
         }
     } else if (conn && quic_packet->pkn_len) {
         first_byte = quic_packet->first_byte;
@@ -4824,6 +4836,10 @@ dissect_quic_long_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tre
         ti = proto_tree_add_item_ret_varint(quic_tree, hf_quic_token_length, tvb, offset, -1, ENC_VARINT_QUIC, &token_length, &len_token_length);
         offset += len_token_length;
 
+        if (token_length > tvb_reported_length_remaining(tvb, offset)) {
+            expert_add_info(pinfo, ti, &ei_quic_bad_length);
+            return offset;
+        }
         if (token_length) {
             proto_tree_add_item(quic_tree, hf_quic_token, tvb, offset, (uint32_t)token_length, ENC_NA);
             /* RFC 9287: "A client MAY also set the QUIC Bit to 0 in Initial,
@@ -4844,7 +4860,9 @@ dissect_quic_long_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tre
                  * this token came less than 7 days ago from a server that
                  * supports it, so we'll assume it might be to be safe.)
                  */
-                conn->server_grease_quic_bit = true;
+                if (!PINFO_FD_VISITED(pinfo)) {
+                    conn->server_grease_quic_bit = true;
+                }
             }
             offset += (unsigned)token_length;
         }
@@ -4853,9 +4871,9 @@ dissect_quic_long_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tre
     proto_tree_add_item_ret_varint(quic_tree, hf_quic_length, tvb, offset, -1, ENC_VARINT_QUIC, &payload_length, &len_payload_length);
     offset += len_payload_length;
 
-    if (quic_packet->decryption.error) {
+    if (quic_packet->context_error) {
         expert_add_info_format(pinfo, quic_tree, &ei_quic_decryption_failed,
-                               "Failed to create decryption context: %s", quic_packet->decryption.error);
+                               "Failed to create decryption context: %s", quic_packet->context_error);
         return offset;
     }
     if (!conn || quic_packet->pkn_len == 0) {
@@ -4948,7 +4966,7 @@ dissect_quic_short_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tr
             quic_packet->first_byte = first_byte;
         }
         if (error) {
-            quic_packet->decryption.error = wmem_strdup(wmem_file_scope(), error);
+            quic_packet->context_error = wmem_strdup(wmem_file_scope(), error);
         }
     } else if (conn && quic_packet->pkn_len) {
         first_byte = quic_packet->first_byte;
@@ -4987,9 +5005,9 @@ dissect_quic_short_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tr
         proto_item_append_text(pi, " DCID=%s", dcid_str);
     }
 
-    if (quic_packet->decryption.error) {
+    if (quic_packet->context_error) {
         expert_add_info_format(pinfo, quic_tree, &ei_quic_decryption_failed,
-                               "Failed to create decryption context: %s", quic_packet->decryption.error);
+                               "Failed to create decryption context: %s", quic_packet->context_error);
         return offset;
     }
     if (!conn || conn->skip_decryption || quic_packet->pkn_len == 0) {
@@ -5103,6 +5121,10 @@ quic_get_message_tvb(tvbuff_t *tvb, const unsigned offset, const quic_cid_t *dci
                 length += 1 + tvb_get_uint8(tvb, offset + length); // SCID
                 if (long_packet_type == QUIC_LPT_INITIAL) {
                     length += tvb_get_varint(tvb, offset + length, 8, &token_length, ENC_VARINT_QUIC);
+                    if (token_length > tvb_reported_length_remaining(tvb, offset + length)) {
+                        /* Not a valid length, return the remaining data. */
+                        return tvb_new_subset_remaining(tvb, offset);
+                    }
                     length += (unsigned)token_length;
                 }
                 length += tvb_get_varint(tvb, offset + length, 8, &payload_length, ENC_VARINT_QUIC);
@@ -5397,7 +5419,16 @@ dissect_quic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             quic_tree = proto_item_add_subtree(quic_ti, ett_quic);
         }
 
-        if (!check_dcid_on_coalesced_packet(tvb, dgram_info, offset, &first_packet_dcid)) {
+        /* On later passes the coalesced packets that were dissected on the
+         * first pass are known: the check depends on state that later packets
+         * have changed, so do not repeat it. */
+        bool packet_ok;
+        if (offset > 0 && PINFO_FD_VISITED(pinfo)) {
+            packet_ok = quic_packet && quic_packet->next;
+        } else {
+            packet_ok = check_dcid_on_coalesced_packet(tvb, dgram_info, offset, &first_packet_dcid);
+        }
+        if (!packet_ok) {
             /* Coalesced packet with unexpected CID; it probably is some kind
                of unencrypted padding data added after the valid QUIC payload */
             expert_add_info(pinfo, quic_tree, &ei_quic_coalesced_padding_data);
