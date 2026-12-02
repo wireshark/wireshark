@@ -123790,6 +123790,25 @@ class TestDissectPana:
         assert stdout.count('AVP Value (PANA packet)') == 5
         assert 'Too many nested PANA messages' in stdout
 
+    def test_pana_seq_reuse(self, cmd_tshark, capture_file, test_env):
+        '''pana_seq_reuse.pcap.gz holds a request with sequence number 1,
+        its answer and a second request with sequence number 1. The
+        answer (frame 2) belongs to the first request in one pass and in
+        two passes (the transaction used to be kept per conversation, so
+        the second pass matched the answer to the later request); the
+        second request has no answer.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pana_seq_reuse.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-epana.response_in',
+                    '-epana.response_to',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2', '3']
+            assert rows[1][2] == '1'
+            assert rows[2][1] == '' and rows[2][2] == ''
+            assert rows[0][1] == ('2' if passes else '')
+
 
 class TestDissectPathport:
     # Pathport is reached by default: UDP port 3792 and the UDP heuristic.
