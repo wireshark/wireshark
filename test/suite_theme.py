@@ -48,6 +48,13 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.affected_by(
+    'ui/',
+    'resources/themes/',
+    'resources/svg_icons/',
+    'resources/json/',
+)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 COLOR_MATH_H = REPO_ROOT / 'ui' / 'qt' / 'utils' / 'themes' / 'color_math.h'
 SCHEMA_PATH = REPO_ROOT / 'resources' / 'themes' / 'theme.schema.json'

@@ -9,6 +9,12 @@
 import inspect
 
 import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-asterix*',
+    TSHARK,
+)
 
 # Wireshark modules
 # from suite_dissectors.dissectorstest import *

@@ -19,7 +19,10 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from dissection_helpers import column, frame_in, frames_in, pick, section
+from dissection_helpers import AFFECTED_BY, column, frame_in, frames_in, pick, section
+
+pytestmark = pytest.mark.affected_by(*AFFECTED_BY,
+                                     'epan/dissectors/packet-tcp.c', 'epan/dissectors/packet-tls*')
 
 ADMIN = 'nvme-tcp-admin.pcapng'
 IO = 'nvme-tcp-io.pcapng'

@@ -14,7 +14,9 @@ import subprocess
 from typing import ClassVar
 
 import pytest
-from dissection_helpers import column
+from dissection_helpers import AFFECTED_BY, column
+
+pytestmark = pytest.mark.affected_by(*AFFECTED_BY)
 
 CAPTURE = 'mctp-smbus.pcapng'
 CAPTURES = (CAPTURE, 'mctp-smbus-ingress.pcapng', 'mctp-smbus-reassembly.pcapng')

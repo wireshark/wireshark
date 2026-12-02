@@ -10,6 +10,13 @@
 import subprocess
 
 import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'plugins/epan/opcua/',
+    'test/captures/opcua*',
+    TSHARK,
+)
 
 # A single MSG chunk (no HEL/ACK/OPN, so SecurityMode None) with a
 # ReadResponse (i=634). Its one result is a DataValue with an

@@ -10,6 +10,15 @@
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-dektec-sdi*',
+    'epan/dissectors/packet-smpte-291*',
+    TSHARK,
+)
+
 CAPTURE = 'dtsdi-vanc-op47.dtsdi.gz'
 ST352_CAPTURE = 'dtsdi-v2-16bit-st352.dtsdi.gz'
 

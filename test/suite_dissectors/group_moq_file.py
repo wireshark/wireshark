@@ -5,6 +5,14 @@
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-moq*',
+    TSHARK,
+)
+
 
 class TestMoqFile:
     def test_metadata_and_object_data(self, cmd_tshark, capture_file, test_env):

@@ -14,6 +14,8 @@ lists the dissector files each one exercises. Every other class runs.
 A coverage class runs when one of its dissector files changed (or a
 header such a file includes), when its own lines in suite_dissection.py
 changed, when one of its captures changed, or when it is not in the map.
+A change to a dissector in one of FAMILIES counts as a change to the
+whole family.
 
 Changes outside the dissectors:
   - GUI code and resources, documentation and the other test suites
@@ -51,6 +53,16 @@ NO_DISSECTION_DIRS = ('ui/qt/', 'ui/stratoshark/', 'ui/logray/', 'ui/macosx/',
                       'resources/freedesktop/', 'resources/languages/',
                       'doc/', 'packaging/')
 NO_DISSECTION_SUFFIXES = ('.md', '.adoc', '.qrc', '.ui', '.ts')
+# Dissectors that are tested together: a change to one of them counts as a
+# change to all. The other members of the AX.25 family exist only to carry
+# AX.25 (AX.25-KISS, BPQ) or only run over it (AX.25-NoL3, APRS, NET/ROM,
+# FlexNet), and their tests cover AX.25 itself.
+FAMILIES = (
+    ('epan/dissectors/packet-ax25.c', 'epan/dissectors/packet-ax25-nol3.c',
+     'epan/dissectors/packet-ax25-kiss.c', 'epan/dissectors/packet-bpq.c',
+     'epan/dissectors/packet-aprs.c', 'epan/dissectors/packet-netrom.c',
+     'epan/dissectors/packet-flexnet.c'),
+)
 
 
 class SuiteClass:
@@ -199,6 +211,9 @@ def _classify(files):
             other.append(f)
     if headers:
         sources |= _includers(headers)
+    for family in FAMILIES:
+        if sources & set(family):
+            sources |= set(family)
     return sources, captures, other
 
 

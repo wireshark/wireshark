@@ -18,6 +18,8 @@ import dissection_helpers as helpers
 import pytest
 from dissection_helpers import FRAME_LINKS, column, frame_in
 
+pytestmark = pytest.mark.affected_by(*helpers.AFFECTED_BY)
+
 CAPTURES = (
     'nvme-mi-security.pcapng', 'nvme-mi-tcg.pcapng',
     'nvme-mi-tcg-field-checks.pcapng',

@@ -8,6 +8,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-zabbix*',
+    TSHARK,
+)
 
 
 def _tshark_outputs(tshark: str, capture_file: Path, env: dict) -> list[str]:

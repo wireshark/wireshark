@@ -10,6 +10,15 @@
 import subprocess
 import xml.etree.ElementTree as ET
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-gue*',
+    'test/captures/gue*',
+    TSHARK,
+)
+
 
 class TestGue:
 

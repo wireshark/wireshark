@@ -8,6 +8,13 @@
 import subprocess
 
 import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-kerberos*',
+    'test/captures/kerberos*',
+    TSHARK,
+)
 
 
 def test_kdc_issued_login_alias(cmd_tshark, capture_file, test_env):

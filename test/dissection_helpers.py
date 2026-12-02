@@ -14,6 +14,18 @@ hold frame numbers and are converted too, in rows and in filter comparisons.
 import copy
 import re
 
+from change_select import TSHARK
+
+#: The files the NVMe, NVMe-MI, MCTP and TCG Storage suites depend on, for
+#: their affected_by marks (see change_select.py).  The suites share
+#: captures and generators, so they share the list.
+AFFECTED_BY = ('epan/dissectors/packet-nvme*', 'epan/dissectors/packet-mctp*',
+               'epan/dissectors/packet-tcg-storage*', 'epan/dissectors/packet-i2c*',
+               'test/captures/nvme*', 'test/captures/mctp*', 'test/captures/tcg*',
+               'test/captures/i2c*', 'test/captures/spsp*', 'test/captures/scc-scan*',
+               'test/captures/cp-empty*', 'tools/gen-nvme-*', 'tools/gen-mctp-*',
+               TSHARK)
+
 #: Frame-number fields of the NVMe-MI and TCG Storage captures.
 FRAME_LINKS = ('frame.number', 'mctp.fragment', 'nvme-mi.response_to', 'nvme-mi.response_in',
                'nvme-mi.prev_no_response', 'nvme-mi.replay_of', 'nvme-mi.replay_request',

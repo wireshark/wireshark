@@ -18,6 +18,14 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.affected_by(
+    'ui/urls.h',
+    'resources/json/learn_card*',
+    'doc/attributes.adoc',
+)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 

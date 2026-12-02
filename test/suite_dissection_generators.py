@@ -19,6 +19,11 @@ import sys
 
 import pytest
 
+pytestmark = pytest.mark.affected_by(
+    'tools/gen-*-test-capture.py',
+    'test/captures/',
+)
+
 TOOLS = pathlib.Path(__file__).resolve().parent.parent / 'tools'
 CAPTURES = pathlib.Path(__file__).resolve().parent / 'captures'
 GENERATORS = ('gen-mctp-test-capture.py', 'gen-mctp-smbus-test-capture.py',

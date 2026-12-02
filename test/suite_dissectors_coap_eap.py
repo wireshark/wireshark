@@ -11,6 +11,17 @@ to wireshark/test/captures/ before running pytest.
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-coap*',
+    'epan/dissectors/packet-eap*',
+    'epan/dissectors/packet-oscore*',
+    'test/captures/coap-eap*',
+    TSHARK,
+)
+
 
 class TestCoapEapDissector:
     """Tests for the CoAP-EAP dissector (RFC 9820)."""

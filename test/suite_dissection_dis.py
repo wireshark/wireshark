@@ -7,6 +7,15 @@
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-dis*',
+    'test/captures/dis_*',
+    TSHARK,
+)
+
 DIS_DECODE_AS_ARGS = ('-d', 'udp.port==6993,dis')
 
 

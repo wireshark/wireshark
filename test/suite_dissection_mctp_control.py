@@ -22,7 +22,16 @@ from collections import Counter
 from typing import ClassVar
 
 import pytest
-from dissection_helpers import column, frame_in, frames_in, pdml_section, section
+from dissection_helpers import (
+    AFFECTED_BY,
+    column,
+    frame_in,
+    frames_in,
+    pdml_section,
+    section,
+)
+
+pytestmark = pytest.mark.affected_by(*AFFECTED_BY)
 
 CAPTURE = 'mctp-control.pcapng'
 CAPTURES = (CAPTURE,)

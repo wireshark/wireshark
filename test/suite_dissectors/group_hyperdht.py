@@ -9,6 +9,15 @@
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-hyperdht*',
+    'test/captures/hyperdht*',
+    TSHARK,
+)
+
 
 class TestHyperdht:
     def test_hyperdht_command_sequence(self, cmd_tshark, capture_file, test_env):

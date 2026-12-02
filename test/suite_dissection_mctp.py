@@ -23,7 +23,9 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from dissection_helpers import at, column, frame_in, frames_in, section
+from dissection_helpers import AFFECTED_BY, at, column, frame_in, frames_in, section
+
+pytestmark = pytest.mark.affected_by(*AFFECTED_BY)
 
 CAPTURE = 'mctp-transport.pcapng'
 CAPTURES = (CAPTURE, 'mctp-ingress-scope.pcapng')

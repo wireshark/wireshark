@@ -9,6 +9,13 @@ import struct
 import subprocess
 
 import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-sll*',
+    'test/captures/sll*',
+    TSHARK,
+)
 
 DLT_LINUX_SLL2 = 276
 

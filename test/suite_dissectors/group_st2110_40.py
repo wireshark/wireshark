@@ -9,6 +9,16 @@
 import hashlib
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-smpte-2110-40*',
+    'epan/dissectors/packet-smpte-291*',
+    'test/captures/st2110-40*',
+    TSHARK,
+)
+
 DECODE_AS_ARGS = (
     # The captures contain RTP without signaling identifying it as RTP.
     '-d', 'udp.port==5000,rtp',

@@ -5,6 +5,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-ipfs*',
+    'test/captures/ipfs*',
+    TSHARK,
+)
 
 CAPTURE_DIR = Path(__file__).parent.parent / "captures" / "ipfs"
 CASES = (

@@ -7,6 +7,15 @@
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-ntlmssp*',
+    'test/captures/ntlmssp*',
+    TSHARK,
+)
+
 
 def test_av_flags(cmd_tshark, capture_file, test_env):
     # Synthetic messages exercise all three MsvAvFlags bits in both AV lists.

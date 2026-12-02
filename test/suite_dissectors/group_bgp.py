@@ -12,6 +12,15 @@
 import struct
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-bgp*',
+    'test/captures/bgp*',
+    TSHARK,
+)
+
 # ---------------------------------------------------------------------------
 # Helper
 # ---------------------------------------------------------------------------

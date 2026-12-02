@@ -10,6 +10,14 @@ import struct
 import subprocess
 
 import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-packclient*',
+    'test/captures/packclient*',
+    'test/captures/exchange.pcap',
+    TSHARK,
+)
 
 CLIENT_IP = "192.0.2.10"
 SERVER_IP = "198.51.100.20"

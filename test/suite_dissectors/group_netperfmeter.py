@@ -9,6 +9,15 @@
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-netperfmeter*',
+    'test/captures/netperfmeter*',
+    TSHARK,
+)
+
 
 class TestNetperfmeter:
 

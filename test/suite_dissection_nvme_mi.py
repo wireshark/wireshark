@@ -31,6 +31,8 @@ import pytest
 from dissection_helpers import FRAME_LINKS, column, frame_in
 from dissection_helpers import field as pdml_field
 
+pytestmark = pytest.mark.affected_by(*helpers.AFFECTED_BY)
+
 section = partial(helpers.section, links=FRAME_LINKS)
 pdml_section = partial(helpers.pdml_section, links=FRAME_LINKS)
 to_capture = partial(helpers.to_capture, links=FRAME_LINKS)

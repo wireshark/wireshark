@@ -8,6 +8,16 @@
 
 import subprocess
 
+import pytest
+from change_select import TSHARK
+
+pytestmark = pytest.mark.affected_by(
+    'epan/dissectors/packet-smpte-2038*',
+    'epan/dissectors/packet-smpte-291*',
+    'test/captures/st2038*',
+    TSHARK,
+)
+
 
 def _tshark_fields(cmd_tshark, capture, display_filter, fields, env):
     return subprocess.check_output((

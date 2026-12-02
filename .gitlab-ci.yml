@@ -982,15 +982,17 @@ Commit Check:
     reports:
       junit: commit_checks.xml
 
-# Run only the coverage tests of suite_dissection.py that the changes can
-# affect (see test/dissection_select.py); every other test still runs. In
-# a merged results pipeline, including merge trains, the changes are those
-# since the head of the target branch, so that what the target branch
-# gained after the MR branched off does not count; in other merge request
-# pipelines they are those since the MR's diff base. After a merge (a push
-# to the default branch) they are those since the previous tip of the
-# branch. It sets CHANGED_SINCE, which the test jobs pass to pytest. Other
-# pipelines, and any pipeline whose base is not available, run everything.
+# Run only the tests that the changes can affect: the classes of
+# suite_dissection.py in the dissection map (see test/dissection_select.py)
+# and the tests marked affected_by (see test/change_select.py); every other
+# test still runs. In a merged results pipeline, including merge trains,
+# the changes are those since the head of the target branch, so that what
+# the target branch gained after the MR branched off does not count; in
+# other merge request pipelines they are those since the MR's diff base.
+# After a merge (a push to the default branch) they are those since the
+# previous tip of the branch. It sets CHANGED_SINCE, which the test jobs
+# pass to pytest. Other pipelines, and any pipeline whose base is not
+# available, run everything.
 .changed-since:
   script:
     - |

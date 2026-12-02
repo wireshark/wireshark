@@ -24,6 +24,10 @@ import re
 
 import pytest
 
+pytestmark = pytest.mark.affected_by(
+    'ui/qt/utils/font_manager*',
+)
+
 FONT_MANAGER_CPP = os.path.join(os.path.dirname(__file__), '..', 'ui', 'qt', 'utils', 'font_manager.cpp')
 
 # QPlatformTheme::Font enumerators that Qt does not put into the widget font

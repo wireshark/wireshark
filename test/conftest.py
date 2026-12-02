@@ -46,18 +46,28 @@ def pytest_addoption(parser):
         help='Enable release tests'
     )
     parser.addoption('--changed-since', metavar='REF',
-        help='Skip the coverage classes of suite_dissection.py that the files'
-             ' changed since REF cannot affect (see test/dissection_select.py)'
+        help='Skip the classes of suite_dissection.py and the tests marked'
+             ' "affected_by" that the files changed since REF cannot affect'
+             ' (see test/dissection_select.py and test/change_select.py)'
     )
     parser.addoption('--changed-since-sample', metavar='N', type=int, default=25,
-        help='With --changed-since, the number of other coverage classes to run'
+        help='With --changed-since, the number of other classes of'
+             ' suite_dissection.py to run'
              ' when files outside the dissectors that tshark uses changed'
              ' (default %(default)s)'
     )
 
 
+def pytest_configure(config):
+    config.addinivalue_line('markers',
+        'affected_by(*patterns): the source files the test depends on;'
+        ' with --changed-since it runs only when one of them changed'
+        ' (see test/change_select.py)')
+
+
 def _dissection_skip(config):
-    '''Coverage classes to skip with --changed-since, computed once.'''
+    '''Classes of suite_dissection.py to skip with --changed-since,
+    computed once.'''
     if not hasattr(config, '_dissection_skip'):
         ref = config.getoption('--changed-since')
         if ref:
@@ -69,21 +79,43 @@ def _dissection_skip(config):
     return config._dissection_skip
 
 
+def _changes(config):
+    '''The changes that select the marked tests with --changed-since
+    (None: run them all) and a message, computed once.'''
+    if not hasattr(config, '_changes'):
+        ref = config.getoption('--changed-since')
+        if ref:
+            import change_select
+            config._changes = change_select.load(ref)
+        else:
+            config._changes = (None, None)
+    return config._changes
+
+
 def pytest_report_header(config):
-    return _dissection_skip(config)[1]
+    return [m for m in (_dissection_skip(config)[1], _changes(config)[1]) if m]
 
 
 def pytest_collection_modifyitems(config, items):
     skip = _dissection_skip(config)[0]
-    if not skip:
+    changes = _changes(config)[0]
+    if not skip and changes is None:
         return
+    if changes is not None:
+        import change_select
     keep, drop = [], []
     for item in items:
         if item.cls is not None and item.cls.__name__ in skip and \
                 os.path.basename(str(item.fspath)) == 'suite_dissection.py':
             drop.append(item)
-        else:
-            keep.append(item)
+            continue
+        if changes is not None:
+            patterns = change_select.item_patterns(item)
+            if patterns is not None and not changes.affects(
+                    change_select.item_file(item), patterns):
+                drop.append(item)
+                continue
+        keep.append(item)
     if drop:
         config.hook.pytest_deselected(items=drop)
         items[:] = keep
