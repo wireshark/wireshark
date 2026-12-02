@@ -171,6 +171,10 @@ dissect_sapsnc_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32
 			expert_add_info_format(pinfo, sapsnc_header_length, &ei_sapsnc_invalid_header_length, "Invalid captured length %d (reported %u)", remaining, header_length);
 			header_length = remaining > 0 ? (uint32_t)remaining : 0;
 		}
+		/* The fixed fields below take 14 bytes; do not let the count wrap */
+		if (header_length < 14) {
+			header_length = 14;
+		}
 	}
 	offset+=2;
 	header_length-=2;
@@ -239,7 +243,7 @@ dissect_sapsnc_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32
 		/* If the frame contain data being wrapped or sealed, put it into a new tvb for
 			further dissection of the upper layer */
 		if ((frame_type == 0x07) || (frame_type == 0x08)) {
-			next_tvb = tvb_new_subset_remaining(tvb, offset);
+			next_tvb = tvb_new_subset_length(tvb, offset, data_length);
 		}
 	}
 	return next_tvb;
