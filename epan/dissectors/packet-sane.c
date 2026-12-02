@@ -368,6 +368,32 @@ tvb_skip_bytes(tvb_sane_reader *r, unsigned len) {
     return len;
 }
 
+/* Per-PDU values are kept in one map per frame, from the PDU key to the
+ * value, under the constant proto data key SANE_PDU_MAP_KEY: proto data of a
+ * frame is a list, so one entry per PDU would be quadratic in the number
+ * of PDUs in the frame. */
+#define SANE_PDU_MAP_KEY 0
+
+static void *
+sane_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sane, SANE_PDU_MAP_KEY);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
+}
+
+static void
+sane_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sane, SANE_PDU_MAP_KEY);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_sane, SANE_PDU_MAP_KEY, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
+}
+
 /**
  * Returns the expected response type for the (presumed) response in `pinfo`.
  * This usually returns the opcode of the last request seen in the conversation,
@@ -383,12 +409,18 @@ tvb_skip_bytes(tvb_sane_reader *r, unsigned len) {
  * because the server is responding to the request sent in PDU 2.
  */
 static sane_rpc_code
-get_sane_expected_response_type(sane_session *sess, packet_info *pinfo) {
+get_sane_expected_response_type(sane_session *sess, packet_info *pinfo, unsigned pdu_key) {
 
     /* Look up any previous result. N.B. as called for length *and* dissecting,
-       there may already be a value stored on first pass! */
-    if (PINFO_FD_VISITED(pinfo) || p_get_proto_data(wmem_file_scope(), pinfo, proto_sane, 0)) {
-        return (sane_rpc_code)GPOINTER_TO_UINT(p_get_proto_data(wmem_file_scope(), pinfo, proto_sane, 0));
+       there may already be a value stored on first pass! The value is stored
+       per PDU (the offset of the PDU in the frame data) as code + 2, so that
+       no valid code (-1 and up) is a NULL pointer. */
+    void *stored = sane_get_pdu_data(pinfo, pdu_key);
+    if (stored) {
+        return (sane_rpc_code)((int)GPOINTER_TO_UINT(stored) - 2);
+    }
+    if (PINFO_FD_VISITED(pinfo)) {
+        return SANE_NET_UNKNOWN;
     }
 
     /* First pass. Will be response to last_request if set, or AUTH request if flag set. */
@@ -404,7 +436,7 @@ get_sane_expected_response_type(sane_session *sess, packet_info *pinfo) {
     }
 
     /* Remember this code for later queries. */
-    p_add_proto_data(wmem_file_scope(), pinfo, proto_sane, 0, GUINT_TO_POINTER(code));
+    sane_set_pdu_data(pinfo, pdu_key, GUINT_TO_POINTER((unsigned)((int)code + 2)));
 
     return code;
 }
@@ -791,7 +823,7 @@ dissect_sane_net_get_devices_response(tvb_sane_reader *r, packet_info *pinfo, pr
 
 static void
 dissect_sane_response(tvb_sane_reader *r, sane_session *sess, packet_info *pinfo, proto_tree *tree) {
-    sane_rpc_code opcode = get_sane_expected_response_type(sess, pinfo);
+    sane_rpc_code opcode = get_sane_expected_response_type(sess, pinfo, tvb_raw_offset(r->tvb));
     char* str_opcode = val_to_str(pinfo->pool, opcode, opcode_vals, "Unknown opcode (%u)");
 
     proto_item_append_text(tree, ": %s response", str_opcode);
@@ -943,7 +975,7 @@ get_sane_pdu_len(packet_info *pinfo, tvbuff_t *tvb, int offset, void *data _U_) 
         }
     } else {
         /* RESPONSE */
-        sane_rpc_code opcode = get_sane_expected_response_type(sess, pinfo);
+        sane_rpc_code opcode = get_sane_expected_response_type(sess, pinfo, tvb_raw_offset(tvb) + (unsigned)offset);
         unsigned array_len;
 
         switch (opcode) {
