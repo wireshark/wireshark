@@ -125,7 +125,10 @@ void dissect_pw_satop(tvbuff_t * tvb_original
 		break;
 	case PWC_DEMUX_UDP:
 		rtp_header_offset = 0;
-		sn = tvb_get_uint16(tvb_original, SIZEOF_RTP + 2, ENC_BIG_ENDIAN);
+		/* The sequence number is in the control word after the RTP header, if any */
+		sn = 0;
+		if (packet_size >= SIZEOF_RTP + PWC_SIZEOF_CW)
+			sn = tvb_get_uint16(tvb_original, SIZEOF_RTP + 2, ENC_BIG_ENDIAN);
 		break;
 	default:
 		DISSECTOR_ASSERT_NOT_REACHED();
@@ -134,6 +137,8 @@ void dissect_pw_satop(tvbuff_t * tvb_original
 
 	if ((pref_has_rtp_header) ||
 		((pref_heuristic_rtp_header) &&
+			/* Both the control word and the RTP header must be present */
+			(packet_size >= PWC_SIZEOF_CW + SIZEOF_RTP) &&
 			/* Check for RTP version 2, the other fields must be zero */
 			(tvb_get_uint8(tvb_original, rtp_header_offset) == 0x80) &&
 			/* Check the marker is zero. Unfortunately PT is not always from the dynamic range */
