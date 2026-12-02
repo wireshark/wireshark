@@ -18,6 +18,7 @@
 #include <epan/etypes.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include "packet-q931.h"
 #include "packet-arp.h"
 #include "packet-osi.h"
@@ -119,6 +120,7 @@ static int hf_q2931_aal1_cbr_rate;
 static int hf_q2931_number_type;
 static int hf_q2931_cause_rejection_diagnostic;
 static int hf_q2931_bband_low_layer_info_default_packet_size;
+static int hf_q2931_bband_low_layer_info_user_default_packet_size;
 static int hf_q2931_susceptibility_to_clipping;
 static int hf_q2931_oam_traffic_descriptor_management_indicator;
 static int hf_q2931_qos_class_forward;
@@ -657,7 +659,7 @@ dissect_q2931_atm_cell_rate_ie(tvbuff_t *tvb, packet_info* pinfo, int offset, in
 				return;
 
 			value = tvb_get_ntoh24(tvb, offset + 1);
-			proto_tree_add_uint(tree, hf_q2931_atm_identifier_value, tvb, offset+3, 3, value);
+			proto_tree_add_uint(tree, hf_q2931_atm_identifier_value, tvb, offset+1, 3, value);
 			offset += 4;
 			len -= 4;
 			break;
@@ -941,7 +943,7 @@ l2_done:
 			break;
 
 		case Q2931_UIL3_USER_SPEC:
-			proto_tree_add_uint(tree, hf_q2931_bband_low_layer_info_default_packet_size, tvb, offset, 1, 1 << (octet & 0x0F));
+			proto_tree_add_uint(tree, hf_q2931_bband_low_layer_info_user_default_packet_size, tvb, offset, 1, 1U << (octet & 0x0F));
 			/*offset += 1;*/
 			/*len -= 1;*/
 			break;
@@ -1115,13 +1117,36 @@ static const value_string q2931_cause_condition_vals[] = {
 };
 
 #define	Q2931_REJ_USER_SPECIFIC		0x00
-#define	Q2931_REJ_IE_MISSING		0x04
-#define	Q2931_REJ_IE_INSUFFICIENT	0x08
+#define	Q2931_REJ_IE_MISSING		0x01
+#define	Q2931_REJ_IE_INSUFFICIENT	0x02
+
+/*
+ * Dissect an IE nested in a cause IE. The nesting counters are restored
+ * even if the nested dissection throws an exception.
+ */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_q2931_nested_ie(tvbuff_t *tvb, packet_info *pinfo, int offset, int len,
+    proto_tree *tree, uint8_t info_element, uint8_t info_element_ext,
+    unsigned depth)
+{
+	p_set_proto_depth(pinfo, proto_q2931, depth + 1);
+	increment_dissection_depth(pinfo);
+	TRY {
+		dissect_q2931_ie(tvb, pinfo, offset, len, tree,
+		    info_element, info_element_ext);
+	}
+	FINALLY {
+		decrement_dissection_depth(pinfo);
+		p_set_proto_depth(pinfo, proto_q2931, depth);
+	}
+	ENDTRY;
+}
 
 static const value_string q2931_rejection_reason_vals[] = {
 	{ 0x00, "User specific" },
-	{ 0x04, "Information element missing" },
-	{ 0x08, "Information element contents are not sufficient" },
+	{ 0x01, "Information element missing" },
+	{ 0x02, "Information element contents are not sufficient" },
 	{ 0x00, NULL }
 };
 
@@ -1167,7 +1192,9 @@ dissect_q2931_cause_ie(tvbuff_t *tvb, packet_info* pinfo, int offset, int len,
 		break;
 
 	case Q2931_CAUSE_CALL_REJECTED:
-		rejection_reason = octet & 0x7C;
+		if (len == 0)
+			return;
+		rejection_reason = (tvb_get_uint8(tvb, offset) & 0x7C) >> 2;
 		proto_tree_add_item(tree, hf_q2931_cause_rejection_reason, tvb, offset, 1, ENC_BIG_ENDIAN);
 		proto_tree_add_item(tree, hf_q2931_cause_rejection_condition, tvb, offset, 1, ENC_BIG_ENDIAN);
 		offset += 1;
@@ -1210,12 +1237,8 @@ dissect_q2931_cause_ie(tvbuff_t *tvb, packet_info* pinfo, int offset, int len,
 			proto_tree_add_expert_remaining(tree, pinfo, &ei_q2931_cause_too_deep, tvb, offset);
 			break;
 		}
-		p_set_proto_depth(pinfo, proto_q2931, depth + 1);
-		increment_dissection_depth(pinfo);
-		dissect_q2931_ie(tvb, pinfo, offset, info_element_len, tree,
-		    info_element, info_element_ext);
-		decrement_dissection_depth(pinfo);
-		p_set_proto_depth(pinfo, proto_q2931, depth);
+		dissect_q2931_nested_ie(tvb, pinfo, offset, info_element_len, tree,
+		    info_element, info_element_ext, depth);
 		break;
 
 	case Q2931_CAUSE_ACCESS_INFO_DISC:
@@ -1497,6 +1520,7 @@ dissect_q2931_e2e_transit_delay_ie(tvbuff_t *tvb, packet_info* pinfo, int offset
 			expert_add_info(pinfo, ti, &ei_q2931_e2e_transit_delay_identifier);
 			return;	/* give up */
 		}
+		offset += 2;
 	}
 }
 
@@ -2179,6 +2203,11 @@ proto_register_q2931(void)
 		{ &hf_q2931_bband_low_layer_info_default_packet_size,
 		  { "Default packet size", "q2931.bband_low_layer_info.default_packet_size",
 		    FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_octet_octets), 0x0F,
+		    NULL, HFILL }
+		},
+		{ &hf_q2931_bband_low_layer_info_user_default_packet_size,
+		  { "Default packet size", "q2931.bband_low_layer_info.default_packet_size",
+		    FT_UINT16, BASE_DEC|BASE_UNIT_STRING, UNS(&units_octet_octets), 0x0,
 		    NULL, HFILL }
 		},
 		{ &hf_q2931_bband_low_layer_info_packet_window_size,
