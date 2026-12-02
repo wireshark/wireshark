@@ -2628,7 +2628,7 @@ dissect_qcdiag_log_lte_nas(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, p
 static void
 dissect_qcdiag_log_nr_rrc(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, proto_tree *log_tree, proto_tree *tree)
 {
-    tvbuff_t *payload_tvb, *nr5g_tvb;
+    tvbuff_t *nr5g_tvb;
     dissector_handle_t handle;
     uint32_t version;
     uint8_t pdu, rnum, rmajmin;
@@ -2741,11 +2741,9 @@ dissect_qcdiag_log_nr_rrc(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, pr
     if (version > 28)
         return;
 
-    payload_tvb = tvb_new_subset_remaining(tvb, offset);
-
-    nr5g_tvb = tvb_new_composite();
-    tvb_composite_append(nr5g_tvb, payload_tvb);
-    tvb_composite_finalize(nr5g_tvb);
+    if (tvb_reported_length_remaining(tvb, offset) <= 0)
+        return;
+    nr5g_tvb = tvb_new_subset_remaining(tvb, offset);
 
     handle = get_nr_rrc_dissector(version, pdu);
 
@@ -2756,7 +2754,7 @@ dissect_qcdiag_log_nr_rrc(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, pr
 static void
 dissect_qcdiag_log_nr_nas(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, proto_tree *log_tree, proto_tree *tree)
 {
-    tvbuff_t *payload_tvb, *nr5g_tvb;
+    tvbuff_t *nr5g_tvb;
     uint8_t number, major, minor;
     wmem_strbuf_t *buf;
 
@@ -2775,13 +2773,11 @@ dissect_qcdiag_log_nr_nas(tvbuff_t *tvb, uint32_t offset, packet_info *pinfo, pr
     proto_tree_add_string(log_tree, hf_qcdiag_nr_nas_rel, tvb, offset, 3, wmem_strbuf_get_str(buf));
     offset += 3;
 
-    payload_tvb = tvb_new_subset_remaining(tvb, offset);
-
-    nr5g_tvb = tvb_new_composite();
-    tvb_composite_append(nr5g_tvb, payload_tvb);
-    tvb_composite_finalize(nr5g_tvb);
-
     col_clear(pinfo->cinfo, COL_INFO);
+
+    if (tvb_reported_length_remaining(tvb, offset) <= 0)
+        return;
+    nr5g_tvb = tvb_new_subset_remaining(tvb, offset);
 
     add_new_data_source(pinfo, nr5g_tvb, "NAS-5GS");
     try_call_dissector(nas5gs_handle, nr5g_tvb, pinfo, proto_tree_get_parent_tree(tree));
