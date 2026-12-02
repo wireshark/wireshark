@@ -7735,6 +7735,8 @@ static void rtps_util_add_type_element_struct(proto_tree* tree, packet_info* pin
 
 static void rtps_util_add_type_library(proto_tree *tree, packet_info * pinfo,
         tvbuff_t * tvb, int offset, const unsigned encoding, uint32_t size);
+static void rtps_util_add_type_library_elements(proto_tree *library_tree, packet_info * pinfo,
+        tvbuff_t * tvb, int offset, const unsigned encoding, uint32_t count);
 
 // NOLINTNEXTLINE(misc-no-recursion)
 static void rtps_util_add_type_element_module(proto_tree *tree, packet_info * pinfo,
@@ -7825,21 +7827,45 @@ static int rtps_util_add_type_library_element(proto_tree *tree, packet_info * pi
   return offset;
 }
 
+#define RTPS_MAX_TYPE_LIBRARY_NESTING 32
+
+/* The depth and the nesting are restored when an element throws */
+// NOLINTNEXTLINE(misc-no-recursion)
+static void rtps_util_add_type_library_elements(proto_tree *library_tree, packet_info * pinfo,
+        tvbuff_t * tvb, int offset, const unsigned encoding, uint32_t count) {
+  volatile int cur_offset = offset;
+  unsigned nesting = p_get_proto_depth(pinfo, proto_rtps);
+  p_set_proto_depth(pinfo, proto_rtps, nesting + 1);
+  increment_dissection_depth(pinfo);
+  TRY {
+    for (uint32_t i = 0; i < count; i++) {
+      cur_offset = rtps_util_add_type_library_element(library_tree, pinfo, tvb,
+              cur_offset, encoding);
+    }
+  }
+  FINALLY {
+    decrement_dissection_depth(pinfo);
+    p_set_proto_depth(pinfo, proto_rtps, nesting);
+  }
+  ENDTRY;
+}
+
 // NOLINTNEXTLINE(misc-no-recursion)
 static void rtps_util_add_type_library(proto_tree *tree, packet_info * pinfo,
         tvbuff_t * tvb, int offset, const unsigned encoding, uint32_t size) {
   proto_tree * library_tree;
-  uint32_t long_number, i;
+  uint32_t long_number;
   long_number = tvb_get_uint32(tvb, offset, encoding);
   library_tree = proto_tree_add_subtree_format(tree, tvb, offset, size,
                     ett_rtps_type_library, NULL, "Type Library (%d elements)", long_number);
   offset += 4;
-  increment_dissection_depth(pinfo);
-  for (i = 0; i < long_number; i++) {
-      offset = rtps_util_add_type_library_element(library_tree, pinfo, tvb,
-              offset, encoding);
+  /* Each module level adds several tree levels, so bound the nesting itself */
+  if (p_get_proto_depth(pinfo, proto_rtps) >= RTPS_MAX_TYPE_LIBRARY_NESTING ||
+      pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
+    proto_tree_add_expert(library_tree, pinfo, &ei_rtps_typecode_too_deep, tvb, offset, 0);
+    return;
   }
-  decrement_dissection_depth(pinfo);
+  rtps_util_add_type_library_elements(library_tree, pinfo, tvb, offset, encoding, long_number);
 }
 
 static void rtps_util_add_typeobject(proto_tree *tree, packet_info * pinfo,
