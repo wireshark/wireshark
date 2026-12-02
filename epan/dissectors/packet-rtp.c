@@ -1611,7 +1611,7 @@ process_rtp_payload(tvbuff_t *newtvb, packet_info *pinfo, proto_tree *tree,
  * datagram, and make out that a new one starts on C.
  */
 static void
-dissect_rtp_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+dissect_rtp_data_inner(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
          proto_tree *rtp_tree, int offset, unsigned int data_reported_len,
          unsigned int payload_type, struct _rtp_info *rtp_info)
 {
@@ -1813,8 +1813,26 @@ dissect_rtp_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     pinfo->desegment_len = 0;
 }
 
+/* Restore the desegmentation ability also when the payload dissector throws
+ * (RTP over TCP, RFC 4571, dissects the next PDU in the same frame). */
+static void
+dissect_rtp_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+         proto_tree *rtp_tree, int offset, unsigned int data_reported_len,
+         unsigned int payload_type, struct _rtp_info *rtp_info)
+{
+    const uint16_t entry_can_desegment = pinfo->can_desegment;
+
+    TRY {
+        dissect_rtp_data_inner(tvb, pinfo, tree, rtp_tree, offset, data_reported_len, payload_type, rtp_info);
+    }
+    FINALLY {
+        pinfo->can_desegment = entry_can_desegment;
+    }
+    ENDTRY;
+}
+
 static int
-dissect_rtp_rfc2198(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
+dissect_rtp_rfc2198_inner(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     volatile int offset = 0;
     int cnt;
@@ -1976,6 +1994,25 @@ dissect_rtp_rfc2198(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
     }
     p_set_proto_depth(pinfo, proto_rtp_rfc2198, 0);
     return tvb_captured_length(tvb);
+}
+
+/* Reset the nesting state when a header or block throws, so that the next
+ * RFC 2198 PDU in the same frame (RTP over TCP) is not flagged as nested. */
+static int
+dissect_rtp_rfc2198(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
+{
+    const unsigned entry_depth = p_get_proto_depth(pinfo, proto_rtp_rfc2198);
+    volatile int ret = 0;
+
+    TRY {
+        ret = dissect_rtp_rfc2198_inner(tvb, pinfo, tree, data);
+    }
+    CATCH_ALL {
+        p_set_proto_depth(pinfo, proto_rtp_rfc2198, entry_depth);
+        RETHROW;
+    }
+    ENDTRY;
+    return ret;
 }
 
 static int
