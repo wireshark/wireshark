@@ -127,7 +127,7 @@ static  dissector_handle_t data_text_lines_handle;
 
 struct smtp_proto_data {
   uint16_t pdu_type;
-  uint16_t conversation_id;
+  uint32_t msg_id;      /* The number of the message in the conversation */
   bool more_frags;
   unsigned end_offset;
   struct smtp_proto_data *next;
@@ -182,6 +182,7 @@ struct smtp_session_state {
   bool data_seen;           /* Have we seen a DATA command yet */
   uint32_t msg_read_len;        /* Length of BDAT message read so far */
   uint32_t msg_tot_len;         /* Total length of BDAT message */
+  uint32_t msg_num;             /* Number of the message in progress, part of the reassembly id */
   bool msg_last;            /* Is this the last BDAT chunk */
   uint32_t username_cmd_frame;  /* AUTH command contains username */
   uint32_t user_pass_cmd_frame; /* AUTH command contains username and password */
@@ -247,11 +248,11 @@ static const value_string response_codes_vs[] = {
 static value_string_ext response_codes_vs_ext = VALUE_STRING_EXT_INIT(response_codes_vs);
 
 static struct smtp_proto_data*
-append_pdu(struct smtp_proto_data *spd_frame_data)
+append_pdu(struct smtp_proto_data *spd_frame_data, const struct smtp_session_state *session_state)
 {
   DISSECTOR_ASSERT(spd_frame_data && spd_frame_data->next == NULL);
   struct smtp_proto_data *new_pdu = wmem_new0(wmem_file_scope(), struct smtp_proto_data);
-  new_pdu->conversation_id = spd_frame_data->conversation_id;
+  new_pdu->msg_id = session_state->msg_num;
   new_pdu->more_frags = true;
   spd_frame_data->next = new_pdu;
 
@@ -418,7 +419,7 @@ dissect_smtp_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_
 
     if (smtp_data_desegment) {
       frag_msg = fragment_add_seq_next(&smtp_data_reassembly_table, tvb, 0,
-                                       pinfo, spd_frame_data->conversation_id, NULL,
+                                       pinfo, spd_frame_data->msg_id, NULL,
                                        tvb_reported_length(tvb),
                                        spd_frame_data->more_frags);
       if (spd_frame_data->more_frags) {
@@ -661,7 +662,7 @@ dissect_smtp_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_
         if (smtp_data_desegment && !spd_frame_data->more_frags) {
           /* terminate the desegmentation */
           frag_msg = fragment_end_seq_next(&smtp_data_reassembly_table,
-                                           pinfo, spd_frame_data->conversation_id, NULL);
+                                           pinfo, spd_frame_data->msg_id, NULL);
         }
       }
       /*
@@ -672,13 +673,9 @@ dissect_smtp_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_
   }
 
   if (smtp_data_desegment && (spd_frame_data->pdu_type == SMTP_PDU_MESSAGE || spd_frame_data->more_frags == false) ) {
-    /* XXX: fragment_add_seq_next() only supports one PDU with a given ID
-     * being completed in a frame.
-     *
-     * RFCs 2920 and 3030 imply that even with pipelining, a frame only
-     * contains one message that ends, as the client needs to handle
-     * responses. If it does happen, we need to track message numbers within
-     * the conversation and use those as part of the frag ID.
+    /* fragment_add_seq_next() only supports one PDU with a given ID
+     * being completed in a frame, so each message in the conversation
+     * has its own number as the ID.
      */
     next_tvb = process_reassembled_data(tvb, offset, pinfo, "Reassembled SMTP",
                                         frag_msg, &smtp_data_frag_items, NULL, smtp_tree);
@@ -712,6 +709,8 @@ dissect_smtp_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *smtp_tree, 
   unsigned                   linelen   = 0;
   uint32_t                   code;
   uint8_t                    line_code[3];
+  /* The session state is only updated on the first pass */
+  bool                       first_pass = !PINFO_FD_VISITED(pinfo);
   char                      *decrypt   = NULL;
   size_t                     decrypt_len  = 0;
   char                      *base64_string   = NULL;
@@ -765,7 +764,7 @@ dissect_smtp_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *smtp_tree, 
            * is it - if it's 220, all subsequent traffic will
            * be TLS, otherwise we're back to boring old SMTP.
            */
-          if (session_state->smtp_state == SMTP_STATE_AWAITING_STARTTLS_RESPONSE) {
+          if (first_pass && session_state->smtp_state == SMTP_STATE_AWAITING_STARTTLS_RESPONSE) {
             if (code == 220) {
               /* This is the last non-TLS frame. */
               ssl_starttls_ack(tls_handle, pinfo, smtp_handle);
@@ -773,7 +772,9 @@ dissect_smtp_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *smtp_tree, 
             session_state->smtp_state =  SMTP_STATE_READING_CMDS;
           }
 
-          if (code == 334) {
+          if (!first_pass) {
+              /* The authentication state was updated on the first pass */
+          } else if (code == 334) {
               switch(session_state->auth_state)
               {
               case SMTP_AUTH_STATE_START:
@@ -967,7 +968,7 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
        */
       spd_frame_data = wmem_new0(wmem_file_scope(), struct smtp_proto_data);
 
-      spd_frame_data->conversation_id = conversation->conv_index;
+      spd_frame_data->msg_id = session_state->msg_num;
       spd_frame_data->more_frags = true;
       spd_frame_data->end_offset = tvb_reported_length(tvb);
 
@@ -1004,6 +1005,7 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
        * We have to keep in mind that we may see what we want on
        * two passes through here ...
        */
+      eom_seen = false;
       if (request) {
         /*
          * The order of these is important ... We want to avoid
@@ -1038,12 +1040,14 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
             spd_frame_data->pdu_type = SMTP_PDU_MESSAGE;
             spd_frame_data->more_frags = false;
             spd_frame_data->end_offset = loffset;
+            /* The next message gets a new reassembly id */
+            session_state->msg_num++;
 
-            spd_frame_data = append_pdu(spd_frame_data);
+            spd_frame_data = append_pdu(spd_frame_data, session_state);
             spd_frame_data->pdu_type = SMTP_PDU_EOM;
             spd_frame_data->end_offset = next_offset;
 
-            spd_frame_data = append_pdu(spd_frame_data);
+            spd_frame_data = append_pdu(spd_frame_data, session_state);
             spd_frame_data->end_offset = tvb_reported_length(tvb);
 
             session_state->smtp_state = SMTP_STATE_READING_CMDS;
@@ -1080,9 +1084,10 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                    * The message can now be reassembled.
                    */
                   spd_frame_data->more_frags = false;
+                  session_state->msg_num++;
                 }
 
-                spd_frame_data = append_pdu(spd_frame_data);
+                spd_frame_data = append_pdu(spd_frame_data, session_state);
                 spd_frame_data->end_offset = tvb_reported_length(tvb);
 
                 session_state->smtp_state = SMTP_STATE_READING_CMDS;
@@ -1127,6 +1132,17 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
               spd_frame_data->pdu_type = SMTP_PDU_CMD;
               session_state->smtp_state = SMTP_STATE_READING_DATA;
               session_state->data_seen = true;
+
+              if (tvb_offset_exists(tvb, next_offset)) {
+                /*
+                 * The message data follows the DATA line in this frame:
+                 * keep the DATA line out of the message.
+                 */
+                spd_frame_data->end_offset = next_offset;
+
+                spd_frame_data = append_pdu(spd_frame_data, session_state);
+                spd_frame_data->end_offset = tvb_reported_length(tvb);
+              }
             } else if ((linelen > 5) && (g_ascii_strncasecmp(line, "BDAT", 4) == 0)) {
               /*
                * BDAT command.
@@ -1154,6 +1170,7 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                    * The message can now be reassembled.
                    */
                   spd_frame_data->more_frags = false;
+                  session_state->msg_num++;
                 }
               } else {
                 session_state->msg_last = false;
@@ -1166,7 +1183,7 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                 session_state->smtp_state = SMTP_STATE_READING_DATA;
                 spd_frame_data->end_offset = next_offset;
 
-                spd_frame_data = append_pdu(spd_frame_data);
+                spd_frame_data = append_pdu(spd_frame_data, session_state);
                 spd_frame_data->end_offset = tvb_reported_length(tvb);
               }
             } else if (g_ascii_strncasecmp(line, "RSET", 4) == 0) {
@@ -1181,6 +1198,8 @@ dissect_smtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
               session_state->msg_last = true;
               session_state->msg_tot_len = 0;
               session_state->msg_read_len = 0;
+              /* Drop the fragments of the message being abandoned */
+              session_state->msg_num++;
             } else if ((g_ascii_strncasecmp(line, "AUTH LOGIN", 10) == 0) && (linelen <= 11)) {
               /*
                * AUTH LOGIN command.
