@@ -124896,6 +124896,26 @@ class TestDissectPdcpLte:
         assert len(self.run(cmd_tshark, test_env, cap, '-Y', 'dct2000.integrity-key',
                             '-Tfields', '-eframe.number', heur=False)) == 23
 
+    def test_pdcp_lte_next_frame(self, cmd_tshark, capture_file, test_env):
+        '''pdcp_next_frame.pcap.gz holds three user plane PDUs (SN 1 to 3)
+        of PDCP-LTE in the UDP framing of the heuristic. With the
+        sequence analysis set to pdcp-only, the first two show a link to
+        the next frame (it used to be looked up with the SN of the
+        current PDU and never found); the last has none. All three
+        decode in one pass and in two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '--enable-heuristic', 'pdcp_lte_udp',
+                    '-o', 'pdcp-lte.check_sequence_numbers:pdcp-only',
+                    '-r', capture_file('pdcp_next_frame.pcap.gz'),
+                    '-Y', 'pdcp-lte', '-Tfields', '-eframe.number',
+                    '-epdcp-lte.sequence-analysis.next-frame',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2', '3']
+            if passes:
+                assert [r[1] for r in rows] == ['2', '3', '']
+
 
 class TestDissectPdcpNr:
     '''PDCP-NR from the synthetic capture pdcp_nr_coverage.pcap.gz (UDP
@@ -125119,6 +125139,26 @@ class TestDissectPdcpNr:
                             '-Tfields', '-eframe.number', heur=False)) == 24
         assert len(self.run(cmd_tshark, test_env, cap, '-Y', 'dct2000.ciphering-key',
                             '-Tfields', '-eframe.number', heur=False)) == 23
+
+    def test_pdcp_nr_next_frame(self, cmd_tshark, capture_file, test_env):
+        '''pdcp_next_frame.pcap.gz holds three user plane PDUs (SN 1 to 3)
+        of PDCP-NR in the UDP framing of the heuristic. With the
+        sequence analysis set to pdcp-only, the first two show a link to
+        the next frame (it used to be looked up with the SN of the
+        current PDU and never found); the last has none. All three
+        decode in one pass and in two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '--enable-heuristic', 'pdcp_nr_udp',
+                    '-o', 'pdcp-nr.check_sequence_numbers:pdcp-only',
+                    '-r', capture_file('pdcp_next_frame.pcap.gz'),
+                    '-Y', 'pdcp-nr', '-Tfields', '-eframe.number',
+                    '-epdcp-nr.sequence-analysis.next-frame',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['4', '5', '6']
+            if passes:
+                assert [r[1] for r in rows] == ['5', '6', '']
 
 
 class TestDissectPduTransport:
