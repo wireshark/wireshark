@@ -138501,6 +138501,36 @@ class TestDissectRsvp:
         assert rows[0][3:6] == ['0', '0', 'bytes']
         assert rows[0][6] == '299'
 
+    def test_rsvp_nesting(self, cmd_tshark, capture_file, test_env):
+        '''rsvp_nesting.pcap.gz: a BUNDLE that holds a PATH and a BUNDLE nested
+        520 times (frame 1), NODE_EXCLUSIONS TLVs nested 520 times in an IF_ID
+        HOP object (frame 2), one exclusion TLV (frame 3, valid) and ERROR_STRING
+        TLVs of length 1, 2 and 3 (frames 4-6). The nested BUNDLE and the nested
+        exclusion get an error expert info and are not dissected, a TLV shorter
+        than its header gets "Invalid TLV length"; one pass and two give the
+        same result and nothing is malformed ("RSVP: Reject nested BUNDLE and
+        nested exclusion TLVs", "RSVP: Reject IF_ID TLVs shorter than their
+        header").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rsvp_nesting.pcap.gz'),
+                    '-Y', '_ws.expert || _ws.malformed',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '1\tBUNDLE message inside a BUNDLE message',
+                '2\tExclusions TLV inside an Exclusions TLV',
+                '4\tInvalid TLV length',
+                '5\tInvalid TLV length',
+                '6\tInvalid TLV length',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rsvp_nesting.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['1', 'RSVP', '2', 'RSVP', '3', 'RSVP',
+                                      '4', 'RSVP', '5', 'RSVP', '6', 'RSVP']
+
 
 class TestDissectRsync:
     '''RSYNC daemon protocol (TCP 873) from the synthetic capture
