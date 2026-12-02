@@ -151016,18 +151016,20 @@ class TestDissectSocks:
 
     def test_socks_ping_traceroute(self, cmd_tshark, capture_file, test_env):
         '''The PING and TRACEROUTE extensions: request, reply, results text
-        and terminate request.'''
+        and terminate request. The command is kept per frame, so the
+        request already names it in the Info column ("Ping Req" before
+        "Command Request").'''
         stdout = subprocess.check_output((cmd_tshark, '-V',
                 '-r', capture_file('socks_coverage.pcapng.gz'),
                 '-Y', 'frame.number in {131, 132, 133, 134, 143, 144, 145, 146}',
                 '-Tfields', '-eframe.number', '-e_ws.col.info',
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == [
-            '131\tVersion: 5 Command Request - Ping',
+            '131\tVersion: 5, Ping Req Command Request - Ping',
             '132\tVersion: 5, Ping Req Command Response - Ping',
             '133\tVersion: 5, Ping Req, Results',
             '134\tVersion: 5, Ping Req, Terminate Request',
-            '143\tVersion: 5 Command Request - Traceroute',
+            '143\tVersion: 5, Traceroute Req Command Request - Traceroute',
             '144\tVersion: 5, Traceroute Req Command Response - Traceroute',
             '145\tVersion: 5, Traceroute Req, Results',
             '146\tVersion: 5, Traceroute Req, Terminate Request',

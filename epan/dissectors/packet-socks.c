@@ -150,6 +150,7 @@ typedef struct {
     int in_socks_dissector_flag;
     enum ClientState client;
     enum ServerState server;
+    int command;    /* The command as of this frame */
 } sock_state_t;
 
 typedef struct {
@@ -311,6 +312,24 @@ static int get_address_v5(tvbuff_t *tvb, int offset,
 
 /********************* V5 UDP Associate handlers ***********************/
 
+/* Dissect the payload of a UDP datagram with the remote port in *ptr.
+ * The port and the proto depth are restored even if the payload
+ * dissector throws, so that later datagrams in the frame are handled. */
+static void
+socks_udp_payload(tvbuff_t *tvb, int offset, packet_info *pinfo,
+    proto_tree *tree, uint32_t *ptr, uint32_t restore_port)
+{
+    p_set_proto_depth(pinfo, proto_socks, 1);
+    TRY {
+        decode_udp_ports(tvb, offset, pinfo, tree, pinfo->srcport, pinfo->destport, -1);
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_socks, 0);
+        *ptr = restore_port;
+    }
+    ENDTRY;
+}
+
 static int
 socks_udp_dissector(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_) {
 
@@ -378,11 +397,7 @@ socks_udp_dissector(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
 
     *ptr = remote_port;
 
-    p_set_proto_depth(pinfo, proto_socks, 1);
-    decode_udp_ports( tvb, offset, pinfo, tree, pinfo->srcport, pinfo->destport, -1);
-    p_set_proto_depth(pinfo, proto_socks, 0);
-
-    *ptr = hash_info->udp_port;
+    socks_udp_payload(tvb, offset, pinfo, tree, ptr, hash_info->udp_port);
     return tvb_captured_length(tvb);
 }
 
@@ -495,6 +510,26 @@ display_socks_v4(tvbuff_t *tvb, int offset, packet_info *pinfo,
 }
 
 static void
+client_display_socks_v5(tvbuff_t *tvb, int offset, packet_info *pinfo,
+    proto_tree *tree, socks_hash_entry_t *hash_info, sock_state_t* state_info);
+
+/* Display the command that follows the authentication methods, with the
+ * dissection depth restored if that throws. */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+client_display_socks_v5_nested(tvbuff_t *tvb, int offset, packet_info *pinfo,
+    proto_tree *tree, socks_hash_entry_t *hash_info, sock_state_t* state_info) {
+    increment_dissection_depth(pinfo);
+    TRY {
+        client_display_socks_v5(tvb, offset, pinfo, tree, hash_info, state_info);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+    }
+    ENDTRY;
+}
+
+static void
 // NOLINTNEXTLINE(misc-no-recursion)
 client_display_socks_v5(tvbuff_t *tvb, int offset, packet_info *pinfo,
     proto_tree *tree, socks_hash_entry_t *hash_info, sock_state_t* state_info) {
@@ -546,15 +581,14 @@ client_display_socks_v5(tvbuff_t *tvb, int offset, packet_info *pinfo,
             (tvb_bytes_exist(tvb, offset + 2, 1)) &&
             (tvb_get_uint8(tvb, offset + 2) == 0) &&
             (tvb_reported_length_remaining(tvb, offset + 2 + num_auth_methods) > 0)) {
+                new_state_info = *state_info;
                 new_state_info.client = clientV5Command;
-                increment_dissection_depth(pinfo);
-                client_display_socks_v5(tvb, offset, pinfo, tree, hash_info, &new_state_info);
-                decrement_dissection_depth(pinfo);
+                client_display_socks_v5_nested(tvb, offset, pinfo, tree, hash_info, &new_state_info);
         }
     }
     else if (state_info->client == clientV5Command) {
         col_append_fstr(pinfo->cinfo, COL_INFO, " Command Request - %s",
-                val_to_str_const(hash_info->command, cmd_strings, "Unknown"));
+                val_to_str_const(state_info->command, cmd_strings, "Unknown"));
 
         proto_tree_add_item( tree, hf_socks_ver, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset += 1;
@@ -690,7 +724,7 @@ server_display_socks_v5(tvbuff_t *tvb, int offset, packet_info *pinfo,
 
     case serverCommandReply:
         col_append_fstr(pinfo->cinfo, COL_INFO, " Command Response - %s",
-                val_to_str_const(hash_info->command, cmd_strings, "Unknown"));
+                val_to_str_const(state_info->command, cmd_strings, "Unknown"));
 
         proto_tree_add_item( tree, hf_socks_ver, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset += 1;
@@ -776,6 +810,26 @@ state_machine_v4( socks_hash_entry_t *hash_info, tvbuff_t *tvb,
 }
 
 static void
+client_state_machine_v5( socks_hash_entry_t *hash_info, tvbuff_t *tvb,
+    int offset, packet_info *pinfo, bool start_of_frame);
+
+/* Decode the command that follows the authentication methods, with the
+ * dissection depth restored if that throws. */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+client_state_machine_v5_nested( socks_hash_entry_t *hash_info, tvbuff_t *tvb,
+    int offset, packet_info *pinfo) {
+    increment_dissection_depth(pinfo);
+    TRY {
+        client_state_machine_v5(hash_info, tvb, offset, pinfo, false);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+    }
+    ENDTRY;
+}
+
+static void
 // NOLINTNEXTLINE(misc-no-recursion)
 client_state_machine_v5( socks_hash_entry_t *hash_info, tvbuff_t *tvb,
     int offset, packet_info *pinfo, bool start_of_frame) {
@@ -802,9 +856,7 @@ client_state_machine_v5( socks_hash_entry_t *hash_info, tvbuff_t *tvb,
             /* No authentication needed */
             hash_info->clientState = clientV5Command;
             if (tvb_reported_length_remaining(tvb, offset + 2 + num_auth_methods) > 0) {
-                increment_dissection_depth(pinfo);
-                client_state_machine_v5(hash_info, tvb, offset + 2 + num_auth_methods, pinfo, false);
-                decrement_dissection_depth(pinfo);
+                client_state_machine_v5_nested(hash_info, tvb, offset + 2 + num_auth_methods, pinfo);
             }
         } else {
             hash_info->clientState = clientWaitForAuthReply;
@@ -931,7 +983,7 @@ server_state_machine_v5( socks_hash_entry_t *hash_info, tvbuff_t *tvb,
 
 
 static void
-display_ping_and_tracert(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, socks_hash_entry_t *hash_info) {
+display_ping_and_tracert(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, int command) {
 
 /* Display the ping/trace_route conversation */
 
@@ -941,13 +993,13 @@ display_ping_and_tracert(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, pro
     if ( pinfo->destport == pinfo->match_uint){
         col_append_str(pinfo->cinfo, COL_INFO, ", Terminate Request");
 
-        proto_tree_add_item(tree, (hash_info->command  == PING_COMMAND) ? hf_socks_ping_end_command : hf_socks_traceroute_end_command, tvb, offset, 1, ENC_NA);
+        proto_tree_add_item(tree, (command == PING_COMMAND) ? hf_socks_ping_end_command : hf_socks_traceroute_end_command, tvb, offset, 1, ENC_NA);
     }
     else {      /* display the PING or Traceroute results */
         col_append_str(pinfo->cinfo, COL_INFO, ", Results");
 
         if ( tree){
-            proto_tree_add_item(tree, (hash_info->command  == PING_COMMAND) ? hf_socks_ping_results : hf_socks_traceroute_results, tvb, offset, -1, ENC_NA);
+            proto_tree_add_item(tree, (command == PING_COMMAND) ? hf_socks_ping_results : hf_socks_traceroute_results, tvb, offset, -1, ENC_NA);
 
             while (tvb_captured_length_remaining(tvb, offset)) {
                 unsigned next_offset;
@@ -962,10 +1014,20 @@ display_ping_and_tracert(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, pro
     }
 }
 
-static void clear_in_socks_dissector_flag(void *s)
+typedef struct {
+    sock_state_t *state_info;
+    packet_info *pinfo;
+    uint32_t *port_ptr;
+    uint32_t save_port;
+    uint16_t save_can_desegment;
+} socks_restore_t;
+
+static void restore_after_next_dissector(void *s)
 {
-    sock_state_t* state_info = (sock_state_t*)s;
-    state_info->in_socks_dissector_flag = 0; /* avoid recursive overflow */
+    socks_restore_t *restore = (socks_restore_t*)s;
+    restore->state_info->in_socks_dissector_flag = 0; /* avoid recursive overflow */
+    restore->pinfo->can_desegment = restore->save_can_desegment;
+    *restore->port_ptr = restore->save_port;
 }
 
 static void call_next_dissector(tvbuff_t *tvb, int offset, packet_info *pinfo,
@@ -981,15 +1043,14 @@ static void call_next_dissector(tvbuff_t *tvb, int offset, packet_info *pinfo,
 /* the payload, and restore the pinfo port after that is done.      */
 
     uint32_t *ptr;
-    uint16_t save_port;
-    uint16_t save_can_desegment;
+    socks_restore_t restore;
     struct tcp_analysis *tcpd=NULL;
 
 
-    if (( hash_info->command  == PING_COMMAND) ||
-        ( hash_info->command  == TRACERT_COMMAND))
+    if (( state_info->command  == PING_COMMAND) ||
+        ( state_info->command  == TRACERT_COMMAND))
 
-        display_ping_and_tracert(tvb, offset, pinfo, tree, hash_info);
+        display_ping_and_tracert(tvb, offset, pinfo, tree, state_info->command);
 
     else {      /* call the tcp port decoder to handle the payload */
 
@@ -1004,7 +1065,11 @@ static void call_next_dissector(tvbuff_t *tvb, int offset, packet_info *pinfo,
             ptr = &pinfo->srcport;
         }
 
-        save_port = *ptr;
+        restore.state_info = state_info;
+        restore.pinfo = pinfo;
+        restore.port_ptr = ptr;
+        restore.save_port = *ptr;
+        restore.save_can_desegment = pinfo->can_desegment;
         *ptr = hash_info->port;
 
         if (hash_info->proxy_conv == NULL) {
@@ -1015,18 +1080,14 @@ static void call_next_dissector(tvbuff_t *tvb, int offset, packet_info *pinfo,
         tcpd = get_tcp_conversation_data(hash_info->proxy_conv, pinfo);
 
         state_info->in_socks_dissector_flag = 1; /* avoid recursive overflow */
-        CLEANUP_PUSH(clear_in_socks_dissector_flag, state_info);
+        CLEANUP_PUSH(restore_after_next_dissector, &restore);
 
-        save_can_desegment = pinfo->can_desegment;
         pinfo->can_desegment = pinfo->saved_can_desegment;
         dissect_tcp_payload(tvb, pinfo, offset, tcpinfo->seq,
             tcpinfo->nxtseq, pinfo->srcport, pinfo->destport,
             tree, socks_tree, tcpd, tcpinfo);
-        pinfo->can_desegment = save_can_desegment;
 
         CLEANUP_CALL_AND_POP;
-
-        *ptr = save_port;
     }
 }
 
@@ -1050,6 +1111,7 @@ dissect_socks(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
         state_info->in_socks_dissector_flag = 0;
         state_info->client = clientNoInit;
         state_info->server = serverNoInit;
+        state_info->command = 0;
 
         p_add_proto_data(wmem_file_scope(), pinfo, proto_socks, 0, state_info);
     }
@@ -1100,11 +1162,6 @@ dissect_socks(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
         col_set_str(pinfo->cinfo, COL_INFO, "Unknown");
 
 
-    if ( hash_info->command == PING_COMMAND)
-        col_append_str(pinfo->cinfo, COL_INFO, ", Ping Req");
-    if ( hash_info->command == TRACERT_COMMAND)
-        col_append_str(pinfo->cinfo, COL_INFO, ", Traceroute Req");
-
     /* run state machine if needed */
     if ((!pinfo->fd->visited) &&
         (!((hash_info->clientState == clientDone) &&
@@ -1137,6 +1194,16 @@ dissect_socks(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
         }
     }
 
+    /* The command as of this frame; later passes must not see the
+     * commands of later frames. */
+    if (!PINFO_FD_VISITED(pinfo))
+        state_info->command = hash_info->command;
+
+    if ( state_info->command == PING_COMMAND)
+        col_append_str(pinfo->cinfo, COL_INFO, ", Ping Req");
+    if ( state_info->command == TRACERT_COMMAND)
+        col_append_str(pinfo->cinfo, COL_INFO, ", Traceroute Req");
+
     /* if proto tree, decode and display */
     if (tree) {
         ti = proto_tree_add_item( tree, proto_socks, tvb, offset, -1, ENC_NA );
@@ -1148,7 +1215,7 @@ dissect_socks(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
             ti = proto_tree_add_uint( socks_tree, hf_socks_ver, tvb, offset, 0, hash_info->version);
             proto_item_set_generated(ti);
 
-            ti = proto_tree_add_uint( socks_tree, hf_socks_cmd, tvb, offset, 0, hash_info->command);
+            ti = proto_tree_add_uint( socks_tree, hf_socks_cmd, tvb, offset, 0, state_info->command);
             proto_item_set_generated(ti);
 
             if (hash_info->dst_addr.type == AT_IPv4) {
@@ -1163,8 +1230,8 @@ dissect_socks(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
 
                 /* no fake address for ping & traceroute */
 
-            if (( hash_info->command != PING_COMMAND) &&
-                ( hash_info->command != TRACERT_COMMAND)){
+            if (( state_info->command != PING_COMMAND) &&
+                ( state_info->command != TRACERT_COMMAND)){
                 ti = proto_tree_add_uint( socks_tree, hf_socks_dstport, tvb, offset, 0, hash_info->port);
                 proto_item_set_generated(ti);
             }
