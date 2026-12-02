@@ -21,6 +21,7 @@
 #include <epan/reassemble.h>
 #include <wsutil/crc16.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 
 
 #define S101_HEADER_DATA_LENGTH 9
@@ -67,18 +68,35 @@ static dissector_handle_t S101_handle;
 static dissector_handle_t glow_handle;
 static reassembly_table s101_data_reassembly_table;
 
+/* State of the multi packet message being reassembled in one direction of
+ * one connection. */
 typedef struct _s101_fragment_t {
     uint32_t id;
-    int offset;
+    unsigned offset;
+    bool     active;     /* a first fragment was seen and no last one yet */
 } s101_fragment_t;
+
+/* Key of the per direction state: full addresses and ports. */
+typedef struct _s101_fragment_key_t {
+    address  src;
+    address  dst;
+    uint32_t srcport;
+    uint32_t dstport;
+} s101_fragment_key_t;
+
+/* What the first pass learned about one fragment, kept per frame and PDU
+ * (keyed by the PDU's offset in the frame) for later passes. */
+typedef struct _s101_pdu_info_t {
+    uint32_t id;
+    unsigned offset;
+    bool     valid;      /* the message has a first fragment */
+} s101_pdu_info_t;
 
 /* Prototypes */
 /* (Required to prevent [-Wmissing-prototypes] warnings */
 void proto_reg_handoff_S101(void);
 void proto_register_S101(void);
 static tvbuff_t *decode_s101_escaped_buffer(tvbuff_t *tvb, packet_info *pinfo, int *offset, uint16_t *crc);
-static uint32_t get_fragment_pdu_id(packet_info *pinfo);
-static s101_fragment_t* new_fragment_info(packet_info *pinfo);
 static void display_expert_info(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int offset, int len);
 
 /* Initialize the protocol and registered fields */
@@ -134,28 +152,48 @@ static const fragment_items msg_frag_items = {
     "Message fragments"
 };
 
-/*
- Create a unique id to link fragments together.
- This is a 4 bytes value:
- | SRCPORT (16) | SRC_ADDRESS (16) |
- SRC_ADDRESS is last 2 bytes of the src address.
- */
-static uint32_t get_fragment_pdu_id(packet_info *pinfo) {
-    uint32_t id = pinfo->srcport << 16;
-    const uint8_t *data = (const uint8_t*)pinfo->src.data;
-    if (pinfo->src.len >= 2) {
-        id =  id + (((uint32_t)data[pinfo->src.len - 2]) << 8) + (uint32_t)data[pinfo->src.len - 1];
-    }
-    return id;
-}
-
 static wmem_map_t* s101_fragment_info_hash;
 
-static s101_fragment_t* new_fragment_info(packet_info *pinfo) {
-    s101_fragment_t* fi = wmem_new(wmem_file_scope(), s101_fragment_t);
-    if (NULL == fi) { return fi; }
-    fi->id = pinfo->num;
-    fi->offset = 0;
+static unsigned
+s101_fragment_key_hash(const void *k)
+{
+    const s101_fragment_key_t *key = (const s101_fragment_key_t *)k;
+    unsigned hash = add_address_to_hash(0, &key->src);
+    hash = add_address_to_hash(hash, &key->dst);
+    return hash ^ (key->srcport << 16) ^ key->dstport;
+}
+
+static gboolean
+s101_fragment_key_equal(const void *k1, const void *k2)
+{
+    const s101_fragment_key_t *a = (const s101_fragment_key_t *)k1;
+    const s101_fragment_key_t *b = (const s101_fragment_key_t *)k2;
+    return a->srcport == b->srcport && a->dstport == b->dstport &&
+           addresses_equal(&a->src, &b->src) &&
+           addresses_equal(&a->dst, &b->dst);
+}
+
+static s101_fragment_t *
+s101_get_fragment_info(packet_info *pinfo)
+{
+    s101_fragment_key_t key;
+    s101_fragment_key_t *new_key;
+    s101_fragment_t *fi;
+
+    key.src = pinfo->src;
+    key.dst = pinfo->dst;
+    key.srcport = pinfo->srcport;
+    key.dstport = pinfo->destport;
+    fi = (s101_fragment_t *)wmem_map_lookup(s101_fragment_info_hash, &key);
+    if (fi == NULL) {
+        new_key = wmem_new(wmem_file_scope(), s101_fragment_key_t);
+        copy_address_wmem(wmem_file_scope(), &new_key->src, &pinfo->src);
+        copy_address_wmem(wmem_file_scope(), &new_key->dst, &pinfo->dst);
+        new_key->srcport = pinfo->srcport;
+        new_key->dstport = pinfo->destport;
+        fi = wmem_new0(wmem_file_scope(), s101_fragment_t);
+        wmem_map_insert(s101_fragment_info_hash, new_key, fi);
+    }
     return fi;
 }
 
@@ -176,6 +214,15 @@ static uint8_t get_byte(tvbuff_t *tvb, int *offset, uint16_t *crc) {
     }
 }
 
+
+/* Add a header field that may be escaped (2 bytes) in the frame. */
+static void
+add_header_byte(proto_tree *tree, int hf, tvbuff_t *tvb, int *offset, uint8_t value)
+{
+    int len = (tvb_get_uint8(tvb, *offset) == S101_CE) ? 2 : 1;
+    proto_tree_add_uint(tree, hf, tvb, *offset, len, value);
+    *offset += len;
+}
 
 static const value_string frame_format_vs[] = {
     { S101_BOF , "Escaped Frame" },
@@ -360,6 +407,7 @@ dissect_S101(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
     current_offset = 0;
     do {
+        bool no_glow = false;
         offset = current_offset;
         crc = 0xFFFF;
         if (0 == find_s101_packet_header(tvb, &offset, &start, &slot, &message, &version, &dtd,  &command, &flags, &app_bytes[0], &msgLength, &crc)) {
@@ -383,17 +431,18 @@ dissect_S101(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             proto_tree_add_item(S101_tree, hf_S101_message_length, tvb, current_offset,lengthSize, ENC_NA);
             current_offset += lengthSize;
         }
-        proto_tree_add_item(S101_tree, hf_S101_slot, tvb, current_offset++, 1, ENC_BIG_ENDIAN);
-        proto_tree_add_item(S101_tree, hf_S101_message_type, tvb, current_offset++,1, ENC_BIG_ENDIAN);
-        proto_tree_add_item(S101_tree, hf_S101_cmd_type, tvb,current_offset++, 1, ENC_BIG_ENDIAN);
-        proto_tree_add_item(S101_tree, hf_S101_version, tvb, current_offset++, 1, ENC_BIG_ENDIAN);
+        /* The header bytes may be escaped, so an item can span 2 bytes. */
+        add_header_byte(S101_tree, hf_S101_slot, tvb, &current_offset, slot);
+        add_header_byte(S101_tree, hf_S101_message_type, tvb, &current_offset, message);
+        add_header_byte(S101_tree, hf_S101_cmd_type, tvb, &current_offset, command);
+        add_header_byte(S101_tree, hf_S101_version, tvb, &current_offset, version);
 
         if (command == S101_CMD_EMBER) {
-            proto_tree_add_item(S101_tree, hf_S101_flags, tvb, current_offset++, 1, ENC_BIG_ENDIAN);
-            proto_tree_add_item(S101_tree, hf_S101_dtd_type, tvb, current_offset++, 1, ENC_BIG_ENDIAN);
-            proto_tree_add_item(S101_tree, hf_S101_app_bytes_len, tvb, current_offset++, 1, ENC_BIG_ENDIAN);
-            proto_tree_add_item(S101_tree, hf_S101_dtd_minor_ver, tvb, current_offset++, 1, ENC_BIG_ENDIAN);
-            proto_tree_add_item(S101_tree, hf_S101_dtd_major_ver, tvb, current_offset++, 1, ENC_BIG_ENDIAN);
+            add_header_byte(S101_tree, hf_S101_flags, tvb, &current_offset, flags);
+            add_header_byte(S101_tree, hf_S101_dtd_type, tvb, &current_offset, dtd);
+            add_header_byte(S101_tree, hf_S101_app_bytes_len, tvb, &current_offset, APP_BYTES_LEN);
+            add_header_byte(S101_tree, hf_S101_dtd_minor_ver, tvb, &current_offset, app_bytes[0]);
+            add_header_byte(S101_tree, hf_S101_dtd_major_ver, tvb, &current_offset, app_bytes[1]);
         }
 
         if (msgLength == 0) {
@@ -426,35 +475,58 @@ dissect_S101(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         if (command == S101_CMD_EMBER) {
             if (flags != FLAG_SINGLE_PACKET) {
                 fragment_head *frag_msg = NULL;
-                uint32_t id = get_fragment_pdu_id(pinfo);
-                s101_fragment_t* fi = (s101_fragment_t*)wmem_map_lookup(s101_fragment_info_hash, GUINT_TO_POINTER(id));
+                s101_pdu_info_t *pi_data;
                 pinfo->fragmented = true;
 
-                if (flags == FLAG_FIRST_MULTI_PACKET) {
-                    if (NULL == fi) {
-                        fi = new_fragment_info(pinfo);
-                        wmem_map_insert(s101_fragment_info_hash, GUINT_TO_POINTER(id), fi);
-                    }
-                    else {
+                if (!PINFO_FD_VISITED(pinfo)) {
+                    /* Update the per connection state on the first pass
+                     * only and remember the result for this fragment. */
+                    s101_fragment_t *fi = s101_get_fragment_info(pinfo);
+                    pi_data = wmem_new0(wmem_file_scope(), s101_pdu_info_t);
+                    if (flags == FLAG_FIRST_MULTI_PACKET) {
                         fi->id = pinfo->num;
+                        fi->offset = 0;
+                        fi->active = true;
                     }
+                    if (fi->active && (flags == FLAG_FIRST_MULTI_PACKET ||
+                                       flags == FLAG_MULTI_PACKET ||
+                                       flags == FLAG_LAST_MULTI_PACKET)) {
+                        pi_data->valid = true;
+                        pi_data->id = fi->id;
+                        pi_data->offset = fi->offset;
+                        fi->offset += datalen;
+                        if (flags == FLAG_LAST_MULTI_PACKET) {
+                            fi->active = false;
+                        }
+                    }
+                    p_add_proto_data(wmem_file_scope(), pinfo, proto_S101, (uint32_t)offset, pi_data);
+                }
+                else {
+                    pi_data = (s101_pdu_info_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_S101, (uint32_t)offset);
+                }
+
+                if (flags == FLAG_EMPTY_PACKET) {
+                    /* An empty packet is not a fragment */
+                }
+                else if (pi_data == NULL || !pi_data->valid) {
+                    /* Middle or last fragment without a first one. */
+                    display_expert_info(S101_tree, tvb, pinfo, offset, current_offset - offset);
+                    no_glow = true;
+                }
+                else if (flags == FLAG_FIRST_MULTI_PACKET) {
                     fragment_add(&s101_data_reassembly_table, tvb_payload, 0,
-                             pinfo, fi->id, NULL,
+                             pinfo, pi_data->id, NULL,
                              0, datalen,
                              true);
-                    fi->offset = datalen;
                 }
                 else if (flags == FLAG_LAST_MULTI_PACKET) {
-                    if (NULL != fi) {
-                        // last fragment
-                        frag_msg = fragment_add(&s101_data_reassembly_table, tvb_payload, 0,
-                                            pinfo, fi->id, NULL,
-                                            fi->offset, datalen,
-                                            false);
-                        tvb_payload = process_reassembled_data(tvb, offset, pinfo,
-                                                           "Reassembled Message", frag_msg, &msg_frag_items,
-                                                           NULL, S101_tree);
-                    }
+                    frag_msg = fragment_add(&s101_data_reassembly_table, tvb_payload, 0,
+                                        pinfo, pi_data->id, NULL,
+                                        pi_data->offset, datalen,
+                                        false);
+                    tvb_payload = process_reassembled_data(tvb, offset, pinfo,
+                                                       "Reassembled Message", frag_msg, &msg_frag_items,
+                                                       NULL, S101_tree);
                     if (frag_msg) { /* Reassembled */
                         col_append_str(pinfo->cinfo, COL_INFO,
                                " (Message Reassembled)");
@@ -463,22 +535,21 @@ dissect_S101(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                         display_expert_info(S101_tree, tvb, pinfo, offset, current_offset - offset);
                     }
                 }
-                else if (NULL == fi) {
-                    display_expert_info(S101_tree, tvb, pinfo, offset, current_offset - offset);
-                }
                 else if (flags == FLAG_MULTI_PACKET) {
                     fragment_add(&s101_data_reassembly_table, tvb_payload, 0,
-                             pinfo, fi->id, NULL,
-                             fi->offset, datalen,
+                             pinfo, pi_data->id, NULL,
+                             pi_data->offset, datalen,
                              true);
-                    fi->offset += datalen;
                     col_append_str(pinfo->cinfo, COL_INFO,
                                 " (Message fragment)");
                 }
             }
 
             // Call ASN1 Glow dissector - see epan/dissectors/asn1/glow/ if packet is complete.
-            if ((flags == FLAG_LAST_MULTI_PACKET) && (tvb_payload == NULL)) {
+            if (no_glow) {
+                /* already reported */
+            }
+            else if ((flags == FLAG_LAST_MULTI_PACKET) && (tvb_payload == NULL)) {
                 proto_item* pi;
                 proto_tree_add_subtree(S101_tree, tvb, offset, current_offset - offset,
                                 ett_decoding_error, &pi, "S101 Error");
@@ -644,7 +715,7 @@ proto_register_S101(void)
                               &addresses_ports_reassembly_table_functions);
 
     s101_fragment_info_hash = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(),
-                                                     g_direct_hash, g_direct_equal);
+                                                     s101_fragment_key_hash, s101_fragment_key_equal);
 
     /* S101_module = prefs_register_protocol(proto_S101, NULL); */
 
