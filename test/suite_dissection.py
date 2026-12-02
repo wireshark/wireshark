@@ -136519,6 +136519,23 @@ class TestDissectRohc:
         assert counts['70000'] == 32
         assert counts['20000000'] == 57
 
+    def test_rohc_robustness(self, cmd_tshark, capture_file, test_env):
+        '''The synthetic capture rohc_robustness.pcap.gz (ethertype 0x22F1,
+        CID 0): an IR packet of the UDP profile, a packet type 1 (R-1) and a
+        FEEDBACK-2 that selects the unidirectional mode. Checks, in one pass
+        and with -2, that frame 2 is an R-1 packet with sequence number 5 (a
+        second pass used the mode set by the feedback in frame 3 and decoded
+        UO-1; "ROHC: Keep per-CID context per frame and do not change it on
+        later passes"). The second pass adds the profile as a prefix to the
+        info column, because only then the context of the frame is known.'''
+        for passes, prefix in (((), ''), (('-2',), 'UDP: ')):
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rohc_robustness.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert out.splitlines() == ['1\t' + prefix + 'IR', '2\t' + prefix + 'R-1 (sn=5)',
+                                        '3\t' + prefix + 'Feedback  (sn=0)']
+
 
 class TestDissectRomon:
     '''Mikrotik RoMON on Ethertype 0x88bf, from the synthetic capture
