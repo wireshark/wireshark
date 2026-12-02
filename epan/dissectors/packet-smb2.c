@@ -862,6 +862,12 @@ static expert_field ei_smb2_invalid_getinfo_size;
 static expert_field ei_smb2_empty_getinfo_buffer;
 static expert_field ei_smb2_invalid_signature;
 static expert_field ei_smb2_nested_compression;
+static expert_field ei_smb2_chain_too_long;
+
+/* The longest chain of elements (compound PDUs, create contexts, network
+ * interfaces) that is dissected in one go. Chains are walked in loops so
+ * that the dissection depth does not grow with their length. */
+#define SMB2_MAX_CHAIN_LENGTH 256
 
 static int smb2_tap;
 static int smb2_eo_tap;
@@ -8672,9 +8678,9 @@ dissect_windows_sockaddr_storage(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 #define NETWORK_INTERFACE_CAP_RSS 0x00000001
 #define NETWORK_INTERFACE_CAP_RDMA 0x00000002
 
-static void
-// NOLINTNEXTLINE(misc-no-recursion)
-dissect_smb2_NETWORK_INTERFACE_INFO(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree)
+/* Dissects one entry and returns the offset of the next one, or 0. */
+static uint32_t
+dissect_smb2_NETWORK_INTERFACE_INFO_entry(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree)
 {
 	uint32_t    next_offset;
 	int         offset   = 0;
@@ -8749,15 +8755,26 @@ dissect_smb2_NETWORK_INTERFACE_INFO(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 	/* socket address */
 	dissect_windows_sockaddr_storage(tvb, pinfo, sub_tree, offset, -1);
 
-	if (next_offset) {
-		tvbuff_t *next_tvb;
-		next_tvb = tvb_new_subset_remaining(tvb, next_offset);
+	return next_offset;
+}
 
-		/* next extra info */
-		increment_dissection_depth(pinfo);
-		dissect_smb2_NETWORK_INTERFACE_INFO(next_tvb, pinfo, parent_tree);
-		decrement_dissection_depth(pinfo);
-	}
+static void
+dissect_smb2_NETWORK_INTERFACE_INFO(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree)
+{
+	unsigned count = 0;
+	uint32_t next_offset;
+
+	do {
+		next_offset = dissect_smb2_NETWORK_INTERFACE_INFO_entry(tvb, pinfo, parent_tree);
+		if (next_offset) {
+			/* next extra info */
+			tvb = tvb_new_subset_remaining(tvb, next_offset);
+			if (++count >= SMB2_MAX_CHAIN_LENGTH) {
+				proto_tree_add_expert_remaining(parent_tree, pinfo, &ei_smb2_chain_too_long, tvb, 0);
+				break;
+			}
+		}
+	} while (next_offset);
 }
 
 static void
@@ -11022,9 +11039,9 @@ get_create_context_data_tag_dissectors(const char *tag)
 	return &INVALID;
 }
 
-static void
-// NOLINTNEXTLINE(misc-no-recursion)
-dissect_smb2_create_extra_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, smb2_info_t *si)
+/* Dissects one create context and returns the offset of the next one, or 0. */
+static uint32_t
+dissect_smb2_create_extra_info_element(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, smb2_info_t *si)
 {
 	offset_length_buffer_t  tag_olb;
 	offset_length_buffer_t  data_olb;
@@ -11093,15 +11110,26 @@ dissect_smb2_create_extra_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 
 	dissect_smb2_olb_buffer(pinfo, sub_tree, tvb, &data_olb, si, dissector);
 
-	if (chain_offset) {
-		tvbuff_t *chain_tvb;
-		chain_tvb = tvb_new_subset_remaining(tvb, chain_offset);
+	return chain_offset;
+}
 
-		/* next extra info */
-		increment_dissection_depth(pinfo);
-		dissect_smb2_create_extra_info(chain_tvb, pinfo, parent_tree, si);
-		decrement_dissection_depth(pinfo);
-	}
+static void
+dissect_smb2_create_extra_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, smb2_info_t *si)
+{
+	unsigned count = 0;
+	uint32_t chain_offset;
+
+	do {
+		chain_offset = dissect_smb2_create_extra_info_element(tvb, pinfo, parent_tree, si);
+		if (chain_offset) {
+			/* next extra info */
+			tvb = tvb_new_subset_remaining(tvb, chain_offset);
+			if (++count >= SMB2_MAX_CHAIN_LENGTH) {
+				proto_tree_add_expert_remaining(parent_tree, pinfo, &ei_smb2_chain_too_long, tvb, 0);
+				break;
+			}
+		}
+	} while (chain_offset);
 }
 
 static int
@@ -13215,8 +13243,11 @@ static void
 dissect_smb2_decompressed(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree);
 
 static int
+dissect_smb2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, bool first_in_chain);
+
+static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_smb2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, bool first_in_chain)
+dissect_smb2_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, bool first_in_chain, int *next_pdu_offset)
 {
 	int msg_type;
 	proto_item *item		  = NULL;
@@ -13264,8 +13295,6 @@ dissect_smb2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, bool fi
 		label = smb_bad_header_label;
 		break;
 	}
-
-	increment_dissection_depth(pinfo);
 
 	/* find which conversation we are part of and get the data for that
 	 * conversation
@@ -13942,15 +13971,59 @@ dissect_smb2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, bool fi
 	}
 
 	if (chain_offset > 0) {
-		tvbuff_t *next_tvb;
-
 		proto_item_set_len(item, chain_offset);
-
-		next_tvb = tvb_new_subset_remaining(tvb, chain_offset);
-		offset   = dissect_smb2(next_tvb, pinfo, parent_tree, false);
 	}
 
-	decrement_dissection_depth(pinfo);
+	*next_pdu_offset = chain_offset;
+	return offset;
+}
+
+/* Dissect a chain of PDUs in a loop, so that the nesting depth does not
+ * grow with the number of PDUs. */
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_smb2_chain(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, bool first_in_chain)
+{
+	unsigned count = 0;
+	int offset = 0;
+	int next_pdu_offset;
+
+	for (;;) {
+		offset = dissect_smb2_pdu(tvb, pinfo, parent_tree, first_in_chain, &next_pdu_offset);
+		if (next_pdu_offset <= 0)
+			break;
+
+		tvb = tvb_new_subset_remaining(tvb, next_pdu_offset);
+		first_in_chain = false;
+		if (++count >= SMB2_MAX_CHAIN_LENGTH) {
+			proto_tree_add_expert_remaining(parent_tree, pinfo, &ei_smb2_chain_too_long, tvb, 0);
+			offset = tvb_reported_length(tvb);
+			break;
+		}
+	}
+
+	return offset;
+}
+
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_smb2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, bool first_in_chain)
+{
+	volatile int offset = 0;
+	const unsigned saved_depth = pinfo->dissection_depth;
+
+	increment_dissection_depth(pinfo);
+	/* An exception must not leave the depth raised, here or in the
+	 * nested dissectors: the caller (for example NBSS) may go on with
+	 * the next PDU in the same frame. */
+	TRY {
+		offset = dissect_smb2_chain(tvb, pinfo, parent_tree, first_in_chain);
+	}
+	FINALLY {
+		pinfo->dissection_depth = saved_depth;
+	}
+	ENDTRY;
+
 	return offset;
 }
 
@@ -17206,6 +17279,7 @@ proto_register_smb2(void)
 		{ &ei_smb2_invalid_getinfo_size, { "smb2.invalid_getinfo_size", PI_MALFORMED, PI_ERROR, "Input buffer length goes past the end of the message", EXPFILL }},
 		{ &ei_smb2_empty_getinfo_buffer, { "smb2.empty_getinfo_buffer", PI_PROTOCOL, PI_WARN, "Input buffer length is empty for a quota request", EXPFILL }},
 		{ &ei_smb2_invalid_signature, { "smb2.invalid_signature", PI_MALFORMED, PI_ERROR, "Invalid Signature", EXPFILL }},
+		{ &ei_smb2_chain_too_long, { "smb2.chain_too_long", PI_PROTOCOL, PI_WARN, "Too many chained SMB2 elements, not dissecting the rest", EXPFILL }},
 		{ &ei_smb2_nested_compression, { "smb2.nested_compression", PI_MALFORMED, PI_ERROR, "Compression transform inside compressed data", EXPFILL }},
 	};
 
