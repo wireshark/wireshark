@@ -2738,7 +2738,8 @@ desegment_quic_crypto(tvbuff_t *tvb, int offset, int length, packet_info *pinfo,
              */
             if (msp) {
                 fh = fragment_get(&quic_crypto_reassembly_table, pinfo, reassembly_id, msp);
-                DISSECTOR_ASSERT(fh);
+            }
+            if (msp && fh) {
                 /* The offsets in the fragment list are relative to msp->seq */
                 uint32_t max = nxtseq - msp->seq;
                 for (fragment_item *frag = fh->next; frag; frag = frag->next) {
@@ -2797,6 +2798,9 @@ desegment_quic_crypto(tvbuff_t *tvb, int offset, int length, packet_info *pinfo,
         if (!PINFO_FD_VISITED(pinfo)) {
             msp = pdu_store_sequencenumber_of_next_pdu(pinfo, (uint32_t)crypto->max_contiguous_offset, nxtseq, crypto->multisegment_pdus);
             msp->flags |= MSP_FLAGS_MISSING_FIRST_SEGMENT;
+            /* The new MSP replaces any previous one, so its fragments are
+             * stored under its own first frame. */
+            reassembly_id = (msp->first_frame << 8) | crypto->encryption_level;
             fh = fragment_add(&quic_crypto_reassembly_table, tvb, offset,
                               pinfo, reassembly_id, msp,
                               seq - msp->seq, length,
@@ -3038,6 +3042,12 @@ dissect_quic_frame_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tree
             proto_tree_add_item_ret_varint(ft_tree, hf_quic_crypto_length, tvb, offset, -1, ENC_VARINT_QUIC, &crypto_length, &lenvar);
             offset += lenvar;
             if (crypto_length > tvb_reported_length_remaining(tvb, offset)) {
+                expert_add_info(pinfo, ti_ft, &ei_quic_bad_length);
+                offset = tvb_reported_length(tvb);
+                break;
+            }
+            if (crypto_offset > UINT32_MAX - crypto_length) {
+                /* Reassembly uses 32-bit sequence numbers. */
                 expert_add_info(pinfo, ti_ft, &ei_quic_bad_length);
                 offset = tvb_reported_length(tvb);
                 break;
