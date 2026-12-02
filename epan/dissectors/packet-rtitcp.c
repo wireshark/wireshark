@@ -166,6 +166,33 @@ typedef struct _rtitcp_conv_info_t {
     wmem_map_t *pdus;
 } rtitcp_conv_info_t;
 
+/*
+ * Key of the transaction map: the whole 12 byte transaction ID and a frame
+ * number. Frame 0 is the latest request with this ID (used to match a reply
+ * on the first pass); the frame of a request or of a reply keeps the
+ * transaction of that frame for later passes.
+ */
+typedef struct _rtitcp_trans_key_t {
+    uint64_t id_hi;
+    uint32_t id_lo;
+    uint32_t frame;
+} rtitcp_trans_key_t;
+
+static unsigned rtitcp_trans_key_hash(const void *k)
+{
+    const rtitcp_trans_key_t *key = (const rtitcp_trans_key_t *)k;
+
+    return (unsigned)(key->id_hi ^ (key->id_hi >> 32)) ^ (key->id_lo * 0x9e3779b1U) ^ (key->frame * 0x85ebca6bU);
+}
+
+static gboolean rtitcp_trans_key_equal(const void *a, const void *b)
+{
+    const rtitcp_trans_key_t *ka = (const rtitcp_trans_key_t *)a;
+    const rtitcp_trans_key_t *kb = (const rtitcp_trans_key_t *)b;
+
+    return ka->id_hi == kb->id_hi && ka->id_lo == kb->id_lo && ka->frame == kb->frame;
+}
+
 /* Subtree pointers */
 static int ett_rtitcp;
 static int ett_rtitcp_signalling_protocol;
@@ -249,7 +276,7 @@ static const value_string error_code_kind_vals[] = {
 
 static const value_string rtitcp_locator_kind_vals[] = {
     { LOCATOR_KIND_IPV4,        "IPV4" },
-    { LOCATOR_KIND_IPV6,        "Unreachable peer" },
+    { LOCATOR_KIND_IPV6,        "IPV6" },
     { 0, NULL }
 };
 
@@ -351,7 +378,7 @@ static unsigned dissect_attribute(tvbuff_t *tvb, packet_info *pinfo,
         }
         case RTPS_LOCATOR_ADDRESS_ATTRIBUTE_TYPE: {
             rtitcp_util_add_locator_t(attribute, pinfo, tvb, attributes_list_offset+offset+4,
-                                ENC_BIG_ENDIAN, rtitcp_message, first_attribute);
+                                false, rtitcp_message, first_attribute);
             (*first_attribute) = false;
             break;
         }
@@ -365,10 +392,10 @@ static unsigned dissect_attribute(tvbuff_t *tvb, packet_info *pinfo,
             }
             proto_item_append_text(rtitcp_message, "%s%s",
                 (*first_attribute) ? "" : ", ",
-                tvb_bytes_to_str(pinfo->pool, tvb, attributes_list_offset+offset+4, 16));
+                tvb_bytes_to_str(pinfo->pool, tvb, attributes_list_offset+offset+4, attribute_length));
             col_append_fstr(pinfo->cinfo, COL_INFO, "%s%s",
                 (*first_attribute) ? "" : ", ",
-                tvb_bytes_to_str(pinfo->pool, tvb, attributes_list_offset+offset+4, 16));
+                tvb_bytes_to_str(pinfo->pool, tvb, attributes_list_offset+offset+4, attribute_length));
             (*first_attribute) = false;
             break;
         }
@@ -470,7 +497,8 @@ static unsigned dissect_control_message(proto_tree *rtitcp_tree, tvbuff_t *tvb, 
     conversation_t *conversation;
     rtitcp_conv_info_t *rtitcp_info;
     rtitcp_transaction_t *rtitcp_trans;
-    uint64_t * conversation_info_key = NULL;
+    rtitcp_trans_key_t *conversation_info_key = NULL;
+    rtitcp_trans_key_t key;
 
     /* The header length is 8 if it doesn't contain optional fields */
     header_length = 8;
@@ -529,10 +557,13 @@ static unsigned dissect_control_message(proto_tree *rtitcp_tree, tvbuff_t *tvb, 
          * it to the list of information structures.
          */
         rtitcp_info = wmem_new(wmem_file_scope(), rtitcp_conv_info_t);
-        rtitcp_info->pdus=wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
+        rtitcp_info->pdus=wmem_map_new(wmem_file_scope(), rtitcp_trans_key_hash, rtitcp_trans_key_equal);
 
         conversation_add_proto_data(conversation, proto_rtitcp, rtitcp_info);
     }
+    key.id_hi = seq_num;
+    key.id_lo = tvb_get_ntohl(tvb, offset + 8);
+    key.frame = 0;
     if (!pinfo->fd->visited) {
         if (!(control_message_kind & RTITCP_FLAG_NOT_REQUEST)) {
             /* This is a request */
@@ -540,19 +571,25 @@ static unsigned dissect_control_message(proto_tree *rtitcp_tree, tvbuff_t *tvb, 
             rtitcp_trans->req_frame = pinfo->num;
             rtitcp_trans->rep_frame = 0;
             rtitcp_trans->req_time = pinfo->abs_ts;
-            conversation_info_key = wmem_new0(wmem_file_scope(), uint64_t);
-            *conversation_info_key = seq_num;
+            conversation_info_key = wmem_new(wmem_file_scope(), rtitcp_trans_key_t);
+            *conversation_info_key = key;
             wmem_map_insert(rtitcp_info->pdus, conversation_info_key, (void *)rtitcp_trans);
         } else {
-            conversation_info_key = &seq_num;
-            rtitcp_trans=(rtitcp_transaction_t *)wmem_map_lookup(rtitcp_info->pdus, conversation_info_key);
+            rtitcp_trans=(rtitcp_transaction_t *)wmem_map_lookup(rtitcp_info->pdus, &key);
             if (rtitcp_trans) {
                 rtitcp_trans->rep_frame = pinfo->num;
             }
         }
+        if (rtitcp_trans) {
+            /* Keep the transaction of this frame for the later passes */
+            conversation_info_key = wmem_new(wmem_file_scope(), rtitcp_trans_key_t);
+            *conversation_info_key = key;
+            conversation_info_key->frame = pinfo->num;
+            wmem_map_insert(rtitcp_info->pdus, conversation_info_key, (void *)rtitcp_trans);
+        }
     } else {
-        conversation_info_key = &seq_num;
-        rtitcp_trans=(rtitcp_transaction_t *)wmem_map_lookup(rtitcp_info->pdus, conversation_info_key);
+        key.frame = pinfo->num;
+        rtitcp_trans=(rtitcp_transaction_t *)wmem_map_lookup(rtitcp_info->pdus, &key);
     }
     if (!rtitcp_trans) {
             /* create a "fake" rtitcp_trans structure */
