@@ -313,13 +313,14 @@ static p_mul_seq_val *lookup_seq_val (uint32_t message_id, uint16_t seq_no,
                                       address *addr)
 {
   p_mul_seq_val *pkg_data;
-  p_mul_id_key  *p_mul_key = wmem_new(wmem_file_scope(), p_mul_id_key);
+  p_mul_id_key   lookup_key;
 
-  p_mul_key->id = message_id;
-  p_mul_key->seq = seq_no;
-  copy_address_wmem(wmem_file_scope(), &p_mul_key->addr, addr);
+  /* Lookup key on the stack, the address is only used for the comparison */
+  lookup_key.id = message_id;
+  lookup_key.seq = seq_no;
+  copy_address_shallow(&lookup_key.addr, addr);
 
-  pkg_data = (p_mul_seq_val *) wmem_map_lookup (p_mul_id_hash_table, p_mul_key);
+  pkg_data = (p_mul_seq_val *) wmem_map_lookup (p_mul_id_hash_table, &lookup_key);
 
   return pkg_data;
 }
@@ -342,7 +343,8 @@ static p_mul_seq_val *register_p_mul_id (packet_info *pinfo, address *addr, uint
                                          uint16_t seq_no, int no_missing)
 {
   p_mul_seq_val  *p_mul_data = NULL, *pkg_data = NULL;
-  p_mul_id_key   *p_mul_key;
+  p_mul_id_key    lookup_key;
+  p_mul_id_key   *p_mul_key = &lookup_key;
   p_mul_ack_data *ack_data = NULL;
   nstime_t        addr_time, prev_time;
   unsigned        addr_id = 0, prev_id = 0;
@@ -363,15 +365,15 @@ static p_mul_seq_val *register_p_mul_id (packet_info *pinfo, address *addr, uint
   nstime_set_zero(&addr_time);
   nstime_set_zero(&prev_time);
 
-  p_mul_key = wmem_new(wmem_file_scope(), p_mul_id_key);
-
+  /* The key used for lookups lives on the stack; a copy is allocated in
+     file scope only when a new message is inserted */
   if (!pinfo->fd->visited &&
       (pdu_type == Address_PDU || pdu_type == Data_PDU || pdu_type == Discard_Message_PDU))
   {
     /* Try to match corresponding address PDU */
     p_mul_key->id = message_id;
     p_mul_key->seq = 0;
-    copy_address_wmem(wmem_file_scope(), &p_mul_key->addr, addr);
+    copy_address_shallow(&p_mul_key->addr, addr);
     need_set_address = true;
 
     p_mul_data = (p_mul_seq_val *) wmem_map_lookup (p_mul_id_hash_table, p_mul_key);
@@ -424,7 +426,7 @@ static p_mul_seq_val *register_p_mul_id (packet_info *pinfo, address *addr, uint
     p_mul_key->id = message_id;
     p_mul_key->seq = seq_no;
     if (!need_set_address) {
-      copy_address_wmem(wmem_file_scope(), &p_mul_key->addr, addr);
+      copy_address_shallow(&p_mul_key->addr, addr);
     }
     p_mul_data = (p_mul_seq_val *) wmem_map_lookup (p_mul_id_hash_table, p_mul_key);
 
@@ -486,17 +488,26 @@ static p_mul_seq_val *register_p_mul_id (packet_info *pinfo, address *addr, uint
           p_mul_data->prev_pdu_time = prev_time;
         }
 
-        wmem_map_insert (p_mul_id_hash_table, p_mul_key, p_mul_data);
+        p_mul_id_key *new_key = wmem_new(wmem_file_scope(), p_mul_id_key);
+        new_key->id = p_mul_key->id;
+        new_key->seq = p_mul_key->seq;
+        copy_address_wmem(wmem_file_scope(), &new_key->addr, addr);
+        wmem_map_insert (p_mul_id_hash_table, new_key, p_mul_data);
       }
     }
 
     /* Copy the current package data to the frame */
     pkg_data = wmem_new(wmem_file_scope(), p_mul_seq_val);
     *pkg_data = *p_mul_data;
-    if (p_mul_data->ack_data) {
-      /* Copy the hash table for ack data */
-      pkg_data->ack_data = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
-      wmem_map_foreach (p_mul_data->ack_data, copy_hashtable_data, pkg_data->ack_data);
+    pkg_data->ack_data = NULL;
+    if (pdu_type == Ack_PDU && p_mul_data->ack_data) {
+      /* Only the entry for this Ack sender is shown for the frame, copying
+         the whole map for every Ack entry would use quadratic memory */
+      ack_data = (p_mul_ack_data *)wmem_map_lookup (p_mul_data->ack_data, GUINT_TO_POINTER(dstIP));
+      if (ack_data) {
+        pkg_data->ack_data = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        copy_hashtable_data(GUINT_TO_POINTER(dstIP), ack_data, pkg_data->ack_data);
+      }
     }
     wmem_map_insert(pkg_list, GUINT_TO_POINTER(message_id), pkg_data);
   } else {
