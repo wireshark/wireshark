@@ -733,12 +733,22 @@ update_spdu_signal_list(void *r, char **err) {
             *err = ws_strdup_printf("Data type uint is only supported as 8, 16, 32, or 64 bit base type (ID: 0x%08x)", rec->id);
             return false;
         }
+
+        if (rec->bitlength_encoded_type > rec->bitlength_base_type) {
+            *err = ws_strdup_printf("Data type uint: encoded bit length %u is larger than the base type length %u (ID: 0x%08x)", rec->bitlength_encoded_type, rec->bitlength_base_type, rec->id);
+            return false;
+        }
     }
 
     /* int */
     if (g_strcmp0(rec->data_type, "int") == 0) {
         if ((rec->bitlength_base_type != 8) && (rec->bitlength_base_type != 16) && (rec->bitlength_base_type != 32) && (rec->bitlength_base_type != 64)) {
             *err = ws_strdup_printf("Data type int is only supported in 8, 16, 32, or 64 bit base type (ID: 0x%08x)", rec->id);
+            return false;
+        }
+
+        if (rec->bitlength_encoded_type > rec->bitlength_base_type) {
+            *err = ws_strdup_printf("Data type int: encoded bit length %u is larger than the base type length %u (ID: 0x%08x)", rec->bitlength_encoded_type, rec->bitlength_base_type, rec->id);
             return false;
         }
     }
