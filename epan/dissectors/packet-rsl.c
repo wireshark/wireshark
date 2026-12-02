@@ -283,6 +283,7 @@ static expert_field ei_rsl_speech_or_data_indicator;
 static expert_field ei_rsl_facility_information_element_3gpp_ts_44071;
 static expert_field ei_rsl_embedded_message_tfo_configuration;
 static expert_field ei_rsl_mobile_allocation_deprecated;
+static expert_field ei_rsl_ie_length_invalid;
 static expert_field ei_rsl_msg_nesting;
 
 static proto_tree *top_tree;
@@ -1057,7 +1058,7 @@ dissect_rsl_ie_bs_power(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
  * 9.3.5 Channel Identification
  */
 static int
-dissect_rsl_ie_ch_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset, bool is_mandatory)
+dissect_rsl_ie_ch_id(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, bool is_mandatory)
 {
     proto_item *ti;
     proto_tree *ie_tree;
@@ -1090,9 +1091,17 @@ dissect_rsl_ie_ch_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, in
      * length should be included.
      * XXX Hmm a type 3 IE (TV).
      */
+    if (length < 4) {
+        proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, length);
+        return ie_offset + length;
+    }
     proto_tree_add_item(ie_tree, hf_rsl_channel_description_tag, tvb, offset, 1, ENC_NA);
-    de_rr_ch_dsc(tvb, ie_tree, pinfo, offset+1, length, NULL, 0);
+    de_rr_ch_dsc(tvb, ie_tree, pinfo, offset+1, 3, NULL, 0);
     offset += 4;
+    if (length < 6) {
+        proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, length - 4);
+        return ie_offset + length;
+    }
 
     /* 3GPP TS 48.058 (version 15.0.0), section 9.3.5 "Channel Identification" states
      * that the 3GPP TS 44.018 "Mobile Allocation" IE shall for compatibility reasons
@@ -1100,6 +1109,10 @@ dissect_rsl_ie_ch_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, in
     proto_tree_add_item(ie_tree, hf_rsl_mobile_allocation_tag, tvb, offset++, 1, ENC_NA);
     proto_tree_add_item_ret_uint(ie_tree, hf_rsl_mobile_allocation_len,
                                  tvb, offset++, 1, ENC_NA, &ma_length);
+    if (ma_length > (unsigned)(length - 6)) {
+        proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, length - 6);
+        return ie_offset + length;
+    }
     if (ma_length > 0) {
         de_rr_mob_all(tvb, ie_tree, pinfo, offset, ma_length, NULL, 0);
         proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_mobile_allocation_deprecated,
@@ -2250,7 +2263,7 @@ static const value_string rsl_cause_value_vals[] = {
 static value_string_ext rsl_cause_value_vals_ext = VALUE_STRING_EXT_INIT(rsl_cause_value_vals);
 
 static int
-dissect_rsl_ie_cause(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset, bool is_mandatory)
+dissect_rsl_ie_cause(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, bool is_mandatory)
 {
     proto_item *ti;
     proto_tree *ie_tree;
@@ -2276,6 +2289,11 @@ dissect_rsl_ie_cause(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, in
     proto_tree_add_item(ie_tree, hf_rsl_ie_length, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset++;
     ie_offset = offset;
+
+    if (length == 0) {
+        proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, 0);
+        return ie_offset;
+    }
 
     /* Cause Value */
     octet = tvb_get_uint8(tvb, offset);
@@ -2361,7 +2379,7 @@ static const value_string rsl_sacch_inf_type_vals[] = {
 static value_string_ext rsl_sacch_inf_type_vals_ext = VALUE_STRING_EXT_INIT(rsl_sacch_inf_type_vals);
 
 static int
-dissect_rsl_ie_sacch_inf(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset, bool is_mandatory)
+dissect_rsl_ie_sacch_inf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, bool is_mandatory)
 {
     proto_item *ti;
     proto_tree *ie_tree;
@@ -2369,6 +2387,7 @@ dissect_rsl_ie_sacch_inf(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
 
     uint16_t    length;
     uint8_t     no_of_msgs, msg_len;
+    int         ie_end;
 
     if (is_mandatory == false) {
         ie_id = tvb_get_uint8(tvb, offset);
@@ -2385,19 +2404,32 @@ dissect_rsl_ie_sacch_inf(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
     proto_tree_add_item_ret_uint16(ie_tree, hf_rsl_ie_length, tvb, offset, 1, ENC_BIG_ENDIAN, &length);
     proto_item_set_len(ti, length+2);
     offset++;
+    ie_end = offset + length;
+    if (length < 1) {
+        proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, 0);
+        return ie_end;
+    }
     proto_tree_add_item_ret_uint8(ie_tree, hf_rsl_sacch_inf_no_of_msgs, tvb, offset, 1, ENC_BIG_ENDIAN, &no_of_msgs);
     offset++;
     for (unsigned i = 0; i < no_of_msgs; i++) {
+        if (offset + 2 > ie_end) {
+            proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, ie_end - offset);
+            return ie_end;
+        }
         proto_tree_add_item(ie_tree, hf_rsl_sacch_inf_msg_type, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset++;
         proto_tree_add_item_ret_uint8(ie_tree, hf_rsl_sacch_inf_msg_len, tvb, offset, 1, ENC_BIG_ENDIAN, &msg_len);
         offset++;
+        if (msg_len > ie_end - offset) {
+            proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, ie_end - offset);
+            return ie_end;
+        }
         /* 'The "n’th message" field contains a complete SACCH message as defended [sic] in 3GPP TS 44.018.' */
         call_dissector(gsm_a_sacch_handle, tvb_new_subset_length(tvb, offset, msg_len), pinfo, proto_tree_get_root(tree));
         offset += msg_len;
     }
 
-    return offset;
+    return ie_end;
 }
 
 /*
@@ -3090,11 +3122,12 @@ dissect_rsl_ie_nch_drx(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, 
  */
 
 static int
-dissect_rsl_ie_cmd_ind(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset, bool is_mandatory)
+dissect_rsl_ie_cmd_ind(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, bool is_mandatory)
 {
     proto_item *ti;
     proto_tree *ie_tree;
     unsigned    length;
+    int         ie_offset;
     uint8_t     ie_id;
     bool        ext;
 
@@ -3114,6 +3147,12 @@ dissect_rsl_ie_cmd_ind(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, 
     proto_item_set_len(ti, length + 2);
     proto_tree_add_item(ie_tree, hf_rsl_ie_length, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset++;
+    ie_offset = offset;
+
+    if (length == 0) {
+        proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, 0);
+        return ie_offset;
+    }
 
     /* Extension bit */
     proto_tree_add_item_ret_boolean(ie_tree, hf_rsl_extension_bit, tvb,
@@ -3121,15 +3160,17 @@ dissect_rsl_ie_cmd_ind(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, 
     if (ext) {
         /* If the extension bit E (bit 8) is set to 1 then the Command value
          * is a 2 octet field (octets 3 and 3a) */
+        if (length < 2) {
+            proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_ie_length_invalid, tvb, offset, length);
+            return ie_offset + length;
+        }
         proto_tree_add_item(ie_tree, hf_rsl_command_ext, tvb, offset, 2, ENC_BIG_ENDIAN);
-        offset += 2;
     } else {
         proto_item *pi;
         uint32_t   value;
 
         pi = proto_tree_add_item_ret_uint(ie_tree, hf_rsl_command, tvb,
                                           offset, 1, ENC_BIG_ENDIAN, &value);
-        offset++;
 
         if (value == 0x00) /* 0b0000000 */
             proto_item_append_text(pi, " (Start)");
@@ -3141,7 +3182,7 @@ dissect_rsl_ie_cmd_ind(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, 
             proto_item_append_text(pi, " (reserved for national use)");
     }
 
-    return offset;
+    return ie_offset + length;
 }
 /*
  * 9.3.49 eMLPP Priority
@@ -3936,13 +3977,15 @@ dissct_rsl_ipaccess_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
         case RSL_IE_IPAC_SPEECH_MODE:
             proto_tree_add_item_ret_uint(ie_tree, hf_rsl_speech_mode_s, tvb,
                                 offset, len, ENC_BIG_ENDIAN, &rtp_codec);
-            conv = find_or_create_conversation(pinfo);
-            dyn_pl_info = (struct dyn_pl_info_t *)conversation_get_proto_data(conv, proto_rsl);
-            if (!dyn_pl_info) {
-                dyn_pl_info = (struct dyn_pl_info_t *)wmem_alloc0(wmem_file_scope(), sizeof(*dyn_pl_info));
-                conversation_add_proto_data(conv, proto_rsl, (void *)dyn_pl_info);
+            if (!PINFO_FD_VISITED(pinfo)) {
+                conv = find_or_create_conversation(pinfo);
+                dyn_pl_info = (struct dyn_pl_info_t *)conversation_get_proto_data(conv, proto_rsl);
+                if (!dyn_pl_info) {
+                    dyn_pl_info = (struct dyn_pl_info_t *)wmem_alloc0(wmem_file_scope(), sizeof(*dyn_pl_info));
+                    conversation_add_proto_data(conv, proto_rsl, (void *)dyn_pl_info);
+                }
+                dyn_pl_info->rtp_codec = rtp_codec;
             }
-            dyn_pl_info->rtp_codec = rtp_codec;
 
             proto_tree_add_item(ie_tree, hf_rsl_speech_mode_m, tvb,
                                 offset, len, ENC_BIG_ENDIAN);
@@ -3952,14 +3995,16 @@ dissct_rsl_ipaccess_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
             /* Need to set pl here */
             proto_tree_add_item_ret_uint(ie_tree, hf_rsl_rtp_payload, tvb,
                                 offset, len, ENC_BIG_ENDIAN, &rtp_pt);
-            conv = find_or_create_conversation(pinfo);
-            dyn_pl_info = (struct dyn_pl_info_t *)conversation_get_proto_data(conv, proto_rsl);
-            if (!dyn_pl_info) {
-                dyn_pl_info = (struct dyn_pl_info_t *)wmem_alloc0(wmem_file_scope(), sizeof(*dyn_pl_info));
-                conversation_add_proto_data(conv, proto_rsl, (void *)dyn_pl_info);
-                dyn_pl_info->rtp_codec = rtp_codec;
+            if (!PINFO_FD_VISITED(pinfo)) {
+                conv = find_or_create_conversation(pinfo);
+                dyn_pl_info = (struct dyn_pl_info_t *)conversation_get_proto_data(conv, proto_rsl);
+                if (!dyn_pl_info) {
+                    dyn_pl_info = (struct dyn_pl_info_t *)wmem_alloc0(wmem_file_scope(), sizeof(*dyn_pl_info));
+                    conversation_add_proto_data(conv, proto_rsl, (void *)dyn_pl_info);
+                    dyn_pl_info->rtp_codec = rtp_codec;
+                }
+                dyn_pl_info->rtp_pt = rtp_pt;
             }
-            dyn_pl_info->rtp_pt = rtp_pt;
 
             break;
         case RSL_IE_IPAC_RTP_CSD_FMT:
@@ -4001,7 +4046,7 @@ dissct_rsl_ipaccess_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
 
     switch (msg_type) {
     case RSL_MSG_TYPE_IPAC_CRCX_ACK:
-        if (!use_osmux) {
+        if (!use_osmux && !PINFO_FD_VISITED(pinfo)) {
             /* Notify the RTP and RTCP dissectors about a new RTP stream */
             src_addr.type = AT_IPv4;
             src_addr.len = 4;
@@ -5568,6 +5613,8 @@ void proto_register_rsl(void)
       { &ei_rsl_mobile_allocation_deprecated, { "gsm_abis_rsl.mobile_allocation_deprecated", PI_PROTOCOL, PI_NOTE,
                                                 "3GPP TS 24.008 Mobile Allocation IE shall for compatibility reasons "
                                                 "be included but empty (see 3GPP TS 48.058, section 9.3.5)", EXPFILL }},
+      { &ei_rsl_ie_length_invalid, { "gsm_abis_rsl.ie_length_invalid", PI_MALFORMED, PI_ERROR,
+                                     "Invalid IE length", EXPFILL }},
       { &ei_rsl_msg_nesting, { "gsm_abis_rsl.msg_nesting", PI_MALFORMED, PI_ERROR,
                                "Erroneous Message nested too deeply", EXPFILL }},
     };
