@@ -25,6 +25,7 @@ Short description of the SML protocol on the SML Wireshark Wiki page:
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/crc16-tvb.h>
+#include <epan/exceptions.h>
 #include <epan/expert.h>
 
 #include <wsutil/str_util.h>
@@ -1224,6 +1225,22 @@ static void TupleEntryTree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *procPa
 	proto_item_set_end(TupleEntry, tvb, *offset);
 }
 
+static void child_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *insert_tree, unsigned *offset, unsigned *data, unsigned *length);
+
+/* Dissect a nested child tree with the dissection depth raised, restoring
+ * it even if the dissection throws. */
+// NOLINTNEXTLINE(misc-no-recursion)
+static void nested_child_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *insert_tree, unsigned *offset, unsigned *data, unsigned *length){
+	increment_dissection_depth(pinfo);
+	TRY {
+		child_tree(tvb, pinfo, insert_tree, offset, data, length);
+	}
+	FINALLY {
+		decrement_dissection_depth(pinfo);
+	}
+	ENDTRY;
+}
+
 // NOLINTNEXTLINE(misc-no-recursion)
 static void child_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *insert_tree, unsigned *offset, unsigned *data, unsigned *length){
 	proto_item *parameterName;
@@ -1389,9 +1406,7 @@ static void child_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *insert_tre
 			tree_Entry_list = proto_tree_add_subtree(child_list, tvb, *offset, -1, ett_sml_tree_Entry, &tree_Entry, "tree_Entry");
 			*offset+=1;
 
-			increment_dissection_depth(pinfo);
-			child_tree(tvb, pinfo,tree_Entry_list, offset, data, length);
-			decrement_dissection_depth(pinfo);
+			nested_child_tree(tvb, pinfo, tree_Entry_list, offset, data, length);
 
 			proto_item_set_end(tree_Entry, tvb, *offset);
 			proto_item_set_end(child, tvb, *offset);
@@ -1415,9 +1430,7 @@ static void child_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *insert_tre
 				}
 				*offset+=1;
 
-				increment_dissection_depth(pinfo);
-				child_tree(tvb, pinfo, tree_Entry_list, offset, data, length);
-				decrement_dissection_depth(pinfo);
+				nested_child_tree(tvb, pinfo, tree_Entry_list, offset, data, length);
 				proto_item_set_end(tree_Entry, tvb, *offset);
 			}
 			proto_item_set_end(child, tvb, *offset);
