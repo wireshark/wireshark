@@ -7,8 +7,6 @@ include::attributes.adoc[]
 // Asciidoctor Syntax Quick Reference:
 // https://asciidoctor.org/docs/asciidoc-syntax-quick-reference/
 
-This is the first release of the 5.0 branch.
-
 == What is Wireshark?
 
 Wireshark is the world’s most popular network protocol analyzer.
@@ -20,143 +18,25 @@ If you or your organization would like to contribute or become a sponsor, please
 
 == What’s New
 
-// Add a summary of **major** changes here.
-// Add other changes to "New and Updated Features" below.
+// Uncomment for the last release(s) of this branch.
+// This is the last release with official support for <insert OS list here>.
 
-The following changes have been made since version 5.0.0rc2:
+// This might be the last supported "old stable" branch.
 
-* Configuration profiles can now be organized hierarchically, with profiles inside other profiles.
+=== Bug Fixes
 
-* A profile can include the entries of its parent profiles, and of the global profile with the same name.
-  Coloring rules, tagging rules, Decode As entries, saved filters, filter macros and tables such as filter buttons, I/O Graphs and Plots can include the entries of the parent profiles with an “Include parent” check box.
-  Included entries are shown with a lock and can be copied into the profile.
+The following vulnerabilities have been fixed:
 
-* The name resolution files, such as hosts, subnets, ethers and services, are now read from the profile and all its parent profiles up to the Default profile, where an entry of a nearer profile overrides one further up.
-  The new Name Resolution preference “Include name resolution entries from parent profiles”, on by default, can turn this off.
-  Before, the ethers, manuf, services, ipxnets, vlans and enterprises files of the Default profile were used only for a profile without such a file, and the ss7pcs and tacs files only from the profile itself.
-
-The following changes have been made since version 5.0.0rc1:
-
-* The Preferences dialog works much better on small screens.
-
-* A theme designer (menu:View[Internals,Theme Designer]) has been added.
-
-* Several more themes have been added, including color blind-friendly themes.
-
-* All dialogs now have btn:[Help] buttons and associated documentation.
-
-* The Distribution dialog has been improved.
-
-* The Lua debugger has been improved.
-
-* Many other UI, style, and theme improvements.
-
-The following changes have been made since version 4.7.4:
-
-* I/O Graphs now support exponential weighted moving averages (EWMA) along with simple moving averages (SMA).
-
-* Many style and theme issues have been fixed.
-
-* Initial support for https://github.com/ntop/nDPI/blob/dev/fingerprint/nDPI_TCP_fingerprint.md[nDPI TCP fingerprints] has been added.
-
-// https://developer.apple.com/news/?id=w4atic4c
-// https://developer.apple.com/help/account/certificates/replace-developer-id-certificates
-* macOS disk images and applications are now signed using certificates issued by Apple's Developer ID Certification Authority (G2).
-  The previous certificate was issued by Apple's Developer ID Certification Authority, which expires in early 2027.
-
-The following changes have been made since version 4.7.3:
-
-* You can now https://www.wireshark.org/docs/wsug_html/#ChCustTaggingSection[tag packets] with emojis, text, or URLs similar to coloring rules.
-* The user interface icons have been refreshed, and now scale with the menu:View[] zoom settings.
-* The packet bytes pane can show text as UTF-8.
-  Multi-byte characters are drawn over the column of their first byte with a “]” over their last byte, and hovering over any of those bytes highlights the whole character.
-* Holding down kbd:[↓] and kbd:[↑] will move rapidly through the packet list.
-* Coloring rules are now saved as a https://jsonc.org/[JSONC] (JSON with comments) file.
-  The legacy `colorfilters` file is only read, and converted, when no personal `coloring_rules.jsonc` exists;
-  otherwise only the JSONC file is used, so deleted rules no longer reappear from an old legacy file.
-  A personal `coloring_rules.jsonc` that cannot be parsed is now reported instead of silently treated as empty.
-  Support for the legacy file format will be removed in a future release.
-* Support for automatic update notification and updates on Linux distributions supporting PackageKit over D-Bus.
-
-The following changes have been made since version 4.7.2:
-
-* The minimum supported Windows version is Windows 10 21H2 (build 19044) or
-  Windows Server 2022.
-* Display filter operators' English forms like "and" and "or" are case-insensitive.
-* Display filter string literals can be surrounded by appropriate pairs of directional (“smart” or “curly”) double quotes instead of "straight" double
-  quotes.
-* The Export Packet Dissections CSV output is UTF-8 CSV (with optional BOM) by
-  default; the previous format which escapes non-ASCII characters is still
-  available.
-* The Export Packet Dissections C Arrays output gained an option to add an index
-  array for the arrays of data sources. Also, there is an option to omit secondary
-  data sources like reassembled data or decrypted data. wsbuglink:19616[].
-* Extcap interfaces now support "bookmarks," which let you have multiple configurations
-  for the same interfaces. Extcap configurations are now shared across profiles, and
-  existing per-profile configurations will be migrated to bookmarks. wsbuglink:14224[].
-* Extcap interfaces support graceful shutdown on Windows (already supported on
-  other platforms) via using the control pipe. Third-party extcap interfaces should
-  be updated to take advantage of this capability; see below under Plugin Development
-  Changes. wsbuglink:17131[].
-* MSI packages no longer include Visual C++ Redistributable assets.
-  You must now install them separately.
-
-The following changes have been made since version 4.7.1:
-
-* The Follow Stream window is more responsive and has more filtering options.
-
-* The following improvements have been added to the HTTP/3 dissector:
-  ** Reassembly is implemented.
-  ** Decompression is implemented for gzip/deflate, brotli, and zstd.
-  ** Media type dissectors are called for the Content-Type.
-  ** Follow Stream is implemented. wsbuglink:20610[].
-  ** Export Objects is implemented.
-  ** Request/response tracking is implemented.
-
-The following changes have been made since version 4.7.0:
-
-* Wireshark appears in German where Systemlanguage is Dutch. wsbuglink:20347[].
-* If you double-click an interface in the welcome screen interface list, and have typed nothing in the capture filter box, the system reports an invalid capture filter. wsbuglink:21303[].
-* Qt: Appearance mode is stored per-profile while theme name is global — theme flips on profile switch. wsbuglink:21311[].
-* Qt: 'Recent filters' arrow button gives no hover/pressed feedback. wsbuglink:21322[].
-* Qt: Hidden interfaces (Welcome page right-click) not persisted across profile switch or restart. wsbuglink:21325[].
-* Qt: Preferences dialog left category tree cannot be resized (labels truncated, only horizontal scrollbar) wsbuglink:21327[].
-* Qt: Make theme preview resemble a real Wireshark window (mini packet-list mockup) wsbuglink:21329[].
-* stratoshark -D lists a bunch of *network* capture devices. wsbuglink:21332[].
-
-The following changes have been made since version 4.6.0:
-
-* The welcome page has been redesigned to be more informative and easier to navigate.
-  It now highlights the learning sections better and includes a new sidebar with tips and tricks for using Wireshark effectively.
-  The welcome page is now also more accessible, with improved keyboard navigation and screen reader support.
-
-* The welcome page has a new preference to show the Open and Capture sections side-by-side.
-  It falls back to stacked when the window is too narrow.
-
-* A built-in Lua script debugger has been added.
-  It supports breakpoints, single-stepping, variable inspection, expression evaluation, and stack traces.
-  The debugger can be opened from the menu:Tools[Lua Debugger] menu.
-
-* Themes
-  The colors used throughout the GUI, including graphs, now come from a theme instead of individual color preferences; packet coloring rules are unchanged. The menu:Appearance[Theme] preferences page lets you pick a theme, choose Light, Dark, or System appearance, and preview the result before applying it. See https://www.wireshark.org/docs/wsug_html/#ChCustPrefsThemeSection[Theme preferences] in the User's Guide for details.
-  Besides the default _Wireshark Default_ theme, a _High Contrast_ theme, two color-blind friendly themes, _Protanopia & Deuteranopia_ and _Tritanopia_, and the themes _Solarized_, _Catppuccin Frappé_, _Catppuccin Macchiato_, _Catppuccin Mocha_, _Tokyo Night_ and _Tokyo Night Storm_ are included. A new _Contrast_ setting (_System_, _Standard_, or _High_) raises the contrast of any theme; _System_ follows the contrast preference of the operating system. The expert information severity icons now differ by shape as well as by color.
-  You can add your own themes as `.jsonc` files in the personal themes folder, which is shown in the About dialog's _Folders_ tab and opens from menu:Help[Personal Themes Folder]. See https://www.wireshark.org/docs/wsug_html/#ChCustPersonalThemes[Personal themes] for details.
-  If you had customized the packet selection, marked, ignored, or Follow Stream colors in the Default profile, Wireshark converts them once into a personal theme named _Personal (Migrated)_ and selects it, so those colors are kept.
-
-* Theme Designer
-  The new menu:View[Internals,Theme Designer...] tool, also reachable from the _Theme Designer..._ button on the menu:Appearance[Theme] preferences page, lets you create your own themes. Copy any theme or start from the default, then edit every color a theme file can set (including the graph colors) and the theme fonts. Colors that are derived from others are shown read-only. Edited colors and fonts are highlighted and can be reverted one by one, and a code view shows the generated JSONC with a diff against the base theme. A mock welcome page and packet list, shown on two tabs, let you try the result in light and dark before you use it. Clicking a part of a sample selects the color that draws it in the Colors tab, and the context menu of a sample lists all colors of that part and saves the sample as an image. Derived colors have a context menu entry that jumps to the color they are computed from. Themes that ship with Wireshark are read-only and can only be copied. Your own themes are stored with the other personal themes and can be renamed and deleted. Themes can be exported to a `.jsonc` file and imported from one to exchange them with colleagues; imported files are validated and problems are reported.
-
-* The Default profile now has additional column "Delta", showing the delta time from the previous displayed packet.
-
-* Wireshark ships a “Processes” configuration profile, which adds the new "PID" and "Proc Name" columns, showing the process on the capturing host that sent or received each packet when that was recorded.
-
-* Name Resolution SMI paths are now searched recursively.
-  This makes it easier to use MIBs provided by libsmi.
-
-Many other improvements have been made.
-See the “New and Updated Features” section below for more details.
-
-//=== Bug Fixes
+// * wssalink:2026-150[] {notable}
+// Foo protocol dissector {crash,infinite loop,memory leak}.
+// wsbuglink:xxx[].
+// cveidlink:2026-xxx[].
+// Fixed in master: xxx
+// Fixed in release-4.6: xxx
+// Fixed in release-4.4: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-???
+// Credit:
 
 //The following bugs have been fixed:
 //* wsbuglink:5000[]
@@ -164,266 +44,41 @@ See the “New and Updated Features” section below for more details.
 //* cveidlink:2014-2486[]
 //* Wireshark keeps waving its finger about an inch from you and saying "I'm not touching you."
 
-=== New and Updated Features
+// === New and Updated Features
 
-The following features are either new or have been significantly updated since version 4.6.0:
+// * The Windows installers now ship with Npcap 1.89.
+//   They previously shipped with Npcap 1.83.
 
-* Capture files can be saved with Zstandard compression. The Save Capture File As
-  and Export Specified Packets dialogs offer a Zstandard option, and command-line
-  tools accept `--compress zstd` when built with Zstandard support.
-  The Advanced preference `capture.zstd_compression_level` sets the level for
-  Wireshark saves and exports and for TShark capture-file rewrites.
-  Negative levels select fast compression when built with Zstandard 1.4.0 or newer.
-  Output uses independent frames with up to 4 MiB of uncompressed data to support
-  fast seeking when the capture is reopened.
+// * The Windows and macOS installers now ship with Qt 6.12.1.
+//   They previously shipped with Qt 6.9.3.
 
-* Dumpcap, TShark and Wireshark can record which processes on the capturing host sent or received each packet, with the new `--process-info[=basic|full]` capture option: the process IDs go in the pcapng epb_processid_threadid packet option and the processes are described in process information blocks, shown as the `frame.process` fields. By default (`basic`) a process is described by its ID, name and start time; with `full` its path, command line, parent and user are recorded as well, which can be sensitive. In Wireshark it is set in the “Output” tab of the “Capture Options” dialog and in the capture preferences (`capture.process_info`), and IDs and names are recorded by default. A packet that several processes could have sent or received, such as a multicast datagram and its sender and receivers, is attributed to all of them. Supported on Windows, Linux and macOS. `editcap --discard-process-info` removes the process information from a capture file, e.g. before sharing it.
-
-* New IMSI List dialog (menu:Telephony[IMSI List]) scans all packets in a capture and lists
-  every unique IMSI with packet count, first/last frame, and protocols.
-  Double-click an IMSI to apply a display filter for that subscriber.
-  Multi-select and "Prepare Filter" combines multiple IMSIs.
-
-* New `tshark -z imsi` statistics lists all unique IMSIs found in a capture
-  with packet counts, first/last frame numbers, and protocols.
-  A new "imsi" tap is registered by the E.212 dissector.
-
-* UDX conversations and endpoints are now listed per stream, in
-  menu:Statistics[Conversations] and menu:Statistics[Endpoints] as well as
-  `tshark -z conv,udx` and `tshark -z endpoints,udx`.
-  Several UDX streams can share one UDP socket pair, which the UDP tables count
-  as a single conversation.
-  A new "udx" tap is registered by the UDX dissector.
-
-* New compact JSON output option omits indentation and whitespace,
-  significantly reducing output size and improving performance.
-  Available as `tshark --json-compact` (with `-T json` or `-T jsonraw`)
-  and as a "Compact (no indentation)" checkbox in the GUI JSON export dialog.
-
-* Process information stored in pcapng captures, in Wireshark custom blocks
-  or in Apple's Darwin process information blocks, is now shown under
-  "Process information" in the Frame tree as the `frame.process` fields
-  (process and thread ID, name, executable path, command line, parent
-  process ID, user ID and name, executable UUID and start time), fills the
-  "User name" column, and can be used through the "Process" conversation
-  filter.
-
-* On Linux, Wireshark can check whether the distribution offers a newer version
-  of the package it was installed from. The check uses PackageKit and never
-  contacts wireshark.org; the update itself is installed through the desktop's
-  software center (e.g. GNOME Software or KDE Discover). Self-compiled builds
-  and Flatpak, Snap or AppImage installations are not checked.
-  PackageKit is queried over D-Bus, so building with this support only
-  requires the Qt DBus module.
-
-* Disabled coloring rules can now be shown in the packet details.
-  With the new preference `gui.coloring_rules_include_disabled` (menu:Edit[Preferences > Appearance > Layout],
-  "Show disabled coloring rules", off by default) a disabled rule that matches a packet is listed
-  under the Frame tree, dimmed and in italics, and can be found with the `frame.coloring_rule.*` fields.
-  Disabled rules never color packets. When several rules match, they are listed as a
-  "Coloring Rules" subtree with one entry per rule (name, filter string and a Disabled flag);
-  the new `frame.coloring_rule.count` field holds the number of listed rules.
-  In the Frame tree, the context menu of a coloring rule now offers Disable and Enable,
-  which change the rule itself, are saved with the coloring rules and re-dissect the capture.
-
-* The Windows installers now ship with Npcap 1.89.
-  They previously shipped with Npcap 1.83.
-
-* The Windows and macOS installers now ship with Qt 6.12.1.
-  They previously shipped with Qt 6.9.3.
-
-* The MSI installer has been updated, and behaves more similar to the EXE installer.
-  It is now built using WiX 7.0.
-
-* The Help menu has a new menu:Help[Discord] entry, which opens the invitation to the Wireshark Discord server.
-
-// XXX This should just describe what changed.
-// * The capture and display filter fields have a refreshed, consistent look and
-//   feel. As you type, the field colors itself to show at a glance whether the
-//   filter is valid, invalid, or uses deprecated syntax, and that feedback now
-//   appears immediately in place. Each field carries the same set of in-line
-//   buttons — a bookmark to save and manage your filters, a clear button, an
-//   apply button, and a drop-down listing your recently used filters — and as you
-//   type it suggests completions drawn from field names together with your recent
-//   and saved filters. Recent display filters are now reached from that drop-down
-//   rather than from a combo box. The colors follow the active theme and adapt to
-//   the Light and Dark appearances. (When a capture filter names a host, the field
-//   may pause briefly while the name is resolved.)
-
-* Zooming (menu:View[Zoom In] / menu:View[Zoom Out]) now scales the whole window, including the capture and display filter fields and other window elements.
-  Previously only the text size in the three main window panes (packet list, details, and bytes) changed.
-  The new behavior should be much more useful for demos and presentations.
-
-* The keyboard shortcuts dialog (menu:About Wireshark[Keyboard Shortcuts]) has been moved out of of the About dialog to the menu:View[Internals,Keyboard Shortcuts] menu and now has a button to print the list of keyboard shortcuts to an HTML file.
-
-* The application icons have been updated and refreshed.
-  The macOS icon now supports Liquid Glass and is sized according to Apple's specifications on older macOS versions.
-  wsbuglink:18131[]
-
-* The RTP Player now supports AMR-WB and 24-bit linear encoded audio.
-
-* The protocol dissection API has been updated to more safely handle packet data offsets and lengths.
-  See the <<Major API Changes>> section below for details.
-
-* The welcome screen's interface activity sparklines now keep their history for the whole session.
-  Previously the sparklines, and the activity-first ordering of the interface list, were reset whenever you
-  started or stopped a capture or returned to the welcome screen, so the list re-shuffled each time.
-  Now the history persists, the ordering stays stable, and a break in a sparkline marks the interval during
-  which a capture was running (interface statistics are not sampled while capturing).
-  When an interface is dropping packets, the drops are shown as a separate line.
-  The Capture Options dialog's interface list now shares the same statistics, so its sparklines match the
-  welcome screen exactly, including the capture-interval gap and the dropped-packet line.
-  wsbuglink:21318[]
-
-* Interfaces hidden from the welcome screen's right-click menu are now remembered
-  across profile switches and application restarts. wsbuglink:21325[]
-
-* Editcap has a new `--sctp-split` option that splits SCTP packets containing
-  multiple bundled DATA chunks into individual packets, one per DATA chunk.
-  Each split packet includes a comment indicating its original frame number.
-
-* Sharkd supports Unix domain sockets where supported on Windows, which includes
-  all Windows versions supported by Wireshark 4.6 and later. (Windows 10 versions
-  1803 and later, including Windows Server 2019 and later, all support Unix domain
-  sockets.)
-
-* The OPC UA dissector can decode ExtensionObjects of custom datatypes described
-  in an information model, a UANodeSet XML file set in the new
-  `opcua.information_model` preference, in client/server and PubSub messages.
-  The new `opcua.ns_offset` preference maps the namespace indexes of the file
-  to those in the packets.
-
-* The Help menu entries Website and Wiki now show the Wireshark application icon on
-  Linux and Windows, and Ask (Q&A) no longer has an icon.
-
-* The monospace font used in the packet list, packet details, packet bytes and other text views
-  is now chosen on the new menu:Edit[Preferences > Appearance > Fonts] page, below Theme,
-  instead of in the Theme page and the system font dialog.
-  The page lists the font families, each drawn in its own typeface, with a filter field,
-  a "Show only monospaced fonts" option (on by default), the styles of the family,
-  the size (steps of 0.5 points, can be typed) and a sample.
-  Strikeout and Underline can be set, and bold or oblique styles are now applied
-  (they were stored but ignored before). An italic or underlined font hides the italic and underline markers
-  in the packet details, so only their colors mark disabled coloring rules and links then.
-  The inline page also fixes the font selection on macOS, where the native font panel
-  ignored the monospaced filter and offered no usable size control.
-  wsbuglink:21688[]
-
-* A new Distribution dialog (menu:Statistics[Distribution], or the "Distribution" entry in the packet details context menu) counts how often the values of up to four fields occur.
-  The fields are entered in a separate _Fields_ line (comma separated, with completion and validation),
-  and the _Display filter_ line limits the packets that are counted.
-  Values sort by their type (numbers, addresses), the new _Resolve values_ option shows value strings,
-  a _Show chart_ option draws a bar chart of the most frequent values, and the table updates in place during a live capture.
-  Rows can be used as filters from their context menu (including _Copy as Filter_) or sent to the I/O Graph with _Show in I/O Graph_.
-  The copied and saved text includes the Count column, `-z distribution,<fields>` opens the dialog, and the dialog has a Help button.
-
-=== Removed Features and Support
-
-Dumpcap's TCP@host:port interface has been removed. Tools like `socat`, `ncat`,
-`netcat`, `nc`, and others can be used to redirect network interfaces to
-FIFOs and named pipes on UN*X and Windows to achieve the same interface. Many
-of those tools have additional security features like enabling TLS encryption.
-
-Sharkd only supports binding to a loopback IPv4 or IPv6 address when listening
-on a TCP socket. (TCP sockets are only available by default on Windows systems,
-and are deprecated, since UNIX domain sockets are now supported. IPv6 support
-is new.) Sharkd now rejects connecting to a Linux abstract domain socket from
-peer processes with effective UID other than that of the sharkd process.
-
-The individual color preferences under menu:Appearance[] (marked and ignored packets, "Follow Stream" client and server text, display filter validity, and the selected packet) have been removed. These colors are now provided by the selected theme; see the "What's New" section above.
-
-Building with Qt 5 is no longer supported.
+// === Removed Features and Support
 
 // === Removed Dissectors
 
 
-=== New File Format Decoding Support
-
-[commaize]
---
-Bachmann M-Module
-Xiph.org Ogg Stream
---
-
 === New Protocol Support
 
-// Add one protocol per line between the -- delimiters in the format
-// “Full protocol name (Abbreviation)”
-// git log --oneline --diff-filter=A --stat v5.0.0rc2.. epan/dissectors plugins
-[commaize]
---
-Apple Darwin Metadata
-Authentication Service Based on EAP for Use with CoAP (CoAP-EAP)
-Axia Livewire
-Controller Interface Transport Protocol (CITP)
-DCERPC SCARD_PACK
-DECT NR+
-ESUN
-Generic UDP Encapsulation (GUE)
-HyperDHT / DHT-RPC
-JSON Dictionary
-Linux mac80211_hwsim Netlink
-Linux Open vSwitch Netlink (OVS)
-MCData
-MCTP over SMBus/I2C
-Media over QUIC Lite (moq-lite)
-MIDI System Exclusive DigiTech
-Mikrotik RoMON
-Multicast Router Discovery (MRD)
-MySQL X Protocol (MySQLX)
-NATS
-NMEA 2000
-Object Transform Protocol (OTP)
-OPC UA PubSub UADP
-PackClient
-Perforce P4RPC
-PosiStageNet (PSN)
-PROFINET SXP (PN-SXP)
-Qualcomm Diagnostic (QCDIAG)
-RDP Conctrl virtual channel Protocol (CONCTRL)
-RDP Video Capture Virtual Channel Extension (RDPECAM)
-Real-Time Tracking Protocol (RTTrP)
-RTP over QUIC (RoQ)
-SMPTE ST2110-40 (ST291-1 Ancillary Data)
-TCG Storage Interface
-TrueConf Protocol (TrueConf)
-UDX
-Ultra Ethernet Transport (UET)
-XGT
-ZigBee ZCL Generic Tunnel
---
+There are no new protocols in this release.
 
 === Updated Protocol Support
 
-Too many protocol updates have been made to list them all here.
-
-Of particular note, "ike" is now preferred to "isakmp" for filtering the
-Internet Key Exchange (IKE) protocol and its fields (both IKEv1 and IKEv2),
-including fields primarily associated with RFC 2408, Internet Security
-Association and Key Management Protocol (ISAKMP) though "isakmp" remains as
-an alias for the protocol and all its fields.
-
-== New and Updated Capture File Support
-
-* pcapng: Process information blocks are now read from and written to
-  Wireshark custom blocks (PEN 32622, block entry type 3) as well as
-  Apple's Darwin process information blocks, and both are preserved when
-  a file is rewritten.
-
+// Add one protocol per line between the -- delimiters in the format
+// “Full protocol name (Abbreviation)”
+// git log --oneline --diff-filter=A --stat v5.0.0.. epan/dissectors plugins
 [commaize]
 --
 --
 
-=== New and Updated Capture Interface support
+== New and Updated Capture File Support
 
-* `etwdump` now supports new capture providers, among which:
-  ** un-encrypted LDAP messages
-  ** un-encrypted SMB client/server messages
-  ** un-encrypted HTTPS messages (from both WinInet and WinHTTP)
-  ** raw HCI events (similar to Microsoft's btvs.exe)
+// There is no new or updated capture file support in this release.
+// Add one file type per line between the -- delimiters.
+[commaize]
+--
+--
 
-* `etwdump` now supports capture options and has a much better support of
-  undecipherable messages.
+// === New and Updated Capture Interface support
 
 // [commaize]
 // --
@@ -433,79 +88,48 @@ an alias for the protocol and all its fields.
 
 //_Non-empty section placeholder._
 
-=== Major API Changes
+// === Major API Changes
 
-The tvb new_subset and tvb length_remaining routines now take unsigned offset
-and length arguments. Negative offsets, indicating an offset relative to the
-end of the _captured_ length of the buffer (not reported) are no longer
-permitted, nor is a length of -1 meaning "to the end of the buffer." For
-the latter, use tvb_new_subset_remaining instead. Internally, tvbuffer lengths
-have long been unsigned; this change should simplify dealing with 32-bit
-unsigned length fields and checking for offsets overflowing.
+// === Plugin Development Changes
 
-tvb find_line_end, tvb_find_uint8, tvb_find_uint16 and tvb_ws_mempbrk_pattern_uint8
-has been changed in a similar fashion. They now return a boolean, true
-if found.
+== Prior Versions
 
-Functions tvb_get_string_uint[64] were added that can retrieve an unsigned
-integer encoded as an ASCII-like string from packet data similar to strtoul
-but without string copying or otherwise ensuring NUL termination.
+// === Wireshark 5.0.1 included the following changes
 
-Linking with the Heimdal Kerberos library is now deprecated, and support will likely be removed in a future release.
-Linking with the MIT Kerberos library is still supported.
+=== Wireshark 5.0.0 included the following changes
 
-libwiretap's per-file table of Darwin process information blocks has been
-generalised into a table of WTAP_BLOCK_PROCESS_INFORMATION blocks, with a
-32-bit process ID and the options OPT_PIB_NAME, OPT_PIB_PATH,
-OPT_PIB_CMDLINE, OPT_PIB_PPID, OPT_PIB_UID, OPT_PIB_USER, OPT_PIB_UUID and
-OPT_PIB_STARTTIME. wtap_file_get_dpib_lookup_info() has been replaced by
-wtap_file_get_num_pibs() and wtap_file_get_pib(), the dpibs_growing member
-of wtap_dump_params has been renamed pibs_growing, and the OPT_DPIB_NAME
-and OPT_DPIB_UUID option codes have been removed.
+See the
+https://www.wireshark.org/docs/relnotes/wireshark-1.0.0.html[release notes]
+for details:
 
-libwsutil has a new API, wsutil/process_lookup.h, that finds the processes
-that have a network socket open, from the operating system's socket tables,
-and describes them (name and start time or, if asked to, path, command line,
-parent and user as well). It is implemented for Windows, Linux and macOS; on
-other platforms it reports that it is not supported.
+Configuration profiles can now be organized hierarchically, with profiles inside other profiles.
 
-=== Plugin Development Changes
+Wireshark now supports themes, and has a theme designer.
+Several themes are available, including color blind-friendly themes.
 
-The list of installed dissector header files has been reduced and is now restricted to ones that contain the following:
-- Functions marked WS_DLL_PUBLIC
-- Structs whose names contain "tap_"
-- The string "PUBLIC_HEADER"
+The user interface icons have been refreshed, and now scale with the menu:View[] zoom settings.
+The application icons have also been updated and refreshed.
 
-On UN*X systems (excluding macOS when running from an app bundle, as
-with the official installer) extcap binaries are now searched for under
-the libexec directory by default, e.g., `/usr/libexec/wireshark/extcap`
-instead of `/usr/lib64/wireshark/extcap` or similar. This is the customary
-place for helper binaries, which as opposed to libraries do not need
-multiarch support. The location can be overridden via the environment
-variable WIRESHARK_EXTCAP_DIR. The extcap binaries shipped with Wireshark
-are installed in the new location, but third party extcaps may need
-packaging changes. This change was effective in version 4.6.0, but was not
-explicitly noted in the release notes previously. Note that some distributions
-do not use a libexec directory, such as Alpine Linux, which does not have
-multilib support. On such systems extcap binaries should be in the same
-location as before.
+The packet bytes pane can show text as UTF-8.
 
-QUIT messages can now be sent over the optional control pipe to extcaps,
-which can be used to gracefully shutdown on all operating systems, not just
-those that support SIGTERM. This uses the existing optional control pipe
-interface, with the message type "Q" (as also supported by dumpcap.)
-Previously extcaps only used this pipe for "T" control messages. Extcaps
-signal support for the control pipe via adding a `{control=N}` entry to the
-interface description returned from `--extcap-interfaces`; `N` is a bitfield
-where `1` indicates support for the "T" toolbar messages and `2` indicates
-support for the "Q" quit message (and `3` indicates support for both.)
-For backwards compatibility, if an extcap describe toolbar controls in
-its interface configuration it will be assumed to have "T" support.
-More information is available in the Developer's Guide.
+Dumpcap, TShark and Wireshark can record which processes on the capturing host sent or received each packet.
 
-// == Prior Versions
+A Lua debugger has been added.
 
-// === Wireshark 5.0.0 included the following changes.
+I/O Graphs support exponential weighted moving averages.
+
+A Distribution dialog (menu:Statistics[Distribution] has been added.
+
+Extcap interfaces now support bookmarks.
+
+Initial support for https://github.com/ntop/nDPI/blob/dev/fingerprint/nDPI_TCP_fingerprint.md[nDPI TCP fingerprints] has been added.
+
+You can now https://www.wireshark.org/docs/wsug_html/#ChCustTaggingSection[tag packets] with emojis, text, or URLs similar to coloring rules.
+
+Support for automatic update notification and updates on Linux distributions supporting PackageKit over D-Bus.
+
+Capture files can be saved with Zstandard compression.
+
 
 == Getting Wireshark
 
