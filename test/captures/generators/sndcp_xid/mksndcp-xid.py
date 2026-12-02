@@ -113,8 +113,9 @@ def main(out):
     xid(l3(version(0) + bytes([7, 3, 1, 2, 3]) + version(0)))
     # 18: L3 parameters longer than 63 octets (the XL bit, length in two octets)
     xid(l3(version(0) + pcomp(PCOMP_ROHC(PC3), PCOMP_ROHC(PC3))))
-    # 19: a UI frame on the same SAPI for contrast (SNDCP, not XID)
-    send(llc_gprs_ui(3, 5, b'\x00\x00'))
+    # 19: a UI frame on the same SAPI for contrast (SNDCP, not XID): an
+    # acknowledged mode N-PDU (first segment, no more) with data compression
+    send(llc_gprs_ui(3, 5, bytes([0x40, 0x10, 0x01, 0x00])))
     # 20: the reproducer of "SNDCP-XID: Fix offset wrap infinite loop and two
     # small bugs": an Exported PDU "sndcpxid" of 131071 octets. A compression
     # parameter that is too short, then version parameters.

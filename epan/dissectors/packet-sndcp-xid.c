@@ -13,6 +13,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 
 
 /* Parameter types: TS 44.065 8
@@ -58,8 +59,16 @@ static int proto_sndcp_xid;
 * When the P bit is not set, try to decode the algo based on what whas stored.
 * Entity ranges from 0 to 31 (6.5.1.1.3)
 */
-static uint8_t dcomp_entity_algo_id[32];
-static uint8_t pcomp_entity_algo_id[32];
+typedef struct
+{
+    uint8_t dcomp_entity_algo_id[32];
+    uint8_t pcomp_entity_algo_id[32];
+} sndcp_xid_state_t;
+
+/* The state as it is after the frames dissected so far on the first pass.
+ * Each dissector call keeps a copy of the state it started with
+ * (p_add_proto_data()), so that later passes decode the same way. */
+static sndcp_xid_state_t sndcp_xid_state;
 
 
 /* L3 XID parsing */
@@ -129,7 +138,7 @@ static int ett_sndcp_xid;
 static int ett_sndcp_xid_version_field;
 static int ett_sndcp_comp_field;
 
-static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, bool dcomp);
+static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, bool dcomp, sndcp_xid_state_t *state);
 /******************************************************/
 /* Compression algorithms element dissector functions */
 /******************************************************/
@@ -446,17 +455,65 @@ static const algo_parameters_t dcomp_algo_pars[] = {
 
 };
 
+/* State snapshots (per raw offset of the PDU) are kept in one map per
+ * frame, from the key to the value, under the constant proto data key
+ * SNDCP_XID_MAP_KEY: proto data of a frame is a list, so one entry per
+ * PDU would be quadratic in the number of PDUs in the frame. */
+#define SNDCP_XID_MAP_KEY 0
+
+static void *
+sndcp_xid_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sndcp_xid, SNDCP_XID_MAP_KEY);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
+}
+
+static void
+sndcp_xid_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sndcp_xid, SNDCP_XID_MAP_KEY);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_sndcp_xid, SNDCP_XID_MAP_KEY, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
+}
+
 /* Code to actually dissect the packets
 */
 static int
-dissect_sndcp_xid(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+dissect_sndcp_xid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
+    sndcp_xid_state_t  local_state;
+    sndcp_xid_state_t *state;
+    sndcp_xid_state_t *saved;
+    uint32_t           state_key = (uint32_t)tvb_raw_offset(tvb);
+
     /* Set up structures needed to add the protocol subtree and manage it
     */
     proto_item *ti, *dcomp_item;
     proto_tree *sndcp_tree, *version_tree, *dcomp_tree, *pcomp_tree;
     unsigned offset = 0, l3_param_len;
     uint8_t parameter_type, parameter_len;
+
+    saved = (sndcp_xid_state_t *)sndcp_xid_get_pdu_data(pinfo, state_key);
+    if (!PINFO_FD_VISITED(pinfo)) {
+        if (!saved) {
+            saved = wmem_new(wmem_file_scope(), sndcp_xid_state_t);
+            *saved = sndcp_xid_state;
+            sndcp_xid_set_pdu_data(pinfo, state_key, saved);
+        }
+        state = &sndcp_xid_state;
+    } else {
+        if (saved) {
+            local_state = *saved;
+        } else {
+            memset(&local_state, 0, sizeof(local_state));
+        }
+        state = &local_state;
+    }
 
     /* create display subtree for the protocol
     */
@@ -497,7 +554,7 @@ dissect_sndcp_xid(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void*
             offset += 2;
 
             dcomp_tvb = tvb_new_subset_length(tvb, offset, parameter_len);
-            parse_compression_parameters(dcomp_tvb, pinfo, dcomp_tree, true);
+            parse_compression_parameters(dcomp_tvb, pinfo, dcomp_tree, true, state);
             offset += parameter_len;
 
 
@@ -515,7 +572,7 @@ dissect_sndcp_xid(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void*
             offset += 2;
 
             pcomp_tvb = tvb_new_subset_length(tvb, offset, parameter_len);
-            parse_compression_parameters(pcomp_tvb, pinfo, pcomp_tree, false);
+            parse_compression_parameters(pcomp_tvb, pinfo, pcomp_tree, false, state);
             offset += parameter_len;
 
         }
@@ -528,7 +585,7 @@ dissect_sndcp_xid(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void*
 }
 
 
-static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, bool dcomp)
+static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, bool dcomp, sndcp_xid_state_t *state)
 {
     uint8_t entity, len, algo_id;
     int number_of_comp, i;
@@ -562,7 +619,7 @@ static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, prot
                 if(algo_id <= ALGO_V44)
                 {
                     algo_pars = dcomp_algo_pars;
-                    dcomp_entity_algo_id[entity] = algo_id;
+                    state->dcomp_entity_algo_id[entity] = algo_id;
                     comp_algo_str = sndcp_xid_dcomp_algo_str;
                 }
                 else return;
@@ -572,7 +629,7 @@ static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, prot
                 if (algo_id <= ALGO_ROHC)
                 {
                     algo_pars = pcomp_algo_pars;
-                    pcomp_entity_algo_id[entity] = algo_id;
+                    state->pcomp_entity_algo_id[entity] = algo_id;
                     comp_algo_str = sndcp_xid_pcomp_algo_str;
                 }
                 else return;
@@ -636,13 +693,13 @@ static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, prot
             if (dcomp)
             {
                 algo_pars = dcomp_algo_pars;
-                algo_id = dcomp_entity_algo_id[entity];
+                algo_id = state->dcomp_entity_algo_id[entity];
                 comp_algo_str = sndcp_xid_dcomp_algo_str;
             }
             else
             {
                 algo_pars = pcomp_algo_pars;
-                algo_id = pcomp_entity_algo_id[entity];
+                algo_id = state->pcomp_entity_algo_id[entity];
                 comp_algo_str = sndcp_xid_pcomp_algo_str;
             }
             comp_entity_tree = proto_tree_add_subtree_format(tree, tvb, offset, len + 2,
@@ -685,6 +742,12 @@ static void parse_compression_parameters(tvbuff_t *tvb, packet_info* pinfo, prot
    this format is required because a script is used to build the C function
    that calls all the protocol registration.
 */
+
+static void
+sndcp_xid_init(void)
+{
+    memset(&sndcp_xid_state, 0, sizeof(sndcp_xid_state));
+}
 
 void
 proto_register_sndcp_xid(void)
@@ -846,6 +909,7 @@ proto_register_sndcp_xid(void)
     proto_register_field_array(proto_sndcp_xid, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
     register_dissector("sndcpxid", dissect_sndcp_xid, proto_sndcp_xid);
+    register_init_routine(sndcp_xid_init);
 }
 
 /*
