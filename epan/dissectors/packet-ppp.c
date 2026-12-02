@@ -25,6 +25,7 @@
 #include <epan/oui.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/conversation.h>
 #include "packet-chdlc.h"
 #include "packet-ip.h"
 #include <epan/crc16-tvb.h>
@@ -294,10 +295,13 @@ static dissector_table_t vsncp_option_table;
 
 /*
  * VSNP (RFC3772) has no defined packet structure.
- * XXX - Recording the OUI in a global variable is still deeply flawed.
- *       This is only going to work for a single connection.
+ * The OUI of the most recent VSNCP packet is kept in the conversation on
+ * the first pass, and recorded for each VSNP frame, so that the result
+ * does not depend on the order of dissection.
  */
-static uint32_t vsnp_oui;
+typedef struct {
+    uint32_t oui;
+} vsnp_oui_t;
 static int proto_vsnp;
 
 /* 3GPP Variables */
@@ -1977,8 +1981,9 @@ dissect_lcp_async_map_opt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
         proto_item_append_text(tf, " (All)");
         proto_item_append_text(ti, " (All)");
     } else {
+        proto_item_append_text(tf, " (");
         for (anyctrlchars = false, i = 31; i >= 0; i--) {
-            if (map & (1 << i)) {
+            if (map & (1U << i)) {
                 if (anyctrlchars)
                     proto_item_append_text(tf, ", %s", ctrlchars[i]);
                 else {
@@ -4015,7 +4020,7 @@ dissect_cbcp_callback_user_opt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 
     dissect_cbcp_opt_type_len(tvb, offset, field_tree, proto_registrar_get_name(proto_cbcp_option_callback_user));
 
-    return dissect_cbcp_callback_opt_common(tvb, pinfo, tree, 0, tvb_reported_length(tvb));
+    return dissect_cbcp_callback_opt_common(tvb, pinfo, field_tree, 0, tvb_reported_length(tvb));
 }
 
 static int
@@ -4033,7 +4038,7 @@ dissect_cbcp_callback_admin_opt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 
     dissect_cbcp_opt_type_len(tvb, offset, field_tree, proto_registrar_get_name(proto_cbcp_option_callback_admin));
 
-    return dissect_cbcp_callback_opt_common(tvb, pinfo, tree, 0, tvb_reported_length(tvb));
+    return dissect_cbcp_callback_opt_common(tvb, pinfo, field_tree, 0, tvb_reported_length(tvb));
 }
 
 static int
@@ -4058,7 +4063,7 @@ dissect_cbcp_callback_list_opt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 
     dissect_cbcp_opt_type_len(tvb, offset, field_tree, proto_registrar_get_name(proto_cbcp_option_callback_list));
 
-    return dissect_cbcp_callback_opt_common(tvb, pinfo, tree, 0, tvb_reported_length(tvb));
+    return dissect_cbcp_callback_opt_common(tvb, pinfo, field_tree, 0, tvb_reported_length(tvb));
 }
 
 static void
@@ -4898,7 +4903,17 @@ dissect_vsncp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
 
     code = tvb_get_uint8(tvb, 0);
     length = tvb_get_ntohs(tvb, 2);
-    vsnp_oui = tvb_get_uint24(tvb, 4, ENC_BIG_ENDIAN);
+    uint32_t oui = tvb_get_uint24(tvb, 4, ENC_BIG_ENDIAN);
+
+    if (!PINFO_FD_VISITED(pinfo)) {
+        conversation_t *conv = find_or_create_conversation(pinfo);
+        vsnp_oui_t *conv_oui = (vsnp_oui_t *)conversation_get_proto_data(conv, proto_vsncp);
+        if (!conv_oui) {
+            conv_oui = wmem_new0(wmem_file_scope(), vsnp_oui_t);
+            conversation_add_proto_data(conv, proto_vsncp, conv_oui);
+        }
+        conv_oui->oui = oui;
+    }
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "VSNCP");
     col_set_str(pinfo->cinfo, COL_INFO,
@@ -4943,6 +4958,20 @@ dissect_vsnp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     proto_tree *vsnp_tree;
 
     unsigned offset = 0;
+    vsnp_oui_t *frame_oui;
+    uint32_t oui = 0;
+
+    frame_oui = (vsnp_oui_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_vsnp, 0);
+    if (!frame_oui && !PINFO_FD_VISITED(pinfo)) {
+        conversation_t *conv = find_conversation_pinfo(pinfo, 0);
+        vsnp_oui_t *conv_oui = conv ? (vsnp_oui_t *)conversation_get_proto_data(conv, proto_vsncp) : NULL;
+        frame_oui = wmem_new0(wmem_file_scope(), vsnp_oui_t);
+        if (conv_oui)
+            frame_oui->oui = conv_oui->oui;
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_vsnp, 0, frame_oui);
+    }
+    if (frame_oui)
+        oui = frame_oui->oui;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "VSNP");
     col_clear(pinfo->cinfo, COL_INFO);
@@ -4950,7 +4979,7 @@ dissect_vsnp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     vsnp_item = proto_tree_add_item(tree, proto_vsnp, tvb, 0, -1, ENC_NA);
     vsnp_tree = proto_item_add_subtree(vsnp_item, ett_vsnp);
 
-    switch (vsnp_oui) {
+    switch (oui) {
         case OUI_BBF:
             col_set_str(pinfo->cinfo, COL_INFO, "Broadband Forum Session Data");
             /* TO DO: Add support for Broadband Forum's VSNP */
@@ -6018,10 +6047,9 @@ dissect_ppp_raw_hdlc( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
          * packet and continued in a later packet.
          */
         col_set_str(pinfo->cinfo, COL_INFO, "PPP Fragment");
-        proto_tree_add_item(bs_tree, hf_ppp_hdlc_fragment, tvb, offset, -1, ENC_NA);
-        offset++;
-        length = tvb_captured_length_remaining(tvb,offset);
-        ppp_tvb = remove_escape_chars(tvb, pinfo, offset,length);
+        proto_tree_add_item(bs_tree, hf_ppp_hdlc_fragment, tvb, 0, -1, ENC_NA);
+        length = tvb_captured_length(tvb);
+        ppp_tvb = remove_escape_chars(tvb, pinfo, 0, length);
         if (ppp_tvb != NULL) {
             add_new_data_source(pinfo, ppp_tvb, "PPP Fragment");
             call_data_dissector(ppp_tvb, pinfo, tree);
@@ -6036,7 +6064,7 @@ dissect_ppp_raw_hdlc( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
         col_set_str(pinfo->cinfo, COL_INFO, "PPP Fragment");
         length = offset;
         proto_tree_add_item(bs_tree, hf_ppp_hdlc_fragment, tvb, 0, length, ENC_NA);
-        ppp_tvb = remove_escape_chars(tvb, pinfo, 0, length - 1);
+        ppp_tvb = remove_escape_chars(tvb, pinfo, 0, length);
         if (ppp_tvb != NULL) {
             add_new_data_source(pinfo, ppp_tvb, "PPP Fragment");
             call_data_dissector(ppp_tvb, pinfo, tree);
