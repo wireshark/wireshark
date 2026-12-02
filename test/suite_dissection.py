@@ -130725,6 +130725,29 @@ class TestDissectQcdiagLog:
             '240\t0x123456\t\t',
             '242\t0x123456\t\t']
 
+    def test_qcdiag_log_empty_nr_records(self, cmd_tshark, capture_file, test_env):
+        '''qcdiag_empty_composite.pcap.gz: a NR5G NAS 5GSM log record
+        (0xb800, frame 1) and a NR5G RRC OTA log record (0xb821, frame 2)
+        that end after their headers. They decode (version, release
+        version, "NR5G RRC OTA Packet") without the assertion on an empty
+        composite tvbuff, with no malformed packet or expert info, in one
+        and two passes.'''
+        cap = capture_file('qcdiag_empty_composite.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-e_ws.col.info', '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '1\teth:ethertype:ip:udp:gsmtap:qcdiag:qcdiag_log\t\t\t',
+                '2\teth:ethertype:ip:udp:gsmtap:qcdiag:qcdiag_log\tNR5G RRC OTA Packet\t\t',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 1', '-V',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert 'Log Code: NR5G NAS 5GSM Plain OTA Incoming Message (0xb800)' in stdout
+            assert 'Release Version: 15.3.0' in stdout
+
 
 class TestDissectQllc:
     '''QLLC (packet-qllc.c) from the synthetic capture qllc_coverage.pcap.gz:
