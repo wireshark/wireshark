@@ -660,7 +660,11 @@ get_sametime_message_len(packet_info *pinfo _U_, tvbuff_t *tvb,
    /*        may require a more sophisticated dissection logic here                    */
    uint32_t N = tvb_captured_length_remaining(tvb, offset);
 
-   return (N < 4) ? N : tvb_get_ntohl(tvb, offset) + 4;
+   if (N < 4)
+      return N;
+   /* Do not let length + 4 wrap around; tcp_dissect_pdus() treats a huge length as a bogus PDU. */
+   N = tvb_get_ntohl(tvb, offset);
+   return (N > UINT32_MAX - 4) ? UINT32_MAX : N + 4;
 }
 
 
