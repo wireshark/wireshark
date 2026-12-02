@@ -1013,7 +1013,7 @@ dissect_sflow_5_extended_mpls_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 
     for (i = 0, j = 0; i < in_label_count; i++, j += 4) {
         label = tvb_get_ntohl(tvb, offset + j);
-        proto_tree_add_uint_format(in_stack, hf_sflow_245_extended_mpls_in_label, tvb, offset, 4,
+        proto_tree_add_uint_format(in_stack, hf_sflow_245_extended_mpls_in_label, tvb, offset + j, 4,
             label, "Label %u: %u", i + 1, label);
     }
     offset += (in_label_count * 4);
@@ -1025,11 +1025,11 @@ dissect_sflow_5_extended_mpls_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree
         return offset;
     }
 
-    out_stack = proto_tree_add_subtree(tree, tvb, offset, -1, ett_sflow_5_mpls_in_label_stack, NULL, "Out Label Stack");
+    out_stack = proto_tree_add_subtree(tree, tvb, offset, -1, ett_sflow_5_mpls_out_label_stack, NULL, "Out Label Stack");
 
     for (i = 0, j = 0; i < out_label_count; i++, j += 4) {
         label = tvb_get_ntohl(tvb, offset + j);
-        proto_tree_add_uint_format(out_stack, hf_sflow_245_extended_mpls_out_label, tvb, offset, 4,
+        proto_tree_add_uint_format(out_stack, hf_sflow_245_extended_mpls_out_label, tvb, offset + j, 4,
             label, "Label %u: %u", i + 1, label);
     }
     offset = offset + out_label_count * 4;
@@ -1695,69 +1695,68 @@ dissect_sflow_5_flow_record(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         switch (format) {
             case SFLOW_5_RAW_PACKET_HEADER:
-                offset = dissect_sflow_245_sampled_header(tvb, pinfo, flow_data_tree, offset);
+                dissect_sflow_245_sampled_header(tvb, pinfo, flow_data_tree, offset);
                 break;
             case SFLOW_5_ETHERNET_FRAME:
-                offset = dissect_sflow_5_ethernet_frame(tvb, flow_data_tree, offset);
+                dissect_sflow_5_ethernet_frame(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_IPV4:
-                offset = dissect_sflow_5_ipv4(tvb, flow_data_tree, offset);
+                dissect_sflow_5_ipv4(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_IPV6:
-                offset = dissect_sflow_5_ipv6(tvb, flow_data_tree, offset);
+                dissect_sflow_5_ipv6(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_SWITCH:
-                offset = dissect_sflow_245_extended_switch(tvb, flow_data_tree, offset);
+                dissect_sflow_245_extended_switch(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_ROUTER:
-                offset = dissect_sflow_245_extended_router(tvb, pinfo, flow_data_tree, offset);
+                dissect_sflow_245_extended_router(tvb, pinfo, flow_data_tree, offset);
                 break;
             case SFLOW_5_GATEWAY:
-                offset = dissect_sflow_245_extended_gateway(tvb, pinfo, flow_data_tree, offset);
+                dissect_sflow_245_extended_gateway(tvb, pinfo, flow_data_tree, offset);
                 break;
             case SFLOW_5_USER:
-                offset = dissect_sflow_5_extended_user(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_user(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_URL:
-                offset = dissect_sflow_5_extended_url(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_url(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_MPLS_DATA:
-                offset = dissect_sflow_5_extended_mpls_data(tvb, pinfo, flow_data_tree, offset);
+                dissect_sflow_5_extended_mpls_data(tvb, pinfo, flow_data_tree, offset);
                 break;
             case SFLOW_5_NAT:
-                offset = dissect_sflow_5_extended_nat(tvb, pinfo, flow_data_tree, offset);
+                dissect_sflow_5_extended_nat(tvb, pinfo, flow_data_tree, offset);
                 break;
             case SFLOW_5_MPLS_TUNNEL:
-                offset = dissect_sflow_5_extended_mpls_tunnel(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_mpls_tunnel(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_MPLS_VC:
-                offset = dissect_sflow_5_extended_mpls_vc(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_mpls_vc(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_MPLS_FEC:
-                offset = dissect_sflow_5_extended_mpls_fec(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_mpls_fec(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_MPLS_LVP_FEC:
-                offset = dissect_sflow_5_extended_mpls_lvp_fec(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_mpls_lvp_fec(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_VLAN_TUNNEL:
-                offset = dissect_sflow_5_extended_vlan_tunnel(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_vlan_tunnel(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_80211_PAYLOAD:
-                offset = dissect_sflow_5_extended_80211_payload(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_80211_payload(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_80211_RX:
-                offset = dissect_sflow_5_extended_80211_rx(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_80211_rx(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_80211_TX:
-                offset = dissect_sflow_5_extended_80211_tx(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_80211_tx(tvb, flow_data_tree, offset);
                 break;
             case SFLOW_5_80211_AGGREGATION:
-                offset = dissect_sflow_5_extended_80211_aggregation(tvb, flow_data_tree, offset);
+                dissect_sflow_5_extended_80211_aggregation(tvb, flow_data_tree, offset);
                 break;
             default:
                 expert_ti = proto_tree_add_item(flow_data_tree, hf_sflow_enterprise_data, tvb, offset, length, ENC_NA);
                 expert_add_info(pinfo, expert_ti, &ei_sflow_unknown_record_format);
-                offset += WS_ROUNDUP_4(length);
                 break;
         }
 
