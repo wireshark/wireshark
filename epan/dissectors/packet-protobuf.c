@@ -1748,6 +1748,31 @@ protobuf_free_gstring_cb(void *arg)
     g_string_free((GString *)arg, true);
 }
 
+/* Dissect the top-level message and restore the dissection depth if a
+ * nested field throws, so that a caller which catches the exception (for
+ * example tcp_dissect_pdus) does not continue with a raised depth. */
+static void
+dissect_protobuf_top_message(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+                             proto_tree *protobuf_tree, const PbwDescriptor *message_desc,
+                             bool is_top_level, json_dumper *dumper)
+{
+    unsigned saved_depth = pinfo->dissection_depth;
+
+    TRY {
+        dissect_protobuf_message(tvb, offset, tvb_reported_length_remaining(tvb, offset), pinfo,
+                                 protobuf_tree, message_desc,
+                                 -1,  // no hf item
+                                 is_top_level,
+                                 dumper,
+                                 NULL,  // scope
+                                 NULL); // retval
+    }
+    FINALLY {
+        pinfo->dissection_depth = saved_depth;
+    }
+    ENDTRY;
+}
+
 static int
 dissect_protobuf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
@@ -1881,13 +1906,9 @@ dissect_protobuf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 
         /* Dissecting can throw an exception, so free the GString then. */
         CLEANUP_PUSH(protobuf_free_gstring_cb, dumper.output_string);
-        dissect_protobuf_message(tvb, offset, tvb_reported_length_remaining(tvb, offset), pinfo,
-                                 protobuf_tree, message_desc,
-                                 -1,  // no hf item
-                                 pinfo->ptype == PT_UDP, // is_top_level
-                                 &dumper,
-                                 NULL,  // scope
-                                 NULL); // retval
+        dissect_protobuf_top_message(tvb, offset, pinfo, protobuf_tree, message_desc,
+                                     pinfo->ptype == PT_UDP, // is_top_level
+                                     &dumper);
         CLEANUP_POP;
 
         if (!json_dumper_finish(&dumper)) {
@@ -1914,13 +1935,9 @@ dissect_protobuf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
             g_free(json_str);
         }
     } else {
-        dissect_protobuf_message(tvb, offset, tvb_reported_length_remaining(tvb, offset), pinfo,
-                                 protobuf_tree, message_desc,
-                                 -1, // no hf item
-                                 true,   // is_top_level
-                                 NULL,   // dumper
-                                 NULL,   // scope
-                                 NULL);  // retval
+        dissect_protobuf_top_message(tvb, offset, pinfo, protobuf_tree, message_desc,
+                                     true,   // is_top_level
+                                     NULL);  // dumper
     }
 
     return tvb_captured_length(tvb);
