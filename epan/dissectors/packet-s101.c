@@ -240,6 +240,7 @@ find_s101_packet_header(tvbuff_t *tvb, int* offset, uint8_t *start, uint8_t *slo
     uint8_t app_bytes_len = 0;
     int i;
 
+    *msgLength = 0;
     *start = tvb_get_uint8(tvb, *offset); // no CRC and no escaping on first bytes.
     *offset = *offset + 1;
     if (*start == S101_INV) { // Variant 2 of header - unescaped data
@@ -247,18 +248,16 @@ find_s101_packet_header(tvbuff_t *tvb, int* offset, uint8_t *start, uint8_t *slo
         app_bytes_len = tvb_get_uint8(tvb, *offset) & 0x7;
         *offset = *offset + 1;
 
-        if (app_bytes_len > 1) {
-            *msgLength = tvb_get_bits64 (tvb, *offset * 8, app_bytes_len * 8, ENC_BIG_ENDIAN);
-            *msgLength = *msgLength + (((uint64_t)app_bytes_len) << 56);
-            *offset += app_bytes_len;
+        if (app_bytes_len == 0) {
+            return 0;
         }
+        *msgLength = tvb_get_bits64 (tvb, *offset * 8, app_bytes_len * 8, ENC_BIG_ENDIAN);
+        *msgLength = *msgLength + (((uint64_t)app_bytes_len) << 56);
+        *offset += app_bytes_len;
     }
     else if (*start != S101_BOF) {
         // IF NOT Beginning of Frame - variant 1 - escaped data
         return 0;
-    }
-    else {
-        *msgLength = 0;
     }
 
     *slot = get_byte(tvb, offset, crc);
@@ -408,7 +407,16 @@ dissect_S101(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         }
         else {
             //variant 2.  Packet size is provided and no encoding
-            datalen = (int)(msgLength & 0x0FFFFFFF) - S101_HEADER_DATA_LENGTH;
+            uint32_t mlen = (uint32_t)(msgLength & 0x0FFFFFFF);
+            if (mlen < S101_HEADER_DATA_LENGTH) {
+                /* Too short to hold the header: the length is bogus. */
+                proto_item_set_len(ti, current_offset - offset);
+                display_expert_info(S101_tree, tvb, pinfo, offset, current_offset - offset);
+                break;
+            }
+            datalen = (int)(mlen - S101_HEADER_DATA_LENGTH);
+            /* Throw an exception if the data is not there. */
+            tvb_ensure_bytes_exist(tvb, current_offset, datalen);
             tvb_payload = tvb_new_subset_length(tvb, current_offset, datalen);
             current_offset += datalen;
         }
