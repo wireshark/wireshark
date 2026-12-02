@@ -279,14 +279,31 @@ static const true_false_string header_only_vals =
 /* Reassembly state */
 static reassembly_table pdu_reassembly_table;
 
+/* Key identifying the PDU being reassembled (all fields are used, so no
+   two different PDUs share a key) */
+typedef struct {
+    uint32_t sn;
+    uint16_t ueid;
+    uint8_t  direction;
+    uint8_t  bearer_type;
+    uint8_t  bearer_id;
+} rlc_nr_reassembly_key;
+
 static unsigned pdu_hash(const void *k)
 {
-    return GPOINTER_TO_UINT(k);
+    const rlc_nr_reassembly_key *key = (const rlc_nr_reassembly_key *)k;
+
+    return key->sn * 31 + key->ueid * 7 + ((unsigned)key->direction << 1) +
+           ((unsigned)key->bearer_type << 3) + ((unsigned)key->bearer_id << 8);
 }
 
 static int pdu_equal(const void *k1, const void *k2)
 {
-    return k1 == k2;
+    const rlc_nr_reassembly_key *a = (const rlc_nr_reassembly_key *)k1;
+    const rlc_nr_reassembly_key *b = (const rlc_nr_reassembly_key *)k2;
+
+    return a->sn == b->sn && a->ueid == b->ueid && a->direction == b->direction &&
+           a->bearer_type == b->bearer_type && a->bearer_id == b->bearer_id;
 }
 
 static void *pdu_temporary_key(const packet_info *pinfo _U_, const uint32_t id _U_, const void *data)
@@ -297,7 +314,7 @@ static void *pdu_temporary_key(const packet_info *pinfo _U_, const uint32_t id _
 static void *pdu_persistent_key(const packet_info *pinfo _U_, const uint32_t id _U_,
                                          const void *data)
 {
-    return (void *)data;
+    return wmem_memdup(wmem_file_scope(), data, sizeof(rlc_nr_reassembly_key));
 }
 
 static void pdu_free_temporary_key(void *ptr _U_)
@@ -391,7 +408,7 @@ static void show_PDU_in_info(packet_info *pinfo, proto_item *top_ti,
 static void show_PDU_in_tree(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigned length,
                              rlc_nr_info *rlc_info, uint32_t seg_info, bool is_reassembled)
 {
-    wmem_tree_key_t key[2];
+    wmem_tree_key_t key[3];
     uint32_t id;
     pdcp_bearer_parameters *params;
 
@@ -467,8 +484,10 @@ static void show_PDU_in_tree(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb
                             id = (rlc_info->bearerId << 16) | rlc_info->ueid;
                             key[0].length = 1;
                             key[0].key = &id;
-                            key[1].length = 0;
-                            key[1].key = NULL;
+                            key[1].length = 1;
+                            key[1].key = &pinfo->num;
+                            key[2].length = 0;
+                            key[2].key = NULL;
 
                             /* Look up configured params for this PDCP DRB. */
                             params = (pdcp_bearer_parameters *)wmem_tree_lookup32_array_le(ue_parameters_tree, key);
@@ -581,15 +600,18 @@ static void dissect_rlc_nr_tm(tvbuff_t *tvb, packet_info *pinfo,
     }
 }
 
-/* Return a value to represent this PDU we are trying to re-assemble */
-static uint32_t get_reassembly_id(packet_info *pinfo _U_, uint32_t seg_info _U_,
-                                  rlc_nr_info *p_rlc_nr_info, uint32_t sn)
+/* Return a key to represent this PDU we are trying to re-assemble */
+static rlc_nr_reassembly_key *get_reassembly_key(packet_info *pinfo,
+                                                 rlc_nr_info *p_rlc_nr_info, uint32_t sn)
 {
-    return p_rlc_nr_info->ueid |                  /* not enough bits? */
-           (p_rlc_nr_info->direction << 12) |
-            p_rlc_nr_info->bearerType << 13 |
-            p_rlc_nr_info->bearerId << 16 |
-            sn << 20;                              /* not enough bits.. */
+    rlc_nr_reassembly_key *key = wmem_new0(pinfo->pool, rlc_nr_reassembly_key);
+
+    key->sn = sn;
+    key->ueid = p_rlc_nr_info->ueid;
+    key->direction = p_rlc_nr_info->direction;
+    key->bearer_type = p_rlc_nr_info->bearerType;
+    key->bearer_id = p_rlc_nr_info->bearerId;
+    return key;
 }
 
 
@@ -698,11 +720,11 @@ static void dissect_rlc_nr_um(tvbuff_t *tvb, packet_info *pinfo,
         pinfo->fragmented = true;
         fragment_head *fh;
         bool more_frags = seg_info & 0x01;
-        uint32_t id = get_reassembly_id(pinfo, seg_info, p_rlc_nr_info, sn);
-        if (id != 0) {
+        rlc_nr_reassembly_key *key = get_reassembly_key(pinfo, p_rlc_nr_info, sn);
+        {
             fh = fragment_add(&pdu_reassembly_table, tvb, offset, pinfo,
-                              id,                                         /* id */
-                              GUINT_TO_POINTER(id),                       /* data */
+                              pdu_hash(key),                              /* id */
+                              key,                                        /* data */
                               so,                                         /* frag_offset */
                               tvb_reported_length_remaining(tvb, offset), /* frag_data_len */
                               more_frags                                  /* more_frags */
@@ -1075,11 +1097,11 @@ static void dissect_rlc_nr_am(tvbuff_t *tvb, packet_info *pinfo,
         pinfo->fragmented = true;
         fragment_head *fh;
         bool more_frags = seg_info & 0x01;
-        uint32_t id = get_reassembly_id(pinfo, seg_info, p_rlc_nr_info, sn);
-        if (id != 0) {
+        rlc_nr_reassembly_key *key = get_reassembly_key(pinfo, p_rlc_nr_info, sn);
+        {
             fh = fragment_add(&pdu_reassembly_table, tvb, offset, pinfo,
-                              id,                                         /* id */
-                              GUINT_TO_POINTER(id),                       /* data */
+                              pdu_hash(key),                              /* id */
+                              key,                                        /* data */
                               so,                                         /* frag_offset */
                               tvb_reported_length_remaining(tvb, offset), /* frag_data_len */
                               more_frags                                  /* more_frags */
@@ -1182,7 +1204,7 @@ static bool dissect_rlc_nr_heur(tvbuff_t *tvb, packet_info *pinfo,
 
                         col_set_str(pinfo->cinfo, COL_PROTOCOL, "RLC-NR");
                         col_clear(pinfo->cinfo, COL_INFO);
-                        ti = proto_tree_add_item(tree, proto_rlc_nr, tvb, offset, tvb_reported_length(tvb), ENC_NA);
+                        ti = proto_tree_add_item(tree, proto_rlc_nr, tvb, offset-1, tvb_reported_length_remaining(tvb, offset-1), ENC_NA);
                         subtree = proto_item_add_subtree(ti, ett_rlc_nr);
                         proto_tree_add_expert(subtree, pinfo, &ei_rlc_nr_unknown_udp_framing_tag,
                                               tvb, offset-1, 1);
@@ -1364,7 +1386,7 @@ static void dissect_rlc_nr_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
 void set_rlc_nr_drb_pdcp_mapping(packet_info *pinfo,
                                  nr_drb_rlc_pdcp_mapping_t *drb_mapping)
 {
-    wmem_tree_key_t key[2];
+    wmem_tree_key_t key[3];
     uint32_t id;
     pdcp_bearer_parameters *params;
 
@@ -1375,20 +1397,16 @@ void set_rlc_nr_drb_pdcp_mapping(packet_info *pinfo,
     id = (drb_mapping->drbid << 16) | drb_mapping->ueid;
     key[0].length = 1;
     key[0].key = &id;
-    key[1].length = 0;
-    key[1].key = NULL;
+    key[1].length = 1;
+    key[1].key = &pinfo->num;
+    key[2].length = 0;
+    key[2].key = NULL;
 
-    /* Look up entry for this UEId/drbid */
-    params = (pdcp_bearer_parameters *)wmem_tree_lookup32_array_le(ue_parameters_tree, key);
-    if (params && (params->id != id)) {
-        params = NULL;
-    }
-    if (params == NULL) {
-        /* Not found so create new entry */
-        params = (pdcp_bearer_parameters *)wmem_new(wmem_file_scope(), pdcp_bearer_parameters);
-        params->id = id;
-        wmem_tree_insert32_array(ue_parameters_tree, key, (void *)params);
-    }
+    /* Always create an entry for this UEId/drbid and frame, so that earlier
+       frames keep the settings that were valid for them */
+    params = (pdcp_bearer_parameters *)wmem_new(wmem_file_scope(), pdcp_bearer_parameters);
+    params->id = id;
+    wmem_tree_insert32_array(ue_parameters_tree, key, (void *)params);
 
     /* Populate params */
     params->pdcp_sn_bits_ul = drb_mapping->pdcpUlSnLength;
@@ -1401,15 +1419,18 @@ void set_rlc_nr_drb_pdcp_mapping(packet_info *pinfo,
 
 pdcp_bearer_parameters* get_rlc_nr_drb_pdcp_mapping(uint16_t ue_id, uint8_t drb_id)
 {
-    wmem_tree_key_t key[2];
+    wmem_tree_key_t key[3];
     uint32_t id;
+    uint32_t last_frame = UINT32_MAX;
     pdcp_bearer_parameters *params;
 
     id = (drb_id << 16) | ue_id;
     key[0].length = 1;
     key[0].key = &id;
-    key[1].length = 0;
-    key[1].key = NULL;
+    key[1].length = 1;
+    key[1].key = &last_frame;      /* i.e. the latest settings */
+    key[2].length = 0;
+    key[2].key = NULL;
 
     /* Look up configured params for this PDCP DRB. */
     params = (pdcp_bearer_parameters *)wmem_tree_lookup32_array_le(ue_parameters_tree, key);
