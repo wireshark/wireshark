@@ -125,10 +125,8 @@ def write_pcapng(fn, pkts, linktypes=(1,), snap=262144):
 #
 # Layout built here (this is what the dissector decodes, see the README):
 #   0-1  header 0xABC0 | version (little endian), 2-7 destination MAC,
-#   8-13 source MAC, 14 flags, 15 message type, 16 payload length (the
-#   dissector reads 16 bits at 16 but advances one octet, so the second
-#   octet is the first payload octet and must be 0 for the length to be
-#   right), 17.. payload.
+#   8-13 source MAC, 14 flags, 15 message type, 16-17 payload length
+#   (16 bit, little endian), 18.. payload.
 outdir = sys.argv[1] if len(sys.argv) > 1 else '.'
 MOD = b'\x02\x11\x22\x33\x44\x55'
 HOST = b'\x02\xaa\xbb\xcc\xdd\xee'
@@ -137,7 +135,7 @@ REQ, RESP, ERR = 0x00, 0x01, 0x02
 
 def msg(mtype, payload=b'', flags=REQ, dst=BCAST, src=HOST, ver=1, plen=None, pad=0):
     if plen is None: plen = len(payload)
-    return struct.pack('<H', 0xABC0 | ver) + dst + src + bytes([flags, mtype, plen]) + payload + b'\0' * pad
+    return struct.pack('<H', 0xABC0 | ver) + dst + src + bytes([flags, mtype]) + struct.pack('<H', plen) + payload + b'\0' * pad
 
 def tlv(key, val):
     return bytes([key, len(val)]) + val
@@ -150,8 +148,8 @@ def pkt(m, dport=3250, sport=50000, src='192.0.2.10', dst='192.0.2.20'):
     return udp(sport, dport, m, src, dst)
 
 main = []
-# 1: discover request (broadcast) without parameters, padded to the 18 octet minimum
-main.append(pkt(msg(0x00, b'', REQ, plen=0, pad=1)))
+# 1: discover request (broadcast) without parameters, the 18 octet minimum
+main.append(pkt(msg(0x00, b'', REQ, plen=0)))
 # 2: discover response with every parameter
 disc = (tlv(0x00, b'\x01') + tlv(0x01, b'1.2.3') + tlv(0x02, b'Test module') +
         tlv(0x03, bytes([0, 1, 2, 3, 4, 5, 9])) + tlv(0x04, ip('192.0.2.77')) +
@@ -184,18 +182,17 @@ main.append(pkt(msg(0x04, TOKEN + b'\x01', REQ, dst=MOD, src=HOST)))
 main.append(pkt(msg(0x04, b'\x00', REQ, dst=MOD, src=HOST)))
 main.append(pkt(msg(0x05, b'\x00', REQ)))
 main.append(pkt(msg(0x09, b'\x00', REQ, dst=MOD)))
-# 17-19: error messages. The error code is read from the octet after the
-# length (the second octet of the 16 bit length), so only code 0 is
-# reachable: request class, response class, and a frame laid out with a
-# 16 bit length (01 00 05) whose code 5 is not shown (see the README).
+# 17-19: error messages: request class, response class, and a frame with
+# a 16 bit length of 1 whose payload is 00 05 (the error code is the
+# first octet, 0; the 05 is not shown).
 main.append(pkt(msg(0x02, b'\x00', ERR, dst=HOST, src=MOD)))
 main.append(pkt(msg(0x02, b'\x00', ERR | RESP, dst=HOST, src=MOD)))
 main.append(pkt(msg(0x02, b'\x00\x05', ERR | RESP, dst=HOST, src=MOD, plen=1)))
 # Protocol version 0 (the version is in the low three bits of the header tag)
-main.append(pkt(msg(0x00, b'', REQ, ver=0, plen=0, pad=1)))
+main.append(pkt(msg(0x00, b'', REQ, ver=0, plen=0)))
 # Not SHICP: destination port 3251, bad header tag, longer than 548 octets
-main.append(pkt(msg(0x00, b'', REQ, plen=0, pad=1), dport=3251))
-bad = bytearray(msg(0x00, b'', REQ, plen=0, pad=1)); bad[1] = 0xAA
+main.append(pkt(msg(0x00, b'', REQ, plen=0), dport=3251))
+bad = bytearray(msg(0x00, b'', REQ, plen=0)); bad[1] = 0xAA
 main.append(pkt(bytes(bad)))
 main.append(pkt(msg(0x00, b'', REQ, plen=0, pad=540)))
 write(os.path.join(outdir, 'shicp-coverage.pcap'), main)
