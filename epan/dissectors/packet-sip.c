@@ -1252,6 +1252,20 @@ static int sip_equal(const void *v, const void *v2)
 }
 
 
+/* Hash of all the fields compared by sip_equal() */
+static unsigned sip_hash_func(const void *v)
+{
+    const sip_hash_key* key = (const sip_hash_key*)v;
+    unsigned hash = g_str_hash(key->call_id);
+
+    hash = add_address_to_hash(hash, &key->source_address);
+    hash = add_address_to_hash(hash, &key->dest_address);
+    hash = (hash * 31) ^ (key->source_port * 2654435761u);
+    hash = (hash * 31) ^ (key->dest_port * 2246822519u);
+    hash = (hash * 31) ^ (unsigned)key->ptype;
+    return hash;
+}
+
 /* Initializes the hash table each time a new
  * file is loaded or re-loaded in wireshark */
 static void
@@ -1259,7 +1273,7 @@ sip_init_protocol(void)
 {
     unsigned i;
     char *value_copy;
-    sip_hash = g_hash_table_new(g_str_hash , sip_equal);
+    sip_hash = g_hash_table_new(sip_hash_func, sip_equal);
 
     /* Hash table for quick lookup of SIP headers names to hf entry (POS_x) */
     sip_headers_hash = g_hash_table_new(g_str_hash , g_str_equal);
