@@ -2233,6 +2233,10 @@ decode_system_journal( tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, 
 
 	/* Do we have a Sysex chapter? */
 	if ( systemflags & RTP_MIDI_SJ_FLAG_X ) {
+		/* The chapters before it must not have used more than the stated length */
+		if ( offset-start_offset > sysjourlen ) {
+			return -1;
+		}
 		ext_consumed = decode_sj_chapter_x( tvb, pinfo, rtp_midi_sj_chapters_tree, offset, sysjourlen - (offset-start_offset) );
 		if ( ext_consumed < 0 ) {
 			return ext_consumed;
@@ -2396,7 +2400,7 @@ dissect_rtp_midi( tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void*
 			/* first we need to get the flags & length from the system-journal */
 			consumed = decode_system_journal( tvb, pinfo, rtp_midi_journal_tree, offset );
 
-			if ( -1 == consumed ) {
+			if ( consumed < 0 ) {
 				return offset;
 			}
 
@@ -2415,7 +2419,7 @@ dissect_rtp_midi( tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void*
 
 				consumed = decode_channel_journal( tvb, pinfo, rtp_midi_chanjournals_tree, offset );
 
-				if ( -1 == consumed ) {
+				if ( consumed < 0 ) {
 					return offset;
 				}
 
