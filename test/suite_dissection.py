@@ -133724,6 +133724,24 @@ class TestDissectRdpudp:
         assert rows['47'] == ['0x0005', '0x00010005']
         assert rows['49'] == ['0x0064', '0x00010064']
 
+    def test_rdpudp2_data_without_payload(self, cmd_tshark, capture_file, test_env):
+        '''Capture rdpudp_empty_data.pcapng.gz: RDPUDP2 DATA packets whose header
+        ends at the end of the datagram (no payload, nothing stored for the
+        channel sequence number) are dissected without an assertion; the packet
+        with a payload after them still decodes, in one pass and with -2.'''
+        run = lambda *a: subprocess.check_output((cmd_tshark, '-r', capture_file('rdpudp_empty_data.pcapng.gz'), *a),
+                encoding='utf-8', env=test_env, timeout=120)
+        out = []
+        for passes in ((), ('-2',)):
+            out.append(run(*passes, '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                    '-e_ws.malformed', '-e_ws.expert.severity'))
+        assert out[0] == out[1]
+        rows = [l.split('\t') for l in out[0].splitlines()]
+        assert [r[:3] for r in rows[:4]] == [['1', 'RDPUDP', 'SYN,SYNEX'], ['2', 'RDPUDP', 'SYN,SYNEX'],
+                ['3', 'RDPUDP2', 'OVERHEAD,DATA'], ['4', 'RDPUDP2', 'OVERHEAD,DATA']]
+        assert rows[2][3:] == ['', ''] and rows[3][3:] == ['', '']
+        assert len(rows) == 5 and rows[4][1] == 'SSL'
+
 
 class TestDissectRdt:
     CAP = 'rdt_coverage.pcapng.gz'
