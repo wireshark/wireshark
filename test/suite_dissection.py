@@ -137662,6 +137662,23 @@ class TestDissectRpl:
         assert lines[5] == '23\t0x01020304\t0xf8\t\t\t\t\t\t\t01020304\tFIND Command'
         assert lines[6] == '24\t0x00000003\t\t\t\t\t\t\t\t747261696c696e67206f6374657473\tFOUND Frame'
 
+    def test_rpl_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''rpl_depth_leak.pcap.gz has an rpcap OPEN_REPLY and a segment with
+        two rpcap PACKET records holding RPL frames. Record 1 nests RPL
+        containers 7 deep and the innermost is cut (exception); record 2 is
+        a valid RPL frame with a correlator (0x11223344). Record 2 is
+        dissected normally and has no "nested too deeply" error (the
+        nesting level of record 1 stayed raised), in one pass and in two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rpl_depth_leak.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-erpl.corrval', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [r.split('\t') for r in stdout.splitlines()]
+            assert rows[0] == ['1', '', '']
+            assert rows[1] == ['2', '0x11223344', 'Malformed Packet (Exception occurred)']
+
 
 class TestDissectRquota:
     '''Remote Quota (ONC RPC program 100011, versions 1 and 2) from the
