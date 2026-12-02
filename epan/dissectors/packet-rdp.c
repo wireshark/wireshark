@@ -1350,6 +1350,8 @@ static const value_string rdp_wMonth_vals[] = {
 
 
 static wmem_map_t *rdp_transport_links;
+/* UDP conversation -> rdp_transports_link_t */
+static wmem_map_t *rdp_transport_udp_links;
 
 /* Upper bound for the number of multitransport links of a capture */
 #define RDP_MAX_TRANSPORT_LINKS 10000
@@ -2341,27 +2343,23 @@ rdp_transport_set_udp_conversation(const packet_info *pinfo _U_, bool reliable, 
 #if 0
 		printf("%d: strange, TCP conversation was not existing when adding UDP part\n", pinfo->num);
 #endif
+		if (wmem_map_size(rdp_transport_links) >= RDP_MAX_TRANSPORT_LINKS)
+			return;
 		transport_link = wmem_new0(wmem_file_scope(), rdp_transports_link_t);
 
 		memcpy(&transport_link->key, &key, sizeof(key));
+		wmem_map_insert(rdp_transport_links, &transport_link->key, transport_link);
 	}
 
 	transport_link->udp_conversation = conv;
+	wmem_map_insert(rdp_transport_udp_links, conv, transport_link);
 }
 
-
-static gboolean
-transport_link_find_from_udp(gpointer key _U_, gpointer value, gpointer user_data)
-{
-	rdp_transports_link_t *transportLink = (rdp_transports_link_t *)value;
-
-	return (transportLink->udp_conversation == user_data);
-}
 
 conversation_t *
 rdp_find_tcp_conversation_from_udp(conversation_t *udp)
 {
-	rdp_transports_link_t *transportLink = (rdp_transports_link_t *)wmem_map_find(rdp_transport_links, transport_link_find_from_udp, udp);
+	rdp_transports_link_t *transportLink = (rdp_transports_link_t *)wmem_map_lookup(rdp_transport_udp_links, udp);
 	if (!transportLink)
 		return NULL;
 
@@ -3883,6 +3881,7 @@ static void
 init_server_conversations(void)
 {
 	rdp_transport_links = wmem_map_new(wmem_file_scope(), rdp_udp_conversation_hash, rdp_udp_conversation_equal_matched);
+	rdp_transport_udp_links = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
 }
 
 
