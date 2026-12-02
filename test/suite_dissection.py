@@ -146627,7 +146627,8 @@ class TestDissectShim6:
 
     def test_shim6_messages(self, cmd_tshark, capture_file, test_env):
         '''Message types, options, locators, probes and the P bit (the
-        first occurrence of each field in the frame).'''
+        first occurrence of each field in the frame). The forked instance
+        identifier is the one in the option (frame 24: 0xcafebabe).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('shim6_coverage.pcap.gz'),
                 '-Tfields', '-E', 'occurrence=f', '-eframe.number', '-eshim6.type',
@@ -146659,9 +146660,9 @@ class TestDissectShim6:
             '21\t1\t4\t\t\t\t\t\t\tFalse',
             '22\t1\t5\t\t\t\t\t\t\tFalse',
             '23\t1\t6\t\t\t\t\t\t\tFalse',
-            '24\t1\t7\t\t\t917508\t\t\t\tFalse',
+            '24\t1\t7\t\t\t3405691582\t\t\t\tFalse',
             '25\t1\t85\t\t\t\t\t\t\tFalse',
-            '26\t1\t1\t\t\t917508\t\t\t\tFalse',
+            '26\t1\t1\t\t\t1\t\t\t\tFalse',
             '27\t\t\t\t\t\t\t\t\tTrue',
             '28\t\t\t\t\t\t\t\t\tTrue',
             '29\t1\t\t\t\t\t\t\t\tFalse',
@@ -146670,7 +146671,9 @@ class TestDissectShim6:
 
     def test_shim6_locators_and_nonces(self, cmd_tshark, capture_file, test_env):
         '''The locator list, the nonces of the handshake messages and the
-        ULID pair option.'''
+        ULID pair option (the capture is laid out as in RFC 5533: the
+        options follow the type specific data, the ULIDs are those in the
+        option).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('shim6_coverage.pcap.gz'),
                 '-Y', 'frame.number in {2, 16, 23}',
@@ -146680,7 +146683,7 @@ class TestDissectShim6:
         assert stdout.splitlines() == [
             '2\t572662306\t858993459\t\t\t',
             '16\t305419896\t\t2001:db8::11,2001:db8::12\t\t',
-            '23\t305419896\t\t\t0:0:2001:db8::\t0:11:2001:db8::',
+            '23\t305419896\t\t\t2001:db8::11\t2001:db8::12',
         ]
 
 

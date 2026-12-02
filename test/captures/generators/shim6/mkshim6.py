@@ -123,10 +123,11 @@ def write_pcapng(fn, pkts, linktypes=(1,), snap=262144):
 # Generator for the SHIM6 coverage captures: python3 mkshim6.py <outdir>
 # SHIM6 is IPv6 next header (IP protocol) 140, registered by default.
 #
-# The control messages are laid out the way this version of the dissector
-# reads them (see the README): the type specific data starts at octet 5 and
-# the options at 14 + the length of the type specific data. The generator
-# computes the checksum of the whole header so that it verifies.
+# The control messages are laid out as in RFC 5533 section 5.3: next header,
+# header extension length, type (the P bit is 0), the Protocol bit (the low
+# bit of octet 3, 0 for SHIM6), the checksum in octets 4-5, the type specific
+# data from octet 6 and then the options. The generator computes the
+# checksum of the whole header so that it verifies.
 outdir = sys.argv[1] if len(sys.argv) > 1 else '.'
 CLI, SRV = '2001:db8::1', '2001:db8::2'
 CT = bytes([0x01, 0x23, 0x45, 0x67, 0x89, 0xab])
@@ -138,25 +139,23 @@ def ipv6_frame(nxt, payload, src=CLI, dst=SRV):
 
 def shim6(ptype, spec=b'', opts=b'', nxt=59, hlen=None, bad_csum=False, trailer=b'\0' * 96):
     '''Control message: octet 0 next header, 1 length, 2 P=0 | type,
-    3-4 checksum, 5.. type specific data, then options.'''
-    body = bytearray(b'\0' * 5) + spec
-    # options are placed where dissect_shimopts() reads the first one
-    opt_off = 14 + len(spec)
+    3 type specific bits | Protocol bit, 4-5 checksum, 6.. type specific
+    data, then options.'''
+    body = bytearray(b'\0' * 6) + spec
+    # options follow the type specific data
+    opt_off = 6 + len(spec)
     need = max(len(body), opt_off + len(opts)) if opts else len(body)
     if hlen is None:
         hlen = (need + 7) // 8 * 8
         hlen = max(hlen, 16)
     hdr = bytearray(hlen)
     hdr[0], hdr[1], hdr[2] = nxt, hlen // 8 - 1, ptype
-    hdr[5:5 + len(spec)] = spec
+    hdr[6:6 + len(spec)] = spec
     if opts:
         hdr[opt_off:opt_off + len(opts)] = opts
-    # The dissector reads the checksum at octets 3-4, which straddles two
-    # 16 bit words, so the field holds the byte swapped usual value
     cs = csum(bytes(hdr))
-    cs = ((cs & 0xff) << 8) | (cs >> 8)
     if bad_csum: cs ^= 0x1234
-    hdr[3:5] = struct.pack('!H', cs)
+    hdr[4:6] = struct.pack('!H', cs)
     return bytes(hdr) + trailer
 
 def opt(otype, content, critical=0, length=None):
@@ -192,16 +191,17 @@ V6(shim6(0x43, probe(0, 0, 0)))
 V6(shim6(0x43, probe(2, 0, 1)))
 V6(shim6(0x43, probe(0, 1, 2)))
 V6(shim6(0x43, probe(1, 2, 3)))
-# --- options (placed after a type specific part of ten octets: I1)
+# --- options (after the type specific part of ten octets of an I1)
 CIDS = CT + u32(0x12345678)
+GEN = u32(0x01020304)          # locator list generation (locator list and preferences)
 LOC1 = bytes.fromhex('20010db8000000000000000000000011')
 LOC2 = bytes.fromhex('20010db8000000000000000000000012')
 V6(shim6(1, CIDS, opt(1, b'\xaa' * 8)))                                     # responder validator
-V6(shim6(1, CIDS, opt(2, bytes([2, 1, 2]) + b'\0' * 5 + LOC1 + LOC2)))     # locator list, two locators
-V6(shim6(1, CIDS, opt(2, bytes([8]) + bytes(range(1, 9)) + b"\0" * 7 + LOC1 * 8)))   # locator list, eight locators
-V6(shim6(1, CIDS, opt(3, bytes([3, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]), length=7)))     # locator preferences, 3 octet elements
-V6(shim6(1, CIDS, opt(3, bytes([2, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]), length=7)))     # 2 octet elements
-V6(shim6(1, CIDS, opt(3, bytes([1, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]), length=7)))     # 1 octet elements
+V6(shim6(1, CIDS, opt(2, GEN + bytes([2, 1, 2]) + b'\0' * 5 + LOC1 + LOC2)))     # locator list, two locators
+V6(shim6(1, CIDS, opt(2, GEN + bytes([8]) + bytes(range(1, 9)) + b"\0" * 7 + LOC1 * 8)))   # locator list, eight locators
+V6(shim6(1, CIDS, opt(3, GEN + bytes([3, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]), length=11)))     # locator preferences, 3 octet elements
+V6(shim6(1, CIDS, opt(3, GEN + bytes([2, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]), length=11)))     # 2 octet elements
+V6(shim6(1, CIDS, opt(3, GEN + bytes([1, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]), length=11)))     # 1 octet elements
 V6(shim6(1, CIDS, opt(4, b'cga parameter data structure')))                 # CGA parameter data
 V6(shim6(1, CIDS, opt(5, b'cga signature bytes!!!', critical=1)))            # CGA signature
 V6(shim6(1, CIDS, opt(6, b'\0' * 4 + LOC1 + LOC2, critical=1)))              # ULID pair
@@ -223,8 +223,8 @@ write(os.path.join(outdir, 'shim6-coverage.pcap'), pk)
 m = []
 def M(sh, **k): m.append(ipv6_frame(140, sh, **k))
 M(shim6(1, CIDS, bad_csum=True))
-M(shim6(1, CIDS, opt(3, bytes([0, 1, 2, 3, 4, 5, 6]), length=7)))
-M(shim6(1, CIDS, opt(3, bytes([4, 1, 2, 3, 4, 5, 6]), length=7)))
+M(shim6(1, CIDS, opt(3, GEN + bytes([0, 1, 2, 3, 4, 5, 6]), length=11)))
+M(shim6(1, CIDS, opt(3, GEN + bytes([4, 1, 2, 3, 4, 5, 6]), length=11)))
 
 M(shim6(0x43, probe(3, 3, 1))[:70])
 M(shim6(1, CIDS)[:12])

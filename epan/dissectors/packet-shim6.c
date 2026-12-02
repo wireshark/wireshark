@@ -273,8 +273,6 @@ dissect_shimopts(tvbuff_t *tvb, int offset, proto_tree *tree, packet_info *pinfo
     proto_tree  *opt_tree;
     proto_item  *ti;
 
-    offset += 4;
-
     len = tvb_get_ntohs(tvb, offset+2);
     padding = 7 - ((len + 3) % 8);
     total_len = 4 + len + padding;
@@ -295,8 +293,11 @@ dissect_shimopts(tvbuff_t *tvb, int offset, proto_tree *tree, packet_info *pinfo
         ti = proto_tree_add_uint(opt_tree, hf_shim6_opt_total_len, tvb, offset+2, 2, total_len);
         proto_item_set_generated(ti);
 
+        /* Skip the option header (type, critical bit, content length) */
+        offset += 4;
+
         /* Option Type Specific */
-        switch (tvb_get_ntohs(tvb, offset) >> 1)
+        switch (tvb_get_ntohs(tvb, offset - 4) >> 1)
         {
         case SHIM6_OPT_RESPVAL:
             proto_tree_add_item(opt_tree, hf_shim6_validator, tvb, offset, len, ENC_NA);
@@ -308,7 +309,7 @@ dissect_shimopts(tvbuff_t *tvb, int offset, proto_tree *tree, packet_info *pinfo
             dissect_shim6_opt_loclist(opt_tree, tvb, &offset);
             break;
         case SHIM6_OPT_LOCPREF:
-            dissect_shim6_opt_loc_pref(opt_tree, tvb, &offset, offset+len+4, pinfo);
+            dissect_shim6_opt_loc_pref(opt_tree, tvb, &offset, offset+len, pinfo);
             if (total_len-(len+4) > 0)
                 proto_tree_add_item(opt_tree, hf_shim6_padding, tvb, offset, total_len-(len+4), ENC_NA);
             break;
@@ -591,12 +592,12 @@ dissect_shim6(tvbuff_t *tvb, packet_info * pinfo, proto_tree *tree, void* data)
     } else {
         /* Control Message */
         uint16_t csum;
-        int advance;
 
         /* Message Type */
         proto_tree_add_item(shim_tree, hf_shim6_type, tvb, offset, 1, ENC_BIG_ENDIAN);
+        offset++;
 
-        /* Protocol bit (Must be zero for SHIM6) */
+        /* Protocol bit (Must be zero for SHIM6), in the byte after the type */
         proto_tree_add_item(shim_tree, hf_shim6_proto, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset++;
 
@@ -609,8 +610,7 @@ dissect_shim6(tvbuff_t *tvb, packet_info * pinfo, proto_tree *tree, void* data)
         offset += 2;
 
         /* Type specific data */
-        advance = dissect_shimctrl(pinfo, tvb, offset, shim.ip6s_p & SHIM6_BITMASK_TYPE, shim_tree);
-        offset += advance;
+        offset = dissect_shimctrl(pinfo, tvb, offset, shim.ip6s_p & SHIM6_BITMASK_TYPE, shim_tree);
 
         /* Options */
         while (offset < len) {
