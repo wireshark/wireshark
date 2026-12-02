@@ -74828,6 +74828,43 @@ class TestDissectPfcpMatching:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['9\t10\t', '10\t\t9']
 
+    def test_pfcp_matching_same_sequence_number(self, cmd_tshark, capture_file, test_env):
+        '''pfcp_bounds.pcap.gz frames 1-100 are 50 Heartbeat Request/Response
+        pairs that all use sequence number 0 ("PFCP: Fix quadratic
+        request/response matching"): every response is matched to the
+        request just before it. One pass fills in response_to of the
+        responses, the second pass response_in of the requests as well.'''
+        for passes, second in (((), False), (('-2',), True)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pfcp_bounds.pcap.gz'),
+                    '-Y', 'frame.number <= 100', *self.MATCHING_FIELDS,
+                ), encoding='utf-8', env=test_env)
+            lines = stdout.splitlines()
+            assert len(lines) == 100
+            for n in range(1, 101):
+                if n % 2:
+                    expected = '%d\t%s\t' % (n, n + 1 if second else '')
+                else:
+                    expected = '%d\t\t%d' % (n, n - 1)
+                assert lines[n - 1] == expected, (passes, n)
+
+    def test_pfcp_matching_session_tracking_cap(self, cmd_tshark, capture_file, test_env):
+        '''Frame 101 of pfcp_bounds.pcap.gz is a Session Establishment
+        Request with six F-SEIDs, more than the four tracked per message.
+        With pfcp.track_pfcp_session the "Too many SEIDs or addresses"
+        expert info is shown in one pass and in the second pass; without
+        session tracking nothing is reported.'''
+        for passes in ((), ('-2',)):
+            for track, frames in (('TRUE', ['101']), ('FALSE', [])):
+                stdout = subprocess.check_output((cmd_tshark, *passes,
+                        '-o', 'pfcp.track_pfcp_session:' + track,
+                        '-r', capture_file('pfcp_bounds.pcap.gz'),
+                        '-Y', '_ws.expert.message contains "Too many SEIDs"',
+                        '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env)
+                assert stdout.split() == frames, (passes, track)
+
+
 
 class TestDissectRanapSession:
     def gtpu_imsi(self, cmd_tshark, capture_file, test_env, *args):
