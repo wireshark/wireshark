@@ -242,6 +242,7 @@ static int ett_procmon_network_flags;
 static expert_field ei_procmon_unknown_event_class;
 static expert_field ei_procmon_unknown_operation;
 static expert_field ei_procmon_unknown_index;
+static expert_field ei_procmon_bad_length;
 
 static dissector_handle_t procmon_handle;
 
@@ -751,11 +752,11 @@ static int procmon_read_registry_data(proto_tree* tree, packet_info* pinfo, tvbu
     case PROCMON_REGISTRY_VALUE_REG_TYPE_SZ:
     case PROCMON_REGISTRY_VALUE_REG_TYPE_EXPAND_SZ:
         proto_tree_add_item(tree, hf_procmon_registry_value_sz, tvb, offset, -1, ENC_UTF_16 | ENC_LITTLE_ENDIAN);
-        offset += tvb_reported_length(tvb);
+        offset = tvb_reported_length(tvb);
         break;
     case PROCMON_REGISTRY_VALUE_REG_TYPE_BINARY:
         proto_tree_add_item(tree, hf_procmon_registry_value_binary, tvb, offset, -1, ENC_NA);
-        offset += tvb_reported_length(tvb);
+        offset = tvb_reported_length(tvb);
         break;
     case PROCMON_REGISTRY_VALUE_REG_TYPE_MULTI_SZ:
     {
@@ -812,7 +813,7 @@ static int procmon_registry_query_or_enum_value_extra_details(proto_tree* tree, 
     }
 
     if (length > 0)
-        offset += procmon_read_registry_data(tree, pinfo, tvb, offset, type, length);
+        offset = procmon_read_registry_data(tree, pinfo, tvb, offset, type, length);
 
     return offset;
 }
@@ -989,7 +990,7 @@ static bool dissect_procmon_registry_event(tvbuff_t* tvb, packet_info* pinfo, pr
             offset += 4;
             /* offset = */ dissect_procmon_detail_string(tvb, registry_tree, offset, is_value_ascii, value_char_count, hf_procmon_registry_value);
             if (tvb_reported_length(extra_details_tvb) > 0)
-                extra_offset += procmon_read_registry_data(registry_tree, pinfo, extra_details_tvb, extra_offset, type, tvb_reported_length(extra_details_tvb));
+                extra_offset = procmon_read_registry_data(registry_tree, pinfo, extra_details_tvb, extra_offset, type, tvb_reported_length(extra_details_tvb));
             break;
         case PROCMON_REGISTRY_OPERATION_SET_INFO_KEY:
             dissect_procmon_detail_string_info(tvb, registry_tree, offset,
@@ -2178,6 +2179,9 @@ static bool dissect_procmon_filesystem_event(tvbuff_t* tvb, packet_info* pinfo, 
                                 // File Names Information
                                 proto_tree_add_item_ret_uint(information_tree, hf_procmon_filesystem_directory_control_query_name_length, extra_details_tvb, extra_offset, 4, ENC_LITTLE_ENDIAN, &name_length);
                                 extra_offset += 4;
+                                /* The name cannot be longer than the rest of the extra details */
+                                if (name_length > (uint32_t)tvb_reported_length_remaining(extra_details_tvb, extra_offset))
+                                    name_length = (uint32_t)tvb_reported_length_remaining(extra_details_tvb, extra_offset);
                                 proto_tree_add_item(information_tree, hf_procmon_filesystem_directory_control_query_name, extra_details_tvb, extra_offset, name_length, ENC_UTF_16 | ENC_LITTLE_ENDIAN);
                                 extra_offset += name_length;
                                 proto_item_set_len(information_item, extra_offset-start_extra_offset);
@@ -2206,6 +2210,9 @@ static bool dissect_procmon_filesystem_event(tvbuff_t* tvb, packet_info* pinfo, 
                             extra_offset += 4;
                             proto_tree_add_item_ret_uint(information_tree, hf_procmon_filesystem_directory_control_query_name_length, extra_details_tvb, extra_offset, 4, ENC_LITTLE_ENDIAN, &name_length);
                             extra_offset += 4;
+                            /* The name cannot be longer than the rest of the extra details */
+                            if (name_length > (uint32_t)tvb_reported_length_remaining(extra_details_tvb, extra_offset))
+                                name_length = (uint32_t)tvb_reported_length_remaining(extra_details_tvb, extra_offset);
                             if (file_information_class == 1)
                             {
                                 proto_tree_add_item(information_tree, hf_procmon_filesystem_directory_control_query_name, extra_details_tvb, extra_offset, name_length, ENC_UTF_16 | ENC_LITTLE_ENDIAN);
@@ -2594,6 +2601,9 @@ dissect_procmon_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
     bool handle_extra_details = false;
     tvbuff_t *details_tvb, *extra_details_tvb;
 
+    if (pinfo->pseudo_header == NULL)
+        return 0;
+
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "MS Procmon");
     col_clear(pinfo->cinfo, COL_INFO);
     col_set_str(pinfo->cinfo, COL_INFO, "MS Procmon Event");
@@ -2725,6 +2735,11 @@ dissect_procmon_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
 
     offset += 4;
     int stack_offset = offset;
+    if (full_stack_trace_size > (uint32_t)tvb_reported_length_remaining(tvb, stack_offset))
+    {
+        expert_add_info(pinfo, ti_event, &ei_procmon_bad_length);
+        return tvb_captured_length(tvb);
+    }
     if (stack_trace_size > 0)
     {
         stack_trace_tree = proto_tree_add_subtree(procmon_tree, tvb, offset, stack_trace_size, ett_procmon_stack_trace, NULL, "Stack Trace");
@@ -2737,6 +2752,11 @@ dissect_procmon_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
     // XXX Add truncation / mismatched size expert item
     offset = stack_offset + full_stack_trace_size;
 
+    if (details_size > (uint32_t)tvb_reported_length_remaining(tvb, offset))
+    {
+        expert_add_info(pinfo, ti_event, &ei_procmon_bad_length);
+        return tvb_captured_length(tvb);
+    }
     details_tvb = tvb_new_subset_length(tvb, offset, details_size);
     offset += details_size;
     if (extra_details_offset > 0)
@@ -3548,6 +3568,7 @@ event_register_procmon(void)
             { &ei_procmon_unknown_event_class, { "procmon.event_class.unknown", PI_UNDECODED, PI_WARN, "Unknown event class", EXPFILL }},
             { &ei_procmon_unknown_operation, { "procmon.operation_type.unknown", PI_UNDECODED, PI_WARN, "Unknown event operation", EXPFILL }},
             { &ei_procmon_unknown_index, { "procmon.index.unknown", PI_UNDECODED, PI_WARN, "Unknown index", EXPFILL }},
+            { &ei_procmon_bad_length, { "procmon.length.bad", PI_MALFORMED, PI_ERROR, "Length exceeds the record", EXPFILL }},
     };
 
     expert_module_t* expert_procmon;
@@ -3561,7 +3582,9 @@ event_register_procmon(void)
     expert_procmon = expert_register_protocol(proto_procmon);
     expert_register_field_array(expert_procmon, ei, array_length(ei));
 
-    procmon_handle = register_dissector("procmon", dissect_procmon_event, proto_procmon);
+    /* Not registered by name: it needs the Procmon pseudo header, which
+     * records of other types do not have. */
+    procmon_handle = create_dissector_handle(dissect_procmon_event, proto_procmon);
 }
 
 void
