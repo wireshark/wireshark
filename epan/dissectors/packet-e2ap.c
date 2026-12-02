@@ -23,6 +23,7 @@
 #include <epan/asn1.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/conversation.h>
 #include <epan/to_str.h>
@@ -1088,6 +1089,7 @@ static int hf_e2ap_timestamp_string;
 static int ett_e2ap;
 
 static expert_field ei_e2ap_ran_function_names_no_match;
+static expert_field ei_e2ap_too_deep;
 static expert_field ei_e2ap_ran_function_id_not_mapped;
 static expert_field ei_e2ap_ran_function_dissector_mismatch;
 static expert_field ei_e2ap_ran_function_max_dissectors_registered;
@@ -2215,6 +2217,80 @@ static int dissect_InitiatingMessageValue(tvbuff_t *tvb, packet_info *pinfo, pro
 static int dissect_SuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *);
 static int dissect_UnsuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *);
 
+
+/* Nesting limit for the recursive RANParameter types (definition, value
+ * type and testing item). Real parameter trees are only a few levels deep. */
+#define E2AP_MAX_PARAMETER_NESTING 8
+
+static bool
+e2ap_nesting_too_deep(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, unsigned nesting)
+{
+  if (nesting < E2AP_MAX_PARAMETER_NESTING) {
+    return false;
+  }
+  proto_tree_add_expert(tree, actx->pinfo, &ei_e2ap_too_deep, tvb, offset >> 3, 0);
+  return true;
+}
+
+/* Dissect a RANParameter type that can contain itself, with a per-packet
+ * nesting counter that is restored even when the nested value throws. */
+static uint32_t
+e2ap_nested_sequence(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                    int ett_index, const per_sequence_t *sequence)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_e2ap);
+  volatile uint32_t new_offset = offset;
+
+  if (e2ap_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_e2ap, nesting + 1);
+  TRY {
+    new_offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index, ett_index, sequence);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_e2ap, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
+
+static uint32_t
+e2ap_nested_choice(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                  int ett_index, const per_choice_t *choice)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_e2ap);
+  volatile uint32_t new_offset = offset;
+
+  if (e2ap_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_e2ap, nesting + 1);
+  TRY {
+    new_offset = dissect_per_choice(tvb, offset, actx, tree, hf_index, ett_index, choice, NULL);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_e2ap, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
+
+/* Call a RAN function (service model) dissector. An exception thrown by it
+ * unwinds through the depth guards of the generated code without lowering
+ * pinfo->dissection_depth again. SCTP dissects the next chunk of the frame
+ * with that raised depth, so restore it here. */
+static void
+e2ap_call_ran_function(pdu_dissector_t dissector, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned saved_depth = pinfo->dissection_depth;
+
+  TRY {
+    dissector(tvb, pinfo, tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+  }
+  ENDTRY;
+}
 
 /*--- Cyclic dependencies ---*/
 
@@ -3492,7 +3568,7 @@ dissect_e2ap_RANfunctionDefinition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_
 	    }
 	  }
 	  /* Use it */
-	  g_ran_functions_available_dissectors[n].ran_function_dissectors[best_index]->functions.ran_function_definition_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+	  e2ap_call_ran_function(g_ran_functions_available_dissectors[n].ran_function_dissectors[best_index]->functions.ran_function_definition_dissector, parameter_tvb, actx->pinfo, tree);
           found = true;
           found_index = n;
           break;
@@ -3578,7 +3654,7 @@ dissect_e2ap_RICactionDefinition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ct
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_action_definition_dissector) {
-      dissector->functions.ran_action_definition_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_action_definition_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3634,7 +3710,7 @@ dissect_e2ap_RICcallProcessID(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_callprocessid_dissector) {
-      dissector->functions.ran_callprocessid_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_callprocessid_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3671,7 +3747,7 @@ dissect_e2ap_RICcontrolHeader(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_control_header_dissector) {
-      dissector->functions.ric_control_header_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_control_header_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3690,7 +3766,7 @@ dissect_e2ap_RICcontrolMessage(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_control_message_dissector) {
-      dissector->functions.ric_control_message_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_control_message_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3709,7 +3785,7 @@ dissect_e2ap_RICcontrolOutcome(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_control_outcome_dissector) {
-        dissector->functions.ric_control_outcome_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+        e2ap_call_ran_function(dissector->functions.ric_control_outcome_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3728,7 +3804,7 @@ dissect_e2ap_RICeventTriggerDefinition(tvbuff_t *tvb _U_, uint32_t offset _U_, a
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_event_trigger_dissector) {
-      dissector->functions.ran_event_trigger_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_event_trigger_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3747,7 +3823,7 @@ dissect_e2ap_RICindicationHeader(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ct
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_indication_header_dissector) {
-      dissector->functions.ran_indication_header_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_indication_header_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3766,7 +3842,7 @@ dissect_e2ap_RICindicationMessage(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_c
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_indication_message_dissector) {
-      dissector->functions.ran_indication_message_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_indication_message_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3883,7 +3959,7 @@ dissect_e2ap_RICqueryHeader(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_query_header_dissector) {
-      dissector->functions.ric_query_header_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_query_header_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3904,7 +3980,7 @@ dissect_e2ap_RICqueryDefinition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_query_definition_dissector) {
-      dissector->functions.ric_query_definition_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_query_definition_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -3923,7 +3999,7 @@ dissect_e2ap_RICqueryOutcome(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t 
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_query_outcome_dissector) {
-      dissector->functions.ric_query_outcome_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_query_outcome_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -4250,6 +4326,7 @@ static unsigned
 dissect_e2ap_RICsubscriptionDeleteRequired(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   set_message_label(actx, MTYPE_RIC_SUBSCRIPTION_DELETE_REQUIRED);
   set_stats_message_type(actx->pinfo, MTYPE_RIC_SUBSCRIPTION_DELETE_REQUIRED);
+
 
 
   offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
@@ -7501,8 +7578,10 @@ static unsigned
 dissect_e2ap_RANParameter_Testing_Item(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // RANParameter-Testing-Item -> RANParameter-Testing-Item/ranParameter-Type -> RANParameter-Testing-Item-Choice-List -> RANParameter-Testing-LIST -> RANParameter-Testing-Item
   increment_dissection_depth_by_n(actx->pinfo, 4);
-  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
-                                   ett_e2ap_RANParameter_Testing_Item, RANParameter_Testing_Item_sequence);
+  /* Bound the nesting: a RANParameter-Testing-Item can hold a list of RANParameter-Testing-Items */
+  offset = e2ap_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_e2ap_RANParameter_Testing_Item, RANParameter_Testing_Item_sequence);
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 4);
   return offset;
@@ -7891,8 +7970,10 @@ static unsigned
 dissect_e2ap_RANParameter_Definition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // RANParameter-Definition -> RANParameter-Definition-Choice -> RANParameter-Definition-Choice-LIST -> RANParameter-Definition-Choice-LIST/ranParameter-List -> RANParameter-Definition-Choice-LIST-Item -> RANParameter-Definition
   increment_dissection_depth_by_n(actx->pinfo, 5);
-  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
-                                   ett_e2ap_RANParameter_Definition, RANParameter_Definition_sequence);
+  /* Bound the nesting: a RANParameter-Definition can hold a list of RANParameter-Definitions */
+  offset = e2ap_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_e2ap_RANParameter_Definition, RANParameter_Definition_sequence);
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 5);
   return offset;
@@ -8046,9 +8127,10 @@ static unsigned
 dissect_e2ap_RANParameter_ValueType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // RANParameter-ValueType -> RANParameter-ValueType-Choice-Structure -> RANParameter-STRUCTURE -> RANParameter-STRUCTURE/sequence-of-ranParameters -> RANParameter-STRUCTURE-Item -> RANParameter-ValueType
   increment_dissection_depth_by_n(actx->pinfo, 5);
-  offset = dissect_per_choice(tvb, offset, actx, tree, hf_index,
-                                 ett_e2ap_RANParameter_ValueType, RANParameter_ValueType_choice,
-                                 NULL);
+  /* Bound the nesting: a RANParameter-ValueType can hold a structure of RANParameter-ValueTypes */
+  offset = e2ap_nested_choice(tvb, offset, actx, tree, hf_index,
+      ett_e2ap_RANParameter_ValueType, RANParameter_ValueType_choice);
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 5);
   return offset;
@@ -19010,6 +19092,7 @@ void proto_register_e2ap(void) {
   };
 
   static ei_register_info ei[] = {
+     { &ei_e2ap_too_deep, { "e2ap.too_deep", PI_MALFORMED, PI_ERROR, "RANParameter nesting too deep", EXPFILL }},
      { &ei_e2ap_ran_function_names_no_match, { "e2ap.ran-function-names-no-match", PI_PROTOCOL, PI_WARN, "RAN Function name doesn't match known service models", EXPFILL }},
      { &ei_e2ap_ran_function_id_not_mapped,   { "e2ap.ran-function-id-not-known", PI_PROTOCOL, PI_WARN, "Service Model not known for RANFunctionID", EXPFILL }},
      { &ei_e2ap_ran_function_dissector_mismatch,   { "e2ap.ran-function-dissector-version-mismatch", PI_PROTOCOL, PI_WARN, "Available dissector does not match signalled", EXPFILL }},

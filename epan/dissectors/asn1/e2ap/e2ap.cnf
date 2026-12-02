@@ -283,7 +283,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
 	    }
 	  }
 	  /* Use it */
-	  g_ran_functions_available_dissectors[n].ran_function_dissectors[best_index]->functions.ran_function_definition_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+	  e2ap_call_ran_function(g_ran_functions_available_dissectors[n].ran_function_dissectors[best_index]->functions.ran_function_definition_dissector, parameter_tvb, actx->pinfo, tree);
           found = true;
           found_index = n;
           break;
@@ -333,7 +333,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_control_header_dissector) {
-      dissector->functions.ric_control_header_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_control_header_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -343,7 +343,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_control_message_dissector) {
-      dissector->functions.ric_control_message_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_control_message_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -353,7 +353,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_control_outcome_dissector) {
-        dissector->functions.ric_control_outcome_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+        e2ap_call_ran_function(dissector->functions.ric_control_outcome_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -363,7 +363,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_query_outcome_dissector) {
-      dissector->functions.ric_query_outcome_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_query_outcome_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -373,7 +373,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_query_definition_dissector) {
-      dissector->functions.ric_query_definition_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_query_definition_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -383,7 +383,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ric_query_header_dissector) {
-      dissector->functions.ric_query_header_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ric_query_header_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -395,7 +395,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_event_trigger_dissector) {
-      dissector->functions.ran_event_trigger_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_event_trigger_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -405,7 +405,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_action_definition_dissector) {
-      dissector->functions.ran_action_definition_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_action_definition_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -415,7 +415,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_indication_header_dissector) {
-      dissector->functions.ran_indication_header_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_indication_header_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -425,7 +425,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_indication_message_dissector) {
-      dissector->functions.ran_indication_message_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_indication_message_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 
@@ -435,7 +435,7 @@ E2SM-NI-CallProcessID-Format2/callProcess-ID callProcess-ID-format2
   const ran_function_dissector_t* dissector = lookup_ranfunction_dissector(actx->pinfo, tree, parameter_tvb);
   if (dissector) {
     if (dissector->functions.ran_callprocessid_dissector) {
-      dissector->functions.ran_callprocessid_dissector(parameter_tvb, actx->pinfo, tree, NULL);
+      e2ap_call_ran_function(dissector->functions.ran_callprocessid_dissector, parameter_tvb, actx->pinfo, tree);
     }
   }
 # ################################################################################
@@ -981,3 +981,19 @@ RICQueryResponse                         N e2ap.proc.sout id-RICquery
 # vi: set shiftwidth=2 tabstop=8 expandtab:
 # :indentSize=2:tabSize=8:noTabs=true:
 #
+
+#.FN_BODY RANParameter-Definition
+  /* Bound the nesting: a RANParameter-Definition can hold a list of RANParameter-Definitions */
+  offset = e2ap_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_e2ap_RANParameter_Definition, RANParameter_Definition_sequence);
+
+#.FN_BODY RANParameter-ValueType
+  /* Bound the nesting: a RANParameter-ValueType can hold a structure of RANParameter-ValueTypes */
+  offset = e2ap_nested_choice(tvb, offset, actx, tree, hf_index,
+      ett_e2ap_RANParameter_ValueType, RANParameter_ValueType_choice);
+
+#.FN_BODY RANParameter-Testing-Item
+  /* Bound the nesting: a RANParameter-Testing-Item can hold a list of RANParameter-Testing-Items */
+  offset = e2ap_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_e2ap_RANParameter_Testing_Item, RANParameter_Testing_Item_sequence);
+

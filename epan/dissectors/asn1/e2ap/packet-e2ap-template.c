@@ -18,6 +18,7 @@
 #include <epan/asn1.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/conversation.h>
 #include <epan/to_str.h>
@@ -68,6 +69,7 @@ static int hf_e2ap_timestamp_string;
 static int ett_e2ap;
 
 static expert_field ei_e2ap_ran_function_names_no_match;
+static expert_field ei_e2ap_too_deep;
 static expert_field ei_e2ap_ran_function_id_not_mapped;
 static expert_field ei_e2ap_ran_function_dissector_mismatch;
 static expert_field ei_e2ap_ran_function_max_dissectors_registered;
@@ -692,6 +694,80 @@ static int dissect_SuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, pro
 static int dissect_UnsuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *);
 
 
+/* Nesting limit for the recursive RANParameter types (definition, value
+ * type and testing item). Real parameter trees are only a few levels deep. */
+#define E2AP_MAX_PARAMETER_NESTING 8
+
+static bool
+e2ap_nesting_too_deep(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, unsigned nesting)
+{
+  if (nesting < E2AP_MAX_PARAMETER_NESTING) {
+    return false;
+  }
+  proto_tree_add_expert(tree, actx->pinfo, &ei_e2ap_too_deep, tvb, offset >> 3, 0);
+  return true;
+}
+
+/* Dissect a RANParameter type that can contain itself, with a per-packet
+ * nesting counter that is restored even when the nested value throws. */
+static uint32_t
+e2ap_nested_sequence(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                    int ett_index, const per_sequence_t *sequence)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_e2ap);
+  volatile uint32_t new_offset = offset;
+
+  if (e2ap_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_e2ap, nesting + 1);
+  TRY {
+    new_offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index, ett_index, sequence);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_e2ap, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
+
+static uint32_t
+e2ap_nested_choice(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                  int ett_index, const per_choice_t *choice)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_e2ap);
+  volatile uint32_t new_offset = offset;
+
+  if (e2ap_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_e2ap, nesting + 1);
+  TRY {
+    new_offset = dissect_per_choice(tvb, offset, actx, tree, hf_index, ett_index, choice, NULL);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_e2ap, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
+
+/* Call a RAN function (service model) dissector. An exception thrown by it
+ * unwinds through the depth guards of the generated code without lowering
+ * pinfo->dissection_depth again. SCTP dissects the next chunk of the frame
+ * with that raised depth, so restore it here. */
+static void
+e2ap_call_ran_function(pdu_dissector_t dissector, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned saved_depth = pinfo->dissection_depth;
+
+  TRY {
+    dissector(tvb, pinfo, tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+  }
+  ENDTRY;
+}
+
 #include "packet-e2ap-fn.c"
 
 static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -1090,6 +1166,7 @@ void proto_register_e2ap(void) {
   };
 
   static ei_register_info ei[] = {
+     { &ei_e2ap_too_deep, { "e2ap.too_deep", PI_MALFORMED, PI_ERROR, "RANParameter nesting too deep", EXPFILL }},
      { &ei_e2ap_ran_function_names_no_match, { "e2ap.ran-function-names-no-match", PI_PROTOCOL, PI_WARN, "RAN Function name doesn't match known service models", EXPFILL }},
      { &ei_e2ap_ran_function_id_not_mapped,   { "e2ap.ran-function-id-not-known", PI_PROTOCOL, PI_WARN, "Service Model not known for RANFunctionID", EXPFILL }},
      { &ei_e2ap_ran_function_dissector_mismatch,   { "e2ap.ran-function-dissector-version-mismatch", PI_PROTOCOL, PI_WARN, "Available dissector does not match signalled", EXPFILL }},
