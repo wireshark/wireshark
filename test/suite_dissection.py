@@ -127551,14 +127551,17 @@ class TestDissectPptp:
         return [line.split('|') for line in stdout.splitlines()]
 
     def test_pptp_protocols(self, cmd_tshark, capture_file, test_env):
-        '''116 frames: 107 PPTP messages and 9 TCP frames without data.
-        None is malformed or has an error expert info, in one and two
-        passes.'''
+        '''116 frames: 104 frames with PPTP messages and 12 TCP frames
+        without a PPTP tree: 9 without data and 3 segments (113, 114
+        and the start of 115) of a message whose length field says 40
+        octets, which the PPTP length framing reassembles into one
+        message in frame 115. None is malformed or has an error expert
+        info, in one and two passes.'''
         frames = self.pptp_fields(cmd_tshark, capture_file, test_env, '', '_ws.col.protocol')
         assert len(frames) == 116
         protocols = [f[0] for f in frames]
-        assert protocols.count('PPTP') == 107
-        assert protocols.count('TCP') == 9
+        assert protocols.count('PPTP') == 104
+        assert protocols.count('TCP') == 12
         for passes in ((), ('-2',)):
             frames = self.pptp_fields(cmd_tshark, capture_file, test_env,
                                       '_ws.malformed || _ws.expert.severity >= 0x00800000',
@@ -127571,7 +127574,7 @@ class TestDissectPptp:
                   'pptp.control_message_type', 'pptp.call_id', 'pptp.peer_call_id')
         one = self.pptp_fields(cmd_tshark, capture_file, test_env, 'pptp', *fields)
         two = self.pptp_fields(cmd_tshark, capture_file, test_env, 'pptp', *fields, passes=('-2',))
-        assert len(one) == 107
+        assert len(one) == 104
         assert one == two
 
     def test_pptp_messages(self, cmd_tshark, capture_file, test_env):

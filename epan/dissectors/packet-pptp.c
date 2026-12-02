@@ -16,6 +16,7 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include "packet-tcp.h"
 
 void proto_register_pptp(void);
 void proto_reg_handoff_pptp(void);
@@ -575,8 +576,20 @@ dissect_set_link(tvbuff_t *tvb, int offset, packet_info *pinfo _U_, proto_tree *
   proto_tree_add_item(tree, hf_pptp_receive_accm, tvb, offset, 4, ENC_BIG_ENDIAN);
 }
 
+/* Size of the PPTP header up to and including the reserved field */
+#define PPTP_HEADER_LEN 12
+
+static unsigned
+get_pptp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
+{
+  unsigned len = tvb_get_ntohs(tvb, offset);
+
+  /* The length covers the header, never return less than that */
+  return MAX(len, PPTP_HEADER_LEN);
+}
+
 static int
-dissect_pptp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_pptp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
   proto_tree *pptp_tree = NULL;
   proto_item *item      = NULL;
@@ -585,14 +598,13 @@ dissect_pptp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   uint16_t    control_message_type;
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "PPTP");
-  col_clear(pinfo->cinfo, COL_INFO);
 
   len        = tvb_get_ntohs(tvb, offset);
   control_message_type = tvb_get_ntohs(tvb, offset + 8);
 
-  col_add_str(pinfo->cinfo, COL_INFO,
-              val_to_str(pinfo->pool, control_message_type, control_message_type_vals,
-                         "Unknown control type (%d)"));
+  col_append_sep_str(pinfo->cinfo, COL_INFO, ", ",
+                     val_to_str(pinfo->pool, control_message_type, control_message_type_vals,
+                                "Unknown control type (%d)"));
 
   if (tree) {
     proto_item *ti;
@@ -672,6 +684,17 @@ dissect_pptp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
       dissect_unknown(tvb, offset, pinfo, pptp_tree);
       break;
   }
+  return tvb_captured_length(tvb);
+}
+
+static int
+dissect_pptp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
+{
+  col_clear(pinfo->cinfo, COL_INFO);
+
+  /* One control message per PDU, framed by the length field */
+  tcp_dissect_pdus(tvb, pinfo, tree, true, 2, get_pptp_pdu_len,
+                   dissect_pptp_pdu, data);
   return tvb_captured_length(tvb);
 }
 
