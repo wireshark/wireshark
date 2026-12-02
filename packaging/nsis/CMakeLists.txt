@@ -18,6 +18,9 @@ set(WIRESHARK_NSIS_GENERATED_FILES
 if(NOT SKIP_NSIS_QT_DLLS)
 	list(APPEND WIRESHARK_NSIS_GENERATED_FILES ${CMAKE_CURRENT_BINARY_DIR}/wireshark-qt-manifest.nsh)
 endif()
+if(MINGW)
+	list(APPEND WIRESHARK_NSIS_GENERATED_FILES ${CMAKE_CURRENT_BINARY_DIR}/wireshark-dll-manifest.nsh)
+endif()
 set(WIRESHARK_NSIS_GENERATED_FILES ${WIRESHARK_NSIS_GENERATED_FILES} PARENT_SCOPE)
 
 set(WIRESHARK_NSIS_FILES
@@ -163,18 +166,21 @@ if (BUILD_wireshark)
 	if(USE_REPOSITORY)
 		get_nsis_runtime_dll_files(_dll_files wireshark)
 		string(APPEND _all_manifest_contents "${_dll_files}")
-	elseif(USE_MSYSTEM)
-		include(${CMAKE_CURRENT_SOURCE_DIR}/InstallMSYS2.cmake)
-		foreach(_dll ${MINGW_DLLS})
-			file(TO_NATIVE_PATH "${_dll}" _path)
-			set(_all_manifest_contents "${_all_manifest_contents}File \"${_path}\"\n")
-		endforeach()
 	else()
-		include(${CMAKE_CURRENT_SOURCE_DIR}/InstallMinGW.cmake)
-		foreach(_dll ${MINGW_DLLS})
-			file(TO_NATIVE_PATH "${_dll}" _path)
-			set(_all_manifest_contents "${_all_manifest_contents}File \"${_path}\"\n")
-		endforeach()
+		# MinGW-w64, either MSYS2 or cross-compiling. The third-party DLLs
+		# are found at build time from the import tables of our binaries
+		# by mingw-dlls-to-nsis.py (see ADD_NSIS_PACKAGE_TARGETS below).
+		if(USE_MSYSTEM)
+			set(MINGW_DLL_DIR "$ENV{MINGW_PREFIX}/bin" PARENT_SCOPE)
+		else()
+			set(MINGW_SYSROOT "/usr/x86_64-w64-mingw32/sys-root/mingw" CACHE FILEPATH "Path to MinGW system root")
+			set(MINGW_DLL_DIR "${MINGW_SYSROOT}/bin" PARENT_SCOPE)
+		endif()
+		# See the qt.conf comment in the top-level CMakeLists.txt.
+		string(APPEND _all_manifest_contents
+			"File \"\${STAGING_DIR}\\qt.conf\"\n"
+			"!include wireshark-dll-manifest.nsh\n"
+		)
 	endif()
 	file(WRITE "${_all_manifest}" "${_all_manifest_contents}")
 
@@ -256,6 +262,31 @@ macro( ADD_NSIS_PACKAGE_TARGETS )
 	# This should probably be fixed, so that people can produce
 	# command-line-only installer packages.
 	if(BUILD_wireshark)
+		if(MINGW)
+			# wireshark-dll-manifest.nsh, and the DLLs that only Qt needs
+			# at the end of wireshark-qt-manifest.nsh. mingw-dlls-to-nsis.py
+			# appends to wireshark-qt-manifest.nsh, so both files must be
+			# created by the same command.
+			set(_mingw_dlls_command
+				${Python3_EXECUTABLE} "${_nsis_source_dir}/mingw-dlls-to-nsis.py"
+					--bindir "${MINGW_DLL_DIR}"
+					--staging-dir "${DATAFILE_DIR}"
+					$<$<NOT:$<BOOL:${SKIP_NSIS_QT_DLLS}>>:--qt-manifest=${_nsis_binary_dir}/wireshark-qt-manifest.nsh>
+					$<$<BOOL:${CMAKE_CROSSCOMPILING}>:--import-lib-dir=${MINGW_SYSROOT}/lib>
+					${_nsis_binary_dir}/wireshark-dll-manifest.nsh
+			)
+			set(_mingw_dlls_depends
+				"${_nsis_source_dir}/mingw-dlls-to-nsis.py"
+				$<TARGET_FILE:wireshark>
+			)
+			if(SKIP_NSIS_QT_DLLS)
+				add_custom_command(OUTPUT ${_nsis_binary_dir}/wireshark-dll-manifest.nsh
+					COMMAND ${_mingw_dlls_command}
+					DEPENDS ${_mingw_dlls_depends}
+				)
+			endif()
+		endif()
+
 		# wireshark-qt-manifest.nsh. Created using Wireshark.exe.
 		if(NOT SKIP_NSIS_QT_DLLS)
 			if (USE_REPOSITORY)
@@ -270,25 +301,32 @@ macro( ADD_NSIS_PACKAGE_TARGETS )
 						$<TARGET_FILE:wireshark>
 				)
 			elseif(HAVE_MSYSTEM)
-				add_custom_command(OUTPUT ${_nsis_binary_dir}/wireshark-qt-manifest.nsh
+				add_custom_command(OUTPUT
+						${_nsis_binary_dir}/wireshark-qt-manifest.nsh
+						${_nsis_binary_dir}/wireshark-dll-manifest.nsh
 					COMMAND ${Python3_EXECUTABLE} "${_nsis_source_dir}/windeployqt-to-nsis.py"
 						--executable $<TARGET_FILE:wireshark>
 						${_nsis_binary_dir}/wireshark-qt-manifest.nsh
 						#$<$<CONFIG:Debug>:-DebugConfig>
+					COMMAND ${_mingw_dlls_command}
 					DEPENDS
 						"${_nsis_source_dir}/windeployqt-to-nsis.py"
-						$<TARGET_FILE:wireshark>
+						${_mingw_dlls_depends}
 				)
 			elseif(MINGW AND CMAKE_CROSSCOMPILING)
-				add_custom_command(OUTPUT ${_nsis_binary_dir}/wireshark-qt-manifest.nsh
+				add_custom_command(OUTPUT
+						${_nsis_binary_dir}/wireshark-qt-manifest.nsh
+						${_nsis_binary_dir}/wireshark-dll-manifest.nsh
 					COMMAND ${Python3_EXECUTABLE} "${_nsis_source_dir}/windeployqt-to-nsis.py"
 						--sysroot "${MINGW_SYSROOT}"
-						--mapping "${_nsis_source_dir}/mingw64-qt-mapping.txt"
+						--plugins "${_nsis_source_dir}/mingw64-qt-plugins.txt"
 						${_nsis_binary_dir}/wireshark-qt-manifest.nsh
 						#$<$<CONFIG:Debug>:-DebugConfig>
+					COMMAND ${_mingw_dlls_command}
 					DEPENDS
 						"${_nsis_source_dir}/windeployqt-to-nsis.py"
-						"${_nsis_source_dir}/mingw64-qt-mapping.txt"
+						"${_nsis_source_dir}/mingw64-qt-plugins.txt"
+						${_mingw_dlls_depends}
 				)
 			else()
 				message(FATAL_ERROR "Unknown Qt deployment method")
@@ -372,6 +410,7 @@ set(CLEAN_FILES
 	wireshark-manifest.nsh
 	wireshark-profile-manifest.nsh
 	wireshark-qt-manifest.nsh
+	wireshark-dll-manifest.nsh
 	stratoshark-${VERSION}-${WIRESHARK_TARGET_PLATFORM}.exe
 	stratoshark-config.nsh
 )

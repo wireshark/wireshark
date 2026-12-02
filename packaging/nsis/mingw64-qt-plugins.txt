@@ -1,0 +1,25 @@
+#
+# Qt plugins to install when cross-compiling with MinGW-w64, as glob patterns
+# relative to the Qt plugin directory. Patterns that match nothing are
+# ignored, so a plugin that isn't built (e.g. the FFmpeg multimedia plugin
+# when FFmpeg isn't available) or that has been renamed doesn't break the
+# build.
+#
+# The Qt DLLs aren't listed here. mingw-dlls-to-nsis.py finds them, and
+# the other DLLs that these plugins need, from the import tables.
+#
+# The categories are the ones that "windeployqt6 --list mapping Wireshark.exe"
+# installs for the Qt modules Wireshark uses.
+#
+
+generic/qtuiotouchplugin.dll
+iconengines/*.dll
+imageformats/qgif.dll
+imageformats/qico.dll
+imageformats/qjpeg.dll
+imageformats/qsvg.dll
+multimedia/*.dll
+networkinformation/*.dll
+platforms/qwindows.dll
+styles/*.dll
+tls/*.dll
