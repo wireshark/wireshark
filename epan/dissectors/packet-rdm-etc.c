@@ -24,6 +24,10 @@
 #include <epan/packet.h>
 #include "packet-rdm.h"
 
+/* Length of the text at the end of a parameter whose fixed part is n bytes
+ * long; len is a uint8_t, so a short length must not become negative. */
+#define RDM_LEN_MINUS(len, n) (((int)(len) >= (n)) ? ((int)(len) - (n)) : 0)
+
 #define RDM_CC_DISCOVERY_COMMAND           0x10
 #define RDM_CC_DISCOVERY_COMMAND_RESPONSE  0x11
 #define RDM_CC_GET_COMMAND                 0x20
@@ -548,8 +552,8 @@ dissect_etc_pd_led_curve_description(tvbuff_t *tvb, unsigned offset, proto_tree 
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_led_curve_description_curve, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_led_curve_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_led_curve_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -595,8 +599,8 @@ dissect_etc_pd_led_output_mode_description(tvbuff_t *tvb, unsigned offset, proto
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_led_output_mode_description_mode, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_led_output_mode_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_led_output_mode_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -642,8 +646,8 @@ dissect_etc_pd_led_white_point_description(tvbuff_t *tvb, unsigned offset, proto
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_led_white_point_description_white_point, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_led_white_point_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_led_white_point_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -689,8 +693,8 @@ dissect_etc_pd_dmx_data_loss_behavior_description(tvbuff_t *tvb, unsigned offset
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_dmx_data_loss_behavior_description_behavior, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_dmx_data_loss_behavior_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_dmx_data_loss_behavior_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -799,8 +803,8 @@ dissect_etc_pd_led_strobe_description(tvbuff_t *tvb, unsigned offset, proto_tree
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_led_strobe_description_strobe, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_led_strobe_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_led_strobe_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -818,8 +822,8 @@ dissect_etc_pd_red_shift_description(tvbuff_t *tvb, unsigned offset, proto_tree 
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_red_shift_description_red_shift, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_red_shift_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_red_shift_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -837,8 +841,8 @@ dissect_etc_pd_plus_seven_description(tvbuff_t *tvb, unsigned offset, proto_tree
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_plus_seven_description_plus_seven, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_plus_seven_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_plus_seven_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -856,8 +860,8 @@ dissect_etc_pd_backlight_timeout_description(tvbuff_t *tvb, unsigned offset, pro
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_backlight_timeout_description_timeout, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_backlight_timeout_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_backlight_timeout_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -875,8 +879,8 @@ dissect_etc_pd_simple_setup_mode_description(tvbuff_t *tvb, unsigned offset, pro
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_simple_setup_mode_description_mode, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_simple_setup_mode_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_simple_setup_mode_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -894,8 +898,8 @@ dissect_etc_pd_overtemp_mode_description(tvbuff_t *tvb, unsigned offset, proto_t
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_overtemp_mode_description_mode, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_overtemp_mode_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_overtemp_mode_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -1111,8 +1115,8 @@ dissect_etc_pd_low_power_timeout_description(tvbuff_t *tvb, unsigned offset, pro
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_low_power_timeout_description_timeout, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_low_power_timeout_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_low_power_timeout_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -1144,8 +1148,8 @@ dissect_etc_pd_led_enum_frequency_description(tvbuff_t *tvb, unsigned offset, pr
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_led_enum_frequency_description_frequency, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_led_enum_frequency_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_led_enum_frequency_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -1229,8 +1233,8 @@ dissect_etc_pd_supplementary_device_version(tvbuff_t *tvb, unsigned offset, prot
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_supplementary_device_version_param_index, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_supplementary_device_version_param_description, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_supplementary_device_version_param_description, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -1262,8 +1266,8 @@ dissect_etc_pd_power_command_description(tvbuff_t *tvb, unsigned offset, proto_t
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_etc_pd_power_command_description_state, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_etc_pd_power_command_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_etc_pd_power_command_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -1367,8 +1371,8 @@ dissect_etc_pd_get_enum_text(tvbuff_t *tvb, unsigned offset, proto_tree *tree, u
     offset += 2;
     proto_tree_add_item(tree, hf_etc_pd_get_enum_text_enum, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
-    proto_tree_add_item(tree, hf_etc_pd_get_enum_text_description, tvb, offset, len-6, ENC_UTF_8);
-    offset += len-6;
+    proto_tree_add_item(tree, hf_etc_pd_get_enum_text_description, tvb, offset, RDM_LEN_MINUS(len, 6), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 6);
     break;
   }
 
