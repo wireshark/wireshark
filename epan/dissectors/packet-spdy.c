@@ -56,6 +56,7 @@ typedef struct _spdy_conv_t {
 #endif
 #endif /* USE_ZLIB_OR_ZLIBNG */
   wmem_tree_t  *streams;
+  wmem_tree_t  *data_counts; /* DATA frames seen before a frame, per frame */
 } spdy_conv_t;
 
 
@@ -153,6 +154,7 @@ typedef struct _spdy_header_info_t {
   uint8_t *header_block;
   unsigned   header_block_len;
   uint16_t frame_type;
+  bool     inflate_failed;
 } spdy_header_info_t;
 
 typedef struct _spdy_stream_info_t {
@@ -537,6 +539,43 @@ static unsigned spdy_get_num_data_frames(spdy_conv_t *conv_data,
 }
 
 /*
+ * Return the number of DATA frames that preceded the DATA frame at the
+ * given offset on a stream. The count is recorded on the first pass and
+ * read back on later passes, when the stream state already holds the final
+ * count.
+ */
+static unsigned spdy_get_frame_data_count(spdy_conv_t *conv_data,
+                                          packet_info *pinfo,
+                                          uint32_t stream_id,
+                                          uint32_t raw_offset) {
+  uint32_t frame_num = pinfo->num;
+  wmem_tree_key_t key[4];
+  unsigned *count;
+
+  key[0].length = 1;
+  key[0].key = &frame_num;
+  key[1].length = 1;
+  key[1].key = &stream_id;
+  key[2].length = 1;
+  key[2].key = &raw_offset;
+  key[3].length = 0;
+  key[3].key = NULL;
+
+  if (conv_data->data_counts == NULL) {
+    conv_data->data_counts = wmem_tree_new(wmem_file_scope());
+  }
+  count = (unsigned *)wmem_tree_lookup32_array(conv_data->data_counts, key);
+  if (count == NULL) {
+    count = wmem_new(wmem_file_scope(), unsigned);
+    *count = spdy_get_num_data_frames(conv_data, stream_id);
+    if (!PINFO_FD_VISITED(pinfo)) {
+      wmem_tree_insert32_array(conv_data->data_counts, key, count);
+    }
+  }
+  return *count;
+}
+
+/*
  * Same as dissect_spdy_stream_id below, except with explicit field index.
  */
 static void dissect_spdy_stream_id_field(tvbuff_t *tvb,
@@ -627,7 +666,8 @@ static int dissect_spdy_data_payload(tvbuff_t *tvb,
   /* Add data. */
   proto_tree_add_item(spdy_tree, hf_spdy_data, tvb, offset, frame->length, ENC_NA);
 
-  num_data_frames = spdy_get_num_data_frames(conv_data, stream_id);
+  num_data_frames = spdy_get_frame_data_count(conv_data, pinfo, stream_id,
+                                              (uint32_t)(tvb_raw_offset(tvb) + offset));
   if (frame->length != 0 || num_data_frames != 0) {
     /*
      * There's stuff left over; process it.
@@ -889,6 +929,7 @@ static spdy_header_info_t* spdy_save_header_block(packet_info *pinfo,
   header_info->header_block = header;
   header_info->header_block_len = length;
   header_info->frame_type = frame_type;
+  header_info->inflate_failed = false;
   wmem_list_append(list, header_info);
   return header_info;
 }
@@ -1061,8 +1102,10 @@ static int dissect_spdy_header_payload(
                                                 header_block_length,
                                                 &uncomp_length);
 
-      /* Catch decompression failures. */
+      /* Catch decompression failures; the failure is saved so that later
+       * passes do not inflate this block again with a different state. */
       if (uncomp_ptr == NULL) {
+        spdy_save_header_block(pinfo, stream_id, frame->type, NULL, 0)->inflate_failed = true;
         expert_add_info(pinfo, frame_tree, &ei_spdy_inflation_failed);
 
         proto_item_append_text(frame_tree, " [Error: Header decompression failed]");
@@ -1072,6 +1115,11 @@ static int dissect_spdy_header_payload(
 
       /* Store decompressed data. */
       header_info = spdy_save_header_block(pinfo, stream_id, frame->type, uncomp_ptr, uncomp_length);
+    } else if (header_info->inflate_failed) {
+      expert_add_info(pinfo, frame_tree, &ei_spdy_inflation_failed);
+
+      proto_item_append_text(frame_tree, " [Error: Header decompression failed]");
+      return -1;
     }
 
     /* Create a tvb containing the uncompressed data. */
@@ -1263,7 +1311,7 @@ static int dissect_spdy_settings_payload(
 
   /* Get number of entries, and make sure we have enough room for them. */
   num_entries = tvb_get_ntohl(tvb, offset);
-  if (frame->length < num_entries * 8) {
+  if (num_entries > frame->length / 8) {
     expert_add_info_format(pinfo, frame_tree, &ei_spdy_mal_setting_frame,
         "SETTINGS frame too small [num_entries=%d]", num_entries);
     return -1;
