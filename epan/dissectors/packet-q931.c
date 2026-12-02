@@ -157,6 +157,7 @@ static int hf_q931_bearer_capability_rate_multiplier;
 static int hf_q931_bearer_capability_data_bits;
 static int hf_q931_cug_index_code;
 static int hf_q931_bearer_capability_default_packet_size;
+static int hf_q931_bearer_capability_user_default_packet_size;
 static int hf_q931_notification_description;
 static int hf_q931_information_rate_outgoing;
 static int hf_q931_user_information_len;
@@ -1088,7 +1089,7 @@ l2_done:
             break;
 
         case Q931_UIL3_USER_SPEC:
-            proto_tree_add_uint(tree, hf_q931_bearer_capability_default_packet_size, tvb, offset, 1, 1 << (octet & 0x0F));
+            proto_tree_add_uint(tree, hf_q931_bearer_capability_user_default_packet_size, tvb, offset, 1, 1U << (octet & 0x0F));
             /*offset += 1;*/
             /*len -= 1;*/
             break;
@@ -1266,13 +1267,13 @@ static const value_string q931_cause_condition_vals[] = {
 };
 
 #define Q931_REJ_USER_SPECIFIC   0x00
-#define Q931_REJ_IE_MISSING      0x04
-#define Q931_REJ_IE_INSUFFICIENT 0x08
+#define Q931_REJ_IE_MISSING      0x01
+#define Q931_REJ_IE_INSUFFICIENT 0x02
 
 static const value_string q931_rejection_reason_vals[] = {
     { 0x00, "User specific" },
-    { 0x04, "Information element missing" },
-    { 0x08, "Information element contents are not sufficient" },
+    { 0x01, "Information element missing" },
+    { 0x02, "Information element contents are not sufficient" },
     { 0x00, NULL }
 };
 
@@ -1299,7 +1300,7 @@ dissect_q931_cause_ie_with_info(tvbuff_t *tvb, packet_info* pinfo, unsigned offs
     octet = tvb_get_uint8(tvb, offset);
     coding_standard = octet & 0x60;
     if (coding_standard != Q931_ITU_STANDARDIZED_CODING &&
-        !g931_iso_iec_cause && coding_standard != Q931_ISO_IEC_STANDARDIZED_CODING) {
+        !(g931_iso_iec_cause && coding_standard == Q931_ISO_IEC_STANDARDIZED_CODING)) {
         /*
          * We don't know how the cause is encoded,
          * so just dump it as data and be done with it.
@@ -1351,7 +1352,9 @@ dissect_q931_cause_ie_with_info(tvbuff_t *tvb, packet_info* pinfo, unsigned offs
         break;
 
     case Q931_CAUSE_CALL_REJECTED:
-        rejection_reason = octet & 0x7C;
+        if (len == 0)
+            return;
+        rejection_reason = (tvb_get_uint8(tvb, offset) & 0x7C) >> 2;
         proto_tree_add_item(tree, hf_q931_cause_call_rejection_reason, tvb, offset, 1, ENC_BIG_ENDIAN);
         proto_tree_add_item(tree, hf_q931_cause_call_condition, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset += 1;
@@ -3464,6 +3467,11 @@ proto_register_q931(void)
         { &hf_q931_bearer_capability_default_packet_size,
           { "Default packet size", "q931.bearer_capability.default_packet_size",
             FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_octet_octets), 0x0F,
+            NULL, HFILL }
+        },
+        { &hf_q931_bearer_capability_user_default_packet_size,
+          { "Default packet size", "q931.bearer_capability.default_packet_size",
+            FT_UINT16, BASE_DEC|BASE_UNIT_STRING, UNS(&units_octet_octets), 0x0,
             NULL, HFILL }
         },
         { &hf_q931_bearer_capability_packet_window_size,
