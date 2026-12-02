@@ -21,7 +21,8 @@ SemiOctetString
 	int8_t ber_class;
 	bool pc, ind;
 	int32_t tag;
-	uint32_t len;
+	uint32_t len, shown_len;
+	proto_item *ti;
 	static char n2a[16] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
 
 	start_offset=offset;
@@ -29,18 +30,29 @@ SemiOctetString
 	/* skip the tag and length */
 	offset=dissect_ber_identifier(actx->pinfo, tree, tvb, offset, &ber_class, &pc, &tag);
 	offset=dissect_ber_length(actx->pinfo, tree, tvb, offset, &len, &ind);
-	if(len>10){
-		len=10;
+	/* The string holds at most 20 digits, but the item covers the whole value */
+	tvb_ensure_bytes_exist(tvb, offset, len);
+	shown_len=len;
+	if(shown_len>10){
+		shown_len=10;
 	}
 	strp=tmpstr;
-	for(i=0;i<len;i++){
+	for(i=0;i<shown_len;i++){
 		*strp++=n2a[tvb_get_uint8(tvb, offset)&0x0f];
 		*strp++=n2a[(tvb_get_uint8(tvb, offset)>>4)&0x0f];
 		offset++;
 	}
 	*strp=0;
 
-	proto_tree_add_string(tree, hf_smrse_Octet_Format, tvb, start_offset, offset-start_offset, tmpstr);
+	if(len>shown_len){
+		/* skip the rest of the value */
+		offset+=len-shown_len;
+	}
+
+	ti=proto_tree_add_string(tree, hf_smrse_Octet_Format, tvb, start_offset, offset-start_offset, tmpstr);
+	if(len>shown_len){
+		expert_add_info(actx->pinfo, ti, &ei_smrse_octet_format_len);
+	}
 #.END
 
 #.FN_BODY IMSI-Address VAL_PTR = &parameter_tvb

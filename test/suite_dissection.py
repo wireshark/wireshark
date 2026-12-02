@@ -149533,11 +149533,15 @@ class TestDissectSmrse:
         return [l.split('\t') for l in stdout.splitlines()]
 
     def test_smrse_protocols(self, cmd_tshark, capture_file, test_env):
-        '''Every PDU is SMRSE and none is malformed or has a warning or
-        an error expert info, in one and two passes.'''
+        '''Every segment but the last is SMRSE and none is malformed or
+        has a warning or an error expert info, in one and two passes. The
+        last segment starts a PDU with the length 65535 (SMRSE uses
+        tcp_dissect_pdus() with the length field), so it is left to TCP
+        until the rest of the PDU arrives.'''
         rows = self.fields(cmd_tshark, capture_file, test_env, 'tcp.len > 0', '-e_ws.col.protocol')
         assert len(rows) == 44
-        assert [r[1] for r in rows].count('SMRSE') == 44
+        assert [r[1] for r in rows].count('SMRSE') == 43
+        assert rows[-1][1] == 'TCP'
         for passes in ((), ('-2',)):
             rows = self.fields(cmd_tshark, capture_file, test_env,
                     '_ws.malformed || _ws.expert.severity >= warning', passes=passes)
@@ -149545,16 +149549,19 @@ class TestDissectSmrse:
 
     def test_smrse_info(self, cmd_tshark, capture_file, test_env):
         '''The Info column names every tag, and the header fields give the
-        reserved byte, the length and the tag.'''
+        reserved byte, the length and the tag. Frame 46 holds two PDUs
+        (AliveTestRsp, AliveTest), both dissected, and the Info column
+        names the last; the PDU with the length 65535 is not SMRSE.'''
         rows = self.fields(cmd_tshark, capture_file, test_env, 'smrse', '-esmrse.reserved',
                 '-esmrse.length', '-esmrse.tag', '-e_ws.col.info')
         assert [r[4] for r in rows] == (
             ['AliveTest', 'AliveTestRsp', 'Bind', 'BindRsp', 'Bind'] + ['BindFail'] * 6
             + ['MT'] * 4 + ['MO'] * 3 + ['Ack'] + ['Error'] * 20
-            + ['Alert', 'Unbind', 'AliveTest', 'AliveTestRsp', 'AliveTestRsp'])
+            + ['Alert', 'Unbind', 'AliveTest', 'AliveTest'])
         assert rows[0][1:4] == ['126', '4', '1']
         assert rows[2][1:4] == ['126', '30', '3']
-        assert rows[-1][1:4] == ['126', '65535', '2']
+        assert rows[-1][0] == '46'
+        assert rows[-1][1:4] == ['126,126', '4,4', '2,1']
 
     def test_smrse_bind(self, cmd_tshark, capture_file, test_env):
         '''Bind: the SC address in semi-octet format (the last digit is the

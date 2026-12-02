@@ -90,9 +90,9 @@ def main(out):
     s(pdu(11, seq(addr(1, 1, '46701111111'), integer(77))))
     c(pdu(6, seq()))
     s(pdu(1))
-    # two PDUs in one segment (only the first is dissected, no reassembly)
+    # two PDUs in one segment (both are dissected)
     c(pdu(2) + pdu(1))
-    # PDU with a length field that is not the PDU length
+    # PDU with a length field (65535) that is not the PDU length: TCP waits for the rest of the PDU
     c(pdu(2, length=0xffff))
     write_pcap(os.path.join(out, 'smrse-coverage.pcap'), f)
     gz(os.path.join(out, 'smrse-coverage.pcap'), os.path.join(out, 'smrse_coverage.pcap.gz'))

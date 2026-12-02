@@ -18,10 +18,12 @@
 
 #include <epan/packet.h>
 #include <epan/asn1.h>
+#include <epan/expert.h>
 #include <wsutil/array.h>
 
 #include "packet-ber.h"
 #include "packet-e212.h"
+#include "packet-tcp.h"
 
 #define TCP_PORT_SMRSE 4321 /* Not IANA registered */
 
@@ -78,6 +80,8 @@ static int ett_smrse_RPAck;
 static int ett_smrse_RPError;
 static int ett_smrse_RPAlertSC;
 
+static expert_field ei_smrse_octet_format_len;
+
 
 
 static const value_string smrse_T_address_type_vals[] = {
@@ -128,7 +132,8 @@ dissect_smrse_T_octet_format(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned 
 	int8_t ber_class;
 	bool pc, ind;
 	int32_t tag;
-	uint32_t len;
+	uint32_t len, shown_len;
+	proto_item *ti;
 	static char n2a[16] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
 
 	start_offset=offset;
@@ -136,18 +141,29 @@ dissect_smrse_T_octet_format(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned 
 	/* skip the tag and length */
 	offset=dissect_ber_identifier(actx->pinfo, tree, tvb, offset, &ber_class, &pc, &tag);
 	offset=dissect_ber_length(actx->pinfo, tree, tvb, offset, &len, &ind);
-	if(len>10){
-		len=10;
+	/* The string holds at most 20 digits, but the item covers the whole value */
+	tvb_ensure_bytes_exist(tvb, offset, len);
+	shown_len=len;
+	if(shown_len>10){
+		shown_len=10;
 	}
 	strp=tmpstr;
-	for(i=0;i<len;i++){
+	for(i=0;i<shown_len;i++){
 		*strp++=n2a[tvb_get_uint8(tvb, offset)&0x0f];
 		*strp++=n2a[(tvb_get_uint8(tvb, offset)>>4)&0x0f];
 		offset++;
 	}
 	*strp=0;
 
-	proto_tree_add_string(tree, hf_smrse_Octet_Format, tvb, start_offset, offset-start_offset, tmpstr);
+	if(len>shown_len){
+		/* skip the rest of the value */
+		offset+=len-shown_len;
+	}
+
+	ti=proto_tree_add_string(tree, hf_smrse_Octet_Format, tvb, start_offset, offset-start_offset, tmpstr);
+	if(len>shown_len){
+		expert_add_info(actx->pinfo, ti, &ei_smrse_octet_format_len);
+	}
 
   return offset;
 }
@@ -466,23 +482,24 @@ static const value_string tag_vals[] = {
 	{ 0, NULL }
 };
 
+/* The Length field is the length of the whole PDU, header included */
+static unsigned
+get_smrse_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
+{
+	return tvb_get_ntohs(tvb, offset + 1);
+}
+
 static int
-dissect_smrse(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data _U_)
+dissect_smrse_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data _U_)
 {
 	proto_item *item = NULL;
 	proto_tree *tree = NULL;
-	uint8_t reserved, tag;
+	uint8_t tag;
 	int offset=0;
 	asn1_ctx_t asn1_ctx;
 	asn1_ctx_init(&asn1_ctx, ASN1_ENC_BER, true, pinfo);
 
-	reserved=tvb_get_uint8(tvb, 0);
 	tag=tvb_get_uint8(tvb, 3);
-
-	if( reserved!= 126 )
-		return 0;
-	if( (tag<1)||(tag>11) )
-		return 0;
 
 	if(parent_tree){
 		item = proto_tree_add_item(parent_tree, proto_smrse, tvb, 0, -1, ENC_NA);
@@ -531,6 +548,21 @@ dissect_smrse(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *
 	}
 
 	return offset;
+}
+
+static int
+dissect_smrse(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+{
+	/* The reserved byte and the tag must be there and valid */
+	if (tvb_captured_length(tvb) < 4)
+		return 0;
+	if (tvb_get_uint8(tvb, 0) != 126)
+		return 0;
+	if ((tvb_get_uint8(tvb, 3) < 1) || (tvb_get_uint8(tvb, 3) > 11))
+		return 0;
+
+	tcp_dissect_pdus(tvb, pinfo, tree, true, 4, get_smrse_pdu_len, dissect_smrse_pdu, data);
+	return tvb_captured_length(tvb);
 }
 
 /*--- proto_register_smrse ----------------------------------------------*/
@@ -675,6 +707,12 @@ void proto_register_smrse(void) {
     &ett_smrse_RPAlertSC,
   };
 
+  static ei_register_info ei[] = {
+    { &ei_smrse_octet_format_len, { "smrse.octet_format_len", PI_MALFORMED, PI_WARN,
+        "octet-format address is longer than 10 octets, only the first 10 are shown", EXPFILL }}
+  };
+  expert_module_t *expert_smrse;
+
   /* Register protocol */
   proto_smrse = proto_register_protocol("Short Message Relaying Service", "SMRSE", "smrse");
 
@@ -684,7 +722,8 @@ void proto_register_smrse(void) {
   /* Register fields and subtrees */
   proto_register_field_array(proto_smrse, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
-
+  expert_smrse = expert_register_protocol(proto_smrse);
+  expert_register_field_array(expert_smrse, ei, array_length(ei));
 }
 
 
