@@ -125969,6 +125969,25 @@ class TestDissectPim:
             ), encoding='utf-8', env=test_env)
         assert stdout.strip() == '103,103,103,103,17\t4321'
 
+    def test_pim_register_depth(self, cmd_tshark, capture_file, test_env):
+        '''pim_register_depth.pcap.gz holds one rpcap segment with five
+        captured PIM Registers: four encapsulate a truncated PIM message
+        (rpcap reports each as malformed and goes on in the same frame)
+        and the last encapsulates a UDP datagram. The nesting counter
+        and the dissection depth are restored when the nested packet
+        throws, so the last Register is still decoded.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pim_register_depth.pcap.gz'),
+                    '-Y', 'pim', '-Tfields', '-eframe.number', '-eudp.srcport',
+                    '-eudp.dstport', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert len(rows) == 1 and rows[0][:3] == ['2', '1000', '2000']
+            messages = rows[0][3].split(',')
+            assert messages.count('Malformed Packet (Exception occurred)') == 4
+            assert not [m for m in messages if 'deep' in m or 'nest' in m.lower()]
+
 
 class TestDissectPingPongProtocol:
     '''Ping Pong Protocol over SCTP (payload protocol identifiers 33 and the
