@@ -133,7 +133,7 @@ static int dissect_sbas_l5(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 
 /* Dissect SBAS L5 MT 0 */
 static int dissect_sbas_l5_mt0(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_) {
-    col_set_str(pinfo->cinfo, COL_PROTOCOL, "SBAS L1 MT0");
+    col_set_str(pinfo->cinfo, COL_PROTOCOL, "SBAS L5 MT0");
     col_clear(pinfo->cinfo, COL_INFO);
 
     proto_item *ti = proto_tree_add_item(tree, hf_sbas_l5_mt0, tvb, 0, 32, ENC_NA);
@@ -148,7 +148,7 @@ static int dissect_sbas_l5_mt0(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 
 /* Dissect SBAS L5 MT 31 */
 static int dissect_sbas_l5_mt31(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_) {
-    col_set_str(pinfo->cinfo, COL_PROTOCOL, "SBAS L1 MT31");
+    col_set_str(pinfo->cinfo, COL_PROTOCOL, "SBAS L5 MT31");
     col_clear(pinfo->cinfo, COL_INFO);
 
     proto_item *ti = proto_tree_add_item(tree, hf_sbas_l5_mt31, tvb, 0, 32, ENC_NA);
