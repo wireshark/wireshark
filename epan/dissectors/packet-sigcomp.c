@@ -152,6 +152,7 @@ static expert_field ei_sigcomp_invalid_shift_value;
 /* Generated from convert_proto_tree_add_text.pl */
 static expert_field ei_sigcomp_tcp_fragment;
 static expert_field ei_sigcomp_nesting_too_deep;
+static expert_field ei_sigcomp_state_limit;
 static expert_field ei_sigcomp_decompression_failure;
 static expert_field ei_sigcomp_failed_to_access_state_wireshark_udvm_diagnostic;
 static expert_field ei_sigcomp_all_remaining_parameters_zero;
@@ -344,9 +345,16 @@ sigcomp_call_sip(tvbuff_t *decomp_tvb, packet_info *pinfo, proto_tree *top_tree,
     }
     p_set_proto_depth(pinfo, proto_sigcomp, nesting + 1);
     increment_dissection_depth(pinfo);
-    call_dissector(sip_handle, decomp_tvb, pinfo, top_tree);
-    decrement_dissection_depth(pinfo);
-    p_set_proto_depth(pinfo, proto_sigcomp, nesting);
+    TRY {
+        call_dissector(sip_handle, decomp_tvb, pinfo, top_tree);
+    }
+    FINALLY {
+        /* Restore both counters even if SIP throws, so that later PDUs
+         * in the same frame are not seen as nested too deeply. */
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_sigcomp, nesting);
+    }
+    ENDTRY;
 }
 
 static proto_tree *top_tree;
@@ -920,12 +928,25 @@ static const uint8_t presence_static_dictionary_for_sigcomp[PRESENCE_STATE_LENGT
 };
 
 static GHashTable *state_buffer_table;
+/* Frame in which each state created from a packet was first created, so
+ * that a frame cannot use a state created by a later frame. */
+static GHashTable *state_frame_table;
+
+/* Upper bound on the bytes of state created by decompressed messages;
+ * further states are not stored. */
+#define SIGCOMP_MAX_STATE_BYTES (4*1024*1024)
+static size_t sigcomp_state_bytes;
 
 
 static void
 sigcomp_init_udvm(void) {
     char   *partial_state_str;
     uint8_t *sip_sdp_buff, *presence_buff;
+    sigcomp_state_bytes = 0;
+    state_frame_table = g_hash_table_new_full(g_str_hash,
+                                              g_str_equal,
+                                              g_free, /* key_destroy_func */
+                                              NULL);
     state_buffer_table = g_hash_table_new_full(g_str_hash,
                                                g_str_equal,
                                                g_free, /* key_destroy_func */
@@ -960,6 +981,8 @@ sigcomp_init_udvm(void) {
 static void
 sigcomp_cleanup_udvm(void) {
     g_hash_table_destroy(state_buffer_table);
+    g_hash_table_destroy(state_frame_table);
+    sigcomp_state_bytes = 0;
 }
 
 
@@ -1014,6 +1037,15 @@ static int udvm_state_access(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
     if ( state_buff == NULL ) {
         result_code = 2; /* No state match */
         return result_code;
+    }
+    {
+        /* A state created by a later frame does not exist yet */
+        void *created_in;
+        if (g_hash_table_lookup_extended(state_frame_table, partial_state_str, NULL, &created_in) &&
+            GPOINTER_TO_UINT(created_in) > pinfo->num) {
+            result_code = 2; /* No state match */
+            return result_code;
+        }
     }
     /*
      * sip_sdp_static_dictionary
@@ -1112,7 +1144,8 @@ static int udvm_state_access(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 
 }
 
-static void udvm_state_create(uint8_t *state_buff,uint8_t *state_identifier,uint16_t p_id_length) {
+static void udvm_state_create(uint8_t *state_buff,uint8_t *state_identifier,uint16_t p_id_length,
+                              packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb) {
 
     uint8_t   partial_state[STATE_BUFFER_SIZE];
     unsigned  i;
@@ -1132,8 +1165,17 @@ static void udvm_state_create(uint8_t *state_buff,uint8_t *state_identifier,uint
     partial_state_str = bytes_to_str(NULL, partial_state, p_id_length);
 
     dummy_buff = (char *)g_hash_table_lookup(state_buffer_table, partial_state_str);
-    if ( dummy_buff == NULL ) {
-        g_hash_table_insert(state_buffer_table, g_strdup(partial_state_str), state_buff);
+    if ( dummy_buff == NULL && !PINFO_FD_VISITED(pinfo) ) {
+        size_t len = (((size_t)state_buff[0] << 8) | state_buff[1]) + 8;
+
+        if (sigcomp_state_bytes + len <= SIGCOMP_MAX_STATE_BYTES) {
+            sigcomp_state_bytes += len;
+            g_hash_table_insert(state_buffer_table, g_strdup(partial_state_str), state_buff);
+            g_hash_table_insert(state_frame_table, g_strdup(partial_state_str), GUINT_TO_POINTER(pinfo->num));
+        } else {
+            proto_tree_add_expert(tree, pinfo, &ei_sigcomp_state_limit, tvb, 0, 0);
+            g_free(state_buff);
+        }
     } else {
         /* The buffer allocated by sigcomp-udvm.c wasn't needed so free it
          */
@@ -3683,7 +3725,7 @@ execute_next_instruction:
         input_bits=0;
         /* operand_address used as dummy */
         while ( n < length ) {
-            if (input_address > ( msg_end - 1)) {
+            if (input_address >= msg_end) {
                 current_address = at_address;
                 result_code = 14;
                 goto execute_next_instruction;
@@ -4537,6 +4579,12 @@ execute_next_instruction:
         /* Execute the instruction
          */
         proto_tree_add_uint(udvm_tree, hf_sigcomp_num_state_create, bytecode_tvb, 0, 0, no_of_state_create);
+        /* Charge the state before creating it */
+        used_udvm_cycles += state_length;
+        if ( used_udvm_cycles > maximum_UDVM_cycles ) {
+            result_code = 15;
+            goto decompression_failure;
+        }
         if ( no_of_state_create != 0 ) {
             memset(sha1_digest_buf, 0, STATE_BUFFER_SIZE);
             n = 1;
@@ -4575,7 +4623,7 @@ execute_next_instruction:
 #if 0
                 udvm_state_create(sha1buff, sha1_digest_buf, state_minimum_access_length_buff[n]);
 #endif
-                udvm_state_create(sha1buff, sha1_digest_buf, STATE_MIN_ACCESS_LEN);
+                udvm_state_create(sha1buff, sha1_digest_buf, STATE_MIN_ACCESS_LEN, pinfo, udvm_tree, bytecode_tvb);
 /* end partial state-id change cco@iptel.org */
                 proto_tree_add_item(udvm_tree, hf_sigcomp_creating_state, bytecode_tvb, 0, -1, ENC_NA);
                 proto_tree_add_string(udvm_tree,hf_id, bytecode_tvb, 0, 0, bytes_to_str(pinfo->pool, sha1_digest_buf, STATE_MIN_ACCESS_LEN));
@@ -4593,7 +4641,6 @@ execute_next_instruction:
         add_new_data_source(pinfo, decomp_tvb, "Decompressed SigComp message");
         proto_tree_add_item(udvm_tree, hf_sigcomp_sigcomp_message_decompressed, decomp_tvb, 0, -1, ENC_NA);
 
-        used_udvm_cycles += state_length;
         proto_tree_add_uint(udvm_tree, hf_sigcomp_max_udvm_cycles, bytecode_tvb, 0, 0, maximum_UDVM_cycles);
         proto_tree_add_uint(udvm_tree, hf_sigcomp_used_udvm_cycles, bytecode_tvb, 0, 0, used_udvm_cycles);
         return decomp_tvb;
@@ -6896,6 +6943,7 @@ proto_register_sigcomp(void)
         { &ei_sigcomp_execution_of_this_instruction_is_not_implemented, { "sigcomp.execution_of_this_instruction_is_not_implemented", PI_UNDECODED, PI_WARN, "Execution of this instruction is NOT implemented", EXPFILL }},
         { &ei_sigcomp_decompression_failure, { "sigcomp.decompression_failure_expert", PI_PROTOCOL, PI_WARN, "DECOMPRESSION FAILURE", EXPFILL }},
         { &ei_sigcomp_nesting_too_deep, { "sigcomp.nesting_too_deep", PI_PROTOCOL, PI_WARN, "SigComp nested too deeply, not dissected", EXPFILL }},
+        { &ei_sigcomp_state_limit, { "sigcomp.state_limit", PI_PROTOCOL, PI_WARN, "Too much SigComp state created, state not stored", EXPFILL }},
         { &ei_sigcomp_tcp_fragment, { "sigcomp.tcp_fragment", PI_MALFORMED, PI_ERROR, "TCP Fragment", EXPFILL }},
         { &ei_sigcomp_failed_to_access_state_wireshark_udvm_diagnostic, { "sigcomp.failed_to_access_state_wireshark_udvm_diagnostic", PI_PROTOCOL, PI_WARN, "Failed to Access state Wireshark UDVM diagnostic", EXPFILL }},
         { &ei_sigcomp_all_remaining_parameters_zero, { "sigcomp.all_remaining_parameters", PI_PROTOCOL, PI_NOTE, "All remaining parameters = 0(Not in the uploaded code as UDVM buffer initialized to Zero", EXPFILL }},
