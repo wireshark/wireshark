@@ -14811,10 +14811,25 @@ static void dissect_HEADER_EXTENSION(tvbuff_t* tvb, packet_info* pinfo, uint8_t 
     if (enable_rtps_crc_check && is_crc_supported) {
       char* tvb_zero_checksum = NULL;
       rtps_tvb_field *rtps_root = NULL;
+      unsigned checksum_pos = 0;
+      bool checksum_in_root = false;
 
-      checksum_flags = PROTO_CHECKSUM_VERIFY;
       rtps_root = (rtps_tvb_field*)p_get_proto_data(pinfo->pool, pinfo, proto_rtps, RTPS_ROOT_MESSAGE_KEY);
-      if (rtps_root != NULL) {
+      if (rtps_root != NULL && rtps_root->tvb_offset >= 0 && rtps_root->tvb_len > 0 &&
+          tvb_get_ds_tvb(tvb) == tvb_get_ds_tvb(rtps_root->tvb)) {
+        /* Position of the checksum inside the RTPS message. This tvb is a
+         * submessage subset, and may belong to another frame when it comes
+         * through RTPS-PROC, so the verification is only done when it lies
+         * inside the root message. */
+        unsigned root_start = tvb_raw_offset(rtps_root->tvb) + (unsigned)rtps_root->tvb_offset;
+        unsigned he_start = tvb_raw_offset(tvb) + offsetToHeaderExtensionData;
+        if (he_start >= root_start) {
+          checksum_pos = he_start - root_start + offset;
+          checksum_in_root = (uint64_t)checksum_pos + (unsigned)checksum_len <= (unsigned)rtps_root->tvb_len;
+        }
+      }
+      if (checksum_in_root) {
+        checksum_flags = PROTO_CHECKSUM_VERIFY;
         /* The checksum in the wire is the checksum of the RTPS message with the
          * checksum field set to 0. To calculate the checksum of the RTPS message
          * we need to set those bytes to 0 in a separate buffer.
@@ -14822,7 +14837,7 @@ static void dissect_HEADER_EXTENSION(tvbuff_t* tvb, packet_info* pinfo, uint8_t 
         tvb_zero_checksum = tvb_memdup(pinfo->pool, rtps_root->tvb, rtps_root->tvb_offset, rtps_root->tvb_len);
 
         /* Set checksum bytes to 0 */
-        memset(tvb_zero_checksum + offsetToHeaderExtensionData + offset, 0, checksum_len);
+        memset(tvb_zero_checksum + checksum_pos, 0, checksum_len);
         switch (checksum_type) {
           case RTPS_HE_CHECKSUM_CRC32:
             /* Checksum is always big endian */

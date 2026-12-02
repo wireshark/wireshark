@@ -140077,11 +140077,15 @@ class TestDissectRtps:
         HEADER_EXTENSION that holds a CRC. With the checksum check on, the
         header extension reads the message that dissect_rtps() kept for
         it; this crashed (use of a dead stack variable) before "RTPS: Bound
-        TypeObject and typecode dissection, fix stack pointers".'''
+        TypeObject and typecode dissection, fix stack pointers". Since
+        "RTPS: Fix the HEADER_EXTENSION checksum position" the checksum is
+        only verified when the submessage lies in the root message; here
+        it does not (another data source), so there is no checksum error
+        (it was reported against the wrong bytes before).'''
         rows = self._fields(cmd_tshark, capture_file, test_env, 'frame.number == 210',
                 'frame.number', 'rtps.checksum_error',
                 opts=('-o', 'rtps.enable_rtps_checksum_check:TRUE'))
-        assert rows == ['210\t1']
+        assert rows == ['210\t']
         assert self._fields(cmd_tshark, capture_file, test_env, 'frame.number == 210',
                 'frame.number', 'rtps.checksum_error') == ['210\t']
 
