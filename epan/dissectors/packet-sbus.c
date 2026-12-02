@@ -15,6 +15,7 @@
 #include <epan/conversation.h>
 #include <epan/expert.h>
 #include <epan/tfs.h>
+#include <epan/proto_data.h>
 #include <wsutil/array.h>
 
 void proto_register_sbus(void);
@@ -959,6 +960,9 @@ dissect_sbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
        if (request_val && sbus_attribut == SBUS_REQUEST && !PINFO_FD_VISITED(pinfo)) {
               if (request_val->req_frame < pinfo->num){ /*a retry; req_frame smaller this frame*/
                      request_val->retry_count +=1;
+                     /* Remember that this frame is the retry: the request record
+                      * changes with later frames and later passes must not see that. */
+                     p_add_proto_data(wmem_file_scope(), pinfo, proto_sbus, 0, GUINT_TO_POINTER(1));
               }
               else { /*we have a conversation but this is not a retry so we store the packet info*/
                      request_val->retry_count = 0;
@@ -1099,7 +1103,7 @@ dissect_sbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
                                     break;
                     }
                     /*mark retries*/
-                    if (request_val->retry_count>0) {
+                    if (p_get_proto_data(wmem_file_scope(), pinfo, proto_sbus, 0) != NULL) {
                             col_append_str(pinfo->cinfo, COL_INFO,
                             " (Retry)");
                     } /*no retry number as it is not always correctly calculated*/
@@ -1209,7 +1213,7 @@ dissect_sbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
                      proto_tree_add_item(sbus_tree,
                                          hf_sbus_command, tvb, offset, 1, ENC_BIG_ENDIAN);
                      offset += 1;
-                     if (request_val && request_val->retry_count > 0) {/*this is a retry telegram*/
+                     if (request_val && p_get_proto_data(wmem_file_scope(), pinfo, proto_sbus, 0) != NULL) {/*this is a retry telegram*/
                             expert_add_info(pinfo, sbus_tree, &ei_sbus_retry);
                             nstime_delta(&ns, &pinfo->abs_ts, &request_val->req_time);
                             proto_tree_add_time(sbus_tree, hf_sbus_timeout,
