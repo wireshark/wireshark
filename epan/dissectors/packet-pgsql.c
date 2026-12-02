@@ -14,6 +14,7 @@
 
 #include <epan/packet.h>
 #include <epan/proto_data.h>
+#include <epan/expert.h>
 
 #include "packet-gssapi.h"
 #include "packet-tls-utils.h"
@@ -148,6 +149,8 @@ static int hf_xlog_wal_start;
 
 static int ett_pgsql;
 static int ett_values;
+
+static expert_field ei_pgsql_bad_column_length;
 
 #define PGSQL_PORT 5432
 static bool pgsql_desegment = true;
@@ -353,8 +356,11 @@ get_tuple_data_length(tvbuff_t *tvb, int start)
         n += 1;
 
         if (tuple_type == 't' || tuple_type == 'b') {
-            int column_length;
+            uint32_t column_length;
             column_length = tvb_get_ntohl(tvb, n);
+            /* Negative (huge) or oversized: dissect_tuple_data() reports it */
+            if (column_length > (unsigned)tvb_reported_length_remaining(tvb, n + 4))
+                break;
             n += 4 + column_length;
        }
     }
@@ -362,7 +368,7 @@ get_tuple_data_length(tvbuff_t *tvb, int start)
 }
 
 static int
-dissect_tuple_data(tvbuff_t *tvb, int n, proto_tree *tree)
+dissect_tuple_data(tvbuff_t *tvb, packet_info *pinfo, int n, proto_tree *tree)
 {
     uint32_t number_columns;
 
@@ -383,15 +389,24 @@ dissect_tuple_data(tvbuff_t *tvb, int n, proto_tree *tree)
         n += 1;
 
         if (tuple_type == 't' || tuple_type == 'b') {
-            int column_length;
+            uint32_t column_length;
+            proto_item *len_item;
 
             column_length = tvb_get_ntohl(tvb, n);
+            if (column_length > (unsigned)tvb_reported_length_remaining(tvb, n + 4)) {
+                /* Negative (-1 means NULL elsewhere, but not here) or larger than the message */
+                shrub = proto_tree_add_subtree_format(tree, tvb, shrub_start, 5, ett_values, NULL, "Column %u", i);
+                proto_tree_add_string(shrub, hf_tuple_type, tvb, shrub_start, 1, typestr);
+                len_item = proto_tree_add_item(shrub, hf_logical_column_length, tvb, n, 4, ENC_BIG_ENDIAN);
+                expert_add_info(pinfo, len_item, &ei_pgsql_bad_column_length);
+                return tvb_reported_length(tvb);
+            }
             /* Shrub's size includes tuple_type (1 byte) + column_length (4 bytes) of column length */
             shrub = proto_tree_add_subtree_format(tree, tvb, shrub_start, 5 + column_length, ett_values, NULL, "Column %u", i);
             /* Now that the shrub is created, add the typestr. n was already incremented */
             proto_tree_add_string(shrub, hf_tuple_type, tvb, shrub_start, 1, typestr);
 
-            proto_tree_add_item_ret_int(shrub, hf_logical_column_length, tvb, n, 4, ENC_BIG_ENDIAN, &column_length);
+            proto_tree_add_item(shrub, hf_logical_column_length, tvb, n, 4, ENC_BIG_ENDIAN);
             n += 4;
 
             if (tuple_type == 't') {
@@ -409,12 +424,17 @@ dissect_tuple_data(tvbuff_t *tvb, int n, proto_tree *tree)
 }
 
 static int
-dissect_new_tuple_data(tvbuff_t *tvb, int n, proto_tree *tree)
+dissect_new_tuple_data(tvbuff_t *tvb, packet_info *pinfo, int n, proto_tree *tree)
 {
     proto_tree *shrub;
     const char * tupledatastr;
     unsigned char type;
     int length, start_shrub = n;
+
+    if (tvb_reported_length_remaining(tvb, n) <= 0) {
+        /* An earlier tuple was invalid and consumed the rest */
+        return n;
+    }
 
     type = tvb_get_uint8(tvb, n);
     tupledatastr = val_to_str_const(type, tuple_data_types, "Unknown");
@@ -424,12 +444,12 @@ dissect_new_tuple_data(tvbuff_t *tvb, int n, proto_tree *tree)
     shrub = proto_tree_add_subtree_format(tree, tvb, start_shrub, length + 1, ett_values, NULL, "%s", tupledatastr);
     proto_tree_add_string(shrub, hf_tuple_data_type, tvb, start_shrub, 1, tupledatastr);
 
-    n = dissect_tuple_data(tvb, n, shrub);
+    n = dissect_tuple_data(tvb, pinfo, n, shrub);
     return n;
 }
 
 static int
-dissect_old_tuple_data(tvbuff_t *tvb, int n, proto_tree *tree)
+dissect_old_tuple_data(tvbuff_t *tvb, packet_info *pinfo, int n, proto_tree *tree)
 {
     proto_tree *shrub;
     const char *tupledatastr;
@@ -451,7 +471,7 @@ dissect_old_tuple_data(tvbuff_t *tvb, int n, proto_tree *tree)
     proto_tree_add_string(shrub, hf_tuple_data_type, tvb, start_shrub, 1, tupledatastr);
 
     /* Now we can dissect tuple data for real */
-    return dissect_tuple_data(tvb, n, shrub);
+    return dissect_tuple_data(tvb, pinfo, n, shrub);
 }
 
 static bool is_streamed_txn(tvbuff_t *tvb, packet_info *pinfo, pgsql_conn_data_t *conv_data)
@@ -614,7 +634,7 @@ static void dissect_pgsql_logical_be_msg(int32_t length, tvbuff_t *tvb, int n, p
         }
         proto_tree_add_item(shrub, hf_relation_oid, tvb, n, 4, ENC_BIG_ENDIAN);
         n += 4;
-        dissect_new_tuple_data(tvb, n, shrub);
+        dissect_new_tuple_data(tvb, pinfo, n, shrub);
         break;
 
     /* Update */
@@ -625,8 +645,8 @@ static void dissect_pgsql_logical_be_msg(int32_t length, tvbuff_t *tvb, int n, p
         }
         proto_tree_add_item_ret_uint(shrub, hf_logical_column_oid, tvb, n, 4, ENC_BIG_ENDIAN, &i);
         n += 4;
-        n = dissect_old_tuple_data(tvb, n, shrub);
-        dissect_new_tuple_data(tvb, n, shrub);
+        n = dissect_old_tuple_data(tvb, pinfo, n, shrub);
+        dissect_new_tuple_data(tvb, pinfo, n, shrub);
         break;
 
     /* Delete */
@@ -637,7 +657,7 @@ static void dissect_pgsql_logical_be_msg(int32_t length, tvbuff_t *tvb, int n, p
         }
         proto_tree_add_item_ret_uint(shrub, hf_logical_column_oid, tvb, n, 4, ENC_BIG_ENDIAN, &i);
         n += 4;
-        dissect_old_tuple_data(tvb, n, shrub);
+        dissect_old_tuple_data(tvb, pinfo, n, shrub);
         break;
 
     /* Truncate */
@@ -2167,10 +2187,20 @@ proto_register_pgsql(void)
         &ett_values
     };
 
+    static ei_register_info ei[] = {
+        { &ei_pgsql_bad_column_length,
+          { "pgsql.logical.column_length.invalid", PI_MALFORMED, PI_ERROR,
+            "Column length is negative or larger than the message", EXPFILL }
+        },
+    };
+    expert_module_t *expert_pgsql;
+
     proto_pgsql = proto_register_protocol("PostgreSQL", "PGSQL", "pgsql");
     pgsql_handle = register_dissector("pgsql", dissect_pgsql, proto_pgsql);
     proto_register_field_array(proto_pgsql, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+    expert_pgsql = expert_register_protocol(proto_pgsql);
+    expert_register_field_array(expert_pgsql, ei, array_length(ei));
 
     /* Unfortunately there's no way to set up a GSS-API conversation
      * instructing the GSS-API dissector to use our wrap handle; that
