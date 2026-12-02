@@ -681,6 +681,11 @@ dissect_rdpudp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rdpudp_co
 		offset += 2;
 
 		chunk = wmem_tree_lookup32(targetTree, (uint32_t)*seqPtr);
+
+		/* nothing to dissect, and a composite tvb needs a member */
+		if (!chunk && !tvb_captured_length_remaining(tvb2, offset))
+			return tvb_captured_length(tvb2);
+
 		data_tvb = tvb_new_composite();
 
 		if (chunk) {
