@@ -147422,7 +147422,9 @@ class TestDissectSip:
 
     def test_sip_request_line_and_counts(self, cmd_tshark, capture_file, test_env):
         '''Every method (also an unknown one) and the Info column of the
-        REGISTER frames that count bindings.'''
+        REGISTER frames that count bindings. Frame 9 has a Contact with
+        "expires=0", which removes the binding (the arguments of
+        tvb_get_string_uint() were swapped, so expires=0 was never seen).'''
         lines = self.tshark(cmd_tshark, capture_file, test_env, '-Y', 'sip.Method',
             '-Tfields', '-esip.Method')
         methods = {m for l in lines for m in l.split(',')}
@@ -147436,7 +147438,7 @@ class TestDissectSip:
             '6\tStatus: 200 OK (REGISTER)  (0 bindings) | ',
             '7\tRequest: REGISTER sip:example.com  (fetch bindings) | ',
             '8\tStatus: 200 OK (REGISTER)  (1 binding) | ',
-            '9\tRequest: REGISTER sip:example.com  (1 binding) | ',
+            '9\tRequest: REGISTER sip:example.com  (remove 1 binding) | ',
             '11\tRequest: REGISTER sip:example.com  (remove 1 binding) | ',
             '12\tRequest: REGISTER sip:example.com  (remove 1 binding) (add 1 binding) | ',
             '13\tStatus: 200 OK (REGISTER)  (removed 1 binding) (1 binding kept) | ',

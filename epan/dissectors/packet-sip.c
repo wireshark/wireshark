@@ -24,6 +24,7 @@
 
 #include <epan/packet.h>
 
+#include <epan/exceptions.h>
 #include <epan/exported_pdu.h>
 #include <epan/expert.h>
 #include <epan/prefs.h>
@@ -1252,6 +1253,59 @@ static int sip_equal(const void *v, const void *v2)
 }
 
 
+/* The per-frame results are kept per SIP message: a frame can carry several
+ * messages (TCP) and each one has its own request/response state.
+ * The index of the current message is counted per layer and per dissection
+ * pass in the packet pool. */
+#define SIP_PROTO_KEY_MSG_INDEX 0x20000000
+
+/* Per-message values are kept in one map per frame, from the message key to the
+ * value, under the constant proto data key SIP_PROTO_KEY_FRAME_RESULTS: proto data of a
+ * frame is a list, so one entry per PDU would be quadratic in the number
+ * of PDUs in the frame. */
+#define SIP_PROTO_KEY_FRAME_RESULTS 0x10000000
+
+static void *
+sip_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, SIP_PROTO_KEY_FRAME_RESULTS);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
+}
+
+static void
+sip_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, SIP_PROTO_KEY_FRAME_RESULTS);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_sip, SIP_PROTO_KEY_FRAME_RESULTS, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
+}
+
+static unsigned
+sip_frame_result_key(packet_info *pinfo)
+{
+    unsigned msg_index = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_sip,
+                                SIP_PROTO_KEY_MSG_INDEX + pinfo->curr_layer_num));
+
+    return (msg_index << 16) + (pinfo->curr_layer_num & 0xffff);
+}
+
+static void
+sip_next_message_index(packet_info *pinfo)
+{
+    unsigned key = SIP_PROTO_KEY_MSG_INDEX + pinfo->curr_layer_num;
+    unsigned msg_index = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_sip, key));
+
+    if (p_get_proto_data(pinfo->pool, pinfo, proto_sip, key)) {
+        p_remove_proto_data(pinfo->pool, pinfo, proto_sip, key);
+    }
+    p_add_proto_data(pinfo->pool, pinfo, proto_sip, key, GUINT_TO_POINTER(msg_index + 1));
+}
+
 /* Hash of all the fields compared by sip_equal() */
 static unsigned sip_hash_func(const void *v)
 {
@@ -2147,7 +2201,7 @@ dissect_sip_contact_item(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, un
              */
             if (!tvb_get_string_uint(tvb, contact_params_start_offset + 8,
                 current_offset - (contact_params_start_offset + 8), ENC_STR_DEC,
-                &endoff, &expire)) {
+                &expire, &endoff)) {
                 *offset = contact_params_start_offset + 8;
                 return true;
             }
@@ -2484,7 +2538,7 @@ dissect_sip_sec_mechanism(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, u
                         break;
                     case MECH_PARA_UINT:
                         /* Extract the value */
-                        if (!tvb_get_string_uint(tvb, equals_offset+1, semi_colon_offset-equals_offset+1, ENC_STR_DEC, &uint_value, &token_end_offset)) {
+                        if (!tvb_get_string_uint(tvb, equals_offset+1, semi_colon_offset-equals_offset-1, ENC_STR_DEC, &uint_value, &token_end_offset)) {
                             proto_tree_add_expert_remaining(tree, pinfo, &ei_sip_sipsec_malformed,
                                                   tvb, current_offset);
                         } else {
@@ -3156,7 +3210,6 @@ dissect_sip_p_charging_vector_header(tvbuff_t *tvb, packet_info* pinfo, proto_tr
     length = semi_colon_offset - current_offset;
 
     /* Parse parameter and value */
-    equals_offset = tvb_find_uint8_length(tvb, current_offset + 1, length, '=', &equals_offset);
     if (!tvb_find_uint8_length(tvb, current_offset + 1, length, '=', &equals_offset)) {
         /* Does not conform to ABNF */
         return;
@@ -3182,7 +3235,7 @@ dissect_sip_p_charging_vector_header(tvbuff_t *tvb, packet_info* pinfo, proto_tr
         length = semi_colon_offset - current_offset;
 
         /* Parse parameter and value */
-        if (!tvb_find_uint8_length(tvb, current_offset + 1, length, '=', &equals_offset)) {
+        if (length > 1 && tvb_find_uint8_length(tvb, current_offset + 1, length - 1, '=', &equals_offset)) {
             /* Has value part */
             par_name_end_offset = equals_offset;
             /* Extract the parameter name */
@@ -3377,6 +3430,93 @@ dissect_sip_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
     return dissect_sip_common(tvb, 0, remaining_length, pinfo, tree, false, false) > 0;
 }
 
+/* Dissect the message body with the media type dissectors. The nesting
+ * counters are restored even if a dissector throws an exception. */
+static void
+dissect_sip_body_media(tvbuff_t *next_tvb, packet_info *pinfo, proto_tree *message_body_tree,
+    media_content_info_t *content_info, sdp_setup_info_t *setup_info,
+    const char *media_type_str_lower_case, line_type_t line_type,
+    unsigned resend_for_packet, unsigned request_for_response,
+    unsigned sip_nesting, int *found_match)
+{
+    /* A nested message/sip replaces the file-static stat_info */
+    sip_info_value_t *saved_stat_info = stat_info;
+
+    p_set_proto_depth(pinfo, proto_sip, sip_nesting + 1);
+    increment_dissection_depth(pinfo);
+    TRY {
+        /* SDP needs a transport layer to determine request/response */
+        if (!strcmp(media_type_str_lower_case, "application/sdp")) {
+            /* Resends don't count */
+            if (resend_for_packet == 0) {
+                if (line_type == REQUEST_LINE) {
+                    DPRINT(("calling setup_sdp_transport() SDP_EXCHANGE_OFFER frame=%d",
+                            pinfo->num));
+                    DINDENT();
+                    setup_sdp_transport(next_tvb, pinfo, SDP_EXCHANGE_OFFER, pinfo->num, sip_delay_sdp_changes, setup_info);
+                    DENDENT();
+                } else if (line_type == STATUS_LINE) {
+                    if (stat_info->response_code >= 400) {
+                        DPRINT(("calling setup_sdp_transport() SDP_EXCHANGE_ANSWER_REJECT "
+                                "request_frame=%d, this=%d",
+                                request_for_response, pinfo->num));
+                        DINDENT();
+                        /* SIP client request failed, so SDP offer should fail */
+                        setup_sdp_transport(next_tvb, pinfo, SDP_EXCHANGE_ANSWER_REJECT, request_for_response, sip_delay_sdp_changes, setup_info);
+                        DENDENT();
+                    }
+                    else if ((stat_info->response_code >= 200) && (stat_info->response_code <= 299)) {
+                        DPRINT(("calling setup_sdp_transport() SDP_EXCHANGE_ANSWER_ACCEPT "
+                                "request_frame=%d, this=%d",
+                                request_for_response, pinfo->num));
+                        DINDENT();
+                        /* SIP success request, so SDP offer should be accepted */
+                        setup_sdp_transport(next_tvb, pinfo, SDP_EXCHANGE_ANSWER_ACCEPT, request_for_response, sip_delay_sdp_changes, setup_info);
+                        DENDENT();
+                    }
+                }
+            } else {
+                DPRINT(("calling setup_sdp_transport() resend_for_packet "
+                        "request_frame=%d, this=%d",
+                        request_for_response, pinfo->num));
+                DINDENT();
+                setup_sdp_transport_resend(pinfo->num, resend_for_packet);
+                DENDENT();
+            }
+        }
+
+        /* XXX: why is this called even if setup_sdp_transport() was called before? That will
+                parse the SDP a second time, for 'application/sdp' media MIME bodies */
+        DPRINT(("calling dissector_try_string_with_data()"));
+        DINDENT();
+        *found_match = dissector_try_string_with_data(media_type_dissector_table,
+                                           media_type_str_lower_case,
+                                           next_tvb, pinfo,
+                                           message_body_tree, true, content_info);
+        DENDENT();
+        DPRINT(("done calling dissector_try_string_with_data() with found_match=%u", *found_match));
+
+        if (!*found_match &&
+            !strncmp(media_type_str_lower_case, "multipart/", sizeof("multipart/")-1)) {
+            DPRINT(("calling dissector_try_string_with_data() for multipart"));
+            DINDENT();
+            /* Try to decode the unknown multipart subtype anyway */
+            *found_match = dissector_try_string_with_data(media_type_dissector_table,
+                                               "multipart/",
+                                               next_tvb, pinfo,
+                                               message_body_tree, true, content_info);
+            DENDENT();
+            DPRINT(("done calling dissector_try_string_with_data() with found_match=%u", *found_match));
+        }
+    }
+    FINALLY {
+        stat_info = saved_stat_info;
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_sip, sip_nesting);
+    }
+    ENDTRY;
+}
+
 static int
 dissect_sip_common(tvbuff_t *tvb, unsigned offset, unsigned remaining_length, packet_info *pinfo, proto_tree *tree,
     bool dissect_other_as_continuation, bool use_reassembly)
@@ -3491,6 +3631,7 @@ dissect_sip_common(tvbuff_t *tvb, unsigned offset, unsigned remaining_length, pa
      */
     stat_info = wmem_new0(pinfo->pool, sip_info_value_t);
     p_add_proto_data(pinfo->pool, pinfo, proto_sip, pinfo->curr_layer_num, stat_info);
+    sip_next_message_index(pinfo);
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "SIP");
 
@@ -4011,22 +4152,22 @@ dissect_sip_common(tvbuff_t *tvb, unsigned offset, unsigned remaining_length, pa
                                 tc_uri_item_tree = display_sip_uri(tvb, sip_element_tree, pinfo, &uri_offsets, &sip_tc_uri);
                                 if (line_end_offset > (unsigned)uri_offsets.uri_end) {
                                     unsigned hparam_offset = uri_offsets.uri_end + 1;
-                                    bool hparam_o_found = false;
+                                    bool hparam_o_found;
                                     /* Is there a header parameter */
-                                    if (tvb_find_uint8_length(tvb, hparam_offset, 1,';', NULL)) {
-                                        while ((hparam_o_found == true && hparam_offset < line_end_offset) )  {
-                                            /* Is this a target-uri ? */
-                                            hparam_offset = hparam_offset + 1;
-                                            if (tvb_strncaseeql(tvb, hparam_offset, "target-uri=\"", 12) == 0) {
-                                                unsigned turi_start_offset = hparam_offset + 12;
-                                                unsigned turi_end_offset;
-                                                if (tvb_find_uint8_remaining(tvb, turi_start_offset, '\"', &turi_end_offset))
-                                                    proto_tree_add_item(tc_uri_item_tree, hf_sip_tc_turi, tvb, turi_start_offset,(turi_end_offset - turi_start_offset),ENC_UTF_8);
-                                                else
-                                                    break; /* malformed */
-                                            }
-                                            hparam_o_found = tvb_find_uint8_remaining(tvb, hparam_offset,';', &hparam_offset);
+                                    hparam_o_found = tvb_find_uint8_length(tvb, hparam_offset, 1,';', NULL);
+                                    while (hparam_o_found && hparam_offset + 1 < line_end_offset) {
+                                        /* Is this a target-uri ? */
+                                        hparam_offset = hparam_offset + 1;
+                                        if (tvb_strncaseeql(tvb, hparam_offset, "target-uri=\"", 12) == 0) {
+                                            unsigned turi_start_offset = hparam_offset + 12;
+                                            unsigned turi_end_offset;
+                                            if (turi_start_offset < line_end_offset &&
+                                                tvb_find_uint8_length(tvb, turi_start_offset, line_end_offset - turi_start_offset, '\"', &turi_end_offset))
+                                                proto_tree_add_item(tc_uri_item_tree, hf_sip_tc_turi, tvb, turi_start_offset,(turi_end_offset - turi_start_offset),ENC_UTF_8);
+                                            else
+                                                break; /* malformed */
                                         }
+                                        hparam_o_found = tvb_find_uint8_length(tvb, hparam_offset, line_end_offset - hparam_offset, ';', &hparam_offset);
                                     }
                                 }
                             }
@@ -4794,73 +4935,9 @@ dissect_sip_common(tvbuff_t *tvb, unsigned offset, unsigned remaining_length, pa
         if (sip_nesting >= SIP_MAX_NESTING) {
             expert_add_info(pinfo, ti_a, &ei_sip_nesting_too_deep);
         } else if ( media_type_str_lower_case != NULL ) {
-            p_set_proto_depth(pinfo, proto_sip, sip_nesting + 1);
-            increment_dissection_depth(pinfo);
-            /* SDP needs a transport layer to determine request/response */
-            if (!strcmp(media_type_str_lower_case, "application/sdp")) {
-                /* Resends don't count */
-                if (resend_for_packet == 0) {
-                    if (line_type == REQUEST_LINE) {
-                        DPRINT(("calling setup_sdp_transport() SDP_EXCHANGE_OFFER frame=%d",
-                                pinfo->num));
-                        DINDENT();
-                        setup_sdp_transport(next_tvb, pinfo, SDP_EXCHANGE_OFFER, pinfo->num, sip_delay_sdp_changes, &setup_info);
-                        DENDENT();
-                    } else if (line_type == STATUS_LINE) {
-                        if (stat_info->response_code >= 400) {
-                            DPRINT(("calling setup_sdp_transport() SDP_EXCHANGE_ANSWER_REJECT "
-                                    "request_frame=%d, this=%d",
-                                    request_for_response, pinfo->num));
-                            DINDENT();
-                            /* SIP client request failed, so SDP offer should fail */
-                            setup_sdp_transport(next_tvb, pinfo, SDP_EXCHANGE_ANSWER_REJECT, request_for_response, sip_delay_sdp_changes, &setup_info);
-                            DENDENT();
-                        }
-                        else if ((stat_info->response_code >= 200) && (stat_info->response_code <= 299)) {
-                            DPRINT(("calling setup_sdp_transport() SDP_EXCHANGE_ANSWER_ACCEPT "
-                                    "request_frame=%d, this=%d",
-                                    request_for_response, pinfo->num));
-                            DINDENT();
-                            /* SIP success request, so SDP offer should be accepted */
-                            setup_sdp_transport(next_tvb, pinfo, SDP_EXCHANGE_ANSWER_ACCEPT, request_for_response, sip_delay_sdp_changes, &setup_info);
-                            DENDENT();
-                        }
-                    }
-                } else {
-                    DPRINT(("calling setup_sdp_transport() resend_for_packet "
-                            "request_frame=%d, this=%d",
-                            request_for_response, pinfo->num));
-                    DINDENT();
-                    setup_sdp_transport_resend(pinfo->num, resend_for_packet);
-                    DENDENT();
-                }
-            }
-
-            /* XXX: why is this called even if setup_sdp_transport() was called before? That will
-                    parse the SDP a second time, for 'application/sdp' media MIME bodies */
-            DPRINT(("calling dissector_try_string_with_data()"));
-            DINDENT();
-            found_match = dissector_try_string_with_data(media_type_dissector_table,
-                                               media_type_str_lower_case,
-                                               next_tvb, pinfo,
-                                               message_body_tree, true, &content_info);
-            DENDENT();
-            DPRINT(("done calling dissector_try_string_with_data() with found_match=%u", found_match));
-
-            if (!found_match &&
-                !strncmp(media_type_str_lower_case, "multipart/", sizeof("multipart/")-1)) {
-                DPRINT(("calling dissector_try_string_with_data() for multipart"));
-                DINDENT();
-                /* Try to decode the unknown multipart subtype anyway */
-                found_match = dissector_try_string_with_data(media_type_dissector_table,
-                                                   "multipart/",
-                                                   next_tvb, pinfo,
-                                                   message_body_tree, true, &content_info);
-                DENDENT();
-                DPRINT(("done calling dissector_try_string_with_data() with found_match=%u", found_match));
-            }
-            decrement_dissection_depth(pinfo);
-            p_set_proto_depth(pinfo, proto_sip, sip_nesting);
+            dissect_sip_body_media(next_tvb, pinfo, message_body_tree, &content_info, &setup_info,
+                                   media_type_str_lower_case, line_type, resend_for_packet,
+                                   request_for_response, sip_nesting, &found_match);
             /* If no match dump as text */
         }
         if ( found_match == 0 )
@@ -5297,7 +5374,7 @@ unsigned sip_is_packet_resend(packet_info *pinfo,
     /* Return any answer stored from previous dissection */
     if (pinfo->fd->visited)
     {
-        sip_frame_result = (sip_frame_result_value*)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num);
+        sip_frame_result = (sip_frame_result_value*)sip_get_pdu_data(pinfo, sip_frame_result_key(pinfo));
         if (sip_frame_result != NULL)
         {
             return sip_frame_result->original_frame_num;
@@ -5445,11 +5522,11 @@ unsigned sip_is_packet_resend(packet_info *pinfo,
             break;
     }
 
-    sip_frame_result = (sip_frame_result_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num);
+    sip_frame_result = (sip_frame_result_value *)sip_get_pdu_data(pinfo, sip_frame_result_key(pinfo));
     if (sip_frame_result == NULL)
     {
         sip_frame_result = wmem_new0(wmem_file_scope(), sip_frame_result_value);
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num, sip_frame_result);
+        sip_set_pdu_data(pinfo, sip_frame_result_key(pinfo), sip_frame_result);
     }
 
     /* Store return value with this packet */
@@ -5491,7 +5568,7 @@ unsigned sip_find_request(packet_info *pinfo,
     /* Return any answer stored from previous dissection */
     if (pinfo->fd->visited)
     {
-        sip_frame_result = (sip_frame_result_value*)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num);
+        sip_frame_result = (sip_frame_result_value*)sip_get_pdu_data(pinfo, sip_frame_result_key(pinfo));
         if (sip_frame_result != NULL)
         {
             *response_time = sip_frame_result->response_time;
@@ -5543,12 +5620,12 @@ unsigned sip_find_request(packet_info *pinfo,
 
 
     /* Store return value with this packet */
-    sip_frame_result = (sip_frame_result_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num);
+    sip_frame_result = (sip_frame_result_value *)sip_get_pdu_data(pinfo, sip_frame_result_key(pinfo));
     if (sip_frame_result == NULL)
     {
         /* Allocate and set all values to zero */
         sip_frame_result = wmem_new0(wmem_file_scope(), sip_frame_result_value);
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num, sip_frame_result);
+        sip_set_pdu_data(pinfo, sip_frame_result_key(pinfo), sip_frame_result);
     }
 
     sip_frame_result->response_request_frame_num = result;
@@ -5600,7 +5677,7 @@ unsigned sip_find_invite(packet_info *pinfo,
     /* Return any answer stored from previous dissection */
     if (pinfo->fd->visited)
     {
-        sip_frame_result = (sip_frame_result_value*)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num);
+        sip_frame_result = (sip_frame_result_value*)sip_get_pdu_data(pinfo, sip_frame_result_key(pinfo));
         if (sip_frame_result != NULL)
         {
             *response_time = sip_frame_result->response_time;
@@ -5657,12 +5734,12 @@ unsigned sip_find_invite(packet_info *pinfo,
     result = p_val->frame_number;
 
     /* Store return value with this packet */
-    sip_frame_result = (sip_frame_result_value *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sip, pinfo->curr_layer_num);
+    sip_frame_result = (sip_frame_result_value *)sip_get_pdu_data(pinfo, sip_frame_result_key(pinfo));
     if (sip_frame_result == NULL)
     {
         /* Allocate and set all values to zero */
         sip_frame_result = wmem_new0(wmem_file_scope(), sip_frame_result_value);
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_sip,  pinfo->curr_layer_num, sip_frame_result);
+        sip_set_pdu_data(pinfo, sip_frame_result_key(pinfo), sip_frame_result);
     }
 
     sip_frame_result->response_request_frame_num = result;
