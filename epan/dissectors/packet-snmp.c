@@ -45,6 +45,7 @@
 #include <epan/packet.h>
 #include <epan/strutil.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include <epan/etypes.h>
 #include <epan/prefs.h>
 #include <epan/addr_resolv.h>
@@ -3183,6 +3184,24 @@ snmp_find_conversation_and_get_conv_data(packet_info *pinfo) {
 
 	conversation_t *conversation = NULL;
 	snmp_conv_info_t *snmp_info = NULL;
+	conversation_type ctype;
+	bool is_udp = (pinfo->ptype == PT_UDP);
+
+	/* The result is kept per frame: conversations are only created on
+	 * the first pass, and later passes use what was found then. */
+	snmp_info = (snmp_conv_info_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_snmp, 0);
+	if (snmp_info != NULL) {
+		return snmp_info;
+	}
+
+	if (PINFO_FD_VISITED(pinfo)) {
+		/* Not seen on the first pass; match nothing. */
+		snmp_info = wmem_new0(pinfo->pool, snmp_conv_info_t);
+		snmp_info->request_response = wmem_map_new(pinfo->pool, g_int_hash, g_int_equal);
+		return snmp_info;
+	}
+
+	ctype = is_udp ? conversation_pt_to_conversation_type(pinfo->ptype) : CONVERSATION_SNMP;
 
 	/* Get the conversation with the wildcarded port, if it exists
 	 * and is associated with SNMP, so that requests and responses
@@ -3192,18 +3211,25 @@ snmp_find_conversation_and_get_conv_data(packet_info *pinfo) {
 	 * and we do not want to do so. Possibly this should eventually
 	 * use find_conversation_full and separate the "SNMP conversation"
 	 * from "the transport layer conversation that carries SNMP."
+	 * Look in both orientations: the one created below is the
+	 * source to destination one, a response is found in the other.
 	 */
-        if (pinfo->destport == UDP_PORT_SNMP) {
-                conversation = find_conversation_strat(pinfo, conversation_pt_to_conversation_type(pinfo->ptype), NO_PORT_B, 0);
-        } else {
-                conversation = find_conversation_strat(pinfo, conversation_pt_to_conversation_type(pinfo->ptype), NO_PORT_B, 1);
-        }
-        if ( (conversation == NULL) || (conversation_get_dissector(conversation, pinfo->num)!=snmp_udp_handle) ) {
-                conversation = conversation_new_strat(pinfo, conversation_pt_to_conversation_type(pinfo->ptype), NO_PORT2);
-                conversation_set_dissector(conversation, snmp_udp_handle);
+	for (unsigned i = 0; i < 2 && conversation == NULL; i++) {
+		/* Requests to the SNMP port look in the created orientation
+		 * first, everything else in the reverse one. */
+		bool reverse = (pinfo->destport == UDP_PORT_SNMP) ? (i == 1) : (i == 0);
 
-                conversation = conversation_new_strat(pinfo, CONVERSATION_SNMP, NO_PORT2);
-        }
+		conversation = find_conversation_strat(pinfo, ctype, NO_PORT_B, reverse);
+		if (conversation != NULL && is_udp && conversation_get_dissector(conversation, pinfo->num) != snmp_udp_handle) {
+			conversation = NULL;
+		}
+	}
+	if (conversation == NULL) {
+		conversation = conversation_new_strat(pinfo, ctype, NO_PORT2);
+		if (is_udp) {
+			conversation_set_dissector(conversation, snmp_udp_handle);
+		}
+	}
 
 	snmp_info = (snmp_conv_info_t *)conversation_get_proto_data(conversation, proto_snmp);
 	if (snmp_info == NULL) {
@@ -3212,6 +3238,7 @@ snmp_find_conversation_and_get_conv_data(packet_info *pinfo) {
 
 		conversation_add_proto_data(conversation, proto_snmp, snmp_info);
 	}
+	p_add_proto_data(wmem_file_scope(), pinfo, proto_snmp, 0, snmp_info);
 	return snmp_info;
 }
 
