@@ -126828,6 +126828,29 @@ class TestDissectPMul:
             '46\tBad checksum,Address PDU missing',
         ]
 
+    def test_p_mul_ack_senders(self, cmd_tshark, capture_file, test_env):
+        '''p_mul_ack.pcap.gz: an Address PDU and 20 Ack PDUs from 20
+        different senders ("P_MUL: Do not copy the whole ack map for every
+        Ack entry"). Each Ack names its own sender, points at the Address PDU
+        in frame 1 and has its own transfer time (frame number - 1 seconds),
+        in one pass and in the second pass; nothing is malformed.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('p_mul_ack.pcap.gz'),
+                    '-Y', 'p_mul.source_id_ack',
+                    '-Tfields', '-eframe.number', '-ep_mul.source_id_ack',
+                    '-ep_mul.analysis.acks_addr_pdu_in', '-ep_mul.analysis.trans_time',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '%d\t10.0.0.%d\t1\t%d.000000000' % (n, n - 1, n - 1) for n in range(2, 22)]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('p_mul_ack.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
+
 
 class TestDissectPnrp:
     '''PNRP (Peer Name Resolution Protocol) over UDP port 3540 from the
