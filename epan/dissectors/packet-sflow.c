@@ -791,6 +791,8 @@ static int ett_sflow_5_output_interface;
 
 static expert_field ei_sflow_invalid_address_type;
 static expert_field ei_sflow_unknown_record_format;
+static expert_field ei_sflow_label_count;
+static expert_field ei_sflow_record_length;
 
 static dissector_table_t   header_subdissector_table;
 
@@ -812,6 +814,7 @@ dissect_sflow_245_sampled_header(tvbuff_t *tvb, packet_info *pinfo,
     bool              save_writable;
     bool              save_in_error_pkt;
     address           save_dl_src, save_dl_dst, save_net_src, save_net_dst, save_src, save_dst;
+    const unsigned    save_depth = pinfo->dissection_depth;
 
     version = tvb_get_ntohl(tvb, 0);
     header_proto = tvb_get_ntohl(tvb, offset);
@@ -881,17 +884,20 @@ dissect_sflow_245_sampled_header(tvbuff_t *tvb, packet_info *pinfo,
 
     CATCH_BOUNDS_ERRORS {
     }
+    FINALLY {
+        /* restore saved state, also when another kind of exception is
+         * passed on to our caller */
+        pinfo->dissection_depth = save_depth;
+        col_set_writable(pinfo->cinfo, -1, save_writable);
+        pinfo->flags.in_error_pkt = save_in_error_pkt;
+        copy_address_shallow(&pinfo->dl_src, &save_dl_src);
+        copy_address_shallow(&pinfo->dl_dst, &save_dl_dst);
+        copy_address_shallow(&pinfo->net_src, &save_net_src);
+        copy_address_shallow(&pinfo->net_dst, &save_net_dst);
+        copy_address_shallow(&pinfo->src, &save_src);
+        copy_address_shallow(&pinfo->dst, &save_dst);
+    }
     ENDTRY;
-
-    /* restore saved state */
-    col_set_writable(pinfo->cinfo, -1, save_writable);
-    pinfo->flags.in_error_pkt = save_in_error_pkt;
-    copy_address_shallow(&pinfo->dl_src, &save_dl_src);
-    copy_address_shallow(&pinfo->dl_dst, &save_dl_dst);
-    copy_address_shallow(&pinfo->net_src, &save_net_src);
-    copy_address_shallow(&pinfo->net_dst, &save_net_dst);
-    copy_address_shallow(&pinfo->src, &save_src);
-    copy_address_shallow(&pinfo->dst, &save_dst);
 
     /* XDR requires 4-byte alignment */
     offset += WS_ROUNDUP_4(header_length);
@@ -986,6 +992,7 @@ dissect_sflow_5_extended_mpls_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree
     uint32_t    in_label_count, out_label_count, label, i, j;
     proto_tree *in_stack;
     proto_tree *out_stack;
+    proto_item *ti;
     struct sflow_address_type addr_type;
 
     addr_type.hf_addr_v4 = hf_sflow_245_nexthop_v4;
@@ -993,30 +1000,34 @@ dissect_sflow_5_extended_mpls_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 
     offset = dissect_sflow_245_address_type(tvb, pinfo, tree, offset, &addr_type, NULL);
 
-    in_label_count = tvb_get_ntohl(tvb, offset);
-    proto_tree_add_item(tree, hf_sflow_245_extended_mpls_in_label_stack_entries, tvb, offset, 4, ENC_BIG_ENDIAN);
+    /* 255 is a sensible limit of label count; the caller continues after
+     * the record using the record length */
+    ti = proto_tree_add_item_ret_uint(tree, hf_sflow_245_extended_mpls_in_label_stack_entries, tvb, offset, 4, ENC_BIG_ENDIAN, &in_label_count);
     offset += 4;
+    if (in_label_count > 255) {
+        expert_add_info(pinfo, ti, &ei_sflow_label_count);
+        return offset;
+    }
 
     in_stack = proto_tree_add_subtree(tree, tvb, offset, -1, ett_sflow_5_mpls_in_label_stack, NULL, "In Label Stack");
 
-    /* by applying the mask, we avoid possible corrupted data that causes huge number of loops
-     * 255 is a sensible limit of label count */
-    for (i = 0, j = 0; i < (in_label_count & 0x000000ff); i++, j += 4) {
+    for (i = 0, j = 0; i < in_label_count; i++, j += 4) {
         label = tvb_get_ntohl(tvb, offset + j);
         proto_tree_add_uint_format(in_stack, hf_sflow_245_extended_mpls_in_label, tvb, offset, 4,
             label, "Label %u: %u", i + 1, label);
     }
     offset += (in_label_count * 4);
 
-    out_label_count = tvb_get_ntohl(tvb, offset);
-    proto_tree_add_item(tree, hf_sflow_245_extended_mpls_out_label_stack_entries, tvb, offset, 4, ENC_BIG_ENDIAN);
+    ti = proto_tree_add_item_ret_uint(tree, hf_sflow_245_extended_mpls_out_label_stack_entries, tvb, offset, 4, ENC_BIG_ENDIAN, &out_label_count);
     offset += 4;
+    if (out_label_count > 255) {
+        expert_add_info(pinfo, ti, &ei_sflow_label_count);
+        return offset;
+    }
 
     out_stack = proto_tree_add_subtree(tree, tvb, offset, -1, ett_sflow_5_mpls_in_label_stack, NULL, "Out Label Stack");
 
-    /* by applying the mask, we avoid possible corrupted data that causes huge number of loops
-     * 255 is a sensible limit of label count */
-    for (i = 0, j = 0; i < (out_label_count & 0x000000ff); i++, j += 4) {
+    for (i = 0, j = 0; i < out_label_count; i++, j += 4) {
         label = tvb_get_ntohl(tvb, offset + j);
         proto_tree_add_uint_format(out_stack, hf_sflow_245_extended_mpls_out_label, tvb, offset, 4,
             label, "Label %u: %u", i + 1, label);
@@ -1661,6 +1672,7 @@ dissect_sflow_5_flow_record(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_tree *flow_data_tree;
     proto_item *ti, *expert_ti;
     uint32_t    enterprise_format, enterprise, format, length;
+    int         data_start;
 
     /* what kind of flow sample is it? */
     enterprise_format = tvb_get_ntohl(tvb, offset);
@@ -1679,6 +1691,7 @@ dissect_sflow_5_flow_record(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         proto_tree_add_item_ret_uint(flow_data_tree, hf_sflow_5_flow_data_length, tvb, offset, 4, ENC_BIG_ENDIAN, &length);
         offset += 4;
+        data_start = offset;
 
         switch (format) {
             case SFLOW_5_RAW_PACKET_HEADER:
@@ -1746,6 +1759,15 @@ dissect_sflow_5_flow_record(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                 expert_add_info(pinfo, expert_ti, &ei_sflow_unknown_record_format);
                 offset += WS_ROUNDUP_4(length);
                 break;
+        }
+
+        /* The record length is authoritative; the next record starts after
+         * it, whatever the sub-dissector consumed. */
+        if (length > tvb_reported_length_remaining(tvb, data_start)) {
+            expert_add_info(pinfo, ti, &ei_sflow_record_length);
+            offset = data_start + (int)tvb_reported_length_remaining(tvb, data_start);
+        } else {
+            offset = data_start + (int)WS_ROUNDUP_4(length);
         }
     } else {
         /* unknown enterprise format, what to do?? */
@@ -3906,6 +3928,8 @@ proto_register_sflow(void) {
     static ei_register_info ei[] = {
         { &ei_sflow_invalid_address_type, { "sflow.invalid_address_type", PI_MALFORMED, PI_ERROR, "Unknown/invalid address type", EXPFILL }},
         { &ei_sflow_unknown_record_format, { "sflow.unknown_record_format", PI_UNDECODED, PI_NOTE, "Unknown/invalid record type", EXPFILL }},
+        { &ei_sflow_label_count, { "sflow.label_count_too_large", PI_MALFORMED, PI_ERROR, "MPLS label count too large", EXPFILL }},
+        { &ei_sflow_record_length, { "sflow.record_length_too_large", PI_MALFORMED, PI_ERROR, "Record length runs past the end of the datagram", EXPFILL }},
     };
 
     expert_module_t* expert_sflow;
