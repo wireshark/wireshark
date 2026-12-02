@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 import pytest
-
+from change_select import TSHARK
 from subprocesstest import count_output, grep_output
 
 
@@ -6905,6 +6905,11 @@ class TestDissectGsmtapUm:
         assert stdout.strip().split() == ['1', '2', '4', '5']
 
 
+# These test the pcapng reader in wiretap, which the dissection map does
+# not see, so they are selected by their marks (see change_select.py).
+@pytest.mark.affected_by('epan/dissectors/packet-frame.c',
+                         'test/captures/epb_processid_threadid*',
+                         'test/captures/_gen_epb_processid_threadid.py', TSHARK)
 class TestDissectPcapngProcessIdThreadId:
     '''The pcapng epb_processid_threadid option (code 8) as frame.process.pid
     and frame.process.tid.
@@ -6934,6 +6939,10 @@ class TestDissectPcapngProcessIdThreadId:
         assert stdout.splitlines() == ['1\t1234\t5678', '2\t0\t0', '3\t4321\t8765', '4\t\t']
 
 
+@pytest.mark.affected_by('epan/dissectors/packet-frame.c',
+                         'test/captures/frame_process_options*',
+                         'test/captures/process_info_*',
+                         'test/captures/_gen_process_info_blocks.py', TSHARK)
 class TestDissectPcapngProcessInformation:
     '''Process information from the pcapng process information blocks of a
     file, looked up by the process ID in the epb_processid_threadid option,
@@ -182587,6 +182596,10 @@ class TestDissectUnistim:
         assert stdout.strip().split(',') == ['0x%02x' % i for i in range(16)]
 
 
+# Not in the dissection map, which finds nothing to tie it to: it depends
+# on the whole WiMAX plugin.
+@pytest.mark.affected_by('plugins/epan/wimax/', 'test/captures/wimax_coverage*',
+                         'test/captures/generators/wimax/')
 class TestDissectWimax:
     '''Synthetic WiMax capture generated with Python struct
     (plugins/epan/wimax, mkwimax.py): M2M frames on ethertype 0x08F0 with

@@ -5,6 +5,7 @@
 #
 '''Self-tests of the affected_by selection in change_select.py.'''
 
+import dissection_select
 from change_select import TSHARK, Changes
 
 SUITE = 'test/suite_example.py'
@@ -56,3 +57,19 @@ class TestChangeSelect:
             assert affects([f], 'nothing/'), f
         assert not affects(['test/suite_dissectors/group_bgp.py'], 'nothing/')
         assert not affects(['test/captures/_gen_process_info_blocks.py'], 'nothing/')
+
+
+class TestDissectionClassify:
+    def test_data_names(self):
+        _, data, other = dissection_select._classify(
+            ['test/captures/tcpfp/linux.pcap', 'test/keys/foo.keys'])
+        assert data == {'test/captures/tcpfp/linux.pcap': {'tcpfp', 'linux.pcap'},
+                        'test/keys/foo.keys': {'foo.keys'}}
+        assert other == []
+
+    def test_wiretap(self):
+        readers = {'wiretap/vwr.c'}
+        sources, _, other = dissection_select._classify(
+            ['wiretap/vwr.c', 'wiretap/pcapng.c'], readers)
+        assert sources == {'wiretap/vwr.c'}
+        assert other == ['wiretap/pcapng.c']
