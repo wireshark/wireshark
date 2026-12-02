@@ -779,12 +779,16 @@ dissect_s5066_21(tvbuff_t *tvb, unsigned offset, proto_tree *tree, unsigned pdu_
 	if ( non_arq_w_errors ) {
 		no_err_blocks = tvb_get_ntohs(tvb, offset);
 		proto_tree_add_item(tree, hf_s5066_21_err_blocks, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
+		/* Throw if the blocks are not there, also when there is no tree. */
+		tvb_ensure_bytes_exist(tvb, offset, 4U * (unsigned)no_err_blocks);
 		for (i=0; i<no_err_blocks; i++) {
 			proto_tree_add_item(tree, hf_s5066_21_err_ptr, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
 			proto_tree_add_item(tree, hf_s5066_21_err_size, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
 		}
 		no_nrx_blocks = tvb_get_ntohs(tvb, offset);
 		proto_tree_add_item(tree, hf_s5066_21_nrx_blocks, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
+		/* Throw if the blocks are not there, also when there is no tree. */
+		tvb_ensure_bytes_exist(tvb, offset, 4U * (unsigned)no_nrx_blocks);
 		for (i=0; i<no_nrx_blocks; i++) {
 			proto_tree_add_item(tree, hf_s5066_21_nrx_ptr, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
 			proto_tree_add_item(tree, hf_s5066_21_nrx_size, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
@@ -889,12 +893,16 @@ dissect_s5066_25(tvbuff_t *tvb, unsigned offset, proto_tree *tree, unsigned pdu_
 	if ( non_arq_w_errors ) {
 		no_err_blocks = tvb_get_ntohs(tvb, offset);
 		proto_tree_add_item(tree, hf_s5066_25_err_blocks, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
+		/* Throw if the blocks are not there, also when there is no tree. */
+		tvb_ensure_bytes_exist(tvb, offset, 4U * (unsigned)no_err_blocks);
 		for (i=0; i<no_err_blocks; i++) {
 			proto_tree_add_item(tree, hf_s5066_25_err_ptr, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
 			proto_tree_add_item(tree, hf_s5066_25_err_size, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
 		}
 		no_nrx_blocks = tvb_get_ntohs(tvb, offset);
 		proto_tree_add_item(tree, hf_s5066_25_nrx_blocks, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
+		/* Throw if the blocks are not there, also when there is no tree. */
+		tvb_ensure_bytes_exist(tvb, offset, 4U * (unsigned)no_nrx_blocks);
 		for (i=0; i<no_nrx_blocks; i++) {
 			proto_tree_add_item(tree, hf_s5066_25_nrx_ptr, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
 			proto_tree_add_item(tree, hf_s5066_25_nrx_size, tvb, offset, 2, ENC_BIG_ENDIAN); offset += 2;
