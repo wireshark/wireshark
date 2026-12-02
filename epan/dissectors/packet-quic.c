@@ -216,6 +216,7 @@ static expert_field ei_quic_bad_length;
 static expert_field ei_quic_retransmission;
 static expert_field ei_quic_overlap;
 static expert_field ei_quic_cid_limit;
+static expert_field ei_quic_ooo_limit;
 static expert_field ei_quic_data_after_forcing_vn;
 
 static int ett_quic;
@@ -376,6 +377,9 @@ typedef struct _quic_crypto_state {
     wmem_map_t     *retrans_offsets;
 } quic_crypto_state;
 
+/* Maximum number of out of order segments kept per stream. */
+#define QUIC_MAX_OOO_SEGMENTS 1024
+
 /**
  * Per-STREAM state, identified by QUIC Stream ID.
  *
@@ -389,6 +393,7 @@ typedef struct _quic_stream_state {
     wmem_tree_t    *multisegment_pdus;
     wmem_list_t    *ooo_segments;
     wmem_map_t     *retrans_offsets;
+    wmem_map_t     *ooo_limit_frames; /**< STREAM frames over the out of order limit (quic_retrans_key -> unused). */
     void           *subdissector_private;
 } quic_stream_state;
 
@@ -1745,6 +1750,8 @@ quic_get_stream_state(packet_info *pinfo _U_, quic_info_data_t *quic_info, bool 
         stream->ooo_segments = wmem_list_new(wmem_file_scope());
         stream->retrans_offsets = wmem_map_new(wmem_file_scope(),
                 quic_retrans_hash, quic_retrans_equal);
+        stream->ooo_limit_frames = wmem_map_new(wmem_file_scope(),
+                quic_retrans_hash, quic_retrans_equal);
         wmem_map_insert(streams, &stream->stream_id, stream);
     }
     return stream;
@@ -2123,8 +2130,21 @@ again:
 
         if (!PINFO_FD_VISITED(pinfo)) {
             if (stream->inorder_offset < seq) {
-                /* A gap. */
-                has_gap = true;
+                /* A gap. Only keep a limited number of out of order
+                 * segments per stream, the list is searched for each
+                 * segment. Further segments are handed to the
+                 * subdissector as they are, like when out of order
+                 * handling is disabled. */
+                if (wmem_list_count(stream->ooo_segments) < QUIC_MAX_OOO_SEGMENTS) {
+                    has_gap = true;
+                } else if (quic_stream_out_of_order) {
+                    /* Remember the frame to show the same on later passes. */
+                    quic_retrans_key *lkey = wmem_new(wmem_file_scope(), quic_retrans_key);
+                    *lkey = *tmp_key;
+                    wmem_map_insert(stream->ooo_limit_frames, lkey, lkey);
+                    expert_add_info_format(pinfo, tree, &ei_quic_ooo_limit,
+                            "Too many out of order segments, not reassembling more than %d per stream", QUIC_MAX_OOO_SEGMENTS);
+                }
             } else if (nxtseq <= stream->inorder_offset) {
                 /* No new data. Remember this. */
                 proto_tree_add_expert(tree, pinfo, &ei_quic_retransmission, tvb, offset, length);
@@ -2181,7 +2201,10 @@ again:
                 }
             }
 
-            if (quic_stream_out_of_order) {
+            if (quic_stream_out_of_order && wmem_map_lookup(stream->ooo_limit_frames, tmp_key)) {
+                expert_add_info_format(pinfo, tree, &ei_quic_ooo_limit,
+                        "Too many out of order segments, not reassembling more than %d per stream", QUIC_MAX_OOO_SEGMENTS);
+            } else if (quic_stream_out_of_order) {
                 /* If we have visited this frame before, look for the frame in the
                  * list of unused out of order segments. Since we know the gap will
                  * never be filled, we could pass it to the subdissector, but
@@ -6461,6 +6484,10 @@ proto_register_quic(void)
         { &ei_quic_bad_retry,
           { "quic.bad_retry", PI_PROTOCOL, PI_WARN,
             "Retry Integrity Tag verification failure", EXPFILL }
+        },
+        { &ei_quic_ooo_limit,
+          { "quic.ooo_limit", PI_REASSEMBLE, PI_WARN,
+            "Too many out of order segments", EXPFILL }
         },
         { &ei_quic_cid_limit,
           { "quic.cid_limit", PI_PROTOCOL, PI_WARN,
