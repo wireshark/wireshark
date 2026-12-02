@@ -18,8 +18,10 @@
 
 #include <string.h>
 
+#include <epan/conversation.h>
 #include <epan/expert.h>
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 #include <epan/reassemble.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
@@ -1091,6 +1093,101 @@ call_st2010_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     }
 }
 
+/* State of the fragmented messages of one flow. */
+typedef struct {
+    uint32_t last_id;   /* the id of the latest message started */
+    bool     active;    /* a message is in progress */
+} st2010_flow_t;
+
+typedef enum {
+    ST2010_FRAG_OK,
+    ST2010_FRAG_OVERLAP,
+    ST2010_FRAG_ORPHAN
+} st2010_frag_result_t;
+
+/* The decision made for one fragment on the first pass, kept for the
+ * later passes. */
+typedef struct {
+    uint32_t             id;        /* the reassembly id of its message */
+    st2010_frag_result_t result;
+} st2010_frag_t;
+
+/* Fragment decisions (per fragment order in the frame) are kept in one
+ * map per frame, from the key to the value, under the constant proto
+ * data key ST2010_FRAG_MAP_KEY: proto data of a frame is a list, so one
+ * entry per PDU would be quadratic in the number of PDUs in the frame. */
+#define ST2010_FRAG_MAP_KEY 0x10000000
+
+static void *
+st2010_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_st2010, ST2010_FRAG_MAP_KEY);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
+}
+
+static void
+st2010_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_st2010, ST2010_FRAG_MAP_KEY);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_st2010, ST2010_FRAG_MAP_KEY, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
+}
+
+/* Decide on the first pass which message a fragment belongs to, and keep
+ * the decision with the frame. A frame can hold several fragments, so they
+ * are told apart by their order in the frame. */
+static const st2010_frag_t *
+st2010_get_fragment_state(packet_info *pinfo, bool continued_pkt, bool following_pkt)
+{
+    unsigned *counter = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_st2010, 0);
+    st2010_frag_t *state;
+    unsigned key;
+
+    if (counter == NULL) {
+        counter = wmem_new0(pinfo->pool, unsigned);
+        p_add_proto_data(pinfo->pool, pinfo, proto_st2010, 0, counter);
+    }
+    key = ++(*counter);
+
+    if (PINFO_FD_VISITED(pinfo))
+        return (const st2010_frag_t *)st2010_get_pdu_data(pinfo, key);
+
+    conversation_t *conv = find_or_create_conversation(pinfo);
+    st2010_flow_t *flow = (st2010_flow_t *)conversation_get_proto_data(conv, proto_st2010);
+    if (flow == NULL) {
+        flow = wmem_new0(wmem_file_scope(), st2010_flow_t);
+        conversation_add_proto_data(conv, proto_st2010, flow);
+    }
+
+    state = wmem_new0(wmem_file_scope(), st2010_frag_t);
+    state->result = ST2010_FRAG_OK;
+    if (!following_pkt) {
+        /* ST 2010 permits only one complete SCTE-104 message per video
+         * frame, so overlapping in-progress messages on one flow are
+         * malformed. */
+        if (flow->active) {
+            state->result = ST2010_FRAG_OVERLAP;
+        } else {
+            state->id = ++flow->last_id;
+            flow->active = true;
+        }
+    } else if (!flow->active) {
+        state->result = ST2010_FRAG_ORPHAN;
+    } else {
+        state->id = flow->last_id;
+    }
+    if (state->result == ST2010_FRAG_OK && !continued_pkt)
+        flow->active = false;
+
+    st2010_set_pdu_data(pinfo, key, state);
+    return state;
+}
+
 /* SMPTE 2010-2008, Sec. 5.2, Tables 1-3; Sec. 5.4 for multi-packet reassembly. */
 static int
 dissect_st2010(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
@@ -1110,6 +1207,7 @@ dissect_st2010(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     fragment_head *fd_head;
     tvbuff_t *reassembled_tvb;
     bool save_fragmented;
+    const st2010_frag_t *frag_state;
 
     if (len < 1)
         return 0;
@@ -1160,28 +1258,26 @@ dissect_st2010(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     /*
      * Fragmented ST 2010 message.  ST 2010 supplies no fragment number or
      * message identifier, so fragments are appended in capture order.  The
-     * reassembly key is the enclosing flow (addresses + ports) plus ID 0.
-     * ST 2010 permits only one complete SCTE-104 message per video frame,
-     * so overlapping in-progress messages on one flow are malformed.
+     * reassembly key is the enclosing flow (addresses + ports) plus a
+     * number for each message of the flow, so that several messages can
+     * complete in one frame.
      */
-    if (!PINFO_FD_VISITED(pinfo)) {
-        fragment_head *active = fragment_get(&st2010_reassembly_table, pinfo, 0, NULL);
-
-        if (!following_pkt) {
-            if (active != NULL) {
-                expert_add_info(pinfo, ti, &ei_st2010_overlapping_message);
-                return len;
-            }
-        } else if (active == NULL) {
-            expert_add_info(pinfo, ti, &ei_st2010_orphan_fragment);
-            return len;
-        }
+    frag_state = st2010_get_fragment_state(pinfo, continued_pkt, following_pkt);
+    if (frag_state == NULL)
+        return len;
+    if (frag_state->result == ST2010_FRAG_OVERLAP) {
+        expert_add_info(pinfo, ti, &ei_st2010_overlapping_message);
+        return len;
+    }
+    if (frag_state->result == ST2010_FRAG_ORPHAN) {
+        expert_add_info(pinfo, ti, &ei_st2010_orphan_fragment);
+        return len;
     }
 
     save_fragmented = pinfo->fragmented;
     pinfo->fragmented = true;
     fd_head = fragment_add_seq_next(&st2010_reassembly_table,
-                                    tvb, 1, pinfo, 0, NULL,
+                                    tvb, 1, pinfo, frag_state->id, NULL,
                                     len - 1, continued_pkt);
 
     reassembled_tvb = process_reassembled_data(tvb, 1, pinfo,
