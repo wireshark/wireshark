@@ -3756,7 +3756,11 @@ dissect_rtcp_app_mcpt(tvbuff_t* tvb, packet_info* pinfo, unsigned offset, proto_
                 }
                 offset += 2;
                 /* If the length field is set to '2', there is no <Reject Phrase> value in the Reject Cause field */
-                if (mcptt_fld_len == 2) {
+                if (mcptt_fld_len <= 2) {
+                    if (mcptt_fld_len < 2) {
+                        /* Too short for the 2 byte cause */
+                        expert_add_info(pinfo, ti, &ei_rtcp_appl_non_conformant);
+                    }
                     break;
                 }
                 /* Reject Phrase */
