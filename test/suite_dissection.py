@@ -125884,6 +125884,41 @@ class TestDissectPgsqlCoverage:
             ['160', 'pgsql', 'PGSQL'],
         ]
 
+    def test_pgsql_invalid_tuple_lengths(self, cmd_tshark, capture_file, test_env):
+        '''pgsql_tuple_lengths.pcap.gz: logical replication Insert
+        messages whose columns have the length -1 (text and binary, eight
+        columns each) and -5. Each such tuple gets one
+        pgsql.logical.column_length.invalid expert info (frame 2 has one,
+        frame 3 has two) and no item for the rest of the message; the
+        messages after it in the same segment (Ready for query and a valid
+        Insert, whose last column "abc" is decoded in frame 3) still
+        decode. One pass and -2 give the same output.'''
+        outs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pgsql_tuple_lengths.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-epgsql.logical.column_length.invalid',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[:2] for r in rows] == [
+                ['1', '<d/w/I'], ['2', '<d/w/I/Z'], ['3', '<d/w/I/d/w/I/Z/d/w/I']]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pgsql_tuple_lengths.pcap.gz'),
+                    '-Y', 'pgsql.logical.column_length.invalid',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            msg = 'Column length is negative or larger than the message'
+            assert stdout.splitlines() == ['2\t' + msg, '3\t' + ','.join([msg] * 2)]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pgsql_tuple_lengths.pcap.gz'),
+                    '-Y', 'frame.number == 3', '-V', '-O', 'pgsql',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert 'Relation OID: 16388' in stdout
+            assert 'Length column: -5' in stdout
+            outs.append(stdout)
+        assert outs[0] == outs[1]
+
 
 class TestDissectPim:
     '''PIM v2 over IPv4 and IPv6, PIM v1 in IGMP and Register nesting from
