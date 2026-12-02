@@ -1797,7 +1797,9 @@ static unsigned
 smb_saved_info_hash_matched(const void *k)
 {
 	const smb_saved_info_key_t *key = (const smb_saved_info_key_t *)k;
-	return key->frame + key->pid_mid;
+	/* pid_mid comes from the packet; hashing the frame alone keeps
+	   chosen values from making every key collide */
+	return key->frame;
 }
 
 static GSList *conv_tables;
