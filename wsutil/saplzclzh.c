@@ -115,20 +115,13 @@ int sap_lzclzh_decompress(wmem_allocator_t *wmem_scope, const guint8 *in, gint i
 		have_expected_out_length = true;
 	}
 
-	/* Allocate the output buffer. We use the reported output size
-	 * as the output buffer size plus a byte of workspace, so boundary
-	 * flushes can still report CS_END_OF_STREAM.
+	/* Decompress straight into the caller's buffer. A stream that fills it
+	 * exactly can end with CS_END_OUTBUFFER; the check after the loop turns
+	 * that into CS_END_OF_STREAM when the expected length matches.
 	 */
 	bufout_length = (SAP_INT)*out_length;
-	internal_bufout_length = bufout_length + 1;
-	bufout = (SAP_BYTE*) wmem_alloc0(wmem_scope, internal_bufout_length);
-	if (!bufout){
-		*out_length = 0;
-		wmem_free(wmem_scope, csObject);
-		wmem_free(wmem_scope, bufin);
-		return (SAP_LZC_LZH_CS_E_MEMORY_ERROR);
-	}
-	memset(bufout, 0, internal_bufout_length);
+	internal_bufout_length = bufout_length;
+	bufout = (SAP_BYTE*) out;
 
 	bufin_pos = bufin;
 	bufin_rest = (SAP_INT)in_length;
@@ -192,17 +185,11 @@ int sap_lzclzh_decompress(wmem_allocator_t *wmem_scope, const guint8 *in, gint i
 	/* Successful decompression */
 	if (rt == CS_END_OF_STREAM) {
 		*out_length = total_decompressed;
-
-		/* Copy the buffer in the out parameter */
-		for (int i = 0; i < total_decompressed; i++) {
-			(out)[i] = (char) bufout[i];
-		}
 	}
 
 	/* Free the buffers */
 	wmem_free(wmem_scope, csObject);
 	wmem_free(wmem_scope, bufin);
-	wmem_free(wmem_scope, bufout);
 
 	return (rt);
 }

@@ -13,6 +13,7 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <wsutil/wmem/wmem.h>
 #include <wsutil/saplzclzh.h>
 
@@ -293,6 +294,9 @@ static const value_string abap_types_typename_values[] = {
 
 static int proto_saprfc;
 
+/* Key of the per-frame budget of decompressed bytes (see below) */
+#define SAPRFC_DECOMPRESS_BUDGET_KEY 0x4443
+
 static int hf_saprfc_version;
 static int hf_saprfc_reqtype;
 static int hf_saprfc_address;
@@ -512,7 +516,7 @@ dissect_saprfc_tables_compressed(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 	uint32_t table_offset = 0;
 	tvbuff_t *decompressed_tvb = NULL;
 	const uint8_t *compressed_buffer = NULL;
-	uint8_t *decompressed_buffer = NULL;
+	uint8_t *decompressed_buffer = NULL, *scratch_buffer = NULL;
 
 	proto_item *compression_header = NULL;
 	proto_tree *compression_header_tree = NULL;
@@ -546,18 +550,36 @@ dissect_saprfc_tables_compressed(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 	offset++;
 
 	if (global_saprfc_decompress){
+		uint32_t *budget = (uint32_t *)p_get_proto_data(pinfo->pool, pinfo, proto_saprfc, SAPRFC_DECOMPRESS_BUDGET_KEY);
+		if (budget == NULL) {
+			budget = wmem_new0(pinfo->pool, uint32_t);
+			p_add_proto_data(pinfo->pool, pinfo, proto_saprfc, SAPRFC_DECOMPRESS_BUDGET_KEY, budget);
+		}
+
 		if (reported_length == 0 || reported_length > global_saprfc_max_uncompressed_size) {
 			expert_add_info_format(pinfo, rl, &ei_saprfc_invalid_decompress_length,
 					"Reported uncompressed payload length %u is invalid or exceeds the configured maximum of %u bytes",
 					reported_length, global_saprfc_max_uncompressed_size);
+		} else if (reported_length > global_saprfc_max_uncompressed_size - *budget) {
+			expert_add_info_format(pinfo, rl, &ei_saprfc_invalid_decompress_length,
+					"Not decompressing: the items of this frame would exceed the configured maximum of %u bytes in total",
+					global_saprfc_max_uncompressed_size);
 		} else {
+			*budget += reported_length;
 			compressed_length = tvb_captured_length_remaining(tvb, table_offset);
 			compressed_buffer = tvb_get_ptr(tvb, table_offset, compressed_length);
-			decompressed_buffer = (uint8_t *)wmem_alloc0(pinfo->pool, reported_length);
+			/* Scratch buffer outside the packet pool: freeing there is a no-op, so
+			 * a failing item would keep reported_length bytes until the frame ends. */
+			scratch_buffer = (uint8_t *)g_malloc0(reported_length);
 			uncompress_length = reported_length;
 
-			rt = sap_lzclzh_decompress(pinfo->pool, compressed_buffer,
-				compressed_length, decompressed_buffer, &uncompress_length);
+			rt = sap_lzclzh_decompress(NULL, compressed_buffer,
+				compressed_length, scratch_buffer, &uncompress_length);
+
+			if (rt == CS_END_OF_STREAM && uncompress_length <= reported_length) {
+				decompressed_buffer = (uint8_t *)wmem_memdup(pinfo->pool, scratch_buffer, uncompress_length);
+			}
+			g_free(scratch_buffer);
 
 			decompress_return_code = proto_tree_add_int_format_value(compression_header_tree,
 					hf_saprfc_table_return_code, tvb, table_offset, 0, rt,
@@ -580,7 +602,9 @@ dissect_saprfc_tables_compressed(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 				add_new_data_source(pinfo, decompressed_tvb, "Uncompressed Table Data");
 
 				/* Add the table subtree using the new tvb. */
-				proto_tree_add_item(tree, hf_saprfc_table_content, decompressed_tvb, 0, -1, ENC_NA);
+				if (uncompress_length > 0) {
+					proto_tree_add_item(tree, hf_saprfc_table_content, decompressed_tvb, 0, -1, ENC_NA);
+				}
 
 				/* TODO: Dissect SAP RFC Table content */
 				return;
