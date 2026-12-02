@@ -92,7 +92,12 @@ CPR-PPDU/normal-mode-parameters/provider-reason cPR_PPDU__provider-reason
 
 #.FN_HDR Context-list/_item
 	abstract_syntax_name_oid=NULL;
+	presentation_context_identifier=0;
 #.END
 #.FN_FTR Context-list/_item
 	register_ctx_id_and_oid(actx->pinfo, presentation_context_identifier, abstract_syntax_name_oid);
+#.END
+
+#.FN_HDR PDV-list
+	presentation_context_identifier=0;
 #.END

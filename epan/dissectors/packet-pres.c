@@ -23,6 +23,7 @@
 #include <epan/conversation.h>
 #include <epan/expert.h>
 #include <epan/uat.h>
+#include <epan/proto_data.h>
 #include <wsutil/array.h>
 
 #include <epan/asn1.h>
@@ -210,10 +211,31 @@ pres_ctx_oid_equal(const void *k1, const void *k2)
 	return (pco1->ctx_id==pco2->ctx_id && pco1->idx==pco2->idx);
 }
 
-static void
-register_ctx_id_and_oid(packet_info *pinfo _U_, uint32_t idx, const char *oid)
+/*
+ * The context map is the state at the end of the file (it is only updated
+ * on the first pass).  What a frame saw is recorded per frame, so that later
+ * passes decode the frame with the contexts it was decoded with the first
+ * time.  A value of "" means no OID was known.  OID strings are never freed
+ * while the file is open because the per-frame maps point to them.
+ */
+static char pres_no_oid[] = "";
+
+static wmem_map_t *
+pres_frame_ctx_map(packet_info *pinfo, bool create)
 {
-	pres_ctx_oid_t *pco, *tmppco;
+	wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_pres, 0);
+
+	if (map == NULL && create) {
+		map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+		p_add_proto_data(wmem_file_scope(), pinfo, proto_pres, 0, map);
+	}
+	return map;
+}
+
+static void
+register_ctx_id_and_oid(packet_info *pinfo, uint32_t idx, const char *oid)
+{
+	pres_ctx_oid_t pco_key, *pco;
 	conversation_t *conversation;
 
 	if (!oid) {
@@ -221,22 +243,34 @@ register_ctx_id_and_oid(packet_info *pinfo _U_, uint32_t idx, const char *oid)
 		return;
 	}
 
-	pco=wmem_new(wmem_file_scope(), pres_ctx_oid_t);
-	pco->ctx_id=idx;
-	pco->oid=wmem_strdup(wmem_file_scope(), oid);
-	conversation=find_conversation_pinfo(pinfo, 0);
-	if (conversation) {
-		pco->idx = conversation->conv_index;
-	} else {
-		pco->idx = 0;
+	if (PINFO_FD_VISITED(pinfo)) {
+		/* The map was filled on the first pass. */
+		return;
 	}
 
-	/* if this ctx already exists, remove the old one first */
-	tmppco=(pres_ctx_oid_t *)wmem_map_lookup(pres_ctx_oid_table, pco);
-	if (tmppco) {
-		wmem_map_remove(pres_ctx_oid_table, tmppco);
+	pco_key.ctx_id=idx;
+	conversation=find_conversation_pinfo(pinfo, 0);
+	if (conversation) {
+		pco_key.idx = conversation->conv_index;
+	} else {
+		pco_key.idx = 0;
 	}
-	wmem_map_insert(pres_ctx_oid_table, pco, pco);
+
+	/* if this ctx already exists, replace its OID (if it changed) */
+	pco=(pres_ctx_oid_t *)wmem_map_lookup(pres_ctx_oid_table, &pco_key);
+	if (pco) {
+		if (strcmp(pco->oid, oid) != 0) {
+			pco->oid=wmem_strdup(wmem_file_scope(), oid);
+		}
+	} else {
+		pco=wmem_new(wmem_file_scope(), pres_ctx_oid_t);
+		pco->ctx_id=idx;
+		pco->idx=pco_key.idx;
+		pco->oid=wmem_strdup(wmem_file_scope(), oid);
+		wmem_map_insert(pres_ctx_oid_table, pco, pco);
+	}
+
+	wmem_map_insert(pres_frame_ctx_map(pinfo, true), GUINT_TO_POINTER(idx), pco->oid);
 }
 
 static char *
@@ -262,6 +296,18 @@ find_oid_by_pres_ctx_id(packet_info *pinfo, uint32_t idx)
 {
 	pres_ctx_oid_t pco, *tmppco;
 	conversation_t *conversation;
+	wmem_map_t *frame_map;
+	char *oid;
+
+	if (PINFO_FD_VISITED(pinfo)) {
+		frame_map = pres_frame_ctx_map(pinfo, false);
+		if (frame_map) {
+			oid = (char *)wmem_map_lookup(frame_map, GUINT_TO_POINTER(idx));
+			if (oid) {
+				return oid[0] ? oid : NULL;
+			}
+		}
+	}
 
 	pco.ctx_id=idx;
 	conversation=find_conversation_pinfo(pinfo, 0);
@@ -273,10 +319,17 @@ find_oid_by_pres_ctx_id(packet_info *pinfo, uint32_t idx)
 
 	tmppco=(pres_ctx_oid_t *)wmem_map_lookup(pres_ctx_oid_table, &pco);
 	if (tmppco) {
+		if (!PINFO_FD_VISITED(pinfo)) {
+			wmem_map_insert(pres_frame_ctx_map(pinfo, true), GUINT_TO_POINTER(idx), tmppco->oid);
+		}
 		return tmppco->oid;
 	}
 
-	return find_oid_in_users_table(pinfo, idx);
+	oid = find_oid_in_users_table(pinfo, idx);
+	if (oid == NULL && !PINFO_FD_VISITED(pinfo)) {
+		wmem_map_insert(pres_frame_ctx_map(pinfo, true), GUINT_TO_POINTER(idx), pres_no_oid);
+	}
+	return oid;
 }
 
 static void *
@@ -440,6 +493,7 @@ static const ber_sequence_t Context_list_item_sequence[] = {
 static unsigned
 dissect_pres_Context_list_item(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
 	abstract_syntax_name_oid=NULL;
+	presentation_context_identifier=0;
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    Context_list_item_sequence, hf_index, ett_pres_Context_list_item);
 
@@ -658,6 +712,7 @@ static const ber_sequence_t PDV_list_sequence[] = {
 
 static unsigned
 dissect_pres_PDV_list(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+	presentation_context_identifier=0;
   offset = dissect_ber_sequence(implicit_tag, actx, tree, tvb, offset,
                                    PDV_list_sequence, hf_index, ett_pres_PDV_list);
 
