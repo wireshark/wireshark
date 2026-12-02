@@ -145083,8 +145083,14 @@ class TestDissectSctp:
         assert index[126] == '4'
         assert index[130] == '5'
         assert index[134] == '6'
-        assert index[142] == '11'
-        assert index[149] == '17'
+        # Frames 139-141: the two SHUTDOWN COMPLETE chunks give only the tag of
+        # one direction, so the INIT that follows with the other tag (frame
+        # 141) completes that association instead of starting a new one
+        # (find_assoc_index() compared the wrong ports when it filled in the
+        # tags, so frame 140 used to complete it with the same tag twice).
+        assert index[139] == index[140] == index[141] == '9'
+        assert index[142] == '10'
+        assert index[149] == '16'
         # Without it the field is only a placeholder
         stdout = self.run_tshark(cmd_tshark, capture_file, test_env,
                 '-Y', 'frame.number == 1', '-V')

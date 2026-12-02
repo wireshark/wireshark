@@ -624,8 +624,13 @@ sctp_assoc_half_hash(const void *key)
 {
   const assoc_info_t *k = (const assoc_info_t *)key;
 
-  /* Add the ports so that the hash is the same regardless of direction */
-  return g_direct_hash(GUINT_TO_POINTER(k->sport + k->dport));
+  /* Order the ports so that the hash is the same regardless of direction,
+   * but still tells different port pairs apart. The vtags and addresses
+   * cannot be hashed: a zero (unknown) vtag matches any other. */
+  uint32_t low = MIN(k->sport, k->dport);
+  uint32_t high = MAX(k->sport, k->dport);
+
+  return g_direct_hash(GUINT_TO_POINTER((low << 16) | high));
 }
 
 static unsigned
@@ -791,31 +796,33 @@ find_assoc_index(assoc_info_t* tmpinfo, packet_info *pinfo)
       ws_info("association not found on second pass");
     }
   } else {
+    const bool update = !PINFO_FD_VISITED(pinfo);
     inf.assoc_index = info->assoc_index;
-    /* Now figure out why we matched and fill in new information. */
-    if (info->sport == tmpinfo->dport &&
+    /* Now figure out why we matched and fill in new information. The
+     * tables are only updated on the first pass. */
+    if (info->sport == tmpinfo->sport &&
         sctp_vtag_match(info->verification_tag1, tmpinfo->verification_tag1) &&
         sctp_vtag_match(info->verification_tag2, tmpinfo->verification_tag2)) {
       /* We already checked the addresses if needed when looking up in the map. */
-      if (info->verification_tag1 == 0) {
+      if (update && info->verification_tag1 == 0) {
         info->verification_tag1 = tmpinfo->verification_tag1;
       }
-      if (info->verification_tag2 == 0) {
+      if (update && info->verification_tag2 == 0) {
         info->verification_tag2 = tmpinfo->verification_tag2;
       }
     } else if (sctp_vtag_match(info->verification_tag1, tmpinfo->verification_tag2) &&
         sctp_vtag_match(info->verification_tag2, tmpinfo->verification_tag1)) {
       /* We already checked the addresses if needed when looking up in the map. */
       inf.direction = 2;
-      if (info->verification_tag1 == 0) {
+      if (update && info->verification_tag1 == 0) {
         info->verification_tag1 = tmpinfo->verification_tag2;
       }
-      if (info->verification_tag2 == 0) {
+      if (update && info->verification_tag2 == 0) {
         info->verification_tag2 = tmpinfo->verification_tag1;
       }
     }
-    if (info->verification_tag1 != 0 && info->verification_tag2 != 0) {
-      DISSECTOR_ASSERT(wmem_map_remove(assoc_info_half_map, info) != NULL);
+    if (update && info->verification_tag1 != 0 && info->verification_tag2 != 0) {
+      wmem_map_remove(assoc_info_half_map, info);
       wmem_map_insert(assoc_info_map, info, info);
       info = sctp_assoc_reverse(wmem_file_scope(), info);
       wmem_map_insert(assoc_info_map, info, info);
@@ -1176,6 +1183,11 @@ get_half_assoc(packet_info *pinfo, uint32_t spt, uint32_t dpt, uint32_t vtag)
     wmem_tree_insert32_array(dirs_by_ptvtag, k, ha);
   }
 
+  /* The pairing is state that is built on the first pass only; later
+   * passes must see the same halves as the first one did. */
+  if (PINFO_FD_VISITED(pinfo))
+    return ha;
+
   /* at this point we have an unmatched half, look for its other half using the ports and IP address */
   k = make_address_key(pinfo->pool, dpt, spt, &(pinfo->dst));
 
@@ -1481,26 +1493,29 @@ sctp_ack_block(packet_info *pinfo, sctp_half_assoc_t *h, tvbuff_t *tvb,
   }
 
 
-  if ((t = (sctp_tsn_t *)wmem_tree_lookup32(h->peer->tsn_acks, framenum))) {
-    for(;t;t = t->next) {
-      uint32_t tsn = t->tsn;
+  if (PINFO_FD_VISITED(pinfo)) {
+    /* The acks were recorded on the first pass; display the ones in range. */
+    if ((t = (sctp_tsn_t *)wmem_tree_lookup32(h->peer->tsn_acks, framenum))) {
+      for(;t;t = t->next) {
+        uint32_t tsn = t->tsn;
 
-      if (sctp_ack_walk_left == 0) {
-        sctp_ack_budget_exhausted(pinfo, acks_tree);
-        break;
+        if (sctp_ack_walk_left == 0) {
+          sctp_ack_budget_exhausted(pinfo, acks_tree);
+          break;
+        }
+        sctp_ack_walk_left--;
+
+        tsn -= h->peer->first_tsn;
+
+        if (t->ack.framenum == framenum && ( (!tsn_start_ptr) || rel_start <= tsn) && tsn <= rel_end)
+          ack_tree(t, acks_tree, tvb, pinfo);
       }
-      sctp_ack_walk_left--;
-
-      tsn -= h->peer->first_tsn;
-
-      if (t->ack.framenum == framenum && ( (!tsn_start_ptr) || rel_start <= tsn) && tsn <= rel_end)
-        ack_tree(t, acks_tree, tvb, pinfo);
     }
 
     return;
   }
 
-  if (PINFO_FD_VISITED(pinfo) || rel_end < rel_start || rel_end - rel_start > 0xffff0000 ) return;
+  if (rel_end < rel_start || rel_end - rel_start > 0xffff0000 ) return;
 
   if (! tsn_start_ptr )
     h->peer->cumm_ack = rel_end + 1;
@@ -2969,16 +2984,32 @@ frag_hash(const void *k)
 }
 
 
-/* Upper bound on the fragments stored for one message; every new fragment
- * costs a walk over the list of the message. */
+/* Upper bound on the fragments waiting for reassembly for one message key;
+ * every new fragment costs a walk over the list of the message. Fragments
+ * whose data was used for a reassembled message no longer count. */
 #define SCTP_MAX_FRAGMENTS_PER_MSG 1024
+/* Upper bound on all fragments, reassembled or not, kept for one message
+ * key: the fragments stay in the list, because later passes show them. */
+#define SCTP_MAX_FRAGMENTS_TOTAL_PER_MSG 16384
 
 /* sctp_frag_msg with a fragment counter. The base structure must be first so
  * that the message can be freed through a sctp_frag_msg pointer. */
 typedef struct _sctp_frag_msg_ext {
   sctp_frag_msg msg;
-  unsigned nfrags;
+  unsigned nfrags;      /* fragments that still hold data */
+  unsigned total_frags; /* all fragments in the list */
 } sctp_frag_msg_ext;
+
+/* Release the data of a fragment used for a reassembled message */
+static void
+release_fragment_data(sctp_frag_msg *msg, sctp_fragment *frag)
+{
+  if (frag->data) {
+    g_free(frag->data);
+    frag->data = NULL;
+    ((sctp_frag_msg_ext *)msg)->nfrags--;
+  }
+}
 
 static void
 frag_free_msgs(sctp_frag_msg *msg)
@@ -3085,6 +3116,7 @@ add_fragment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t tsn,
   if (!msg) {
     sctp_frag_msg_ext *msg_ext = g_new(sctp_frag_msg_ext, 1);
     msg_ext->nfrags = 0;
+    msg_ext->total_frags = 0;
     msg = &msg_ext->msg;
     msg->begins = NULL;
     msg->ends = NULL;
@@ -3143,12 +3175,14 @@ add_fragment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t tsn,
     return NULL;
 
   /* Bound the work done for one message */
-  if (((sctp_frag_msg_ext *)msg)->nfrags >= SCTP_MAX_FRAGMENTS_PER_MSG) {
+  if (((sctp_frag_msg_ext *)msg)->nfrags >= SCTP_MAX_FRAGMENTS_PER_MSG ||
+      ((sctp_frag_msg_ext *)msg)->total_frags >= SCTP_MAX_FRAGMENTS_TOTAL_PER_MSG) {
     col_append_str(pinfo->cinfo, COL_INFO, "(Too many message fragments) ");
     expert_add_info(pinfo, tree, &ei_sctp_too_many_fragments);
     return NULL;
   }
   ((sctp_frag_msg_ext *)msg)->nfrags++;
+  ((sctp_frag_msg_ext *)msg)->total_frags++;
 
   /* create new fragment */
   fragment = g_new(sctp_fragment, 1);
@@ -3470,8 +3504,7 @@ fragment_reassembly(tvbuff_t *tvb, sctp_fragment *fragment,
       fragment_checked_memcpy(message, frag_i, &offset);
 
       /* release fragment data */
-      g_free(frag_i->data);
-      frag_i->data = NULL;
+      release_fragment_data(msg, frag_i);
     }
 
     for (frag_i = msg->fragments;
@@ -3481,8 +3514,7 @@ fragment_reassembly(tvbuff_t *tvb, sctp_fragment *fragment,
       fragment_checked_memcpy(message, frag_i, &offset);
 
       /* release fragment data */
-      g_free(frag_i->data);
-      frag_i->data = NULL;
+      release_fragment_data(msg, frag_i);
     }
 
   } else {
@@ -3493,8 +3525,7 @@ fragment_reassembly(tvbuff_t *tvb, sctp_fragment *fragment,
       fragment_checked_memcpy(message, frag_i, &offset);
 
       /* release fragment data */
-      g_free(frag_i->data);
-      frag_i->data = NULL;
+      release_fragment_data(msg, frag_i);
     }
   }
 
@@ -4656,9 +4687,15 @@ dissect_re_config_chunk(tvbuff_t *chunk_tvb, uint16_t chunk_length, packet_info 
 #define HMAC_OFFSET          (HMAC_ID_OFFSET + HMAC_ID_LENGTH)
 
 static void
-dissect_auth_chunk(tvbuff_t *chunk_tvb, uint16_t chunk_length, proto_tree *chunk_tree, proto_item *chunk_item _U_)
+dissect_auth_chunk(tvbuff_t *chunk_tvb, uint16_t chunk_length, packet_info *pinfo, proto_tree *chunk_tree, proto_item *chunk_item)
 {
   unsigned hmac_length;
+
+  if (chunk_length < CHUNK_HEADER_LENGTH + HMAC_ID_LENGTH + SHARED_KEY_ID_LENGTH) {
+    expert_add_info_format(pinfo, chunk_item, &ei_sctp_chunk_length_bad, "Bogus AUTH chunk length %u < %u", chunk_length,
+                           CHUNK_HEADER_LENGTH + HMAC_ID_LENGTH + SHARED_KEY_ID_LENGTH);
+    return;
+  }
 
   hmac_length = chunk_length - CHUNK_HEADER_LENGTH - HMAC_ID_LENGTH - SHARED_KEY_ID_LENGTH;
   proto_tree_add_item(chunk_tree, hf_shared_key_id, chunk_tvb, SHARED_KEY_ID_OFFSET, SHARED_KEY_ID_LENGTH, ENC_BIG_ENDIAN);
@@ -4977,7 +5014,7 @@ dissect_sctp_chunk(tvbuff_t *chunk_tvb,
     dissect_re_config_chunk(chunk_tvb, length, pinfo, chunk_tree, chunk_item);
     break;
   case SCTP_AUTH_CHUNK_ID:
-    dissect_auth_chunk(chunk_tvb, length, chunk_tree, chunk_item);
+    dissect_auth_chunk(chunk_tvb, length, pinfo, chunk_tree, chunk_item);
     break;
   case SCTP_NR_SACK_CHUNK_ID:
     dissect_nr_sack_chunk(pinfo, chunk_tvb, chunk_tree, chunk_item, flags_item, ha);
@@ -5023,7 +5060,8 @@ dissect_sctp_chunks(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_i
 {
   proto_item *pi;
   tvbuff_t *chunk_tvb;
-  uint16_t length, total_length, remaining_length;
+  uint16_t length;
+  unsigned total_length, remaining_length;
   int last_offset, offset;
   bool sctp_item_length_set;
   assoc_info_t tmpinfo;

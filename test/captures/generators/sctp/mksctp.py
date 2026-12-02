@@ -568,7 +568,8 @@ def build_main(out):
     m.add(frame4(sctp_packet(9201, 9200, 0xeeee0002, [data(1, 0, 0, 0, b'after initack')], 'crc32c'), E1, E2), mark='a7_data')
     m.add(frame4(sctp_packet(9201, 9200, 0xeeee0002, [chunk(14, 1)], 'crc32c'), E1, E2), mark='a7_sc')
     m.add(frame4(sctp_packet(9200, 9201, 0xeeee0002, [chunk(14, 0)], 'crc32c'), E2, E1), mark='a7_sc2')
-    # INIT with a different second tag and port reuse (new association with the same ports)
+    # INIT with the tag of the other direction: it completes the association of the two
+    # SHUTDOWN COMPLETE chunks above (they give only one tag), which is a match by the tags
     m.add(frame4(sctp_packet(9200, 9201, 0, [init_like(1, 0xeeee0003, 100, 1, 1, 1, [])], 'crc32c'), E2, E1), mark='a8_init')
 
     # ---- the higher port number selects the payload dissector (M3UA on 2905) ----
