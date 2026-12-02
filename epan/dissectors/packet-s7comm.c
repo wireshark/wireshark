@@ -20,6 +20,7 @@
 #include <wsutil/strtoi.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 
 #include "packet-s7comm.h"
 #include "packet-s7comm_szl_ids.h"
@@ -3106,6 +3107,10 @@ s7comm_decode_response_read_data(tvbuff_t *tvb, packet_info* pinfo, proto_tree *
         /* Standard */
         for (i = 0; i < item_count; i++) {
             ret_val = tvb_get_uint8(tvb, offset);
+            /* Do not carry the values of the previous item over */
+            tsize = 0;
+            len = 0;
+            len2 = 0;
             if (ret_val == S7COMM_ITEM_RETVAL_RESERVED ||
                 ret_val == S7COMM_ITEM_RETVAL_DATA_OK ||
                 ret_val == S7COMM_ITEM_RETVAL_DATA_ERR
@@ -3809,7 +3814,13 @@ s7comm_decode_plc_controls_updownload(tvbuff_t *tvb,
                         ett_s7comm_data_blockcontrol_status, s7comm_data_blockcontrol_status_fields, ENC_BIG_ENDIAN);
                     offset += 1;
                 }
-                if (dlength > 0) {
+                if (dlength > 0 && dlength < 4) {
+                    /* Too short for the length and the unknown field */
+                    item = proto_tree_add_item(tree, hf_s7comm_data, tvb, offset, dlength, ENC_NA);
+                    data_tree = proto_item_add_subtree(item, ett_s7comm_data);
+                    proto_tree_add_item(data_tree, hf_s7comm_readresponse_data, tvb, offset, dlength, ENC_NA);
+                    offset += dlength;
+                } else if (dlength > 0) {
                     item = proto_tree_add_item(tree, hf_s7comm_data, tvb, offset, dlength, ENC_NA);
                     data_tree = proto_item_add_subtree(item, ett_s7comm_data);
                     proto_tree_add_item(data_tree, hf_s7comm_data_length, tvb, offset, 2, ENC_BIG_ENDIAN);
@@ -3931,8 +3942,9 @@ s7comm_decode_ud_tis_blockstat(tvbuff_t *tvb,
          */
         proto_tree_add_item(td_tree, hf_s7comm_diagdata_req_startaddr_awl, tvb, offset, 2, ENC_BIG_ENDIAN);
         offset += 2;
-        proto_tree_add_item(td_tree, hf_s7comm_tis_blockstat_data, tvb, offset, td_size - 2, ENC_NA);
-        offset += (td_size - 2);
+        td_size = (td_size >= 2) ? td_size - 2 : 0;
+        proto_tree_add_item(td_tree, hf_s7comm_tis_blockstat_data, tvb, offset, td_size, ENC_NA);
+        offset += td_size;
     } else {
         /* TODO: Show unknown data as raw bytes */
         proto_tree_add_item(td_tree, hf_s7comm_tis_blockstat_reserved, tvb, offset, td_size, ENC_NA);
@@ -4275,6 +4287,29 @@ s7comm_decode_ud_tis_param(tvbuff_t *tvb,
  *                                                                   Read job (0x11)
  *
  *******************************************************************************************************/
+/* Decode the data of a nested Replace job. The nested decoder can throw, so
+ * restore the nesting counters in FINALLY. */
+static uint32_t
+// NOLINTNEXTLINE(misc-no-recursion)
+s7comm_decode_nested_replacejob(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                                uint8_t subfunc, uint16_t td_size, uint32_t offset,
+                                unsigned nest)
+{
+    volatile uint32_t new_offset = offset;
+
+    p_set_proto_depth(pinfo, proto_s7comm, nest + 1);
+    increment_dissection_depth(pinfo);
+    TRY {
+        new_offset = s7comm_decode_ud_tis_data(tvb, pinfo, tree, S7COMM_UD_TYPE_REQ, subfunc, td_size, offset);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_s7comm, nest);
+    }
+    ENDTRY;
+    return new_offset;
+}
+
 static uint32_t
 // NOLINTNEXTLINE(misc-no-recursion)
 s7comm_decode_ud_tis_jobs(tvbuff_t *tvb, packet_info* pinfo,
@@ -4339,11 +4374,7 @@ s7comm_decode_ud_tis_jobs(tvbuff_t *tvb, packet_info* pinfo,
                         expert_add_info(pinfo, td_tree, &ei_s7comm_tis_replacejob_too_deep);
                         offset = tvb_reported_length(tvb);
                     } else {
-                        p_set_proto_depth(pinfo, proto_s7comm, nest + 1);
-                        increment_dissection_depth(pinfo);
-                        offset = s7comm_decode_ud_tis_data(tvb, pinfo, td_tree, S7COMM_UD_TYPE_REQ, job_subfunc, job_td_size, offset);
-                        decrement_dissection_depth(pinfo);
-                        p_set_proto_depth(pinfo, proto_s7comm, nest);
+                        offset = s7comm_decode_nested_replacejob(tvb, pinfo, td_tree, job_subfunc, job_td_size, offset, nest);
                     }
                 }
                 break;
@@ -5310,7 +5341,8 @@ s7comm_decode_ud_pbc_bsend_subfunc(tvbuff_t *tvb,
 {
     proto_tree_add_item(data_tree, hf_s7comm_pbc_bsend_len, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
-    proto_tree_add_item(data_tree, hf_s7comm_userdata_data, tvb, offset, dlength - 2, ENC_NA);
+    dlength = (dlength >= 2) ? dlength - 2 : 0;
+    proto_tree_add_item(data_tree, hf_s7comm_userdata_data, tvb, offset, dlength, ENC_NA);
 
     /* dissect data */
     if (tvb_reported_length_remaining(tvb, offset) > 0) {
@@ -5321,7 +5353,7 @@ s7comm_decode_ud_pbc_bsend_subfunc(tvbuff_t *tvb,
         }
     }
 
-    offset += (dlength - 2);
+    offset += dlength;
 
     return offset;
 }
