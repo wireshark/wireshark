@@ -240,19 +240,23 @@ dissect_proxy_proxied_inner(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree,
         }
     }
 
+    struct tcpinfo empty_tcpinfo;
     tvbuff_t* next_tvb = tvb_new_subset_remaining(tvb, offset);
     /* Allow subdissector to perform reassembly. */
     if (pinfo->can_desegment > 0)
         pinfo->can_desegment++;
     switch (ptype) {
     case (PT_TCP):
+        /* The TCP dissector passes a struct tcpinfo, other callers (the
+         * UDP heuristic, Exported PDU) pass none: use an empty one. */
+        memset(&empty_tcpinfo, 0, sizeof(empty_tcpinfo));
         /* Get the TCP conversation data associated with the transporting
          * connection. Note that this means that decode_tcp_ports() can
          * try tcp->server_port from the outer connection as well as
          * the ports from the proxied connection.
          */
         decode_tcp_ports(next_tvb, 0, pinfo, tree, srcport, dstport,
-            get_tcp_conversation_data(conv, pinfo), (struct tcpinfo*)data);
+            get_tcp_conversation_data(conv, pinfo), data ? (struct tcpinfo*)data : &empty_tcpinfo);
         break;
     case (PT_UDP):
         decode_udp_ports(next_tvb, 0, pinfo, tree, srcport, dstport, -1);
@@ -272,7 +276,7 @@ dissect_proxy_proxied_inner(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree,
 
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_proxy_v2_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *proxy_tree, unsigned offset, unsigned next_offset)
+dissect_proxy_v2_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *proxy_tree, unsigned offset, unsigned next_offset, bool in_ssl)
 {
     increment_dissection_depth(pinfo);
     while (offset < next_offset) {
@@ -281,6 +285,13 @@ dissect_proxy_v2_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *proxy_tree, 
         proto_tree *tlv_tree;
         unsigned tlv_end;
 
+        if (next_offset - offset < 3) {
+            proto_tree_add_expert_format(proxy_tree, pinfo, &ei_proxy_header_length_too_small, tvb, offset,
+                                         next_offset - offset, "Truncated TLV");
+            offset = next_offset;
+            break;
+        }
+
         ti_tlv = proto_tree_add_item(proxy_tree, hf_proxy2_tlv, tvb, offset, 3, ENC_NA);
         tlv_tree = proto_item_add_subtree(ti_tlv, ett_proxy2_tlv);
         proto_tree_add_item_ret_uint(tlv_tree, hf_proxy2_tlv_type, tvb, offset, 1, ENC_NA, &type);
@@ -288,20 +299,30 @@ dissect_proxy_v2_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *proxy_tree, 
         proto_tree_add_item_ret_uint(tlv_tree, hf_proxy2_tlv_length, tvb, offset, 2, ENC_BIG_ENDIAN, &length);
         offset += 2;
 
-        proto_item_append_text(ti_tlv, ": (t=%u,l=%d) %s", type, length, val_to_str_const(type, proxy2_tlv_vals ,"Unknown type") );
+        proto_item_append_text(ti_tlv, ": (t=%u,l=%u) %s", type, length, val_to_str_const(type, proxy2_tlv_vals ,"Unknown type") );
+        if (length > next_offset - offset) {
+            /* The TLV must end within the enclosing header or SSL TLV. */
+            proto_tree_add_expert_format(tlv_tree, pinfo, &ei_proxy_header_length_too_small, tvb, offset,
+                                         next_offset - offset, "TLV length exceeds the enclosing header");
+            offset = next_offset;
+            break;
+        }
         proto_item_set_len(ti_tlv, 1 + 2 + length);
 
         proto_tree_add_item(tlv_tree, hf_proxy2_tlv_value, tvb, offset, length, ENC_NA);
         switch (type) {
         case PP2_TYPE_SSL: /* SSL */
             tlv_end = offset + length;
-            if (length >= 5) {
+            if (in_ssl) {
+                /* An SSL TLV cannot contain another one. */
+                expert_add_info(pinfo, ti_tlv, &ei_proxy_nesting);
+            } else if (length >= 5) {
                 proto_tree_add_item(tlv_tree, hf_proxy2_tlv_ssl_client, tvb, offset, 1, ENC_NA);
                 offset += 1;
                 proto_tree_add_item(tlv_tree, hf_proxy2_tlv_ssl_verify, tvb, offset, 4, ENC_BIG_ENDIAN);
                 offset += 4;
                 /* The sub-TLVs end with the SSL TLV. */
-                dissect_proxy_v2_tlv(tvb, pinfo, tlv_tree, offset, tlv_end);
+                dissect_proxy_v2_tlv(tvb, pinfo, tlv_tree, offset, tlv_end, true);
             }
             offset = tlv_end;
         break;
@@ -675,7 +696,7 @@ dissect_proxy_v2_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     /* Do we have additional TLV to parse? */
     if (offset < next_offset) {
         /* TLV */
-        offset = dissect_proxy_v2_tlv(tvb, pinfo, proxy_tree, offset, next_offset);
+        offset = dissect_proxy_v2_tlv(tvb, pinfo, proxy_tree, offset, next_offset, false);
     }
 
     /* If the cmd is LOCAL, then ignore the proxy protocol block,
