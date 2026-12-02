@@ -17,6 +17,7 @@
 #include "config.h"
 
 #include <epan/conversation.h>
+#include <epan/exceptions.h>
 #include <epan/expert.h>
 #include <epan/packet.h>
 #include <epan/proto_data.h>
@@ -927,6 +928,71 @@ raknet_dissect_ACK(tvbuff_t *tvb, packet_info *pinfo,
     return tvb_captured_length(tvb);
 }
 
+/* Key of the per-frame split packet state (proto data key 0 is the system message flag). */
+#define RAKNET_SPLIT_DONE_KEY 1
+
+/*
+ * Add a message fragment to the reassembly and return the reassembled data
+ * if this message completes it.
+ *
+ * pinfo->fragmented is restored when an exception is thrown. A frame can
+ * contain more than one message of a split packet, so on the first pass the
+ * index of the fragment that completed the reassembly is remembered per
+ * frame and split ID, so that later passes treat only that message as the
+ * reassembled one.
+ */
+static tvbuff_t *
+raknet_reassemble_split(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+                        proto_tree *msg_tree, uint32_t split_packet_id,
+                        uint32_t split_packet_index, uint32_t split_packet_count,
+                        unsigned payload_octets)
+{
+    bool save_fragmented = pinfo->fragmented;
+    tvbuff_t *volatile next_tvb = NULL;
+
+    pinfo->fragmented = true;
+
+    TRY {
+        fragment_head *frag_msg =
+            fragment_add_seq_check(&raknet_reassembly_table,
+                                   tvb, offset, pinfo,
+                                   split_packet_id,
+                                   NULL,
+                                   split_packet_index,
+                                   payload_octets,
+                                   split_packet_index != split_packet_count - 1);
+
+        if (frag_msg && frag_msg->reassembled_in == pinfo->num) {
+            wmem_map_t *completed = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_raknet, RAKNET_SPLIT_DONE_KEY);
+            uint32_t *completed_index = completed ?
+                (uint32_t *)wmem_map_lookup(completed, GUINT_TO_POINTER(split_packet_id)) : NULL;
+
+            if (!completed_index && !PINFO_FD_VISITED(pinfo)) {
+                if (!completed) {
+                    completed = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+                    p_add_proto_data(wmem_file_scope(), pinfo, proto_raknet, RAKNET_SPLIT_DONE_KEY, completed);
+                }
+                completed_index = wmem_new(wmem_file_scope(), uint32_t);
+                *completed_index = split_packet_index;
+                wmem_map_insert(completed, GUINT_TO_POINTER(split_packet_id), completed_index);
+            } else if (completed_index && *completed_index != split_packet_index) {
+                /* Another message of this frame completed it. */
+                frag_msg = NULL;
+            }
+        }
+
+        next_tvb =
+            process_reassembled_data(tvb, offset, pinfo, "Reassembled packet",
+                                     frag_msg, &raknet_frag_items, NULL, msg_tree);
+    }
+    FINALLY {
+        pinfo->fragmented = save_fragmented;
+    }
+    ENDTRY;
+
+    return next_tvb;
+}
+
 static int
 raknet_dissect_common_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *raknet_tree, void *data)
 {
@@ -1006,11 +1072,9 @@ raknet_dissect_common_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *rak
     }
 
     if (has_split_packet) {
-        bool save_fragmented;
         uint32_t split_packet_count;
         uint32_t split_packet_id;
         uint32_t split_packet_index;
-        fragment_head *frag_msg;
 
 
         proto_tree_add_item_ret_uint(msg_tree, hf_raknet_split_packet_count, tvb,
@@ -1028,23 +1092,9 @@ raknet_dissect_common_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *rak
         /*
          * Reassemble the fragmented packet.
          */
-        save_fragmented = pinfo->fragmented;
-        pinfo->fragmented = true;
-
-        frag_msg =
-            fragment_add_seq_check(&raknet_reassembly_table,
-                                   tvb, offset, pinfo,
-                                   split_packet_id,
-                                   NULL,
-                                   split_packet_index,
-                                   payload_octets,
-                                   split_packet_index != split_packet_count - 1);
-
-        next_tvb =
-            process_reassembled_data(tvb, offset, pinfo, "Reassembled packet",
-                                     frag_msg, &raknet_frag_items, NULL, msg_tree);
-
-        pinfo->fragmented = save_fragmented;
+        next_tvb = raknet_reassemble_split(tvb, offset, pinfo, msg_tree,
+                                           split_packet_id, split_packet_index,
+                                           split_packet_count, payload_octets);
 
         if (next_tvb) {
             /*
@@ -1309,14 +1359,10 @@ raknet_dissect_connected_message(tvbuff_t *tvb, packet_info *pinfo,
             offset += 4;
         }
 
-        if (raknet_tree) {
-            bool is_ACK = true;
-            return raknet_dissect_ACK(tvb_new_subset_remaining(tvb, offset),
-                                      pinfo, raknet_tree, &is_ACK);
-        }
-        else {
-            return tvb_captured_length(tvb);
-        }
+        /* Also without a tree, for the Info column. */
+        bool is_ACK = true;
+        return raknet_dissect_ACK(tvb_new_subset_remaining(tvb, offset),
+                                  pinfo, raknet_tree, &is_ACK);
     }
     else if (msg_type & (1 << 5)) { /* isNAK */
         static int * const nak_flds[] = {
@@ -1334,14 +1380,10 @@ raknet_dissect_connected_message(tvbuff_t *tvb, packet_info *pinfo,
                                ett_raknet_packet_type, nak_flds, ENC_NA);
         offset += 1;
 
-        if (raknet_tree) {
-            bool is_ACK = false;
-            return raknet_dissect_ACK(tvb_new_subset_remaining(tvb, offset),
-                                      pinfo, raknet_tree, &is_ACK);
-        }
-        else {
-            return tvb_captured_length(tvb);
-        }
+        /* Also without a tree, for the Info column. */
+        bool is_ACK = false;
+        return raknet_dissect_ACK(tvb_new_subset_remaining(tvb, offset),
+                                  pinfo, raknet_tree, &is_ACK);
     }
     else {
         /*
