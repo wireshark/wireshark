@@ -125453,11 +125453,16 @@ class TestDissectPfcpCoverage:
         assert stdout.split(',')[0].strip() == '001010000000011'
 
     def test_pfcp_coverage_many_seids(self, cmd_tshark, capture_file, test_env):
-        '''A message with 70 F-SEIDs: only 64 are kept for the session
-        tracking, which says so; the tracking cost stays small.'''
+        '''Only the first 4 F-SEIDs of a message are kept for the session
+        tracking; a message with more says so, in one and two passes
+        (frame 621 has 70 F-SEIDs, frames 82 and 616 have 5 or more).
+        Without session tracking there is no cap and no expert info.'''
         stdout = self.tshark(cmd_tshark, capture_file, test_env, *self.SESSION,
                 '-Y', '_ws.expert.message contains "Too many SEIDs"', '-Tfields', '-eframe.number')
-        assert stdout.splitlines() == ['621']
+        assert stdout.splitlines() == ['82', '616', '621']
+        stdout = self.tshark(cmd_tshark, capture_file, test_env, '-2', *self.SESSION,
+                '-Y', '_ws.expert.message contains "Too many SEIDs"', '-Tfields', '-eframe.number')
+        assert stdout.splitlines() == ['82', '616', '621']
         stdout = self.tshark(cmd_tshark, capture_file, test_env,
                 '-Y', '_ws.expert.message contains "Too many SEIDs"', '-Tfields', '-eframe.number')
         assert count_output(stdout) == 0

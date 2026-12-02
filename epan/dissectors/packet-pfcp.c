@@ -1671,6 +1671,7 @@ typedef struct pfcp_session_args {
     pfcp_rule_ids_t last_rule_ids;
     const char *imsi;
     wmem_list_t *fteid_list;    /* GTP-U F-TEIDs (gtp_fteid_t) of the message */
+    unsigned fseid_count;       /* F-SEID IEs seen in the message */
 } pfcp_session_args_t;
 
 typedef struct _pfcp_hdr {
@@ -2327,8 +2328,10 @@ static const value_string pfcp_ie_type[] = {
 
 static value_string_ext pfcp_ie_type_ext = VALUE_STRING_EXT_INIT(pfcp_ie_type);
 
-/* Maximum number of SEIDs and of IP addresses collected per message */
-#define PFCP_MAX_TRACKED_PER_MSG 64
+/* Maximum number of F-SEID IEs of a message used for session tracking. Each
+ * can bring one SEID and two addresses, and pfcp_fill_map() stores their
+ * cross product, so at most 4 * 8 = 32 map entries per message. */
+#define PFCP_MAX_TRACKED_PER_MSG 4
 /* Maximum nesting of grouped IEs */
 #define PFCP_MAX_GROUPED_DEPTH 16
 
@@ -4447,15 +4450,18 @@ dissect_pfcp_f_seid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_i
     }
 
     if (g_pfcp_session) {
+        bool too_many = ++args->fseid_count > PFCP_MAX_TRACKED_PER_MSG;
+        if (too_many) {
+            /* Bound the (IP x SEID) cross product built by pfcp_fill_map().
+             * Counting the IEs does not depend on the session state, so the
+             * expert info is the same on every pass. */
+            expert_add_info(pinfo, item, &ei_pfcp_too_many_seids);
+        }
         session = GPOINTER_TO_UINT(wmem_map_lookup(pfcp_session_table, GUINT_TO_POINTER(pinfo->num)));
         if (!session) {
             /* We save the seid so that we could assignate its corresponding session ID later */
             args->last_seid = seid_cp;
-            if (wmem_list_count(args->seid_list) >= PFCP_MAX_TRACKED_PER_MSG ||
-                wmem_list_count(args->ip_list) >= PFCP_MAX_TRACKED_PER_MSG) {
-                /* Bound the (IP x SEID) cross product built by pfcp_fill_map() */
-                expert_add_info(pinfo, item, &ei_pfcp_too_many_seids);
-            } else {
+            if (!too_many) {
                 if (!pfcp_seid_exists(seid_cp, args->seid_list)) {
                     seid = wmem_new(pinfo->pool, uint64_t);
                     *seid = seid_cp;
