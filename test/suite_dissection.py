@@ -139322,6 +139322,39 @@ class TestDissectRtmpt:
                 '-Tfields', '-eframe.number', '-e_ws.col.info')
         assert lines == ['316\tVideo Data', '321\tVideo Data', "323\tplay('mid')", '324\tVideo Data']
 
+    def test_rtmpt_robustness(self, cmd_tshark, capture_file, test_env):
+        '''The synthetic capture rtmpt_robustness.pcap.gz: AMF0 values
+        nested 60 deep in an HTTP application/x-amf body (frame 4) and in an
+        RTMP command message (frame 12), AMF3 values with a string reference
+        and a ByteArray (frame 8), and an RTMP stream whose first command
+        message is cut short, followed in the same segment by a Set Chunk
+        Size message and then by a 600 byte message (frames 16-17). Checks,
+        in one pass and with -2: frames 4 and 12 stop at the amf.nesting
+        expert ("AMF: Bound the nesting of AMF0 and AMF3 values"), the AMF3
+        string reference, integer, ByteArray and integer decode in order,
+        and the Set Chunk Size after the malformed message is still seen, so
+        the 600 byte message of frame 17 is one message ("RTMPT: Fix
+        exception handling and AMF decoding").'''
+        def run(passes, *args):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtmpt_robustness.pcap.gz'), *args,
+                ), encoding='utf-8', env=test_env, timeout=120)
+        for passes in ((), ('-2',)):
+            out = run(passes, '-Y', 'amf.nesting', '-Tfields', '-eframe.number')
+            assert out.split() == ['4', '12']
+            out = run(passes, '-Y', 'frame.number == 8', '-V')
+            assert [l.strip() for l in out.splitlines()
+                    if l.strip().startswith(('String reference:', 'Integer:', 'ByteArray:'))] == [
+                'String reference: 1', 'Integer: 5', 'ByteArray: 616263', 'Integer: 7']
+            out = run(passes, '-Y', 'frame.number >= 16', '-Tfields', '-eframe.number', '-e_ws.col.info')
+            rows = out.splitlines()
+            assert len(rows) == 2
+            assert rows[0].endswith('Set Chunk Size 1000')
+            assert rows[1].startswith('17\ta') and 'a' * 500 in rows[1]
+            out = run(passes, '-Y', '_ws.malformed', '-Tfields', '-eframe.number')
+            assert out.split() == ['4', '12', '16']
+
+
 
 class TestDissectQuicDecrypt:
     '''Decrypted QUIC, from the synthetic capture quic_decrypt_coverage.pcapng.gz.
