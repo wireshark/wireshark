@@ -848,18 +848,20 @@ static unsigned get_reply_chunk_count(tvbuff_t *tvb, unsigned offset)
 static void add_rdma_read_segment(wmem_allocator_t* allocator, wmem_array_t *p_read_list,
         rdma_segment_t *p_rdma_segment)
 {
-    unsigned i;
+    unsigned count;
     rdma_segment_t *p_segment;
     rdma_chunk_t *p_rdma_chunk = NULL;
 
-    /* Look for correct chunk where to insert the segment */
-    for (i=0; i<wmem_array_get_count(p_read_list); i++) {
-        p_rdma_chunk = (rdma_chunk_t *)wmem_array_index(p_read_list, i);
+    /*
+     * The segments of a read chunk are adjacent in the read list, so only
+     * the last chunk needs to be checked (a scan of all chunks would be
+     * quadratic in the number of segments).
+     */
+    count = wmem_array_get_count(p_read_list);
+    if (count > 0) {
+        p_rdma_chunk = (rdma_chunk_t *)wmem_array_index(p_read_list, count - 1);
         p_segment = (rdma_segment_t *)wmem_array_index(p_rdma_chunk->segments, 0);
-        if (p_segment->xdrpos == p_rdma_segment->xdrpos) {
-            /* Found correct read chunk */
-            break;
-        } else {
+        if (p_segment->xdrpos != p_rdma_segment->xdrpos) {
             p_rdma_chunk = NULL;
         }
     }
