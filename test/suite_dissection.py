@@ -133008,6 +133008,27 @@ class TestDissectRdpdr:
         assert rows[-1][1:] == ['RDPDR', 'C:, status=0x0']
         assert ['168', 'RDPDR', 'Device list announce'] in rows
 
+    def test_rdpdr_dosname_utf8(self, cmd_tshark, capture_file, test_env):
+        '''Capture rdp_dr_dosname.pcapng.gz: device announcements whose 8 byte DOS
+        name is not valid UTF-8 (each bad byte becomes a 3 byte replacement
+        character). The whole name is kept: the Printer Using XPS and Device Reply
+        PDUs show it in full, in one pass and with -2.'''
+        run = lambda *a: subprocess.check_output((cmd_tshark, '-r', capture_file('rdp_dr_dosname.pcapng.gz'), *a),
+                encoding='utf-8', env=test_env, timeout=120)
+        names = {7: 'ABC' + '\ufffd' * 5, 8: 'ab' + '\ufffd' * 6, 9: 'COM1'}
+        for passes in ((), ('-2',)):
+            stdout = run(*passes, '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number')
+            assert count_output(stdout) == 0
+            stdout = run(*passes, '-Tfields', '-eframe.number', '-e_ws.col.info', '-erdpdr.dosname', '-erdpdr.device')
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 9
+            for i, did in enumerate((7, 8, 9)):
+                name = names[did]
+                assert rows[3 * i][1:] == ['Device list announce', name, '']
+                assert rows[3 * i + 1][1:] == ['PAKID_PRN_USING_XPS ' + name, '', name]
+                assert rows[3 * i + 2][1:] == [name + ', status=0x0', '', '']
+
 
 class TestDissectRdpDrdynvc:
     '''RDP dynamic virtual channels (DRDYNVC) from the synthetic capture
