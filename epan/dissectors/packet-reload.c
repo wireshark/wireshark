@@ -1451,7 +1451,7 @@ dissect_icecandidates(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsig
     uint16_t iceextensions_length;
     uint8_t foundation_length;
     uint8_t candtype;
-    uint16_t icecandidate_offset = 0;
+    uint32_t icecandidate_offset = 0;
     /* compute the length */
     ipaddressport_length = tvb_get_uint8(tvb, offset+local_offset+icecandidates_offset+icecandidate_offset+1);
     icecandidate_offset += 2 + ipaddressport_length;
@@ -1764,7 +1764,7 @@ static int dissect_datavalue(int anchor, tvbuff_t *tvb, packet_info *pinfo, prot
       hf = anchor;
     }
 
-    if (1+4+value_length > length) {
+    if ((uint64_t)1+4+value_length > length) {
       ti_datavalue = proto_tree_add_item(tree, hf, tvb, offset, length, ENC_NA);
       expert_add_info_format(pinfo, ti_datavalue, &ei_reload_truncated_field, "Truncated DataValue");
       return length;
@@ -2093,7 +2093,7 @@ dissect_storeddata(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned
 
   storeddata_length = tvb_get_ntohl(tvb, offset);
 
-  if (storeddata_length + 4 > length) {
+  if ((uint64_t)storeddata_length + 4 > length) {
     ti_storeddata = proto_tree_add_item(tree, hf, tvb, offset, length, ENC_NA);
     expert_add_info_format(pinfo, ti_storeddata, &ei_reload_truncated_field, "Truncated StoredData");
     return length;
@@ -2186,7 +2186,7 @@ dissect_kinddata(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned o
   }
 
   values_length = tvb_get_ntohl(tvb, offset + 4 + 8);
-  if (12 + values_length > length) {
+  if ((uint64_t)16 + values_length > length) {
     ti_kinddata = proto_tree_add_item(tree, hf, tvb, offset, length, ENC_NA);
     expert_add_info_format(pinfo, ti_kinddata, &ei_reload_truncated_field, "Truncated kind data");
     return length;
@@ -2351,7 +2351,7 @@ dissect_storereq(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned o
 
   kind_data_length = tvb_get_ntohl(tvb, offset + local_offset);
   local_offset += 4;
-  if (local_offset + kind_data_length > length) {
+  if ((uint64_t)local_offset + kind_data_length > length) {
     ti_storereq = proto_tree_add_item(tree, hf_reload_storereq, tvb, offset, length, ENC_NA);
     expert_add_info_format(pinfo, ti_storereq, &ei_reload_truncated_field, "Truncated StoreReq: kind_data too long");
     return length;
@@ -2563,7 +2563,7 @@ dissect_fetchans(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned o
   uint32_t    kind_responses_offset = 0;
 
   kind_responses_length = tvb_get_ntohl(tvb, offset);
-  if (4 + kind_responses_length > length) {
+  if ((uint64_t)4 + kind_responses_length > length) {
     ti_fetchans = proto_tree_add_item(tree, hf_reload_fetchans, tvb, offset, length, ENC_NA);
     expert_add_info_format(pinfo, ti_fetchans, &ei_reload_truncated_field, "Truncated FetchAns");
     return length;
