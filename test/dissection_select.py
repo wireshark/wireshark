@@ -15,9 +15,18 @@ the dissector files each mapped class exercises. Every other class runs.
 A mapped class runs when one of its dissector files changed (or a header
 such a file includes, or another member of its family in FAMILIES), when
 the wiretap reader of a file format it reads changed, when its own lines
-in suite_dissection.py changed, when a test data file it names changed (a
-capture, a file in a capture directory, a baseline, a key file, ...), or
-when it is not in the map.
+in suite_dissection.py changed, when a module-level definition it uses
+changed (see below), when a test data file it names changed (a capture,
+a file in a capture directory, a baseline, a key file, ...), or when it
+is not in the map.
+
+Module-level code of suite_dissection.py is compared as parsed code,
+without positions and comments: a changed, added or removed definition
+(a constant, function, class or import) selects the classes that use its
+name, directly or through other definitions, so that a constant added
+for a new class selects only that class. Any other change to module-level
+code (other statements, pytestmark, pytest hooks, autouse fixtures) can
+affect every class, and all tests run.
 
 Changes outside the dissectors:
   - GUI code and resources, documentation and the other test suites
@@ -28,8 +37,7 @@ Changes outside the dissectors:
     mapped classes (--changed-since-sample, 25 by default). The sample is
     seeded with the diff base, so a rerun runs the same classes, while
     different changes run different ones.
-All tests run when the changed files cannot be determined or when
-module-level code of suite_dissection.py changed.
+All tests run when the changed files cannot be determined.
 '''
 
 import ast
@@ -53,6 +61,8 @@ COVERAGE_TAG = '_coverage'
 DISSECTOR_DIRS = ('epan/dissectors/', 'plugins/epan/')
 WIRETAP_DIRS = ('wiretap/', 'plugins/wiretap/')
 DEFAULT_SAMPLE = 25
+# Module-level names that apply to every test of the module.
+MODULE_WIDE_NAMES = {'pytestmark'}
 # Files that cannot change what tshark dissects. resources/protocols is not
 # one of them: dissectors load DTDs, RADIUS dictionaries, ... from there.
 NO_DISSECTION_DIRS = ('ui/qt/', 'ui/stratoshark/', 'ui/logray/', 'ui/macosx/',
@@ -145,6 +155,90 @@ def parse_classes(source=None):
         classes.append(SuiteClass(node.name, first, node.end_lineno, caps, strings,
                                   marked))
     return classes
+
+
+def _used_names(node):
+    '''The names that node uses: variables, and fixtures as parameters.'''
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} | \
+        {n.arg for n in ast.walk(node) if isinstance(n, ast.arg)}
+
+
+def _defined_names(stmt):
+    '''[(name, dump of its definition)] for a module-level statement that
+    only defines names, or None for one that can affect the whole module.
+    The dumps leave out positions, so that moving a definition does not
+    change it.'''
+    if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+        if any(a.name == '*' for a in stmt.names):
+            return None
+        prefix = f'{stmt.module}:{stmt.level}:' if isinstance(stmt, ast.ImportFrom) else ''
+        # Each name separately, so that adding a name to an import changes
+        # only that name.
+        return [(a.asname or a.name.split('.')[0], prefix + ast.dump(a))
+                for a in stmt.names]
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        autouse = any(isinstance(k, ast.keyword) and k.arg == 'autouse'
+                      for d in stmt.decorator_list for k in ast.walk(d))
+        if autouse or stmt.name.startswith('pytest_'):
+            return None
+        return [(stmt.name, ast.dump(stmt))]
+    if isinstance(stmt, ast.ClassDef):
+        # Only whether it is there: changes to a class are found by its
+        # lines (see _changed_names), which is much faster.
+        return [(stmt.name, 'class')]
+    if isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+        targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+        names = []
+        for target in targets:
+            for n in ast.walk(target):
+                if isinstance(n, ast.Name):
+                    names.append(n.id)
+                elif not isinstance(n, (ast.Tuple, ast.List, ast.Starred,
+                                        ast.expr_context)):
+                    return None     # an attribute or a subscript
+        if not names or MODULE_WIDE_NAMES & set(names):
+            return None
+        return [(name, ast.dump(stmt)) for name in names]
+    return None
+
+
+def _definitions(tree):
+    '''({name: dumps of its definitions}, {name: names its definitions
+    use}, [dumps of the statements that can affect the whole module]) for
+    the module-level statements of tree, without the module docstring.'''
+    defs, uses, other = {}, {}, []
+    for i, stmt in enumerate(tree.body):
+        if i == 0 and isinstance(stmt, ast.Expr) and \
+                isinstance(stmt.value, ast.Constant):
+            continue
+        names = _defined_names(stmt)
+        if names is None:
+            other.append(ast.dump(stmt))
+            continue
+        for name, dump in names:
+            defs.setdefault(name, []).append(dump)
+            uses.setdefault(name, set()).update(_used_names(stmt))
+    return defs, uses, other
+
+
+def _changed_names(old_tree, new_tree, changed_classes=()):
+    '''(names whose module-level definitions differ between old_tree and
+    new_tree, those names with the definitions that use one of them,
+    directly or through others), or None if a module-level statement that
+    can affect the whole module differs. Classes count as changed when
+    they were added or removed, or when they are in changed_classes.'''
+    old_defs, _, old_other = _definitions(old_tree)
+    new_defs, uses, new_other = _definitions(new_tree)
+    if sorted(old_other) != sorted(new_other):
+        return None
+    direct = {n for n in old_defs.keys() | new_defs.keys()
+              if old_defs.get(n) != new_defs.get(n)}
+    changed = direct | set(changed_classes)
+    while True:
+        more = {n for n, used in uses.items() if n not in changed and used & changed}
+        if not more:
+            return direct, changed
+        changed |= more
 
 
 def _git(*args):
@@ -262,9 +356,21 @@ def select(ref, sample=DEFAULT_SAMPLE):
     covered = set()
     for cls in classes:
         covered.update(range(cls.first, cls.last + 1))
+    direct, changed = set(), set()
     if lines - covered:
-        return set(), (f'--changed-since={ref}: running all tests '
-                       f'(module-level code of {SUITE_REL} changed)')
+        try:
+            old_tree = ast.parse(_git('show', f'{base}:{SUITE_REL}'))
+            with open(SUITE, encoding='utf-8') as f:
+                new_tree = ast.parse(f.read())
+        except (OSError, SyntaxError, subprocess.CalledProcessError) as e:
+            return set(), f'--changed-since={ref}: running all tests ({e})'
+        names = _changed_names(old_tree, new_tree,
+                               {cls.name for cls in classes
+                                if lines & set(range(cls.first, cls.last + 1))})
+        if names is None:
+            return set(), (f'--changed-since={ref}: running all tests '
+                           f'(module-level code of {SUITE_REL} changed)')
+        direct, changed = names
 
     readers = {f for v in dissection_map.values() for f in v
                if f.startswith(WIRETAP_DIRS)}
@@ -275,15 +381,21 @@ def select(ref, sample=DEFAULT_SAMPLE):
     for cls in mapped:
         if cls.name not in dissection_map or \
                 lines & set(range(cls.first, cls.last + 1)) or \
+                cls.name in changed or \
                 data_names & set(cls.strings) or \
                 sources & set(dissection_map[cls.name]):
             run.add(cls.name)
     note = ''
+    module_names = sorted(direct - {cls.name for cls in classes})
+    if module_names:
+        note = f', with the users of {", ".join(module_names[:3])}'
+        if len(module_names) > 3:
+            note += f' and {len(module_names) - 3} more'
     if other:
         rest = sorted(cls.name for cls in mapped if cls.name not in run)
         picked = random.Random(base).sample(rest, min(sample, len(rest)))
         run.update(picked)
-        note = f', including a sample of {len(picked)} for {other[0]}'
+        note += f', including a sample of {len(picked)} for {other[0]}'
         if len(other) > 1:
             note += f' and {len(other) - 1} more files'
     skip = {cls.name for cls in mapped} - run

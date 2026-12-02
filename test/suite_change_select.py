@@ -3,7 +3,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-'''Self-tests of the affected_by selection in change_select.py.'''
+'''Self-tests of the change selection in change_select.py and dissection_select.py.'''
+
+import ast
 
 import dissection_select
 from change_select import TSHARK, Changes
@@ -73,3 +75,109 @@ class TestDissectionClassify:
             ['wiretap/vwr.c', 'wiretap/pcapng.c'], readers)
         assert sources == {'wiretap/vwr.c'}
         assert other == ['wiretap/pcapng.c']
+
+
+BASE_SUITE = '''
+"""Docstring."""
+import subprocess
+from helpers import count_output
+
+OPTS = ('-o', 'a:1')
+CAPTURE = 'old.pcap'
+
+
+def run(cmd):
+    return subprocess.run(cmd, check=True)
+
+
+def run_opts(cmd):
+    return run([*cmd, *OPTS])
+
+
+@pytest.fixture
+def lines():
+    return 3
+
+
+class TestA:
+    def test_a(self):
+        run_opts(['a'])
+
+
+class TestB:
+    def test_b(self, lines):
+        assert count_output(CAPTURE) == lines
+
+
+class TestC:
+    def test_c(self):
+        run(['c'])
+'''
+
+
+def changed_names(new, old=BASE_SUITE):
+    names = dissection_select._changed_names(ast.parse(old), ast.parse(new))
+    return names and names[1]
+
+
+def edit(*pairs):
+    source = BASE_SUITE
+    for old, new in pairs:
+        assert source.count(old) == 1, old
+        source = source.replace(old, new)
+    return source
+
+
+class TestModuleChanges:
+    def test_unchanged(self):
+        assert changed_names(BASE_SUITE) == set()
+
+    def test_comments_and_moves(self):
+        # Neither comments, the docstring nor the order of definitions count.
+        moved = edit(("OPTS = ('-o', 'a:1')\n", ''),
+                     ('"""Docstring."""', '"""Another."""\n# A comment'),
+                     ('class TestC:', "OPTS = ('-o', 'a:1')  # Moved\n\n\nclass TestC:"))
+        assert changed_names(moved) == set()
+
+    def test_new_constant(self):
+        # A constant for a new class selects only that class.
+        new = BASE_SUITE + "\n\nNEW = 'new.pcap'\n\n\nclass TestNew:\n    X = NEW\n"
+        assert changed_names(new) == {'NEW', 'TestNew'}
+
+    def test_changed_constant(self):
+        assert changed_names(edit(("'old.pcap'", "'new.pcap'"))) == {'CAPTURE', 'TestB'}
+
+    def test_chain(self):
+        # TestA uses OPTS through run_opts; TestC uses run, which does not.
+        assert changed_names(edit(("'a:1'", "'a:2'"))) == {'OPTS', 'run_opts', 'TestA'}
+        assert changed_names(edit(('check=True', 'check=False'))) == \
+            {'run', 'run_opts', 'TestA', 'TestC'}
+
+    def test_import(self):
+        added = edit(('import count_output', 'import count_output, grep_output'))
+        assert changed_names(added) == {'grep_output'}
+        removed = edit(('import subprocess\n', ''))
+        assert changed_names(removed) == {'subprocess', 'run', 'run_opts', 'TestA', 'TestC'}
+
+    def test_fixture(self):
+        assert changed_names(edit(('return 3', 'return 4'))) == {'lines', 'TestB'}
+
+    def test_removed_definition(self):
+        removed = edit(('def run_opts(cmd):\n    return run([*cmd, *OPTS])\n', ''))
+        assert changed_names(removed) == {'run_opts', 'TestA'}
+
+    def test_module_wide(self):
+        for new in (edit(('@pytest.fixture\n', '@pytest.fixture(autouse=True)\n')),
+                    BASE_SUITE + '\npytestmark = pytest.mark.slow\n',
+                    BASE_SUITE + '\nsys.path.insert(0, "x")\n',
+                    BASE_SUITE + '\ndef pytest_collection_modifyitems(items):\n    pass\n',
+                    BASE_SUITE + '\nOPTS[0] = 1\n',
+                    BASE_SUITE + '\nfrom os import *\n'):
+            assert changed_names(new) is None, new
+
+    def test_classes(self):
+        # A subclass runs when its base class changed.
+        sub = BASE_SUITE + '\n\nclass TestD(TestC):\n    pass\n'
+        names = dissection_select._changed_names(ast.parse(sub), ast.parse(sub), {'TestC'})
+        assert names[1] == {'TestC', 'TestD'}
+        assert changed_names(edit(('class TestC:\n    def test_c(self):\n        run([\'c\'])\n', ''))) == {'TestC'}
