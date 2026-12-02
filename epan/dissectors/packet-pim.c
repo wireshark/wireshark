@@ -18,6 +18,7 @@
 #include <epan/to_str.h>
 #include <epan/tfs.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/iana-info.h>
 #include <wsutil/array.h>
 #include "packet-igmp.h"
@@ -506,13 +507,21 @@ pim_dissect_nested(dissector_handle_t handle, tvbuff_t *next_tvb, packet_info *p
     }
     p_set_proto_depth(pinfo, proto_pim, depth + 1);
     increment_dissection_depth(pinfo);
-    call_dissector(handle, next_tvb, pinfo, use_main_tree ? tree : pimopt_tree);
-    decrement_dissection_depth(pinfo);
-    p_set_proto_depth(pinfo, proto_pim, depth);
+    TRY {
+        call_dissector(handle, next_tvb, pinfo, use_main_tree ? tree : pimopt_tree);
+    }
+    FINALLY {
+        /* Restore the counters even if the nested packet throws, so a
+         * caller that catches the exception (e.g. rpcap) does not see
+         * them leak into the following packets of the frame. */
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_pim, depth);
+    }
+    ENDTRY;
 }
 
 static int
-dissect_pimv1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_) {
+dissect_pimv1_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree) {
     uint32_t pim_type;
     uint8_t pim_ver;
     unsigned length, pim_length;
@@ -1104,7 +1113,7 @@ dissect_pim_addr(packet_info *pinfo, proto_tree* tree, tvbuff_t *tvb, int offset
  * from the draft in question, not from RFC 2362, should be used).
  */
 static int
-dissect_pim(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_) {
+dissect_pim_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree) {
     unsigned offset = 0;
     uint8_t pim_typever;
     uint8_t pim_subtype;
@@ -1716,6 +1725,7 @@ dissect_pim(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             proto_tree_add_item(opt_tree, hf_pim_optiontype1, tvb, offset, 2, ENC_BIG_ENDIAN);
             proto_tree_add_item(opt_tree, hf_pim_optionlength, tvb, offset + 2, 2, ENC_BIG_ENDIAN);
             offset += 4;
+            const int opt_end = offset + opt_len;
             switch(pfm_opt){
                 case PIM_PFM_GROUP_SOURCE:
                 {
@@ -1742,9 +1752,10 @@ dissect_pim(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
                     if (opt_len)
                         proto_tree_add_item(opt_tree, hf_pim_optionvalue, tvb,
                                             offset, opt_len, ENC_NA);
-                    offset += opt_len;
                     break;
             }
+            /* The option length governs where the next option starts */
+            offset = opt_end;
         }
         proto_item_append_text(tiopt, ": %u", opt_count);
     breakbreak12:
@@ -1795,6 +1806,38 @@ dissect_pim(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     }
 done:
     return tvb_captured_length(tvb);
+}
+
+/*
+ * The Register paths make the columns non-writable so that the
+ * encapsulated packet does not overwrite the PIM information. Restore
+ * the previous state on every exit, including exceptions, so that later
+ * PDUs in the same frame (e.g. rpcap) can write the columns.
+ */
+static int
+dissect_pim_restore_cols(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool v1)
+{
+    bool writable = col_get_writable(pinfo->cinfo, -1);
+    volatile int ret = 0;
+
+    TRY {
+        ret = v1 ? dissect_pimv1_message(tvb, pinfo, tree) : dissect_pim_message(tvb, pinfo, tree);
+    }
+    FINALLY {
+        col_set_writable(pinfo->cinfo, -1, writable);
+    }
+    ENDTRY;
+    return ret;
+}
+
+static int
+dissect_pimv1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_) {
+    return dissect_pim_restore_cols(tvb, pinfo, tree, true);
+}
+
+static int
+dissect_pim(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_) {
+    return dissect_pim_restore_cols(tvb, pinfo, tree, false);
 }
 
 void
