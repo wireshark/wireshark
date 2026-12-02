@@ -3525,7 +3525,9 @@ dissect_smb2_file_full_ea_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 			break;
 		}
 
-		if (ckd_add(&offset, start_offset, next_offset)) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < (uint32_t)(offset - start_offset) ||
+		    ckd_add(&offset, start_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			break;
@@ -4973,13 +4975,16 @@ dissect_smb2_notify_data_out(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *
 		if (length) {
 			proto_tree_add_item(tree, hf_smb2_filename,
 			    tvb, offset, length, ENC_UTF_16|ENC_LITTLE_ENDIAN);
+			offset += length;
 		}
 
 		if (!next_offset) {
 			break;
 		}
 
-		if (ckd_add(&offset, start_offset, next_offset)) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < offset - start_offset ||
+		    ckd_add(&offset, start_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			break;
@@ -5233,8 +5238,9 @@ static void dissect_smb2_file_directory_info(tvbuff_t *tvb, packet_info *pinfo, 
 			return;
 		}
 
-		offset = old_offset+next_offset;
-		if (offset < old_offset) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < offset - old_offset ||
+		    ckd_add(&offset, old_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			return;
@@ -5327,8 +5333,9 @@ static void dissect_smb2_full_directory_info(tvbuff_t *tvb, packet_info *pinfo, 
 			return;
 		}
 
-		offset = old_offset+next_offset;
-		if (offset < old_offset) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < offset - old_offset ||
+		    ckd_add(&offset, old_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			return;
@@ -5437,8 +5444,9 @@ static void dissect_smb2_both_directory_info(tvbuff_t *tvb, packet_info *pinfo, 
 			return;
 		}
 
-		offset = old_offset+next_offset;
-		if (offset < old_offset) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < offset - old_offset ||
+		    ckd_add(&offset, old_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			return;
@@ -5496,8 +5504,9 @@ static void dissect_smb2_file_name_info(tvbuff_t *tvb, packet_info *pinfo, proto
 			return;
 		}
 
-		offset = old_offset+next_offset;
-		if (offset < old_offset) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < offset - old_offset ||
+		    ckd_add(&offset, old_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			return;
@@ -5614,8 +5623,9 @@ static void dissect_smb2_id_both_directory_info(tvbuff_t *tvb, packet_info *pinf
 			return;
 		}
 
-		offset = old_offset+next_offset;
-		if (offset < old_offset) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < offset - old_offset ||
+		    ckd_add(&offset, old_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			return;
@@ -5717,8 +5727,9 @@ static void dissect_smb2_id_full_directory_info(tvbuff_t *tvb, packet_info *pinf
 			return;
 		}
 
-		offset = old_offset+next_offset;
-		if (offset < old_offset) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < offset - old_offset ||
+		    ckd_add(&offset, old_offset, next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			return;
@@ -5829,8 +5840,9 @@ static void dissect_smb2_posix_directory_info(tvbuff_t *tvb, packet_info *pinfo 
 			return;
 		}
 
-		offset = old_offset+next_offset;
-		if (offset < old_offset) {
+		/* The next entry must not start inside this one. */
+		if (next_offset < 0 || (unsigned)next_offset < offset - old_offset ||
+		    ckd_add(&offset, old_offset, (unsigned)next_offset)) {
 			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
 				    "Invalid offset/length. Malformed packet");
 			return;
