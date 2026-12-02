@@ -288,7 +288,7 @@ dissect_roughtime_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rough
             case TAG_TYPE_VERS:
                 if(map->length == 0) {
                     // Add empty item for informational purpose
-                    proto_tree_add_item(tree, hf_roughtime_ver, tvb, offset, 0, ENC_LITTLE_ENDIAN);
+                    proto_tree_add_uint_format_value(tree, hf_roughtime_ver, tvb, offset, 0, 0, "(empty)");
                 }
                 else if(map->length % 4 == 0) {
                     for(uint32_t i = 0; i < map->length; i += 4) {
@@ -324,9 +324,12 @@ dissect_roughtime_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rough
                 break;
 
             case TAG_TYPE_INDX:
-                pi = proto_tree_add_item(tree, hf_roughtime_index, tvb, offset, map->length, ENC_LITTLE_ENDIAN);
-                if(map->length != 4) {
-                    expert_add_info(pinfo, pi, &ei_roughtime_illegal_length);
+                if(map->length == 4) {
+                    proto_tree_add_item(tree, hf_roughtime_index, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+                }
+                else {
+                    pi = proto_tree_add_expert(tree, pinfo, &ei_roughtime_illegal_length, tvb, offset, map->length);
+                    proto_item_prepend_text(pi, "Index: ");
                 }
                 break;
 
@@ -367,7 +370,8 @@ dissect_roughtime_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rough
                     proto_item_append_text(pi, "µs");
 
                     nstime_set_zero(&time_radius);
-                    time_radius.nsecs = radius_i*1000;
+                    time_radius.secs = radius_i / 1000000;
+                    time_radius.nsecs = (radius_i % 1000000) * 1000;
                 }
                 else if(proto_type == PROTO_TYPE_IETF) {
                     pi = proto_tree_add_item_ret_uint(tree, hf_roughtime_radius, tvb, offset, 4, ENC_LITTLE_ENDIAN, &radius_i);
@@ -629,7 +633,11 @@ get_roughtime_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *d
      * ---------------------------------
      * = PDU length
      */
-    return tvb_get_uint32(tvb, offset + 8, ENC_LITTLE_ENDIAN) + HDR_IETF_MINLEN;
+    uint32_t msg_len = tvb_get_uint32(tvb, offset + 8, ENC_LITTLE_ENDIAN);
+
+    if (msg_len > UINT32_MAX - HDR_IETF_MINLEN)
+        return UINT32_MAX;
+    return msg_len + HDR_IETF_MINLEN;
 }
 
 static int
