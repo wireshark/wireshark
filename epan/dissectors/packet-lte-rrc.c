@@ -43800,8 +43800,10 @@ dissect_lte_rrc_SecurityAlgorithmConfig(tvbuff_t *tvb _U_, uint32_t offset _U_, 
   /* Look for UE identifier */
   p_pdcp_lte_info = (pdcp_lte_info *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_pdcp_lte, 0);
   if (p_pdcp_lte_info != NULL) {
-    /* Configure algorithms */
-    set_pdcp_lte_security_algorithms(p_pdcp_lte_info->ueid, p_security_algorithms);
+    /* Configure algorithms (first pass only) */
+    if (!PINFO_FD_VISITED(actx->pinfo)) {
+      set_pdcp_lte_security_algorithms(p_pdcp_lte_info->ueid, p_security_algorithms);
+    }
   }
 
 
