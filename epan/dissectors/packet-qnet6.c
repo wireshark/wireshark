@@ -18,6 +18,7 @@
 #include <epan/crc32-tvb.h>
 #include <epan/tfs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/iana-info.h>
 #include <wsutil/array.h>
@@ -3268,7 +3269,7 @@ static int
 dissect_qnet6_kif_msgsend_msg(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, int * poffset, unsigned encoding)
 {
   unsigned depth = p_get_proto_depth(pinfo, proto_qnet6_kif);
-  int ret;
+  volatile int ret = -1;
 
   if (depth >= QNET6_MAX_COMBINE_NESTING) {
     proto_tree_add_expert_remaining(tree, pinfo, &ei_qnet6_kif_combine_too_deep, tvb, *poffset);
@@ -3276,9 +3277,15 @@ dissect_qnet6_kif_msgsend_msg(tvbuff_t * tvb, packet_info * pinfo, proto_tree * 
   }
   p_set_proto_depth(pinfo, proto_qnet6_kif, depth + 1);
   increment_dissection_depth(pinfo);
-  ret = dissect_qnet6_kif_msgsend_msg_body(tvb, pinfo, tree, poffset, encoding);
-  decrement_dissection_depth(pinfo);
-  p_set_proto_depth(pinfo, proto_qnet6_kif, depth);
+  /* Restore the depths even if the message body throws. */
+  TRY {
+    ret = dissect_qnet6_kif_msgsend_msg_body(tvb, pinfo, tree, poffset, encoding);
+  }
+  FINALLY {
+    decrement_dissection_depth(pinfo);
+    p_set_proto_depth(pinfo, proto_qnet6_kif, depth);
+  }
+  ENDTRY;
   return ret;
 }
 
@@ -3296,13 +3303,13 @@ qos_tcs_init_addtree(tvbuff_t * tvb, proto_tree * tree, int * poffset, unsigned 
   if ((int) off < rlen)
     {
       i = off;
-      while(i <= rlen)
+      while(i < rlen)
         {
           if (tvb_get_uint8(tvb, name_start + i)== 0)
             break;
           i++;
         }
-      if (i <= rlen)
+      if (i < rlen)
         {
           ti = proto_tree_add_item(tree, hf_generated, tvb, name_start + off, i - off, ENC_ASCII|ENC_NA);
           proto_item_set_generated(ti);
