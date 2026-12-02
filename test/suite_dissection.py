@@ -1644,6 +1644,31 @@ class TestDissectProtobuf:
         assert not grep_output(stdout, '.last_field_for_wireshark_test')
         assert not grep_output(stdout, 'Protobuf: Error')
 
+    def test_protobuf_sparkplug_depth_after_exception(self, cmd_tshark, capture_file, test_env):
+        '''protobuf_sparkplug.pcap.gz is one TCP segment with two MQTT
+        PUBLISH packets for a Sparkplug B topic, each with a Payload that
+        nests 100 PropertySet/PropertyValue pairs. The first ends in a
+        truncated fixed64 field ("Protobuf: Restore the dissection depth
+        when a nested field throws"): that PDU is malformed, but the second
+        PUBLISH is decoded as a whole Payload and nothing asserts, in one
+        pass and in the second pass.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('protobuf_sparkplug.pcap.gz'),
+                    '-Tfields', '-emqtt.msgtype', '-eprotobuf.message.name',
+                    '-e_ws.malformed', '-Eoccurrence=a', '-Eaggregator=,',
+                ), capture_output=True, encoding='utf-8', env=test_env)
+            assert proc.returncode == 0, passes
+            assert 'ssert' not in proc.stderr, passes
+            msgtype, names, malformed = proc.stdout.rstrip('\n').split('\t')
+            assert msgtype == '3,3'
+            assert malformed
+            names = names.split(',')
+            assert names.count('com.cirruslink.sparkplug.protobuf.Payload') == 2
+            # the second Payload nests all of its 100 pairs
+            assert names.count('com.cirruslink.sparkplug.protobuf.Payload.PropertyValue') >= 100
+
+
 class TestDissectRtpproxy:
     def test_rtpengine_bencode_good(self, cmd_tshark, capture_file, test_env):
         stdout = subprocess.check_output((cmd_tshark,
