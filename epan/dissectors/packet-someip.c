@@ -698,6 +698,10 @@ someip_segment_hash(const void *k)
 
     hash_val = (key->info.service_id << 16 | key->info.method_id) ^
                (key->info.client_id << 16 | key->info.session_id);
+    hash_val ^= ((unsigned)key->info.message_type << 8) | key->info.major_version;
+    hash_val ^= (key->src_port << 16) | (key->dst_port & 0xffff);
+    hash_val = add_address_to_hash(hash_val, &key->src_addr);
+    hash_val = add_address_to_hash(hash_val, &key->dst_addr);
 
     return hash_val;
 }
