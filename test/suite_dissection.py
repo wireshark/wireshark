@@ -140737,6 +140737,47 @@ class TestDissectRtps:
                           [discovery, sample], flt='rtps.user_data_dissection_error')
         assert out.split() == ['2']
 
+    def test_rtps_robustness(self, cmd_tshark, capture_file, test_env):
+        '''The synthetic capture rtps_robustness.pcapng.gz: frame 1 holds 130
+        DATA submessages of a built-in writer with a truncated payload, frame
+        2 a TypeObject with 40 nested modules, frames 3-10 four endpoints of
+        one participant (same GUID prefix) with their user data, frames 11-12
+        a TypeObject alias that refers to itself and its user data, frame 13
+        an Exported PDU rtpsvt with a HEADER_EXTENSION checksum. Checks, in
+        one pass and with -2: all 130 submessages of frame 1 are dissected
+        and each reports the failed user data ("RTPS: Restore the dissection
+        depth when user data throws"), the nesting in frame 2 stops with the
+        typecode expert ("RTPS: Bound the nesting of TypeObject modules"),
+        each endpoint keeps its own topic ("RTPS: Hash all fields of an
+        endpoint GUID"), the alias loop ends with the user data expert, and
+        the checksum of frame 13 is shown with the checksum check on ("RTPS:
+        Fix the HEADER_EXTENSION checksum position").'''
+        import re
+        def run(passes, flt, *fields, opts=(), view=False):
+            return subprocess.check_output((cmd_tshark, *passes, *opts,
+                    '-r', capture_file('rtps_robustness.pcapng.gz'), '-Y', flt,
+                    *(('-V',) if view else ('-Tfields',
+                        *(a for f in fields for a in ('-e', f)))),
+                ), encoding='utf-8', env=test_env, timeout=120)
+        for passes in ((), ('-2',)):
+            out = run(passes, 'frame.number == 1', 'rtps.sm.id', '_ws.expert.message')
+            ids, msgs = out.rstrip('\n').split('\t')
+            assert len(ids.split(',')) == 130
+            assert msgs.split(',') == ['User data dissection failed: payload may be encrypted'] * 130
+            out = run(passes, 'frame.number == 2', '_ws.expert.message')
+            assert 'Typecode nesting too deep' in out.rstrip('\n').split(',')
+            out = run(passes, 'frame.number >= 3 && frame.number <= 6', 'rtps.param.topicName')
+            assert out.split() == ['Topic0', 'Topic1', 'Topic2', 'Topic3']
+            out = run(passes, 'frame.number >= 7 && frame.number <= 10', view=True)
+            assert re.findall(r'\[topic: (\w+)\]', out) == ['Topic0', 'Topic1', 'Topic2', 'Topic3']
+            out = run(passes, 'frame.number == 12', 'frame.number', '_ws.expert.message',
+                      opts=('-o', 'rtps.enable_user_data_dissection:TRUE'))
+            assert out.rstrip('\n') == '12\tUser data dissection failed: payload may be encrypted'
+            out = run(passes, 'frame.number == 13', 'rtps.header_extension.checksum_md5',
+                      opts=('-o', 'rtps.enable_rtps_checksum_check:TRUE'))
+            assert out.strip() == '55555555555555555555555555555555'
+            assert run(passes, '_ws.malformed && frame.number != 2', 'frame.number') == ''
+
 
 class TestDissectRtpsProcessed:
     '''RTPS processed (RTPS-PROC, the frame0 and frame1 of the RTI Network
