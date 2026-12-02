@@ -501,6 +501,15 @@ typedef struct quic_datagram {
 static wmem_map_t *quic_client_connections, *quic_server_connections;
 static wmem_map_t *quic_initial_connections;    /* Initial.DCID -> connection */
 static wmem_list_t *quic_connections;   /* All unique connections. */
+
+/** Entry of quic_reset_tokens. Validated against "cid" when used, because
+ * the CID can be cleared or get a new token. */
+typedef struct quic_reset_token_entry {
+    struct quic_info_data *conn;
+    const quic_cid_t *cid;
+    bool from_server;
+} quic_reset_token_entry_t;
+static wmem_map_t *quic_reset_tokens;   /* 16 byte Stateless Reset Token -> quic_reset_token_entry_t. */
 static uint32_t quic_cid_lengths;        /* Bitmap of CID lengths. */
 static unsigned quic_connections_count;
 
@@ -1253,6 +1262,10 @@ quic_connection_find_dcid(packet_info *pinfo, quic_cid_t *dcid, bool *from_serve
     return conn;
 }
 
+/* Maximum number of connections multiplexed on a 5-tuple that are checked
+ * for a match of a short header packet by walking the "prev" chain. */
+#define QUIC_MAX_CONN_CHAIN_WALK 16
+
 /**
  * Try to find a QUIC connection based on DCID. For short header packets, DCID
  * will be modified in order to find the actual length.
@@ -1305,13 +1318,18 @@ quic_connection_find(packet_info *pinfo, uint8_t long_packet_type,
         conn = quic_connection_find_dcid(pinfo, NULL, from_server);
         /* Since we don't know the DCID, check all connections multiplexed
          * on the same 5-tuple for a match. */
-        while (conn) {
-            if ((*from_server && quic_cids_has_match(&conn->client_cids, dcid)) ||
-                (!*from_server && quic_cids_has_match(&conn->server_cids, dcid))) {
+        // Connections with a non-zero length CID are found by the lookups
+        // below, so do not walk an unbounded chain.
+        quic_info_data_t *candidate = conn;
+        conn = NULL;
+        for (unsigned n = 0; candidate && n < QUIC_MAX_CONN_CHAIN_WALK; n++) {
+            if ((*from_server && quic_cids_has_match(&candidate->client_cids, dcid)) ||
+                (!*from_server && quic_cids_has_match(&candidate->server_cids, dcid))) {
                 // Connection matches packet.
+                conn = candidate;
                 break;
             }
-            conn = conn->prev;
+            candidate = candidate->prev;
         }
 
         // No match found so far, potentially connection migration. Length of
@@ -4380,6 +4398,47 @@ quic_add_grease_quic_bit(packet_info *pinfo)
     }
 }
 
+static unsigned
+quic_reset_token_hash(const void *key)
+{
+    return wmem_strong_hash((const uint8_t *)key, 16);
+}
+
+static gboolean
+quic_reset_token_equal(const void *a, const void *b)
+{
+    return !memcmp(a, b, 16);
+}
+
+/** Set the Stateless Reset Token of a CID and index it for lookups. */
+static void
+quic_set_reset_token(quic_info_data_t *conn, quic_cid_t *cid, bool from_server, tvbuff_t *tvb, int offset)
+{
+    uint8_t token[16];
+    quic_reset_token_entry_t *entry;
+
+    tvb_memcpy(tvb, token, offset, 16);
+    entry = (quic_reset_token_entry_t *)wmem_map_lookup(quic_reset_tokens, token);
+    if (entry && entry->cid == cid && cid->reset_token_set) {
+        return;
+    }
+    if (cid->reset_token_set) {
+        /* Replace the old token. */
+        entry = (quic_reset_token_entry_t *)wmem_map_lookup(quic_reset_tokens, cid->reset_token);
+        if (entry && entry->cid == cid) {
+            wmem_map_remove(quic_reset_tokens, cid->reset_token);
+        }
+    }
+    memcpy(cid->reset_token, token, 16);
+    cid->reset_token_set = true;
+
+    entry = wmem_new(wmem_file_scope(), quic_reset_token_entry_t);
+    entry->conn = conn;
+    entry->cid = cid;
+    entry->from_server = from_server;
+    wmem_map_insert(quic_reset_tokens, wmem_memdup(wmem_file_scope(), token, 16), entry);
+}
+
 static quic_info_data_t *
 quic_find_stateless_reset_token(packet_info *pinfo, tvbuff_t *tvb, bool *from_server)
 {
@@ -4387,9 +4446,10 @@ quic_find_stateless_reset_token(packet_info *pinfo, tvbuff_t *tvb, bool *from_se
      * "The endpoint identifies a received datagram as a Stateless
      * Reset by comparing the last 16 bytes of the datagram with all
      * stateless reset tokens associated with the remote address on
-     * which the datagram was received." That means we check all QUIC
-     * connections on the 5-tuple (as when a nonzero Connection ID is
-     * used there can be more than one.)
+     * which the datagram was received."
+     * The tokens are indexed in quic_reset_tokens, so that this does not
+     * have to walk all QUIC connections multiplexed on the 5-tuple and all
+     * their CIDs for every packet that is not matched to a connection.
      */
 
     /* Make sure there is a last 16 bytes present to check. */
@@ -4397,27 +4457,21 @@ quic_find_stateless_reset_token(packet_info *pinfo, tvbuff_t *tvb, bool *from_se
     if (reported_len < 16 || (reported_len != (int)tvb_captured_length(tvb))) {
         return NULL;
     }
-    quic_info_data_t* conn = quic_connection_from_conv(pinfo);
-    const quic_cid_item_t *cids;
-
-    while (conn) {
-        bool conn_from_server = quic_connection_from_server_endpoint(pinfo, conn);
-        cids = conn_from_server ? &conn->server_cids : &conn->client_cids;
-        while (cids) {
-            const quic_cid_t *cid = &cids->data;
-            /* XXX: Ibid., "An endpoint MUST NOT check for any stateless
-             * reset token associated with connection IDs it has not
-             * used or for connection IDs that have been retired,"
-             * so we ideally should track when they are retired.
-             */
-            if (cid->reset_token_set &&
-                    !tvb_memeql(tvb, reported_len - 16, cid->reset_token, 16) ) {
-                *from_server = conn_from_server;
-                return conn;
-            }
-            cids = cids->next;
-        }
-        conn = conn->prev;
+    if (wmem_map_size(quic_reset_tokens) == 0) {
+        return NULL;
+    }
+    const uint8_t *token = tvb_get_ptr(tvb, reported_len - 16, 16);
+    const quic_reset_token_entry_t *entry = (const quic_reset_token_entry_t *)wmem_map_lookup(quic_reset_tokens, token);
+    /* XXX: Ibid., "An endpoint MUST NOT check for any stateless
+     * reset token associated with connection IDs it has not
+     * used or for connection IDs that have been retired,"
+     * so we ideally should track when they are retired.
+     */
+    if (entry && entry->cid->reset_token_set &&
+            !memcmp(entry->cid->reset_token, token, 16) &&
+            quic_connection_from_server_endpoint(pinfo, entry->conn) == entry->from_server) {
+        *from_server = entry->from_server;
+        return entry->conn;
     }
     return NULL;
 }
@@ -4442,8 +4496,7 @@ quic_add_stateless_reset_token(packet_info *pinfo, tvbuff_t *tvb, int offset, co
             while (cids) {
                 quic_cid_t *old_cid = &cids->data;
                 if (quic_connection_equal(old_cid, cid) ) {
-                    tvb_memcpy(tvb, old_cid->reset_token, offset, 16);
-                    old_cid->reset_token_set = true;
+                    quic_set_reset_token(conn, old_cid, dgram_info->from_server, tvb, offset);
                     return;
                 }
                 cids = cids->next;
@@ -4454,9 +4507,7 @@ quic_add_stateless_reset_token(packet_info *pinfo, tvbuff_t *tvb, int offset, co
              * have been a Retry.)
              */
             while (cids->next != NULL) cids = cids->next;
-            quic_cid_t *old_cid = &cids->data;
-            tvb_memcpy(tvb, old_cid->reset_token, offset, 16);
-            old_cid->reset_token_set = true;
+            quic_set_reset_token(conn, &cids->data, dgram_info->from_server, tvb, offset);
             return;
         }
     }
@@ -5462,6 +5513,7 @@ quic_init(void)
     quic_initial_connections = wmem_map_new(wmem_file_scope(), quic_connection_hash, quic_connection_equal);
     quic_client_connections = wmem_map_new(wmem_file_scope(), quic_connection_hash, quic_connection_equal);
     quic_server_connections = wmem_map_new(wmem_file_scope(), quic_connection_hash, quic_connection_equal);
+    quic_reset_tokens = wmem_map_new(wmem_file_scope(), quic_reset_token_hash, quic_reset_token_equal);
     quic_cid_lengths = 0;
 }
 
@@ -5473,6 +5525,7 @@ quic_cleanup(void)
     quic_initial_connections = NULL;
     quic_client_connections = NULL;
     quic_server_connections = NULL;
+    quic_reset_tokens = NULL;
 }
 
 /* Follow QUIC Stream functionality {{{ */
