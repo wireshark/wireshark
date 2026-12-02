@@ -129049,6 +129049,32 @@ class TestDissectPtpCoverage:
                 '-Tfields', '-eframe.number', '-e_ws.expert', passes=('-2',))
         assert rows == [['52', ''], ['70', '']]
 
+    def test_ptp_tlv_lengths(self, cmd_tshark, capture_file, test_env):
+        '''ptp_tlv_lengths.pcap.gz holds three PTPv2 Signaling messages.
+        Frame 1: a Request Unicast Transmission TLV with
+        logInterMessagePeriod -3, shown as every 0.125 seconds. Frames 2
+        and 3: IANA NTP organization extension TLVs with a tlvLength of 6
+        and 2, shorter than the TLV header, get the "IANA NTP TLV too
+        short for the dataField" expert info instead of an NTP
+        dissection of a huge unsigned length.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ptp_tlv_lengths.pcap.gz'),
+                    '-Y', 'frame.number == 1', '-V',
+                ), encoding='utf-8', env=test_env)
+            assert 'logInterMessagePeriod: -3' in stdout
+            # The decimal separator follows the locale.
+            assert any(f'period: every 0{sep}125 seconds' in stdout for sep in '.,')
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ptp_tlv_lengths.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2', '3']
+            assert rows[0][1] == ''
+            for r in rows[1:]:
+                assert 'IANA NTP TLV too short for the dataField' in r[1].split(',')
+
 
 class TestDissectPtpip:
     '''PTP/IP (TCP 15740), the command and event connections of a session,
