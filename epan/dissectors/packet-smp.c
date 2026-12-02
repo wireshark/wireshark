@@ -37,6 +37,9 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/decode_as.h>
+#include <epan/exceptions.h>
+#include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 #include "packet-tcp.h"
@@ -61,12 +64,18 @@ static int hf_smp_data;
 static int ett_smp;
 static int ett_smp_flags;
 
+static expert_field ei_smp_nested;
+
 #define SMP_FLAGS_SYN  0x01
 #define SMP_FLAGS_ACK  0x02
 #define SMP_FLAGS_FIN  0x04
 #define SMP_FLAGS_DATA 0x08
 
 #define SMP_MIN_LENGTH 16
+
+/* SMP carried in the payload of SMP (for TDS, TDS carries SMP again) is
+ * not valid; do not nest the payload dissection more than once. */
+#define SMP_MAX_NESTING 1
 
 static dissector_handle_t tds_handle;
 static dissector_handle_t smp_handle;
@@ -77,6 +86,27 @@ static bool reassemble_smp = true;
 static void smp_prompt(packet_info *pinfo _U_, char* result)
 {
     snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "Payload as");
+}
+
+/* Dissect the payload, with the nesting count restored even if that throws. */
+static void
+smp_dissect_payload(tvbuff_t *next_tvb, packet_info *pinfo, proto_tree *tree,
+                    bool tds_payload, unsigned nesting, int *parsed_bytes)
+{
+    p_set_proto_depth(pinfo, proto_smp, nesting + 1);
+    increment_dissection_depth(pinfo);
+    TRY {
+        if (tds_payload) {
+            *parsed_bytes = call_dissector(tds_handle, next_tvb, pinfo, tree);
+        } else {
+            *parsed_bytes = dissector_try_payload_with_data(smp_payload_table, next_tvb, pinfo, tree, true, NULL);
+        }
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_smp, nesting);
+    }
+    ENDTRY;
 }
 
 /* Code to actually dissect the packets */
@@ -138,12 +168,15 @@ dissect_smp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool tds
 
     if ((flags & SMP_FLAGS_DATA) && (tvb_reported_length(tvb) > SMP_MIN_LENGTH)) {
 
-        next_tvb = tvb_new_subset_remaining(tvb, offset);
-        if (tds_payload) {
-            parsed_bytes = call_dissector(tds_handle, next_tvb, pinfo, tree);
-        } else {
-            parsed_bytes = dissector_try_payload_with_data(smp_payload_table, next_tvb, pinfo, tree, true, NULL);
+        unsigned nesting = p_get_proto_depth(pinfo, proto_smp);
+        if (nesting >= SMP_MAX_NESTING) {
+            proto_tree_add_expert_remaining(smp_tree, pinfo, &ei_smp_nested, tvb, offset);
+            return tvb_captured_length(tvb);
         }
+
+        next_tvb = tvb_new_subset_remaining(tvb, offset);
+        parsed_bytes = 0;
+        smp_dissect_payload(next_tvb, pinfo, tree, tds_payload, nesting, &parsed_bytes);
         if (parsed_bytes <= 0)
         {
             remaining_bytes = tvb_reported_length_remaining(tvb, offset);
@@ -227,12 +260,20 @@ proto_register_smp(void)
         &ett_smp_flags,
     };
 
+    static ei_register_info ei[] = {
+        { &ei_smp_nested,
+          { "smp.nested", PI_MALFORMED, PI_ERROR, "SMP nested in the payload of SMP", EXPFILL }},
+    };
+
     module_t *smp_module;
+    expert_module_t *expert_smp;
 
     proto_smp = proto_register_protocol("Session Multiplex Protocol", "SMP", "smp");
 
     proto_register_field_array(proto_smp, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+    expert_smp = expert_register_protocol(proto_smp);
+    expert_register_field_array(expert_smp, ei, array_length(ei));
     register_dissector("smp_tds", dissect_smp_tds, proto_smp);
     smp_handle = register_dissector("smp", dissect_smp, proto_smp);
 
