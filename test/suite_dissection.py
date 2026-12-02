@@ -136381,6 +136381,24 @@ class TestDissectRnsapCoverage:
         lines = self.lines(cmd_tshark, capture_file, test_env, '-Y', 'rnsap && ranap', '-Tfields', '-eframe.number')
         assert count_output('\n'.join(lines)) >= 1
 
+    def test_rnsap_depth_state(self, cmd_tshark, capture_file, test_env):
+        '''rnsap_depth_state.pcap.gz (M3UA, SCCP SSN 143) has two frames.
+        Frame 1: chunk 1 nests the RL-InformationList 33 levels (stopped
+        with "nested too deeply", the cut list throws), chunk 2 is a valid
+        RadioLinkDeletionRequest (rL-ID 5); frame 2 has the valid request
+        alone. The valid request is dissected the same way in both frames
+        (it used to inherit the raised nesting counter and get a second
+        "nested too deeply"), in one pass and in two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rnsap_depth_state.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ernsap.rL_ID', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [r.split('\t') for r in stdout.splitlines()]
+            assert rows[0] == ['1', '5', ('Information elements nested too deeply,'
+                                          'Malformed Packet (Exception occurred)')]
+            assert rows[1] == ['2', '5', '']
+
 
 class TestDissectRohc:
     '''ROHC from the synthetic capture rohc_coverage.pcap.gz: Ethernet frames
