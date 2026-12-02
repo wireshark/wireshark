@@ -87,6 +87,10 @@ dissect_peap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
                 (tvb_get_uint8(eap_tvb, 0) == EAP_REQUEST && tvb_get_uint8(tvb, offset + 4) == EAP_TYPE_ID)
              || tvb_get_uint8(tvb, offset + 4) == EAP_TYPE_MSAUTH_TLV
            ))) {
+    /* The EAP length field is 16 bits and includes the 4 byte header. */
+    if (len > 0xffff - 4) {
+      return 0;
+    }
     eap_len_buf = (unsigned char *)wmem_alloc(pinfo->pool, 2);
     eap_len_tvb = tvb_new_child_real_data(tvb, eap_len_buf, 2, 2);
     phtonu16(eap_len_buf, 4 + len);
