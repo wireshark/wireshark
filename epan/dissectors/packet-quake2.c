@@ -135,13 +135,13 @@ dissect_quake2_client_commands_move(tvbuff_t *tvb, packet_info *pinfo _U_,
     int i, offset = 0;
     enum { Q_OFFSET, Q_VALUE, Q_SIZE };
     struct movement {
-        uint8_t bits[Q_SIZE];
+        uint16_t bits[Q_SIZE];
         uint16_t angles[3][Q_SIZE];
         int16_t movement[3][Q_SIZE];
-        uint8_t buttons[Q_SIZE];
-        uint8_t lightlevel[Q_SIZE];
-        uint8_t msec[Q_SIZE];
-        uint8_t impulse[Q_SIZE];
+        uint16_t buttons[Q_SIZE];
+        uint16_t lightlevel[Q_SIZE];
+        uint16_t msec[Q_SIZE];
+        uint16_t impulse[Q_SIZE];
     } move[MOVES+1];
 
     offset++;
