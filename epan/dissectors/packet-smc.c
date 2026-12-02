@@ -466,8 +466,9 @@ dissect_smc_proposal(tvbuff_t *tvb, proto_tree *tree, bool is_ipv6)
 {
 	unsigned offset;
 	uint16_t ip_subnet_ext_offset = 0, v2_ext_offset;
-	uint16_t v2_ext_pos = 0, smcd_v2_ext_offset = 0;
-	uint16_t smcd_v2_ext_pos = 0;
+	uint16_t smcd_v2_ext_offset = 0;
+	/* Positions are not 16 bit: offset + 2 + extension offset can exceed 65535 */
+	unsigned v2_ext_pos = 0, smcd_v2_ext_pos = 0;
 	uint8_t ipv6_prefix_count, smc_version;
 	uint8_t smc_type, num_of_gids = 0, num_of_eids = 0;
 	uint8_t smc_type_v1 = 0, smc_type_v2 = 0;
