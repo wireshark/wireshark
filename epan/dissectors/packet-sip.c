@@ -2833,17 +2833,20 @@ static void dissect_sip_via_header(tvbuff_t *tvb, proto_tree *tree, unsigned sta
                             proto_item *ti;
                             unsigned dec_p_off;
                             bool dec_p_off_found;
-                            dec_p_off_found  = tvb_find_uint8_remaining(tvb, parameter_name_end + 1, '.', &dec_p_off);
-                            uint64_t secs;
-                            uint32_t usecs;
+                            uint64_t secs = 0;
+                            uint32_t usecs = 0;
 
-                            if(dec_p_off_found && dec_p_off > 0){
+                            /* Look for the decimal point only inside the parameter value */
+                            dec_p_off_found = tvb_find_uint8_length(tvb, parameter_name_end + 1,
+                                current_offset - parameter_name_end - 1, '.', &dec_p_off);
+
+                            if (dec_p_off_found && dec_p_off > 0 &&
                                 tvb_get_string_uint64(tvb, parameter_name_end + 1,
-                                    dec_p_off - parameter_name_end, ENC_STR_DEC,
-                                    &secs, NULL);
+                                    dec_p_off - parameter_name_end - 1, ENC_STR_DEC,
+                                    &secs, NULL) &&
                                 tvb_get_string_uint(tvb, dec_p_off + 1,
-                                    current_offset - parameter_name_end - 1,
-                                    ENC_STR_DEC, &usecs, &parameter_value_end);
+                                    current_offset - dec_p_off - 1,
+                                    ENC_STR_DEC, &usecs, &parameter_value_end)) {
                                 nstime_t ts = NSTIME_INIT_SECS_USECS(secs, usecs);
                                 ti = proto_tree_add_time(tree, hf_sip_oc_seq_timestamp, tvb,
                                     parameter_name_end + 1, current_offset - parameter_name_end - 1, &ts);
