@@ -141,6 +141,9 @@ dissect_skype_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 			offset = packet_length;
 			break;
 		}
+	} else {
+		/* Same result with and without a tree */
+		offset = packet_length;
 	}
 	return offset;
 }
@@ -271,6 +274,9 @@ dissect_skype_udp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 			offset = packet_length;
 			break;
 		}
+	} else {
+		/* Same result with and without a tree */
+		offset = packet_length;
 	}
 	return offset;
 }
