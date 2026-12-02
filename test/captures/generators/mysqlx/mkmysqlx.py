@@ -130,9 +130,10 @@ def capabilities(*caps):
 
 
 def expr_ident(name, table=None):
-    ident = f_bytes(1, name)
+    # ColumnIdentifier: 1 document_path, 2 name, 3 table_name
+    ident = f_bytes(2, name)
     if table:
-        ident += f_bytes(2, table)
+        ident += f_bytes(3, table)
     return f_varint(1, 1) + f_bytes(2, ident)
 
 
@@ -154,7 +155,7 @@ def build_main(pc):
     f.c2s(msg(1))                                                   # CapabilitiesGet
     f.s2c(msg(2, capabilities(
         capability('tls', any_scalar(scalar_bool(True))),
-        capability('authentication.mechanisms', f_varint(1, 3) + f_bytes(4, f_varint(1, 1) + f_bytes(2, scalar_string('MYSQL41')))),
+        capability('authentication.mechanisms', f_varint(1, 3) + f_bytes(4, f_bytes(1, any_scalar(scalar_string('MYSQL41'))))),
         capability('doc.formats', any_scalar(scalar_string('text'))),
         capability('node_type', any_scalar(scalar_string('mysql'))))))  # Capabilities
     f.c2s(msg(2, f_bytes(1, capabilities(capability('compression', any_scalar(scalar_null()))))))   # CapabilitiesSet
