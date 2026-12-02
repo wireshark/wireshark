@@ -138941,6 +138941,39 @@ class TestDissectRtcpCoverage:
                 opts=('-o', 'rtcp.default_protocol:SRTCP'))
         assert [r.split('\t')[:2] for r in rows] == [['3', 'SRTCP'], ['4', 'SRTCP']]
 
+    def test_rtcp_lengths(self, cmd_tshark, capture_file, test_env):
+        '''rtcp_lengths.pcap.gz: an MCPT Floor Deny with 12 Reject Cause fields
+        of length 1 (frame 1: "Data not according to standards" for each, no
+        Reject Phrase of negative length) and of length 2 (frame 2: clean),
+        SR, APP, RSI and RR packets shorter than their fixed part (frames 3-6:
+        "RTCP packet too short"), PSFB packets with length fields 0 and 1
+        (frames 7, 8) and an XR block longer than the packet (frame 9). One
+        pass and two give the same result ("RTCP: Fix the MCPT Reject Cause
+        with a field length below 2", "RTCP: Check the lengths of packets and
+        blocks").'''
+        too_short = 'RTCP packet too short (%d bytes, at least %d needed)'
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtcp_lengths.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '1\t' + ','.join(['Data not according to standards'] * 12),
+                '2\t',
+                '3\t' + too_short % (4, 8),
+                '4\t' + too_short % (4, 8),
+                '5\t' + too_short % (8, 20),
+                '6\t' + too_short % (4, 8),
+                '7\tIncorrect RTCP packet length information (expected 4 bytes, found 12)',
+                '8\tIncorrect RTCP packet length information (expected 8 bytes, found 12)',
+                '9\tBlock length is greater than packet length',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtcp_lengths.pcap.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['3', '4', '5', '6', '7', '8']
+
 
 class TestDissectRtitcp:
     '''RTI TCP Transport Protocol (heuristic on any TCP port) from the
