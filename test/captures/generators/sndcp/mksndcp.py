@@ -71,7 +71,8 @@ def main(out):
     send_sndcp(next_unack(7, npdu, 2, big[50:], m=0))
     send_sndcp(first_unack(7, npdu, big[:25], m=1, seg=0))
     send_sndcp(next_unack(7, npdu, 1, big[25:50], m=1))
-    # acknowledged mode with segments: the dissector cannot join them
+    # acknowledged mode with segments: the first and the next one (26-27) are
+    # joined; the third (more segments, no first segment) is not
     send_sndcp(first_ack(5, 6, big[:30], m=1))
     send_sndcp(next_ack(5, big[30:], m=0))
     send_sndcp(next_ack(5, big[30:], m=1))

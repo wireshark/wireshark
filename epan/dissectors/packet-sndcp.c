@@ -306,12 +306,26 @@ dissect_sndcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
 
     pinfo->fragmented = true;
 
+    /* The reassembly is per NSAPI. In unacknowledged mode every segment
+     * carries the N-PDU number; in acknowledged mode only the first one
+     * does and the segments follow each other in order: a first segment
+     * starts a new N-PDU, and a later segment without a first segment
+     * before it is not reassembled. */
     if (unack)
       fd_npdu  = fragment_add_seq_check(&npdu_reassembly_table, tvb, offset,
-                                        pinfo, npdu, NULL, segment, len, more_frags);
-    else
-      fd_npdu  = fragment_add(&npdu_reassembly_table, tvb, offset, pinfo, npdu, NULL,
-                              offset, len, more_frags);
+                                        pinfo, ((uint32_t)(addr_field & 0x0F) << 12) | npdu, NULL, segment, len, more_frags);
+    else {
+      uint32_t ack_id = 0x10000U | (addr_field & 0x0F);
+
+      if (!PINFO_FD_VISITED(pinfo) && first) {
+        tvbuff_t *stale = fragment_delete(&npdu_reassembly_table, pinfo, ack_id, NULL);
+        if (stale)
+          tvb_free(stale);
+      }
+      if (PINFO_FD_VISITED(pinfo) || first || fragment_get(&npdu_reassembly_table, pinfo, ack_id, NULL))
+        fd_npdu  = fragment_add_seq_next(&npdu_reassembly_table, tvb, offset, pinfo,
+                                         ack_id, NULL, len, more_frags);
+    }
 
     npdu_tvb = process_reassembled_data(tvb, offset, pinfo,
                                         "Reassembled N-PDU", fd_npdu, &npdu_frag_items,

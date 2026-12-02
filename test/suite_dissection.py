@@ -149987,15 +149987,15 @@ class TestDissectSndcp:
         return [line.split('\t') for line in stdout.splitlines()]
 
     def test_sndcp_protocols(self, cmd_tshark, capture_file, test_env):
-        '''37 frames: 17 SNDCP frames that are not completed N-PDUs and 20
+        '''37 frames: 16 SNDCP frames that are not completed N-PDUs and 21
         carrying the UDP datagram of an N-PDU; no malformed packets or error
         expert infos in one and two passes.'''
         rows = self.fields(cmd_tshark, capture_file, test_env,
                            '-Tfields', '-e_ws.col.protocol')
         protocols = [r[0] for r in rows]
         assert len(protocols) == 37
-        assert protocols.count('SNDCP') == 17
-        assert protocols.count('UDP') == 20
+        assert protocols.count('SNDCP') == 16
+        assert protocols.count('UDP') == 21
         for passes in ((), ('-2',)):
             rows = self.fields(cmd_tshark, capture_file, test_env, *passes,
                     '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
@@ -150031,19 +150031,23 @@ class TestDissectSndcp:
     def test_sndcp_reassembly(self, cmd_tshark, capture_file, test_env):
         '''Unacknowledged N-PDUs in three segments (frames 18-20), two (21-22)
         and out of order (23-25), and the same N-PDU number in another flow
-        (30-31) are reassembled in their last frame; acknowledged mode
-        segments (26-28) are not.'''
+        (30-31) are reassembled in their last frame; so are the two
+        acknowledged mode segments 26-27 (the reassembly is per NSAPI and
+        takes the segments in order, there is no N-PDU number in the
+        second one), while the stray acknowledged mode segment 28 is not.'''
         rows = self.fields(cmd_tshark, capture_file, test_env,
                 '-Y', 'sndcp.npdu.reassembled.length', '-Tfields',
                 '-eframe.number', '-esndcp.npdu.reassembled.length',
                 '-eudp.length')
         assert [(r[0], r[1]) for r in rows] == [
-            ('20', '92'), ('22', '92'), ('25', '92'), ('31', '92'), ('37', '56')]
+            ('20', '92'), ('22', '92'), ('25', '92'), ('27', '92'), ('31', '92'),
+            ('37', '56')]
         rows = self.fields(cmd_tshark, capture_file, test_env,
                 '-2', '-Y', 'sndcp.npdu.reassembled.in', '-Tfields',
                 '-eframe.number', '-esndcp.npdu.reassembled.in')
-        assert [tuple(r) for r in rows[:6]] == [
-            ('18', '20'), ('19', '20'), ('21', '22'), ('23', '25'), ('24', '25'), ('30', '31')]
+        assert [tuple(r) for r in rows[:7]] == [
+            ('18', '20'), ('19', '20'), ('21', '22'), ('23', '25'), ('24', '25'),
+            ('26', '27'), ('30', '31')]
 
     def test_sndcp_nested_reassembly(self, cmd_tshark, capture_file, test_env):
         '''Frames 36-37: an N-PDU whose reassembled IP packet holds UDP,
