@@ -1154,11 +1154,21 @@ bluetooth_add_address(packet_info *pinfo, address *addr, uint32_t stream_number,
     p_conv_data->rtp_dyn_payload = NULL;
     p_conv_data->srtp_info = NULL;
 }
+/* Maximum number of setup infos (call IDs) kept per RTP stream */
+#define RTP_MAX_SETUP_INFO 32
+/* proto data key (after RTP_CONVERSATION_PROTO_DATA, RTP_DECODE_AS_PROTO_DATA) */
+#define RTP_SETUP_INFO_COUNT_PROTO_DATA 2
+
 static void
 rtp_add_setup_info_if_no_duplicate(sdp_setup_info_t *setup_info, wmem_array_t *sdp_conv_info_list)
 {
     sdp_setup_info_t *stored_setup_info;
     unsigned i;
+
+    /* The list is shown with every RTP and SDP packet of the stream, so
+     * it is limited to RTP_MAX_SETUP_INFO entries. */
+    if (wmem_array_get_count(sdp_conv_info_list) >= RTP_MAX_SETUP_INFO)
+        return;
 
     for (i = 0; i < wmem_array_get_count(sdp_conv_info_list); i++) {
         stored_setup_info = (sdp_setup_info_t *)wmem_array_index(sdp_conv_info_list, i);
@@ -2976,6 +2986,11 @@ get_rtp_packet_info(packet_info *pinfo, struct _rtp_info *rtp_info)
         p_packet_data->bta2dp_info = p_conv_data->bta2dp_info;
         p_packet_data->btvdp_info = p_conv_data->btvdp_info;
         p_add_proto_data(wmem_file_scope(), pinfo, proto_rtp, RTP_CONVERSATION_PROTO_DATA, p_packet_data);
+        /* The list is shared by the conversations of the stream and grows;
+         * keep the number of entries that belong to this packet. */
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_rtp, RTP_SETUP_INFO_COUNT_PROTO_DATA,
+            GUINT_TO_POINTER(p_conv_data->rtp_sdp_setup_info_list ?
+                MIN(wmem_array_get_count(p_conv_data->rtp_sdp_setup_info_list), RTP_MAX_SETUP_INFO) : 0));
 
         rtp_number_space* number_space = wmem_map_lookup(p_conv_data->ssrc_number_space, GUINT_TO_POINTER(rtp_info->info_sync_src));
         if (number_space == NULL) {
@@ -3041,8 +3056,11 @@ show_setup_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 
             if (p_packet_data->rtp_sdp_setup_info_list){
                 unsigned i;
+                unsigned count = GPOINTER_TO_UINT(p_get_proto_data(wmem_file_scope(), pinfo, proto_rtp, RTP_SETUP_INFO_COUNT_PROTO_DATA));
+                if (count > wmem_array_get_count(p_packet_data->rtp_sdp_setup_info_list))
+                    count = (unsigned)wmem_array_get_count(p_packet_data->rtp_sdp_setup_info_list);
                 sdp_setup_info_t *stored_setup_info;
-                for (i = 0; i < wmem_array_get_count(p_packet_data->rtp_sdp_setup_info_list); i++) {
+                for (i = 0; i < count; i++) {
                     stored_setup_info = (sdp_setup_info_t *)wmem_array_index(p_packet_data->rtp_sdp_setup_info_list, i);
                     if (stored_setup_info->hf_id) {
                         if (stored_setup_info->hf_type == SDP_TRACE_ID_HF_TYPE_STR) {

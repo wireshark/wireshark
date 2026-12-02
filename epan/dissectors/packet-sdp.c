@@ -234,6 +234,8 @@ typedef enum {
 #define SDP_MAX_RTP_CHANNELS 4
 #define SDP_MAX_RTP_PAYLOAD_TYPES 20
 #define SDP_NO_OF_PT 128
+/* Maximum number of setup infos (call IDs) shown for an SDP packet */
+#define SDP_MAX_SETUP_INFO_SHOWN 32
 /*
  * All parameters specific to one media description ("m=").
  */
@@ -2978,7 +2980,7 @@ dissect_sdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
         unsigned i;
         sdp_setup_info_t *stored_setup_info;
         proto_item *item;
-        for (i = 0; i < wmem_array_get_count(setup_info_list); i++) {
+        for (i = 0; i < wmem_array_get_count(setup_info_list) && i < SDP_MAX_SETUP_INFO_SHOWN; i++) {
             stored_setup_info = (sdp_setup_info_t *)wmem_array_index(setup_info_list, i);
             if (stored_setup_info->hf_id) {
                 if (stored_setup_info->hf_type == SDP_TRACE_ID_HF_TYPE_STR) {
