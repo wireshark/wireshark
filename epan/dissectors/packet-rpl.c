@@ -13,7 +13,6 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
-#include <epan/proto_data.h>
 
 #include "packet-llc.h"
 
@@ -89,14 +88,13 @@ static const value_string rpl_type_vals[] = {
 
 static void
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_rpl_container(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+dissect_rpl_container(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned nesting)
 {
 	uint16_t len, type, sublen, subtyp;
 	proto_tree *rpl_container_tree;
 	uint16_t offset;
 	int ett_type;
 	int reported_length;
-	unsigned nesting = p_get_proto_depth(pinfo, proto_rpl);
 
 	if (nesting >= RPL_MAX_NESTING) {
 		proto_tree_add_expert_remaining(tree, pinfo, &ei_rpl_nesting_too_deep, tvb, 0);
@@ -141,13 +139,9 @@ dissect_rpl_container(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 				if (reported_length > sublen)
 					reported_length = sublen;
 				if ( reported_length > 0) {
-				  p_set_proto_depth(pinfo, proto_rpl, nesting + 1);
-				  increment_dissection_depth(pinfo);
 				  dissect_rpl_container(tvb_new_subset_length(tvb,
 					offset, reported_length),
-					pinfo, rpl_container_tree);
-				  decrement_dissection_depth(pinfo);
-				  p_set_proto_depth(pinfo, proto_rpl, nesting);
+					pinfo, rpl_container_tree, nesting + 1);
 				  offset += reported_length;
 				} else {
 				  /* no more data, exit the loop */
@@ -278,7 +272,7 @@ dissect_rpl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 	rpl_tree = proto_item_add_subtree(ti, ett_rpl);
 	next_tvb = tvb_new_subset_remaining(tvb, 0);
 	set_actual_length(next_tvb, rpl_len);
-	dissect_rpl_container(next_tvb, pinfo, rpl_tree);
+	dissect_rpl_container(next_tvb, pinfo, rpl_tree, 0);
 
 	if (tvb_reported_length(tvb) > rpl_len)
 		call_data_dissector(tvb_new_subset_remaining(tvb, rpl_len), pinfo,
