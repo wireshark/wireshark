@@ -84,8 +84,11 @@ dissect_pw_oam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
   proto_item  *ti = NULL, *ti_flags = NULL;
   proto_tree  *pw_oam_tree = NULL, *pw_oam_flags = NULL;
 
-  uint8_t offset        = 0;
+  unsigned offset       = 0;
+  unsigned tlv_end;
+  uint8_t  total_tlv_len;
   uint16_t pw_tlv_type   = 0;
+  uint16_t pw_tlv_len;
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "PW OAM");
   col_clear(pinfo->cinfo, COL_INFO);
@@ -105,6 +108,7 @@ dissect_pw_oam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
   /* Total-TLV length */
   proto_tree_add_item (pw_oam_tree, hf_pw_oam_total_tlv_len, tvb, offset,
                        1, ENC_BIG_ENDIAN);
+  total_tlv_len = tvb_get_uint8 (tvb, offset);
   offset = offset + 1;
 
   /* Flags field */
@@ -114,20 +118,29 @@ dissect_pw_oam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
   proto_tree_add_item (pw_oam_flags, hf_pw_oam_flags_a, tvb, offset, 1, ENC_BIG_ENDIAN);
 
   offset = offset + 1;
-  pw_tlv_type = tvb_get_ntohs (tvb, offset);
 
-  /* TLVs  */
-  switch (pw_tlv_type)
+  /* TLVs, Total-TLV length octets from here on (offset is 4) */
+  tlv_end = (unsigned)offset + total_tlv_len;
+  while (offset < tlv_end && tvb_reported_length_remaining (tvb, offset) >= 4)
     {
-      /* The switch cases below have to be based on the LDP-name space.
-          http://www.iana.org/assignments/ldp-namespaces/ldp-namespaces.xml */
+      pw_tlv_type = tvb_get_ntohs (tvb, offset) & 0x3FFF;
+      pw_tlv_len = tvb_get_ntohs (tvb, offset + 2);
 
-      case 0x096A: /* PW-Status TLV */
-        dissect_pw_status_tlv (tvb, pw_oam_tree, offset);
-        break;
+      switch (pw_tlv_type)
+        {
+          /* The switch cases below have to be based on the LDP-name space.
+              http://www.iana.org/assignments/ldp-namespaces/ldp-namespaces.xml */
 
-      default:
-        break;
+          case 0x096A: /* PW-Status TLV */
+            dissect_pw_status_tlv (tvb, pw_oam_tree, offset);
+            break;
+
+          default:
+            break;
+        }
+
+      /* The length does not include the type and length fields */
+      offset += 4 + (unsigned)pw_tlv_len;
     }
 
   return tvb_captured_length(tvb);

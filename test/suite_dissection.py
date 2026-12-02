@@ -129402,7 +129402,10 @@ class TestDissectPwOam:
 
     def test_pw_oam_fields(self, cmd_tshark, capture_file, test_env):
         '''Refresh timer, TLV length, the acknowledgement flag and the PW
-        status TLV (status codes, and the TLVs that are not decoded).'''
+        status TLV (status codes). Frame 6 has the two top bits of the TLV
+        type set (type field 0xc96a): the type is the low 14 bits, so it
+        is the PW Status TLV (0x096a) and is decoded. Frame 8 has a TLV
+        type that is not decoded.'''
         stdout = self.tshark(cmd_tshark, capture_file, test_env, (),
                 '-Tfields', '-eframe.number', '-epw_oam.refresh-timer',
                 '-epw_oam.total-tlv-len', '-epw_oam.flags_a',
@@ -129413,7 +129416,7 @@ class TestDissectPwOam:
             '3\t0x0258\t0x08\tFalse\t0x096a\t0x0004\t0x00000020',
             '4\t0x0000\t0x08\tFalse\t0x096a\t0x0004\t0x00000040',
             '5\t0x0258\t0x08\tFalse\t0x096a\t0x0004\t0x00000006',
-            '6\t0x0258\t0x08\tFalse\t\t\t',
+            '6\t0x0258\t0x08\tFalse\t0x096a\t0x0004\t0x00000000',
             '7\t0x0258\t0x08\tFalse\t0x096a\t0x0004\t0x00000002',
             '8\t0x0258\t0x08\tFalse\t\t\t',
             '9\t0x0258\t0x0c\tFalse\t0x096a\t0x0004\t0x00000002']
