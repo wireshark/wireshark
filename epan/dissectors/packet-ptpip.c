@@ -58,19 +58,19 @@ static int hf_ptp_opCode_param_sessionID;
 
 /* function declarations */
 static int dissect_ptpIP (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_);
-static void dissect_ptpIP_init_command_request (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_init_command_ack     (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_init_event_request   (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
+static void dissect_ptpIP_init_command_request (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_init_command_ack     (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_init_event_request   (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
 static void dissect_ptpIP_init_event_ack       (               packet_info *pinfo);
-static void dissect_ptpIP_operation_request    (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_operation_response   (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_start_data           (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_data                 (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_end_data             (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_event                (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_unicode_name         (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_protocol_version     (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
-static void dissect_ptpIP_guid                 (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset);
+static void dissect_ptpIP_operation_request    (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_operation_response   (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_start_data           (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_data                 (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_end_data             (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_event                (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_unicode_name         (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_protocol_version     (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
+static void dissect_ptpIP_guid                 (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset);
 
 void proto_register_ptpip( void );
 void proto_reg_handoff_ptpip( void );
@@ -537,7 +537,7 @@ int dissect_ptpIP (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
 {
     proto_item *item_ptr;
     proto_tree *ptp_tree;
-    uint16_t    offset = 0;
+    unsigned    offset = 0;
 
     uint32_t pktType;
 
@@ -603,14 +603,14 @@ int dissect_ptpIP (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
             break;
     }
 
-    return (offset);
+    return (int)offset;
 }
 
 /**
  * Method to dissect the Init Command Request sent by the Initiator
  * in the connection. This packet is defined by [1] Section 2.3.1
  */
-static void dissect_ptpIP_init_command_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_init_command_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     *offset += 0;
 
@@ -636,7 +636,7 @@ static void dissect_ptpIP_init_command_request(tvbuff_t *tvb, packet_info *pinfo
  * Method to dissect the Init Command Ack sent by the Responder
  * in the connection. This packet is defined by [1] Section 2.3.2
  */
-static void dissect_ptpIP_init_command_ack(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_init_command_ack(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     uint32_t connectionNumber;
 
@@ -671,7 +671,7 @@ static void dissect_ptpIP_init_command_ack(tvbuff_t *tvb, packet_info *pinfo, pr
  * Dissects the Init Event Request packet specified in [1] Section 2.3.3.
  * Standard states that the packet only has 1 field.
  */
-static void dissect_ptpIP_init_event_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_init_event_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     uint32_t connectionNumber;
 
@@ -709,10 +709,10 @@ static void dissect_ptpIP_init_event_ack(packet_info *pinfo)
  * of the stack.  Work will need to be done in future iterations to make this
  * compatible with PTP/USB.
  */
-static void dissect_ptpIP_operation_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_operation_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     uint16_t opcode;
-    uint16_t transactionID_offset = *offset; /* need to save this to output transaction id in pinfo */
+    unsigned transactionID_offset = *offset; /* need to save this to output transaction id in pinfo */
 
     col_set_str(
         pinfo->cinfo,
@@ -814,7 +814,7 @@ static void dissect_ptpIP_operation_request(tvbuff_t *tvb, packet_info *pinfo, p
  * of the stack.  Work will need to be done in future iterations to make this
  * compatible with PTP/USB.
  */
-static void dissect_ptpIP_operation_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_operation_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     uint16_t resp;
 
@@ -868,7 +868,7 @@ static void dissect_ptpIP_operation_response(tvbuff_t *tvb, packet_info *pinfo, 
  * of the stack.  Work will need to be done in future iterations to make this
  * compatible with PTP/USB.
  */
-static void dissect_ptpIP_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     col_set_str(
         pinfo->cinfo,
@@ -887,7 +887,7 @@ static void dissect_ptpIP_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
  * of the stack.  Work will need to be done in future iterations to make this
  * compatible with PTP/USB.
  */
-static void dissect_ptpIP_start_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_start_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     uint64_t dataLen;
 
@@ -912,7 +912,7 @@ static void dissect_ptpIP_start_data(tvbuff_t *tvb, packet_info *pinfo, proto_tr
     }
 }
 
-static void dissect_ptpIP_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
 
     col_set_str(
@@ -930,7 +930,7 @@ static void dissect_ptpIP_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
  * of the stack.  Work will need to be done in future iterations to make this
  * compatible with PTP/USB.
  */
-static void dissect_ptpIP_end_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_end_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
 
     col_set_str(
@@ -944,7 +944,7 @@ static void dissect_ptpIP_end_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 /**
  * Dissects the Opcode Open Session as defined by [2] 10.5.2
  */
-void dissect_ptp_opCode_openSession(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+void dissect_ptp_opCode_openSession(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     col_set_str(
         pinfo->cinfo,
@@ -962,7 +962,7 @@ void dissect_ptp_opCode_openSession(tvbuff_t *tvb, packet_info *pinfo, proto_tre
  * column.
  *
  */
-void dissect_ptp_transactionID(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+void dissect_ptp_transactionID(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     uint32_t transactionID;
 
@@ -979,7 +979,7 @@ void dissect_ptp_transactionID(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
  * This method handles dissecting the Unicode name that is
  * specified in multiple packets.
  */
-static void dissect_ptpIP_unicode_name(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_unicode_name(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     const uint8_t *name;
     int           nameLen;
@@ -995,7 +995,7 @@ static void dissect_ptpIP_unicode_name(tvbuff_t *tvb, packet_info *pinfo, proto_
  * as 0x00010000 == 1.0 where the Most significant bits are the major version and the least
  * significant bits are the minor version.
  */
-static void dissect_ptpIP_protocol_version(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_protocol_version(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     char* version;
     uint32_t protoVersion;
@@ -1011,7 +1011,7 @@ static void dissect_ptpIP_protocol_version(tvbuff_t *tvb, packet_info *pinfo, pr
 }
 
 /* Grabbing the GUID */
-static void dissect_ptpIP_guid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t *offset)
+static void dissect_ptpIP_guid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset)
 {
     char *guid;
 
