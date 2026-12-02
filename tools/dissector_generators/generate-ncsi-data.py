@@ -15,9 +15,7 @@
 
 import string
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
+from update_common import fetch_url
 
 OUTPUT_SOURCE_FILE = "epan/dissectors/data-ncsi.c"
 OUTPUT_HEADER_FILE = "epan/dissectors/data-ncsi.h"
@@ -122,10 +120,13 @@ def exit_msg(msg=None, status=1):
 
 
 def main():
-    req_headers = { 'User-Agent': 'Wireshark make-pci-ids' }
-    req = urllib.request.Request('https://github.com/pciutils/pciids/raw/master/pci.ids', headers=req_headers)
-    response = urllib.request.urlopen(req)
-    lines = response.read().decode('UTF-8', 'replace').splitlines()
+    url = 'https://github.com/pciutils/pciids/raw/master/pci.ids'
+    response = fetch_url(url, 'Wireshark make-pci-ids')
+    if response is None:
+        exit_msg(f'Error opening {url}')
+    with response:
+        content = response.read().decode('UTF-8', 'replace')
+    lines = content.splitlines()
 
     out_lines = '''\
 /* pci-ids.c

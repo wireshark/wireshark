@@ -22,7 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-import requests
+from update_common import fetch_url
 
 # Begin of comment, followed by the actual array definition
 HEADER = "/* Definitions from linux/nl80211.h {{{ */\n"
@@ -331,9 +331,12 @@ def main():
     indent = args.indent.replace("\\t", "\t")
 
     if any(args.header_file.startswith(proto) for proto in ('http:', 'https')):
-        r = requests.get(args.header_file)
-        r.raise_for_status()
-        enums = parse_header(r.text)
+        response = fetch_url(args.header_file, 'Wireshark generate-nl80211')
+        if response is None:
+            sys.exit(f'Error fetching {args.header_file}')
+        with response:
+            content = response.read().decode('UTF-8', 'replace')
+        enums = parse_header(content)
     elif args.header_file == "-":
         enums = parse_header(sys.stdin.read())
     else:

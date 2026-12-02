@@ -14,11 +14,13 @@ import ipaddress
 import os
 import re
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from enum import Enum
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dissector_generators'))
+from update_common import fetch_url
+
+USER_AGENT = 'Wireshark make-iana-constants'
 
 
 def exit_msg(msg=None, status=1):
@@ -185,7 +187,7 @@ class ServicePortName:
         self.port = port
 
 afnum_url = "https://www.iana.org/assignments/address-family-numbers/address-family-numbers.xml"
-iana_ns = "https://www.iana.org/assignments"
+iana_ns = "http://www.iana.org/assignments"
 ipproto_url = "https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xml"
 ipv4reg_url = "https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xml"
 ipv6reg_url = "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xml"
@@ -196,12 +198,11 @@ service_names_port_numbers_url = "https://www.iana.org/assignments/service-names
 def get_afnum_data():
     print(f'Loading Address Family Numbers data from {afnum_url}')
 
-    try:
-        req = urllib.request.Request(afnum_url)
-        response = urllib.request.urlopen(req)
-        body = response.read().decode('UTF-8', 'replace')
-    except urllib.error.HTTPError:
+    response = fetch_url(afnum_url, USER_AGENT)
+    if response is None:
         exit_msg('Error opening ' + afnum_url)
+    with response:
+        body = response.read().decode('UTF-8', 'replace')
 
 
     tree = ET.fromstring(body)
@@ -269,12 +270,11 @@ const value_string afn_vals[] = {
 def get_ipproto_data():
     print(f'Loading IP Protocol Numbers data from {ipproto_url}')
 
-    try:
-            req = urllib.request.Request(ipproto_url)
-            response = urllib.request.urlopen(req)
-            body = response.read().decode('UTF-8', 'replace')
-    except urllib.error.HTTPError:
-            exit_msg('Error opening ' + ipproto_url)
+    response = fetch_url(ipproto_url, USER_AGENT)
+    if response is None:
+        exit_msg('Error opening ' + ipproto_url)
+    with response:
+        body = response.read().decode('UTF-8', 'replace')
 
 
     tree = ET.fromstring(body)
@@ -369,12 +369,11 @@ value_string_ext ipproto_val_ext = VALUE_STRING_EXT_INIT(ipproto_val);
 def get_ip_special_data(name, url, reg, min_entries):
     print(f'Loading {name} special data from {url}')
 
-    try:
-        req = urllib.request.Request(url)
-        response = urllib.request.urlopen(req)
-        body = response.read().decode('UTF-8', 'replace')
-    except urllib.error.HTTPError:
+    response = fetch_url(url, USER_AGENT)
+    if response is None:
         exit_msg('Error opening ' + url)
+    with response:
+        body = response.read().decode('UTF-8', 'replace')
 
 
     tree = ET.fromstring(body)
@@ -394,14 +393,13 @@ def get_ip_special_data(name, url, reg, min_entries):
 def get_enterprise_entries():
     print(f'Loading Enterprise data from {enterprise_numbers_url}')
 
-    try:
-        response = urllib.request.urlopen(enterprise_numbers_url)
-    except urllib.error.HTTPError:
+    response = fetch_url(enterprise_numbers_url, USER_AGENT)
+    if response is None:
         exit_msg('Error opening ' + enterprise_numbers_url)
+    with response:
+        body = response.read().decode('UTF-8', 'replace')
 
-    if response.status != 200:
-        raise RuntimeError("request for " + enterprise_numbers_url + " failed with result code " + response.status)
-    data = response.read().decode('utf-8').replace('\u200e', '')
+    data = body.replace('\u200e', '')
 
     records = []
     # We only care about the "Decimal" and "Organization",
@@ -475,12 +473,11 @@ def get_service_data():
 
     print(f'Loading service port/name data from {service_names_port_numbers_url}')
 
-    try:
-        req = urllib.request.Request(service_names_port_numbers_url)
-        response = urllib.request.urlopen(req)
-        body = response.read().decode('UTF-8', 'replace')
-    except urllib.error.HTTPError:
+    response = fetch_url(service_names_port_numbers_url, USER_AGENT)
+    if response is None:
         exit_msg('Error opening ' + service_names_port_numbers_url)
+    with response:
+        body = response.read().decode('UTF-8', 'replace')
 
     ns = {'iana': iana_ns}
 

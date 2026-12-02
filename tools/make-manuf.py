@@ -16,9 +16,9 @@ import html
 import os
 import re
 import sys
-import time
-import urllib.error
-import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dissector_generators'))
+from update_common import fetch_url
 
 have_icu = False
 try:
@@ -48,35 +48,12 @@ def open_url(url):
             body = url_fd.read()
     else:
         url_path = '/'.join(url)
-        req_headers = { 'User-Agent': 'Wireshark make-manuf' }
-        retry_count = 3
-        sleep_time = 10
-
-        while retry_count >= 0:
-            retry_count -= 1
-            last_err = None
-
-            try:
-                req = urllib.request.Request(url_path, headers=req_headers)
-                response = urllib.request.urlopen(req)
-                body = response.read().decode('UTF-8', 'replace').replace('\u200e', '')
-            except urllib.error.HTTPError as e:
-                last_err = f'Error {e.code} opening {url_path}: {e.reason}'
-            except urllib.error.URLError as e:
-                last_err = f'Error opening {url_path}: {e.reason}'
-            except RuntimeError as e:
-                last_err = f'Error opening {url_path}: {e}'
-
-            if last_err is None:
-                break
-
-            if retry_count >= 0:
-                print(f'{last_err}. Retrying after {sleep_time}s.')
-                time.sleep(sleep_time)
-                sleep_time += 10
-                continue
-
-            exit_msg(last_err)
+        response = fetch_url(url_path, 'Wireshark make-manuf', retry_count=4)
+        if response is None:
+            exit_msg(f'Error opening {url_path}')
+        with response:
+            body = response.read().decode('UTF-8', 'replace')
+        body = body.replace('\u200e', '')
 
     return body
 

@@ -10,9 +10,10 @@ source file.
 """
 
 import argparse
+import json
 import re
-
-import requests
+import sys
+from update_common import fetch_url
 
 RELEASES_URL = "https://www.virten.net/repo/esxiReleases.json"
 
@@ -28,9 +29,12 @@ def fetch_releases(url: str) -> list[dict]:
         For example:
         { "build": "20842708", "friendlyName": "ESXi 7.0 Update 3i" }
     """
-    response = requests.get(url, headers={ 'User-Agent': 'Wireshark vmware-hb.py'})
-    response.raise_for_status()
-    releases = response.json()["data"]["esxiReleases"]
+    response = fetch_url(url, 'Wireshark vmware-hb.py')
+    if response is None:
+        sys.exit(f'Error fetching {url}')
+    with response:
+        content = response.read().decode('UTF-8', 'replace')
+    releases = json.loads(content)["data"]["esxiReleases"]
     return sorted(releases, key=lambda r: int(r["build"]))
 
 

@@ -11,7 +11,9 @@ import argparse
 import json
 import os
 import sys
-import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dissector_generators'))
+from update_common import fetch_url
 
 import generate_dissector
 
@@ -35,8 +37,12 @@ class BitOffset:
         return self.__class__(self.val + int(other))
 
 def download_url(path):
-    with urllib.request.urlopen(upstream_repo + path) as url:
-        return url.read()
+    response = fetch_url(upstream_repo + path, 'Wireshark asterix update-specs')
+    if response is None:
+        sys.exit(f'Error fetching {upstream_repo + path}')
+    with response:
+        content = response.read().decode('UTF-8', 'replace')
+    return content
 
 def read_file(path):
     """Read file content, return string."""
@@ -48,7 +54,7 @@ def load_files(paths):
 
     # load from default url
     if paths == []:
-        manifest = download_url('/manifest.json').decode()
+        manifest = download_url('/manifest.json')
         listing = []
         for spec in json.loads(manifest):
             cat = spec['category']
@@ -56,7 +62,7 @@ def load_files(paths):
                 listing.append(f'/specs/cat{cat}/cats/cat{edition}/definition.json')
             for edition in spec['refs']:
                 listing.append(f'/specs/cat{cat}/refs/ref{edition}/definition.json')
-        return [download_url(i).decode() for i in listing]
+        return [download_url(i) for i in listing]
 
     # load from disk
     else:
@@ -80,7 +86,7 @@ def load_gitrev(paths):
 
     # load from url
     if paths == []:
-        gitrev = download_url('/gitrev.txt').decode().strip()
+        gitrev = download_url('/gitrev.txt').strip()
         return [upstream_repo, f'git revision: {gitrev}']
 
     # load from disk

@@ -15,10 +15,9 @@ based on work by Anish Bhatt <anish@chelsio.com>
 '''
 
 import sys
-import urllib.error
-import urllib.request
 
 from bs4 import BeautifulSoup
+from update_common import fetch_url
 
 
 def exit_msg(msg=None, status=1):
@@ -27,7 +26,7 @@ def exit_msg(msg=None, status=1):
     sys.stderr.write(__doc__ + '\n')
     sys.exit(status)
 
-req_headers = { 'User-Agent': 'Wireshark generate-bacnet-vendors' }
+USER_AGENT = 'Wireshark generate-bacnet-vendors'
 url = "https://bacnet.org/assigned-vendor-ids/"
 
 OUTPUT_FILE = "epan/dissectors/data-bacnet.c"
@@ -70,19 +69,11 @@ extern value_string_ext BACnetVendorIdentifiers_ext;
 '''
 
 def retrieve_vendors():
-    try:
-        req = urllib.request.Request(url, headers=req_headers)
-        response = urllib.request.urlopen(req)
-        lines = response.read().decode()
-        response.close()
-    except urllib.error.HTTPError as err:
-        exit_msg(f"HTTP error fetching {url}: {err.reason}")
-    except urllib.error.URLError as err:
-        exit_msg(f"URL error fetching {url}: {err.reason}")
-    except OSError as err:
-        exit_msg(f"OS error fetching {url}: {err.strerror}")
-    except Exception:
-        exit_msg("Unexpected error:", sys.exc_info()[0])
+    response = fetch_url(url, USER_AGENT)
+    if response is None:
+        exit_msg(f"Error fetching {url}")
+    with response:
+        lines = response.read().decode('UTF-8', 'replace')
 
     soup = BeautifulSoup(lines, "html.parser")
     table = soup.find('table')

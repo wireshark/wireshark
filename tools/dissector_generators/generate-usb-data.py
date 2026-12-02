@@ -8,9 +8,7 @@
 
 import re
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
+from update_common import fetch_url
 
 MODE_IDLE           = 0
 MODE_VENDOR_PRODUCT = 1
@@ -19,10 +17,19 @@ MIN_PRODUCTS = 20000 # 20361 as of 2020-11-15
 
 mode = MODE_IDLE
 
-req_headers = { 'User-Agent': 'Wireshark make-usb' }
-req = urllib.request.Request('https://sourceforge.net/p/linux-usb/repo/HEAD/tree/trunk/htdocs/usb.ids?format=raw', headers=req_headers)
-response = urllib.request.urlopen(req)
-lines = response.read().decode('UTF-8', 'replace').splitlines()
+USER_AGENT = 'Wireshark make-usb'
+
+
+def fetch_lines(url):
+    response = fetch_url(url, USER_AGENT)
+    if response is None:
+        sys.exit(f'Unable to fetch {url}')
+    with response:
+        content = response.read().decode('UTF-8', 'replace')
+    return content.splitlines()
+
+
+lines = fetch_lines('https://sourceforge.net/p/linux-usb/repo/HEAD/tree/trunk/htdocs/usb.ids?format=raw')
 
 vendors  = {}
 products = {}
@@ -61,9 +68,7 @@ for utf8line in lines:
             product = f"{last_vendor}{line[:4]}"
             products[product] = line[4:].strip()
 
-req = urllib.request.Request('https://raw.githubusercontent.com/gphoto/libgphoto2/master/camlibs/ptp2/library.c', headers=req_headers)
-response = urllib.request.urlopen(req)
-lines = response.read().decode('UTF-8', 'replace').splitlines()
+lines = fetch_lines('https://raw.githubusercontent.com/gphoto/libgphoto2/master/camlibs/ptp2/library.c')
 
 mode = MODE_IDLE
 
@@ -85,9 +90,7 @@ for line in lines:
         product = m.group(3) + m.group(4)
         products[product] = f'{manuf} {model}'
 
-req = urllib.request.Request('https://raw.githubusercontent.com/gphoto/libgphoto2/master/camlibs/ptp2/music-players.h', headers=req_headers)
-response = urllib.request.urlopen(req)
-lines = response.read().decode('UTF-8', 'replace').splitlines()
+lines = fetch_lines('https://raw.githubusercontent.com/gphoto/libgphoto2/master/camlibs/ptp2/music-players.h')
 
 for line in lines:
     m = re.match(r"\s*{\s*\"(.*)\",\s*0x([0-9a-fA-F]{4}),\s*\"(.*)\",\s*0x([0-9a-fA-F]{4}),", line)

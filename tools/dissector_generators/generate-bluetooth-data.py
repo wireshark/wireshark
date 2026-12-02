@@ -14,12 +14,11 @@ and processes the YAML into human-readable strings to go into packet-bluetooth-d
 '''
 
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 
 import yaml
+from update_common import fetch_url
 
+USER_AGENT = "Wireshark make-bluetooth"
 base_url = "https://bitbucket.org/bluetooth-SIG/public/raw/HEAD/assigned_numbers/"
 
 OUTPUT_FILE = "epan/dissectors/data-bluetooth.c"
@@ -179,14 +178,13 @@ def retrieve_uuids():
     }]
 
     for uuids in uuids_sources:
-        req_headers = { 'User-Agent': 'Wireshark make-bluetooth' }
-        try:
-            req = urllib.request.Request(base_url + 'uuids/' + uuids["yaml"], headers=req_headers)
-            response = urllib.request.urlopen(req)
-            lines = response.read().decode('UTF-8', 'replace')
-        except Exception as e:
-            print("Failed to get UUIDs at {url}, because of: {e}".format(url=base_url + 'uuids/' + uuids["yaml"], e=e), file=sys.stderr)
+        url = base_url + 'uuids/' + uuids["yaml"]
+        response = fetch_url(url, USER_AGENT)
+        if response is None:
+            print(f"Failed to get UUIDs at {url}", file=sys.stderr)
             sys.exit(1)
+        with response:
+            lines = response.read().decode('UTF-8', 'replace')
 
         uuids_dir = yaml.safe_load(lines)
         for uuid in uuids_dir["uuids"]:
@@ -314,14 +312,13 @@ def retrieve_company_ids():
     }]
 
     for company_ids in company_ids_sources:
-        req_headers = { 'User-Agent': 'Wireshark make-bluetooth' }
-        try:
-            req = urllib.request.Request(base_url + 'company_identifiers/' + company_ids["yaml"], headers=req_headers)
-            response = urllib.request.urlopen(req)
+        url = base_url + 'company_identifiers/' + company_ids["yaml"]
+        response = fetch_url(url, USER_AGENT)
+        if response is None:
+            print(f"Failed to get company IDs at {url}", file=sys.stderr)
+            sys.exit(1)
+        with response:
             lines = response.read().decode('UTF-8', 'replace')
-        except Exception as e:
-            print("Failed to get company IDs at {url}, because of: {e}".format(url=base_url + 'company_identifiers/' + company_ids["yaml"], e=e), file=sys.stderr)
-            sys.exit(-1)
 
         company_ids_dir = yaml.safe_load(lines)
         company_ids["list"].extend(company_ids_dir["company_identifiers"])

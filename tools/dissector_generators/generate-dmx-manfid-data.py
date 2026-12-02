@@ -13,8 +13,8 @@
 import datetime
 import re
 import sys
-import urllib.request
 from pathlib import Path
+from update_common import fetch_url
 
 BASE_URL = "https://tsp.esta.org/tsp/working_groups/CP/mfctrIDs.php"
 SOURCE_FILE = "epan/dissectors/data-dmx-manfid.c"
@@ -90,10 +90,11 @@ extern value_string_ext dmx_esta_manfid_vals_ext;
 """
 
 def main():
-    req_headers = { 'User-Agent': 'Wireshark make-dmx-manfid' }
-    req = urllib.request.Request(BASE_URL, headers=req_headers)
-    resp = urllib.request.urlopen(req)
-    dat = resp.read().decode('UTF-8', 'replace')
+    response = fetch_url(BASE_URL, 'Wireshark make-dmx-manfid')
+    if response is None:
+        sys.exit(f'Error opening {BASE_URL}')
+    with response:
+        dat = response.read().decode('UTF-8', 'replace')
     # print(dat)
 
     for r in REPLACEMENTS:

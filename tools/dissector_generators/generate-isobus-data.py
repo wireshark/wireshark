@@ -14,10 +14,8 @@ import csv
 import io
 import os
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 import zipfile
+from update_common import fetch_url
 
 
 def exit_msg(msg=None, status=1):
@@ -33,13 +31,11 @@ def open_url_zipped(url):
 
     url_path = '/'.join(url)
 
-    req_headers = { 'User-Agent': 'Wireshark make-isobus' }
-    try:
-        req = urllib.request.Request(url_path, headers=req_headers)
-        response = urllib.request.urlopen(req)
-        body = response.read()
-    except Exception:
+    response = fetch_url(url_path, 'Wireshark make-isobus')
+    if response is None:
         exit_msg('Error opening ' + url_path)
+    with response:
+        body = response.read()
 
     return zipfile.ZipFile(io.BytesIO(body))
 
