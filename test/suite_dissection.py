@@ -135649,6 +135649,33 @@ class TestDissectRlcLte:
                          'frame.number in {119, 120}', '-eframe.number', '-e_ws.col.info')
         assert out == ['119\tDLInformationTransfer-NB', '120\tRRCConnectionRelease-NB']
 
+    def test_rlc_lte_robustness(self, cmd_tshark, capture_file, test_env):
+        '''The synthetic capture rlc_lte_robustness.pcap.gz (Exported PDUs
+        naming mac-lte-framed): frame 1 is a STATUS PDU with 512 NACKs that
+        alternate between SN 10 and 20, frame 2 a STATUS PDU with the NACKs
+        10 and 20, frame 3 an AM data PDU of another UE whose length
+        indicator is past the end of the PDU. Checks, in one pass and with
+        -2: frame 2 lists each repeated NACK once, 10 and 20 ("RLC-LTE: Fix
+        an uninitialised read in the repeated NACK report"; the tip testing
+        also runs valgrind on this capture), and the complete dissection of
+        the capture is the same in both passes, with no sequence analysis
+        added to frame 3 on the second pass ("RLC-LTE: Fix sequence analysis
+        state on later passes and key collisions").'''
+        def run(passes, *args):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rlc_lte_robustness.pcap.gz'), *args,
+                ), encoding='utf-8', env=test_env, timeout=120)
+        views = []
+        for passes in ((), ('-2',)):
+            out = run(passes, '-Tfields', '-eframe.number',
+                      '-erlc-lte.sequence-analysis.repeated-nack')
+            assert out.splitlines() == ['1\t', '2\t10,20', '3\t']
+            out = run(passes, '-Y', 'frame.number == 3', '-Tfields',
+                      '-erlc-lte.sequence-analysis.repeated-frame', '-e_ws.expert.message')
+            assert out.rstrip('\n') == '\t'
+            views.append(run(passes, '-V'))
+        assert views[0] == views[1]
+
 
 class TestDissectRlcNr:
     '''RLC-NR from the synthetic capture rlc_nr_coverage.pcapng.gz: RLC PDUs in
