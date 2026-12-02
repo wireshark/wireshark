@@ -17,6 +17,7 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/to_str.h>
 #include <epan/uat.h>
 #include "packet-tcp.h"
@@ -3360,6 +3361,10 @@ dissect_someip_payload_struct(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
             return length_of_length / 8;
         }
         offset += length_of_length / 8;
+        if ((uint64_t)length > tvb_reported_length_remaining(tvb, offset)) {
+            expert_someip_payload_truncated(subtree, pinfo, tvb, offset, tvb_captured_length_remaining(tvb, offset));
+            return (length_of_length / 8) + (int)tvb_captured_length_remaining(tvb, offset);
+        }
         int endpos = offset_orig + (length_of_length / 8) + (uint32_t)length;
         proto_item_set_end(ti, tvb, endpos);
         subtvb = tvb_new_subset_length(tvb, 0, endpos);
@@ -3460,6 +3465,12 @@ dissect_someip_payload_array_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tr
             /* does this make sense? */
             return 1;
         }
+        if (bytes_parsed > tvb_captured_length_remaining(subtvb, offset)) {
+            /* the element does not fit: stop instead of moving backwards */
+            expert_someip_payload_truncated(tree, pinfo, subtvb, offset, tvb_captured_length_remaining(subtvb, offset));
+            offset += tvb_captured_length_remaining(subtvb, offset);
+            break;
+        }
         offset += bytes_parsed;
         count++;
     }
@@ -3506,7 +3517,7 @@ dissect_someip_payload_array_dim(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 
                 offset += dissect_someip_payload_array_dim_length(tvb, pinfo, subtree, offset, &sub_length, &sub_lower_limit, &sub_upper_limit, config, current_dim + 1, length_of_length);
 
-                if (tvb_captured_length_remaining(tvb, offset) < (unsigned)sub_length) {
+                if (sub_length != -1 && tvb_captured_length_remaining(tvb, offset) < (unsigned)sub_length) {
                     expert_someip_payload_truncated(subtree, pinfo, tvb, offset, (int)tvb_captured_length_remaining(tvb, offset));
                     return 0;
                 }
@@ -3514,6 +3525,11 @@ dissect_someip_payload_array_dim(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
                 offset += dissect_someip_payload_array_dim(tvb, pinfo, subtree, offset, sub_length, sub_lower_limit, sub_upper_limit, config, current_dim + 1, name, length_of_length);
 
                 proto_item_set_end(ti, tvb, offset);
+
+                if (offset == sub_offset) {
+                    /* no progress, avoid looping forever */
+                    break;
+                }
             }
         } else {
             /* Multi-dim static array */
@@ -3569,7 +3585,7 @@ dissect_someip_payload_array(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
     }
     else
     {
-        ti = proto_tree_add_string_format(tree, hf_payload_str_array, tvb, offset, 0, config->name, "array %s", name);
+        ti = proto_tree_add_string_format(tree, hf_payload_str_array, tvb, offset, 0, config->name, "array %s", name != NULL ? name : "");
     }
     subtree = proto_item_add_subtree(ti, ett_someip_array);
 
@@ -3687,6 +3703,11 @@ dissect_someip_payload_union(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
         }
     }
 
+    if (length > tvb_reported_length_remaining(tvb, offset)) {
+        expert_someip_payload_truncated(subtree, pinfo, tvb, offset, tvb_captured_length_remaining(tvb, offset));
+        return (int)(offset - offset_orig) + (int)tvb_captured_length_remaining(tvb, offset);
+    }
+
     if (item != NULL) {
         subtvb = tvb_new_subset_length(tvb, offset, length);
         dissect_someip_payload_parameter(subtvb, pinfo, subtree, 0, (uint8_t)item->data_type, item->id_ref, item->name, item->hf_id, -1);
@@ -3725,7 +3746,7 @@ dissect_someip_payload_bitfield(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
         int hf_id = *hf_id_ptr;
         ti = proto_tree_add_item(tree, hf_id, tvb, offset_orig, number_of_bytes, ENC_BIG_ENDIAN);
     } else {
-        ti = proto_tree_add_string_format(tree, hf_payload_str_bitfield, tvb, offset_orig, number_of_bytes, name, "bitfield %s [%s]", name, config->name);
+        ti = proto_tree_add_string_format(tree, hf_payload_str_bitfield, tvb, offset_orig, number_of_bytes, name, "bitfield %s [%s]", name != NULL ? name : "", config->name);
     }
     dissect_someip_payload_add_wtlv_if_needed(tvb, pinfo, wtlv_offset, ti, NULL);
     subtree = proto_item_add_subtree(ti, ett_someip_bitfield);
@@ -3758,7 +3779,7 @@ dissect_someip_payload_bitfield(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             proto_tree_add_item(subtree, *(item->hf_id), tvb, offset_orig, number_of_bytes, ENC_BIG_ENDIAN);
         } else {
             uint64_t mask = (item->bit_number < 64) ? (UINT64_C(1) << item->bit_number) : 0;
-            proto_tree_add_boolean_format(subtree, hf_payload_bitfield_item, tvb, offset, number_of_bytes, value, "%s (bit %d): %d", item->bit_name, item->bit_number, (value & mask) != 0);
+            proto_tree_add_boolean_format(subtree, hf_payload_bitfield_item, tvb, offset, number_of_bytes, value, "%s (bit %d): %d", item->bit_name != NULL ? item->bit_name : "", item->bit_number, (value & mask) != 0);
         }
     }
 
@@ -3770,6 +3791,13 @@ static int
 dissect_someip_payload_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint8_t data_type, uint32_t idref, char *name, int *hf_id_ptr, int wtlv_offset)
 {
     int bytes_parsed = 0;
+
+    /* Typedef and union cycles configured by the user nest several calls per
+     * tree level, so stop before the dissection depth limit asserts. */
+    if (pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
+        expert_someip_payload_config_error(tree, pinfo, tvb, offset, 0, "Nesting too deep");
+        return 0;
+    }
 
     increment_dissection_depth(pinfo);
     switch (data_type) {
@@ -3798,7 +3826,7 @@ dissect_someip_payload_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
     default:
         proto_tree_add_expert_format(tree, pinfo, &ei_someip_payload_config_error, tvb, offset, 0,
             "SOME/IP: Payload: item->data_type (0x%x) unknown/not implemented yet! name: %s, id_ref: 0x%x",
-            data_type, name, idref);
+            data_type, name != NULL ? name : "", idref);
         col_append_str(pinfo->cinfo, COL_INFO, " [SOME/IP: Payload Config Error]");
         break;
     }
@@ -3954,6 +3982,13 @@ dissect_someip_payload_parameters(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
                 break;
             }
 
+            if (param_length > tvb_reported_length_remaining(tvb, offset)) {
+                /* the parameter does not fit: stop instead of moving backwards */
+                expert_someip_payload_truncated(tree, pinfo, tvb, offset - 2, tvb_captured_length_remaining(tvb, offset - 2));
+                offset += tvb_captured_length_remaining(tvb, offset);
+                break;
+            }
+
             tvbuff_t *subtvb = tvb_new_subset_length(tvb, offset - 2, param_length + 2);
             if (item != NULL) {
                 dissect_someip_payload_parameter(subtvb, pinfo, tree, 2, (uint8_t)item->data_type, item->id_ref, item->name, item->hf_id, 0);
@@ -3977,6 +4012,25 @@ dissect_someip_payload_parameters(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     return offset - offset_orig;
 }
 
+/*
+ * The parameter dissectors raise the dissection depth and an exception skips
+ * the matching decrement. The caller then goes on with the next SOME/IP
+ * message of the frame, so restore the depth here.
+ */
+static void
+dissect_someip_payload_parameters_restore_depth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, someip_parameter_item_t *items,
+                                                uint32_t num_of_items, bool wtlv, unsigned *parsed) {
+    unsigned saved_depth = pinfo->dissection_depth;
+
+    TRY {
+        *parsed = (unsigned)dissect_someip_payload_parameters(tvb, pinfo, tree, 0, items, num_of_items, wtlv);
+    }
+    FINALLY {
+        pinfo->dissection_depth = saved_depth;
+    }
+    ENDTRY;
+}
+
 static void
 dissect_someip_payload(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti, uint16_t serviceid, uint16_t methodid, uint8_t version, uint8_t msgtype) {
     unsigned length = 0;
@@ -3990,12 +4044,12 @@ dissect_someip_payload(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti, uint16
 
     if (paramlist == NULL) {
         if (someip_deserializer_wtlv_default) {
-            offset += dissect_someip_payload_parameters(tvb, pinfo, tree, offset, NULL, 0, true);
+            dissect_someip_payload_parameters_restore_depth(tvb, pinfo, tree, NULL, 0, true, &offset);
         } else {
             return;
         }
     } else {
-        offset += dissect_someip_payload_parameters(tvb, pinfo, tree, offset, paramlist->items, paramlist->num_of_items, paramlist->wtlv_encoding);
+        dissect_someip_payload_parameters_restore_depth(tvb, pinfo, tree, paramlist->items, paramlist->num_of_items, paramlist->wtlv_encoding, &offset);
     }
 
     if (length > offset) {
