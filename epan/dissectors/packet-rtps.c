@@ -10217,7 +10217,11 @@ static int rtps_util_add_fragment_number_set(proto_tree *tree, packet_info *pinf
   return offset;
 }
 
-static void rtps_util_insert_type_mapping_in_registry(packet_info *pinfo, type_mapping *type_mapping_object) {
+/* The mapping being built lives in the packet pool. When it is complete it is
+ * copied into file scope and *type_mapping_ref is redirected to the registered
+ * copy, so parameters that follow still update it. */
+static void rtps_util_insert_type_mapping_in_registry(packet_info *pinfo, type_mapping **type_mapping_ref) {
+  type_mapping *type_mapping_object = *type_mapping_ref;
   if (type_mapping_object) {
     if ((type_mapping_object->fields_visited & TOPIC_INFO_ALL_SET) == TOPIC_INFO_ALL_SET &&
               type_mapping_object->guid.fields_present == GUID_HAS_ALL &&
@@ -10225,6 +10229,9 @@ static void rtps_util_insert_type_mapping_in_registry(packet_info *pinfo, type_m
         if (((type_mapping_object->guid.entity_id & 0x02) == 0x02) || ((type_mapping_object->guid.entity_id & 0x04) == 0x04)){
           /* If it is an application defined writer matches 0x02. Matches 0x04 if it is an application defined reader */
           type_mapping_object->dcps_publication_frame_number = pinfo->num;
+          type_mapping_object = wmem_new(wmem_file_scope(), type_mapping);
+          *type_mapping_object = **type_mapping_ref;
+          *type_mapping_ref = type_mapping_object;
           wmem_map_insert(registry, &(type_mapping_object->guid), type_mapping_object);
         }
     }
@@ -13269,7 +13276,7 @@ static int dissect_parameter_sequence(proto_tree *tree, packet_info *pinfo, tvbu
      * bits in fields_visited, and type_id and the names are only set
      * when discovery carries them.
      */
-    type_mapping_object = wmem_new0(wmem_file_scope(), type_mapping);
+    type_mapping_object = wmem_new0(pinfo->pool, type_mapping);
   }
 
   rtps_parameter_sequence_tree = proto_tree_add_subtree_format(tree, tvb, offset, size,
@@ -13427,7 +13434,7 @@ static int dissect_parameter_sequence(proto_tree *tree, packet_info *pinfo, tvbu
                 offset, param_length, ENC_NA);
     }
 
-    rtps_util_insert_type_mapping_in_registry(pinfo, type_mapping_object);
+    rtps_util_insert_type_mapping_in_registry(pinfo, &type_mapping_object);
     offset += param_length;
   }
   return offset;
