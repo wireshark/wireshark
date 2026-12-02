@@ -139973,6 +139973,36 @@ class TestDissectRtp:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['86\tSBC\t10', '89\tRTP\t20']
 
+    def test_rtp_robustness(self, cmd_tshark, capture_file, test_env):
+        '''The synthetic capture rtp_robustness.pcap.gz: 36 SIP calls that
+        offer the same RTP address, with an RTP packet after the first call
+        (frame 3), after the second call (frame 6) and after the last one
+        (frame 75), then RTP over TCP port 5004 (RFC 4571, Decode As) with a
+        truncated RFC 2198 header followed in the same segment by a valid
+        PDU (frame 79) and a PDU in the next segment (frame 80). Checks, in
+        one pass and with -2: the RTP packets list 1, 2 and 32 setup calls
+        (the list is capped and an earlier packet does not list a later call,
+        "RTP: Bound the setup info list shown with each packet"), no SDP
+        packet lists more than 33 generated Call-IDs, and the PDUs after the
+        truncated one are still dissected as RED ("RTP: Restore state when a
+        payload dissector throws").'''
+        def run(passes, flt, *fields):
+            return subprocess.check_output((cmd_tshark, *passes, '-d', 'tcp.port==5004,rtp',
+                    '-r', capture_file('rtp_robustness.pcap.gz'), '-Y', flt,
+                    '-Tfields', *(a for f in fields for a in ('-e', f)),
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        for passes in ((), ('-2',)):
+            rows = run(passes, 'rtp && udp', 'frame.number', 'sip.call_id_generated')
+            assert [(r.split('\t')[0], len(r.split('\t')[1].split(','))) for r in rows] == [
+                ('3', 1), ('6', 2), ('75', 32)]
+            assert rows[2].split('\t')[1].split(',')[-1] == 'c000031@192.0.2.1'
+            rows = run(passes, 'sdp', 'sip.call_id_generated')
+            assert len(rows) == 72
+            assert max(len(r.split(',')) for r in rows) <= 33
+            rows = run(passes, 'frame.number >= 79 && rtp', 'frame.number', 'rtp.p_type',
+                       '_ws.expert.message')
+            assert rows == ['79\t99,0,99,0\tMalformed Packet (Exception occurred)', '80\t99,0\t']
+
 
 class TestDissectRtpEd137:
     def test_rtp_ed137_protocols(self, cmd_tshark, capture_file, test_env):
