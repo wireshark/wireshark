@@ -1847,6 +1847,7 @@ static expert_field ei_ptp_v2_pdresp_no_pdfup;
 static expert_field ei_ptp_v2_pdresp_twostep;
 static expert_field ei_ptp_v2_pdfup_no_pdresp;
 static expert_field ei_ptp_v2_period_invalid;
+static expert_field ei_ptp_v2_ntp_tlv_len;
 static expert_field ei_ptp_v2_as_tlv_in_non_as;
 static expert_field ei_ptp_v2_mm_protAddrLen;
 static expert_field ei_ptp_v2_mmGrandTblPad;
@@ -2044,9 +2045,15 @@ create_frame_info(packet_info *pinfo, uint8_t ptp_major, uint8_t ptp_minor, uint
 }
 
 static int
-dissect_ntp_msg_tlv(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_item *ti_root, proto_tree *tree, proto_tree *ptp_tlv_tree, uint16_t remaining_tlv_length) {
+dissect_ntp_msg_tlv(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_item *ti_root, proto_tree *tree, proto_tree *ptp_tlv_tree, int remaining_tlv_length) {
 
     int offset_start = offset;
+
+    /* dataField needs at least the two alignment octets */
+    if (remaining_tlv_length < 2) {
+        proto_tree_add_expert(ptp_tlv_tree, pinfo, &ei_ptp_v2_ntp_tlv_len, tvb, offset, 0);
+        return 0;
+    }
 
     /* dataField contains two zero octets for 32-bit alignment followed by the NTP message.
      * Move offset only by these two octets and pass the remaining octets to subdissector (NTP).
@@ -3886,7 +3893,7 @@ dissect_ptp_v2_tlvs(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_it
                 case PTP_V2_OE_ORG_IANA_SUBTYPE_NTP_MSG_TLV: {
                     proto_tree *ptp_tlv_tree = proto_tree_add_subtree(ptp_tree, tvb, offset, tlv_length + PTP_V2_TLV_HEADER_LENGTH, ett_ptp_v2_tlv, &ti_tlv, "IANA PTP TLV");
                     offset += dissect_ptp_v2_tlv_org_fields(tvb, offset, ptp_tlv_tree, hf_ptp_tlv_oe_organizationsubtype_iana);
-                    offset += dissect_ntp_msg_tlv(tvb, offset, pinfo, ti_root, tree, ptp_tlv_tree, tlv_length + 4 - (offset - offset_loopstart));
+                    offset += dissect_ntp_msg_tlv(tvb, offset, pinfo, ti_root, tree, ptp_tlv_tree, (int)tlv_length + 4 - (int)(offset - offset_loopstart));
                     break;
                 }
                 }
@@ -3990,7 +3997,7 @@ dissect_ptp_v2_tlvs(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_it
             offset += 1;
 
             /* 16.1.4.1.4 logInterMessagePeriod / 16.1.4.2.4 logInterMessagePeriod*/
-            uint8_t log_inter_message_period = tvb_get_uint8(tvb, offset);
+            int8_t log_inter_message_period = (int8_t)tvb_get_uint8(tvb, offset);
             double period = pow(2, log_inter_message_period);
 
             proto_item *ptp_tlv_period = proto_tree_add_item(ptp_tlv_tree, hf_ptp_v2_sig_tlv_logInterMessagePeriod, tvb, offset, 1, ENC_NA);
@@ -3998,12 +4005,9 @@ dissect_ptp_v2_tlvs(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_it
 
             proto_tree_add_int_format_value(ptp_tlv_period_tree, hf_ptp_v2_sig_tlv_logInterMessagePeriod_period, tvb, offset, 1, log_inter_message_period, "every %lg seconds", period);
 
-            if (period > 0) {
-                double rate = 1 / period;
-                proto_tree_add_int_format_value(ptp_tlv_period_tree, hf_ptp_v2_sig_tlv_logInterMessagePeriod_rate, tvb, offset, 1, log_inter_message_period, "%lg packets/sec", rate);
-            } else {
-                proto_tree_add_expert_format(ptp_tlv_period_tree, pinfo, &ei_ptp_v2_period_invalid, tvb, offset, 1, "Invalid InterMessagePeriod: %lg", period);
-            }
+            /* pow(2, x) is always positive for an int8_t x */
+            double rate = 1 / period;
+            proto_tree_add_int_format_value(ptp_tlv_period_tree, hf_ptp_v2_sig_tlv_logInterMessagePeriod_rate, tvb, offset, 1, log_inter_message_period, "%lg packets/sec", rate);
             offset += 1;
 
             /* 16.1.4.1.5 durationField / 16.1.4.2.5 durationField */
@@ -4090,7 +4094,7 @@ dissect_ptp_v2_tlvs(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_it
                 case PTP_V2_OE_ORG_IANA_SUBTYPE_NTP_MSG_TLV: {
                     proto_tree *ptp_tlv_tree = proto_tree_add_subtree(ptp_tree, tvb, offset, tlv_length + PTP_V2_TLV_HEADER_LENGTH, ett_ptp_v2_tlv, &ti_tlv, "IANA PTP TLV");
                     offset += dissect_ptp_v2_tlv_org_fields(tvb, offset, ptp_tlv_tree, hf_ptp_tlv_oe_organizationsubtype_iana);
-                    offset += dissect_ntp_msg_tlv(tvb, offset, pinfo, ti_root, tree, ptp_tlv_tree, tlv_length + 4 - (offset - offset_loopstart));
+                    offset += dissect_ntp_msg_tlv(tvb, offset, pinfo, ti_root, tree, ptp_tlv_tree, (int)tlv_length + 4 - (int)(offset - offset_loopstart));
                     break;
                 }
                 }
@@ -4348,7 +4352,7 @@ dissect_ptp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool ptpv2_o
                     frame_info->sync.timestamp_s = tvb_get_uint48(tvb, PTP_V2_FU_PRECISEORIGINTIMESTAMPSECONDS_OFFSET, ENC_BIG_ENDIAN);
                     frame_info->sync.timestamp_ns = tvb_get_uint32(tvb, PTP_V2_FU_PRECISEORIGINTIMESTAMPNANOSECONDS_OFFSET, ENC_BIG_ENDIAN);
                     frame_info->sync.correction_ns = ptp_v2_correction >> 16;
-                    frame_info->sync.correction_subns = ptp_v2_correction % 16;
+                    frame_info->sync.correction_subns = (uint16_t)(ptp_v2_correction & 0xFFFF);
                 }
                 break;
             case PTP_V2_FOLLOWUP_MESSAGE:
@@ -4358,7 +4362,7 @@ dissect_ptp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool ptpv2_o
                 frame_info->sync.timestamp_s = tvb_get_uint48(tvb, PTP_V2_FU_PRECISEORIGINTIMESTAMPSECONDS_OFFSET, ENC_BIG_ENDIAN);
                 frame_info->sync.timestamp_ns = tvb_get_uint32(tvb, PTP_V2_FU_PRECISEORIGINTIMESTAMPNANOSECONDS_OFFSET, ENC_BIG_ENDIAN);
                 frame_info->sync.correction_ns = ptp_v2_correction >> 16;
-                frame_info->sync.correction_subns = ptp_v2_correction % 16;
+                frame_info->sync.correction_subns = (uint16_t)(ptp_v2_correction & 0xFFFF);
                 break;
             case PTP_V2_PEER_DELAY_REQ_MESSAGE:
                 frame_info = create_frame_info(pinfo, ptp_v2_ver, ptp_v2_minorver, ptp_v2_majorsdoid, ptp_v2_minorsdoid, PTP_V2_PEER_DELAY_REQ_MESSAGE, ptp_v2_domain, ptp_v2_clockid, ptp_v2_sourceportid, ptp_v2_seqid);
@@ -4443,8 +4447,14 @@ dissect_ptp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool ptpv2_o
                     if (frame_info->pdelay.pdelayInterval_valid) {
                         frame_info->pdelay.neighborRateRatio = nstime_to_sec(&t3_delta) / nstime_to_sec(&t4_delta);
                         frame_info->pdelay.neighborRateRatio_valid = true;
-                        frame_info->pdelay.neighborRateRatio_ppm =
-                            (int32_t)((1.0 - frame_info->pdelay.neighborRateRatio) * 1000 * 1000);
+                        double ppm = (1.0 - frame_info->pdelay.neighborRateRatio) * 1000 * 1000;
+                        /* Clamp, an out of range double to int32_t conversion is undefined */
+                        if (!(ppm > (double)INT32_MIN))
+                            frame_info->pdelay.neighborRateRatio_ppm = INT32_MIN;
+                        else if (ppm >= (double)INT32_MAX)
+                            frame_info->pdelay.neighborRateRatio_ppm = INT32_MAX;
+                        else
+                            frame_info->pdelay.neighborRateRatio_ppm = (int32_t)ppm;
                     }
                 }
             }
@@ -7642,6 +7652,7 @@ proto_register_ptp(void) {
         { &ei_ptp_v2_pdresp_twostep,    { "ptp.v2.pdelay_resp_two_step_false", PI_PROTOCOL, PI_WARN, "Peer Delay Response with Two Step Flag set to false but Follow Up received", EXPFILL }},
         { &ei_ptp_v2_pdfup_no_pdresp,   { "ptp.v2.pdelay_fup_without_resp", PI_PROTOCOL, PI_WARN, "No Response for this Peer Delay Follow Up", EXPFILL }},
         { &ei_ptp_v2_period_invalid,    { "ptp.v2.period.invalid", PI_PROTOCOL, PI_WARN, "Period invalid", EXPFILL }},
+        { &ei_ptp_v2_ntp_tlv_len,       { "ptp.v2.ntp_tlv_len", PI_MALFORMED, PI_ERROR, "IANA NTP TLV too short for the dataField", EXPFILL }},
         { &ei_ptp_v2_as_tlv_in_non_as,  { "ptp.v2.as_tlv_in_non_as", PI_PROTOCOL, PI_WARN, "TLV defined for 802.1AS but this is PTPv2", EXPFILL }},
         { &ei_ptp_v2_mm_protAddrLen,    { "ptp.v2.mm.even.address.leng", PI_PROTOCOL, PI_WARN, "Protocol Address length is odd", EXPFILL }},
         { &ei_ptp_v2_mmGrandTblPad,     { "ptp.v2.mm.tlv.grand_wrong.len", PI_PROTOCOL, PI_WARN, "Grandmaster cluster table should not have a pad", EXPFILL }},
