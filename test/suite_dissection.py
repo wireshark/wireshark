@@ -127254,6 +127254,26 @@ class TestDissectPortmap:
             '48\t\ttcp,udp6\tsuperuser,superuser',
         ]
 
+    def test_portmap_callit_after_exceptions(self, cmd_tshark, capture_file, test_env):
+        '''portmap_callit_nesting.pcap.gz holds one TCP segment with five
+        CALLIT calls in ONC RPC records: four with an opaque argument
+        longer than the record (the indirect call throws) and a fifth,
+        well formed one with 4 bytes of arguments. The nesting is left
+        when the indirect call throws, so the fifth call is decoded and
+        not refused as nested.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('portmap_callit_nesting.pcap.gz'),
+                    '-Y', 'portmap', '-Tfields', '-eportmap.args',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            args, messages = stdout.rstrip('\n').split('\t')
+            assert args.split(',')[-1] == '41424344'
+            assert args.count('41424344') == 1
+            messages = messages.split(',')
+            assert messages.count('Malformed Packet (Exception occurred)') == 4
+            assert not [m for m in messages if 'nested' in m]
+
 
 class TestDissectPpcap:
     '''PPCAP (Proprietary PCAP) from the synthetic Exported PDU capture
