@@ -1437,7 +1437,7 @@ The context menu of a sample lists all colors of that spot, toggles _Show Colori
 A part that no theme color paints selects nothing, and the status line says _Not a theme color_.
 Links have no color of their own; clicking a link selects the color it follows.
 
-.Clicking the selected packet selects packets.selection
+.Packet selection color in the Theme Designer
 image::images/ws-theme-designer-click-select.png[{screenshot-attrs}]
 
 The _Colors_ tab shows the colors that a theme file can set.
