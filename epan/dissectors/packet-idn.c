@@ -1606,36 +1606,6 @@ static int dissect_idn_header(tvbuff_t *tvb, int offset, proto_tree *idn_tree, u
 	return offset;
 }
 
-static bool add_stagefeed_info(tvbuff_t *tvb, int offset, packet_info *pinfo) {
-	uint8_t first_byte = tvb_get_uint8(tvb, offset);
-	switch (first_byte) {
-	case 0x70:
-		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Start", first_byte);
-		 col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x70: Start");
-		return true;
-		break;
-	case 0x71:
-		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Stop", first_byte);
-		col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x71: Stop");
-		return true;
-		break;
-	case 0x78:
-		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Request", first_byte);
-		col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x78: Drainroute Request");
-		return true;
-		break;
-	case 0x79:
-		expert_add_info_format(pinfo, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Response", first_byte);
-		col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x79: Drainroute Response");
-		return true;
-		break;
-	default:
-		return false;
-		break;
-	}
-	return false;
-}
-
 static int dissect_stagefeed_drainroute_request(tvbuff_t *tvb, int offset, proto_tree *drainroute_request_tree) {
 
 	static int *const drainroute_flags[] = {
@@ -1690,24 +1660,32 @@ static int dissect_stagefeed_drainroute_response(tvbuff_t *tvb, int offset, prot
 	return offset;
 }
 
-static int dissect_stagefeed(tvbuff_t *tvb, int offset, proto_tree *idn_tree) {
+static int dissect_stagefeed(tvbuff_t *tvb,  packet_info *pinfo, int offset, proto_tree *idn_tree) {
 	uint8_t command = tvb_get_uint8(tvb, offset);
 	proto_tree *stagefeed_tree = proto_tree_add_subtree(idn_tree, tvb, offset, tvb_reported_length_remaining(tvb, offset), ett_stagefeed_subtree, NULL, "StageFeed Command");
 	switch (command) {
 		case STAGEFEED_START:
+			expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Start", command);
+			col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x70: Start");
 			proto_tree_add_item(stagefeed_tree, hf_stagefeed_command, tvb, offset, 1, ENC_BIG_ENDIAN);
 			offset += 1;
 			break;
 		case STAGEFEED_STOP:
+			expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Stop", command);
+			col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x71: Stop");
 			proto_tree_add_item(stagefeed_tree, hf_stagefeed_command, tvb, offset, 1, ENC_BIG_ENDIAN);
 			offset += 1;
 			break;
 		case STAGEFEED_DRAINROUTE_REQUEST:
+			expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Request", command);
+			col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x78: Drainroute Request");
 			offset = dissect_stagefeed_drainroute_request(tvb, offset, stagefeed_tree);
 			break;
 		case STAGEFEED_DRAINROUTE_RESPONSE:
+			expert_add_info_format(NULL, NULL, &ei_idn_stagefeed_command, "StageFeed Command: 0x%02x: Drainroute Response", command);
+			col_set_str(pinfo->cinfo, COL_INFO, "StageFeed Command 0x79: Drainroute Response");
 			offset = dissect_stagefeed_drainroute_response(tvb, offset, stagefeed_tree);
-		    break;
+			break;
 		default:
 			break;
 		}
@@ -1722,12 +1700,19 @@ static int dissect_idn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "IDN");
 	col_clear(pinfo->cinfo, COL_INFO);
-	if(add_stagefeed_info(tvb, offset, pinfo)){
-		offset = dissect_stagefeed(tvb, offset, idn_tree);
-		return offset;
-	}
 	col_add_str(pinfo->cinfo, COL_INFO, val_to_str(pinfo->pool, packet_type, command_code, "Unknown (0x%02x)"));
 
+	switch (packet_type)
+	{
+		case STAGEFEED_START:
+		case STAGEFEED_STOP:
+		case STAGEFEED_DRAINROUTE_REQUEST:
+		case STAGEFEED_DRAINROUTE_RESPONSE:
+			offset = dissect_stagefeed(tvb, pinfo, offset,idn_tree);
+			return offset;
+		default:
+		break;
+	}
 	offset = dissect_idn_header(tvb, offset, idn_tree, packet_type);
 
 	switch (packet_type) {
