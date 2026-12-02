@@ -127488,6 +127488,34 @@ class TestDissectPpi:
         assert lines[0].startswith('1\tPPI header length 4 is less than the header size (8)')
         assert lines[1].startswith('2\tField length 104 is greater than the remaining PPI header length 8')
 
+    def test_ppi_ampdu_chain(self, cmd_tshark, capture_file, test_env):
+        '''ppi_ampdu.pcap.gz holds three A-MPDUs of 6, 3 and 130 MPDUs
+        ("PPI: Do not re-dissect every earlier MPDU in each A-MPDU frame").
+        The frame that closes an aggregate (frames 6 and 9) lists only the
+        MPDUs of its own aggregate; the other frames list none. The 130
+        MPDUs are more than the 128 kept: frames 138 and 139 (MPDUs 129
+        and 130) show the "Aggregate has more than 128 MPDUs" expert info.
+        The full -V output is the same in one pass and with -2.'''
+        cap = capture_file('ppi_ampdu.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'ppi.80211n-mac.ampdu.count',
+                    '-Tfields', '-eframe.number', '-eppi.80211n-mac.ampdu',
+                    '-eppi.80211n-mac.ampdu.count', '-Eaggregator=,', '-Eoccurrence=a',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['6\t1,2,3,4,5,6\t6', '9\t7,8,9\t3']
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.expert',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['138\tAggregate has more than 128 MPDUs',
+                                           '139\tAggregate has more than 128 MPDUs']
+            outputs.append(subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-V'),
+                    encoding='utf-8', env=test_env))
+        assert outputs[0] == outputs[1]
+
+
 
 class TestDissectPpiGeolocation:
     def test_ppi_geolocation_clean(self, cmd_tshark, capture_file, test_env):
