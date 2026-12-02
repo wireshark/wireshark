@@ -998,6 +998,7 @@ static void checkChannelSequenceInfo(packet_info *pinfo, tvbuff_t *tvb,
     bool                           createdChannel         = false;
     uint32_t                       expectedSequenceNumber = 0;
     uint32_t                       snLimit                = 0;
+    uint32_t                       previousSN             = 0;
 
     /* Only sequence number lengths that are understood can be analysed */
     if (!valid_sn_length(p_pdcp_lte_info->seqnum_length)) {
@@ -1076,6 +1077,7 @@ static void checkChannelSequenceInfo(packet_info *pinfo, tvbuff_t *tvb,
 
     /* Work out expected sequence number */
     if (!createdChannel) {
+        previousSN = p_channel_status->previousSequenceNumber;
         expectedSequenceNumber = (p_channel_status->previousSequenceNumber + 1) % snLimit;
     }
     else {
@@ -1132,7 +1134,7 @@ static void checkChannelSequenceInfo(packet_info *pinfo, tvbuff_t *tvb,
             /* Get report for previous frame */
             pdcp_sequence_report_in_frame *p_previous_report;
             p_previous_report = (pdcp_sequence_report_in_frame*)wmem_map_lookup(pdcp_lte_sequence_analysis_report_hash,
-                                                                                get_report_hash_key((sequenceNumber+262144) % 262144,
+                                                                                get_report_hash_key(previousSN,
                                                                                                     p_report_in_frame->previousFrameNum,
                                                                                                     p_pdcp_lte_info,
                                                                                                     false));
@@ -1238,7 +1240,7 @@ static void write_pdu_label_and_info(proto_item *pdu_ti,
 
 
 /* Show in the tree the config info attached to this frame, as generated fields */
-static void show_pdcp_config(packet_info *pinfo, tvbuff_t *tvb, proto_tree *tree,
+static void show_pdcp_config(tvbuff_t *tvb, proto_tree *tree,
                              pdcp_lte_info *p_pdcp_info)
 {
     proto_item *ti;
@@ -1346,11 +1348,6 @@ static void show_pdcp_config(packet_info *pinfo, tvbuff_t *tvb, proto_tree *tree
     }
     proto_item_append_text(configuration_ti, ")");
     proto_item_set_generated(configuration_ti);
-
-    /* Show plane in info column */
-    col_append_fstr(pinfo->cinfo, COL_INFO, " %s: ",
-                    val_to_str_const(p_pdcp_info->plane, pdcp_plane_vals, "Unknown"));
-
 }
 
 
@@ -2065,8 +2062,12 @@ static int dissect_pdcp_lte(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     /*****************************************************/
     /* Show configuration (attached packet) info in tree */
     if (pdcp_tree) {
-        show_pdcp_config(pinfo, tvb, pdcp_tree, p_pdcp_info);
+        show_pdcp_config(tvb, pdcp_tree, p_pdcp_info);
     }
+
+    /* Show plane in info column (with or without a tree) */
+    col_append_fstr(pinfo->cinfo, COL_INFO, " %s: ",
+                    val_to_str_const(p_pdcp_info->plane, pdcp_plane_vals, "Unknown"));
 
     /* Show ROHC mode */
     if (p_pdcp_info->rohc.rohc_compression) {
