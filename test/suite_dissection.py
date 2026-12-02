@@ -124558,6 +124558,29 @@ class TestDissectPcp:
         assert f[3] == 'h1,d'
         assert 'Label returned an error' in f[4]
 
+    def test_pcp_budget_and_pmid_name(self, cmd_tshark, capture_file, test_env):
+        '''pcp_budget.pcap.gz: a LABEL PDU (frame 1) whose 40 labels all
+        refer to the same 320 octet value of a 320 octet JSON area gets
+        the pcp.label.budget expert info and a RESULT PDU (frame 2) whose
+        40 instances all point to one 320 octet value block gets
+        pcp.value.budget, in one and two passes; neither PDU creates
+        items for the shared data once the budget is used up. A FETCH
+        before the PMNS_NAMES and PMNS_IDS exchange (frame 3) shows
+        "Metric name unknown" in one and two passes, the same FETCH after
+        it (frame 6) shows the name foo.'''
+        cap = capture_file('pcp_budget.pcap.gz')
+        for passes in ((), ('-2',)):
+            for flt, frames in (('pcp.label.budget', ['1']), ('pcp.value.budget', ['2'])):
+                stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                        '-Y', flt, '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env, timeout=120)
+                assert stdout.split() == frames
+            for frame, name in (('3', '(Metric name unknown)'), ('6', '(foo)')):
+                stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                        '-Y', 'frame.number == ' + frame, '-V', '-O', 'pcp',
+                    ), encoding='utf-8', env=test_env, timeout=120)
+                assert 'PMID: 4194305 ' + name in stdout
+
 
 class TestDissectPdc:
     '''PDC (the MPDU protocol that carries ASTERIX over TCP) from the
