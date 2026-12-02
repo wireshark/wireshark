@@ -29,6 +29,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 
@@ -72,6 +73,8 @@ static dissector_table_t scte35_cmd_dissector_table;
 /* splice_info_section table */
 static int ett_scte35_splice_info_section;
 static int ett_scte35_descriptor;
+
+static expert_field ei_scte35_descriptor_length;
 static int ett_scte35_component;
 static int ett_scte35_splice;
 static int ett_scte35_splice_time;
@@ -1146,6 +1149,13 @@ dissect_scte35_splice_descriptor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
     proto_tree_add_item(subtree, hf_splice_descriptor_length, tvb, offset, 1, ENC_NA);
     offset++;
 
+    /* The length covers the 4 byte identifier. */
+    if (length < 4) {
+        proto_tree_add_expert_format(subtree, pinfo, &ei_scte35_descriptor_length, tvb, offset, length,
+                "Descriptor length %u is too short for the identifier", length);
+        return length + 2;
+    }
+
     proto_tree_add_item(subtree, hf_splice_descriptor_identifier, tvb,
             offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
@@ -1316,6 +1326,13 @@ proto_register_scte35(void)
         &ett_scte35_splice,
         &ett_scte35_splice_time,
     };
+
+    static ei_register_info ei[] = {
+        { &ei_scte35_descriptor_length, { "scte35.descriptor_length.bad", PI_MALFORMED, PI_ERROR,
+            "Bad splice descriptor length", EXPFILL }},
+    };
+
+    expert_module_t *expert_scte35;
 
     static hf_register_info hf[] = {
         /* MPEG Section Table Headers. Field members taken from mpeg-sect.c. */
@@ -1489,6 +1506,9 @@ proto_register_scte35(void)
     /* Register groups and fields. */
     proto_register_subtree_array(ett, array_length(ett));
     proto_register_field_array(proto_scte35, hf, array_length(hf));
+
+    expert_scte35 = expert_register_protocol(proto_scte35);
+    expert_register_field_array(expert_scte35, ei, array_length(ei));
 
     /* Allow other protocols to discriminate against the splice command type
      * to further dissect the payload.
