@@ -1360,6 +1360,50 @@ dissect_rohc_pkt_type_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
     return offset;
 }
 
+/* Per-frame context, kept with p_add_proto_data() per CID (key 0 holds the
+   first one in the frame, for the configuration display). Later passes
+   work on a copy, so that they never change the state shared between
+   frames (mode, rnd, ...). */
+#define ROHC_FRAME_KEY(cid) (((uint32_t)(uint16_t)(cid)) + 1)
+
+static rohc_cid_context_t *
+rohc_new_context(wmem_allocator_t *scope, rohc_info *p_rohc_info)
+{
+    rohc_cid_context_t *ctx = wmem_new0(scope, rohc_cid_context_t);
+
+    ctx->rnd = p_rohc_info->rnd;
+    ctx->udp_checksum_present = p_rohc_info->udp_checksum_present;
+    ctx->profile = p_rohc_info->profile;
+    ctx->mode = p_rohc_info->mode;
+    ctx->rohc_ip_version = p_rohc_info->rohc_ip_version;
+    ctx->large_cid_present = p_rohc_info->large_cid_present;
+    ctx->prev_ir_frame_number = -1;
+    ctx->ir_frame_number = -1;
+    return ctx;
+}
+
+/* First pass: remember the context for this CID in this frame */
+static void
+rohc_store_frame_context(packet_info *pinfo, uint16_t cid, rohc_cid_context_t *ctx)
+{
+    p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, ROHC_FRAME_KEY(cid), ctx);
+    if (p_get_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0) == NULL) {
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0, ctx);
+    }
+}
+
+/* Later passes: a private copy of the context stored for this CID */
+static rohc_cid_context_t *
+rohc_get_frame_context(packet_info *pinfo, uint16_t cid, rohc_info *p_rohc_info)
+{
+    rohc_cid_context_t *ctx = (rohc_cid_context_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_rohc, ROHC_FRAME_KEY(cid));
+
+    if (ctx == NULL) {
+        return rohc_new_context(pinfo->pool, p_rohc_info);
+    }
+    return (rohc_cid_context_t*)wmem_memdup(pinfo->pool, ctx, sizeof(rohc_cid_context_t));
+}
+
 static void
 dissect_rohc_feedback_data(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int offset, int16_t feedback_data_len,
                            rohc_info *p_rohc_info, uint16_t cid, bool cid_context)
@@ -1375,25 +1419,18 @@ dissect_rohc_feedback_data(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, 
     if (!PINFO_FD_VISITED(pinfo)) {
         rohc_cid_context = (rohc_cid_context_t*)g_hash_table_lookup(rohc_cid_hash, GUINT_TO_POINTER(key));
         if (rohc_cid_context) {
-            p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0, rohc_cid_context);
+            /* Keep the state before this frame for later passes */
+            rohc_cid_context_t *snapshot = (rohc_cid_context_t*)wmem_memdup(wmem_file_scope(), rohc_cid_context, sizeof(rohc_cid_context_t));
+            rohc_store_frame_context(pinfo, cid, snapshot);
         }
-    } else{
-        rohc_cid_context = (rohc_cid_context_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0);
+    } else if (p_get_proto_data(wmem_file_scope(), pinfo, proto_rohc, ROHC_FRAME_KEY(cid))) {
+        rohc_cid_context = rohc_get_frame_context(pinfo, cid, p_rohc_info);
     }
 
     if (!rohc_cid_context) {
         if (cid_context) {
             /* Reuse info coming from private data */
-            rohc_cid_context = wmem_new(pinfo->pool, rohc_cid_context_t);
-            /*rohc_cid_context->d_mode;*/
-            rohc_cid_context->rnd = p_rohc_info->rnd;
-            rohc_cid_context->udp_checksum_present = p_rohc_info->udp_checksum_present;
-            rohc_cid_context->profile = p_rohc_info->profile;
-            rohc_cid_context->mode = p_rohc_info->mode;
-            rohc_cid_context->rohc_ip_version = p_rohc_info->rohc_ip_version;
-            rohc_cid_context->large_cid_present = p_rohc_info->large_cid_present;
-            rohc_cid_context->prev_ir_frame_number = -1;
-            rohc_cid_context->ir_frame_number = -1;
+            rohc_cid_context = rohc_new_context(pinfo->pool, p_rohc_info);
         } else {
             /* No context info, not much we can do */
             proto_item_append_text(p_rohc_info->last_created_item, " (type %d)", (feedback_data_len==1) ? 1 : 2);
@@ -2457,7 +2494,7 @@ dissect_rohc_ir_packet(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
             rohc_cid_context->large_cid_present = p_rohc_info->large_cid_present;
 
             g_hash_table_replace(rohc_cid_hash, GUINT_TO_POINTER(key), rohc_cid_context);
-            p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0, rohc_cid_context);
+            rohc_store_frame_context(pinfo, cid, rohc_cid_context);
         } else {
             rohc_cid_context = wmem_new(wmem_file_scope(), rohc_cid_context_t);
             rohc_cid_context->large_cid_present = p_rohc_info->large_cid_present;
@@ -2474,11 +2511,11 @@ dissect_rohc_ir_packet(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
             /*ws_warning("IR pkt New CID %u",cid);*/
 
             g_hash_table_insert(rohc_cid_hash, GUINT_TO_POINTER(key), rohc_cid_context);
-            p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0, rohc_cid_context);
+            rohc_store_frame_context(pinfo, cid, rohc_cid_context);
         }
     } else {
         /* get the stored data */
-        rohc_cid_context = (rohc_cid_context_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0);
+        rohc_cid_context = rohc_get_frame_context(pinfo, cid, p_rohc_info);
     }
 
     switch (profile) {
@@ -2580,7 +2617,7 @@ dissect_rohc_ir_dyn_packet(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
             rohc_cid_context->large_cid_present = p_rohc_info->large_cid_present;
 
             g_hash_table_replace(rohc_cid_hash, GUINT_TO_POINTER(key), rohc_cid_context);
-            p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0, rohc_cid_context);
+            rohc_store_frame_context(pinfo, cid, rohc_cid_context);
         } else {
             rohc_cid_context = wmem_new(wmem_file_scope(), rohc_cid_context_t);
             rohc_cid_context->rohc_ip_version = 0;
@@ -2596,11 +2633,11 @@ dissect_rohc_ir_dyn_packet(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
             /*ws_warning("IR pkt New CID %u",cid);*/
 
             g_hash_table_insert(rohc_cid_hash, GUINT_TO_POINTER(key), rohc_cid_context);
-            p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0, rohc_cid_context);
+            rohc_store_frame_context(pinfo, cid, rohc_cid_context);
         }
     } else {
         /* get the stored data */
-        rohc_cid_context = (rohc_cid_context_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0);
+        rohc_cid_context = rohc_get_frame_context(pinfo, cid, p_rohc_info);
     }
 
     /* CRC */
@@ -2666,7 +2703,7 @@ dissect_rohc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data /* 
 
     /* If this is ROHC ethertype clear col */
     if (pinfo->src.type == AT_ETHER) {
-        col_set_str(pinfo->cinfo, COL_INFO, "ROHC");
+        col_set_str(pinfo->cinfo, COL_PROTOCOL, "ROHC");
         col_clear(pinfo->cinfo, COL_INFO);
     } else {
         col_append_str(pinfo->cinfo, COL_PROTOCOL, "|ROHC");
@@ -2883,25 +2920,17 @@ start_over:
         rohc_cid_context = (rohc_cid_context_t*)g_hash_table_lookup(rohc_cid_hash, GUINT_TO_POINTER(key));
         if (!rohc_cid_context) {
             /* Not found, so initialize new context based upon p_rohc_info */
-            rohc_cid_context = wmem_new(wmem_file_scope(), rohc_cid_context_t);
-            /*rohc_cid_context->d_mode;*/
-            rohc_cid_context->rnd = p_rohc_info->rnd;
-            rohc_cid_context->udp_checksum_present = p_rohc_info->udp_checksum_present;
-            rohc_cid_context->profile = p_rohc_info->profile;
-            rohc_cid_context->mode = p_rohc_info->mode;
-            rohc_cid_context->rohc_ip_version = p_rohc_info->rohc_ip_version;
-            rohc_cid_context->large_cid_present = p_rohc_info->large_cid_present;
-            rohc_cid_context->prev_ir_frame_number = -1;
-            rohc_cid_context->ir_frame_number = -1;
+            rohc_cid_context = rohc_new_context(wmem_file_scope(), p_rohc_info);
             /*ws_warning("Store dummy data %u",cid);*/
         }
-        /* Store in pinfo */
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0, rohc_cid_context);
+        /* Store the state before this frame, the dissection below may change
+           the shared one */
+        rohc_store_frame_context(pinfo, cid,
+            (rohc_cid_context_t*)wmem_memdup(wmem_file_scope(), rohc_cid_context, sizeof(rohc_cid_context_t)));
     } else {
-        /* Later passes - get from pinfo */
-        rohc_cid_context = (rohc_cid_context_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_rohc, 0);
+        /* Later passes - get a copy of what was stored */
+        rohc_cid_context = rohc_get_frame_context(pinfo, cid, p_rohc_info);
     }
-    DISSECTOR_ASSERT(rohc_cid_context);
 
     /* Call IP for uncompressed profile */
     if (rohc_cid_context->profile==ROHC_PROFILE_UNCOMPRESSED) {
