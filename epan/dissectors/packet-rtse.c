@@ -693,6 +693,25 @@ dissect_rtse(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* d
         return 0;
     session = (struct SESSION_DATA_STRUCTURE*)data;
 
+    /* open_request is only true inside an RTORQ APDU: an exception must not
+     * leave it set for the next PDU. The application protocol of an RTORQ
+     * follows its user data, so the user data (and a later refuse) is
+     * dissected with the one of the previous RTORQ. Keep the value used by
+     * a frame, so that later passes dissect it the same way. */
+    open_request = false;
+    {
+        uint32_t *frame_app_proto = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_rtse, 1);
+        if (!PINFO_FD_VISITED(pinfo)) {
+            if (frame_app_proto == NULL) {
+                frame_app_proto = wmem_new(wmem_file_scope(), uint32_t);
+                *frame_app_proto = app_proto;
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_rtse, 1, frame_app_proto);
+            }
+        } else if (frame_app_proto != NULL) {
+            app_proto = *frame_app_proto;
+        }
+    }
+
     /* save parent_tree so subdissectors can create new top nodes */
     p_add_proto_data(pinfo->pool, pinfo, proto_rtse, 0, parent_tree);
 
@@ -778,6 +797,14 @@ dissect_rtse(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* d
 
     p_set_proto_data(pinfo->pool, pinfo, proto_rtse, 0, NULL);
     return tvb_captured_length(tvb);
+}
+
+/* The application protocol of the previous RTORQ does not carry over to the next file */
+static void
+rtse_init(void)
+{
+    open_request = false;
+    app_proto = 0;
 }
 
 /*--- proto_register_rtse -------------------------------------------*/
@@ -966,6 +993,8 @@ void proto_register_rtse(void) {
                  " To use this option, you must also enable"
                  " \"Allow subdissectors to reassemble TCP streams\""
                  " in the TCP protocol settings.", &rtse_reassemble);
+
+  register_init_routine(&rtse_init);
 
   rtse_oid_dissector_table = register_dissector_table("rtse.oid", "RTSE OID Dissectors", proto_rtse, FT_STRING, STRING_CASE_SENSITIVE);
 }
