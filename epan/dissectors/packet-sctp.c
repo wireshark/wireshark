@@ -64,6 +64,7 @@
 #include <wsutil/utf8_entities.h>
 #include <wsutil/str_util.h>
 #include <wsutil/ws_roundup.h>
+#include <wsutil/pint.h>
 
 #include "packet-sctp.h"
 
@@ -2922,8 +2923,18 @@ frag_hash(const void *k)
 {
   const frag_key *key = (const frag_key *) k;
 
-  return key->sport ^ key->dport ^ key->verification_tag ^
-         key->stream_id ^ key->stream_seq_num ^ key->u_bit;
+  uint8_t buf[2 + 2 + 4 + 2 + 4 + 1];
+
+  /* Hash every field that frag_equal() compares; XORing them lets an
+   * attacker pick many keys with one hash value. */
+  phtonu16(buf, key->sport);
+  phtonu16(buf + 2, key->dport);
+  phtonu32(buf + 4, key->verification_tag);
+  phtonu16(buf + 8, key->stream_id);
+  phtonu32(buf + 10, key->stream_seq_num);
+  buf[14] = key->u_bit;
+
+  return wmem_strong_hash(buf, sizeof(buf));
 }
 
 
