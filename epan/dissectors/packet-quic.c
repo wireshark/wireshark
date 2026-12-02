@@ -215,6 +215,7 @@ static expert_field ei_quic_coalesced_padding_data;
 static expert_field ei_quic_bad_length;
 static expert_field ei_quic_retransmission;
 static expert_field ei_quic_overlap;
+static expert_field ei_quic_cid_limit;
 static expert_field ei_quic_data_after_forcing_vn;
 
 static int ett_quic;
@@ -439,6 +440,8 @@ struct quic_info_data {
     uint64_t        max_server_pkn[3];
     wmem_map_t      *max_client_mp_pkn; /**< Appdata packet number spaces for multipath, by sequence number. */
     wmem_map_t      *max_server_mp_pkn;
+    unsigned        client_cid_count; /**< Number of CIDs added to client_cids after the first one. */
+    unsigned        server_cid_count; /**< Number of CIDs added to server_cids after the first one. */
     quic_cid_item_t client_cids;    /**< SCID of client from first Initial Packet. */
     quic_cid_item_t server_cids;    /**< SCID of server from first Retry/Handshake. */
     quic_cid_t      client_dcid_initial;    /**< DCID from Initial Packet. */
@@ -1430,22 +1433,39 @@ quic_connection_update_initial(quic_info_data_t *conn, const quic_cid_t *scid, c
     }
 }
 
+/* Maximum number of additional CIDs remembered per side of a connection.
+ * The CID lists are walked to match short header packets. */
+#define QUIC_MAX_CIDS_PER_SIDE 256
+
 /**
  * Use the new CID as additional identifier for the specified connection and
  * remember it for connection tracking.
+ * Returns false if the CID was not remembered because the connection has
+ * too many CIDs already.
  */
-static void
+static bool
 quic_connection_add_cid(quic_info_data_t *conn, quic_cid_t *new_cid, bool from_server)
 {
     DISSECTOR_ASSERT(new_cid->len > 0);
     quic_cid_item_t *items = from_server ? &conn->server_cids : &conn->client_cids;
+    unsigned *cid_count = from_server ? &conn->server_cid_count : &conn->client_cid_count;
+
+    // Cheap check first: is the exact CID already mapped to this connection?
+    if (wmem_map_lookup(from_server ? quic_server_connections : quic_client_connections, new_cid) == conn) {
+        return true;
+    }
 
     if (quic_cids_has_match(items, new_cid)) {
         // CID is already known for this connection.
         // XXX: If the same CID is reused with a new sequence number or path
         // id and multipath is being used, that's an issue. (Expert info?)
-        return;
+        return true;
     }
+
+    if (*cid_count >= QUIC_MAX_CIDS_PER_SIDE) {
+        return false;
+    }
+    (*cid_count)++;
 
     // Insert new CID right after the first known CID (the very first CID cannot
     // be overwritten since it might be used as key somewhere else).
@@ -1455,6 +1475,7 @@ quic_connection_add_cid(quic_info_data_t *conn, quic_cid_t *new_cid, bool from_s
     items->next = new_item;
 
     quic_cids_insert(&new_item->data, conn, from_server);
+    return true;
 }
 
 /** Create or update a connection. */
@@ -3288,7 +3309,10 @@ dissect_quic_frame_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *quic_tree
                 cid.len = nci_length;
                 cid.seq_num = seq_num;
                 cid.path_id = path_id;
-                quic_connection_add_cid(quic_info, &cid, from_server);
+                if (!quic_connection_add_cid(quic_info, &cid, from_server)) {
+                    expert_add_info_format(pinfo, ti_ft, &ei_quic_cid_limit,
+                            "Too many Connection IDs, not tracking more than %d per side", QUIC_MAX_CIDS_PER_SIDE);
+                }
             }
             offset += nci_length;
 
@@ -6452,6 +6476,10 @@ proto_register_quic(void)
         { &ei_quic_bad_retry,
           { "quic.bad_retry", PI_PROTOCOL, PI_WARN,
             "Retry Integrity Tag verification failure", EXPFILL }
+        },
+        { &ei_quic_cid_limit,
+          { "quic.cid_limit", PI_PROTOCOL, PI_WARN,
+            "Too many Connection IDs", EXPFILL }
         },
         { &ei_quic_bad_length,
           { "quic.bad_length", PI_MALFORMED, PI_ERROR,
