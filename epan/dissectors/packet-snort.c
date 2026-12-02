@@ -283,7 +283,7 @@ static bool look_for_pcre(content_t *content, tvbuff_t *tvb, unsigned start_offs
 {
     /* Create a regex object for the pcre in the content. */
     GRegex *regex;
-    GMatchInfo *match_info;
+    GMatchInfo *match_info = NULL;
     bool match_found = false;
     GRegexCompileFlags regex_compile_flags = G_REGEX_DEFAULT;
 
@@ -319,12 +319,17 @@ static bool look_for_pcre(content_t *content, tvbuff_t *tvb, unsigned start_offs
     regex = g_regex_new((char*)content->translated_str,
                         regex_compile_flags,
                         (GRegexMatchFlags)0, NULL);
+    if (regex == NULL) {
+        /* GLib cannot compile this pattern; treat it as not matching. */
+        g_free(string);
+        return false;
+    }
 
     /* Lookup PCRE match */
     g_regex_match(regex, string, (GRegexMatchFlags)0, &match_info);
     /* Only first match needed */
     /* TODO: need to restart at any NULL before the final end? */
-    if (g_match_info_matches(match_info)) {
+    if (match_info != NULL && g_match_info_matches(match_info)) {
         int start_pos, end_pos;
 
         /* Find out where the match is */
@@ -337,7 +342,8 @@ static bool look_for_pcre(content_t *content, tvbuff_t *tvb, unsigned start_offs
         match_found = true;
     }
 
-    g_match_info_free(match_info);
+    if (match_info != NULL)
+        g_match_info_free(match_info);
     g_regex_unref(regex);
     g_free(string);
 
@@ -1058,6 +1064,23 @@ static void snort_show_alert(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo
     }
 }
 
+/* Whether the alerts stored for a frame include one parsed from the frame's
+ * own comment, rather than only copies of the alerts of other frames that
+ * were added to show them in their reassembled frame. */
+static bool frame_has_own_alert(const Alerts_t *alerts, unsigned frame_number)
+{
+    if (alerts == NULL) {
+        return false;
+    }
+    for (unsigned n = 0; n < alerts->num_alerts; n++) {
+        if (alerts->alerts[n].original_frame == 0 ||
+            alerts->alerts[n].original_frame == frame_number) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Look for, and return, any user comment set for this packet.
    Currently used for fetching alerts in the format TraceWrangler can write out to */
 static const char *get_user_comment_string(proto_tree *tree)
@@ -1105,7 +1128,7 @@ snort_dissector(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data 
         const char *alert_string = get_user_comment_string(tree);
         if (alert_string) {
             alerts = (Alerts_t*)wmem_tree_lookup32(current_session.alerts_tree, pinfo->num);
-            if (!alerts) {
+            if (!frame_has_own_alert(alerts, pinfo->num)) {
                 Alert_t alert;
                 memset(&alert, 0, sizeof(alert));
                 if (snort_parse_user_comment(alert_string, &alert)) {
@@ -1124,6 +1147,12 @@ snort_dissector(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data 
     else {
         /* We expect alerts from Snort.  Pass frame into snort on first pass. */
         if (!pinfo->fd->visited && current_session.working) {
+            /* The frame number is passed to Snort in the microseconds of the
+             * time stamp, which cannot hold more than 999,999. */
+            if (pinfo->fd->num > 999999) {
+                return 0;
+            }
+
             int write_err = 0;
             char *err_info;
             wtap_rec rec;
