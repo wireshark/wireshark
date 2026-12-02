@@ -69,6 +69,7 @@ static bool config_proto_desegment = true;
 /* Initialize expert fields */
 static expert_field ei_s5066dts_eow_hdr_drc_request_invalid;
 static expert_field ei_s5066dts_eow_hftrp_invalid;
+static expert_field ei_s5066dts_header_size_invalid;
 
 /* TCP port that will be listened by the application that peer
  * dts layers will be connected through
@@ -458,27 +459,30 @@ s5066dts_address_format( char *result, uint32_t address_value )
             address_value & 0xFF);
 }
 
-static unsigned dissect_s5066dts_address(tvbuff_t *tvb, unsigned offset, proto_tree *tree, packet_info *pinfo,
-        unsigned addr_size)
+static void s5066dts_read_addresses(tvbuff_t *tvb, unsigned offset, unsigned addr_size,
+        uint32_t *source_address, uint32_t *destination_address)
 {
-    uint32_t source_address = 0, destination_address = 0;
-    proto_tree *address_tree;
     unsigned int i;
 
+    *source_address = 0;
+    *destination_address = 0;
     for ( i = 0; i < addr_size; i++)
     {
-        destination_address = (destination_address << 4) | ((!(i % 2)
+        *destination_address = (*destination_address << 4) | ((!(i % 2)
                 ? (tvb_get_uint8(tvb, offset + i / 2) >> 4)
                 : (tvb_get_uint8(tvb, offset + i / 2))) & 0x0F);
-        source_address = (source_address << 4) | ((!((i + addr_size) % 2)
+        *source_address = (*source_address << 4) | ((!((i + addr_size) % 2)
                 ? (tvb_get_uint8(tvb, offset + (i + addr_size) / 2) >> 4)
                 : (tvb_get_uint8(tvb, offset + (i + addr_size) / 2))) & 0x0F);
     }
+}
 
-    address_tree = proto_tree_add_subtree(tree, tvb, offset, addr_size, ett_s5066dts_address, NULL, "Destination & Source Addresses");
+/* Set the address columns; independent of whether there is a tree. */
+static void s5066dts_set_address_columns(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned addr_size)
+{
+    uint32_t source_address, destination_address;
 
-    proto_tree_add_uint(address_tree, hf_s5066dts_dest_addr, tvb, offset, addr_size - addr_size / 2, destination_address);
-    proto_tree_add_uint(address_tree, hf_s5066dts_src_addr, tvb, offset + addr_size / 2, addr_size - addr_size / 2, source_address);
+    s5066dts_read_addresses(tvb, offset, addr_size, &source_address, &destination_address);
 
     col_add_fstr(pinfo->cinfo, COL_DEF_SRC, "%d.%d.%d.%d",
             source_address  >> 24,
@@ -491,6 +495,20 @@ static unsigned dissect_s5066dts_address(tvbuff_t *tvb, unsigned offset, proto_t
             (destination_address >> 16) & 0xFF,
             (destination_address >> 8) & 0xFF,
             destination_address & 0xFF);
+}
+
+static unsigned dissect_s5066dts_address(tvbuff_t *tvb, unsigned offset, proto_tree *tree,
+        unsigned addr_size)
+{
+    uint32_t source_address, destination_address;
+    proto_tree *address_tree;
+
+    s5066dts_read_addresses(tvb, offset, addr_size, &source_address, &destination_address);
+
+    address_tree = proto_tree_add_subtree(tree, tvb, offset, addr_size, ett_s5066dts_address, NULL, "Destination & Source Addresses");
+
+    proto_tree_add_uint(address_tree, hf_s5066dts_dest_addr, tvb, offset, addr_size - addr_size / 2, destination_address);
+    proto_tree_add_uint(address_tree, hf_s5066dts_src_addr, tvb, offset + addr_size / 2, addr_size - addr_size / 2, source_address);
 
     offset += addr_size;
     return offset;
@@ -728,7 +746,7 @@ static unsigned dissect_s5066dts_warning(tvbuff_t *tvb, unsigned offset, proto_t
 }
 
 static unsigned calculate_s5066dts_dpdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
-                                         int offset _U_, void *data _U_)
+                                         int offset, void *data _U_)
 {
     unsigned pdu_type;
     unsigned address_size;
@@ -736,22 +754,21 @@ static unsigned calculate_s5066dts_dpdu_len(packet_info *pinfo _U_, tvbuff_t *tv
     unsigned pdu_size;
     unsigned segmented_cpdu_size;
 
-    /* XXX: why is the offset not used to get this value? */
-    if (tvb_get_uint8(tvb, 0) != 0x90)
+    if (tvb_get_uint8(tvb, offset) != 0x90)
         return 1;
-    else if (tvb_get_uint8(tvb, 1) != 0xEB)
+    else if (tvb_get_uint8(tvb, offset + 1) != 0xEB)
         return 2;
 
-    pdu_type = (tvb_get_uint8(tvb, 2) & 0xF0) >> 4;
-    address_size = (tvb_get_uint8(tvb, S5066_DPDU_SIZE_OF_ADDRESS_INDEX) & 0xE0) >> 5;
-    header_size = tvb_get_uint8(tvb, S5066_DPDU_SIZE_OF_HEADER_INDEX) & 0x1F;
+    pdu_type = (tvb_get_uint8(tvb, offset + 2) & 0xF0) >> 4;
+    address_size = (tvb_get_uint8(tvb, offset + S5066_DPDU_SIZE_OF_ADDRESS_INDEX) & 0xE0) >> 5;
+    header_size = tvb_get_uint8(tvb, offset + S5066_DPDU_SIZE_OF_HEADER_INDEX) & 0x1F;
     pdu_size = header_size + address_size + S5066_DPDU_SYNC_SEQUENCE_SIZE;
 
     if (pdu_type == S5066_DPDU_DATA_ONLY || pdu_type == S5066_DPDU_DATA_ACK ||
             pdu_type == S5066_DPDU_EXP_DATA_ONLY || pdu_type == S5066_DPDU_NON_ARQ_DATA ||
             pdu_type == S5066_DPDU_EXP_NON_ARQ_DATA)
     {
-        segmented_cpdu_size = tvb_get_ntohs(tvb, 6 + address_size) & 0x03FF;
+        segmented_cpdu_size = tvb_get_ntohs(tvb, offset + 6 + address_size) & 0x03FF;
         pdu_size += segmented_cpdu_size + 4;
     }
     return pdu_size;
@@ -817,6 +834,8 @@ static int dissect_s5066dts(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             break;
     }
 
+    s5066dts_set_address_columns(tvb, pinfo, S5066_DPDU_SIZE_OF_HEADER_INDEX + 1, address_size);
+
     /* Append EOT (End of Transmission) */
     col_append_fstr(pinfo->cinfo, COL_INFO, " EOT=%d", tvb_get_uint8(tvb, S5066_DPDU_EOT_INDEX));
 
@@ -856,8 +875,12 @@ static int dissect_s5066dts(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         proto_tree_add_item(s5066dts_tree, hf_s5066dts_eot, tvb, offset, 1, ENC_BIG_ENDIAN); offset++;
         proto_tree_add_item(s5066dts_tree, hf_s5066dts_address_size, tvb, offset, 1, ENC_BIG_ENDIAN);
         proto_tree_add_item(s5066dts_tree, hf_s5066dts_header_size, tvb, offset, 1, ENC_BIG_ENDIAN); offset++;
-        offset = dissect_s5066dts_address(tvb, offset, s5066dts_tree, pinfo, address_size);
+        offset = dissect_s5066dts_address(tvb, offset, s5066dts_tree, address_size);
         header_size = tvb_get_uint8(tvb, S5066_DPDU_SIZE_OF_HEADER_INDEX) & 0x1F;
+        if (header_size < 6) {
+            proto_tree_add_expert_remaining(s5066dts_tree, pinfo, &ei_s5066dts_header_size_invalid, tvb, offset);
+            return tvb_captured_length(tvb);
+        }
         pdu_tree = proto_tree_add_subtree(s5066dts_tree, tvb, offset, header_size - 6, ett_s5066dts_pdu, NULL, "D_PDU Type Specific Header");
 
         switch (pdu_type)
@@ -1317,6 +1340,8 @@ void proto_register_s5066dts (void)
                     "High data rate change request can only be made in Management D_PDU", EXPFILL }},
             { &ei_s5066dts_eow_hftrp_invalid, { "s5066dts.eow_hftrp.invalid", PI_MALFORMED, PI_ERROR,
                     "HFTRP tokens can only be carried with Management D_PDU", EXPFILL }},
+            { &ei_s5066dts_header_size_invalid, { "s5066dts.header_size.invalid", PI_MALFORMED, PI_ERROR,
+                    "Header size is smaller than the fixed part of the header", EXPFILL }},
         };
 
     expert_module_t* expert_s5066dts;
