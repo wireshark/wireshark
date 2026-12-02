@@ -275,7 +275,8 @@ typedef struct {
 } rtsp_req_resp_t;
 
 typedef struct {
-    dissector_handle_t      dissector;
+    /* Dissector handle by frame number of the SETUP that set it */
+    wmem_tree_t            *dissectors;
 } rtsp_interleaved_t;
 
 #define RTSP_MAX_INTERLEAVED        (256)
@@ -314,6 +315,16 @@ get_rtsp_conversation_data(conversation_t *conv, packet_info *pinfo)
     }
 
     return data;
+}
+
+static void
+rtsp_set_interleaved_dissector(rtsp_conversation_data_t *data, unsigned chan,
+    uint32_t frame, dissector_handle_t handle)
+{
+    if (data->interleaved[chan].dissectors == NULL) {
+        data->interleaved[chan].dissectors = wmem_tree_new(wmem_file_scope());
+    }
+    wmem_tree_insert32(data->interleaved[chan].dissectors, frame, (void *)handle);
 }
 
 static int
@@ -418,7 +429,8 @@ dissect_rtspinterleaved(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
         /* Add the following condition if it is not always true.
         rf_chan < RTSP_MAX_INTERLEAVED &&
         */
-        (dissector = data->interleaved[rf_chan].dissector)) {
+        data->interleaved[rf_chan].dissectors &&
+        (dissector = (dissector_handle_t)wmem_tree_lookup32_le(data->interleaved[rf_chan].dissectors, pinfo->num))) {
         call_dissector(dissector, next_tvb, pinfo, tree);
     } else {
         bool dissected = false;
@@ -774,19 +786,16 @@ rtsp_create_conversation(packet_info *pinfo, proto_item *ti,
         if (rtp_tcp_transport)
         {
             if (s_data_chan < RTSP_MAX_INTERLEAVED) {
-                data->interleaved[s_data_chan].dissector =
-                    rtp_handle;
+                rtsp_set_interleaved_dissector(data, s_data_chan, pinfo->num, rtp_handle);
             }
             if (i > 1 && s_mon_chan < RTSP_MAX_INTERLEAVED) {
-                data->interleaved[s_mon_chan].dissector =
-                    rtcp_handle;
+                rtsp_set_interleaved_dissector(data, s_mon_chan, pinfo->num, rtcp_handle);
             }
         }
         else if (rdt_transport)
         {
             if (s_data_chan < RTSP_MAX_INTERLEAVED) {
-                data->interleaved[s_data_chan].dissector =
-                    rdt_handle;
+                rtsp_set_interleaved_dissector(data, s_data_chan, pinfo->num, rdt_handle);
             }
         }
         return;
@@ -1482,8 +1491,11 @@ dissect_rtspmessage(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tr
          * If no, process rest of packet with dissectors
          */
         tvb_find_line_end_remaining(new_tvb, 0, &first_linelen, &next_offset);
+        /* Use scratch values: this is the next message, not this one */
+        rtsp_type_t next_type;
+        rtsp_info_value_t next_stat_info = { 0 };
         is_request_or_reply = is_rtsp_request_or_reply(tvb_new_subset_length(new_tvb, 0, first_linelen), first_linelen,
-            &rtsp_type_packet, rtsp_stat_info, pinfo->pool);
+            &next_type, &next_stat_info, pinfo->pool);
 
         if (!is_request_or_reply){
             setup_info = rtsp_create_setup_info(pinfo, session_id, base_uri);
