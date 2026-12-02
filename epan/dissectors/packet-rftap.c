@@ -28,6 +28,7 @@
 #include <epan/unit_strings.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 
 #include <wsutil/array.h>
 
@@ -341,9 +342,14 @@ dissect_rftap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             }
             p_set_proto_depth(pinfo, proto_rftap, depth + 1);
             increment_dissection_depth(pinfo);
-            call_dissector_with_data(subdissector_handle, subdissector_tvb, pinfo, tree, NULL);
-            decrement_dissection_depth(pinfo);
-            p_set_proto_depth(pinfo, proto_rftap, depth);
+            TRY {
+                call_dissector_with_data(subdissector_handle, subdissector_tvb, pinfo, tree, NULL);
+            }
+            FINALLY {
+                decrement_dissection_depth(pinfo);
+                p_set_proto_depth(pinfo, proto_rftap, depth);
+            }
+            ENDTRY;
             return tvb_captured_length(tvb);
         }
     }
