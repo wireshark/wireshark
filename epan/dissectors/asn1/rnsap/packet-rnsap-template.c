@@ -20,6 +20,7 @@
 #include <epan/asn1.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <wsutil/array.h>
 
 #include "packet-isup.h"
@@ -98,24 +99,54 @@ rnsap_get_private_data(packet_info *pinfo)
     return pdata;
 }
 
+/* Call RANAP for a RANAP-RelocationInformation value, without letting it
+ * change the protocol column, even when it throws an exception. */
+static void
+rnsap_call_ranap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  col_set_writable(pinfo->cinfo, COL_PROTOCOL, false);
+  TRY {
+    call_dissector_only(ranap_handle, tvb, pinfo, tree, NULL);
+  }
+  FINALLY {
+    col_set_writable(pinfo->cinfo, COL_PROTOCOL, true);
+  }
+  ENDTRY;
+}
+
 #include "packet-rnsap-fn.c"
+
+/* Dissect an open type value. The depth counters are restored when the
+ * value throws an exception. */
+static int
+rnsap_open_type_try(dissector_table_t table, uint32_t id, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned depth)
+{
+  volatile int ret = 0;
+  unsigned saved_depth = pinfo->dissection_depth;
+
+  p_set_proto_depth(pinfo, proto_rnsap, depth + 1);
+  increment_dissection_depth(pinfo);
+  TRY {
+    /* Do not add a layer per IE (a PDU may hold hundreds of IEs). */
+    ret = dissector_try_uint_with_data(table, id, tvb, pinfo, tree, false, NULL) ? tvb_captured_length(tvb) : 0;
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_rnsap, depth);
+  }
+  ENDTRY;
+  return ret;
+}
 
 static int dissect_rnsap_open_type(dissector_table_t table, uint32_t id, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
   unsigned depth = p_get_proto_depth(pinfo, proto_rnsap);
-  int ret;
 
   if (depth >= RNSAP_MAX_NESTING) {
     proto_tree_add_expert_remaining(tree, pinfo, &ei_rnsap_too_deep, tvb, 0);
     return tvb_captured_length(tvb);
   }
-  p_set_proto_depth(pinfo, proto_rnsap, depth + 1);
-  increment_dissection_depth(pinfo);
-  /* Do not add a layer per IE (a PDU may hold hundreds of IEs). */
-  ret = dissector_try_uint_with_data(table, id, tvb, pinfo, tree, false, NULL) ? tvb_captured_length(tvb) : 0;
-  decrement_dissection_depth(pinfo);
-  p_set_proto_depth(pinfo, proto_rnsap, depth);
-  return ret;
+  return rnsap_open_type_try(table, id, tvb, pinfo, tree, depth);
 }
 
 static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -162,6 +193,8 @@ dissect_rnsap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
 	proto_item	*rnsap_item = NULL;
 	proto_tree	*rnsap_tree = NULL;
+	unsigned	saved_depth = pinfo->dissection_depth;
+	volatile int	ret = 0;
 
 	/* make entry in the Protocol column on summary display */
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "RNSAP");
@@ -173,7 +206,17 @@ dissect_rnsap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 	/* remove any rnsap_private_data_t state from previous PDUs in this packet. */
 	p_remove_proto_data(pinfo->pool, pinfo, proto_rnsap, 0);
 
-	return dissect_RNSAP_PDU_PDU(tvb, pinfo, rnsap_tree, data);
+	/* The asn2wrs guards are not unwound when an exception is thrown, and
+	 * SCTP continues with the next chunk: restore the depth here. */
+	TRY {
+		ret = dissect_RNSAP_PDU_PDU(tvb, pinfo, rnsap_tree, data);
+	}
+	FINALLY {
+		pinfo->dissection_depth = saved_depth;
+		p_set_proto_depth(pinfo, proto_rnsap, 0);
+	}
+	ENDTRY;
+	return ret;
 }
 
 /* Highest ProcedureCode value, used in heuristics */
