@@ -4065,6 +4065,36 @@ static void rpc_prog_stat_init(stat_tap_table_ui* new_stat)
 	stat_tap_add_table(new_stat, table);
 }
 
+/*
+ * Lookup of the row of a (program, version) pair, so that a packet does not
+ * scan all the rows. An entry is checked against the table before it is
+ * used (a table can be freed and another allocated at the same address).
+ */
+typedef struct {
+	const stat_tap_table *table;
+	uint32_t prog;
+	uint32_t vers;
+} rpc_prog_row_key;
+
+static wmem_map_t *rpc_prog_rows;
+
+static unsigned
+rpc_prog_row_hash(const void *k)
+{
+	const rpc_prog_row_key *key = (const rpc_prog_row_key *)k;
+
+	return (unsigned)((uintptr_t)key->table >> 4) ^ (key->prog * 0x9e3779b1U) ^ (key->vers * 0x85ebca6bU);
+}
+
+static gboolean
+rpc_prog_row_equal(const void *a, const void *b)
+{
+	const rpc_prog_row_key *ka = (const rpc_prog_row_key *)a;
+	const rpc_prog_row_key *kb = (const rpc_prog_row_key *)b;
+
+	return ka->table == kb->table && ka->prog == kb->prog && ka->vers == kb->vers;
+}
+
 static tap_packet_status
 rpc_prog_stat_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, const void *rciv_ptr, tap_flags_t flags _U_)
 {
@@ -4081,19 +4111,23 @@ rpc_prog_stat_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_,
 
 	table = g_array_index(stat_data->stat_tap_data->tables, stat_tap_table*, 0);
 
-	for (element = 0; element < table->num_elements; element++)
-	{
-		stat_tap_table_item_type *program_data, *version_data;
-		program_data = stat_tap_get_field_data(table, element, PROGRAM_NUM_COLUMN);
-		version_data = stat_tap_get_field_data(table, element, VERSION_COLUMN);
+	rpc_prog_row_key lookup_key = { table, ri->prog, ri->vers };
 
-		if ((ri->prog == program_data->value.uint_value) && (ri->vers == version_data->value.uint_value)) {
-			found = true;
-			break;
+	element = GPOINTER_TO_UINT(wmem_map_lookup(rpc_prog_rows, &lookup_key));
+	if (element > 0) {
+		stat_tap_table_item_type *program_data, *version_data;
+
+		element--;
+		if (element < table->num_elements) {
+			program_data = stat_tap_get_field_data(table, element, PROGRAM_NUM_COLUMN);
+			version_data = stat_tap_get_field_data(table, element, VERSION_COLUMN);
+			found = (ri->prog == program_data->value.uint_value) && (ri->vers == version_data->value.uint_value);
 		}
 	}
 
 	if (!found) {
+		rpc_prog_row_key *row_key;
+
 		/* Add a new row */
 		stat_tap_table_item_type items[array_length(rpc_prog_stat_fields)];
 		memset(items, 0, sizeof(items));
@@ -4109,7 +4143,12 @@ rpc_prog_stat_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_,
 		items[MAX_SRT_COLUMN].type = TABLE_ITEM_FLOAT;
 		items[AVG_SRT_COLUMN].type = TABLE_ITEM_FLOAT;
 
+		element = table->num_elements;
 		stat_tap_init_table_row(table, element, num_fields, items);
+
+		row_key = wmem_new(wmem_epan_scope(), rpc_prog_row_key);
+		*row_key = lookup_key;
+		wmem_map_insert(rpc_prog_rows, row_key, GUINT_TO_POINTER(element + 1));
 	}
 
 	/* we are only interested in reply packets */
@@ -4469,6 +4508,7 @@ proto_register_rpc(void)
 		0
 	};
 
+	rpc_prog_rows = wmem_map_new(wmem_epan_scope(), rpc_prog_row_hash, rpc_prog_row_equal);
 	proto_rpc = proto_register_protocol("Remote Procedure Call", "RPC", "rpc");
 	proto_rpc_unknown = proto_register_protocol("Unknown RPC protocol", "Unknown RPC", "rpc-unknown");
 
