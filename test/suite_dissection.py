@@ -135772,6 +135772,28 @@ class TestDissectRlcNr:
                          'frame.number in {10, 22}', '-eframe.number', '-epdcp-nr.sdap')
         assert out == ['10\tFalse', '22\tTrue']
 
+    def test_rlc_nr_robustness(self, cmd_tshark, capture_file, test_env):
+        '''The synthetic capture rlc_nr_robustness.pcap.gz (UDP heuristic
+        rlc_nr_udp, which is enabled here): AM segments of SN 5 on SRB 1.
+        Frame 1 is the first segment from UE 4096 uplink, frame 2 the last
+        segment from UE 0 downlink (the old reassembly id was the same for
+        the two), frames 3 and 4 are the first and last segment of one SDU of
+        UE 3. Checks, in one pass and with -2: only frames 3 and 4 are
+        reassembled (16 bytes, in frame 4) and the segments of the other two
+        UEs are left alone ("RLC-NR: Use full keys for reassembly and
+        per-frame DRB parameters").'''
+        def run(passes, flt):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '--enable-heuristic', 'rlc_nr_udp',
+                    '-r', capture_file('rlc_nr_robustness.pcap.gz'), '-Y', flt,
+                    '-Tfields', '-eframe.number', '-erlc-nr.reassembled_in',
+                    '-erlc-nr.reassembled.length',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        assert run((), 'rlc-nr') == ['1\t\t', '2\t\t', '3\t\t', '4\t\t16']
+        assert run(('-2',), 'rlc-nr') == ['1\t\t', '2\t\t', '3\t4\t', '4\t\t16']
+        for passes in ((), ('-2',)):
+            assert run(passes, '_ws.malformed && frame.number < 4') == []
+
 
 class TestDissectRlm:
     CAP = 'rlm_coverage.pcap.gz'
