@@ -183,10 +183,10 @@ WS_DLL_PUBLIC unsigned dissect_rpc_uint64(tvbuff_t *tvb,
 
 WS_DLL_PUBLIC unsigned dissect_rpc_indir_call(tvbuff_t *tvb, packet_info *pinfo,
 	proto_tree *tree, unsigned offset, int args_id, uint32_t prog, uint32_t vers,
-	uint32_t proc);
+	uint32_t proc, const rpc_call_info_value *outer_call);
 WS_DLL_PUBLIC unsigned dissect_rpc_indir_reply(tvbuff_t *tvb, packet_info *pinfo,
 	proto_tree *tree, unsigned offset, int result_id, int prog_id, int vers_id,
-	int proc_id);
+	int proc_id, const rpc_call_info_value *outer_call);
 WS_DLL_PUBLIC unsigned dissect_rpc_opaque_auth(tvbuff_t* tvb, proto_tree* tree,
 	unsigned offset, packet_info *pinfo);
 
