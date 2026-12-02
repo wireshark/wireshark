@@ -802,16 +802,30 @@ someip_reassembly_table_functions = {
 static reassembly_table someip_tp_reassembly_table;
 
 
+/*
+ * Register a SOME/IP port taken from a SOME/IP-SD message. A port that
+ * already has another dissector (for example 53 or 443) is left alone, so
+ * that a packet cannot take over the decoding of other protocols.
+ */
+static void
+register_someip_port(const char *table, uint32_t portnumber, dissector_handle_t handle) {
+    dissector_handle_t current = dissector_get_uint_handle(find_dissector_table(table), portnumber);
+
+    if (current == NULL) {
+        dissector_add_uint(table, portnumber, handle);
+    }
+}
+
 /* register a UDP SOME/IP port */
 void
 register_someip_port_udp(uint32_t portnumber) {
-    dissector_add_uint("udp.port", portnumber, someip_handle_udp);
+    register_someip_port("udp.port", portnumber, someip_handle_udp);
 }
 
 /* register a TCP SOME/IP port */
 void
 register_someip_port_tcp(uint32_t portnumber) {
-    dissector_add_uint("tcp.port", portnumber, someip_handle_tcp);
+    register_someip_port("tcp.port", portnumber, someip_handle_tcp);
 }
 
 /*** UAT Callbacks and Helpers ***/
