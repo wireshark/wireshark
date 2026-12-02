@@ -68,7 +68,7 @@ static const value_string message_type_values[] = {
     { DATA_CHANNEL_OPEN_REQUEST,     "DATA_CHANNEL_OPEN_REQUEST"  },
     { DATA_CHANNEL_OPEN_RESPONSE,    "DATA_CHANNEL_OPEN_RESPONSE" },
     { DATA_CHANNEL_ACK,              "DATA_CHANNEL_ACK"           },
-    { DATA_CHANNEL_NEW_OPEN_REQUEST, "DATA_CHANNEL_OPEN_REQUEST"  },
+    { DATA_CHANNEL_NEW_OPEN_REQUEST, "DATA_CHANNEL_NEW_OPEN_REQUEST" },
     { 0,                             NULL                         }
 };
 
