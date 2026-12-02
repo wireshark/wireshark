@@ -353,7 +353,10 @@ static unsigned get_slsk_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
 {
   uint32_t msg_len;
   msg_len = tvb_get_letohl(tvb, offset);
-  /* That length doesn't include the length field itself; add that in. */
+  /* That length doesn't include the length field itself; add that in,
+   * without wrapping around. */
+  if (msg_len > UINT32_MAX - 4)
+    return UINT32_MAX;
   msg_len += 4;
   return msg_len;
 }
