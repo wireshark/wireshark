@@ -132325,6 +132325,27 @@ class TestDissectRanapCoverage:
         assert count_output('\n'.join(self.lines(cmd_tshark, capture_file, test_env, '-o', 'ranap.dissect_rrc_container:TRUE', *flt))) == 18
         assert count_output('\n'.join(self.lines(cmd_tshark, capture_file, test_env, *flt))) == 0
 
+    def test_ranap_ie_nesting(self, cmd_tshark, capture_file, test_env):
+        '''ranap_nesting.pcap.gz has three Exported PDU RAB-Assignment
+        Requests that nest RAB-IE-ContainerList IEs of the same id: 4 levels
+        (frames 1 and 3), which is decoded, and 20 levels (frame 2), more than
+        the 8 the dissector follows ("RANAP: Bound IE nesting and restore
+        state after exceptions"). Only frame 2 has the "IE nesting too deep"
+        expert info, in one pass and in the second pass, and nothing asserts.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('ranap_nesting.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eranap.ie_too_deep',
+                    '-e_ws.expert.message', '-e_ws.col.info',
+                ), capture_output=True, encoding='utf-8', env=test_env)
+            assert proc.returncode == 0, passes
+            assert 'ssert' not in proc.stderr, passes
+            assert proc.stdout.splitlines() == [
+                '1\t\t\tRAB-AssignmentRequest ',
+                '2\t1\tIE nesting too deep\tRAB-AssignmentRequest ',
+                '3\t\t\tRAB-AssignmentRequest ']
+
+
 
 class TestDissectRaw:
     '''Raw IP link layers (LINKTYPE_RAW 101, LINKTYPE_IPV4 228,
