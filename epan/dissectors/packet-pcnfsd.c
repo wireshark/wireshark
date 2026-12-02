@@ -261,17 +261,22 @@ dissect_pcnfsd2_auth_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 static int
 dissect_pcnfsd2_auth_reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
-    int         gids_count;
+    uint32_t    gids_count;
     proto_tree *gtree;
-    int         gids_i;
+    uint32_t    gids_i;
+    unsigned    gtree_len;
     unsigned offset = 0;
 
     offset = dissect_rpc_uint32(tvb, tree, hf_pcnfsd_status, offset);
     offset = dissect_rpc_uint32(tvb, tree, hf_pcnfsd_uid, offset);
     offset = dissect_rpc_uint32(tvb, tree, hf_pcnfsd_gid, offset);
     gids_count = tvb_get_ntohl(tvb,offset+0);
+    /* Clamp to what is in the packet; 4+gids_count*4 can overflow. */
+    gtree_len = tvb_captured_length_remaining(tvb, offset);
+    if (gids_count < (gtree_len - 4) / 4 && gtree_len >= 4)
+        gtree_len = 4 + gids_count * 4;
     gtree = proto_tree_add_subtree_format(tree, tvb,
-            offset, 4+gids_count*4, ett_pcnfsd_gids, NULL, "Group IDs: %d", gids_count);
+            offset, gtree_len, ett_pcnfsd_gids, NULL, "Group IDs: %u", gids_count);
 
     proto_tree_add_item(gtree, hf_pcnfsd_gids_count, tvb, offset, 4, ENC_BIG_ENDIAN);
 
