@@ -155,14 +155,15 @@ static int dissect_rpkirtr_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 
     proto_item *ti = NULL, *ti_flags, *ti_type;
     proto_tree *rpkirtr_tree = NULL, *flags_tree = NULL;
-    unsigned offset = 0;
+    unsigned offset = 0, pdu_start;
     uint32_t pdu_type, version;
     unsigned length;
     char* str_pdu_type;
 
     while (tvb_reported_length_remaining(tvb, offset) > 0) {
 
-        ti = proto_tree_add_item(tree, proto_rpkirtr, tvb, 0, -1, ENC_NA);
+        pdu_start = offset;
+        ti = proto_tree_add_item(tree, proto_rpkirtr, tvb, pdu_start, -1, ENC_NA);
 
         rpkirtr_tree = proto_item_add_subtree(ti, ett_rpkirtr);
 
@@ -326,6 +327,10 @@ static int dissect_rpkirtr_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
                     proto_tree_add_item(rpkirtr_tree, hf_rpkirtr_length, tvb, offset, 4, ENC_BIG_ENDIAN);
                     unsigned aspa_length = tvb_get_ntohl(tvb, offset);
                     offset += 4;
+                    if (aspa_length < 12) {
+                        expert_add_info(pinfo, ti_type, &ei_rpkirtr_bad_length);
+                        return tvb_reported_length(tvb);
+                    }
                     unsigned cnt_asns = (aspa_length-12)/4;
                     // customer AS (4B)
                     proto_tree_add_item(rpkirtr_tree, hf_rpkirtr_aspa_customer_asn, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -356,6 +361,7 @@ static int dissect_rpkirtr_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
                 }
                 break;
         }
+        proto_item_set_len(ti, offset - pdu_start);
     }
 
     return tvb_reported_length(tvb);
