@@ -20,6 +20,9 @@
 #include <epan/packet.h>
 #include <epan/asn1.h>
 #include <epan/proto_data.h>
+#include <epan/prefs.h>
+#include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
 
@@ -379,6 +382,12 @@ static int ett_sbc_ap_SBC_AP_PDU;
 static int ett_sbc_ap_InitiatingMessage;
 static int ett_sbc_ap_SuccessfulOutcome;
 static int ett_sbc_ap_UnsuccessfulOutcome;
+
+static expert_field ei_sbc_ap_ie_too_deep;
+
+/* IEs can contain IEs (extension containers): nesting is counted per
+ * packet with p_get_proto_depth() and stopped at this limit */
+#define SBC_AP_MAX_IE_NESTING 8
 
 enum{
 	INITIATING_MESSAGE,
@@ -2815,9 +2824,39 @@ static int dissect_SBC_AP_PDU_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, pro
 }
 
 
+/* Count the nesting of IEs inside IEs. Returns false, after adding an
+ * expert info, when the limit is reached. */
+static bool
+sbc_ap_ie_nesting_enter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned nesting = p_get_proto_depth(pinfo, proto_sbc_ap);
+
+  if (nesting >= SBC_AP_MAX_IE_NESTING ||
+      wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth ||
+      pinfo->dissection_depth + 32 >= prefs.gui_max_tree_depth) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_sbc_ap_ie_too_deep, tvb, 0);
+    return false;
+  }
+  p_set_proto_depth(pinfo, proto_sbc_ap, nesting + 1);
+  return true;
+}
+
+static void
+sbc_ap_ie_nesting_leave(packet_info *pinfo)
+{
+  p_set_proto_depth(pinfo, proto_sbc_ap, p_get_proto_depth(pinfo, proto_sbc_ap) - 1);
+}
+
 static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint(sbc_ap_ies_dissector_table, ProtocolIE_ID, tvb, pinfo, tree)) ? tvb_captured_length(tvb) : 0;
+  int ret;
+
+  if (!sbc_ap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
+  ret = (dissector_try_uint_with_data(sbc_ap_ies_dissector_table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  sbc_ap_ie_nesting_leave(pinfo);
+  return ret;
 }
 /* Currently not used
 static int dissect_ProtocolIEFieldPairFirstValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -2833,22 +2872,29 @@ static int dissect_ProtocolIEFieldPairSecondValue(tvbuff_t *tvb, packet_info *pi
 
 static int dissect_ProtocolExtensionFieldExtensionValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint(sbc_ap_extension_dissector_table, ProtocolExtensionID, tvb, pinfo, tree)) ? tvb_captured_length(tvb) : 0;
+  int ret;
+
+  if (!sbc_ap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
+  ret = (dissector_try_uint_with_data(sbc_ap_extension_dissector_table, ProtocolExtensionID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  sbc_ap_ie_nesting_leave(pinfo);
+  return ret;
 }
 
 static int dissect_InitiatingMessageValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint(sbc_ap_proc_imsg_dissector_table, ProcedureCode, tvb, pinfo, tree)) ? tvb_captured_length(tvb) : 0;
+  return (dissector_try_uint_with_data(sbc_ap_proc_imsg_dissector_table, ProcedureCode, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
 }
 
 static int dissect_SuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint(sbc_ap_proc_sout_dissector_table, ProcedureCode, tvb, pinfo, tree)) ? tvb_captured_length(tvb) : 0;
+  return (dissector_try_uint_with_data(sbc_ap_proc_sout_dissector_table, ProcedureCode, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
 }
 
 static int dissect_UnsuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint(sbc_ap_proc_uout_dissector_table, ProcedureCode, tvb, pinfo, tree)) ? tvb_captured_length(tvb) : 0;
+  return (dissector_try_uint_with_data(sbc_ap_proc_uout_dissector_table, ProcedureCode, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
 }
 
 
@@ -2857,6 +2903,8 @@ dissect_sbc_ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
 {
     proto_item      *sbc_ap_item = NULL;
     proto_tree      *sbc_ap_tree = NULL;
+    unsigned         saved_depth = pinfo->dissection_depth;
+    unsigned         saved_nesting;
 
     /* make entry in the Protocol column on summary display */
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "SBcAP");
@@ -2866,7 +2914,18 @@ dissect_sbc_ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
     sbc_ap_item = proto_tree_add_item(tree, proto_sbc_ap, tvb, 0, -1, ENC_NA);
     sbc_ap_tree = proto_item_add_subtree(sbc_ap_item, ett_sbc_ap);
 
-    dissect_SBC_AP_PDU_PDU(tvb, pinfo, sbc_ap_tree, NULL);
+    /* The asn2wrs guards and the IE nesting counter are not unwound when
+     * an exception is thrown, and SCTP continues with the next chunk:
+     * restore them here, whatever happens. */
+    saved_nesting = p_get_proto_depth(pinfo, proto_sbc_ap);
+    TRY {
+      dissect_SBC_AP_PDU_PDU(tvb, pinfo, sbc_ap_tree, NULL);
+    }
+    FINALLY {
+      pinfo->dissection_depth = saved_depth;
+      p_set_proto_depth(pinfo, proto_sbc_ap, saved_nesting);
+    }
+    ENDTRY;
 
     return tvb_captured_length(tvb);
 }
@@ -3601,11 +3660,18 @@ void proto_register_sbc_ap(void) {
   };
 
 
+  static ei_register_info ei[] = {
+    { &ei_sbc_ap_ie_too_deep, { "sbc_ap.ie_too_deep", PI_MALFORMED, PI_ERROR, "IE nesting too deep", EXPFILL }}
+  };
+  expert_module_t *expert_sbc_ap;
+
   /* Register protocol */
   proto_sbc_ap = proto_register_protocol("SBc Application Part", "SBcAP", "sbcap");
   /* Register fields and subtrees */
   proto_register_field_array(proto_sbc_ap, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_sbc_ap = expert_register_protocol(proto_sbc_ap);
+  expert_register_field_array(expert_sbc_ap, ei, array_length(ei));
 
   /* Register dissector */
   sbc_ap_handle = register_dissector("sbcap", dissect_sbc_ap, proto_sbc_ap);
