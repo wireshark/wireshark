@@ -141140,6 +141140,30 @@ class TestDissectRtse:
             ), encoding='utf-8', env=test_env)
         assert stdout.strip() == 'exported_pdu:data'
 
+    def test_rtse_reentry(self, cmd_tshark, capture_file, test_env):
+        '''rtse_reentry.pcap.gz has two P1 associations over TCP port 102
+        whose RTSE data holds private extensions that call RTSE again
+        (reassembled data; an RTTR inside P1 inside an RTTR). The binds are
+        P1 (not ROS), the nested data ends in an exception in the nested
+        protocol (frames 10 and 23) and every frame shows the same
+        protocols, Info and expert info in one pass and in two passes.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtse_reentry.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout)
+            rows = {r.split('\t')[0]: r.split('\t')[1:] for r in stdout.splitlines()}
+            for n in ('6', '7', '21', '22'):
+                assert rows[n][0] == 'P1'
+            for n in ('10', '23'):
+                assert 'Malformed Packet (Exception occurred)' in rows[n][2]
+            assert rows['10'][0] == 'P22'
+            assert rows['23'][0] == 'RTSE'
+        assert results[0] == results[1]
+
 
 class TestDissectRtsp:
     '''RTSP from the synthetic capture rtsp_coverage.pcap.gz: sessions on
