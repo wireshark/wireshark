@@ -897,7 +897,7 @@ dissect_imf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
   /* now dissect the MIME based upon the content type */
 
   if(content_type_str && media_type_dissector_table) {
-    media_content_info_t content_info;
+    media_content_info_t content_info = {0};
 
     col_set_fence(pinfo->cinfo, COL_INFO);
 
