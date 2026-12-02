@@ -53,9 +53,13 @@ static int hf_pkcs12_AuthenticatedSafe_PDU;  /* AuthenticatedSafe */
 static int ett_decrypted_pbe;
 
 static expert_field ei_pkcs12_octet_string_expected;
+static expert_field ei_pkcs12_iteration_budget;
 
 /* We might want to make this a preference */
 #define MAX_ITER_COUNT 10000000U
+/* Total iteration count PBE_decrypt_data() may spend per frame and pass,
+ * so that many small items cannot add up to a long run time. */
+#define MAX_FRAME_ITER_BUDGET MAX_ITER_COUNT
 
 static const char *object_identifier_id;
 static unsigned iteration_count;
@@ -308,6 +312,7 @@ int PBE_decrypt_data(dissector_t dissector, const char *description, tvbuff_t *e
 	proto_tree	*tree;
 	char		byte;
 	bool	decrypt_ok = true;
+	unsigned	*budget;
 
 	if(((password == NULL) || (*password == '\0')) && (try_null_password == false)) {
 		/* we are not configured to decrypt */
@@ -389,6 +394,19 @@ int PBE_decrypt_data(dissector_t dissector, const char *description, tvbuff_t *e
 		proto_item_append_text(item, " [Zero-length input buffer]");
 		return false;
 	}
+
+	/* Per frame budget of key derivation iterations */
+	budget = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_pkcs12, 1);
+	if (budget == NULL) {
+		budget = wmem_new0(pinfo->pool, unsigned);
+		p_add_proto_data(pinfo->pool, pinfo, proto_pkcs12, 1, budget);
+	}
+	if (iteration_count > MAX_FRAME_ITER_BUDGET - *budget) {
+		expert_add_info_format(pinfo, item, &ei_pkcs12_iteration_budget,
+			"Iteration budget of %u for this frame exceeded, not decrypting", MAX_FRAME_ITER_BUDGET);
+		return false;
+	}
+	*budget += iteration_count;
 
 	/* allocate buffers */
 	key = (char *)wmem_alloc(pinfo->pool, keylen);
@@ -1357,6 +1375,7 @@ void proto_register_pkcs12(void) {
   };
   static ei_register_info ei[] = {
       { &ei_pkcs12_octet_string_expected, { "pkcs12.octet_string_expected", PI_PROTOCOL, PI_WARN, "BER Error: OCTET STRING expected", EXPFILL }},
+      { &ei_pkcs12_iteration_budget, { "pkcs12.iteration_budget", PI_UNDECODED, PI_WARN, "Iteration budget for this frame exceeded", EXPFILL }},
   };
 
   module_t *pkcs12_module;
