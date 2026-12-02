@@ -298,7 +298,6 @@ egfx_get_conversation_data(packet_info *pinfo)
 
 	if (info == NULL) {
 		info = wmem_new0(wmem_file_scope(), egfx_conv_info_t);
-		info->zgfx = zgfx_context_new(wmem_file_scope());
 		info->frames = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
 		conversation_add_proto_data(conversation, proto_rdp_egfx, info);
 	}
@@ -399,7 +398,14 @@ dissect_rdp_egfx_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_t
 			for (i = 0; i < capsSetCount; i++) {
 				uint32_t version = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN);
 				uint32_t capsDataLength = tvb_get_uint32(tvb, offset + 4, ENC_LITTLE_ENDIAN);
-				proto_tree* vtree = proto_tree_add_subtree(subtree, tvb, offset, 8 + capsDataLength, ett_egfx_cap_version, NULL, /*find_egfx_version(version)*/
+				proto_tree* vtree;
+
+				if (capsDataLength > tvb_reported_length_remaining(tvb, offset + 8)) {
+					proto_tree_add_expert_format(subtree, pinfo, &ei_egfx_pdulen_invalid, tvb, offset, 8,
+						"capsDataLength is %u, larger than the remaining data", capsDataLength);
+					break;
+				}
+				vtree = proto_tree_add_subtree(subtree, tvb, offset, 8 + capsDataLength, ett_egfx_cap_version, NULL, /*find_egfx_version(version)*/
 						val_to_str_const(version, rdp_egfx_caps_version_vals, "<unknown>"));
 
 				proto_tree_add_item(vtree, hf_egfx_cap_version, tvb, offset, 4, ENC_LITTLE_ENDIAN);
@@ -426,6 +432,11 @@ dissect_rdp_egfx_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_t
 			proto_tree_add_item_ret_uint(subtree, hf_egfx_cap_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &capsDataLength);
 			offset += 4;
 
+			if (capsDataLength > tvb_reported_length_remaining(tvb, offset)) {
+				proto_tree_add_expert_format(subtree, pinfo, &ei_egfx_pdulen_invalid, tvb, offset - 4, 4,
+					"capsDataLength is %u, larger than the remaining data", capsDataLength);
+				break;
+			}
 			parseCapaSet(tvb_new_subset_length(tvb, offset, capsDataLength), subtree, version);
 			break;
 		}
@@ -838,6 +849,8 @@ dissect_rdp_egfx(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, voi
 		}
 
 		if (!PINFO_FD_VISITED(pinfo)) {
+			if (!infos->zgfx)
+				infos->zgfx = zgfx_context_new(wmem_file_scope());
 			work_tvb = rdp8_decompress(infos->zgfx, wmem_file_scope(), tvb, 0);
 			if (work_tvb) {
 				/* The tvb is freed with this packet; keep its (file scope)
