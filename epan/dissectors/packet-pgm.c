@@ -383,6 +383,7 @@ dissect_pgmopts(ptvcursor_t* cursor, packet_info *pinfo, const char *pktname)
 	uint8_t genopts_type;
 	uint8_t genopts_len;
 	uint8_t opts_type;
+	int opt_start;
 
 	opts_tree = proto_tree_add_subtree_format(ptvcursor_tree(cursor), tvb, ptvcursor_current_offset(cursor), -1,
 		ett_pgm_opts, &tf, "%s Options", pktname);
@@ -416,8 +417,9 @@ dissect_pgmopts(ptvcursor_t* cursor, packet_info *pinfo, const char *pktname)
 			break;
 		}
 
-		genopts_type = tvb_get_uint8(tvb, ptvcursor_current_offset(cursor));
-		genopts_len = tvb_get_uint8(tvb, ptvcursor_current_offset(cursor)+1);
+		opt_start = ptvcursor_current_offset(cursor);
+		genopts_type = tvb_get_uint8(tvb, opt_start);
+		genopts_len = tvb_get_uint8(tvb, opt_start+1);
 
 		if (genopts_type & PGM_OPT_END)  {
 			genopts_type &= ~PGM_OPT_END;
@@ -750,6 +752,18 @@ dissect_pgmopts(ptvcursor_t* cursor, packet_info *pinfo, const char *pktname)
 			ptvcursor_advance(cursor, genopts_len);
 			break;
 		}
+		}
+
+		/*
+		 * Whatever the option type read, the next option starts
+		 * genopts_len bytes after this one.
+		 */
+		{
+			unsigned opt_end = (unsigned)opt_start + genopts_len;
+			unsigned cur = (unsigned)ptvcursor_current_offset(cursor);
+
+			if (cur < opt_end)
+				ptvcursor_advance(cursor, opt_end - cur);
 		}
 
 		opts_total_len -= genopts_len;
