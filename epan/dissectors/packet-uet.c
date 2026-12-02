@@ -28,8 +28,11 @@
 #include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <epan/crc32-tvb.h>
+#include <epan/etypes.h>
 #include <wsutil/crc32.h>
+#include <wsutil/pint.h>
 #include <wsutil/str_util.h>
+#include <wsutil/utf8_entities.h>
 
 #include "packet-ip.h"
 #include "packet-ipv6.h"
@@ -63,6 +66,34 @@ static int hf_uet_pds_flags_retx;
 static int hf_uet_pds_flags_cack;
 static int hf_uet_pds_flags_rsvd_rodl;
 static int hf_uet_pds_rev_cack_psn_lsb;
+
+//UFH_16 and the PDS headers folded into it
+static int hf_uet_ufh;
+static int hf_uet_ufh_version;
+static int hf_uet_ufh_width;
+static int hf_uet_ufh_rsvd;
+static int hf_uet_ufh_da_encode;
+static int hf_uet_ufh_dst_addr;
+static int hf_uet_ufh_sa_encode;
+static int hf_uet_ufh_dscp;
+static int hf_uet_ufh_ecn;
+static int hf_uet_ufh_src_addr;
+static int hf_uet_ufh_padding;
+static int hf_uet_pds_ufh16_flags_retx;
+static int hf_uet_pds_ufh16_flags_ar;
+static int hf_uet_pds_ufh16_flags_syn;
+static int hf_uet_pds_ufh16_dpdcid;
+static int hf_uet_pds_ufh16_spdcid;
+static int hf_uet_pds_ufh16_pdc_mode_rsv;
+static int hf_uet_pds_ufh16_pdc_mode_use_rsv;
+static int hf_uet_pds_ufh16_psn_offset;
+static int hf_uet_pds_ufh16_rsvd;
+static int hf_uet_pds_psn_state_hi;
+static int hf_uet_pds_psn_state_mid;
+static int hf_uet_pds_psn_state_low;
+static int hf_uet_pds_psn_state;
+static int hf_uet_pds_expected_psn;
+static int hf_uet_pds_psn_gap;
 static int hf_uet_pds_flags_ar;
 static int hf_uet_pds_flags_p;
 static int hf_uet_pds_flags_nt;
@@ -260,6 +291,7 @@ static int ett_uet_ses_comp_swap_ext_hdr;
 static int ett_uet_ses_small_req_flags;
 static int ett_uet_ses_med_req_flags;
 static int ett_uet_ses_lcl_msg;
+static int ett_uet_ufh;
 
 static expert_field ei_uet_pds_hdr_len_invalid;
 static expert_field ei_uet_pds_rud_rod_hdr_len_invalid;
@@ -267,11 +299,14 @@ static expert_field ei_uet_pds_ack_ext_hdr_len_invalid;
 static expert_field ei_uet_ses_rsp_opcode_invalid;
 static expert_field ei_uet_ses_hdr_len_invalid;
 static expert_field ei_uet_ses_lcl_first_ac;
+static expert_field ei_uet_ufh16_pds_type;
+static expert_field ei_uet_pds_psn_gap;
 static expert_field ei_uet_tss_hdr_len_invalid;
 static expert_field ei_uet_crc_bad;
 
 static dissector_handle_t uet_handle;
 static dissector_handle_t uet_entropy_handle;
+static dissector_handle_t uet_ufh16_handle;
 
 // prefs
 static bool uet_has_crc = true;
@@ -285,6 +320,15 @@ static bool uet_validate_crc = false;
 
 // p_{get,add}_proto_data keys
 #define UET_PROTO_DATA_CRC	1
+#define UET_PROTO_DATA_UFH16	2
+
+// UFH_16 (UE 1.1 section 5.4.4, Table 5-41) replaces the two MAC addresses
+#define UET_UFH_LEN                 12
+#define UET_UFH_TC_OFFSET           7   // ufh.dscp and ufh.ecn
+
+// How far from the expected PSN to look for the PSN of a RODL request over
+// UFH_16, which is carried only in the CRC.
+#define UET_RODL_PSN_WINDOW         64
 
 
 //UET Types
@@ -760,6 +804,12 @@ static const true_false_string uet_ses_std_rel_str = {
 #define UET_AMO_INVAL 0x14
 #define UET_AMO_VENDOR0 0xE0
 #define UET_AMO_RESERVED 0xFF
+
+static const value_string uet_ufh_width_vals[] = {
+    { 0, "UFH_32" },
+    { 1, "UFH_16" },
+    { 0, NULL }
+};
 
 static const value_string uet_ses_lcl_ehl_vals[] = {
     { 0, "No extension header" },
@@ -1272,11 +1322,11 @@ dissect_ses_resp_data_small(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t
 
 /* Offset of the first byte after the SES headers and payloads, i.e. where the UET CRC (if any) starts. */
 static unsigned
-uet_ses_payload_end(tvbuff_t* tvb)
+uet_ses_payload_end(tvbuff_t* tvb, bool has_crc)
 {
     unsigned len = tvb_reported_length(tvb);
 
-    if (uet_has_crc && (len >= UET_CRC_LEN)) {
+    if (has_crc && (len >= UET_CRC_LEN)) {
         len -= UET_CRC_LEN;
     }
     return len;
@@ -1338,10 +1388,9 @@ dissect_ses_lcl_trailer(proto_tree* msg_tree, proto_item* msg_item, tvbuff_t* tv
  * packed into one PDS packet; ses.mm is set on every header except the last one.
  */
 static int
-dissect_ses_lcl_req(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, packet_info* pinfo, unsigned offset)
+dissect_ses_lcl_req(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, packet_info* pinfo, unsigned offset, unsigned end)
 {
     unsigned    orig_offset = offset;
-    unsigned    end = uet_ses_payload_end(tvb);
     unsigned    count = 0;
     unsigned    ehl = 0;
     uint64_t    target_addr = 0;
@@ -1453,10 +1502,9 @@ dissect_ses_lcl_req(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, p
  * of the requests they answer; ses.mm is set on every header except the last one.
  */
 static int
-dissect_ses_lcl_rsp(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, packet_info* pinfo, unsigned offset)
+dissect_ses_lcl_rsp(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, packet_info* pinfo, unsigned offset, unsigned end)
 {
     unsigned    orig_offset = offset;
-    unsigned    end = uet_ses_payload_end(tvb);
     unsigned    count = 0;
     bool        more = true;
     proto_item* item;
@@ -1516,8 +1564,9 @@ dissect_ses_lcl_rsp(proto_tree* ses_tree, proto_item* ses_item, tvbuff_t* tvb, p
     return (offset - orig_offset);
 }
 
+/* has_crc: the last 4 bytes of the tvb are the UET CRC and not SES data. */
 static int
-dissect_ses(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item* uet_item, int offset, uint8_t pds_next_hdr)
+dissect_ses_common(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item* uet_item, int offset, uint8_t pds_next_hdr, bool has_crc)
 {
     proto_tree  *ses_tree = NULL;
     proto_item  *ses_item = NULL;
@@ -1576,11 +1625,11 @@ dissect_ses(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item*
         break;
     case UET_PDS_NH_REQ_LCL:
         //One or more Unified Local requests, each followed by its payload
-        offset += dissect_ses_lcl_req(ses_tree, ses_item, tvb, pinfo, offset);
+        offset += dissect_ses_lcl_req(ses_tree, ses_item, tvb, pinfo, offset, uet_ses_payload_end(tvb, has_crc));
         break;
     case UET_PDS_NH_RSP_DATA_LCL:
         //One or more Unified Local responses, each followed by its payload
-        offset += dissect_ses_lcl_rsp(ses_tree, ses_item, tvb, pinfo, offset);
+        offset += dissect_ses_lcl_rsp(ses_tree, ses_item, tvb, pinfo, offset, uet_ses_payload_end(tvb, has_crc));
         break;
     default:
         break;
@@ -1588,6 +1637,12 @@ dissect_ses(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item*
 
     proto_item_set_len(ses_item, offset - orig_offset);
     return (offset - orig_offset);
+}
+
+static int
+dissect_ses(tvbuff_t* tvb, packet_info* pinfo, proto_tree* uet_tree, proto_item* uet_item, int offset, uint8_t pds_next_hdr)
+{
+    return dissect_ses_common(tvb, pinfo, uet_tree, uet_item, offset, pds_next_hdr, uet_has_crc);
 }
 
 static int
@@ -2227,6 +2282,394 @@ dissect_uet_common(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, bool has
     return tvb_captured_length(tvb);
 }
 
+/*
+ * UET over the UFH_16 header (UE 1.1 sections 3.5.25.9 and 5.4, Figure 3-120).
+ *
+ * UFH_16 keeps the Ethernet frame layout but uses the 12 bytes of the two MAC
+ * addresses for 16 bit addresses, the traffic class and 44 bits that belong
+ * to the transport. PDS puts its header there:
+ *
+ *   byte 0      ufh.flags(4) ufh.da_encode(4)
+ *   byte 1-3    pds.type(5) next_hdr or ctl_type(4), then
+ *                 RODL:           retx ar syn, dpdcid(12)
+ *                 ACK, NACK, CP:  flags(7), dpdcid[11:4]
+ *   byte 4-5    ufh.dst_addr(16)
+ *   byte 6      RODL: psn_state_hi(4), others: reserved(4); ufh.sa_encode(4)
+ *   byte 7      ufh.dscp(6) ufh.ecn(2)
+ *   byte 8-9    RODL: psn_state_mid(4), others: dpdcid[3:0]; spdcid(12)
+ *   byte 10-11  ufh.src_addr(16)
+ *   byte 12-13  EtherType 0xE790
+ *
+ * and what does not fit follows the EtherType. Only RODL requests, ACKs, NACKs
+ * and control packets are defined over UFH_16.
+ */
+
+/* What the first pass found out about a frame. */
+typedef struct {
+    uint32_t crc;           /* The CRC we computed, if crc_computed */
+    uint32_t psn;           /* PSN of a RODL request, if psn_known */
+    uint32_t expected_psn;  /* PSN we expected for a RODL request, if expected_known */
+    bool     crc_computed;
+    bool     psn_known;
+    bool     expected_known;
+} uet_ufh16_info_t;
+
+/* RODL requests over UFH_16 carry the PSN only while the PDC is being set up
+ * (syn). After that it is part of the CRC input, so the next PSN is tracked
+ * per PDC: {source address, destination address, source PDCID} -> next PSN.
+ */
+static wmem_map_t* uet_ufh16_pdcs;
+
+/* The 12 UFH bytes in front of the EtherType, or NULL if they cannot be
+ * found. The EtherType can follow VLAN (or other 4 byte) tags.
+ */
+static tvbuff_t*
+uet_ufh_tvb(tvbuff_t* tvb, packet_info* pinfo)
+{
+    tvbuff_t* parent_tvb = tvb_get_ds_tvb(tvb);
+    int       etype_offset = (int)tvb_raw_offset(tvb) - 2;
+
+    if ((pinfo->dl_dst.type != AT_ETHER) || (pinfo->dl_src.type != AT_ETHER)) {
+        return NULL;
+    }
+
+    for (int tags = 0; tags <= 2; tags++) {
+        int ufh_offset = etype_offset - (4 * tags) - UET_UFH_LEN;
+
+        if (ufh_offset < 0) {
+            break;
+        }
+        if ((tvb_memeql(parent_tvb, ufh_offset, (const uint8_t*)pinfo->dl_dst.data, 6) == 0) &&
+            (tvb_memeql(parent_tvb, ufh_offset + 6, (const uint8_t*)pinfo->dl_src.data, 6) == 0)) {
+            return tvb_new_subset_length(parent_tvb, ufh_offset, UET_UFH_LEN);
+        }
+    }
+
+    return NULL;
+}
+
+/* CRC32C over a UFH_16 frame (UE 1.1 section 3.5.26.1, Figure 3-122), up to
+ * but without a PSN and without the final complement: the UFH bytes with
+ * ufh.dscp and ufh.ecn as zero, the EtherType, and what follows it up to the
+ * CRC. Tags between the UFH and the EtherType are not covered: network
+ * elements may add and remove them (informative text of section 3.5.27).
+ */
+static uint32_t
+uet_ufh16_crc_start(tvbuff_t* ufh_tvb, tvbuff_t* tvb, unsigned len)
+{
+    static const uint8_t etype[2] = { ETHERTYPE_UET >> 8, ETHERTYPE_UET & 0xff };
+    uint8_t  ufh[UET_UFH_LEN];
+    uint32_t crc;
+
+    tvb_memcpy(ufh_tvb, ufh, 0, UET_UFH_LEN);
+    ufh[UET_UFH_TC_OFFSET] = 0;
+
+    crc = crc32c_calculate_no_swap(ufh, UET_UFH_LEN, CRC32C_PRELOAD);
+    crc = crc32c_calculate_no_swap(etype, sizeof(etype), crc);
+    return crc32c_calculate_no_swap(tvb_get_ptr(tvb, 0, len), len, crc);
+}
+
+/* Finish a CRC for a RODL request: the 32 bit PSN is appended after the last
+ * byte before the CRC ("crc_end for RODL" in Figure 3-122). */
+static uint32_t
+uet_ufh16_crc_with_psn(uint32_t crc, uint32_t psn)
+{
+    uint8_t psn_bytes[4];
+
+    phtonu32(psn_bytes, psn);
+    return ~crc32c_calculate_no_swap(psn_bytes, sizeof(psn_bytes), crc);
+}
+
+/* Find the PSN of a RODL request with the help of its CRC, and remember what
+ * the next request on the PDC should have. Called once per frame, in order.
+ */
+static void
+uet_ufh16_track_psn(uet_ufh16_info_t* info, uint64_t pdc_key, bool syn, uint32_t psn_state,
+    uint32_t crc_start, uint32_t wire_crc)
+{
+    uint32_t* next_psn = (uint32_t*)wmem_map_lookup(uet_ufh16_pdcs, &pdc_key);
+
+    if (syn) {
+        /* PDC setup: PSN = {0x00, psn_state} */
+        info->psn = psn_state;
+        info->psn_known = true;
+        info->crc = uet_ufh16_crc_with_psn(crc_start, info->psn);
+        info->crc_computed = true;
+    } else if (next_psn != NULL) {
+        info->expected_psn = *next_psn;
+        info->expected_known = true;
+
+        /* The expected PSN first, then the ones around it: a later one when
+         * packets are missing from the capture, an earlier one for a
+         * retransmission. */
+        for (uint32_t distance = 0; (distance <= UET_RODL_PSN_WINDOW) && !info->psn_known; distance++) {
+            for (int sign = 1; (sign >= -1) && !info->psn_known; sign -= 2) {
+                uint32_t psn = info->expected_psn + (sign * (int32_t)distance);
+
+                if (uet_ufh16_crc_with_psn(crc_start, psn) == wire_crc) {
+                    info->psn = psn;
+                    info->psn_known = true;
+                }
+                if (distance == 0) {
+                    break;
+                }
+            }
+        }
+
+        /* Without a match the CRC is bad: report what the expected PSN gives. */
+        info->crc = uet_ufh16_crc_with_psn(crc_start, info->psn_known ? info->psn : info->expected_psn);
+        info->crc_computed = true;
+    }
+
+    if (info->psn_known && (info->crc == wire_crc)) {
+        if (next_psn == NULL) {
+            uint64_t* key = wmem_new(wmem_file_scope(), uint64_t);
+
+            *key = pdc_key;
+            next_psn = wmem_new(wmem_file_scope(), uint32_t);
+            wmem_map_insert(uet_ufh16_pdcs, key, next_psn);
+        }
+        *next_psn = info->psn + 1;
+    }
+}
+
+static int
+dissect_uet_ufh16(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_)
+{
+    static int * const ufh_flags[] = {
+        &hf_uet_ufh_version,
+        &hf_uet_ufh_width,
+        &hf_uet_ufh_rsvd,
+        &hf_uet_ufh_da_encode,
+        NULL,
+    };
+    tvbuff_t*         ufh_tvb = uet_ufh_tvb(tvb, pinfo);
+    proto_tree*       uet_tree;
+    proto_item*       uet_item;
+    proto_tree*       ufh_tree;
+    proto_item*       ufh_item;
+    proto_tree*       pds_tree;
+    proto_item*       pds_item;
+    proto_item*       item;
+    uet_ufh16_info_t* info;
+    uint8_t           first;
+    uint16_t          type_nh_flags;
+    uint8_t           type;
+    uint8_t           nh_ctl_type;
+    uint32_t          dst_addr;
+    uint32_t          src_addr;
+    uint16_t          spdcid;
+    uint16_t          dpdcid;
+    bool              syn = false;
+    uint32_t          psn_state = 0;
+    unsigned          offset = 0;
+    unsigned          end;
+
+    /* UFH_16 has v = 0 and w = 1, and both address encodings are locally
+     * administered addresses in the AAI quadrant of IEEE Std 802 (x = 1,
+     * y = z = 0). Anything else with this EtherType is not ours. */
+    if (ufh_tvb == NULL) {
+        return 0;
+    }
+    first = tvb_get_uint8(ufh_tvb, 0);
+    if (((first & 0xce) != 0x42) || ((tvb_get_uint8(ufh_tvb, 6) & 0x0e) != 0x02)) {
+        return 0;
+    }
+    if (tvb_reported_length(tvb) < UET_CRC_LEN) {
+        return 0;
+    }
+    end = tvb_reported_length(tvb) - UET_CRC_LEN;
+
+    type_nh_flags = tvb_get_ntohs(ufh_tvb, 1);
+    type = type_nh_flags >> 11;
+    nh_ctl_type = (type_nh_flags >> 7) & 0xF;
+
+    col_set_str(pinfo->cinfo, COL_PROTOCOL, "UET");
+    col_clear(pinfo->cinfo, COL_INFO);
+
+    uet_item = proto_tree_add_item(tree, proto_uet, tvb, 0, -1, ENC_NA);
+    uet_tree = proto_item_add_subtree(uet_item, ett_all_layers);
+
+    /* UFH */
+    ufh_item = proto_tree_add_item(uet_tree, hf_uet_ufh, ufh_tvb, 0, UET_UFH_LEN, ENC_NA);
+    ufh_tree = proto_item_add_subtree(ufh_item, ett_uet_ufh);
+    proto_tree_add_bitmask_list(ufh_tree, ufh_tvb, 0, 1, ufh_flags, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint(ufh_tree, hf_uet_ufh_dst_addr, ufh_tvb, 4, 2, ENC_BIG_ENDIAN, &dst_addr);
+    proto_tree_add_item(ufh_tree, hf_uet_ufh_sa_encode, ufh_tvb, 6, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item(ufh_tree, hf_uet_ufh_dscp, ufh_tvb, UET_UFH_TC_OFFSET, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item(ufh_tree, hf_uet_ufh_ecn, ufh_tvb, UET_UFH_TC_OFFSET, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint(ufh_tree, hf_uet_ufh_src_addr, ufh_tvb, 10, 2, ENC_BIG_ENDIAN, &src_addr);
+    proto_item_append_text(ufh_item, ", Src: 0x%04x, Dst: 0x%04x", src_addr, dst_addr);
+    col_add_fstr(pinfo->cinfo, COL_INFO, "UFH_16 0x%04x " UTF8_RIGHTWARDS_ARROW " 0x%04x, PDS", src_addr, dst_addr);
+
+    /* PDS */
+    pds_item = proto_tree_add_item(uet_tree, hf_uet_pds_prlg, ufh_tvb, 1, 3, ENC_NA);
+    proto_item_set_text(pds_item, "PDS: %s", val_to_str(pinfo->pool, type, uet_pds_opcode_type_vals, "Unknown (%u)"));
+    pds_tree = proto_item_add_subtree(pds_item, ett_uet_pds_proto);
+    proto_item_append_text(uet_item, ", PDS: %s", val_to_str(pinfo->pool, type, uet_pds_opcode_type_vals, "Unknown (%u)"));
+    col_append_fstr(pinfo->cinfo, COL_INFO, "_%s", val_to_str(pinfo->pool, type, uet_pds_opcode_type_vals_for_info, "Unknown (%u)"));
+
+    proto_tree_add_item(pds_tree, hf_uet_pds_type, ufh_tvb, 1, 2, ENC_BIG_ENDIAN);
+    spdcid = tvb_get_ntohs(ufh_tvb, 8) & 0x0fff;
+
+    switch (type) {
+    case UET_PDS_TYPE_RODL_REQ:
+        /* Figure 3-68, Table 3-42 */
+        proto_tree_add_item(pds_tree, hf_uet_pds_nh, ufh_tvb, 1, 2, ENC_BIG_ENDIAN);
+        proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_flags_retx, ufh_tvb, 2, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_flags_ar, ufh_tvb, 2, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item_ret_boolean(pds_tree, hf_uet_pds_ufh16_flags_syn, ufh_tvb, 2, 1, ENC_BIG_ENDIAN, &syn);
+        if (syn) {
+            proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_pdc_mode_rsv, ufh_tvb, 2, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_pdc_mode_use_rsv, ufh_tvb, 2, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_psn_offset, ufh_tvb, 2, 2, ENC_BIG_ENDIAN);
+        } else {
+            proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_dpdcid, ufh_tvb, 2, 2, ENC_BIG_ENDIAN);
+        }
+        proto_tree_add_item(pds_tree, hf_uet_pds_psn_state_hi, ufh_tvb, 6, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item(pds_tree, hf_uet_pds_psn_state_mid, ufh_tvb, 8, 1, ENC_BIG_ENDIAN);
+        proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_spdcid, ufh_tvb, 8, 2, ENC_BIG_ENDIAN);
+        proto_tree_add_item(pds_tree, hf_uet_pds_psn_state_low, tvb, offset, 2, ENC_BIG_ENDIAN);
+        psn_state = ((uint32_t)(tvb_get_uint8(ufh_tvb, 6) >> 4) << 20) |
+                    ((uint32_t)(tvb_get_uint8(ufh_tvb, 8) >> 4) << 16) |
+                    tvb_get_ntohs(tvb, offset);
+        item = proto_tree_add_uint(pds_tree, hf_uet_pds_psn_state, tvb, offset, 2, psn_state);
+        proto_item_set_generated(item);
+        offset += 2;
+        break;
+
+    case UET_PDS_TYPE_ACK:
+    case UET_PDS_TYPE_NACK:
+    case UET_PDS_TYPE_CTRL:
+        /* The general header without the two PDCIDs, which are in the UFH. */
+        if (type == UET_PDS_TYPE_CTRL) {
+            proto_tree_add_item(pds_tree, hf_uet_pds_ctl_type, ufh_tvb, 1, 2, ENC_BIG_ENDIAN);
+        } else {
+            proto_tree_add_item(pds_tree, hf_uet_pds_nh, ufh_tvb, 1, 2, ENC_BIG_ENDIAN);
+        }
+        dissect_pds_flags(pds_tree, ufh_tvb, 1, type);
+        proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_rsvd, ufh_tvb, 6, 1, ENC_BIG_ENDIAN);
+        dpdcid = ((uint16_t)tvb_get_uint8(ufh_tvb, 3) << 4) | (tvb_get_uint8(ufh_tvb, 8) >> 4);
+        proto_tree_add_uint(pds_tree, hf_uet_pds_dpdcid, ufh_tvb, 3, 1, dpdcid);
+        proto_tree_add_item(pds_tree, hf_uet_pds_ufh16_spdcid, ufh_tvb, 8, 2, ENC_BIG_ENDIAN);
+
+        if (type == UET_PDS_TYPE_ACK) {
+            int16_t  ack_psn_offset = tvb_get_ntohis(tvb, offset);
+            uint32_t cack_psn = tvb_get_ntohl(tvb, offset + 2);
+
+            proto_tree_add_int_format_value(pds_tree, hf_uet_pds_ack_psn_offset, tvb, offset, 2, ack_psn_offset, "%+d", ack_psn_offset);
+            item = proto_tree_add_uint(pds_tree, hf_uet_pds_ack_psn, tvb, offset, 2, cack_psn + ack_psn_offset);
+            proto_item_set_generated(item);
+            offset += 2;
+            proto_tree_add_item(pds_tree, hf_uet_pds_cack_psn, tvb, offset, 4, ENC_BIG_ENDIAN);
+            offset += 4;
+        } else if (type == UET_PDS_TYPE_NACK) {
+            col_append_fstr(pinfo->cinfo, COL_INFO, ": %s",
+                val_to_str(pinfo->pool, tvb_get_uint8(tvb, offset), uet_pds_nack_code_vals, "Unknown (%u)"));
+            proto_tree_add_item(pds_tree, hf_uet_pds_nack_code, tvb, offset, 1, ENC_BIG_ENDIAN);
+            offset += 1;
+            proto_tree_add_item(pds_tree, hf_uet_pds_nack_vendor_code, tvb, offset, 1, ENC_BIG_ENDIAN);
+            offset += 1;
+            proto_tree_add_item(pds_tree, hf_uet_pds_nack_psn, tvb, offset, 4, ENC_BIG_ENDIAN);
+            offset += 4;
+            proto_tree_add_item(pds_tree, hf_uet_pds_nack_max_recv_psn, tvb, offset, 4, ENC_BIG_ENDIAN);
+            offset += 4;
+        } else {
+            col_append_fstr(pinfo->cinfo, COL_INFO, ": %s",
+                val_to_str(pinfo->pool, nh_ctl_type, uet_pds_ctl_type_vals, "Unknown (%u)"));
+            proto_tree_add_item(pds_tree, hf_uet_pds_ctl_probe_opaque, tvb, offset, 2, ENC_BIG_ENDIAN);
+            offset += 2;
+            proto_tree_add_item(pds_tree, hf_uet_pds_psn, tvb, offset, 4, ENC_BIG_ENDIAN);
+            offset += 4;
+            item = proto_tree_add_item(pds_tree, hf_uet_pds_ctl_payload, tvb, offset, 4, ENC_BIG_ENDIAN);
+            offset += 4;
+            proto_item_append_text(item, " (%s)", val_to_str(pinfo->pool, nh_ctl_type, pds_ctl_type_func_vals, "Unknown (%u)"));
+        }
+        break;
+
+    default:
+        expert_add_info(pinfo, pds_item, &ei_uet_ufh16_pds_type);
+        break;
+    }
+
+    /* The CRC, and with it the PSN of a RODL request. Done once per frame on
+     * the first pass, because the PSN depends on the frames before this one. */
+    info = (uet_ufh16_info_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_uet, UET_PROTO_DATA_UFH16);
+    if (info == NULL) {
+        info = wmem_new0(wmem_file_scope(), uet_ufh16_info_t);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_uet, UET_PROTO_DATA_UFH16, info);
+
+        if (uet_validate_crc && (tvb_captured_length(tvb) == tvb_reported_length(tvb))) {
+            uint32_t crc_start = uet_ufh16_crc_start(ufh_tvb, tvb, end);
+
+            if (type == UET_PDS_TYPE_RODL_REQ) {
+                uint64_t pdc_key = ((uint64_t)src_addr << 32) | ((uint64_t)dst_addr << 16) | spdcid;
+
+                uet_ufh16_track_psn(info, pdc_key, syn, psn_state, crc_start, tvb_get_ntohl(tvb, end));
+            } else {
+                info->crc = ~crc_start;
+                info->crc_computed = true;
+            }
+        }
+    }
+
+    if (type == UET_PDS_TYPE_RODL_REQ) {
+        if (syn) {
+            item = proto_tree_add_uint(pds_tree, hf_uet_pds_psn, tvb, 0, 2, psn_state);
+            proto_item_set_generated(item);
+            col_append_fstr(pinfo->cinfo, COL_INFO, ", PSN %u", psn_state);
+        } else {
+            int16_t clear_psn_offset = (int16_t)((psn_state >> 12) << 4) >> 4;
+
+            item = proto_tree_add_int_format_value(pds_tree, hf_uet_pds_clear_psn_offset, tvb, 0, 2, clear_psn_offset, "%+d", clear_psn_offset);
+            proto_item_set_generated(item);
+            item = proto_tree_add_uint(pds_tree, hf_uet_pds_rev_cack_psn_lsb, tvb, 0, 2, psn_state & 0x0fff);
+            proto_item_set_generated(item);
+
+            if (info->expected_known) {
+                item = proto_tree_add_uint(pds_tree, hf_uet_pds_expected_psn, tvb, end, UET_CRC_LEN, info->expected_psn);
+                proto_item_set_generated(item);
+            }
+            if (info->psn_known) {
+                int32_t gap = (int32_t)(info->psn - info->expected_psn);
+
+                item = proto_tree_add_uint(pds_tree, hf_uet_pds_psn, tvb, end, UET_CRC_LEN, info->psn);
+                proto_item_set_generated(item);
+                col_append_fstr(pinfo->cinfo, COL_INFO, ", PSN %u", info->psn);
+                item = proto_tree_add_uint(pds_tree, hf_uet_pds_clear_psn, tvb, 0, 2, info->psn + clear_psn_offset);
+                proto_item_set_generated(item);
+                if (gap != 0) {
+                    item = proto_tree_add_int(pds_tree, hf_uet_pds_psn_gap, tvb, end, UET_CRC_LEN, gap);
+                    proto_item_set_generated(item);
+                    if (gap > 0) {
+                        expert_add_info_format(pinfo, item, &ei_uet_pds_psn_gap,
+                            "PSN is %d ahead of the expected one: earlier requests are missing", gap);
+                    } else {
+                        expert_add_info_format(pinfo, item, &ei_uet_pds_psn_gap,
+                            "PSN is %d behind the expected one: retransmission", -gap);
+                    }
+                }
+            }
+        }
+    }
+
+    /* SES headers and payloads; ACKs, NACKs and RODL requests can have them. */
+    if ((type != UET_PDS_TYPE_CTRL) && (offset < end)) {
+        offset += dissect_ses_common(tvb, pinfo, uet_tree, uet_item, offset, nh_ctl_type, true);
+    }
+
+    /* Short frames are padded so that the frame has 64 bytes with the CRC and the FCS. */
+    if (offset < end) {
+        proto_tree_add_item(uet_tree, hf_uet_ufh_padding, tvb, offset, end - offset, ENC_NA);
+    }
+
+    /* The CRC is mandatory with UFH_16. Without a known PSN it cannot be checked. */
+    proto_tree_add_checksum(uet_tree, tvb, end, hf_uet_crc, hf_uet_crc_status, &ei_uet_crc_bad, pinfo,
+        info->crc, ENC_BIG_ENDIAN, info->crc_computed ? PROTO_CHECKSUM_VERIFY : PROTO_CHECKSUM_NO_FLAGS);
+
+    return tvb_captured_length(tvb);
+}
+
 static int
 dissect_uet(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_)
 {
@@ -2436,9 +2879,139 @@ proto_register_uet(void)
                 NULL, HFILL }
         },
         { &hf_uet_pds_rev_cack_psn_lsb,
-            { "Reverse CACK PSN (low 16 bits)", "uet.pds.rev_cack_psn_lsb",
+            { "Reverse CACK PSN LSBs", "uet.pds.rev_cack_psn_lsb",
                 FT_UINT16, BASE_HEX_DEC, NULL, 0x0,
-                "Low 16 bits of the cumulative ACK PSN for the reverse direction", HFILL }
+                "Least significant bits of the cumulative ACK PSN for the reverse direction", HFILL }
+        },
+        { &hf_uet_ufh,
+            { "UFH_16", "uet.ufh",
+                FT_NONE, BASE_NONE, NULL, 0x0,
+                "Unified forwarding header with 16 bit addresses, in place of the MAC addresses", HFILL }
+        },
+        { &hf_uet_ufh_version,
+            { "Version (V)", "uet.ufh.version",
+                FT_UINT8, BASE_DEC, NULL, 0x80,
+                NULL, HFILL }
+        },
+        { &hf_uet_ufh_width,
+            { "Width (W)", "uet.ufh.width",
+                FT_UINT8, BASE_DEC, VALS(uet_ufh_width_vals), 0x40,
+                NULL, HFILL }
+        },
+        { &hf_uet_ufh_rsvd,
+            { "Reserved", "uet.ufh.rsvd",
+                FT_UINT8, BASE_HEX, NULL, 0x30,
+                NULL, HFILL }
+        },
+        { &hf_uet_ufh_da_encode,
+            { "Destination Address Encoding", "uet.ufh.da_encode",
+                FT_UINT8, BASE_HEX, NULL, 0x0f,
+                "SLAP Z and Y bits, universal/local (X) bit and individual/group (M) bit", HFILL }
+        },
+        { &hf_uet_ufh_dst_addr,
+            { "Destination Address", "uet.ufh.dst_addr",
+                FT_UINT16, BASE_HEX, NULL, 0x0,
+                NULL, HFILL }
+        },
+        { &hf_uet_ufh_sa_encode,
+            { "Source Address Encoding", "uet.ufh.sa_encode",
+                FT_UINT8, BASE_HEX, NULL, 0x0f,
+                "SLAP Z and Y bits, universal/local (X) bit and individual/group (M) bit", HFILL }
+        },
+        { &hf_uet_ufh_dscp,
+            { "Differentiated Services Codepoint", "uet.ufh.dscp",
+                FT_UINT8, BASE_DEC, NULL, 0xfc,
+                NULL, HFILL }
+        },
+        { &hf_uet_ufh_ecn,
+            { "Explicit Congestion Notification", "uet.ufh.ecn",
+                FT_UINT8, BASE_DEC, NULL, 0x03,
+                NULL, HFILL }
+        },
+        { &hf_uet_ufh_src_addr,
+            { "Source Address", "uet.ufh.src_addr",
+                FT_UINT16, BASE_HEX, NULL, 0x0,
+                NULL, HFILL }
+        },
+        { &hf_uet_ufh_padding,
+            { "Padding", "uet.ufh.padding",
+                FT_BYTES, BASE_NONE, NULL, 0x0,
+                "Padding of a short frame to 56 bytes before the CRC", HFILL }
+        },
+        { &hf_uet_pds_ufh16_flags_retx,
+            { "Retransmitted (RETX)", "uet.pds.flags.retx",
+                FT_BOOLEAN, 8, TFS(&tfs_yes_no), 0x40,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_flags_ar,
+            { "ACK Request (AR)", "uet.pds.flags.ar",
+                FT_BOOLEAN, 8, TFS(&tfs_yes_no), 0x20,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_flags_syn,
+            { "New PDC (SYN)", "uet.pds.flags.syn",
+                FT_BOOLEAN, 8, TFS(&tfs_yes_no), 0x10,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_dpdcid,
+            { "Destination PDC ID", "uet.pds.dpdcid",
+                FT_UINT16, BASE_DEC, NULL, 0x0fff,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_spdcid,
+            { "Source PDC ID", "uet.pds.spdcid",
+                FT_UINT16, BASE_DEC, NULL, 0x0fff,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_pdc_mode_rsv,
+            { "Reserved", "uet.pds.pdc_mode_rsv",
+                FT_UINT8, BASE_HEX, NULL, 0x08,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_pdc_mode_use_rsv,
+            { "Use Reserved PDC", "uet.pds.pdc_mode_use_rsv",
+                FT_BOOLEAN, 8, TFS(&tfs_yes_no), 0x04,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_psn_offset,
+            { "PSN offset", "uet.pds.psn_offset",
+                FT_UINT16, BASE_DEC, NULL, 0x03ff,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_ufh16_rsvd,
+            { "Reserved", "uet.pds.ufh16_rsvd",
+                FT_UINT8, BASE_HEX, NULL, 0xf0,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_psn_state_hi,
+            { "PSN State (bits 23-20)", "uet.pds.psn_state_hi",
+                FT_UINT8, BASE_HEX, NULL, 0xf0,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_psn_state_mid,
+            { "PSN State (bits 19-16)", "uet.pds.psn_state_mid",
+                FT_UINT8, BASE_HEX, NULL, 0xf0,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_psn_state_low,
+            { "PSN State (bits 15-0)", "uet.pds.psn_state_low",
+                FT_UINT16, BASE_HEX, NULL, 0x0,
+                NULL, HFILL }
+        },
+        { &hf_uet_pds_psn_state,
+            { "PSN State", "uet.pds.psn_state",
+                FT_UINT24, BASE_HEX, NULL, 0x0,
+                "The PSN with SYN, otherwise the clear PSN offset and the reverse CACK PSN LSBs", HFILL }
+        },
+        { &hf_uet_pds_expected_psn,
+            { "Expected PSN", "uet.pds.expected_psn",
+                FT_UINT32, BASE_DEC, NULL, 0x0,
+                "The PSN after the one of the previous request on this PDC", HFILL }
+        },
+        { &hf_uet_pds_psn_gap,
+            { "PSN Gap", "uet.pds.psn_gap",
+                FT_INT32, BASE_DEC, NULL, 0x0,
+                "PSN found with the CRC minus the expected PSN", HFILL }
         },
         { &hf_uet_pds_nack_psn,
             { "NACK PSN", "uet.pds.nack.psn",
@@ -3247,7 +3820,8 @@ proto_register_uet(void)
         &ett_uet_ses_comp_swap_ext_hdr,
         &ett_uet_ses_small_req_flags,
         &ett_uet_ses_med_req_flags,
-        &ett_uet_ses_lcl_msg
+        &ett_uet_ses_lcl_msg,
+        &ett_uet_ufh
     };
 
     static ei_register_info ei_uet[] = {
@@ -3275,6 +3849,14 @@ proto_register_uet(void)
             { "uet.ses.lcl.first_ac", PI_PROTOCOL, PI_WARN,
                 "The first Unified Local request in a packet must have AC cleared", EXPFILL }
         },
+        { &ei_uet_ufh16_pds_type,
+            { "uet.ufh.pds_type_undefined", PI_UNDECODED, PI_WARN,
+                "This PDS type is not defined over the UFH_16 header", EXPFILL }
+        },
+        { &ei_uet_pds_psn_gap,
+            { "uet.pds.psn_unexpected", PI_SEQUENCE, PI_NOTE,
+                "PSN is not the expected one", EXPFILL }
+        },
         { &ei_uet_tss_hdr_len_invalid,
             { "uet.tss.invalid_header", PI_MALFORMED, PI_ERROR,
                 "Invalid TSS header length", EXPFILL }
@@ -3290,6 +3872,8 @@ proto_register_uet(void)
     proto_uet = proto_register_protocol("Ultra Ethernet Transport", "UET", "uet");
     uet_handle = register_dissector("uet", dissect_uet, proto_uet);
     uet_entropy_handle = register_dissector("uet.entropy", dissect_uet_entropy, proto_uet);
+    uet_ufh16_handle = register_dissector("uet.ufh16", dissect_uet_ufh16, proto_uet);
+    uet_ufh16_pdcs = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_int64_hash, g_int64_equal);
 
     proto_register_field_array(proto_uet, hf_uet, array_length(hf_uet));
     proto_register_subtree_array(ett_uet, array_length(ett_uet));
@@ -3314,6 +3898,7 @@ proto_reg_handoff_uet(void)
     dissector_add_for_decode_as_with_preference("ip.proto", uet_entropy_handle);
     dissector_add_for_decode_as_with_preference("udp.port", uet_handle);
     dissector_add_uint_with_preference("udp.port", UDP_PORT_UET, uet_handle);
+    dissector_add_uint("ethertype", ETHERTYPE_UET, uet_ufh16_handle);
 
     proto_ip = proto_get_id_by_filter_name("ip");
     proto_ipv6 = proto_get_id_by_filter_name("ipv6");

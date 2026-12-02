@@ -679,6 +679,10 @@ extern "C" {
 #define ETHERTYPE_EXEH			0xE555	/* EXos internal Extra Header */
 #endif
 
+#ifndef ETHERTYPE_UET
+#define ETHERTYPE_UET			0xE790	/* Ultra Ethernet Transport */
+#endif
+
 #ifndef ETHERTYPE_ATMF
 #define ETHERTYPE_ATMF			0xFBAE  /* Allied Telesis Autonomous Management Framework frames */
 #endif

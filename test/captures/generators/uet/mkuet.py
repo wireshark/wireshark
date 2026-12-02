@@ -15,8 +15,10 @@
 # has_crc preference is on by default); the frames of the CRC section carry
 # CRC32C values computed over the bytes the specification names (a plain
 # error-detecting code, no keys), good and bad ones, for uet.validate_crc.
-# The last section has RODL requests and ACKs with the Unified Local semantic
-# headers of UE Specification 1.1, all with good CRCs.
+# Then come RODL requests and ACKs with the Unified Local semantic headers of
+# UE Specification 1.1, all with good CRCs, and at the end the same PDS types
+# over the UFH_16 header (EtherType 0xE790), where the PSN of a RODL request
+# is part of the CRC input and not of the frame.
 import os
 import struct
 import sys
@@ -100,6 +102,52 @@ def ipproto(uet, crc=None, proto=253):
     ip = struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + len(pl), 1, 0, 64, proto, 0, A4, B4)
     ip = ip[:10] + struct.pack('>H', csum(ip)) + ip[12:]
     return ETH4 + ip + pl
+
+# ------------------------------------------------------------------ UFH_16
+def ufh16(dst, src, pds, b6, b8, spd, dscp=0, ecn=0, da_enc=2, sa_enc=2, w=1):
+    """The 12 bytes in the place of the MAC addresses (UE 1.1 Table 5-41 and
+    Figure 3-120): pds is the 3 bytes of PDS header after the first byte, b6
+    and b8 are the PDS nibbles of bytes 6 and 8, spd is the 12 bit source
+    PDCID."""
+    return bytes([w << 6 | da_enc]) + pds + struct.pack('>HBBHH', dst, b6 << 4 | sa_enc,
+                                                        dscp << 2 | ecn, b8 << 12 | spd, src)
+
+def ufh16_frame(ufh, rest, psn=None, crc='good', tag=b'', pad=True):
+    """A frame with the UFH in front of the EtherType 0xE790 and rest behind
+    it, padded to 56 bytes before the CRC. The CRC covers the UFH with a
+    zero traffic class byte, the EtherType, rest and the padding, and for a
+    RODL request the PSN, which is not sent. A tag is not covered."""
+    body = b'\xe7\x90' + rest
+    if pad:
+        body += b'\0' * max(0, 56 - len(ufh) - len(body))
+    psn = b'' if psn is None else struct.pack('>I', psn)
+    c = struct.pack('>I', (~crc32c(ufh[:7] + b'\0' + ufh[8:] + body + psn)) & 0xffffffff)
+    if crc == 'bad':
+        c = c[::-1]
+    return ufh + tag + body + c
+
+def ufh16_rodl(ses, psn, flags=0, clear=-1, rcack=0, dst=2, src=1, spd=0x055, dpd=0x066,
+               psn_off=0, wire_psn=None, **kw):
+    """RODL request over UFH_16 (UE 1.1 Figure 3-68): type(5) next_hdr(4)
+    retx ar syn, then the destination PDCID, or with SYN the pdc_info and
+    the PSN offset. psn_state is the PSN with SYN, otherwise the clear PSN
+    offset and the low bits of the reverse CACK PSN. wire_psn is the PSN the
+    CRC is made with, when it is not psn."""
+    f3 = bool(flags & RETX) << 2 | bool(flags & AR) << 1 | bool(flags & SYN)
+    state = psn if flags & SYN else (clear & 0xfff) << 12 | rcack
+    pds = struct.pack('>I', T_RODL << 19 | NH_REQ_LCL << 15 | f3 << 12 |
+                      (psn_off if flags & SYN else dpd))[1:]
+    crc = {k: kw.pop(k) for k in ('crc', 'tag', 'pad') if k in kw}
+    return ufh16_frame(ufh16(dst, src, pds, state >> 20, state >> 16 & 0xf, spd, **kw),
+                       struct.pack('>H', state & 0xffff) + ses,
+                       psn=psn if wire_psn is None else wire_psn, **crc)
+
+def ufh16_pds(t, nh, rest, flags=0, dst=1, src=2, spd=0x066, dpd=0x055, **kw):
+    """ACK, NACK or control packet over UFH_16 (UE 1.1 Figure 3-120): the
+    general header without the PDCIDs, which are in the UFH."""
+    pds = struct.pack('>I', t << 19 | nh << 15 | flags << 8 | dpd >> 4)[1:]
+    crc = {k: kw.pop(k) for k in ('crc', 'tag', 'pad') if k in kw}
+    return ufh16_frame(ufh16(dst, src, pds, 0, dpd & 0xf, spd, **kw), rest, **crc)
 
 def write(fn, frames, t0=1700000000):
     with open(fn, 'wb') as f:
@@ -399,9 +447,45 @@ def main(outdir):
                            psn=1006), crc='good'))
     F.append(ipproto(entropy(rodl_req(NH_REQ_LCL, lcl_reqs([(RD, t314[0], 64, b'', b'')]),
                                       psn=1007)), crc='good'))
+    # --- UFH_16 (UE 1.1): a RODL PDC from address 1 to address 2 with its
+    # ACKs. Only the first request has the PSN in the frame (3000).
+    UFH = len(F)
+    wr = lambda addr, n=32: lcl_reqs([(WR, addr, b'\x55' * n, b'', b'')])
+    F.append(ufh16_rodl(wr(0x6000), 3000, flags=SYN | AR))
+    F.append(ufh16_rodl(wr(0x6040), 3001))
+    F.append(ufh16_rodl(lcl_reqs([(WR, 0x6080, one[:64], b'', b''),
+                                  (WR, 0x60c0, two[:64], b'', b'')]), 3002, clear=-2, rcack=0x7d0))
+    # ACK with four packed responses, as in Figure 3-123
+    F.append(ufh16_pds(T_ACK, NH_RSP_DATA_LCL, struct.pack('>hI', 0, 3002) +
+                       lcl_rsps([(1, 1, b'', b'')] * 3 + [(1, 0x1d, b'', b'')])))
+    # 3003 is not in the capture: 3004 is one ahead of the expected PSN
+    F.append(ufh16_rodl(wr(0x6140), 3004))
+    F.append(ufh16_rodl(wr(0x6180), 3005))
+    # go-back-N: 3003 to 3005 again, with retx
+    for i in range(3):
+        F.append(ufh16_rodl(wr(0x6100 + 0x40 * i), 3003 + i, flags=RETX))
+    # one payload bit flipped after the CRC was made: no PSN fits
+    bad = bytearray(ufh16_rodl(wr(0x61c0), 3006))
+    bad[40] ^= 0x01
+    F.append(bytes(bad))
+    # the PDC goes on: 3007 is one ahead of the PSN that is still expected
+    F.append(ufh16_rodl(wr(0x6200), 3007))
+    # DSCP and ECN are not covered by the CRC
+    F.append(ufh16_rodl(wr(0x6240), 3008, dscp=10, ecn=3))
+    # NACK, control packet, and an ACK without responses and with a negative
+    # ACK PSN offset
+    F.append(ufh16_pds(T_NACK, NH_NONE, bytes([0x01, 0]) + struct.pack('>II', 3006, 3008)))
+    F.append(ufh16_pds(T_CTRL, 1, struct.pack('>HII', 0x0102, 3009, 0), flags=AR,
+                       dst=2, src=1, spd=0x055, dpd=0x066))
+    F.append(ufh16_pds(T_ACK, NH_NONE, struct.pack('>hI', -1, 3008)))
+    # behind a VLAN tag, which the CRC does not cover
+    F.append(ufh16_rodl(wr(0x6280), 3009, tag=b'\x81\x00\x00\x64'))
+    # a request of a PDC whose setup is not in the capture: PSN unknown
+    F.append(ufh16_rodl(wr(0x7000), 9000, spd=0x123, dpd=0x456))
     write(os.path.join(outdir, 'uet-coverage.pcap'), F)
     with open(os.path.join(outdir, 'layout.txt'), 'w') as f:
-        f.write('entropy %d\ncrc %d\nrodl %d\ntotal %d\n' % (ENT + 1, CRC0 + 1, RODL + 1, len(F)))
+        f.write('entropy %d\ncrc %d\nrodl %d\nufh16 %d\ntotal %d\n'
+                % (ENT + 1, CRC0 + 1, RODL + 1, UFH + 1, len(F)))
 
     # ---- malformed capture
     M = []
@@ -482,6 +566,17 @@ def main(outdir):
     Q(rodl_req(NH_REQ_LCL, wr[:14]))
     Q(ack(T_ACK, NH_RSP_DATA_LCL, lcl_rsps([(2, 1, b'\x11' * 32, b'')])[:20]))
     Q(ack(T_ACK, NH_RSP_DATA_LCL, lcl_rsps([(1, 1, b'', b'')] * 2)[:6]))
+    # UFH_16: a PDS type that is not defined over it; EtherType 0xE790 behind
+    # ordinary MAC addresses and behind UFH_32 (w = 0), which are not
+    # dissected; frames cut in the PDS fields and in the CRC
+    wr = lcl_reqs([(0x01, 0x6000, b'\x55' * 32, b'', b'')])
+    M.append(ufh16_pds(T_RUD, NH_NONE, b'\0' * 10))
+    M.append(ETH4[:12] + b'\xe7\x90' + b'\0' * 46)
+    M.append(ufh16_frame(ufh16(2, 1, b'\x78\x00\x66', 0, 0, 0x055, w=0), b'\0' * 42))
+    M.append(ufh16_rodl(wr, 3000, flags=SYN, pad=False)[:15])
+    M.append(ufh16_pds(T_ACK, NH_NONE, struct.pack('>hI', 0, 3002), pad=False)[:17])
+    M.append(ufh16_pds(T_NACK, NH_NONE, bytes([1, 0]) + struct.pack('>II', 1, 2), pad=False)[:20])
+    M.append(ufh16_rodl(wr, 3000, flags=SYN, pad=False)[:-6])
     write(os.path.join(outdir, 'uet-coverage-malformed.pcap'), M)
 
 main(sys.argv[1] if len(sys.argv) > 1 else '.')

@@ -173010,7 +173010,8 @@ class TestDissectUetCoverage:
     reached with -d ip.proto==253,uet (frames 244-250 and the entropy
     frames of the CRC section). Every frame ends with a 4 byte CRC.
     Frames 266-277 are RODL requests and ACKs with the Unified Local
-    semantic headers of UE Specification 1.1.'''
+    semantic headers of UE Specification 1.1. Frames 278-294 have the
+    UFH_16 header (EtherType 0xE790), where the CRC is always present.'''
 
     DA = ('-d', 'ip.proto==253,uet')
 
@@ -173025,7 +173026,7 @@ class TestDissectUetCoverage:
         return [line.split('\t') for line in stdout.splitlines()]
 
     def test_uet_protocols(self, cmd_tshark, capture_file, test_env):
-        '''277 frames; the 14 entropy frames are IPv4 without the Decode
+        '''294 frames; the 14 entropy frames are IPv4 without the Decode
         As. No malformed packets or error expert infos in one and two
         passes.'''
         stdout = subprocess.check_output((cmd_tshark,
@@ -173033,28 +173034,28 @@ class TestDissectUetCoverage:
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env, timeout=120)
         protos = stdout.split()
-        assert len(protos) == 277
-        assert protos.count('UET') == 263 and protos.count('IPv4') == 14
+        assert len(protos) == 294
+        assert protos.count('UET') == 280 and protos.count('IPv4') == 14
         for passes in ((), ('-2',)):
             rows = self.fields(cmd_tshark, capture_file, test_env, ['frame.number'],
                     '-Y', '_ws.malformed || _ws.expert.severity >= 0x00400000',
                     passes=passes)
             assert rows == []
         rows = self.fields(cmd_tshark, capture_file, test_env, ['_ws.col.protocol'])
-        assert {r[0] for r in rows} == {'UET'} and len(rows) == 277
+        assert {r[0] for r in rows} == {'UET'} and len(rows) == 294
 
     def test_uet_pds_types(self, cmd_tshark, capture_file, test_env):
         '''Every PDS type, including the reserved and the undefined ones.
         Type 15 is RODL: frame 231 with a zeroed header and the requests
-        of frames 266-277.'''
+        of frames 266-294.'''
         rows = self.fields(cmd_tshark, capture_file, test_env, ['uet.pds.type'])
         counts = {}
         for r in rows:
             counts[r[0]] = counts.get(r[0], 0) + 1
         assert counts == {
-            '0': 1, '2': 82, '3': 46, '4': 4, '5': 3, '6': 3, '7': 32, '8': 9,
-            '9': 4, '10': 14, '11': 19, '12': 1, '13': 41, '14': 5,
-            '15': 10, '16': 1, '17': 1, '31': 1,
+            '0': 1, '2': 82, '3': 46, '4': 4, '5': 3, '6': 3, '7': 34, '8': 9,
+            '9': 4, '10': 15, '11': 20, '12': 1, '13': 41, '14': 5,
+            '15': 23, '16': 1, '17': 1, '31': 1,
         }
 
     def test_uet_ses(self, cmd_tshark, capture_file, test_env):
@@ -173124,17 +173125,18 @@ class TestDissectUetCoverage:
 
     def test_uet_no_crc(self, cmd_tshark, capture_file, test_env):
         '''With uet.has_crc off the last four bytes are not a CRC: no
-        checksum field, and the data after the PDS is what is left.'''
+        checksum field, and the data after the PDS is what is left. The
+        UFH_16 frames (278-294) always have it.'''
         rows = self.fields(cmd_tshark, capture_file, test_env,
                            ['frame.number'], '-Y', 'uet.crc',
                            '-o', 'uet.has_crc:FALSE')
-        assert rows == []
+        assert [int(r[0]) for r in rows] == list(range(278, 295))
 
     def rodl(self, cmd_tshark, capture_file, test_env, *fields):
         '''The given fields of frames 266-277, every occurrence, with the
         CRC validated.'''
         return self.fields(cmd_tshark, capture_file, test_env, fields,
-                           '-Y', 'frame.number >= 266', '-E', 'occurrence=a',
+                           '-Y', 'frame.number in {266..277}', '-E', 'occurrence=a',
                            '-o', 'uet.validate_crc:TRUE')
 
     def test_uet_rodl(self, cmd_tshark, capture_file, test_env):
@@ -173211,6 +173213,105 @@ class TestDissectUetCoverage:
             ['273', '2', '2,0', '1,1', '6,0'],
         ]
         assert rows[2][5] == '4558544844523038' and rows[2][6] == '111111111111'
+
+    def ufh16(self, cmd_tshark, capture_file, test_env, *fields, validate=True):
+        '''The given fields of the UFH_16 frames, 278-294, every
+        occurrence.'''
+        return self.fields(cmd_tshark, capture_file, test_env, fields,
+                           '-Y', 'frame.number >= 278', '-E', 'occurrence=a',
+                           '-o', 'uet.validate_crc:%s' % ('TRUE' if validate else 'FALSE'))
+
+    def test_uet_ufh16_header(self, cmd_tshark, capture_file, test_env):
+        '''UFH_16 in the place of the MAC addresses, with the PDS header of
+        a RODL request folded into it (UE 1.1 Figures 3-68 and 3-120):
+        addresses, traffic class, flags, PDCIDs and the PSN state. Without
+        validation no CRC is checked and only the PSN of the SYN request
+        is known.'''
+        rows = self.ufh16(cmd_tshark, capture_file, test_env,
+                          'frame.number', 'uet.ufh.src_addr', 'uet.ufh.dst_addr',
+                          'uet.ufh.width', 'uet.ufh.dscp', 'uet.ufh.ecn',
+                          'uet.pds.type', 'uet.pds.flags.syn', 'uet.pds.flags.ar',
+                          'uet.pds.flags.retx', 'uet.pds.spdcid', 'uet.pds.dpdcid',
+                          'uet.pds.psn_offset', 'uet.pds.psn_state',
+                          'uet.pds.clear_psn_offset', 'uet.pds.rev_cack_psn_lsb',
+                          'uet.pds.psn', 'uet.crc.status', 'vlan.id', validate=False)
+        by = {int(r[0]): r[1:] for r in rows}
+        assert sorted(by) == list(range(278, 295))
+        assert {r[2] for r in by.values()} == {'1'}
+        assert {r[16] for r in by.values()} == {'2'}
+        # PDC setup: SYN and AR, the PSN is the PSN state, and the PSN offset
+        # takes the place of the destination PDCID.
+        assert by[278] == ['0x0001', '0x0002', '1', '0', '0', '15', 'True', 'True', 'False',
+                           '85', '', '0', '0x000bb8', '', '', '3000', '2', '']
+        # Then the PSN state is the clear PSN offset and the low bits of the
+        # reverse CACK PSN, and the PSN is not in the frame.
+        assert by[279][5:16] == ['15', 'False', 'False', 'False', '85', '102', '',
+                                 '0xfff000', '-1', '0x0000', '']
+        assert by[280][12:16] == ['0xffe7d0', '-2', '0x07d0', '']
+        assert by[284][8] == 'True'
+        # DSCP and ECN.
+        assert by[289][3:5] == ['10', '3']
+        # The ACK goes the other way; its PDCIDs are 12 bits too.
+        assert by[281][:2] == ['0x0002', '0x0001']
+        assert by[281][5] == '7' and by[281][9:11] == ['102', '85']
+        # Behind a VLAN tag.
+        assert by[293][17] == '100' and by[293][9:11] == ['85', '102']
+
+    def test_uet_ufh16_psn(self, cmd_tshark, capture_file, test_env):
+        '''With uet.validate_crc the PSN of a RODL request over UFH_16 is
+        found with its CRC and followed per PDC: a missing request, a
+        go-back-N retransmission, a corrupted frame, DSCP and ECN that the
+        CRC does not cover, a VLAN tag, and a PDC whose setup is not in the
+        capture. Same result in one and two passes.'''
+        for passes in ((), ('-2',)):
+            rows = self.fields(cmd_tshark, capture_file, test_env,
+                               ['frame.number', 'uet.pds.type', 'uet.crc.status',
+                                'uet.pds.psn', 'uet.pds.expected_psn', 'uet.pds.psn_gap',
+                                'uet.pds.clear_psn', '_ws.expert.message'],
+                               '-Y', 'frame.number >= 278', '-o', 'uet.validate_crc:TRUE',
+                               passes=passes)
+            by = {int(r[0]): r[1:] for r in rows}
+            requests = {n: r for n, r in by.items() if r[0] == '15'}
+            # CRC status: good (1) except the corrupted frame 287 (0) and
+            # frame 294, whose PSN is unknown (2).
+            assert {n: r[1] for n, r in by.items() if r[1] != '1'} == {287: '0', 294: '2'}
+            assert {n: r[2] for n, r in requests.items()} == {
+                278: '3000', 279: '3001', 280: '3002', 282: '3004', 283: '3005',
+                284: '3003', 285: '3004', 286: '3005', 287: '', 288: '3007',
+                289: '3008', 293: '3009', 294: ''}
+            # The expected PSN is the one after the last good request.
+            assert {n: r[3] for n, r in requests.items()} == {
+                278: '', 279: '3001', 280: '3002', 282: '3003', 283: '3005',
+                284: '3006', 285: '3004', 286: '3005', 287: '3006', 288: '3006',
+                289: '3008', 293: '3009', 294: ''}
+            assert {n: r[4] for n, r in requests.items() if r[4]} == {
+                282: '1', 284: '-3', 288: '1'}
+            assert requests[280][5] == '3000'
+            assert 'earlier requests are missing' in requests[282][6]
+            assert 'retransmission' in requests[284][6]
+            assert 'Bad CRC' in requests[287][6]
+            assert {n for n, r in by.items() if r[6]} == {282, 284, 287, 288}
+
+    def test_uet_ufh16_ack_nack_ctl(self, cmd_tshark, capture_file, test_env):
+        '''ACK, NACK and control packet over UFH_16: the general headers
+        without the PDCIDs, the Unified Local responses of the ACK, and
+        the padding of short frames.'''
+        rows = self.ufh16(cmd_tshark, capture_file, test_env,
+                          'frame.number', 'uet.pds.type', 'uet.pds.ack_psn_offset',
+                          'uet.pds.ack_psn', 'uet.pds.cack_psn', 'uet.pds.nack.code',
+                          'uet.pds.nack.psn', 'uet.pds.ctl_type', 'uet.pds.psn',
+                          'uet.ses.lcl.msg_count', 'uet.ses.lcl.rsp.return_code',
+                          'uet.ufh.padding', 'uet.crc.status')
+        by = {int(r[0]): r[1:] for r in rows if r[1] != '15'}
+        assert sorted(by) == [281, 290, 291, 292]
+        assert {r[11] for r in by.values()} == {'1'}
+        assert by[281][:4] == ['7', '0', '3002', '3002']
+        assert by[281][8:10] == ['4', '1,1,1,29']
+        # 20 bytes of header and 16 of responses are padded to 56.
+        assert len(by[281][10]) == 2 * 20
+        assert by[290][0] == '10' and by[290][4:6] == ['1', '3006']
+        assert by[291][0] == '11' and by[291][6:8] == ['1', '3009']
+        assert by[292][:4] == ['7', '-1', '3007', '3008']
 
 
 class TestDissectUftp4:
