@@ -78,7 +78,7 @@ def qos_desc(status_ind=3, flags=0, name=b'BESTEFFORT0000000'):
     return b
 
 def term_display(mask, **kw):
-    b = bytes([0, 0, mask])
+    b = bytes([mask])
     b = b + b'G' * 80 * bool(mask & 1)
     return b
 
@@ -126,7 +126,8 @@ def build_main():
         if mask & 2: total += 40
         if mask & 4: total += 40
         if mask & 8: total += 40
-        b = (bytes([0, 0, mask]) + bytes([0x41 + (mask % 26)]) * (total - 3)) if total > 3 else bytes([0, 0, mask])
+        # the bitmask is the first octet; the strings follow it
+        b = (bytes([mask]) + bytes([0x41 + (mask % 26)]) * (total - 1)) if total > 1 else bytes([mask])
         tdi.append(b)
     cap.add(acct(36, [CLA(54, t) for t in tdi[:8]]), 'Terminal Display Info 1')
     cap.add(acct(37, [CLA(54, t) for t in tdi[8:]]), 'Terminal Display Info 2')
