@@ -68,7 +68,8 @@ VersionType TYPE = FT_STRING
 %(DEFAULT_BODY)s
   if (next_tvb) {
     wmem_strbuf_t *version_str = wmem_strbuf_create(actx->pinfo->pool);
-    for (unsigned i = 0; i < %(MAX_VAL)s; i++) {
+    unsigned version_len = MIN(tvb_captured_length(next_tvb), %(MAX_VAL)s);
+    for (unsigned i = 0; i < version_len; i++) {
       uint8_t value = tvb_get_uint8(next_tvb, i);
       if (i < (%(MAX_VAL)s - 1) || value > 0) {
         /* Do not show last value if this is 0, according to spec */

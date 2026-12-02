@@ -20,6 +20,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/oids.h>
 
 #include "packet-ber.h"
@@ -651,6 +652,21 @@ static void sgp22_bsp_add_segment(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *
   bpp->tree[seq] = tree;
 }
 
+/* Dissect a nested request one level deeper. The counter is restored even
+ * when the nested dissector throws. */
+static void
+sgp22_dissect_nested_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned depth)
+{
+  p_set_proto_depth(pinfo, proto_sgp22, depth + 1);
+  TRY {
+    dissector_try_uint(sgp22_request_table, tvb_get_ntohs(tvb, 0), tvb, pinfo, tree);
+  }
+  FINALLY {
+    p_set_proto_depth(pinfo, proto_sgp22, depth);
+  }
+  ENDTRY;
+}
+
 static void sgp22_bsp_reassemble(asn1_ctx_t *actx, sgp22_bpp_t *bpp)
 {
   for (unsigned seq = 0; seq < SGP22_BSP_SEQ_MAX; seq++) {
@@ -682,9 +698,7 @@ static void sgp22_bsp_reassemble(asn1_ctx_t *actx, sgp22_bpp_t *bpp)
         expert_add_info(actx->pinfo, actx->created_item, &ei_sgp22_bsp_nesting);
         continue;
       }
-      p_set_proto_depth(actx->pinfo, proto_sgp22, depth + 1);
-      dissector_try_uint(sgp22_request_table, tvb_get_ntohs(next_tvb, 0), next_tvb, actx->pinfo, bpp->tree[seq]);
-      p_set_proto_depth(actx->pinfo, proto_sgp22, depth);
+      sgp22_dissect_nested_request(next_tvb, actx->pinfo, bpp->tree[seq], depth);
     }
   }
 }
@@ -812,7 +826,8 @@ dissect_sgp22_VersionType(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned off
 
   if (next_tvb) {
     wmem_strbuf_t *version_str = wmem_strbuf_create(actx->pinfo->pool);
-    for (unsigned i = 0; i < 3; i++) {
+    unsigned version_len = MIN(tvb_captured_length(next_tvb), 3);
+    for (unsigned i = 0; i < version_len; i++) {
       uint8_t value = tvb_get_uint8(next_tvb, i);
       if (i < (3 - 1) || value > 0) {
         /* Do not show last value if this is 0, according to spec */
