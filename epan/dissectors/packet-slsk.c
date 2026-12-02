@@ -31,6 +31,7 @@
 #include <epan/prefs.h>
 #include <epan/strutil.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include "packet-tcp.h"
 
 void proto_register_slsk(void);
@@ -138,6 +139,7 @@ static int ett_slsk_string;
 static expert_field ei_slsk_unknown_data;
 static expert_field ei_slsk_zlib_decompression_failed;
 static expert_field ei_slsk_decompression_failed;
+static expert_field ei_slsk_uncompress_limit;
 
 #define SLSK_TCP_PORT_RANGE   "2234,2240,5534"
 
@@ -319,6 +321,33 @@ static const char* get_message_type(tvbuff_t *tvb, packet_info *pinfo) {
   return message_type;
 }
 
+/* Maximum total size of inflated data per frame */
+#define SLSK_MAX_UNCOMPRESSED (16*1024*1024)
+#define SLSK_PROTO_KEY_UNCOMPRESSED 0
+
+/* Inflate compressed data with a limit on the total output per frame.
+ * Returns NULL if the data can't be inflated or the budget is used up. */
+static tvbuff_t *
+slsk_uncompress(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned comprlen)
+{
+  unsigned used = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_slsk, SLSK_PROTO_KEY_UNCOMPRESSED));
+  tvbuff_t *uncompr_tvb = NULL;
+
+  if (used < SLSK_MAX_UNCOMPRESSED) {
+    uncompr_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, comprlen, SLSK_MAX_UNCOMPRESSED - used);
+  }
+  if (uncompr_tvb) {
+    if (p_get_proto_data(pinfo->pool, pinfo, proto_slsk, SLSK_PROTO_KEY_UNCOMPRESSED)) {
+      p_remove_proto_data(pinfo->pool, pinfo, proto_slsk, SLSK_PROTO_KEY_UNCOMPRESSED);
+    }
+    p_add_proto_data(pinfo->pool, pinfo, proto_slsk, SLSK_PROTO_KEY_UNCOMPRESSED,
+                     GUINT_TO_POINTER(used + tvb_reported_length(uncompr_tvb)));
+  } else if (used >= SLSK_MAX_UNCOMPRESSED) {
+    proto_tree_add_expert(tree, pinfo, &ei_slsk_uncompress_limit, tvb, offset, 0);
+  }
+  return uncompr_tvb;
+}
+
 static unsigned get_slsk_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
                               int offset, void *data _U_)
 {
@@ -473,7 +502,7 @@ static int dissect_slsk_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
           if (slsk_decompress == true){
 
-            tvbuff_t *uncompr_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, comprlen);
+            tvbuff_t *uncompr_tvb = slsk_uncompress(tvb, pinfo, slsk_tree, offset, comprlen);
 
             if (uncompr_tvb == NULL) {
               proto_tree_add_expert_remaining(slsk_tree, pinfo, &ei_slsk_zlib_decompression_failed, tvb, offset);
@@ -585,7 +614,7 @@ static int dissect_slsk_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
           if (slsk_decompress == true){
 
-            tvbuff_t *uncompr_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, comprlen);
+            tvbuff_t *uncompr_tvb = slsk_uncompress(tvb, pinfo, slsk_tree, offset, comprlen);
 
             if (uncompr_tvb == NULL) {
               ti = proto_tree_add_item(slsk_tree, hf_slsk_compr_packet, tvb, offset, tvb_captured_length_remaining(tvb, offset), ENC_NA);
@@ -1032,7 +1061,7 @@ static int dissect_slsk_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
           if (slsk_decompress == true){
 
-            tvbuff_t *uncompr_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, comprlen);
+            tvbuff_t *uncompr_tvb = slsk_uncompress(tvb, pinfo, slsk_tree, offset, comprlen);
 
             if (uncompr_tvb == NULL) {
               proto_tree_add_expert_remaining(slsk_tree, pinfo, &ei_slsk_zlib_decompression_failed, tvb, offset);
@@ -2301,6 +2330,7 @@ proto_register_slsk(void)
 
   static ei_register_info ei[] = {
      { &ei_slsk_unknown_data, { "slsk.unknown_data", PI_UNDECODED, PI_WARN, "Unknown Data (not interpreted)", EXPFILL }},
+     { &ei_slsk_uncompress_limit, { "slsk.uncompress_limit", PI_PROTOCOL, PI_WARN, "Uncompressed data limit for this frame reached, data not inflated", EXPFILL }},
      { &ei_slsk_zlib_decompression_failed, { "slsk.zlib_decompression_failed", PI_PROTOCOL, PI_WARN, "zlib compressed packet failed to decompress", EXPFILL }},
      { &ei_slsk_decompression_failed, { "slsk.decompression_failed", PI_PROTOCOL, PI_WARN, "decompression failed", EXPFILL }},
   };
