@@ -993,6 +993,9 @@ static void call_next_dissector(tvbuff_t *tvb, int offset, packet_info *pinfo,
 
     else {      /* call the tcp port decoder to handle the payload */
 
+        if (tcpinfo == NULL)
+            return;
+
 /*XXX may want to load dest address here */
 
         if (pinfo->destport == pinfo->match_uint) {
@@ -1196,19 +1199,20 @@ dissect_socks(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
 
 static int
 dissect_socks_tls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
-    if (data != NULL) {
-        return dissect_socks(tvb, pinfo, tree, data);
-    } else {
-        /* lets fake a tcpinfo, which TLS does not give us */
-        struct tcpinfo tmp;
-        tmp.flags = 0;
-        tmp.is_reassembled = false;
-        tmp.lastackseq = 0;
-        tmp.nxtseq = 0;
-        tmp.seq = 0;
-        tmp.urgent_pointer = 0;
-        return dissect_socks(tvb, pinfo, tree, &tmp);
+    /* TLS passes a struct tlsinfo (or nothing), never a struct tcpinfo;
+     * build the tcpinfo that the TCP payload dissection needs. */
+    const struct tlsinfo *tlsinfo = (const struct tlsinfo *)data;
+    struct tcpinfo tmp;
+
+    memset(&tmp, 0, sizeof(tmp));
+    if (tlsinfo != NULL) {
+        tmp.seq = tlsinfo->seq;
+        tmp.nxtseq = tlsinfo->seq + tvb_reported_length(tvb);
+        tmp.is_reassembled = tlsinfo->is_reassembled;
+        if (tlsinfo->end_of_stream)
+            tmp.flags = TH_FIN;
     }
+    return dissect_socks(tvb, pinfo, tree, &tmp);
 }
 
 void
