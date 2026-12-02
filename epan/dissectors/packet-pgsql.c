@@ -670,7 +670,7 @@ static void dissect_pgsql_logical_be_msg(int32_t length, tvbuff_t *tvb, int n, p
         n += 4;
         proto_tree_add_item(shrub, hf_logical_truncate_flags, tvb, n, 1, ENC_BIG_ENDIAN);
         n += 1;
-        shrub = proto_tree_add_subtree_format(shrub, tvb, n, length - n, ett_values, NULL, "Relation Oids: %d", i);
+        shrub = proto_tree_add_subtree_format(shrub, tvb, n, length - (n - 1), ett_values, NULL, "Relation Oids: %d", i);
         while (i-- > 0) {
             proto_tree_add_item(shrub, hf_relation_oid, tvb, n, 4, ENC_BIG_ENDIAN);
             n += 4;
@@ -873,8 +873,8 @@ static void dissect_pgsql_copy_data_fe_msg(tvbuff_t *tvb, int n, proto_tree *tre
 
     /* Hot standby feedback */
     case 'h':
-        proto_tree_add_string(tree, hf_copydata_type, tvb, n, 1, "Hot standby feedback");
         shrub = proto_tree_add_subtree_format(tree, tvb, n, length - (n - 1), ett_values, NULL, "Hot standby feedback");
+        proto_tree_add_string(shrub, hf_copydata_type, tvb, n, 1, "Hot standby feedback");
         n += 1;
         dissect_pg_epoch(tvb, n, shrub, hf_standby_clock_ts);
         n += 8;
