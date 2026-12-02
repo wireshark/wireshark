@@ -228,15 +228,19 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
         bit = BITNO_32(present ^ next_present);
         switch (bit) {
         case PPI_GEOTAG_GPSFLAGS:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_bitmask(ppi_gps_tree, tvb, offset, hf_ppi_gps_gpsflags_flags, ett_ppi_gps_gpsflags_flags, ppi_antenna_gps_flags, ENC_LITTLE_ENDIAN);
             offset+=4;
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_LAT:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_lat = tvb_get_letohl(tvb, offset);
             lat =  ppi_fixed3_7_to_double(t_lat);
             if (tree)
@@ -248,8 +252,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_LON:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_lon = tvb_get_letohl(tvb, offset);
             lon =  ppi_fixed3_7_to_double(t_lon);
             if (tree)
@@ -261,8 +267,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_ALT:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_alt = tvb_get_letohl(tvb, offset);
             alt = ppi_fixed6_4_to_double(t_alt);
             if (tree)
@@ -274,8 +282,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_ALT_G:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_alt_gnd = tvb_get_letohl(tvb, offset);
             alt_gnd = ppi_fixed6_4_to_double(t_alt_gnd);
             if (tree)
@@ -287,17 +297,20 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_GPSTIME:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             gps_timestamp.secs =    tvb_get_letohl(tvb, offset);
             gps_timestamp.nsecs = 0;
             gps_time_size = 4;
             /* This is somewhat tricky, inside the GPSTIME case we test if the optional fractional time */
             /* is present. If so, we pull it out, and combine it with GPSTime. */
             /* If we do this, we set already_processed_fractime to avoid hitting it below */
-            if (length_remaining < 8 && (present & PPI_GPS_MASK_FRACTIME))
+            if (length_remaining < 8 && (present & PPI_GPS_MASK_FRACTIME)) {
+                next_present = 0;
                 break;
-            else if (present & PPI_GPS_MASK_FRACTIME) {
+            } else if (present & PPI_GPS_MASK_FRACTIME) {
                 gps_timestamp.nsecs =  tvb_get_letohl(tvb, offset + 4); /* manually offset seconds */
                 already_processed_fractime = 1;
                 gps_time_size = 8;
@@ -307,8 +320,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining -= gps_time_size;
             break;
         case  PPI_GEOTAG_FRACTIONALTIME:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             if (already_processed_fractime)
                 break;
             proto_tree_add_item(ppi_gps_tree, hf_ppi_gps_fractime, tvb, offset, 4, ENC_LITTLE_ENDIAN);
@@ -316,8 +331,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining -= 4;
             break;
         case  PPI_GEOTAG_EPH:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_herr = tvb_get_letohl(tvb, offset);
             eph  =  ppi_fixed3_6_to_double(t_herr);
             proto_tree_add_double(ppi_gps_tree, hf_ppi_gps_eph, tvb, offset, 4, eph);
@@ -325,8 +342,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_EPV:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_verr = tvb_get_letohl(tvb, offset);
             epv  =  ppi_fixed3_6_to_double(t_verr);
             proto_tree_add_double(ppi_gps_tree, hf_ppi_gps_epv, tvb, offset, 4, epv);
@@ -334,8 +353,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_EPT:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_terr = tvb_get_letohl(tvb, offset);
             ept  =  ppi_ns_counter_to_double(t_terr);
             proto_tree_add_double(ppi_gps_tree, hf_ppi_gps_ept, tvb, offset, 4, ept);
@@ -343,8 +364,10 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_DESCRIPTIONSTR:
-            if (length_remaining < 32)
+            if (length_remaining < 32) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             if (tree)
             {
                 /* proto_tree_add_item(ppi_gps_tree, hf_ppi_gps_descstr, tvb, offset, 32,  ENC_ASCII); */
@@ -356,16 +379,20 @@ dissect_ppi_gps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
             length_remaining-=32;
             break;
         case  PPI_GEOTAG_APPID:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_appspecific_num  = tvb_get_letohl(tvb, offset); /* application specific parsers may switch on this later */
             proto_tree_add_uint(ppi_gps_tree, hf_ppi_gps_appspecific_num, tvb, offset, 4, t_appspecific_num);
             offset+=4;
             length_remaining-=4;
             break;
         case  PPI_GEOTAG_APPDATA:
-            if (length_remaining < 60)
+            if (length_remaining < 60) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_item(ppi_gps_tree, hf_ppi_gps_appspecific_data, tvb, offset, 60,  ENC_NA);
             offset+=60;
             length_remaining-=60;

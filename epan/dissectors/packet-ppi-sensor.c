@@ -254,8 +254,10 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
         bit = BITNO_32(present ^ next_present);
         switch (bit) {
         case  PPI_SENSOR_SENSORTYPE:
-            if (length_remaining < 2)
+            if (length_remaining < 2) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             sensortype= tvb_get_letohs(tvb, offset);
             type_str = val_to_str_const (sensortype, sensor_type_str, "Unknown Sensor type");
             unit_str = val_to_str_const (sensortype, sensor_unit_str, "Unknown Unit");
@@ -269,15 +271,19 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             length_remaining-=2;
             break;
         case PPI_SENSOR_SCALEFACTOR:
-            if (length_remaining < 1)
+            if (length_remaining < 1) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_item_ret_int(ppi_sensor_tree, hf_ppi_sensor_scalefactor, tvb, offset, 1, ENC_NA, &scalefactor);
             offset+=1;
             length_remaining-=1;
             break;
         case  PPI_SENSOR_VAL_X:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             val_t = tvb_get_letohl(tvb, offset);
             c_val = ppi_fixed6_4_to_double(val_t);
             if (tree) {
@@ -290,8 +296,10 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             length_remaining-=4;
             break;
         case  PPI_SENSOR_VAL_Y:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             val_t = tvb_get_letohl(tvb, offset);
             c_val = ppi_fixed6_4_to_double(val_t);
             if (tree) {
@@ -305,8 +313,10 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             length_remaining-=4;
             break;
         case  PPI_SENSOR_VAL_Z:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             val_t = tvb_get_letohl(tvb, offset);
             c_val = ppi_fixed6_4_to_double(val_t);
             if (tree) {
@@ -319,8 +329,10 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             length_remaining-=4;
             break;
         case  PPI_SENSOR_VAL_T:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             val_t = tvb_get_letohl(tvb, offset);
             c_val = ppi_fixed6_4_to_double(val_t);
             if (tree) {
@@ -333,8 +345,10 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             length_remaining-=4;
             break;
         case  PPI_SENSOR_VAL_E:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             val_t = tvb_get_letohl(tvb, offset);
             c_val = ppi_fixed6_4_to_double(val_t);
             if (tree) {
@@ -346,8 +360,10 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             break;
 
         case  PPI_SENSOR_DESCSTR:
-            if (length_remaining < 32)
+            if (length_remaining < 32) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             if (tree)
             {
                 /* proto_tree_add_item(ppi_vector_tree, hf_ppi_vector_descstr, tvb, offset, 32, ENC_NA); */
@@ -359,16 +375,20 @@ dissect_ppi_sensor(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
             length_remaining-=32;
             break;
         case  PPI_SENSOR_APPID:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_appspecific_num  = tvb_get_letohl(tvb, offset); /* application specific parsers may switch on this later */
             proto_tree_add_uint(ppi_sensor_tree, hf_ppi_sensor_appspecific_num, tvb, offset, 4, t_appspecific_num);
             offset+=4;
             length_remaining-=4;
             break;
         case  PPI_SENSOR_APPDATA:
-            if (length_remaining < 60)
+            if (length_remaining < 60) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_item(ppi_sensor_tree, hf_ppi_sensor_appspecific_data, tvb, offset, 60,  ENC_NA);
             offset+=60;
             length_remaining-=60;

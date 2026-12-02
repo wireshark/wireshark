@@ -341,8 +341,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
         bit = BITNO_32(present ^ next_present);
         switch (bit) {
         case  PPI_VECTOR_VFLAGS:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             flags =  tvb_get_letohl(tvb, offset);
             if (ppi_vector_tree) {
                 my_pt = proto_tree_add_uint(ppi_vector_tree, hf_ppi_vector_vflags, tvb, offset , 4, flags);
@@ -356,8 +358,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_VCHARS:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             chars =  tvb_get_letohl(tvb, offset);
             if (ppi_vector_tree) {
                 my_pt = proto_tree_add_uint(ppi_vector_tree, hf_ppi_vector_vchars, tvb, offset , 4, chars);
@@ -376,8 +380,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ROTX:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             rot_x = ppi_fixed3_6_to_double(t_val);
             if (ppi_vector_tree) {
@@ -391,8 +397,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ROTY:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             rot_y = ppi_fixed3_6_to_double(t_val);
             if (ppi_vector_tree) {
@@ -406,8 +414,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ROTZ:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             rot_z = ppi_fixed3_6_to_double(t_val);
             if (ppi_vector_tree) {
@@ -421,8 +431,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_OFF_R:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             off_r = ppi_fixed6_4_to_double(t_val);
             if (ppi_vector_tree) {
@@ -436,8 +448,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_OFF_F:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             off_f = ppi_fixed6_4_to_double(t_val);
             if (ppi_vector_tree) {
@@ -451,8 +465,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_OFF_U:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             off_u = ppi_fixed6_4_to_double(t_val);
             if (ppi_vector_tree) {
@@ -466,8 +482,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_VEL_R:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             vel_r = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_vel_r, tvb, offset, 4, vel_r);
@@ -475,8 +493,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_VEL_F:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             vel_f = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_vel_f, tvb, offset, 4, vel_f);
@@ -484,8 +504,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_VEL_U:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             vel_u = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_vel_u, tvb, offset, 4, vel_u);
@@ -493,8 +515,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_VEL_T:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             vel_t = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_vel_t, tvb, offset, 4, vel_t);
@@ -502,8 +526,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ACC_R:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             acc_r = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_acc_r, tvb, offset, 4, acc_r);
@@ -511,8 +537,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ACC_F:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             acc_f = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_acc_f, tvb, offset, 4, acc_f);
@@ -520,8 +548,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ACC_U:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             acc_u = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_acc_u, tvb, offset, 4, acc_u);
@@ -529,8 +559,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ACC_T:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             acc_t = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_acc_t, tvb, offset, 4, acc_t);
@@ -538,8 +570,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ERR_ROT:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val   = tvb_get_letohl(tvb, offset);
             err_rot = ppi_fixed3_6_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_err_rot, tvb, offset, 4, err_rot);
@@ -547,8 +581,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ERR_OFF:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val   = tvb_get_letohl(tvb, offset);
             err_off = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_err_off, tvb, offset, 4, err_off);
@@ -556,8 +592,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ERR_VEL:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val   = tvb_get_letohl(tvb, offset);
             err_vel = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_err_vel, tvb, offset, 4, err_vel);
@@ -565,8 +603,10 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ERR_ACC:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val   = tvb_get_letohl(tvb, offset);
             err_acc = ppi_fixed6_4_to_double(t_val);
             if (ppi_vector_tree) {
@@ -577,23 +617,29 @@ dissect_ppi_vector_v1(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_DESCSTR:
-            if (length_remaining < 32)
+            if (length_remaining < 32) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_item(ppi_vector_tree, hf_ppi_vector_descstr, tvb, offset, 32, ENC_ASCII);
             offset+=32;
             length_remaining-=32;
             break;
         case  PPI_VECTOR_APPID:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             appsecific_num  = tvb_get_letohl(tvb, offset); /* application specific parsers may switch on this later */
             proto_tree_add_uint(ppi_vector_tree, hf_ppi_vector_appspecific_num, tvb, offset, 4, appsecific_num);
             offset+=4;
             length_remaining-=4;
             break;
         case  PPI_VECTOR_APPDATA:
-            if (length_remaining < 60)
+            if (length_remaining < 60) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_item(ppi_vector_tree, hf_ppi_vector_appspecific_data, tvb, offset, 60,  ENC_NA);
             offset+=60;
             length_remaining-=60;
@@ -713,8 +759,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
         bit = BITNO_32(present ^ next_present);
         switch (bit) {
         case  PPI_VECTOR_VFLAGS:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             /* flags =  tvb_get_letohl(tvb, offset); */ /* Usually we read this in, but vflags is a special case handled above */
             if (ppi_vector_tree) {
                 my_pt = proto_tree_add_uint(ppi_vector_tree, hf_ppi_vector_vflags, tvb, offset , 4, flags);
@@ -732,8 +780,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_VCHARS:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             /* chars =  tvb_get_letohl(tvb, offset); */ /*Usually we read this in, but vchars specially handled above */
             if (ppi_vector_tree) {
                 my_pt = proto_tree_add_uint(ppi_vector_tree, hf_ppi_vector_vchars, tvb, offset , 4, chars);
@@ -756,8 +806,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ROTX:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             rot_x = ppi_fixed3_6_to_double(t_val);
             if (ppi_vector_tree) {
@@ -769,8 +821,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ROTY:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             rot_y = ppi_fixed3_6_to_double(t_val);
             if (ppi_vector_tree) {
@@ -782,8 +836,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ROTZ:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             rot_z =  ppi_fixed3_6_to_double(t_val);
             if (ppi_vector_tree) {
@@ -795,8 +851,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_OFF_X:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             off_x = ppi_fixed6_4_to_double(t_val);
             if (ppi_vector_tree) {
@@ -808,8 +866,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_OFF_Y:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             off_y = ppi_fixed6_4_to_double(t_val);
             if (ppi_vector_tree) {
@@ -821,8 +881,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_OFF_Z:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val = tvb_get_letohl(tvb, offset);
             off_z = ppi_fixed6_4_to_double(t_val);
             if (ppi_vector_tree) {
@@ -834,8 +896,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ERR_ROT:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val   = tvb_get_letohl(tvb, offset);
             err_rot = ppi_fixed3_6_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_err_rot, tvb, offset, 4, err_rot);
@@ -843,8 +907,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_ERR_OFF:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_val   = tvb_get_letohl(tvb, offset);
             err_off = ppi_fixed6_4_to_double(t_val);
             proto_tree_add_double(ppi_vector_tree, hf_ppi_vector_err_off, tvb, offset, 4, err_off);
@@ -853,8 +919,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             break;
 
         case  PPI_VECTOR_DESCSTR:
-            if (length_remaining < 32)
+            if (length_remaining < 32) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             if (ppi_vector_tree)
             {
                 /* proto_tree_add_item(ppi_vector_tree, hf_ppi_vector_descstr, tvb, offset, 32, ENC_ASCII); */
@@ -866,8 +934,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=32;
             break;
         case  PPI_VECTOR_APPID:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             appsecific_num  = tvb_get_letohl(tvb, offset); /* application specific parsers may switch on this later */
             if (ppi_vector_tree) {
                 proto_tree_add_uint(ppi_vector_tree, hf_ppi_vector_appspecific_num, tvb, offset, 4, appsecific_num);
@@ -876,8 +946,10 @@ dissect_ppi_vector_v2(tvbuff_t *tvb, packet_info *pinfo, int offset, int length_
             length_remaining-=4;
             break;
         case  PPI_VECTOR_APPDATA:
-            if (length_remaining < 60)
+            if (length_remaining < 60) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             if (ppi_vector_tree) {
                 proto_tree_add_item(ppi_vector_tree, hf_ppi_vector_appspecific_data, tvb, offset, 60,  ENC_NA);
             }

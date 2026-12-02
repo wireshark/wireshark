@@ -201,15 +201,19 @@ dissect_ppi_antenna(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
         bit = BITNO_32(present ^ next_present);
         switch (bit) {
         case  PPI_ANTENNA_ANTFLAGS:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_bitmask(ppi_antenna_tree, tvb, offset, hf_ppi_antenna_flags, ett_ppi_antennaflags, ppi_antenna_ant_flags, ENC_LITTLE_ENDIAN);
             offset+=4;
             length_remaining-=4;
             break;
         case PPI_ANTENNA_GAINDB:
-            if (length_remaining < 1)
+            if (length_remaining < 1) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             gaindb = tvb_get_uint8(tvb, offset);
             if (tree) {
                 proto_tree_add_uint(ppi_antenna_tree, hf_ppi_antenna_gaindb, tvb, offset, 1, gaindb);
@@ -220,8 +224,10 @@ dissect_ppi_antenna(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
             length_remaining-=1;
             break;
         case  PPI_ANTENNA_HORIZBW:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_hbw = tvb_get_letohl(tvb, offset);
             horizbw =  ppi_fixed3_6_to_double(t_hbw);
             if (tree) {
@@ -232,8 +238,10 @@ dissect_ppi_antenna(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
             length_remaining-=4;
             break;
         case  PPI_ANTENNA_VERTBW:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_vbw = tvb_get_letohl(tvb, offset);
             vertbw =  ppi_fixed3_6_to_double(t_vbw);
             proto_tree_add_double(ppi_antenna_tree, hf_ppi_antenna_vertbw, tvb, offset, 4, vertbw);
@@ -241,8 +249,10 @@ dissect_ppi_antenna(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
             length_remaining-=4;
             break;
         case  PPI_ANTENNA_PGAIN:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_pgain = tvb_get_letohl(tvb, offset);
             pgain   = ppi_fixed3_6_to_double(t_pgain);
             proto_tree_add_double(ppi_antenna_tree, hf_ppi_antenna_pgain, tvb, offset, 4, pgain);
@@ -250,24 +260,30 @@ dissect_ppi_antenna(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
             length_remaining-=4;
             break;
         case  PPI_ANTENNA_BEAMID:
-            if (length_remaining < 2)
+            if (length_remaining < 2) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             beamid= tvb_get_letohs(tvb, offset); /* convert endianness */
             proto_tree_add_uint(ppi_antenna_tree, hf_ppi_antenna_beamid, tvb, offset, 2, beamid);
             offset+=2;
             length_remaining-=2;
             break;
         case  PPI_ANTENNA_SERIALNUM:
-            if (length_remaining < 32)
+            if (length_remaining < 32) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_item(ppi_antenna_tree, hf_ppi_antenna_serialnum, tvb, offset, 32, ENC_ASCII);
             offset+=32;
             length_remaining-=32;
             break;
 
         case  PPI_ANTENNA_MODELSTR:
-            if (length_remaining < 32)
+            if (length_remaining < 32) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             if (tree) {
                 /* proto_tree_add_item(ppi_antenna_tree, hf_ppi_antenna_modelname, tvb, offset, 32, ENC_ASCII); */
                 curr_str = tvb_format_stringzpad(pinfo->pool, tvb, offset, 32);
@@ -278,8 +294,10 @@ dissect_ppi_antenna(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
             length_remaining-=32;
             break;
         case  PPI_ANTENNA_DESCSTR:
-            if (length_remaining < 32)
+            if (length_remaining < 32) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             if (tree) {
                 /*proto_tree_add_item(ppi_antenna_tree, hf_ppi_antenna_descstr, tvb, offset, 32, ENC_ASCII);*/
                 curr_str = tvb_format_stringzpad(pinfo->pool, tvb, offset, 32);
@@ -290,16 +308,20 @@ dissect_ppi_antenna(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
             length_remaining-=32;
             break;
         case  PPI_ANTENNA_APPID:
-            if (length_remaining < 4)
+            if (length_remaining < 4) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             t_appspecific_num  = tvb_get_letohl(tvb, offset); /* application specific parsers may switch on this later */
             proto_tree_add_uint(ppi_antenna_tree, hf_ppi_antenna_appspecific_num, tvb, offset, 4, t_appspecific_num);
             offset+=4;
             length_remaining-=4;
             break;
         case  PPI_ANTENNA_APPDATA:
-            if (length_remaining < 60)
+            if (length_remaining < 60) {
+                next_present = 0; /* the rest does not fit */
                 break;
+            }
             proto_tree_add_item(ppi_antenna_tree, hf_ppi_antenna_appspecific_data, tvb, offset, 60,  ENC_NA);
             offset+=60;
             length_remaining-=60;

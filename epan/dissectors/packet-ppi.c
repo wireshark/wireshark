@@ -1074,7 +1074,10 @@ dissect_ppi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
         offset += data_len;
         if (IS_PPI_FLAG_ALIGN(flags)){
-            offset += PADDING4(offset);
+            unsigned pad = PADDING4(offset);
+            offset += pad;
+            /* The padding is part of the PPI header length. */
+            tot_len = (pad <= tot_len) ? tot_len - pad : 0;
         }
     }
 
