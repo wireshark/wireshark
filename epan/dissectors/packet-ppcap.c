@@ -203,7 +203,7 @@ static int
 dissect_ppcap_payload_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree * ppcap_tree1, int offset, payload_type_type *payload_type)
 {
 	char *string;
-	uint16_t msg_len =0;
+	unsigned msg_len = 0;
 	msg_len = tvb_get_ntohs(tvb, offset);
 	proto_tree_add_item( ppcap_tree1, hf_ppcap_length, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset  = offset + 2;
@@ -252,7 +252,7 @@ static int
 dissect_ppcap_source_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree * ppcap_tree1, int offset)
 {
 	int key1;
-	uint16_t msg_len;
+	unsigned msg_len;
 	msg_len = tvb_get_ntohs(tvb, offset);
 	proto_tree_add_item( ppcap_tree1, hf_ppcap_length, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset  = offset + 2;
@@ -343,7 +343,7 @@ static int
 dissect_ppcap_destination_address(tvbuff_t *tvb, packet_info * pinfo, proto_tree * ppcap_tree1, int offset)
 {
 	int key2;
-	uint16_t msg_len;
+	unsigned msg_len;
 	msg_len = tvb_get_ntohs(tvb, offset);
 	proto_tree_add_item( ppcap_tree1, hf_ppcap_length, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset  = offset + 2;
@@ -433,7 +433,7 @@ dissect_ppcap_destination_address(tvbuff_t *tvb, packet_info * pinfo, proto_tree
 static int
 dissect_ppcap_info_string(tvbuff_t *tvb, proto_tree * ppcap_tree1, int offset)
 {
-	uint16_t msg_len;
+	unsigned msg_len;
 	msg_len = tvb_get_ntohs(tvb, offset);
 	proto_tree_add_item( ppcap_tree1, hf_ppcap_length, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset  = offset + 2;
@@ -525,15 +525,16 @@ static int
 dissect_ppcap_payload_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree * ppcap_tree1, int offset, proto_tree *tree, payload_type_type payload_type)
 {
 	tvbuff_t        *next_tvb;
-	uint16_t msg_len;
+	unsigned msg_len;
 	msg_len = tvb_get_ntohs(tvb, offset);
 	proto_tree_add_item( ppcap_tree1, hf_ppcap_length, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset  = offset + 2;
 	proto_tree_add_item(ppcap_tree1, hf_ppcap_payload_data, tvb, offset, msg_len, ENC_NA);
 
-	msg_len = WS_ROUNDUP_4(msg_len);
+	/* Only the payload of this message goes to the payload dissector */
+	next_tvb = tvb_new_subset_length(tvb, offset, msg_len);
 
-	next_tvb = tvb_new_subset_remaining(tvb, offset);
+	msg_len = WS_ROUNDUP_4(msg_len);
 
 	switch (payload_type) {
 	case PPCAP_MTP3:
