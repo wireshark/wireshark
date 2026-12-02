@@ -937,6 +937,12 @@ radius_decrypt_avp(uint8_t *dest, packet_info *pinfo, tvbuff_t *tvb, int offset,
 	uint8_t *pd;
 	const char *shared_secret = get_shared_secret(pinfo);
 
+	padded_length = length + ((length % AUTHENTICATOR_LENGTH) ?
+		(AUTHENTICATOR_LENGTH - (length % AUTHENTICATOR_LENGTH)) : 0);
+	pd = (uint8_t *)wmem_alloc0(pinfo->pool, padded_length);
+	/* May throw, so do it before the gcrypt handle is opened. */
+	tvb_memcpy(tvb, pd, offset, length);
+
 	if (gcry_md_open(&md5_handle, GCRY_MD_MD5, 0)) {
 		return;
 	}
@@ -949,11 +955,6 @@ radius_decrypt_avp(uint8_t *dest, packet_info *pinfo, tvbuff_t *tvb, int offset,
 		gcry_md_write(md5_handle, salt, salt_len);
 	}
 	memcpy(digest, gcry_md_read(md5_handle, 0), HASH_MD5_LENGTH);
-
-	padded_length = length + ((length % AUTHENTICATOR_LENGTH) ?
-		(AUTHENTICATOR_LENGTH - (length % AUTHENTICATOR_LENGTH)) : 0);
-	pd = (uint8_t *)wmem_alloc0(pinfo->pool, padded_length);
-	tvb_memcpy(tvb, pd, offset, length);
 
 	for (i = 0; i < padded_length; i += AUTHENTICATOR_LENGTH) {
 		for (j = 0; j < AUTHENTICATOR_LENGTH && i + j < length; j++) {
