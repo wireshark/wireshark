@@ -886,7 +886,7 @@ dissect_per_VisibleString(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, prot
 	return offset;
 }
 uint32_t
-dissect_per_BMPString(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index, int min_len, int max_len, bool has_extension _U_)
+dissect_per_BMPString(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index, int min_len, int max_len, bool has_extension)
 {
 	uint32_t length;
 
@@ -900,10 +900,24 @@ dissect_per_BMPString(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tr
 		min_len = 0;
 	}
 
+	/* 27.4 an extensible size constraint adds an extension bit; a value
+	 * outside the extension root is encoded as if unconstrained. */
+	if (has_extension) {
+		bool extension_present;
+		offset = dissect_per_boolean(tvb, offset, actx, tree, hf_per_extension_present_bit, &extension_present);
+		if (!display_internal_per_fields) proto_item_set_hidden(actx->created_item);
+		if (extension_present) {
+			min_len = 0;
+			max_len = NO_BOUND;
+		}
+	}
 
 	/* xx.x */
 	length=max_len;
-	if(min_len!=max_len){
+	if (max_len == NO_BOUND) {
+		/* 27.6.3 unconstrained length determinant, in characters */
+		offset = dissect_per_length_determinant(tvb, offset, actx, tree, hf_per_octet_string_length, &length, NULL);
+	} else if(min_len!=max_len){
 		offset=dissect_per_constrained_integer(tvb, offset, actx,
 			tree, hf_per_octet_string_length, min_len, max_len,
 			&length, false);
@@ -2274,7 +2288,7 @@ static tvbuff_t *dissect_per_bit_string_display(tvbuff_t *tvb, uint32_t offset, 
 					// TODO should non-zero pad bits be masked from the value?
 					// When trailing zeroes are not present in the data, mark the
 					// last byte for the lack of a better alternative.
-					proto_tree_add_bitmask_list_value(subtree, out_tvb, offset + MIN(i, length - 1), 1, section_named_bits, value);
+					proto_tree_add_bitmask_list_value(subtree, out_tvb, MIN(i, length ? (length - 1) / 8 : 0), 1, section_named_bits, value);
 				}
 			}
 		}
