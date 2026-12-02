@@ -6,6 +6,7 @@
 
 <!-- import the main stylesheet -->
 <xsl:import href="http://docbook.sourceforge.net/release/xsl/current/html/docbook.xsl"/>
+<xsl:include href="custom_layer_html_common.xsl"/>
 
 <xsl:output
     method="html"

@@ -86,14 +86,12 @@ MACRO(XML2HTML _target_dep _dir_pfx _mode _dbk_source _gfx_sources)
     # We depend on the docbook target to avoid parallel builds.
     SET(_dbk_dep ${_target_dep}_docbook)
 
-    # We can pass chunker.xxx parameters to customize the chunked output.
-    # We have to use a custom layer to customize the single-page output.
     # Set the output encoding for both to UTF-8. Indent the single-page
     # output because we sometimes need to copy and paste the release
     # note contents.
     IF(${_mode} STREQUAL "chunked")
         SET(_basedir ${_dir_pfx}_html_chunked)
-        SET(_stylesheet "http://docbook.sourceforge.net/release/xsl/current/html/chunk.xsl")
+        SET(_stylesheet ${CMAKE_SOURCE_DIR}/doc/custom_layer_chunked_html.xsl)
         SET(_modeparams --stringparam chunker.output.encoding UTF-8 --stringparam chunk.quietly 1)
     ELSE() # single-page
         SET(_basedir ${_dir_pfx}_html)
@@ -131,7 +129,8 @@ MACRO(XML2HTML _target_dep _dir_pfx _mode _dbk_source _gfx_sources)
             ${_dbk_xml_deps}
             ${_dbk_dep}
             ${_gfx_deps}
-            custom_layer_single_html.xsl
+            ${_stylesheet}
+            custom_layer_html_common.xsl
     )
     if(${_dir_pfx} STREQUAL wsug)
     ADD_CUSTOM_COMMAND(
