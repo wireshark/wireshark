@@ -129975,6 +129975,37 @@ class TestDissectQ2931:
         assert d['29'][0] == '1' and d['29'][2] == 'True'
         assert d['30'][:2] == ['5', '123456789a']
 
+    def test_q2931_decoding(self, cmd_tshark, capture_file, test_env):
+        '''q931_decoding.pcap.gz (Exported PDU, shared with the Q.931 and
+        Q.933 tests): frame 1 is an end-to-end transit delay IE whose
+        second identifier (0x03) introduces the maximum delay, 10 ms
+        cumulative and 20 ms maximum. Frame 2 is an ATM user cell rate IE
+        that is the last IE of the frame; its forward peak cell rate
+        CLP=0 is 100 cells/s. Frame 3 is a call rejected cause whose
+        diagnostic is read as reason 1 (information element missing)
+        with the missing IE 0x70.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('q931_decoding.pcap.gz'),
+                    '-Y', 'q2931', '-Tfields', '-eframe.number',
+                    '-eq2931.transit_delay.identifier',
+                    '-eq2931.e2e_transit_delay.cumulative',
+                    '-eq2931.e2e_transit_delay.maximum_end_to_end',
+                    '-eq2931.cause.rejection.reason',
+                    '-eq2931.cause.rejection.missing_information_element',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert rows[0] == ['1', '0x01,0x03', '10', '20', '', '']
+            assert rows[1] == ['2', '', '', '', '', '']
+            assert rows[2] == ['3', '', '', '', '0x01', '0x70']
+            assert len(rows) == 3
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('q931_decoding.pcap.gz'),
+                    '-Y', 'frame.number == 2', '-V',
+                ), encoding='utf-8', env=test_env)
+            assert 'Forward peak cell rate (CLP = 0) (0x82)' in stdout
+            assert 'Value: 100 cells/s' in stdout
+
 
 class TestDissectQ708:
     '''ITU-T Q.708 ISPC analysis (packet-q708.c) from the synthetic capture
@@ -130138,6 +130169,23 @@ class TestDissectQ931:
                 '-eq931.bearer_capability.duplex', '-eq931.bearer_capability.modem_type',
                 '-eq931.bearer_capability.stop_bits', '-eq931.bearer_capability.data_bits')
         assert rows == [['True', '0x13', '0x00', '0x03']]
+
+    def test_q931_decoding(self, cmd_tshark, capture_file, test_env):
+        '''q931_decoding.pcap.gz (Exported PDU, shared with the Q.2931
+        and Q.933 tests): frame 4 is a call rejected cause whose
+        diagnostic octet gives the rejection reason 1 (information
+        element missing) and frame 5 is a bearer capability with a
+        default packet size of 2^7, 128 octets (both used to be decoded
+        from the wrong bits).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('q931_decoding.pcap.gz'),
+                    '-Y', 'q931', '-Tfields', '-eframe.number',
+                    '-eq931.cause_call.rejection_reason',
+                    '-eq931.bearer_capability.default_packet_size',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert rows == [['4', '0x01', ''], ['5', '', '128']]
 
 
 class TestDissectQ932:
@@ -130344,6 +130392,19 @@ class TestDissectQ933:
             ['460', '', '8380479', '2'],
             ['461', '', '598048', '1'],
         ]
+
+    def test_q933_decoding(self, cmd_tshark, capture_file, test_env):
+        '''q931_decoding.pcap.gz (Exported PDU, shared with the Q.931 and
+        Q.2931 tests): frame 6 is a Q.933 call rejected cause whose
+        diagnostic octet gives the rejection reason 1 (information
+        element missing).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('q931_decoding.pcap.gz'),
+                    '-Y', 'q933', '-Tfields', '-eframe.number',
+                    '-eq933.rejection_reason',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['6', '0x01']
 
 
 class TestDissectQcdiag:
