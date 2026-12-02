@@ -1,0 +1,10 @@
+# Force Python 3.9
+target-version = "py39"
+
+extend-exclude = [
+    "tools/pkt-from-core.py",
+    "tools/WiresharkXML.py",
+    "tools/dissector_generators/lex.py",
+    "tools/dissector_generators/yacc.py",
+    "tools/dissector_generators/generate-ncp2222.py",
+]
