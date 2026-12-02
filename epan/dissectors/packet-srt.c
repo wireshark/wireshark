@@ -499,7 +499,7 @@ static void srt_format_km(proto_tree* tree, tvbuff_t* tvb, int baseoff, int bloc
 
     u8bits = tvb_get_uint8(tvb, baseoff + 8);
     proto_tree_add_uint_format_value(tree, hf_srt_km_cipher, tvb, baseoff + 8, 1,
-        u8bits, "%u (%s)", u8bits, try_val_to_str(u8bits, cipher_desc));
+        u8bits, "%u (%s)", u8bits, val_to_str_const(u8bits, cipher_desc, "Unknown"));
 
     proto_tree_add_item(tree, hf_srt_km_auth, tvb, baseoff + 9, 1, ENC_BIG_ENDIAN);
 
@@ -511,7 +511,7 @@ static void srt_format_km(proto_tree* tree, tvbuff_t* tvb, int baseoff, int bloc
     };
     u8bits = tvb_get_uint8(tvb, baseoff + 10); // km.se
     proto_tree_add_uint_format_value(tree, hf_srt_km_se, tvb, baseoff + 10, 1,
-        u8bits, "%u (%s)", u8bits, try_val_to_str(u8bits, se_desc));
+        u8bits, "%u (%s)", u8bits, val_to_str_const(u8bits, se_desc, "Unknown"));
 
     proto_tree_add_item(tree, hf_srt_km_resv2, tvb, baseoff + 11, 1, ENC_NA);
     proto_tree_add_item(tree, hf_srt_km_resv3, tvb, baseoff + 12, 2, ENC_BIG_ENDIAN);
