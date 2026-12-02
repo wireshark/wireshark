@@ -136968,6 +136968,30 @@ class TestDissectRoughtime:
         messages = stdout.strip().split(',')
         assert messages == ['Malformed Packet (Exception occurred)'] * 600
 
+    def test_roughtime_tags(self, cmd_tshark, capture_file, test_env):
+        '''roughtime_tags.pcap.gz: frame 1 has an empty VER tag (shown as
+        "(empty)", it used to throw), frame 2 an INDX tag of 8 octets (the
+        illegal length expert info, no exception) and frame 3 is a Google
+        format response with RADI 4294967295 microseconds, whose lower
+        time bound is now earlier than the upper bound (the nanoseconds
+        overflowed). One pass and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('roughtime_tags.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['1\t', '2\tIllegal field length', '3\t']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('roughtime_tags.pcap.gz'),
+                    '-Y', 'roughtime.time.low < roughtime.time.up',
+                    '-Tfields', '-eframe.number', '-eroughtime.proto',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['3\tGoogle']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('roughtime_tags.pcap.gz'),
+                    '-Y', 'frame.number == 1', '-V'), encoding='utf-8', env=test_env)
+            assert 'Version: (empty)' in stdout
+
 
 class TestDissectRpcap:
     '''Remote Packet Capture protocol (RPCAP, rpcapd) from the synthetic
