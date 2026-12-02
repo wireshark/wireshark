@@ -73369,6 +73369,24 @@ class TestDissectGssapi:
         assert [r[1:] for r in rows] == [['1.2.840.113554.1.2.2', '0x0102'],
                                          ['', '0x0102'], ['', '0x0102']]
 
+    def test_gssapi_pres_krb5_context(self, cmd_tshark, capture_file, test_env):
+        '''gssapi_pres_krb5.pcap.gz: TCP/102 frame with a PRES CP-type
+        whose presentation context has the Kerberos GSS-API OID
+        1.2.840.113554.1.2.2 and a CFX wrap token (05 04) as data. The
+        token reaches the Kerberos mechanism dissector through the BER OID
+        table, which no longer passes it the SES dissector's session data
+        as private data: the token decodes as KRB_TOKEN_CFX_WRAP without a
+        crash and with no malformed packet or expert info, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('gssapi_pres_krb5.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-espnego.krb5.tok_id', '-espnego.krb5.cfx_flags',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['1\tPRES\t0x0405\t0x00\t\t']
+
 
 class TestDissectGtp:
     @staticmethod
