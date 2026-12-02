@@ -2213,10 +2213,8 @@ static bool global_skinny_desegment = true;
 /* tap register id */
 static int skinny_tap;
 
-/* skinny protocol tap info */
-#define MAX_SKINNY_MESSAGES_IN_PACKET 10
-static skinny_info_t pi_arr[MAX_SKINNY_MESSAGES_IN_PACKET];
-static int pi_current;
+/* skinny protocol tap info, allocated for each PDU from the packet pool
+ * (the tap queue keeps it until the taps have run). */
 static skinny_info_t *si;
 
 static dissector_handle_t skinny_handle;
@@ -2231,6 +2229,8 @@ get_skinny_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data
   hdr_data_length = tvb_get_letohl(tvb, offset);
 
   /* That length doesn't include the length of the header itself. */
+  if (hdr_data_length > UINT32_MAX - 8)
+    return UINT32_MAX;
   return hdr_data_length + 8;
 }
 
@@ -2364,8 +2364,7 @@ dissect_skinny_displayLabel(ptvcursor_t *cursor, packet_info *pinfo, int hfindex
     }
   }
   if (show_replaced_str) {
-    g_free(si->additionalInfo);
-    si->additionalInfo = ws_strdup_printf("\"%s\"", wmem_strbuf_get_str(wmem_new));
+    si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s\"", wmem_strbuf_get_str(wmem_new));
     proto_item_append_text(item, " => \"%s\"" , wmem_strbuf_get_str(wmem_new));
   }
   ptvcursor_advance(cursor, length);
@@ -2525,7 +2524,7 @@ handle_KeypadButtonMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_
 {
   uint32_t hdr_data_length = tvb_get_letohl(ptvcursor_tvbuff(cursor), 0);
 
-  si->additionalInfo = ws_strdup_printf("\"%s\"",
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s\"",
     try_val_to_str_ext(
       tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor)),
       &KeyPadButton_short_ext
@@ -2555,7 +2554,7 @@ handle_EnblocCallMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_co
   uint32_t hdr_version = tvb_get_letohl(ptvcursor_tvbuff(cursor), 4);
   uint32_t VariableDirnumSize = (hdr_version >= V18_MSG_TYPE) ? 25 : 24;
 
-  si->calledParty = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), VariableDirnumSize));
+  si->calledParty = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), VariableDirnumSize);
   ptvcursor_add(cursor, hf_skinny_calledParty, VariableDirnumSize, ENC_ASCII);
   if (hdr_data_length > 28) {
     si->lineId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -2841,7 +2840,7 @@ handle_OpenReceiveChannelAckMessage(ptvcursor_t *cursor, packet_info * pinfo _U_
   ptvcursor_add(cursor, hf_skinny_portNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &ipAddr, portNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   ipAddr_str = address_to_display(NULL, &ipAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", ipAddr_str, portNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", ipAddr_str, portNumber);
   wmem_free(NULL, ipAddr_str);
   passThroughPartyId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
   si->passThroughPartyId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -3003,7 +3002,7 @@ handle_MediaTransmissionFailureMessage(ptvcursor_t *cursor, packet_info * pinfo 
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   si->callId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
   ptvcursor_add(cursor, hf_skinny_callReference, 4, ENC_LITTLE_ENDIAN);
@@ -3426,7 +3425,7 @@ handle_OpenMultiMediaReceiveChannelAckMessage(ptvcursor_t *cursor, packet_info *
   ptvcursor_add(cursor, hf_skinny_portNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &ipAddr, portNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   ipAddr_str = address_to_display(NULL, &ipAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", ipAddr_str, portNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", ipAddr_str, portNumber);
   wmem_free(NULL, ipAddr_str);
   passThroughPartyId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
   si->passThroughPartyId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -4343,7 +4342,7 @@ handle_PortResMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv_
   ptvcursor_add(cursor, hf_skinny_portNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &ipAddr, portNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   ipAddr_str = address_to_display(NULL, &ipAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", ipAddr_str, portNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", ipAddr_str, portNumber);
   wmem_free(NULL, ipAddr_str);
   ptvcursor_add(cursor, hf_skinny_RTCPPortNumber, 4, ENC_LITTLE_ENDIAN);
   if (hdr_version >= V19_MSG_TYPE) {
@@ -4377,7 +4376,7 @@ handle_QoSResvNotifyMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_direction, 4, ENC_LITTLE_ENDIAN);
 }
@@ -4407,7 +4406,7 @@ handle_QoSErrorNotifyMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinn
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_direction, 4, ENC_LITTLE_ENDIAN);
   ptvcursor_add(cursor, hf_skinny_errorCode, 4, ENC_LITTLE_ENDIAN);
@@ -4558,7 +4557,7 @@ handle_RegisterAckMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_c
 static void
 handle_StartToneMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv_info_t * skinny_conv _U_)
 {
-  si->additionalInfo = ws_strdup_printf("\"%s\"",
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s\"",
     try_val_to_str_ext(
       tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor)),
       &DeviceTone_ext
@@ -4687,7 +4686,7 @@ handle_StartMediaTransmissionMessage(ptvcursor_t *cursor, packet_info * pinfo _U
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_milliSecondPacketSize, 4, ENC_LITTLE_ENDIAN);
   compressionType = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -4843,10 +4842,10 @@ static void
 handle_CallInfoMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv_info_t * skinny_conv _U_)
 {
   ptvcursor_add(cursor, hf_skinny_callingPartyName, 40, ENC_ASCII);
-  si->callingParty = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24));
+  si->callingParty = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24);
   ptvcursor_add(cursor, hf_skinny_callingParty, 24, ENC_ASCII);
   ptvcursor_add(cursor, hf_skinny_calledPartyName, 40, ENC_ASCII);
-  si->calledParty = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24));
+  si->calledParty = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24);
   ptvcursor_add(cursor, hf_skinny_calledParty, 24, ENC_ASCII);
   si->lineId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
   ptvcursor_add(cursor, hf_skinny_lineInstance, 4, ENC_LITTLE_ENDIAN);
@@ -4882,7 +4881,7 @@ handle_CallInfoMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv
   ptvcursor_advance(cursor, 4);
   ptvcursor_pop_subtree(cursor); /* end bitfield: partyPIRestrictionBits */
   if (si->callingParty && si->calledParty) {
-    si->additionalInfo = ws_strdup_printf("\"%s -> %s\"", si->callingParty, si->calledParty);
+    si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s -> %s\"", si->callingParty, si->calledParty);
   }
 }
 
@@ -5218,7 +5217,7 @@ handle_StartMulticastMediaReceptionMessage(ptvcursor_t *cursor, packet_info * pi
   ptvcursor_add(cursor, hf_skinny_multicastPortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &multicastIpAddr, multicastPortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   multicastIpAddr_str = address_to_display(NULL, &multicastIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", multicastIpAddr_str, multicastPortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", multicastIpAddr_str, multicastPortNumber);
   wmem_free(NULL, multicastIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_milliSecondPacketSize, 4, ENC_LITTLE_ENDIAN);
   compressionType = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -5281,7 +5280,7 @@ handle_StartMulticastMediaTransmissionMessage(ptvcursor_t *cursor, packet_info *
   ptvcursor_add(cursor, hf_skinny_multicastPortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &multicastIpAddr, multicastPortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   multicastIpAddr_str = address_to_display(NULL, &multicastIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", multicastIpAddr_str, multicastPortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", multicastIpAddr_str, multicastPortNumber);
   wmem_free(NULL, multicastIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_milliSecondPacketSize, 4, ENC_LITTLE_ENDIAN);
   compressionType = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -5464,7 +5463,7 @@ handle_OpenReceiveChannelMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, s
     ptvcursor_add(cursor, hf_skinny_sourcePortNumber, 4, ENC_LITTLE_ENDIAN);
     srtp_add_address(pinfo, PT_UDP, &sourceIpAddr, sourcePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
     sourceIpAddr_str = address_to_display(NULL, &sourceIpAddr);
-    si->additionalInfo = ws_strdup_printf("%s:%d", sourceIpAddr_str, sourcePortNumber);
+    si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", sourceIpAddr_str, sourcePortNumber);
     wmem_free(NULL, sourceIpAddr_str);
   }
   if (hdr_version >= V16_MSG_TYPE) {
@@ -5711,7 +5710,7 @@ handle_SelectSoftKeysMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinn
 static void
 handle_CallStateMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv_info_t * skinny_conv _U_)
 {
-  si->additionalInfo = ws_strdup_printf("\"%s\"",
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s\"",
     try_val_to_str_ext(
       tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor)),
       &DCallState_ext
@@ -5912,7 +5911,7 @@ handle_DialedNumberMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_
     uint32_t dialedNumber_len;
     dialedNumber_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24)+1;
     if (dialedNumber_len > 1) {
-      si->additionalInfo = ws_strdup_printf("\"%s\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), dialedNumber_len));
+      si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), dialedNumber_len));
     }
     ptvcursor_add(cursor, hf_skinny_dialedNumber, 24, ENC_ASCII);
     si->lineId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -5924,7 +5923,7 @@ handle_DialedNumberMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_
     uint32_t dialedNumber_len;
     dialedNumber_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), VariableDirnumSize)+1;
     if (dialedNumber_len > 1) {
-      si->additionalInfo = ws_strdup_printf("\"%s\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), dialedNumber_len));
+      si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), dialedNumber_len));
     }
     ptvcursor_add(cursor, hf_skinny_dialedNumber, VariableDirnumSize, ENC_ASCII);
     si->lineId = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
@@ -6502,7 +6501,7 @@ handle_OpenMultiMediaReceiveChannelMessage(ptvcursor_t *cursor, packet_info * pi
     ptvcursor_add(cursor, hf_skinny_sourcePortNumber, 4, ENC_LITTLE_ENDIAN);
     srtp_add_address(pinfo, PT_UDP, &sourceIpAddr, sourcePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
     sourceIpAddr_str = address_to_display(NULL, &sourceIpAddr);
-    si->additionalInfo = ws_strdup_printf("%s:%d", sourceIpAddr_str, sourcePortNumber);
+    si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", sourceIpAddr_str, sourcePortNumber);
     wmem_free(NULL, sourceIpAddr_str);
   }
   if (hdr_version >= V16_MSG_TYPE) {
@@ -7429,7 +7428,7 @@ handle_CallInfoV2Message(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_co
   ptvcursor_pop_subtree(cursor); /* end bitfield: partyPIRestrictionBits */
   callingParty_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), -1)+1;
   if (callingParty_len > 1) {
-    si->callingParty = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), callingParty_len));
+    si->callingParty = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), callingParty_len);
     ptvcursor_add(cursor, hf_skinny_callingParty, callingParty_len, ENC_ASCII);
   } else {
     ptvcursor_advance(cursor, 1);
@@ -7442,7 +7441,7 @@ handle_CallInfoV2Message(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_co
   }
   calledParty_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), -1)+1;
   if (calledParty_len > 1) {
-    si->calledParty = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), calledParty_len));
+    si->calledParty = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), calledParty_len);
     ptvcursor_add(cursor, hf_skinny_calledParty, calledParty_len, ENC_ASCII);
   } else {
     ptvcursor_advance(cursor, 1);
@@ -7522,7 +7521,7 @@ handle_CallInfoV2Message(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_co
     }
   }
   if (si->callingParty && si->calledParty) {
-    si->additionalInfo = ws_strdup_printf("\"%s -> %s\"", si->callingParty, si->calledParty);
+    si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s -> %s\"", si->callingParty, si->calledParty);
   }
 }
 
@@ -7592,7 +7591,7 @@ handle_QoSListenMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_con
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_resvStyle, 4, ENC_LITTLE_ENDIAN);
   ptvcursor_add(cursor, hf_skinny_maxRetryNumber, 4, ENC_LITTLE_ENDIAN);
@@ -7639,7 +7638,7 @@ handle_QoSPathMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_conv_
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_resvStyle, 4, ENC_LITTLE_ENDIAN);
   ptvcursor_add(cursor, hf_skinny_maxRetryNumber, 4, ENC_LITTLE_ENDIAN);
@@ -7685,7 +7684,7 @@ handle_QoSTeardownMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_c
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_direction, 4, ENC_LITTLE_ENDIAN);
 }
@@ -7715,7 +7714,7 @@ handle_UpdateDSCPMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_co
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_DSCPValue, 4, ENC_LITTLE_ENDIAN);
 }
@@ -7745,7 +7744,7 @@ handle_QoSModifyMessage(ptvcursor_t *cursor, packet_info * pinfo _U_, skinny_con
   ptvcursor_add(cursor, hf_skinny_remotePortNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &remoteIpAddr, remotePortNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   remoteIpAddr_str = address_to_display(NULL, &remoteIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", remoteIpAddr_str, remotePortNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", remoteIpAddr_str, remotePortNumber);
   wmem_free(NULL, remoteIpAddr_str);
   ptvcursor_add(cursor, hf_skinny_direction, 4, ENC_LITTLE_ENDIAN);
   ptvcursor_add(cursor, hf_skinny_compressionType, 4, ENC_LITTLE_ENDIAN);
@@ -7826,7 +7825,7 @@ handle_StartMediaTransmissionAckMessage(ptvcursor_t *cursor, packet_info * pinfo
   ptvcursor_add(cursor, hf_skinny_portNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &transmitIpAddr, portNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   transmitIpAddr_str = address_to_display(NULL, &transmitIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", transmitIpAddr_str, portNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", transmitIpAddr_str, portNumber);
   wmem_free(NULL, transmitIpAddr_str);
   si->mediaTransmissionStatus = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
   ptvcursor_add(cursor, hf_skinny_mediaTransmissionStatus, 4, ENC_LITTLE_ENDIAN);
@@ -7860,7 +7859,7 @@ handle_StartMultiMediaTransmissionAckMessage(ptvcursor_t *cursor, packet_info * 
   ptvcursor_add(cursor, hf_skinny_portNumber, 4, ENC_LITTLE_ENDIAN);
   srtp_add_address(pinfo, PT_UDP, &transmitIpAddr, portNumber, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);
   transmitIpAddr_str = address_to_display(NULL, &transmitIpAddr);
-  si->additionalInfo = ws_strdup_printf("%s:%d", transmitIpAddr_str, portNumber);
+  si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", transmitIpAddr_str, portNumber);
   wmem_free(NULL, transmitIpAddr_str);
   si->multimediaTransmissionStatus = tvb_get_letohl(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor));
   ptvcursor_add(cursor, hf_skinny_multimediaTransmissionStatus, 4, ENC_LITTLE_ENDIAN);
@@ -8285,36 +8284,28 @@ static int dissect_skinny_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
   /* Initialise stat info for passing to tap */
   /* WIP: will be (partially) replaced in favor of conversionation, dependents: ui/voip_calls.c */
-  pi_current++;
-  if (pi_current == MAX_SKINNY_MESSAGES_IN_PACKET)
-  {
-    /* Overwrite info in first struct if run out of space... */
-    pi_current = 0;
-  }
-  si = &pi_arr[pi_current];
+  si = wmem_new0(pinfo->pool, skinny_info_t);
   si->messId = hdr_opcode;
   si->messageName = val_to_str_ext(pinfo->pool, hdr_opcode, &message_id_ext, "0x%08X (Unknown)");
   si->callId = 0;
   si->lineId = 0;
   si->passThroughPartyId = 0;
   si->callState = 0;
-  g_free(si->callingParty);
   si->callingParty = NULL;
-  g_free(si->calledParty);
   si->calledParty = NULL;
   si->mediaReceptionStatus = -1;
   si->mediaTransmissionStatus = -1;
   si->multimediaReceptionStatus = -1;
   si->multimediaTransmissionStatus = -1;
   si->multicastReceptionStatus = -1;
-  g_free(si->additionalInfo);
   si->additionalInfo = NULL;
 
   col_add_fstr(pinfo->cinfo, COL_INFO,"%s ", si->messageName);
   col_set_fence(pinfo->cinfo, COL_INFO);
 
   if (tree) {
-    ti = proto_tree_add_item(tree, proto_skinny, tvb, offset, hdr_data_length+8, ENC_NA);
+    ti = proto_tree_add_item(tree, proto_skinny, tvb, offset,
+                             (hdr_data_length > (unsigned)INT_MAX - 8) ? -1 : (int)(hdr_data_length + 8), ENC_NA);
     skinny_tree = proto_item_add_subtree(ti, ett_skinny);
   }
 

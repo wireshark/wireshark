@@ -172,10 +172,8 @@ static bool global_skinny_desegment = true;
 /* tap register id */
 static int skinny_tap;
 
-/* skinny protocol tap info */
-#define MAX_SKINNY_MESSAGES_IN_PACKET 10
-static skinny_info_t pi_arr[MAX_SKINNY_MESSAGES_IN_PACKET];
-static int pi_current;
+/* skinny protocol tap info, allocated for each PDU from the packet pool
+ * (the tap queue keeps it until the taps have run). */
 static skinny_info_t *si;
 
 static dissector_handle_t skinny_handle;
@@ -190,6 +188,8 @@ get_skinny_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data
   hdr_data_length = tvb_get_letohl(tvb, offset);
 
   /* That length doesn't include the length of the header itself. */
+  if (hdr_data_length > UINT32_MAX - 8)
+    return UINT32_MAX;
   return hdr_data_length + 8;
 }
 
@@ -323,8 +323,7 @@ dissect_skinny_displayLabel(ptvcursor_t *cursor, packet_info *pinfo, int hfindex
     }
   }
   if (show_replaced_str) {
-    g_free(si->additionalInfo);
-    si->additionalInfo = ws_strdup_printf("\"%s\"", wmem_strbuf_get_str(wmem_new));
+    si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\"%s\"", wmem_strbuf_get_str(wmem_new));
     proto_item_append_text(item, " => \"%s\"" , wmem_strbuf_get_str(wmem_new));
   }
   ptvcursor_advance(cursor, length);
@@ -466,36 +465,28 @@ static int dissect_skinny_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
   /* Initialise stat info for passing to tap */
   /* WIP: will be (partially) replaced in favor of conversionation, dependents: ui/voip_calls.c */
-  pi_current++;
-  if (pi_current == MAX_SKINNY_MESSAGES_IN_PACKET)
-  {
-    /* Overwrite info in first struct if run out of space... */
-    pi_current = 0;
-  }
-  si = &pi_arr[pi_current];
+  si = wmem_new0(pinfo->pool, skinny_info_t);
   si->messId = hdr_opcode;
   si->messageName = val_to_str_ext(pinfo->pool, hdr_opcode, &message_id_ext, "0x%08X (Unknown)");
   si->callId = 0;
   si->lineId = 0;
   si->passThroughPartyId = 0;
   si->callState = 0;
-  g_free(si->callingParty);
   si->callingParty = NULL;
-  g_free(si->calledParty);
   si->calledParty = NULL;
   si->mediaReceptionStatus = -1;
   si->mediaTransmissionStatus = -1;
   si->multimediaReceptionStatus = -1;
   si->multimediaTransmissionStatus = -1;
   si->multicastReceptionStatus = -1;
-  g_free(si->additionalInfo);
   si->additionalInfo = NULL;
 
   col_add_fstr(pinfo->cinfo, COL_INFO,"%s ", si->messageName);
   col_set_fence(pinfo->cinfo, COL_INFO);
 
   if (tree) {
-    ti = proto_tree_add_item(tree, proto_skinny, tvb, offset, hdr_data_length+8, ENC_NA);
+    ti = proto_tree_add_item(tree, proto_skinny, tvb, offset,
+                             (hdr_data_length > (unsigned)INT_MAX - 8) ? -1 : (int)(hdr_data_length + 8), ENC_NA);
     skinny_tree = proto_item_add_subtree(ti, ett_skinny);
   }
 

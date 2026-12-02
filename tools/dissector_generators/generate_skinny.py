@@ -401,7 +401,7 @@ def xml2obj(src):
             if self.make_additional_info == "yes":
                 ret += self.indent_out(f'srtp_add_address(pinfo, PT_UDP, &{self.use_param}, {self.name}, 0, "SKINNY", pinfo->num, false, NULL, NULL, NULL);\n')
                 ret += self.indent_out(f'{self.use_param}_str = address_to_display(NULL, &{self.use_param});\n')
-                ret += self.indent_out(f'si->additionalInfo = ws_strdup_printf("%s:%d", {self.use_param}_str, {self.name});\n')
+                ret += self.indent_out(f'si->additionalInfo = wmem_strdup_printf(pinfo->pool, "%s:%d", {self.use_param}_str, {self.name});\n')
                 ret += self.indent_out(f'wmem_free(NULL, {self.use_param}_str);\n')
 
             return ret
@@ -446,7 +446,7 @@ def xml2obj(src):
                 size = self.size
 
             if self.make_additional_info == "yes":
-                ret += self.indent_out('si->additionalInfo = ws_strdup_printf("\\"%s\\"",\n')
+                ret += self.indent_out('si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\\"%s\\"",\n')
                 self.incr_indent()
                 ret += self.indent_out('try_val_to_str_ext(\n')
                 self.incr_indent()
@@ -458,7 +458,7 @@ def xml2obj(src):
                 ret += self.indent_out(');\n')
 
             if self.make_additional_info_short == "yes":
-                ret += self.indent_out('si->additionalInfo = ws_strdup_printf("\\"%s\\"",\n')
+                ret += self.indent_out('si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\\"%s\\"",\n')
                 self.incr_indent()
                 ret += self.indent_out('try_val_to_str_ext(\n')
                 self.incr_indent()
@@ -573,7 +573,7 @@ def xml2obj(src):
             ret = ''
 
             if self.declare == "yes" and self.size != "VariableDirnumSize":
-                ret += self.indent_out(f'const char * {self.name} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size}));\n')
+                ret += self.indent_out(f'const char * {self.name} = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size});\n')
 
             if self.subtype == "DisplayLabel":
                 if self.basemessage.dynamic == "yes":
@@ -587,18 +587,18 @@ def xml2obj(src):
                 ret += self.indent_out(f'{self.name}_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), -1)+1;\n')
                 ret += self.indent_out(f'if ({self.name}_len > 1) {{\n')
                 if self.name in si_fields:
-                    ret += self.indent_out(f'  {si_fields[self.name]} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.name}_len));\n')
+                    ret += self.indent_out(f'  {si_fields[self.name]} = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.name}_len);\n')
                 ret += self.indent_out(f'  ptvcursor_add(cursor, hf_skinny_{self.name}, {self.name}_len, ENC_ASCII);\n')
                 ret += self.indent_out('} else {\n')
                 ret += self.indent_out('  ptvcursor_advance(cursor, 1);\n')
                 ret += self.indent_out('}\n')
             elif self.size_fieldname:
                 if self.name in si_fields:
-                    ret += self.indent_out(f'{si_fields[self.name]} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size_fieldname}));\n')
+                    ret += self.indent_out(f'{si_fields[self.name]} = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size_fieldname});\n')
                 ret += self.indent_out(f'ptvcursor_add(cursor, hf_skinny_{self.name}, {self.size_fieldname}, ENC_ASCII);\n')
             else:
                 if self.name in si_fields:
-                    ret += self.indent_out(f'{si_fields[self.name]} = g_strdup(tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size}));\n')
+                    ret += self.indent_out(f'{si_fields[self.name]} = tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.size});\n')
                 if self.make_additional_info == "yes":
                     ret += self.indent_out(f'uint32_t {self.name}_len;\n')
                     if self.size=="VariableDirnumSize":
@@ -607,7 +607,7 @@ def xml2obj(src):
                         ret += self.indent_out(f'{self.name}_len = tvb_strnlen(ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), 24)+1;\n')
                     ret += self.indent_out(f'if ({self.name}_len > 1) {{\n')
                     self.incr_indent()
-                    ret += self.indent_out(f'si->additionalInfo = ws_strdup_printf("\\"%s\\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.name}_len));\n')
+                    ret += self.indent_out(f'si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\\"%s\\"", tvb_format_stringzpad(pinfo->pool, ptvcursor_tvbuff(cursor), ptvcursor_current_offset(cursor), {self.name}_len));\n')
                     self.decr_indent()
                     ret += self.indent_out('}\n')
 
@@ -802,7 +802,7 @@ def xml2obj(src):
                 params = self.use_param.split(',')
                 ret += self.indent_out(f'if (si->{params[0]} && si->{params[1]}) {{\n')
                 self.incr_indent()
-                ret += self.indent_out(f'si->additionalInfo = ws_strdup_printf("\\"%s -> %s\\"", si->{params[0]}, si->{params[1]});\n')
+                ret += self.indent_out(f'si->additionalInfo = wmem_strdup_printf(pinfo->pool, "\\"%s -> %s\\"", si->{params[0]}, si->{params[1]});\n')
                 self.decr_indent()
                 ret += self.indent_out('}\n')
             return ret
