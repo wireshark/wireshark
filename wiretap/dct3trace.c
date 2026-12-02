@@ -177,6 +177,8 @@ dct3trace_get_packet(wtap* wth, wtap_rec* rec, const char* text, size_t len, int
 	root_element = xmlDocGetRootElement(doc);
 	if (root_element == NULL) {
 		ws_debug("empty xml doc");
+		*err = WTAP_ERR_BAD_FILE;
+		*err_info = ws_strdup("dct3trace: Packet data is empty");
 		status = false;
 		goto end;
 	}
