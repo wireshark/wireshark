@@ -263,7 +263,8 @@ static const char *get_type (uint8_t value)
 /* Function checksum, found in ACP 142 annex B04 (Fletcher algorithm) */
 static uint16_t checksum_acp142 (uint8_t *buffer, int len, int offset)
 {
-  uint16_t c0 = 0, c1 = 0, ret, ctmp;
+  uint16_t c0 = 0, c1 = 0, ret;
+  int      ctmp;
   int16_t  cs;
   uint8_t *hpp, *pls;
 
@@ -340,7 +341,8 @@ static void copy_hashtable_data (void *key, void *value, void *user_data)
 
 static p_mul_seq_val *register_p_mul_id (packet_info *pinfo, address *addr, uint32_t dstIP,
                                          uint8_t pdu_type, uint32_t message_id,
-                                         uint16_t seq_no, int no_missing)
+                                         uint16_t seq_no, int no_missing,
+                                         unsigned entry_idx)
 {
   p_mul_seq_val  *p_mul_data = NULL, *pkg_data = NULL;
   p_mul_id_key    lookup_key;
@@ -509,10 +511,10 @@ static p_mul_seq_val *register_p_mul_id (packet_info *pinfo, address *addr, uint
         copy_hashtable_data(GUINT_TO_POINTER(dstIP), ack_data, pkg_data->ack_data);
       }
     }
-    wmem_map_insert(pkg_list, GUINT_TO_POINTER(message_id), pkg_data);
+    wmem_map_insert(pkg_list, GUINT_TO_POINTER(entry_idx), pkg_data);
   } else {
     /* Fetch last values from data saved in packet */
-    pkg_data = (p_mul_seq_val *)wmem_map_lookup (pkg_list, GUINT_TO_POINTER(message_id));
+    pkg_data = (p_mul_seq_val *)wmem_map_lookup (pkg_list, GUINT_TO_POINTER(entry_idx));
   }
 
   /* May be NULL if the ID was not seen on the first pass */
@@ -521,7 +523,7 @@ static p_mul_seq_val *register_p_mul_id (packet_info *pinfo, address *addr, uint
 
 static void add_ack_analysis (tvbuff_t *tvb, packet_info *pinfo, proto_tree *p_mul_tree,
                               int offset, uint8_t pdu_type, address *src, address *dst,
-                              uint32_t message_id, int no_missing)
+                              uint32_t message_id, int no_missing, unsigned entry_idx)
 {
   proto_tree     *analysis_tree = NULL;
   proto_item     *sa            = NULL;
@@ -597,7 +599,7 @@ static void add_ack_analysis (tvbuff_t *tvb, packet_info *pinfo, proto_tree *p_m
 
     /* Fetch package data */
     memcpy((uint8_t *)&dstIp, dst->data, 4);
-    if ((pkg_data = register_p_mul_id (pinfo, src, dstIp, pdu_type, message_id, 0, no_missing)) == NULL) {
+    if ((pkg_data = register_p_mul_id (pinfo, src, dstIp, pdu_type, message_id, 0, no_missing, entry_idx)) == NULL) {
       /* No need for seq/ack analysis yet */
       return;
     }
@@ -664,7 +666,7 @@ static p_mul_seq_val *add_seq_analysis (tvbuff_t *tvb, packet_info *pinfo,
   nstime_t       ns;
 
   pkg_data = register_p_mul_id (pinfo, src, 0, pdu_type, message_id, seq_no,
-                                no_missing);
+                                no_missing, 0);
 
   if (!pkg_data) {
     /* No need for seq/ack analysis */
@@ -784,7 +786,8 @@ static int dissect_p_mul (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
   proto_item    *ti, *en, *len_en;
   bool           save_fragmented;
   uint32_t       message_id = 0;
-  uint16_t       no_dest = 0, count = 0, len, data_len = 0;
+  uint16_t       no_dest = 0, count = 0, len;
+  unsigned       data_len = 0, tvb_len;
   uint16_t       checksum_calc, checksum_found;
   uint16_t       pdu_length, no_pdus = 0, seq_no = 0;
   uint8_t        pdu_type, *value, map = 0, fec_len;
@@ -901,17 +904,17 @@ static int dissect_p_mul (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
   /* Checksum */
   en = proto_tree_add_item (p_mul_tree, hf_checksum, tvb, offset, 2, ENC_BIG_ENDIAN);
   checksum_tree = proto_item_add_subtree (en, ett_checksum);
-  len = tvb_captured_length (tvb);
-  value = (uint8_t *)tvb_memdup (pinfo->pool, tvb, 0, len);
-  if (len >= offset+2) {
+  tvb_len = tvb_captured_length (tvb);
+  value = (uint8_t *)tvb_memdup (pinfo->pool, tvb, 0, tvb_len);
+  if (tvb_len >= (unsigned)offset+2) {
     value[offset] = 0;
     value[offset+1] = 0;
   }
   checksum_found = tvb_get_ntohs (tvb, offset);
   /* This computed IP checksum is network-byte-order, so convert to host-byte-order */
-  checksum_calc = g_ntohs (ip_checksum (value, len));
+  checksum_calc = g_ntohs (ip_checksum (value, (int)tvb_len));
   if (checksum_calc != checksum_found) {
-    uint16_t checksum1 = checksum_acp142 (value, len, offset);
+    uint16_t checksum1 = checksum_acp142 (value, (int)tvb_len, offset);
     if (checksum1 == checksum_found) {
       checksum_calc = checksum1;
       fletcher = true;
@@ -1042,13 +1045,13 @@ static int dissect_p_mul (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
       if (use_seq_ack_analysis) {
         add_ack_analysis (tvb, pinfo, field_tree, offset, pdu_type, &src, &dst,
-                          message_id, 0);
+                          message_id, 0, 0);
       }
     }
     if (no_dest == 0 && use_seq_ack_analysis) {
       /* Add Ack-Ack analysis */
       add_ack_analysis (tvb, pinfo, p_mul_tree, offset, pdu_type, &src, NULL,
-                        message_id, 0);
+                        message_id, 0, 0);
     }
 
     proto_item_append_text (ti, ", Count of Dest: %u", no_dest);
@@ -1058,7 +1061,7 @@ static int dissect_p_mul (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
     /* Fragment of Data (variable length) */
     data_len = tvb_captured_length_remaining (tvb, offset);
     proto_tree_add_none_format (p_mul_tree, hf_data_fragment, tvb, offset,
-                                data_len, "Fragment %d of Data (%d byte%s)",
+                                data_len, "Fragment %d of Data (%u byte%s)",
                                 seq_no, data_len,
                                 plurality (data_len, "", "s"));
     break;
@@ -1161,7 +1164,7 @@ static int dissect_p_mul (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
       if (use_seq_ack_analysis) {
         add_ack_analysis (tvb, pinfo, field_tree, offset, pdu_type, &src, &dst,
-                          message_id, no_missing);
+                          message_id, no_missing, i);
       }
     }
     proto_item_append_text (ti, ", Count of Ack: %u", count);
@@ -1264,7 +1267,8 @@ static int dissect_p_mul (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
       /* Start fragment table */
       fragment_start_seq_check (&p_mul_reassembly_table,
                                 pinfo, message_id, NULL, no_pdus - 1);
-    } else if (pdu_type == Data_PDU) {
+    } else if (pdu_type == Data_PDU && seq_no > 0) {
+      /* Sequence number 0 is illegal for a Data PDU, do not reassemble */
       fragment_head *frag_msg;
       tvbuff_t      *new_tvb;
 
@@ -1291,9 +1295,9 @@ static int dissect_p_mul (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
   /* Update length of P_Mul packet and check length values */
   proto_item_set_len (ti, offset);
-  if (pdu_length != (offset + data_len)) {
-    proto_item_append_text (len_en, " (incorrect, should be: %d)",
-                            offset + data_len);
+  if (pdu_length != ((unsigned)offset + data_len)) {
+    proto_item_append_text (len_en, " (incorrect, should be: %u)",
+                            (unsigned)offset + data_len);
     expert_add_info(pinfo, len_en, &ei_length);
   } else if ((len = tvb_reported_length_remaining (tvb, pdu_length)) > 0) {
     proto_item_append_text (len_en, " (more data in packet: %d)", len);
