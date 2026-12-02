@@ -258,7 +258,7 @@ int lct_ext_decode(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, unsigned
                 break;
 
             case 67: /* EXT_TOL_48 */
-                proto_tree_add_item(ext_tree, hf_ext_tol_48_transfer_len, tvb, offset+1, 6, ENC_BIG_ENDIAN);
+                proto_tree_add_item(ext_tree, hf_ext_tol_48_transfer_len, tvb, offset+2, 6, ENC_BIG_ENDIAN);
                 break;
 
             case 128: /* EXT_RATE */
