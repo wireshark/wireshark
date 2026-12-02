@@ -27,6 +27,7 @@
 #include <wsutil/exported_pdu_tlvs.h>
 #include <wsutil/pint.h>
 #include <wsutil/please_report_bug.h>
+#include <wsutil/strtoi.h>
 #ifdef HAVE_PLUGINS
 #include <wsutil/plugins.h>
 #endif
@@ -2316,6 +2317,90 @@ wtap_read_line(FILE_T fh, char *buf, int len, char **line_endp,
 	*err_info = NULL;
 	if (line_endp != NULL)
 		*line_endp = buf + bytes_read;
+	return true;
+}
+
+/* Convert a decimal string to a uint8_t value. */
+bool
+wtap_strtou8(const char *module_name, const char *param_name,
+    const char *str, uint8_t *val, int *err, char **err_info)
+{
+	if (str != NULL) {
+		if (!ws_strtou8(str, NULL, val)) {
+			*err = WTAP_ERR_BAD_FILE;
+			if (errno == ERANGE) {
+				*err_info = ws_strdup_printf("%s: %s value %u is greater than %u",
+				    module_name, param_name, *val, UINT8_MAX);
+			} else
+				*err_info = ws_strdup_printf("%s: %s value \"%s\" is not an unsigned number",
+				    module_name, param_name, str);
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/* Convert a decimal string to a uint16_t value. */
+bool
+wtap_strtou16(const char *module_name, const char *param_name,
+    const char *str, uint16_t *val, int *err, char **err_info)
+{
+	if (str != NULL) {
+		if (!ws_strtou16(str, NULL, val)) {
+			*err = WTAP_ERR_BAD_FILE;
+			if (errno == ERANGE) {
+				*err_info = ws_strdup_printf("%s: %s value %u is greater than %u",
+				    module_name, param_name, *val, UINT16_MAX);
+			} else
+				*err_info = ws_strdup_printf("%s: %s value \"%s\" is not an unsigned number",
+				    module_name, param_name, str);
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/* Convert a decimal string to a uint32_t value. */
+bool
+wtap_strtou32(const char *module_name, const char *param_name,
+    const char *str, uint32_t *val, int *err, char **err_info)
+{
+	if (str != NULL) {
+		if (!ws_strtou32(str, NULL, val)) {
+			*err = WTAP_ERR_BAD_FILE;
+			if (errno == ERANGE) {
+				*err_info = ws_strdup_printf("%s: %s value %u is greater than %u",
+				    module_name, param_name, *val, UINT32_MAX);
+			} else
+				*err_info = ws_strdup_printf("%s: %s value \"%s\" is not an unsigned number",
+				    module_name, param_name, str);
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/* Convert a hexadecimal string to a uint32_t value. */
+bool
+wtap_hexstrtou32(const char *module_name, const char *param_name,
+    const char *str, uint32_t *val, int *err, char **err_info)
+{
+	if (str != NULL) {
+		if (!ws_hexstrtou32(str, NULL, val)) {
+			*err = WTAP_ERR_BAD_FILE;
+			if (errno == ERANGE) {
+				*err_info = ws_strdup_printf("%s: %s value %u is greater than 0x%08u",
+				    module_name, param_name, *val, UINT32_MAX);
+			} else
+				*err_info = ws_strdup_printf("%s: %s value \"%s\" is not an unsigned number",
+				    module_name, param_name, str);
+			return false;
+		}
+	}
+
 	return true;
 }
 

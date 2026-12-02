@@ -21,7 +21,6 @@
 #include <string.h>
 #include <errno.h>
 
-#include <wsutil/strtoi.h>
 #include <libxml/tree.h>
 #include <libxml/parser.h>
 #include <libxml/xpath.h>
@@ -139,27 +138,6 @@ hex2bin(uint8_t *out, uint8_t *out_end, char *in)
 }
 
 static bool
-xml_get_int(const char* name, xmlChar* str, int* val, int* err, char** err_info)
-{
-	if (str != NULL) {
-		if (!ws_strtoi32((const char*)str, NULL, val)) {
-			*err = WTAP_ERR_BAD_FILE;
-			if (errno == ERANGE) {
-				if (*val < 0)
-					*err_info = ws_strdup_printf("dct3trace: %s value is too small, minimum is %d", name, *val);
-				else
-					*err_info = ws_strdup_printf("dct3trace: %s value is too large, maximum is %d", name, *val);
-			}
-			else
-				*err_info = ws_strdup_printf("dct3trace: %s value \"%s\" not a number", name, str);
-			return false;
-		}
-	}
-
-	return true;
-}
-
-static bool
 dct3trace_get_packet(wtap* wth, wtap_rec* rec, const char* text, size_t len, int* err, char** err_info)
 {
 	xmlDocPtr           doc;
@@ -194,7 +172,6 @@ dct3trace_get_packet(wtap* wth, wtap_rec* rec, const char* text, size_t len, int
 	/* Walk the attributes of the l1 tag */
 	bufp = &databuf[0];
 	for (xmlAttrPtr attr = root_element->properties; attr; attr = attr->next) {
-		int channel = 0, tmp = 0;
 		if (xmlStrcmp(attr->name, (const xmlChar*)"direction") == 0) {
 			xmlChar* str = xmlNodeListGetString(root_element->doc, attr->children, 1);
 			if (str != NULL) {
@@ -204,12 +181,13 @@ dct3trace_get_packet(wtap* wth, wtap_rec* rec, const char* text, size_t len, int
 		}
 		else if (xmlStrcmp(attr->name, (const xmlChar*)"logicalchannel") == 0) {
 			xmlChar* str = xmlNodeListGetString(root_element->doc, attr->children, 1);
-			status = xml_get_int("logicalchannel", str, &channel, err, err_info);
+			uint32_t logicalchannel;
+			status = wtap_strtou32("dct3trace", "logicalchannel", (const char*)str, &logicalchannel, err, err_info);
 			xmlFree(str);
 			if (!status)
 				goto end;
 
-			switch (channel)
+			switch (logicalchannel)
 			{
 			case 128: rec->rec_header.packet_header.pseudo_header.gsm_um.channel = GSM_UM_CHANNEL_SDCCH; break;
 			case 112: rec->rec_header.packet_header.pseudo_header.gsm_um.channel = GSM_UM_CHANNEL_SACCH; break;
@@ -238,48 +216,53 @@ dct3trace_get_packet(wtap* wth, wtap_rec* rec, const char* text, size_t len, int
 
 			if (xmlStrcmp(attr->name, (const xmlChar*)"physicalchannel") == 0) {
 				xmlChar* str = xmlNodeListGetString(root_element->doc, attr->children, 1);
-				status = xml_get_int("physicalchannel", str, &tmp, err, err_info);
+				uint16_t physicalchannel;
+				status = wtap_strtou16("dct3trace", "physicalchannel", (char *)str, &physicalchannel, err, err_info);
 				xmlFree(str);
 				if (!status)
 					goto end;
 
-				rec->rec_header.packet_header.pseudo_header.gsm_um.arfcn = tmp;
+				rec->rec_header.packet_header.pseudo_header.gsm_um.arfcn = physicalchannel;
 			}
 			else if (xmlStrcmp(attr->name, (const xmlChar*)"sequence") == 0) {
 				xmlChar* str = xmlNodeListGetString(root_element->doc, attr->children, 1);
-				status = xml_get_int("sequence", str, &tmp, err, err_info);
+				uint32_t sequence;
+				status = wtap_strtou32("dct3trace", "sequence", (char *)str, &sequence, err, err_info);
 				xmlFree(str);
 				if (!status)
 					goto end;
 
-				rec->rec_header.packet_header.pseudo_header.gsm_um.tdma_frame = tmp;
+				rec->rec_header.packet_header.pseudo_header.gsm_um.tdma_frame = sequence;
 			}
 			else if (xmlStrcmp(attr->name, (const xmlChar*)"bsic") == 0) {
 				xmlChar* str = xmlNodeListGetString(root_element->doc, attr->children, 1);
-				status = xml_get_int("bsic", str, &tmp, err, err_info);
+				uint8_t bsic;
+				status = wtap_strtou8("dct3trace", "bsic", (char *)str, &bsic, err, err_info);
 				xmlFree(str);
 				if (!status)
 					goto end;
 
-				rec->rec_header.packet_header.pseudo_header.gsm_um.bsic = tmp;
+				rec->rec_header.packet_header.pseudo_header.gsm_um.bsic = bsic;
 			}
 			else if (xmlStrcmp(attr->name, (const xmlChar*)"error") == 0) {
 				xmlChar* str = xmlNodeListGetString(root_element->doc, attr->children, 1);
-				status = xml_get_int("error", str, &tmp, err, err_info);
+				uint8_t error;
+				status = wtap_strtou8("dct3trace", "error", (char *)str, &error, err, err_info);
 				xmlFree(str);
 				if (!status)
 					goto end;
 
-				rec->rec_header.packet_header.pseudo_header.gsm_um.error = tmp;
+				rec->rec_header.packet_header.pseudo_header.gsm_um.error = error;
 			}
 			else if (xmlStrcmp(attr->name, (const xmlChar*)"timeshift") == 0) {
 				xmlChar* str = xmlNodeListGetString(root_element->doc, attr->children, 1);
-				status = xml_get_int("timeshift", str, &tmp, err, err_info);
+				uint16_t timeshift;
+				status = wtap_strtou16("dct3trace", "timeshift", (char *)str, &timeshift, err, err_info);
 				xmlFree(str);
 				if (!status)
 					goto end;
 
-				rec->rec_header.packet_header.pseudo_header.gsm_um.timeshift = tmp;
+				rec->rec_header.packet_header.pseudo_header.gsm_um.timeshift = timeshift;
 			}
 		}
 	}

@@ -13,6 +13,8 @@
 
 #include "wtap_opttypes.h"
 
+#include <ws_attributes.h>
+
 #include <wsutil/file_util.h>
 
 /**
@@ -361,6 +363,70 @@ WS_DLL_PUBLIC
 bool
 wtap_read_line(FILE_T fh, char *buf, int len, char **line_endp,
     int *err, char **err_info);
+
+/**
+ * @brief Convert a decimal string to a uint8_t value.
+ *
+ * @param module_name Name of wiretap module from which this is called.
+ * @param param_name Name of parameter being converted.
+ * @param str String to be converted.
+ * @param val Pointer to variable in which the converted value is stored.
+ * @param err Output error code
+ * @param err_info Optional error info string on failure.
+ * @return true on success; false on short read or error.
+ */
+WS_WARN_UNUSED WS_DLL_PUBLIC
+bool
+wtap_strtou8(const char *module_name, const char *param_name,
+    const char *str, uint8_t *val, int *err, char **err_info);
+
+/**
+ * @brief Convert a decimal string to a uint16_t value.
+ *
+ * @param module_name Name of wiretap module from which this is called.
+ * @param param_name Name of parameter being converted.
+ * @param str String to be converted.
+ * @param val Pointer to variable in which the converted value is stored.
+ * @param err Output error code
+ * @param err_info Optional error info string on failure.
+ * @return true on success; false on short read or error.
+ */
+WS_WARN_UNUSED WS_DLL_PUBLIC
+bool
+wtap_strtou16(const char *module_name, const char *param_name,
+    const char *str, uint16_t *val, int *err, char **err_info);
+
+/**
+ * @brief Convert a decimal string to a uint32_t value.
+ *
+ * @param module_name Name of wiretap module from which this is called.
+ * @param param_name Name of parameter being converted.
+ * @param str String to be converted.
+ * @param val Pointer to variable in which the converted value is stored.
+ * @param err Output error code
+ * @param err_info Optional error info string on failure.
+ * @return true on success; false on short read or error.
+ */
+WS_WARN_UNUSED WS_DLL_PUBLIC
+bool
+wtap_strtou32(const char *module_name, const char *param_name,
+    const char *str, uint32_t *val, int *err, char **err_info);
+
+/**
+ * @brief Convert a hexadecimal string to a uint32_t value.
+ *
+ * @param module_name Name of wiretap module from which this is called.
+ * @param param_name Name of parameter being converted.
+ * @param str String to be converted.
+ * @param val Pointer to variable in which the converted value is stored.
+ * @param err Output error code
+ * @param err_info Optional error info string on failure.
+ * @return true on success; false on short read or error.
+ */
+WS_WARN_UNUSED WS_DLL_PUBLIC
+bool
+wtap_hexstrtou32(const char *module_name, const char *param_name,
+    const char *str, uint32_t *val, int *err, char **err_info);
 
 /**
  * @brief Read entire file contents as a single packet (sequential mode).

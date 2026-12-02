@@ -36,7 +36,6 @@
 
 #include <wsutil/array.h>
 #include <wsutil/str_util.h>
-#include <wsutil/strtoi.h>
 
 #include "socketcan.h"
 #include "file_wrappers.h"
@@ -285,9 +284,7 @@ static bool parseFieldLost(cCLLog_logFileInfo_t *pInfo _U_, char *pField, cCLLog
 {
     uint32_t lost;
 
-    if (!ws_strtou32(pField, NULL, &lost)) {
-        *err = WTAP_ERR_BAD_FILE;
-        *err_info = g_strdup_printf("cllog: lost packet count value is not valid");
+    if (!wtap_strtou32("cllog", "lost packet count", pField, &lost, err, err_info)) {
         return false;
     }
     pLogEntry->lost = lost;
@@ -325,9 +322,7 @@ static bool parseFieldID(cCLLog_logFileInfo_t *pInfo _U_, char *pField, cCLLog_m
 {
     uint32_t id;
 
-    if (!ws_hexstrtou32(pField, NULL, &id)) {
-        *err = WTAP_ERR_BAD_FILE;
-        *err_info = g_strdup_printf("cllog: ID value is not valid");
+    if (!wtap_hexstrtou32("cllog", "ID value", pField, &id, err, err_info)) {
         return false;
     }
     pLogEntry->msg.id = id;
@@ -338,9 +333,7 @@ static bool parseFieldLength(cCLLog_logFileInfo_t *pInfo _U_, char *pField, cCLL
 {
     uint32_t length;
 
-    if (!ws_strtou32(pField, NULL, &length)) {
-        *err = WTAP_ERR_BAD_FILE;
-        *err_info = g_strdup_printf("cllog: length value is not valid");
+    if (!wtap_strtou32("cllog", "length", pField, &length, err, err_info)) {
         return false;
     }
     if (length > array_length(pLogEntry->msg.data.data)) {
@@ -527,10 +520,7 @@ static bool parseUnsigned(const char *pFieldValue, uint32_t *valuep, char *field
 {
     uint32_t value;
 
-    if (!ws_strtou32(pFieldValue, NULL, &value)) {
-        *err = WTAP_ERR_BAD_FILE;
-        *err_info = ws_strdup_printf("cllog: %s value is not valid",
-                                     fieldName);
+    if (!wtap_strtou32("cllog", fieldName, pFieldValue, &value, err, err_info)) {
         return false;
     }
     *valuep = value;
@@ -665,10 +655,8 @@ static bool parseLogFileHeaderLine_timeFormat(cCLLog_logFileInfo_t *pInfo, char 
 {
     uint32_t format;
 
-    if (!ws_strtou32(pFieldValue, NULL, &format))
+    if (!wtap_strtou32("cllog", "time format", pFieldValue, &format, err, err_info))
     {
-        *err = WTAP_ERR_BAD_FILE;
-        *err_info = g_strdup("cllog: time format value is not valid");
         return false;
     }
     if (format > 6)

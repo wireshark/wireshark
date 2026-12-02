@@ -27,7 +27,6 @@
 #include "file_wrappers.h"
 #include <wsutil/802_11-utils.h>
 #include <wsutil/array.h>
-#include <wsutil/strtoi.h>
 #include <wsutil/pint.h>
 #include <wsutil/str_util.h>
 #include <libxml/tree.h>
@@ -203,10 +202,7 @@ peektagged_get_file_version(xmlDocPtr doc, int *err, char **err_info)
                 return 0;
             }
 
-            if (!ws_strtou32((const char*)str_version, NULL, &value)) {
-                *err = WTAP_ERR_BAD_FILE;
-                *err_info = ws_strdup_printf("peektagged: FileVersion value is %s",
-                                             (errno == ERANGE) ? "greater than 2^32-1" : "not a valid unsigned number");
+            if (!wtap_strtou32("peektagged", "FileVersion", (const char*)str_version, &value, err, err_info)) {
                 xmlFree(str_version);
                 return 0;
             }
@@ -250,10 +246,7 @@ peektagged_get_media_info(xmlDocPtr doc, uint32_t *mediaType, uint32_t* mediaSub
         if (cur->type == XML_ELEMENT_NODE && xmlStrcmp(cur->name, (const xmlChar*)"MediaType") == 0) {
             xmlChar* str_type = xmlNodeGetContent(cur);
             if (str_type != NULL) {
-                if (!ws_strtou32((const char*)str_type, NULL, mediaType)) {
-                    *err = WTAP_ERR_BAD_FILE;
-                    *err_info = ws_strdup_printf("peektagged: MediaType value is %s",
-                                                 (errno == ERANGE) ? "greater than 2^32-1" : "not a valid unsigned number");
+                if (!wtap_strtou32("peektagged", "MediaTYpe", (const char*)str_type, mediaType, err, err_info)) {
                     xmlFree(str_type);
                     return false;
                 }
@@ -266,10 +259,7 @@ peektagged_get_media_info(xmlDocPtr doc, uint32_t *mediaType, uint32_t* mediaSub
             xmlChar* str_type = xmlNodeGetContent(cur);
 
             if (str_type != NULL) {
-                if (!ws_strtou32((const char*)str_type, NULL, mediaSubType)) {
-                    *err = WTAP_ERR_BAD_FILE;
-                    *err_info = ws_strdup_printf("peektagged: MediaSubType value is %s",
-                                                 (errno == ERANGE) ? "greater than 2^32-1" : "not a valid unsigned number");
+                if (!wtap_strtou32("peektagged", "MediaSubType", (const char*)str_type, mediaSubType, err, err_info)) {
                     xmlFree(str_type);
                     return false;
                 }

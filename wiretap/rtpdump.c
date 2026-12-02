@@ -54,7 +54,6 @@
 #include <wsutil/exported_pdu_tlvs.h>
 #include <wsutil/inet_addr.h>
 #include <wsutil/nstime.h>
-#include <wsutil/strtoi.h>
 #include <wsutil/wslog.h>
 #include <string.h>
 
@@ -173,9 +172,7 @@ rtpdump_open(wtap *wth, int *err, char **err_info)
                 g_string_free(header_str, TRUE);
                 return WTAP_OPEN_ERROR;
             }
-            if (!ws_strtou16(header_str->str, NULL, &txt_port)) {
-                *err = WTAP_ERR_BAD_FILE;
-                *err_info = ws_strdup("rtpdump: bad port in header text");
+            if (!wtap_strtou16("rtpdump", "port", header_str->str, &txt_port, err, err_info)) {
                 g_string_free(header_str, TRUE);
                 return WTAP_OPEN_ERROR;
             }
