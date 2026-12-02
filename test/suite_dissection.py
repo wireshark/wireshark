@@ -131918,6 +131918,21 @@ class TestDissectRadius:
         assert '12\tAVP too short for tag' in lines
         assert '15\tTLV too short: length 1 < 2' in lines
 
+    def test_radius_truncated_encrypted_vsa(self, cmd_tshark, capture_file, test_env):
+        '''radius_decrypt_truncated.pcap.gz: four Access-Requests whose
+        Microsoft VSA MS-CHAP-MPPE-Keys (an encrypted attribute) claims a
+        vendor length of 255 octets that runs past the end of the packet.
+        Every frame is RADIUS and decodes as malformed, in one and two
+        passes, without a crash (decrypting the attribute used to leak a
+        gcrypt handle; the ASAN run of the tests checks for the leak).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('radius_decrypt_truncated.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-Y', '_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['%d\tRADIUS' % n for n in (1, 2, 3, 4)]
+
 
 class TestDissectRadiusPacketcable:
     CAP = 'radius_packetcable_coverage.pcap.gz'
