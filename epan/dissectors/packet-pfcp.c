@@ -2487,7 +2487,8 @@ pfcp_is_cause_accepted(uint8_t cause) {
 */
 typedef struct pfcp_conv_info_t {
     wmem_map_t             *unmatched;
-    wmem_map_t             *matched;
+    wmem_map_t             *matched_req;    /* hashed on (seq_nr, req_frame) */
+    wmem_map_t             *matched_rep;    /* hashed on (seq_nr, rep_frame) */
 } pfcp_conv_info_t;
 
 /* structure used to track responses to requests using sequence number */
@@ -2506,6 +2507,26 @@ pfcp_sn_hash(const void *k)
     const pfcp_msg_hash_t *key = (const pfcp_msg_hash_t *)k;
 
     return key->seq_nr;
+}
+
+/* The matched pairs are in two maps, one hashed with the frame of the request
+ * and one with the frame of the response, so that a lookup only meets the
+ * entries of its own frame, not all entries with the same sequence number. The
+ * message type cannot be part of the hash: 0 matches any type. */
+static unsigned
+pfcp_sn_req_hash(const void *k)
+{
+    const pfcp_msg_hash_t *key = (const pfcp_msg_hash_t *)k;
+
+    return key->seq_nr ^ (key->req_frame * 2654435761u);
+}
+
+static unsigned
+pfcp_sn_rep_hash(const void *k)
+{
+    const pfcp_msg_hash_t *key = (const pfcp_msg_hash_t *)k;
+
+    return key->seq_nr ^ (key->rep_frame * 2654435761u);
 }
 
 static gboolean
@@ -11570,7 +11591,11 @@ pfcp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, unsi
         pcr.msgtype = 0;
     }
 
-    pcrp = (pfcp_msg_hash_t *)wmem_map_lookup(pfcp_info->matched, &pcr);
+    if (PFCP_MSG_IS_REQUEST(msgtype)) {
+        pcrp = (pfcp_msg_hash_t *)wmem_map_lookup(pfcp_info->matched_req, &pcr);
+    } else if (PFCP_MSG_IS_RESPONSE(msgtype)) {
+        pcrp = (pfcp_msg_hash_t *)wmem_map_lookup(pfcp_info->matched_rep, &pcr);
+    }
 
     if (pcrp) {
         pcrp->is_request = pcr.is_request;
@@ -11602,7 +11627,8 @@ pfcp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, unsi
                     wmem_map_remove(pfcp_info->unmatched, pcrp);
                     pcrp->rep_frame = pinfo->num;
                     pcrp->is_request = false;
-                    wmem_map_insert(pfcp_info->matched, pcrp, pcrp);
+                    wmem_map_insert(pfcp_info->matched_req, pcrp, pcrp);
+                    wmem_map_insert(pfcp_info->matched_rep, pcrp, pcrp);
                 }
             }
         }
@@ -12601,7 +12627,8 @@ dissect_pfcp_message(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
         */
         pfcp_info = wmem_new(wmem_file_scope(), pfcp_conv_info_t);
         /* Request/response matching tables */
-        pfcp_info->matched = wmem_map_new(wmem_file_scope(), pfcp_sn_hash, pfcp_sn_equal_matched);
+        pfcp_info->matched_req = wmem_map_new(wmem_file_scope(), pfcp_sn_req_hash, pfcp_sn_equal_matched);
+        pfcp_info->matched_rep = wmem_map_new(wmem_file_scope(), pfcp_sn_rep_hash, pfcp_sn_equal_matched);
         pfcp_info->unmatched = wmem_map_new(wmem_file_scope(), pfcp_sn_hash, pfcp_sn_equal_unmatched);
 
         conversation_add_proto_data(conversation, proto_pfcp, pfcp_info);
