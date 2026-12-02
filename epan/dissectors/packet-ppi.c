@@ -26,6 +26,7 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/reassemble.h>
+#include <epan/proto_data.h>
 #include <wsutil/802_11-utils.h>
 #include <wsutil/pint.h>
 #include <wsutil/str_util.h>
@@ -809,6 +810,89 @@ dissect_8023_extension(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsi
     if (tree)   \
         proto_tree_add_item(ppi_tree, hf_tag, tvb, offset, data_len, ENC_NA)
 
+#define PPI_AMPDU_KEY           0
+#define PPI_AMPDU_MAX_MPDUS     128
+
+#define PPI_AMPDU_TOO_LONG      1
+#define PPI_AMPDU_TOO_MANY      2
+
+typedef struct {
+    unsigned frame;
+    unsigned len;
+    uint8_t *data;
+} ppi_mpdu_t;
+
+/* Per-frame result of the A-MPDU tracking, kept for later passes. */
+typedef struct {
+    unsigned    error;      /* 0, PPI_AMPDU_TOO_LONG or PPI_AMPDU_TOO_MANY */
+    unsigned    ampdu_len;  /* length of the MPDUs before this frame, with headers */
+    unsigned    count;      /* number of MPDUs, set in the frame closing the aggregate */
+    ppi_mpdu_t *mpdu;
+} ppi_ampdu_t;
+
+/*
+ * First pass only: add this frame's MPDU to the chain for its A-MPDU ID.
+ * If this frame closes the aggregate, copy the MPDUs into the per-frame
+ * data and delete the chain.
+ */
+static void
+ppi_ampdu_collect(tvbuff_t *tvb, packet_info *pinfo, unsigned offset,
+    uint32_t ampdu_id, bool closing, ppi_ampdu_t *ampdu)
+{
+    fragment_head *fd_head;
+    fragment_item *ft_fdh;
+    unsigned       n = 0;
+
+    /* Make sure we aren't going to go past AGGREGATE_MAX or
+     * PPI_AMPDU_MAX_MPDUS and calculate our full A-MPDU length */
+    fd_head = fragment_get(&ampdu_reassembly_table, pinfo, ampdu_id, NULL);
+    if (fd_head) {
+        for (ft_fdh = fd_head->next; ft_fdh; ft_fdh = ft_fdh->next) {
+            ampdu->ampdu_len += ft_fdh->len + PADDING4(ft_fdh->len) + 4;
+            n++;
+        }
+    }
+    if (ampdu->ampdu_len > AGGREGATE_MAX)
+        ampdu->error = PPI_AMPDU_TOO_LONG;
+    else if (n >= PPI_AMPDU_MAX_MPDUS)
+        ampdu->error = PPI_AMPDU_TOO_MANY;
+
+    if (!ampdu->error) {
+        fragment_add_seq_next(&ampdu_reassembly_table,
+            tvb, offset, pinfo, ampdu_id, NULL,
+            tvb_captured_length_remaining(tvb, offset), true);
+    }
+
+    if (!closing)
+        return;
+
+    if (!ampdu->error) {
+        fd_head = fragment_get(&ampdu_reassembly_table, pinfo, ampdu_id, NULL);
+        if (fd_head) {
+            n = 0;
+            for (ft_fdh = fd_head->next; ft_fdh; ft_fdh = ft_fdh->next) {
+                if (ft_fdh->tvb_data && ft_fdh->len)
+                    n++;
+            }
+            if (n > 0) {
+                ampdu->mpdu = wmem_alloc_array(wmem_file_scope(), ppi_mpdu_t, n);
+                for (ft_fdh = fd_head->next; ft_fdh && ampdu->count < n; ft_fdh = ft_fdh->next) {
+                    unsigned len;
+                    if (!ft_fdh->tvb_data || !ft_fdh->len)
+                        continue;
+                    len = tvb_captured_length(ft_fdh->tvb_data);
+                    ampdu->mpdu[ampdu->count].frame = ft_fdh->frame;
+                    ampdu->mpdu[ampdu->count].len = len;
+                    ampdu->mpdu[ampdu->count].data = (uint8_t *)tvb_memdup(wmem_file_scope(), ft_fdh->tvb_data, 0, len);
+                    ampdu->count++;
+                }
+            }
+        }
+    }
+    /* The aggregate is complete (or unusable): the next one starts afresh. */
+    fragment_delete(&ampdu_reassembly_table, pinfo, ampdu_id, NULL);
+}
+
 static int
 dissect_ppi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
@@ -823,13 +907,7 @@ dissect_ppi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     uint32_t       dlt;
     uint32_t       n_ext_flags = 0;
     uint32_t       ampdu_id    = 0;
-    fragment_head *fd_head     = NULL;
-    fragment_item *ft_fdh      = NULL;
-    int            mpdu_count  = 0;
     char          *mpdu_str;
-    bool           first_mpdu  = true;
-    unsigned       last_frame  = 0;
-    int len_remain, /*pad_len = 0,*/ ampdu_len = 0;
     struct ieee_802_11_phdr phdr;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "PPI");
@@ -1108,26 +1186,9 @@ dissect_ppi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
         phdr.phy_info.info_11b.has_short_preamble = false;
 
     if (ppi_ampdu_reassemble && DOT11N_IS_AGGREGATE(n_ext_flags)) {
-        len_remain = tvb_captured_length_remaining(tvb, offset);
-#if 0 /* XXX: pad_len never actually used ?? */
-        if (DOT11N_MORE_AGGREGATES(n_ext_flags)) {
-            pad_len = PADDING4(len_remain);
-        }
-#endif
-        pinfo->fragmented = true;
+        ppi_ampdu_t *ampdu;
 
-        /* Make sure we aren't going to go past AGGREGATE_MAX
-         * and caclulate our full A-MPDU length */
-        fd_head = fragment_get(&ampdu_reassembly_table, pinfo, ampdu_id, NULL);
-        if (fd_head) {
-            for (ft_fdh = fd_head->next; ft_fdh; ft_fdh = ft_fdh->next) {
-                ampdu_len += ft_fdh->len + PADDING4(ft_fdh->len) + 4;
-            }
-        }
-        if (ampdu_len > AGGREGATE_MAX) {
-            proto_tree_add_expert_format_remaining(ppi_tree, pinfo, &ei_ppi_invalid_length, tvb, offset, "Aggregate length greater than maximum (%u)", AGGREGATE_MAX);
-            return offset;
-        }
+        pinfo->fragmented = true;
 
         /*
          * Note that we never actually reassemble our A-MPDUs.  Doing
@@ -1135,66 +1196,79 @@ dissect_ppi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
          * and appending it with padding, only to hand it off to some
          * routine which would un-do the work we just did.  We're using
          * the reassembly code to track MPDU sizes and frame numbers.
+         *
+         * The reassembly table is only used on the first pass.  The
+         * frame that closes the aggregate copies the MPDUs into
+         * per-frame data and removes the chain, so a later aggregate
+         * with the same ID starts afresh and later passes (and
+         * redissections) do not depend on the state of the table.
          */
-        /*??fd_head = */fragment_add_seq_next(&ampdu_reassembly_table,
-            tvb, offset, pinfo, ampdu_id, NULL, len_remain, true);
-        pinfo->fragmented = true;
+        ampdu = (ppi_ampdu_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ppi, PPI_AMPDU_KEY);
+        if (!ampdu && !PINFO_FD_VISITED(pinfo)) {
+            ampdu = wmem_new0(wmem_file_scope(), ppi_ampdu_t);
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_ppi, PPI_AMPDU_KEY, ampdu);
+            ppi_ampdu_collect(tvb, pinfo, offset, ampdu_id,
+                !DOT11N_MORE_AGGREGATES(n_ext_flags), ampdu);
+        }
 
-        /* Do reassembly? */
-        fd_head = fragment_get(&ampdu_reassembly_table, pinfo, ampdu_id, NULL);
+        if (ampdu && ampdu->error == PPI_AMPDU_TOO_LONG) {
+            proto_tree_add_expert_format_remaining(ppi_tree, pinfo, &ei_ppi_invalid_length, tvb, offset, "Aggregate length greater than maximum (%u)", AGGREGATE_MAX);
+            return offset;
+        }
+        if (ampdu && ampdu->error == PPI_AMPDU_TOO_MANY) {
+            proto_tree_add_expert_format_remaining(ppi_tree, pinfo, &ei_ppi_invalid_length, tvb, offset, "Aggregate has more than %u MPDUs", PPI_AMPDU_MAX_MPDUS);
+            return offset;
+        }
 
-        /*
-         * Show our fragments, but only in the last frame of the
-         * aggregate: listing them in every frame makes the number of
-         * tree items quadratic in the number of MPDUs.
-         */
-        if (fd_head && tree && !DOT11N_MORE_AGGREGATES(n_ext_flags)) {
-            ft_fdh = fd_head->next;
-            /* List our fragments */
-            seg_tree = proto_tree_add_subtree_format(ppi_tree, tvb, offset, -1,
-                    ett_ampdu_segments, &ti, "A-MPDU (%u bytes w/hdrs):", ampdu_len);
-            proto_item_set_generated(ti);
+        if (ampdu && !DOT11N_MORE_AGGREGATES(n_ext_flags)) {
+            unsigned i;
+            unsigned mpdu_count = 0;
+            unsigned last_frame = 0;
 
-            while (ft_fdh) {
-                if (ft_fdh->tvb_data && ft_fdh->len) {
-                    last_frame = ft_fdh->frame;
-                    if (!first_mpdu)
+            /*
+             * Show our fragments, but only in the last frame of the
+             * aggregate: listing them in every frame makes the number of
+             * tree items quadratic in the number of MPDUs.
+             */
+            if (tree) {
+                seg_tree = proto_tree_add_subtree_format(ppi_tree, tvb, offset, -1,
+                        ett_ampdu_segments, &ti, "A-MPDU (%u bytes w/hdrs):", ampdu->ampdu_len);
+                proto_item_set_generated(ti);
+
+                for (i = 0; i < ampdu->count; i++) {
+                    last_frame = ampdu->mpdu[i].frame;
+                    if (i != 0)
                         proto_item_append_text(ti, ",");
-                    first_mpdu = false;
                     proto_item_append_text(ti, " #%u(%u)",
-                        ft_fdh->frame, ft_fdh->len);
+                        last_frame, ampdu->mpdu[i].len);
                     proto_tree_add_uint_format(seg_tree, hf_ampdu_segment,
                         tvb, 0, 0, last_frame,
                         "Frame: %u (%u byte%s)",
                         last_frame,
-                        ft_fdh->len,
-                        plurality(ft_fdh->len, "", "s"));
+                        ampdu->mpdu[i].len,
+                        plurality(ampdu->mpdu[i].len, "", "s"));
                 }
-                ft_fdh = ft_fdh->next;
+                if (last_frame && last_frame != pinfo->num)
+                    proto_tree_add_uint(seg_tree, hf_ampdu_reassembled_in,
+                        tvb, 0, 0, last_frame);
             }
-            if (last_frame && last_frame != pinfo->num)
-                proto_tree_add_uint(seg_tree, hf_ampdu_reassembled_in,
-                    tvb, 0, 0, last_frame);
-        }
 
-        if (fd_head && !DOT11N_MORE_AGGREGATES(n_ext_flags)) {
             if (tree) {
                 ti = proto_tree_add_protocol_format(tree, proto_aggregate,
                     tvb, 0, -1, "IEEE 802.11 Aggregate MPDU");
                 agg_tree = proto_item_add_subtree(ti, ett_ampdu);
             }
 
-            for (ft_fdh = fd_head->next; ft_fdh; ft_fdh = ft_fdh->next) {
-                if (ft_fdh->tvb_data && ft_fdh->len) {
-                    mpdu_count++;
-                    mpdu_str = wmem_strdup_printf(pinfo->pool, "MPDU #%d", mpdu_count);
+            for (i = 0; i < ampdu->count; i++) {
+                mpdu_count++;
+                mpdu_str = wmem_strdup_printf(pinfo->pool, "MPDU #%u", mpdu_count);
 
-                    next_tvb = tvb_new_chain(tvb, ft_fdh->tvb_data);
-                    add_new_data_source(pinfo, next_tvb, mpdu_str);
+                next_tvb = tvb_new_child_real_data(tvb, ampdu->mpdu[i].data,
+                    ampdu->mpdu[i].len, ampdu->mpdu[i].len);
+                add_new_data_source(pinfo, next_tvb, mpdu_str);
 
-                    ampdu_tree = proto_tree_add_subtree(agg_tree, next_tvb, 0, -1, ett_ampdu_segment, NULL, mpdu_str);
-                    call_dissector_with_data(ieee80211_radio_handle, next_tvb, pinfo, ampdu_tree, &phdr);
-                }
+                ampdu_tree = proto_tree_add_subtree(agg_tree, next_tvb, 0, -1, ett_ampdu_segment, NULL, mpdu_str);
+                call_dissector_with_data(ieee80211_radio_handle, next_tvb, pinfo, ampdu_tree, &phdr);
             }
             proto_tree_add_uint(seg_tree, hf_ampdu_count, tvb, 0, 0, mpdu_count);
             pinfo->fragmented=false;
