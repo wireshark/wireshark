@@ -365,8 +365,22 @@ add_string_param(tvbuff_t *tvb, int offset, int count _U_,
 	return offset;
 }
 
-static const char *
-get_stringz_pointer_value(wmem_allocator_t *scope, tvbuff_t *tvb, int offset, int convert, int *cptrp,
+/*
+ * LANMAN strings are short; do not look further than this for the end of
+ * one.  The pointers come from the packet and can all point at the same
+ * long string, so the work for a string must not depend on how much data
+ * follows it.
+ */
+#define LANMAN_MAX_STRZ 256
+
+/*
+ * Find the string a pointer in the packet points to.  Returns false if the
+ * pointer is not valid or the string is not terminated within
+ * LANMAN_MAX_STRZ bytes; otherwise sets *cptrp to the offset of the string
+ * and *lenp to its length including the terminating '\0'.
+ */
+static bool
+get_stringz_pointer_value(tvbuff_t *tvb, int offset, int convert, int *cptrp,
     int *lenp)
 {
 	int cptr;
@@ -377,29 +391,29 @@ get_stringz_pointer_value(wmem_allocator_t *scope, tvbuff_t *tvb, int offset, in
 	*cptrp = cptr;
 
 	/* string */
-	if (tvb_offset_exists(tvb, cptr) &&
-	    (string_len = tvb_strnlen(tvb, cptr, -1)) != -1) {
-	    	string_len++;	/* include the terminating '\0' */
-			*lenp = string_len;
-			return tvb_format_text(scope, tvb, cptr, string_len - 1);
-	} else
-		return NULL;
+	if (cptr >= 0 && tvb_offset_exists(tvb, cptr) &&
+	    (string_len = tvb_strnlen(tvb, cptr, LANMAN_MAX_STRZ)) != -1) {
+		string_len++;	/* include the terminating '\0' */
+		*lenp = string_len;
+		return true;
+	}
+	return false;
 }
 
 static int
 add_stringz_pointer_param(tvbuff_t *tvb, int offset, int count _U_,
-    packet_info *pinfo, proto_tree *tree, int convert, int hf_index, smb_info_t *smb_info _U_)
+    packet_info *pinfo _U_, proto_tree *tree, int convert, int hf_index, smb_info_t *smb_info _U_)
 {
 	int cptr;
-	const char *string;
+	bool found;
 	int string_len;
 
-	string = get_stringz_pointer_value(pinfo->pool, tvb, offset, convert, &cptr,
+	found = get_stringz_pointer_value(tvb, offset, convert, &cptr,
 	    &string_len);
 	offset += 4;
 
 	/* string */
-	if (string != NULL) {
+	if (found) {
 		if (hf_index > 0) {
 			proto_tree_add_item(tree, hf_index, tvb, cptr,
 			    string_len, ENC_ASCII|ENC_NA);	/* XXX - code page? */
@@ -2119,8 +2133,14 @@ dissect_transact_data(tvbuff_t *tvb, int offset, int convert,
 				 * Descriptor character is 'z', but this
 				 * isn't a string parameter.
 				 */
-				string = get_stringz_pointer_value(pinfo->pool, tvb, offset,
-				    convert, &cptr, &string_len);
+				if (get_stringz_pointer_value(tvb, offset,
+				    convert, &cptr, &string_len)) {
+					string = tvb_format_text(pinfo->pool, tvb, cptr, string_len - 1);
+				} else {
+					string = NULL;
+					cptr = offset;
+					string_len = 0;
+				}
 				offset += 4;
 				proto_tree_add_expert_format(tree, pinfo, &ei_smb_pipe_bad_type, tvb, cptr, string_len,
 				    "%s: Value is %s, type is wrong (z)",
