@@ -212,7 +212,8 @@ static int dissect_felica(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
     proto_item *item;
     proto_tree *felica_tree;
     uint8_t     opcode;
-    uint8_t     rwe_pos     = 0;
+    unsigned    rwe_pos     = 0;
+    unsigned    rwe_offset, nbr_of_svcs, nbr_of_blocks;
     tvbuff_t   *rwe_resp_data_tvb;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "FeliCa");
@@ -272,20 +273,24 @@ static int dissect_felica(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
     case CMD_READ_WO_ENCRYPTION:
         if (tree) {
             proto_tree_add_item(felica_tree, hf_felica_idm,         tvb, 1, 8, ENC_BIG_ENDIAN);
-            proto_tree_add_item(felica_tree, hf_felica_nbr_of_svcs, tvb, 9, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item_ret_uint(felica_tree, hf_felica_nbr_of_svcs, tvb, 9, 1, ENC_BIG_ENDIAN, &nbr_of_svcs);
+            rwe_offset = 10;
 
             /* Service codes are always 2 bytes in length */
-
-            /* There can technically be multiple Service Codes - although my traces only contain 1 */
-            proto_tree_add_item(felica_tree, hf_felica_svc_code, tvb, 10, 2, ENC_BIG_ENDIAN);
+            for (rwe_pos = 0; rwe_pos < nbr_of_svcs; rwe_pos++) {
+                proto_tree_add_item(felica_tree, hf_felica_svc_code, tvb, rwe_offset, 2, ENC_BIG_ENDIAN);
+                rwe_offset += 2;
+            }
 
             /* Number of Blocks - 1byte */
-            proto_tree_add_item(felica_tree, hf_felica_nbr_of_blocks, tvb, 12, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item_ret_uint(felica_tree, hf_felica_nbr_of_blocks, tvb, rwe_offset, 1, ENC_BIG_ENDIAN, &nbr_of_blocks);
+            rwe_offset += 1;
 
             /* Iterate through the block list, and update the tree */
-            for (rwe_pos = 0; rwe_pos < tvb_get_uint8(tvb, 12); rwe_pos++) {
+            for (rwe_pos = 0; rwe_pos < nbr_of_blocks; rwe_pos++) {
                 proto_tree_add_item(felica_tree, hf_felica_block_nbr, tvb,
-                    13 + 2 * rwe_pos, 2, ENC_BIG_ENDIAN);
+                    rwe_offset, 2, ENC_BIG_ENDIAN);
+                rwe_offset += 2;
             }
         }
         break;
