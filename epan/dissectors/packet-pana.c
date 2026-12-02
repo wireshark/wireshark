@@ -83,6 +83,7 @@ static int proto_pana;
 
 static expert_field ei_pana_nesting;
 static expert_field ei_pana_bad_nested_pdu;
+static expert_field ei_pana_bad_result_code;
 
 #define PANA_MAX_NESTING 4
 static int hf_pana_reserved_type;
@@ -418,6 +419,10 @@ dissect_avps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *avp_tree)
                                         break;
                                 }
                                 case PANA_RESULT_CODE: {
+                                        if (avp_data_length < 4) {
+                                                proto_tree_add_expert(single_avp_tree, pinfo, &ei_pana_bad_result_code, tvb, offset, avp_data_length);
+                                                break;
+                                        }
                                         result_code = tvb_get_ntohl(tvb, offset);
                                         proto_tree_add_uint_format(single_avp_tree, hf_pana_avp_code, tvb, offset, avp_data_length,
                                                                    result_code, "Value: %d (%s)",
@@ -539,8 +544,12 @@ dissect_pana_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
                                 pana_trans->rep_frame=pinfo->num;
                         }
                 }
+                /* A sequence number can be reused: remember this frame's transaction */
+                if(pana_trans){
+                        p_add_proto_data(wmem_file_scope(), pinfo, proto_pana, 0, pana_trans);
+                }
         } else {
-                pana_trans=(pana_transaction_t *)wmem_map_lookup(pana_info->pdus, GUINT_TO_POINTER(seq_num));
+                pana_trans=(pana_transaction_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_pana, 0);
         }
 
         if(!pana_trans){
@@ -888,6 +897,10 @@ proto_register_pana(void)
                 { &ei_pana_bad_nested_pdu,
                   { "pana.nested_pdu_bad", PI_MALFORMED, PI_WARN,
                     "Invalid nested PANA message", EXPFILL }
+                },
+                { &ei_pana_bad_result_code,
+                  { "pana.result_code_bad", PI_MALFORMED, PI_WARN,
+                    "Result-Code AVP shorter than 4 bytes", EXPFILL }
                 }
         };
         expert_module_t *expert_pana;
