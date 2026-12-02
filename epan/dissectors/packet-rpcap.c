@@ -14,6 +14,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/conversation.h>
 #include <epan/aftypes.h>
 #include <epan/prefs.h>
 #include <epan/to_str.h>
@@ -221,7 +222,6 @@ static bool decode_content = true;
 static int global_linktype = -1;
 
 /* Global variables */
-static int linktype = -1;
 static bool info_added;
 
 static const value_string message_type[] = {
@@ -824,7 +824,7 @@ dissect_rpcap_auth_reply (tvbuff_t *tvb, packet_info *pinfo _U_,
 
       magic_number_item = proto_tree_add_item (tree, hf_auth_byte_order_magic, tvb, offset, MAGIC_NUMBER_SIZE, ENC_NA);
       if (tvb_memeql(tvb, offset, big_endian_magic, MAGIC_NUMBER_SIZE) == 0) {
-        magic = "lig-endian";
+        magic = "big-endian";
       } else if (tvb_memeql(tvb, offset, little_endian_magic, MAGIC_NUMBER_SIZE) == 0) {
         magic = "little-endian";
       } else {
@@ -861,8 +861,16 @@ dissect_rpcap_open_reply (tvbuff_t *tvb, packet_info *pinfo,
   ti = proto_tree_add_item (parent_tree, hf_open_reply, tvb, offset, -1, ENC_NA);
   tree = proto_item_add_subtree (ti, ett_open_reply);
 
-  if (!PINFO_FD_VISITED(pinfo))
-    linktype = tvb_get_ntohl (tvb, offset);
+  if (!PINFO_FD_VISITED(pinfo)) {
+    /* The link type is kept per conversation */
+    conversation_t *conv = find_or_create_conversation (pinfo);
+    int *conv_linktype = (int *)conversation_get_proto_data (conv, proto_rpcap);
+    if (conv_linktype == NULL) {
+      conv_linktype = wmem_new (wmem_file_scope(), int);
+      conversation_add_proto_data (conv, proto_rpcap, conv_linktype);
+    }
+    *conv_linktype = (int)tvb_get_ntohl (tvb, offset);
+  }
   proto_tree_add_item (tree, hf_linktype, tvb, offset, 4, ENC_BIG_ENDIAN);
   offset += 4;
 
@@ -1014,8 +1022,13 @@ dissect_rpcap_packet (tvbuff_t *tvb, packet_info *pinfo, proto_tree *top_tree,
   /* The link type is the one in effect when this frame was first dissected */
   p_linktype = (int *)p_get_proto_data (wmem_file_scope(), pinfo, proto_rpcap, 0);
   if (p_linktype == NULL) {
+    conversation_t *conv = find_conversation_pinfo (pinfo, 0);
+    int *conv_linktype = NULL;
+
+    if (conv)
+      conv_linktype = (int *)conversation_get_proto_data (conv, proto_rpcap);
     p_linktype = wmem_new (wmem_file_scope(), int);
-    *p_linktype = linktype;
+    *p_linktype = conv_linktype ? *conv_linktype : global_linktype;
     p_add_proto_data (wmem_file_scope(), pinfo, proto_rpcap, 0, p_linktype);
   }
   pkt_linktype = *p_linktype;
@@ -1278,7 +1291,11 @@ check_rpcap_heur (tvbuff_t *tvb, bool tcp)
 static unsigned
 get_rpcap_pdu_len (packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-  return tvb_get_ntohl (tvb, offset + 4) + 8;
+  uint32_t len = tvb_get_ntohl (tvb, offset + 4);
+
+  if (len > UINT32_MAX - 8)
+    return UINT32_MAX;
+  return len + 8;
 }
 
 
@@ -1712,7 +1729,6 @@ proto_reg_handoff_rpcap (void)
   }
 
   info_added = false;
-  linktype = global_linktype;
 }
 
 /*

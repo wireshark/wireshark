@@ -136705,15 +136705,19 @@ class TestDissectRpcap:
 
     def test_rpcap_protocols(self, cmd_tshark, capture_file, test_env):
         '''82 frames; no malformed frame and no error expert info, in one
-        and two passes.'''
+        and two passes. The link type is kept per conversation ("rpcap:
+        Keep the link type per conversation"): the PACKET messages of
+        frames 71 and 81, in conversations without an Open reply, are no
+        longer decoded with the link type of an earlier conversation (R|UDP
+        before) but shown as data (RPCAP).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('rpcap_coverage.pcapng.gz'),
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
         protocols = stdout.split()
         assert len(protocols) == 82
-        assert protocols.count('RPCAP') == 64
-        assert protocols.count('R|UDP') == 7
+        assert protocols.count('RPCAP') == 66
+        assert protocols.count('R|UDP') == 5
         assert protocols.count('R|ICMP') == 1
         assert protocols.count('R|RPCAP') == 1
         for passes in ((), ('-2',)):
@@ -136743,15 +136747,19 @@ class TestDissectRpcap:
     def test_rpcap_linktype_per_pass(self, cmd_tshark, capture_file, test_env):
         '''Fix "... keep link type per frame": the PACKET message in frame 1
         precedes every Open reply, so its link-layer type is unknown and it
-        is shown as data, also in the second pass; later packets are
-        decoded as Ethernet.'''
+        is shown as data, also in the second pass; later packets of the
+        conversation with the Open reply are decoded as Ethernet. The link
+        type is kept per conversation ("rpcap: Keep the link type per
+        conversation"): the PACKET message of frame 81, in a
+        conversation without an Open reply, is shown as data too (it took
+        the link type of an earlier conversation before).'''
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('rpcap_coverage.pcapng.gz'),
                     '-Y', 'frame.number in {1, 24, 81}',
                     '-Tfields', '-eframe.number', '-e_ws.col.protocol',
                 ), encoding='utf-8', env=test_env)
-            assert stdout.splitlines() == ['1\tRPCAP', '24\tR|UDP', '81\tR|UDP']
+            assert stdout.splitlines() == ['1\tRPCAP', '24\tR|UDP', '81\tRPCAP']
 
     def test_rpcap_authentication(self, cmd_tshark, capture_file, test_env):
         '''Authentication replies: versions only, and with the byte order
