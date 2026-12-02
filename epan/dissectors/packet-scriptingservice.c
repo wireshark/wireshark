@@ -15,6 +15,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/stat_tap_ui.h>
 #include <epan/tfs.h>
 
@@ -49,6 +50,8 @@ static uint64_t ssprotocol_total_bytes;
 /* Initialize the subtree pointers */
 static int ett_ssprotocol;
 static int ett_environment_flags;
+
+static expert_field ei_message_length;
 
 /* Dissectors for messages. This is specific to ScriptingServiceProtocol */
 #define MESSAGE_TYPE_LENGTH          1
@@ -118,8 +121,8 @@ dissect_ssprotocol_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree
 {
   proto_item* flags_item;
   proto_tree* flags_tree;
-  uint16_t    data_length;
-  uint16_t    info_length;
+  int         data_length;
+  int         info_length;
   unsigned    total_length;
 
   tap_ssprotocol_rec_t* tap_rec = wmem_new0(pinfo->pool, tap_ssprotocol_rec_t);
@@ -134,10 +137,18 @@ dissect_ssprotocol_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree
   flags_item = proto_tree_add_item(ssprotocol_tree, hf_message_flags,  message_tvb, MESSAGE_FLAGS_OFFSET,  MESSAGE_FLAGS_LENGTH,  ENC_BIG_ENDIAN);
   proto_tree_add_item(ssprotocol_tree, hf_message_length, message_tvb, MESSAGE_LENGTH_OFFSET, MESSAGE_LENGTH_LENGTH, ENC_BIG_ENDIAN);
   total_length = MESSAGE_LENGTH_OFFSET + MESSAGE_LENGTH_LENGTH;
+
+  /* The length covers the whole message, so it cannot be smaller than the header */
+  if (tap_rec->size < total_length) {
+    expert_add_info_format(pinfo, ssprotocol_tree, &ei_message_length,
+                           "Message length %u is smaller than the header (%u)", tap_rec->size, total_length);
+    return total_length;
+  }
+
   switch (tap_rec->type) {
     case SS_KEEPALIVE_ACK_TYPE:
     case SS_STATUS_TYPE:
-      info_length = tvb_get_ntohs(message_tvb, MESSAGE_LENGTH_OFFSET) - MESSAGE_STATUS_OFFSET;
+      info_length = tap_rec->size - MESSAGE_STATUS_OFFSET;
       if (info_length == MESSAGE_STATUS_LENGTH) {
         proto_tree_add_item(ssprotocol_tree, hf_message_status, message_tvb, MESSAGE_STATUS_OFFSET, MESSAGE_STATUS_LENGTH, ENC_BIG_ENDIAN);
         total_length += MESSAGE_STATUS_LENGTH;
@@ -145,25 +156,32 @@ dissect_ssprotocol_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree
       break;
     case SS_UPLOAD_TYPE:
     case SS_DOWNLOAD_TYPE:
-      data_length = tvb_get_ntohs(message_tvb, MESSAGE_LENGTH_OFFSET) - MESSAGE_DATA_OFFSET;
+      data_length = tap_rec->size - MESSAGE_DATA_OFFSET;
       if (data_length > 0) {
         proto_tree_add_item(ssprotocol_tree, hf_message_data, message_tvb, MESSAGE_DATA_OFFSET, data_length, ENC_NA);
         total_length += data_length;
       }
       break;
     case SS_READY_TYPE:
-      info_length = tvb_get_ntohs(message_tvb, MESSAGE_LENGTH_OFFSET) - MESSAGE_RDY_INFO_OFFSET;
+      info_length = tap_rec->size - MESSAGE_RDY_INFO_OFFSET;
       if (info_length > 0) {
         proto_tree_add_item(ssprotocol_tree, hf_message_info, message_tvb, MESSAGE_RDY_INFO_OFFSET, info_length, ENC_ASCII);
         total_length += info_length;
       }
       break;
     case SS_NOTREADY_TYPE:
-      info_length = tvb_get_ntohs(message_tvb, MESSAGE_LENGTH_OFFSET) - MESSAGE_NOTRDY_INFO_OFFSET;
-      if (info_length > 0) {
+      info_length = tap_rec->size - MESSAGE_NOTRDY_INFO_OFFSET;
+      if (info_length >= 0) {
         proto_tree_add_item(ssprotocol_tree, hf_message_reason, message_tvb, MESSAGE_NOTRDY_REASON_OFFSET, MESSAGE_NOTRDY_REASON_LENGTH, ENC_BIG_ENDIAN);
-        proto_tree_add_item(ssprotocol_tree, hf_message_info,   message_tvb, MESSAGE_NOTRDY_INFO_OFFSET, info_length, ENC_ASCII);
-        total_length += info_length;
+        total_length += MESSAGE_NOTRDY_REASON_LENGTH;
+        if (info_length > 0) {
+          proto_tree_add_item(ssprotocol_tree, hf_message_info, message_tvb, MESSAGE_NOTRDY_INFO_OFFSET, info_length, ENC_ASCII);
+          total_length += info_length;
+        }
+      }
+      else {
+        expert_add_info_format(pinfo, ssprotocol_tree, &ei_message_length,
+                               "Message length %u is too short for the reason (%u)", tap_rec->size, MESSAGE_NOTRDY_INFO_OFFSET);
       }
       break;
     case SS_ENVIRONMENT_TYPE:
@@ -425,6 +443,12 @@ void
 proto_register_ssprotocol(void)
 {
 
+  expert_module_t *expert_ssprotocol;
+
+  static ei_register_info ei[] = {
+    { &ei_message_length, { "ssp.message_length.invalid", PI_MALFORMED, PI_ERROR, "Invalid message length", EXPFILL } }
+  };
+
   /* Setup list of header fields */
   static hf_register_info hf[] = {
     { &hf_message_type,      { "Type",   "ssp.message_type",   FT_UINT8,  BASE_DEC,  VALS(message_type_values),  0x0, NULL, HFILL } },
@@ -469,6 +493,8 @@ proto_register_ssprotocol(void)
 
   /* Required function calls to register the header fields and subtrees used */
   proto_register_field_array(proto_ssprotocol, hf, array_length(hf));
+  expert_ssprotocol = expert_register_protocol(proto_ssprotocol);
+  expert_register_field_array(expert_ssprotocol, ei, array_length(ei));
   proto_register_subtree_array(ett, array_length(ett));
   tap_ssprotocol = register_tap("ssprotocol");
 
