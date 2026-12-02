@@ -174,6 +174,11 @@ static int ett_s1ap_CoarseUELocation;
 #include "packet-s1ap-ett.c"
 
 static expert_field ei_s1ap_number_pages_le15;
+static expert_field ei_s1ap_ie_too_deep;
+
+/* IEs can contain IEs (for example the E-RABList IEs): nesting is counted
+ * per packet with p_get_proto_depth() and stopped at this limit */
+#define S1AP_MAX_IE_NESTING 8
 
 enum{
   INITIATING_MESSAGE,
@@ -408,17 +413,47 @@ s1ap_is_nbiot_ue(packet_info *pinfo)
 
 #include "packet-s1ap-fn.c"
 
+/* Count the nesting of IEs inside IEs. Returns false, after adding an
+ * expert info, when the limit is reached. */
+static bool
+s1ap_ie_nesting_enter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned nesting = p_get_proto_depth(pinfo, proto_s1ap);
+
+  if (nesting >= S1AP_MAX_IE_NESTING ||
+      wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth ||
+      pinfo->dissection_depth + 32 >= prefs.gui_max_tree_depth) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_s1ap_ie_too_deep, tvb, 0);
+    return false;
+  }
+  p_set_proto_depth(pinfo, proto_s1ap, nesting + 1);
+  return true;
+}
+
+static void
+s1ap_ie_nesting_leave(packet_info *pinfo)
+{
+  p_set_proto_depth(pinfo, proto_s1ap, p_get_proto_depth(pinfo, proto_s1ap) - 1);
+}
+
 static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
   s1ap_ctx_t s1ap_ctx;
   struct s1ap_private_data *s1ap_data = s1ap_get_private_data(pinfo);
+  int ret;
+
+  if (!s1ap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
 
   s1ap_ctx.message_type        = s1ap_data->message_type;
   s1ap_ctx.ProcedureCode       = s1ap_data->procedure_code;
   s1ap_ctx.ProtocolIE_ID       = s1ap_data->protocol_ie_id;
   s1ap_ctx.ProtocolExtensionID = s1ap_data->protocol_extension_id;
 
-  return (dissector_try_uint_with_data(s1ap_ies_dissector_table, s1ap_data->protocol_ie_id, tvb, pinfo, tree, false, &s1ap_ctx)) ? tvb_captured_length(tvb) : 0;
+  ret = (dissector_try_uint_with_data(s1ap_ies_dissector_table, s1ap_data->protocol_ie_id, tvb, pinfo, tree, false, &s1ap_ctx)) ? tvb_captured_length(tvb) : 0;
+  s1ap_ie_nesting_leave(pinfo);
+  return ret;
 }
 /* Currently not used
 static int dissect_ProtocolIEFieldPairFirstValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
@@ -440,13 +475,20 @@ static int dissect_ProtocolExtensionFieldExtensionValue(tvbuff_t *tvb, packet_in
 {
   s1ap_ctx_t s1ap_ctx;
   struct s1ap_private_data *s1ap_data = s1ap_get_private_data(pinfo);
+  int ret;
+
+  if (!s1ap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
 
   s1ap_ctx.message_type        = s1ap_data->message_type;
   s1ap_ctx.ProcedureCode       = s1ap_data->procedure_code;
   s1ap_ctx.ProtocolIE_ID       = s1ap_data->protocol_ie_id;
   s1ap_ctx.ProtocolExtensionID = s1ap_data->protocol_extension_id;
 
-  return (dissector_try_uint_with_data(s1ap_extension_dissector_table, s1ap_data->protocol_extension_id, tvb, pinfo, tree, false, &s1ap_ctx)) ? tvb_captured_length(tvb) : 0;
+  ret = (dissector_try_uint_with_data(s1ap_extension_dissector_table, s1ap_data->protocol_extension_id, tvb, pinfo, tree, false, &s1ap_ctx)) ? tvb_captured_length(tvb) : 0;
+  s1ap_ie_nesting_leave(pinfo);
+  return ret;
 }
 
 static int dissect_InitiatingMessageValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
@@ -478,6 +520,8 @@ dissect_s1ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   proto_tree *s1ap_tree = NULL;
   conversation_t *conversation;
   struct s1ap_private_data* s1ap_data;
+  unsigned saved_depth = pinfo->dissection_depth;
+  unsigned saved_nesting;
 
   /* make entry in the Protocol column on summary display */
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "S1AP");
@@ -497,7 +541,19 @@ dissect_s1ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     conversation_add_proto_data(conversation, proto_s1ap, s1ap_data->s1ap_conv);
   }
 
-  dissect_S1AP_PDU_PDU(tvb, pinfo, s1ap_tree, NULL);
+  /* The asn2wrs guards and the IE nesting counter are not unwound when an
+   * exception is thrown, and SCTP continues with the next chunk: restore
+   * them here, whatever happens. A nested S1AP PDU (S1-Message) restores
+   * the counter of its parent. */
+  saved_nesting = p_get_proto_depth(pinfo, proto_s1ap);
+  TRY {
+    dissect_S1AP_PDU_PDU(tvb, pinfo, s1ap_tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_s1ap, saved_nesting);
+  }
+  ENDTRY;
   return tvb_captured_length(tvb);
 }
 
@@ -811,7 +867,8 @@ void proto_register_s1ap(void) {
   };
 
   static ei_register_info ei[] = {
-    { &ei_s1ap_number_pages_le15, { "s1ap.number_pages_le15", PI_MALFORMED, PI_ERROR, "Number of pages should be <=15", EXPFILL }}
+    { &ei_s1ap_number_pages_le15, { "s1ap.number_pages_le15", PI_MALFORMED, PI_ERROR, "Number of pages should be <=15", EXPFILL }},
+    { &ei_s1ap_ie_too_deep, { "s1ap.ie_too_deep", PI_MALFORMED, PI_ERROR, "IE nesting too deep", EXPFILL }}
   };
 
   module_t *s1ap_module;

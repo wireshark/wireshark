@@ -409,11 +409,15 @@ Port-Number TYPE = FT_UINT16 DISPLAY = BASE_DEC
 
   s1ap_data->transparent_container_type = SOURCE_TO_TARGET_TRANSPARENT_CONTAINER;
   _offset = offset;
+   unsigned saved_depth1 = actx->pinfo->dissection_depth;
+   unsigned saved_nesting1 = p_get_proto_depth(actx->pinfo, proto_s1ap);
    TRY {
 
   _offset = dissect_per_sequence(tvb, _offset, actx, tree, hf_index,
                                    ett_s1ap_SourceeNB_ToTargeteNB_TransparentContainer, SourceeNB_ToTargeteNB_TransparentContainer_sequence);
   } CATCH_ALL {
+    actx->pinfo->dissection_depth = saved_depth1;
+    p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting1);
     show_exception(tvb, actx->pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
   }
   ENDTRY;
@@ -502,11 +506,15 @@ Port-Number TYPE = FT_UINT16 DISPLAY = BASE_DEC
 
   s1ap_data->transparent_container_type = TARGET_TO_SOURCE_TRANSPARENT_CONTAINER;
   _offset = offset;
+     unsigned saved_depth2 = actx->pinfo->dissection_depth;
+     unsigned saved_nesting2 = p_get_proto_depth(actx->pinfo, proto_s1ap);
      TRY {
 
   _offset = dissect_per_sequence(tvb, _offset, actx, tree, hf_index,
                                    ett_s1ap_TargeteNB_ToSourceeNB_TransparentContainer, TargeteNB_ToSourceeNB_TransparentContainer_sequence);
   } CATCH_ALL {
+    actx->pinfo->dissection_depth = saved_depth2;
+    p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting2);
     show_exception(tvb, actx->pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
   }
   ENDTRY;
@@ -627,18 +635,26 @@ Port-Number TYPE = FT_UINT16 DISPLAY = BASE_DEC
         /* 9.2.1.7 Source eNB to Target eNB Transparent Container */
         if ((s1ap_is_nbiot_ue(actx->pinfo) && (g_s1ap_dissect_lte_container_as == S1AP_LTE_CONTAINER_AUTOMATIC)) ||
             (g_s1ap_dissect_lte_container_as == S1AP_LTE_CONTAINER_NBIOT)) {
+          unsigned saved_depth3 = actx->pinfo->dissection_depth;
+          unsigned saved_nesting3 = p_get_proto_depth(actx->pinfo, proto_s1ap);
           TRY {
             dissect_lte_rrc_HandoverPreparationInformation_NB_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
           }
           CATCH_BOUNDS_ERRORS {
+            actx->pinfo->dissection_depth = saved_depth3;
+            p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting3);
             show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
           }
           ENDTRY;
         } else {
+          unsigned saved_depth4 = actx->pinfo->dissection_depth;
+          unsigned saved_nesting4 = p_get_proto_depth(actx->pinfo, proto_s1ap);
           TRY {
             dissect_lte_rrc_HandoverPreparationInformation_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
           }
           CATCH_BOUNDS_ERRORS {
+            actx->pinfo->dissection_depth = saved_depth4;
+            p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting4);
             show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
           }
           ENDTRY;
@@ -646,13 +662,19 @@ Port-Number TYPE = FT_UINT16 DISPLAY = BASE_DEC
         break;
       case TARGET_TO_SOURCE_TRANSPARENT_CONTAINER:
         /* 9.2.1.8 Target eNB to Source eNB Transparent Container */
+        {
+          unsigned saved_depth5 = actx->pinfo->dissection_depth;
+          unsigned saved_nesting5 = p_get_proto_depth(actx->pinfo, proto_s1ap);
           TRY {
             dissect_lte_rrc_HandoverCommand_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
           }
           CATCH_BOUNDS_ERRORS {
+            actx->pinfo->dissection_depth = saved_depth5;
+            p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting5);
             show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
           }
           ENDTRY;
+        }
         break;
       default:
         break;
@@ -671,10 +693,14 @@ Port-Number TYPE = FT_UINT16 DISPLAY = BASE_DEC
   volatile uint32_t saved_offset = offset;
   if (g_s1ap_dissect_container) {
     subtree = proto_item_add_subtree(actx->created_item, ett_s1ap_UE_HistoryInformationFromTheUE);
+    unsigned saved_depth6 = actx->pinfo->dissection_depth;
+    unsigned saved_nesting6 = p_get_proto_depth(actx->pinfo, proto_s1ap);
     TRY {
       dissect_lte_rrc_VisitedCellInfoList_r12_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
     }
     CATCH_BOUNDS_ERRORS {
+      actx->pinfo->dissection_depth = saved_depth6;
+      p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting6);
       show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
     }
     ENDTRY;
@@ -703,10 +729,14 @@ Port-Number TYPE = FT_UINT16 DISPLAY = BASE_DEC
     }
     if (handle) {
       volatile uint32_t saved_offset = offset;
+      unsigned saved_depth7 = actx->pinfo->dissection_depth;
+      unsigned saved_nesting7 = p_get_proto_depth(actx->pinfo, proto_s1ap);
       TRY {
         call_dissector(handle, parameter_tvb, actx->pinfo, subtree);
       }
       CATCH_BOUNDS_ERRORS {
+        actx->pinfo->dissection_depth = saved_depth7;
+        p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting7);
         show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
       }
       ENDTRY;
@@ -818,10 +848,14 @@ if (gcsna_handle) {
     }
     if (handle) {
       volatile uint32_t saved_offset = offset;
+      unsigned saved_depth8 = actx->pinfo->dissection_depth;
+      unsigned saved_nesting8 = p_get_proto_depth(actx->pinfo, proto_s1ap);
       TRY {
         call_dissector(handle, parameter_tvb, actx->pinfo, subtree);
       }
       CATCH_BOUNDS_ERRORS {
+        actx->pinfo->dissection_depth = saved_depth8;
+        p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting8);
         show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
       }
       ENDTRY;
@@ -843,18 +877,26 @@ if (gcsna_handle) {
     volatile uint32_t saved_offset = offset;
     if ((s1ap_is_nbiot_ue(actx->pinfo) && (g_s1ap_dissect_lte_container_as == S1AP_LTE_CONTAINER_AUTOMATIC)) ||
         (g_s1ap_dissect_lte_container_as == S1AP_LTE_CONTAINER_NBIOT)) {
+      unsigned saved_depth9 = actx->pinfo->dissection_depth;
+      unsigned saved_nesting9 = p_get_proto_depth(actx->pinfo, proto_s1ap);
       TRY {
         dissect_lte_rrc_UEPagingCoverageInformation_NB_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
       }
       CATCH_BOUNDS_ERRORS {
+        actx->pinfo->dissection_depth = saved_depth9;
+        p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting9);
         show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
       }
       ENDTRY;
     } else {
+      unsigned saved_depth10 = actx->pinfo->dissection_depth;
+      unsigned saved_nesting10 = p_get_proto_depth(actx->pinfo, proto_s1ap);
       TRY {
         dissect_lte_rrc_UEPagingCoverageInformation_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
       }
       CATCH_BOUNDS_ERRORS {
+        actx->pinfo->dissection_depth = saved_depth10;
+        p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting10);
         show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
       }
       ENDTRY;
@@ -874,10 +916,14 @@ if (gcsna_handle) {
   if (g_s1ap_dissect_container) {
     subtree = proto_item_add_subtree(actx->created_item, ett_s1ap_UE_RLF_Report_Container);
     volatile uint32_t saved_offset = offset;
+    unsigned saved_depth11 = actx->pinfo->dissection_depth;
+    unsigned saved_nesting11 = p_get_proto_depth(actx->pinfo, proto_s1ap);
     TRY {
       dissect_lte_rrc_RLF_Report_r9_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
     }
     CATCH_BOUNDS_ERRORS {
+      actx->pinfo->dissection_depth = saved_depth11;
+      p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting11);
       show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
     }
     ENDTRY;
@@ -896,10 +942,14 @@ if (gcsna_handle) {
   if (g_s1ap_dissect_container) {
     subtree = proto_item_add_subtree(actx->created_item, ett_s1ap_UE_RLF_Report_Container_for_extended_bands);
     volatile uint32_t saved_offset = offset;
+    unsigned saved_depth12 = actx->pinfo->dissection_depth;
+    unsigned saved_nesting12 = p_get_proto_depth(actx->pinfo, proto_s1ap);
     TRY {
       dissect_lte_rrc_RLF_Report_v9e0_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
     }
     CATCH_BOUNDS_ERRORS {
+      actx->pinfo->dissection_depth = saved_depth12;
+      p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting12);
       show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
     }
     ENDTRY;
@@ -916,10 +966,14 @@ if (gcsna_handle) {
   if (g_s1ap_dissect_container) {
     subtree = proto_item_add_subtree(actx->created_item, ett_s1ap_NB_IoT_RLF_Report_Container);
     volatile uint32_t saved_offset = offset;
+    unsigned saved_depth13 = actx->pinfo->dissection_depth;
+    unsigned saved_nesting13 = p_get_proto_depth(actx->pinfo, proto_s1ap);
     TRY {
       dissect_lte_rrc_RLF_Report_NB_r16_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
     }
     CATCH_BOUNDS_ERRORS {
+      actx->pinfo->dissection_depth = saved_depth13;
+      p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting13);
       show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
     }
     ENDTRY;
@@ -938,10 +992,14 @@ if (gcsna_handle) {
   if (g_s1ap_dissect_container) {
     subtree = proto_item_add_subtree(actx->created_item, ett_s1ap_UE_RLF_Report_Container);
     volatile uint32_t saved_offset = offset;
+    unsigned saved_depth14 = actx->pinfo->dissection_depth;
+    unsigned saved_nesting14 = p_get_proto_depth(actx->pinfo, proto_s1ap);
     TRY {
       dissect_lte_rrc_RLF_Report_r9_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
     }
     CATCH_BOUNDS_ERRORS {
+      actx->pinfo->dissection_depth = saved_depth14;
+      p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting14);
       show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
     }
     ENDTRY;
@@ -1139,10 +1197,14 @@ RecommendedCellItem/timeStayedInCell DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=U
   if (g_s1ap_dissect_container) {
     subtree = proto_item_add_subtree(actx->created_item, ett_s1ap_LastVisitedNGRANCellInformation);
     volatile uint32_t saved_offset = offset;
+    unsigned saved_depth15 = actx->pinfo->dissection_depth;
+    unsigned saved_nesting15 = p_get_proto_depth(actx->pinfo, proto_s1ap);
     TRY {
       dissect_ngap_LastVisitedNGRANCellInformation_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
     }
     CATCH_BOUNDS_ERRORS {
+      actx->pinfo->dissection_depth = saved_depth15;
+      p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting15);
       show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
     }
     ENDTRY;
@@ -1159,10 +1221,14 @@ RecommendedCellItem/timeStayedInCell DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=U
   if (g_s1ap_dissect_container) {
     subtree = proto_item_add_subtree(actx->created_item, ett_s1ap_LastVisitedUTRANCellInformation);
     volatile uint32_t saved_offset = offset;
+    unsigned saved_depth16 = actx->pinfo->dissection_depth;
+    unsigned saved_nesting16 = p_get_proto_depth(actx->pinfo, proto_s1ap);
     TRY {
       dissect_ranap_LastVisitedUTRANCell_Item_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
     }
     CATCH_BOUNDS_ERRORS {
+      actx->pinfo->dissection_depth = saved_depth16;
+      p_set_proto_depth(actx->pinfo, proto_s1ap, saved_nesting16);
       show_exception(parameter_tvb, actx->pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
     }
     ENDTRY;
