@@ -84,3 +84,19 @@ GlobalGNB-ID/gNB-ID gNB-ID_choice
 # vi: set shiftwidth=2 tabstop=8 expandtab:
 # :indentSize=2:tabSize=8:noTabs=true:
 #
+
+#.FN_BODY RANParameter-Definition
+  /* Bound the nesting: a RANParameter-Definition can hold a list of RANParameter-Definitions */
+  offset = rc_v3_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_rc_v3_RANParameter_Definition, RANParameter_Definition_sequence);
+
+#.FN_BODY RANParameter-ValueType
+  /* Bound the nesting: a RANParameter-ValueType can hold a structure of RANParameter-ValueTypes */
+  offset = rc_v3_nested_choice(tvb, offset, actx, tree, hf_index,
+      ett_rc_v3_RANParameter_ValueType, RANParameter_ValueType_choice);
+
+#.FN_BODY RANParameter-Testing-Item
+  /* Bound the nesting: a RANParameter-Testing-Item can hold a list of RANParameter-Testing-Items */
+  offset = rc_v3_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_rc_v3_RANParameter_Testing_Item, RANParameter_Testing_Item_sequence);
+

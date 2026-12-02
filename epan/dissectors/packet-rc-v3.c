@@ -20,6 +20,9 @@
 #include <epan/packet.h>
 #include <epan/strutil.h>
 #include <epan/asn1.h>
+#include <epan/expert.h>
+#include <epan/exceptions.h>
+#include <epan/proto_data.h>
 #include <wsutil/array.h>
 
 #include "packet-e2ap.h"
@@ -520,6 +523,12 @@ static int hf_rc_v3_SupportedSULBandList_item;    /* SupportedSULFreqBandItem */
 
 static int hf_rc_v3_timestamp_string;
 
+static expert_field ei_rc_v3_too_deep;
+
+/* Nesting limit for the recursive RANParameter types (definition, value
+ * type and testing item). Real parameter trees are only a few levels deep. */
+#define RC_V3_MAX_PARAMETER_NESTING 8
+
 
 static int ett_rc_v3_NeighborCell_List;
 static int ett_rc_v3_NeighborCell_Item;
@@ -836,6 +845,58 @@ static int dissect_E2SM_RC_QueryDefinition_PDU(tvbuff_t *tvb _U_, packet_info *p
 static int dissect_E2SM_RC_QueryHeader_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tree *tree _U_, void *data _U_);
 
 
+
+static bool
+rc_v3_nesting_too_deep(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, unsigned nesting)
+{
+  if (nesting < RC_V3_MAX_PARAMETER_NESTING) {
+    return false;
+  }
+  proto_tree_add_expert(tree, actx->pinfo, &ei_rc_v3_too_deep, tvb, offset >> 3, 0);
+  return true;
+}
+
+/* Dissect a RANParameter type that can contain itself, with a per-packet
+ * nesting counter that is restored even when the nested value throws. */
+static uint32_t
+rc_v3_nested_sequence(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                    int ett_index, const per_sequence_t *sequence)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_rc_v3);
+  volatile uint32_t new_offset = offset;
+
+  if (rc_v3_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting + 1);
+  TRY {
+    new_offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index, ett_index, sequence);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
+
+static uint32_t
+rc_v3_nested_choice(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                  int ett_index, const per_choice_t *choice)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_rc_v3);
+  volatile uint32_t new_offset = offset;
+
+  if (rc_v3_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting + 1);
+  TRY {
+    new_offset = dissect_per_choice(tvb, offset, actx, tree, hf_index, ett_index, choice, NULL);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
 
 /*--- Cyclic dependencies ---*/
 
@@ -1673,8 +1734,10 @@ static unsigned
 dissect_rc_v3_RANParameter_Testing_Item(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // RANParameter-Testing-Item -> RANParameter-Testing-Item/ranParameter-Type -> RANParameter-Testing-Item-Choice-List -> RANParameter-Testing-LIST -> RANParameter-Testing-Item
   increment_dissection_depth_by_n(actx->pinfo, 4);
-  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
-                                   ett_rc_v3_RANParameter_Testing_Item, RANParameter_Testing_Item_sequence);
+  /* Bound the nesting: a RANParameter-Testing-Item can hold a list of RANParameter-Testing-Items */
+  offset = rc_v3_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_rc_v3_RANParameter_Testing_Item, RANParameter_Testing_Item_sequence);
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 4);
   return offset;
@@ -2663,8 +2726,10 @@ static unsigned
 dissect_rc_v3_RANParameter_Definition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // RANParameter-Definition -> RANParameter-Definition-Choice -> RANParameter-Definition-Choice-LIST -> RANParameter-Definition-Choice-LIST/ranParameter-List -> RANParameter-Definition-Choice-LIST-Item -> RANParameter-Definition
   increment_dissection_depth_by_n(actx->pinfo, 5);
-  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
-                                   ett_rc_v3_RANParameter_Definition, RANParameter_Definition_sequence);
+  /* Bound the nesting: a RANParameter-Definition can hold a list of RANParameter-Definitions */
+  offset = rc_v3_nested_sequence(tvb, offset, actx, tree, hf_index,
+      ett_rc_v3_RANParameter_Definition, RANParameter_Definition_sequence);
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 5);
   return offset;
@@ -2818,9 +2883,10 @@ static unsigned
 dissect_rc_v3_RANParameter_ValueType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // RANParameter-ValueType -> RANParameter-ValueType-Choice-Structure -> RANParameter-STRUCTURE -> RANParameter-STRUCTURE/sequence-of-ranParameters -> RANParameter-STRUCTURE-Item -> RANParameter-ValueType
   increment_dissection_depth_by_n(actx->pinfo, 5);
-  offset = dissect_per_choice(tvb, offset, actx, tree, hf_index,
-                                 ett_rc_v3_RANParameter_ValueType, RANParameter_ValueType_choice,
-                                 NULL);
+  /* Bound the nesting: a RANParameter-ValueType can hold a structure of RANParameter-ValueTypes */
+  offset = rc_v3_nested_choice(tvb, offset, actx, tree, hf_index,
+      ett_rc_v3_RANParameter_ValueType, RANParameter_ValueType_choice);
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 5);
   return offset;
@@ -5788,6 +5854,7 @@ dissect_rc_v3_T_ranFunction_E2SM_OID(tvbuff_t *tvb _U_, uint32_t offset _U_, asn
   e2ap_update_ran_function_mapping(actx->pinfo, tree, parameter_tvb,
                                    (char*)tvb_get_string_enc(actx->pinfo->pool, parameter_tvb, 0,
 				   tvb_captured_length(parameter_tvb), ENC_ASCII));
+
 
 
 
@@ -8926,12 +8993,19 @@ void proto_register_rc_v3(void) {
     &ett_rc_v3_SupportedSULFreqBandItem,
   };
 
+  static ei_register_info ei[] = {
+    { &ei_rc_v3_too_deep, { "rc-v3.too_deep", PI_MALFORMED, PI_ERROR, "RANParameter nesting too deep", EXPFILL }},
+  };
+  expert_module_t *expert_rc_v3;
+
 
   /* Register protocol */
   proto_rc_v3 = proto_register_protocol("RC V3", "RCv3", "rc-v3");
   /* Register fields and subtrees */
   proto_register_field_array(proto_rc_v3, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_rc_v3 = expert_register_protocol(proto_rc_v3);
+  expert_register_field_array(expert_rc_v3, ei, array_length(ei));
 }
 
 /*

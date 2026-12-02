@@ -15,6 +15,9 @@
 #include <epan/packet.h>
 #include <epan/strutil.h>
 #include <epan/asn1.h>
+#include <epan/expert.h>
+#include <epan/exceptions.h>
+#include <epan/proto_data.h>
 #include <wsutil/array.h>
 
 #include "packet-e2ap.h"
@@ -32,6 +35,12 @@ static int proto_rc_v3;
 #include "packet-rc-v3-hf.c"
 
 static int hf_rc_v3_timestamp_string;
+
+static expert_field ei_rc_v3_too_deep;
+
+/* Nesting limit for the recursive RANParameter types (definition, value
+ * type and testing item). Real parameter trees are only a few levels deep. */
+#define RC_V3_MAX_PARAMETER_NESTING 8
 
 
 #include "packet-rc-v3-ett.c"
@@ -53,6 +62,58 @@ static int dissect_E2SM_RC_QueryDefinition_PDU(tvbuff_t *tvb _U_, packet_info *p
 static int dissect_E2SM_RC_QueryHeader_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tree *tree _U_, void *data _U_);
 
 
+
+static bool
+rc_v3_nesting_too_deep(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, unsigned nesting)
+{
+  if (nesting < RC_V3_MAX_PARAMETER_NESTING) {
+    return false;
+  }
+  proto_tree_add_expert(tree, actx->pinfo, &ei_rc_v3_too_deep, tvb, offset >> 3, 0);
+  return true;
+}
+
+/* Dissect a RANParameter type that can contain itself, with a per-packet
+ * nesting counter that is restored even when the nested value throws. */
+static uint32_t
+rc_v3_nested_sequence(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                    int ett_index, const per_sequence_t *sequence)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_rc_v3);
+  volatile uint32_t new_offset = offset;
+
+  if (rc_v3_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting + 1);
+  TRY {
+    new_offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index, ett_index, sequence);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
+
+static uint32_t
+rc_v3_nested_choice(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree *tree, int hf_index,
+                  int ett_index, const per_choice_t *choice)
+{
+  unsigned nesting = p_get_proto_depth(actx->pinfo, proto_rc_v3);
+  volatile uint32_t new_offset = offset;
+
+  if (rc_v3_nesting_too_deep(tvb, offset, actx, tree, nesting))
+    return offset;
+  p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting + 1);
+  TRY {
+    new_offset = dissect_per_choice(tvb, offset, actx, tree, hf_index, ett_index, choice, NULL);
+  }
+  FINALLY {
+    p_set_proto_depth(actx->pinfo, proto_rc_v3, nesting);
+  }
+  ENDTRY;
+  return new_offset;
+}
 
 #include "packet-rc-v3-fn.c"
 
@@ -107,12 +168,19 @@ void proto_register_rc_v3(void) {
 #include "packet-rc-v3-ettarr.c"
   };
 
+  static ei_register_info ei[] = {
+    { &ei_rc_v3_too_deep, { "rc-v3.too_deep", PI_MALFORMED, PI_ERROR, "RANParameter nesting too deep", EXPFILL }},
+  };
+  expert_module_t *expert_rc_v3;
+
 
   /* Register protocol */
   proto_rc_v3 = proto_register_protocol("RC V3", "RCv3", "rc-v3");
   /* Register fields and subtrees */
   proto_register_field_array(proto_rc_v3, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_rc_v3 = expert_register_protocol(proto_rc_v3);
+  expert_register_field_array(expert_rc_v3, ei, array_length(ei));
 }
 
 /*
