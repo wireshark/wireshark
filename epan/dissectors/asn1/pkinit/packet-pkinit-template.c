@@ -15,6 +15,7 @@
 #include <epan/oids.h>
 #include <epan/asn1.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <wsutil/array.h>
 
 #include "packet-ber.h"
@@ -41,6 +42,18 @@ static int dissect_KerberosV5Spec2_KerberosTime(bool implicit_tag _U_, tvbuff_t 
 static int dissect_KerberosV5Spec2_Realm(bool implicit_tag _U_, tvbuff_t *tvb, int offset,  asn1_ctx_t *actx, proto_tree *tree, int hf_index _U_);
 static int dissect_KerberosV5Spec2_PrincipalName(bool implicit_tag _U_, tvbuff_t *tvb, int offset,  asn1_ctx_t *actx, proto_tree *tree, int hf_index _U_);
 static int dissect_pkinit_PKAuthenticator_Win2k(bool implicit_tag _U_, tvbuff_t *tvb _U_, int offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
+
+static const uint8_t pkinit_win2k_flag = 1;
+
+/* Also run when an exception ends the dissection of the PA-PK-AS-REQ-Win2k */
+static void
+pkinit_win2k_cleanup(void *arg)
+{
+  packet_info *pinfo = (packet_info *)arg;
+
+  if (pinfo)
+    p_remove_proto_data(pinfo->pool, pinfo, proto_pkinit, 0);
+}
 
 #include "packet-pkinit-fn.c"
 
