@@ -4646,6 +4646,8 @@ decompression_failure:
  * TODO: Reassembly, handle more than one message in a tcp segment.
  */
 
+#define SIGCOMP_TCP_MAX_DATA_SOURCES 64
+
 static int
 dissect_sigcomp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *_data _U_)
 {
@@ -4654,6 +4656,7 @@ dissect_sigcomp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *_
     tvbuff_t   *unescaped_tvb;
 
     uint8_t    *buff;
+    uint8_t    *buff_all;
     int         offset = 0;
     int         length;
     uint8_t     octet;
@@ -4661,6 +4664,9 @@ dissect_sigcomp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *_
     int         i;
     int         n;
     bool        end_off_message;
+    int         used = 0;
+    unsigned    num_msgs = 0;
+    bool        found_delimiter = false;
 
     top_tree = tree;
 
@@ -4677,13 +4683,22 @@ dissect_sigcomp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *_
      return offset;
 
     /* Search for delimiter 0xffff in the remain tvb buffer */
-    length = tvb_reported_length_remaining(tvb, offset);
-    for (i=0; i<(length-1); ++i) {
-        /* Loop end criteria is (length-1) because we take 2 bytes each loop */
-        data = tvb_get_ntohs(tvb, offset+i);
-        if (0xffff == data) break;
+    {
+        /* Use the tvb search, which is much cheaper than a byte loop
+         * because this is called again for every added TCP segment. */
+        unsigned pos = (unsigned)offset;
+        unsigned found;
+        unsigned captured = tvb_captured_length(tvb);
+
+        while (tvb_find_uint8_remaining(tvb, pos, 0xff, &found)) {
+            if (found + 1 < captured && tvb_get_uint8(tvb, found + 1) == 0xff) {
+                found_delimiter = true;
+                break;
+            }
+            pos = found + 1;
+        }
     }
-    if (i >= (length-1)) {
+    if (!found_delimiter) {
         /* SIGCOMP may be subdissector of SIP, so we use
          * pinfo->saved_can_desegment to determine whether do desegment
          * as well as pinfo->can_desegment */
@@ -4702,13 +4717,17 @@ dissect_sigcomp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *_
 
     length = tvb_reported_length(tvb);
 
+    /* One buffer for all messages in this segment: unescaping never
+     * produces more bytes than it consumes. */
+    buff_all = (uint8_t *)wmem_alloc(pinfo->pool, length-offset);
+
 try_again:
     /* create display subtree for the protocol */
     ti = proto_tree_add_item(tree, proto_sigcomp, tvb, 0, -1, ENC_NA);
     sigcomp_tree = proto_item_add_subtree(ti, ett_sigcomp);
     i=0;
     end_off_message = false;
-    buff = (uint8_t *)wmem_alloc(pinfo->pool, length-offset);
+    buff = buff_all + used;
     if (udvm_print_detail_level>2)
         proto_tree_add_item(sigcomp_tree, hf_sigcomp_starting_to_remove_escape_digits, tvb, offset, -1, ENC_NA);
     while ((offset < length) && (end_off_message == false)) {
@@ -4775,8 +4794,12 @@ try_again:
         offset++;
     }
     unescaped_tvb = tvb_new_child_real_data(tvb, buff,i,i);
+    used += i;
 
-    add_new_data_source(pinfo, unescaped_tvb, "Unescaped Data handed to the SigComp dissector");
+    /* add_new_data_source() is linear in the number of data sources, so
+     * only the first messages of a segment get one. */
+    if (num_msgs++ < SIGCOMP_TCP_MAX_DATA_SOURCES)
+        add_new_data_source(pinfo, unescaped_tvb, "Unescaped Data handed to the SigComp dissector");
 
     proto_tree_add_item(sigcomp_tree, hf_sigcomp_data_for_sigcomp_dissector, unescaped_tvb, 0, -1, ENC_NA);
     if (end_off_message == true) {
