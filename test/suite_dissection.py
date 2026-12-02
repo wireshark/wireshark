@@ -137706,7 +137706,11 @@ class TestDissectRsl:
 
     def test_rsl_frames(self, cmd_tshark, capture_file, test_env):
         '''All 204 RSL frames decode without malformed packets or error
-        expert infos, in one and two passes and with the preferences.'''
+        expert infos, in one and two passes and with the preferences,
+        except frame 148 (30 nested Erroneous Message IEs), whose nesting
+        is limited to 4 levels with an "Erroneous Message nested too
+        deeply" expert info ("RSL: Fix the dissection depth leak through
+        Erroneous Message IEs").'''
         for opts in ((), ('-2',), self.NANO + ('-2',),
                      self.NANO + ('-o', 'gsm_abis_rsl.use_osmocom_rsl:TRUE')):
             stdout = subprocess.check_output((cmd_tshark, *opts,
@@ -137717,9 +137721,9 @@ class TestDissectRsl:
             stdout = subprocess.check_output((cmd_tshark, *opts,
                     '-r', capture_file('rsl_coverage.pcap.gz'),
                     '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
-                    '-Tfields', '-eframe.number',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
                 ), encoding='utf-8', env=test_env, timeout=120)
-            assert count_output(stdout) == 0
+            assert stdout.splitlines() == ['148\tErroneous Message nested too deeply']
 
     def test_rsl_rach_load(self, cmd_tshark, capture_file, test_env):
         '''The RACH Load IE returns the offset after the whole IE, so the
@@ -137751,7 +137755,11 @@ class TestDissectRsl:
         embedded ip.access message is dropped without "Use nanoBTS
         definitions" (frame 146: no IEs, no RTP conversation) and
         decoded with it; the inner message does not take the 0x1c 0x55
-        of the outer one (frame 147); 30 nested messages (frame 148).'''
+        of the outer one (frame 147); 30 nested messages (frame 148): the
+        nesting is limited to 4 levels ("RSL: Fix the dissection depth
+        leak through Erroneous Message IEs"), the fifth message is not
+        dissected and has the "Erroneous Message nested too deeply" expert
+        info.'''
         flds = ('frame.number', 'gsm_abis_rsl.msg_type',
                 'gsm_abis_rsl.ipacc.local_ip', 'gsm_abis_rsl.ipacc.local_port',
                 'gsm_abis_rsl.ipacc.conn_id')
@@ -137765,8 +137773,7 @@ class TestDissectRsl:
         out = self.fields(cmd_tshark, capture_file, test_env,
                           'frame.number == 148', 'gsm_abis_rsl.msg_type')
         types = out[0].split(',')
-        assert len(types) == 31
-        assert types.count('0x1c') == 30 and types[-1] == '0x04'
+        assert types == ['0x1c'] * 5
 
     def test_rsl_physical_context(self, cmd_tshark, capture_file, test_env):
         '''Physical Context IEs of the three known inner types are

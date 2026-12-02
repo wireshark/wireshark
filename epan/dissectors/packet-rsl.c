@@ -27,6 +27,8 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
 
@@ -281,6 +283,7 @@ static expert_field ei_rsl_speech_or_data_indicator;
 static expert_field ei_rsl_facility_information_element_3gpp_ts_44071;
 static expert_field ei_rsl_embedded_message_tfo_configuration;
 static expert_field ei_rsl_mobile_allocation_deprecated;
+static expert_field ei_rsl_msg_nesting;
 
 static proto_tree *top_tree;
 static dissector_handle_t rsl_handle;
@@ -2647,6 +2650,25 @@ dissect_rsl_ie_ms_timing_offset(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
  * This information element is used to carry a complete A-bis interface message
  * which was considered erroneous at reception.
  */
+#define RSL_MAX_ERR_MSG_NESTING 4
+
+/* The nested message may throw: restore the depth counters in any case. */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_rsl_nested_msg(tvbuff_t *msg_tvb, packet_info *pinfo, proto_tree *ie_tree, unsigned nesting)
+{
+    p_set_proto_depth(pinfo, proto_rsl, nesting + 1);
+    increment_dissection_depth(pinfo);
+    TRY {
+        dissct_rsl_msg(msg_tvb, pinfo, ie_tree, 0);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_rsl, nesting);
+    }
+    ENDTRY;
+}
+
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_rsl_ie_err_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, bool is_mandatory)
@@ -2655,6 +2677,7 @@ dissect_rsl_ie_err_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int 
     proto_tree *ie_tree;
 
     unsigned    length;
+    unsigned    nesting;
     uint8_t     ie_id;
     tvbuff_t   *msg_tvb;
 
@@ -2677,8 +2700,14 @@ dissect_rsl_ie_err_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int 
     offset++;
 
     /* Received Message, within the IE only */
+    nesting = p_get_proto_depth(pinfo, proto_rsl);
+    if (nesting >= RSL_MAX_ERR_MSG_NESTING ||
+        wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth) {
+        proto_tree_add_expert(ie_tree, pinfo, &ei_rsl_msg_nesting, tvb, offset, length);
+        return offset + length;
+    }
     msg_tvb = tvb_new_subset_length(tvb, offset, length);
-    dissct_rsl_msg(msg_tvb, pinfo, ie_tree, 0);
+    dissect_rsl_nested_msg(msg_tvb, pinfo, ie_tree, nesting);
 
     return offset + length;
 }
@@ -4015,7 +4044,6 @@ dissct_rsl_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
     }
     offset++;
 
-    increment_dissection_depth(pinfo);
     switch (msg_type) {
 /* Radio Link Layer Management messages */
     /* 8.3.1 DATA REQUEST */
@@ -4669,8 +4697,6 @@ dissct_rsl_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
     default:
         break;
     }
-    decrement_dissection_depth(pinfo);
-
     return offset;
 
 }
@@ -5542,6 +5568,8 @@ void proto_register_rsl(void)
       { &ei_rsl_mobile_allocation_deprecated, { "gsm_abis_rsl.mobile_allocation_deprecated", PI_PROTOCOL, PI_NOTE,
                                                 "3GPP TS 24.008 Mobile Allocation IE shall for compatibility reasons "
                                                 "be included but empty (see 3GPP TS 48.058, section 9.3.5)", EXPFILL }},
+      { &ei_rsl_msg_nesting, { "gsm_abis_rsl.msg_nesting", PI_MALFORMED, PI_ERROR,
+                               "Erroneous Message nested too deeply", EXPFILL }},
     };
 
     module_t *rsl_module;
