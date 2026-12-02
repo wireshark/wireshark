@@ -109,7 +109,7 @@ NegotiationToken
    * If we saw a mechType we need to store it in case the negTokenTarg
    * does not provide a supportedMech.
    */
-  if(saw_mechanism){
+  if(saw_mechanism && !PINFO_FD_VISITED(actx->pinfo)){
     conversation = find_or_create_conversation(actx->pinfo);
     conversation_add_proto_data(conversation, proto_spnego, next_level_value);
   }
@@ -144,7 +144,7 @@ NegotiationToken
    * it will override any mechType we might have picked up from the
    * negTokenInit.
    */
-  if(saw_mechanism){
+  if(saw_mechanism && !PINFO_FD_VISITED(actx->pinfo)){
     conversation = find_or_create_conversation(actx->pinfo);
     conversation_add_proto_data(conversation, proto_spnego, next_level_value);
   }

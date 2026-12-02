@@ -20,6 +20,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/expert.h>
 #include <epan/asn1.h>
 #include <epan/conversation.h>
@@ -1242,6 +1243,41 @@ dissect_spnego_krb5_wrap(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
 
 /* Spnego stuff from here */
 
+/*
+ * Dissect a token with the nesting counter raised, and restore the
+ * counter even if the dissection throws an exception that a caller
+ * further up catches.
+ */
+static int
+dissect_spnego_nested_wrap(tvbuff_t *tvb, packet_info *pinfo, asn1_ctx_t *asn1_ctx, proto_tree *tree, unsigned depth)
+{
+  volatile int offset = 0;
+
+  p_set_proto_depth(pinfo, proto_spnego, depth + 1);
+  TRY {
+    offset = dissect_spnego_InitialContextToken(false, tvb, 0, asn1_ctx, tree, -1);
+  }
+  FINALLY {
+    p_set_proto_depth(pinfo, proto_spnego, depth);
+  }
+  ENDTRY;
+
+  return offset;
+}
+
+static void
+dissect_spnego_nested_token(tvbuff_t *tvb, packet_info *pinfo, asn1_ctx_t *asn1_ctx, proto_tree *tree, unsigned depth)
+{
+  p_set_proto_depth(pinfo, proto_spnego, depth + 1);
+  TRY {
+    dissect_spnego_NegotiationToken(false, tvb, 0, asn1_ctx, tree, -1);
+  }
+  FINALLY {
+    p_set_proto_depth(pinfo, proto_spnego, depth);
+  }
+  ENDTRY;
+}
+
 static int
 dissect_spnego_wrap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
@@ -1277,9 +1313,7 @@ dissect_spnego_wrap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
    * ASN1 code added to spnego.asn to handle this.
    */
 
-  p_set_proto_depth(pinfo, proto_spnego, depth + 1);
-  offset = dissect_spnego_InitialContextToken(false, tvb, offset, &asn1_ctx , subtree, -1);
-  p_set_proto_depth(pinfo, proto_spnego, depth);
+  offset = dissect_spnego_nested_wrap(tvb, pinfo, &asn1_ctx, subtree, depth);
 
   return offset;
 }
@@ -1354,9 +1388,7 @@ dissect_spnego(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void*
    * as well. Naughty, naughty.
    *
    */
-  p_set_proto_depth(pinfo, proto_spnego, depth + 1);
-  dissect_spnego_NegotiationToken(false, tvb, offset, &asn1_ctx, subtree, -1);
-  p_set_proto_depth(pinfo, proto_spnego, depth);
+  dissect_spnego_nested_token(tvb, pinfo, &asn1_ctx, subtree, depth);
   return tvb_captured_length(tvb);
 }
 
