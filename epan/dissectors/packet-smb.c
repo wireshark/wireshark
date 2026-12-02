@@ -904,6 +904,7 @@ static expert_field ei_smb_info_level_not_understood;
 static expert_field ei_smb_ea_list_length_too_short;
 static expert_field ei_smb_dfs_referral_string_past_end;
 static expert_field ei_smb_andx_chain_too_long;
+static expert_field ei_smb_dfs_referral_too_many_strings;
 
 static int smb_tap;
 static int smb_eo_tap;
@@ -1950,6 +1951,7 @@ smb_get_unicode_or_ascii_string(wmem_allocator_t *scope, tvbuff_t *tvb, int *off
 }
 
 typedef struct _smb_uid_t {
+	uint32_t uid;		/* UID the account is logged in as, set when stored in uid_tree */
 	char *domain;
 	char *account;
 	int   logged_in;
@@ -2895,6 +2897,32 @@ struct negprot_dialects {
 	char *name[MAX_DIALECTS+1];
 };
 
+/*
+ * Whether the conversation is using raw NTLMSSP (no security blob in the
+ * session setup response) depends on the frames seen before this one, so
+ * remember the value that was in effect on the first pass and use it on
+ * later passes instead of the state left by the whole conversation.
+ */
+#define SMB_RAW_NTLMSSP_KEY 1
+static bool
+smb_is_raw_ntlmssp(packet_info *pinfo, const smb_info_t *si)
+{
+	bool *raw;
+
+	if (!si || !si->ct)
+		return false;
+
+	raw = (bool *)p_get_proto_data(wmem_file_scope(), pinfo, proto_smb, SMB_RAW_NTLMSSP_KEY);
+	if (!pinfo->fd->visited) {
+		if (!raw) {
+			raw = wmem_new(wmem_file_scope(), bool);
+			p_add_proto_data(wmem_file_scope(), pinfo, proto_smb, SMB_RAW_NTLMSSP_KEY, raw);
+		}
+		*raw = si->ct->raw_ntlmssp;
+	}
+	return raw ? *raw : si->ct->raw_ntlmssp;
+}
+
 static int
 dissect_negprot_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_tree *smb_tree _U_, smb_info_t *si)
 {
@@ -3362,7 +3390,7 @@ dissect_negprot_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, in
 					gssapi_handle, gssapi_tvb, pinfo,
 					gssapi_tree);
 
-				if (si->ct)
+				if (si->ct && !pinfo->fd->visited)
 				  si->ct->raw_ntlmssp = 0;
 
 				COUNT_BYTES(bc);
@@ -3375,7 +3403,7 @@ dissect_negprot_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, in
 			   * right things ...
 			   */
 
-			if (si->ct)
+			if (si->ct && !pinfo->fd->visited)
 				si->ct->raw_ntlmssp = 1;
 
 			}
@@ -3617,7 +3645,7 @@ dissect_tree_connect_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 }
 
 static int
-dissect_smb_uid(tvbuff_t *tvb, proto_tree *parent_tree, int offset, smb_info_t *si)
+dissect_smb_uid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, int offset, smb_info_t *si)
 {
 	proto_item *item, *subitem;
 	proto_tree *tree;
@@ -3626,7 +3654,19 @@ dissect_smb_uid(tvbuff_t *tvb, proto_tree *parent_tree, int offset, smb_info_t *
 	item = proto_tree_add_uint(parent_tree, hf_smb_uid, tvb, offset, 2, si->uid);
 	tree = proto_item_add_subtree(item, ett_smb_uid);
 
-	smb_uid = (smb_uid_t *)wmem_tree_lookup32(si->ct->uid_tree, si->uid);
+	{
+		uint32_t uid32 = (uint32_t)si->uid;
+		uint32_t frame32 = pinfo->num;
+		wmem_tree_key_t key[] = {
+			{ 1, &uid32 },
+			{ 1, &frame32 },
+			{ 0, NULL }
+		};
+		smb_uid = (smb_uid_t *)wmem_tree_lookup32_array_le(si->ct->uid_tree, key);
+		/* The "le" lookup can return the entry of a lower UID. */
+		if (smb_uid && smb_uid->uid != uid32)
+			smb_uid = NULL;
+	}
 	if (smb_uid) {
 		if (smb_uid->domain && smb_uid->account)
 			proto_item_append_text(item, "  (");
@@ -4355,7 +4395,7 @@ dissect_smb_fid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset,
 		proto_item_set_generated(it);
 	if (is_displayed)
 		col_append_fstr(pinfo->cinfo, COL_INFO, ", FID: 0x%04x", fid);
-	if (sip)
+	if (sip && !pinfo->fd->visited)
 		sip->fid = fid;  /* For the response */
 
 	if ((!pinfo->fd->visited) && is_created) {
@@ -4419,7 +4459,7 @@ dissect_smb_fid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset,
 	if (fid_info->type)
 		is_dir = (fid_info->type == SMB_FID_TYPE_DIR) ? true : false;
 
-	if (fid_info->opened_in && pinfo->fd->visited) {
+	if (fid_info->opened_in) {
 		if (fid_info->fsi && fid_info->fsi->filename) {
 			it = proto_tree_add_string(tr, hf_smb_file_name, tvb, 0, 0, fid_info->fsi->filename);
 			proto_item_set_generated(it);
@@ -4470,7 +4510,7 @@ dissect_open_file_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 
 	fid_info = dissect_smb_fid(tvb, pinfo, tree, offset, 2, fid, true, false, false, true, si);
 
-	if (fid_info) {
+	if (fid_info && !pinfo->fd->visited) {
 		/* This command is used to create and open a new file or open
 		and truncate an existing file to zero length */
 		fid_info->end_of_file = 0;
@@ -4659,7 +4699,7 @@ dissect_create_file_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 		proto_item_append_text(smb_tree, ", FID: 0x%04x", fid);
 
 	fid_info = dissect_smb_fid(tvb, pinfo, tree, offset, 2, fid, true, false, false, true, si);
-	if (fid_info) {
+	if (fid_info && !pinfo->fd->visited) {
 		/* This command is used to create and open a new file or open
 		and truncate an existing file to zero length */
 		fid_info->end_of_file = 0;
@@ -7333,7 +7373,7 @@ dissect_open_andx_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 
 	/* File Size */
 	/* We store the file_size in the fid_info */
-	if (fid_info) {
+	if (fid_info && !pinfo->fd->visited) {
 		fid_info->end_of_file = (uint64_t) tvb_get_letohl(tvb, offset);
 	}
 	proto_tree_add_item(tree, hf_smb_file_size, tvb, offset, 4, ENC_LITTLE_ENDIAN);
@@ -7349,22 +7389,22 @@ dissect_open_andx_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 	   Try to remember the type of this fid so that we can dissect
 	   any future security descriptor (access mask) properly
 	*/
-	if (fid_info) {
+	if (fid_info && !pinfo->fd->visited) {
 		fid_info->type = SMB_FID_TYPE_UNKNOWN;
 	}
 	if (ftype == 0) {
 		if (isdir == 0) {
-			if (fid_info) {
+			if (fid_info && !pinfo->fd->visited) {
 				fid_info->type = SMB_FID_TYPE_FILE;
 			}
 		} else {
-			if (fid_info) {
+			if (fid_info && !pinfo->fd->visited) {
 				fid_info->type = SMB_FID_TYPE_DIR;
 			}
 		}
 	}
 	if ((ftype == 2) || (ftype == 1)) {
-		if (fid_info) {
+		if (fid_info && !pinfo->fd->visited) {
 			fid_info->type = SMB_FID_TYPE_PIPE;
 		}
 	}
@@ -8186,7 +8226,7 @@ dissect_session_setup_andx_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 			blob_tvb = tvb_new_subset_length_caplen(tvb, offset, sbloblen_short,
 						  sbloblen);
 
-			if (si && si->ct && si->ct->raw_ntlmssp &&
+			if (smb_is_raw_ntlmssp(pinfo, si) &&
 			    (tvb_strneql(tvb, offset, "NTLMSSP", 7) == 0)) {
 			  call_dissector(ntlmssp_handle, blob_tvb, pinfo,
 					 blob_tree);
@@ -8407,8 +8447,17 @@ dissect_session_setup_andx_response(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 		smb_uid_t *smb_uid;
 
 		smb_uid = (smb_uid_t *)si->sip->extra_info;
+		uint32_t uid32 = (uint32_t)si->uid;
+		uint32_t frame32 = pinfo->num;
+		wmem_tree_key_t key[] = {
+			{ 1, &uid32 },
+			{ 1, &frame32 },
+			{ 0, NULL }
+		};
+
 		smb_uid->logged_in = pinfo->num;
-		wmem_tree_insert32(si->ct->uid_tree, si->uid, smb_uid);
+		smb_uid->uid = uid32;
+		wmem_tree_insert32_array(si->ct->uid_tree, key, smb_uid);
 	}
 
 	/* next smb command */
@@ -8465,7 +8514,7 @@ dissect_session_setup_andx_response(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 
 			blob_tvb = tvb_new_subset_length(tvb, offset, sbloblen);
 
-			if (si && si->ct && si->ct->raw_ntlmssp &&
+			if (smb_is_raw_ntlmssp(pinfo, si) &&
 			    (tvb_strneql(tvb, offset, "NTLMSSP", 7) == 0)) {
 			  call_dissector(ntlmssp_handle, blob_tvb, pinfo,
 					 blob_tree);
@@ -9977,7 +10026,7 @@ dissect_nt_transaction_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 	} else {
 		/* secondary request */
 
-		proto_tree_add_item(tree, hf_smb_param_disp32, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_tree_add_item_ret_uint(tree, hf_smb_param_disp32, tvb, offset, 4, ENC_LITTLE_ENDIAN, &pd);
 		offset += 4;
 	}
 
@@ -10384,17 +10433,17 @@ dissect_nt_trans_param_response(tvbuff_t *tvb, packet_info *pinfo,
 		 */
 		if (ftype == 0) {
 			if (isdir == 0) {
-				if (fid_info) {
+				if (fid_info && !pinfo->fd->visited) {
 					fid_info->type = SMB_FID_TYPE_FILE;
 				}
 			} else {
-				if (fid_info) {
+				if (fid_info && !pinfo->fd->visited) {
 					fid_info->type = SMB_FID_TYPE_DIR;
 				}
 			}
 		}
 		if (ftype == 2) {
-			if (fid_info) {
+			if (fid_info && !pinfo->fd->visited) {
 				fid_info->type = SMB_FID_TYPE_PIPE;
 			}
 		}
@@ -11413,7 +11462,7 @@ dissect_nt_create_andx_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 
 	/* end of file */
 	/* We store the end of file */
-	if (fid_info) {
+	if (fid_info && !pinfo->fd->visited) {
 		fid_info->end_of_file = tvb_get_letoh64(tvb, offset);
 	}
 	proto_tree_add_item(tree, hf_smb_end_of_file, tvb, offset, 8, ENC_LITTLE_ENDIAN);
@@ -11478,17 +11527,17 @@ dissect_nt_create_andx_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 	 */
 	if (ftype == 0) {
 		if (isdir == 0) {
-			if (fid_info) {
+			if (fid_info && !pinfo->fd->visited) {
 				fid_info->type = SMB_FID_TYPE_FILE;
 			}
 		} else {
-			if (fid_info) {
+			if (fid_info && !pinfo->fd->visited) {
 				fid_info->type = SMB_FID_TYPE_DIR;
 			}
 		}
 	}
 	if (ftype == 2) {
-		if (fid_info) {
+		if (fid_info && !pinfo->fd->visited) {
 			fid_info->type = SMB_FID_TYPE_PIPE;
 		}
 	}
@@ -12634,6 +12683,14 @@ dissect_dfs_inconsistency_data(tvbuff_t *tvb, packet_info *pinfo,
 	return offset;
 }
 
+/*
+ * Number of referral strings that may still be fetched in the DFS
+ * referral response being dissected; set to the byte count of the
+ * response, so that referrals sharing the same list of expanded names
+ * cannot make the work grow with referrals times names.
+ */
+static unsigned dfs_referral_string_budget;
+
 static int
 dissect_dfs_referral_strings(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, int hfindex,
 			     int nstring, int stroffset, int oldoffset, int offset,
@@ -12653,6 +12710,12 @@ dissect_dfs_referral_strings(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree
 	}
 	bc -= (stroffset - offset);
 	for (istring = 0; istring < nstring && (int16_t)bc > 0; istring++) {
+		if (dfs_referral_string_budget == 0) {
+			proto_tree_add_expert(tree, pinfo, &ei_smb_dfs_referral_too_many_strings,
+				tvb, stroffset, 0);
+			break;
+		}
+		dfs_referral_string_budget--;
 		str = smb_get_unicode_or_ascii_string(pinfo->pool, tvb, &stroffset, unicode, &str_len, false, false, &bc);
 		CHECK_STRING_TRANS_SUBR(str);
 		proto_tree_add_string(tree, hfindex, tvb, stroffset, str_len, str);
@@ -12892,6 +12955,8 @@ dissect_smb_get_dfs_referral_data(tvbuff_t *tvb, packet_info *pinfo,
 		proto_item *ref_item;
 		proto_tree *ref_tree;
 		int old_offset = offset;
+
+		dfs_referral_string_budget = *bcp;
 
 		ref_tree = proto_tree_add_subtree(tree,
 				tvb, offset, *bcp, ett_smb_dfs_referrals, &ref_item, "Referrals");
@@ -15389,10 +15454,15 @@ dissect_transaction_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 		switch(si->cmd) {
 
 		case SMB_COM_TRANSACTION2:
+			{
 			/* TRANSACTION2 parameters*/
-			offset = dissect_transaction2_request_parameters(tvb,
+			int param_start = offset;
+			(void) dissect_transaction2_request_parameters(tvb,
 			    pinfo, tree, offset, subcmd, pc, si);
+			/* The dissector may not have used all of them */
+			offset = param_start + (int)pc;
 			bc -= pc;
+			}
 			break;
 
 		case SMB_COM_TRANSACTION:
@@ -15417,10 +15487,15 @@ dissect_transaction_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 		switch(si->cmd) {
 
 		case SMB_COM_TRANSACTION2:
+			{
 			/* TRANSACTION2 data*/
-			offset = dissect_transaction2_request_data(tvb, pinfo,
+			int data_start = offset;
+			(void) dissect_transaction2_request_data(tvb, pinfo,
 			    tree, offset, subcmd, dc, si);
+			/* The dissector may not have used all of it */
+			offset = data_start + (int)dc;
 			bc -= dc;
+			}
 			break;
 
 		case SMB_COM_TRANSACTION:
@@ -15516,10 +15591,12 @@ dissect_transaction_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 				   so we know that future Read/Writes to this
 				   TID is (probably) DCERPC.
 				*/
-				if (g_hash_table_lookup(si->ct->tid_service, GUINT_TO_POINTER(si->tid))) {
-					g_hash_table_remove(si->ct->tid_service, GUINT_TO_POINTER(si->tid));
+				if (!pinfo->fd->visited) {
+					if (g_hash_table_lookup(si->ct->tid_service, GUINT_TO_POINTER(si->tid))) {
+						g_hash_table_remove(si->ct->tid_service, GUINT_TO_POINTER(si->tid));
+					}
+					g_hash_table_insert(si->ct->tid_service, GUINT_TO_POINTER(si->tid), (void *)TID_IPC);
 				}
-				g_hash_table_insert(si->ct->tid_service, GUINT_TO_POINTER(si->tid), (void *)TID_IPC);
 			} else if (strncmp("\\MAILSLOT\\", an, 10) == 0) {
 				if (tri != NULL)
 					tri->subcmd = TRANSACTION_MAILSLOT;
@@ -19640,7 +19717,7 @@ dissect_smb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* da
 	offset += 2;
 
 	/* UID */
-	offset = dissect_smb_uid(tvb, htree, offset, si);
+	offset = dissect_smb_uid(tvb, pinfo, htree, offset, si);
 
 	/* MID */
 	proto_tree_add_uint(htree, hf_smb_mid, tvb, offset, 2, si->mid);
@@ -22661,6 +22738,7 @@ proto_register_smb(void)
 		{ &ei_smb_ea_list_length_too_short, { "smb.ea_length_too_short", PI_PROTOCOL, PI_ERROR, "EA list length too short - must be >= 4", EXPFILL }},
 		{ &ei_smb_dfs_referral_string_past_end, { "smb.dfs_referral_string_past_end", PI_MALFORMED, PI_ERROR, "DFS referral string extends past the end of the transaction data", EXPFILL }},
 		{ &ei_smb_andx_chain_too_long, { "smb.andx_chain_too_long", PI_PROTOCOL, PI_WARN, "Too many chained AndX commands, the rest of the chain is not dissected", EXPFILL }},
+		{ &ei_smb_dfs_referral_too_many_strings, { "smb.dfs_referral_too_many_strings", PI_PROTOCOL, PI_WARN, "Too many DFS referral strings, the rest is not dissected", EXPFILL }},
 	};
 
 	module_t *smb_module;
