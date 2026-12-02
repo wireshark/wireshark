@@ -3513,6 +3513,59 @@ class TestDissectQuic:
         assert not grep_output(stdout, 'Warns')
         assert not grep_output(stdout, 'Errors')
 
+    def test_quic_limits_and_passes(self, cmd_tshark, capture_file, test_env):
+        '''quic_limits.pcap.gz: eight client ports, one scenario each, with
+        Initials protected by the public Initial keys. CRYPTO frames with a
+        gap and a zero length frame reassemble without an assertion, a STREAM
+        frame after them keeps its stream state, 40 DCIDs on one 5-tuple and
+        270 Retry packets decode, 260 NEW_CONNECTION_ID frames give four
+        "Too many Connection IDs" expert infos (256 are tracked), 1030 out of
+        order STREAM segments give six "Too many out of order segments"
+        expert infos (1024 are kept), a coalesced packet with the Fixed bit
+        clear is handled alike on every pass, and the streams of one
+        connection can be followed by Stream ID. The Info column, expert
+        infos and Stream IDs are the same in one and two passes.'''
+        cap = capture_file('quic_limits.pcap.gz')
+        args = ('-Tfields', '-eframe.number', '-e_ws.col.info', '-e_ws.expert.message',
+                '-equic.stream.stream_id', '-e_ws.malformed')
+        one = subprocess.check_output((cmd_tshark, '-r', cap, *args),
+                encoding='utf-8', env=test_env).splitlines()
+        two = subprocess.check_output((cmd_tshark, '-2', '-r', cap, *args),
+                encoding='utf-8', env=test_env).splitlines()
+        assert len(one) == 323
+        assert one == two
+        text = '\n'.join(one)
+        assert 'DISSECTOR_ASSERT' not in text
+        assert 'Exception' not in text
+        assert all(line.split('\t')[4:] in ([], ['']) for line in one)
+        # CRYPTO frames with a gap and an empty CRYPTO frame, then a STREAM frame
+        for i in range(0, 6):
+            assert 'CRYPTO' in one[i].split('\t')[1]
+        assert one[5].split('\t')[1].endswith('CRYPTO, STREAM(4)')
+        # 40 Initials with different DCIDs are 40 connections
+        conns = subprocess.check_output((cmd_tshark, '-r', cap, '-Y', 'frame.number >= 7 && frame.number <= 46',
+                '-Tfields', '-equic.connection.number'), encoding='utf-8', env=test_env).split()
+        assert len(set(conns)) == 40
+        # 270 Retry packets
+        assert sum('Retry,' in line.split('\t')[1] for line in one[47:317]) == 270
+        assert 'Too many Connection IDs' not in '\n'.join(one[:317])
+        # the limits
+        assert one[317].count('Too many Connection IDs, not tracking more than 256 per side') == 4
+        assert one[320].count('Too many out of order segments, not reassembling more than 1024 per stream') == 6
+        assert text.count('Too many Connection IDs') == 4
+        assert text.count('Too many out of order segments') == 6
+        # 60 streams in decreasing order in two packets
+        ids = [x for line in one[318:320] for x in line.split('\t')[3].split(',')]
+        assert ids == [str(4 * i) for i in range(60, 0, -1)]
+        conn = subprocess.check_output((cmd_tshark, '-r', cap, '-Y', 'frame.number == 319',
+                '-Tfields', '-equic.connection.number'), encoding='utf-8', env=test_env).strip()
+        for passes in ((), ('-2',)):
+            for sid, data in (('4', 'd01'), ('120', 'd30'), ('240', 'd60')):
+                stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-q',
+                        '-zfollow,quic,ascii,' + conn + ',' + sid), encoding='utf-8', env=test_env)
+                assert data in stdout.splitlines()
+                assert len([x for x in stdout.splitlines() if x.startswith('d')]) == 1
+
 @pytest.mark.parametrize("pass_args", [(), ("-2",)], ids=["one-pass", "two-pass"])
 class TestDissectMoqLite:
     '''
