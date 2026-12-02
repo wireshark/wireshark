@@ -1949,7 +1949,7 @@ int	are_equal;
 }
 
 static void
-feed_eo_smb2(tvbuff_t * tvb,packet_info *pinfo,smb2_info_t * si, uint16_t dataoffset,uint32_t length, uint64_t file_offset) {
+feed_eo_smb2(tvbuff_t * tvb,packet_info *pinfo,smb2_info_t * si, unsigned dataoffset,uint32_t length, uint64_t file_offset) {
 
 	char       *fid_name = NULL;
 	uint32_t    open_frame = 0, close_frame = 0;
@@ -4410,7 +4410,7 @@ dissect_smb2_error_data(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *paren
 	} else {
 		increment_dissection_depth(pinfo);
 		for (i = 0; i < error_context_count; i++) {
-			offset += dissect_smb2_error_context(tvb, pinfo, tree, offset, si);
+			offset = dissect_smb2_error_context(tvb, pinfo, tree, offset, si);
 		}
 		decrement_dissection_depth(pinfo);
 	}
@@ -6229,7 +6229,8 @@ dissect_smb2_negotiate_protocol_request(tvbuff_t *tvb, packet_info *pinfo, proto
 	if (nco != 0) {
 		uint32_t tmp = 0x40 + 36 + dc * 2;
 
-		if (nco >= tmp) {
+		/* Do not let a large offset wrap the tvb offset. */
+		if (nco >= tmp && nco - tmp <= (unsigned)tvb_reported_length_remaining(tvb, offset)) {
 			offset += nco - tmp;
 		} else {
 			ncc = 0;
@@ -6400,7 +6401,8 @@ dissect_smb2_negotiate_protocol_response(tvbuff_t *tvb, packet_info *pinfo, prot
 	if (nco != 0) {
 		uint32_t tmp = 0x40 + 64 + s_olb.len;
 
-		if (nco >= tmp) {
+		/* Do not let a large offset wrap the tvb offset. */
+		if (nco >= tmp && nco - tmp <= (unsigned)tvb_reported_length_remaining(tvb, offset)) {
 			offset += nco - tmp;
 		} else {
 			ncc = 0;
@@ -7580,7 +7582,7 @@ static bool smb2_verify_signatures;
 static reassembly_table smb2_pipe_reassembly_table;
 
 static int
-dissect_file_data_smb2_pipe(tvbuff_t *raw_tvb, packet_info *pinfo, proto_tree *tree _U_, int offset, uint32_t datalen, proto_tree *top_tree, void *data)
+dissect_file_data_smb2_pipe_body(tvbuff_t *raw_tvb, packet_info *pinfo, proto_tree *tree _U_, int offset, uint32_t datalen, proto_tree *top_tree, void *data)
 {
 	/*
 	 * Note: si is NULL for some callers from packet-smb.c
@@ -7785,6 +7787,28 @@ clean_up_and_exit:
 	return offset;
 }
 
+static int
+dissect_file_data_smb2_pipe(tvbuff_t *raw_tvb, packet_info *pinfo, proto_tree *tree, int offset, uint32_t datalen, proto_tree *top_tree, void *data)
+{
+	const bool save_fragmented = pinfo->fragmented;
+	volatile int ret_offset = offset;
+
+	/* The sub-dissectors may throw an exception, do not leave the
+	 * desegmentation state set for what comes next in the frame. */
+	TRY {
+		ret_offset = dissect_file_data_smb2_pipe_body(raw_tvb, pinfo, tree, offset, datalen, top_tree, data);
+	}
+	FINALLY {
+		pinfo->can_desegment = 0;
+		pinfo->desegment_offset = 0;
+		pinfo->desegment_len = 0;
+		pinfo->fragmented = save_fragmented;
+	}
+	ENDTRY;
+
+	return ret_offset;
+}
+
 #define SMB2_CHANNEL_NONE		0x00000000
 #define SMB2_CHANNEL_RDMA_V1		0x00000001
 #define SMB2_CHANNEL_RDMA_V1_INVALIDATE	0x00000002
@@ -7930,7 +7954,7 @@ static const true_false_string tfs_write_unbuffered = {
 static int
 dissect_smb2_write_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, smb2_info_t *si)
 {
-	uint16_t dataoffset = 0;
+	unsigned dataoffset;
 	uint32_t data_tvb_len;
 	offset_length_buffer_t c_olb;
 	uint32_t channel;
@@ -7952,7 +7976,6 @@ dissect_smb2_write_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 	offset = dissect_smb2_buffercode(tree, tvb, offset, NULL);
 
 	/* data offset */
-	dataoffset=tvb_get_letohs(tvb,offset);
 	proto_tree_add_item(tree, hf_smb2_data_offset, tvb, offset, 2, ENC_LITTLE_ENDIAN);
 	offset += 2;
 
@@ -8046,6 +8069,9 @@ dissect_smb2_write_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 		break;
 	}
 
+	/* The data is dissected at the current offset, export it from there
+	 * and not from the DataOffset field, which may point anywhere. */
+	dataoffset = offset;
 	data_tvb_len=(uint32_t)tvb_captured_length_remaining(tvb, offset);
 
 	/* data or namedpipe ?*/
@@ -9352,6 +9378,12 @@ dissect_smb2_FSCTL_REPARSE_POINT(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tr
 		/* WSL symlink layout version */
 		proto_tree_add_item_ret_uint(tree, hf_smb2_wsl_symlink_version, tvb, offset, 4, ENC_LITTLE_ENDIAN, &wsl_version);
 		offset += 4;
+		if (length < 4) {
+			/* The version is part of the reparse data. */
+			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_smb2_invalid_length, tvb, offset,
+				"ReparseDataLength too small for the WSL symlink version. Malformed packet");
+			break;
+		}
 		length -= 4;
 
 		switch (wsl_version) {
@@ -12386,7 +12418,7 @@ static bool is_decrypted_header_ok(const uint8_t *p, size_t size)
 		return false;
 
 	if ((p[0] == SMB2_COMP_HEADER || p[0] == SMB2_NORM_HEADER)
-	    && (p[1] == 'S' || p[2] == 'M' || p[3] == 'B')) {
+	    && (p[1] == 'S' && p[2] == 'M' && p[3] == 'B')) {
 		return true;
 	}
 
@@ -12602,6 +12634,8 @@ decrypt_smb_payload(packet_info *pinfo,
 			uint8_t *key = key16;
 			ws_debug("trying AES-128-CCM decryption");
 			alg = SMB2_CIPHER_AES_128_CCM;
+			/* An earlier attempt may have modified the buffer. */
+			tvb_memcpy(tvb, data, offset, sti->size);
 			ok = do_decrypt(data, sti->size, key, aad, aad_size, sti->nonce, alg);
 			if (ok)
 				break;
@@ -12621,6 +12655,8 @@ decrypt_smb_payload(packet_info *pinfo,
 			uint8_t *key = key32;
 			ws_debug("trying AES-256-CCM decryption");
 			alg = SMB2_CIPHER_AES_256_CCM;
+			/* An earlier attempt may have modified the buffer. */
+			tvb_memcpy(tvb, data, offset, sti->size);
 			ok = do_decrypt(data, sti->size, key, aad, aad_size, sti->nonce, alg);
 			if (ok)
 				break;
@@ -12634,11 +12670,13 @@ decrypt_smb_payload(packet_info *pinfo,
 		return NULL;
 
 	/* Remember what worked */
-	sti->conv->enc_alg = alg;
-	if (key16 == sti->session->server_decryption_key16)
-		sti->session->server_port = pinfo->destport;
-	else
-		sti->session->server_port = pinfo->srcport;
+	if (!PINFO_FD_VISITED(pinfo)) {
+		sti->conv->enc_alg = alg;
+		if (key16 == sti->session->server_decryption_key16)
+			sti->session->server_port = pinfo->destport;
+		else
+			sti->session->server_port = pinfo->srcport;
+	}
 	return data;
 }
 
