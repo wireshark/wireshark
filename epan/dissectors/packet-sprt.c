@@ -26,6 +26,7 @@
 #include <epan/conversation.h>
 #include <epan/expert.h>
 #include <epan/tfs.h>
+#include <epan/proto_data.h>
 #include <wsutil/array.h>
 #include "packet-sprt.h"
 
@@ -46,6 +47,13 @@ typedef enum {
     DLCI_PRESENT,
     DLCI_ABSENT
 } i_octet_dlci_status_t;
+
+/* The DLCI state that applied to an I_OCTET frame, kept per frame */
+typedef struct
+{
+    i_octet_dlci_status_t status;
+    uint32_t connect_frame_number;
+} i_octet_dlci_state_t;
 
 
 /* Keep conversation info for one side of an SPRT conversation
@@ -1019,7 +1027,7 @@ dissect_sprt_data(tvbuff_t *tvb,
             /* is DLCI enabled (used w/I_OCTET messages)? */
             proto_tree_add_item(sprt_payload_tree, hf_sprt_payload_msg_connect_dlci_enabled, tvb, offset, 2, ENC_BIG_ENDIAN);
             /* have we previously seen a CONNECT msg in this conversation (i.e., do we know if DLCI is used w/I_OCTET?) */
-            if (p_conv_data->connect_frame_number == 0)
+            if (!PINFO_FD_VISITED(pinfo) && p_conv_data->connect_frame_number == 0)
             {
                 p_conv_data->connect_frame_number = pinfo->num;
                 if (word & 0x8000)
@@ -1193,10 +1201,21 @@ dissect_sprt_data(tvbuff_t *tvb,
         case SPRT_MODEM_RELAY_MSG_ID_I_OCTET: /* data */
             if (global_sprt_show_dlci_info)
             {
+                /* The DLCI status seen by this frame is kept from the first
+                 * pass, so that later passes do not see the state left by
+                 * the whole capture. */
+                i_octet_dlci_state_t *dlci_state = (i_octet_dlci_state_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sprt, 0);
+                if (dlci_state == NULL)
+                {
+                    dlci_state = wmem_new(wmem_file_scope(), i_octet_dlci_state_t);
+                    dlci_state->status = p_conv_data->i_octet_dlci_status;
+                    dlci_state->connect_frame_number = p_conv_data->connect_frame_number;
+                    p_add_proto_data(wmem_file_scope(), pinfo, proto_sprt, 0, dlci_state);
+                }
                 /* DLCI field may be 0, 1, or 2 bytes, depending on CONNECT message (see "DLCI enabled")...
                  * or UNKNOWN if we don't see the CONNECT message
                  */
-                switch(p_conv_data->i_octet_dlci_status)
+                switch(dlci_state->status)
                 {
                 case DLCI_PRESENT:
                     octet = tvb_get_uint8(tvb, offset);
@@ -1213,13 +1232,13 @@ dissect_sprt_data(tvbuff_t *tvb,
                         offset++;
                         payload_length--;
                     }
-                    ti = proto_tree_add_uint(sprt_payload_tree, hf_sprt_payload_i_octet_dlci_setup_by_connect_frame, tvb, 0, 0, p_conv_data->connect_frame_number);
+                    ti = proto_tree_add_uint(sprt_payload_tree, hf_sprt_payload_i_octet_dlci_setup_by_connect_frame, tvb, 0, 0, dlci_state->connect_frame_number);
                     proto_item_set_generated(ti);
                     break;
                 case DLCI_ABSENT:
                     ti = proto_tree_add_item(sprt_payload_tree, hf_sprt_payload_i_octet_no_dlci, tvb, 0, 0, ENC_NA);
                     proto_item_set_generated(ti);
-                    ti = proto_tree_add_uint(sprt_payload_tree, hf_sprt_payload_i_octet_dlci_setup_by_connect_frame, tvb, 0, 0, p_conv_data->connect_frame_number);
+                    ti = proto_tree_add_uint(sprt_payload_tree, hf_sprt_payload_i_octet_dlci_setup_by_connect_frame, tvb, 0, 0, dlci_state->connect_frame_number);
                     proto_item_set_generated(ti);
                     break;
                 case DLCI_UNKNOWN: /* e.g., we didn't see the CONNECT msg so we don't know if there is a DLCI */
@@ -1443,7 +1462,8 @@ dissect_sprt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
     if (tc == 0 && seqnum != 0)
         expert_add_info(pinfo, ti, &ei_sprt_sequence_number_0);
 
-    p_conv_data->seqnum[tc] = seqnum; /* keep track of seqnum values */
+    if (!PINFO_FD_VISITED(pinfo))
+        p_conv_data->seqnum[tc] = seqnum; /* keep track of seqnum values */
     offset+=2;
 
     proto_tree_add_item(sprt_tree, hf_sprt_number_of_ack_fields, tvb, offset, 2, ENC_BIG_ENDIAN);
