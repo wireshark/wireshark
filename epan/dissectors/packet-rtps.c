@@ -4478,6 +4478,11 @@ static int dissect_user_defined(proto_tree *tree, tvbuff_t * tvb, packet_info *p
     }
     user_defined_visits_left--;
 
+    if (pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
+        /* Caught in rtps_util_try_dissector(), which adds an expert info */
+        THROW(ReportedBoundsError);
+    }
+
     if (_info)  { /* first call enters here */
         info = _info;
         member_kind = info->member_kind;
@@ -10511,6 +10516,7 @@ static bool rtps_util_try_dissector(proto_tree *tree,
            * data cannot cause reads past the data region. */
           tvbuff_t *payload_tvb = tvb_new_subset_length(tvb, offset, payload_size);
           proto_item_append_text(tree, " (TypeId: 0x%016" PRIx64 ")", info->type_id);
+          unsigned saved_depth = pinfo->dissection_depth;
           user_defined_visits_left = RTPS_MAX_USER_DEFINED_VISITS;
           TRY {
             dissect_user_defined(tree, payload_tvb, pinfo, 0, encoding, encoding_version, info,
@@ -10518,6 +10524,8 @@ static bool rtps_util_try_dissector(proto_tree *tree,
                 0 /* flags */, 0 /* member_id */, true);
           }
           CATCH_NONFATAL_ERRORS {
+            /* dissect_user_defined() does not restore the depth when it throws */
+            pinfo->dissection_depth = saved_depth;
             /* Payload could not be decoded, e.g. encrypted topic data */
             expert_add_info(pinfo, tree,
                 &ei_rtps_user_data_dissection_error);
