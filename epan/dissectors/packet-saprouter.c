@@ -22,6 +22,8 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
+#include <epan/proto_data.h>
 #include <wsutil/wmem/wmem.h>
 #include <epan/conversation.h>
 #include <epan/credentials.h>
@@ -462,41 +464,64 @@ dissect_saprouter_snc_frame(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tre
 }
 
 
+/* Key of the per-frame PDU counter (packet scope) */
+#define SAPROUTER_PDU_COUNTER_KEY 0xFFFFFFFFU
+
+static const char *
+saprouter_hostname_str(const char *hostname)
+{
+	return hostname ? hostname : "(unknown)";
+}
+
+/* Per-PDU values are kept in one map per frame, from the PDU key to the
+ * value, under the constant proto data key SAPROUTER_PDU_MAP_KEY: proto data of a
+ * frame is a list, so one entry per PDU would be quadratic in the number
+ * of PDUs in the frame. */
+#define SAPROUTER_PDU_MAP_KEY 0
+
+static void *
+saprouter_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_saprouter, SAPROUTER_PDU_MAP_KEY);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
+}
+
+static void
+saprouter_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_saprouter, SAPROUTER_PDU_MAP_KEY);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_saprouter, SAPROUTER_PDU_MAP_KEY, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
+}
+
+/* Dissect a routed message, restoring the dissection depth if it throws */
+static void
+saprouter_dissect_routed_payload(tvbuff_t *next_tvb, uint32_t offset, packet_info *pinfo, proto_tree *tree, uint32_t dest_port)
+{
+	increment_dissection_depth(pinfo);
+	TRY {
+		dissect_sap_protocol_payload(next_tvb, offset, pinfo, tree, 0, dest_port, false);
+	}
+	FINALLY {
+		decrement_dissection_depth(pinfo);
+	}
+	ENDTRY;
+}
+
 static int
-dissect_saprouter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+dissect_saprouter_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, saprouter_session_state *session_state)
 {
 	tvbuff_t *next_tvb = NULL;
 	uint8_t opcode;
 	uint32_t offset = 0, eyecatcher_length = 0;
 	int remaining;
-	conversation_t *conversation = NULL;
-	saprouter_session_state *session_state = NULL;
 	proto_item *ti = NULL, *ri = NULL, *ei = NULL, *ci = NULL, *gi = NULL, *admin_password = NULL;
 	proto_tree *saprouter_tree = NULL, *route_tree = NULL, *text_tree = NULL, *clients_tree = NULL;
-
-	/* Search for a conversation */
-	conversation = find_or_create_conversation(pinfo);
-	session_state = (saprouter_session_state *)conversation_get_proto_data(conversation, proto_saprouter);
-	if (!session_state){
-		session_state = wmem_new(wmem_file_scope(), saprouter_session_state);
-		if (session_state){
-			session_state->route_information = false;
-			session_state->route_requested_in = 0;
-			session_state->route_accepted = false;
-			session_state->route_accepted_in = 0;
-			session_state->route_snc_protected = false;
-			session_state->src_hostname = NULL;
-			session_state->src_port = 0;
-			session_state->src_password = NULL;
-			session_state->dest_hostname = NULL;
-			session_state->dest_port = 0;
-			session_state->dest_password = NULL;
-			conversation_add_proto_data(conversation, proto_saprouter, session_state);
-		} else {
-			/* Unable to establish a conversation, break dissection of the packet */
-			return 0;
-		}
-	}
 
 	/* Add the protocol to the column */
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "SAPROUTER");
@@ -791,8 +816,8 @@ dissect_saprouter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
 				session_state->route_accepted_in = pinfo->num;
 			}
 
-			col_append_fstr(pinfo->cinfo, COL_INFO, ", from %s:%d to %s:%d", session_state->src_hostname, session_state->src_port, session_state->dest_hostname, session_state->dest_port);
-			proto_item_append_text(ti, ", from %s:%d to %s:%d", session_state->src_hostname, session_state->src_port, session_state->dest_hostname, session_state->dest_port);
+			col_append_fstr(pinfo->cinfo, COL_INFO, ", from %s:%d to %s:%d", saprouter_hostname_str(session_state->src_hostname), session_state->src_port, saprouter_hostname_str(session_state->dest_hostname), session_state->dest_port);
+			proto_item_append_text(ti, ", from %s:%d to %s:%d", saprouter_hostname_str(session_state->src_hostname), session_state->src_port, saprouter_hostname_str(session_state->dest_hostname), session_state->dest_port);
 
 			if (session_state->route_requested_in) {
 				gi = proto_tree_add_uint(saprouter_tree, hf_saprouter_route_requested_in, tvb, 0, 0, session_state->route_requested_in);
@@ -825,8 +850,8 @@ dissect_saprouter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
 			/* Route accepted */
 			if (session_state->route_accepted){
 
-				col_append_fstr(pinfo->cinfo, COL_INFO, ", from %s:%d to %s:%d ", session_state->src_hostname, session_state->src_port, session_state->dest_hostname, session_state->dest_port);
-				proto_item_append_text(ti, ", from %s:%d to %s:%d ", session_state->src_hostname, session_state->src_port, session_state->dest_hostname, session_state->dest_port);
+				col_append_fstr(pinfo->cinfo, COL_INFO, ", from %s:%d to %s:%d ", saprouter_hostname_str(session_state->src_hostname), session_state->src_port, saprouter_hostname_str(session_state->dest_hostname), session_state->dest_port);
+				proto_item_append_text(ti, ", from %s:%d to %s:%d ", saprouter_hostname_str(session_state->src_hostname), session_state->src_port, saprouter_hostname_str(session_state->dest_hostname), session_state->dest_port);
 
 				if (session_state->route_requested_in) {
 					gi = proto_tree_add_uint(saprouter_tree, hf_saprouter_route_requested_in, tvb, 0, 0, session_state->route_requested_in);
@@ -850,9 +875,7 @@ dissect_saprouter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
 				 * dissect the same data again without end. */
 				expert_add_info_format(pinfo, saprouter_tree, &ei_saprouter_route_invalid_length, "Routed message to the SAP Router port %u is not dissected", session_state->dest_port);
 			} else if (next_tvb) {
-				increment_dissection_depth(pinfo);
-				dissect_sap_protocol_payload(next_tvb, offset, pinfo, tree, 0, session_state->dest_port, false);
-				decrement_dissection_depth(pinfo);
+				saprouter_dissect_routed_payload(next_tvb, offset, pinfo, tree, session_state->dest_port);
 			}
 
 		} else {
@@ -861,6 +884,72 @@ dissect_saprouter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
 			proto_item_append_text(ti, ", to unknown destination");
 		}
 	}
+
+	return tvb_reported_length(tvb);
+}
+
+/* Dissect with the conversation state and keep a copy of the resulting state
+ * for the later passes, also when the dissection throws. */
+static void
+dissect_saprouter_first_pass(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, saprouter_session_state *conv_state, saprouter_session_state *snapshot)
+{
+	TRY {
+		dissect_saprouter_message(tvb, pinfo, tree, conv_state);
+	}
+	FINALLY {
+		*snapshot = *conv_state;
+	}
+	ENDTRY;
+}
+
+static int
+dissect_saprouter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+	conversation_t *conversation = NULL;
+	saprouter_session_state *conv_state = NULL, *snapshot = NULL;
+	saprouter_session_state local_state;
+	uint32_t *pdu_counter;
+	uint32_t pdu_key;
+
+	/* Search for a conversation */
+	conversation = find_or_create_conversation(pinfo);
+	conv_state = (saprouter_session_state *)conversation_get_proto_data(conversation, proto_saprouter);
+	if (!conv_state){
+		conv_state = wmem_new0(wmem_file_scope(), saprouter_session_state);
+		if (conv_state){
+			conversation_add_proto_data(conversation, proto_saprouter, conv_state);
+		} else {
+			/* Unable to establish a conversation, break dissection of the packet */
+			return 0;
+		}
+	}
+
+	/* The conversation state changes with every frame. Keep a copy of it
+	 * for each PDU as of the first pass, so later passes see the same
+	 * route and the same SNC status for this PDU. */
+	pdu_counter = (uint32_t *)p_get_proto_data(pinfo->pool, pinfo, proto_saprouter, SAPROUTER_PDU_COUNTER_KEY);
+	if (pdu_counter == NULL) {
+		pdu_counter = wmem_new0(pinfo->pool, uint32_t);
+		p_add_proto_data(pinfo->pool, pinfo, proto_saprouter, SAPROUTER_PDU_COUNTER_KEY, pdu_counter);
+	}
+	(*pdu_counter)++;
+	pdu_key = *pdu_counter;
+
+	snapshot = (saprouter_session_state *)saprouter_get_pdu_data(pinfo, pdu_key);
+	if (snapshot) {
+		local_state = *snapshot;
+		return dissect_saprouter_message(tvb, pinfo, tree, &local_state);
+	}
+	if (PINFO_FD_VISITED(pinfo)) {
+		/* No first pass copy, work on a copy of the current state */
+		local_state = *conv_state;
+		return dissect_saprouter_message(tvb, pinfo, tree, &local_state);
+	}
+
+	snapshot = wmem_new(wmem_file_scope(), saprouter_session_state);
+	*snapshot = *conv_state;
+	saprouter_set_pdu_data(pinfo, pdu_key, snapshot);
+	dissect_saprouter_first_pass(tvb, pinfo, tree, conv_state, snapshot);
 
 	return tvb_reported_length(tvb);
 }
