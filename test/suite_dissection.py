@@ -141827,6 +141827,28 @@ class TestDissectS101:
                 '-es101.crc.status', '-e_ws.col.protocol')
         assert lines == ['17\t0x20\t1\tS101', '18\t0xc0\t0\tGlow']
 
+    def test_s101_length(self, cmd_tshark, capture_file, test_env):
+        '''s101_length.pcap.gz: variant 2 frames (one per TCP connection) with
+        message lengths of 1 and 8 (below the 9 byte header data: reassembly
+        error, no endless loop), a first fragment with length 100 but fewer
+        bytes (a bounds error, no assertion), a length of length of 0 (not
+        S101) and a good frame. One pass and two give the same result ("S101:
+        Check the variant 2 message length").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('s101_length.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            lines = stdout.splitlines()
+            assert lines == [
+                '1\tS101\tReassembly Error',
+                '2\tS101\tReassembly Error',
+                '3\tS101\tMalformed Packet (Exception occurred)',
+                '4\tTCP\t',
+                '5\tGlow\t',
+            ]
+
 
 class TestDissectS1ap:
     '''Synthetic S1AP capture (SCTP PPI 18, 695 frames): random PDUs of
