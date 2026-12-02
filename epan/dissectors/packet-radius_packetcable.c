@@ -399,8 +399,7 @@ static const char* dissect_packetcable_surv_df_sec(proto_tree* tree _U_, tvbuff_
 #define PACKETCABLE_MESSAGE_WAITING (1 << 3)
 
 static const char* dissect_packetcable_term_dsply_info(proto_tree* tree, tvbuff_t* tvb, packet_info *pinfo _U_) {
-	/* XXX - this logic seems buggy because the offsets don't line up */
-	uint8_t bitmask = tvb_get_uint8(tvb, 2);
+	uint8_t bitmask = tvb_get_uint8(tvb, 0);
 	unsigned intval = 1;
 	static int * const flags[] = {
 		&hf_packetcable_terminal_display_info_sbm_general_display,

@@ -131523,8 +131523,16 @@ class TestDissectRadiusPacketcable:
                 'packetcable_avps.esi.cccp') == ['10.9.9.1,10.9.9.3', '5000,1', '5001,2']
         values = self.one(cmd_tshark, capture_file, test_env, 33,
                 'packetcable_avps.tdi.cnum', 'packetcable_avps.tdi.cname')
-        assert values[0] == ',' + 'D' * 40 + ','
-        assert values[1] == ',' + 'F' * 40 + ',' + 'G' * 40
+        # The capture was generated with the bitmask in the third octet,
+        # where the dissector used to read it; the bitmask is the first
+        # octet, which is 0 in every attribute, so no string is decoded.
+        # TODO: regenerate the capture with the bitmask in the first octet
+        # (the strings then follow it at offset 1) and restore the
+        # string assertions: cnum ',' + 'D' * 40 + ',' and cname
+        # ',' + 'F' * 40 + ',' + 'G' * 40.
+        assert values == ['', '']
+        assert self.one(cmd_tshark, capture_file, test_env, 33,
+                'packetcable_avps.tdi.sbm') == ['0x00,' * 7 + '0x00']
         assert self.one(cmd_tshark, capture_file, test_env, 35,
                 'radius.CableLabs_Query_Type', 'radius.CableLabs_SDP_Upstream',
                 'radius.CableLabs_IPv6_Subscriber_ID') == ['1', 'v=0', '1:203:405:607:809:a0b:c0d:e0f']
