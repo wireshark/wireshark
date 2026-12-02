@@ -216,48 +216,46 @@ dissect_sap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
         return tvb_captured_length(tvb);
     }
 
-    if (tree) {
-        /* Do we have the optional payload type aka. MIME content specifier */
-        if (tvb_strneql(tvb, offset, "v=", strlen("v="))) {
-            int remaining_len;
-            uint32_t pt_len;
-            int pt_string_len;
-            char* pt_str;
+    /* Do we have the optional payload type aka. MIME content specifier */
+    if (tvb_strneql(tvb, offset, "v=", strlen("v="))) {
+        int remaining_len;
+        uint32_t pt_len;
+        int pt_string_len;
+        char* pt_str;
 
-            remaining_len = tvb_captured_length_remaining(tvb, offset);
-            if (remaining_len == 0) {
-                /*
-                    * "tvb_strneql()" failed because there was no
-                    * data left in the packet.
-                    *
-                    * Set the remaining length to 1, so that
-                    * we throw the appropriate exception in
-                    * "tvb_get_ptr()", rather than displaying
-                    * the payload type.
-                    */
-                remaining_len = 1;
-            }
-
-            pt_string_len = tvb_strnlen(tvb, offset, remaining_len);
-            if (pt_string_len == -1) {
-                /*
-                 * We didn't find a terminating '\0'; run to the
-                 * end of the buffer.
-                 */
-                pt_string_len = remaining_len;
-                pt_len = pt_string_len;
-            } else {
-                /*
-                 * Include the '\0' in the total item length.
-                 */
-                pt_len = pt_string_len + 1;
-            }
-
-            pt_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, pt_string_len, ENC_ASCII);
-            proto_tree_add_string(sap_tree, hf_sap_payload_type, tvb, offset, pt_len,
-                pt_str);
-            offset += pt_len;
+        remaining_len = tvb_captured_length_remaining(tvb, offset);
+        if (remaining_len == 0) {
+            /*
+                * "tvb_strneql()" failed because there was no
+                * data left in the packet.
+                *
+                * Set the remaining length to 1, so that
+                * we throw the appropriate exception in
+                * "tvb_get_ptr()", rather than displaying
+                * the payload type.
+                */
+            remaining_len = 1;
         }
+
+        pt_string_len = tvb_strnlen(tvb, offset, remaining_len);
+        if (pt_string_len == -1) {
+            /*
+             * We didn't find a terminating '\0'; run to the
+             * end of the buffer.
+             */
+            pt_string_len = remaining_len;
+            pt_len = pt_string_len;
+        } else {
+            /*
+             * Include the '\0' in the total item length.
+             */
+            pt_len = pt_string_len + 1;
+        }
+
+        pt_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, pt_string_len, ENC_ASCII);
+        proto_tree_add_string(sap_tree, hf_sap_payload_type, tvb, offset, pt_len,
+            pt_str);
+        offset += pt_len;
     }
 
     /* Done with SAP */
