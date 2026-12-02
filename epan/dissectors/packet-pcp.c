@@ -484,6 +484,11 @@ static const value_string packettypenames_label_req_type[]= {
     { 0,  NULL }
 };
 
+typedef struct pcp_pmid_name_t {
+    uint8_t *name;
+    uint32_t frame; /* frame that taught us the name */
+} pcp_pmid_name_t;
+
 typedef struct pcp_conv_info_t {
     wmem_array_t *pmid_name_candidates;
     wmem_map_t *pmid_to_name;
@@ -500,7 +505,7 @@ static bool label_value_length_looks_like_wrong_endianness(tvbuff_t *tvb, uint16
 static void add_candidate_name_for_pmid_resolution(packet_info *pinfo, tvbuff_t *tvb, int offset, int name_len);
 static void mark_this_frame_as_last_pmns_names_frame(packet_info *pinfo);
 static inline int has_unprocessed_pmns_names_frame(pcp_conv_info_t *pcp_conv_info);
-static void create_pmid_to_name_map_from_candidates(pcp_conv_info_t *pcp_conv_info, tvbuff_t *tvb, int offset, uint32_t num_ids);
+static void create_pmid_to_name_map_from_candidates(packet_info *pinfo, pcp_conv_info_t *pcp_conv_info, tvbuff_t *tvb, int offset, uint32_t num_ids);
 static void populate_pmids_to_names(packet_info *pinfo, tvbuff_t *tvb, int offset, uint32_t num_ids);
 static inline int client_to_server(packet_info *pinfo);
 static inline int server_to_client(packet_info *pinfo);
@@ -561,12 +566,17 @@ static inline int server_to_client(packet_info *pinfo) {
 
 static uint8_t* get_name_from_pmid(uint32_t pmid, packet_info *pinfo) {
     uint8_t *name;
+    pcp_pmid_name_t *pmid_name;
     wmem_map_t *pmid_to_name;
 
     pmid_to_name = get_pcp_conversation_info(pinfo)->pmid_to_name;
 
-    name = (uint8_t*)wmem_map_lookup(pmid_to_name, GINT_TO_POINTER(pmid));
-    if(!name) {
+    /* Only names learned in this frame or an earlier one count, so every
+       pass over a frame shows the same name. */
+    pmid_name = (pcp_pmid_name_t*)wmem_map_lookup(pmid_to_name, GINT_TO_POINTER(pmid));
+    if(pmid_name && pmid_name->frame <= pinfo->num) {
+        name = pmid_name->name;
+    } else {
         name = (uint8_t*)wmem_strdup(pinfo->pool, "Metric name unknown");
     }
 
@@ -622,7 +632,7 @@ static void add_candidate_name_for_pmid_resolution(packet_info *pinfo, tvbuff_t 
 
     pcp_conv_info = get_pcp_conversation_info(pinfo);
 
-    if(is_unvisited_pmns_names_frame(pinfo)) {
+    if(!PINFO_FD_VISITED(pinfo) && is_unvisited_pmns_names_frame(pinfo)) {
         name = tvb_get_string_enc(wmem_file_scope(), tvb, offset, name_len, ENC_ASCII);
         wmem_array_append_one(pcp_conv_info->pmid_name_candidates, name);
     }
@@ -633,18 +643,23 @@ static int is_unvisited_pmns_names_frame(packet_info *pinfo) {
 
     pcp_conv_info = get_pcp_conversation_info(pinfo);
 
-    return pinfo->num > pcp_conv_info->last_processed_pmns_names_frame && pinfo->num > pcp_conv_info->last_pmns_names_frame;
+    return pinfo->num > pcp_conv_info->last_processed_pmns_names_frame && pinfo->num >= pcp_conv_info->last_pmns_names_frame;
 }
 
 static void populate_pmids_to_names(packet_info *pinfo, tvbuff_t *tvb, int offset, uint32_t num_ids) {
     pcp_conv_info_t *pcp_conv_info;
     unsigned number_of_name_candidates;
 
+    /* The map is built on the first pass only */
+    if(PINFO_FD_VISITED(pinfo)) {
+        return;
+    }
+
     pcp_conv_info = get_pcp_conversation_info(pinfo);
     number_of_name_candidates = wmem_array_get_count(pcp_conv_info->pmid_name_candidates);
 
     if(number_of_name_candidates == num_ids && has_unprocessed_pmns_names_frame(pcp_conv_info)) {
-        create_pmid_to_name_map_from_candidates(pcp_conv_info, tvb, offset, num_ids);
+        create_pmid_to_name_map_from_candidates(pinfo, pcp_conv_info, tvb, offset, num_ids);
         /* Set this frame to the one that we processed */
         pcp_conv_info->last_processed_pmns_names_frame = pcp_conv_info->last_pmns_names_frame;
     }
@@ -652,7 +667,7 @@ static void populate_pmids_to_names(packet_info *pinfo, tvbuff_t *tvb, int offse
     pcp_conv_info->pmid_name_candidates = wmem_array_new(wmem_file_scope(), sizeof(uint8_t *));
 }
 
-static void create_pmid_to_name_map_from_candidates(pcp_conv_info_t *pcp_conv_info, tvbuff_t *tvb, int offset, uint32_t num_ids) {
+static void create_pmid_to_name_map_from_candidates(packet_info *pinfo, pcp_conv_info_t *pcp_conv_info, tvbuff_t *tvb, int offset, uint32_t num_ids) {
     uint32_t i;
 
     for(i=0; i<num_ids; i++) {
@@ -663,7 +678,10 @@ static void create_pmid_to_name_map_from_candidates(pcp_conv_info_t *pcp_conv_in
         pmid_name = *(uint8_t **)wmem_array_index(pcp_conv_info->pmid_name_candidates, i);
 
         if(wmem_map_lookup(pcp_conv_info->pmid_to_name, GINT_TO_POINTER(pmid)) == NULL) {
-            wmem_map_insert(pcp_conv_info->pmid_to_name, GINT_TO_POINTER(pmid), pmid_name);
+            pcp_pmid_name_t *entry = wmem_new(wmem_file_scope(), pcp_pmid_name_t);
+            entry->name = pmid_name;
+            entry->frame = pinfo->num;
+            wmem_map_insert(pcp_conv_info->pmid_to_name, GINT_TO_POINTER(pmid), entry);
         }
         offset += 4;
     }
@@ -718,7 +736,7 @@ static int dissect_pcp_message_error(tvbuff_t *tvb, packet_info *pinfo, proto_tr
     /* Clean out candidate names if we got an error from a PMNS_NAMES lookup. This will allow subsequent PMNS_NAMES
        lookups to work in the same conversation
      */
-    if(error_num == PM_ERR_NAME) {
+    if(error_num == PM_ERR_NAME && !PINFO_FD_VISITED(pinfo)) {
         pcp_conv_info = get_pcp_conversation_info(pinfo);
         pcp_conv_info->pmid_name_candidates = wmem_array_new(wmem_file_scope(), sizeof(uint8_t *));
     }
@@ -939,7 +957,11 @@ static int dissect_pcp_message_pmns_child(tvbuff_t *tvb, packet_info *pinfo, pro
 
     /* name */
     proto_tree_add_item(pcp_pmns_child_tree, hf_pcp_pmns_name, tvb, offset, name_len, ENC_ASCII);
-    offset += 4;
+    offset += name_len;
+    /* names are padded to the nearest 4 byte boundary */
+    if (name_len % 4 != 0) {
+        offset += 4 - name_len % 4;
+    }
     return offset;
 }
 
@@ -1322,7 +1344,7 @@ static int dissect_pcp_message_desc(tvbuff_t *tvb, packet_info *pinfo, proto_tre
     col_append_fstr(pinfo->cinfo, COL_INFO, "[%s]", val_to_str(pinfo->pool, PCP_PDU_DESC, packettypenames, "Unknown Type:0x%02x"));
 
     /* root desc tree */
-    pcp_desc_item = proto_tree_add_item(tree, hf_pcp_desc, tvb, offset, 4, ENC_NA);
+    pcp_desc_item = proto_tree_add_item(tree, hf_pcp_desc, tvb, offset, -1, ENC_NA);
     pcp_desc_tree = proto_item_add_subtree(pcp_desc_item, ett_pcp);
 
     /* pmID */
@@ -1368,6 +1390,7 @@ static int dissect_pcp_message_desc(tvbuff_t *tvb, packet_info *pinfo, proto_tre
     proto_tree_add_item(pcp_desc_units_tree, hf_pcp_pdu_padding, tvb, offset, 1, ENC_NA);
     offset  += 1;
     /*bits_offset += 8;*/
+    proto_item_set_end(pcp_desc_item, tvb, offset);
     return offset;
 
 }
@@ -1442,6 +1465,9 @@ static int dissect_pcp_message_text_req(tvbuff_t *tvb, packet_info *pinfo, proto
         offset = dissect_pcp_partial_pmid(tvb, pinfo, pcp_text_req_tree, offset);
     } else if (type & PM_TEXT_INDOM) {
         proto_tree_add_item(pcp_text_req_tree, hf_pcp_instance_indom, tvb, offset, 4, ENC_BIG_ENDIAN);
+        offset += 4;
+    } else {
+        /* neither bit set: the ident is still there, skip it */
         offset += 4;
     }
 
