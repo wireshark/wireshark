@@ -938,11 +938,11 @@ dissect_rsvd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *d
      */
     switch (operation_code) {
     case 0x02001001:
-        offset += dissect_RSVD_GET_INITIAL_INFO(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD_GET_INITIAL_INFO(tvb, rsvd_tree, offset, len - offset, request);
         break;
 
     case 0x02001002:
-        offset += dissect_RSVD_TUNNEL_SCSI(tvb, pinfo, rsvd_tree, offset, len - offset, request, request_id);
+        offset = dissect_RSVD_TUNNEL_SCSI(tvb, pinfo, rsvd_tree, offset, len - offset, request, request_id);
         break;
 
     case 0x02001003:
@@ -954,35 +954,35 @@ dissect_rsvd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *d
         break;
 
     case 0x02001004:
-        offset += dissect_RSVD_SRB_STATUS(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD_SRB_STATUS(tvb, rsvd_tree, offset, len - offset, request);
         break;
 
     case 0x02001005:
-        offset += dissect_RSVD_GET_DISK_INFO(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD_GET_DISK_INFO(tvb, rsvd_tree, offset, len - offset, request);
         break;
 
     case 0x02001006:
-        offset += dissect_RSVD_VALIDATE_DISK(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD_VALIDATE_DISK(tvb, rsvd_tree, offset, len - offset, request);
         break;
     /* RSVD v2 operations */
     case 0x02002101:
-        offset += dissect_RSVD2_META_OPERATION_START(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD2_META_OPERATION_START(tvb, rsvd_tree, offset, len - offset, request);
         break;
 
     case 0x02002002:
-        offset += dissect_RSVD2_META_OPERATION_QUERY_PROGRESS(tvb, rsvd_tree, offset, len - offset, request, status);
+        offset = dissect_RSVD2_META_OPERATION_QUERY_PROGRESS(tvb, rsvd_tree, offset, len - offset, request, status);
         break;
 
     case 0x02002005:
-        offset += dissect_RSVD2_VHDSET_QUERY_INFORMATION(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD2_VHDSET_QUERY_INFORMATION(tvb, rsvd_tree, offset, len - offset, request);
         break;
 
     case 0x02002006:
-        offset += dissect_RSVD2_DELETE_SNAPSHOT(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD2_DELETE_SNAPSHOT(tvb, rsvd_tree, offset, len - offset, request);
         break;
 
     case 0x0200200D:
-        offset += dissect_RSVD2_QUERY_SAFE_SIZE(tvb, rsvd_tree, offset, len - offset, request);
+        offset = dissect_RSVD2_QUERY_SAFE_SIZE(tvb, rsvd_tree, offset, len - offset, request);
         break;
 
     /* TODO: implement more dissectors for RSVD v2 */
