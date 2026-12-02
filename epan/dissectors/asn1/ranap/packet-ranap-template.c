@@ -16,6 +16,9 @@
 #include <epan/packet.h>
 
 #include <epan/strutil.h>
+#include <epan/expert.h>
+#include <epan/exceptions.h>
+#include <epan/show_exception.h>
 #include <epan/asn1.h>
 #include <epan/prefs.h>
 #include <epan/proto_data.h>
@@ -133,6 +136,11 @@ static bool glbl_dissect_container;
 
 static dissector_handle_t ranap_handle;
 
+/* IEs can contain IEs (for example the RAB-IE-ContainerList IEs): nesting
+ * is counted per packet with p_get_proto_depth() and stopped at this limit */
+#define RANAP_MAX_IE_NESTING 8
+static expert_field ei_ranap_ie_too_deep;
+
 /* Some IE:s identities uses the same value for different IE:s
  * depending on PDU type:
  * InitiatingMessage
@@ -184,12 +192,39 @@ static unsigned dissect_ranap_TargetRNC_ToSourceRNC_TransparentContainer(tvbuff_
 
 #include "packet-ranap-fn.c"
 
+/* Count the nesting of IEs inside IEs. Returns false, after adding an
+ * expert info, when the limit is reached. */
+static bool
+ranap_ie_nesting_enter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned nesting = p_get_proto_depth(pinfo, proto_ranap);
+
+  if (nesting >= RANAP_MAX_IE_NESTING ||
+      wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth ||
+      pinfo->dissection_depth + 32 >= prefs.gui_max_tree_depth) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_ranap_ie_too_deep, tvb, 0);
+    return false;
+  }
+  p_set_proto_depth(pinfo, proto_ranap, nesting + 1);
+  return true;
+}
+
+static void
+ranap_ie_nesting_leave(packet_info *pinfo)
+{
+  p_set_proto_depth(pinfo, proto_ranap, p_get_proto_depth(pinfo, proto_ranap) - 1);
+}
+
 static int
 dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
 
   int ret = 0;
   int key;
+
+  if (!ranap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
 
   /* Special handling, same ID used for different IE's depending on signal */
   switch(ProcedureCode){
@@ -209,25 +244,47 @@ dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
       }
       break;
   }
+  ranap_ie_nesting_leave(pinfo);
   return ret;
 }
 
 static int
 dissect_ProtocolIEFieldPairFirstValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint_with_data(ranap_ies_p1_dissector_table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  int ret;
+
+  if (!ranap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
+  ret = (dissector_try_uint_with_data(ranap_ies_p1_dissector_table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  ranap_ie_nesting_leave(pinfo);
+  return ret;
 }
 
 static int
 dissect_ProtocolIEFieldPairSecondValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint_with_data(ranap_ies_p2_dissector_table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  int ret;
+
+  if (!ranap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
+  ret = (dissector_try_uint_with_data(ranap_ies_p2_dissector_table, ProtocolIE_ID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  ranap_ie_nesting_leave(pinfo);
+  return ret;
 }
 
 static int
 dissect_ProtocolExtensionFieldExtensionValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint_with_data(ranap_extension_dissector_table, ProtocolExtensionID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  int ret;
+
+  if (!ranap_ie_nesting_enter(tvb, pinfo, tree)) {
+    return tvb_captured_length(tvb);
+  }
+  ret = (dissector_try_uint_with_data(ranap_extension_dissector_table, ProtocolExtensionID, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  ranap_ie_nesting_leave(pinfo);
+  return ret;
 }
 
 static int
@@ -270,6 +327,7 @@ dissect_ranap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
   proto_item *ranap_item = NULL;
   proto_tree *ranap_tree = NULL;
   sccp_msg_info_t *sccp_msg_lcl = (sccp_msg_info_t *)data;
+  unsigned saved_depth = pinfo->dissection_depth;
 
   pdu_type = 0;
   ProtocolIE_ID = 0;
@@ -289,7 +347,19 @@ dissect_ranap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
   /* Clearing any old 'private data' stored */
   ranap_reset_private_data(pinfo);
 
-  dissect_RANAP_PDU_PDU(tvb, pinfo, ranap_tree, NULL);
+  /* The asn2wrs guards and the IE nesting counter are not unwound when an
+   * exception is thrown, and the file level state would be seen by a later
+   * PDU or a direct call through a dissector table (Exported PDU): restore
+   * it here, whatever happens. SCTP continues with the next chunk. */
+  TRY {
+    p_set_proto_depth(pinfo, proto_ranap, 0);
+    dissect_RANAP_PDU_PDU(tvb, pinfo, ranap_tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_ranap, 0);
+  }
+  ENDTRY;
   if (sccp_msg_lcl) {
 
     if (sccp_msg_lcl->data.co.assoc)
@@ -401,6 +471,12 @@ void proto_register_ranap(void) {
 #include "packet-ranap-hfarr.c"
   };
 
+  static ei_register_info ei[] = {
+    { &ei_ranap_ie_too_deep, { "ranap.ie_too_deep", PI_MALFORMED, PI_ERROR, "IE nesting too deep", EXPFILL }},
+  };
+
+  expert_module_t *expert_ranap;
+
   /* List of subtrees */
   static int *ett[] = {
     &ett_ranap,
@@ -415,6 +491,8 @@ void proto_register_ranap(void) {
   /* Register fields and subtrees */
   proto_register_field_array(proto_ranap, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_ranap = expert_register_protocol(proto_ranap);
+  expert_register_field_array(expert_ranap, ei, array_length(ei));
 
   /* Register dissector */
   ranap_handle = register_dissector("ranap", dissect_ranap, proto_ranap);
