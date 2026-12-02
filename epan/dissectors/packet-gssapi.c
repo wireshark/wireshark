@@ -131,6 +131,20 @@ gssapi_oid_hash(const void *k)
 	return hash;
 }
 
+/*
+ * The "ber.oid" table is called by many dissectors (PRES, ACSE, CMIP, ...)
+ * with their own private data, but the GSS-API mechanism dissectors expect
+ * a gssapi_encrypt_info_t (or NULL) there.  Register a wrapper in that table
+ * that calls the mechanism dissector with NULL data.  Some callers (TCAP)
+ * look the handle up and call it directly, so pass the mechanism handle as
+ * callback data instead of looking it up by pinfo->match_string.
+ */
+static int
+dissect_gssapi_ber_oid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_, void *cb_data)
+{
+	return call_dissector_only((dissector_handle_t)cb_data, tvb, pinfo, tree, NULL);
+}
+
 void
 gssapi_init_oid(const char *oid, int proto, int ett, dissector_handle_t handle,
 		dissector_handle_t wrap_handle, const char *comment)
@@ -145,7 +159,9 @@ gssapi_init_oid(const char *oid, int proto, int ett, dissector_handle_t handle,
 	value->comment = comment;
 
 	g_hash_table_insert(gssapi_oids, key, value);
-	register_ber_oid_dissector_handle(key, handle, proto, comment);
+	register_ber_oid_dissector_handle(key,
+		create_dissector_handle_with_data(dissect_gssapi_ber_oid, proto, handle),
+		proto, comment);
 }
 
 /*
