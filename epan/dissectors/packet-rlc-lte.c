@@ -368,10 +368,10 @@ static uint16_t s_lengths[MAX_RLC_SDUS];
 /* Channel key */
 typedef struct
 {
-    unsigned  ueId : 16;
-    unsigned  channelType : 3;
-    unsigned  channelId : 5;
-    unsigned  direction : 1;
+    uint16_t  ueId;
+    uint16_t  channelType;
+    uint16_t  channelId;
+    uint8_t   direction;
 } channel_hash_key;
 
 
@@ -984,10 +984,11 @@ static unsigned rlc_channel_hash_func(const void *v)
 
 typedef struct {
     uint32_t          frameNumber;
-    uint32_t          SN :             10;
-    uint32_t          channelType :    2;
-    uint32_t          channelId:       5;
-    uint32_t          direction:       1;
+    uint16_t          ueId;
+    uint16_t          SN;
+    uint16_t          channelType;
+    uint16_t          channelId;
+    uint8_t           direction;
 } rlc_result_hash_key;
 
 /* Compare 2 rlc_result_hash_key structs */
@@ -1007,6 +1008,7 @@ static unsigned rlc_result_hash_func(const void *v)
 
     /* Got rid of multipliers - no evidence that they reduced collisions */
     return val1->frameNumber + val1->SN +
+                               val1->ueId +
                                val1->channelType +
                                val1->channelId +
                                val1->direction;
@@ -1032,6 +1034,7 @@ static void *get_report_hash_key(uint16_t SN, uint32_t frameNumber,
     /* Fill in details, and return pointer */
     p_key->frameNumber = frameNumber;
     p_key->SN = SN;
+    p_key->ueId = (uint16_t)p_rlc_lte_info->ueid;
     p_key->channelType = p_rlc_lte_info->channelType;
     p_key->channelId = p_rlc_lte_info->channelId;
     p_key->direction = p_rlc_lte_info->direction;
@@ -1437,7 +1440,9 @@ static sequence_analysis_state checkChannelSequenceInfo(packet_info *pinfo, tvbu
             return p_report_in_frame->state;
         }
 
-        /* Don't just give up here... */
+        /* The first pass stored no report: do not update the channel
+           state again on a later pass */
+        return SN_OK;
     }
 
 
@@ -3161,8 +3166,8 @@ void rlc_lte_reset_ue_bearers(packet_info *pinfo, uint16_t ueid)
     for (uint32_t channelId=1; channelId <= 2; ++channelId) {
         for (uint32_t direction=0; direction <=1; ++direction) {
             /* Update key */
-            channel_key.channelId = channelId;
-            channel_key.direction = direction;
+            channel_key.channelId = (uint16_t)channelId;
+            channel_key.direction = (uint8_t)direction;
 
             /* Lookup existing channel status */
             p_channel_status = (channel_sequence_analysis_status*)wmem_map_lookup(sequence_analysis_channel_hash, &channel_key);
@@ -3180,8 +3185,8 @@ void rlc_lte_reset_ue_bearers(packet_info *pinfo, uint16_t ueid)
     for (uint32_t channelId=1; channelId <= 32; ++channelId) {
         for (uint32_t direction=0; direction <=1; ++direction) {
             /* Update key */
-            channel_key.channelId = channelId;
-            channel_key.direction = direction;
+            channel_key.channelId = (uint16_t)channelId;
+            channel_key.direction = (uint8_t)direction;
 
             /* Lookup existing channel status */
             p_channel_status = (channel_sequence_analysis_status*)wmem_map_lookup(sequence_analysis_channel_hash, &channel_key);
