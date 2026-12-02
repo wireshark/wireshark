@@ -190,6 +190,7 @@ static int ett_lanman_server;
 static expert_field ei_smb_pipe_bogus_netwkstauserlogon;
 static expert_field ei_smb_pipe_bad_type;
 static expert_field ei_smb_pipe_entry_no_data;
+static expert_field ei_smb_pipe_too_many_items;
 
 /*
  * See
@@ -365,6 +366,9 @@ add_string_param(tvbuff_t *tvb, int offset, int count _U_,
 	return offset;
 }
 
+/* Upper bound on the descriptor items dissected for one response */
+#define LANMAN_MAX_DESC_ITEMS 262144
+
 /*
  * LANMAN strings are short; do not look further than this for the end of
  * one.  The pointers come from the packet and can all point at the same
@@ -444,7 +448,7 @@ add_bytes_pointer_param(tvbuff_t *tvb, int offset, int count,
 	offset += 4;
 
 	/* bytes */
-	if (tvb_bytes_exist(tvb, cptr, count)) {
+	if (cptr >= 0 && tvb_bytes_exist(tvb, cptr, count)) {
 		if (hf_index > 0) {
 			proto_tree_add_item(tree, hf_index, tvb, cptr,
 			    count, ENC_NA);
@@ -639,7 +643,7 @@ add_logon_hours(tvbuff_t *tvb, int offset, int count, packet_info *pinfo _U_,
 	offset += 4;
 
 	/* bytes */
-	if (tvb_bytes_exist(tvb, cptr, count)) {
+	if (cptr >= 0 && tvb_bytes_exist(tvb, cptr, count)) {
 		if (count == 21) {
 			/*
 			 * The logon hours should be exactly 21 bytes long.
@@ -2178,7 +2182,9 @@ dissect_transact_data(tvbuff_t *tvb, int offset, int convert,
 				    "%s: Value is %s, type is wrong (b)",
 				    proto_registrar_get_name((*items->hf_index <= 0) ?
 				      hf_smb_pipe_bytes_param : *items->hf_index),
-				    tvb_bytes_to_str(pinfo->pool, tvb, cptr, count));
+				    (cptr >= 0 && tvb_bytes_exist(tvb, cptr, count)) ?
+				      tvb_bytes_to_str(pinfo->pool, tvb, cptr, count) :
+				      "<Bytes go past end of frame>");
 				items++;
 			} else {
 				offset = (*items->func)(tvb, offset, count,
@@ -2488,8 +2494,11 @@ dissect_response_data(tvbuff_t *tvb, packet_info *pinfo, int convert,
 	proto_item *entry_item;
 	proto_tree *entry_tree;
 	unsigned i, j;
+	unsigned desc_len;
 	uint16_t aux_count;
 
+	if (smb_info->sip == NULL || smb_info->sip->extra_info_type != SMB_EI_TRI)
+		return;
 	trp = (smb_transact_info_t *)smb_info->sip->extra_info;
 
 	/*
@@ -2553,7 +2562,18 @@ dissect_response_data(tvbuff_t *tvb, packet_info *pinfo, int convert,
 		 */
 		if (!has_ent_count)
 			ent_count = 1;
+		desc_len = (unsigned)strlen(trp->data_descrip);
 		for (i = 0; i < ent_count; i++) {
+			/*
+			 * Descriptor items that take no data (null pointers)
+			 * cost time for every entry; bound the number of
+			 * descriptor items dissected for the response.
+			 */
+			if ((uint64_t)i * desc_len > LANMAN_MAX_DESC_ITEMS) {
+				proto_tree_add_expert(data_tree, pinfo,
+				    &ei_smb_pipe_too_many_items, tvb, offset, 0);
+				break;
+			}
 			start_offset = offset;
 			if (has_ent_count &&
 			    lanman->resp_data_element_item != NULL) {
@@ -3925,6 +3945,7 @@ proto_register_smb_pipe(void)
 		{ &ei_smb_pipe_bogus_netwkstauserlogon, { "smb_pipe.bogus_netwkstauserlogon_parameters", PI_PROTOCOL, PI_WARN, "Bogus NetWkstaUserLogon parameters", EXPFILL }},
 		{ &ei_smb_pipe_bad_type, { "smb_pipe.bad_type", PI_PROTOCOL, PI_ERROR, "Bad type field", EXPFILL }},
 		{ &ei_smb_pipe_entry_no_data, { "smb_pipe.entry_no_data", PI_MALFORMED, PI_ERROR, "Entry contains no data; remaining entries not dissected", EXPFILL }},
+		{ &ei_smb_pipe_too_many_items, { "smb_pipe.too_many_items", PI_PROTOCOL, PI_WARN, "Too many descriptor items in the response; remaining entries not dissected", EXPFILL }},
 	};
 
 	expert_module_t* expert_smb_pipe;
