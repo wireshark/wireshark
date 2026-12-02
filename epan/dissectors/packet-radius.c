@@ -53,6 +53,7 @@
 #include <epan/packet.h>
 #include <epan/exceptions.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 #include <epan/prefs.h>
 #include <epan/sminmpec.h>
 #include <epan/conversation.h>
@@ -1424,6 +1425,7 @@ valid_authenticator (packet_info *pinfo, tvbuff_t *tvb, uint8_t request_authenti
 	uint8_t *digest;
 	bool result;
 	unsigned tvb_length;
+	unsigned rh_pktlength;
 	uint8_t rh_code;
 	uint8_t *payload;
 	uint8_t message_authenticator[AUTHENTICATOR_LENGTH];
@@ -1431,7 +1433,17 @@ valid_authenticator (packet_info *pinfo, tvbuff_t *tvb, uint8_t request_authenti
 
 	tvb_length = tvb_captured_length(tvb);
 
-	if (tvb_length != tvb_reported_length(tvb) || tvb_length < (unsigned)(offset + AUTHENTICATOR_LENGTH)) {
+	if (tvb_length != tvb_reported_length(tvb) || tvb_length < HDR_LENGTH) {
+		return -1;
+	}
+
+	/* The packet ends at the RADIUS length; ignore any padding after it. */
+	rh_pktlength = tvb_get_ntohs(tvb, 2);
+	if (rh_pktlength < HDR_LENGTH || rh_pktlength > tvb_length) {
+		return -1;
+	}
+	tvb_length = rh_pktlength;
+	if (tvb_length < (unsigned)(offset + AUTHENTICATOR_LENGTH)) {
 		return -1;
 	}
 
@@ -1616,7 +1628,6 @@ dissect_attribute_value_pairs(proto_tree *tree, packet_info *pinfo, tvbuff_t *tv
 				}
 			}
 			proto_tree_add_uint_format_value(vendor_tree, hf_radius_avp_vendor_id, tvb, vendor_offset, 4, vendor_id, "%s (%u)", vendor_str, vendor_id);
-			vendor_offset += 4;
 
 			while (offset < max_offset) {
 				radius_attr_type_t vendor_type;
@@ -1625,6 +1636,7 @@ dissect_attribute_value_pairs(proto_tree *tree, packet_info *pinfo, tvbuff_t *tv
 				uint8_t avp_vsa_flags = 0;
 				uint32_t avp_vsa_header_len;
 				uint32_t vendor_attribute_len;
+				int vsa_start = offset;
 
 				switch (vendor->type_octets) {
 					case 1:
@@ -1706,11 +1718,9 @@ dissect_attribute_value_pairs(proto_tree *tree, packet_info *pinfo, tvbuff_t *tv
 				avp_tree = proto_tree_add_subtree(vendor_tree, tvb, offset-avp_vsa_header_len, avp_vsa_len+avp_vsa_header_len,
 								       dictionary_entry->ett, &avp_item, dictionary_entry->name);
 
-				proto_tree_add_item(avp_tree, hf_radius_avp_vendor_type, tvb, vendor_offset, vendor->type_octets, ENC_BIG_ENDIAN);
-				vendor_offset += vendor->type_octets;
+				proto_tree_add_item(avp_tree, hf_radius_avp_vendor_type, tvb, vsa_start, vendor->type_octets, ENC_BIG_ENDIAN);
 				if (!avp_is_extended && vendor->length_octets) {
-					proto_tree_add_item_ret_uint(avp_tree, hf_radius_avp_vendor_len, tvb, vendor_offset, vendor->length_octets, ENC_BIG_ENDIAN, &vendor_attribute_len);
-					vendor_offset += (vendor_attribute_len - vendor->type_octets);
+					proto_tree_add_item_ret_uint(avp_tree, hf_radius_avp_vendor_len, tvb, vsa_start + vendor->type_octets, vendor->length_octets, ENC_BIG_ENDIAN, &vendor_attribute_len);
 				}
 
 				if (show_length) {
@@ -1867,7 +1877,8 @@ dissect_attribute_value_pairs(proto_tree *tree, packet_info *pinfo, tvbuff_t *tv
 				wmem_array_append(eap_buffer, tvb_get_ptr(tvb, offset, tvb_len), tvb_len);
 				eap_tot_len += avp_length;
 
-				if (tvb_bytes_exist(tvb, offset + avp_length + 1, 1)) {
+				if (length >= 2 && tvb_bytes_exist(tvb, offset + avp_length, 1)) {
+					/* Another attribute follows within the RADIUS length. */
 					uint8_t next_type = tvb_get_uint8(tvb, offset + avp_length);
 
 					if (next_type != RADIUS_ATTR_TYPE_EAP_MESSAGE) {
@@ -2261,7 +2272,9 @@ dissect_radius(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
 
 				rad_info->request_available = true;
 				rad_info->req_num = radius_call->req_num;
-				radius_call->responded = true;
+				if (!PINFO_FD_VISITED(pinfo)) {
+					radius_call->responded = true;
+				}
 
 				item = proto_tree_add_uint_format(radius_tree,
 					hf_radius_req_frame, tvb, 0, 0,
@@ -2292,32 +2305,36 @@ dissect_radius(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
 				}
 			}
 
-			if (radius_call->rsp_num == 0) {
-				/* We have not yet seen a response to that call, so
-				   this must be the first response; remember its
-				   frame number. */
-				radius_call->rsp_num = pinfo->num;
-			} else {
-				/* We have seen a response to this call - but was it
-				   *this* response? (disregard provisional responses) */
-				if ((radius_call->rsp_num != pinfo->num) && (radius_call->rspcode == rh.rh_code)) {
-					/* No, so it's a duplicate response. Mark it as such. */
-					rad_info->is_duplicate = true;
-					col_append_str(pinfo->cinfo, COL_INFO, ", Duplicate Response");
+			if (!PINFO_FD_VISITED(pinfo)) {
+				if (radius_call->rsp_num == 0) {
+					/* We have not yet seen a response to that call, so
+					   this must be the first response; remember its
+					   frame number. */
+					radius_call->rsp_num = pinfo->num;
+				} else if ((radius_call->rsp_num != pinfo->num) && (radius_call->rspcode == rh.rh_code)) {
+					/* We have seen a response to this call and it was not
+					   *this* response (disregard provisional responses), so
+					   it's a duplicate response. Remember that for later passes. */
+					p_add_proto_data(wmem_file_scope(), pinfo, proto_radius, 0, GUINT_TO_POINTER(1));
+				}
+				/* Now store the response code (after comparison above) */
+				radius_call->rspcode = rh.rh_code;
+			}
+			if (p_get_proto_data(wmem_file_scope(), pinfo, proto_radius, 0) != NULL) {
+				/* It's a duplicate response. Mark it as such. */
+				rad_info->is_duplicate = true;
+				col_append_str(pinfo->cinfo, COL_INFO, ", Duplicate Response");
 
-					if (tree) {
-						proto_item *item;
-						hidden_item = proto_tree_add_uint(radius_tree,
-							hf_radius_dup, tvb, 0, 0, rh.rh_ident);
-						proto_item_set_hidden(hidden_item);
-						item = proto_tree_add_uint(radius_tree,
-							hf_radius_rsp_dup, tvb, 0, 0, radius_call->rsp_num);
-						proto_item_set_generated(item);
-					}
+				if (tree) {
+					proto_item *item;
+					hidden_item = proto_tree_add_uint(radius_tree,
+						hf_radius_dup, tvb, 0, 0, rh.rh_ident);
+					proto_item_set_hidden(hidden_item);
+					item = proto_tree_add_uint(radius_tree,
+						hf_radius_rsp_dup, tvb, 0, 0, radius_call->rsp_num);
+					proto_item_set_generated(item);
 				}
 			}
-			/* Now store the response code (after comparison above) */
-			radius_call->rspcode = rh.rh_code;
 			rad_info->rspcode = rh.rh_code;
 			break;
 		default:
