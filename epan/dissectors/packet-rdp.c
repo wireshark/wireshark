@@ -22,6 +22,7 @@
 #include <epan/expert.h>
 #include <epan/strutil.h>
 #include <epan/crc32-tvb.h>
+#include <epan/exceptions.h>
 #include "packet-tls.h"
 #include "packet-t124.h"
 #include "packet-rdp.h"
@@ -1430,16 +1431,17 @@ rdp_get_conversation_data(packet_info *pinfo)
 }
 
 static int
+dissect_rdp_fields(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, const rdp_field_info_t *fields, unsigned totlen);
+
+static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_rdp_fields(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, const rdp_field_info_t *fields, unsigned totlen)
+dissect_rdp_fields_impl(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, const rdp_field_info_t *fields, unsigned totlen)
 {
   const rdp_field_info_t *c;
   unsigned          len;
   unsigned          base_offset = offset;
   uint32_t          info_flags = 0;
   unsigned          encoding;
-
-  increment_dissection_depth(pinfo);
 
   for ( ; fields->pfield != NULL; fields++) {
     c = fields;
@@ -1511,8 +1513,26 @@ dissect_rdp_fields(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tre
               /* XXX: err if > totlen ??          */
   }
 
-  decrement_dissection_depth(pinfo);
   return offset;
+}
+
+/* Restore the dissection depth when the fields throw an exception. */
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_rdp_fields(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *tree, const rdp_field_info_t *fields, unsigned totlen)
+{
+  volatile int ret = 0;
+
+  increment_dissection_depth(pinfo);
+  TRY {
+    ret = dissect_rdp_fields_impl(tvb, offset, pinfo, tree, fields, totlen);
+  }
+  FINALLY {
+    decrement_dissection_depth(pinfo);
+  }
+  ENDTRY;
+
+  return ret;
 }
 
 static int
@@ -1609,7 +1629,7 @@ dissect_rdp_clientNetworkData(tvbuff_t *tvb, unsigned offset, packet_info *pinfo
     pi        = proto_tree_add_item(next_tree, hf_rdp_channelDefArray, tvb, offset, channelCount * 12, ENC_NA);
     next_tree = proto_item_add_subtree(pi, ett_rdp_channelDefArray);
 
-    if (rdp_info)
+    if (rdp_info && !PINFO_FD_VISITED(pinfo))
       rdp_info->maxChannels = MIN(channelCount, RDP_MAX_CHANNELS);
 
     for (i = 0; i < MIN(channelCount, RDP_MAX_CHANNELS); i++) {
@@ -1637,7 +1657,7 @@ dissect_rdp_clientNetworkData(tvbuff_t *tvb, unsigned offset, packet_info *pinfo
       offset = dissect_rdp_fields(tvb, offset, pinfo, channel_tree, channel_fields, 0);
     }
 
-    if (rdp_info) {
+    if (rdp_info && !PINFO_FD_VISITED(pinfo)) {
       /* value_strings are normally terminated with a {0, NULL} entry */
       rdp_info->staticChannels[i].value  = 0;
       rdp_info->staticChannels[i].strptr = NULL;
@@ -2703,7 +2723,8 @@ dissect_rdp_SendData(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
           break;
         case ERROR_ALERT:
           /*offset =*/ dissect_rdp_fields(tvb, offset, pinfo, next_tree, error_fields, 0);
-          rdp_info->licenseAgreed = pinfo->num;
+          if (!PINFO_FD_VISITED(pinfo))
+            rdp_info->licenseAgreed = pinfo->num;
           break;
         default:
           /* Unknown msgType */
@@ -2713,7 +2734,8 @@ dissect_rdp_SendData(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
         /*offset =*/ dissect_rdp_encrypted(tvb, offset, pinfo, next_tree, NULL);
 
         /* XXX: we assume the license is agreed in this exchange */
-        rdp_info->licenseAgreed = pinfo->num;
+        if (!PINFO_FD_VISITED(pinfo))
+          rdp_info->licenseAgreed = pinfo->num;
       }
       return tvb_captured_length(tvb);
 
@@ -3128,8 +3150,10 @@ dissect_rdp_ServerData(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         /*lcl_offset =*/ dissect_rdp_fields(tvb, lcl_offset, pinfo, next_tree, encryption_fields, 0);
       }
 
-      rdp_info->encryptionMethod = encryptionMethod;
-      rdp_info->encryptionLevel  = encryptionLevel;
+      if (!PINFO_FD_VISITED(pinfo)) {
+        rdp_info->encryptionMethod = encryptionMethod;
+        rdp_info->encryptionLevel  = encryptionLevel;
+      }
       break;
     }
 
