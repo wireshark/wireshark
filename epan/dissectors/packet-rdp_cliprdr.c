@@ -19,6 +19,7 @@
 #include <epan/prefs.h>
 #include <epan/conversation.h>
 #include <epan/expert.h>
+#include <epan/proto_data.h>
 
 #include "packet-rdpudp.h"
 
@@ -197,7 +198,7 @@ dissect_rdp_cliprdr(tvbuff_t *tvb _U_, packet_info *pinfo, proto_tree *parent_tr
 
 	pduLength = tvb_get_uint32(tvb, offset + 4, ENC_LITTLE_ENDIAN) + 8;
 	nextOffset = offset + pduLength;
-	if (pduLength < 8) {
+	if (pduLength < 8 || pduLength > INT32_MAX) {
 		/* pduLength wrapped around */
 		nextOffset = tvb_captured_length(tvb);
 	}
@@ -223,7 +224,15 @@ dissect_rdp_cliprdr(tvbuff_t *tvb _U_, packet_info *pinfo, proto_tree *parent_tr
 	case CB_TEMP_DIRECTORY:
             break;
 	case CB_FORMAT_LIST: {
-		bool longNames = toServer ? info->clientLongNames : info->serverLongNames;
+		/* the capabilities may change later, keep what this PDU was decoded with */
+		bool *longNamesPtr = (bool *)p_get_proto_data(wmem_file_scope(), pinfo, proto_rdp_cliprdr, (uint32_t)offset);
+		bool longNames;
+		if (!longNamesPtr) {
+			longNamesPtr = wmem_new(wmem_file_scope(), bool);
+			*longNamesPtr = toServer ? info->clientLongNames : info->serverLongNames;
+			p_add_proto_data(wmem_file_scope(), pinfo, proto_rdp_cliprdr, (uint32_t)offset, longNamesPtr);
+		}
+		longNames = *longNamesPtr;
 		while(tvb_captured_length_remaining(tvb, offset)) {
 			formatId = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN);
 
@@ -291,10 +300,12 @@ dissect_rdp_cliprdr(tvbuff_t *tvb _U_, packet_info *pinfo, proto_tree *parent_tr
                     proto_tree_add_bitmask_ret_uint64(set_tree, tvb, offset, hf_cliprdr_capaSet_flags, ett_cliprdr_capaSet_flags, cliprdr_capaSet_flags, ENC_LITTLE_ENDIAN, &flags);
                     offset += 4;
 
-                    if (toServer)
-                        info->clientLongNames = !!(flags & CB_USE_LONG_FORMAT_NAMES);
-                    else
-                        info->serverLongNames = !!(flags & CB_USE_LONG_FORMAT_NAMES);
+                    if (!PINFO_FD_VISITED(pinfo)) {
+                        if (toServer)
+                            info->clientLongNames = !!(flags & CB_USE_LONG_FORMAT_NAMES);
+                        else
+                            info->serverLongNames = !!(flags & CB_USE_LONG_FORMAT_NAMES);
+                    }
                 }
             }
             break;
