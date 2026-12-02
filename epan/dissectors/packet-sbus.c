@@ -586,8 +586,10 @@ static unsigned sbus_hash(const void *v)
        const sbus_request_key *key = (const sbus_request_key *)v;
        unsigned val;
 
-       val = key->conversation + key->sequence;
-       return val;
+       /* Mix both fields: a plain sum lets a sender pick requests that all
+        * share one hash value. */
+       val = (key->conversation * 0x9E3779B1U + key->sequence) * 0x85EBCA6BU;
+       return val ^ (val >> 15);
 }
 
 /* check whether the packet looks like SBUS or not */
