@@ -429,8 +429,9 @@ dissect_rdp_drdynvc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, 
 					channel->createConfirmFrameId = 0;
 					drdynvc_pending_packet_init(&channel->pending_cs, pinfo->num);
 					drdynvc_pending_packet_init(&channel->pending_sc, pinfo->num);
-					channel->zgfx_cs = zgfx_context_new(wmem_file_scope());
-					channel->zgfx_sc = zgfx_context_new(wmem_file_scope());
+					/* the zgfx contexts are large, create them on the first compressed PDU */
+					channel->zgfx_cs = NULL;
+					channel->zgfx_sc = NULL;
 
 					wmem_multimap_insert32(info->channels, &channel->channelId, pinfo->num, channel);
 #if 0
@@ -521,7 +522,11 @@ dissect_rdp_drdynvc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, 
 					int offset2 = offset;
 
 					if (cmdId == DRDYNVC_DATA_FIRST_COMPRESSED_PDU) {
-						zgfx_context_t *compressor = isServerTarget ? channel->zgfx_cs : channel->zgfx_sc;
+						zgfx_context_t **compressorp = isServerTarget ? &channel->zgfx_cs : &channel->zgfx_sc;
+						zgfx_context_t *compressor;
+						if (!*compressorp)
+							*compressorp = zgfx_context_new(wmem_file_scope());
+						compressor = *compressorp;
 						input = rdp8_decompress(compressor, wmem_file_scope(), tvb, offset);
 						if (input) {
 							/* free the tvb with this packet; the data is file scope */
@@ -628,7 +633,11 @@ dissect_rdp_drdynvc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, 
 					int offset2 = offset;
 
 					if (cmdId == DRDYNVC_DATA_COMPRESSED_PDU) {
-						zgfx_context_t *compressor = isServerTarget ? channel->zgfx_cs : channel->zgfx_sc;
+						zgfx_context_t **compressorp = isServerTarget ? &channel->zgfx_cs : &channel->zgfx_sc;
+						zgfx_context_t *compressor;
+						if (!*compressorp)
+							*compressorp = zgfx_context_new(wmem_file_scope());
+						compressor = *compressorp;
 						input = rdp8_decompress(compressor, wmem_file_scope(), tvb, offset);
 						if (input) {
 							/* free the tvb with this packet; the data is file scope */
