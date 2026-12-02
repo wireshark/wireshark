@@ -1256,8 +1256,11 @@ dissect_pn532(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
         else
             baudrate = -1; /* Force unknown baudrate... */
 
-        sub_item = proto_tree_add_uint(pn532_tree, hf_pn532_BrTy, tvb, offset, tvb_captured_length_remaining(tvb, offset), baudrate);
-        proto_item_set_generated(sub_item);
+        /* Only show the baud rate when it is known */
+        if (baudrate != -1) {
+            sub_item = proto_tree_add_uint(pn532_tree, hf_pn532_BrTy, tvb, offset, tvb_captured_length_remaining(tvb, offset), (uint8_t)baudrate);
+            proto_item_set_generated(sub_item);
+        }
 
         for (item_value = 1; item_value <= value; item_value += 1) {
             sub_item = proto_tree_add_item(pn532_tree, hf_pn532_target, tvb, offset, tvb_captured_length_remaining(tvb, offset), ENC_NA);
