@@ -142438,6 +142438,26 @@ class TestDissectSabp:
         counts = {int(x) for x in lines}
         assert 15 in counts and 16 in counts
 
+    def test_sabp_state(self, cmd_tshark, capture_file, test_env):
+        '''sabp_state.pcapng.gz: frame 1 is a TCP segment with two Reset
+        PDUs (both are dissected, the second used to be dropped); frame 2
+        is a Write-Replace with MessageStructure inside MessageStructure,
+        20 levels, stopped at 16 with "Information elements nested too
+        deeply"; frame 3 (Exported PDU, table sabp.ies) is a
+        Data-Coding-Scheme for UCS2 and frame 4 a Broadcast-Message-Content
+        alone, which must not use the encoding of frame 3 (it is
+        "Unhandled encoding 0"). One pass and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sabp_state.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-esabp.procedureCode', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [r.split('\t') for r in stdout.splitlines()]
+            assert rows[0] == ['1', '5,5', '']
+            assert rows[1] == ['2', '0', 'Information elements nested too deeply']
+            assert rows[2] == ['3', '', '']
+            assert rows[3] == ['4', '', 'Unhandled encoding 0 of CBS String']
+
 
 class TestDissectSadmind:
     '''SADMIND (ONC RPC program 100232, versions 1 to 3, only the NULL
