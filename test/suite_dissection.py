@@ -123957,8 +123957,11 @@ class TestDissectPcaplog:
 class TestDissectPcapngBlock:
     '''The "pcapng" block dissector, from the synthetic capture
     pcapng_block_coverage.pcapng.gz of Exported PDU frames that name it.
-    The block type it displays is the reported length of the frame, because
-    nothing in a pcapng file reaches it with a real block type today.'''
+    The frames are packet records, not file type specific records, so the
+    dissector has no block type to show and declines them: the frames stay
+    Exported PDU frames (with the payload as data) without a PCAPNG layer. (It used to show the
+    reported length of the frame as the block type, read from the wrong
+    member of the record header union.)'''
 
     CAPTURE = 'pcapng_block_coverage.pcapng.gz'
 
@@ -123967,13 +123970,16 @@ class TestDissectPcapngBlock:
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file(self.CAPTURE),
                     '-Y', 'pcapng',
-                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file(self.CAPTURE),
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
                 ), encoding='utf-8', env=test_env)
             rows = [line.split('\t') for line in stdout.splitlines()]
             assert len(rows) == 14
-            assert all(r[1] == 'PCAPNG' for r in rows)
-            assert rows[0][2] == 'Pcapng block, type 16'
-            assert rows[-1][2] == 'Pcapng block, type 1000'
+            assert all(r[1].startswith('exported_pdu') and 'pcapng' not in r[1] for r in rows)
 
     def test_pcapng_block_no_errors(self, cmd_tshark, capture_file, test_env):
         stdout = subprocess.check_output((cmd_tshark,

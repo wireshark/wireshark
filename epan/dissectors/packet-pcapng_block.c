@@ -28,6 +28,11 @@ static dissector_table_t pcapng_block_type_dissector_table;
 static int
 dissect_pcapng_block(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
+	/* The record header is a union; only these records have a block type. */
+	if (pinfo->rec->rec_type != REC_TYPE_FT_SPECIFIC_EVENT &&
+	    pinfo->rec->rec_type != REC_TYPE_FT_SPECIFIC_REPORT)
+		return 0;
+
 	/*
 	 * Call the dissector for the block type of this block, if there
 	 * is one.
