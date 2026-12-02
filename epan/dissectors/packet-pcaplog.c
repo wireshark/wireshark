@@ -45,6 +45,10 @@ dissect_pcaplog(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item *pi_tmp;
     proto_tree *pt_pcaplog_data;
 
+    /* The record header is a union; only a custom block has these fields. */
+    if (pinfo->rec->rec_type != REC_TYPE_CUSTOM_BLOCK)
+        return 0;
+
     pcaplog_item = proto_tree_add_item(tree, proto_pcaplog, tvb, 0, -1, ENC_NA);
     pcaplog_tree = proto_item_add_subtree(pcaplog_item, ett_pcaplog);
 
