@@ -265,14 +265,15 @@ ros_info_equal_matched(const void *k1, const void *k2)
   const ros_call_response_t *key1 = (const ros_call_response_t *)k1;
   const ros_call_response_t *key2 = (const ros_call_response_t *)k2;
 
-  if( key1->req_frame && key2->req_frame && (key1->req_frame!=key2->req_frame) ){
+  /* A key is the invoke ID and the frame of one PDU, the request or the
+   * result: invoke IDs can be reused by later requests. */
+  if (key1->is_request != key2->is_request) {
     return 0;
   }
-  /* a response may span multiple frames
-  if( key1->rep_frame && key2->rep_frame && (key1->rep_frame!=key2->rep_frame) ){
+  if ((key1->is_request ? key1->req_frame : key1->rep_frame) !=
+      (key2->is_request ? key2->req_frame : key2->rep_frame)) {
     return 0;
   }
-  */
 
   return key1->invokeId==key2->invokeId;
 }
@@ -323,11 +324,7 @@ ros_match_call_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
 
   rcrp=(ros_call_response_t *)wmem_map_lookup(ros_info->matched, &rcr);
 
-  if(rcrp) {
-    /* we have found a match */
-    rcrp->is_request=rcr.is_request;
-
-  } else {
+  if(!rcrp && !PINFO_FD_VISITED(pinfo)) {
 
     /* we haven't found a match - try and match it up */
 
@@ -336,8 +333,6 @@ ros_match_call_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
 
       /* check that we don't already have one of those in the
 	 unmatched list and if so remove it */
-
-      rcr.invokeId=invokeId;
 
       rcrp=(ros_call_response_t *)wmem_map_lookup(ros_info->unmatched, &rcr);
 
@@ -361,17 +356,25 @@ ros_match_call_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
 
       /* this is a result - it should be in our unmatched list */
 
-      rcr.invokeId=invokeId;
       rcrp=(ros_call_response_t *)wmem_map_lookup(ros_info->unmatched, &rcr);
 
-      if(rcrp){
+      if(rcrp && !rcrp->rep_frame){
+	ros_call_response_t *req_key, *rep_key;
 
-	if(!rcrp->rep_frame){
-	  wmem_map_remove(ros_info->unmatched, rcrp);
-	  rcrp->rep_frame=pinfo->num;
-	  rcrp->is_request=false;
-	  wmem_map_insert(ros_info->matched, rcrp, rcrp);
-	}
+	wmem_map_remove(ros_info->unmatched, rcrp);
+	rcrp->rep_frame=pinfo->num;
+
+	/* the same call is found from its request and from its result */
+	req_key=wmem_new(wmem_file_scope(), ros_call_response_t);
+	*req_key=*rcrp;
+	req_key->is_request=true;
+	wmem_map_insert(ros_info->matched, req_key, rcrp);
+	rep_key=wmem_new(wmem_file_scope(), ros_call_response_t);
+	*rep_key=*rcrp;
+	rep_key->is_request=false;
+	wmem_map_insert(ros_info->matched, rep_key, rcrp);
+      } else {
+	rcrp=NULL;
       }
     }
   }
@@ -379,7 +382,7 @@ ros_match_call_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
   if(rcrp){ /* we have found a match */
     proto_item *item = NULL;
 
-    if(rcrp->is_request){
+    if(isInvoke){
       item=proto_tree_add_uint(tree, hf_ros_response_in, tvb, 0, 0, rcrp->rep_frame);
       proto_item_set_generated (item);
     } else {
