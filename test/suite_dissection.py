@@ -129338,7 +129338,8 @@ class TestDissectPwHdlc:
 
     def test_pw_hdlc_ppp_frames(self, cmd_tshark, capture_file, test_env):
         '''Address, C/R bit, control field, frame type and, for U
-        frames, the poll/final bit and every modifier.'''
+        frames, the poll/final bit and every modifier. The all stations
+        address is the 6 bit value 0x3f (it was added as 0xfc).'''
         stdout = self.tshark(cmd_tshark, capture_file, test_env, self.OPTS,
                 '-Y', 'pw_hdlc.control_field', '-Tfields', '-eframe.number',
                 '-epw_hdlc.address', '-epw_hdlc.cr_bit',
@@ -129346,12 +129347,12 @@ class TestDissectPwHdlc:
                 '-epw_hdlc.modifier')
         lines = [l.split('\t') for l in stdout.splitlines()]
         assert len(lines) == 22
-        assert lines[0] == ['1', '0xfc', '1', '0x03', '0', '0x00']
+        assert lines[0] == ['1', '0x3f', '1', '0x03', '0', '0x00']
         assert lines[1] == ['2', '0x01', '0', '0x03', '0', '0x00']
         assert lines[2] == ['3', '0x01', '1', '0x03', '0', '0x00']
         # I frame and S frame have no poll/final bit and modifier
-        assert lines[3] == ['4', '0xfc', '1', '0x00', '', '']
-        assert lines[4] == ['5', '0xfc', '1', '0x01', '', '']
+        assert lines[3] == ['4', '0x3f', '1', '0x00', '', '']
+        assert lines[4] == ['5', '0x3f', '1', '0x01', '', '']
         # every U frame modifier
         assert [(l[3], l[5]) for l in lines[5:20]] == [
             ('0x03', '0x00'), ('0x23', '0x08'), ('0x43', '0x10'),
@@ -129359,8 +129360,8 @@ class TestDissectPwHdlc:
             ('0x07', '0x01'), ('0x87', '0x21'), ('0x0f', '0x03'),
             ('0x2f', '0x0b'), ('0x4f', '0x13'), ('0x6f', '0x1b'),
             ('0x8f', '0x23'), ('0xaf', '0x2b'), ('0xcf', '0x33')]
-        assert lines[20] == ['21', '0xfc', '1', '0x13', '1', '0x00']
-        assert lines[21] == ['22', '0xfc', '1', '0x5b', '1', '0x12']
+        assert lines[20] == ['21', '0x3f', '1', '0x13', '1', '0x00']
+        assert lines[21] == ['22', '0x3f', '1', '0x5b', '1', '0x12']
 
     def test_pw_hdlc_frame_relay(self, cmd_tshark, capture_file, test_env):
         '''Frames 23-26 go straight to the Frame Relay dissector (no

@@ -101,7 +101,7 @@ static int dissect_pw_hdlc_nocw_hdlc_ppp( tvbuff_t * tvb, packet_info * pinfo, p
 		tr = proto_item_add_subtree( item_address, ett_pw_hdlc );
 
 		if ( 0x3F == (( addr & 0xFC ) >> 2 ))
-			proto_tree_add_uint_format_value( tr, hf_pw_hdlc_address, tvb, 0, 1, 0xFC, "0x%x (All stations)", 0x3F );
+			proto_tree_add_uint_format_value( tr, hf_pw_hdlc_address, tvb, 0, 1, 0x3F, "0x%x (All stations)", 0x3F );
 		else
 			proto_tree_add_uint( tr, hf_pw_hdlc_address, tvb, 0, 1, ( addr & 0xFC ) >> 2 );
 
