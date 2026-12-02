@@ -408,6 +408,7 @@ static expert_field ei_sctp_nr_sack_chunk_number_tsns_nr_gap_acked_100;
 static expert_field ei_sctp_sack_chunk_gap_block_out_of_order;
 static expert_field ei_sctp_chunk_length_bad;
 static expert_field ei_sctp_too_many_fragments;
+static expert_field ei_sctp_too_many_ack_lookups;
 static expert_field ei_sctp_tsn_retransmitted;
 static expert_field ei_sctp_sack_chunk_gap_block_malformed;
 static expert_field ei_sctp_sack_chunk_number_tsns_gap_acked_100;
@@ -1435,6 +1436,24 @@ sctp_ack(packet_info *pinfo, tvbuff_t *tvb,  proto_tree *acks_tree,
        } */
 }
 
+/* Upper bounds on the work one SCTP packet can cause in the ack tracking:
+ * TSN lookups when acks are first recorded, and entries of the per-frame
+ * ack list visited while displaying them. */
+#define SCTP_MAX_ACK_LOOKUPS 65536
+#define SCTP_MAX_ACK_WALK    (1u << 20)
+static unsigned sctp_ack_lookups_left;
+static unsigned sctp_ack_walk_left;
+static bool sctp_ack_budget_reported;
+
+static void
+sctp_ack_budget_exhausted(packet_info *pinfo, proto_tree *acks_tree)
+{
+  if (!sctp_ack_budget_reported) {
+    sctp_ack_budget_reported = true;
+    expert_add_info(pinfo, acks_tree, &ei_sctp_too_many_ack_lookups);
+  }
+}
+
 #define RELTSNACK(tsn) (((tsn) < h->peer->first_tsn) ? ((tsn) + (0xffffffff - (h->peer->first_tsn)) + 1) : ((tsn) - h->peer->first_tsn))
 static void
 sctp_ack_block(packet_info *pinfo, sctp_half_assoc_t *h, tvbuff_t *tvb,
@@ -1466,6 +1485,12 @@ sctp_ack_block(packet_info *pinfo, sctp_half_assoc_t *h, tvbuff_t *tvb,
     for(;t;t = t->next) {
       uint32_t tsn = t->tsn;
 
+      if (sctp_ack_walk_left == 0) {
+        sctp_ack_budget_exhausted(pinfo, acks_tree);
+        break;
+      }
+      sctp_ack_walk_left--;
+
       tsn -= h->peer->first_tsn;
 
       if (t->ack.framenum == framenum && ( (!tsn_start_ptr) || rel_start <= tsn) && tsn <= rel_end)
@@ -1482,6 +1507,12 @@ sctp_ack_block(packet_info *pinfo, sctp_half_assoc_t *h, tvbuff_t *tvb,
 
   if (rel_start <= rel_end && rel_end - rel_start < 5000 ) {
     uint32_t rel_tsn, i;
+    if (rel_end - rel_start + 1 > sctp_ack_lookups_left) {
+      sctp_ack_lookups_left = 0;
+      sctp_ack_budget_exhausted(pinfo, acks_tree);
+      return;
+    }
+    sctp_ack_lookups_left -= rel_end - rel_start + 1;
     for (i=0; i <= rel_end-rel_start; i++) {
       rel_tsn = (uint32_t) (i+rel_start);
       sctp_ack(pinfo, tvb,  acks_tree, h, rel_tsn);
@@ -4054,6 +4085,7 @@ dissect_sack_chunk(packet_info *pinfo, tvbuff_t *chunk_tvb, proto_tree *chunk_tr
   uint32_t tsns_gap_acked = 0;
   uint32_t a_rwnd;
   uint16_t last_end;
+  int32_t last_acked_end;
 
   raw_cum_tsn_ack = tvb_get_ntohl(chunk_tvb, SACK_CHUNK_CUMULATIVE_TSN_ACK_OFFSET);
   cum_tsn_ack = raw_cum_tsn_ack;
@@ -4087,6 +4119,7 @@ dissect_sack_chunk(packet_info *pinfo, tvbuff_t *chunk_tvb, proto_tree *chunk_tr
   sctp_ack_block(pinfo, ha, chunk_tvb, acks_tree, NULL, raw_cum_tsn_ack);
 
   last_end = 0;
+  last_acked_end = -1;
   for(gap_block_number = 0; gap_block_number < number_of_gap_blocks; gap_block_number++) {
     proto_item *pi;
     proto_tree *pt;
@@ -4111,7 +4144,11 @@ dissect_sack_chunk(packet_info *pinfo, tvbuff_t *chunk_tvb, proto_tree *chunk_tr
                              gap_block_offset + SACK_CHUNK_GAP_BLOCK_START_LENGTH, SACK_CHUNK_GAP_BLOCK_END_LENGTH, cum_tsn_ack + end);
     proto_item_set_generated(pi);
 
-    sctp_ack_block(pinfo, ha, chunk_tvb, block_tree, &tsn_start, raw_cum_tsn_ack + end);
+    /* Only ascending, non-overlapping blocks are tracked */
+    if (start <= end && (int32_t)start > last_acked_end) {
+      sctp_ack_block(pinfo, ha, chunk_tvb, block_tree, &tsn_start, raw_cum_tsn_ack + end);
+      last_acked_end = end;
+    }
     gap_block_offset += SACK_CHUNK_GAP_BLOCK_LENGTH;
 
     tsns_gap_acked += (end+1 - start);
@@ -4213,6 +4250,7 @@ dissect_nr_sack_chunk(packet_info *pinfo, tvbuff_t *chunk_tvb, proto_tree *chunk
   uint32_t tsns_gap_acked = 0;
   uint32_t tsns_nr_gap_acked = 0;
   uint16_t last_end;
+  int32_t last_acked_end;
 
   flags_tree  = proto_item_add_subtree(flags_item, ett_sctp_nr_sack_chunk_flags);
   proto_tree_add_item(flags_tree, hf_nr_sack_chunk_ns, chunk_tvb, CHUNK_FLAGS_OFFSET, CHUNK_FLAGS_LENGTH, ENC_BIG_ENDIAN);
@@ -4235,6 +4273,7 @@ dissect_nr_sack_chunk(packet_info *pinfo, tvbuff_t *chunk_tvb, proto_tree *chunk
   sctp_ack_block(pinfo, ha, chunk_tvb, acks_tree, NULL, cum_tsn_ack);
 
   last_end = 0;
+  last_acked_end = -1;
   for(gap_block_number = 0; gap_block_number < number_of_gap_blocks; gap_block_number++) {
     proto_item *pi;
     proto_tree *pt;
@@ -4259,7 +4298,11 @@ dissect_nr_sack_chunk(packet_info *pinfo, tvbuff_t *chunk_tvb, proto_tree *chunk
                                gap_block_offset + NR_SACK_CHUNK_GAP_BLOCK_START_LENGTH, NR_SACK_CHUNK_GAP_BLOCK_END_LENGTH, cum_tsn_ack + end);
     proto_item_set_generated(pi);
 
-    sctp_ack_block(pinfo, ha, chunk_tvb, block_tree, &tsn_start, cum_tsn_ack + end);
+    /* Only ascending, non-overlapping blocks are tracked */
+    if (start <= end && (int32_t)start > last_acked_end) {
+      sctp_ack_block(pinfo, ha, chunk_tvb, block_tree, &tsn_start, cum_tsn_ack + end);
+      last_acked_end = end;
+    }
     gap_block_offset += NR_SACK_CHUNK_GAP_BLOCK_LENGTH;
     tsns_gap_acked += (end - start) + 1;
 
@@ -5279,6 +5322,10 @@ dissect_sctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   p_add_proto_data(pinfo->pool, pinfo, hf_source_port, pinfo->curr_layer_num, GUINT_TO_POINTER(pinfo->srcport));
   p_add_proto_data(pinfo->pool, pinfo, hf_destination_port, pinfo->curr_layer_num, GUINT_TO_POINTER(pinfo->destport));
 
+  sctp_ack_lookups_left = SCTP_MAX_ACK_LOOKUPS;
+  sctp_ack_walk_left = SCTP_MAX_ACK_WALK;
+  sctp_ack_budget_reported = false;
+
   TRY {
     dissect_sctp_packet(tvb, pinfo, tree, false);
     dissected = true;
@@ -5528,6 +5575,7 @@ proto_register_sctp(void)
       { &ei_sctp_sack_chunk_number_tsns_gap_acked_100, { "sctp.sack_number_of_tsns_gap_acked.100", PI_SEQUENCE, PI_WARN, "More than 100 TSNs were gap-acknowledged in this SACK.", EXPFILL }},
       { &ei_sctp_nr_sack_chunk_number_tsns_gap_acked_100, { "sctp.nr_sack_number_of_tsns_gap_acked.100", PI_SEQUENCE, PI_WARN, "More than 100 TSNs were gap-acknowledged in this NR-SACK.", EXPFILL }},
       { &ei_sctp_nr_sack_chunk_number_tsns_nr_gap_acked_100, { "sctp.nr_sack_number_of_tsns_nr_gap_acked.100", PI_SEQUENCE, PI_WARN, "More than 100 TSNs were nr-gap-acknowledged in this NR-SACK.", EXPFILL }},
+      { &ei_sctp_too_many_ack_lookups, { "sctp.too_many_ack_lookups", PI_PROTOCOL, PI_WARN, "Too many acknowledged TSNs in one packet, acknowledgements not tracked", EXPFILL }},
       { &ei_sctp_too_many_fragments, { "sctp.too_many_fragments", PI_PROTOCOL, PI_WARN, "Too many fragments in one message, not reassembled", EXPFILL }},
       { &ei_sctp_chunk_length_bad, { "sctp.chunk_length.bad", PI_MALFORMED, PI_ERROR, "Chunk length bad", EXPFILL }},
       { &ei_sctp_bad_sctp_checksum, { "sctp.checksum_bad.expert", PI_CHECKSUM, PI_ERROR, "Bad SCTP checksum.", EXPFILL }},
