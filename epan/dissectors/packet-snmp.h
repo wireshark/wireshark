@@ -70,6 +70,8 @@ struct _snmp_ue_assoc_t {
 	unsigned	auth_model;
 	unsigned	priv_proto;
 	unsigned	priv_key_exp;
+	uint8_t*	auth_ku; /* key from the authentication password, before localization */
+	uint8_t*	priv_ku; /* key from the privacy password, before localization */
 	struct _snmp_ue_assoc_t* next;
 };
 

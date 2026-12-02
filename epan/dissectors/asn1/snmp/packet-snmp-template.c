@@ -82,6 +82,10 @@ void proto_reg_handoff_smux(void);
 
 static void snmp_usm_password_to_key(const snmp_usm_auth_model_t model, const uint8_t *password, unsigned passwordlen,
 	const uint8_t *engineID, unsigned engineLength, uint8_t *key);
+static void snmp_usm_password_to_ku(const snmp_usm_auth_model_t model, const uint8_t *password, unsigned passwordlen,
+	uint8_t *ku);
+static void snmp_usm_localize_ku(const snmp_usm_auth_model_t model, const uint8_t *ku,
+	const uint8_t *engineID, unsigned engineLength, uint8_t *key);
 
 static tvbuff_t* snmp_usm_priv_des(snmp_usm_params_t*, tvbuff_t*, packet_info *pinfo, char const**);
 static tvbuff_t* snmp_usm_priv_aes128(snmp_usm_params_t*, tvbuff_t*, packet_info *pinfo, char const**);
@@ -159,6 +163,11 @@ static snmp_ue_assoc_t* ueas;
 static unsigned num_ueas;
 static snmp_ue_assoc_t* localized_ues;
 static snmp_ue_assoc_t* unlocalized_ues;
+/* Entries localized on the fly for engine IDs seen in packets; the list is
+ * emptied when it reaches MAX_LAZY_LOCALIZED_UES entries. */
+#define MAX_LAZY_LOCALIZED_UES 256
+static snmp_ue_assoc_t* lazy_localized_ues;
+static unsigned num_lazy_localized_ues;
 /****/
 
 /* Variables used for handling enterprise specific trap types */
@@ -388,28 +397,33 @@ snmp_match_request_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
 	DISSECTOR_ASSERT_HINT(snmp_info, "No SNMP info from ASN1 context");
 
+	/* Only requests and responses are matched. Decide this before the
+	 * visited check, so that every pass gives the same result. */
+	switch(procedure_id)
+	{
+		case SNMP_REQ_GET:
+		case SNMP_REQ_GETNEXT:
+		case SNMP_REQ_SET:
+		case SNMP_REQ_GETBULK:
+		case SNMP_REQ_INFORM:
+		case SNMP_RES_GET:
+			break;
+		default:
+			return NULL;
+	}
+
 	/* get or create request/response pointer based on request id */
 	srrp=(snmp_request_response_t *)snmp_get_request_response_pointer(snmp_info->request_response, requestId);
 
 	// if not visited fill the request/response data
 	if (!PINFO_FD_VISITED(pinfo)) {
-		switch(procedure_id)
-		{
-			case SNMP_REQ_GET:
-			case SNMP_REQ_GETNEXT:
-			case SNMP_REQ_SET:
-			case SNMP_REQ_GETBULK:
-			case SNMP_REQ_INFORM:
-				srrp->request_frame_id=pinfo->fd->num;
-				srrp->response_frame_id=0;
-				srrp->request_time=pinfo->abs_ts;
-				srrp->request_procedure_id=procedure_id;
-				break;
-			case SNMP_RES_GET:
-				srrp->response_frame_id=pinfo->fd->num;
-				break;
-			default:
-				return NULL;
+		if (procedure_id == SNMP_RES_GET) {
+			srrp->response_frame_id=pinfo->fd->num;
+		} else {
+			srrp->request_frame_id=pinfo->fd->num;
+			srrp->response_frame_id=0;
+			srrp->request_time=pinfo->abs_ts;
+			srrp->request_procedure_id=procedure_id;
 		}
 	}
 
@@ -893,7 +907,11 @@ show_oid_index:
 
 								suboid_buf_len = oid_subid2encoded(actx->pinfo->pool, suboid_len, suboid, &suboid_buf);
 
-								DISSECTOR_ASSERT(suboid_buf_len);
+								if (suboid_buf_len == 0) {
+									proto_tree_add_expert(pt_name,actx->pinfo,&ei_snmp_index_suboid_too_short,tvb,0,0);
+									oid_info_is_ok = false;
+									goto indexing_done;
+								}
 
 								proto_tree_add_oid(pt_name,k->hfid,tvb,name_offset, suboid_buf_len, suboid_buf);
 
@@ -915,9 +933,12 @@ show_oid_index:
 										break;
 									case OID_KEY_TYPE_IMPLIED_STRING:
 									case OID_KEY_TYPE_IMPLIED_BYTES:
-									case OID_KEY_TYPE_ETHER:
 										suboid = &(subids[key_start]);
 										buf_len = key_len;
+										break;
+									case OID_KEY_TYPE_ETHER:
+										suboid = &(subids[key_start]);
+										buf_len = 6;
 										break;
 									default:
 										buf_len = k->num_subids;
@@ -945,6 +966,7 @@ show_oid_index:
 								switch(k->key_type) {
 									case OID_KEY_TYPE_STRING:
 									case OID_KEY_TYPE_IMPLIED_STRING:
+									case OID_KEY_TYPE_DATE_AND_TIME:
 										proto_tree_add_string(pt_name,k->hfid,tvb,name_offset,buf_len, (char*)buf);
 										break;
 									case OID_KEY_TYPE_BYTES:
@@ -1390,17 +1412,26 @@ dissect_snmp_engineid(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, int o
 }
 
 
-static void set_ue_keys(snmp_ue_assoc_t* n ) {
+/* If auth_ku or priv_ku is not NULL it is the key made from the
+ * authentication or privacy password alone (before localization), and
+ * saves the password to key step. */
+static void set_ue_keys(snmp_ue_assoc_t* n, const uint8_t *auth_ku, const uint8_t *priv_ku) {
 	unsigned const key_size = auth_hash_len[n->user.authModel];
 
 	n->user.authKey.data = (uint8_t *)g_malloc(key_size);
 	n->user.authKey.len = key_size;
-	snmp_usm_password_to_key(n->user.authModel,
+	if (auth_ku) {
+		snmp_usm_localize_ku(n->user.authModel, auth_ku,
+				 n->engine.data, n->engine.len,
+				 n->user.authKey.data);
+	} else {
+		snmp_usm_password_to_key(n->user.authModel,
 				 n->user.authPassword.data,
 				 n->user.authPassword.len,
 				 n->engine.data,
 				 n->engine.len,
 				 n->user.authKey.data);
+	}
 
 	if (n->priv_proto == PRIV_AES128 || n->priv_proto == PRIV_AES192 || n->priv_proto == PRIV_AES256) {
 		unsigned need_key_len =
@@ -1417,12 +1448,18 @@ static void set_ue_keys(snmp_ue_assoc_t* n ) {
 		n->user.privKey.data = (uint8_t *)g_malloc(key_len);
 		n->user.privKey.len  = need_key_len;
 
-		snmp_usm_password_to_key(n->user.authModel,
+		if (priv_ku) {
+			snmp_usm_localize_ku(n->user.authModel, priv_ku,
+					 n->engine.data, n->engine.len,
+					 n->user.privKey.data);
+		} else {
+			snmp_usm_password_to_key(n->user.authModel,
 					 n->user.privPassword.data,
 					 n->user.privPassword.len,
 					 n->engine.data,
 					 n->engine.len,
 					 n->user.privKey.data);
+		}
 
 		key_len = key_size;
 
@@ -1472,12 +1509,18 @@ static void set_ue_keys(snmp_ue_assoc_t* n ) {
 	} else {
 		n->user.privKey.data = (uint8_t *)g_malloc(key_size);
 		n->user.privKey.len = key_size;
-		snmp_usm_password_to_key(n->user.authModel,
+		if (priv_ku) {
+			snmp_usm_localize_ku(n->user.authModel, priv_ku,
+					 n->engine.data, n->engine.len,
+					 n->user.privKey.data);
+		} else {
+			snmp_usm_password_to_key(n->user.authModel,
 					 n->user.privPassword.data,
 					 n->user.privPassword.len,
 					 n->engine.data,
 					 n->engine.len,
 					 n->user.privKey.data);
+		}
 	}
 }
 
@@ -1500,10 +1543,12 @@ ue_dup(snmp_ue_assoc_t* o)
 	d->user.privPassword.len = o->user.privPassword.len;
 
 	d->engine.len = o->engine.len;
+	d->auth_ku = NULL;
+	d->priv_ku = NULL;
 
 	if (d->engine.len) {
 		d->engine.data = (uint8_t *)g_memdup2(o->engine.data,o->engine.len);
-		set_ue_keys(d);
+		set_ue_keys(d, NULL, NULL);
 	}
 
 	return d;
@@ -1542,6 +1587,9 @@ snmp_users_copy_cb(void* dest, const void* orig, size_t len _U_)
 	d->user.privKey.data = o->user.privKey.data ? (uint8_t*)g_memdup2(o->user.privKey.data,o->user.privKey.len) : NULL;
 	d->user.privKey.len = o->user.privKey.len;
 
+	d->auth_ku = NULL;
+	d->priv_ku = NULL;
+
 	return d;
 }
 
@@ -1555,6 +1603,8 @@ snmp_users_free_cb(void* p)
 	g_free(ue->user.authKey.data);
 	g_free(ue->user.privKey.data);
 	g_free(ue->engine.data);
+	g_free(ue->auth_ku);
+	g_free(ue->priv_ku);
 }
 
 static bool
@@ -1645,6 +1695,8 @@ cleanup_ue_cache(void)
 {
 	free_ue_cache(&localized_ues);
 	free_ue_cache(&unlocalized_ues);
+	free_ue_cache(&lazy_localized_ues);
+	num_lazy_localized_ues = 0;
 }
 
 /* Called when the user applies changes to UAT preferences. */
@@ -1672,8 +1724,21 @@ localize_ue( snmp_ue_assoc_t* o, const uint8_t* engine, unsigned engine_len )
 	n->engine.data = (uint8_t*)g_memdup2(engine,engine_len);
 	n->engine.len = engine_len;
 	n->priv_proto = o->priv_proto;
+	n->auth_ku = NULL;
+	n->priv_ku = NULL;
 
-	set_ue_keys(n);
+	/* The password to key step does not depend on the engine ID: do it
+	 * once per user and keep the result. */
+	if (o->auth_ku == NULL) {
+		o->auth_ku = (uint8_t *)g_malloc0(auth_hash_len[o->user.authModel]);
+		snmp_usm_password_to_ku(o->user.authModel, o->user.authPassword.data, o->user.authPassword.len, o->auth_ku);
+	}
+	if (o->priv_ku == NULL) {
+		o->priv_ku = (uint8_t *)g_malloc0(auth_hash_len[o->user.authModel]);
+		snmp_usm_password_to_ku(o->user.authModel, o->user.privPassword.data, o->user.privPassword.len, o->priv_ku);
+	}
+
+	set_ue_keys(n, o->auth_ku, o->priv_ku);
 
 	return n;
 }
@@ -1713,10 +1778,21 @@ get_user_assoc(tvbuff_t* engine_tvb, tvbuff_t* user_tvb, packet_info *pinfo)
 		}
 	}
 
+	for (a = lazy_localized_ues; a; a = a->next) {
+		if ( localized_match(a, given_username, given_username_len, given_engine, given_engine_len) ) {
+			return a;
+		}
+	}
+
 	for (a = unlocalized_ues; a; a = a->next) {
 		if ( unlocalized_match(a, given_username, given_username_len) ) {
 			snmp_ue_assoc_t* n = localize_ue( a, given_engine, given_engine_len );
-			CACHE_INSERT(localized_ues,n);
+			if (num_lazy_localized_ues >= MAX_LAZY_LOCALIZED_UES) {
+				free_ue_cache(&lazy_localized_ues);
+				num_lazy_localized_ues = 0;
+			}
+			CACHE_INSERT(lazy_localized_ues,n);
+			num_lazy_localized_ues++;
 			return n;
 		}
 	}
@@ -2335,6 +2411,7 @@ dissect_smux(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
 	proto_tree *smux_tree = NULL;
 	proto_item *item = NULL;
+	int offset;
 
 	var_list = next_tvb_list_new(pinfo->pool);
 
@@ -2343,7 +2420,10 @@ dissect_smux(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 	item = proto_tree_add_item(tree, proto_smux, tvb, 0, -1, ENC_NA);
 	smux_tree = proto_item_add_subtree(item, ett_smux);
 
-	return dissect_SMUX_PDUs_PDU(tvb, pinfo, smux_tree, data);
+	offset = dissect_SMUX_PDUs_PDU(tvb, pinfo, smux_tree, data);
+	next_tvb_call(var_list, pinfo, tree, NULL, data_handle);
+
+	return offset;
 }
 
 /*
@@ -2352,8 +2432,8 @@ dissect_smux(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
   SHA2 Password to Key Algorithm from RFC 7860 9.3
 */
 static void
-snmp_usm_password_to_key(const snmp_usm_auth_model_t model, const uint8_t *password,
-	unsigned passwordlen, const uint8_t *engineID, unsigned engineLength, uint8_t *key)
+snmp_usm_password_to_ku(const snmp_usm_auth_model_t model, const uint8_t *password,
+	unsigned passwordlen, uint8_t *ku)
 {
 	gcry_md_hd_t	hash_handle;
 	uint8_t	  *cp, password_buf[64];
@@ -2387,24 +2467,41 @@ snmp_usm_password_to_key(const snmp_usm_auth_model_t model, const uint8_t *passw
 		gcry_md_write(hash_handle, password_buf, 64);
 		count += 64;
 	}
-	memcpy(key, gcry_md_read(hash_handle, 0), hash_len);
+	memcpy(ku, gcry_md_read(hash_handle, 0), hash_len);
 	gcry_md_close(hash_handle);
+}
 
-	/*****************************************************/
-	/* Now localise the key with the engineID and pass   */
-	/* through hash function to produce final key        */
-	/* We ignore invalid engineLengths here. More strict */
-	/* checking is done in snmp_users_update_cb.         */
-	/*****************************************************/
+/*****************************************************/
+/* Localise the key with the engineID and pass       */
+/* through hash function to produce final key        */
+/* We ignore invalid engineLengths here. More strict */
+/* checking is done in snmp_users_update_cb.         */
+/*****************************************************/
+static void
+snmp_usm_localize_ku(const snmp_usm_auth_model_t model, const uint8_t *ku,
+	const uint8_t *engineID, unsigned engineLength, uint8_t *key)
+{
+	gcry_md_hd_t	hash_handle;
+	unsigned	   hash_len = auth_hash_len[model];
+
 	if (gcry_md_open(&hash_handle, auth_hash_algo[model], 0)) {
 		return;
 	}
-	gcry_md_write(hash_handle, key, hash_len);
+	gcry_md_write(hash_handle, ku, hash_len);
 	gcry_md_write(hash_handle, engineID, engineLength);
-	gcry_md_write(hash_handle, key, hash_len);
+	gcry_md_write(hash_handle, ku, hash_len);
 	memcpy(key, gcry_md_read(hash_handle, 0), hash_len);
 	gcry_md_close(hash_handle);
-	return;
+}
+
+static void
+snmp_usm_password_to_key(const snmp_usm_auth_model_t model, const uint8_t *password,
+	unsigned passwordlen, const uint8_t *engineID, unsigned engineLength, uint8_t *key)
+{
+	uint8_t ku[HASH_SHA2_512_LENGTH] = { 0 };
+
+	snmp_usm_password_to_ku(model, password, passwordlen, ku);
+	snmp_usm_localize_ku(model, ku, engineID, engineLength, key);
 }
 
 static void

@@ -38,6 +38,9 @@ Messagev2u/datav2u/plaintext v2u_plaintext
 
 	col_clear(actx->pinfo->cinfo, COL_INFO);
 
+	/* Do not keep a request ID from an earlier PDU. */
+	RequestID = 0;
+
 %(DEFAULT_BODY)s
 	if( (pdu_type!=-1) && snmp_PDUs_vals[pdu_type].strptr ){
 		col_prepend_fstr(actx->pinfo->cinfo, COL_INFO, "%%s", snmp_PDUs_vals[pdu_type].strptr);
