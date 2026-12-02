@@ -520,6 +520,9 @@ dissect_pktc_mtafqdn_krbsafeuserdata(packet_info *pinfo, tvbuff_t *tvb, proto_tr
 
     case PKTC_MTAFQDN_REP:
         /* MTA FQDN */
+        /* The IP address (4 bytes) follows the FQDN, make sure it is there
+           before computing the FQDN length */
+        tvb_ensure_bytes_exist(tvb, offset, 4);
         string_len = tvb_reported_length_remaining(tvb, offset) - 4;
         proto_tree_add_item(tree, hf_pktc_mtafqdn_fqdn, tvb, offset, string_len, ENC_ASCII);
         offset+=string_len;
