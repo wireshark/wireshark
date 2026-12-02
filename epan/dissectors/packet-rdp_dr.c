@@ -349,7 +349,7 @@ typedef struct {
 typedef struct {
 	uint32_t deviceType;
 	uint32_t deviceId;
-	char name[9];
+	char *name;
 	wmem_multimap_t *ioRequests;
 } DrDevice;
 
@@ -646,8 +646,7 @@ dissect_rdpdr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree _U_, vo
 					DrDevice *device = wmem_alloc(wmem_file_scope(), sizeof(*device));
 					device->deviceId = deviceId;
 					device->deviceType = deviceType;
-					memcpy(device->name, dosName, 8);
-					device->name[8] = 0;
+					device->name = wmem_strdup(wmem_file_scope(), dosName);
 					device->ioRequests = wmem_multimap_new(wmem_file_scope(), idptr_hashFunc, idptr_equalFunc);
 
 					wmem_multimap_insert32(info->channels, &device->deviceId, pinfo->num, device);
