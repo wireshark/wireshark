@@ -13,6 +13,7 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <wsutil/wmem/wmem.h>
 #include <wsutil/saplzclzh.h>
@@ -1868,10 +1869,18 @@ dissect_sapdiag_rfc_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, ui
 		rfc_handle = find_dissector("saprfcinternal");
 		if (rfc_handle){
 			/* Set the column to not writable so the RFC dissector doesn't override the Diag info */
+			bool col_was_writable = col_get_writable(pinfo->cinfo, -1);
 			col_set_writable(pinfo->cinfo, -1, false);
-			/* Create a new tvb buffer and call the dissector */
+			/* Create a new tvb buffer and call the dissector, restoring the
+			 * columns' state even if it throws */
 			next_tvb = tvb_new_subset_length(tvb, offset, item_length);
-			call_dissector(rfc_handle, next_tvb, pinfo, tree);
+			TRY {
+				call_dissector(rfc_handle, next_tvb, pinfo, tree);
+			}
+			FINALLY {
+				col_set_writable(pinfo->cinfo, -1, col_was_writable);
+			}
+			ENDTRY;
 		}
 	}
 
@@ -3467,7 +3476,9 @@ dissect_sapdiag_compressed_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree
 	}
 
 	/* Preserve the original compressed payload if decompression is disabled or fails. */
-	proto_tree_add_item(tree, hf_sapdiag_payload, tvb, offset, -1, ENC_NA);
+	if (tvb_reported_length_remaining(tvb, offset) > 0) {
+		proto_tree_add_item(tree, hf_sapdiag_payload, tvb, offset, -1, ENC_NA);
+	}
 }
 
 
