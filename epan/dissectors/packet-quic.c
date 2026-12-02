@@ -1684,20 +1684,15 @@ quic_retrans_equal(const void *k1, const void *k2)
 
 /** Perform sequence analysis for STREAM frames. */
 static quic_stream_state *
-quic_get_stream_state(packet_info *pinfo, quic_info_data_t *quic_info, bool from_server, uint64_t stream_id)
+quic_get_stream_state(packet_info *pinfo _U_, quic_info_data_t *quic_info, bool from_server, uint64_t stream_id)
 {
     wmem_map_t **streams_p = from_server ? &quic_info->server_streams : &quic_info->client_streams;
     wmem_map_t *streams = *streams_p;
     quic_stream_state *stream = NULL;
 
-    if (PINFO_FD_VISITED(pinfo)) {
-        DISSECTOR_ASSERT(streams);
-        stream = (quic_stream_state *)wmem_map_lookup(streams, &stream_id);
-        DISSECTOR_ASSERT(stream);
-        return stream;
-    }
-
-    // Initialize per-connection and per-stream state.
+    /* Initialize per-connection and per-stream state. This is also done on
+     * later passes, because an exception on the first pass may have stopped
+     * the dissection of the packet before the state was created. */
     if (!streams) {
         streams = wmem_map_new(wmem_file_scope(), wmem_int64_hash, g_int64_equal);
         *streams_p = streams;
@@ -2517,20 +2512,15 @@ static reassembly_table quic_crypto_reassembly_table;
 
 
 static quic_crypto_state *
-quic_get_crypto_state(packet_info *pinfo, quic_info_data_t *quic_info, bool from_server, const uint8_t encryption_level)
+quic_get_crypto_state(packet_info *pinfo _U_, quic_info_data_t *quic_info, bool from_server, const uint8_t encryption_level)
 {
     wmem_map_t **cryptos_p = from_server ? &quic_info->server_crypto : &quic_info->client_crypto;
     wmem_map_t *cryptos = *cryptos_p;
     quic_crypto_state *crypto = NULL;
 
-    if (PINFO_FD_VISITED(pinfo)) {
-        DISSECTOR_ASSERT(cryptos);
-        crypto = (quic_crypto_state *)wmem_map_lookup(cryptos, GUINT_TO_POINTER(encryption_level));
-        DISSECTOR_ASSERT(crypto);
-        return crypto;
-    }
-
-    // Initialize per-connection and per-stream state.
+    /* Initialize per-connection and per-crypto state. This is also done on
+     * later passes, because an exception on the first pass may have stopped
+     * the dissection of the packet before the state was created. */
     if (!cryptos) {
         cryptos = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
         *cryptos_p = cryptos;
