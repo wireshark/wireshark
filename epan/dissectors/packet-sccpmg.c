@@ -23,6 +23,7 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/address_types.h>
 #include "packet-mtp3.h"
 
 #define SCCPMG_SSN 1
@@ -121,21 +122,38 @@ dissect_sccpmg_affected_ssn(tvbuff_t *tvb, proto_tree *sccpmg_tree)
 			    ENC_BIG_ENDIAN);
 }
 
+static int ss7pc_address_type = -1;
+
+/* The standard of the message: like SCCP, take it from the MTP3 address
+ * of a lower layer if there is one, else from the preference. */
+static Standard_Type
+sccpmg_standard(packet_info *pinfo)
+{
+	const mtp3_addr_pc_t *mtp3_addr_p;
+
+	if ((pinfo->src.type == ss7pc_address_type) &&
+	    ((mtp3_addr_p = (const mtp3_addr_pc_t *)pinfo->src.data)->type <= CHINESE_ITU_STANDARD)) {
+		return mtp3_addr_p->type;
+	}
+	return (Standard_Type)mtp3_standard;
+}
+
 static void
 dissect_sccpmg_affected_pc(tvbuff_t *tvb, packet_info* pinfo, proto_tree *sccpmg_tree)
 {
 	unsigned offset = SCCPMG_AFFECTED_PC_OFFSET;
+	Standard_Type standard = sccpmg_standard(pinfo);
 
-	if (mtp3_standard == ITU_STANDARD) {
+	if (standard == ITU_STANDARD) {
 		proto_tree_add_item(sccpmg_tree, hf_sccpmg_affected_itu_pc, tvb,
 				    offset, ITU_PC_LENGTH, ENC_LITTLE_ENDIAN);
-	} else if (mtp3_standard == JAPAN_STANDARD) {
+	} else if (standard == JAPAN_STANDARD) {
 		proto_tree_add_item(sccpmg_tree, hf_sccpmg_affected_japan_pc,
 				    tvb, offset, JAPAN_PC_LENGTH, ENC_LITTLE_ENDIAN);
 	} else /* ANSI_STANDARD and CHINESE_ITU_STANDARD */ {
 		int *hf_affected_pc;
 
-		if (mtp3_standard == ANSI_STANDARD)
+		if (standard == ANSI_STANDARD)
 		{
 			hf_affected_pc = &hf_sccpmg_affected_ansi_pc;
 		} else /* CHINESE_ITU_STANDARD */ {
@@ -153,11 +171,12 @@ dissect_sccpmg_affected_pc(tvbuff_t *tvb, packet_info* pinfo, proto_tree *sccpmg
 }
 
 static void
-dissect_sccpmg_smi(tvbuff_t *tvb, proto_tree *sccpmg_tree)
+dissect_sccpmg_smi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *sccpmg_tree)
 {
 	unsigned offset = 0;
+	Standard_Type standard = sccpmg_standard(pinfo);
 
-	if (mtp3_standard == ITU_STANDARD || mtp3_standard == JAPAN_STANDARD)
+	if (standard == ITU_STANDARD || standard == JAPAN_STANDARD)
 		offset = ITU_SCCPMG_SMI_OFFSET;
 	else /* ANSI_STANDARD and CHINESE_ITU_STANDARD */
 		offset = ANSI_SCCPMG_SMI_OFFSET;
@@ -167,11 +186,11 @@ dissect_sccpmg_smi(tvbuff_t *tvb, proto_tree *sccpmg_tree)
 }
 
 static void
-dissect_sccpmg_congestion_level(tvbuff_t *tvb, proto_tree *sccpmg_tree)
+dissect_sccpmg_congestion_level(tvbuff_t *tvb, packet_info *pinfo, proto_tree *sccpmg_tree)
 {
 	unsigned offset = 0;
 
-	if (mtp3_standard == CHINESE_ITU_STANDARD)
+	if (sccpmg_standard(pinfo) == CHINESE_ITU_STANDARD)
 		offset = CHINESE_ITU_SCCPMG_CONGESTION_OFFSET;
 	else /* ITU_STANDARD or JAPAN_STANDARD */
 		offset = ITU_SCCPMG_CONGESTION_OFFSET;
@@ -201,7 +220,7 @@ dissect_sccpmg_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *sccpmg_tre
 	case SCCPMG_MESSAGE_TYPE_SBR:
 	case SCCPMG_MESSAGE_TYPE_SNR:
 	case SCCPMG_MESSAGE_TYPE_SRT:
-		if (mtp3_standard != ANSI_STANDARD)
+		if (sccpmg_standard(pinfo) != ANSI_STANDARD)
 		{
 			proto_tree_add_expert_remaining(sccpmg_tree, pinfo, &ei_sccpmg_unknown_msg, tvb, 0);
 			break;
@@ -214,16 +233,16 @@ dissect_sccpmg_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *sccpmg_tre
 	case SCCPMG_MESSAGE_TYPE_SOG:
 		dissect_sccpmg_affected_ssn(tvb, sccpmg_tree);
 		dissect_sccpmg_affected_pc(tvb, pinfo, sccpmg_tree);
-		dissect_sccpmg_smi(tvb, sccpmg_tree);
+		dissect_sccpmg_smi(tvb, pinfo, sccpmg_tree);
 
 		break;
 	case SCCPMG_MESSAGE_TYPE_SSC:
-		if (mtp3_standard != ANSI_STANDARD)
+		if (sccpmg_standard(pinfo) != ANSI_STANDARD)
 		{
 			dissect_sccpmg_affected_ssn(tvb, sccpmg_tree);
 			dissect_sccpmg_affected_pc(tvb, pinfo, sccpmg_tree);
-			dissect_sccpmg_smi(tvb, sccpmg_tree);
-			dissect_sccpmg_congestion_level(tvb, sccpmg_tree);
+			dissect_sccpmg_smi(tvb, pinfo, sccpmg_tree);
+			dissect_sccpmg_congestion_level(tvb, pinfo, sccpmg_tree);
 			break;
 		}
 		/* else fallthrough */
@@ -240,7 +259,7 @@ dissect_sccpmg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
 	proto_tree *sccpmg_tree = NULL;
 
 	/* Make entry in the Protocol column on summary display */
-	switch(mtp3_standard) {
+	switch(sccpmg_standard(pinfo)) {
 	case ITU_STANDARD:
 		col_set_str(pinfo->cinfo, COL_PROTOCOL, "SCCPMG (Int. ITU)");
 		break;
@@ -249,6 +268,9 @@ dissect_sccpmg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
 		break;
 	case CHINESE_ITU_STANDARD:
 		col_set_str(pinfo->cinfo, COL_PROTOCOL, "SCCPMG (Chin. ITU)");
+		break;
+	case JAPAN_STANDARD:
+		col_set_str(pinfo->cinfo, COL_PROTOCOL, "SCCPMG (Japan)");
 		break;
 	};
 
@@ -350,6 +372,8 @@ proto_reg_handoff_sccpmg(void)
 {
 	/* Register for SCCP SSN=1 messages */
 	dissector_add_uint("sccp.ssn", SCCPMG_SSN, sccpmg_handle);
+
+	ss7pc_address_type = address_type_get_by_name("AT_SS7PC");
 }
 
 /*

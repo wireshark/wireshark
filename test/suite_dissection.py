@@ -109536,7 +109536,9 @@ class TestDissectMtp3:
     def test_mtp3_heuristic_standard(self, cmd_tshark, capture_file, test_env):
         '''With the heuristic standard preference an SCCP MSU is decoded
         with the standard whose SCCP header fits; the MSU that fits none
-        and the non-SCCP MSU keep the configured standard.'''
+        and the non-SCCP MSU keep the configured standard. SCCPMG takes
+        the standard of the MTP3 address, including Japan (it had no
+        Japan Protocol column text and kept "SCCP (Japan)" from SCCP).'''
         lines = self.fields(cmd_tshark, capture_file, test_env,
                             'frame.number >= 43', 'frame.number',
                             '_ws.col.protocol', 'mtp3.heuristic_standard',
@@ -109545,7 +109547,7 @@ class TestDissectMtp3:
             '43\tSCCPMG (Int. ITU)\t1',
             '44\tSCCPMG (ANSI)\t2',
             '45\tSCCPMG (Chin. ITU)\t3',
-            '46\tSCCP (Japan)\t4',
+            '46\tSCCPMG (Japan)\t4',
             '47\tSCCP (Int. ITU)\t1',
             '48\tISUP(ITU)\t1',
         ]
