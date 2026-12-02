@@ -87,6 +87,7 @@ static expert_field ei_fcp_rsp_len;
 
 typedef struct _fcp_conv_data_t {
     wmem_map_t *luns;
+    wmem_map_t *itl;    /* itl_nexus_t per LUN, in file scope */
 } fcp_conv_data_t;
 
 typedef struct fcp_request_data {
@@ -332,6 +333,26 @@ fcp_new_request_data(wmem_allocator_t *scope, packet_info *pinfo, uint16_t lun)
     return request_data;
 }
 
+/* The ITL nexus of a LUN lives as long as the capture file: the SCSI layer
+ * remembers the device type learned from INQUIRY in it and the SCSI SRT tap
+ * reads it after the dissectors have returned. */
+static itl_nexus_t *
+fcp_get_itl(packet_info *pinfo, conversation_t *conversation, fcp_conv_data_t *fcp_conv_data, uint16_t lun)
+{
+    itl_nexus_t *itl;
+
+    itl = (itl_nexus_t *)wmem_map_lookup(fcp_conv_data->itl, GUINT_TO_POINTER((unsigned)lun));
+    if (!itl) {
+        itl = wmem_new(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), itl_nexus_t);
+        itl->cmdset = 0xff;
+        itl->conversation = conversation;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            wmem_map_insert(fcp_conv_data->itl, GUINT_TO_POINTER((unsigned)lun), itl);
+        }
+    }
+    return itl;
+}
+
 /* A packet may carry several FC frames (FCIP), so the per-frame data is kept
  * in a tree indexed by OX_ID and SEQ_CNT, like packet-fc.c does. */
 static fcp_proto_data_t *
@@ -368,7 +389,7 @@ dissect_fcp_cmnd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, pro
     tvbuff_t    *cdb_tvb;
     int          tvb_len;
     fcp_request_data_t *request_data = NULL;
-    itl_nexus_t itl;
+    itl_nexus_t *itl;
     fcp_proto_data_t *proto_data;
 
     /* Determine the length of the FCP part of the packet */
@@ -454,11 +475,10 @@ dissect_fcp_cmnd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, pro
     if (tvb_len > (16 + add_len))
       tvb_len = 16 + add_len;
 
-    itl.cmdset = 0xff;
-    itl.conversation = conversation;
+    itl = fcp_get_itl(pinfo, conversation, fcp_conv_data, lun);
 
     cdb_tvb = tvb_new_subset_length(tvb, offset+12, tvb_len);
-    dissect_scsi_cdb(cdb_tvb, pinfo, parent_tree, SCSI_DEV_UNKNOWN, request_data->itlq, &itl);
+    dissect_scsi_cdb(cdb_tvb, pinfo, parent_tree, SCSI_DEV_UNKNOWN, request_data->itlq, itl);
 
     proto_tree_add_item(tree, hf_fcp_dl, tvb, offset+12+16+add_len,
                         4, ENC_BIG_ENDIAN);
@@ -479,24 +499,21 @@ dissect_fcp_cmnd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, pro
 }
 
 static void
-dissect_fcp_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, conversation_t *conversation, itlq_nexus_t *itlq, uint32_t relative_offset)
+dissect_fcp_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, conversation_t *conversation, fcp_conv_data_t *fcp_conv_data, itlq_nexus_t *itlq, uint32_t relative_offset)
 {
-    itl_nexus_t itl;
-    itlq_nexus_t empty_itlq;
-
-    itl.cmdset = 0xff;
-    itl.conversation = conversation;
+    itl_nexus_t *itl;
 
     if (itlq == NULL)
     {
-        /* Provide "default" itlq */
-        memset(&empty_itlq, 0, sizeof(empty_itlq));
-        empty_itlq.lun=0xffff;
-        empty_itlq.scsi_opcode=0xffff;
-        itlq = &empty_itlq;
+        /* Provide "default" itlq; the SCSI layer may hand it to the tap,
+         * so it must outlive this function. */
+        itlq = wmem_new0(pinfo->pool, itlq_nexus_t);
+        itlq->lun=0xffff;
+        itlq->scsi_opcode=0xffff;
     }
 
-    dissect_scsi_payload(tvb, pinfo, parent_tree, false, itlq, &itl, relative_offset);
+    itl = fcp_get_itl(pinfo, conversation, fcp_conv_data, itlq->lun);
+    dissect_scsi_payload(tvb, pinfo, parent_tree, false, itlq, itl, relative_offset);
 }
 
 /* fcp-3  9.5 table 24 */
@@ -517,15 +534,15 @@ dissect_fcp_rspinfo(tvbuff_t *tvb, proto_tree *tree, int offset)
 }
 
 static void
-dissect_fcp_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, proto_tree *tree, conversation_t *conversation, fc_hdr *fchdr, fcp_request_data_t *request_data)
+dissect_fcp_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, proto_tree *tree, conversation_t *conversation, fcp_conv_data_t *fcp_conv_data, fc_hdr *fchdr, fcp_request_data_t *request_data)
 {
     uint32_t    offset = 0;
     uint32_t    snslen = 0;
     uint32_t    rsplen = 0;
     uint8_t     flags;
     uint8_t     status;
-    itl_nexus_t itl;
-    itlq_nexus_t empty_itlq;
+    itl_nexus_t *itl;
+    itlq_nexus_t *itlq;
 
     status = tvb_get_uint8(tvb, offset+11);
 
@@ -534,6 +551,7 @@ dissect_fcp_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, prot
 
     /* Save the response frame */
     if (request_data != NULL) {
+        itlq = request_data->itlq;
         /* populate the exchange struct */
         if(!pinfo->fd->visited){
             request_data->response_frame = pinfo->num;
@@ -546,10 +564,11 @@ dissect_fcp_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, prot
             }
         }
     } else {
-        /* Provide "default" itlq */
-        memset(&empty_itlq, 0, sizeof(empty_itlq));
-        empty_itlq.lun=0xffff;
-        empty_itlq.scsi_opcode=0xffff;
+        /* Provide "default" itlq; the SCSI layer may hand it to the tap,
+         * so it must outlive this function. */
+        itlq = wmem_new0(pinfo->pool, itlq_nexus_t);
+        itlq->lun=0xffff;
+        itlq->scsi_opcode=0xffff;
     }
 
     /* 8 reserved bytes */
@@ -564,12 +583,11 @@ dissect_fcp_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, prot
     dissect_rsp_flags(tree, tvb, offset);
     offset += 1;
 
-    itl.cmdset = 0xff;
-    itl.conversation = conversation;
+    itl = fcp_get_itl(pinfo, conversation, fcp_conv_data, itlq->lun);
 
     /* scsi status code */
     proto_tree_add_item(tree, hf_fcp_scsistatus, tvb, offset, 1, ENC_BIG_ENDIAN);
-    dissect_scsi_rsp(tvb, pinfo, parent_tree, (request_data != NULL) ? request_data->itlq : &empty_itlq, &itl, tvb_get_uint8(tvb, offset));
+    dissect_scsi_rsp(tvb, pinfo, parent_tree, itlq, itl, tvb_get_uint8(tvb, offset));
     offset += 1;
 
     /* residual count */
@@ -615,7 +633,7 @@ dissect_fcp_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, prot
         sns_tvb = tvb_new_subset_length(tvb, offset, snslen);
         dissect_scsi_snsinfo(sns_tvb, pinfo, parent_tree, 0,
                               snslen,
-                              (request_data != NULL) ? request_data->itlq : &empty_itlq, &itl);
+                              itlq, itl);
 
         offset += snslen;
     }
@@ -722,6 +740,7 @@ dissect_fcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     if (!fcp_conv_data) {
         fcp_conv_data = wmem_new(wmem_file_scope(), fcp_conv_data_t);
         fcp_conv_data->luns = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        fcp_conv_data->itl = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
         conversation_add_proto_data(fc_conv, proto_fcp, fcp_conv_data);
     }
 
@@ -776,7 +795,7 @@ dissect_fcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 
     switch (r_ctl) {
     case FCP_IU_DATA:
-        dissect_fcp_data(tvb, pinfo, tree, fc_conv, (request_data != NULL) ? request_data->itlq : NULL, fchdr->relative_offset);
+        dissect_fcp_data(tvb, pinfo, tree, fc_conv, fcp_conv_data, (request_data != NULL) ? request_data->itlq : NULL, fchdr->relative_offset);
         break;
     case FCP_IU_CONFIRM:
         /* Nothing to be done here */
@@ -788,7 +807,7 @@ dissect_fcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
         dissect_fcp_cmnd(tvb, pinfo, tree, fcp_tree, fc_conv, fchdr, fcp_conv_data);
         break;
     case FCP_IU_RSP:
-        dissect_fcp_rsp(tvb, pinfo, tree, fcp_tree, fc_conv, fchdr, request_data);
+        dissect_fcp_rsp(tvb, pinfo, tree, fcp_tree, fc_conv, fcp_conv_data, fchdr, request_data);
         break;
     default:
         call_data_dissector(tvb, pinfo, tree);
