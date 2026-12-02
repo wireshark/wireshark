@@ -252,6 +252,8 @@ static expert_field ei_pcp_ssl_upgrade;
 static expert_field ei_pcp_ssl_upgrade_failed;
 static expert_field ei_pcp_label_error;
 static expert_field ei_pcp_label_error_endianness;
+static expert_field ei_pcp_label_budget;
+static expert_field ei_pcp_value_budget;
 
 /* Magic numbers */
 #define PCP_SECURE_ACK_SUCCESSFUL 0
@@ -525,7 +527,7 @@ static int dissect_pcp_message_user_auth(tvbuff_t *tvb, packet_info *pinfo, prot
 static int dissect_pcp_partial_pmid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset);
 static int dissect_pcp_partial_when(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset);
 static int dissect_pcp_partial_features(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset);
-static int dissect_pcp_partial_label(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint32_t json_start_offset);
+static int dissect_pcp_partial_label(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint32_t json_start_offset, uint32_t *budget, bool *over_budget);
 static int dissect_pcp_partial_labelset(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int offset);
 
 /* message length for dissect_tcp */
@@ -1123,6 +1125,7 @@ static int dissect_pcp_message_result(tvbuff_t *tvb, packet_info *pinfo, proto_t
     uint32_t    value_type;
     uint32_t    pmvalueblock_offset;
     uint32_t    pmvalueblock_value_length;
+    uint32_t    ptr_bytes = 0;
     uint32_t    i;
     uint32_t    j;
 
@@ -1196,6 +1199,13 @@ static int dissect_pcp_message_result(tvbuff_t *tvb, packet_info *pinfo, proto_t
 
                     /* length */
                     pmvalueblock_value_length = tvb_get_ntoh24(tvb, pmvalueblock_offset);
+                    /* Instances may point at the same pmValueBlock: do not let the
+                       referenced bytes add up to more than the PDU length. */
+                    ptr_bytes += pmvalueblock_value_length;
+                    if (ptr_bytes > tvb_reported_length(tvb)) {
+                        expert_add_info(pinfo, pcp_result_instance_tree, &ei_pcp_value_budget);
+                        return offset;
+                    }
                     /* can't add a tree item the ususal way as it is outside of the tree */
                     proto_tree_add_item(pcp_result_instance_tree, hf_pcp_instance_vallength,
                                         tvb, pmvalueblock_offset, 3, ENC_BIG_ENDIAN);
@@ -1748,13 +1758,23 @@ static int dissect_pcp_partial_labelset(tvbuff_t *tvb, proto_tree *tree, packet_
     proto_tree_add_item(pcp_label_sets_tree, hf_pcp_label_sets_json, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
 
-    /* Length of JSON string */
+    /* Length of JSON string. The labels may only reference this many bytes
+       in total (clamped to what the PDU holds), they may not share them
+       over and over. */
+    uint32_t jsonlen = tvb_get_ntohl(tvb, offset);
     proto_tree_add_item(pcp_label_sets_tree, hf_pcp_label_sets_jsonlen, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
 
+    uint32_t tvb_len = tvb_reported_length(tvb);
+    uint32_t budget = 0;
+    bool over_budget = false;
+    if (json_start_offset <= tvb_len) {
+        budget = MIN(jsonlen, tvb_len - json_start_offset);
+    }
+
     /* pmLabels */
-    for (int i = 0; i < nlabels_or_error; i++) {
-        offset = dissect_pcp_partial_label(tvb, pinfo, pcp_label_sets_tree, offset, json_start_offset);
+    for (int i = 0; i < nlabels_or_error && !over_budget; i++) {
+        offset = dissect_pcp_partial_label(tvb, pinfo, pcp_label_sets_tree, offset, json_start_offset, &budget, &over_budget);
     }
 
     /* Fix up end length */
@@ -1764,7 +1784,7 @@ static int dissect_pcp_partial_labelset(tvbuff_t *tvb, proto_tree *tree, packet_
 
 }
 
-static int dissect_pcp_partial_label(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint32_t json_start_offset)
+static int dissect_pcp_partial_label(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint32_t json_start_offset, uint32_t *budget, bool *over_budget)
 {
     proto_item *pcp_label_sets_label_item = proto_tree_add_item(tree, hf_pcp_label_sets_labels, tvb, offset, -1, ENC_NA);
     proto_tree *pcp_label_sets_label_tree = proto_item_add_subtree(pcp_label_sets_label_item, ett_pcp);
@@ -1809,6 +1829,14 @@ static int dissect_pcp_partial_label(tvbuff_t *tvb, packet_info *pinfo, proto_tr
     }
     offset += 2;
 
+    if (name_length + (uint32_t)value_length > *budget) {
+        expert_add_info(pinfo, pcp_label_sets_label_item, &ei_pcp_label_budget);
+        *over_budget = true;
+        proto_item_set_end(pcp_label_sets_label_item, tvb, offset);
+        return offset;
+    }
+    *budget -= name_length + value_length;
+
     /* Name */
     proto_tree_add_item(pcp_label_sets_label_tree, hf_pcp_label_sets_labels_name, tvb, json_start_offset + name_offset, name_length, ENC_ASCII);
 
@@ -1816,9 +1844,11 @@ static int dissect_pcp_partial_label(tvbuff_t *tvb, packet_info *pinfo, proto_tr
     proto_tree_add_item(pcp_label_sets_label_tree, hf_pcp_label_sets_labels_value, tvb, json_start_offset + value_offset, value_length, ENC_ASCII);
 
     /* Add to subtree  */
-    uint8_t *name = tvb_get_string_enc(pinfo->pool, tvb, json_start_offset + name_offset, name_length, ENC_ASCII | ENC_NA);
-    uint8_t *value = tvb_get_string_enc(pinfo->pool, tvb, json_start_offset + value_offset, value_length, ENC_ASCII | ENC_NA);
-    proto_item_append_text(pcp_label_sets_label_item, " (%s:%s)", name, value);
+    if (tree) {
+        uint8_t *name = tvb_get_string_enc(pinfo->pool, tvb, json_start_offset + name_offset, name_length, ENC_ASCII | ENC_NA);
+        uint8_t *value = tvb_get_string_enc(pinfo->pool, tvb, json_start_offset + value_offset, value_length, ENC_ASCII | ENC_NA);
+        proto_item_append_text(pcp_label_sets_label_item, " (%s:%s)", name, value);
+    }
 
     proto_item_set_end(pcp_label_sets_label_item, tvb, offset);
 
@@ -2943,6 +2973,8 @@ void proto_register_pcp(void)
         { &ei_pcp_ssl_upgrade, { "pcp.ssl_upgrade", PI_COMMENTS_GROUP, PI_COMMENT, "SSL upgrade via SECURE_ACK", EXPFILL }},
         { &ei_pcp_ssl_upgrade_failed, { "pcp.ssl_upgrade_failed", PI_RESPONSE_CODE, PI_WARN, "SSL upgrade via SECURE_ACK failed", EXPFILL }},
         { &ei_pcp_label_error, { "pcp.label.error", PI_RESPONSE_CODE, PI_NOTE, "Label returned an error", EXPFILL }},
+        { &ei_pcp_label_budget, { "pcp.label.budget", PI_MALFORMED, PI_ERROR, "Labels reference more data than the label set JSON contains", EXPFILL }},
+        { &ei_pcp_value_budget, { "pcp.value.budget", PI_MALFORMED, PI_ERROR, "Value blocks reference more data than the PDU contains", EXPFILL }},
         { &ei_pcp_label_error_endianness, { "pcp.label.error.endianness", PI_RESPONSE_CODE, PI_NOTE, "Value length has been decoded without knowing the endianness. It has been attempted to be detected but may be wrong", EXPFILL }},
     };
 
