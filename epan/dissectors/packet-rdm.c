@@ -38,6 +38,10 @@
 #include <epan/expert.h>
 #include <epan/crc16-tvb.h>
 #include "packet-rdm.h"
+
+/* Length of the text at the end of a parameter whose fixed part is n bytes
+ * long; len is a uint8_t, so a short length must not become negative. */
+#define RDM_LEN_MINUS(len, n) (((int)(len) >= (n)) ? ((int)(len) - (n)) : 0)
 #include "packet-arp.h"
 #include "data-dmx-manfid.h"
 
@@ -2324,7 +2328,7 @@ check_packed_format(tvbuff_t *tvb, unsigned offset, uint8_t initial_len)
 static bool
 check_metadata_has_param(tvbuff_t *tvb, unsigned offset, const uint8_t* target_str, size_t target_str_len)
 {
-  if (tvb_captured_length_remaining(tvb, offset) < 2) {
+  if (tvb_captured_length_remaining(tvb, offset) < 2 + target_str_len) {
     return false;
   }
 
@@ -2333,7 +2337,8 @@ check_metadata_has_param(tvbuff_t *tvb, unsigned offset, const uint8_t* target_s
     return false;
   }
 
-  return tvb_memeql(tvb, offset, target_str, target_str_len);
+  /* The target string follows the 2 byte PID; tvb_memeql() returns 0 on a match */
+  return tvb_memeql(tvb, offset + 2, target_str, target_str_len) == 0;
 }
 
 
@@ -2507,8 +2512,8 @@ dissect_rdm_pd_sensor_definition(tvbuff_t *tvb, unsigned offset, proto_tree *tre
     proto_tree_add_bitmask(tree, tvb, offset, hf_rdm_pd_sensor_recorded_value_support,
       ett_rdm_pd_sensor_recorded_value_support, rdm_pd_sensor_recorded_value_support, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_sensor_description, tvb, offset, len-13, ENC_UTF_8);
-    offset += len-13;
+    proto_tree_add_item(tree, hf_rdm_pd_sensor_description, tvb, offset, RDM_LEN_MINUS(len, 13), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 13);
     break;
   }
 
@@ -2834,8 +2839,8 @@ dissect_rdm_pd_parameter_description(tvbuff_t *tvb, unsigned offset, proto_tree 
     offset += 4;
     proto_tree_add_item(tree, hf_rdm_pd_parameter_default_value, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
-    proto_tree_add_item(tree, hf_rdm_pd_parameter_description, tvb, offset, len-20, ENC_UTF_8);
-    offset += len-20;
+    proto_tree_add_item(tree, hf_rdm_pd_parameter_description, tvb, offset, RDM_LEN_MINUS(len, 20), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 20);
     break;
   }
 
@@ -2867,7 +2872,7 @@ dissect_rdm_pd_metadata_json(tvbuff_t *tvb, unsigned offset, proto_tree *tree, u
     rdm_add_param_id(tree, tvb, &offset, device_manufacturer_id);
     break;
   case RDM_CC_GET_COMMAND_RESPONSE:
-    if (check_metadata_has_param(tvb, offset, (const uint8_t*)"{", 1)) {
+    if (len >= 2 && check_metadata_has_param(tvb, offset, (const uint8_t*)"{", 1)) {
       rdm_add_param_id(tree, tvb, &offset, device_manufacturer_id);
       len -= 2;
     }
@@ -2938,8 +2943,8 @@ dissect_rdm_pd_nack_description(tvbuff_t *tvb, unsigned offset, proto_tree *tree
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_nack_description_reason_code, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
-    proto_tree_add_item(tree, hf_rdm_pd_nack_description_text, tvb, offset, len-2, ENC_UTF_8);
-    offset += len-2;
+    proto_tree_add_item(tree, hf_rdm_pd_nack_description_text, tvb, offset, RDM_LEN_MINUS(len, 2), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 2);
     break;
   }
 
@@ -2970,6 +2975,10 @@ dissect_rdm_pd_packed_pid_sub(tvbuff_t *tvb, unsigned offset, packet_info* pinfo
     }
     break;
   case RDM_CC_SET_COMMAND:
+    if (len < 4) {
+      len = 0;
+      break;
+    }
     param_id = rdm_add_param_id(tree, tvb, &offset, device_manufacturer_id);
     proto_tree_add_item(tree, hf_rdm_pd_packed_pid_index, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
@@ -2985,6 +2994,9 @@ dissect_rdm_pd_packed_pid_sub(tvbuff_t *tvb, unsigned offset, packet_info* pinfo
       proto_tree_add_item_ret_uint8(tree, hf_rdm_pd_packed_pid_data_len, tvb, offset, 1, ENC_BIG_ENDIAN, &param_len);
       offset += 1;
       len -= 3;
+      if (param_len > len) {
+        param_len = len;
+      }
 
       /* Prevent recursion by disallowing nested packed messages (not actually a valid message)*/
       if (param_id == 0 || param_id == RDM_PARAM_ID_PACKED_PID_SUB || param_id == RDM_PARAM_ID_PACKED_PID_INDEX) {
@@ -3024,6 +3036,10 @@ dissect_rdm_pd_packed_pid_index(tvbuff_t *tvb, unsigned offset, packet_info* pin
     }
     break;
   case RDM_CC_SET_COMMAND:
+    if (len < 2) {
+      len = 0;
+      break;
+    }
     param_id = rdm_add_param_id(tree, tvb, &offset, device_manufacturer_id);
     len -= 2;
     break;
@@ -3037,6 +3053,9 @@ dissect_rdm_pd_packed_pid_index(tvbuff_t *tvb, unsigned offset, packet_info* pin
       proto_tree_add_item_ret_uint8(tree, hf_rdm_pd_packed_pid_data_len, tvb, offset, 1, ENC_BIG_ENDIAN, &param_len);
       offset += 1;
       len -= 3;
+      if (param_len > len) {
+        param_len = len;
+      }
 
       /* Prevent recursion by disallowing nested packed messages (not actually a valid message)*/
       if (param_id == 0 || param_id == RDM_PARAM_ID_PACKED_PID_SUB || param_id == RDM_PARAM_ID_PACKED_PID_INDEX) {
@@ -3071,8 +3090,8 @@ dissect_rdm_pd_enum_label(tvbuff_t *tvb, unsigned offset, proto_tree *tree, uint
     offset += 4;
     proto_tree_add_item(tree, hf_rdm_pd_enum_label_max_index, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
-    proto_tree_add_item(tree, hf_rdm_pd_enum_label_label, tvb, offset, len-10, ENC_UTF_8);
-    offset += len-10;
+    proto_tree_add_item(tree, hf_rdm_pd_enum_label_label, tvb, offset, RDM_LEN_MINUS(len, 10), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 10);
     break;
   }
 
@@ -3290,8 +3309,8 @@ dissect_rdm_pd_dmx_personality_description(tvbuff_t *tvb, unsigned offset, proto
     offset += 1;
     proto_tree_add_item(tree, hf_rdm_pd_dmx_pers_slots, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
-    proto_tree_add_item(tree, hf_rdm_pd_dmx_pers_text, tvb, offset, len-3, ENC_UTF_8);
-    offset += len-3;
+    proto_tree_add_item(tree, hf_rdm_pd_dmx_pers_text, tvb, offset, RDM_LEN_MINUS(len, 3), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 3);
     break;
   }
 
@@ -3361,8 +3380,8 @@ dissect_rdm_pd_slot_description(tvbuff_t *tvb, unsigned offset, proto_tree *tree
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_slot_nr, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
-    proto_tree_add_item(tree, hf_rdm_pd_slot_description, tvb, offset, len-2, ENC_UTF_8);
-    offset += len-2;
+    proto_tree_add_item(tree, hf_rdm_pd_slot_description, tvb, offset, RDM_LEN_MINUS(len, 2), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 2);
     break;
   }
 
@@ -3472,8 +3491,8 @@ dissect_rdm_pd_sensor_type_custom(tvbuff_t *tvb, unsigned offset, proto_tree *tr
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_sensor_type, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_sensor_type_label, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_sensor_type_label, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -3492,8 +3511,8 @@ dissect_rdm_pd_sensor_unit_custom(tvbuff_t *tvb, unsigned offset, proto_tree *tr
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_sensor_unit, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_sensor_unit_label, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_sensor_unit_label, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -3589,8 +3608,8 @@ dissect_rdm_pd_curve_description(tvbuff_t *tvb, unsigned offset, proto_tree *tre
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_curve_description_curve, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_curve_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_curve_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -3629,8 +3648,8 @@ dissect_rdm_pd_output_response_time_description(tvbuff_t *tvb, unsigned offset, 
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_output_response_time_description_output_response_time, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_output_response_time_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_output_response_time_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -3671,8 +3690,8 @@ dissect_rdm_pd_modulation_frequency_description(tvbuff_t *tvb, unsigned offset, 
     offset += 1;
     proto_tree_add_item(tree, hf_rdm_pd_modulation_frequency_description_hertz, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
-    proto_tree_add_item(tree, hf_rdm_pd_modulation_frequency_description_text, tvb, offset, len-5, ENC_UTF_8);
-    offset += len-5;
+    proto_tree_add_item(tree, hf_rdm_pd_modulation_frequency_description_text, tvb, offset, RDM_LEN_MINUS(len, 5), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 5);
     break;
   }
 
@@ -3883,8 +3902,8 @@ dissect_rdm_pd_lock_description(tvbuff_t *tvb, unsigned offset, proto_tree *tree
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_lock_state_description_lock_state, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_lock_state_description_text, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_lock_state_description_text, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -3915,6 +3934,9 @@ dissect_rdm_pd_list_tags(tvbuff_t *tvb, unsigned offset, proto_tree *tree, uint8
     while (len > 0) {
       proto_tree_add_item_ret_length(tree, hf_rdm_pd_tag_null, tvb, offset, -1, ENC_ASCII, &s_len);
       offset += s_len;
+      if (s_len > len) {
+        break;
+      }
       len -= s_len;
     }
     break;
@@ -4015,8 +4037,8 @@ dissect_rdm_pd_interface_label(tvbuff_t *tvb, unsigned offset, proto_tree *tree,
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_interface_label_interface_identifier, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
-    proto_tree_add_item(tree, hf_rdm_pd_interface_label_label, tvb, offset, len-4, ENC_UTF_8);
-    offset += len-4;
+    proto_tree_add_item(tree, hf_rdm_pd_interface_label_label, tvb, offset, RDM_LEN_MINUS(len, 4), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 4);
     break;
   }
 
@@ -4323,8 +4345,8 @@ dissect_rdm_pd_ftc_transfer_upload(tvbuff_t *tvb, unsigned offset, packet_info* 
     offset += 1;
     proto_tree_add_item(tree, hf_rdm_pd_ftc_data_offset, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
-    proto_tree_add_item(tree, hf_rdm_pd_ftc_data, tvb, offset, len-7, ENC_NA);
-    offset += len-7;
+    proto_tree_add_item(tree, hf_rdm_pd_ftc_data, tvb, offset, RDM_LEN_MINUS(len, 7), ENC_NA);
+    offset += RDM_LEN_MINUS(len, 7);
     uint16_t crc_calc = crc16_rdm_tvb_offset(tvb, start_offset, offset-start_offset);
     proto_tree_add_checksum(tree, tvb, offset, hf_rdm_pd_ftc_packet_crc, hf_rdm_pd_ftc_packet_crc_status,
       &ei_rdm_ftc_crc, pinfo, crc_calc, ENC_BIG_ENDIAN, PROTO_CHECKSUM_VERIFY);
@@ -4426,8 +4448,8 @@ dissect_rdm_pd_ftc_transfer_download(tvbuff_t *tvb, unsigned offset, packet_info
     rdm_add_ftc_response_status_data(tree, tvb, &offset, RDM_PARAM_ID_FTC_TRANSFER_DOWNLOAD);
     proto_tree_add_item(tree, hf_rdm_pd_ftc_session_id, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_ftc_data, tvb, offset, len-8, ENC_NA);
-    offset += len-8;
+    proto_tree_add_item(tree, hf_rdm_pd_ftc_data, tvb, offset, RDM_LEN_MINUS(len, 8), ENC_NA);
+    offset += RDM_LEN_MINUS(len, 8);
     uint16_t crc_calc = crc16_rdm_tvb_offset(tvb, start_offset, offset-start_offset);
     proto_tree_add_checksum(tree, tvb, offset, hf_rdm_pd_ftc_packet_crc, hf_rdm_pd_ftc_packet_crc_status,
       &ei_rdm_ftc_crc, pinfo, crc_calc, ENC_BIG_ENDIAN, PROTO_CHECKSUM_VERIFY);
@@ -4513,8 +4535,8 @@ dissect_rdm_pd_self_test_description(tvbuff_t *tvb, unsigned offset, proto_tree 
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_selftest_nr, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_selftest_description, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_selftest_description, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -4852,8 +4874,8 @@ dissect_rdm_pd_endpoint_label(tvbuff_t *tvb, unsigned offset, proto_tree *tree, 
   case RDM_CC_SET_COMMAND:
     proto_tree_add_item(tree, hf_rdm_pd_endpoint_label_endpoint_id, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
-    proto_tree_add_item(tree, hf_rdm_pd_endpoint_label_label, tvb, offset, len-2, ENC_UTF_8);
-    offset += len-2;
+    proto_tree_add_item(tree, hf_rdm_pd_endpoint_label_label, tvb, offset, RDM_LEN_MINUS(len, 2), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 2);
     break;
   }
 
@@ -4968,8 +4990,8 @@ dissect_rdm_pd_endpoint_timing_description(tvbuff_t *tvb, unsigned offset, proto
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_endpoint_timing_description_setting, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_endpoint_timing_description_description, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_endpoint_timing_description_description, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
@@ -5083,8 +5105,8 @@ dissect_rdm_pd_background_queued_status_policy_description(tvbuff_t *tvb, unsign
   case RDM_CC_GET_COMMAND_RESPONSE:
     proto_tree_add_item(tree, hf_rdm_pd_background_queued_status_policy_description_policy, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdm_pd_background_queued_status_policy_description_description, tvb, offset, len-1, ENC_UTF_8);
-    offset += len-1;
+    proto_tree_add_item(tree, hf_rdm_pd_background_queued_status_policy_description_description, tvb, offset, RDM_LEN_MINUS(len, 1), ENC_UTF_8);
+    offset += RDM_LEN_MINUS(len, 1);
     break;
   }
 
