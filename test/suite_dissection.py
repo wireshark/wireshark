@@ -134127,6 +134127,26 @@ class TestDissectReload:
                 'reload-framing', 'frame.number')
         assert len(rows) == 3
 
+    def test_reload_wrap(self, cmd_tshark, capture_file, test_env):
+        '''reload_wrap.pcap.gz (TCP 6084): an AttachReq whose ICE candidates
+        declare 0xffff bytes of extensions (the 16-bit sum wrapped to 10), a
+        FetchAns whose KindData entries have a values length of 0xfffffff8 (the
+        32-bit sum wrapped to 8) and a good AttachReq. The first two get the
+        "Truncated" expert info instead of being walked over again and again,
+        the third has none, in one pass and two ("RELOAD: Fix integer wraps in
+        the length checks").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('reload_wrap.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '1\tRELOAD\tTruncated IceCandidate\t',
+                '2\tRELOAD\tTruncated kind data\t',
+                '3\tRELOAD\t\t',
+            ]
+
 
 class TestDissectReloadFraming:
     '''RELOAD Framing (DATA and ACK) over UDP and TCP port 6084 and found by
