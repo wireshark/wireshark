@@ -7,7 +7,8 @@ include::attributes.adoc[]
 // Asciidoctor Syntax Quick Reference:
 // https://asciidoctor.org/docs/asciidoc-syntax-quick-reference/
 
-This is an experimental release intended to test new features for Stratoshark 1.0.
+This is the first release of the 1.0 branch.
+Thanks to the Wireshark community for helping us get here and to Sysdig for sponsoring Stratoshark's development.
 
 == What is Stratoshark?
 
@@ -39,7 +40,7 @@ The following changes have been made since version 1.0.0rc2:
   The new Name Resolution preference “Include name resolution entries from parent profiles”, on by default, can turn this off.
   Before, the ethers, manuf, services, ipxnets, vlans and enterprises files of the Default profile were used only for a profile without such a file, and the ss7pcs and tacs files only from the profile itself.
 
-* The installer package for Windows now ships as a thin executable wrapper which includes the Visual C++ redistributable and the Stratoshark MSI package.
+* The installer package for Windows now ships as a thin executable wrapper which includes the Microsoft Visual C++ redistributable and the Stratoshark MSI package.
 
 The following changes have been made since version 1.0.0rc1:
 
@@ -319,7 +320,7 @@ Building with Qt 5 is no longer supported.
 == Getting Stratoshark
 
 Stratoshark source code and installation packages are available from
-https://www.stratoshark.org/download.html.
+https://www.stratoshark.org/download.
 
 // === Vendor-supplied Packages
 
