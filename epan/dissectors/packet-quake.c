@@ -191,8 +191,10 @@ dissect_quake_CCREP_ACCEPT
 	conversation_t *c;
 
 	port = tvb_get_letohl(tvb, 0);
-	c = find_or_create_conversation(pinfo);
-	conversation_set_dissector(c, quake_handle);
+	if (!PINFO_FD_VISITED(pinfo)) {
+		c = find_or_create_conversation(pinfo);
+		conversation_set_dissector(c, quake_handle);
+	}
 
 	proto_tree_add_uint(tree, hf_quake_CCREP_ACCEPT_port,
 			tvb, 0, 4, port);
