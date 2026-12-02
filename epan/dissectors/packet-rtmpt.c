@@ -81,6 +81,7 @@
 #include "packet-tcp.h"
 
 #define MAX_AMF_ITERATIONS 1000
+#define AMF_MAX_NESTING 50
 
 void proto_register_rtmpt(void);
 void proto_reg_handoff_rtmpt(void);
@@ -153,6 +154,7 @@ static int hf_rtmpt_tag_streamid;
 static int hf_rtmpt_tag_tagsize;
 
 static expert_field ei_amf_loop;
+static expert_field ei_amf_nesting;
 
 static int ett_rtmpt;
 static int ett_rtmpt_handshake;
@@ -984,7 +986,7 @@ dissect_rtmpt_body_scm(tvbuff_t *tvb, int offset, proto_tree *rtmpt_tree, unsign
 }
 
 static int
-dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, bool *amf3_encoding, proto_item *parent_ti);
+dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, bool *amf3_encoding, proto_item *parent_ti, unsigned level);
 
 /*
  * A "property list" is a sequence of name/value pairs, terminated by
@@ -993,7 +995,7 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
  */
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_amf0_property_list(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, unsigned *countp, bool *amf3_encoding)
+dissect_amf0_property_list(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, unsigned *countp, bool *amf3_encoding, unsigned level)
 {
         proto_item *prop_ti;
         proto_tree *prop_tree;
@@ -1030,7 +1032,7 @@ dissect_amf0_property_list(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_
                 offset += iStringLength;
 
                 /* value-type: property value */
-                offset = dissect_amf0_value_type(tvb, pinfo, offset, prop_tree, amf3_encoding, prop_ti);
+                offset = dissect_amf0_value_type(tvb, pinfo, offset, prop_tree, amf3_encoding, prop_ti, level);
                 proto_item_set_end(prop_ti, tvb, offset);
         }
         proto_tree_add_item(tree, hf_amf_end_of_object_marker, tvb, offset, 3, ENC_NA);
@@ -1043,7 +1045,7 @@ dissect_amf0_property_list(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_
 
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, bool *amf3_encoding, proto_item *parent_ti)
+dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, bool *amf3_encoding, proto_item *parent_ti, unsigned level)
 {
         uint8_t     iObjType;
         proto_item *ti;
@@ -1059,6 +1061,11 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
         nstime_t    t;
         int64_t     iInteger64Value;
         unsigned    count;
+
+        if (level >= AMF_MAX_NESTING) {
+                proto_tree_add_expert_remaining(tree, pinfo, &ei_amf_nesting, tvb, offset);
+                return (int)tvb_reported_length(tvb);
+        }
 
         iObjType = tvb_get_uint8(tvb, offset);
         if (parent_ti != NULL)
@@ -1106,7 +1113,7 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
         proto_tree_add_uint(val_tree, hf_amf_amf0_type, tvb, iValueOffset, 1, iObjType);
         iValueOffset++;
 
-        increment_dissection_depth(pinfo);
+        level++;
         switch (iObjType) {
         case AMF0_NUMBER:
                 iDoubleValue = tvb_get_ntohieee_double(tvb, iValueOffset);
@@ -1137,7 +1144,7 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                         proto_item_append_text(parent_ti, " '%s'", iStringValue);
                 break;
         case AMF0_OBJECT:
-                iValueOffset = dissect_amf0_property_list(tvb, pinfo, iValueOffset, val_tree, &count, amf3_encoding);
+                iValueOffset = dissect_amf0_property_list(tvb, pinfo, iValueOffset, val_tree, &count, amf3_encoding, level);
                 proto_item_append_text(ti, " (%u items)", count);
                 break;
         case AMF0_NULL:
@@ -1164,7 +1171,7 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                 iArrayLength = tvb_get_ntohl(tvb, iValueOffset);
                 proto_tree_add_uint(val_tree, hf_amf_arraylength, tvb, iValueOffset, 4, iArrayLength);
                 iValueOffset += 4;
-                iValueOffset = dissect_amf0_property_list(tvb, pinfo, iValueOffset, val_tree, &count, amf3_encoding);
+                iValueOffset = dissect_amf0_property_list(tvb, pinfo, iValueOffset, val_tree, &count, amf3_encoding, level);
                 proto_item_append_text(ti, " (%u items)", count);
                 break;
         case AMF0_END_OF_OBJECT:
@@ -1182,7 +1189,7 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                 proto_tree_add_uint(val_tree, hf_amf_arraylength, tvb, iValueOffset, 4, iArrayLength);
                 iValueOffset += 4;
                 for (i = 0; i < iArrayLength; i++)
-                        iValueOffset = dissect_amf0_value_type(tvb, pinfo, iValueOffset, val_tree, amf3_encoding, NULL);
+                        iValueOffset = dissect_amf0_value_type(tvb, pinfo, iValueOffset, val_tree, amf3_encoding, NULL, level);
                 proto_item_append_text(ti, " (%u items)", iArrayLength);
                 break;
         case AMF0_DATE:
@@ -1220,7 +1227,7 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                 iStringValue = (char*)tvb_get_string_enc(pinfo->pool, tvb, iValueOffset, iStringLength, ENC_UTF_8|ENC_NA);
                 proto_tree_add_string(val_tree, hf_amf_string, tvb, iValueOffset, iStringLength, iStringValue);
                 iValueOffset += iStringLength;
-                iValueOffset = dissect_amf0_property_list(tvb, pinfo, iValueOffset, val_tree, &count, amf3_encoding);
+                iValueOffset = dissect_amf0_property_list(tvb, pinfo, iValueOffset, val_tree, &count, amf3_encoding, level);
                 break;
         case AMF0_AMF3_MARKER:
                 *amf3_encoding = true;
@@ -1241,7 +1248,6 @@ dissect_amf0_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                 iValueOffset = tvb_reported_length(tvb);
                 break;
         }
-        decrement_dissection_depth(pinfo);
         proto_item_set_end(ti, tvb, iValueOffset);
         return iValueOffset;
 }
@@ -1289,7 +1295,7 @@ amf_get_u29(tvbuff_t *tvb, int offset, unsigned *lenp)
 
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, proto_item *parent_ti)
+dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, proto_item *parent_ti, unsigned level)
 {
         uint8_t     iObjType;
         proto_item *ti;
@@ -1311,6 +1317,11 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
         proto_tree *name_tree;
         proto_tree *member_tree;
         uint8_t    *iByteArrayValue;
+
+        if (level >= AMF_MAX_NESTING) {
+                proto_tree_add_expert_remaining(tree, pinfo, &ei_amf_nesting, tvb, offset);
+                return (int)tvb_reported_length(tvb);
+        }
 
         iObjType = tvb_get_uint8(tvb, offset);
         if (parent_ti != NULL)
@@ -1349,7 +1360,7 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
         proto_tree_add_uint(val_tree, hf_amf_amf3_type, tvb, iValueOffset, 1, iObjType);
         iValueOffset++;
 
-        increment_dissection_depth(pinfo);
+        level++;
         switch (iObjType) {
         case AMF3_UNDEFINED:
         case AMF3_NULL:
@@ -1481,14 +1492,14 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                                 }
 
                                 /* Fetch the value */
-                                iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, subval_tree, subval_ti);
+                                iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, subval_tree, subval_ti, level);
                         }
 
                         /*
                          * Dissect the dense portion.
                          */
                         for (i = 0; i < iArrayLength; i++)
-                                iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, val_tree, NULL);
+                                iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, val_tree, NULL, level);
 
                         proto_item_set_end(ti, tvb, iValueOffset);
                 } else {
@@ -1567,7 +1578,7 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                                                 }
                                         }
                                         for (i = 0; i < iTraitCount; i++)
-                                                iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, traits_tree, NULL);
+                                                iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, traits_tree, NULL, level);
                                         if (iTypeIsDynamic) {
                                                 for (;;) {
                                                         /* Fetch the name */
@@ -1602,7 +1613,7 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                                                         }
 
                                                         /* Fetch the value */
-                                                        iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, subval_tree, subval_ti);
+                                                        iValueOffset = dissect_amf3_value_type(tvb, pinfo, iValueOffset, subval_tree, subval_ti, level);
                                                         proto_item_set_end(subval_ti, tvb, iValueOffset);
                                                 }
                                         }
@@ -1684,7 +1695,6 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                 iValueOffset = tvb_reported_length(tvb);
                 break;
         }
-        decrement_dissection_depth(pinfo);
         proto_item_set_end(ti, tvb, iValueOffset);
         return iValueOffset;
 }
@@ -1706,9 +1716,9 @@ dissect_rtmpt_body_command(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_
         while (tvb_reported_length_remaining(tvb, offset) > 0)
         {
                 if (amf3_encoding)
-                        offset = dissect_amf3_value_type(tvb, pinfo, offset, rtmpt_tree, NULL);
+                        offset = dissect_amf3_value_type(tvb, pinfo, offset, rtmpt_tree, NULL, 0);
                 else
-                        offset = dissect_amf0_value_type(tvb, pinfo, offset, rtmpt_tree, &amf3_encoding, NULL);
+                        offset = dissect_amf0_value_type(tvb, pinfo, offset, rtmpt_tree, &amf3_encoding, NULL, 0);
         }
         return offset;
 }
@@ -2874,9 +2884,9 @@ dissect_amf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
                                 proto_tree_add_item(headers_tree, hf_amf_header_length, tvb, offset, 4, ENC_BIG_ENDIAN);
                         offset += 4;
                         if (amf3_encoding)
-                                offset = dissect_amf3_value_type(tvb, pinfo, offset, headers_tree, NULL);
+                                offset = dissect_amf3_value_type(tvb, pinfo, offset, headers_tree, NULL, 0);
                         else
-                                offset = dissect_amf0_value_type(tvb, pinfo, offset, headers_tree, &amf3_encoding, NULL);
+                                offset = dissect_amf0_value_type(tvb, pinfo, offset, headers_tree, &amf3_encoding, NULL, 0);
                 }
         }
         proto_tree_add_item_ret_uint(amf_tree, hf_amf_message_count, tvb, offset, 2, ENC_BIG_ENDIAN, &message_count);
@@ -3364,7 +3374,8 @@ proto_register_amf(void)
         };
 
         static ei_register_info ei[] = {
-                { &ei_amf_loop, { "amf.loop", PI_MALFORMED, PI_ERROR, "Loop in AMF dissection", EXPFILL }}
+                { &ei_amf_loop, { "amf.loop", PI_MALFORMED, PI_ERROR, "Loop in AMF dissection", EXPFILL }},
+                { &ei_amf_nesting, { "amf.nesting", PI_MALFORMED, PI_ERROR, "AMF values nested too deeply", EXPFILL }}
         };
 
 
