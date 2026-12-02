@@ -1888,11 +1888,17 @@ static void checkChannelRepeatedNACKInfo(packet_info *pinfo,
         for (j=0; j < MIN(tap_info->noOfNACKs, MAX_NACKs); j++) {
             if (tap_info->NACKs[j] == p_channel_status->NACKs[i]) {
                 /* Don't add the same repeated NACK twice! */
-                if ((noOfNACKsRepeated == 0) ||
-                    (repeatedNACKs[noOfNACKsRepeated-1] != p_channel_status->NACKs[i])) {
-
+                bool already = false;
+                for (n=0; n < noOfNACKsRepeated; n++) {
+                    if (repeatedNACKs[n] == p_channel_status->NACKs[i]) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (!already) {
                     repeatedNACKs[noOfNACKsRepeated++] = p_channel_status->NACKs[i];
                 }
+                break;
             }
         }
     }
@@ -1905,10 +1911,10 @@ static void checkChannelRepeatedNACKInfo(packet_info *pinfo,
 
     if (noOfNACKsRepeated >= 1) {
         /* Create space for frame state_report */
-        p_report_in_frame = wmem_new(wmem_file_scope(), channel_repeated_nack_report);
+        p_report_in_frame = wmem_new0(wmem_file_scope(), channel_repeated_nack_report);
 
         /* Copy in found duplicates */
-        for (n=0; n < MIN(tap_info->noOfNACKs, MAX_NACKs); n++) {
+        for (n=0; n < noOfNACKsRepeated; n++) {
             p_report_in_frame->repeatedNACKs[n] = repeatedNACKs[n];
         }
         p_report_in_frame->noOfNACKsRepeated = noOfNACKsRepeated;
