@@ -2736,7 +2736,7 @@ static void
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_rsvp_ifid_tlv(proto_tree *ti, packet_info* pinfo, proto_tree *rsvp_object_tree,
                       tvbuff_t *tvb, int offset, int length,
-                      int subtree_type)
+                      int subtree_type, bool in_exclusion)
 {
     int         tlv_off, padding;
     uint16_t    tlv_type;
@@ -2942,10 +2942,15 @@ dissect_rsvp_ifid_tlv(proto_tree *ti, packet_info* pinfo, proto_tree *rsvp_objec
             proto_tree_add_uint_format_value(rsvp_ifid_subtree, hf_rsvp_type, tvb, offset+tlv_off, 2,
                                 tlv_type, "%d (%s-Exclusions)", tlv_type, tlv_name);
             proto_tree_add_item(rsvp_ifid_subtree, hf_rsvp_ifid_tlv_length, tvb, offset+tlv_off+2, 2, ENC_BIG_ENDIAN);
-            increment_dissection_depth(pinfo);
+            if (in_exclusion) {
+                /* RFC 4920 does not allow exclusions inside an exclusion */
+                proto_tree_add_expert_format(rsvp_ifid_subtree, pinfo, &ei_rsvp_invalid_length,
+                                    tvb, offset+tlv_off+4, tlv_len-4,
+                                    "Exclusions TLV inside an Exclusions TLV");
+                break;
+            }
             dissect_rsvp_ifid_tlv(ti2, pinfo, rsvp_ifid_subtree, tvb, offset+tlv_off+4,
-                                  tlv_len-4, TREE(TT_HOP_SUBOBJ));
-            decrement_dissection_depth(pinfo);
+                                  tlv_len-4, TREE(TT_HOP_SUBOBJ), true);
             break;
         case 516:
             /* FF: ERROR_STRING TLV, RFC 4783 */
@@ -3020,7 +3025,7 @@ dissect_rsvp_hop(proto_item *ti, packet_info* pinfo, proto_tree *rsvp_object_tre
                             tvb_ip_to_str(pinfo->pool, tvb, offset2));
 
         dissect_rsvp_ifid_tlv(ti, pinfo, rsvp_object_tree, tvb, offset+12, obj_length-12,
-                              TREE(TT_HOP_SUBOBJ));
+                              TREE(TT_HOP_SUBOBJ), false);
 
         break;
 
@@ -3033,7 +3038,7 @@ dissect_rsvp_hop(proto_item *ti, packet_info* pinfo, proto_tree *rsvp_object_tre
                             tvb_ip6_to_str(pinfo->pool, tvb, offset2));
 
         dissect_rsvp_ifid_tlv(ti, pinfo, rsvp_object_tree, tvb, offset+24, obj_length-24,
-                              TREE(TT_HOP_SUBOBJ));
+                              TREE(TT_HOP_SUBOBJ), false);
 
         break;
 
@@ -3259,7 +3264,7 @@ dissect_rsvp_error(proto_item *ti, packet_info* pinfo, proto_tree *rsvp_object_t
                                 val_to_str_ext(pinfo->pool, error_code, &rsvp_error_codes_ext, "Unknown (%d)"),
                                 error_val, tvb_ip_to_str(pinfo->pool, tvb, offset2));
             dissect_rsvp_ifid_tlv(ti, pinfo, rsvp_object_tree, tvb, offset+12, obj_length-12,
-                                  TREE(TT_ERROR_SUBOBJ));
+                                  TREE(TT_ERROR_SUBOBJ), false);
             break;
         }
     }
@@ -7522,6 +7527,12 @@ dissect_rsvp_msg_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                 int       sub_len;
                 tvbuff_t *tvb_sub;
                 sub_len = tvb_get_ntohs(tvb, len2+6);
+                if (tvb_get_uint8(tvb, len2+1) == RSVP_MSG_BUNDLE) {
+                    /* RFC 2961, section 3.1: a Bundle must not contain Bundles */
+                    proto_tree_add_expert_format(rsvp_tree, pinfo, &ei_rsvp_invalid_length, tvb, len2, 8,
+                                                 "BUNDLE message inside a BUNDLE message");
+                    break;
+                }
                 tvb_sub = tvb_new_subset_length(tvb, len2, sub_len);
                 increment_dissection_depth(pinfo);
                 dissect_rsvp_msg_tree(tvb_sub, pinfo, rsvp_tree, TREE(TT_BUNDLE_COMPMSG), rsvph, e2ei);

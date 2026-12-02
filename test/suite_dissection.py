@@ -138001,11 +138001,14 @@ class TestDissectRsvp:
             ), encoding='utf-8', env=test_env, timeout=120)
 
     def test_rsvp_protocols(self, cmd_tshark, capture_file, test_env):
-        '''318 frames: 316 RSVP and two RSVP-E2EI, none malformed or with an
-        error expert info, in one and two passes. Before "RSVP: Bound
-        the Juniper TLV loop, drop the unused request hash" each of the
-        six 64 KB frames took seconds (16 s for the capture); the timeout
-        is generous for slow and sanitizer builds.'''
+        '''318 frames: 316 RSVP and two RSVP-E2EI, in one and two passes
+        none malformed or with an error expert info except frame 204, the
+        BUNDLE containing a BUNDLE, which RFC 2961 does not allow ("RSVP:
+        Reject nested BUNDLE and nested exclusion TLVs"; the rejected component is not
+        dissected). Before "RSVP: Bound the Juniper TLV loop, drop the
+        unused request hash" each of the six 64 KB frames took seconds
+        (16 s for the capture); the timeout is generous for slow and
+        sanitizer builds.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('rsvp_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -138016,8 +138019,9 @@ class TestDissectRsvp:
         assert protocols.count('RSVP-E2EI') == 2
         for passes in ((), ('-2',)):
             lines = self.rsvp_fields(cmd_tshark, capture_file, test_env,
-                    '_ws.malformed || _ws.expert.severity >= 0x00800000', passes=passes)
-            assert lines == []
+                    '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-e_ws.expert.message', passes=passes)
+            assert lines == ['204\tBUNDLE message inside a BUNDLE message']
 
     def test_rsvp_juniper(self, cmd_tshark, capture_file, test_env):
         '''Frame 190 has the seven Juniper TLV types (CoS, two metrics,
@@ -138105,14 +138109,15 @@ class TestDissectRsvp:
 
     def test_rsvp_conversations(self, cmd_tshark, capture_file, test_env):
         '''The conversation tap: the session destination and sender of the
-        PATH messages form the main conversation (300 frames).'''
+        PATH messages form the main conversation (299 frames; the PATH in
+        the BUNDLE inside a BUNDLE of frame 204 is no longer dissected).'''
         stdout = subprocess.check_output((cmd_tshark, '-q', '-z', 'conv,rsvp',
                 '-r', capture_file('rsvp_coverage.pcap.gz'),
             ), encoding='utf-8', env=test_env, timeout=120)
         rows = [l.split() for l in stdout.splitlines() if '<->' in l]
         assert rows[0][:3] == ['192.0.2.1', '<->', '198.51.100.1']
         assert rows[0][3:6] == ['0', '0', 'bytes']
-        assert rows[0][6] == '300'
+        assert rows[0][6] == '299'
 
 
 class TestDissectRsync:
