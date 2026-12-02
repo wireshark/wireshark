@@ -53,6 +53,10 @@ static int hf_ssh_sftp_attrs_permissions;
 static int hf_ssh_sftp_attrs_atime;
 static int hf_ssh_sftp_attrs_mtime;
 static int hf_ssh_sftp_attrs_extended_count;
+static int hf_ssh_sftp_attrs_extended_type_len;
+static int hf_ssh_sftp_attrs_extended_type;
+static int hf_ssh_sftp_attrs_extended_data_len;
+static int hf_ssh_sftp_attrs_extended_data;
 static int hf_ssh_sftp_handle_len;
 static int hf_ssh_sftp_handle;
 static int hf_ssh_sftp_status;
@@ -418,12 +422,12 @@ static int dissect_sftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
                 break;
                 }
         case SSH_FXP_DATA:{
-                int dlen = tvb_get_ntohl(tvb, offset) ;
-                proto_tree_add_item(sftp_tree, hf_ssh_sftp_data_len, tvb, offset, 4, ENC_BIG_ENDIAN);
+                unsigned dlen;
+                proto_tree_add_item_ret_uint(sftp_tree, hf_ssh_sftp_data_len, tvb, offset, 4, ENC_BIG_ENDIAN, &dlen);
                 offset += 4;
                 proto_tree_add_item(sftp_tree, hf_ssh_sftp_data, tvb, offset, dlen, ENC_NA);
                 offset += dlen;
-                wmem_strbuf_append_printf(title, " SSH_FXP_DATA (%d) id=%d len=%d", typ, id, dlen);
+                wmem_strbuf_append_printf(title, " SSH_FXP_DATA (%d) id=%u len=%u", typ, id, dlen);
                 break;
                 }
         case SSH_FXP_NAME:{
@@ -514,8 +518,21 @@ static int dissect_sftp_attrs(tvbuff_t *packet_tvb, packet_info *pinfo,
             offset += 4;
         }
         if(flags & SSH_FILEXFER_ATTR_EXTENDED){
-            proto_tree_add_item(sftp_attrs_tree, hf_ssh_sftp_attrs_extended_count, packet_tvb, offset, 4, ENC_BIG_ENDIAN);
+            unsigned ext_count, ext_len;
+            proto_tree_add_item_ret_uint(sftp_attrs_tree, hf_ssh_sftp_attrs_extended_count, packet_tvb, offset, 4, ENC_BIG_ENDIAN, &ext_count);
             offset += 4;
+            /* Each extended attribute is a type string and a data string, both with a 4 byte length;
+             * every one takes at least 8 bytes, which bounds the loop by the data present. */
+            for (unsigned i = 0; i < ext_count && tvb_reported_length_remaining(packet_tvb, offset) >= 8; i++) {
+                proto_tree_add_item_ret_uint(sftp_attrs_tree, hf_ssh_sftp_attrs_extended_type_len, packet_tvb, offset, 4, ENC_BIG_ENDIAN, &ext_len);
+                offset += 4;
+                proto_tree_add_item(sftp_attrs_tree, hf_ssh_sftp_attrs_extended_type, packet_tvb, offset, ext_len, ENC_UTF_8);
+                offset += ext_len;
+                proto_tree_add_item_ret_uint(sftp_attrs_tree, hf_ssh_sftp_attrs_extended_data_len, packet_tvb, offset, 4, ENC_BIG_ENDIAN, &ext_len);
+                offset += 4;
+                proto_tree_add_item(sftp_attrs_tree, hf_ssh_sftp_attrs_extended_data, packet_tvb, offset, ext_len, ENC_NA);
+                offset += ext_len;
+            }
         }
 
         proto_item_set_text(sftp_attrs_tree, "%s", wmem_strbuf_get_str(title));
@@ -626,6 +643,26 @@ proto_register_sftp(void)
         { &hf_ssh_sftp_attrs_extended_count,
           { "SFTP attributes extended count", "sftp.attrs.extended_count",
             FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }},
+
+        { &hf_ssh_sftp_attrs_extended_type_len,
+          { "SFTP attributes extended type length", "sftp.attrs.extended_type_len",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }},
+
+        { &hf_ssh_sftp_attrs_extended_data_len,
+          { "SFTP attributes extended data length", "sftp.attrs.extended_data_len",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }},
+
+        { &hf_ssh_sftp_attrs_extended_type,
+          { "SFTP attributes extended type", "sftp.attrs.extended_type",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }},
+
+        { &hf_ssh_sftp_attrs_extended_data,
+          { "SFTP attributes extended data", "sftp.attrs.extended_data",
+            FT_BYTES, BASE_NONE, NULL, 0x0,
             NULL, HFILL }},
 
         { &hf_ssh_sftp_offset,
