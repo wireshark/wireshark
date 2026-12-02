@@ -137344,6 +137344,29 @@ class TestDissectRpc:
             ('Portmap(100000)', '2', '39'), ('NFS(100003)', '3', '19'),
             ('NFS(100003)', '4', '3'), ('NFS(100003)', '9', '1')]
 
+    def test_rpc_indirect(self, cmd_tshark, capture_file, test_env):
+        '''rpc_indirect.pcapng.gz: three portmap CALLIT calls of an NFS v3
+        GETATTR (UDP 111) whose reply port is 2049, 7 and the argument length
+        of the call (36); the results are decoded as the NFS GETATTR reply
+        (nfs.status3) for each, as the reply is matched by the XID of the
+        call. Over RPC-over-RDMA (RoCEv2) a reply (frame 10) comes before its
+        call (frame 11): it is an RPC reply without a known call in both
+        passes, and the second reply (frame 12) is the NFS reply ("RPC: Match
+        indirect calls and replies by the XID of the call").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rpc_indirect.pcapng.gz'),
+                    '-Y', 'nfs.status3', '-Tfields', '-eframe.number',
+                    '-enfs.status3',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['2\t0', '4\t0', '6\t0', '12\t0']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rpc_indirect.pcapng.gz'),
+                    '-Y', 'frame.number >= 10', '-Tfields', '-eframe.number',
+                    '-e_ws.col.protocol', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['10\tRPC\t', '11\tNFS\t', '12\tNFS\t']
+
 
 class TestDissectRpcrdma:
     '''RPC-over-RDMA (RFC 8166) from the synthetic capture
