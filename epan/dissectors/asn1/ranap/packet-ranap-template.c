@@ -328,6 +328,7 @@ dissect_ranap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
   proto_tree *ranap_tree = NULL;
   sccp_msg_info_t *sccp_msg_lcl = (sccp_msg_info_t *)data;
   unsigned saved_depth = pinfo->dissection_depth;
+  volatile uint32_t proc_code = 0xFFFFFFFF;
 
   pdu_type = 0;
   ProtocolIE_ID = 0;
@@ -356,8 +357,12 @@ dissect_ranap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     dissect_RANAP_PDU_PDU(tvb, pinfo, ranap_tree, NULL);
   }
   FINALLY {
+    proc_code = ProcedureCode;
     pinfo->dissection_depth = saved_depth;
     p_set_proto_depth(pinfo, proto_ranap, 0);
+    pdu_type = 0;
+    ProtocolIE_ID = 0;
+    ProcedureCode = 0xFFFFFFFF;
   }
   ENDTRY;
   if (sccp_msg_lcl) {
@@ -365,8 +370,8 @@ dissect_ranap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     if (sccp_msg_lcl->data.co.assoc)
       sccp_msg_lcl->data.co.assoc->payload = SCCP_PLOAD_RANAP;
 
-    if (! sccp_msg_lcl->data.co.label && ProcedureCode != 0xFFFFFFFF) {
-      const char* str = val_to_str_const(ProcedureCode, ranap_ProcedureCode_vals, "Unknown RANAP");
+    if (! sccp_msg_lcl->data.co.label && proc_code != 0xFFFFFFFF) {
+      const char* str = val_to_str_const(proc_code, ranap_ProcedureCode_vals, "Unknown RANAP");
       sccp_msg_lcl->data.co.label = wmem_strdup(wmem_file_scope(), str);
     }
   }
@@ -438,6 +443,9 @@ dissect_sccp_ranap_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
   /* Try to strengthen the heuristic further, by checking the byte following the length and the bitfield indicating extensions etc
    * which usually is a sequence-of length
    */
+  if (tvb_captured_length_remaining(tvb, offset + 1) < 2) {
+    return false;
+  }
   word = tvb_get_ntohs(tvb, offset + 1);
   if (word > 0x1ff){
     return false;
