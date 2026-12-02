@@ -1654,7 +1654,11 @@ defragment_by_sequence(packet_info *pinfo, tvbuff_t *tvb, int offset, int mpf,
 				    MIDDLE_FRAG_NUMBER, 0, true, 0);
 			}
 
-			if (fd_head != NULL) {
+			/* On later passes every segment frame gets the head
+			 * back; only the frame that completed the BIU shows
+			 * the reassembled data. */
+			if (fd_head != NULL && (fd_head->flags & FD_DEFRAGMENTED) &&
+			    fd_head->reassembled_in == pinfo->num) {
 				/* We have the complete reassembled payload. */
 				rh_tvb = tvb_new_chain(tvb, fd_head->tvb_data);
 
@@ -1809,6 +1813,25 @@ dissect_fid3(tvbuff_t *tvb, proto_tree *tree)
 	return bytes_in_header;
 }
 
+/* Addresses in FID 4 are discontiguous, sigh */
+static void
+sna_fid4_set_addresses(tvbuff_t *tvb, packet_info *pinfo)
+{
+	struct sna_fid_type_4_addr *src, *dst;
+
+	dst = wmem_new0(pinfo->pool, struct sna_fid_type_4_addr);
+	dst->saf = tvb_get_ntohl(tvb, 8);
+	dst->ef = tvb_get_ntohs(tvb, 18);
+	set_address(&pinfo->net_dst, sna_address_type, SNA_FID_TYPE_4_ADDR_LEN, dst);
+	copy_address_shallow(&pinfo->dst, &pinfo->net_dst);
+
+	src = wmem_new0(pinfo->pool, struct sna_fid_type_4_addr);
+	src->saf = tvb_get_ntohl(tvb, 12);
+	src->ef = tvb_get_ntohs(tvb, 20);
+	set_address(&pinfo->net_src, sna_address_type, SNA_FID_TYPE_4_ADDR_LEN, src);
+	copy_address_shallow(&pinfo->src, &pinfo->net_src);
+}
+
 static int
 dissect_fid4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
@@ -1874,9 +1897,10 @@ dissect_fid4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 		NULL
 	};
 
-	struct sna_fid_type_4_addr *src, *dst;
-
 	const int bytes_in_header = 26;
+
+	/* The addresses are needed for the columns, with or without a tree. */
+	sna_fid4_set_addresses(tvb, pinfo);
 
 	/* If we're not filling a proto_tree, return now */
 	if (!tree)
@@ -1945,22 +1969,8 @@ dissect_fid4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 	/* Bytes 18-25 */
 	proto_tree_add_uint(tree, hf_sna_th_def, tvb, offset, 2, def);
 
-	/* Addresses in FID 4 are discontiguous, sigh */
-	dst = wmem_new0(pinfo->pool, struct sna_fid_type_4_addr);
-	dst->saf = dsaf;
-	dst->ef = def;
-	set_address(&pinfo->net_dst, sna_address_type, SNA_FID_TYPE_4_ADDR_LEN, dst);
-	copy_address_shallow(&pinfo->dst, &pinfo->net_dst);
-
 	oef = tvb_get_ntohs(tvb, 20);
 	proto_tree_add_uint(tree, hf_sna_th_oef, tvb, offset+2, 2, oef);
-
-	/* Addresses in FID 4 are discontiguous, sigh */
-	src = wmem_new0(pinfo->pool, struct sna_fid_type_4_addr);
-	src->saf = osaf;
-	src->ef = oef;
-	set_address(&pinfo->net_src, sna_address_type, SNA_FID_TYPE_4_ADDR_LEN, src);
-	copy_address_shallow(&pinfo->src, &pinfo->net_src);
 
 	proto_tree_add_item(tree, hf_sna_th_snf, tvb, offset+4, 2, ENC_BIG_ENDIAN);
 	proto_tree_add_item(tree, hf_sna_th_dcf, tvb, offset+6, 2, ENC_BIG_ENDIAN);
