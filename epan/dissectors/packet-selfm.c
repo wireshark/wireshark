@@ -409,6 +409,7 @@ typedef struct {
 /* Fast Message Conversation struct */
 /**************************************************************************************/
 typedef struct {
+    uint32_t     conv_id;               /* Conversation index, used as the reassembly id */
     wmem_map_t  *fm_config_frames;      /* Map from cfg_cmd to the latest fm_config_frame struct of that type */
     wmem_map_t  *fastmsg_dataitems;     /* Map from base address to a wmem_list_t of fastmsg_dataitem structs, one per Fast Message Data Item */
     wmem_tree_t *fastmsg_dataregions;   /* Tree contains a fastmsg_dataregion struct for each Fast Message Data Region */
@@ -451,6 +452,15 @@ selfm_set_pdu_data(packet_info *pinfo, unsigned key, void *value)
         p_add_proto_data(wmem_file_scope(), pinfo, proto_selfm, SELFM_PDU_MAP_KEY, map);
     }
     wmem_map_insert(map, GUINT_TO_POINTER(key), value);
+}
+
+/* Reassembly id: the conversation, so that streams of different ports do not mix */
+static uint32_t
+selfm_reassembly_id(packet_info *pinfo)
+{
+    fm_conversation *conv = (fm_conversation *)p_get_proto_data(wmem_file_scope(), pinfo, proto_selfm, 0);
+
+    return conv ? conv->conv_id : 0;
 }
 
 
@@ -1793,7 +1803,7 @@ dissect_fastmsg_readresp_frame(tvbuff_t *tvb, proto_tree *fastmsg_tree, packet_i
         pinfo->fragmented = true;
 
         frag_msg = fragment_add_seq_next(&selfm_reassembly_table,
-            data_tvb, 0, pinfo, 0, NULL,
+            data_tvb, 0, pinfo, selfm_reassembly_id(pinfo), NULL,
             tvb_reported_length(data_tvb),
             !seq_fin);
 
@@ -2517,6 +2527,7 @@ dissect_selfm(tvbuff_t *selfm_tvb, packet_info *pinfo, proto_tree *tree, void* d
 
         if (fm_conv_data == NULL) {
             fm_conv_data = wmem_new(wmem_file_scope(), fm_conversation);
+            fm_conv_data->conv_id = conversation->conv_index;
             fm_conv_data->fm_config_frames = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
             fm_conv_data->fastmsg_dataitems = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
             fm_conv_data->fastmsg_dataregions = wmem_tree_new(wmem_file_scope());
