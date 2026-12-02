@@ -832,6 +832,13 @@ static const value_string assoc_protos[] = {
  */
 static uint32_t sccp_reassembly_id_next;
 
+/* Maps an association to the last message of its list (first pass only), so that
+ * a message is appended without walking the list. */
+static wmem_map_t *sccp_assoc_msgs_tail;
+
+/* Maximum number of messages listed in the association tree of one frame */
+#define SCCP_MAX_ASSOC_TREE_MSGS 100
+
 /* Maps a key to the current identifier as used in the reassembly API (first pass only). */
 static wmem_tree_t *sccp_reassembly_ids;
 
@@ -1447,6 +1454,32 @@ looks_like_valid_sccp(uint32_t frame_num _U_, tvbuff_t *tvb, uint8_t my_mtp3_sta
   return true;
 }
 
+/* Per-message values (the message at an offset of the frame) are kept in one map per frame, from the offset to the
+ * value, under the constant proto data key SCCP_MSG_MAP_KEY: proto data of a
+ * frame is a list, so one entry per PDU would be quadratic in the number
+ * of PDUs in the frame. */
+#define SCCP_MSG_MAP_KEY 1
+
+static void *
+sccp_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sccp, SCCP_MSG_MAP_KEY);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
+}
+
+static void
+sccp_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_sccp, SCCP_MSG_MAP_KEY);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_sccp, SCCP_MSG_MAP_KEY, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
+}
+
 static sccp_assoc_info_t *
 new_assoc(uint32_t calling, uint32_t called)
 {
@@ -1666,28 +1699,28 @@ get_sccp_assoc(packet_info *pinfo, unsigned offset, sccp_decode_context_t* value
       msg->data.co.imsi = NULL;
       msg->type = value->message_type;
 
-      if (value->assoc->msgs) {
-        sccp_msg_info_t *m;
-        for (m = value->assoc->msgs; m->data.co.next; m = m->data.co.next) ;
-        m->data.co.next = msg;
+      sccp_msg_info_t *tail = (sccp_msg_info_t *)wmem_map_lookup(sccp_assoc_msgs_tail, value->assoc);
+      if (tail) {
+        tail->data.co.next = msg;
       } else {
         value->assoc->msgs = msg;
       }
+      wmem_map_insert(sccp_assoc_msgs_tail, value->assoc, msg);
 
       value->assoc->curr_msg = msg;
 
+      /* Later passes find the message of this frame and offset without walking the list. */
+      sccp_set_pdu_data(pinfo, offset, msg);
+
     } else {
 
-      sccp_msg_info_t *m;
+      sccp_msg_info_t *m = (sccp_msg_info_t *)sccp_get_pdu_data(pinfo, offset);
 
-      for (m = value->assoc->msgs; m; m = m->data.co.next) {
+      if (m) {
         if (m->data.co.imsi != NULL && value->assoc->imsi == NULL) {
-          value->assoc->imsi = wmem_strdup(wmem_epan_scope(), m->data.co.imsi);
+          value->assoc->imsi = wmem_strdup(wmem_file_scope(), m->data.co.imsi);
         }
-        if ((m->framenum == framenum) && (m->offset == offset)) {
-          value->assoc->curr_msg = m;
-          break;
-        }
+        value->assoc->curr_msg = m;
       }
     }
   }
@@ -2848,8 +2881,22 @@ static void build_assoc_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *sccp
       add_assoc_imsi_item(tvb, pinfo, sccp_tree, sccp_info->assoc->imsi);
     }
     if (sccp_info->assoc->msgs) {
-      sccp_msg_info_t *m;
+      sccp_msg_info_t *m, *curr = sccp_info->assoc->curr_msg;
+      unsigned count = 0;
+      bool curr_listed = false;
+
+      /* The message of this frame is known: queue it without searching for it. */
+      if (curr && (curr->framenum == pinfo->num) && (curr->offset == msg_offset)) {
+        tap_queue_packet(sccp_tap, pinfo, curr);
+      } else {
+        curr = NULL;
+      }
+
       for(m = sccp_info->assoc->msgs; m ; m = m->data.co.next) {
+        /* Long associations would make the tree of every frame as long as the association. */
+        if (count++ >= SCCP_MAX_ASSOC_TREE_MSGS) {
+          break;
+        }
         pi = proto_tree_add_uint(pt, hf_sccp_assoc_msg, tvb, 0, 0, m->framenum);
 
         if (sccp_info->assoc->payload != SCCP_PLOAD_NONE)
@@ -2860,10 +2907,19 @@ static void build_assoc_tree(tvbuff_t *tvb, packet_info *pinfo, proto_tree *sccp
         if (m->data.co.imsi)
           proto_item_append_text(pi, " %s", m->data.co.imsi);
 
-        if ((m->framenum == pinfo->num) && (m->offset == msg_offset) ) {
-          tap_queue_packet(sccp_tap, pinfo, m);
+        if (m == curr) {
           proto_item_append_text(pi," (current)");
+          curr_listed = true;
         }
+        proto_item_set_generated(pi);
+      }
+
+      if (m) {
+        /* The list was cut: say so, and show the message of this frame if it was cut off */
+        bool show_curr = curr && !curr_listed;
+        pi = proto_tree_add_uint(pt, hf_sccp_assoc_msg, tvb, 0, 0, show_curr ? curr->framenum : pinfo->num);
+        proto_item_append_text(pi, " (list truncated after %u messages%s)", SCCP_MAX_ASSOC_TREE_MSGS,
+                               show_curr ? ", this is the current message" : "");
         proto_item_set_generated(pi);
       }
     }
@@ -4235,6 +4291,8 @@ proto_register_sccp(void)
   assocs = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
 
   sccp_reassembly_ids = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
+  sccp_assoc_msgs_tail = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(),
+      g_direct_hash, g_direct_equal);
   sccp_reassembly_id_map = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(),
       g_int64_hash, g_int64_equal);
 
