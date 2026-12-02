@@ -2749,7 +2749,7 @@ dissect_rsvp_ifid_tlv(proto_tree *ti, packet_info* pinfo, proto_tree *rsvp_objec
         tlv_type = tvb_get_ntohs(tvb, offset+tlv_off);
         tlv_len = tvb_get_ntohs(tvb, offset+tlv_off+2);
 
-        if ((tlv_len == 0) || (tlv_off+tlv_len > length)) {
+        if ((tlv_len < 4) || (tlv_off+tlv_len > length)) {
             proto_tree_add_expert_format(rsvp_object_tree, pinfo, &ei_rsvp_invalid_length,
                                 tvb, offset+tlv_off+2, 2, "Invalid TLV length");
             return;
