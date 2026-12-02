@@ -195,13 +195,14 @@ Cmd_TokenizeString(wmem_allocator_t* allocator, const char* text, int text_len)
 	const char *com_token;
 	int com_token_start;
 	int com_token_length;
+	const char *next;
 	cmd_argc = 0;
 
 	start = 0;
 	while (start < text_len && cmd_argc < MAX_ARGS) {
 
 		/* skip whitespace up to a \n */
-		while (*text && *text <= ' ' && *text != '\n' && start < text_len) {
+		while (*text && (unsigned char)*text <= ' ' && *text != '\n' && start < text_len) {
 			text++;
 			start++;
 		}
@@ -215,8 +216,8 @@ Cmd_TokenizeString(wmem_allocator_t* allocator, const char* text, int text_len)
 		if ((!*text) || (start == text_len))
 			return;
 
-		text = COM_Parse (allocator, text, text_len-start, &com_token, &com_token_start, &com_token_length);
-		if (!text)
+		next = COM_Parse (allocator, text, text_len-start, &com_token, &com_token_start, &com_token_length);
+		if (!next)
 			return;
 
 		cmd_argv[cmd_argc] = com_token;
@@ -224,7 +225,9 @@ Cmd_TokenizeString(wmem_allocator_t* allocator, const char* text, int text_len)
 		cmd_argv_length[cmd_argc] = com_token_length;
 		cmd_argc++;
 
-		start += com_token_start + com_token_length;
+		/* Count everything COM_Parse consumed, including a closing quote. */
+		start += (int)(next - text);
+		text = next;
 	}
 }
 
@@ -364,6 +367,21 @@ dissect_quakeworld_ConnectionlessPacket(tvbuff_t *tvb, packet_info *pinfo,
 	text_item = proto_tree_add_item_ret_string_and_length(cl_tree, hf_quakeworld_connectionless_text,
 					  tvb, offset, -1, ENC_ASCII, pinfo->pool, (const uint8_t**)&text, &len);
 	text_tree = proto_item_add_subtree(text_item, ett_quakeworld_connectionless_text);
+
+	/* The converted string expands bytes >= 0x80, so the token offsets
+	 * would not match the tvb. Tokenize a copy with one byte per byte. */
+	{
+		char *raw = (char *)wmem_alloc(pinfo->pool, (size_t)len + 1);
+		unsigned n;
+
+		tvb_memcpy(tvb, raw, offset, len);
+		raw[len] = '\0';
+		for (n = 0; n < len; n++) {
+			if ((unsigned char)raw[n] >= 0x80)
+				raw[n] = '?';
+		}
+		text = raw;
+	}
 
 	if (direction == DIR_C2S) {
 		/* client to server commands */
