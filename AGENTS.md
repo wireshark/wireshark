@@ -68,6 +68,8 @@ and regenerate with the `asn1` build target.
     `tools/check_spelling.py`, each with `--commits <N>`. CI reports
     what they find to reviewers; `.gitlab-ci.yml` has the options it
     uses.
+  - Verify any introduced or changed Python scripts with `ruff`,
+    using the configuration found in `.ruff.toml`.
 - For a dissector change, run `tools/fuzz-test.sh` on a capture that
   exercises it.
 
