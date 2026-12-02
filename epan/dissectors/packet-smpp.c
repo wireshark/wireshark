@@ -1419,6 +1419,7 @@ smpp_handle_tlv(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int *offset
         proto_item *sub_tree;
         uint16_t tag;
         uint16_t length;
+        int tlv_end;
 
         tag = tvb_get_ntohs(tvb, *offset);
         length = tvb_get_ntohs(tvb, (*offset+2));
@@ -1432,6 +1433,9 @@ smpp_handle_tlv(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int *offset
         proto_tree_add_uint(sub_tree,hf_smpp_opt_param_len,tvb,*offset+2,2,length);
 
         *offset += 4;
+        /* The declared length decides where the next TLV starts, whatever
+         * size the dissected value has. */
+        tlv_end = *offset + length;
 
         switch (tag) {
             case  0x0005:       /* dest_addr_subunit    */
@@ -1799,6 +1803,8 @@ smpp_handle_tlv(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int *offset
                 (*offset) += length;
                 break;
         }
+
+        *offset = tlv_end;
     }
 
     if (source_port_found && dest_port_found) {
@@ -1915,6 +1921,21 @@ smpp_handle_dcs(proto_tree *tree, tvbuff_t *tvb, int *offset, unsigned *encoding
 }
 
 static void
+smpp_call_gsm_sms(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, smpp_data_t *smpp_data,
+                  const address *save_src, const address *save_dst)
+{
+    TRY {
+        call_dissector_with_data(gsm_sms_handle, tvb, pinfo, tree, smpp_data);
+    }
+    FINALLY {
+        /* Restore original addresses */
+        copy_address_shallow(&pinfo->src, save_src);
+        copy_address_shallow(&pinfo->dst, save_dst);
+    }
+    ENDTRY;
+}
+
+static void
 smpp_handle_msg(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, const char *src_str, const char *dst_str)
 {
     smpp_data_t *smpp_data;
@@ -1940,10 +1961,8 @@ smpp_handle_msg(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, const char 
         /* Set SMPP source and destination address */
         set_address(&(pinfo->src), AT_STRINGZ, 1+(int)strlen(src_str), src_str);
         set_address(&(pinfo->dst), AT_STRINGZ, 1+(int)strlen(dst_str), dst_str);
-        call_dissector_with_data(gsm_sms_handle, tvb, pinfo, proto_tree_get_parent_tree(tree), smpp_data);
-        /* Restore original addresses */
-        copy_address_shallow(&pinfo->src, &save_src);
-        copy_address_shallow(&pinfo->dst, &save_dst);
+        /* The addresses are restored even if the dissection throws */
+        smpp_call_gsm_sms(tvb, pinfo, proto_tree_get_parent_tree(tree), smpp_data, &save_src, &save_dst);
     }
 
     if (smpp_data->encoding != DO_NOT_DECODE) {
@@ -2564,6 +2583,11 @@ dissect_smpp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
      */
     if (tvb_reported_length(tvb) < SMPP_MIN_LENGTH)
         return 0;
+
+    /* A frame can hold several PDUs; the UDHI flag, the encoding and the
+     * UDH fields of one PDU do not apply to the next. */
+    p_remove_proto_data(pinfo->pool, pinfo, proto_smpp, 0);
+
     command_length = tvb_get_ntohl(tvb, offset);
     offset += 4;
     command_id = tvb_get_ntohl(tvb, offset);
@@ -2894,7 +2918,7 @@ dissect_smpp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
         unsigned end;
         bool found;
         found = tvb_find_uint8_remaining(tvb, 18, 0, &end);
-        if ((found == false) ||(end == 0) || (end > 65))
+        if ((found == false) || (end < 18) || (end - 18 > 65))
             return false;
 
         if (!tvb_ascii_isprint(tvb, 18, end - 18))
