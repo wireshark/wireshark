@@ -64,8 +64,8 @@ PS:\>iex ((new-object net.webclient).DownloadString(_https://chocolatey.org/inst
 
 Chocolatey sometimes installs packages in unexpected locations. Python
 is a notable example. While it's typically installed in a top-level
-directory, e.g. _C:\Python37_ or in %PROGRAMFILES%, e.g. _C:\Program
-Files\Python37_, Chocolatey tends to install it under
+directory, e.g. _C:\Python315_ or in %PROGRAMFILES%, e.g. _C:\Program
+Files\Python315_, Chocolatey tends to install it under
 _C:\ProgramData\chocolatey_ or _C:\Tools_. If you want to avoid this
 behavior you'll probably want to install Python using the packages from
 python.org.
@@ -736,11 +736,40 @@ Your version string will likely vary.
 
 https://python.org/[Python] is an interpreted programming language.
 It is used to generate some source files, documentation, testing and other tasks.
-Python 3.6 and later is required.
+Python 3.9 and later is required.
 Python 2 is no longer supported.
 
 Python is either included or available as a package on most UNIX-like platforms.
 Windows packages and source are available at https://python.org/download/[].
+
+On Windows, you can also install the
+https://https://www.python.org/downloads/release/pymanager-262/[Python install manager]
+directly from the Microsoft Store (recommended by the Python Software Foundation),
+or install it via WinGet from the Micosoft Store:
+
+[source,cmd]
+----
+PS$> winget install 9NQ7512CXL7T
+----
+
+or from the community-run winget-pkgs repository (which has an easier to
+read name, but might slightly lag the official package):
+[source,cmd]
+----
+PS:\> winget install --id Python.PythonInstallManager
+----
+
+or install a particular minor version of Python:
+
+[source,cmd]
+----
+PS:\> winget install --id Python.Python.3.14
+----
+
+Note that if you install a particular minor version through WinGet then
+upgrading through WinGet will only update to the latest patch release.
+By default, WinGet installs Python to your local profile. Append
+`--scope machine` to the command to install under _C:\Program Files_.
 
 You can also use Chocolatey to install Python:
 
@@ -749,8 +778,10 @@ You can also use Chocolatey to install Python:
 PS:\> choco install python3
 ----
 
-Chocolatey installs Python into _C:\Python37_ by
-default. You can verify your Python version by running
+Chocolatey installs Python into _C:\Python314_ by default, and creates
+shim executables in _C:\ProgramData\chocolatey\bin_.
+
+You can verify your Python version by running
 
 [source,sh]
 ----
@@ -761,19 +792,13 @@ on UNIX-like platforms and
 
 [source,cmd]
 ----
-rem Official package
-C:> cd python35
-C:Python35> python --version
-
-rem Chocolatey
-C:> cd \tools\python3
-C:\tools\python3> python --version
+C:> python --version
 ----
 
 on Windows. You should see something like
 
 ----
-Python 3.5.1
+Python 3.15.2
 ----
 
 Your version string may vary of course.

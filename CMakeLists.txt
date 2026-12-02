@@ -207,7 +207,7 @@ if(USE_MSYSTEM)
 	# only use the $PATH environment variable (which is set up for MSYS2).
 	set(Python3_FIND_REGISTRY NEVER)
 endif()
-find_package(Python3 3.6 REQUIRED)
+find_package(Python3 3.9 REQUIRED)
 
 # Strawberry is a web browser away from being its own operating system. Find
 # Perl before finding anything else so that we can avoid building with any of
