@@ -135154,6 +135154,23 @@ class TestDissectRftap:
                 '-eframe.number'), encoding='utf-8', env=test_env, timeout=60)
         assert stdout == '1\n'
 
+    def test_rftap_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''rftap_depth_leak.pcap.gz has an rpcap OPEN_REPLY and a segment
+        with two rpcap PACKET records. Record 1 has RFtap nested 8 times
+        with the innermost cut (exception); record 2 is RFtap with a FeliCa
+        polling request. Record 2 is dissected as FeliCa and has no
+        "nesting too deep" error (the nesting depth of record 1 stayed
+        raised), in one pass and in two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rftap_depth_leak.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [r.split('\t') for r in stdout.splitlines()]
+            assert rows[1][0] == '2'
+            assert rows[1][1].endswith(':rftap:felica')
+            assert rows[1][2] == 'Malformed Packet (Exception occurred)'
+
 
 class TestDissectRgmp:
     CAP = 'rgmp_coverage.pcap.gz'
