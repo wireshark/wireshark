@@ -297,6 +297,11 @@ dissect_pagp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                                     tvb, offset+4, len-4, ENC_ASCII);
                 break;
             case PAGP_TLV_AGPORT_MAC:
+                if (len < 10) {
+                    expert_add_info_format(pinfo, len_item, &ei_pagp_tlv_length,
+                                           "AgPort MAC TLV length too small (< 10)");
+                    break;
+                }
                 proto_tree_add_item(tlv_tree, hf_pagp_tlv_agport_mac,
                                     tvb, offset+4, 6, ENC_NA);
                 break;
