@@ -145653,7 +145653,10 @@ class TestDissectSelfm:
 
     def test_selfm_protocols(self, cmd_tshark, capture_file, test_env):
         '''Every Exported PDU frame is SEL Protocol and nothing is malformed
-        or has a warning or error expert info, in one and two passes.'''
+        or has a warning or error expert info, in one and two passes. Frame
+        87's configuration has an analog channel of type 3 (an 8-octet time
+        stamp): it is skipped, and the following channels are decoded from
+        the right offset.'''
         stdout = subprocess.check_output((cmd_tshark, *self.OPTS,
                 '-r', capture_file('selfm_coverage.pcapng.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -145665,8 +145668,9 @@ class TestDissectSelfm:
             stdout = subprocess.check_output((cmd_tshark, *self.OPTS, *passes,
                     '-r', capture_file('selfm_coverage.pcapng.gz'),
                     '-Y', self.BAD, '-Tfields', '-eframe.number',
+                    '-e_ws.expert.message',
                 ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            assert stdout.splitlines() == []
 
     def test_selfm_crc(self, cmd_tshark, capture_file, test_env):
         '''All Fast Message CRC16 values are correct.'''

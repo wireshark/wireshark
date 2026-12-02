@@ -244,6 +244,7 @@ static int ett_selfm_fastmsg_element;
 
 /* Expert fields */
 static expert_field ei_selfm_crc16_incorrect;
+static expert_field ei_selfm_unknown_analog_type;
 
 static dissector_handle_t selfm_handle;
 
@@ -408,11 +409,49 @@ typedef struct {
 /* Fast Message Conversation struct */
 /**************************************************************************************/
 typedef struct {
-    wmem_list_t *fm_config_frames;      /* List contains a fm_config_data struct for each Fast Meter configuration frame */
-    wmem_list_t *fastmsg_dataitems;     /* List contains a fastmsg_dataitem struct for each Fast Message Data Item */
+    wmem_map_t  *fm_config_frames;      /* Map from cfg_cmd to the latest fm_config_frame struct of that type */
+    wmem_map_t  *fastmsg_dataitems;     /* Map from base address to a wmem_list_t of fastmsg_dataitem structs, one per Fast Message Data Item */
     wmem_tree_t *fastmsg_dataregions;   /* Tree contains a fastmsg_dataregion struct for each Fast Message Data Region */
     wmem_tree_t *fastser_uns_wordbits;  /* Tree contains a fastser_uns_wordbit struct for each comma-separated entry in the 'SER List' User Preference */
 } fm_conversation;
+
+/* Maximum number of data items kept for one base address (16 items per
+ * Data Format Response frame, 16 frames in a sequence) */
+#define SELFM_MAX_DATAITEMS_PER_ADDR 256
+
+/* Data items of one base address as seen by one Read Response: the list
+ * and the number of items in it at that time */
+typedef struct {
+    wmem_list_t *items;
+    unsigned     count;
+} fastmsg_dataitem_set;
+
+/* Per-PDU data (there can be several PDUs per frame) is kept in one map
+ * per frame, from SELFM_PDU_KEY to the value, stored under this constant
+ * proto data key. Proto data of a frame is a list, so one entry per PDU
+ * would be quadratic in the number of PDUs. Key 0 holds the conversation. */
+#define SELFM_PDU_MAP_KEY 1
+#define SELFM_PDU_KEY(tvb) ((unsigned)tvb_raw_offset(tvb))
+
+static void *
+selfm_get_pdu_data(packet_info *pinfo, unsigned key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_selfm, SELFM_PDU_MAP_KEY);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(key)) : NULL;
+}
+
+static void
+selfm_set_pdu_data(packet_info *pinfo, unsigned key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_selfm, SELFM_PDU_MAP_KEY);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_selfm, SELFM_PDU_MAP_KEY, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(key), value);
+}
 
 
 static const value_string selfm_msgtype_vals[] = {
@@ -1247,11 +1286,10 @@ dissect_fmdata_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int of
     proto_item       *fmdata_ai_sf_item;
     proto_tree       *fmdata_tree, *fmdata_ai_tree=NULL, *fmdata_dig_tree=NULL, *fmdata_ai_ch_tree=NULL, *fmdata_dig_ch_tree=NULL;
     uint8_t          len, j=0;
-    uint16_t         config_cmd;
     int16_t          ai_int16val;
     int              cnt = 0, ch_size=0;
     float            ai_sf_fp;
-    bool             config_found = false;
+    bool             config_found = false, ai_stop = false;
     fm_conversation  *conv;
     fm_config_frame  *cfg_data = NULL;
     nstime_t  datetime;
@@ -1270,20 +1308,20 @@ dissect_fmdata_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int of
         conv = (fm_conversation *)p_get_proto_data(wmem_file_scope(), pinfo, proto_selfm, 0);
 
         if (conv) {
-            wmem_list_frame_t *frame = wmem_list_head(conv->fm_config_frames);
-            /* Cycle through possible instances of multiple fm_config_data_blocks, looking for match */
-            while (frame && !config_found) {
-                cfg_data = (fm_config_frame *)wmem_list_frame_data(frame);
-                config_cmd = cfg_data->cfg_cmd;
-
-                /* If the stored config_cmd matches the expected one we are looking for, mark that the config data was found */
-                if (config_cmd == config_cmd_match) {
-                    proto_item_append_text(fmdata_item, ", using frame number %"PRIu32" as Configuration Frame",
-                                   cfg_data->fnum);
-                    config_found = true;
+            /* The configuration chosen for this PDU is kept per PDU: later passes must
+             * not see configuration frames from later in the file. */
+            cfg_data = (fm_config_frame *)selfm_get_pdu_data(pinfo, SELFM_PDU_KEY(tvb));
+            if (cfg_data == NULL && !PINFO_FD_VISITED(pinfo)) {
+                cfg_data = (fm_config_frame *)wmem_map_lookup(conv->fm_config_frames, GUINT_TO_POINTER((unsigned)config_cmd_match));
+                if (cfg_data != NULL) {
+                    selfm_set_pdu_data(pinfo, SELFM_PDU_KEY(tvb), cfg_data);
                 }
+            }
 
-                frame = wmem_list_frame_next(frame);
+            if (cfg_data != NULL) {
+                proto_item_append_text(fmdata_item, ", using frame number %"PRIu32" as Configuration Frame",
+                               cfg_data->fnum);
+                config_found = true;
             }
 
             if (config_found) {
@@ -1303,7 +1341,7 @@ dissect_fmdata_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int of
                 if (cnt > 0) {
 
                     /* Include decoding for each Sample provided for the Analog Channels */
-                    for (j=0; j < cfg_data->num_ai_samples; j++) {
+                    for (j=0; j < cfg_data->num_ai_samples && !ai_stop; j++) {
 
                         /* Use different lookup strings, depending on how many samples are available per Analog Channel */
                         if (cfg_data->num_ai_samples == 1) {
@@ -1327,6 +1365,8 @@ dissect_fmdata_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int of
 
                             fm_analog_info *ai = &(cfg_data->analogs[idx]);
 
+                            ch_size = 0;
+
                             /* Channel size (in bytes) determined by data type */
                             switch (ai->type) {
                                 case FM_CONFIG_ANA_CHTYPE_INT16:
@@ -1338,8 +1378,20 @@ dissect_fmdata_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int of
                                 case FM_CONFIG_ANA_CHTYPE_FPD:
                                     ch_size = 8;    /* 8 bytes */
                                     break;
+                                case FM_CONFIG_ANA_CHTYPE_TS:
+                                    ch_size = FM_CONFIG_ANA_CHTYPE_TS_LEN;
+                                    break;
                                 default:
                                     break;
+                            }
+
+                            /* A channel of unknown type has no known size: stop here rather than
+                             * walk the remaining channels and samples without consuming any data. */
+                            if (ch_size == 0) {
+                                expert_add_info_format(pinfo, fmdata_item, &ei_selfm_unknown_analog_type,
+                                        "Unknown analog channel type %u for channel %d", ai->type, idx+1);
+                                ai_stop = true;
+                                break;
                             }
 
                             /* Build sub-tree for each Analog Channel */
@@ -1382,6 +1434,10 @@ dissect_fmdata_frame(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, int of
                                 /* Channel type is Double IEEE Floating point */
                                 case FM_CONFIG_ANA_CHTYPE_FPD:
                                     proto_tree_add_item(fmdata_ai_ch_tree, hf_selfm_fmdata_ai_value_double, tvb, offset, ch_size, ENC_BIG_ENDIAN);
+                                    offset += ch_size;
+                                    break;
+                                /* Channel type is an 8-byte time stamp: not decoded, only skipped */
+                                case FM_CONFIG_ANA_CHTYPE_TS:
                                     offset += ch_size;
                                     break;
 
@@ -1704,6 +1760,7 @@ dissect_fastmsg_readresp_frame(tvbuff_t *tvb, proto_tree *fastmsg_tree, packet_i
     int               payload_offset=0;
     fm_conversation   *conv;
     fastmsg_dataitem  *dataitem;
+    fastmsg_dataitem_set *item_set;
     tvbuff_t          *data_tvb, *payload_tvb;
 
     /* Decode sequence byte components */
@@ -1772,14 +1829,33 @@ dissect_fastmsg_readresp_frame(tvbuff_t *tvb, proto_tree *fastmsg_tree, packet_i
         conv = (fm_conversation *)p_get_proto_data(wmem_file_scope(), pinfo, proto_selfm, 0);
 
         if (conv) {
-            /* Start at front of list and cycle through possible instances of multiple fastmsg_dataitem frames, looking for match */
-            wmem_list_frame_t *frame = wmem_list_head(conv->fastmsg_dataitems);
+            /* The data items used for this PDU are kept per PDU: later passes must not see
+             * Data Format Responses from later in the file. */
+            item_set = (fastmsg_dataitem_set *)selfm_get_pdu_data(pinfo, SELFM_PDU_KEY(tvb));
+            if (item_set == NULL && !PINFO_FD_VISITED(pinfo)) {
+                wmem_list_t *items = (wmem_list_t *)wmem_map_lookup(conv->fastmsg_dataitems, GUINT_TO_POINTER(base_addr));
+                if (items != NULL) {
+                    item_set = wmem_new(wmem_file_scope(), fastmsg_dataitem_set);
+                    item_set->items = items;
+                    item_set->count = wmem_list_count(items);
+                    selfm_set_pdu_data(pinfo, SELFM_PDU_KEY(tvb), item_set);
+                }
+            }
+        }
+        else {
+            item_set = NULL;
+        }
 
-            while (frame && (tvb_reported_length_remaining(payload_tvb, payload_offset) > 0)) {
+        if (item_set != NULL) {
+            /* Start at front of list and cycle through the data items of this base address */
+            wmem_list_frame_t *frame = wmem_list_head(item_set->items);
+            unsigned           items_seen = 0;
+
+            while (frame && items_seen < item_set->count && (tvb_reported_length_remaining(payload_tvb, payload_offset) > 0)) {
                 dataitem = (fastmsg_dataitem *)wmem_list_frame_data(frame);
+                items_seen++;
 
-                /* If the stored base address of the current data item matches the current base address of this response frame */
-                /* mark that the config data was found and attempt further dissection */
+                /* The stored base address of the data item always matches, as the list is per base address */
                 if (dataitem->base_address == base_addr) {
 
                     /* Data Item size (in bytes) determined by data type and quantity within item */
@@ -1912,7 +1988,7 @@ dissect_fastmsg_readresp_frame(tvbuff_t *tvb, proto_tree *fastmsg_tree, packet_i
 
             } /* while (frame) */
 
-        } /* if (conv) found */
+        } /* if (item_set) found */
 
     } /* if payload_tvb */
 
@@ -2432,6 +2508,7 @@ dissect_selfm(tvbuff_t *selfm_tvb, packet_info *pinfo, proto_tree *tree, void* d
     if (!pinfo->fd->visited) {
         conversation_t       *conversation;
         fm_conversation      *fm_conv_data;
+        wmem_list_t          *items;
 
         /* Find a conversation, create a new if no one exists */
         conversation = find_or_create_conversation(pinfo);
@@ -2440,8 +2517,8 @@ dissect_selfm(tvbuff_t *selfm_tvb, packet_info *pinfo, proto_tree *tree, void* d
 
         if (fm_conv_data == NULL) {
             fm_conv_data = wmem_new(wmem_file_scope(), fm_conversation);
-            fm_conv_data->fm_config_frames = wmem_list_new(wmem_file_scope());
-            fm_conv_data->fastmsg_dataitems = wmem_list_new(wmem_file_scope());
+            fm_conv_data->fm_config_frames = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+            fm_conv_data->fastmsg_dataitems = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
             fm_conv_data->fastmsg_dataregions = wmem_tree_new(wmem_file_scope());
             fm_conv_data->fastser_uns_wordbits = wmem_tree_new(wmem_file_scope());
             conversation_add_proto_data(conversation, proto_selfm, (void *)fm_conv_data);
@@ -2460,7 +2537,11 @@ dissect_selfm(tvbuff_t *selfm_tvb, packet_info *pinfo, proto_tree *tree, void* d
             }
         }
 
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_selfm, 0, fm_conv_data);
+        /* Once per frame: a frame can hold many PDUs, and every entry
+         * lengthens the list that p_get_proto_data() walks */
+        if (p_get_proto_data(wmem_file_scope(), pinfo, proto_selfm, 0) == NULL) {
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_selfm, 0, fm_conv_data);
+        }
 
         /* 1. Configuration frames (0xA5C1, 0xA5C2, 0xA5C3) need special treatment during the first run         */
         /* For each Fast Meter Configuration frame (0xA5Cx), a 'fm_config_frame' struct is created to hold the  */
@@ -2471,7 +2552,8 @@ dissect_selfm(tvbuff_t *selfm_tvb, packet_info *pinfo, proto_tree *tree, void* d
             /* Fill the fm_config_frame */
             fm_config_frame *frame_ptr = fmconfig_frame_fast(selfm_tvb);
             frame_ptr->fnum = pinfo->num;
-            wmem_list_prepend(fm_conv_data->fm_config_frames, frame_ptr);
+            /* The latest configuration of each type is the one used by the data frames that follow */
+            wmem_map_insert(fm_conv_data->fm_config_frames, GUINT_TO_POINTER((unsigned)frame_ptr->cfg_cmd), frame_ptr);
         }
 
         /* 2. Fill conversation data array with Fast Msg Data Item info from Data Format Response Messages.   */
@@ -2496,15 +2578,22 @@ dissect_selfm(tvbuff_t *selfm_tvb, packet_info *pinfo, proto_tree *tree, void* d
             /* Set offset to start of data items */
             fm_offset = 18;
 
+            /* The first frame of a Data Format Response replaces the items of an earlier one */
+            items = (wmem_list_t *)wmem_map_lookup(fm_conv_data->fastmsg_dataitems, GUINT_TO_POINTER(base_addr));
+            if (items == NULL || seq_cnt == 0) {
+                items = wmem_list_new(wmem_file_scope());
+                wmem_map_insert(fm_conv_data->fastmsg_dataitems, GUINT_TO_POINTER(base_addr), items);
+            }
+
             /* Enter the single frame multiple times, retrieving a single dataitem per entry */
-            for (cnt = 1; (cnt <= num_items); cnt++) {
+            for (cnt = 1; (cnt <= num_items) && (wmem_list_count(items) < SELFM_MAX_DATAITEMS_PER_ADDR); cnt++) {
                 fastmsg_dataitem *dataitem_ptr = fastmsg_dataitem_save(selfm_tvb, fm_offset);
                 dataitem_ptr->fnum = pinfo->num;
                 dataitem_ptr->base_address = base_addr;
                 dataitem_ptr->index_pos = cnt;
 
-                /* Store the data item configuration info in the fastmsg_dataitems list */
-                wmem_list_append(fm_conv_data->fastmsg_dataitems, dataitem_ptr);
+                /* Store the data item configuration info in the list of this base address */
+                wmem_list_append(items, dataitem_ptr);
                 fm_offset += 14;
             }
         }
@@ -3023,7 +3112,8 @@ proto_register_selfm(void)
 
     /* Register expert fields */
     static ei_register_info selfm_ei[] = {
-        { &ei_selfm_crc16_incorrect, { "selfm.crc16.incorrect", PI_CHECKSUM, PI_WARN, "Incorrect CRC", EXPFILL }}
+        { &ei_selfm_crc16_incorrect, { "selfm.crc16.incorrect", PI_CHECKSUM, PI_WARN, "Incorrect CRC", EXPFILL }},
+        { &ei_selfm_unknown_analog_type, { "selfm.fmdata.unknown_analog_type", PI_PROTOCOL, PI_WARN, "Unknown analog channel type", EXPFILL }}
     };
 
     /* Setup protocol subtree array */

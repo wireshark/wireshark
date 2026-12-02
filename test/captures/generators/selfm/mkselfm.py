@@ -360,7 +360,9 @@ def main_frames():
     ais = [('IA', 0, 0xFF, 0), ('IB', 3, 0xFF, 0)]
     cfg = fm_config(0xA5C1, 1, 0, 0, ais, 3, 0, 0, 4, 0xFFFF, 0xFFFF)
     add(cfg, S3)
-    add(fm_data(0xA5D1, 0, struct.pack('>hhh', 1, 2, 3)), S3)
+    # each sample: IA (16-bit integer) and IB (8-octet time stamp)
+    add(fm_data(0xA5D1, 0, b''.join(struct.pack('>h', i + 1) + ts8(6, 15, 22, 1, 2, 3, 4 + i)
+                                     for i in range(3))), S3)
     # session 4: single sample, flags 2 (no flag byte decoding), only IA
     ais = [('IA', 0, 0xFF, 0)]
     cfg = fm_config(0xA5C1, 2, 0, 0, ais, 1, 0, 0, 4, 6, 0xFFFF)
