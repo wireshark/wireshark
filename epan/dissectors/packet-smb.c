@@ -1054,6 +1054,7 @@ static const value_string smb2_fid_types[] = {
 typedef struct _active_file {
 	uint16_t  tid, uid;
 	uint32_t  fid;              /* 16-bit fid (smb) or 32-bit compressed fid (smb2) */
+	unsigned  row;              /* Row of the file in the export object list */
 	uint64_t  file_length;      /* The last free reported offset. We treat it as the file length */
 	uint64_t  data_gathered;    /* The actual total of data gathered */
 	uint8_t   flag_contains;    /* What kind of data it contains     */
@@ -1061,8 +1062,16 @@ typedef struct _active_file {
 	bool      is_out_of_memory; /* true if we cannot allocate memory for this file */
 } active_file ;
 
-/* This is the GSList that will contain all the files that we are tracking */
-static GSList    *GSL_active_files;
+/* The files that we are tracking, keyed on {tid, fid}; the active_file
+   is both key and value */
+static GHashTable *active_files;
+/* Number of files tracked so far, which is the next row */
+static unsigned    active_files_count;
+/* Bytes of file content allocated, and bytes of it actually gathered, over
+   all files; the allocations may exceed the data gathered only by
+   SMB_EO_MAX_GAP in total */
+static uint64_t    eo_total_allocated;
+static uint64_t    eo_total_gathered;
 
 /* We define a free chunk in a file as an start offset and end offset
 	Consider a free chunk as a "hole" in a file that we are capturing */
@@ -1084,6 +1093,33 @@ typedef struct _free_chunk {
 /* Largest gap of never-seen data that we are willing to allocate in memory */
 #define SMB_EO_MAX_GAP (64U*1024*1024)
 
+static unsigned
+active_file_hash(const void *k)
+{
+	const active_file *f = (const active_file *)k;
+	uint64_t v = ((uint64_t)f->tid << 32) | f->fid;
+
+	return (unsigned)wmem_strong_hash((const uint8_t *)&v, sizeof(v));
+}
+
+static gboolean
+active_file_equal(const void *k1, const void *k2)
+{
+	const active_file *f1 = (const active_file *)k1;
+	const active_file *f2 = (const active_file *)k2;
+
+	return f1->tid == f2->tid && f1->fid == f2->fid;
+}
+
+static void
+active_file_free(void *p)
+{
+	active_file *f = (active_file *)p;
+
+	g_slist_free_full(f->free_chunk_list, g_free);
+	g_free(f);
+}
+
 static void
 insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *eo_info)
 {
@@ -1095,6 +1131,7 @@ insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *
 	/* Size of file in memory */
 	uint64_t    chunk_end_offset, calculated_size;
 	void *      dest_memory_addr;
+	uint64_t    gathered_before = file->data_gathered;
 
 	if (ckd_add(&calculated_size, chunk_offset, chunk_length)) {
 		calculated_size = UINT64_MAX;
@@ -1190,6 +1227,8 @@ insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *
 		}
 	}
 
+	eo_total_gathered += file->data_gathered - gathered_before;
+
 	/* Now, let's insert the data chunk into memory
 	   ...first, we shall be able to allocate the memory */
 	if (file->is_out_of_memory) {
@@ -1198,7 +1237,8 @@ insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *
 	} else if (!entry->payload_data) {
 		/* This is a New file */
 		if (calculated_size > UINT32_MAX ||
-		    calculated_size > file->data_gathered + SMB_EO_MAX_GAP) {
+		    calculated_size > file->data_gathered + SMB_EO_MAX_GAP ||
+		    eo_total_allocated + calculated_size > eo_total_gathered + SMB_EO_MAX_GAP) {
 			/*
 			 * The argument to g_try_malloc() is
 			 * a size_t, however the maximum size of a file
@@ -1212,6 +1252,9 @@ insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *
 			   seen are not exported as uninitialized memory */
 			entry->payload_data = (uint8_t *)g_try_malloc0((size_t)calculated_size);
 			entry->payload_len  = (size_t)calculated_size;
+			if (entry->payload_data) {
+				eo_total_allocated += calculated_size;
+			}
 		}
 		if (!entry->payload_data) {
 			/* Memory error */
@@ -1223,7 +1266,8 @@ insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *
 			!file->is_out_of_memory) {
 			/* We need more memory */
 			if (calculated_size > UINT32_MAX ||
-			    calculated_size > file->data_gathered + SMB_EO_MAX_GAP) {
+			    calculated_size > file->data_gathered + SMB_EO_MAX_GAP ||
+			    eo_total_allocated + (calculated_size - entry->payload_len) > eo_total_gathered + SMB_EO_MAX_GAP) {
 				/*
 				 * As for g_try_malloc(), so for
 				 * g_try_realloc().
@@ -1240,9 +1284,11 @@ insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *
 				/* We don't have memory for this file.
 				   Free the current file content from memory */
 				g_free(entry->payload_data);
+				eo_total_allocated -= entry->payload_len;
 				entry->payload_data = NULL;
 				entry->payload_len = 0;
 			} else {
+				eo_total_allocated += calculated_size - entry->payload_len;
 				entry->payload_data = (uint8_t *)dest_memory_addr;
 				/* Zero the new part, as for a new file */
 				memset(entry->payload_data + entry->payload_len, 0,
@@ -1258,31 +1304,6 @@ insert_chunk(active_file   *file, export_object_entry_t *entry, const smb_eo_t *
 	}
 }
 
-/* We use this function to obtain the index in the GSL of a given file */
-static int
-find_incoming_file(GSList *GSL_active_files_p, active_file *incoming_file)
-{
-	int          i = 0, row = -1;
-	GSList      *l;
-	active_file *in_list_file;
-
-	/* The best-working criteria of two identical files is that the file
-		that is the same of the file that we are analyzing is the last one
-		in the list that has the same tid and the same fid */
-	/* note that we have excluded in_list_file->uid == incoming_file->uid
-		from the comparison, because a file can be opened by different
-		SMB users and it is still the same file */
-	for (l = GSL_active_files_p; l != NULL; l = l->next, i++) {
-		in_list_file = (active_file *)l->data;
-		if (in_list_file->tid == incoming_file->tid &&
-			in_list_file->fid == incoming_file->fid) {
-			row = i;
-		}
-	}
-
-	return row;
-}
-
 static tap_packet_status
 smb_eo_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, const void *data, tap_flags_t flags _U_)
 {
@@ -1292,7 +1313,6 @@ smb_eo_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, const 
 	export_object_entry_t  *entry;
 	export_object_entry_t  *current_entry;
 	active_file             incoming_file;
-	int                     active_row;
 	active_file            *new_file;
 	active_file            *current_file;
 	uint8_t                 contains;
@@ -1344,9 +1364,10 @@ smb_eo_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, const 
 	incoming_file.tid = eo_info->tid;
 	incoming_file.uid = eo_info->uid;
 	incoming_file.fid = eo_info->fid;
-	active_row = find_incoming_file(GSL_active_files, &incoming_file);
+	current_file = active_files ?
+		(active_file *)g_hash_table_lookup(active_files, &incoming_file) : NULL;
 
-	if (active_row == -1) { /* This is a new-tracked file */
+	if (current_file == NULL) { /* This is a new-tracked file */
 		/* Construct the entry in the list of active files */
 		entry = g_new(export_object_entry_t, 1);
 		entry->payload_data = NULL;
@@ -1355,6 +1376,7 @@ smb_eo_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, const 
 		new_file->tid = incoming_file.tid;
 		new_file->uid = incoming_file.uid;
 		new_file->fid = incoming_file.fid;
+		new_file->row = active_files_count++;
 		new_file->file_length = eo_info->end_of_file;
 		new_file->flag_contains = contains;
 		new_file->free_chunk_list = NULL;
@@ -1394,13 +1416,15 @@ smb_eo_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, const 
 		}
 
 		object_list->add_entry(object_list->gui_data, entry);
-		GSL_active_files = g_slist_append(GSL_active_files, new_file);
+		if (active_files == NULL) {
+			active_files = g_hash_table_new_full(active_file_hash, active_file_equal, NULL, active_file_free);
+		}
+		g_hash_table_add(active_files, new_file);
 	}
 	else if (is_supported_filetype) {
-		current_file = (active_file *)g_slist_nth_data(GSL_active_files, active_row);
 		/* Recalculate the current file flags */
 		current_file->flag_contains = current_file->flag_contains|contains;
-		current_entry = object_list->get_entry(object_list->gui_data, active_row);
+		current_entry = object_list->get_entry(object_list->gui_data, current_file->row);
 
 		insert_chunk(current_file, current_entry, eo_info);
 
@@ -1436,18 +1460,15 @@ smb_eo_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, const 
 static void
 smb_eo_cleanup(void)
 {
-	GSList      *l;
-	active_file *in_list_file;
-
 	/* Free any previous data structures used in previous invocation to the
 		export_object_smb function */
-	for (l = GSL_active_files; l != NULL; l = l->next) {
-		in_list_file = (active_file *)l->data;
-		g_slist_free_full(in_list_file->free_chunk_list, g_free);
-		g_free(in_list_file);
+	if (active_files) {
+		g_hash_table_destroy(active_files);
+		active_files = NULL;
 	}
-	g_slist_free(GSL_active_files);
-	GSL_active_files = NULL;
+	active_files_count = 0;
+	eo_total_allocated = 0;
+	eo_total_gathered = 0;
 }
 
 /*
