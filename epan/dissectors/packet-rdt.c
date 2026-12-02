@@ -74,7 +74,7 @@ static int     hf_rdt_stre_ext_flag;
 /* static int     hf_rdt_rtt_response_flags; */
 /* static int     hf_rdt_congestion_flags; */
 static int     hf_rdt_report_flags;
-/* static int     hf_rdt_tirq_flags; */
+static int     hf_rdt_tirq_flags;
 static int     hf_rdt_tirp_flags;
 static int     hf_rdt_bw_probing_flags;
 
@@ -528,7 +528,6 @@ unsigned dissect_rdt_asm_action_packet(tvbuff_t *tvb, packet_info *pinfo, proto_
     stream_id = (flags1 & 0x7c) >> 2;
 
     /* Create subtree for flags fields */
-    proto_tree_add_item(tree, proto_rdt, tvb, offset, -1, ENC_NA);
     ti =  proto_tree_add_string_format(tree, hf_rdt_aact_flags, tvb, offset, 1,
             "",
             "Length-included=%u, stream_id=%u",
@@ -968,7 +967,7 @@ unsigned dissect_rdt_transport_info_request_packet(tvbuff_t *tvb, packet_info *p
     request_buffer_info_flag = (flags1 & 0x01);
 
     /* Create subtree for flags fields */
-    ti =  proto_tree_add_string_format(tree, hf_rdt_ack_flags, tvb, offset, 1,
+    ti =  proto_tree_add_string_format(tree, hf_rdt_tirq_flags, tvb, offset, 1,
             "",
             "Request-rtt-info=%u, request-buffer-info=%u",
             request_rtt_info_flag,
@@ -1127,7 +1126,7 @@ unsigned dissect_rdt_bw_probing_packet(tvbuff_t *tvb, packet_info *pinfo, proto_
 
     proto_tree_add_item(tree, hf_rdt_bwpp_seqno, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
-    proto_tree_add_item(tree, hf_rdt_timestamp, tvb, offset, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item(tree, hf_rdt_timestamp, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
 
     col_append_str(pinfo->cinfo, COL_INFO, "BW-PROBING:  ");
@@ -1511,7 +1510,6 @@ void proto_register_rdt(void)
                 NULL, HFILL
             }
         },
-#if 0
         {
             &hf_rdt_tirq_flags,
             {
@@ -1524,7 +1522,6 @@ void proto_register_rdt(void)
                 NULL, HFILL
             }
         },
-#endif
         {
             &hf_rdt_tirp_flags,
             {
