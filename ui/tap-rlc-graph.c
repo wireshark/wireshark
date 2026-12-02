@@ -227,7 +227,7 @@ static tap_packet_status rlc_lte_tap_for_graph_data(void *pct, packet_info *pinf
             /* Status PDU */
             int n;
             segment->ACKNo = rlchdr->ACKNo;
-            segment->noOfNACKs = rlchdr->noOfNACKs;
+            segment->noOfNACKs = MIN(rlchdr->noOfNACKs, MAX_NACKs);
             for (n=0; (n < rlchdr->noOfNACKs) && (n < MAX_NACKs); n++) {
                 segment->NACKs[n] = rlchdr->NACKs[n];
             }

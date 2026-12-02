@@ -310,7 +310,7 @@ void LteRlcGraphDialog::fillGraph()
                     last_ackSN = seg->ACKNo;
 
                     // Any NACKs
-                    for (int n=0; n < seg->noOfNACKs; n++) {
+                    for (int n=0; n < seg->noOfNACKs && n < MAX_NACKs; n++) {
                         nacks_time.append(ts);
                         nacks.append(seg->NACKs[n]);
                     }

@@ -931,7 +931,7 @@ static void dissect_rlc_nr_am_status_pdu(tvbuff_t *tvb,
         proto_item *count_ti = proto_tree_add_uint(tree, hf_rlc_nr_am_nacks, tvb, 0, 1, nack_count);
         proto_item_set_generated(count_ti);
         proto_item_append_text(status_ti, "  (%u NACKs)", nack_count);
-        tap_info->noOfNACKs = nack_count;
+        tap_info->noOfNACKs = (uint16_t)MIN(nack_count, UINT16_MAX);
     }
 
     /* Check that we've reached the end of the PDU. If not, show malformed */
