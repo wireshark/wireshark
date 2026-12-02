@@ -19,9 +19,11 @@
 #include <epan/wmem_scopes.h>
 
 #define MAX_INPUT_SIZE (16*1024*1024) /* 16MB */
+#define MAX_OUTPUT_SIZE (16*1024*1024) /* 16MB, as for LZ77 */
 
 static bool
-uncompress_chunk(tvbuff_t *tvb, int offset, unsigned in_size, wmem_array_t *obuf)
+uncompress_chunk(tvbuff_t *tvb, int offset, unsigned in_size, wmem_array_t *obuf,
+		unsigned max_out)
 {
 	unsigned in_off = 0, out_off = 0, out_start = 0;
 	uint8_t flags;
@@ -37,6 +39,8 @@ uncompress_chunk(tvbuff_t *tvb, int offset, unsigned in_size, wmem_array_t *obuf
 			if (0 == ((flags>>i)&1)) {
 				val = tvb_get_uint8(tvb, offset+in_off);
 				in_off++;
+				if (wmem_array_get_count(obuf) >= max_out)
+					return false;
 				wmem_array_append_one(obuf, val);
 				out_off++;
 			} else {
@@ -63,6 +67,9 @@ uncompress_chunk(tvbuff_t *tvb, int offset, unsigned in_size, wmem_array_t *obuf
 
 				match_len = (f & l_mask) + 3;
 				match_off = (f >> o_shift) + 1;
+				/* Limit the whole output, not just one match. */
+				if (match_len > max_out - wmem_array_get_count(obuf))
+					return false;
 				/* out_off only increases, only test once. */
 				if (match_off > out_start + out_off)
 					return false;
@@ -92,7 +99,8 @@ out:
 }
 
 static bool
-do_uncompress(tvbuff_t *tvb, int offset, int in_size, wmem_array_t *obuf)
+do_uncompress(tvbuff_t *tvb, int offset, int in_size, wmem_array_t *obuf,
+		unsigned max_out)
 {
 	int in_off = 0;
 	uint32_t header, length, i;
@@ -111,11 +119,13 @@ do_uncompress(tvbuff_t *tvb, int offset, int in_size, wmem_array_t *obuf)
 		if (!(header & 0x8000)) {
 			for (i = 0; i < length; i++) {
 				uint8_t v = tvb_get_uint8(tvb, offset+in_off);
+				if (wmem_array_get_count(obuf) >= max_out)
+					return false;
 				wmem_array_append_one(obuf, v);
 				in_off++;
 			}
 		} else {
-			ok = uncompress_chunk(tvb, offset + in_off, length, obuf);
+			ok = uncompress_chunk(tvb, offset + in_off, length, obuf, max_out);
 			if (!ok)
 				return false;
 			in_off += length;
@@ -125,18 +135,22 @@ do_uncompress(tvbuff_t *tvb, int offset, int in_size, wmem_array_t *obuf)
 }
 
 tvbuff_t *
-tvb_uncompress_lznt1(tvbuff_t *tvb, const unsigned offset, unsigned in_size)
+tvb_uncompress_lznt1_max(tvbuff_t *tvb, const unsigned offset, unsigned in_size,
+			unsigned max_out)
 {
 	volatile bool ok = false;
 	wmem_allocator_t *pool;
 	wmem_array_t *obuf;
 	tvbuff_t *out;
 
+	if (max_out > MAX_OUTPUT_SIZE)
+		max_out = MAX_OUTPUT_SIZE;
+
 	pool = wmem_allocator_new(WMEM_ALLOCATOR_SIMPLE);
-	obuf = wmem_array_sized_new(pool, 1, in_size*2);
+	obuf = wmem_array_sized_new(pool, 1, MIN(in_size*2, max_out + 1));
 
 	TRY {
-                ok = do_uncompress(tvb, offset, in_size, obuf);
+                ok = do_uncompress(tvb, offset, in_size, obuf, max_out);
 	} CATCH_ALL {
 		ok = false;
 	}
@@ -161,6 +175,12 @@ tvb_uncompress_lznt1(tvbuff_t *tvb, const unsigned offset, unsigned in_size)
 	wmem_destroy_allocator(pool);
 
 	return out;
+}
+
+tvbuff_t *
+tvb_uncompress_lznt1(tvbuff_t *tvb, const unsigned offset, unsigned in_size)
+{
+	return tvb_uncompress_lznt1_max(tvb, offset, in_size, MAX_OUTPUT_SIZE);
 }
 
 tvbuff_t *

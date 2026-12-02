@@ -24,6 +24,7 @@
 #include <epan/wmem_scopes.h>
 
 #define MAX_INPUT_SIZE (16*1024*1024) /* 16MB */
+#define MAX_OUTPUT_SIZE (16*1024*1024) /* 16MB, as for LZ77 */
 
 #define TREE_SIZE 1024
 #define ENCODED_TREE_SIZE 256
@@ -281,7 +282,7 @@ static int prefix_code_tree_decode_symbol(struct hf_tree *tree,
 }
 
 static bool do_uncompress(struct input *input,
-			      wmem_array_t *obuf)
+			      wmem_array_t *obuf, unsigned max_out)
 {
 	uint32_t symbol;
 	uint32_t length;
@@ -309,6 +310,8 @@ static bool do_uncompress(struct input *input,
 
 		if (symbol < 256) {
 			uint8_t v = symbol & 0xFF;
+			if (wmem_array_get_count(obuf) >= max_out)
+				return false;
 			wmem_array_append_one(obuf, v);
 		} else {
 			if (symbol == 256) {
@@ -341,6 +344,9 @@ static bool do_uncompress(struct input *input,
 			bitstring_skip(&bstr, symbol);
 
 			length += 3;
+			/* Limit the whole output, not just one match. */
+			if (length > max_out - wmem_array_get_count(obuf))
+				return false;
 			if (match_offset > wmem_array_get_count(obuf))
 			    return false;
 			ws_assert(match_offset != 0);
@@ -365,9 +371,10 @@ static bool do_uncompress(struct input *input,
 }
 
 tvbuff_t *
-tvb_uncompress_lz77huff(tvbuff_t *tvb,
+tvb_uncompress_lz77huff_max(tvbuff_t *tvb,
 			const unsigned offset,
-			unsigned input_size)
+			unsigned input_size,
+			unsigned max_out)
 {
 	volatile bool ok;
 	wmem_allocator_t *pool;
@@ -379,11 +386,14 @@ tvb_uncompress_lz77huff(tvbuff_t *tvb,
 			      .size = input_size
 	};
 
+	if (max_out > MAX_OUTPUT_SIZE)
+		max_out = MAX_OUTPUT_SIZE;
+
 	pool = wmem_allocator_new(WMEM_ALLOCATOR_SIMPLE);
-	obuf = wmem_array_sized_new(pool, 1, input_size*2);
+	obuf = wmem_array_sized_new(pool, 1, MIN(input_size*2, max_out + 1));
 
 	TRY {
-		ok = do_uncompress(&input, obuf);
+		ok = do_uncompress(&input, obuf, max_out);
 	} CATCH_ALL {
 		ok = false;
 	}
@@ -408,6 +418,14 @@ tvb_uncompress_lz77huff(tvbuff_t *tvb,
 	wmem_destroy_allocator(pool);
 
 	return out;
+}
+
+tvbuff_t *
+tvb_uncompress_lz77huff(tvbuff_t *tvb,
+			const unsigned offset,
+			unsigned input_size)
+{
+	return tvb_uncompress_lz77huff_max(tvb, offset, input_size, MAX_OUTPUT_SIZE);
 }
 
 tvbuff_t *

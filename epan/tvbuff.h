@@ -3619,6 +3619,20 @@ WS_DLL_PUBLIC tvbuff_t *tvb_uncompress_lz77huff(tvbuff_t *tvb,
 WS_DLL_PUBLIC tvbuff_t *tvb_child_uncompress_lz77huff(tvbuff_t *parent,
     tvbuff_t *tvb, const unsigned offset, unsigned comprlen);
 
+/**
+ * @brief Like @ref tvb_uncompress_lz77huff, but fails if the uncompressed data
+ *        would be longer than `max_out` octets (and at most 16 MB).
+ *
+ * @param tvb       The tvbuff_t containing LZ77+Huffman-compressed data.
+ * @param offset    The offset in the tvbuff where compressed data begins.
+ * @param comprlen  The length of the compressed data.
+ * @param max_out   The maximum allowed length of the uncompressed data.
+ *
+ * @return A new tvbuff_t with uncompressed data, or NULL on failure.
+ */
+WS_DLL_PUBLIC tvbuff_t *tvb_uncompress_lz77huff_max(tvbuff_t *tvb,
+    const unsigned offset, unsigned comprlen, unsigned max_out);
+
 /* From tvbuff_lznt1.c */
 
 /**
@@ -3666,6 +3680,20 @@ WS_DLL_PUBLIC tvbuff_t *tvb_uncompress_lznt1(tvbuff_t *tvb,
  */
 WS_DLL_PUBLIC tvbuff_t *tvb_child_uncompress_lznt1(tvbuff_t *parent,
     tvbuff_t *tvb, const unsigned offset, unsigned comprlen);
+
+/**
+ * @brief Like @ref tvb_uncompress_lznt1, but fails if the uncompressed data
+ *        would be longer than `max_out` octets (and at most 16 MB).
+ *
+ * @param tvb       The tvbuff_t containing LZNT1-compressed data.
+ * @param offset    The offset in the tvbuff where compressed data begins.
+ * @param comprlen  The length of the compressed data.
+ * @param max_out   The maximum allowed length of the uncompressed data.
+ *
+ * @return A new tvbuff_t with uncompressed data, or NULL on failure.
+ */
+WS_DLL_PUBLIC tvbuff_t *tvb_uncompress_lznt1_max(tvbuff_t *tvb,
+    const unsigned offset, unsigned comprlen, unsigned max_out);
 
 /**
  * @brief Uncompress Zstandard (ZSTD)-compressed data from a tvbuff.
