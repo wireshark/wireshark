@@ -140233,6 +140233,19 @@ class TestDissectRtpMidi:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['77\t0x05\t\t', '78\t\taabb\t']
 
+    def test_rtpmidi_sysjournal_negative(self, cmd_tshark, capture_file, test_env):
+        '''rtp_midi_sysjournal.pcap.gz is one Exported PDU for rtpmidi whose
+        recovery journal has a system journal length of 0 but a chapter X
+        header. The dissection stops there: the channel journal is not
+        decoded from the octets of the journal header (the parse offset used
+        to move backwards), in one pass and in two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtp_midi_sysjournal.pcap.gz'),
+                    '-Tfields', '-ertpmidi.sysjour_toc_x', '-ertpmidi.chanjour_channel',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['True\t']
+
 
 class TestDissectRtpproxyCoverage:
     def test_rtpproxy_protocols(self, cmd_tshark, capture_file, test_env):
