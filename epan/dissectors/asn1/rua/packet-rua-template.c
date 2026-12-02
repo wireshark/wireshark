@@ -16,6 +16,7 @@
 #include <epan/packet.h>
 #include <epan/asn1.h>
 #include <epan/prefs.h>
+#include <epan/exceptions.h>
 #include <wsutil/array.h>
 
 #include "packet-per.h"
@@ -94,6 +95,8 @@ dissect_rua(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     proto_item  *rua_item = NULL;
     proto_tree  *rua_tree = NULL;
+    unsigned saved_depth = pinfo->dissection_depth;
+    volatile int ret = 0;
 
     /* make entry in the Protocol column on summary display */
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "RUA");
@@ -102,7 +105,16 @@ dissect_rua(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     rua_item = proto_tree_add_item(tree, proto_rua, tvb, 0, -1, ENC_NA);
     rua_tree = proto_item_add_subtree(rua_item, ett_rua);
 
-    return dissect_RUA_PDU_PDU(tvb, pinfo, rua_tree, data);
+    /* The asn2wrs guards are not unwound when an exception is thrown, and
+     * SCTP continues with the next chunk: restore the depth here. */
+    TRY {
+        ret = dissect_RUA_PDU_PDU(tvb, pinfo, rua_tree, data);
+    }
+    FINALLY {
+        pinfo->dissection_depth = saved_depth;
+    }
+    ENDTRY;
+    return ret;
 }
 
 /*--- proto_register_rua -------------------------------------------*/
