@@ -729,7 +729,10 @@ rtpproxy_add_parameter(tvbuff_t *parent_tvb, packet_info *pinfo, proto_tree *rtp
                 another_tree = proto_item_add_subtree(ti, ett_rtpproxy_command_parameters_dtmf);
                 tvb_get_string_uint16(tvb, offset, tvb_captured_length_remaining(tvb, offset), ENC_STR_DEC, &parameter_value, &new_offset);
                 proto_tree_add_uint(another_tree, hf_rtpproxy_command_parameter_dtmf, tvb, offset, new_offset - offset, parameter_value);
-                if(rtpproxy_establish_conversation){
+                /* The table is global and survives the capture file, so only
+                 * change it on the first pass and only for dynamic types. */
+                if(rtpproxy_establish_conversation && !PINFO_FD_VISITED(pinfo) &&
+                    parameter_value >= 96 && parameter_value <= 127){
                     dissector_add_uint("rtp.pt", parameter_value, rtp_events_handle);
                 }
                 offset = new_offset;
@@ -1224,7 +1227,7 @@ dissect_rtpproxy(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
         case 'g':
         case 'n':
             rtpproxy_info = rtpproxy_add_tid(true, tvb, pinfo, rtpproxy_tree, rtpproxy_conv, cookie);
-            if (rtpproxy_info)
+            if (rtpproxy_info && !PINFO_FD_VISITED(pinfo))
                 rtpproxy_info->command = (uint8_t)tmp;
             col_add_fstr(pinfo->cinfo, COL_INFO, "Request: %s", val_to_str_const(tvb_get_uint8(tvb, offset), commandtypenames, "Unknown command code"));
             ti = proto_tree_add_item(rtpproxy_tree, hf_rtpproxy_request, tvb, offset, -1, ENC_NA);
@@ -1452,7 +1455,7 @@ dissect_rtpproxy(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
             if (tmp == 'e'){
                 tvb_find_line_end_remaining(tvb, offset,&tmp, &new_offset);
                 tmpstr = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, tmp, ENC_ASCII);
-                ti = proto_tree_add_item(rtpproxy_tree, hf_rtpproxy_error, tvb, offset, (int)strlen(tmpstr), ENC_ASCII);
+                ti = proto_tree_add_item(rtpproxy_tree, hf_rtpproxy_error, tvb, offset, (int)tmp, ENC_ASCII);
                 proto_item_append_text(ti, " (%s)", str_to_str_wmem(pinfo->pool, tmpstr, errortypenames, "Unknown"));
                 break;
             }
