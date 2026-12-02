@@ -1838,6 +1838,13 @@ dissect_sdp_media_attribute_h248_item(proto_tree *tree, packet_info *pinfo, tvbu
     }
 }
 
+/* Compare a whole token (not only a prefix of it) with a string, ignoring case */
+static bool
+sdp_token_caseeql(tvbuff_t *tvb, unsigned offset, unsigned tokenlen, const char *str)
+{
+    return tokenlen == strlen(str) && tvb_strncaseeql(tvb, offset, str, tokenlen) == 0;
+}
+
 static void
 dissect_sdp_media_attribute_crypto(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
                                    transport_info_t *transport_info, unsigned offset)
@@ -1890,7 +1897,7 @@ dissect_sdp_media_attribute_crypto(proto_tree *tree, packet_info *pinfo, tvbuff_
     if (tokenlen == 0)
         return;
     parameter_item = proto_tree_add_item(tree, hf_sdp_crypto_crypto_suite, tvb, offset, tokenlen, ENC_UTF_8);
-    if (tvb_strncaseeql(tvb, offset, "AES_CM_128_HMAC_SHA1_80", tokenlen) == 0) {
+    if (sdp_token_caseeql(tvb, offset, tokenlen, "AES_CM_128_HMAC_SHA1_80")) {
 
         /* XXX This may only work in simple cases */
         if (transport_info->encryption_algorithm == SRTP_ENC_ALG_NOT_SET) {
@@ -1901,7 +1908,7 @@ dissect_sdp_media_attribute_crypto(proto_tree *tree, packet_info *pinfo, tvbuff_
         }
         master_key_length  = 16; /* 128 bits = 16 octets */
         master_salt_length = 14; /* 112 bits = 14 octets */
-    } else if (tvb_strncaseeql(tvb, offset, "AES_CM_128_HMAC_SHA1_32", tokenlen) == 0) {
+    } else if (sdp_token_caseeql(tvb, offset, tokenlen, "AES_CM_128_HMAC_SHA1_32")) {
         /* XXX This may only work in simple cases */
         if (transport_info->encryption_algorithm == SRTP_ENC_ALG_NOT_SET) {
             transport_info->encryption_algorithm = SRTP_ENC_ALG_AES_CM;
@@ -1911,7 +1918,7 @@ dissect_sdp_media_attribute_crypto(proto_tree *tree, packet_info *pinfo, tvbuff_
         }
         master_key_length  = 16; /* 128 bits = 16 octets */
         master_salt_length = 14; /* 112 bits = 14 octets */
-    } else if (tvb_strncaseeql(tvb, offset, "F8_128_HMAC_SHA1_80", tokenlen) == 0) {
+    } else if (sdp_token_caseeql(tvb, offset, tokenlen, "F8_128_HMAC_SHA1_80")) {
         if (transport_info->encryption_algorithm == SRTP_ENC_ALG_NOT_SET) {
             /* XXX This may only work in simple cases */
             transport_info->encryption_algorithm = SRTP_ENC_ALG_AES_F8;
@@ -1939,7 +1946,7 @@ dissect_sdp_media_attribute_crypto(proto_tree *tree, packet_info *pinfo, tvbuff_
             break;
         }
 
-        if (tvb_strncaseeql(tvb, offset, "inline", next_offset-offset) == 0) {
+        if (sdp_token_caseeql(tvb, offset, next_offset-offset, "inline")) {
             parameter_tree = proto_tree_add_subtree(tree, tvb, offset,param_end_offset-offset,
                                                     ett_sdp_crypto_key_parameters, NULL, "Key parameters");
             /* XXX only for SRTP? */
@@ -2011,7 +2018,11 @@ dissect_sdp_media_attribute_crypto(proto_tree *tree, packet_info *pinfo, tvbuff_
                         expert_add_info(pinfo, pi, &ei_sdp_invalid_crypto_mki_length);
                 }
             }
-            offset = param_end_offset;
+            /* Continue after the ';' with the next key-param */
+            offset = param_end_offset + 1;
+            if (!tvb_offset_exists(tvb, offset)) {
+                break;
+            }
         } else {
             break;
         }
@@ -2123,14 +2134,22 @@ static void dissect_sdp_media_attribute(tvbuff_t *tvb, packet_info *pinfo, proto
             break;
         case SDP_CONTROL:
             if (media_desc) {
-                media_desc->control_uri = wmem_ascii_strdown(wmem_file_scope(), attribute_value, -1);
+                /* Redissection finds the media description of the first pass: do not
+                 * allocate the same string in file scope again. */
+                char *control_uri = wmem_ascii_strdown(pinfo->pool, attribute_value, -1);
+                if (media_desc->control_uri == NULL || strcmp(media_desc->control_uri, control_uri) != 0) {
+                    media_desc->control_uri = wmem_strdup(wmem_file_scope(), control_uri);
+                }
             }
             proto_tree_add_item(sdp_media_attribute_tree, hf_media_attribute_value,
                                 tvb, offset, -1, ENC_UTF_8);
             break;
         case SDP_KEY_MGMT:  {
                 if (media_desc) {
-                    media_desc->key_mgmt = wmem_ascii_strdown(wmem_file_scope(), attribute_value, -1);
+                    char *key_mgmt = wmem_ascii_strdown(pinfo->pool, attribute_value, -1);
+                    if (media_desc->key_mgmt == NULL || strcmp(media_desc->key_mgmt, key_mgmt) != 0) {
+                        media_desc->key_mgmt = wmem_strdup(wmem_file_scope(), key_mgmt);
+                    }
                 }
                 tvbuff_t   *key_tvb;
                 proto_item *key_ti;

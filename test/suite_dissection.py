@@ -145529,13 +145529,15 @@ class TestDissectSdp:
     def test_sdp_crypto(self, cmd_tshark, capture_file, test_env):
         '''The crypto attributes of the SRTP offer (frame 15): tags, suites,
         lifetimes in both notations, the MKI and its length, a key with
-        an MKI and no lifetime.'''
+        an MKI and no lifetime. Tag 5 has two key parameters separated
+        by ";" and both are decoded: the lifetime 2^20 belongs to the
+        second (the next key-param starts after the ';').'''
         lines = self.tshark(cmd_tshark, capture_file, test_env, '-Y', 'frame.number == 15',
             '-Tfields', '-esdp.crypto.tag', '-esdp.crypto.crypto_suite', '-esdp.crypto.lifetime',
             '-esdp.crypto.mki-valu', '-esdp.crypto.mki_length', '-esdp.ice_candidate.type')
         assert lines == ['1,2,3,4,5,7,8\tAES_CM_128_HMAC_SHA1_80,AES_CM_128_HMAC_SHA1_32,F8_128_HMAC_SHA1_80,'
                          'UNKNOWN_SUITE,AES_CM_128_HMAC_SHA1_80,AES_CM_128_HMAC_SHA1_80,AES_CM_128_HMAC_SHA1_80\t'
-                         '2^20,2^31,1048576\t1,7,99\t4,12,5\thost,srflx,prflx,relay,other']
+                         '2^20,2^31,1048576,2^20\t1,7,99\t4,12,5\thost,srflx,prflx,relay,other']
 
     def test_sdp_many_media(self, cmd_tshark, capture_file, test_env):
         '''Frame 21 has seven media descriptions (the dissector keeps four)
