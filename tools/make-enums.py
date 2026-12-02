@@ -87,6 +87,7 @@ epan_files = [
     "epan/iana-info.h",
     "epan/ftypes/ftypes.h",
     "epan/proto.h",         # PyClibrary 0.3.0 needs this after ftypes.h
+    "epan/register.h",      # protocol_group_t (PyClibrary does not follow #includes)
     "epan/stat_groups.h",
 ]
 parse_files(epan_files, "epan/introspection-enums.c")
