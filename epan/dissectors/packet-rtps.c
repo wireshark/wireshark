@@ -4460,6 +4460,18 @@ static uint64_t rtps_util_add_seq_number(proto_tree *tree, tvbuff_t *tvb, int of
 #define RTPS_MAX_USER_DEFINED_VISITS 50000
 static unsigned user_defined_visits_left;
 
+/* Skip count elements of a native type without dissecting them. The product
+ * is computed in 64 bits and the skip must stay inside the data, so a huge
+ * count cannot wrap the offset. */
+static int rtps_skip_native_elements(tvbuff_t *tvb, int offset, unsigned count, int element_length) {
+    uint64_t total = (uint64_t)count * (uint64_t)(unsigned)element_length;
+    if (offset < 0 || (unsigned)offset > tvb_reported_length(tvb)
+            || total > (uint64_t)tvb_reported_length(tvb) - (uint64_t)(unsigned)offset) {
+        THROW(ReportedBoundsError);
+    }
+    return offset + (int)total;
+}
+
 /* this is a recursive function. _info may or may not be NULL depending on the use iteration */
 // NOLINTNEXTLINE(misc-no-recursion)
 static int dissect_user_defined(proto_tree *tree, tvbuff_t * tvb, packet_info *pinfo, int offset, unsigned encoding, unsigned encoding_version,
@@ -4697,7 +4709,7 @@ static int dissect_user_defined(proto_tree *tree, tvbuff_t * tvb, packet_info *p
                     NULL, name);
             } else if (array_kind_length != -1) {
                 /* Total length of the array. Nothing else to do here. */
-                offset += bound * array_kind_length;
+                offset = rtps_skip_native_elements(tvb, offset, bound, array_kind_length);
                 break;
             }
 
@@ -4721,7 +4733,7 @@ static int dissect_user_defined(proto_tree *tree, tvbuff_t * tvb, packet_info *p
                     /* If this array has elements that won't be shown and is an array of native type
                      * we can calculate the total offset and break the loop */
                     if (array_kind_length != -1) {
-                        offset += (bound - i) * array_kind_length;
+                        offset = rtps_skip_native_elements(tvb, offset, bound - i, array_kind_length);
                         break;
                     }
                 }
@@ -4770,7 +4782,7 @@ static int dissect_user_defined(proto_tree *tree, tvbuff_t * tvb, packet_info *p
             /* If it is a native type we can calculate the sequence length and finish. */
             } else if (sequence_kind_length != -1) {
                 /* Number of elements integer size + number of elements * size of the native type */
-                offset += 4 + seq_size * sequence_kind_length;
+                offset = rtps_skip_native_elements(tvb, offset + 4, seq_size, sequence_kind_length);
                 break;
             }
             offset += 4;
@@ -4793,7 +4805,7 @@ static int dissect_user_defined(proto_tree *tree, tvbuff_t * tvb, packet_info *p
                     /* If this array has elements that won't be shown and is an array of native type
                      * we can calculate the total offset and break the loop */
                     if (sequence_kind_length != -1) {
-                        offset += (seq_size - i) * sequence_kind_length;
+                        offset = rtps_skip_native_elements(tvb, offset, seq_size - i, sequence_kind_length);
                         break;
                     }
                 }
