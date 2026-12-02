@@ -23,6 +23,7 @@
 #include <epan/conversation.h>
 #include <epan/etypes.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/sminmpec.h>
 #include <epan/addr_resolv.h> /* Needed for BASE_ENTERPRISES */
@@ -8156,7 +8157,7 @@ dissect_pfcp_requested_clock_drift_control_information(tvbuff_t *tvb, packet_inf
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8176,7 +8177,7 @@ dissect_pfcp_time_domain_number(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     proto_item_append_text(item, "%u", value);
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8193,7 +8194,7 @@ dissect_pfcp_time_offset_threshold(tvbuff_t *tvb, packet_info *pinfo, proto_tree
     offset += 8;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8210,7 +8211,7 @@ dissect_pfcp_cumulative_rate_ratio_threshold(tvbuff_t *tvb, packet_info *pinfo, 
     offset += 4;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8227,7 +8228,7 @@ dissect_pfcp_time_offset_measurement(tvbuff_t *tvb, packet_info *pinfo, proto_tr
     offset += 8;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8244,7 +8245,7 @@ dissect_pfcp_cumulative_rate_ratio_measurement(tvbuff_t *tvb, packet_info *pinfo
     offset += 4;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8282,7 +8283,7 @@ dissect_pfcp_requested_access_availability_control_information(tvbuff_t *tvb, pa
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8314,7 +8315,7 @@ dissect_pfcp_access_availability_information(tvbuff_t *tvb, packet_info *pinfo, 
     offset++;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8336,7 +8337,7 @@ dissect_pfcp_mptcp_control_information(tvbuff_t *tvb, packet_info *pinfo, proto_
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8359,7 +8360,7 @@ dissect_pfcp_atsss_ll_control_information(tvbuff_t *tvb, packet_info *pinfo, pro
 
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8398,7 +8399,7 @@ dissect_pfcp_pmf_control_information(tvbuff_t *tvb, packet_info *pinfo, proto_tr
     }
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8565,7 +8566,7 @@ dissect_pfcp_atsss_ll_information(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8596,7 +8597,7 @@ dissect_pfcp_average_packet_delay(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     offset += 4;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8613,7 +8614,7 @@ dissect_pfcp_minimum_packet_delay(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     offset += 4;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8630,7 +8631,7 @@ dissect_pfcp_maximum_packet_delay(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     offset += 4;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8654,7 +8655,7 @@ dissect_pfcp_qos_report_trigger(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8677,7 +8678,7 @@ dissect_pfcp_gtp_u_path_interface_type(tvbuff_t *tvb, packet_info *pinfo, proto_
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8719,7 +8720,7 @@ dissect_pfcp_requested_qos_monitoring(tvbuff_t *tvb, packet_info *pinfo, proto_t
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8743,7 +8744,7 @@ dissect_pfcp_reporting_frequency(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8786,7 +8787,7 @@ dissect_pfcp_packet_delay_thresholds(tvbuff_t *tvb, packet_info *pinfo, proto_tr
     }
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8803,7 +8804,7 @@ dissect_pfcp_minimum_wait_time(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
     offset += 4;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8873,7 +8874,7 @@ dissect_pfcp_qos_monitoring_measurement(tvbuff_t *tvb, packet_info *pinfo, proto
         offset += 5;
     }
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8895,7 +8896,7 @@ dissect_pfcp_mt_edt_control_information(tvbuff_t *tvb, packet_info *pinfo, proto
     offset += 1;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8912,7 +8913,7 @@ dissect_pfcp_dl_data_packets_size(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     offset += 2;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -8943,12 +8944,20 @@ dissect_pfcp_qer_control_indications(tvbuff_t *tvb, packet_info *pinfo, proto_tr
  * 8.2.175   NF Instance ID
  */
 static void
-dissect_pfcp_nf_instance_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, proto_item *item _U_, uint16_t length, uint8_t message_type _U_, pfcp_session_args_t *args _U_)
+dissect_pfcp_nf_instance_id(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_item *item _U_, uint16_t length, uint8_t message_type _U_, pfcp_session_args_t *args _U_)
 {
     unsigned offset = 0;
 
     /* Octet 5 to 20    NF Instance ID */
-    proto_tree_add_item(tree, hf_pfcp_nf_instance_id, tvb, offset, length, ENC_BIG_ENDIAN);
+    if (length < 16) {
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_encoding_error, tvb, offset);
+        return;
+    }
+    proto_tree_add_item(tree, hf_pfcp_nf_instance_id, tvb, offset, 16, ENC_BIG_ENDIAN);
+    offset += 16;
+    if (offset < length) {
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
+    }
 }
 
 /*
@@ -9446,7 +9455,7 @@ dissect_pfcp_thresholds(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, pro
     }
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -10556,7 +10565,7 @@ dissect_pfcp_reporting_thresholds(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     }
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -10744,7 +10753,7 @@ dissect_pfcp_ue_level_measurements_configuration(tvbuff_t *tvb, packet_info *pin
     offset += 3;
 
     if (offset < length) {
-        proto_tree_add_expert(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset, length);
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_pfcp_ie_data_not_decoded, tvb, offset);
     }
 }
 
@@ -11678,6 +11687,19 @@ pfcp_match_response(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, unsi
 
 /* 7.2.3.3  Grouped Information Elements */
 
+/* Restore the nesting depth even when a nested IE throws an exception */
+static void
+pfcp_dissect_grouped_ies(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t length, uint8_t message_type, pfcp_session_args_t *args, unsigned depth)
+{
+    TRY {
+        dissect_pfcp_ies_common(tvb, pinfo, tree, 0, length, message_type, args);
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_pfcp, depth);
+    }
+    ENDTRY;
+}
+
 static void
 dissect_pfcp_grouped_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_item *item, uint16_t length, uint8_t message_type, pfcp_session_args_t *args)
 {
@@ -11689,8 +11711,7 @@ dissect_pfcp_grouped_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, pro
         return;
     }
     p_set_proto_depth(pinfo, proto_pfcp, depth + 1);
-    dissect_pfcp_ies_common(tvb, pinfo, tree, 0, length, message_type, args);
-    p_set_proto_depth(pinfo, proto_pfcp, depth);
+    pfcp_dissect_grouped_ies(tvb, pinfo, tree, length, message_type, args, depth);
 }
 
 // wrapper around dissect_pfcp_grouped_ie with the dissector_t prototype
@@ -12575,6 +12596,43 @@ dissect_pfcp_ies_common(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, 
     }
 }
 
+/* Use sequence number to track Req/Resp pairs and track the session */
+static void
+pfcp_match_and_track(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned seq_no, uint8_t message_type,
+    pfcp_conv_info_t *pfcp_info, pfcp_hdr_t *pfcp_hdr, pfcp_session_args_t *args)
+{
+    uint8_t          cause_aux;
+    pfcp_msg_hash_t *pcrp;
+
+    cause_aux = 16; /* Cause accepted by default. Only used when no session tracking enabled */
+    if (g_pfcp_session && !PINFO_FD_VISITED(pinfo)) {
+        /* We insert the lists inside the table*/
+        pfcp_fill_map(args->seid_list, args->ip_list, pinfo->num);
+        cause_aux = args->last_cause;
+    }
+    pcrp = pfcp_match_response(tvb, pinfo, tree, seq_no, message_type, pfcp_info, cause_aux);
+    if (pcrp) {
+        tap_queue_packet(pfcp_tap, pinfo, pcrp);
+    }
+    if (g_pfcp_session) {
+        pfcp_track_session(tvb, pinfo, tree, pfcp_hdr, args);
+    }
+}
+
+/* Dissect the IEs of a message, then match and track it even if an IE threw */
+static void
+pfcp_dissect_message_ies(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned length,
+    uint8_t message_type, uint32_t seq_no, pfcp_conv_info_t *pfcp_info, pfcp_hdr_t *pfcp_hdr, pfcp_session_args_t *args)
+{
+    TRY {
+        dissect_pfcp_ies_common(tvb, pinfo, tree, offset, length, message_type, args);
+    }
+    FINALLY {
+        pfcp_match_and_track(tvb, pinfo, tree, seq_no, message_type, pfcp_info, pfcp_hdr, args);
+    }
+    ENDTRY;
+}
+
 static unsigned
 dissect_pfcp_message(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
 {
@@ -12582,14 +12640,13 @@ dissect_pfcp_message(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
     proto_tree          *sub_tree;
     unsigned             offset = 0;
     uint64_t             pfcp_flags;
-    uint8_t              message_type, cause_aux;
+    uint8_t              message_type;
     uint32_t             length;
     uint32_t             length_total;
     uint32_t             seq_no = 0;
     conversation_t      *conversation;
     pfcp_conv_info_t    *pfcp_info;
     pfcp_session_args_t *args = NULL;
-    pfcp_msg_hash_t     *pcrp = NULL;
     pfcp_hdr_t          *pfcp_hdr = NULL;
 
     static int * const pfcp_hdr_flags[] = {
@@ -12706,23 +12763,10 @@ dissect_pfcp_message(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree)
     }
     offset++;
 
-    /* Dissect the IEs in the message */
-    dissect_pfcp_ies_common(tvb, pinfo, sub_tree, offset, length_total, message_type, args);
-
-    /* Use sequence number to track Req/Resp pairs */
-    cause_aux = 16; /* Cause accepted by default. Only used when no session tracking enabled */
-    if (g_pfcp_session && !PINFO_FD_VISITED(pinfo)) {
-        /* We insert the lists inside the table*/
-        pfcp_fill_map(args->seid_list, args->ip_list, pinfo->num);
-        cause_aux = args->last_cause;
-    }
-    pcrp = pfcp_match_response(tvb, pinfo, sub_tree, seq_no, message_type, pfcp_info, cause_aux);
-    if (pcrp) {
-        tap_queue_packet(pfcp_tap, pinfo, pcrp);
-    }
-    if (g_pfcp_session) {
-        pfcp_track_session(tvb, pinfo, sub_tree, pfcp_hdr, args);
-    }
+    /* Dissect the IEs in the message. The matching and the session tracking
+     * run even if an IE throws an exception (only when building a tree, for
+     * instance), so that the session numbers do not depend on the tree. */
+    pfcp_dissect_message_ies(tvb, pinfo, sub_tree, offset, length_total, message_type, seq_no, pfcp_info, pfcp_hdr, args);
 
     return length_total;
 }
