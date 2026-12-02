@@ -335,7 +335,7 @@ dissect_rldp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
     return false;
 
   ti = proto_tree_add_item(tree, proto_rldp, tvb, 0, -1, ENC_NA);
-  rldp_tree = proto_item_add_subtree(ti, ett_rep);
+  rldp_tree = proto_item_add_subtree(ti, ett_rldp);
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "RLDP");
   col_set_str(pinfo->cinfo, COL_INFO, "Network Loop Detection");
@@ -430,11 +430,11 @@ proto_register_realtek(void)
 
   proto_rep = proto_register_protocol("Realtek Echo Protocol",
                                       "REP", "rep");
-  proto_register_field_array(proto_rrcp, hf_rep, array_length(hf_rep));
+  proto_register_field_array(proto_rep, hf_rep, array_length(hf_rep));
 
   proto_rldp = proto_register_protocol("Realtek Loop Detection Protocol",
                                        "RLDP", "rldp");
-  proto_register_field_array(proto_rrcp, hf_rldp, array_length(hf_rldp));
+  proto_register_field_array(proto_rldp, hf_rldp, array_length(hf_rldp));
 
   proto_register_subtree_array(ett, array_length(ett));
 }
