@@ -131948,6 +131948,37 @@ class TestDissectRcV3:
                     'frame.number <= 11 && ' + flt)
             assert out == frames, flt
 
+    def test_rc_v3_parameter_nesting(self, cmd_tshark, capture_file, test_env):
+        '''rc-v3_nesting.pcapng.gz: frame 1 is an Exported PDU E2setupRequest
+        whose RANfunction definition nests RANParameter-Definition 4 levels
+        (decoded); frame 2 nests 20, more than the 8 followed, and shows
+        rc-v3.too_deep ("E2SM-RC v3: Bound the nesting of RANParameter
+        types"). Frame 3 is one SCTP packet with 16 DATA chunks (PPID 70)
+        whose definitions are cut off in the middle of the nesting: each
+        chunk throws, but the depth of the exception is not carried to the
+        next chunk, so all 16 E2setupRequests are decoded the same way, with
+        a tree (-V) and without. Nothing asserts.'''
+        for passes in ((), ('-2',)):
+            for extra in ((), ('-V',)):
+                proc = subprocess.run((cmd_tshark, *passes, *extra,
+                        '-r', capture_file('rc-v3_nesting.pcapng.gz'),
+                        *(('-Tfields', '-eframe.number', '-erc-v3.too_deep',
+                           '-e_ws.col.info') if not extra else ()),
+                    ), capture_output=True, encoding='utf-8', env=test_env)
+                assert proc.returncode == 0, (passes, extra)
+                assert 'ssert' not in proc.stderr, (passes, extra)
+                if extra:
+                    assert proc.stdout.count('E2 Application Protocol (E2setupRequest)') == 18
+                    assert proc.stdout.count('RANParameter nesting too deep') >= 17
+                    continue
+                lines = [l.split('\t') for l in proc.stdout.splitlines()]
+                assert [l[0] for l in lines] == ['1', '2', '3']
+                assert lines[0][1] == ''
+                assert lines[1][1] == '1'
+                assert lines[2][1].split(',') == ['1'] * 16
+                assert lines[2][2] == ', '.join(['E2setupRequest'] * 16)
+
+
 
 class TestDissectRdm:
     '''RDM (ANSI E1.20) and the ETC manufacturer PIDs (rdm_etc), carried in
