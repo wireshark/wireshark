@@ -2163,7 +2163,7 @@ static void dissect_rf4ce_profile_cmd_key_exchange(tvbuff_t *tvb, packet_info *p
         tvb_memcpy(tvb, (void *)rand_a, *offset, RF4CE_PROFILE_CMD_KEY_EXCHANGE_RAND_A_LENGTH);
         *offset += RF4CE_PROFILE_CMD_KEY_EXCHANGE_RAND_A_LENGTH;
 
-        if (!key_exchange_context_is_procedure_started())
+        if (!PINFO_FD_VISITED(pinfo) && !key_exchange_context_is_procedure_started())
         {
             if (rf4ce_addr_table_get_ieee_addr(target_addr, pinfo, true))
             {
@@ -2192,7 +2192,7 @@ static void dissect_rf4ce_profile_cmd_key_exchange(tvbuff_t *tvb, packet_info *p
         tag_b_pack = tvb_get_uint32(tvb, *offset, ENC_LITTLE_ENDIAN);
         *offset += RF4CE_PROFILE_CMD_KEY_EXCHANGE_TAG_B_LENGTH;
 
-        if (key_exchange_context_is_procedure_started())
+        if (!PINFO_FD_VISITED(pinfo) && key_exchange_context_is_procedure_started())
         {
             if (rf4ce_addr_table_get_ieee_addr(controller_addr, pinfo, true))
             {

@@ -430,7 +430,7 @@ static void dissect_rf4ce_nwk_cmd_disc_rsp(tvbuff_t *tvb, proto_tree *tree, int 
 static void dissect_rf4ce_nwk_cmd_pair_req(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int *offset);
 static void dissect_rf4ce_nwk_cmd_pair_rsp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int *offset);
 
-static void dissect_rf4ce_nwk_cmd_key_seed(tvbuff_t *tvb, proto_tree *tree, int *offset);
+static void dissect_rf4ce_nwk_cmd_key_seed(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int *offset);
 
 static void dissect_rf4ce_nwk_cmd_ping(tvbuff_t *tvb, proto_tree *tree, int *offset);
 
@@ -756,7 +756,7 @@ static int dissect_rf4ce_nwk_common(tvbuff_t *tvb, packet_info *pinfo, proto_tre
     uint8_t fcf = 0xff;
     uint8_t frame_type = 0xff;
     uint8_t profile_id = 0xff;
-    uint16_t size;
+    unsigned size;
 
     proto_item *ti = proto_tree_add_item(tree, proto_rf4ce_nwk, tvb, 0, -1, ENC_LITTLE_ENDIAN);
     proto_tree *rf4ce_nwk_tree = proto_item_add_subtree(ti, ett_rf4ce_nwk);
@@ -797,19 +797,29 @@ static int dissect_rf4ce_nwk_common(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 
     if (fcf & RF4CE_NWK_FCF_SECURITY_MASK)
     {
-        uint8_t *decrypted = (uint8_t *)wmem_alloc(pinfo->pool, 512);
+        if (size > RF4CE_MAX_NWK_LENGTH)
+        {
+            /* Too long for a valid frame, and for decrypt_data() */
+            success = false;
+        }
+        else
+        {
+            uint8_t *decrypted = (uint8_t *)wmem_alloc(pinfo->pool, 512);
+            uint16_t decrypted_size = (uint16_t)size;
 
-        success = decrypt_data(
-            tvb_get_ptr(tvb, 0, size),
-            decrypted,
-            offset,
-            &size,
-            src_addr,
-            dst_addr);
+            success = decrypt_data(
+                tvb_get_ptr(tvb, 0, size),
+                decrypted,
+                (uint16_t)offset,
+                &decrypted_size,
+                src_addr,
+                dst_addr);
 
-        if (success) {
-            tvb = tvb_new_child_real_data(tvb, decrypted, size, size);
-            add_new_data_source(pinfo, tvb, "CCM* decrypted payload");
+            if (success) {
+                size = decrypted_size;
+                tvb = tvb_new_child_real_data(tvb, decrypted, size, size);
+                add_new_data_source(pinfo, tvb, "CCM* decrypted payload");
+            }
         }
     }
     else if (size > offset)
@@ -909,7 +919,7 @@ static void dissect_rf4ce_nwk_cmd(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
         break;
 
     case RF4CE_NWK_CMD_KEY_SEED:
-        dissect_rf4ce_nwk_cmd_key_seed(tvb, tree, offset);
+        dissect_rf4ce_nwk_cmd_key_seed(tvb, pinfo, tree, offset);
         break;
 
     case RF4CE_NWK_CMD_PING_REQ:
@@ -1069,7 +1079,8 @@ static void dissect_rf4ce_nwk_cmd_pair_req(tvbuff_t *tvb, packet_info *pinfo, pr
     proto_tree_add_item(tree, hf_rf4ce_nwk_pair_req_key_exch_num, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
 
     expected_transfer_count = tvb_get_uint8(tvb, *offset) + 1;
-    if (pinfo->dl_src.type == AT_EUI64 && pinfo->dl_src.len == 8 &&
+    if (!PINFO_FD_VISITED(pinfo) &&
+        pinfo->dl_src.type == AT_EUI64 && pinfo->dl_src.len == 8 &&
         pinfo->dl_dst.type == AT_EUI64 && pinfo->dl_dst.len == 8)
         keypair_context_init((const uint8_t *)pinfo->dl_src.data, (const uint8_t *)pinfo->dl_dst.data, expected_transfer_count);
     *offset += 1;
@@ -1093,13 +1104,13 @@ static void dissect_rf4ce_nwk_cmd_pair_rsp(tvbuff_t *tvb, packet_info *pinfo, pr
     dissect_rf4ce_nwk_common_vendor_info(tvb, tree, offset);
     dissect_rf4ce_nwk_common_app_capabilities(tvb, tree, offset, RF4CE_NWK_USR_STR_PARSING_MASK_NONE);
 
-    if (pinfo->dl_dst.type == AT_EUI64 && pinfo->dl_dst.len == 8)
+    if (!PINFO_FD_VISITED(pinfo) && pinfo->dl_dst.type == AT_EUI64 && pinfo->dl_dst.len == 8)
         rf4ce_addr_table_add_addrs(pinfo->dl_dst.data, allocated_nwk_addr);
-    if (pinfo->dl_src.type == AT_EUI64 && pinfo->dl_src.len == 8)
+    if (!PINFO_FD_VISITED(pinfo) && pinfo->dl_src.type == AT_EUI64 && pinfo->dl_src.len == 8)
         rf4ce_addr_table_add_addrs(pinfo->dl_src.data, nwk_addr);
 }
 
-static void dissect_rf4ce_nwk_cmd_key_seed(tvbuff_t *tvb, proto_tree *tree, int *offset)
+static void dissect_rf4ce_nwk_cmd_key_seed(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int *offset)
 {
     uint8_t seed_data[RF4CE_NWK_KEY_SEED_DATA_LENGTH] = {0};
     uint8_t seed_seq_num = 0;
@@ -1111,7 +1122,8 @@ static void dissect_rf4ce_nwk_cmd_key_seed(tvbuff_t *tvb, proto_tree *tree, int 
     tvb_memcpy(tvb, (void *)seed_data, *offset, RF4CE_NWK_KEY_SEED_DATA_LENGTH);
     *offset += RF4CE_NWK_KEY_SEED_DATA_LENGTH;
 
-    keypair_context_update_seed(seed_data, seed_seq_num);
+    if (!PINFO_FD_VISITED(pinfo))
+        keypair_context_update_seed(seed_data, seed_seq_num);
 }
 
 static void dissect_rf4ce_nwk_cmd_ping(tvbuff_t *tvb, proto_tree *tree, int *offset)
