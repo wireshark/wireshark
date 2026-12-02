@@ -3618,6 +3618,35 @@ export_sctp_data_chunk(packet_info *pinfo, tvbuff_t *tvb, uint32_t payload_proto
   tap_queue_packet(exported_pdu_tap, pinfo, exp_pdu_data);
 }
 
+/* Dissect a payload, showing an exception from the upper layer on the
+ * chunk instead of dropping the rest of the packet. The upper layer may
+ * leave the dissection depth raised when it throws, so restore it. */
+static bool
+dissect_payload_catch(tvbuff_t *payload_tvb, packet_info *pinfo, proto_tree *tree, uint32_t ppi)
+{
+  volatile bool retval = false;
+  const unsigned saved_depth = pinfo->dissection_depth;
+
+  TRY {
+    retval = dissect_payload(payload_tvb, pinfo, tree, ppi);
+  }
+  CATCH_NONFATAL_ERRORS {
+    pinfo->dissection_depth = saved_depth;
+    /*
+     * Somebody threw an exception that means that there was a problem
+     * dissecting the payload; that means that a dissector was found,
+     * so we don't need to dissect the payload as data or update the
+     * protocol or info columns.
+     *
+     * Just show the exception and then continue dissecting chunks.
+     */
+    show_exception(payload_tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
+  }
+  ENDTRY;
+
+  return retval;
+}
+
 static bool
 dissect_fragmented_payload(tvbuff_t *payload_tvb, packet_info *pinfo, proto_tree *tree,
                            proto_tree *chunk_tree, uint32_t tsn, uint32_t ppi, uint16_t stream_id,
@@ -3644,7 +3673,7 @@ dissect_fragmented_payload(tvbuff_t *payload_tvb, packet_info *pinfo, proto_tree
     bool retval;
     wmem_list_frame_t *cur = wmem_list_tail(pinfo->layers);
 
-    retval = dissect_payload(new_tvb, pinfo, tree, ppi);
+    retval = dissect_payload_catch(new_tvb, pinfo, tree, ppi);
     export_sctp_data_chunk(pinfo, new_tvb, ppi, wmem_list_frame_next(cur));
     return retval;
   }
@@ -3847,24 +3876,10 @@ dissect_data_chunk(tvbuff_t *chunk_tvb,
   if (call_subdissector) {
     /* This isn't a fragment or reassembly is off and it's the first fragment */
 
-    volatile bool retval = false;
+    bool retval;
     wmem_list_frame_t *cur = wmem_list_tail(pinfo->layers);
 
-    TRY {
-      retval = dissect_payload(payload_tvb, pinfo, tree, payload_proto_id);
-    }
-    CATCH_NONFATAL_ERRORS {
-      /*
-       * Somebody threw an exception that means that there was a problem
-       * dissecting the payload; that means that a dissector was found,
-       * so we don't need to dissect the payload as data or update the
-       * protocol or info columns.
-       *
-       * Just show the exception and then continue dissecting chunks.
-       */
-      show_exception(payload_tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
-    }
-    ENDTRY;
+    retval = dissect_payload_catch(payload_tvb, pinfo, tree, payload_proto_id);
 
     export_sctp_data_chunk(pinfo, payload_tvb, payload_proto_id, wmem_list_frame_next(cur));
     return retval;
@@ -5205,6 +5220,7 @@ dissect_sctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   uint16_t source_port, destination_port;
   unsigned   number_of_ppid;
   volatile bool dissected = false;
+  const unsigned saved_depth = pinfo->dissection_depth;
 
   /* Extract the common header */
   source_port      = tvb_get_ntohs(tvb, SOURCE_PORT_OFFSET);
@@ -5258,6 +5274,11 @@ dissect_sctp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   }
 
   FINALLY {
+    /* Chunks, parameters and error causes raise the dissection depth around
+     * their nested dissectors; if one of them threw, the depth was not
+     * lowered again. Restore it for whoever called us. */
+    pinfo->dissection_depth = saved_depth;
+
     /* The taps read the chunk tvbs outside of any TRY block, so do not
      * hand them a packet whose chunks threw an exception. */
     if (dissected && !pinfo->flags.in_error_pkt && sctp_info.number_of_tvbs > 0)
