@@ -325,6 +325,14 @@ static bool ses_desegment = true;
 static unsigned ses_pres_ctx_id;
 static bool ses_rtse_reassemble;
 
+/* The RTSE reassembly state is only valid within one pass over the file */
+static void
+ses_init(void)
+{
+	ses_pres_ctx_id = 0;
+	ses_rtse_reassemble = false;
+}
+
 static void
 call_pres_dissector(tvbuff_t *tvb, int offset, uint16_t param_len,
 		    packet_info *pinfo, proto_tree *tree,
@@ -945,7 +953,7 @@ dissect_spdu(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree,
 			break;
 		case SES_MAJOR_SYNC_POINT:
 			pres_ctx_id = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ses, 0);
-			if (ses_rtse_reassemble != 0 && !pres_ctx_id) {
+			if (ses_rtse_reassemble && !pres_ctx_id && !PINFO_FD_VISITED(pinfo)) {
 				/* First time visited - save pres_ctx_id */
 				pres_ctx_id = wmem_new(wmem_file_scope(), uint32_t);
 				*pres_ctx_id = ses_pres_ctx_id;
@@ -956,7 +964,9 @@ dissect_spdu(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree,
 				session.rtse_reassemble = true;
 				has_user_information = true;
 			}
-			ses_rtse_reassemble = false;
+			if (!PINFO_FD_VISITED(pinfo)) {
+				ses_rtse_reassemble = false;
+			}
 			break;
 		}
 	}
@@ -1026,7 +1036,7 @@ dissect_spdu(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree,
 		 * end of the tvbuff.
 		 */
 		offset = tvb_captured_length(tvb);
-		if (session.rtse_reassemble && type == SES_DATA_TRANSFER) {
+		if (session.rtse_reassemble && type == SES_DATA_TRANSFER && !PINFO_FD_VISITED(pinfo)) {
 			ses_pres_ctx_id = session.pres_ctx_id;
 			ses_rtse_reassemble = true;
 		}
@@ -1859,6 +1869,7 @@ proto_register_ses(void)
 
 	proto_ses = proto_register_protocol(PROTO_STRING_SES, "SES", "ses");
 	proto_register_field_array(proto_ses, hf, array_length(hf));
+	register_init_routine(&ses_init);
 	proto_register_subtree_array(ett, array_length(ett));
 	expert_ses = expert_register_protocol(proto_ses);
 	expert_register_field_array(expert_ses, ei, array_length(ei));
