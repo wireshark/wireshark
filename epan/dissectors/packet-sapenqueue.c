@@ -331,7 +331,7 @@ dissect_sapenqueue_conn_admin(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 		case 0x01:		/* Parameter Request */
 		case 0x02:{		/* Parameter Response */
 			int name_length_remaining = 0;
-			uint8_t length, total_length = 0;
+			uint32_t length, total_length = 0;
 			uint32_t count = 0, id = 0, name_length = 0;
 			proto_item *params = NULL, *param = NULL;
 			proto_tree *params_tree = NULL, *param_tree = NULL;
