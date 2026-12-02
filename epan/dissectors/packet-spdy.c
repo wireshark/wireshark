@@ -617,7 +617,7 @@ static int dissect_spdy_data_payload(tvbuff_t *tvb,
   dissector_handle_t handle;
   unsigned num_data_frames;
   bool dissected;
-  media_content_info_t content_info;
+  media_content_info_t content_info = {0};
 
   /* Add frame description. */
   proto_item_append_text(spdy_proto, ", Stream: %d, Length: %d",
