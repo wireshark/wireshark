@@ -129358,6 +129358,25 @@ class TestDissectPvfs2:
         assert '121\tSIMPLE_STRIPE\t4096' in lines
         assert all(l.split('\t')[0] != '123' for l in lines)
 
+    def test_pvfs2_tag_reuse(self, cmd_tshark, capture_file, test_env):
+        '''pvfs2_tag_reuse.pcap.gz holds two exchanges of a PVFS_SERV_IO
+        request, its response and a flow data PDU, all with the same BMI
+        tag. The flow data (frames 3 and 6) is "PVFS flow data" in one
+        pass and in two passes: the tracking of the tag used to be
+        global, so in the second pass the flow data of the first
+        exchange found the entry of the second and was dissected as a
+        response. The two passes give the same Info columns.'''
+        infos = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pvfs2_tag_reuse.pcap.gz'),
+                    '-Tfields', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            infos.append(stdout.splitlines())
+        assert infos[0] == infos[1]
+        assert len(infos[0]) == 6
+        assert infos[0][2] == infos[0][5] == 'PVFS flow data'
+
 
 class TestDissectPwAtm:
     # The ATM pseudowires are reached with Decode As on MPLS labels:
