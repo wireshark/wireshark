@@ -1019,7 +1019,7 @@ dissect_sapms_counter(tvbuff_t *tvb, proto_tree *tree, uint32_t offset){
 }
 
 static void
-dissect_sapms_property(tvbuff_t *tvb, proto_tree *tree, uint32_t offset){
+dissect_sapms_property(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset){
 	uint32_t property_id = 0;
 	proto_item *value = NULL;
 	proto_tree *value_tree = NULL;
@@ -1068,6 +1068,11 @@ dissect_sapms_property(tvbuff_t *tvb, proto_tree *tree, uint32_t offset){
 
 			proto_tree_add_item_ret_uint(value_tree, hf_sapms_property_param_name_length, tvb, offset, 4, ENC_BIG_ENDIAN, &param_length);
 			offset+=4;
+			if (param_length > 100) {
+				/* The name is a fixed 100 byte field */
+				expert_add_info(pinfo, value_tree, &ei_sapms_opcode_invalid_length);
+				break;
+			}
 			if (param_length > 0){
 				proto_tree_add_item(value_tree, hf_sapms_property_param_name_value, tvb, offset, param_length, ENC_ASCII);
 				offset+=param_length;
@@ -1077,7 +1082,7 @@ dissect_sapms_property(tvbuff_t *tvb, proto_tree *tree, uint32_t offset){
 
 			proto_tree_add_item_ret_uint16(value_tree, hf_sapms_property_param_value_length, tvb, offset, 2, ENC_BIG_ENDIAN, &value_length);
 			offset+=2;
-			if (param_length > 0){
+			if (value_length > 0){
 				proto_tree_add_item(value_tree, hf_sapms_property_param_value_value, tvb, offset, value_length, ENC_ASCII);
 			}
 			break;
@@ -1576,7 +1581,7 @@ dissect_sapms_opcode(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32
 		case 0x43:			/* MS_SET_PROPERTY */
 		case 0x44:			/* MS_GET_PROPERTY */
 		case 0x45:{			/* MS_DEL_PROPERTY */
-			dissect_sapms_property(tvb, tree, offset);
+			dissect_sapms_property(tvb, pinfo, tree, offset);
 			break;
 		}
 		case 0x46:{			/* MS_IP_PORT_TO_NAME */
