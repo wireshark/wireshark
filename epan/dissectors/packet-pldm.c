@@ -524,6 +524,25 @@ static const value_string string_types[] = {
 	{0, NULL}
 };
 
+/* Map a PLDM string type to a Wireshark string encoding */
+static unsigned pldm_string_encoding(uint32_t string_type)
+{
+	switch (string_type) {
+	case 2:
+		return ENC_UTF_8;
+	case 3:
+		/* UTF-16 without a byte order: network byte order */
+		return ENC_UTF_16|ENC_BIG_ENDIAN;
+	case 4:
+		return ENC_UTF_16|ENC_LITTLE_ENDIAN;
+	case 5:
+		return ENC_UTF_16|ENC_BIG_ENDIAN;
+	case 1:
+	default:
+		return ENC_ASCII;
+	}
+}
+
 static const value_string record_types[] = {
 	{1, "General FRU Record"},
 	{254, "OEM FRU Record"},
@@ -1165,7 +1184,7 @@ int dissect_platform(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *p_tree, 
 				uint32_t response_cnt;
 				proto_tree_add_item_ret_uint(p_tree, hf_pdr_response_count, tvb, offset, 2, ENC_LITTLE_ENDIAN, &response_cnt);
 				offset += 2;
-				uint16_t pdr_length = tvb_reported_length_remaining(tvb, offset);
+				unsigned pdr_length = tvb_reported_length_remaining(tvb, offset);
 				if (response_cnt) {
 					if (pdr_length != response_cnt) {
 						col_append_str(pinfo->cinfo, COL_INFO, "Corrupt PDR Record data");
@@ -1397,12 +1416,12 @@ int dissect_FWU(tvbuff_t *tvb, packet_info *pinfo, proto_tree *p_tree, const pld
 				proto_tree_add_item_ret_uint(p_tree, hf_fwu_pend_ver_str_len, tvb, offset, 1, ENC_LITTLE_ENDIAN, &pend_fw_ver_len);
 				offset += 1;
 				if(act_fw_ver_len > 0) {
-					act_fw_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, act_fw_ver_len, act_fw_ver_str_type);
+					act_fw_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, act_fw_ver_len, pldm_string_encoding(act_fw_ver_str_type));
 					proto_tree_add_string(p_tree, hf_fwu_act_ver_str, tvb, offset, act_fw_ver_len, act_fw_ver_str);
 					offset += act_fw_ver_len;
 				}
 				if(pend_fw_ver_len > 0) {
-					pend_fw_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, pend_fw_ver_len, pend_fw_ver_str_type);
+					pend_fw_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, pend_fw_ver_len, pldm_string_encoding(pend_fw_ver_str_type));
 					proto_tree_add_string(p_tree, hf_fwu_pend_ver_str, tvb, offset, pend_fw_ver_len, pend_fw_ver_str);
 					offset += pend_fw_ver_len;
 				}
@@ -1468,13 +1487,13 @@ int dissect_FWU(tvbuff_t *tvb, packet_info *pinfo, proto_tree *p_tree, const pld
 						offset += 4;
 
 						if(act_comp_ver_len > 0) {
-							act_comp_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, act_comp_ver_len, act_comp_ver_str_type);
+							act_comp_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, act_comp_ver_len, pldm_string_encoding(act_comp_ver_str_type));
 							proto_tree_add_string(components_tree, hf_fwu_act_comp_ver_str, tvb, offset, act_comp_ver_len, act_comp_ver_str);
 							offset += act_comp_ver_len;
 						}
 
 						if(pend_comp_ver_len > 0) {
-							pend_comp_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, pend_comp_ver_len, pend_comp_ver_str_type);
+							pend_comp_ver_str = (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, pend_comp_ver_len, pldm_string_encoding(pend_comp_ver_str_type));
 							proto_tree_add_string(components_tree, hf_fwu_pend_comp_ver_str, tvb, offset, pend_comp_ver_len, pend_comp_ver_str);
 							offset += pend_comp_ver_len;
 						}
