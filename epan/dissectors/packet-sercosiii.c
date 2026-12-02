@@ -1036,7 +1036,9 @@ static void dissect_siii_at_cp0(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
 
   /* check sequence count field */
   seqcnt = tvb_get_letohs(tvb, 0);
-  proto_tree_add_uint(subtree, hf_siii_at_cp0_num_devices, tvb, 0, 2, (MAX_SERCOS_ADDRESS & seqcnt)-1);
+  /* The count is the last address minus one: a last address of 0 is shown as 0 devices, not 2^32-1 */
+  proto_tree_add_uint(subtree, hf_siii_at_cp0_num_devices, tvb, 0, 2,
+                      (MAX_SERCOS_ADDRESS & seqcnt) ? (uint32_t)((MAX_SERCOS_ADDRESS & seqcnt) - 1) : 0);
 
   /* check SERCOS address of each topology field */
   for (i = 1; i < MAX_SERCOS_DEVICES; ++i)
