@@ -21,6 +21,10 @@
 #include <epan/packet.h>
 
 #include <epan/asn1.h>
+#include <epan/expert.h>
+#include <epan/proto_data.h>
+#include <epan/exceptions.h>
+#include <epan/prefs.h>
 #include <wsutil/array.h>
 
 #include "packet-tcp.h"
@@ -216,7 +220,12 @@ static int ett_sabp_UnsuccessfulOutcome;
 static uint32_t ProcedureCode;
 static uint32_t ProtocolIE_ID;
 static uint32_t ProtocolExtensionID;
-static uint8_t sms_encoding;
+
+/* Extensions can contain IEs (MessageStructure inside MessageStructure):
+ * nesting is counted per packet with p_get_proto_depth() and stopped at
+ * this limit */
+#define SABP_MAX_NESTING 16
+static expert_field ei_sabp_too_deep;
 
 #define SABP_PORT 3452
 
@@ -236,6 +245,30 @@ static int dissect_InitiatingMessageValue(tvbuff_t *tvb, packet_info *pinfo, pro
 static int dissect_SuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *);
 static int dissect_UnsuccessfulOutcomeValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *);
 static void dissect_sabp_cb_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree);
+
+/* The encoding of the Broadcast-Message-Content is set by the
+ * Data-Coding-Scheme: keep it with the PDU, so that nothing is carried
+ * over from an earlier PDU or frame, or when an IE is reached directly
+ * through a dissector table. */
+static uint8_t
+sabp_get_sms_encoding(packet_info *pinfo)
+{
+  uint8_t *enc = (uint8_t *)p_get_proto_data(pinfo->pool, pinfo, proto_sabp, 0);
+
+  return enc ? *enc : SMS_ENCODING_NOT_SET;
+}
+
+static void
+sabp_set_sms_encoding(packet_info *pinfo, uint8_t encoding)
+{
+  uint8_t *enc = (uint8_t *)p_get_proto_data(pinfo->pool, pinfo, proto_sabp, 0);
+
+  if (!enc) {
+    enc = wmem_new(pinfo->pool, uint8_t);
+    p_add_proto_data(pinfo->pool, pinfo, proto_sabp, 0, enc);
+  }
+  *enc = encoding;
+}
 
 /*--- Cyclic dependencies ---*/
 
@@ -659,7 +692,7 @@ dissect_sabp_Data_Coding_Scheme(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx
 	if (!parameter_tvb)
 		return offset;
 	subtree = proto_item_add_subtree(actx->created_item, ett_sabp_cbs_data_coding);
-	sms_encoding = dissect_cbs_data_coding_scheme(parameter_tvb, actx->pinfo, subtree, 0);
+	sabp_set_sms_encoding(actx->pinfo, dissect_cbs_data_coding_scheme(parameter_tvb, actx->pinfo, subtree, 0));
 
 
   return offset;
@@ -1697,14 +1730,39 @@ static int dissect_SABP_PDU_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto
 }
 
 
+/* Dissect an open type value through a dissector table. The nesting
+ * counter and the depth are restored when the value throws an exception. */
+static int
+sabp_open_type(dissector_table_t table, uint32_t id, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned nesting = p_get_proto_depth(pinfo, proto_sabp);
+  unsigned saved_depth = pinfo->dissection_depth;
+  volatile int ret = 0;
+
+  if (nesting >= SABP_MAX_NESTING) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_sabp_too_deep, tvb, 0);
+    return tvb_captured_length(tvb);
+  }
+  p_set_proto_depth(pinfo, proto_sabp, nesting + 1);
+  TRY {
+    ret = dissector_try_uint(table, id, tvb, pinfo, tree) ? tvb_captured_length(tvb) : 0;
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_sabp, nesting);
+  }
+  ENDTRY;
+  return ret;
+}
+
 static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint(sabp_ies_dissector_table, ProtocolIE_ID, tvb, pinfo, tree)) ? tvb_captured_length(tvb) : 0;
+  return sabp_open_type(sabp_ies_dissector_table, ProtocolIE_ID, tvb, pinfo, tree);
 }
 
 static int dissect_ProtocolExtensionFieldExtensionValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  return (dissector_try_uint(sabp_extension_dissector_table, ProtocolExtensionID, tvb, pinfo, tree)) ? tvb_captured_length(tvb) : 0;
+  return sabp_open_type(sabp_extension_dissector_table, ProtocolExtensionID, tvb, pinfo, tree);
 }
 
 static int dissect_InitiatingMessageValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -1759,7 +1817,7 @@ dissect_sabp_cb_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     if (cb_inf_msg_len > 82)
       cb_inf_msg_len = 82;
     page_tvb = tvb_new_subset_length(tvb, offset, cb_inf_msg_len);
-    unpacked_tvb = dissect_cbs_data(sms_encoding, page_tvb, subtree, pinfo, 0);
+    unpacked_tvb = dissect_cbs_data(sabp_get_sms_encoding(pinfo), page_tvb, subtree, pinfo, 0);
     if (unpacked_tvb != NULL){
       len = tvb_captured_length(unpacked_tvb);
       if (tree != NULL){
@@ -1780,8 +1838,11 @@ dissect_sabp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 {
   proto_item  *sabp_item = NULL;
   proto_tree  *sabp_tree = NULL;
+  unsigned saved_depth = pinfo->dissection_depth;
+  volatile int ret = 0;
 
-  sms_encoding = SMS_ENCODING_NOT_SET;
+  /* remove any state from previous PDUs in this packet */
+  p_remove_proto_data(pinfo->pool, pinfo, proto_sabp, 0);
 
   /* make entry in the Protocol column on summary display */
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "SABP");
@@ -1790,47 +1851,65 @@ dissect_sabp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   sabp_item = proto_tree_add_item(tree, proto_sabp, tvb, 0, -1, ENC_NA);
   sabp_tree = proto_item_add_subtree(sabp_item, ett_sabp);
 
-  return dissect_SABP_PDU_PDU(tvb, pinfo, sabp_tree, NULL);
+  /* The asn2wrs guards are not unwound when an exception is thrown, and
+   * SCTP continues with the next chunk: restore the depth here. */
+  TRY {
+    ret = dissect_SABP_PDU_PDU(tvb, pinfo, sabp_tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_sabp, 0);
+  }
+  ENDTRY;
+  return ret;
 }
 
 /* Note a little bit of a hack assumes length max takes two bytes and that the length starts at byte 4 */
-static int
-dissect_sabp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
+static unsigned
+get_sabp_tcp_pdu_len(packet_info *pinfo, tvbuff_t *tvb, int offset, void *data _U_)
 {
-  uint32_t type_length, msg_len;
-  unsigned tvb_length;
-  int bit_offset;
+  uint32_t type_length;
+  unsigned msg_len, avail;
+  unsigned bit_offset;
   bool is_fragmented;
   asn1_ctx_t asn1_ctx;
   asn1_ctx_init(&asn1_ctx, ASN1_ENC_PER, true, pinfo);
 
-  tvb_length = tvb_reported_length(tvb);
+  avail = tvb_captured_length_remaining(tvb, offset);
 
-  if (tvb_length < 5) {
-    pinfo->desegment_offset = 0;
-    pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
-    return tvb_captured_length(tvb);
-  }
-
-  /* Length should be in the 3:d octet */
+  /* Length should be in the 3:d octet (the fixed part is 5 octets).
+   * Offset in bits, relative to the start of the PDU. */
   bit_offset = 24;
-  /* Get the length of the sabp packet. Offset in bits */
+  /* Get the length of the sabp packet. */
   do {
-    bit_offset = dissect_per_length_determinant(tvb, bit_offset, &asn1_ctx, NULL, -1, &type_length, &is_fragmented);
+    if ((bit_offset >> 3) + 2 > avail) {
+      /* Not enough data for the next length field: ask for more */
+      return (bit_offset >> 3) + 2;
+    }
+    bit_offset = dissect_per_length_determinant(tvb, 8*(unsigned)offset + bit_offset, &asn1_ctx, NULL, -1, &type_length, &is_fragmented) - 8*(unsigned)offset;
+    if (type_length > (UINT32_MAX >> 4)) {
+      /* Cannot be a valid PDU, let the dissector report it */
+      return avail;
+    }
     bit_offset += 8*type_length;
     msg_len = (bit_offset + 7) >> 3;
     if (is_fragmented) {
       /* Next length field will take 1 or 2 bytes; let's ask for the maximum */
       msg_len += 2;
     }
-    if (msg_len > tvb_length) {
-      pinfo->desegment_offset = 0;
-      pinfo->desegment_len = msg_len - tvb_length;
-      return tvb_captured_length(tvb);
+    if (msg_len > avail) {
+      return msg_len;
     }
   } while (is_fragmented);
 
-  return dissect_sabp(tvb, pinfo, tree, data);
+  return msg_len;
+}
+
+static int
+dissect_sabp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
+{
+  tcp_dissect_pdus(tvb, pinfo, tree, true, 5, get_sabp_tcp_pdu_len, dissect_sabp, data);
+  return tvb_captured_length(tvb);
 }
 
 /*--- proto_register_sabp -------------------------------------------*/
@@ -2225,11 +2304,18 @@ void proto_register_sabp(void) {
   };
 
 
+  static ei_register_info ei[] = {
+    { &ei_sabp_too_deep, { "sabp.too_deep", PI_MALFORMED, PI_ERROR, "Information elements nested too deeply", EXPFILL }}
+  };
+  expert_module_t *expert_sabp;
+
   /* Register protocol */
   proto_sabp = proto_register_protocol("UTRAN IuBC interface SABP signaling", "SABP", "sabp");
   /* Register fields and subtrees */
   proto_register_field_array(proto_sabp, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+  expert_sabp = expert_register_protocol(proto_sabp);
+  expert_register_field_array(expert_sabp, ei, array_length(ei));
 
   /* Register dissector */
   sabp_handle = register_dissector("sabp", dissect_sabp, proto_sabp);

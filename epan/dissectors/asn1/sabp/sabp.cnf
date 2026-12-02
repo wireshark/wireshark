@@ -177,7 +177,7 @@ Error-Indication                       N sabp.proc.imsg id-Error-Indication
 	if (!parameter_tvb)
 		return offset;
 	subtree = proto_item_add_subtree(actx->created_item, ett_sabp_cbs_data_coding);
-	sms_encoding = dissect_cbs_data_coding_scheme(parameter_tvb, actx->pinfo, subtree, 0);
+	sabp_set_sms_encoding(actx->pinfo, dissect_cbs_data_coding_scheme(parameter_tvb, actx->pinfo, subtree, 0));
 
 #.FN_BODY Message-Identifier VAL_PTR = &parameter_tvb
  tvbuff_t *parameter_tvb=NULL;
