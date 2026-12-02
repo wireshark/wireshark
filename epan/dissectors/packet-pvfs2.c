@@ -29,6 +29,8 @@
 #include <epan/strutil.h>
 #include <epan/expert.h>
 #include <epan/charsets.h>
+#include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include <wsutil/ws_roundup.h>
 #include "packet-tcp.h"
 
@@ -288,6 +290,10 @@ static unsigned get_pvfs_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
 	 * Get the length of the PVFS-over-TCP packet. Ignore top 32 bits
 	 */
 	plen = tvb_get_letohl(tvb, offset + 16);
+
+	/* A length that wraps is bogus: 0 is below the minimum PDU length */
+	if (plen > UINT32_MAX - 24)
+		return 0;
 
 	return plen+24;
 }
@@ -2875,6 +2881,7 @@ static wmem_map_t *pvfs2_io_tracking_value_table;
 
 typedef struct pvfs2_io_tracking_key
 {
+	uint32_t conv_index;
 	uint64_t tag;
 } pvfs2_io_tracking_key_t;
 
@@ -2892,7 +2899,7 @@ pvfs2_io_tracking_equal(const void *k1, const void *k2)
 	const pvfs2_io_tracking_key_t *key1 = (const pvfs2_io_tracking_key_t *) k1;
 	const pvfs2_io_tracking_key_t *key2 = (const pvfs2_io_tracking_key_t *) k2;
 
-	return (key1->tag == key2->tag);
+	return (key1->conv_index == key2->conv_index && key1->tag == key2->tag);
 }
 
 static unsigned
@@ -2900,16 +2907,17 @@ pvfs2_io_tracking_hash(const void *k)
 {
 	const pvfs2_io_tracking_key_t *key = (const pvfs2_io_tracking_key_t *) k;
 
-	return (unsigned) ((key->tag >> 32) ^ ((uint32_t) key->tag));
+	return (unsigned) ((key->tag >> 32) ^ ((uint32_t) key->tag) ^ key->conv_index);
 }
 
 static pvfs2_io_tracking_value_t *
-pvfs2_io_tracking_new_with_tag(uint64_t tag, uint32_t num)
+pvfs2_io_tracking_new_with_tag(uint32_t conv_index, uint64_t tag, uint32_t num)
 {
 	pvfs2_io_tracking_value_t *value;
 	pvfs2_io_tracking_key_t *newkey;
 
 	newkey = wmem_new0(wmem_file_scope(), pvfs2_io_tracking_key_t);
+	newkey->conv_index = conv_index;
 	newkey->tag = tag;
 
 	value = wmem_new0(wmem_file_scope(), pvfs2_io_tracking_value_t);
@@ -2932,6 +2940,7 @@ dissect_pvfs_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
 	uint64_t tag;
 	uint32_t server_op;
 	pvfs2_io_tracking_value_t *val = NULL;
+	bool is_flow = false;
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "PVFS");
 
@@ -2964,37 +2973,68 @@ dissect_pvfs_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
 	/* Lookahead to get server_op (invalid if frame contains flow data) */
 	server_op = tvb_get_letohl(tvb, offset + 8);
 
-	if (mode == TCP_MODE_UNEXP)
+	if (!PINFO_FD_VISITED(pinfo))
 	{
-		/* Add entry to tracking table for PVFS_SERV_IO request */
-		if ((server_op == PVFS_SERV_IO) && !pinfo->fd->visited)
-			val = pvfs2_io_tracking_new_with_tag(tag, pinfo->num);
+		/* Only the first pass updates the tracking table, which is
+		 * keyed by conversation and tag. */
+		conversation_t *conv = find_or_create_conversation(pinfo);
+
+		if (mode == TCP_MODE_UNEXP)
+		{
+			/* Add entry to tracking table for PVFS_SERV_IO request */
+			if (server_op == PVFS_SERV_IO)
+				val = pvfs2_io_tracking_new_with_tag(conv->conv_index, tag, pinfo->num);
+		}
+		else
+		{
+			pvfs2_io_tracking_key_t key;
+
+			memset(&key, 0, sizeof(key));
+			key.conv_index = conv->conv_index;
+			key.tag = tag;
+
+			val = (pvfs2_io_tracking_value_t *)wmem_map_lookup(pvfs2_io_tracking_value_table, &key);
+
+			/* If this frame contains a known PVFS_SERV_IO tag, track it */
+			if (val)
+			{
+				/* If response HAS NOT been seen, mark this frame as response */
+				if (val->response_frame_num == 0)
+					val->response_frame_num = pinfo->num;
+				else
+				{
+					/* If response HAS been seen, this frame is flow data */
+					if (val->flow_frame_num == 0)
+						val->flow_frame_num = pinfo->num;
+				}
+			}
+		}
+
+		if (val && (val->flow_frame_num == pinfo->num))
+		{
+			/* Remember the decision for later passes */
+			wmem_map_t *flow_tags = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_pvfs, 0);
+			uint64_t *flow_tag;
+
+			if (!flow_tags)
+			{
+				flow_tags = wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
+				p_add_proto_data(wmem_file_scope(), pinfo, proto_pvfs, 0, flow_tags);
+			}
+			flow_tag = wmem_new(wmem_file_scope(), uint64_t);
+			*flow_tag = tag;
+			wmem_map_insert(flow_tags, flow_tag, flow_tag);
+			is_flow = true;
+		}
 	}
 	else
 	{
-		pvfs2_io_tracking_key_t key;
+		wmem_map_t *flow_tags = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_pvfs, 0);
 
-		memset(&key, 0, sizeof(key));
-		key.tag = tag;
-
-		val = (pvfs2_io_tracking_value_t *)wmem_map_lookup(pvfs2_io_tracking_value_table, &key);
-
-		/* If this frame contains a known PVFS_SERV_IO tag, track it */
-		if (val && !pinfo->fd->visited)
-		{
-			/* If response HAS NOT been seen, mark this frame as response */
-			if (val->response_frame_num == 0)
-				val->response_frame_num = pinfo->num;
-			else
-			{
-				/* If response HAS been seen, this frame is flow data */
-				if (val->flow_frame_num == 0)
-					val->flow_frame_num = pinfo->num;
-			}
-		}
+		is_flow = flow_tags && wmem_map_contains(flow_tags, &tag);
 	}
 
-	if (val && (val->flow_frame_num == pinfo->num))
+	if (is_flow)
 	{
 		/* This frame is marked as being flow data */
 		col_set_str(pinfo->cinfo, COL_INFO, "PVFS flow data");
