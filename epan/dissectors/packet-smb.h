@@ -259,6 +259,7 @@ typedef struct smb_info {
   smb_saved_info_t *sip;	/* smb_saved_info_t, if any, for this */
   conv_tables_t	   *ct;
   proto_tree *smbtree;
+  unsigned andx_count;		/* commands dissected so far in this SMB (AndX chain bound) */
 } smb_info_t;
 
 /*

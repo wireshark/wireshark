@@ -903,6 +903,7 @@ static expert_field ei_smb_info_level_unknown;
 static expert_field ei_smb_info_level_not_understood;
 static expert_field ei_smb_ea_list_length_too_short;
 static expert_field ei_smb_dfs_referral_string_past_end;
+static expert_field ei_smb_andx_chain_too_long;
 
 static int smb_tap;
 static int smb_eo_tap;
@@ -18548,6 +18549,32 @@ static const smb_function smb_dissector[256] = {
 	/* 0xff */  {dissect_unknown, dissect_unknown},
 };
 
+/* Upper bound on the number of commands chained with AndX in one SMB */
+#define SMB_MAX_ANDX_CHAIN 64
+
+/*
+ * Call a command dissector with the dissection depth raised, and restore
+ * the depth even if the dissector throws an exception (NBSS goes on with
+ * the next PDU of the frame after catching it).
+ */
+static int
+dissect_smb_command_depth(int (*dissector)(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_tree *smb_tree, smb_info_t *si),
+	tvbuff_t *tvb, packet_info *pinfo, proto_tree *cmd_tree, int offset, proto_tree *smb_tree, smb_info_t *si)
+{
+	volatile int new_offset = offset;
+
+	increment_dissection_depth(pinfo);
+	TRY {
+		new_offset = (*dissector)(tvb, pinfo, cmd_tree, offset, smb_tree, si);
+	}
+	FINALLY {
+		decrement_dissection_depth(pinfo);
+	}
+	ENDTRY;
+
+	return new_offset;
+}
+
 static int
 dissect_smb_command(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *smb_tree, uint8_t cmd, smb_info_t *si)
 {
@@ -18559,6 +18586,12 @@ dissect_smb_command(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *s
 		proto_item *cmd_item;
 		proto_tree *cmd_tree;
 		int (*dissector)(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_tree *smb_tree, smb_info_t *si);
+
+		if (++si->andx_count > SMB_MAX_ANDX_CHAIN) {
+			/* Stop following the AndX chain */
+			proto_tree_add_expert(smb_tree, pinfo, &ei_smb_andx_chain_too_long, tvb, offset, 0);
+			return offset;
+		}
 
 		proto_item_append_text(smb_tree, ", %s %s (0x%02x)",
 			val_to_str_ext_const(si->cmd, &smb_cmd_vals_ext, "Unknown"),
@@ -18589,9 +18622,7 @@ dissect_smb_command(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *s
 			smb_dissector[cmd].request : smb_dissector[cmd].response;
 
 		/* AndX commands recurse back into this function */
-		increment_dissection_depth(pinfo);
-		offset = (*dissector)(tvb, pinfo, cmd_tree, offset, smb_tree, si);
-		decrement_dissection_depth(pinfo);
+		offset = dissect_smb_command_depth(dissector, tvb, pinfo, cmd_tree, offset, smb_tree, si);
 
 		if (!tvb_offset_exists(tvb, offset-1)) {
 			THROW(ReportedBoundsError);
@@ -22627,6 +22658,7 @@ proto_register_smb(void)
 		{ &ei_smb_info_level_not_understood, { "smb.info_level_not_understood", PI_PROTOCOL, PI_WARN, "Information level not understood", EXPFILL }},
 		{ &ei_smb_ea_list_length_too_short, { "smb.ea_length_too_short", PI_PROTOCOL, PI_ERROR, "EA list length too short - must be >= 4", EXPFILL }},
 		{ &ei_smb_dfs_referral_string_past_end, { "smb.dfs_referral_string_past_end", PI_MALFORMED, PI_ERROR, "DFS referral string extends past the end of the transaction data", EXPFILL }},
+		{ &ei_smb_andx_chain_too_long, { "smb.andx_chain_too_long", PI_PROTOCOL, PI_WARN, "Too many chained AndX commands, the rest of the chain is not dissected", EXPFILL }},
 	};
 
 	module_t *smb_module;
