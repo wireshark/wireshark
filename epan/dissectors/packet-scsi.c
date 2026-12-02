@@ -983,7 +983,7 @@ scsistat_packet(void *pss, packet_info *pinfo, epan_dissect_t *edt _U_, const vo
         return TAP_PACKET_DONT_REDRAW;
     }
     /* we are only interested in a specific commandset */
-    if ( (!ri->itl) || ((ri->itl->cmdset&SCSI_CMDSET_MASK) != tap_data->cmdset) ) {
+    if ( (!ri->itl) || ((ri->cmdset&SCSI_CMDSET_MASK) != tap_data->cmdset) ) {
         return TAP_PACKET_DONT_REDRAW;
     }
     /* check that the opcode looks sane */
@@ -2781,12 +2781,14 @@ static int scsi_def_devtype = SCSI_DEV_SBC;
 
 
 typedef struct _cmdset_t {
+    uint8_t cmdset;
     int                     hf_opcode;
     value_string_ext       *cdb_vals_ext;
     const scsi_cdb_table_t *cdb_table;
 } cmdset_t;
 
-static cmdset_t *get_cmdset_data(wmem_allocator_t *pool, itlq_nexus_t *itlq, itl_nexus_t *itl);
+static cmdset_t *get_cmdset_data(wmem_allocator_t *pool, packet_info *pinfo, itlq_nexus_t *itlq, itl_nexus_t *itl, bool is_cdb);
+static uint8_t get_task_cmdset(packet_info *pinfo, itlq_nexus_t *itlq, itl_nexus_t *itl, bool is_cdb);
 
 static void
 dissect_naa_designator(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, unsigned offset, unsigned len)
@@ -2841,7 +2843,7 @@ dissect_scsi_evpd(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
 
     if (tree) {
         pcode = tvb_get_uint8(tvb, offset+1);
-        plen = tvb_get_uint8(tvb, offset+3);
+        plen = tvb_get_ntohs(tvb, offset+2);
         evpd_tree = proto_tree_add_subtree_format(tree, tvb, offset, plen+4,
                                  ett_scsi_page, NULL, "Page Code: %s",
                                  val_to_str(pinfo->pool, pcode, scsi_evpd_pagecode_val,
@@ -3264,7 +3266,7 @@ dissect_spc_inquiry(tvbuff_t *tvb_a, packet_info *pinfo,
          * INQUIRY response with device type information; add device type
          * to list of known devices & their types if not already known.
          */
-        if (cdata && cdata->itl) {
+        if (cdata && cdata->itl && !PINFO_FD_VISITED(pinfo)) {
             cdata->itl->cmdset = tvb_get_uint8(tvb_a, offset_a)&SCSI_DEV_BITS;
         }
     }
@@ -3940,7 +3942,7 @@ dissect_scsi_blockdescs(tvbuff_t *tvb, packet_info *pinfo _U_,
             proto_tree_add_item(scsi_tree, hf_scsi_blockdescs_block_length32, tvb, offset, 4, ENC_BIG_ENDIAN);
             offset += 4;
         } else {
-            if ((cdata->itl->cmdset&SCSI_CMDSET_MASK) == SCSI_DEV_SBC) {
+            if ((cdata->cmdset&SCSI_CMDSET_MASK) == SCSI_DEV_SBC) {
                 if (tvb_reported_length_remaining(tvb, offset)<4)
                     return;
                 proto_tree_add_item(scsi_tree, hf_scsi_blockdescs_no_of_blocks32, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -4587,7 +4589,7 @@ dissect_spc_modeselect6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         if (payload_len < 1)
             return;
-        switch (cdata->itl->cmdset&SCSI_CMDSET_MASK) {
+        switch (cdata->cmdset&SCSI_CMDSET_MASK) {
 
         case SCSI_DEV_SBC:
             proto_tree_add_item(tree, hf_scsi_modesel_dev_sbc_medium_type, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -4622,7 +4624,7 @@ dissect_spc_modeselect6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         /* offset points to the start of the mode page */
         while ((payload_len > 0) && tvb_bytes_exist(tvb, offset, 2)) {
-            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->itl->cmdset&SCSI_CMDSET_MASK);
+            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->cmdset&SCSI_CMDSET_MASK);
             offset += plen;
             payload_len -= plen;
         }
@@ -4662,7 +4664,7 @@ dissect_spc_modeselect10(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
          * Page (s)
          *    - Page code, Page length, Page Parameters
          */
-        if (payload_len < 1)
+        if (payload_len < 2)
             return;
         proto_tree_add_item(tree, hf_scsi_modesel_mode_data_length16, tvb, offset, 2, ENC_BIG_ENDIAN);
         offset += 2;
@@ -4674,7 +4676,7 @@ dissect_spc_modeselect10(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             return;
         if (!cdata->itl)
             return;
-        switch (cdata->itl->cmdset&SCSI_CMDSET_MASK) {
+        switch (cdata->cmdset&SCSI_CMDSET_MASK) {
 
         case SCSI_DEV_SBC:
             proto_tree_add_item(tree, hf_scsi_modesel_dev_sbc_medium_type, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -4716,7 +4718,7 @@ dissect_spc_modeselect10(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         /* offset points to the start of the mode page */
         while ((payload_len > 0) && tvb_bytes_exist(tvb, offset, 2)) {
-            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->itl->cmdset&SCSI_CMDSET_MASK);
+            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->cmdset&SCSI_CMDSET_MASK);
             offset += plen;
             payload_len -= plen;
         }
@@ -4743,7 +4745,7 @@ dissect_scsi_pagecode(tvbuff_t *tvb, packet_info *pinfo _U_,
          * device types; try to interpret it based on what we deduced,
          * or were told, the device type is.
          */
-        switch (cdata->itl->cmdset&SCSI_CMDSET_MASK) {
+        switch (cdata->cmdset&SCSI_CMDSET_MASK) {
         case SCSI_DEV_SBC:
             hf_pagecode = hf_scsi_sbcpagecode;
             break;
@@ -4846,7 +4848,7 @@ dissect_spc_modesense6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         /* offset points to the start of the mode page */
         while ((tot_len > 0) && tvb_bytes_exist(tvb, offset, 2)) {
-            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->itl->cmdset&SCSI_CMDSET_MASK);
+            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->cmdset&SCSI_CMDSET_MASK);
             offset += plen;
             tot_len -= plen;
         }
@@ -4936,7 +4938,7 @@ dissect_spc_modesense10(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
         /* offset points to the start of the mode page */
         while ((tot_len > 0) && tvb_bytes_exist(tvb, offset, 2)) {
-            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->itl->cmdset&SCSI_CMDSET_MASK);
+            plen = dissect_scsi_modepage(tvb, pinfo, tree, offset, cdata->cmdset&SCSI_CMDSET_MASK);
             offset += plen;
             tot_len -= plen;
         }
@@ -5376,7 +5378,7 @@ dissect_spc_mgmt_protocol_in(tvbuff_t *tvb_a, packet_info *pinfo _U_,
             return;
         }
 
-        csdata = get_cmdset_data(pinfo->pool, cdata->itlq, cdata->itl);
+        csdata = get_cmdset_data(pinfo->pool, pinfo, cdata->itlq, cdata->itl, false);
 
         it = proto_tree_add_uint(tree, hf_scsi_mpi_service_action, tvb_a, 0, 0, cdata->itlq->flags & 0x7f);
         proto_item_set_generated(it);
@@ -5754,13 +5756,14 @@ dissect_scsi_rsp(tvbuff_t *tvb, packet_info *pinfo,
     cmdset_t         *csdata;
     scsi_task_data_t *cdata;
 
+    csdata = get_cmdset_data(pinfo->pool, pinfo, itlq, itl, false);
+
     cdata = wmem_new(pinfo->pool, scsi_task_data_t);
     cdata->itl = itl;
     cdata->itlq = itlq;
+    cdata->cmdset = csdata->cmdset;
     cdata->type = SCSI_PDU_TYPE_RSP;
     tap_queue_packet(scsi_tap, pinfo, cdata);
-
-    csdata = get_cmdset_data(pinfo->pool, itlq, itl);
 
     /* Nothing really to do here, just print some stuff passed to us
     */
@@ -5796,7 +5799,7 @@ dissect_scsi_rsp(tvbuff_t *tvb, packet_info *pinfo,
 
 
     if (itl) {
-        ti = proto_tree_add_uint_format(scsi_tree, hf_scsi_inq_devtype, tvb, 0, 0, itl->cmdset&SCSI_CMDSET_MASK, "Command Set:%s (0x%02x) %s", val_to_str(pinfo->pool, itl->cmdset&SCSI_CMDSET_MASK, scsi_devtype_val, "Unknown (%d)"), itl->cmdset&SCSI_CMDSET_MASK,itl->cmdset&SCSI_CMDSET_DEFAULT?"(Using default commandset)":"");
+        ti = proto_tree_add_uint_format(scsi_tree, hf_scsi_inq_devtype, tvb, 0, 0, csdata->cmdset&SCSI_CMDSET_MASK, "Command Set:%s (0x%02x) %s", val_to_str(pinfo->pool, csdata->cmdset&SCSI_CMDSET_MASK, scsi_devtype_val, "Unknown (%d)"), csdata->cmdset&SCSI_CMDSET_MASK,csdata->cmdset&SCSI_CMDSET_DEFAULT?"(Using default commandset)":"");
         proto_item_set_generated(ti);
 
         if (itlq->scsi_opcode != 0xffff) {
@@ -5830,6 +5833,7 @@ dissect_scsi_snsinfo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     cdata = wmem_new(pinfo->pool, scsi_task_data_t);
     cdata->itl = itl;
     cdata->itlq = itlq;
+    cdata->cmdset = get_task_cmdset(pinfo, itlq, itl, false);
     cdata->type = SCSI_PDU_TYPE_SNS;
     tap_queue_packet(scsi_tap, pinfo, cdata);
 
@@ -6146,7 +6150,7 @@ dissect_scsi_cdb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
     opcode = tvb_get_uint8(tvb, offset);
     itlq->scsi_opcode = opcode;
-    csdata = get_cmdset_data(pinfo->pool, itlq, itl);
+    csdata = get_cmdset_data(pinfo->pool, pinfo, itlq, itl, true);
 
 #if 0 /* XXX: devtype never actually used ?? */
     if (devtype_arg != SCSI_DEV_UNKNOWN) {
@@ -6175,6 +6179,7 @@ dissect_scsi_cdb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     cdata = wmem_new(pinfo->pool, scsi_task_data_t);
     cdata->itl = itl;
     cdata->itlq = itlq;
+    cdata->cmdset = csdata->cmdset;
     cdata->type = SCSI_PDU_TYPE_CDB;
     tap_queue_packet(scsi_tap, pinfo, cdata);
 
@@ -6192,7 +6197,7 @@ dissect_scsi_cdb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item_set_generated(ti);
 
     if (itl) {
-        ti = proto_tree_add_uint_format(scsi_tree, hf_scsi_inq_devtype, tvb, 0, 0, itl->cmdset&SCSI_CMDSET_MASK, "Command Set:%s (0x%02x) %s", val_to_str(pinfo->pool, itl->cmdset&SCSI_CMDSET_MASK, scsi_devtype_val, "Unknown (%d)"), itl->cmdset&SCSI_CMDSET_MASK,itl->cmdset&SCSI_CMDSET_DEFAULT?"(Using default commandset)":"");
+        ti = proto_tree_add_uint_format(scsi_tree, hf_scsi_inq_devtype, tvb, 0, 0, csdata->cmdset&SCSI_CMDSET_MASK, "Command Set:%s (0x%02x) %s", val_to_str(pinfo->pool, csdata->cmdset&SCSI_CMDSET_MASK, scsi_devtype_val, "Unknown (%d)"), csdata->cmdset&SCSI_CMDSET_MASK,csdata->cmdset&SCSI_CMDSET_DEFAULT?"(Using default commandset)":"");
         proto_item_set_generated(ti);
     }
 
@@ -6253,13 +6258,13 @@ dissect_scsi_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     }
 
     payload_len = tvb_reported_length(tvb);
+    csdata = get_cmdset_data(pinfo->pool, pinfo, itlq, itl, false);
     cdata = wmem_new(pinfo->pool, scsi_task_data_t);
     cdata->itl = itl;
     cdata->itlq = itlq;
+    cdata->cmdset = csdata->cmdset;
     cdata->type = SCSI_PDU_TYPE_CDB;
     tap_queue_packet(scsi_tap, pinfo, cdata);
-
-    csdata = get_cmdset_data(pinfo->pool, itlq, itl);
 
     old_proto = pinfo->current_proto;
     pinfo->current_proto="SCSI";
@@ -6280,11 +6285,11 @@ dissect_scsi_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     ti = proto_tree_add_uint(scsi_tree, hf_scsi_lun, tvb, 0, 0, itlq->lun);
     proto_item_set_generated(ti);
 
-    ti = proto_tree_add_uint_format(scsi_tree, hf_scsi_inq_devtype, tvb, 0, 0, itl->cmdset&SCSI_CMDSET_MASK,
+    ti = proto_tree_add_uint_format(scsi_tree, hf_scsi_inq_devtype, tvb, 0, 0, csdata->cmdset&SCSI_CMDSET_MASK,
                                     "Command Set:%s (0x%02x) %s",
-                                    val_to_str(pinfo->pool, itl->cmdset&SCSI_CMDSET_MASK, scsi_devtype_val, "Unknown (%d)"),
-                                    itl->cmdset&SCSI_CMDSET_MASK,
-                                    itl->cmdset&SCSI_CMDSET_DEFAULT ? "(Using default commandset)" : "");
+                                    val_to_str(pinfo->pool, csdata->cmdset&SCSI_CMDSET_MASK, scsi_devtype_val, "Unknown (%d)"),
+                                    csdata->cmdset&SCSI_CMDSET_MASK,
+                                    csdata->cmdset&SCSI_CMDSET_DEFAULT ? "(Using default commandset)" : "");
     proto_item_set_generated(ti);
 
     if (itlq->scsi_opcode != 0xffff) {
@@ -6385,6 +6390,10 @@ dissect_the_payload:
         /* reassembly has not yet finished so we don't have a tvb yet */
         goto end_of_payload;
     }
+    if (next_tvb != tvb) {
+        /* The page dissectors must see the reassembled length. */
+        payload_len = (int)tvb_reported_length(next_tvb);
+    }
     if (tree == NULL) {
         /*
          * We have to dissect INQUIRY responses, in order to determine the
@@ -6419,8 +6428,56 @@ end_of_payload:
     pinfo->current_proto = old_proto;
 }
 
+/* The command set used for a task is the one in effect when its CDB was
+ * seen on the first pass; it is remembered per itlq so that later passes
+ * and the data and response of the task decode the same way, whatever
+ * INQUIRY responses came later in the capture. */
+static wmem_map_t *scsi_task_cmdsets;
+
+static void
+scsi_init_protocol(void)
+{
+    scsi_task_cmdsets = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+}
+
+static void
+scsi_cleanup_protocol(void)
+{
+    scsi_task_cmdsets = NULL;
+}
+
+static uint8_t
+get_task_cmdset(packet_info *pinfo, itlq_nexus_t *itlq, itl_nexus_t *itl, bool is_cdb)
+{
+    uint8_t cmdset;
+    void   *val;
+
+    if (!is_cdb && scsi_task_cmdsets &&
+        wmem_map_lookup_extended(scsi_task_cmdsets, itlq, NULL, &val)) {
+        return (uint8_t)GPOINTER_TO_UINT(val);
+    }
+
+    if (itl) {
+        if (itl->cmdset == 0xff && !PINFO_FD_VISITED(pinfo)) {
+            itl->cmdset = scsi_def_devtype|SCSI_CMDSET_DEFAULT;
+        }
+        cmdset = (itl->cmdset == 0xff) ? (scsi_def_devtype|SCSI_CMDSET_DEFAULT) : itl->cmdset;
+    } else {
+        cmdset = scsi_def_devtype;
+    }
+
+    if (is_cdb && scsi_task_cmdsets) {
+        if (!PINFO_FD_VISITED(pinfo)) {
+            wmem_map_insert(scsi_task_cmdsets, itlq, GUINT_TO_POINTER((unsigned)cmdset));
+        } else if (wmem_map_lookup_extended(scsi_task_cmdsets, itlq, NULL, &val)) {
+            cmdset = (uint8_t)GPOINTER_TO_UINT(val);
+        }
+    }
+    return cmdset;
+}
+
 static cmdset_t *
-get_cmdset_data(wmem_allocator_t *pool, itlq_nexus_t *itlq, itl_nexus_t *itl)
+get_cmdset_data(wmem_allocator_t *pool, packet_info *pinfo, itlq_nexus_t *itlq, itl_nexus_t *itl, bool is_cdb)
 {
     cmdset_t *csdata;
     uint8_t   cmdset;
@@ -6430,16 +6487,10 @@ get_cmdset_data(wmem_allocator_t *pool, itlq_nexus_t *itlq, itl_nexus_t *itl)
         DISSECTOR_ASSERT_NOT_REACHED();
     }
 
-    if (itl) {
-        if (itl->cmdset == 0xff) {
-            itl->cmdset = scsi_def_devtype|SCSI_CMDSET_DEFAULT;
-        }
-        cmdset = itl->cmdset;
-    } else {
-        cmdset = scsi_def_devtype;
-    }
+    cmdset = get_task_cmdset(pinfo, itlq, itl, is_cdb);
 
     csdata = wmem_new(pool, cmdset_t);
+    csdata->cmdset = cmdset;
 
     switch(cmdset&SCSI_CMDSET_MASK) {
     case SCSI_DEV_SBC:
@@ -7741,6 +7792,8 @@ proto_register_scsi(void)
                                    "Reassemble fragmented SCSI DATA IN/OUT transfers",
                                    "Whether fragmented SCSI DATA IN/OUT transfers should be reassembled",
                                    &scsi_defragment);
+    register_init_routine(scsi_init_protocol);
+    register_cleanup_routine(scsi_cleanup_protocol);
     reassembly_table_register(&scsi_reassembly_table,
                           &addresses_reassembly_table_functions);
 

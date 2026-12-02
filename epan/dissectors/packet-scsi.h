@@ -85,6 +85,7 @@ typedef struct _scsi_task_data {
     int type;
     itlq_nexus_t *itlq;
     itl_nexus_t *itl;
+    uint8_t cmdset;       /* command set used for this task (as itl_nexus_t.cmdset) */
 } scsi_task_data_t;
 
 
