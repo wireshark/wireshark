@@ -136820,6 +136820,27 @@ class TestDissectRos:
             '%d\t%s\t%s' % (n, n + 1 if n % 2 == 0 else '', n - 1 if n % 2 else '')
             for n in range(10, 30)]
 
+    def test_ros_reused_invokeid(self, cmd_tshark, capture_file, test_env):
+        '''ros_reused_invokeid.pcap.gz is a DAP association with three Read
+        operations that all use invoke ID 1, each followed by its result
+        (requests are frames 8, 10 and 12). Each result is linked to the
+        request right before it (a result used to be linked to the first
+        request with that invoke ID). In two passes the links are the
+        same, and every request knows its response.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ros_reused_invokeid.pcap.gz'), '-Y', 'ros',
+                    '-Tfields', '-eframe.number', '-eros.response_in', '-eros.response_to',
+                ), encoding='utf-8', env=test_env)
+            rows = [r.split('\t') for r in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['8', '9', '10', '11', '12', '13']
+            assert [r[2] for r in rows] == ['', '8', '', '10', '', '12']
+            if passes:
+                assert [r[1] for r in rows] == ['9', '', '11', '', '13', '']
+            else:
+                # the response is not known yet when a request is dissected
+                assert [r[1] for r in rows] == [''] * 6
+
 
 class TestDissectRoughtime:
     '''Roughtime (IETF format on UDP/TCP 5319, Google format on UDP 2002
