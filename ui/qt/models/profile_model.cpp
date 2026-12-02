@@ -1708,7 +1708,7 @@ void ProfileModel::applyChanges()
                 }
             }
 
-            // Save auto switch filter if any
+            // Save the profile settings if there is an auto switch filter
             if (profile->getAutoSwitchFilter().length() > 0)
                 if (!profile_save_settings(profileName, app_env_var_prefix, app_name, &err))
                 {
@@ -1738,13 +1738,12 @@ void ProfileModel::applyChanges()
                 g_free(pf_dir_path2);
             }
 
-            // Save auto switch filter if any
-            if (profile->getAutoSwitchFilter().length() > 0)
-                if (!profile_save_settings(profileName, app_env_var_prefix, app_name, &err))
-                {
-                    simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err);
-                    g_free(err);
-                }
+            // Save the profile settings
+            if (!profile_save_settings(profileName, app_env_var_prefix, app_name, &err))
+            {
+                simple_dialog(ESD_TYPE_ERROR, ESD_BTN_OK, "%s", err);
+                g_free(err);
+            }
 
 
             break;
@@ -1753,7 +1752,7 @@ void ProfileModel::applyChanges()
             // Keep the profile
             profile_add_profile(profileName, profileReference, profile->isGlobal(), profileAutoSwitchFilter);
 
-            // Save auto switch filter
+            // Save the profile settings
             if (profile->isChanged())
                 if (!profile_save_settings(profileName, app_env_var_prefix, app_name, &err))
                 {
@@ -1769,7 +1768,7 @@ void ProfileModel::applyChanges()
             // The rename failed above, keep the old name
             profile_add_profile(profileReference, profileReference, profile->isGlobal(), profileAutoSwitchFilter);
 
-            // Save auto switch filter
+            // Save the profile settings
             if (profile->isChanged())
                 if (!profile_save_settings(profileName, app_env_var_prefix, app_name, &err))
                 {
