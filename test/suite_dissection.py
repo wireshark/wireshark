@@ -141935,6 +141935,31 @@ class TestDissectS1ap:
         assert len(one) > 40000
         assert one == two
 
+    def test_s1ap_ie_nesting(self, cmd_tshark, capture_file, test_env):
+        '''s1ap_ie_nesting.pcap.gz (SCTP PPI 18) has three frames. Frame 1
+        nests the E-RABList IE (id 33) 12 levels deep: the nesting stops at
+        8 levels with "IE nesting too deep" (it used to end in the depth
+        assertion). Frame 2 has 130 Source-ToTarget-TransparentContainer
+        IEs whose cut E-RAB lists throw: each throws, none aborts and no
+        dissection depth is left over. Frame 3 has two chunks: the first
+        throws 7 levels deep, the second is a valid message that is
+        dissected on its own (no "too deep" from the first chunk). One
+        pass and two passes give the same result.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('s1ap_ie_nesting.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = {r.split('\t')[0]: r.split('\t')[1].split(',') for r in stdout.splitlines()}
+            assert rows['1'] == ['IE nesting too deep']
+            assert rows['2'].count('Malformed Packet (Exception occurred)') == 260
+            assert rows['3'] == ['Malformed Packet (Exception occurred)']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('s1ap_ie_nesting.pcap.gz'),
+                    '-Y', 'frame.number == 3', '-V'), encoding='utf-8', env=test_env)
+            # 7 lists in the first chunk, 2 in the second
+            assert stdout.count('E-RABList:') == 9
+
 
 class TestDissectS5066dts:
     '''STANAG 5066 DTS layer (D_PDUs) from the synthetic capture
