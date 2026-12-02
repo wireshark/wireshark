@@ -141493,6 +141493,22 @@ class TestDissectRua:
             lines = self.lines(cmd_tshark, capture_file, test_env, '-Y', flt, '-Tfields', '-eframe.number')
             assert count_output('\n'.join(lines)) > 0, flt
 
+    def test_rua_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''rua_depth_leak.pcap.gz (SCTP PPI 19) holds one packet with 260
+        Connect chunks whose Context-ID is cut (each throws; the dissection
+        depth leaked 2 levels per chunk, which ended in the depth assertion
+        at chunk 251) and a valid Connect as the last chunk. All 260 chunks
+        report an exception and the last chunk is dissected (Context-ID 1),
+        in one pass and in two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rua_depth_leak.pcap.gz'),
+                    '-Tfields', '-e_ws.expert.message', '-erua.Context_ID',
+                ), encoding='utf-8', env=test_env)
+            messages, context_id = stdout.rstrip('\n').split('\t')
+            assert messages.split(',').count('Malformed Packet (Exception occurred)') == 260
+            assert context_id == '000001'
+
 
 class TestDissectRudp:
     '''Reliable UDP from the synthetic capture rudp_coverage.pcap.gz.
