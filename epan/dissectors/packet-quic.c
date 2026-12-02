@@ -451,7 +451,7 @@ struct quic_info_data {
     dissector_handle_t app_datagram_handle;  /**< Application protocol handle for datagrams (NULL if unknown). */
     wmem_map_t     *client_streams; /**< Map from Stream ID -> STREAM info (uint64_t -> quic_stream_state), sent by the client. */
     wmem_map_t     *server_streams; /**< Map from Stream ID -> STREAM info (uint64_t -> quic_stream_state), sent by the server. */
-    wmem_list_t    *streams_list;   /**< Ordered list of QUIC Stream ID in this connection (both directions). Used by "Follow QUIC Stream" functionality */
+    wmem_tree_t    *streams_tree;   /**< Tree keyed by QUIC Stream ID in this connection (both directions, the value is the connection). Used by "Follow QUIC Stream" functionality */
     wmem_map_t     *streams_map;    /**< Map pinfo->num --> First stream in that frame (unsigned -> quic_follow_stream). Used by "Follow QUIC Stream" functionality */
     wmem_map_t     *client_crypto;
     wmem_map_t     *server_crypto;
@@ -5556,13 +5556,12 @@ quic_cleanup(void)
 static void
 quic_streams_add(packet_info *pinfo, quic_info_data_t *quic_info, unsigned stream_id)
 {
-    /* List: ordered list of Stream IDs in this connection */
-    if (!quic_info->streams_list) {
-        quic_info->streams_list = wmem_list_new(wmem_file_scope());
+    /* Tree: ordered Stream IDs in this connection */
+    if (!quic_info->streams_tree) {
+        quic_info->streams_tree = wmem_tree_new(wmem_file_scope());
     }
-    if (!wmem_list_find(quic_info->streams_list, GUINT_TO_POINTER(stream_id))) {
-        wmem_list_insert_sorted(quic_info->streams_list, GUINT_TO_POINTER(stream_id),
-                                wmem_compare_uint);
+    if (!wmem_tree_lookup32(quic_info->streams_tree, stream_id)) {
+        wmem_tree_insert32(quic_info->streams_tree, stream_id, quic_info);
     }
 
     /* Map: first Stream ID for each UDP payload */
@@ -5599,31 +5598,21 @@ bool
 quic_get_stream_id_le(unsigned streamid, unsigned sub_stream_id, unsigned *sub_stream_id_out)
 {
     quic_info_data_t *quic_info;
-    wmem_list_frame_t *curr_entry;
-    unsigned prev_stream_id;
+    uint32_t found_id;
 
     quic_info = get_conn_by_number(streamid);
     if (!quic_info) {
         return false;
     }
-    if (!quic_info->streams_list) {
+    if (!quic_info->streams_tree) {
         return false;
     }
 
-    prev_stream_id = UINT32_MAX;
-    curr_entry = wmem_list_head(quic_info->streams_list);
-    while (curr_entry) {
-        if (GPOINTER_TO_UINT(wmem_list_frame_data(curr_entry)) > sub_stream_id &&
-            prev_stream_id != UINT32_MAX) {
-            *sub_stream_id_out = (unsigned)prev_stream_id;
-            return true;
-        }
-        prev_stream_id = GPOINTER_TO_UINT(wmem_list_frame_data(curr_entry));
-        curr_entry = wmem_list_frame_next(curr_entry);
-    }
-
-    if (prev_stream_id != UINT32_MAX) {
-        *sub_stream_id_out = prev_stream_id;
+    /* The greatest Stream ID that is not above sub_stream_id, or the
+     * lowest one if there is none. */
+    if (wmem_tree_lookup32_le_full(quic_info->streams_tree, sub_stream_id, &found_id) ||
+        wmem_tree_lookup32_ge_full(quic_info->streams_tree, 0, &found_id)) {
+        *sub_stream_id_out = found_id;
         return true;
     }
 
@@ -5634,24 +5623,20 @@ bool
 quic_get_stream_id_ge(unsigned streamid, unsigned sub_stream_id, unsigned *sub_stream_id_out)
 {
     quic_info_data_t *quic_info;
-    wmem_list_frame_t *curr_entry;
+    uint32_t found_id;
 
     quic_info = get_conn_by_number(streamid);
     if (!quic_info) {
         return false;
     }
-    if (!quic_info->streams_list) {
+    if (!quic_info->streams_tree) {
         return false;
     }
 
-    curr_entry = wmem_list_head(quic_info->streams_list);
-    while (curr_entry) {
-        if (GPOINTER_TO_UINT(wmem_list_frame_data(curr_entry)) >= sub_stream_id) {
-            /* StreamIDs are 64 bits long in QUIC, but "Follow Stream" generic code uses unsigned variables */
-            *sub_stream_id_out = GPOINTER_TO_UINT(wmem_list_frame_data(curr_entry));
-            return true;
-        }
-        curr_entry = wmem_list_frame_next(curr_entry);
+    /* StreamIDs are 64 bits long in QUIC, but "Follow Stream" generic code uses unsigned variables */
+    if (wmem_tree_lookup32_ge_full(quic_info->streams_tree, sub_stream_id, &found_id)) {
+        *sub_stream_id_out = found_id;
+        return true;
     }
 
     return false;
