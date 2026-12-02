@@ -132212,6 +132212,31 @@ class TestDissectRaknet:
                 '-eframe.number')
         assert lines == ['21', '24', '29', '49', '50', '51', '53']
 
+    def test_raknet_split_same_frame(self, cmd_tshark, capture_file, test_env):
+        '''raknet_split.pcap.gz: a split message whose two fragments are in
+        one datagram (frame 2) and one whose fragments are in frames 3 and 4.
+        Each is reassembled and dissected once (one Connected Ping) in one
+        pass and in two passes, with the same Info column. Only the second
+        pass can show the "Reassembled in" link of frame 3.'''
+        args = ('-Tfields', '-eframe.number', '-e_ws.col.info', '-eraknet.split.id',
+                '-eraknet.system.message.id', '-eraknet.reassembled.length',
+                '-e_ws.expert.message')
+        cap = capture_file('raknet_split.pcap.gz')
+        one = subprocess.check_output((cmd_tshark, '-r', cap, *args),
+                encoding='utf-8', env=test_env).splitlines()
+        two = subprocess.check_output((cmd_tshark, '-2', '-r', cap, *args),
+                encoding='utf-8', env=test_env).splitlines()
+        assert one == two
+        assert len(one) == 4
+        # One Connected Ping (message ID 0x00) in frame 2, not two.
+        assert one[1].split('\t')[3:5] == ['0x00', '9']
+        assert one[1].split('\t')[1].count('Connected Ping') == 1
+        assert one[2].split('\t')[3] == ''
+        assert one[3].split('\t')[3:5] == ['0x00', '9']
+        linked = subprocess.check_output((cmd_tshark, '-2', '-r', cap, '-Y', 'frame.number == 3',
+                '-Tfields', '-eraknet.reassembled.in'), encoding='utf-8', env=test_env)
+        assert linked.strip() == '4'
+
 
 class TestDissectRanapCoverage:
     '''Synthetic RANAP capture (MTP3, SCCP SSN 142): every RANAP procedure
