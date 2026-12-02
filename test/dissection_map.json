@@ -1271,13 +1271,11 @@
   ],
   "TestDissectDcerpcBudb": [
    "epan/dissectors/dcerpc/budb/packet-dcerpc-budb-template.c",
-   "epan/dissectors/dcerpc/budb/packet-dcerpc-budb.c",
    "epan/dissectors/packet-dcerpc-budb.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
   "TestDissectDcerpcButc": [
    "epan/dissectors/dcerpc/butc/packet-dcerpc-butc-template.c",
-   "epan/dissectors/dcerpc/butc/packet-dcerpc-butc.c",
    "epan/dissectors/packet-dcerpc-butc.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
@@ -4531,8 +4529,7 @@
    "epan/dissectors/packet-ncp.c"
   ],
   "TestDissectNcp2222": [
-   "epan/dissectors/packet-ncp.c",
-   "epan/dissectors/packet-ncp2222.c"
+   "epan/dissectors/packet-ncp.c"
   ],
   "TestDissectNcpNmas": [
    "epan/dissectors/packet-json.c",
@@ -5098,6 +5095,7 @@
    "epan/dissectors/packet-xml.c"
   ],
   "TestDissectPcapngBlock": [
+   "epan/dissectors/packet-exported_pdu.c",
    "epan/dissectors/packet-pcapng_block.c"
   ],
   "TestDissectPcep": [
@@ -5178,6 +5176,7 @@
   ],
   "TestDissectPim": [
    "epan/dissectors/packet-igmp.c",
+   "epan/dissectors/packet-pcap_pktdata.c",
    "epan/dissectors/packet-pim.c"
   ],
   "TestDissectPingPongProtocol": [
@@ -5339,7 +5338,8 @@
    "plugins/epan/profinet/packet-dcom-cba-acco.c"
   ],
   "TestDissectProtobuf": [
-   "epan/dissectors/packet-protobuf.c"
+   "epan/dissectors/packet-protobuf.c",
+   "epan/dissectors/packet-sparkplug.c"
   ],
   "TestDissectProtobufCoverage": [
    "epan/dissectors/packet-protobuf.c",
@@ -5405,7 +5405,9 @@
    "epan/dissectors/packet-pw-satop.c"
   ],
   "TestDissectQ2931": [
-   "epan/dissectors/packet-q2931.c"
+   "epan/dissectors/packet-q2931.c",
+   "epan/dissectors/packet-q931.c",
+   "epan/dissectors/packet-q933.c"
   ],
   "TestDissectQ708": [
    "epan/dissectors/packet-m3ua.c",
@@ -5414,8 +5416,10 @@
   ],
   "TestDissectQ931": [
    "epan/dissectors/packet-json.c",
+   "epan/dissectors/packet-q2931.c",
    "epan/dissectors/packet-q931.c",
    "epan/dissectors/packet-q932.c",
+   "epan/dissectors/packet-q933.c",
    "epan/dissectors/packet-qsig.c"
   ],
   "TestDissectQ932": [
@@ -5432,6 +5436,8 @@
   ],
   "TestDissectQ933": [
    "epan/dissectors/packet-json.c",
+   "epan/dissectors/packet-q2931.c",
+   "epan/dissectors/packet-q931.c",
    "epan/dissectors/packet-q933.c"
   ],
   "TestDissectQcdiag": [
@@ -5450,6 +5456,7 @@
    "epan/dissectors/packet-nas_5gs.c",
    "epan/dissectors/packet-nas_eps.c",
    "epan/dissectors/packet-nr-rrc.c",
+   "epan/dissectors/packet-qcdiag.c",
    "epan/dissectors/packet-qcdiag_log.c",
    "epan/dissectors/packet-rrc.c",
    "epan/dissectors/packet-umts_rlc.c"
@@ -7005,6 +7012,9 @@
    "epan/dissectors/packet-rtcp.c",
    "epan/dissectors/packet-rtp.c",
    "plugins/epan/unistim/packet-unistim.c"
+  ],
+  "TestDissectUrBackup": [
+   "epan/dissectors/packet-urbackup.c"
   ],
   "TestDissectUsb": [
    "epan/dissectors/packet-bluetooth.c",
