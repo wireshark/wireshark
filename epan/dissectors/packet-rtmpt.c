@@ -78,6 +78,8 @@
 #include <epan/prefs.h>
 #include <epan/to_str.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
+#include <epan/show_exception.h>
 #include "packet-tcp.h"
 
 #define MAX_AMF_ITERATIONS 1000
@@ -791,7 +793,8 @@ rtmpt_get_amf_param(wmem_allocator_t* allocator, tvbuff_t *tvb, int offset, prot
                                 if (remain < 2+iPropLength+3)
                                         break;
 
-                                if (tvb_strneql(tvb, offset+2, prop, strlen(prop)) == 0) {
+                                if (iPropLength == strlen(prop) &&
+                                    tvb_strneql(tvb, offset+2, prop, strlen(prop)) == 0) {
                                         if (tvb_get_uint8(tvb, offset+2+iPropLength) != AMF0_STRING)
                                                 break;
 
@@ -1411,7 +1414,6 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                         proto_item_append_text(ti, " reference %u", iIntegerValue >> 1);
                         if (parent_ti != NULL)
                                 proto_item_append_text(parent_ti, " reference %u", iIntegerValue >> 1);
-                        iValueOffset += iValueLength;
                 }
                 break;
         case AMF3_DATE:
@@ -1675,6 +1677,7 @@ dissect_amf3_value_type(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
                         iValueOffset += iValueLength;
                         iByteArrayValue = (uint8_t *)tvb_memdup(pinfo->pool, tvb, iValueOffset, iArrayLength);
                         proto_tree_add_bytes(val_tree, hf_amf_bytearray, tvb, iValueOffset, iArrayLength, iByteArrayValue);
+                        iValueOffset += iArrayLength;
                         proto_item_append_text(ti, " %s", bytes_to_str(pinfo->pool, iByteArrayValue, iArrayLength));
                         if (parent_ti != NULL)
                                 proto_item_append_text(parent_ti, " %s", bytes_to_str(pinfo->pool, iByteArrayValue, iArrayLength));
@@ -1969,7 +1972,7 @@ dissect_rtmpt_body_aggregate(tvbuff_t *tvb, packet_info *pinfo, int offset, prot
 /* The main dissector for unchunked packets */
 
 static void
-dissect_rtmpt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rtmpt_conv_t *rconv, int cdir, rtmpt_packet_t *tp)
+dissect_rtmpt_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rtmpt_conv_t *rconv, int cdir, rtmpt_packet_t *tp)
 {
         int         offset         = 0;
 
@@ -2155,6 +2158,23 @@ dissect_rtmpt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rtmpt_conv_t 
 }
 
 /* Unchunk a data stream into individual RTMP packets */
+
+/*
+ * Dissect one unchunked message; an exception in its body must not
+ * keep the remaining messages of the segment from being unchunked and
+ * registered.
+ */
+static void
+dissect_rtmpt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rtmpt_conv_t *rconv, int cdir, rtmpt_packet_t *tp)
+{
+        TRY {
+                dissect_rtmpt_message(tvb, pinfo, tree, rconv, cdir, tp);
+        }
+        CATCH_NONFATAL_ERRORS {
+                show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
+        }
+        ENDTRY;
+}
 
 static void
 dissect_rtmpt_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, rtmpt_conv_t *rconv, int cdir, uint32_t seq, uint32_t lastackseq)
