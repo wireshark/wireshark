@@ -196,6 +196,7 @@ static GHashTable *pbf_hf_hash;
 static dissector_table_t protobuf_field_subdissector_table;
 
 static dissector_handle_t protobuf_handle;
+static dissector_handle_t protobuf_media_type_handle;
 
 /* store varint tvb info */
 typedef struct {
@@ -1103,11 +1104,19 @@ dissect_one_protobuf_field(tvbuff_t *tvb, unsigned* offset, unsigned maxlen, pac
     case PROTOBUF_WIRETYPE_FIXED64: /* fixed 64-bit type, format: tag + 64-bit-value */
         /* get value length and real value */
         value_length = 8;
+        if (value_length > maxlen - tag_length) {
+            expert_add_info(pinfo, ti_wire, &ei_protobuf_failed_parse_field);
+            return false;
+        }
         value_uint64 = tvb_get_letoh64(tvb, *offset);
         break;
 
     case PROTOBUF_WIRETYPE_FIXED32: /* fixed 32-bit type, format: tag + 32-bit-value */
         value_length = 4;
+        if (value_length > maxlen - tag_length) {
+            expert_add_info(pinfo, ti_wire, &ei_protobuf_failed_parse_field);
+            return false;
+        }
         value_uint64 = tvb_get_letohl(tvb, *offset);
         break;
 
@@ -1166,7 +1175,7 @@ dissect_one_protobuf_field(tvbuff_t *tvb, unsigned* offset, unsigned maxlen, pac
                 }
             }
         }
-        if (is_repeated && is_packed) {
+        if (is_repeated && is_packed && wire_type == PROTOBUF_WIRETYPE_LENGTH_DELIMITED) {
             dissect_packed_repeated_field_values(tvb, *offset, value_length, pinfo, ti_field,
                 field_type, "", field_desc, dumper);
         } else {
@@ -1943,6 +1952,14 @@ dissect_protobuf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
     return tvb_captured_length(tvb);
 }
 
+/* The media_type table passes a media_content_info_t * as data, not a
+ * message type string. */
+static int
+dissect_protobuf_media_type(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+    return dissect_protobuf(tvb, pinfo, tree, NULL);
+}
+
 static bool
 // NOLINTNEXTLINE(misc-no-recursion)
 load_all_files_in_dir(PbwDescriptorPool* pool, const char* dir_path, unsigned depth)
@@ -2656,6 +2673,8 @@ proto_register_protobuf(void)
     expert_register_field_array(expert_protobuf, ei, array_length(ei));
 
     protobuf_handle = register_dissector("protobuf", dissect_protobuf, proto_protobuf);
+    protobuf_media_type_handle = create_dissector_handle_with_name_and_description(dissect_protobuf_media_type,
+            proto_protobuf, "protobuf_media_type", "ProtoBuf (media_type)");
 }
 
 void
@@ -2677,7 +2696,7 @@ proto_reg_handoff_protobuf(void)
     dissector_add_string("grpc_message_type", "application/grpc-web-text", protobuf_handle);
     dissector_add_string("grpc_message_type", "application/grpc-web-text+proto", protobuf_handle);
 
-    dissector_add_string("media_type", "application/x-protobuf", protobuf_handle);
+    dissector_add_string("media_type", "application/x-protobuf", protobuf_media_type_handle);
 
     proto_http = proto_get_id_by_filter_name("http");
 }
