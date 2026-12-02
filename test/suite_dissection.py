@@ -140392,6 +140392,41 @@ class TestDissectRtpproxyCoverage:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['84\t', '85\t', '89\tng-call-1']
 
+    def test_rtpproxy_query(self, cmd_tshark, capture_file, test_env):
+        '''rtpproxy_query.pcap.gz: a "Q" query with three counters whose
+        cookie 40 more packets reuse, a query with the default counters and
+        one with two counters, then an offer with the "d0" modifier. Only the
+        first packet with the cookie is the reply of the query and has the
+        counters (frames 2, 44, 46); the others are plain replies. "d0" does
+        not take over RTP payload type 0 (frame 49 is PCMU in both passes).
+        No error expert info in one pass and two ("RTPproxy: Split the
+        counters of a query once", "RTPproxy: Fix state handling and the
+        error item length").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtpproxy_query.pcap.gz'),
+                    '-Y', 'rtpproxy.counter.ttl', '-Tfields', '-eframe.number',
+                    '-ertpproxy.counter.ttl', '-ertpproxy.counter.npkts_ina',
+                    '-ertpproxy.counter.nrelayed', '-ertpproxy.counter.ndropped',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '2\t600\t12\t11\t',
+                '44\t600\t12\t1\t0',
+                '46\t600\t12\t\t',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtpproxy_query.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout == ''
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtpproxy_query.pcap.gz'),
+                    '-Y', 'frame.number == 49', '-Tfields', '-e_ws.col.protocol',
+                    '-ertp.p_type', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.startswith('RTP\t0\tPT=ITU-T G.711 PCMU')
+
 
 class TestDissectRtps:
     '''Real-Time Publish-Subscribe (RTPS) from the synthetic capture
