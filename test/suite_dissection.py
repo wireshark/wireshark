@@ -125732,6 +125732,23 @@ class TestDissectPgm:
             ), encoding='utf-8', env=test_env)
         assert stdout.split() == ['17', '36', '39', '44']
 
+    def test_pgm_option_length(self, cmd_tshark, capture_file, test_env):
+        '''pgm_option_length.pcap.gz holds an ODATA packet with a JOIN
+        option of length 12 (the dissector reads 8 bytes of it) followed
+        by a FRAGMENT option. The cursor moves to the next option by the
+        option length, so the FRAGMENT option is decoded from its own
+        first byte: first sequence number 1, offset 2, total length 3.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('pgm_option_length.pcap.gz'),
+                    '-Tfields', '-epgm.opts.join.min_join',
+                    '-epgm.opts.fragment.first_sqn',
+                    '-epgm.opts.fragment.fragment_offset',
+                    '-epgm.opts.fragment.total_length',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.rstrip('\n').split('\t') == ['0x01020304', '0x00000001', '2', '3', '']
+
 
 class TestDissectPgsqlCoverage:
     '''PostgreSQL (TCP 5432 and Exported PDU) from the synthetic capture
