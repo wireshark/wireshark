@@ -133163,6 +133163,28 @@ class TestDissectRdpDrdynvc:
             assert progress[3] == ''                        # too big: no progress
             assert progress[4] == '20-30/30'
 
+    def test_drdynvc_many_creates_zgfx(self, cmd_tshark, capture_file, test_env):
+        '''Capture rdp_drdynvc_zgfxctx.pcapng.gz: 32 Create Requests of channels
+        that never carry compressed PDUs, then a channel with ZGFX compressed PDUs
+        in both directions. The compressed PDUs still decompress and are
+        dissected as CLIPRDR, in one pass and with -2.'''
+        run = lambda *a: subprocess.check_output((cmd_tshark, '-r', capture_file('rdp_drdynvc_zgfxctx.pcapng.gz'), *a),
+                encoding='utf-8', env=test_env, timeout=120)
+        out = []
+        for passes in ((), ('-2',)):
+            stdout = run(*passes, '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number')
+            assert count_output(stdout) == 0
+            out.append(run(*passes, '-Y', 'frame.number >= 12', '-Tfields', '-eframe.number',
+                    '-e_ws.col.protocol', '-e_ws.col.info'))
+        assert out[0] == out[1]
+        rows = [l.split('\t') for l in out[0].splitlines()]
+        assert len(rows) == 72
+        assert sum(1 for r in rows if r[2].startswith('CreateChannel Request(plain')) == 32
+        assert rows[-3:] == [['81', 'CLIPRDR', 'Monitor ready'], ['82', 'CLIPRDR', 'Format list'],
+                ['83', 'CLIPRDR', 'Monitor ready']]
+        assert rows[-6] == ['78', 'DRDYNVC', 'Data']
+
 
 class TestDissectRdpEar:
     '''RDP authentication redirection (RDPEAR) from the synthetic capture
