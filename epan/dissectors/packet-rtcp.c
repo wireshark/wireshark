@@ -2280,7 +2280,8 @@ dissect_rtcp_rtpfb_ccfb_fci( tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
     if (num_of_reported_pkts > 16384)
     {
       expert_add_info(pinfo, metric_blocks_tree, &ei_rtcp_rtpfb_ccfb_too_many_reports);
-      return packet_len;
+      /* Skip to the report timestamp in the last 4 bytes */
+      return packet_len - 4;
     }
 
     for (int i = 0; i < num_of_reported_pkts; i++)
@@ -2527,13 +2528,13 @@ dissect_rtcp_psfb_remb( tvbuff_t *tvb, unsigned offset, proto_tree *rtcp_tree, p
 }
 
 static int
-dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *rtcp_tree, int pkt_len, uint8_t *delta_array, uint16_t *pkt_seq_array)
+dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tree *rtcp_tree, int pkt_len, uint8_t *delta_array, uint16_t *pkt_seq_array, uint32_t max_deltas)
 {
     proto_tree *fci_tree, *pkt_chunk_tree, *recv_delta_tree;
     proto_item *item       = NULL;
-    uint32_t i, pkt_base_seq, pkt_seq_num, pkt_count, delta_index = 0;
+    uint32_t i, pkt_base_seq, pkt_seq_num, pkt_count, delta_limit, delta_index = 0;
     int fci_length        = pkt_len - RTCP_TRANSPORT_CC_HEADER_LENGTH;
-    int padding_length     = offset;
+    int padding_length;
 
     fci_tree = proto_tree_add_subtree_format( rtcp_tree, tvb, offset, fci_length, ett_ssrc, NULL, "Transport-cc" );
 
@@ -2549,6 +2550,10 @@ dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info
     /* reference time */
     proto_tree_add_item( fci_tree, hf_rtcp_rtpfb_transport_cc_fci_ref_time, tvb, offset, 3, ENC_BIG_ENDIAN );
     offset += 3;
+
+    /* Every received packet has a delta of at least one byte, so there can
+     * not be more deltas than the arrays hold (one entry per packet byte) */
+    delta_limit = MIN(pkt_count, max_deltas);
 
     /* feedback packet count */
     proto_tree_add_item( fci_tree, hf_rtcp_rtpfb_transport_cc_fci_fb_pkt_cnt, tvb, offset, 1, ENC_BIG_ENDIAN );
@@ -2586,6 +2591,13 @@ dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info
             {
                 proto_item_append_text( item, " [Run Length Chunk] Packet not received. Length : %d", length);
                 pkt_seq_num += length;
+            }
+            else if ( (chunk & 0x6000) && length > delta_limit - delta_index )
+            {
+                /* More deltas than the packet can hold, stop parsing. */
+                proto_tree_add_expert(pkt_chunk_tree, pinfo, &ei_rtcp_rtpfb_transportcc_bad, tvb, offset, 2);
+                offset += 2;
+                return offset;
             }
             else if ( chunk & 0x2000 )
             {
@@ -2646,7 +2658,7 @@ dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info
                     }
                     else
                     {
-                        if (delta_index >= pkt_count) {
+                        if (delta_index >= delta_limit) {
                             /* Malformed packet (too many status packets). */
                             proto_tree_add_expert(pkt_chunk_tree, pinfo, &ei_rtcp_rtpfb_transportcc_bad, tvb, offset, 2);
                             offset += 2;
@@ -2685,7 +2697,7 @@ dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info
                             break;
 
                         case 1: /*01 Packet received, small delta*/
-                            if (delta_index >= pkt_count) {
+                            if (delta_index >= delta_limit) {
                                 /* Malformed packet (too many status packets). */
                                 proto_tree_add_expert(pkt_chunk_tree, pinfo, &ei_rtcp_rtpfb_transportcc_bad, tvb, offset, 2);
                                 offset += 2;
@@ -2698,7 +2710,7 @@ dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info
                             break;
 
                         case 2: /*10 Packet received, large or negative delta*/
-                            if (delta_index >= pkt_count) {
+                            if (delta_index >= delta_limit) {
                                 /* Malformed packet (too many status packets). */
                                 proto_tree_add_expert(pkt_chunk_tree, pinfo, &ei_rtcp_rtpfb_transportcc_bad, tvb, offset, 2);
                                 offset += 2;
@@ -2769,7 +2781,7 @@ dissect_rtcp_rtpfb_transport_cc_fci( tvbuff_t *tvb, unsigned offset, packet_info
     }
 
     /* padding */
-    padding_length = fci_length - (offset - padding_length);
+    padding_length = pkt_len - (int)offset;   /* what is left of the packet */
     if ( padding_length > 0 )
     {
         proto_tree_add_item( recv_delta_tree, hf_rtcp_rtpfb_transport_cc_fci_recv_delta_padding, tvb, offset, padding_length, ENC_NA );
@@ -2794,13 +2806,15 @@ dissect_rtcp_rtpfb_transport_cc( tvbuff_t *tvb, packet_info *pinfo, proto_tree *
     proto_tree_add_item( rtcp_tree, hf_rtcp_ssrc_media_source, tvb, offset, 4, ENC_BIG_ENDIAN );
     offset += 4;
 
-    /* Allocate once per RTCP packet; only the first delta_index entries are used */
-    delta_array   = wmem_alloc_array(pinfo->pool, uint8_t, 65536);
-    pkt_seq_array = wmem_alloc_array(pinfo->pool, uint16_t, 65536);
+    /* Allocate once per RTCP packet, with an entry for each byte of the
+     * packet (a delta takes at least one byte); only the first delta_index
+     * entries are used */
+    delta_array   = wmem_alloc_array(pinfo->pool, uint8_t, packet_len);
+    pkt_seq_array = wmem_alloc_array(pinfo->pool, uint16_t, packet_len);
 
     while (offset < packet_len)
     {
-        offset = dissect_rtcp_rtpfb_transport_cc_fci( tvb, offset, pinfo, rtcp_tree, packet_len, delta_array, pkt_seq_array);
+        offset = dissect_rtcp_rtpfb_transport_cc_fci( tvb, offset, pinfo, rtcp_tree, packet_len, delta_array, pkt_seq_array, packet_len);
     }
 
     return offset;
@@ -2944,7 +2958,8 @@ dissect_rtcp_psfb( tvbuff_t *tvb, unsigned offset, proto_tree *rtcp_tree,
     offset++;
 
     /* Packet length in 32 bit words MINUS one, 16 bits */
-    num_fci = (tvb_get_ntohs(tvb, offset) - 2);
+    /* The number of FCI words, none if the packet has no room for them */
+    num_fci = (packet_length > 12) ? (packet_length - 12) / 4 : 0;
     offset  = dissect_rtcp_length_field(rtcp_tree, tvb, offset);
 
     /* SSRC of packet sender, 32 bits */
@@ -4619,15 +4634,22 @@ dissect_rtcp_xr(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *
             return offset + packet_len;
         }
 
-        content_length = block_length * 4;
-        proto_item_set_len(block, content_length + 4);
-
-        if (content_length > packet_len) {
-            expert_add_info(pinfo, block, &ei_rtcp_block_length);
+        if (packet_len < 4) {
+            expert_add_info(pinfo, block, &ei_rtcp_missing_block_header);
+            return offset + packet_len;
         }
+
+        content_length = block_length * 4;
 
         offset     += 4;
         packet_len -= 4;
+
+        if (content_length > packet_len) {
+            /* The block does not fit in the packet, use what is left */
+            expert_add_info(pinfo, block, &ei_rtcp_block_length);
+            content_length = packet_len;
+        }
+        proto_item_set_len(block, content_length + 4);
 
         content_tree = proto_tree_add_subtree(xr_block_tree, tvb, offset, content_length, ett_xr_block_contents, NULL, "Contents");
 
@@ -5077,7 +5099,7 @@ static int
 dissect_ms_profile_specific_extensions(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pse_tree, void *data _U_)
 {
     int16_t extension_type;
-    int16_t extension_length;
+    uint16_t extension_length;
     proto_item *pse_item;
     proto_item *item;
     unsigned offset = 0;
@@ -5706,6 +5728,28 @@ rtcp_packet_type_to_tree( int rtcp_packet_type)
     return tree;
 }
 
+/* The smallest length (in bytes) the dissection of an RTCP packet type needs */
+static unsigned
+rtcp_min_packet_length(unsigned packet_type)
+{
+    switch (packet_type) {
+    case RTCP_SR:
+    case RTCP_RR:
+    case RTCP_APP:
+    case RTCP_TOKEN:
+        return 8;
+    case RTCP_RSI:
+        return 20;
+    case RTCP_SDES:
+    case RTCP_BYE:
+    case RTCP_XR:
+    case RTCP_AVB:
+        return 4;
+    default:
+        return 0;
+    }
+}
+
 static int
 dissect_rtcp_common( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_, bool is_srtp )
 {
@@ -5832,6 +5876,8 @@ dissect_rtcp_common( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
         int elem_count;
         unsigned packet_type;
         unsigned packet_length;
+        unsigned full_packet_length;
+        unsigned min_packet_length;
         /*
          * First retrieve the packet_type
          */
@@ -5872,6 +5918,7 @@ dissect_rtcp_common( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
                              offset, 1, ENC_BIG_ENDIAN);
         rtcp_padding_set = RTCP_PADDING( temp_byte );
         padding_offset = offset + packet_length - 1;
+        full_packet_length = packet_length;
 
         padding_item = proto_tree_add_boolean( rtcp_tree, hf_rtcp_padding, tvb,
                                                offset, 1, temp_byte );
@@ -5903,6 +5950,16 @@ dissect_rtcp_common( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
         }
 
         elem_count = RTCP_COUNT( temp_byte );
+
+        min_packet_length = rtcp_min_packet_length(packet_type);
+        if (packet_length < min_packet_length) {
+            /* The type specific dissectors work on lengths
+             * relative to these minimum lengths. */
+            expert_add_info_format(pinfo, ti, &ei_rtcp_length_check,
+                "RTCP packet too short (%u bytes, at least %u needed)", packet_length, min_packet_length);
+            offset += full_packet_length;
+            continue;
+        }
 
         switch ( packet_type ) {
             case RTCP_SR:
