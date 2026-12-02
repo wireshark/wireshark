@@ -115,7 +115,7 @@ typedef struct _rtpproxy_info {
     nstime_t req_time;
     char* callid;
     uint8_t command;  /* Lowercased, to tell what a reply is a reply to */
-    char* counters;   /* The counters a "Q" command asked for, if any */
+    char** counters;  /* The counters a "Q" command asked for, split once; NULL if none */
 } rtpproxy_info_t;
 
 static dissector_handle_t rtcp_handle;
@@ -337,6 +337,9 @@ static const rtpproxy_counter_t rtpproxy_counters[] = {
 };
 
 #define RTPPROXY_DEFAULT_COUNTERS "ttl npkts_ina npkts_ino nrelayed ndropped"
+
+/* RTPPROXY_DEFAULT_COUNTERS split once, at registration */
+static char** rtpproxy_default_counters;
 
 /* Default values */
 #define RTPPROXY_PORT "22222"  /* Not IANA registered */
@@ -758,7 +761,9 @@ rtpproxy_add_tid(bool is_request, tvbuff_t *tvb, packet_info *pinfo, proto_tree 
             wmem_tree_insert_string(rtpproxy_conv->trans, cookie, rtpproxy_info, 0);
         } else {
             rtpproxy_info = (rtpproxy_info_t *)wmem_tree_lookup_string(rtpproxy_conv->trans, cookie, 0);
-            if (rtpproxy_info) {
+            /* A query keeps its first reply: rtpproxy_lookup_query() has to
+             * find the same reply on every pass. */
+            if (rtpproxy_info && ((rtpproxy_info->resp_frame == 0) || (rtpproxy_info->command != 'q'))) {
                 rtpproxy_info->resp_frame = pinfo->num;
             }
         }
@@ -959,7 +964,7 @@ rtpproxy_add_counter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *rtpproxy_tre
  */
 static void
 rtpproxy_add_query_reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *rtpproxy_tree,
-    unsigned offset, unsigned realsize, const char* counters)
+    unsigned offset, unsigned realsize, char** counters)
 {
     unsigned end;
     unsigned sep;
@@ -968,7 +973,7 @@ rtpproxy_add_query_reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *rtpproxy
     char** names;
     const char* name;
 
-    names = wmem_strsplit(pinfo->pool, (counters != NULL) ? counters : RTPPROXY_DEFAULT_COUNTERS, " ", -1);
+    names = (counters != NULL) ? counters : rtpproxy_default_counters;
     /* A reply may well carry more values than the query asked for */
     while ((names != NULL) && (names[nnames] != NULL))
         nnames++;
@@ -1009,6 +1014,8 @@ rtpproxy_lookup_query(rtpproxy_conv_info_t *rtpproxy_conv, const char* cookie, p
         return NULL;
     if (rtpproxy_info->req_frame >= pinfo->num)
         return NULL; /* That's the query itself, or a later one */
+    if ((rtpproxy_info->resp_frame != 0) && (rtpproxy_info->resp_frame != pinfo->num))
+        return NULL; /* The query already has its reply */
     return rtpproxy_info;
 }
 
@@ -1386,8 +1393,11 @@ dissect_rtpproxy(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
              * replies with a fixed set - see rtpproxy_add_query_reply().
              */
             if (tmp == 'q'){
-                if (rtpproxy_info && !rtpproxy_info->counters)
-                    rtpproxy_info->counters = (char*)tvb_get_string_enc(wmem_file_scope(), tvb, offset, realsize - offset, ENC_ASCII);
+                if (rtpproxy_info && !rtpproxy_info->counters && !PINFO_FD_VISITED(pinfo)) {
+                    /* Split once here, not for every reply */
+                    rtpproxy_info->counters = wmem_strsplit(wmem_file_scope(),
+                        (char*)tvb_get_string_enc(pinfo->pool, tvb, offset, realsize - offset, ENC_ASCII), " ", -1);
+                }
                 while (offset < realsize){
                     new_offset = rtpproxy_field_end(tvb, offset, realsize);
                     proto_tree_add_item(rtpproxy_tree, hf_rtpproxy_stat_name, tvb, offset, new_offset - offset, ENC_ASCII);
@@ -1556,6 +1566,8 @@ proto_register_rtpproxy(void)
 {
     module_t *rtpproxy_module;
     expert_module_t* expert_rtpproxy_module;
+
+    rtpproxy_default_counters = wmem_strsplit(wmem_epan_scope(), RTPPROXY_DEFAULT_COUNTERS, " ", -1);
 
     static hf_register_info hf[] = {
         {
