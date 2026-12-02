@@ -132765,6 +132765,29 @@ class TestDissectRdp:
                 '-Y', 'rdp.encryptionMethod', '-Tfields', '-erdp.encryptionMethod', '-E', 'occurrence=f')
         assert stdout.split()[:5] == ['0x00000000', '0x00000002', '0x00000010', '0x00000001', '0x00000008']
 
+    def test_rdp_transport_links(self, cmd_tshark, capture_file, test_env):
+        '''Capture rdp_transport_links.pcapng.gz: MultiTransport requests whose
+        cookies have the same byte sum, tunnels on UDP that carry DRDYNVC data for
+        a channel created on TCP. The data of a tunnel linked to its request is
+        decoded as CLIPRDR; a tunnel nobody requested is not linked; one pass
+        and -2 give the same result. The cap of 10000 links is not tested.'''
+        run = lambda *a: subprocess.check_output((cmd_tshark, '-r', capture_file('rdp_transport_links.pcapng.gz'), *a),
+                encoding='utf-8', env=test_env, timeout=120)
+        out = []
+        for passes in ((), ('-2',)):
+            stdout = run(*passes, '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number')
+            assert count_output(stdout) == 0
+            out.append(run(*passes, '-Y', 'frame.number >= 12', '-Tfields', '-eframe.number',
+                    '-e_ws.col.protocol', '-e_ws.col.info'))
+        assert out[0] == out[1]
+        rows = {l.split('\t')[0]: l.split('\t')[1:] for l in out[0].splitlines()}
+        assert [rows[str(n)] for n in range(12, 18)] == [['RDP', 'MultiTransportRequest']] * 6
+        for n in (24, 25, 28, 29, 32, 33):
+            assert rows[str(n)] == ['CLIPRDR', 'Monitor ready'], n
+        for n in (36, 37):
+            assert rows[str(n)] == ['DRDYNVC', ''], n
+
 
 class TestDissectRdpCliprdr:
     '''RDP clipboard channel (CLIPRDR) from the synthetic capture
