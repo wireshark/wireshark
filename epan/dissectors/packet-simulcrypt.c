@@ -23,6 +23,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/prefs.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
@@ -764,6 +765,33 @@ get_interface (uint16_t type)
 	return interface;
 }
 
+/* ECM datagram interpretations (per offset in the frame) are kept in one
+ * map per frame, from the key to the value, under the constant proto
+ * data key SIMULCRYPT_ECM_MAP_KEY: proto data of a frame is a list, so
+ * one entry per PDU would be quadratic in the number of PDUs in the
+ * frame. */
+#define SIMULCRYPT_ECM_MAP_KEY 0x80000000U
+
+static void *
+simulcrypt_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_simulcrypt, SIMULCRYPT_ECM_MAP_KEY);
+
+    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
+}
+
+static void
+simulcrypt_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_simulcrypt, SIMULCRYPT_ECM_MAP_KEY);
+
+    if (map == NULL) {
+        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_simulcrypt, SIMULCRYPT_ECM_MAP_KEY, map);
+    }
+    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
+}
+
 static void
 dissect_ecmg_parameter_value (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, uint32_t offset,
 			      uint16_t plen, uint16_t ptype, char *pvalue_char)
@@ -790,7 +818,8 @@ dissect_ecmg_parameter_value (proto_tree *tree, tvbuff_t *tvb, packet_info *pinf
 		{
 			if(tab_ecm_inter[i].ca_system_id==ca_system_id)
 			{
-				tab_ecm_inter[i].ecmg_port=pinfo->destport;
+				if (!PINFO_FD_VISITED(pinfo))
+					tab_ecm_inter[i].ecmg_port=pinfo->destport;
 				proto_item_append_text(simulcrypt_item, ", Port %d, Protocol %s",tab_ecm_inter[i].ecmg_port, tab_ecm_inter[i].protocol_name);
 				break;
 			}
@@ -874,18 +903,27 @@ dissect_ecmg_parameter_value (proto_tree *tree, tvbuff_t *tvb, packet_info *pinf
 		break;
 	case SIMULCRYPT_ECMG_ECM_DATAGRAM:
 		simulcrypt_item = proto_tree_add_item(tree, hf_simulcrypt_ecm_datagram, tvb, offset, plen, ENC_NA);
-		/* Test srcport against table of ECMG ports & CA_System_ID for known protocol types */
-		for(i=0;i<ECM_INTERPRETATION_SIZE;i++)
-		{
-			if(tab_ecm_inter[i].ecmg_port==pinfo->srcport) /* ECMG source port */
-			{ /* recognise port & ca_system_id and hence protocol name for ECM datagram */
-				next_tvb = tvb_new_subset_length(tvb, offset, plen);
-				simulcrypt_ecm_datagram_tree = proto_item_add_subtree(simulcrypt_item, ett_simulcrypt_ecm_datagram);
-				if(tab_ecm_inter[i].protocol_handle != NULL)
-				{
-					call_dissector(tab_ecm_inter[i].protocol_handle, next_tvb,pinfo, simulcrypt_ecm_datagram_tree);
+		/* Test srcport against table of ECMG ports & CA_System_ID for known protocol types.
+		 * The ports are learned from earlier frames, so decide on the first pass only
+		 * and remember the result for later passes. */
+		if (!PINFO_FD_VISITED(pinfo)) {
+			for(i=0;i<ECM_INTERPRETATION_SIZE;i++)
+			{
+				if(tab_ecm_inter[i].ecmg_port==pinfo->srcport) {
+					simulcrypt_set_pdu_data(pinfo, offset, GUINT_TO_POINTER(i + 1));
+					break;
 				}
-				break;
+			}
+		}
+		i = GPOINTER_TO_UINT(simulcrypt_get_pdu_data(pinfo, offset));
+		if (i > 0)
+		{ /* recognise port & ca_system_id and hence protocol name for ECM datagram */
+			i--;
+			next_tvb = tvb_new_subset_length(tvb, offset, plen);
+			simulcrypt_ecm_datagram_tree = proto_item_add_subtree(simulcrypt_item, ett_simulcrypt_ecm_datagram);
+			if(tab_ecm_inter[i].protocol_handle != NULL)
+			{
+				call_dissector(tab_ecm_inter[i].protocol_handle, next_tvb,pinfo, simulcrypt_ecm_datagram_tree);
 			}
 		}
 		break;
@@ -949,6 +987,25 @@ dissect_emmg_parameter_value (proto_tree *tree, tvbuff_t *tvb, packet_info *pinf
 }
 
 
+/* Dissect a nested ECM_group; the nesting counters are restored even if
+ * the nested parameters throw. */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_ecm_group_nested(proto_tree *group_tree, proto_item *group_item, packet_info *pinfo,
+			 tvbuff_t *tvb, proto_tree *tree, int offset, int plen, unsigned depth)
+{
+	p_set_proto_depth(pinfo, proto_simulcrypt, depth + 1);
+	increment_dissection_depth(pinfo);
+	TRY {
+		dissect_simulcrypt_data(group_tree, group_item, pinfo, tvb, tree, offset, plen, SIMULCRYPT_EIS_SCS, true);
+	}
+	FINALLY {
+		decrement_dissection_depth(pinfo);
+		p_set_proto_depth(pinfo, proto_simulcrypt, depth);
+	}
+	ENDTRY;
+}
+
 static void
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_eis_parameter_value (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo _U_, uint32_t offset,
@@ -989,11 +1046,7 @@ dissect_eis_parameter_value (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo
 			expert_add_info(pinfo, simulcrypt_item, &ei_simulcrypt_nesting);
 			break;
 		}
-		p_set_proto_depth(pinfo, proto_simulcrypt, depth + 1);
-		increment_dissection_depth(pinfo);
-		dissect_simulcrypt_data(simulcrypt_ecm_group_tree, simulcrypt_item, pinfo, tvb, tree, offset, plen, SIMULCRYPT_EIS_SCS, true);
-		decrement_dissection_depth(pinfo);
-		p_set_proto_depth(pinfo, proto_simulcrypt, depth);
+		dissect_ecm_group_nested(simulcrypt_ecm_group_tree, simulcrypt_item, pinfo, tvb, tree, offset, plen, depth);
 		break;
 	case SIMULCRYPT_EIS_SCG_ID:
 		proto_tree_add_item(tree, hf_simulcrypt_scg_id, tvb, offset, plen, ENC_BIG_ENDIAN);
@@ -1014,7 +1067,8 @@ dissect_eis_parameter_value (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo
 		{
 			if(tab_ecm_inter[i].ca_system_id==ca_system_id)
 			{
-				tab_ecm_inter[i].ecmg_port=pinfo->destport;
+				if (!PINFO_FD_VISITED(pinfo))
+					tab_ecm_inter[i].ecmg_port=pinfo->destport;
 				proto_item_append_text(simulcrypt_item, ", Port %d, Protocol %s",tab_ecm_inter[i].ecmg_port, tab_ecm_inter[i].protocol_name);
 				break;
 			}
@@ -1229,9 +1283,9 @@ dissect_simulcrypt_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 		     pinfo->srcport, pinfo->destport,
 		     val_to_str_ext(pinfo->pool, type, &messagetypenames_ext, "Unknown Type:0x%02x"));
 
-	if (tree)
+	/* Parse the message on every pass, also without a tree: the first
+	 * pass learns the ECMG ports and the protocol of each ECM datagram. */
 	{
-		/* we are being asked for details */
 		uint32_t offset = 0;
 		uint32_t msg_length;
 
