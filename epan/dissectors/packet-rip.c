@@ -303,7 +303,7 @@ proto_register_rip(void)
         },
         { &hf_rip_metric,
             { "Metric", "rip.metric",
-              FT_UINT16, BASE_DEC, NULL, 0,
+              FT_UINT32, BASE_DEC, NULL, 0,
               "Metric for this route", HFILL }
         },
         { &hf_rip_auth,
