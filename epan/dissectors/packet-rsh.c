@@ -18,6 +18,7 @@
 
 #include <epan/packet.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include <epan/prefs.h>
 #include <wsutil/str_util.h>
 
@@ -88,6 +89,13 @@ typedef struct {
     char *command;
 } rsh_hash_entry_t;
 
+/* What was known about the conversation when a frame was first dissected */
+typedef struct {
+    const char *client_username;
+    const char *server_username;
+    const char *command;
+} rsh_frame_info_t;
+
 
 static int
 dissect_rsh(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
@@ -103,6 +111,7 @@ dissect_rsh(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     unsigned offset = 0;
     conversation_t *conversation;
     rsh_hash_entry_t *hash_info;
+    rsh_frame_info_t *frame_info;
 
     conversation = find_or_create_conversation(pinfo);
 
@@ -195,19 +204,34 @@ dissect_rsh(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     /* First, clear the info column */
     col_clear(pinfo->cinfo, COL_INFO);
 
+    /* The usernames and the command are learned from the packets of the
+     * conversation as they are dissected the first time.  Keep what was
+     * known at that point for this frame, so that later passes show the
+     * same Info column. */
+    frame_info = (rsh_frame_info_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_rsh, 0);
+    if(!frame_info){
+        frame_info = wmem_new0(PINFO_FD_VISITED(pinfo) ? pinfo->pool : wmem_file_scope(), rsh_frame_info_t);
+        frame_info->client_username = hash_info->client_username;
+        frame_info->server_username = hash_info->server_username;
+        frame_info->command = hash_info->command;
+        if(!PINFO_FD_VISITED(pinfo)){
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_rsh, 0, frame_info);
+        }
+    }
+
     /* Client username */
-    if(hash_info->client_username && preference_info_show_client_username == true){
-        col_append_fstr(pinfo->cinfo, COL_INFO, "Client username:%s ", hash_info->client_username);
+    if(frame_info->client_username && preference_info_show_client_username == true){
+        col_append_fstr(pinfo->cinfo, COL_INFO, "Client username:%s ", frame_info->client_username);
     }
 
     /* Server username */
-    if(hash_info->server_username && preference_info_show_server_username == true){
-        col_append_fstr(pinfo->cinfo, COL_INFO, "Server username:%s ", hash_info->server_username);
+    if(frame_info->server_username && preference_info_show_server_username == true){
+        col_append_fstr(pinfo->cinfo, COL_INFO, "Server username:%s ", frame_info->server_username);
     }
 
     /* Command */
-    if(hash_info->command && preference_info_show_command == true){
-        col_append_fstr(pinfo->cinfo, COL_INFO, "Command:%s ", hash_info->command);
+    if(frame_info->command && preference_info_show_command == true){
+        col_append_fstr(pinfo->cinfo, COL_INFO, "Command:%s ", frame_info->command);
     }
 
     /* create display subtree for the protocol */
