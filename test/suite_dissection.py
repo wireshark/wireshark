@@ -132834,6 +132834,28 @@ class TestDissectRdpCliprdr:
         assert '55\tFormat list' in lines
         assert '60\tMonitor ready' in lines and '61\tFormat list' in lines
 
+    def test_cliprdr_longnames_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''Capture rdp_cliprdr_longnames.pcapng.gz: Format Lists before the
+        Capabilities PDU that announces long format names are decoded with short
+        names, those after it with long names, in one pass and with -2.'''
+        run = lambda *a: subprocess.check_output((cmd_tshark, '-r', capture_file('rdp_cliprdr_longnames.pcapng.gz'), *a),
+                encoding='utf-8', env=test_env, timeout=120)
+        out = []
+        for passes in ((), ('-2',)):
+            stdout = run(*passes, '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number')
+            assert count_output(stdout) == 0
+            out.append(run(*passes, '-Tfields', '-eframe.number', '-erdp_cliprdr.formatid',
+                    '-erdp_cliprdr.formatshort', '-erdp_cliprdr.formatlong', '-e_ws.col.info'))
+        assert out[0] == out[1]
+        rows = [l.split('\t') for l in out[0].splitlines()]
+        assert [r[0] for r in rows] == ['1', '2', '3', '4', '5', '6']
+        for r in rows[:2]:
+            assert r[2] != '' and r[3] == '' and r[4] == 'Format list'            # short names
+        assert rows[2][4] == rows[3][4] == 'Capabilities'
+        assert rows[4][3] == 'Native,OwnerLink,Long format name ' + 'x' * 40 and rows[4][2] == ''
+        assert rows[5][3] == 'Native'
+
 
 class TestDissectRdpConctrl:
     '''RDP connection control virtual channel ("conctrl") from the synthetic
