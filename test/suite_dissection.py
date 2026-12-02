@@ -133377,6 +133377,29 @@ class TestDissectRdpEgfx:
                 '5\tpduLength is 4, not < 8\t8388608\t',
                 '6\tpduLength is 4096, larger than the remaining data\t8388608\t']
 
+    def test_egfx_capsdatalength_beyond_pdu(self, cmd_tshark, capture_file, test_env):
+        '''Capture egfx_capsadv_wrap.pcapng.gz: Caps advertise and Caps confirm PDUs
+        with a capsDataLength beyond the PDU (0xfffffff8 used to wrap the offset
+        back to the same set). The expert info "capsDataLength is ..., larger than
+        the remaining data" is reported once per bad PDU, valid PDUs have none,
+        in one pass and with -2.'''
+        run = lambda *a: subprocess.check_output((cmd_tshark, '-r', capture_file('egfx_capsadv_wrap.pcapng.gz'), *a),
+                encoding='utf-8', env=test_env, timeout=120)
+        out = []
+        for passes in ((), ('-2',)):
+            out.append(run(*passes, '-Tfields', '-eframe.number', '-e_ws.col.info', '-erdp_egfx.pdulength.invalid',
+                    '-e_ws.expert.message', '-E', 'separator=;'))
+        assert out[0] == out[1]
+        rows = [l.split(';') for l in out[0].splitlines()]
+        assert [r[1] for r in rows] == ['Caps advertise', 'Caps advertise', 'Caps advertise,Caps advertise,Caps advertise,Caps advertise',
+                'Caps advertise', 'Caps confirm', 'Caps confirm']
+        msgs = [r[3] if len(r) > 3 else '' for r in rows]
+        assert msgs[0] == '' and msgs[4] == ''
+        assert msgs[1] == 'capsDataLength is 4294967288, larger than the remaining data'
+        assert msgs[2].count(msgs[1]) == 4
+        assert msgs[3] == 'capsDataLength is 1000, larger than the remaining data'
+        assert msgs[5] == msgs[1]
+
 
 class TestDissectRdpMultitransport:
     '''RDP multitransport tunnel (RDPMT) from the synthetic capture
