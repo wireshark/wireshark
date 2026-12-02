@@ -314,27 +314,33 @@ dissect_slimp3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
 
             proto_tree_add_item(slimp3_tree, hf_slimp3_code_id, tvb, offset+6, 1, ENC_BIG_ENDIAN);
             proto_tree_add_item(slimp3_tree, hf_slimp3_code_bits, tvb, offset+7, 1, ENC_BIG_ENDIAN);
+        }
 
-            i1 = tvb_get_ntohl(tvb, offset+8);
-            /* Check the code to figure out which remote is being used. */
-            if (tvb_get_uint8(tvb, offset+6) == 0x02 &&
-                tvb_get_uint8(tvb, offset+7) == 32) {
-                /* This is the custom SLIMP3 remote. */
+        i1 = tvb_get_ntohl(tvb, offset+8);
+        /* Check the code to figure out which remote is being used. */
+        if (tvb_get_uint8(tvb, offset+6) == 0x02 &&
+            tvb_get_uint8(tvb, offset+7) == 32) {
+            /* This is the custom SLIMP3 remote. */
+            if (tree) {
                 proto_tree_add_item(slimp3_tree, hf_slimp3_infrared_slimp3, tvb, offset+8, 4, ENC_BIG_ENDIAN);
-                col_append_fstr(pinfo->cinfo, COL_INFO, ", SLIMP3: %s",
-                                val_to_str_ext(pinfo->pool, i1, &slimp3_ir_codes_slimp3_ext, "Unknown (0x%0x)"));
             }
-            else if (tvb_get_uint8(tvb, offset+6) == 0xff &&
-                     tvb_get_uint8(tvb, offset+7) == 16) {
-                /* This is a JVC DVD player remote */
+            col_append_fstr(pinfo->cinfo, COL_INFO, ", SLIMP3: %s",
+                            val_to_str_ext(pinfo->pool, i1, &slimp3_ir_codes_slimp3_ext, "Unknown (0x%0x)"));
+        }
+        else if (tvb_get_uint8(tvb, offset+6) == 0xff &&
+                 tvb_get_uint8(tvb, offset+7) == 16) {
+            /* This is a JVC DVD player remote */
+            if (tree) {
                 proto_tree_add_item(slimp3_tree, hf_slimp3_infrared_jvc, tvb, offset+8, 4, ENC_BIG_ENDIAN);
-                col_append_fstr(pinfo->cinfo, COL_INFO, ", JVC: %s",
-                                val_to_str(pinfo->pool, i1, slimp3_ir_codes_jvc, "Unknown (0x%0x)"));
-            } else {
-                /* Unknown code; just write it */
-                proto_tree_add_item(slimp3_tree, hf_slimp3_infrared, tvb, offset+8, 4, ENC_BIG_ENDIAN);
-                col_append_fstr(pinfo->cinfo, COL_INFO, ", 0x%0x", i1);
             }
+            col_append_fstr(pinfo->cinfo, COL_INFO, ", JVC: %s",
+                            val_to_str(pinfo->pool, i1, slimp3_ir_codes_jvc, "Unknown (0x%0x)"));
+        } else {
+            /* Unknown code; just write it */
+            if (tree) {
+                proto_tree_add_item(slimp3_tree, hf_slimp3_infrared, tvb, offset+8, 4, ENC_BIG_ENDIAN);
+            }
+            col_append_fstr(pinfo->cinfo, COL_INFO, ", 0x%0x", i1);
         }
         break;
 
@@ -387,6 +393,8 @@ dissect_slimp3(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _
                     break;
 
                 default:
+                    in_str = false;
+                    lcd_strlen = 0;
                     proto_tree_add_item(slimp3_tree, hf_slimp3_display_unknown, tvb, offset + i1, 2, ENC_BIG_ENDIAN);
                     i1 += 2;
                     break;
