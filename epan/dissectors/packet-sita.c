@@ -114,6 +114,14 @@ dissect_sita(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         NULL
     };
 
+    /* The pseudo-header is only valid for SITA records (not, for example,
+       when called through Exported PDU). */
+    if (pinfo->rec->rec_type != REC_TYPE_PACKET ||
+        pinfo->rec->rec_header.packet_header.pkt_encap != WTAP_ENCAP_SITA) {
+        call_data_dissector(tvb, pinfo, tree);
+        return tvb_captured_length(tvb);
+    }
+
     col_clear(pinfo->cinfo, COL_PROTOCOL);      /* erase the protocol */
     col_clear(pinfo->cinfo, COL_INFO);          /* and info columns so that the next decoder can fill them in */
 
