@@ -10276,11 +10276,8 @@ static unsigned hash_by_participant_guid(const void *key) {
 }
 
 static unsigned hash_by_guid(const void *key) {
-  const endpoint_guid * guid = (const endpoint_guid *) key;
-  if ((guid->fields_present & GUID_HAS_APP_ID) != GUID_HAS_APP_ID)
-    return 0xFFFFFFFF; /* If the app_id is not present, we cannot calculate a hash, so we return a constant value to put all these entries in the same bucket */
-
-  return g_int_hash(&(guid->app_id));
+  /* compare_by_guid() compares the whole structure, so hash all of it */
+  return wmem_strong_hash((const uint8_t *)key, sizeof(endpoint_guid));
 }
 
 static gboolean compare_by_guid(const void *guid_a, const void *guid_b) {
