@@ -1589,6 +1589,15 @@ static bool seskey_find_sid_key(uint64_t sesid, uint8_t *out_seskey,
 /* ExportObject preferences variable */
 static bool eosmb2_take_name_as_fid = false;
 
+/* Hash 64-bit values with the seeded hash, so that every value that the
+   equal function compares takes part in the hash and an attacker cannot
+   make keys collide. */
+static unsigned
+smb2_hash_u64(const uint64_t *values, size_t count)
+{
+	return wmem_strong_hash((const uint8_t *)values, count * sizeof(values[0]));
+}
+
 /* unmatched smb_saved_info structures.
    For unmatched smb_saved_info structures we store the smb_saved_info
    structure using the msg_id field.
@@ -1604,10 +1613,8 @@ static unsigned
 smb2_saved_info_hash_unmatched(const void *k)
 {
 	const smb2_saved_info_t *key = (const smb2_saved_info_t *)k;
-	uint32_t hash;
 
-	hash = (uint32_t) (key->msg_id&0xffffffff);
-	return hash;
+	return smb2_hash_u64(&key->msg_id, 1);
 }
 
 /* matched smb_saved_info structures.
@@ -1625,10 +1632,8 @@ static unsigned
 smb2_saved_info_hash_matched(const void *k)
 {
 	const smb2_saved_info_t *key = (const smb2_saved_info_t *)k;
-	uint32_t hash;
 
-	hash = (uint32_t) (key->msg_id&0xffffffff);
-	return hash;
+	return smb2_hash_u64(&key->msg_id, 1);
 }
 
 /* For Tids of a specific conversation.
@@ -1673,10 +1678,8 @@ static unsigned
 smb2_sesid_info_hash(const void *k)
 {
 	const smb2_sesid_info_t *key = (const smb2_sesid_info_t *)k;
-	uint32_t hash;
 
-	hash = (uint32_t)( ((key->sesid>>32)&0xffffffff)+((key->sesid)&0xffffffff) );
-	return hash;
+	return smb2_hash_u64(&key->sesid, 1);
 }
 
 /*
@@ -1761,10 +1764,8 @@ static unsigned
 smb2_aid_hash(const void *k)
 {
 	const smb2_async_t *key = (const smb2_async_t *)k;
-	uint32_t hash;
 
-	hash = (uint32_t) (key->aid&0xffffffff);
-	return hash;
+	return smb2_hash_u64(&key->aid, 1);
 }
 static int
 smb2_aid_equal(const void *k1, const void *k2)
@@ -1779,15 +1780,12 @@ static unsigned
 smb2_fid_info_hash(const void *k)
 {
 	const smb2_fid_info_t *key = (const smb2_fid_info_t *)k;
-	uint32_t hash;
+	/* The fields that smb2_fid_info_equal() compares. */
+	const uint64_t values[4] = {
+		key->fid_persistent, key->fid_volatile, key->sesid, key->tid
+	};
 
-	if (key->fid_persistent != 0) {
-		hash = (uint32_t)( ((key->fid_persistent>>32)&0xffffffff)+((key->fid_persistent)&0xffffffff) );
-	} else {
-		hash = (uint32_t)( ((key->fid_volatile>>32)&0xffffffff)+((key->fid_volatile)&0xffffffff) );
-	}
-
-	return hash;
+	return smb2_hash_u64(values, array_length(values));
 }
 
 /* Callback for destroying the glib hash tables associated with a conversation
