@@ -83,7 +83,7 @@ dissect_rdp_snd(tvbuff_t *tvb _U_, packet_info *pinfo, proto_tree *parent_tree _
 
 	pduLength = tvb_get_uint32(tvb, offset + 2, ENC_LITTLE_ENDIAN) + 4;
 	nextOffset = offset + pduLength;
-	if (pduLength < 4) {
+	if (pduLength < 4 || pduLength > INT32_MAX) {
 		/* pduLength wrapped around */
 		nextOffset = tvb_captured_length(tvb);
 	}

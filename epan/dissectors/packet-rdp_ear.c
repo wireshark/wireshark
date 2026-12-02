@@ -192,7 +192,7 @@ dissect_rdp_ear(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
 
 	pduLength = tvb_get_uint32(tvb, offset + 4, ENC_LITTLE_ENDIAN) + 24;
 	nextOffset = offset + pduLength;
-	if (pduLength < 24) {
+	if (pduLength < 24 || pduLength > INT32_MAX) {
 		/* pduLength wrapped around */
 		nextOffset = tvb_captured_length(tvb);
 	}
