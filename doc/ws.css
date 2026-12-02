@@ -702,6 +702,8 @@ div.unbreakable { page-break-inside: avoid; }
 
 body { max-width: 250mm; margin-left: auto; margin-right: auto; }
 
+.navfooter-links { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 0.25em 0.75em; }
+
 @media only screen and (min-width: 768px) { h1 { font-size: 2em; }
   h2 { font-size: 1.8em; }
   h3, #toctitle, .sidebarblock > .content > .title, #toctitle, .sidebarblock > .content > .title { font-size: 1.6em; }

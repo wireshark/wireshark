@@ -131,6 +131,7 @@ MACRO(XML2HTML _target_dep _dir_pfx _mode _dbk_source _gfx_sources)
             ${_gfx_deps}
             ${_stylesheet}
             custom_layer_html_common.xsl
+            ws.css
     )
     if(${_dir_pfx} STREQUAL wsug)
     ADD_CUSTOM_COMMAND(
