@@ -138191,6 +138191,32 @@ class TestDissectRsl:
                           'rtp.p_type', '_ws.col.protocol')
         assert out == ['186\t\tRSL', '211\t\tUDP']
 
+    def test_rsl_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''rsl_depth_leak.pcap.gz: one TCP segment to the IPA port 3003 with
+        150 ERROR REPORT messages that nest two more ERROR REPORTs and end
+        in a truncated RLL DATA REQUEST that raises an exception, followed
+        by a valid ERROR REPORT. Each failing message keeps the dissection
+        depth balanced, so the depth limit is not reached and the last
+        message is decoded ("RSL: Fix the dissection depth leak through
+        Erroneous Message IEs"). One pass and two give the same result.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rsl_depth_leak.pcap.gz'),
+                    '-Y', 'gsm_abis_rsl', '-Tfields', '-egsm_abis_rsl.msg_type',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            types = stdout.strip().split(',')
+            assert len(types) == 150 * 4 + 1
+            assert types.count('0x1c') == 150 * 3 + 1
+            assert types.count('0x01') == 150
+            assert types[-1] == '0x1c'
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rsl_depth_leak.pcap.gz'),
+                    '-Y', '_ws.expert', '-Tfields', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            messages = stdout.replace('\n', ',').strip(',').split(',')
+            assert messages.count('Malformed Packet (Exception occurred)') == 150
+            assert 'Dissector bug' not in stdout
+
 
 class TestDissectRstat:
     '''Remote statistics (ONC RPC program 100001, versions 1 to 4) from the
