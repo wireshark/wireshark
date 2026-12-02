@@ -1271,11 +1271,13 @@
   ],
   "TestDissectDcerpcBudb": [
    "epan/dissectors/dcerpc/budb/packet-dcerpc-budb-template.c",
+   "epan/dissectors/dcerpc/budb/packet-dcerpc-budb.c",
    "epan/dissectors/packet-dcerpc-budb.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
   "TestDissectDcerpcButc": [
    "epan/dissectors/dcerpc/butc/packet-dcerpc-butc-template.c",
+   "epan/dissectors/dcerpc/butc/packet-dcerpc-butc.c",
    "epan/dissectors/packet-dcerpc-butc.c",
    "epan/dissectors/packet-dcerpc.c"
   ],
@@ -4529,7 +4531,8 @@
    "epan/dissectors/packet-ncp.c"
   ],
   "TestDissectNcp2222": [
-   "epan/dissectors/packet-ncp.c"
+   "epan/dissectors/packet-ncp.c",
+   "epan/dissectors/packet-ncp2222.c"
   ],
   "TestDissectNcpNmas": [
    "epan/dissectors/packet-json.c",
@@ -4891,7 +4894,8 @@
   ],
   "TestDissectOpaMad": [
    "epan/dissectors/packet-arp.c",
-   "epan/dissectors/packet-opa-mad.c"
+   "epan/dissectors/packet-opa-mad.c",
+   "epan/dissectors/packet-opa.c"
   ],
   "TestDissectOpaSnc": [
    "epan/dissectors/packet-arp.c",
@@ -5018,10 +5022,15 @@
    "epan/dissectors/packet-x509sat.c"
   ],
   "TestDissectP22": [
+   "epan/dissectors/packet-acse.c",
    "epan/dissectors/packet-cms.c",
+   "epan/dissectors/packet-ositp.c",
    "epan/dissectors/packet-p1.c",
    "epan/dissectors/packet-p22.c",
    "epan/dissectors/packet-pkixalgs.c",
+   "epan/dissectors/packet-pres.c",
+   "epan/dissectors/packet-ros.c",
+   "epan/dissectors/packet-ses.c",
    "epan/dissectors/packet-x509sat.c"
   ],
   "TestDissectP4rpc": [
@@ -7216,6 +7225,12 @@
   "TestDissectWcp": [
    "epan/dissectors/packet-fr.c",
    "epan/dissectors/packet-wcp.c"
+  ],
+  "TestDissectWebTransport": [
+   "epan/dissectors/packet-http-capsule.c",
+   "epan/dissectors/packet-moq-lite.c",
+   "epan/dissectors/packet-moqt.c",
+   "epan/dissectors/packet-x509ce.c"
   ],
   "TestDissectWebsocket": [
    "epan/dissectors/packet-coap.c",
