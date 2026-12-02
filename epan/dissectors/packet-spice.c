@@ -346,6 +346,7 @@ typedef struct {
     uint8_t  channel_id;
     bool client_mini_header;
     bool server_mini_header;
+    wmem_tree_t *snapshots; /* state at the start of each PDU, by frame and offset */
 } spice_conversation_t;
 
 typedef struct {
@@ -3137,6 +3138,12 @@ dissect_spice(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U
     conversation_t       *conversation;
     spice_conversation_t *spice_info;
     spice_packet_t       *per_packet_info;
+    spice_packet_t        pdu_state;
+    spice_conversation_t  state_copy;
+    spice_conversation_t *snapshot;
+    uint32_t              frame_num        = pinfo->num;
+    uint32_t              raw_offset       = (uint32_t)tvb_raw_offset(tvb);
+    wmem_tree_key_t       snap_key[3];
     uint32_t              avail;
     uint32_t              pdu_len          = 0;
     uint32_t              offset;
@@ -3163,12 +3170,31 @@ dissect_spice(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U
         conversation_set_dissector(conversation, spice_handle);
     }
 
-    per_packet_info = (spice_packet_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_spice, 0);
-    if (!per_packet_info) {
-        per_packet_info = wmem_new(wmem_file_scope(), spice_packet_t);
-        per_packet_info->state = spice_info->next_state;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_spice, 0, per_packet_info);
+    /*
+     * The conversation state is advanced by the first pass only. A PDU is
+     * dissected again from a copy of the state it saw on the first pass,
+     * keyed by frame and offset since a frame can hold several PDUs.
+     */
+    snap_key[0].length = 1;
+    snap_key[0].key = &frame_num;
+    snap_key[1].length = 1;
+    snap_key[1].key = &raw_offset;
+    snap_key[2].length = 0;
+    snap_key[2].key = NULL;
+    if (!spice_info->snapshots) {
+        spice_info->snapshots = wmem_tree_new(wmem_file_scope());
     }
+    snapshot = (spice_conversation_t *)wmem_tree_lookup32_array(spice_info->snapshots, snap_key);
+    if (snapshot) {
+        state_copy = *snapshot;
+        spice_info = &state_copy;
+    } else if (!PINFO_FD_VISITED(pinfo)) {
+        snapshot = wmem_new(wmem_file_scope(), spice_conversation_t);
+        *snapshot = *spice_info;
+        wmem_tree_insert32_array(spice_info->snapshots, snap_key, snapshot);
+    }
+    pdu_state.state = spice_info->next_state;
+    per_packet_info = &pdu_state;
 
     col_add_fstr(pinfo->cinfo, COL_PROTOCOL, "Spice %s", val_to_str_const(spice_info->channel_type,channel_types_vs, "Unknown"));
     col_clear(pinfo->cinfo, COL_INFO);
