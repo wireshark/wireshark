@@ -141328,6 +141328,24 @@ class TestDissectRtsp:
                 encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['1\tBad server IP address']
 
+    def test_rtsp_interleaved_remap(self, cmd_tshark, capture_file, test_env):
+        '''rtsp_interleaved_remap.pcap.gz: a SETUP reply maps interleaved
+        channel 0 to RTP, frame 5 is an interleaved RTP packet, a later
+        reply maps channel 0 to RDT and frame 7 is an interleaved packet
+        for RDT. Frame 5 stays RTP in two passes (the map used to be
+        updated on every pass, so the second pass made it RDT) and frame 7
+        is RDT.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('rtsp_interleaved_remap.pcap.gz'),
+                    '-Y', 'frame.number >= 5', '-Tfields', '-eframe.number',
+                    '-eframe.protocols',
+                ), encoding='utf-8', env=test_env)
+            rows = [r.split('\t') for r in stdout.splitlines()]
+            assert rows[0] == ['5', 'eth:ethertype:ip:tcp:rtsp:rtp']
+            assert rows[1] == ['6', 'eth:ethertype:ip:tcp:rtsp']
+            assert rows[2] == ['7', 'eth:ethertype:ip:tcp:rtsp:rdt']
+
 
 class TestDissectRttrp:
     '''RTTrP (Real-Time Tracking Protocol, motion and lighting) from the
