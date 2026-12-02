@@ -5,6 +5,9 @@
 # when FFmpeg isn't available) or that has been renamed doesn't break the
 # build.
 #
+# Plugins in WIRESHARK_QT_EXCLUDE_PLUGINS (e.g. ffmpegmediaplugin unless
+# DEPLOY_QT_FFMPEG_PLUGIN is set) are left out even if a pattern matches them.
+#
 # The Qt DLLs aren't listed here. mingw-dlls-to-nsis.py finds them, and
 # the other DLLs that these plugins need, from the import tables.
 #

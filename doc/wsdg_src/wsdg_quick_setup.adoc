@@ -815,6 +815,13 @@ the build using MSVC:
 
 * Enhanced Kerberos dissection with decryption is not available.
 
+* By default the QtMultimedia FFmpeg backend plugin is not installed, only
+  the Windows Media Foundation plugin. The FFmpeg backend plugin is much
+  larger as provided on MSYS2 than in Qt's official binaries, because it
+  included many codecs that Wireshark doesn't use. This should only matter
+  if you want to support Windows N editions, in which case the CMake option
+  DEPLOY_QT_FFMPEG_PLUGIN can be set to ON.
+
 
 [#ChSetupWSL2]
 
@@ -916,6 +923,11 @@ If successful the installer can be found in `$CMAKE_BINARY_DIR/packaging/nsis`.
   (Affects Wireshark 5.0 and earlier only.)
 
 * Enhanced Kerberos dissection with decryption is not available.
+
+* The QtMultimedia FFmpeg backend plugin is not installed, only the Windows
+  Media Foundation plugin. Fedora's packages do not include the FFmpeg
+  backend plugin. This should only matter if you want to support Windows N
+  editions.
 
 ===== Using Arch Linux
 

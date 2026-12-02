@@ -295,6 +295,7 @@ macro( ADD_NSIS_PACKAGE_TARGETS )
 					COMMAND ${POWERSHELL_COMMAND} "${_nsis_source_dir}/windeployqt-to-nsis.ps1"
 						-Executable $<TARGET_FILE:wireshark>
 						-FilePath ${_nsis_binary_dir}/wireshark-qt-manifest.nsh
+						${WIRESHARK_WINDEPLOYQT_PS1_EXCLUDE_ARGS}
 						$<$<CONFIG:Debug>:-DebugConfig>
 					DEPENDS
 						"${_nsis_source_dir}/windeployqt-to-nsis.ps1"
@@ -306,6 +307,7 @@ macro( ADD_NSIS_PACKAGE_TARGETS )
 						${_nsis_binary_dir}/wireshark-dll-manifest.nsh
 					COMMAND ${Python3_EXECUTABLE} "${_nsis_source_dir}/windeployqt-to-nsis.py"
 						--executable $<TARGET_FILE:wireshark>
+						${WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS}
 						${_nsis_binary_dir}/wireshark-qt-manifest.nsh
 						#$<$<CONFIG:Debug>:-DebugConfig>
 					COMMAND ${_mingw_dlls_command}
@@ -320,6 +322,7 @@ macro( ADD_NSIS_PACKAGE_TARGETS )
 					COMMAND ${Python3_EXECUTABLE} "${_nsis_source_dir}/windeployqt-to-nsis.py"
 						--sysroot "${MINGW_SYSROOT}"
 						--plugins "${_nsis_source_dir}/mingw64-qt-plugins.txt"
+						${WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS}
 						${_nsis_binary_dir}/wireshark-qt-manifest.nsh
 						#$<$<CONFIG:Debug>:-DebugConfig>
 					COMMAND ${_mingw_dlls_command}

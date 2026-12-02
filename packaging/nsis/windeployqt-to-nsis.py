@@ -30,8 +30,11 @@ group.add_argument('--executable')
 parser.add_argument('--sysroot')
 parser.add_argument('--plugin-dir', default='lib/qt6/plugins',
                     help='Qt plugin directory relative to the sysroot (default: %(default)s)')
+parser.add_argument('--exclude-plugins', default='',
+                    help='comma-separated list of plugins not to deploy, as for windeployqt')
 parser.add_argument('outfile')
 args = parser.parse_args()
+exclude_plugins = [p.strip().lower() for p in args.exclude_plugins.split(',') if p.strip()]
 
 if args.plugins:
     # windeployqt6 doesn't work well when cross-compiling, so list the plugins
@@ -48,6 +51,9 @@ if args.plugins:
             if not pattern:
                 continue
             for path in sorted(glob.glob(os.path.join(plugin_dir, pattern))):
+                name = os.path.splitext(os.path.basename(path))[0].lower()
+                if name in exclude_plugins:
+                    continue
                 relative = os.path.relpath(path, plugin_dir).replace(os.sep, '/')
                 mapping.append(f'"{path}" "{relative}"')
     out = '\n'.join(mapping)
@@ -69,8 +75,10 @@ else:
         "--no-compiler-runtime",
         "--no-translations",
         "--list", "mapping",
-        args.executable
     ]
+    if exclude_plugins:
+        windeploy_command += ["--exclude-plugins", ",".join(exclude_plugins)]
+    windeploy_command.append(args.executable)
     out = subprocess.run(windeploy_command, check=True, capture_output=True, encoding="utf-8").stdout
 
 with open(args.outfile, 'w') as f:

@@ -33,6 +33,9 @@ Output filename.
 .PARAMETER DebugConfig
 Assume debug binaries.
 
+.PARAMETER ExcludePlugins
+Comma-separated list of Qt plugins not to deploy, as for windeployqt --exclude-plugins.
+
 .INPUTS
 -Executable Path to the Qt application.
 -FilePath Output NSIS file.
@@ -52,7 +55,10 @@ Param(
     [String] $FilePath = "wireshark-qt-manifest.nsh",
 
     [Parameter(Mandatory=$false)]
-    [Switch] $DebugConfig
+    [Switch] $DebugConfig,
+
+    [Parameter(Mandatory=$false)]
+    [String] $ExcludePlugins
 )
 
 
@@ -65,12 +71,14 @@ try {
     }
 
     $DebugOrRelease = If ($DebugConfig) {"--debug"} Else {"--release"}
+    $ExcludeArgs = If ($ExcludePlugins) {@("--exclude-plugins", $ExcludePlugins)} Else {@()}
 
     # windeployqt lists translation files that it don't exist (e.g.
     # qtbase_ar.qm), so we handle those by hand.
     # https://bugreports.qt.io/browse/QTBUG-65974
     $wdqtList = windeployqt `
         $DebugOrRelease `
+        @ExcludeArgs `
         --no-compiler-runtime `
         --no-translations `
         --list relative `

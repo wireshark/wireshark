@@ -1817,6 +1817,21 @@ if (QT_FOUND)
 		if(_qt_qmake_bat)
 			set (QT_WINDEPLOYQT_EXTRA_ARGS "--qmake \"${_qt_qmake_bat}\"")
 		endif()
+
+		# Qt plugins not to deploy, as windeployqt --exclude-plugins names.
+		set(WIRESHARK_QT_EXCLUDE_PLUGINS)
+		if(NOT DEPLOY_QT_FFMPEG_PLUGIN)
+			list(APPEND WIRESHARK_QT_EXCLUDE_PLUGINS ffmpegmediaplugin)
+		endif()
+		# Arguments for windeployqt and windeployqt-to-nsis.py, and for
+		# windeployqt-to-nsis.ps1 and windeployqt-to-wix.ps1.
+		set(WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS)
+		set(WIRESHARK_WINDEPLOYQT_PS1_EXCLUDE_ARGS)
+		if(WIRESHARK_QT_EXCLUDE_PLUGINS)
+			string(JOIN "," _exclude_plugins ${WIRESHARK_QT_EXCLUDE_PLUGINS})
+			set(WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS --exclude-plugins ${_exclude_plugins})
+			set(WIRESHARK_WINDEPLOYQT_PS1_EXCLUDE_ARGS -ExcludePlugins ${_exclude_plugins})
+		endif()
 	elseif(APPLE)
 		find_program(QT_MACDEPLOYQT_EXECUTABLE macdeployqt
 			HINTS "${QT_BIN_PATH}"
@@ -3390,6 +3405,7 @@ if(BUILD_wireshark AND QT_FOUND)
 			COMMAND "${QT_WINDEPLOYQT_EXECUTABLE}"
 				${QT_WINDEPLOYQT_EXTRA_ARGS}
 				--no-compiler-runtime
+				${WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS}
 				--verbose 0
 				$<$<BOOL:${MSVC}>:--pdb>
 				"$<TARGET_FILE:wireshark>"
@@ -3399,6 +3415,7 @@ if(BUILD_wireshark AND QT_FOUND)
 		install(CODE "execute_process(COMMAND
 			\"${QT_WINDEPLOYQT_EXECUTABLE}\"
 			--no-compiler-runtime
+			${WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS}
 			\"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/Wireshark.exe\")"
 		)
 
@@ -3504,6 +3521,7 @@ if(BUILD_stratoshark AND QT_FOUND)
 			COMMAND set "PATH=${QT_BIN_PATH};%PATH%"
 			COMMAND "${QT_WINDEPLOYQT_EXECUTABLE}"
 				--no-compiler-runtime
+				${WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS}
 				--verbose 0
 				$<$<BOOL:${MSVC}>:--pdb>
 				"$<TARGET_FILE:stratoshark>"
@@ -3513,6 +3531,7 @@ if(BUILD_stratoshark AND QT_FOUND)
 		install(CODE "execute_process(COMMAND
 			\"${QT_WINDEPLOYQT_EXECUTABLE}\"
 			--no-compiler-runtime
+			${WIRESHARK_WINDEPLOYQT_EXCLUDE_ARGS}
 			\"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/Stratoshark.exe\")"
 		)
 

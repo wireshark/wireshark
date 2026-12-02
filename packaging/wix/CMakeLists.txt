@@ -226,6 +226,7 @@ macro( ADD_WIX_PACKAGE_TARGET )
 			COMMAND ${POWERSHELL_COMMAND} "${_wix_source_dir}/windeployqt-to-wix.ps1"
 				-Executable $<TARGET_FILE:wireshark>
 				-FilePath ${_wix_binary_dir}/WiresharkQtDependentComponents.wxs
+				${WIRESHARK_WINDEPLOYQT_PS1_EXCLUDE_ARGS}
 			DEPENDS "${_wix_source_dir}/windeployqt-to-wix.ps1"
 		)
 
@@ -269,6 +270,7 @@ macro( ADD_WIX_PACKAGE_TARGET )
 			COMMAND ${POWERSHELL_COMMAND} "${_wix_source_dir}/windeployqt-to-wix.ps1"
 				-Executable $<TARGET_FILE:stratoshark>
 				-FilePath ${_wix_binary_dir}/StratosharkQtDependentComponents.wxs
+				${WIRESHARK_WINDEPLOYQT_PS1_EXCLUDE_ARGS}
 			DEPENDS "${_wix_source_dir}/windeployqt-to-wix.ps1"
 		)
 

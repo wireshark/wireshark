@@ -169,6 +169,20 @@ if(WIN32)
 	# when cross-compiling to Windows.
 	option(SKIP_NSIS_QT_DLLS    "Skip deploying Qt runtime DLLs with installer" OFF)
 	mark_as_advanced(SKIP_NSIS_QT_DLLS)
+
+	# On Windows, we always ship the Windows Media Foundation backend
+	# (windowsmediaplugin.dll), which is very small, 0.5 MB.
+	# Qt's binary installs build the FFmpeg backend with a reduced set
+	# of codecs that take up about 26 MB. MSYS2's links to all the
+	# codec libraries it can and it adds up to about 150 MB when all the
+	# dependencies are installed. So by default we include the FFmpeg
+	# backend in the former case but not the latter.
+	# Windows N editions can't load the WMF backend; they can load the
+	# FFmpeg backend as of Qt 6.12.2 (QTBUG-152904), so this should
+	# make them work with the official packages. If you need to
+	# support Windows N edition when building with MSYS2, enable this.
+	option(DEPLOY_QT_FFMPEG_PLUGIN "Deploy the Qt Multimedia FFmpeg backend and the FFmpeg DLLs it needs" ${USE_REPOSITORY})
+	mark_as_advanced(DEPLOY_QT_FFMPEG_PLUGIN)
 endif()
 # macOS and Windows bundle Wireshark and Stratoshark separately, so they don't need
 # a "project specific" subdirectory to hold the differences between them.
