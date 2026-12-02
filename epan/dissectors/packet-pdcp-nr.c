@@ -1087,6 +1087,7 @@ static void checkBearerSequenceInfo(packet_info *pinfo, tvbuff_t *tvb,
     bool                           createdBearer          = false;
     uint32_t                       expectedSequenceNumber = 0;
     uint32_t                       snLimit                = 0;
+    uint32_t                       previousSN             = 0;
 
     /* Only sequence number lengths that are understood can be analysed */
     if (!valid_sn_length(p_pdcp_nr_info->seqnum_length)) {
@@ -1156,6 +1157,7 @@ static void checkBearerSequenceInfo(packet_info *pinfo, tvbuff_t *tvb,
 
     /* Work out expected sequence number */
     if (!createdBearer) {
+        previousSN = p_bearer_status->previousSequenceNumber;
         expectedSequenceNumber = (p_bearer_status->previousSequenceNumber + 1) % snLimit;
     }
     else {
@@ -1213,7 +1215,7 @@ static void checkBearerSequenceInfo(packet_info *pinfo, tvbuff_t *tvb,
             /* Get report for previous frame */
             pdcp_sequence_report_in_frame *p_previous_report;
             p_previous_report = (pdcp_sequence_report_in_frame*)wmem_map_lookup(pdcp_nr_sequence_analysis_report_hash,
-                                                                                get_report_hash_key((sequenceNumber+262144) % 262144,
+                                                                                get_report_hash_key(previousSN,
                                                                                                     p_report_in_frame->previousFrameNum,
                                                                                                     p_pdcp_nr_info,
                                                                                                     false));
@@ -2140,6 +2142,7 @@ static int dissect_pdcp_nr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     pdcp_nr_security_info_t *pdu_security;              /* security in place for this PDU */
     proto_tree *security_tree = NULL;
     proto_item *configuration_ti = NULL;
+    bool        info_from_caller = false;
     tvbuff_t *payload_tvb;
     pdu_security_settings_t  pdu_security_settings;
     bool payload_deciphered = false;
@@ -2158,6 +2161,7 @@ static int dissect_pdcp_nr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
             return 0;
         }
         p_pdcp_info = (struct pdcp_nr_info *)data;
+        info_from_caller = true;
     }
 
     /* Even if no RLC layer in this frame, query RLC table for configured drb settings */
@@ -2165,8 +2169,12 @@ static int dissect_pdcp_nr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     if (p_pdcp_info->plane == NR_SIGNALING_PLANE && p_pdcp_info->bearerType == Bearer_DCCH) {
         p_pdcp_info->seqnum_length = PDCP_NR_SN_LENGTH_12_BITS;
     }
-    /* If DRB channel, query rlc mappings (hopefully set from RRC) */
-    else if (p_pdcp_info->plane == NR_USER_PLANE) {
+    /* If DRB channel, query rlc mappings (hopefully set from RRC). Done only on
+       the first pass, as the mapping then holds the state at the end of the file;
+       the result is kept in the per-frame info (which a caller passing it in
+       through 'data' does not keep, so that case is always looked up). */
+    else if (p_pdcp_info->plane == NR_USER_PLANE &&
+             (info_from_caller || !PINFO_FD_VISITED(pinfo))) {
         pdcp_bearer_parameters *params = get_rlc_nr_drb_pdcp_mapping(p_pdcp_info->ueid, p_pdcp_info->bearerId);
         if (params) {
             if (p_pdcp_info->direction == DIRECTION_UPLINK) {
@@ -2214,9 +2222,8 @@ static int dissect_pdcp_nr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 
     /*****************************************************/
     /* Show configuration (attached packet) info in tree */
-    if (pdcp_tree) {
-        configuration_ti = show_pdcp_config(pinfo, tvb, pdcp_tree, p_pdcp_info);
-    }
+    /* (also called without a tree, so that the Info column is the same) */
+    configuration_ti = show_pdcp_config(pinfo, tvb, pdcp_tree, p_pdcp_info);
 
     /* Show ROHC mode */
     if (p_pdcp_info->rohc.rohc_compression) {
