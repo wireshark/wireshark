@@ -12789,13 +12789,13 @@ dissect_smb2_chained_comp_payload(packet_info *pinfo, proto_tree *tree,
 		append_uncompress_data(out, tvb, offset, length);
 		break;
 	case SMB2_COMP_ALG_LZ77:
-		uncomp_tvb = tvb_uncompress_lz77(tvb, offset, length);
+		uncomp_tvb = tvb_uncompress_lz77_max(tvb, offset, length, orig_size);
 		break;
 	case SMB2_COMP_ALG_LZ77HUFF:
-		uncomp_tvb = tvb_uncompress_lz77huff(tvb, offset, length);
+		uncomp_tvb = tvb_uncompress_lz77huff_max(tvb, offset, length, orig_size);
 		break;
 	case SMB2_COMP_ALG_LZNT1:
-		uncomp_tvb = tvb_uncompress_lznt1(tvb, offset, length);
+		uncomp_tvb = tvb_uncompress_lznt1_max(tvb, offset, length, orig_size);
 		break;
 	case SMB2_COMP_ALG_PATTERN_V1:
 		dissect_smb2_compression_pattern_v1(pinfo, subtree, tvb, offset, length, out, ok);
@@ -12914,13 +12914,13 @@ dissect_smb2_comp_transform_header(packet_info *pinfo, proto_tree *tree,
 	/* decompress compressed segment */
 	switch (scti->alg) {
 	case SMB2_COMP_ALG_LZ77:
-		uncomp_tvb = tvb_uncompress_lz77(tvb, offset + scti->comp_offset, in_size);
+		uncomp_tvb = tvb_uncompress_lz77_max(tvb, offset + scti->comp_offset, in_size, scti->orig_size);
 		break;
 	case SMB2_COMP_ALG_LZ77HUFF:
-		uncomp_tvb = tvb_uncompress_lz77huff(tvb, offset + scti->comp_offset, in_size);
+		uncomp_tvb = tvb_uncompress_lz77huff_max(tvb, offset + scti->comp_offset, in_size, scti->orig_size);
 		break;
 	case SMB2_COMP_ALG_LZNT1:
-		uncomp_tvb = tvb_uncompress_lznt1(tvb, offset + scti->comp_offset, in_size);
+		uncomp_tvb = tvb_uncompress_lznt1_max(tvb, offset + scti->comp_offset, in_size, scti->orig_size);
 		break;
 	default:
 		col_append_str(pinfo->cinfo, COL_INFO, "Comp. SMB3 (unknown)");
