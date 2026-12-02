@@ -57,7 +57,7 @@ static dissector_handle_t pdu_transport_handle_tcp;
 
 static dissector_table_t subdissector_table;
 
-#define PDU_TRANSPORT_HDR_LEN 8
+#define PDU_TRANSPORT_SEEN_FLAG 0x80000000U
 
 /* header field */
 static int hf_pdu_transport_id;
@@ -303,7 +303,8 @@ dissect_pdu_transport(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
     proto_item         *ti = NULL;
     unsigned            offset = 0;
 
-    if (p_get_proto_data(pinfo->pool, pinfo, proto_pdu_transport, pinfo->curr_proto_layer_num) != NULL) {
+    /* A PDU with ID 0 stores a NULL pointer, so a second key marks "seen". */
+    if (p_get_proto_data(pinfo->pool, pinfo, proto_pdu_transport, pinfo->curr_proto_layer_num | PDU_TRANSPORT_SEEN_FLAG) != NULL) {
         col_append_str(pinfo->cinfo, COL_INFO, ", ");
         col_set_fence(pinfo->cinfo, COL_INFO);
     }
@@ -347,7 +348,7 @@ dissect_pdu_transport(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
     const char *descr = lookup_pdu_name(pdu_id);
 
     if (descr != NULL) {
-        ti = proto_tree_add_string(pdu_transport_tree, hf_pdu_transport_name, tvb, offset, 4, descr);
+        ti = proto_tree_add_string(pdu_transport_tree, hf_pdu_transport_name, tvb, offset, size_of_id_field, descr);
         proto_item_set_generated(ti);
     }
     offset += size_of_id_field;
@@ -369,6 +370,7 @@ dissect_pdu_transport(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
     }
 
     p_add_proto_data(pinfo->pool, pinfo, proto_pdu_transport, pinfo->curr_proto_layer_num, GUINT_TO_POINTER(pdu_id));
+    p_add_proto_data(pinfo->pool, pinfo, proto_pdu_transport, pinfo->curr_proto_layer_num | PDU_TRANSPORT_SEEN_FLAG, GUINT_TO_POINTER(1));
 
     int tmp = tvb_captured_length_remaining(tvb, offset);
     tvbuff_t *subtvb = NULL;
@@ -391,19 +393,59 @@ dissect_pdu_transport(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
 }
 
 static unsigned
-get_pdu_transport_message_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_) {
-    return PDU_TRANSPORT_HDR_LEN + (unsigned)tvb_get_ntohl(tvb, offset + 4);
+get_pdu_transport_message_len(packet_info *pinfo, tvbuff_t *tvb, int offset, void *data _U_) {
+    unsigned size_of_id_field;
+    unsigned size_of_len_field;
+    uint32_t default_id;
+    uint64_t hdr_len;
+    uint64_t total;
+    int len_offset;
+    uint32_t len;
+
+    lookup_extended_config(pinfo, &size_of_id_field, &size_of_len_field, &default_id);
+    hdr_len = (uint64_t)size_of_id_field + size_of_len_field;
+
+    if (size_of_len_field == 0) {
+        /* No length field: the PDU is whatever is left. */
+        return (unsigned)hdr_len + tvb_captured_length_remaining(tvb, offset + (int)size_of_id_field);
+    }
+
+    len_offset = offset + (int)size_of_id_field;
+    switch (size_of_len_field) {
+    case 1:
+        len = tvb_get_uint8(tvb, len_offset);
+        break;
+    case 2:
+        len = tvb_get_ntohs(tvb, len_offset);
+        break;
+    default:
+        len = tvb_get_ntohl(tvb, len_offset);
+        break;
+    }
+    total = hdr_len + len;
+    return total > UINT32_MAX ? UINT32_MAX : (unsigned)total;
+}
+
+static unsigned
+get_pdu_transport_hdr_len(packet_info *pinfo) {
+    unsigned size_of_id_field;
+    unsigned size_of_len_field;
+    uint32_t default_id;
+
+    lookup_extended_config(pinfo, &size_of_id_field, &size_of_len_field, &default_id);
+    /* The framing functions need at least one byte to look at. */
+    return MAX(size_of_id_field + size_of_len_field, 1U);
 }
 
 static int
 dissect_pdu_transport_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
-    tcp_dissect_pdus(tvb, pinfo, tree, true, PDU_TRANSPORT_HDR_LEN, get_pdu_transport_message_len, dissect_pdu_transport, data);
+    tcp_dissect_pdus(tvb, pinfo, tree, true, get_pdu_transport_hdr_len(pinfo), get_pdu_transport_message_len, dissect_pdu_transport, data);
     return tvb_reported_length(tvb);
 }
 
 static int
 dissect_pdu_transport_udp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data) {
-    return udp_dissect_pdus(tvb, pinfo, tree, PDU_TRANSPORT_HDR_LEN, NULL, get_pdu_transport_message_len, dissect_pdu_transport, data);
+    return udp_dissect_pdus(tvb, pinfo, tree, get_pdu_transport_hdr_len(pinfo), NULL, get_pdu_transport_message_len, dissect_pdu_transport, data);
 }
 
 
