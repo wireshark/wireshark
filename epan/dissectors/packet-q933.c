@@ -720,7 +720,7 @@ l2_done:
 
 		case Q933_UIL3_USER_SPEC:
 			proto_tree_add_uint_format_value(tree, hf_q933_default_packet_size, tvb, offset, 1,
-						1 << (octet & 0x0F), "%u octets", 1 << (octet & 0x0F));
+						1U << (octet & 0x0F), "%u octets", 1U << (octet & 0x0F));
 			/*offset += 1;*/
 			/*len -= 1;*/
 			break;
@@ -892,13 +892,13 @@ static const value_string q933_cause_condition_vals[] = {
 };
 
 #define	Q933_REJ_USER_SPECIFIC		0x00
-#define	Q933_REJ_IE_MISSING		0x04
-#define	Q933_REJ_IE_INSUFFICIENT	0x08
+#define	Q933_REJ_IE_MISSING		0x01
+#define	Q933_REJ_IE_INSUFFICIENT	0x02
 
 static const value_string q933_rejection_reason_vals[] = {
 	{ 0x00, "User specific" },
-	{ 0x04, "Information element missing" },
-	{ 0x08, "Information element contents are not sufficient" },
+	{ 0x01, "Information element missing" },
+	{ 0x02, "Information element contents are not sufficient" },
 	{ 0x00, NULL }
 };
 
@@ -963,7 +963,9 @@ dissect_q933_cause_ie(tvbuff_t *tvb, int offset, int len,
 		break;
 
 	case Q933_CAUSE_CALL_REJECTED:
-		rejection_reason = octet & 0x7C;
+		if (len == 0)
+			return;
+		rejection_reason = (tvb_get_uint8(tvb, offset) & 0x7C) >> 2;
 		proto_tree_add_item(tree, hf_q933_rejection_reason, tvb, offset, 1, ENC_BIG_ENDIAN);
 		proto_tree_add_item(tree, hf_q933_condition, tvb, offset, 1, ENC_BIG_ENDIAN);
 		offset += 1;
@@ -2152,7 +2154,7 @@ proto_register_q933(void)
       { &hf_q933_mode, { "Mode", "q933.mode", FT_UINT8, BASE_HEX, VALS(q933_mode_vals), 0x60, NULL, HFILL }},
       { &hf_q933_default_packet_size_0F, { "Default packet size", "q933.default_packet_size", FT_UINT8, BASE_DEC, NULL, 0x0F, NULL, HFILL }},
       { &hf_q933_packet_window_size, { "Packet window size", "q933.packet_window_size", FT_UINT8, BASE_DEC, NULL, 0x7F, NULL, HFILL }},
-      { &hf_q933_default_packet_size, { "Default packet size", "q933.default_packet_size", FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_octet_octets), 0x0, NULL, HFILL }},
+      { &hf_q933_default_packet_size, { "Default packet size", "q933.default_packet_size", FT_UINT16, BASE_DEC|BASE_UNIT_STRING, UNS(&units_octet_octets), 0x0, NULL, HFILL }},
       { &hf_q933_additional_layer_3_protocol_information, { "Additional layer 3 protocol information", "q933.additional_layer_3_protocol_information", FT_UINT16, BASE_HEX, VALS(nlpid_vals), 0x0FF0, NULL, HFILL }},
       { &hf_q933_recommendation, { "Recommendation", "q933.recommendation", FT_UINT8, BASE_HEX, VALS(q933_cause_recommendation_vals), 0x7F, NULL, HFILL }},
       { &hf_q933_network_service, { "Network service", "q933.network_service", FT_BOOLEAN, 8, TFS(&tfs_user_provider), 0x80, NULL, HFILL }},
