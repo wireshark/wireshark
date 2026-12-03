@@ -648,7 +648,8 @@ static void tcpcl_frame_loc_init(tcpcl_frame_loc_t *loc, const packet_info *pinf
     loc->frame_num = pinfo->num;
 
     loc->ds_idx = get_data_source_index_by_tvb(pinfo, tvb_get_ds_tvb(tvb));
-    DISSECTOR_ASSERT(loc->ds_idx >= 0);
+    /* -1 is a valid value: the tvb's creator registered no data source. It
+     * still identifies the location together with the frame and offset. */
     loc->raw_offset = tvb_raw_offset(tvb) + offset;
     DISSECTOR_ASSERT(offset >= 0);
 }
