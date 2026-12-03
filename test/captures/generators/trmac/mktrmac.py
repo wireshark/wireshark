@@ -56,9 +56,9 @@ def main(out):
     fr.append(F(mac(0x28, [sv(0x2d, bytes([0, 0, 0, 0, 0, 0])), sv(0x2e, bytes([255] * 6))], sc=0, dc=6)))             # Report Monitor Errors
     fr.append(F(mac(0x29, [sv(0x2d, bytes([9, 8, 7, 6, 5, 4])), sv(0x2e, bytes([1, 1, 1, 1, 1, 1])), sv(0x02, MAC48)], sc=0, dc=6)))  # Report Error
     fr.append(F(mac(0x2a, [sv(0x2a, b'\x00\x01')], sc=0, dc=1)))                           # Report Transmit Forward
-    # Response with the Response Code in both lengths; each is followed by another subvector because the dissector reads past the field
-    fr.append(F(mac(0x00, [sv(0x20, b'\x80\x00'), sv(0x09, b'\x11\x22'), sv(0x02, MAC48)], sc=0, dc=1)))
-    fr.append(F(mac(0x00, [sv(0x20, b'\x00\x01\x02\x03'), sv(0x09, b'\x11\x23'), sv(0x02, MAC48)], sc=0, dc=1)))
+    # Response with the Response Code in both lengths (4 and 6 value octets, subvector lengths 6 and 8)
+    fr.append(F(mac(0x00, [sv(0x20, b'\x80\x00\x00\x00'), sv(0x09, b'\x11\x22'), sv(0x02, MAC48)], sc=0, dc=1)))
+    fr.append(F(mac(0x00, [sv(0x20, b'\x00\x01\x02\x03\x04\x05'), sv(0x09, b'\x11\x23'), sv(0x02, MAC48)], sc=0, dc=1)))
     # unknown major vector and unknown subvector, classes: every defined one and undefined
     fr.append(F(mac(0x7f, [sv(0x31, b'unknown data'), sv(0x32)], sc=0x0f, dc=0x0e)))
     fr.append(F(mac(0x08, [sv(0x01, b'\x00\x00')], sc=2, dc=3)))

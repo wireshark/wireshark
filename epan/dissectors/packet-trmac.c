@@ -175,6 +175,7 @@ sv_text(tvbuff_t *tvb, int svoff, packet_info *pinfo, proto_tree *tree)
 			"Invalid subvector: length < 2");
 		return 0;	/* tells our caller to give up */
 	}
+	proto_item_set_len(sv_item, sv_length);
 
 	proto_tree_add_item_ret_uint(sv_tree, hf_trmac_sv_id, tvb, svoff+1, 1, ENC_BIG_ENDIAN, &sv_id);
 	proto_item_append_text(sv_item, " (%s)", val_to_str_ext(pinfo->pool, sv_id, &subvector_vs_ext, "Unknown subvector ID 0x%02X"));
@@ -294,12 +295,13 @@ sv_text(tvbuff_t *tvb, int svoff, packet_info *pinfo, proto_tree *tree)
 			break;
 
 		case 0x20: /* Response Code */
-			if (sv_length != 4 && sv_length != 6) {
+			/* The value is 4 or 6 bytes, plus the length and ID bytes */
+			if (sv_length != 6 && sv_length != 8) {
 				expert_add_info_format(pinfo, len_item, &ei_trmac_sv_len,
-				    "Subvector length is != 4 and != 6");
+				    "Subvector length is != 6 and != 8");
 				break;
 			}
-			if (sv_length == 4) {
+			if (sv_length == 6) {
 				proto_tree_add_uint_format_value(sv_tree, hf_trmac_response_code32, tvb, svoff+2, sv_length-2,
 					tvb_get_ntohl(tvb, svoff+2), "0x%04X 0x%02X 0x%02x",
 					tvb_get_ntohs(tvb, svoff+2), tvb_get_uint8(tvb, svoff+4), tvb_get_uint8(tvb, svoff+5));
