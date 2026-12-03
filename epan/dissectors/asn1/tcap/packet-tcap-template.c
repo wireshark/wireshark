@@ -213,15 +213,31 @@ tcaphash_begin_equal(const void *k1, const void *k2)
   return false;
 }
 
+/*
+ * Hash a list of 32-bit values with the seeded wmem hash. Every field that
+ * the equal functions compare must go into the hash, otherwise keys that
+ * differ only in an omitted field all land in one bucket.
+ */
+static unsigned
+tcaphash_hash_words(const uint32_t *words, unsigned count)
+{
+  uint8_t buf[4 * sizeof(uint32_t)];
+  unsigned i;
+
+  for (i = 0; i < count; i++)
+    phtonu32(buf + i * sizeof(uint32_t), words[i]);
+  return wmem_strong_hash(buf, count * sizeof(uint32_t));
+}
+
 /* calculate a hash key */
 static unsigned
 tcaphash_begin_calchash(const void *k)
 {
   const struct tcaphash_begin_info_key_t *key = (const struct tcaphash_begin_info_key_t *) k;
-  unsigned hashkey;
-  /* hashkey = key->opc_hash<<16 + key->dpc_hash<<8 + key->src_tid; */
-  hashkey = key->tid;
-  return hashkey;
+  uint32_t words[2];
+  words[0] = key->tid;
+  words[1] = key->pc_hash;
+  return tcaphash_hash_words(words, 2);
 }
 
 static int
@@ -253,9 +269,23 @@ static unsigned
 tcaphash_cont_calchash(const void *k)
 {
   const struct tcaphash_cont_info_key_t *key = (const struct tcaphash_cont_info_key_t *) k;
-  unsigned hashkey;
-  hashkey = key->src_tid + key->dst_tid;
-  return hashkey;
+  uint32_t words[4];
+  /* The equal function also accepts the reversed direction, which swaps
+   * the (src_tid, opc_hash) and (dst_tid, dpc_hash) pairs: put the pairs
+   * in a fixed order. */
+  if (key->src_tid < key->dst_tid ||
+      (key->src_tid == key->dst_tid && key->opc_hash <= key->dpc_hash)) {
+    words[0] = key->src_tid;
+    words[1] = key->opc_hash;
+    words[2] = key->dst_tid;
+    words[3] = key->dpc_hash;
+  } else {
+    words[0] = key->dst_tid;
+    words[1] = key->dpc_hash;
+    words[2] = key->src_tid;
+    words[3] = key->opc_hash;
+  }
+  return tcaphash_hash_words(words, 4);
 }
 
 
@@ -279,9 +309,11 @@ static unsigned
 tcaphash_end_calchash(const void *k)
 {
   const struct tcaphash_end_info_key_t *key = (const struct tcaphash_end_info_key_t *) k;
-  unsigned hashkey;
-  hashkey = key->tid;
-  return hashkey;
+  uint32_t words[3];
+  words[0] = key->tid;
+  words[1] = key->opc_hash;
+  words[2] = key->dpc_hash;
+  return tcaphash_hash_words(words, 3);
 }
 
 static int
@@ -310,10 +342,12 @@ static unsigned
 tcaphash_ansi_calchash(const void *k)
 {
   const struct tcaphash_ansi_info_key_t *key = (const struct tcaphash_ansi_info_key_t *) k;
-  unsigned hashkey;
-  /* hashkey = key->opc_hash<<16 + key->dpc_hash<<8 + key->src_tid; */
-  hashkey = key->tid;
-  return hashkey;
+  uint32_t words[3];
+  /* The equal function accepts opc and dpc swapped: order them. */
+  words[0] = key->tid;
+  words[1] = MIN(key->opc_hash, key->dpc_hash);
+  words[2] = MAX(key->opc_hash, key->dpc_hash);
+  return tcaphash_hash_words(words, 3);
 }
 
 /*
