@@ -970,22 +970,24 @@ static void fmt_dop(char *label, uint32_t dop) {
 }
 
 /* Format Doppler measurement in m/s */
-static void fmt_dopplerms(char *label, int32_t d) {
+static void fmt_dopplerms(char *label, int32_t d32) {
+    int64_t d = d32;
     if (d >= 0) {
-        snprintf(label, ITEM_LABEL_LENGTH, "%d.%02d m/s", d * 4 / 100, (d * 4) % 100);
+        snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%02" PRId64 " m/s", d * 4 / 100, (d * 4) % 100);
     }
     else {
-        snprintf(label, ITEM_LABEL_LENGTH, "-%d.%02d m/s", -d * 4 / 100, (-d * 4) % 100);
+        snprintf(label, ITEM_LABEL_LENGTH, "-%" PRId64 ".%02" PRId64 " m/s", -d * 4 / 100, (-d * 4) % 100);
     }
 }
 
 /* Format Doppler measurement in Hz */
-static void fmt_dopplerhz(char *label, int32_t d) {
+static void fmt_dopplerhz(char *label, int32_t d32) {
+    int64_t d = d32;
     if (d >= 0) {
-        snprintf(label, ITEM_LABEL_LENGTH, "%d.%01d Hz", d * 2 / 10, (d * 2) % 10);
+        snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%01" PRId64 " Hz", d * 2 / 10, (d * 2) % 10);
     }
     else {
-        snprintf(label, ITEM_LABEL_LENGTH, "-%d.%01d Hz", -d * 2 / 10, (-d * 2) % 10);
+        snprintf(label, ITEM_LABEL_LENGTH, "-%" PRId64 ".%01" PRId64 " Hz", -d * 2 / 10, (-d * 2) % 10);
     }
 }
 
@@ -995,13 +997,14 @@ static void fmt_dostdev(char *label, uint32_t p) {
 }
 
 /* Format heading */
-static void fmt_heading(char *label, int32_t h) {
+static void fmt_heading(char *label, int32_t h32) {
+    int64_t h = h32;
     if (h >= 0) {
-        snprintf(label, ITEM_LABEL_LENGTH, "%d.%05d%s", h / 100000, h % 100000,
+        snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%05" PRId64 "%s", h / 100000, h % 100000,
                 UTF8_DEGREE_SIGN);
     }
     else {
-        snprintf(label, ITEM_LABEL_LENGTH, "-%d.%05d%s", -h / 100000,
+        snprintf(label, ITEM_LABEL_LENGTH, "-%" PRId64 ".%05" PRId64 "%s", -h / 100000,
                 -h % 100000, UTF8_DEGREE_SIGN);
     }
 }
@@ -1013,13 +1016,14 @@ static void fmt_heading_acc(char *label, uint32_t a) {
 }
 
 /* Format latitude or longitude */
-static void fmt_lat_lon(char *label, int32_t l) {
+static void fmt_lat_lon(char *label, int32_t l32) {
+    int64_t l = l32;
     if (l >= 0) {
-        snprintf(label, ITEM_LABEL_LENGTH, "%d.%07d%s", l / 10000000,
+        snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%07" PRId64 "%s", l / 10000000,
                 l % 10000000, UTF8_DEGREE_SIGN);
     }
     else {
-        snprintf(label, ITEM_LABEL_LENGTH, "-%d.%07d%s", -l / 10000000,
+        snprintf(label, ITEM_LABEL_LENGTH, "-%" PRId64 ".%07" PRId64 "%s", -l / 10000000,
                 -l % 10000000, UTF8_DEGREE_SIGN);
     }
 }
@@ -1756,6 +1760,7 @@ static int dissect_ubx_nav_sbas(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 static int dissect_ubx_nav_timegps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_) {
     uint32_t itow;
     int32_t ftow;
+    int64_t secs, nsecs;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "UBX-NAV-TIMEGPS");
     col_clear(pinfo->cinfo, COL_INFO);
@@ -1767,14 +1772,19 @@ static int dissect_ubx_nav_timegps(tvbuff_t *tvb, packet_info *pinfo, proto_tree
     // dissect the registered fields
     itow = tvb_get_uint32(tvb, 0, ENC_LITTLE_ENDIAN);
     ftow = tvb_get_int32(tvb, 4, ENC_LITTLE_ENDIAN);
-    ftow = (itow % 1000) * 1000000 + ftow;
-    itow = itow / 1000;
-    if (ftow < 0) {
-        itow = itow - 1;
-        ftow = 1000000000 + ftow;
+    /* 64 bit arithmetic: the sum does not fit in 32 bits for large ftow */
+    nsecs = (int64_t)(itow % 1000) * 1000000 + ftow;
+    secs = itow / 1000;
+    while (nsecs < 0) {
+        secs -= 1;
+        nsecs += 1000000000;
+    }
+    while (nsecs >= 1000000000) {
+        secs += 1;
+        nsecs -= 1000000000;
     }
     proto_tree *tow_tree = proto_tree_add_subtree_format(ubx_nav_timegps_tree,
-            tvb, 0, 8, ett_ubx_nav_timegps_tow, NULL, "TOW: %d.%09ds", itow, ftow);
+            tvb, 0, 8, ett_ubx_nav_timegps_tow, NULL, "TOW: %" PRId64 ".%09" PRId64 "s", secs, nsecs);
     proto_tree_add_item(tow_tree, hf_ubx_nav_timegps_itow,
             tvb, 0, 4, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(tow_tree, hf_ubx_nav_timegps_ftow,
@@ -3078,10 +3088,10 @@ void proto_register_ubx(void) {
                 FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}},
         {&hf_ubx_rxm_rawx_prmes,
             {"Pseudorange measurement", "ubx.rxm.rawx.prmes",
-                FT_DOUBLE, BASE_DEC|BASE_UNIT_STRING, UNS(&units_meter_meters), 0x0, NULL, HFILL}},
+                FT_DOUBLE, BASE_NONE|BASE_UNIT_STRING, UNS(&units_meter_meters), 0x0, NULL, HFILL}},
         {&hf_ubx_rxm_rawx_cpmes,
             {"Carrier phase measurement", "ubx.rxm.rawx.cpmes",
-                FT_DOUBLE, BASE_DEC|BASE_UNIT_STRING, UNS(&units_cycle_cycles), 0x0, NULL, HFILL}},
+                FT_DOUBLE, BASE_NONE|BASE_UNIT_STRING, UNS(&units_cycle_cycles), 0x0, NULL, HFILL}},
         {&hf_ubx_rxm_rawx_domes,
             {"Doppler measurement", "ubx.rxm.rawx.domes",
                 FT_FLOAT, BASE_DEC|BASE_UNIT_STRING, UNS(&units_hz), 0x0, NULL, HFILL}},
