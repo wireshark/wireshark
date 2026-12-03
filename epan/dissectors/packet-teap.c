@@ -14,6 +14,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 
 void proto_register_teap(void);
 void proto_reg_handoff_teap(void);
@@ -335,9 +336,21 @@ dissect_pac_attr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset
 
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_teap_tlv_pac(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint16_t len)
+dissect_pac_attrs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint16_t len)
 {
   int start_offset = offset;
+
+  while (offset - start_offset < len) {
+    offset += dissect_pac_attr(tvb, pinfo, tree, offset);
+  }
+  return offset - start_offset;
+}
+
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_teap_tlv_pac(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint16_t len)
+{
+  volatile int consumed = 0;
   unsigned nesting = p_get_proto_depth(pinfo, proto_teap);
 
   if (nesting >= TEAP_MAX_NESTING) {
@@ -346,12 +359,16 @@ dissect_teap_tlv_pac(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int of
   }
   p_set_proto_depth(pinfo, proto_teap, nesting + 1);
   increment_dissection_depth(pinfo);
-  while (offset - start_offset < len) {
-    offset += dissect_pac_attr(tvb, pinfo, tree, offset);
+  /* Restore the counters also when an attribute throws an exception. */
+  TRY {
+    consumed = dissect_pac_attrs(tvb, pinfo, tree, offset, len);
   }
-  decrement_dissection_depth(pinfo);
-  p_set_proto_depth(pinfo, proto_teap, nesting);
-  return offset - start_offset;
+  FINALLY {
+    decrement_dissection_depth(pinfo);
+    p_set_proto_depth(pinfo, proto_teap, nesting);
+  }
+  ENDTRY;
+  return consumed;
 }
 
 static int
@@ -538,13 +555,36 @@ dissect_teap_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset
   return offset - start_offset;
 }
 
+/* Dissect the TLVs of one message. The nesting counter and the dissection
+ * depth are restored also when a TLV throws an exception, so that the next
+ * message in the frame (e.g. the next Diameter AVP) does not start at a
+ * raised depth. */
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_teap_tlvs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *teap_tree, unsigned nesting)
+{
+  volatile int offset = 0;
+  unsigned saved_dissection_depth = pinfo->dissection_depth;
+
+  p_set_proto_depth(pinfo, proto_teap, nesting + 1);
+  TRY {
+    while (offset < (int)tvb_captured_length(tvb)) {
+      offset += dissect_teap_tlv(tvb, pinfo, teap_tree, offset, offset == 0);
+    }
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_dissection_depth;
+    p_set_proto_depth(pinfo, proto_teap, nesting);
+  }
+  ENDTRY;
+}
+
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
 dissect_teap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
   proto_tree *ti;
   proto_tree *teap_tree;
-  int offset = 0;
   unsigned nesting = p_get_proto_depth(pinfo, proto_teap);
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "TEAP");
@@ -557,11 +597,7 @@ dissect_teap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_
     proto_tree_add_expert_remaining(teap_tree, pinfo, &ei_teap_too_deep, tvb, 0);
     return tvb_captured_length(tvb);
   }
-  p_set_proto_depth(pinfo, proto_teap, nesting + 1);
-  while (offset < (int)tvb_captured_length(tvb)) {
-    offset += dissect_teap_tlv(tvb, pinfo, teap_tree, offset, offset == 0);
-  }
-  p_set_proto_depth(pinfo, proto_teap, nesting);
+  dissect_teap_tlvs(tvb, pinfo, teap_tree, nesting);
 
   return tvb_captured_length(tvb);
 }
