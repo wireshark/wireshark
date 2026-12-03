@@ -327,6 +327,7 @@ static int hf_tacplus_body_author_req_arg_count;
 static int hf_tacplus_body_author_rep_auth_status;
 static int hf_tacplus_body_author_rep_server_msg_len;
 static int hf_tacplus_body_author_rep_server_data_len;
+static int hf_tacplus_body_author_rep_server_msg;
 static int hf_tacplus_body_author_rep_arg_count;
 static int hf_tacplus_acct_authen_method;
 static int hf_tacplus_acct_arg_count;
@@ -449,7 +450,7 @@ proto_tree_add_tacplus_common_fields( tvbuff_t *tvb, proto_tree *tree,  int offs
 }
 
 static void
-dissect_tacplus_body_authen_req_login( tvbuff_t* tvb, proto_tree *tree, int var_off )
+dissect_tacplus_body_authen_req_login( tvbuff_t* tvb, packet_info *pinfo, proto_tree *tree, int var_off )
 {
 	uint8_t val;
 	val=tvb_get_uint8( tvb, AUTHEN_S_DATA_LEN_OFF );
@@ -471,7 +472,11 @@ dissect_tacplus_body_authen_req_login( tvbuff_t* tvb, proto_tree *tree, int var_
 
 		case TAC_PLUS_AUTHEN_TYPE_CHAP:
 			proto_tree_add_item(tree, hf_tacplus_chap_data_length, tvb, AUTHEN_S_DATA_LEN_OFF, 1, ENC_BIG_ENDIAN);
-			if( val ) {
+			if( val && val < 1+16 ) {
+				/* No room for the id and the 16 octet response */
+				proto_tree_add_expert(tree, pinfo, &ei_tacplus_bogus_data, tvb, var_off, val);
+			}
+			else if( val ) {
 				proto_tree *pt;
 				uint8_t chal_len=val-(1+16); /* Response field always 16 octets */
 				pt = proto_tree_add_subtree(tree, tvb, var_off, val, ett_tacplus_body_chap, NULL, "CHAP Data" );
@@ -484,7 +489,11 @@ dissect_tacplus_body_authen_req_login( tvbuff_t* tvb, proto_tree *tree, int var_
 			break;
 		case TAC_PLUS_AUTHEN_TYPE_MSCHAP:
 			proto_tree_add_item(tree, hf_tacplus_mschap_data_length, tvb, AUTHEN_S_DATA_LEN_OFF, 1, ENC_BIG_ENDIAN);
-			if( val ) {
+			if( val && val < 1+49 ) {
+				/* No room for the id and the 49 octet response */
+				proto_tree_add_expert(tree, pinfo, &ei_tacplus_bogus_data, tvb, var_off, val);
+			}
+			else if( val ) {
 				proto_tree *pt;
 				uint8_t chal_len=val-(1+49);  /* Response field always 49 octets */
 				pt = proto_tree_add_subtree(tree, tvb, var_off, val, ett_tacplus_body_chap, NULL, "MSCHAP Data" );
@@ -517,7 +526,7 @@ dissect_tacplus_body_authen_req_login( tvbuff_t* tvb, proto_tree *tree, int var_
 }
 
 static void
-dissect_tacplus_body_authen_req( tvbuff_t* tvb, proto_tree *tree )
+dissect_tacplus_body_authen_req( tvbuff_t* tvb, packet_info *pinfo, proto_tree *tree )
 {
 	uint8_t val;
 	int var_off=AUTHEN_S_VARDATA_OFF;
@@ -529,7 +538,7 @@ dissect_tacplus_body_authen_req( tvbuff_t* tvb, proto_tree *tree )
 
 	switch( val ) {
 		case TAC_PLUS_AUTHEN_LOGIN:
-			dissect_tacplus_body_authen_req_login( tvb, tree, var_off );
+			dissect_tacplus_body_authen_req_login( tvb, pinfo, tree, var_off );
 			break;
 		case TAC_PLUS_AUTHEN_SENDAUTH:
 			break;
@@ -618,20 +627,30 @@ dissect_tacplus_body_author_rep( tvbuff_t* tvb, packet_info* pinfo, proto_tree *
 {
 	int offset=AUTHOR_R_VARDATA_OFF;
 	int val;
+	int msg_len, data_len;
 
 	proto_tree_add_item(tree, hf_tacplus_body_author_rep_auth_status, tvb, AUTHOR_R_STATUS_OFF, 1, ENC_BIG_ENDIAN);
 
-	val=tvb_get_ntohs( tvb, AUTHOR_R_SRV_MSG_LEN_OFF );
-	offset+=val;
+	msg_len=tvb_get_ntohs( tvb, AUTHOR_R_SRV_MSG_LEN_OFF );
+	offset+=msg_len;
 	proto_tree_add_item(tree, hf_tacplus_body_author_rep_server_msg_len, tvb, AUTHOR_R_SRV_MSG_LEN_OFF, 2, ENC_BIG_ENDIAN);
 
-	val=tvb_get_ntohs( tvb, AUTHOR_R_DATA_LEN_OFF );
-	offset+=val;
+	data_len=tvb_get_ntohs( tvb, AUTHOR_R_DATA_LEN_OFF );
+	offset+=data_len;
 	proto_tree_add_item(tree, hf_tacplus_body_author_rep_server_data_len, tvb, AUTHOR_R_DATA_LEN_OFF, 2, ENC_BIG_ENDIAN);
 
 	val=tvb_get_uint8( tvb, AUTHOR_R_ARGC_OFF);
 	offset+=val;
 	proto_tree_add_item(tree, hf_tacplus_body_author_rep_arg_count, tvb, AUTHOR_R_ARGC_OFF, 1, ENC_BIG_ENDIAN);
+
+	/* The variable data is the argument lengths, then server_msg, data
+	 * and the arguments. */
+	if (msg_len) {
+		proto_tree_add_item(tree, hf_tacplus_body_author_rep_server_msg, tvb, AUTHOR_R_VARDATA_OFF + val, msg_len, ENC_ASCII);
+	}
+	if (data_len) {
+		proto_tree_add_item(tree, hf_tacplus_data, tvb, AUTHOR_R_VARDATA_OFF + val + msg_len, data_len, ENC_NA);
+	}
 
 	dissect_tacplus_args_list( tvb, pinfo, tree, offset, AUTHOR_R_VARDATA_OFF, val );
 }
@@ -704,7 +723,7 @@ dissect_tacplus_body(tvbuff_t * hdr_tvb, packet_info *pinfo, tvbuff_t * tvb, pro
 	  case TAC_PLUS_AUTHEN:
 		if (  seq_no & 0x01) {
 			if ( seq_no == 1 )
-				dissect_tacplus_body_authen_req( tvb, tree );
+				dissect_tacplus_body_authen_req( tvb, pinfo, tree );
 			else
 				dissect_tacplus_body_authen_req_cont( tvb, tree );
 		} else {
@@ -790,6 +809,26 @@ find_key( address *srv, address *cln )
 }
 
 static void
+free_key_address(address *addr)
+{
+	/* Only the IPv4 data is allocated; the invalid address string is static. */
+	if (addr->type == AT_IPv4)
+		g_free((void *)addr->data);
+	g_free(addr);
+}
+
+static void
+free_key_entry(void *data)
+{
+	tacplus_key_entry *entry = (tacplus_key_entry *)data;
+
+	free_key_address(entry->s);
+	free_key_address(entry->c);
+	g_free(entry->k);
+	g_free(entry);
+}
+
+static void
 mkipv4_address( address **addr, const char *str_addr )
 {
 	int   ret;
@@ -842,7 +881,7 @@ parse_tacplus_keys( const char *keys_from_option )
 
 	/* Drop old keys */
 	if( tacplus_keys ) {
-		g_slist_free( tacplus_keys );
+		g_slist_free_full( tacplus_keys, free_key_entry );
 		tacplus_keys=NULL;
 	}
 
@@ -867,7 +906,12 @@ parse_tacplus_keys( const char *keys_from_option )
 static unsigned
 get_tacplus_message_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-	return (unsigned)tvb_get_ntohl(tvb, offset+H_LENGTH_OFF) +  TAC_PLUS_HDR_SIZE;
+	uint32_t len = tvb_get_ntohl(tvb, offset+H_LENGTH_OFF);
+
+	/* Do not let the length wrap around to a small value. */
+	if (len > UINT32_MAX - TAC_PLUS_HDR_SIZE)
+		len = UINT32_MAX - TAC_PLUS_HDR_SIZE;
+	return len + TAC_PLUS_HDR_SIZE;
 }
 
 static int
@@ -888,7 +932,7 @@ dissect_tacplus_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
 	proto_item      *tf;
 	proto_item	*tmp_pi;
 	uint32_t		len;
-	bool	request=( pinfo->destport == TCP_PORT_TACACS );
+	bool	request=( pinfo->match_uint == pinfo->destport );
 	const char	*key=NULL;
 
 	len = tvb_get_ntohl(tvb, 8);
@@ -1190,6 +1234,10 @@ proto_register_tacplus(void)
 	  { &hf_tacplus_body_author_rep_server_msg_len,
 	    { "Server Msg length", "tacplus.body_author_rep_server.msg_len",
 	      FT_UINT16, BASE_DEC, NULL, 0x0,
+	      NULL, HFILL }},
+	  { &hf_tacplus_body_author_rep_server_msg,
+	    { "Server Msg", "tacplus.body_author_rep.server_msg",
+	      FT_STRING, BASE_NONE, NULL, 0x0,
 	      NULL, HFILL }},
 	  { &hf_tacplus_body_author_rep_server_data_len,
 	    { "Data length", "tacplus.body_author_rep_server.data_len",
