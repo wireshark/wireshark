@@ -161407,6 +161407,32 @@ class TestDissectTn3270:
         for unknown in ('Unknown [50]', 'Unknown [0f99]', 'Unknown [1077]', 'Unknown [8170]'):
             assert 'Structured Field: ' + unknown in stdout
 
+    def test_tn3270_twopass_state(self, cmd_tshark, capture_file, test_env):
+        '''tn3270_twopass_state.pcap.gz (generator
+        tn3270/mktn3270_twopass.py): two connections whose first frames are
+        plain telnet text before the TERMINAL-TYPE negotiation (frames 1-2
+        and 12), then IBM-3278-5 records (frames 9-11) and an IBM-3179-2
+        negotiation. The TN3270 state set while the first pass reads the
+        negotiation must not reach the frames before it on a later pass
+        ("Telnet: Fix suboption length wrap and TN3270 state on later
+        passes"): protocol and Info are the same in one pass and with -2,
+        frames 1, 2 and 12 are plain telnet data and frames 9-11 TN3270.'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('tn3270_twopass_state.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        lines = run()
+        assert lines == run('-2')
+        rows = [l.split('\t') for l in lines]
+        assert len(rows) == 18
+        assert [r[1] for r in rows].count('TN3270') == 3
+        for n in (1, 2, 12):
+            assert rows[n - 1][1] == 'TELNET' and rows[n - 1][2].endswith('bytes data')
+        for n in (9, 10, 11):
+            assert rows[n - 1][1] == 'TN3270'
+
 
 class TestDissectTn5250:
     '''TN5250 over Telnet, from the synthetic capture
