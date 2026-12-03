@@ -667,7 +667,7 @@ static void ts2_parse_playerlist(tvbuff_t *tvb, proto_tree *ts2_tree)
         offset+=30;
         x++;
     }
-    proto_tree_add_item(ts2_tree, hf_ts2_emptyspace, tvb, offset, tvb_captured_length_remaining(tvb, 0), ENC_NA);
+    proto_tree_add_item(ts2_tree, hf_ts2_emptyspace, tvb, offset, tvb_captured_length_remaining(tvb, offset), ENC_NA);
 }
 
 
@@ -724,9 +724,10 @@ static int dissect_ts2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
             case TS2C_CONNECTION:
                 switch(type) {
                     case TS2T_LOGINREQUEST:
-                        conversation_data->server_port=pinfo->destport;
-                        if (!PINFO_FD_VISITED(pinfo))
+                        if (!PINFO_FD_VISITED(pinfo)) {
+                            conversation_data->server_port=pinfo->destport;
                             copy_address_wmem(wmem_file_scope(), &conversation_data->server_addr, &pinfo->dst);
+                        }
                         break;
                 }
                 break;
@@ -773,9 +774,10 @@ static int dissect_ts2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
                         proto_tree_add_item(ts2_tree, hf_ts2_password, tvb, 120, 1, ENC_ASCII|ENC_BIG_ENDIAN);
                         proto_tree_add_item(ts2_tree, hf_ts2_nick, tvb, 150, 1, ENC_ASCII|ENC_BIG_ENDIAN);
 
-                        conversation_data->server_port=pinfo->destport;
-                        if (!PINFO_FD_VISITED(pinfo))
+                        if (!PINFO_FD_VISITED(pinfo)) {
+                            conversation_data->server_port=pinfo->destport;
                             copy_address_wmem(wmem_file_scope(), &conversation_data->server_addr, &pinfo->dst);
+                        }
 
                         break;
                     case TS2T_LOGINREPLY:
