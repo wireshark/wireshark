@@ -1065,6 +1065,13 @@ tcp_dup_key_equal(const void *a, const void *b)
  * Collisions are not handled
  */
 static wmem_tree_t *mptcp_tokens;
+/* tcp_analysis -> the mptcp_analysis it was last attached to, for an O(1)
+ * "already in the subflow list" test */
+static wmem_map_t *mptcp_subflow_owner;
+
+/* Upper bound on the subflows listed per packet (tree item and the
+ * duplicate-DSN scan across subflows). */
+#define MPTCP_MAX_LISTED_SUBFLOWS 32
 
 static int * const tcp_option_mptcp_capable_v0_flags[] = {
   &hf_tcp_option_mptcp_checksum_flag,
@@ -2205,8 +2212,15 @@ mptcp_init_subflow(tcp_flow_t *flow)
 static void
 mptcp_attach_subflow(struct mptcp_analysis* mptcpd, struct tcp_analysis* tcpd) {
 
-    if(!wmem_list_find(mptcpd->subflows, tcpd)) {
-        wmem_list_prepend(mptcpd->subflows, tcpd);
+    struct mptcp_analysis *owner = (struct mptcp_analysis *)wmem_map_lookup(mptcp_subflow_owner, tcpd);
+
+    if (owner != mptcpd) {
+        /* Only a tcpd that was attached to another meta can already be
+         * in this list (merged connections); otherwise it is new. */
+        if (owner == NULL || !wmem_list_find(mptcpd->subflows, tcpd)) {
+            wmem_list_prepend(mptcpd->subflows, tcpd);
+        }
+        wmem_map_insert(mptcp_subflow_owner, tcpd, mptcpd);
     }
 
     /* in case we merge 2 mptcp connections */
@@ -4319,12 +4333,22 @@ mptcp_analysis_add_subflows(packet_info *pinfo,  tvbuff_t *tvb,
 {
     wmem_list_frame_t *it;
     proto_item *item;
+    unsigned listed = 0;
+    wmem_strbuf_t *val;
 
-    wmem_strbuf_t *val = wmem_strbuf_new(pinfo->pool, "");
+    if (!parent_tree) {
+        return;
+    }
+
+    val = wmem_strbuf_new(pinfo->pool, "");
 
     /* for the analysis, we set each subflow tcp stream id */
     for(it = wmem_list_head(mptcpd->subflows); it != NULL; it = wmem_list_frame_next(it)) {
         struct tcp_analysis *sf = (struct tcp_analysis *)wmem_list_frame_data(it);
+        if (listed++ >= MPTCP_MAX_LISTED_SUBFLOWS) {
+            wmem_strbuf_append(val, "...");
+            break;
+        }
         wmem_strbuf_append_printf(val, "%u ", sf->stream);
     }
 
@@ -4513,9 +4537,10 @@ mptcp_analysis_dsn_lookup(packet_info *pinfo , tvbuff_t *tvb,
             && tcph->th_seglen) {
 
             wmem_list_frame_t *subflow_it = NULL;
+            unsigned scanned = 0;
 
             /* results should be some kind of list in case 2 DSS are needed to cover this packet */
-            for(subflow_it = wmem_list_head(mptcpd->subflows); subflow_it != NULL; subflow_it = wmem_list_frame_next(subflow_it)) {
+            for(subflow_it = wmem_list_head(mptcpd->subflows); subflow_it != NULL && scanned++ < MPTCP_MAX_LISTED_SUBFLOWS; subflow_it = wmem_list_frame_next(subflow_it)) {
                 struct tcp_analysis *sf_tcpd = (struct tcp_analysis *)wmem_list_frame_data(subflow_it);
                 struct mptcp_subflow *sf = mptcp_select_subflow_from_meta(sf_tcpd, tcpd->fwd->mptcp_subflow->meta);
 
@@ -10719,6 +10744,7 @@ tcp_init(void)
     /* MPTCP init */
     mptcp_stream_count = 0;
     mptcp_tokens = wmem_tree_new(wmem_file_scope());
+    mptcp_subflow_owner = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
 
     /* Capture-level packet-count detection */
     if (tcp_detect_duplicate_packets) {
