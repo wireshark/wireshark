@@ -258,6 +258,7 @@ static uat_t              *ssldecrypt_uat;
 #endif
 static dissector_table_t   ssl_associations;
 static dissector_handle_t  tls_handle;
+static int                 tls_proto_tcp = -1;
 static dissector_handle_t  tls13_handshake_handle;
 static StringInfo          ssl_compressed_data;
 static StringInfo          ssl_decrypted_data;
@@ -836,7 +837,7 @@ print_tls_fragment_tree(fragment_head *ipfd_head, proto_tree *tree, proto_tree *
  * Code to actually dissect the packets
  */
 static int
-dissect_ssl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+dissect_ssl_records(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, struct tcpinfo *tcpinfo)
 {
 
     conversation_t    *conversation;
@@ -847,7 +848,6 @@ dissect_ssl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     SslDecryptSession *ssl_session, *ssl_session_save;
     SslSession        *session;
     int                is_from_server;
-    struct tcpinfo    *tcpinfo;
     struct tlsinfo     tlsinfo;
 
     /*
@@ -867,7 +867,6 @@ dissect_ssl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     ssl_session = NULL;
 
     memset(&tlsinfo, 0, sizeof(tlsinfo));
-    tcpinfo = (struct tcpinfo*)data;
 
     if (tvb_captured_length(tvb) > 4) {
         const uint8_t *tmp = tvb_get_ptr(tvb, 0, 4);
@@ -1204,6 +1203,32 @@ dissect_ssl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     return ret;
 }
 
+
+/* Only TCP passes a struct tcpinfo as data; other callers (SCTP, HTTP upgrade,
+ * ...) pass something else or NULL. The layer below TLS tells who called us. */
+static struct tcpinfo *
+tls_get_tcpinfo(packet_info *pinfo, void *data)
+{
+    wmem_list_frame_t *layer;
+
+    if (!data || tls_proto_tcp < 0) {
+        return NULL;
+    }
+    layer = wmem_list_tail(pinfo->layers);
+    if (layer && GPOINTER_TO_INT(wmem_list_frame_data(layer)) == proto_tls) {
+        layer = wmem_list_frame_prev(layer);
+    }
+    if (layer && GPOINTER_TO_INT(wmem_list_frame_data(layer)) == tls_proto_tcp) {
+        return (struct tcpinfo *)data;
+    }
+    return NULL;
+}
+
+static int
+dissect_ssl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+{
+    return dissect_ssl_records(tvb, pinfo, tree, tls_get_tcpinfo(pinfo, data));
+}
 
 /*
  * Dissect ECHConfigList structure, for use by the DNS dissector.
@@ -5305,6 +5330,7 @@ proto_reg_handoff_ssl(void)
     register_ber_oid_dissector("1.3.6.1.4.1.11129.2.4.2", dissect_tls_sct_ber, proto_tls, "SignedCertificateTimestampList");
     register_ber_oid_dissector("1.3.6.1.4.1.11129.2.4.5", dissect_tls_sct_ber, proto_tls, "SignedCertificateTimestampList");
 
+    tls_proto_tcp = proto_get_id_by_filter_name("tcp");
     heur_dissector_add("tcp", dissect_ssl_heur, "SSL/TLS over TCP", "tls_tcp", proto_tls, HEURISTIC_ENABLE);
     dissector_add_string("http.upgrade", "tls", tls_handle);
     dissector_add_string("http.upgrade", "TLS/1.0", tls_handle);
