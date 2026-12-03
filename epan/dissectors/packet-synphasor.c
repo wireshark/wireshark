@@ -171,6 +171,7 @@ static int hf_synphasor_status_word_mask_valid_bits;
 
 static expert_field ei_synphasor_extended_frame_data;
 static expert_field ei_synphasor_checksum;
+static expert_field ei_synphasor_frame_size;
 static expert_field ei_synphasor_data_error;
 static expert_field ei_synphasor_pmu_not_sync;
 
@@ -536,6 +537,11 @@ static bool check_crc(tvbuff_t *tvb, uint16_t *computedcrc)
 	uint16_t crc;
 	unsigned	len = tvb_get_ntohs(tvb, 2);
 
+	*computedcrc = 0;
+	/* the frame is at least a header and the CRC, and has to be there */
+	if (len < 17 || len > tvb_reported_length(tvb))
+		return false;
+
 	crc = tvb_get_ntohs(tvb, len - 2);
 	*computedcrc = crc16_x25_ccitt_tvb(tvb, len - 2);
 
@@ -753,6 +759,10 @@ static config_frame * config_3_frame_fast(packet_info *pinfo, tvbuff_t *tvb)
 		/* grab phasor names */
 		if (num_ph > 0)
 		{
+			/* Each phasor needs at least a name length byte and 12
+			 * bytes of conversion factors; do not allocate more
+			 * than the frame can hold. */
+			tvb_ensure_bytes_exist(tvb, offset, (unsigned)num_ph * 13);
 			/* The values are copied into the block.phasors array and
 			 * so this can be pinfo->pool scope. */
 			pi = wmem_alloc_array(pinfo->pool, phasor_info, num_ph);
@@ -773,6 +783,9 @@ static config_frame * config_3_frame_fast(packet_info *pinfo, tvbuff_t *tvb)
 		/* grab analog names */
 		if (num_an > 0)
 		{
+			/* Each analog needs at least a name length byte and 8
+			 * bytes of conversion factors. */
+			tvb_ensure_bytes_exist(tvb, offset, (unsigned)num_an * 9);
 			/* The values are copied into the block.analog array and
 			 * so these can be pinfo->pool scope. */
 			ai = wmem_alloc_array(pinfo->pool, analog_info, num_an);
@@ -793,7 +806,7 @@ static config_frame * config_3_frame_fast(packet_info *pinfo, tvbuff_t *tvb)
 		/* skip digital names */
 		if (num_dg > 0)
 		{
-			for (i = 0; i != num_dg * 16; i++) {
+			for (unsigned j = 0; j != (unsigned)num_dg * 16; j++) {
 				name_length = get_name_length(tvb, offset);
 				offset += name_length + 1;
 			}
@@ -870,16 +883,13 @@ static config_frame * config_3_frame_fast(packet_info *pinfo, tvbuff_t *tvb)
  * Returns the framesize, in contrast to most
  * other helper functions that return the offset.
  */
-static int dissect_header(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo)
+static int dissect_header(tvbuff_t *tvb, proto_tree *tree, config_frame *conf)
 {
 	proto_tree *temp_tree;
 	proto_item *temp_item;
-	config_frame *conf;
 
 	int	offset = 0;
 	uint16_t	framesize;
-
-	conf = (config_frame *)p_get_proto_data(wmem_file_scope(), pinfo, proto_synphasor, 0);
 
 	/* SYNC and flags */
 	temp_item = proto_tree_add_item(tree, hf_sync, tvb, offset, 2, ENC_BIG_ENDIAN);
@@ -913,7 +923,7 @@ static int dissect_header(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo)
 	proto_tree_add_item(tree, hf_fracsec_raw,  tvb, offset, 3, ENC_BIG_ENDIAN);
 
 	// If exist configuration frame, add fracsec in milliseconds
-	if (conf){
+	if (conf && conf->time_base != 0) {
 		uint32_t fracsec_raw = tvb_get_uint24(tvb, offset, ENC_BIG_ENDIAN);
 		float	fracsec_ms = 1000.0f*fracsec_raw/conf->time_base;
 		proto_tree_add_float(tree, hf_fracsec_ms, tvb, offset, 3, fracsec_ms);
@@ -1740,12 +1750,12 @@ static int dissect_config_3_frame(tvbuff_t *tvb, packet_info* pinfo, proto_item 
 /* Dissects a data frame */
 static int dissect_data_frame(tvbuff_t	  *tvb,
 			      proto_item  *data_item, /* all items are placed beneath this item	  */
-			      packet_info *pinfo)     /* used to find the data from a CFG-2 or CFG-3 frame */
+			      packet_info *pinfo,
+			      config_frame *conf)     /* the CFG-2 or CFG-3 frame, if any */
 {
 	proto_tree	*data_tree;
 	int		offset	 = 0;
 	unsigned		i;
-	config_frame	*conf;
 
 	proto_item_set_text(data_item, "Measurement data");
 	data_tree = proto_item_add_subtree(data_item, ett_data);
@@ -1753,7 +1763,6 @@ static int dissect_data_frame(tvbuff_t	  *tvb,
 	/* search for configuration information to dissect the frame */
 	{
 		bool config_found = false;
-		conf = (config_frame *)p_get_proto_data(wmem_file_scope(), pinfo, proto_synphasor, 0);
 
 		if (conf) {
 			/* check if the size of the current frame is the
@@ -1862,6 +1871,10 @@ static int dissect_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 	uint8_t	frame_type;
 	uint16_t crc;
 	unsigned	tvbsize = tvb_reported_length(tvb);
+	config_frame *conf = NULL;
+	/* Frames are keyed by the offset of the PDU: there can be several
+	 * PDUs in one TCP segment. */
+	void *pdu_key = GUINT_TO_POINTER((unsigned)tvb_raw_offset(tvb));
 
 	/* some heuristics */
 	if (tvbsize < 17		    /* 17 bytes = header frame with only a
@@ -1969,8 +1982,22 @@ static int dissect_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 			frame = (config_frame *)conversation_get_proto_data(conversation, proto_synphasor);
 		}
 		/* no problem if 'frame' is NULL, the frame dissector checks this again */
-		p_add_proto_data(wmem_file_scope(), pinfo, proto_synphasor, 0, frame);
+		if (frame != NULL) {
+			/* One map per frame, as a frame can hold many PDUs. */
+			wmem_map_t *frame_map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_synphasor, 0);
+			if (frame_map == NULL) {
+				frame_map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+				p_add_proto_data(wmem_file_scope(), pinfo, proto_synphasor, 0, frame_map);
+			}
+			wmem_map_insert(frame_map, pdu_key, frame);
+		}
 	} /* if (!visited) */
+
+	{
+		wmem_map_t *frame_map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_synphasor, 0);
+		if (frame_map != NULL)
+			conf = (config_frame *)wmem_map_lookup(frame_map, pdu_key);
+	}
 
 	{
 		proto_tree *synphasor_tree;
@@ -1989,13 +2016,18 @@ static int dissect_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 		/* synphasor_tree is where from now on all new elements for this protocol get added */
 		synphasor_tree = proto_item_add_subtree(temp_item, ett_synphasor);
 		// Add pinfo for dissection fracsec
-		framesize = dissect_header(tvb, synphasor_tree, pinfo);
+		framesize = dissect_header(tvb, synphasor_tree, conf);
 		offset = 14; /* header is 14 bytes long */
 
+		if (framesize < 17 || framesize > tvbsize) {
+			expert_add_info(pinfo, temp_item, &ei_synphasor_frame_size);
+			return tvbsize;
+		}
+
 		/* check CRC, call appropriate subdissector for the rest of the frame if CRC is correct*/
-		sub_item  = proto_tree_add_item(synphasor_tree, hf_synphasor_data, tvb, offset, tvbsize - 16, ENC_NA);
+		sub_item  = proto_tree_add_item(synphasor_tree, hf_synphasor_data, tvb, offset, framesize - 16, ENC_NA);
 		crc_good = check_crc(tvb, &crc);
-		proto_tree_add_checksum(synphasor_tree, tvb, tvbsize - 2, hf_synphasor_checksum, hf_synphasor_checksum_status, &ei_synphasor_checksum,
+		proto_tree_add_checksum(synphasor_tree, tvb, framesize - 2, hf_synphasor_checksum, hf_synphasor_checksum_status, &ei_synphasor_checksum,
 								pinfo, crc16_x25_ccitt_tvb(tvb, tvb_get_ntohs(tvb, 2) - 2), ENC_BIG_ENDIAN, PROTO_CHECKSUM_VERIFY);
 		if (!crc_good) {
 			proto_item_append_text(sub_item,  ", not dissected because of wrong checksum");
@@ -2008,7 +2040,7 @@ static int dissect_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 			/* call subdissector */
 			switch (frame_type) {
 				case DATA:
-					dissect_data_frame(sub_tvb, sub_item, pinfo);
+					dissect_data_frame(sub_tvb, sub_item, pinfo, conf);
 					break;
 				case HEADER: /* no further dissection is done/needed */
 					proto_item_append_text(sub_item, "Header Frame");
@@ -2396,6 +2428,7 @@ void proto_register_synphasor(void)
 
 	static ei_register_info ei[] = {
 		{ &ei_synphasor_extended_frame_data, { "synphasor.extended_frame_data.unaligned", PI_PROTOCOL, PI_WARN, "Size not multiple of 16-bit word", EXPFILL }},
+		{ &ei_synphasor_frame_size, { "synphasor.bad_frame_size", PI_MALFORMED, PI_ERROR, "Invalid frame size", EXPFILL }},
 		{ &ei_synphasor_checksum, { "synphasor.bad_checksum", PI_CHECKSUM, PI_ERROR, "Bad checksum", EXPFILL }},
 		{ &ei_synphasor_data_error, { "synphasor.data_error", PI_RESPONSE_CODE, PI_NOTE, "Data Error flag set", EXPFILL }},
 		{ &ei_synphasor_pmu_not_sync, { "synphasor.pmu_not_sync", PI_RESPONSE_CODE, PI_NOTE, "PMU not sync flag set", EXPFILL }},
