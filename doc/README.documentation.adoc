@@ -23,6 +23,13 @@ See the https://www.wireshark.org/docs/wsdg_html_chunked/ChToolsDocumentationToo
 Ultimately we'd like to reduce the toolchain requirements to Asciidoctor alone, but that's not yet possible.
 Additional tooling is required for the HTML targets.
 
+== Tagged PDF Guides
+
+The `user_guide_pdf` and `developer_guide_pdf` targets generate tagged PDFs
+in the build directory's `doc` directory. The Ruby extension records
+document structure while Asciidoctor PDF and Prawn lay out the pages.
+Remove it once the renderer can generate equivalent tags itself.
+
 == Markup and Typographic Conventions
 
 In order to keep the markup for filenames, commands, and other content consistent, please follow the guidelines in __common_src/typographic_conventions.adoc__.

@@ -246,16 +246,12 @@ if(ASCIIDOCTOR_EXECUTABLE)
             file(REMOVE "${TEST_ADOC_FILE}" "${TEST_PDF_FILE}")
         endif()
 
-        if(ASCIIDOCTOR_PDF_OPTIMIZE_WORKS)
-            set(_asciidoctor_pdf_optimize_args -a optimize)
-        else()
-            unset(_asciidoctor_pdf_optimize_args)
-        endif()
-
+        set(_asciidoctor_pdf_optimize_args -a optimize!)
         set(_asciidoctor_pdf_common_command
             ${CMAKE_COMMAND} -E env TZ=UTC "ASCIIDOCTORJ_OPTS=${_asciidoctorj_opts}"
             ${ASCIIDOCTOR_PDF_EXECUTABLE}
             --require asciidoctor-pdf
+            --require ${CMAKE_SOURCE_DIR}/doc/asciidoctor-pdf-tags.rb
             --backend pdf
             ${_asciidoctor_pdf_optimize_args}
             ${_asciidoctor_common_args}
@@ -277,6 +273,7 @@ if(ASCIIDOCTOR_EXECUTABLE)
                     ${CMAKE_CURRENT_SOURCE_DIR}/${_asciidocsource}
             DEPENDS
                     ${CMAKE_SOURCE_DIR}/doc/attributes.adoc
+                    ${CMAKE_SOURCE_DIR}/doc/asciidoctor-pdf-tags.rb
                     ${CMAKE_CURRENT_SOURCE_DIR}/${_asciidocsource}
                     ${ARGN}
             VERBATIM
