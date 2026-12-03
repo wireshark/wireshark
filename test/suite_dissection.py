@@ -10573,6 +10573,47 @@ class TestDissectTcap:
         # tcap.tag is FT_UINT32 (BER tags can exceed 255)
         assert stdout.splitlines() == ['0x00000010,0x00000000,0x00000001\t0\t9,4,1\t0a0b0c0d,03']
 
+    def test_tcap_robustness(self, cmd_tshark, capture_file, test_env):
+        '''tcap_robustness.pcap.gz (Exported PDU "tcap", generator
+        tcap/mktcap_robust.py), one pass and -2. Frame 1: a Begin with 490
+        plain Invokes and 20 Invokes whose 16 level deep parameter runs
+        past its constructor; each of those 20 throws inside
+        dissect_tcap_param(), is caught per component, and the dissection
+        depth no longer leaks (there is no assertion, the 20 exceptions are
+        the only malformed items). Frames 2-5: two Begins with the same
+        originating transaction id from two addresses, and the two Ends,
+        stay two SRT sessions. Frames 6-21: four Begins, four Continues
+        from each side whose transaction ids add up to the same sum, and
+        four Ends: one SRT session per transaction.'''
+        cap = capture_file('tcap_robustness.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 1', '-Tfields', '-e_ws.expert.message',
+                    '-Eoccurrence=a', '-Eaggregator=|',
+                ), encoding='utf-8', env=test_env)
+            messages = stdout.strip().split('|')
+            assert messages.count('Malformed Packet (Exception occurred)') == 20
+            assert 'Too many components in one message, not dissected' in messages
+            assert all('recursion depth' not in m for m in messages)
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-etcap.srt.session_id',
+                    '-etcap.srt.end', '-Eoccurrence=f',
+                ), encoding='utf-8', env=test_env)
+            srt = {}
+            for line in stdout.splitlines():
+                number, *fields = line.split('\t')
+                srt[int(number)] = fields
+            expected = {1: ['1', ''],
+                        2: ['2', ''], 3: ['3', ''],            # same TID, two addresses
+                        4: ['2', '2'], 5: ['3', '3']}          # each End to its Begin
+            for i in range(4):
+                expected[6 + i] = [str(4 + i), '']             # Begin
+                expected[10 + i] = [str(4 + i), '']            # Continue from the responder
+                expected[14 + i] = [str(4 + i), '']            # Continue from the initiator
+                expected[18 + i] = [str(4 + i), str(6 + i)]    # End, matched to the Begin
+            assert srt == expected
+
+
 class TestDissectAodv:
     def test_aodv_types(self, cmd_tshark, capture_file, test_env):
         '''Every message type over IPv4, IPv6 and draft-01 IPv6 is
