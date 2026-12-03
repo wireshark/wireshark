@@ -6099,6 +6099,7 @@
    "epan/dissectors/packet-saprfc.c"
   ],
   "TestDissectSaprouter": [
+   "epan/dissectors/packet-sapdiag.c",
    "epan/dissectors/packet-sapigs.c",
    "epan/dissectors/packet-saprouter.c"
   ],
@@ -6122,7 +6123,8 @@
    "epan/dissectors/packet-sbc.c"
   ],
   "TestDissectSbcAp": [
-   "epan/dissectors/packet-sbc-ap.c"
+   "epan/dissectors/packet-sbc-ap.c",
+   "epan/dissectors/packet-sbc.c"
   ],
   "TestDissectSbus": [
    "epan/dissectors/packet-sbus.c"
@@ -6257,12 +6259,14 @@
    "epan/dissectors/packet-simple.c"
   ],
   "TestDissectSimulcrypt": [
+   "epan/dissectors/packet-mikey.c",
    "epan/dissectors/packet-simulcrypt.c"
   ],
   "TestDissectSinecap": [
    "epan/dissectors/packet-sinecap.c"
   ],
   "TestDissectSip": [
+   "epan/dissectors/packet-cbor.c",
    "epan/dissectors/packet-gsm_a_rp.c",
    "epan/dissectors/packet-isup.c",
    "epan/dissectors/packet-multipart.c",
@@ -6360,7 +6364,8 @@
   ],
   "TestDissectSmbPipe": [
    "epan/dissectors/packet-dcerpc.c",
-   "epan/dissectors/packet-smb-pipe.c"
+   "epan/dissectors/packet-smb-pipe.c",
+   "epan/dissectors/packet-smb.c"
   ],
   "TestDissectSmc": [
    "epan/dissectors/packet-smc.c",
@@ -6464,6 +6469,7 @@
    "epan/dissectors/packet-sparkplug.c"
   ],
   "TestDissectSpdy": [
+   "epan/dissectors/packet-gsm_a_rp.c",
    "epan/dissectors/packet-spdy.c",
    "epan/dissectors/packet-text-media.c"
   ],
