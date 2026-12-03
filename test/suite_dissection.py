@@ -142794,6 +142794,34 @@ class TestDissectSane:
                 '-Y', 'frame.number == 78', '-Tfields', '-esane.device.name')
         assert lines == ['net:scanner0,net:s1']
 
+    def test_sane_two_responses_in_a_frame(self, cmd_tshark, capture_file, test_env):
+        '''sane_two_responses.pcap.gz: the server answers the AUTHORIZE
+        request with one segment that holds two PDUs, the AUTHORIZE
+        response and the OPEN response that follows it. Each PDU gets its
+        own opcode (the first one's was used for both), in one pass and
+        in two (the expected opcode is stored per PDU, and AUTHORIZE is
+        not lost on the second pass).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sane_two_responses.pcap.gz'),
+                    '-Y', 'frame.number == 4', '-O', 'sane',
+                ), encoding='utf-8', env=test_env)
+            assert [l for l in stdout.splitlines() if l.startswith('Scanner Access')] == [
+                'Scanner Access Now Easy: SANE_NET_AUTHORIZE response',
+                'Scanner Access Now Easy: SANE_NET_OPEN response (SANE_STATUS_GOOD)',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sane_two_responses.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-esane.opcode', '-e_ws.col.info',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['1', '2', 'SANE_NET_OPEN request', ''],
+                ['2', '', 'SANE_NET_OPEN response (SANE_STATUS_GOOD)', ''],
+                ['3', '9', 'SANE_NET_AUTHORIZE request', ''],
+                ['4', '', 'SANE_NET_OPEN response (SANE_STATUS_GOOD)', ''],
+            ]
+
 
 class TestDissectSap:
     def test_sap_protocols(self, cmd_tshark, capture_file, test_env):
