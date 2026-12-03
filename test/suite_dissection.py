@@ -167560,9 +167560,10 @@ class TestDissectUavcanCan:
         lines = self.fields(cmd_tshark, capture_file, test_env, '-Y', 'frame.number == 35',
                 '-euavcan_dsdl.Write.offset', '-euavcan_dsdl.primitive.array.Unstructured')
         assert lines == ['0\t6162636465666768696a6b6c']
-        # the reassembled data is only dissected on a second pass
+        # the last frame of a transfer is also decoded on the first pass
+        # (the earlier frames get the Multi-frame tree on a second pass only)
         lines = self.fields(cmd_tshark, capture_file, test_env, '-Y', 'uavcan_can.multiframe.crc', '-eframe.number', passes=())
-        assert lines == []
+        assert lines == ['28', '35', '36', '38', '41', '44', '46']
 
     def test_uavcan_can_pnp_allocation(self, cmd_tshark, capture_file, test_env):
         '''The allocation type of the plug and play messages follows the
