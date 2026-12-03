@@ -263,6 +263,7 @@ static int ett_tcg_l0_drm_mechanism;
 static int ett_tcg_l0_drm_format;
 
 static expert_field ei_tcg_truncated;
+static expert_field ei_tcg_joins;
 static expert_field ei_tcg_length_overrun;
 static expert_field ei_tcg_transfer_short;
 static expert_field ei_tcg_tok_reserved;
@@ -329,6 +330,10 @@ static expert_field ei_tcg_comid_mgmt_mismatch;
 /* Maximum list/name nesting rendered with distinct subtrees; deeper
  * content stays at the maximum level. */
 #define TCG_TOK_MAX_NEST 32
+/* Continued atoms joined in one frame (each adds a data source) */
+#define TCG_MAX_JOINS 256
+/* Per-frame proto data key of the join count (pinfo->pool scope) */
+#define TCG_JOINS_KEY 0x7fff0001
 
 /* Level 0 Discovery (Core Spec §3.3.6) */
 #define TCG_L0_HDR_LEN      48
@@ -2018,6 +2023,19 @@ dissect_tcg_token_stream(tvbuff_t *tvb, packet_info *pinfo,
     if (stream->fragment_len) {
         unsigned previous = stream->fragment_len;
         unsigned total = previous + len;
+        /* Each join adds a data source, and adding one walks the list of
+         * them: bound the joins in one frame. */
+        unsigned joins = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo,
+                                          proto_tcg_storage, TCG_JOINS_KEY));
+        if (joins >= TCG_MAX_JOINS) {
+            proto_item *ji = proto_tree_add_item(tree, hf_tcg_raw_data, tvb,
+                                                 offset, len, ENC_NA);
+            expert_add_info(pinfo, ji, &ei_tcg_joins);
+            stream->fragment_len = 0;
+            stream->fragments = NULL;
+            stream->method.valid = false;
+            return;
+        }
         uint8_t header[4];
         memcpy(header, stream->header, sizeof(header));
         for (unsigned i = previous; i < 4 && i < total; i++)
@@ -2035,6 +2053,8 @@ dissect_tcg_token_stream(tvbuff_t *tvb, packet_info *pinfo,
         tvb_memcpy(tvb, bytes + previous, offset, len);
         tvb = tvb_new_child_real_data(tvb, bytes, total, total);
         add_new_data_source(pinfo, tvb, "TCG continued token stream");
+        p_set_proto_data(pinfo->pool, pinfo, proto_tcg_storage,
+                         TCG_JOINS_KEY, GUINT_TO_POINTER(joins + 1));
         offset = 0;
         len = total;
         end = len;
@@ -5041,6 +5061,10 @@ proto_register_tcg_storage(void)
     };
 
     static ei_register_info ei[] = {
+        { &ei_tcg_joins,
+          { "tcg-storage.joins", PI_PROTOCOL, PI_WARN,
+            "Too many continued atoms in this frame; token stream not decoded",
+            EXPFILL }},
         { &ei_tcg_truncated,
           { "tcg-storage.truncated", PI_MALFORMED, PI_WARN,
             "TCG Storage structure truncated", EXPFILL }},
