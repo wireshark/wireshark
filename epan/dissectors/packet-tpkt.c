@@ -215,6 +215,7 @@ dissect_asciitpkt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item *ti = NULL;
     proto_tree *tpkt_tree = NULL;
     volatile unsigned offset = 0;
+    volatile unsigned saved_depth;
     int data_len;
     volatile int mgcp_packet_len = 0;
     int mgcp_version, mgcp_reserved;
@@ -330,12 +331,17 @@ dissect_asciitpkt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
          * we should stop dissecting TPKT messages within this frame
          * or chunk of reassembled data.
          */
+        saved_depth = pinfo->dissection_depth;
         TRY {
             call_dissector(subdissector_handle, next_tvb, pinfo,
                        tree);
         }
         CATCH_NONFATAL_ERRORS {
-
+            /*
+             * The PDU may have thrown with its nesting depth still
+             * raised; start the next one where this one started.
+             */
+            pinfo->dissection_depth = saved_depth;
             show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
         }
         ENDTRY;
@@ -357,6 +363,7 @@ dissect_tpkt_encap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item *ti = NULL;
     proto_tree *tpkt_tree = NULL;
     volatile unsigned offset = 0;
+    volatile unsigned saved_depth;
     unsigned length_remaining;
     volatile unsigned data_len;
     volatile unsigned length;
@@ -561,11 +568,17 @@ dissect_tpkt_encap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
          * messages within this frame or chunk of reassembled
          * data.
          */
+        saved_depth = pinfo->dissection_depth;
         TRY {
             call_dissector(subdissector_handle, next_tvb, pinfo,
                 tree);
         }
         CATCH_NONFATAL_ERRORS {
+            /*
+             * The PDU may have thrown with its nesting depth still
+             * raised; start the next one where this one started.
+             */
+            pinfo->dissection_depth = saved_depth;
             show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
         }
         ENDTRY;
