@@ -1246,6 +1246,11 @@ typedef struct {
     bool sequence_seen[2];
     const char *aborted;
     tcg_pair *pending, *pending_tail;   /* calls awaiting a response */
+    /* The undo record of the IF-SEND that last changed this session, so a
+     * Send with many Packets finds it without searching. */
+    struct tcg_send_undo *undo;
+    uint32_t undo_frame;
+    uint16_t undo_ordinal;
 } tcg_session;
 
 /* What an IF-SEND changed in one session, undone if the command fails.
@@ -1307,13 +1312,19 @@ tcg_send_undo_entry(packet_info *pinfo, const struct nvme_security_info *sec,
                     tcg_session *session)
 {
     uint64_t key = tcg_send_key(pinfo->num, sec->request_ordinal);
-    tcg_send_undo *head = wmem_map_lookup(tcg_send_undos, &key);
+    tcg_send_undo *head;
     tcg_send_undo *undo;
 
-    for (undo = head; undo; undo = undo->next) {
-        if (undo->session == session)
-            return undo;
-    }
+    /* The undo records are only used when the Send fails, which is decided
+     * on the first pass; a later pass gets a scratch record. */
+    if (pinfo->fd->visited)
+        return wmem_new0(pinfo->pool, tcg_send_undo);
+    /* A session's latest record is cached on it, so a Send is not searched
+     * for one record per session (Packets of one Send come in a row). */
+    if (session->undo && session->undo_frame == pinfo->num &&
+        session->undo_ordinal == sec->request_ordinal)
+        return session->undo;
+    head = wmem_map_lookup(tcg_send_undos, &key);
     undo = wmem_new0(wmem_file_scope(), tcg_send_undo);
     undo->next = head;
     undo->session = session;
@@ -1322,6 +1333,9 @@ tcg_send_undo_entry(packet_info *pinfo, const struct nvme_security_info *sec,
     undo->sequence_seen = session->sequence_seen[1];
     wmem_map_insert(tcg_send_undos,
                     wmem_memdup(wmem_file_scope(), &key, sizeof(key)), undo);
+    session->undo = undo;
+    session->undo_frame = pinfo->num;
+    session->undo_ordinal = sec->request_ordinal;
     return undo;
 }
 
