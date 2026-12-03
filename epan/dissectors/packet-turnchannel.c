@@ -100,7 +100,11 @@ dissect_turnchannel_message(tvbuff_t *tvb, packet_info *pinfo,
 	  return 0;
 	}
 
-	if (len != TURNCHANNEL_HDR_LEN + data_len) {
+	/* Over TCP, ChannelData is padded to a multiple of 4 bytes
+	 * (RFC 8656, section 12.5). */
+	if (len != TURNCHANNEL_HDR_LEN + data_len &&
+	    !(pinfo->ptype == PT_TCP &&
+	      len == ((TURNCHANNEL_HDR_LEN + (unsigned)data_len + 3) & ~3U))) {
 	  return 0;
 	}
 
@@ -151,9 +155,10 @@ get_turnchannel_message_len(packet_info *pinfo _U_, tvbuff_t *tvb,
          * future TURN packets.
          */
 	if (!test_turnchannel_id(channel_id)) {
-		return tvb_reported_length(tvb);
+		return tvb_reported_length_remaining(tvb, offset);
 	}
-	return (unsigned)tvb_get_ntohs(tvb, offset+2) + TURNCHANNEL_HDR_LEN;
+	/* Over TCP the message is padded to a 4 byte boundary (RFC 8656) */
+	return ((unsigned)tvb_get_ntohs(tvb, offset+2) + TURNCHANNEL_HDR_LEN + 3) & ~3U;
 }
 
 static int

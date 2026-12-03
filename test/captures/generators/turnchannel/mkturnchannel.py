@@ -131,6 +131,12 @@ def pdu(chan, data, length=None):
     return struct.pack('>HH', chan, len(data) if length is None else length) + data
 
 
+def tpdu(chan, data, length=None):
+    """ChannelData over TCP is padded to a multiple of four octets (RFC 8656, 12.5)."""
+    p = pdu(chan, data, length)
+    return p + b'\0' * (-len(p) % 4)
+
+
 def u(p, ident, down=False):
     if down:
         return eth(ipv4(udp(p, UPORT, 51000, src=IP_B, dst=IP_A), src=IP_B, dst=IP_A, ident=ident),
@@ -150,14 +156,14 @@ def build(out):
     main.add(u(pdu(0x4000, b'wrong length', length=3), 8))             # 8 length field does not match the datagram
     main.add(u(b'\x40\x00\x00', 9))                                    # 9 three octets, shorter than the header
     t = Tcp(51001, TPORT)
-    main.add(t.c(pdu(0x4000, b'tcp one')))                             # 10 TCP, one message
-    main.add(t.s(pdu(0x4001, b'x' * 20)))                              # 11 reply
-    main.add(t.c(pdu(0x4000, b'first') + pdu(0x4002, b'second one') + pdu(0x4003, b'3')))     # 12 three messages in one segment (the second and third use their own channel ids)
-    a = pdu(0x4004, bytes(range(60)))
+    main.add(t.c(tpdu(0x4000, b'tcp one')))                             # 10 TCP, one message
+    main.add(t.s(tpdu(0x4001, b'x' * 20)))                              # 11 reply
+    main.add(t.c(tpdu(0x4000, b'first') + tpdu(0x4002, b'second one') + tpdu(0x4003, b'3')))     # 12 three messages in one segment (the second and third use their own channel ids)
+    a = tpdu(0x4004, bytes(range(60)))
     main.add(t.c(a[:30]))                                              # 13 message split: first part
-    main.add(t.c(a[30:] + pdu(0x4005, b'next')))                       # 14 rest and the next message
-    main.add(t.c(pdu(0x4006, b'ok') + pdu(0x1234, bytes(8)) + pdu(0x4007, b'after')))         # 15 a bad channel id as second message: it and everything after it is not TURN
-    main.add(t.s(pdu(0xff10, b'ms') + pdu(0x4008, b'')))               # 16 MS multiplex channel, then an empty message
+    main.add(t.c(a[30:] + tpdu(0x4005, b'next')))                       # 14 rest and the next message
+    main.add(t.c(tpdu(0x4006, b'ok') + tpdu(0x1234, bytes(8)) + tpdu(0x4007, b'after')))         # 15 a bad channel id as second message: it and everything after it is not TURN
+    main.add(t.s(tpdu(0xff10, b'ms') + tpdu(0x4008, b'')))               # 16 MS multiplex channel, then an empty message
     main.write(os.path.join(out, 'turnchannel-coverage.pcap'))
     bad = Pcap()
     bad.add(u(pdu(0x4000, b'abcdefghij') + b'0123456789', 1), )        # 1 whole datagram (control)
