@@ -30,6 +30,10 @@ in the build directory's `doc` directory. The Ruby extension records
 document structure while Asciidoctor PDF and Prawn lay out the pages.
 Remove it once the renderer can generate equivalent tags itself.
 
+When Ghostscript and RGhost are available, the build optimizes the PDFs and
+restores the tags and named destinations. If optimization or restoration
+fails, the build keeps the tagged converter output.
+
 == Markup and Typographic Conventions
 
 In order to keep the markup for filenames, commands, and other content consistent, please follow the guidelines in __common_src/typographic_conventions.adoc__.
