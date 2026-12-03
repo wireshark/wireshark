@@ -155415,6 +155415,36 @@ class TestDissectStun:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['STUN\tBinding Request\t']
 
+    def test_stun_robustness(self, cmd_tshark, capture_file, test_env):
+        '''stun_robustness.pcap.gz (generator
+        test/captures/generators/stun/mkstun_robust.py): frame 1 is one UDP
+        datagram with ten Send indications, each with a DATA attribute that
+        holds RTCP; in the first eight RTCP throws (expected: 8 malformed
+        RTCP expert infos), in the last two it is valid. All ten messages
+        and all ten DATA payloads are dissected, none gets the "nested too
+        deeply" expert info (the nesting counters were not restored after
+        the exceptions). Frame 2 holds two Binding requests that are both
+        decoded. One pass and two passes give the same output.'''
+        cap = capture_file('stun_robustness.pcap.gz')
+        fields = ('frame.number', 'stun.type', 'stun.attribute', 'rtcp.version',
+                  '_ws.expert.message')
+        outputs = []
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-Eoccurrence=a', '-Eseparator=|',
+                    *(a for f in fields for a in ('-e', f))),
+                    encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(out)
+        assert outputs[0] == outputs[1]
+        rows = [l.split('|') for l in outputs[0].splitlines()]
+        assert len(rows) == 2
+        assert rows[0][1] == ','.join(['0x0016'] * 10)
+        assert rows[0][2] == ','.join(['0x0013'] * 10)
+        assert rows[0][3] == ','.join(['2'] * 10)
+        assert rows[0][4].split(',') == ['Malformed Packet (Exception occurred)'] * 8
+        assert 'nested' not in rows[0][4].lower()
+        assert rows[1] == ['2', '0x0001,0x0001', '0x8022,0x8022', '', '']
+
 
 class TestDissectSua:
     '''SUA (RFC 3868) over SCTP port 14001 from the synthetic capture
