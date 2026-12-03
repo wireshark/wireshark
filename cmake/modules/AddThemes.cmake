@@ -34,14 +34,13 @@ function(add_theme)
     qrc_add_file(NAME themes
                  FILE "${CMAKE_SOURCE_DIR}/resources/themes/${_theme_name}/theme.jsonc"
                  ALIAS "${_alias_name}/theme.jsonc"
-		 TARGET "${ARG_TARGET}")
+                 TARGET "${ARG_TARGET}")
 
 endfunction()
 
 function(add_bundled_themes)
     cmake_parse_arguments(ARG "" "TARGET" "" ${ARGN})
-    file(GLOB _theme_files CONFIGURE_DEPENDS
-         "${CMAKE_SOURCE_DIR}/resources/themes/*/theme.jsonc")
+    file(GLOB _theme_files "${CMAKE_SOURCE_DIR}/resources/themes/*/theme.jsonc")
     list(SORT _theme_files)
     foreach(_theme_file IN LISTS _theme_files)
         get_filename_component(_theme_dir "${_theme_file}" DIRECTORY)

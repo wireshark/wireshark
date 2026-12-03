@@ -2843,8 +2843,13 @@ function(COPY_PROTOCOL_DATA_FILES _dest)
 		WORKING_DIRECTORY ${_protocol_data_dir}
 	)
 
+	# Any newly added dictionary.* file also requires include entries in the
+	# dictionary file. Whenever that file is updated, we assume that new
+	# files have been added, and that cmake needs to re-run.
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+		${_protocol_data_dir}/radius/dictionary
+	)
 	file(GLOB _radius_src_files RELATIVE ${_protocol_data_dir}
-		CONFIGURE_DEPENDS
 		${_protocol_data_dir}/radius/README.radius_dictionary
 		${_protocol_data_dir}/radius/custom.includes
 		${_protocol_data_dir}/radius/dictionary
@@ -3263,7 +3268,7 @@ function(add_qt_default_translations _target)
 		OUTPUT_STRIP_TRAILING_WHITESPACE
 	)
 
-	file(GLOB QM_FILES CONFIGURE_DEPENDS "${QT_TRANSLATIONS_DIR}/qtbase_*.qm")
+	file(GLOB QM_FILES "${QT_TRANSLATIONS_DIR}/qtbase_*.qm")
 	set(DETECTED_LANGUAGES "")
 	foreach(QM_FILE IN LISTS QM_FILES)
 		cmake_path(GET QM_FILE STEM QM_STEM)
