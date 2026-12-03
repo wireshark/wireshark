@@ -165632,6 +165632,37 @@ class TestDissectTnef:
         assert lines[1] == '4\t0x223e9f78\t\tplain subject\t1'
         assert all(l.split('\t')[1] == '0x223e9f78' for l in lines)
 
+    def test_tnef_counted_values(self, cmd_tshark, capture_file, test_env):
+        '''tnef_counted_values.pcap.gz (Exported PDU, generator
+        tnef/mktnef_values.py): frame 1 has valid counted values (PT_STRING8
+        and PT_BINARY, one value each) and decodes without an expert info.
+        Frames 2-5 have a value count of 0xFFFFFFFF, a value length of
+        0xFFFFFFFF, a second binary value that is too long and a name length
+        of 0xFFFFFFFF, each followed by 2000 bytes of 0xFF. After "TNEF:
+        Check value lengths against the remaining bytes" each shows the
+        expert info tnef.bad_length and no item per 3 bytes (before it,
+        -V made one string item per 3 bytes, each running to the end of the
+        data); the tree stays small. One pass gives the same as -2.'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('tnef_counted_values.pcap.gz'), '-V',
+                    '-Tfields', '-eframe.number', '-etnef.bad_length',
+                    '-etnef.PropValue.lpszA', '-etnef.value.length',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        lines = [l.split('\t') for l in run()]
+        assert lines == [l.split('\t') for l in run('-2')]
+        assert len(lines) == 5
+        assert lines[0][0] == '1' and lines[0][1] == ''
+        assert lines[0][3] == '6,5,3'
+        for l in lines[1:]:
+            assert l[1] != ''
+        assert [l[3] for l in lines[1:]] == ['', '4294967295', '1,4294967295', '']
+        text = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('tnef_counted_values.pcap.gz'), '-V',
+                '-Y', 'tnef.bad_length',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert len(text) < 20000
+
 
 class TestDissectTnsCoverage:
     '''TNS (Oracle Transparent Network Substrate) over TCP 1521, from the
