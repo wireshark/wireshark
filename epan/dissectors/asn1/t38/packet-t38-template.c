@@ -377,8 +377,6 @@ force_reassemble_seq(reassembly_table *table, packet_info *pinfo, uint32_t id)
 	fd_head->flags |= FD_DEFRAGMENTED;
 	fd_head->reassembled_in=pinfo->num;
 
-	col_append_fstr(pinfo->cinfo, COL_INFO, " (t4-data Reassembled: %d pack lost, %d pack burst lost)", packet_lost, burst_lost);
-
 	p_t38_packet_conv_info->packet_lost = packet_lost;
 	p_t38_packet_conv_info->burst_lost = burst_lost;
 
@@ -562,6 +560,9 @@ dissect_t38_tcp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
 	col_clear(pinfo->cinfo, COL_INFO);
 
 	primary_part = true;
+
+	/* There is no UDPTL sequence number over TCP; do not use the one of an earlier packet */
+	seq_number = 0;
 
 	/* This indicate the item number in the primary part of the T38 message, it is used for the reassemble of T30 packets */
 	Data_Field_item_num = 0;
