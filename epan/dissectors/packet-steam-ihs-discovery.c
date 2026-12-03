@@ -1127,7 +1127,8 @@ dissect_steam_ihs_discovery(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     unsigned offset = 0;
     int header_length = 0;
     int body_length = 0;
-    int total_length = 0;
+    uint32_t hdr_len32, body_len32;
+    uint64_t total_length;
     int64_t msg_type;
 
     /* Check that the packet is long enough for it to belong to us. */
@@ -1150,16 +1151,24 @@ dissect_steam_ihs_discovery(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
      *   4. Body length (4 bytes)
      *   6. Body
      * */
-    header_length = tvb_get_letohl(tvb, STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH);
-    body_length = tvb_get_letohl(tvb, STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH + 4 + header_length);
-    total_length = STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH + 4 + header_length + 4 + body_length;
+    hdr_len32 = tvb_get_letohl(tvb, STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH);
+    /* The header and the body length field must fit in the packet. */
+    if (tvb_captured_length(tvb) < STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH + 4 + 4 ||
+            hdr_len32 > tvb_captured_length(tvb) - (STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH + 4 + 4))
+        return 0;
+    body_len32 = tvb_get_letohl(tvb, STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH + 4 + hdr_len32);
+    total_length = (uint64_t)STEAM_IHS_DISCOVERY_SIGNATURE_LENGTH + 4 + hdr_len32 + 4 + body_len32;
 
     /* Check if expected and captured packet length are equal. */
-    if (tvb_reported_length(tvb) != (unsigned)total_length)
+    if (tvb_reported_length(tvb) != total_length)
         return 0;
 
-    if (tvb_captured_length(tvb) != (unsigned)total_length)
+    if (tvb_captured_length(tvb) != total_length)
         return 0;
+
+    /* Both lengths are now bounded by the packet length. */
+    header_length = (int)hdr_len32;
+    body_length = (int)body_len32;
 
     /* Set the Protocol column to the constant string of steam_ihs_discovery */
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "STEAMDISCOVER");
