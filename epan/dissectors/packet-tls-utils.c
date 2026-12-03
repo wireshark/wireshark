@@ -8443,6 +8443,12 @@ ssl_dissect_hnd_hello_ext_quic_transport_parameters(ssl_common_dissect_t *hf, tv
 
             proto_tree_add_item_ret_varint(parameter_tree, hf->hf.hs_ext_quictp_parameter_len,
                                            tvb, offset, -1, ENC_VARINT_QUIC, &parameter_length64, &len);
+            if (parameter_length64 > UINT32_MAX) {
+                proto_tree_add_expert_format(parameter_tree, pinfo, &hf->ei.malformed_vector_length,
+                                             tvb, offset, len, "Transport parameter length %" PRIu64 " too large",
+                                             parameter_length64);
+                return next_offset;
+            }
             parameter_length = (uint32_t)parameter_length64;
             offset += len;
 
@@ -8556,7 +8562,7 @@ ssl_dissect_hnd_hello_ext_quic_transport_parameters(ssl_common_dissect_t *hf, tv
             break;
             case SSL_HND_QUIC_TP_PREFERRED_ADDRESS: {
                 uint32_t connectionid_length;
-                quic_cid_t cid;
+                quic_cid_t cid = {0};
 
                 proto_tree_add_item(parameter_tree, hf->hf.hs_ext_quictp_parameter_pa_ipv4address,
                                     tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -10649,7 +10655,7 @@ tls_transcript_hash_algos(SslDecryptSession *ssl, int *algo, int *algo2)
         break;
     }
 
-    if (!(ssl->state & SSL_CIPHER))
+    if (!(ssl->state & SSL_CIPHER) || ssl->cipher_suite == NULL)
         return false;
 
     switch (ssl->session.version) {
