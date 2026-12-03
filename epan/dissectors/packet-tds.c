@@ -2814,6 +2814,7 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
             *offset += 1;
             if(length > 5) {
                 expert_add_info_format(pinfo, sub_tree, &ei_tds_invalid_length, "Invalid TIME length %u", length);
+                *offset += length;
                 break;
             }
             if(length > 0) {
@@ -2879,6 +2880,12 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                 if((scale >= 3) && (scale <= 4)) bytestoread = 4;
                 if((scale >= 5) && (scale <= 7)) bytestoread = 5;
 
+                if (bytestoread == 0 || length != (unsigned)bytestoread + 3) {
+                    expert_add_info_format(pinfo, sub_tree, &ei_tds_invalid_length, "Invalid DATETIME2 length %u", length);
+                    *offset += length;
+                    break;
+                }
+
                 for(i = bytestoread - 1; i > 0; i--)
                 {
                     value = value + tvb_get_uint8(tvb, *offset + i);
@@ -2926,6 +2933,12 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                 if(scale <= 2) bytestoread = 3;
                 if((scale >= 3) && (scale <= 4)) bytestoread = 4;
                 if((scale >= 5) && (scale <= 7)) bytestoread = 5;
+
+                if (bytestoread == 0 || length != (unsigned)bytestoread + 5) {
+                    expert_add_info_format(pinfo, sub_tree, &ei_tds_invalid_length, "Invalid DATETIMEOFFSET length %u", length);
+                    *offset += length;
+                    break;
+                }
 
                 for(i = bytestoread - 1; i > 0; i--)
                 {
@@ -2991,7 +3004,8 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                     if (length <= 8) {
                         uint8_t data_array[8];
                         unsigned j;
-                        int64_t int64_value = 0;
+                        uint64_t uvalue = 0;
+                        int64_t int64_value, neg_value;
                         /*
                          * XXX - this actually falls down if we have more than
                          * 53 bits of significance. (Assuming IEEE 754 floating-point.)
@@ -3003,17 +3017,20 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
 
                         (void) tvb_memcpy(tvb, data_array, *offset, length);
                         for (j = 0; j < length; j++) {
-                            int64_value = (int64_value << 8) | data_array[j];
+                            uvalue = (uvalue << 8) | data_array[j];
                         }
+                        /* negate as unsigned: -INT64_MIN overflows */
+                        int64_value = (int64_t)uvalue;
+                        neg_value = (int64_t)(UINT64_C(0) - uvalue);
                         if(scale == 0) {
                             proto_item_append_text(numericitem,
                                 " (%" PRId64 ")",
-                                (sign ? -int64_value : int64_value));
+                                (sign ? neg_value : int64_value));
                         }
                         else {
                             proto_item_append_text(numericitem,
                                 " (%.*f)", scale,
-                                (double)(sign ? -int64_value
+                                (double)(sign ? neg_value
                                               : int64_value)/pow(10.0, (double)(scale)));
                         }
                     }
@@ -3045,7 +3062,8 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                     if (length <= 8) {
                         uint8_t data_array[8];
                         int j;
-                        int64_t int64_value = 0;
+                        uint64_t uvalue = 0;
+                        int64_t int64_value, neg_value;
                         /*
                          * XXX - this actually falls down if we have more than
                          * 53 bits of significance. (Assuming IEEE 754 floating-point.)
@@ -3063,18 +3081,21 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
 
                         (void) tvb_memcpy(tvb, data_array, *offset, length);
                         for (j = length - 1; j >= 0; j--) {
-                            int64_value = (int64_value << 8) | data_array[j];
+                            uvalue = (uvalue << 8) | data_array[j];
                         }
+                        /* negate as unsigned: -INT64_MIN overflows */
+                        int64_value = (int64_t)uvalue;
+                        neg_value = (int64_t)(UINT64_C(0) - uvalue);
                         if(scale == 0) {
                             proto_item_append_text(numericitem,
                                 " (%" PRId64 ")",
-                                (sign ? -int64_value : int64_value));
+                                (sign ? neg_value : int64_value));
                         }
                         else {
                             proto_item_append_text(numericitem,
                                 " (%.*f)", scale,
                                 (double)(sign ? int64_value
-                                              : -int64_value)/pow(10.0, (double)(scale)));
+                                              : neg_value)/pow(10.0, (double)(scale)));
                         }
                     }
                     *offset += length;
@@ -4574,6 +4595,9 @@ static int detect_tls(tvbuff_t *tvb)
     uint8_t tls_type, tls_maj_ver, tls_min_ver;
     unsigned offset = 0, tls_len;
 
+    if (tvb_captured_length(tvb) < 5)
+        return 0;
+
     tls_type = tvb_get_uint8(tvb, offset);
     tls_maj_ver = tvb_get_uint8(tvb, offset + 1);
     tls_min_ver = tvb_get_uint8(tvb, offset + 2);
@@ -4991,12 +5015,13 @@ tds7_login_password(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, unsigned
  * those of the FEATUREEXTACK token.
  */
 static void
-dissect_tds7_login_featureext(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
+dissect_tds7_login_featureext(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree)
 {
     proto_item *block_item, *feature_item;
     proto_tree *block_tree, *feature_tree;
     uint32_t featureid, datalen;
     unsigned cur = offset;
+    proto_item *feature_item_len;
 
     block_item = proto_tree_add_item(tree, hf_tds7login_featureext, tvb, offset, 0, ENC_NA);
     block_tree = proto_item_add_subtree(block_item, ett_tds7_login_featureext);
@@ -5009,8 +5034,12 @@ dissect_tds7_login_featureext(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
         cur += 1;
         if (featureid == TDS7_FEATUREEXT_TERMINATOR)
             break;
-        proto_tree_add_item_ret_uint(feature_tree, hf_tds7login_feature_datalen, tvb, cur, 4, ENC_LITTLE_ENDIAN, &datalen);
+        feature_item_len = proto_tree_add_item_ret_uint(feature_tree, hf_tds7login_feature_datalen, tvb, cur, 4, ENC_LITTLE_ENDIAN, &datalen);
         cur += 4;
+        if (datalen > tvb_reported_length_remaining(tvb, cur)) {
+            expert_add_info(pinfo, feature_item_len, &ei_tds_invalid_length);
+            break;
+        }
         if (datalen != 0)
             proto_tree_add_item(feature_tree, hf_tds7login_feature_data, tvb, cur, datalen, ENC_NA);
         switch (featureid) {
@@ -5185,7 +5214,7 @@ dissect_tds7_login(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv
         proto_tree_add_item_ret_uint(login_tree, hf_tds7login_featureext_offset, tvb, ext_offset, 4,
                                      ENC_LITTLE_ENDIAN, &featureext_offset);
         if (featureext_offset != 0)
-            dissect_tds7_login_featureext(tvb, featureext_offset, login_tree);
+            dissect_tds7_login_featureext(tvb, pinfo, featureext_offset, login_tree);
     }
 }
 
@@ -6048,7 +6077,13 @@ dissect_tds_sspi_token(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto
     cur += 2;
 
     if (len_field_val) {
-        tvbuff_t *nt_tvb= tvb_new_subset_remaining(tvb, cur);
+        tvbuff_t *nt_tvb;
+
+        if (len_field_val > tvb_reported_length_remaining(tvb, cur)) {
+            expert_add_info(pinfo, tree, &ei_tds_token_length_invalid);
+            THROW(ReportedBoundsError);
+        }
+        nt_tvb = tvb_new_subset_length(tvb, cur, len_field_val);
 
         if(tvb_strneql(tvb, cur, "NTLMSSP", 7) == 0)
             call_dissector(ntlmssp_handle, nt_tvb, pinfo, tree);
@@ -7465,7 +7500,11 @@ dissect_tds_fedauthinfo_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset
     proto_item *item, *option_item;
     proto_tree *option_tree;
 
-    proto_tree_add_item_ret_uint(tree, hf_tds_fedauthinfo_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &length);
+    item = proto_tree_add_item_ret_uint(tree, hf_tds_fedauthinfo_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &length);
+    if (length > tvb_reported_length_remaining(tvb, offset + 4)) {
+        expert_add_info(pinfo, item, &ei_tds_token_length_invalid);
+        THROW(ReportedBoundsError);
+    }
     /* the offsets of the data are counted from CountOfInfoIDs, the start of info_tvb */
     info_tvb = tvb_new_subset_length(tvb, offset + 4, length);
 
@@ -7640,7 +7679,7 @@ dissect_tds_featureextack_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offs
     uint8_t featureid;
     uint32_t featureackdatalen;
     proto_tree *feature_tree = NULL;
-    proto_item * feature_item;
+    proto_item * feature_item, *len_item;
     unsigned cur = offset;
 
     while(tvb_reported_length_remaining(tvb, cur) > 0)
@@ -7656,8 +7695,12 @@ dissect_tds_featureextack_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offs
         if(featureid == TDS7_FEATUREEXT_TERMINATOR)
             break;
 
-        proto_tree_add_item_ret_uint(feature_tree, hf_tds_featureextack_featureackdatalen, tvb, cur, 4, ENC_LITTLE_ENDIAN, &featureackdatalen);
+        len_item = proto_tree_add_item_ret_uint(feature_tree, hf_tds_featureextack_featureackdatalen, tvb, cur, 4, ENC_LITTLE_ENDIAN, &featureackdatalen);
         cur += 4;
+        if (featureackdatalen > tvb_reported_length_remaining(tvb, cur)) {
+            expert_add_info(pinfo, len_item, &ei_tds_invalid_length);
+            break;
+        }
 
         proto_tree_add_item(feature_tree, hf_tds_featureextack_featureackdata, tvb, cur, featureackdatalen, ENC_NA);
         if (featureid == TDS7_FEATUREEXT_DATACLASSIFICATION && featureackdatalen >= 2) {
@@ -7690,13 +7733,18 @@ dissect_tds_featureextack_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offs
 }
 
 static int
-dissect_tds_sessionstate_token(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
+dissect_tds_sessionstate_token(tvbuff_t *tvb, packet_info *pinfo, unsigned offset, proto_tree *tree)
 {
     uint16_t statelen;
     unsigned cur = offset, len;
+    proto_item *len_item;
 
-    proto_tree_add_item_ret_uint(tree, hf_tds_sessionstate_length, tvb, cur, 4, ENC_LITTLE_ENDIAN, &len);
+    len_item = proto_tree_add_item_ret_uint(tree, hf_tds_sessionstate_length, tvb, cur, 4, ENC_LITTLE_ENDIAN, &len);
     cur += 4;
+    if (len > tvb_reported_length_remaining(tvb, cur)) {
+        expert_add_info(pinfo, len_item, &ei_tds_token_length_invalid);
+        THROW(ReportedBoundsError);
+    }
 
     proto_tree_add_item(tree, hf_tds_sessionstate_seqno, tvb, cur, 4, ENC_LITTLE_ENDIAN);
     cur += 4;
@@ -7712,9 +7760,7 @@ dissect_tds_sessionstate_token(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
         if(tvb_get_uint8(tvb, cur) == 0xFF)
         {
             cur += 1;
-            /* TODO: Is this really little endian?  tvb_get_ntohs() is not... Also, offsets don't match.. */
-            statelen = tvb_get_ntohs(tvb, cur + 2);
-            proto_tree_add_item(tree, hf_tds_sessionstate_statelen, tvb, cur, 2, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item_ret_uint16(tree, hf_tds_sessionstate_statelen, tvb, cur, 2, ENC_LITTLE_ENDIAN, &statelen);
             cur += 2;
         } else {
             proto_tree_add_item_ret_uint16(tree, hf_tds_sessionstate_statelen, tvb, cur, 1, ENC_NA, &statelen);
@@ -7951,7 +7997,7 @@ dissect_tds_resp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, tds_conv_i
                     token_sz = dissect_tds_row_token(tvb, pinfo, &nl_data, pos + 1, token_tree, tds_info) + 1;
                     break;
                 case TDS_SESSIONSTATE_TOKEN:
-                    token_sz = dissect_tds_sessionstate_token(tvb, pos + 1, token_tree) + 1;
+                    token_sz = dissect_tds_sessionstate_token(tvb, pinfo, pos + 1, token_tree) + 1;
                     break;
                 case TDS_SSPI_TOKEN:
                     token_sz = dissect_tds_sspi_token(tvb, pos + 1, pinfo, token_tree) + 1;
