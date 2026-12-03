@@ -1463,7 +1463,18 @@ typedef struct _tns_binds_t {
 	 * first execute reports; NULL until then. Its re-executes send no
 	 * value for an OUT bind and are answered with no directions. */
 	uint8_t *dirs;
+	uint32_t dirs_frame;    /* the frame that reported dirs */
 } tns_binds_t;
+
+/* A PL/SQL block's bind directions as the frame being dissected may use
+ * them: only those reported by an earlier frame, so a later pass, which
+ * sees every frame's state, reads what the first pass read. */
+static const uint8_t *tns_binds_dirs(const tns_binds_t *binds, const packet_info *pinfo)
+{
+	if ( binds && binds->plsql && binds->dirs && binds->dirs_frame < pinfo->num )
+		return binds->dirs;
+	return NULL;
+}
 
 /* The call a response answers: some response messages can only be read
  * knowing what was asked. */
@@ -1668,7 +1679,7 @@ static int get_sb4_custom(tvbuff_t *tvb, int offset, int *result)
 	uint8_t first_byte = tvb_get_uint8(tvb, offset); // Contains length of a value
 	bool negative = (first_byte & 0x80) != 0;
 	uint8_t width = first_byte & 0x7f;
-	int magnitude = 0;
+	uint32_t magnitude = 0;
 
 	switch(width)
 	{
@@ -1704,7 +1715,8 @@ static int get_sb4_custom(tvbuff_t *tvb, int offset, int *result)
 			*result = -(int)tvb_get_uint8(tvb, offset+1);
 			return 2;
 	}
-	*result = negative ? -magnitude : magnitude;
+	/* Negate in unsigned arithmetic: 0x80000000 has no positive int. */
+	*result = (int)(negative ? 0U - magnitude : magnitude);
 	return width + 1;
 }
 
@@ -2075,27 +2087,28 @@ static const char *tns_format_timestamp_tz(packet_info *pinfo, const uint8_t *da
  * Returns a pinfo->pool string, or NULL. */
 static const char *tns_format_interval(packet_info *pinfo, uint8_t dtype, const uint8_t *data, int len)
 {
-	int32_t lead = (int32_t)((((uint32_t)data[0] << 24) | ((uint32_t)data[1] << 16) |
-		((uint32_t)data[2] << 8) | data[3]) - 0x80000000u);
+	/* int64_t, so that negating INT32_MIN does not overflow */
+	int64_t lead = (int64_t)(((uint32_t)data[0] << 24) | ((uint32_t)data[1] << 16) |
+		((uint32_t)data[2] << 8) | data[3]) - 0x80000000;
 
 	if ( dtype == TNS_DATATYPE_INTERVAL_YM && len == 5 )
 	{
 		int months = data[4] - 60;
 		bool neg = lead < 0 || months < 0;
-		return wmem_strdup_printf(pinfo->pool, "%s%d-%02d", neg ? "-" : "",
-			abs(lead), abs(months));
+		return wmem_strdup_printf(pinfo->pool, "%s%" PRId64 "-%02d", neg ? "-" : "",
+			(lead < 0 ? -lead : lead), abs(months));
 	}
 	if ( dtype == TNS_DATATYPE_INTERVAL_DS && len == 11 )
 	{
 		int hours = data[4] - 60, minutes = data[5] - 60, seconds = data[6] - 60;
-		int32_t nsec = (int32_t)((((uint32_t)data[7] << 24) | ((uint32_t)data[8] << 16) |
-			((uint32_t)data[9] << 8) | data[10]) - 0x80000000u);
+		int64_t nsec = (int64_t)(((uint32_t)data[7] << 24) | ((uint32_t)data[8] << 16) |
+			((uint32_t)data[9] << 8) | data[10]) - 0x80000000;
 		bool neg = lead < 0 || hours < 0 || minutes < 0 || seconds < 0 || nsec < 0;
 		if ( nsec )
-			return wmem_strdup_printf(pinfo->pool, "%s%d %02d:%02d:%02d.%09d", neg ? "-" : "",
-				abs(lead), abs(hours), abs(minutes), abs(seconds), abs(nsec));
-		return wmem_strdup_printf(pinfo->pool, "%s%d %02d:%02d:%02d", neg ? "-" : "",
-			abs(lead), abs(hours), abs(minutes), abs(seconds));
+			return wmem_strdup_printf(pinfo->pool, "%s%" PRId64 " %02d:%02d:%02d.%09" PRId64, neg ? "-" : "",
+				(lead < 0 ? -lead : lead), abs(hours), abs(minutes), abs(seconds), (nsec < 0 ? -nsec : nsec));
+		return wmem_strdup_printf(pinfo->pool, "%s%" PRId64 " %02d:%02d:%02d", neg ? "-" : "",
+			(lead < 0 ? -lead : lead), abs(hours), abs(minutes), abs(seconds));
 	}
 	return NULL;
 }
@@ -3316,7 +3329,7 @@ static int dissect_tns_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 		default: /* ordinary: a single DALC value */
 			first = tvb_get_uint8(tvb, offset);
 			offset += get_dalc_custom(tvb, pinfo, offset, NULL);
-			if ( first == 0 )
+			if ( first == 0 || first == 0xff ) /* 0xFF is the null marker */
 				is_null = 1;
 			else if ( first == TNS_DALC_ABSENT )
 				is_absent = 1;
@@ -3391,9 +3404,12 @@ static int dissect_tns_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 			/* the type OID, without its ub4 count and DALC length */
 			if ( obj_toid_len > 2 )
 			{
-				int w = 1 + (tvb_get_uint8(tvb, obj_toid_start) & 0x7f);
-				proto_tree_add_item(vt, hf_tns_data_obj_toid, tvb,
-					obj_toid_start + w + 1, obj_toid_len - w - 1, ENC_NA);
+				/* get_sb4_custom() consumes two bytes for a width above 4 */
+				int wb = tvb_get_uint8(tvb, obj_toid_start) & 0x7f;
+				int w = (wb > 4) ? 2 : 1 + wb;
+				if ( obj_toid_len - w - 1 > 0 )
+					proto_tree_add_item(vt, hf_tns_data_obj_toid, tvb,
+						obj_toid_start + w + 1, obj_toid_len - w - 1, ENC_NA);
 			}
 			if ( image_len > 1 )
 			{
@@ -6405,8 +6421,12 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					ctx->walk = true;
 					/* Only this reply says which of a block's binds are
 					 * OUT; its re-executes need to know. */
-					if ( !PINFO_FD_VISITED(pinfo) && call->bind_rec && call->bind_rec->plsql )
+					if ( !PINFO_FD_VISITED(pinfo) && call->bind_rec && call->bind_rec->plsql
+						&& !call->bind_rec->dirs )
+					{
 						call->bind_rec->dirs = (uint8_t *)tvb_memdup(wmem_file_scope(), tvb, iov_start, num_binds);
+						call->bind_rec->dirs_frame = pinfo->num;
+					}
 				}
 			}
 			break;
@@ -6527,10 +6547,10 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 				 * own, read by the directions its first execute got. */
 				const tns_call_t *rc = tns_answered_call(pinfo);
 				if ( rc && (rc->func == TTI_REEXECUTE || rc->func == TTI_REEXECUTE_AND_FETCH)
-					&& rc->binds && rc->bind_rec && rc->bind_rec->plsql && rc->bind_rec->dirs )
+					&& rc->binds && tns_binds_dirs(rc->bind_rec, pinfo) )
 				{
 					ctx->out_call = rc;
-					ctx->bind_dirs = rc->bind_rec->dirs;
+					ctx->bind_dirs = tns_binds_dirs(rc->bind_rec, pinfo);
 				}
 			}
 
@@ -6916,7 +6936,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					 * block's OUT bind */
 					offset = dissect_tns_bind_rows(tvb, pinfo, binds_tree, offset, binds->cols,
 						binds->count - binds->num_return, binds->plsql,
-						binds->plsql ? binds->dirs : NULL);
+						tns_binds_dirs(binds, pinfo));
 					proto_item_set_len(binds_item, offset - binds_start);
 				}
 				if ( call && binds )
