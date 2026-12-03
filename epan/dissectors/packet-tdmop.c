@@ -101,7 +101,7 @@ static int dissect_tdmop(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
     ti = proto_tree_add_item(tree, proto_tdmop, tvb, 0, -1, ENC_NA);
     tdmop_tree = proto_item_add_subtree(ti, ett_tdmop);
     /*path info*/
-    proto_tree_add_item(tdmop_tree, hf_tdmop_TransferID, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(tdmop_tree, hf_tdmop_TransferID, tvb, offset, 2, ENC_LITTLE_ENDIAN);
     offset += 2;
     proto_tree_add_item_ret_uint(tdmop_tree, hf_tdmop_DstCh, tvb, offset, 1, ENC_LITTLE_ENDIAN, &dstch);
     offset += 1;
@@ -168,7 +168,7 @@ static int dissect_tdmop(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
                     cdata = tvb_new_subset_length(tvb, offset, 4);
                     if (i==pref_tdmop_d_channel)
                     {
-                        if (dchannel_len + 4 < MAX_DCHANNEL_LEN)
+                        if (dchannel_len + 4 <= MAX_DCHANNEL_LEN)
                         {
                             for (j = 0; j < 4; j++)
                             {

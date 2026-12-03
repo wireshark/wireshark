@@ -157749,8 +157749,9 @@ class TestDissectTdmop:
         assert len(rows) == 0
 
     def test_tdmop_header(self, cmd_tshark, capture_file, test_env):
-        '''Transfer ID with the channels, the flag bits and the sequence
-        number; the Info column shows Lost Request.'''
+        '''Transfer ID (two octets; it used to be added with length four and
+        included the channel octets) with the channels, the flag bits and the
+        sequence number; the Info column shows Lost Request.'''
         rows = self.fields(cmd_tshark, capture_file, test_env, *self.OPTS,
                 '-Y', 'frame.number <= 6 || frame.number == 21', '-Tfields',
                 '-eframe.number', '-etdmop.transferid', '-etdmop.dstch',
@@ -157758,13 +157759,13 @@ class TestDissectTdmop:
                 '-etdmop.flags.remotenodata', '-etdmop.flags.compressed',
                 '-etdmop.seqnum', '-e_ws.col.info')
         assert rows == [
-            ['1', '0x02030001', '3', '2', '8', 'True', 'False', 'False', '1', 'Lost Request'],
-            ['2', '0x02030001', '3', '2', '12', 'True', 'True', 'False', '2', 'Lost Request'],
-            ['3', '0x02030001', '3', '2', '10', 'True', 'False', 'False', '3', 'Lost Request'],
-            ['4', '0x02030001', '3', '2', '30', 'True', 'True', 'True', '4', 'Lost Request'],
-            ['5', '0x02030001', '3', '2', '16', 'False', 'False', 'True', '5', ''],
-            ['6', '0x02030001', '3', '2', '20', 'False', 'True', 'True', '6', ''],
-            ['21', '0x02030001', '3', '2', '8', 'True', 'False', 'False', '21', 'Lost Request'],
+            ['1', '0x00000001', '3', '2', '8', 'True', 'False', 'False', '1', 'Lost Request'],
+            ['2', '0x00000001', '3', '2', '12', 'True', 'True', 'False', '2', 'Lost Request'],
+            ['3', '0x00000001', '3', '2', '10', 'True', 'False', 'False', '3', 'Lost Request'],
+            ['4', '0x00000001', '3', '2', '30', 'True', 'True', 'True', '4', 'Lost Request'],
+            ['5', '0x00000001', '3', '2', '16', 'False', 'False', 'True', '5', ''],
+            ['6', '0x00000001', '3', '2', '20', 'False', 'True', 'True', '6', ''],
+            ['21', '0x00000001', '3', '2', '8', 'True', 'False', 'False', '21', 'Lost Request'],
         ]
 
     def test_tdmop_compression_masks(self, cmd_tshark, capture_file, test_env):
