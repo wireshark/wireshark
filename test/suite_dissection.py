@@ -150745,6 +150745,24 @@ class TestDissectSna:
                 '-eframe.number', '-esna.th.fid')
         assert rows == [['69', '0x02'], ['70', '0x04'], ['71', '0x05']]
 
+    def test_sna_fid2_segments_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''sna_fid2_twopass.pcap.gz: a FID2 BIU in two segments (Exported
+        PDU "sna", mapping field first, then last). Only the last segment
+        (frame 2) shows the reassembled BIU of 17 octets, the first
+        keeps its 9 octets, and the two passes give the same result
+        (the first segment frame used to show the whole BIU with -2).'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sna_fid2_twopass.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-esna.th.mpf', '-edata.len',
+                    '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert rows == [['1', '2', '9', '', ''], ['2', '1', '17', '', '']]
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectSnaeth:
     '''SNA over Ethernet (ethertype 0x80d5) from the synthetic capture
