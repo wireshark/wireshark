@@ -15,6 +15,7 @@
 #include <math.h>
 #include <epan/packet.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/wmem_scopes.h>
 #include <epan/expert.h>
 #include <epan/prefs.h>
@@ -2548,6 +2549,13 @@ dissect_thread_mc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
                         offset += tlv_len;
                         break;
                     }
+                    if ((unsigned)tlv_len + 4 > UINT16_MAX) {
+                        /* The pseudo UDP length field (header plus payload) cannot hold this. */
+                        expert_add_info(pinfo, proto_root, &ei_thread_mc_len_too_long);
+                        proto_tree_add_item(tlv_tree, hf_thread_mc_tlv_unknown, tvb, offset, tlv_len, ENC_NA);
+                        offset += tlv_len;
+                        break;
+                    }
 
                     proto_tree_add_item_ret_uint16(tlv_tree, hf_thread_mc_tlv_udp_encap_src_port, tvb, offset, 2, ENC_BIG_ENDIAN, &src_port);
                     offset += 2;
@@ -2853,9 +2861,11 @@ dissect_thread_mc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     return tvb_captured_length(tvb);
 }
 
+static int dissect_thread_nwd_with_server_decode(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int server_decode);
+
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_thread_nwd_with_server_decode(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int server_decode)
+dissect_thread_nwd_with_server_decode_tlvs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int server_decode)
 {
     proto_item  *proto_root;
     proto_tree  *thread_nwd_tree;
@@ -3205,6 +3215,25 @@ dissect_thread_nwd_with_server_decode(tvbuff_t *tvb, packet_info *pinfo, proto_t
     }
     decrement_dissection_depth(pinfo);
     return tvb_captured_length(tvb);
+}
+
+/* Restore the dissection depth also when a TLV throws an exception. */
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_thread_nwd_with_server_decode(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int server_decode)
+{
+    unsigned saved_depth = pinfo->dissection_depth;
+    volatile int ret = 0;
+
+    TRY {
+        ret = dissect_thread_nwd_with_server_decode_tlvs(tvb, pinfo, tree, server_decode);
+    }
+    FINALLY {
+        pinfo->dissection_depth = saved_depth;
+    }
+    ENDTRY;
+
+    return ret;
 }
 
 static int
