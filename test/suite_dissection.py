@@ -149860,6 +149860,31 @@ class TestDissectSmp:
                 *self.SMP_PORT, '-d', 'smp.payload,tds')
         assert rows == ['25', '26']
 
+    def test_smp_nested_smp(self, cmd_tshark, capture_file, test_env):
+        '''smp_nesting.pcapng: frame 1 (Exported PDU smp_tds) is a valid
+        TDS pre-login message in one SMP DATA PDU. Frames 2 (Exported PDU)
+        and 3 (TCP port 1433, TDS) hold four SMP headers, each the payload
+        of the previous one. SMP in the payload of SMP is not dissected:
+        smp.nested is the only expert info of each frame, and there is no
+        layer limit or dissector bug error, in one pass and in two (SMP and
+        TDS called each other until the 500 layer limit stopped them).'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('smp_nesting.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-esmp.length',
+                    '-esmp.nested', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert rows[0] == ['1', 'TDS', '36', '', '']
+            for r in rows[1:]:
+                assert r[1] == 'SMP'
+                assert r[2] == '84,68'
+                assert r[4] == 'SMP nested in the payload of SMP'
+            assert [r[0] for r in rows] == ['1', '2', '3']
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectSmpp:
     '''SMPP from the synthetic capture smpp_coverage.pcapng.gz: a session
