@@ -153530,6 +153530,29 @@ class TestDissectSpnego:
                 '-Tfields', '-eframe.number', '-e_ws.expert.message'), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['1\tSPNEGO nested too deeply']
 
+    def test_spnego_depth_restored_after_exception(self, cmd_tshark, capture_file, test_env):
+        '''spnego_depth.pcap.gz: frame 1 is one segment to LDAP with nine
+        GSS-SPNEGO BindRequests. The first eight carry a one byte Kerberos
+        token and end in an exception (caught per PDU by TCP); the ninth is
+        valid. The nesting counter is restored after each exception, so the
+        ninth is decoded as SPNEGO and the nesting expert info does not
+        appear (frame 2 is the same valid request alone). One pass and
+        two.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('spnego_depth.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-espnego.too_deep', '-e_ws.expert.message',
+                    '-eframe.protocols',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 2
+            assert rows[0][1] == ''
+            assert set(rows[0][2].split(',')) == {'Malformed Packet (Exception occurred)'}
+            assert len(rows[0][2].split(',')) == 8
+            assert rows[0][3].endswith(':spnego-krb5:spnego')
+            assert rows[0][3].count(':spnego-krb5') == 8
+            assert rows[1][1:3] == ['', ''] and rows[1][3].endswith(':ldap:spnego')
+
 
 class TestDissectSpp:
     '''SPP (Sequenced Packet Protocol, XNS) over IDP (Ethernet type 0x0600)
