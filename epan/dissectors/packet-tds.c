@@ -140,6 +140,7 @@
 #include <epan/reassemble.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/strutil.h>
 #include <epan/tfs.h>
@@ -1477,6 +1478,7 @@ static int ett_tds_cektable_value;
 static expert_field ei_tds_invalid_length;
 static expert_field ei_tds_token_length_invalid;
 static expert_field ei_tds_invalid_plp_length;
+static expert_field ei_tds_empty_row;
 static expert_field ei_tds_type_info_type;
 static expert_field ei_tds_all_headers_header_type;
 /* static expert_field ei_tds_token_stats; */
@@ -2526,6 +2528,10 @@ dissect_tds_type_varbyte(tvbuff_t *tvb, unsigned *offset, packet_info *pinfo, pr
                     break;
                 }
 
+                if (length > tvb_reported_length_remaining(tvb, *offset)) {
+                    expert_add_info(pinfo, length_item, &ei_tds_invalid_plp_length);
+                    THROW(ReportedBoundsError);
+                }
                 proto_tree_add_item(sub_tree, hf_tds_type_varbyte_plp_chunk, tvb, *offset, length, ENC_NA);
                 if (combined_chunks_tvb == NULL)
                     combined_chunks_tvb = tvb_new_composite();
@@ -5934,27 +5940,35 @@ dissect_tds_row_token(tvbuff_t *tvb, packet_info *pinfo, struct _netlib_data *nl
     bool plp = false;
     tds_cursor_info_t *packet_cursor;
 
-    if (!PINFO_FD_VISITED(pinfo)) {
+    packet_cursor = (tds_cursor_info_t *) p_get_proto_data(wmem_file_scope(), pinfo, proto_tds, 0);
+    if (!PINFO_FD_VISITED(pinfo) && packet_cursor == NULL) {
+        /* once per frame, not once per ROW token */
         if (tds_info->tds_conv_cursor_info && tds_info->tds_conv_cursor_info->tds_conv_cursor_current) {
-            tds_cursor_info_t *cursor_current = tds_info->tds_conv_cursor_info->tds_conv_cursor_current;
+            packet_cursor = tds_info->tds_conv_cursor_info->tds_conv_cursor_current;
             p_add_proto_data(wmem_file_scope(), pinfo, proto_tds, 0,
-                             cursor_current);
+                             packet_cursor);
         }
     }
-
-    packet_cursor = (tds_cursor_info_t *) p_get_proto_data(wmem_file_scope(), pinfo, proto_tds, 0);
 
     if (packet_cursor && (packet_cursor->tds_cursor_flags & TDS_CURSOR_ROWINFO_VALID)) {
         nl_data = packet_cursor->tds_cursor_rowinfo;
     }
 
     for (i = 0; i < nl_data->num_cols; i++) {
+        if (nl_data->columns[i] == NULL)
+            break;
         type = nl_data->columns[i]->ctype;
         dissect_tds_type_info_minimal(type, nl_data->columns[i]->csize, &plp);
 
         dissect_tds_type_varbyte(tvb, &cur, pinfo, tree, hf_tds_row_field, tds_info,
                                  type, nl_data->columns[i]->scale, plp, false, i+1,
                                  nl_data->columns[i]->name);
+    }
+
+    if (cur == offset && nl_data->num_cols > 0) {
+        /* A row of columns that take no bytes would be decoded again for every byte */
+        proto_tree_add_expert(tree, pinfo, &ei_tds_empty_row, tvb, offset, 0);
+        THROW(ReportedBoundsError);
     }
 
     return cur - offset;
@@ -5977,6 +5991,8 @@ dissect_tds_nbc_row_token(tvbuff_t *tvb, packet_info *pinfo, struct _netlib_data
 
         if(relbit == 0)
         {
+            if (nl_data->columns[i] == NULL)
+                break;
             dissect_tds_type_info_minimal(nl_data->columns[i]->ctype, nl_data->columns[i]->csize, &plp);
 
             dissect_tds_type_varbyte(tvb, &cur, pinfo, tree, hf_tds_row_field, tds_info,
@@ -6840,6 +6856,8 @@ dissect_tds7_colmetadata_token(tvbuff_t *tvb, packet_info* pinfo, struct _netlib
         if ((flags & TDS7_COL_FLAG_ENCRYPTED) && login_state->column_encryption) {
             if (!dissect_tds7_cryptometadata(tvb, &cur, pinfo, col_tree, true)) {
                 proto_item_set_len(col_item, cur - col_offset);
+                /* the columns after this one were not filled in */
+                nl_data->num_cols = i;
                 return cur - offset;
             }
         }
@@ -12102,6 +12120,7 @@ proto_register_tds(void)
 #endif
         { &ei_tds_invalid_length, { "tds.invalid_length", PI_MALFORMED, PI_ERROR, "Invalid length", EXPFILL }},
         { &ei_tds_token_length_invalid, { "tds.token.length.invalid", PI_PROTOCOL, PI_WARN, "Bogus token size", EXPFILL }},
+        { &ei_tds_empty_row, { "tds.row.empty", PI_MALFORMED, PI_ERROR, "ROW token without data for its columns", EXPFILL }},
         { &ei_tds_invalid_plp_length, { "tds.invalid_plp_length", PI_PROTOCOL, PI_NOTE, "PLP length doesn't equal the sum of the lengths of the chunks", EXPFILL }},
 #if 0
         { &ei_tds_token_stats, { "tds.token.stats", PI_PROTOCOL, PI_NOTE, "Token stats", EXPFILL }},
