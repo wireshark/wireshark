@@ -148774,6 +148774,30 @@ class TestDissectSlsk:
                 'frame.number >= 126', ['frame.number', 'slsk.message.code'])
         assert rows[-2:] == ['127\t14', '128\t32,32,2']
 
+    def test_slsk_inflate(self, cmd_tshark, capture_file, test_env):
+        '''slsk_inflate.pcap.gz (fix "Soulseek: Limit the inflated size per
+        frame"): a Shared File List, a File Search Result, a Folder Contents
+        Response and a File Search Result with 300 files, all zlib compressed on
+        port 2234, still inflate and decode (file names, 300 in the last),
+        in one and two passes. The 16 MiB budget is too large for a small
+        capture, so this checks that valid data still decodes. The warning
+        "Unknown Data (not interpreted)" is the known one of the compressed
+        messages (see test_slsk_clean); nothing is malformed.'''
+        if not self._have_zlib(cmd_tshark, test_env):
+            pytest.skip('tshark was built without zlib')
+        cap = capture_file('slsk_inflate.pcap.gz')
+        for passes in ((), ('-2',)):
+            assert self._rows(cmd_tshark, cap, test_env,
+                    '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    ['frame.number'], *passes) == []
+            rows = self._rows(cmd_tshark, cap, test_env, 'slsk',
+                    ['frame.number', 'slsk.message.code', 'slsk.filename'], *passes)
+            first = [r.split('\t')[2].split(',')[0] for r in rows]
+            assert first == ['a.mp3', 'x.mp3', 'a.mp3', 'song000.mp3']
+            names = rows[3].split('\t')[2].split(',')
+            assert len(names) == 300
+            assert names[0] == 'song000.mp3' and names[299] == 'song299.mp3'
+
 
 class TestDissectSmb2:
     '''SMB2/3 over TCP 445, 139 from the synthetic capture
