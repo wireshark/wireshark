@@ -14,6 +14,8 @@
 
 #include "config.h"
 
+#include <limits.h>
+
 #ifdef HAVE_ZSTD
 #include <zstd.h>
 #endif
@@ -25,13 +27,14 @@
 
 #define MAX_LOOP_ITERATIONS 100
 
-tvbuff_t *tvb_uncompress_zstd(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
+tvbuff_t *tvb_uncompress_zstd_max(tvbuff_t *tvb, const unsigned offset, unsigned comprlen, unsigned max_out)
 {
 #ifndef HAVE_ZSTD
     // Cast to void to silence unused warnings.
     (void)tvb;
     (void)offset;
     (void)comprlen;
+    (void)max_out;
     return NULL;
 #else
     ZSTD_inBuffer input = {tvb_memdup(NULL, tvb, offset, comprlen), comprlen, 0};
@@ -55,6 +58,11 @@ tvbuff_t *tvb_uncompress_zstd(tvbuff_t *tvb, const unsigned offset, unsigned com
 
         if (output.pos > 0)
         {
+            if (output.pos > max_out - uncompr_len)
+            {
+                // More output than the caller allows.
+                goto end;
+            }
             if (!uncompr)
             {
                 DISSECTOR_ASSERT (uncompr_len == 0);
@@ -96,6 +104,22 @@ end:
 
     return NULL;
 #endif /* HAVE_ZSTD */
+}
+
+tvbuff_t *tvb_uncompress_zstd(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
+{
+    return tvb_uncompress_zstd_max(tvb, offset, comprlen, UINT_MAX);
+}
+
+tvbuff_t *tvb_child_uncompress_zstd_max(tvbuff_t *parent, tvbuff_t *tvb, const unsigned offset, unsigned comprlen, unsigned max_out)
+{
+    tvbuff_t *uncompressed = tvb_uncompress_zstd_max(tvb, offset, comprlen, max_out);
+    if (!uncompressed)
+    {
+        return uncompressed;
+    }
+    tvb_add_to_chain(parent, uncompressed);
+    return uncompressed;
 }
 
 tvbuff_t *tvb_child_uncompress_zstd(tvbuff_t *parent, tvbuff_t *tvb, const unsigned offset, unsigned comprlen)

@@ -46,7 +46,7 @@ brotli_g_free_wrapper(void *opaque _U_, void *address)
  */
 
 tvbuff_t *
-tvb_uncompress_brotli(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
+tvb_uncompress_brotli_max(tvbuff_t *tvb, const unsigned offset, unsigned comprlen, unsigned max_out)
 {
     uint8_t             *compr;
     uint8_t             *uncompr        = NULL;
@@ -118,7 +118,7 @@ tvb_uncompress_brotli(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
         /*
          * Check if decompressed size is too large.
          */
-        if (total_out > INT_MAX) {
+        if (total_out > INT_MAX || total_out > max_out) {
             goto cleanup;
         }
 
@@ -163,16 +163,31 @@ cleanup:
 }
 #else
 tvbuff_t *
-tvb_uncompress_brotli(tvbuff_t *tvb _U_, const unsigned offset _U_, unsigned comprlen _U_)
+tvb_uncompress_brotli_max(tvbuff_t *tvb _U_, const unsigned offset _U_, unsigned comprlen _U_, unsigned max_out _U_)
 {
     return NULL;
 }
 #endif
 
 tvbuff_t *
+tvb_uncompress_brotli(tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
+{
+    return tvb_uncompress_brotli_max(tvb, offset, comprlen, INT_MAX);
+}
+
+tvbuff_t *
 tvb_child_uncompress_brotli(tvbuff_t *parent, tvbuff_t *tvb, const unsigned offset, unsigned comprlen)
 {
     tvbuff_t *new_tvb = tvb_uncompress_brotli(tvb, offset, comprlen);
+    if (new_tvb)
+        tvb_set_child_real_data_tvbuff(parent, new_tvb);
+    return new_tvb;
+}
+
+tvbuff_t *
+tvb_child_uncompress_brotli_max(tvbuff_t *parent, tvbuff_t *tvb, const unsigned offset, unsigned comprlen, unsigned max_out)
+{
+    tvbuff_t *new_tvb = tvb_uncompress_brotli_max(tvb, offset, comprlen, max_out);
     if (new_tvb)
         tvb_set_child_real_data_tvbuff(parent, new_tvb);
     return new_tvb;
