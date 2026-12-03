@@ -441,7 +441,8 @@ dissect_stt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     proto_item *stt_item;
     proto_tree *stt_tree;
     tvbuff_t *next_tvb;
-    uint16_t seg_off, pkt_len, rx_bytes;
+    uint16_t seg_off, pkt_len;
+    uint32_t rx_bytes;
     uint8_t sub_off;
     bool frag_save, is_seg;
 
