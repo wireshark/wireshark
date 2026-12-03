@@ -4411,6 +4411,8 @@ typedef struct _tns_msg_ctx_t {
 	/* The call inside a fast-authentication bundle carries no token,
 	 * whatever field version the connection ends up with. */
 	bool no_token;
+	/* Items shown for columns that send no bytes, in the whole packet. */
+	unsigned empty_items;
 } tns_msg_ctx_t;
 
 static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *data_tree, bool is_request, unsigned data_func_id, tns_msg_ctx_t *ctx);
@@ -5945,7 +5947,6 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 			if ( desc && desc->num_cols > 0 )
 			{
 				int rownum = 0, first_row = 1;
-				unsigned empty_items = 0;
 				bool budget_hit = false;
 				while (!budget_hit &&  tvb_reported_length_remaining(tvb, offset) > 0 )
 				{
@@ -5971,7 +5972,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 						if ( ctx->bit_vector && c / 8 < ctx->bit_vector_len
 							&& !(ctx->bit_vector[c / 8] & (1 << (c % 8))) )
 						{
-							if ( ++empty_items > TNS_MAX_EMPTY_COLUMNS )
+							if ( ++ctx->empty_items > TNS_MAX_EMPTY_COLUMNS )
 							{
 								budget_hit = true;
 								break;
@@ -5990,7 +5991,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 							&& col->type != TNS_DATATYPE_LONG_RAW
 							&& col->type != TNS_DATATYPE_UROWID )
 						{
-							if ( ++empty_items > TNS_MAX_EMPTY_COLUMNS )
+							if ( ++ctx->empty_items > TNS_MAX_EMPTY_COLUMNS )
 							{
 								budget_hit = true;
 								break;
@@ -6006,11 +6007,15 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					proto_item_set_len(row_item, offset - r_start);
 					if ( budget_hit )
 						expert_add_info_format(pinfo, row_item, &ei_tns_data_count_too_large,
-							"More than %u columns without data in one message, stopping", TNS_MAX_EMPTY_COLUMNS);
+							"More than %u columns without data in one packet, stopping", TNS_MAX_EMPTY_COLUMNS);
 					/* A bit vector covers one row only. */
 					ctx->bit_vector = NULL;
+					/* A row that took no bytes (every column empty) ends
+					 * the rows: the next RXD byte starts a new message. */
+					if ( offset == r_start )
+						break;
 				}
-				ctx->walk = true;
+				ctx->walk = !budget_hit;
 			}
 			break;
 		}
