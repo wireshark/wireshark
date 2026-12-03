@@ -458,6 +458,19 @@ typedef struct _u3v_conv_info_t {
     gencp_transaction_t *trans_info;
 } u3v_conv_info_t;
 
+/* State learned from earlier frames, as it was when a frame was first
+ * dissected. Stored once per frame so that later passes show the same. */
+#define U3V_FRAME_STATE_KEY 0x10000
+typedef struct _u3v_frame_state_t {
+    bool     ep_is_stream;
+    uint64_t abrm_addr;
+    uint64_t sbrm_addr;
+    uint64_t sirm_addr;
+    uint64_t eirm_addr;
+    uint64_t iidc2_addr;
+    uint64_t manifest_addr;
+} u3v_frame_state_t;
+
 /*
  \brief IDs used for bootstrap dissection
 */
@@ -1771,6 +1784,8 @@ dissect_u3v(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     bool stream_detected = false;
     bool control_detected = false;
     u3v_conv_info_t *u3v_conv_info = NULL;
+    u3v_conv_info_t *frame_conv_info;
+    u3v_frame_state_t *frame_state;
     gencp_transaction_t *gencp_trans = NULL;
 
     urb = (urb_info_t *)data;
@@ -1795,8 +1810,38 @@ dissect_u3v(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
         control_detected = true;
     }
 
+    /* Whether this is the stream endpoint and what the base addresses were
+     * is learned from earlier frames: remember it on the first pass. */
+    frame_state = (u3v_frame_state_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_u3v, U3V_FRAME_STATE_KEY);
+    if (!frame_state) {
+        if (PINFO_FD_VISITED(pinfo)) {
+            /* Not dissected as U3V on the first pass. */
+            return 0;
+        }
+        frame_state = wmem_new0(wmem_file_scope(), u3v_frame_state_t);
+        frame_state->ep_is_stream = (urb->endpoint == u3v_conv_info->ep_stream);
+        frame_state->abrm_addr = u3v_conv_info->abrm_addr;
+        frame_state->sbrm_addr = u3v_conv_info->sbrm_addr;
+        frame_state->sirm_addr = u3v_conv_info->sirm_addr;
+        frame_state->eirm_addr = u3v_conv_info->eirm_addr;
+        frame_state->iidc2_addr = u3v_conv_info->iidc2_addr;
+        frame_state->manifest_addr = u3v_conv_info->manifest_addr;
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_u3v, U3V_FRAME_STATE_KEY, frame_state);
+    }
+
+    /* The dissection functions use a copy of the conversation data
+     * with the base addresses known at this frame. */
+    frame_conv_info = wmem_new(pinfo->pool, u3v_conv_info_t);
+    *frame_conv_info = *u3v_conv_info;
+    frame_conv_info->abrm_addr = frame_state->abrm_addr;
+    frame_conv_info->sbrm_addr = frame_state->sbrm_addr;
+    frame_conv_info->sirm_addr = frame_state->sirm_addr;
+    frame_conv_info->eirm_addr = frame_state->eirm_addr;
+    frame_conv_info->iidc2_addr = frame_state->iidc2_addr;
+    frame_conv_info->manifest_addr = frame_state->manifest_addr;
+
     if (((tvb_reported_length(tvb) >= 4) && (( U3V_STREAM_LEADER_PREFIX == prefix ) || ( U3V_STREAM_TRAILER_PREFIX == prefix )))
-         || (urb->endpoint == u3v_conv_info->ep_stream)) {
+         || frame_state->ep_is_stream) {
         stream_detected = true;
     }
 
@@ -1925,28 +1970,43 @@ dissect_u3v(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
         /* dissect depending on command? */
         switch (command_id) {
         case U3V_READMEM_CMD:
-            dissect_u3v_read_mem_cmd(u3v_telegram_tree, tvb, pinfo, offset, data_length,u3v_conv_info,gencp_trans);
+            dissect_u3v_read_mem_cmd(u3v_telegram_tree, tvb, pinfo, offset, data_length, frame_conv_info, gencp_trans);
             break;
         case U3V_WRITEMEM_CMD:
-            dissect_u3v_write_mem_cmd(u3v_telegram_tree, tvb, pinfo, offset, data_length,u3v_conv_info,gencp_trans);
+            dissect_u3v_write_mem_cmd(u3v_telegram_tree, tvb, pinfo, offset, data_length, frame_conv_info, gencp_trans);
             break;
         case U3V_EVENT_CMD:
             dissect_u3v_event_cmd(u3v_telegram_tree, tvb, pinfo, offset, data_length);
             break;
         case U3V_READMEM_ACK:
             if ( U3V_STATUS_GENCP_SUCCESS == status ) {
-                dissect_u3v_read_mem_ack(u3v_telegram_tree, tvb, pinfo, offset, data_length,u3v_conv_info,gencp_trans);
+                dissect_u3v_read_mem_ack(u3v_telegram_tree, tvb, pinfo, offset, data_length, frame_conv_info, gencp_trans);
             }
             break;
         case U3V_WRITEMEM_ACK:
-            dissect_u3v_write_mem_ack(u3v_telegram_tree, tvb, pinfo, offset, data_length, u3v_conv_info,gencp_trans);
+            dissect_u3v_write_mem_ack(u3v_telegram_tree, tvb, pinfo, offset, data_length, frame_conv_info, gencp_trans);
             break;
         case U3V_PENDING_ACK:
-            dissect_u3v_pending_ack(u3v_telegram_tree, tvb, pinfo, offset, data_length, u3v_conv_info,gencp_trans);
+            dissect_u3v_pending_ack(u3v_telegram_tree, tvb, pinfo, offset, data_length, frame_conv_info, gencp_trans);
             break;
         default:
             proto_tree_add_item(u3v_telegram_tree, hf_u3v_payloaddata, tvb, offset, data_length, ENC_NA);
             break;
+        }
+        if (!PINFO_FD_VISITED(pinfo)) {
+            /* Base addresses learned from this frame. */
+            frame_state->abrm_addr = frame_conv_info->abrm_addr;
+            frame_state->sbrm_addr = frame_conv_info->sbrm_addr;
+            frame_state->sirm_addr = frame_conv_info->sirm_addr;
+            frame_state->eirm_addr = frame_conv_info->eirm_addr;
+            frame_state->iidc2_addr = frame_conv_info->iidc2_addr;
+            frame_state->manifest_addr = frame_conv_info->manifest_addr;
+            u3v_conv_info->abrm_addr = frame_conv_info->abrm_addr;
+            u3v_conv_info->sbrm_addr = frame_conv_info->sbrm_addr;
+            u3v_conv_info->sirm_addr = frame_conv_info->sirm_addr;
+            u3v_conv_info->eirm_addr = frame_conv_info->eirm_addr;
+            u3v_conv_info->iidc2_addr = frame_conv_info->iidc2_addr;
+            u3v_conv_info->manifest_addr = frame_conv_info->manifest_addr;
         }
         return data_length + 12;
     } else if ( stream_detected ) {
