@@ -145423,6 +145423,51 @@ class TestDissectSctp:
                 '-Y', 'frame.number == 128', '-Tfields', '-eip.src', '-esctp.data_payload_proto_id')
         assert stdout.rstrip('\n') == '\t0,0'
 
+    def test_sctp_ack_and_fragment_keys(self, cmd_tshark, capture_file, test_env):
+        '''sctp_ack_frag.pcap.gz (fixes "SCTP: Hash all fragment key fields",
+        "SCTP: Bound the work done for SACK gap ack blocks" and the ack
+        tracking of "SCTP: Fix several state and length handling problems").
+        Frames 1-4: TSNs 0-7 (relative) are acked, also those acked by gap
+        blocks of a SACK whose cumulative ack acks another TSN of the same
+        frame (frame 4: TSN 2 by the cumulative ack, 5 and 6 by the gap
+        block). Frames 5-10: three two-fragment messages on streams 1, 2 and 0
+        with stream id equal to the stream sequence number (the old XOR
+        hash could not tell the keys apart) reassemble to the right data,
+        interleaved. Frames 11-12: a SACK with repeated and overlapping gap
+        blocks warns about the order and acks each TSN once. The sctp.acked
+        values are shown on the second pass; the reassembly is the same in one
+        and two passes. The work bound (65536 lookups) is too large for a
+        small capture, so this checks that valid data still decodes.'''
+        cap = capture_file('sctp_ack_frag.pcap.gz')
+
+        def fields(passes, flt, *names):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-Y', flt,
+                    '-Tfields', '-Eoccurrence=a', '-eframe.number',
+                    *('-e' + n for n in names)), encoding='utf-8', env=test_env)
+            return [l.split('\t') for l in stdout.splitlines()]
+
+        for passes in ((), ('-2',)):
+            assert fields(passes, 'sctp.fragments', 'data.data') == [
+                ['7', '6f6e652d61206f6e652d62'],
+                ['8', '74776f2d612074776f2d62'],
+                ['10', '7a65726f2d61207a65726f2d62'],
+            ]
+            assert fields(passes, '_ws.malformed || _ws.expert.severity >= 0x00800000', 'sctp.data_tsn') == []
+        rows = fields(('-2',), 'sctp.reassembled_in', 'sctp.reassembled_in')
+        assert rows == [['5', '7'], ['6', '8'], ['9', '10']]
+        rows = {r[0]: r[1:] for r in fields(('-2',), 'sctp.data_tsn', 'sctp.acked')}
+        assert rows['1'] == ['2,2,4,2,2']
+        assert rows['3'] == ['4,4,12']
+        assert rows['11'] == ['12,12,12,12,12,12,12']
+        assert rows['5'] == ['12'] and rows['10'] == ['12']
+        assert fields((), 'sctp.acked', 'sctp.acked') == []
+        for passes in ((), ('-2',)):
+            assert fields(passes, 'sctp.sack_gap_block_start', 'sctp.sack_gap_block_start') != []
+            assert fields(passes, 'sctp.too_many_ack_lookups', 'frame.number') == []
+        stdout = subprocess.check_output((cmd_tshark, '-r', cap, '-Y', 'frame.number == 12',
+                '-Tfields', '-e_ws.expert.message'), encoding='utf-8', env=test_env)
+        assert stdout.strip() == 'Gap blocks not in strict order.,Gap blocks not in strict order.'
+
 
 class TestDissectScylla:
     OPTS = ('-d', 'tcp.port==7000,scylla')
