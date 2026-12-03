@@ -144748,6 +144748,33 @@ class TestDissectScsi:
                 ), encoding='utf-8', env=test_env, timeout=120)
             assert [line.split('\t') for line in stdout.splitlines()] == rows
 
+    def test_scsi_cmdset_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''scsi_cmdset_2pass.pcap.gz: LUN 0 gets opcode 0x01 before any
+        INQUIRY (frame 1, default command set), then an INQUIRY reporting a
+        tape (frame 3), then opcode 0x01 again (frame 5, SSC Rewind). The
+        command set is recorded per task, so frame 1 is still the unknown
+        command in two passes and frame 5 is Rewind in both; before, the
+        INQUIRY response changed the nexus and -2 decoded frame 1 as Rewind.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('scsi_cmdset_2pass.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            rows = [[c.strip() for c in l.split('\t')] for l in stdout.splitlines()]
+            assert [r[1] for r in rows] == [
+                'SCSI Command: 0x01 LUN:0x00',
+                'SCSI Response LUN: 0x00 CDB:0x01, 0 bytes (0 blocks) (Good)',
+                'SCSI Inquiry LUN: 0x00',
+                ('SCSI Data In (Good)  LUN: 0, read 36 bytes (0 blocks) '
+                 '[SCSI transfer limited due to allocation_length too small]'),
+                'SCSI Rewind LUN: 0x00 (Immed: 0)',
+                'SCSI Response LUN: 0x00 Rewind, 0 bytes (0 blocks) (Good)',
+            ]
+            assert all(r[2] == '' for r in rows)
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectScsiMmc:
     '''SCSI multimedia commands (packet-scsi-mmc.c) from the synthetic
