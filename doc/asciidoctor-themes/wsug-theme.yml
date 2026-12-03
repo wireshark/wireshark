@@ -1,5 +1,17 @@
 extends: default-with-fallback-font
 
+title-page:
+  title:
+    font-color: '666666'
+
+link:
+  font-color: '005A9C'
+  text-decoration: underline
+
+quote:
+  cite:
+    font-color: '666666'
+
 font:
   catalog:
     merge: true
