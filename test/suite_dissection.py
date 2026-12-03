@@ -165129,7 +165129,7 @@ class TestDissectTnsCoverage:
         stdout, = self.tshark(cmd_tshark, test_env, cap, '-Y', '_ws.expert.message',
                 '-Tfields', '-eframe.number', '-e_ws.expert.message')
         assert 'Header length 0 is below the minimum of 8' in stdout
-        assert 'More than 100000 columns without data in one message, stopping' in stdout
+        assert 'More than 100000 columns without data in one packet, stopping' in stdout
 
 
 class TestDissectTpkt:

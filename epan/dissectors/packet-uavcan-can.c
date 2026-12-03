@@ -340,9 +340,12 @@ dissect_uavcan(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 
     if ((tail_byte & (START_OF_TRANSFER | END_OF_TRANSFER)) !=
         (START_OF_TRANSFER | END_OF_TRANSFER)) { /* Multi-frame */
-        struct uavcan_proto_data *uavcan_frame_data;
+        struct uavcan_proto_data *uavcan_frame_data = NULL;
+        fragment_head *reassembled_now = NULL;
 
         if (!PINFO_FD_VISITED(pinfo)) { /* Not visited */
+            bool save_fragmented = pinfo->fragmented;
+
             if (fragment_info == NULL) { /* Doesn't exist, allocate lookup_id */
                 fragment_info = (fragment_info_t *) wmem_new(wmem_file_scope(), fragment_info_t);
                 fragment_info->fragment_id = 0;
@@ -372,23 +375,32 @@ dissect_uavcan(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
             fragment_info->toggle = tail_byte & TOGGLE;
 
             pinfo->fragmented = true;
-            fragment_add_seq_check(&uavcan_reassembly_table,
+            reassembled_now = fragment_add_seq_check(&uavcan_reassembly_table,
                                    tvb, offset, pinfo, fragment_info->seq_id, NULL, /* ID for fragments belonging together */
                                    fragment_info->fragment_id, /* fragment sequence number */
                                    tvb_captured_length_remaining(tvb, offset) - 1, /* fragment length - minus tail byte */
                                    ((tail_byte & END_OF_TRANSFER) == 0) ? true : false); /* More fragments? */
-        } else { /* Visited reassembled data */
+            pinfo->fragmented = save_fragmented;
+        }
+
+        /* Decode a reassembled transfer when it completes in this frame
+         * (first pass) and in every frame of it on later passes. */
+        if (PINFO_FD_VISITED(pinfo) || reassembled_now) {
             fragment_head *reassembled = NULL;
             tvbuff_t *reassembled_tvb;
             proto_tree *multi_tree;
 
-            uavcan_frame_data = (struct uavcan_proto_data *) p_get_proto_data(
-                wmem_file_scope(), pinfo, proto_uavcan, 0);
-            if (uavcan_frame_data == NULL)
-                return tvb_captured_length(tvb);
+            if (PINFO_FD_VISITED(pinfo)) {
+                uavcan_frame_data = (struct uavcan_proto_data *) p_get_proto_data(
+                    wmem_file_scope(), pinfo, proto_uavcan, 0);
+                if (uavcan_frame_data == NULL)
+                    return tvb_captured_length(tvb);
 
-            reassembled = fragment_get_reassembled_id(&uavcan_reassembly_table, pinfo,
-                                                      uavcan_frame_data->seq_id);
+                reassembled = fragment_get_reassembled_id(&uavcan_reassembly_table, pinfo,
+                                                          uavcan_frame_data->seq_id);
+            } else {
+                reassembled = reassembled_now;
+            }
 
             if (reassembled) {
                 if (uavcan_frame_data->toggle_error == 1) {
