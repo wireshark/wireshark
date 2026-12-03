@@ -146699,6 +146699,26 @@ class TestDissectSgp22:
                 ), encoding='utf-8', env=test_env))
         assert out[0] == out[1]
 
+    def test_sgp22_short_version_and_nesting_counter(self, cmd_tshark, capture_file, test_env):
+        '''sgp22_version.pcap.gz (Exported PDU, table sgp22.response and
+        sgp22.request). An EUICCInfo2 whose version has three, one, two or
+        no bytes (frames 1-4) is not malformed (a short VersionType used to
+        throw): the versions are v2.1, v2, v2.1 and empty. Frame 5 has a
+        truncated BoundProfilePackage nested in a BoundProfilePackage: only
+        that frame is malformed, and frame 6, a valid nested package, is
+        not (the nesting counter is restored after the exception). One pass
+        and two give the same result.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sgp22_version.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-esgp22.profileVersion',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert [l[0] for l in lines] == ['1', '2', '3', '4', '5', '6']
+            assert [l[1] for l in lines[:4]] == ['v2.1', 'v2', 'v2.1', '']
+            assert [l[2] for l in lines] == ['', '', '', '', 'Malformed Packet (Exception occurred)', '']
+
 
 class TestDissectSgp32:
     '''SGP.32 (GSMA eSIM IoT remote provisioning) from the synthetic
