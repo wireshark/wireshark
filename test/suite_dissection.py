@@ -146450,6 +146450,41 @@ class TestDissectSflow:
                      'Output interface expanded format: Unknown (3)'):
             assert text in stdout, text
 
+    def test_sflow_sctp_depth_and_mpls_counts(self, cmd_tshark, capture_file, test_env):
+        '''sflow_robustness.pcap.gz (fixes "SCTP: Restore the dissection depth
+        after an exception", "sFlow: Bound the MPLS label counts and follow
+        the record length"). Frame 1: the first sampled header is an SCTP INIT
+        with 470 nested parameters (an exception), the second a plain INIT.
+        With a protocol tree (-V) there is no assertion and both INIT chunks
+        are decoded. Frame 2: an in label count of 1000 and an out label
+        count of 0x40000000 give sflow.label_count_too_large and no assertion
+        (-V); the valid MPLS records before and after them decode and the
+        record after a bad one is found by its record length. One pass and
+        two passes agree.'''
+        cap = capture_file('sflow_robustness.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-Eoccurrence=a', '-eframe.number', '-esctp.chunk_type',
+                    '-esflow_245.extended_mpls.in_label_stack_entries',
+                    '-esflow_245.extended_mpls.in_label',
+                    '-esflow_245.extended_mpls.out_label_stack_entries',
+                    '-esflow_245.extended_mpls.out_label',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t1,1\t\t\t\t\t',
+                ('2\t\t2,1000,1,3\t100,200,7,1000,2000,3000\t1,1073741824,2\t300,4000,5000'
+                 '\tMPLS label count too large,MPLS label count too large'),
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-V'),
+                    encoding='utf-8', env=test_env, stderr=subprocess.STDOUT)
+            assert 'failed assertion' not in stdout
+            assert stdout.count('Chunk type: INIT (1)') == 2
+            assert stdout.count('MPLS label count too large') >= 2
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectSftp:
     # SFTP is called by the SSH dissector after decryption; the capture uses
