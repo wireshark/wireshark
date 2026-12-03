@@ -137,9 +137,12 @@ dissect_tuxedo_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
 		if (magic == TUXEDO_MAGIC || magic == TUXEDO_SMAGIC)
 		{
 			/* Register this dissector for this conversation */
-			conversation_t  *conversation = NULL;
-			conversation = find_or_create_conversation(pinfo);
-			conversation_set_dissector(conversation, tuxedo_handle);
+			if (!PINFO_FD_VISITED(pinfo))
+			{
+				conversation_t  *conversation = NULL;
+				conversation = find_or_create_conversation(pinfo);
+				conversation_set_dissector(conversation, tuxedo_handle);
+			}
 
 			dissect_tuxedo(tvb, pinfo, tree, data);
 			return true;
