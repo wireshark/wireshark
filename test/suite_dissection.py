@@ -149497,6 +149497,35 @@ class TestDissectSmbPipe:
                 '-Tfields', '-eframe.number', '-esmb_pipe.reassembled_in')
         assert rows == [['100', '102'], ['105', '109'], ['107', '109']]
 
+    def test_smb_pipe_lanman_z_bound(self, cmd_tshark, capture_file, test_env):
+        '''smb_pipe_lanman_z.pcap.gz: LANMAN requests (function 65534, data
+        descriptor "zzz") with string pointers, in one and two passes. The
+        end of a string is looked for in the next 256 octets only
+        ("SMB Pipe: Bound the length of LANMAN string pointers"). Frame 1
+        points at strings of 3, 255 and 200 octets: all are shown. Frame 2
+        points at strings of 3, 256 and 1000 octets: the first is shown,
+        the others are "String goes past end of frame". Frame 3 has 20
+        pointers to the same string of 1000 octets, all cut. Nothing is
+        malformed.'''
+        capture = capture_file('smb_pipe_lanman_z.pcap.gz')
+        past = '<String goes past end of frame>'
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture,
+                    '-Tfields', '-eframe.number', '-esmb_pipe.string_param'),
+                encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            strings = {r[0]: r[1].split(',') for r in rows}
+            assert strings == {
+                '1': ['a' * 3, 'a' * 255, 'a' * 200],
+                '2': ['a' * 3, past, past],
+                '3': [past] * 20,
+            }
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number'),
+                encoding='utf-8', env=test_env, timeout=120)
+            assert count_output(stdout) == 0
+
 
 class TestDissectSmc:
     '''SMC (Shared Memory Communications) from the synthetic capture
