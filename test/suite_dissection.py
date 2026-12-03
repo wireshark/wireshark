@@ -155240,12 +155240,14 @@ class TestDissectStun:
         return out.splitlines()
 
     def test_stun_clean(self, cmd_tshark, capture_file, test_env):
-        '''81 frames are STUN; no malformed frame and no warning or error
-        expert info in one and two passes.'''
+        '''83 frames are STUN (including the RFC 4571 framed messages on
+        the heuristic port, frames 104 and 105: test_stun counted the
+        offset twice and rejected them); no malformed frame and no
+        warning or error expert info in one and two passes.'''
         cap = capture_file(self.CAP)
         for passes in ((), ('-2',)):
             assert len(self._fields(cmd_tshark, cap, test_env, 'stun',
-                    ['frame.number'], *passes)) == 81
+                    ['frame.number'], *passes)) == 83
             assert self._fields(cmd_tshark, cap, test_env,
                     '_ws.malformed || _ws.expert.severity >= 0x00600000',
                     ['frame.number'], *passes) == []
@@ -168548,7 +168550,9 @@ class TestDissectUdp:
         lines = self.fields(cmd_tshark, capture_file, test_env,
                 '-Y', 'frame.number in {27, 28}', '-Tfields', '-eframe.number',
                 '-eudp.pdu.size', '-estun.type', '-eknxip.service')
-        assert lines[0].startswith('27\t20\t0x0001')
+        # Frame 27 holds two STUN PDUs; the second one at offset 20 used to
+        # be rejected by test_stun (the offset was counted twice).
+        assert lines[0].startswith('27\t20,20\t0x0001,0x0001')
         assert lines[1].startswith('28\t14,14,16\t')
 
     def test_udp_streams(self, cmd_tshark, capture_file, test_env):

@@ -52,6 +52,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/expert.h>
 #include <epan/to_str.h>
 #include <epan/crc32-tvb.h>
@@ -846,7 +847,7 @@ test_stun(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, bool heur_check, bo
         return false;
 
     /* check if payload enough */
-    if (reported_length < (msg_length + STUN_HDR_LEN + offset))
+    if (reported_length < (msg_length + STUN_HDR_LEN))
         return false;
 
     /* The message seems to be a valid STUN message! */
@@ -871,10 +872,10 @@ get_stun_message_len(packet_info *pinfo _U_, tvbuff_t *tvb,
 {
     uint16_t type;
     unsigned   length;
-    unsigned   captured_length = tvb_captured_length(tvb);
+    unsigned   captured_length = tvb_captured_length_remaining(tvb, offset);
 
     if ((captured_length >= TCP_FRAME_COOKIE_LEN) &&
-        (tvb_get_ntohl(tvb, 6) == MESSAGE_COOKIE)) {
+        (tvb_get_ntohl(tvb, offset + 6) == MESSAGE_COOKIE)) {
         /*
          * The magic cookie is off by two, so this appears to be
          * RFC 4571 framing, as per RFC 6544; use the length
@@ -919,11 +920,18 @@ stun_dissect_data_payload(tvbuff_t *next_tvb, packet_info *pinfo, proto_tree *tr
     }
     p_set_proto_depth(pinfo, proto_stun, depth + 1);
     increment_dissection_depth(pinfo);
-    if (!dissector_try_heuristic(heur_subdissector_list, next_tvb, pinfo, tree, &hdtbl_entry, NULL)) {
-        call_dissector_only(data_handle, next_tvb, pinfo, tree, NULL);
+    /* Restore the counters even when the payload throws and a caller
+     * (udp_dissect_pdus, tcp_dissect_pdus) catches the exception. */
+    TRY {
+        if (!dissector_try_heuristic(heur_subdissector_list, next_tvb, pinfo, tree, &hdtbl_entry, NULL)) {
+            call_dissector_only(data_handle, next_tvb, pinfo, tree, NULL);
+        }
     }
-    decrement_dissection_depth(pinfo);
-    p_set_proto_depth(pinfo, proto_stun, depth);
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_stun, depth);
+    }
+    ENDTRY;
 }
 
 /*
