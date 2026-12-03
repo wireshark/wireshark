@@ -147745,6 +147745,34 @@ class TestDissectSimulcrypt:
             '45\t2026\t5\t30\t15\t50\t\t\t\t',
         ]
 
+    def test_simulcrypt_state_per_pass(self, cmd_tshark, capture_file, test_env):
+        '''simulcrypt_state.pcapng (Decode As udp.port 2000). Frames 1 and
+        2 are Exported PDU frames: frame 2 has four PDUs whose nested
+        parameter overruns (four malformed exceptions) followed by a valid
+        ECM_group{ECM_id=1}; it is decoded (ECM_id 1) and not reported as
+        nested too deeply, since the nesting counter is restored after each
+        exception. Frame 3 is an ECM datagram from the ECMG before the
+        channel setup (frame 4, SUPER_CAS_ID of MIKEY) and frame 5 one
+        after it: only frame 5 is handed to MIKEY, in one pass and in two
+        (frame 3 was handed to MIKEY on the second pass only). One pass
+        and -2 give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-d', 'udp.port==2000,simulcrypt',
+                    '-r', capture_file('simulcrypt_state.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-esimulcrypt.ecm_id',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[1] for r in rows] == ['SIMULCRYPT'] * 4 + ['SIMULCRYPT/MIKEY']
+            assert rows[0][2:] == ['1', '']
+            assert rows[1][2] == '1'
+            assert rows[1][3] == ','.join(['Malformed Packet (Exception occurred)'] * 4)
+            assert all(r[3] == '' for r in rows[2:])
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectSinecap:
     def test_sinecap_protocols(self, cmd_tshark, capture_file, test_env):
