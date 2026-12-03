@@ -156011,6 +156011,35 @@ class TestDissectSynphasor:
                 ['frame.number', 'exported_pdu.prot_name', 'synphasor.command'])
         assert rows == ['80\tsynphasor\t0x0003']
 
+    def test_synphasor_state_and_framesize(self, cmd_tshark, capture_file, test_env):
+        '''synphasor_state.pcap.gz (generator
+        synphasor/mksynphasor_state.py). Frame 1 (TCP 4712) holds the CFG-2
+        of IDCODE 1 (two phasors) and of IDCODE 2 (no phasors), frame 2 the
+        DATA frames of both. The configuration of a PDU is now kept per PDU
+        of the frame ("Synphasor: Fix per-PDU state, frame size checks and
+        CFG-3 bounds"), so the first DATA PDU shows its two phasors and the
+        second none, in one pass and with -2. Frames 3-20 (UDP 4713) are one
+        frame of each type 0..5 with FRAMESIZE 8, 12 and 15: each shows the
+        expert info synphasor.bad_frame_size (a Malformed group item) and
+        nothing else, in one pass and with -2.'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('synphasor_state.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-esynphasor.phasor', '-esynphasor.bad_frame_size',
+                    '-e_ws.malformed', '-esynphasor.data.conf_frame',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        lines = run()
+        assert lines == run('-2')
+        rows = [l.split('\t') for l in lines]
+        assert len(rows) == 20
+        assert all(r[1] == 'SYNCHROPHASOR' for r in rows)
+        assert rows[0][2] == '' and rows[0][3] == ''
+        assert len(rows[1][2].split(',')) == 2 and rows[1][3] == ''
+        assert rows[1][5] == '1,1'
+        for r in rows[2:]:
+            assert r[3] != '' and r[4] == '_ws.malformed'
+
 
 class TestDissectSysdigEvent:
     '''Sysdig event blocks from the synthetic capture
