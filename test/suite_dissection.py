@@ -153219,6 +153219,26 @@ class TestDissectSpdy:
                          '_ws.col.protocol', 'spdy.type', extra=('--enable-heuristic', 'spdy_tcp'))
         assert [r.split('\t')[0] for r in rows] == ['SPDY'] * 6
 
+    def test_spdy_media_type_dissector(self, cmd_tshark, capture_file, test_env):
+        '''spdy_media.pcap.gz: a SYN_STREAM with the content type
+        application/vnd.3gpp.sms and a DATA frame with FIN in one segment
+        to port 6121: the DATA payload is handed to the RP media type
+        dissector (the content info it reads used to be uninitialised) and
+        decoded as RP-DATA (MS to Network), without a malformed packet or an
+        expert info. One pass and two are the same.'''
+        self.need_zlib(cmd_tshark, test_env)
+        outs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('spdy_media.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols', '-e_ws.col.info',
+                    '-egsm_a.rp.msg_type', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            outs.append(stdout)
+            assert stdout.splitlines() == [
+                '1\teth:ethertype:ip:tcp:spdy:gsm_a.rp:data\tSYN_STREAM, DATA(RP) RP-DATA (MS to Network) \t0x00\t']
+        assert outs[0] == outs[1]
+
 
 class TestDissectSpice:
     '''SPICE (remote desktop) over TCP, found by the TCP heuristic, from
