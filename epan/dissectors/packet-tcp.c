@@ -7053,7 +7053,7 @@ dissect_tcpopt_sack(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
      * (1) A D-SACK block is only used to report a duplicate contiguous sequence of data received by
      *     the receiver in the most recent packet.
      */
-    if (tcph != NULL && (
+    if (tcph != NULL && tcph->num_sack_ranges > 0 && offset - sackoffset >= 8 && (
         LE_SEQ(tcph->sack_right_edge[0], tcph->th_ack) ||
          (tcph->num_sack_ranges > 1 &&
           LT_SEQ(tcph->sack_left_edge[1], tcph->sack_right_edge[0]) &&
@@ -7678,7 +7678,7 @@ dissect_tcpopt_mptcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
 
                 /* print head & tail dsn */
                 if(mptcp_convert_dsn(mph->mh_dss_rawdsn, tcpd->fwd->mptcp_subflow->meta,
-                    (mph->mh_dss_flags & MPTCP_DSS_FLAG_DATA_ACK_8BYTES) ? DSN_CONV_NONE : DSN_CONV_32_TO_64, mptcp_relative_seq, &dsn)) {
+                    (mph->mh_dss_flags & MPTCP_DSS_FLAG_DSN_8BYTES) ? DSN_CONV_NONE : DSN_CONV_32_TO_64, mptcp_relative_seq, &dsn)) {
                     item = proto_tree_add_uint64(mptcp_tree, hf_mptcp_dss_dsn, tvb, 0, 0, dsn);
                     if (mptcp_relative_seq) {
                             proto_item_append_text(item, " (Relative)");
@@ -7690,7 +7690,7 @@ dissect_tcpopt_mptcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
                     /* ignore and continue */
                 }
 
-                analyze_mapping(tcpd, pinfo, mph->mh_dss_length, mph->mh_dss_rawdsn, mph->mh_dss_flags & MPTCP_DSS_FLAG_DATA_ACK_8BYTES, mph->mh_dss_ssn);
+                analyze_mapping(tcpd, pinfo, mph->mh_dss_length, mph->mh_dss_rawdsn, mph->mh_dss_flags & MPTCP_DSS_FLAG_DSN_8BYTES, mph->mh_dss_ssn);
 
                 if (optlen >= offset-start_offset+4)
                 {
@@ -8036,7 +8036,11 @@ dissect_tcpopt_scps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
         proto_tree_add_item(field_tree, hf_tcp_scpsoption_connection_id, tvb,
                             offset + 3, 1, ENC_BIG_ENDIAN);
         connid = tvb_get_uint8(tvb, offset + 3);
-        flow->scps_capable = true;
+        /* Flow state is only updated on the first pass: the SYN/ACK
+         * check that revokes it also runs only then. */
+        if (!PINFO_FD_VISITED(pinfo)) {
+            flow->scps_capable = true;
+        }
 
         if (connid)
             tcp_info_append_uint(pinfo, "Connection ID", connid);
@@ -8053,7 +8057,17 @@ dissect_tcpopt_scps(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
         uint8_t binding_space;
         unsigned extended_cap_length;
 
-        if (!flow->scps_capable) {
+        /* The result of the first pass is kept, as the flow state changes
+         * with later frames. 1 = legal, 2 = illegal. */
+        void *scps_state = p_get_proto_data(wmem_file_scope(), pinfo, proto_tcp_option_scps, 0);
+        if (!scps_state) {
+            scps_state = GUINT_TO_POINTER(flow->scps_capable ? 1U : 2U);
+            if (!PINFO_FD_VISITED(pinfo)) {
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_tcp_option_scps, 0, scps_state);
+            }
+        }
+
+        if (GPOINTER_TO_UINT(scps_state) == 2) {
             /* There was no SCPS capabilities option preceding this */
             proto_item_set_text(item,
                                 "Illegal SCPS Extended Capabilities (%u bytes)",
@@ -9386,7 +9400,7 @@ tcp_tcpfp_compute(wmem_allocator_t *scope, tvbuff_t *tvb, int offset,
 
     *raw = wmem_strbuf_get_str(strbuf);
     return wmem_strdup_printf(scope, "%u_%u_%u_%08x",
-                              tcph->th_flags, ttl_bucket, tcph->th_win,
+                              tcph->th_flags, ttl_bucket, tvb_get_ntohs(tvb, offset + 14),
                               tcp_tcpfp_murmur3_32((const uint8_t *)*raw,
                                                    wmem_strbuf_get_len(strbuf), 0));
 }
@@ -10049,8 +10063,9 @@ dissect_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
              * without a tree, so that it shows up in the expert info
              * dialog and in the status bar. */
             if (tcph->th_hlen == TCPH_MIN_LEN) {
-                const char *scanner = (tcph->th_win == 1024) ? " (probably masscan)" :
-                                      (tcph->th_win == 65535) ? " (probably zmap)" : "";
+                uint16_t raw_win = tvb_get_ntohs(tvb, offset + 14);
+                const char *scanner = (raw_win == 1024) ? " (probably masscan)" :
+                                      (raw_win == 65535) ? " (probably zmap)" : "";
 
                 expert_add_info_format(pinfo, ntf_fp_item, &ei_tcp_tcpfp_scanner,
                                        "(Probable) Massive scanner detected%s: SYN without TCP options", scanner);
