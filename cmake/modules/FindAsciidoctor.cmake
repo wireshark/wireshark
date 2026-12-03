@@ -220,6 +220,7 @@ if(ASCIIDOCTOR_EXECUTABLE)
             message(CHECK_START "Checking if asciidoctor-pdf optimization works")
             set(_asciidoctor_pdf_test_command ${ASCIIDOCTOR_PDF_EXECUTABLE}
                 --require asciidoctor-pdf
+                --require asciidoctor/pdf/optimizer
                 --backend pdf
                 -a optimize
                 -v
@@ -234,10 +235,8 @@ if(ASCIIDOCTOR_EXECUTABLE)
                 ERROR_QUIET #or ERROR_VARIABLE OPTIMIZE_ERROR
             )
 
-            unset (_asciidoctor_pdf_optimize_args)
             if(OPTIMIZE_RESULT EQUAL 0)
                 set(ASCIIDOCTOR_PDF_OPTIMIZE_WORKS TRUE CACHE INTERNAL "Does asciidoctor-pdf optimize work")
-                set (_asciidoctor_pdf_optimize_args -a optimize)
                 message(CHECK_PASS "success")
             else()
                 set(ASCIIDOCTOR_PDF_OPTIMIZE_WORKS FALSE CACHE INTERNAL "Does asciidoctor-pdf optimize work")
@@ -245,6 +244,12 @@ if(ASCIIDOCTOR_EXECUTABLE)
             endif()
 
             file(REMOVE "${TEST_ADOC_FILE}" "${TEST_PDF_FILE}")
+        endif()
+
+        if(ASCIIDOCTOR_PDF_OPTIMIZE_WORKS)
+            set(_asciidoctor_pdf_optimize_args -a optimize)
+        else()
+            unset(_asciidoctor_pdf_optimize_args)
         endif()
 
         set(_asciidoctor_pdf_common_command
