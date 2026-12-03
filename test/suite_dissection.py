@@ -60695,6 +60695,60 @@ class TestDissectSmb:
         # a directory is listed but has no content
         assert files['%5cexport%5cdir'] == b''
 
+    def test_smb_limits(self, cmd_tshark, capture_file, test_env):
+        '''smb_limits.pcap.gz, SMB1 over TCP 445, in one and two passes.
+        Frame 1 chains 5 Logoff AndX commands and all are dissected;
+        frame 2 chains 70, and the chain stops after 64 with the
+        smb.andx_chain_too_long expert info (before "SMB: Bound AndX
+        chains and restore the dissection depth" a chain of about 500
+        commands hit the dissection depth assertion). Frame 3 holds 30
+        NBSS PDUs of 20 commands each whose last command is truncated:
+        all 600 commands and 30 exceptions are seen, the depth is not
+        leaked from PDU to PDU. Frames 4-19 are 8 Echo requests and
+        responses with PID and MID chosen as a constant minus the frame
+        number (all with the same hash before "SMB: Hash only the frame
+        number of matched requests"); each response is still matched to
+        its request (smb.response_to, and smb.response_in in the second
+        pass). Frames 20 and 21 are a GET_DFS_REFERRAL request and a
+        response with 10 referrals that point at the same 100 expanded
+        names: the string budget of the response (its byte count) is used
+        up, 8 referrals get smb.dfs_referral_too_many_strings, and the
+        referrals before are decoded ("SMB: Fix DFS referral work and
+        several two-pass and decoding bugs").'''
+        capture = capture_file('smb_limits.pcap.gz')
+
+        def fields(passes, display_filter, *names):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture,
+                    '-Y', display_filter, '-Tfields', '-eframe.number',
+                    *[f'-e{n}' for n in names]),
+                encoding='utf-8', env=test_env, timeout=120)
+            return [line.split('\t') for line in stdout.splitlines()]
+
+        for passes in ((), ('-2',)):
+            rows = fields(passes, 'frame.number in {1, 2, 3}', 'smb.cmd')
+            counts = [len(r[1].split(',')) for r in rows]
+            # one smb.cmd per command and one for the next command of the last AndX
+            # block: 5 + the 0xff end, the 64 allowed + the one that is cut, 30 * 20
+            assert counts == [6, 65, 600]
+            assert fields(passes, 'smb.andx_chain_too_long', 'smb.cmd') \
+                == [['2', rows[1][1]]]
+            rows = fields(passes, 'frame.number == 3', '_ws.expert.message')
+            assert rows[0][1].split(',').count('Malformed Packet (Exception occurred)') == 30
+            assert [r[0] for r in fields(passes, '_ws.malformed')] == ['3']
+            assert fields(passes, '_ws.expert.severity >= 0x00800000 && frame.number != 3') == []
+            rows = fields(passes, 'smb.response_to', 'smb.response_to')
+            assert rows == [[str(5 + 2 * i), str(4 + 2 * i)] for i in range(8)] + [['21', '20']]
+            if passes:
+                rows = fields(passes, 'smb.response_in', 'smb.response_in')
+                assert rows == [[str(4 + 2 * i), str(5 + 2 * i)] for i in range(8)] + [['20', '21']]
+            rows = fields(passes, 'frame.number == 21',
+                    'smb.dfs.referral.version', 'smb.dfs.referral.expname')
+            assert len(rows[0][1].split(',')) == 10
+            assert len(rows[0][2].split(',')) == 280
+            rows = fields(passes, 'smb.dfs_referral_too_many_strings', '_ws.expert.message')
+            assert [r[0] for r in rows] == ['21']
+            assert rows[0][1].count('Too many DFS referral strings') == 8
+
 
 class TestDissectEti:
     @staticmethod
