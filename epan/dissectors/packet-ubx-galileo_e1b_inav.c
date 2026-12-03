@@ -15,6 +15,7 @@
 #include "config.h"
 
 #include <epan/conversation.h>
+#include <epan/expert.h>
 #include <epan/packet.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
@@ -220,6 +221,8 @@ static const value_string GAL_SAR_SHORT_RLM_MSG_CODE[] = {
 // Initialize the protocol and registered fields
 static int proto_ubx_gal_inav;
 
+static expert_field ei_ubx_gal_inav_dsm_length;
+
 static int hf_ubx_gal_inav_even_odd;
 static int hf_ubx_gal_inav_page_type;
 static int hf_ubx_gal_inav_type;
@@ -412,6 +415,7 @@ typedef struct osnma_hkroot_mack_msg_part {
 
 typedef struct osnma_dsm_blk {
     bool set;
+    uint32_t frame; /* frame that stored the block */
     uint8_t blk[OSNMA_DSM_BLK_LENGTH];
 } osnma_dsm_blk;
 
@@ -766,16 +770,19 @@ static int dissect_ubx_gal_inav(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                 // store block (only on the first pass)
                 if (!PINFO_FD_VISITED(pinfo)) {
                     osnma_dsm_blks[dsm_blk_id].set = true;
+                    osnma_dsm_blks[dsm_blk_id].frame = pinfo->num;
                     memcpy(osnma_dsm_blks[dsm_blk_id].blk, &hkroot_msg[2], OSNMA_DSM_BLK_LENGTH);
                 }
 
                 // If first block of a DSM has been received, continue processing.
-                if (osnma_dsm_blks[0].set && 0 < osnma_dsm_blks[0].blk[0]) {
+                if (osnma_dsm_blks[0].set && osnma_dsm_blks[0].frame <= pinfo->num && 0 < osnma_dsm_blks[0].blk[0]) {
 
                     // Count the number of sequential blocks received.
                     uint8_t dsm_blk_count = 0;
+                    // Blocks stored by later frames do not count, so that
+                    // a frame looks the same on every pass.
                     for (i = 0; i < OSNMA_DSM_BLK_NUM; i++) {
-                        if (osnma_dsm_blks[i].set) {
+                        if (osnma_dsm_blks[i].set && osnma_dsm_blks[i].frame <= pinfo->num) {
                             dsm_blk_count++;
                         }
                         else {
@@ -815,9 +822,12 @@ static int dissect_ubx_gal_inav(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                             proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_wn_k,      osnma_dsm_tvb,  4,  2, ENC_BIG_ENDIAN);
                             proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_towh_k,    osnma_dsm_tvb,  6,  1, ENC_NA);
                             proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_alpha,     osnma_dsm_tvb,  7,  6, ENC_NA);
-                            if (ks_len > 0) {
-                                // TODO: The length of the digital signature should be derived from the DSM-PKR NPKT with matching PKID.
-                                uint32_t ds_len = 64;
+                            // TODO: The length of the digital signature should be derived from the DSM-PKR NPKT with matching PKID.
+                            uint32_t ds_len = 64;
+                            if (ks_len > 0 && dk_len < 13 + ks_len + ds_len) {
+                                proto_tree_add_expert(osnma_dsm_tree, pinfo, &ei_ubx_gal_inav_dsm_length, osnma_dsm_tvb, 13, 0);
+                            }
+                            else if (ks_len > 0) {
                                 uint32_t p_dk_len = dk_len - 13 - ks_len - ds_len;
 
                                 proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_kroot, osnma_dsm_tvb, 13,                   ks_len,   ENC_NA);
@@ -949,10 +959,16 @@ static int dissect_ubx_gal_inav(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                                     l_npk = ((dsm_nb_dp + 6) * 104) - 1040; // = l_PK_OAM
                                 }
 
-                                l_pdp = ((dsm_nb_dp + 6) * 104) - 1040 - l_npk;
+                                if (((dsm_nb_dp + 6) * 104) - 1040 < l_npk) {
+                                    // The key does not fit in the DSM.
+                                    proto_tree_add_expert(osnma_dsm_tree, pinfo, &ei_ubx_gal_inav_dsm_length, osnma_dsm_tvb, 130, 0);
+                                }
+                                else {
+                                    l_pdp = ((dsm_nb_dp + 6) * 104) - 1040 - l_npk;
 
-                                proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_npk,  osnma_dsm_tvb, 130,               l_npk / 8, ENC_NA);
-                                proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_p_dp, osnma_dsm_tvb, 130 + (l_npk / 8), l_pdp / 8, ENC_NA);
+                                    proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_npk,  osnma_dsm_tvb, 130,               l_npk / 8, ENC_NA);
+                                    proto_tree_add_item(osnma_dsm_tree, hf_ubx_gal_inav_osnma_dsm_p_dp, osnma_dsm_tvb, 130 + (l_npk / 8), l_pdp / 8, ENC_NA);
+                                }
                             }
                         }
                     }
@@ -1396,10 +1412,15 @@ void proto_register_ubx_gal_inav(void) {
         &ett_ubx_gal_inav_sar_rlm,
     };
 
+    static ei_register_info ei[] = {
+        { &ei_ubx_gal_inav_dsm_length, { "gal_inav.osnma.dsm.bad_length", PI_MALFORMED, PI_ERROR, "DSM field lengths do not fit in the re-assembled DSM", EXPFILL }},
+    };
+
     proto_ubx_gal_inav = proto_register_protocol("Galileo E1-B I/NAV Navigation Message", "Galileo I/NAV", "gal_inav");
 
     proto_register_field_array(proto_ubx_gal_inav, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+    expert_register_field_array(expert_register_protocol(proto_ubx_gal_inav), ei, array_length(ei));
 
     register_dissector("ubx_gal_inav", dissect_ubx_gal_inav, proto_ubx_gal_inav);
 
