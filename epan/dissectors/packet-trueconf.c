@@ -58,39 +58,53 @@ static int find_magic_offset(tvbuff_t *tvb, int offset)
 static unsigned
 get_trueconf_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-    int magic_off = find_magic_offset(tvb, offset);
-    if (magic_off < 0) {
+    /* All positions below are relative to the start of the PDU (offset) and computed
+     * in 64 bits so that the lengths from the packet cannot wrap. */
+    unsigned remain = tvb_reported_length_remaining(tvb, offset);
+    unsigned avail = tvb_captured_length_remaining(tvb, offset);
+
+    if (find_magic_offset(tvb, offset) < 0) {
         /* Not a TrueConf PDU: do not wait for more data, that would
          * reassemble the rest of the stream forever. */
-        return tvb_reported_length_remaining(tvb, offset);
+        return remain;
     }
 
-    unsigned headers = 2 + 3 + 1 + 2 + 1 + 1 + 1 + 1;
-    if (tvb_captured_length_remaining(tvb, magic_off) < TRUECONF_MAGIC_LEN + headers)
-        return 0;
+    /* If the capture is truncated (snaplen), no more data will come for it: take the rest. */
+    unsigned truncated = avail < remain ? remain : 0;
 
-    unsigned pos = magic_off + TRUECONF_MAGIC_LEN + headers;
-    unsigned name_len = tvb_get_uint8(tvb, pos - 1);
-    unsigned caplen = tvb_captured_length(tvb);
-    if (name_len > 0 && caplen - pos == 0 )  // if the name length is not 0 and the name is missing,
-        return caplen; // it means that there will be no new data
+    unsigned headers = 2 + 3 + 1 + 2 + 1 + 1 + 1 + 1;
+    uint64_t pos = TRUECONF_MAGIC_LEN + headers;
+    if (avail < pos)
+        return truncated;
+
+    unsigned name_len = tvb_get_uint8(tvb, offset + (int)pos - 1);
+    if (name_len > 0 && avail == pos)  // if the name length is not 0 and the name is missing,
+        return avail; // it means that there will be no new data
 
     pos += name_len;
 
-    if (pos + 2 > caplen)
-        return 0; //  token_len
+    /* the optional separator, as in the dissector */
+    if (pos + 1 > avail)
+        return truncated;
+    if (tvb_get_uint8(tvb, offset + (int)pos) == 0x00)
+        pos += 1;
 
-    unsigned token_len = tvb_get_ntohs(tvb, pos);
-    pos += 2 + token_len;
-    if (pos + 2 + 4 + 4 + 16 > caplen)
-        return 0; // msg_type + len_a + len_b + seed16
+    if (pos + 1 > avail)
+        return truncated; //  token_len
 
-    unsigned len_a = tvb_get_letohl(tvb, pos + 2);
-    unsigned len_b = tvb_get_letohl(tvb, pos + 6);
+    unsigned token_len = tvb_get_uint8(tvb, offset + (int)pos);
+    pos += 1 + (uint64_t)token_len;
+    if (pos + 2 + 4 + 4 + 16 > avail)
+        return truncated; // msg_type + len_a + len_b + seed16
+
+    unsigned len_a = tvb_get_letohl(tvb, offset + (int)pos + 2);
+    unsigned len_b = tvb_get_letohl(tvb, offset + (int)pos + 6);
     unsigned payload_len = len_a < len_b ? len_a : len_b;
     /* pos already includes the fixed header fields */
-    unsigned full_len = pos + 2 + 4 + 4 + 16 + payload_len - magic_off;
-    return full_len;
+    uint64_t full_len = pos + 2 + 4 + 4 + 16 + payload_len;
+    if (full_len > UINT32_MAX)
+        return remain; /* absurd length: do not wait for it */
+    return (unsigned)full_len;
 }
 
 
