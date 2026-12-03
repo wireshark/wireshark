@@ -151176,6 +151176,53 @@ class TestDissectSnmp:
                 '-V', '-O', 'snmp'), encoding='utf-8', env=test_env)
         assert 'specific-trap: 5 (synthetic enterprise trap)' in stdout
 
+    def test_snmp_traps_notifications_and_usm(self, cmd_tshark, capture_file, test_env):
+        '''snmp_robust.pcap.gz. Frames 1-5: five SNMPv1 traps from one source
+        port decode the same in one pass and two. Frames 6-9: requests and
+        responses with request IDs 1 and 7; frame 10 is a Report with the
+        request ID 7 and has no "Response In" and no "Response To" in any
+        pass (a Report is not a response), while the requests get their
+        response only on the second pass. Frames 11 and 12: authNoPriv
+        SNMPv3 requests whose HMAC-MD5-96 and HMAC-SHA-96 come from the RFC
+        3414 A.3 password "maplesyrup" and the engine ID "synthetic-e1":
+        with a UAT user without an engine ID (MD5) and a user with that
+        engine ID (SHA1) both are reported as authenticated; with a wrong
+        password both fail.'''
+        def uat(user, model, password, engine=''):
+            return (f'uat:snmp_users:"{engine}","{user}","{model}","{password}",'
+                    '"DES","","draft-reeder-snmpv3-usm-3desede-00"')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('snmp_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-esnmp.response_in',
+                    '-esnmp.response_to', '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert len(lines) == 12
+            assert all(l[1] == 'SNMP' for l in lines)
+            assert all(l[4] == '' and l[5] == '' for l in lines)
+            assert [l[3] for l in lines] == ['', '', '', '', '', '', '6', '', '8', '', '', '']
+            assert lines[9][2] == '' and lines[9][3] == ''
+            assert [l[2] for l in lines] == ([''] * 5 + ['7', '', '9', ''] + [''] * 3 if passes else [''] * 12)
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-o', uat('md5user', 'MD5', 'maplesyrup'),
+                    '-o', uat('shauser', 'SHA1', 'maplesyrup', 'synthetic-e1'),
+                    '-r', capture_file('snmp_robust.pcap.gz'),
+                    '-Y', 'snmp.v3.auth', '-Tfields', '-eframe.number', '-esnmp.v3.auth',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['11\tTrue\tSNMP Authentication OK',
+                                           '12\tTrue\tSNMP Authentication OK']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-o', uat('md5user', 'MD5', 'wrongpassword'),
+                    '-o', uat('shauser', 'SHA1', 'wrongpassword'),
+                    '-r', capture_file('snmp_robust.pcap.gz'),
+                    '-Y', 'snmp.v3.auth', '-Tfields', '-eframe.number', '-esnmp.v3.auth',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['11\tFalse\tSNMP Authentication Error',
+                                           '12\tFalse\tSNMP Authentication Error']
+
 
 class TestDissectSnort:
     '''The Snort post-dissector reading alerts from packet comments
