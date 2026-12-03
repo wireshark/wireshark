@@ -2967,6 +2967,11 @@ dissect_thrift_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
     DISSECTOR_ASSERT(thrift_opt);
     DISSECTOR_ASSERT(thrift_opt->canary == THRIFT_OPTION_DATA_CANARY);
 
+    /* A Thrift message starts at nesting level 0. Earlier messages of this frame may have left the
+     * counter raised, because the container and struct dissectors do not restore it on error returns
+     * and exceptions. */
+    p_set_proto_depth(pinfo, proto_thrift, 0);
+
     is_framed = (thrift_opt->tprotocol & PROTO_THRIFT_FRAMED) != 0;
     is_compact = (thrift_opt->tprotocol & PROTO_THRIFT_COMPACT) != 0;
     /* Create the item now in case of malformed buffer to use with expert_add_info() */
