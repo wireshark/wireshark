@@ -1854,7 +1854,7 @@ static int checkPaddingAndOffset(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
  *
  * @return the actual offset in the packet
  */
-// NOLINTNEXTLINE(misc-no-recursion) -- increment_dissection_depth() is used as guard
+// NOLINTNEXTLINE(misc-no-recursion) -- dataset_level is bounded by TRDP_MAX_DATASET_RECURSION
 static int dissect_trdp_dataset(tvbuff_t* tvb, packet_info *pinfo, proto_tree* trdp_tree, ComId* com, Dataset* ds,
                                      int offset, int clength,
                                      uint8_t dataset_level, const char* title, const int32_t arr_idx,
@@ -1862,6 +1862,10 @@ static int dissect_trdp_dataset(tvbuff_t* tvb, packet_info *pinfo, proto_tree* t
 {
 
     if (!com || !ds || !isAllZeros) return offset+clength;
+
+    /* The nesting is bounded by the dataset level and not by the global dissection depth,
+     * which would not be restored when a nested dataset throws an exception. */
+    if (dataset_level > TRDP_MAX_DATASET_RECURSION) return 0;
 
 
     int start_offset = offset; /* mark beginning of the dataset */
@@ -2045,22 +2049,17 @@ static int dissect_trdp_dataset(tvbuff_t* tvb, packet_info *pinfo, proto_tree* t
 
             default:
                 ws_debug("Unique type %d for %s", el->type.id, el->name);
-                /* safe guard against excessive recursion of datasets by using dissection-depth().
-                 * Problems should have been caught at dictionary reading. If it breaks here, it is some weird bug.
-                 */
-                /* use Wireshark's own protection. However, in the current dev-build of WS this value's (gui.max_tree_depth) default was much higher. */
-                /* be aware that each array introduces an extra level, as well as other protocol layers */
+                /* The recursion of datasets is bounded by dataset_level (see the check at the start
+                 * of this function). Problems should have been caught at dictionary reading. */
 
                 bytelen = clength - (offset - start_offset);
                 if (zeroScanMode || foldableDatasetMode) {
                     int offs = -1;
-                    increment_dissection_depth(pinfo);
                     // NOLINTNEXTLINE(misc-no-recursion)
                     offs = dissect_trdp_dataset( tvb, pinfo, userdata_element, com, el->linkedDS,
                                                  offset, bytelen, dataset_level + 1,
                                                  el->name, (element_count != 1) ? array_index : -1,
                                                  zeroScanMode || foldableDatasetMode, &zero_there);
-                    decrement_dissection_depth(pinfo);
                     bytelen = offs-offset;
                     /* TODO The result of a sub-dataset being zero or not should be stored/cached, because this is run way too repeatedly */
                     if (!zero_there) {
@@ -2253,13 +2252,11 @@ static int dissect_trdp_dataset(tvbuff_t* tvb, packet_info *pinfo, proto_tree* t
                     //proto_tree_add_none_format(userdata_element, el->hf_id, tvb, offset, bytelen, "%s [zero, not used]", title);
                     proto_tree_add_bytes_format_value(userdata_element, el->hf_id, tvb, offset, bytelen, NULL, "%s [zero, not used]", el->linkedDS->type.name);
                 } else {
-                    increment_dissection_depth(pinfo);
                     // NOLINTNEXTLINE(misc-no-recursion)
                     int offs = dissect_trdp_dataset( tvb, pinfo, userdata_element, com, el->linkedDS,
                                                         offset, bytelen, dataset_level + 1,
                                                         el->name, (element_count != 1) ? array_index : -1,
                                                         FALSE, &zero_there);
-                    decrement_dissection_depth(pinfo);
                     if (!offs) return 0; /* break dissecting, if things went sideways */
                     bytelen = offs-offset;
                 }
