@@ -47,6 +47,14 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
 
+    /**
+     * @brief Paints an opaque backdrop before the header sections. Some
+     * styles (windows11) draw header sections with a translucent fill, and
+     * this header sits on top of the primary view's header, whose titles
+     * would otherwise show through while scrolling horizontally.
+     */
+    void paintEvent(QPaintEvent *event) override;
+
 private:
     PacketList *packet_list_;
     int press_section_;

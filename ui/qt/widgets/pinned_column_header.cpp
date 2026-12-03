@@ -16,6 +16,8 @@
 
 #include <QApplication>
 #include <QMouseEvent>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QContextMenuEvent>
 
 PinnedColumnHeader::PinnedColumnHeader(PacketList *packet_list, QWidget *parent) :
@@ -23,6 +25,19 @@ PinnedColumnHeader::PinnedColumnHeader(PacketList *packet_list, QWidget *parent)
     packet_list_(packet_list),
     press_section_(-1)
 {
+}
+
+void PinnedColumnHeader::paintEvent(QPaintEvent *event)
+{
+    {
+        // Scoped so this painter ends before QHeaderView starts its own.
+        QColor backdrop = palette().color(QPalette::Window);
+        backdrop.setAlpha(255);
+        QPainter painter(viewport());
+        painter.fillRect(event->rect(), backdrop);
+    }
+
+    QHeaderView::paintEvent(event);
 }
 
 void PinnedColumnHeader::mousePressEvent(QMouseEvent *event)
