@@ -169218,6 +169218,35 @@ class TestDissectUcp:
         assert [r for r in rows if r[1]] == [
             ['121', '90,91'], ['122', '90,91'], ['125', '92'], ['126', '92'], ['127', '93'], ['128', '93']]
 
+    def test_ucp_irastring(self, cmd_tshark, capture_file, test_env):
+        '''ucp_irastring.pcap.gz (generator ucp/mkucp_irastring.py): four
+        TCP connections, each found (or not) by the UCP heuristic. The PWD of
+        an OT 60 PDU is an IRA string: "414243" decodes to ABC (frame 1);
+        "4142", 1500 pairs "ZZ", "43" and a last odd "Z" decode to AB, a
+        replacement character per bad pair and for the odd character, and C
+        (frame 2); 1500 bad pairs give 1500 replacement characters (frame 3).
+        After "UCP: Decode IRA strings in one pass and check the LEN digits"
+        the field is decoded once, not once per bad pair. Frame 4 has the
+        LEN "D0000", which is not made of digits, and is not taken by the
+        heuristic (it stays TCP). One pass gives the same as -2.'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ucp_irastring.pcap.gz'),
+                    '-Tfields', '-e_ws.col.protocol', '-eucp.parm.PWD',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        lines = run()
+        assert lines == run('-2')
+        rows = [l.split('\t') for l in lines]
+        assert [r[0] for r in rows] == ['UCP', 'UCP', 'UCP', 'TCP']
+        assert [r[-1] for r in rows] == ['', '', '', '']
+        assert rows[0][1] == 'ABC'
+        pwd = rows[1][1]
+        assert pwd.startswith('AB\ufffd') and pwd.endswith('\ufffdC\ufffd')
+        assert pwd.count('\ufffd') == 1501 and len(pwd) == 1504
+        assert rows[2][1] == '\ufffd' * 1500
+        assert rows[3][1] == ''
+
 
 class TestDissectUdld:
     def test_udld_protocols(self, cmd_tshark, capture_file, test_env):
