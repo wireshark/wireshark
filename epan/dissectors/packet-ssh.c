@@ -1992,8 +1992,8 @@ ssh_dissect_kex_pq_hybrid(uint8_t msg_code, tvbuff_t *tvb,
         // Print warning when PQ hybrid KEM is detected in KEX
         // This implementation currently rely on SHARED_SECRET only and do not work with PRIVATE_KEY
         if (!PINFO_FD_VISITED(pinfo)) {
-            ws_warning("POST-QUANTUM KEX_HYBRID detected: KEX = %s", kex_name);
-            ws_warning("SHARED_SECRET decryption is supported - PRIVATE_KEY decryption is not supported");
+            ws_debug("POST-QUANTUM KEX_HYBRID detected: KEX = %s", kex_name);
+            ws_debug("SHARED_SECRET decryption is supported - PRIVATE_KEY decryption is not supported");
         }
         // Print noisy debug info
         ws_noisy(">>> HYBRID KEM: msg_code = %u, offset = %d, kex = %s", msg_code, offset, kex_name);
@@ -2474,7 +2474,7 @@ static void ssh_set_kex_specific_dissector(struct ssh_flow_data *global_data)
     }
     else
     {
-        ws_warning("NOT SUPPORTED OR UNKNOWN KEX DETECTED: ALGORITHM = %s", kex_name);
+        ws_debug("NOT SUPPORTED OR UNKNOWN KEX DETECTED: ALGORITHM = %s", kex_name);
     }
 }
 
@@ -4516,16 +4516,18 @@ ssh_dissect_decrypted_packet(tvbuff_t *tvb, packet_info *pinfo,
             case SSH_MSG_KEXINIT:
             {
                 ws_debug("ssh: REKEY msg_code 20: storing frame %u number, offset %d" , pinfo->num, offset);
-                peer_data->rekey_trigger_frame = pinfo->num;
-                // Reset array while REKEY: sanitize server_key_exchange_init and force do_decrypt :
-                peer_data->global_data->kex_server_key_exchange_init = wmem_array_new(wmem_file_scope(), 1);
-                peer_data->global_data->do_decrypt      = true;
+                if (!PINFO_FD_VISITED(pinfo)) {
+                    peer_data->rekey_trigger_frame = pinfo->num;
+                    // Reset array while REKEY: sanitize server_key_exchange_init and force do_decrypt :
+                    peer_data->global_data->kex_server_key_exchange_init = wmem_array_new(wmem_file_scope(), 1);
+                    peer_data->global_data->do_decrypt      = true;
+                }
                 dissected_len = ssh_dissect_key_init(payload_tvb, pinfo, offset - 4, msg_type_tree, is_response, peer_data->global_data);
             break;
             }
             case SSH_MSG_NEWKEYS:
             {
-                if (peer_data->rekey_pending) {
+                if (!PINFO_FD_VISITED(pinfo) && peer_data->rekey_pending) {
                     ws_debug("ssh: REKEY pending... NEWKEYS frame %u", pinfo->num);
                     ws_debug("ssh: decrypting frame %u with key ID %u, seq=%u", pinfo->num, peer_data->cipher_id, peer_data->sequence_number);
                     if (peer_data->global_data->ext_kex_strict) {
@@ -4560,7 +4562,9 @@ ssh_dissect_decrypted_packet(tvbuff_t *tvb, packet_info *pinfo,
 
         msg_type_tree = proto_tree_add_subtree(tree, packet_tvb, offset, plen-1, ett_key_exchange, NULL, "Message: Transport (key exchange method specific)");
         ws_debug("ssh: rekey KEX_xxx_INIT/KEX_xxx_REPLY detected in frame %u", pinfo->num);
-        peer_data->rekey_pending = true;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            peer_data->rekey_pending = true;
+        }
         dissected_len = peer_data->global_data->kex_specific_dissector(msg_code, payload_tvb, pinfo, offset -5, msg_type_tree, peer_data->global_data);
     }
 
@@ -5383,13 +5387,9 @@ again:
 }
 
 static void
-ssh_dissect_channel_data(tvbuff_t *tvb, packet_info *pinfo,
-        struct ssh_peer_data *peer_data _U_, proto_tree *tree,
-        ssh_message_info_t *message _U_, ssh_channel_info_t *channel)
+ssh_dissect_channel_data_inner(tvbuff_t *tvb, packet_info *pinfo,
+        proto_tree *tree, ssh_message_info_t *message, ssh_channel_info_t *channel)
 {
-
-    uint16_t save_can_desegment = pinfo->can_desegment;
-
     /* Only messages that were given sequence numbers on the first pass can
      * be reassembled. */
     if (ssh_desegment && message->seq_valid) {
@@ -5397,14 +5397,30 @@ ssh_dissect_channel_data(tvbuff_t *tvb, packet_info *pinfo,
         desegment_ssh(tvb, pinfo, message->byte_seq, message->next_byte_seq, tree, channel);
     } else {
         pinfo->can_desegment = 0;
-        bool save_fragmented = pinfo->fragmented;
         pinfo->fragmented = true;
 
         ssh_process_payload(tvb, 0, pinfo, tree, channel);
+    }
+}
+
+static void
+ssh_dissect_channel_data(tvbuff_t *tvb, packet_info *pinfo,
+        struct ssh_peer_data *peer_data _U_, proto_tree *tree,
+        ssh_message_info_t *message, ssh_channel_info_t *channel)
+{
+    uint16_t save_can_desegment = pinfo->can_desegment;
+    bool save_fragmented = pinfo->fragmented;
+
+    /* Restore the state even if a subdissector throws and the caller
+     * goes on with the next PDU of the frame. */
+    TRY {
+        ssh_dissect_channel_data_inner(tvb, pinfo, tree, message, channel);
+    }
+    FINALLY {
+        pinfo->can_desegment = save_can_desegment;
         pinfo->fragmented = save_fragmented;
     }
-
-    pinfo->can_desegment = save_can_desegment;
+    ENDTRY;
 }
 
 static int
