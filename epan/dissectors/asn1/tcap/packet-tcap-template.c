@@ -1906,7 +1906,7 @@ proto_register_tcap(void)
     { &hf_tcap_tag,
       { "Tag",
         "tcap.tag",
-        FT_UINT8, BASE_HEX, NULL, 0,
+        FT_UINT32, BASE_HEX, NULL, 0,
         "Tag of a parameter that is not dissected further", HFILL }
     },
     { &hf_tcap_class,
@@ -1918,7 +1918,7 @@ proto_register_tcap(void)
     { &hf_tcap_length,
       { "Length",
         "tcap.len",
-        FT_UINT8, BASE_DEC, NULL, 0,
+        FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }
     },
     { &hf_tcap_data,
@@ -2208,7 +2208,7 @@ dissect_tcap_ITU_ComponentPDU(bool implicit_tag _U_, tvbuff_t *tvb, int offset _
    */
   if (!tcap_subdissector_used) {
     p_tcap_context=tcapsrt_call_matching(tvb, actx->pinfo, tcap_stat_tree, gp_tcapsrt_info);
-    tcap_subdissector_used=false;
+    tcap_subdissector_used=true;
     gp_tcap_context=p_tcap_context;
     p_tcap_private->context=p_tcap_context;
   } else {

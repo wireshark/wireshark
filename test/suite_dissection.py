@@ -10450,6 +10450,8 @@ class TestDissectTcap:
             for number in numbers:
                 assert last[number] == proto, number
         # The SCCP users table hands SSN 20 at PC 808 to GSM MAP over TCAP
+        # (the session id is added once per message; it used to be added
+        # once per component and once more at the end of the message)
         stdout = subprocess.check_output((cmd_tshark,
                 '-o', 'uat:sccp_users:"2","808","20","GSM MAP"',
                 '-r', capture_file('tcap_coverage.pcap.gz'),
@@ -10457,8 +10459,8 @@ class TestDissectTcap:
                 '-Tfields', '-e_ws.col.info', '-etcap.srt.session_id',
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == [
-            'invoke sendAuthenticationInfo \t14,14',
-            'returnResultLast sendAuthenticationInfo \t14,14',
+            'invoke sendAuthenticationInfo \t14',
+            'returnResultLast sendAuthenticationInfo \t14',
         ]
 
     def test_tcap_transactions(self, cmd_tshark, capture_file, test_env):
@@ -10568,7 +10570,8 @@ class TestDissectTcap:
                 '-r', capture_file('tcap_param.pcap'),
                 '-Tfields', '-etcap.tag', '-etcap.class', '-etcap.len', '-etcap.data',
             ), encoding='utf-8', env=test_env)
-        assert stdout.splitlines() == ['0x10,0x00,0x01\t0\t9,4,1\t0a0b0c0d,03']
+        # tcap.tag is FT_UINT32 (BER tags can exceed 255)
+        assert stdout.splitlines() == ['0x00000010,0x00000000,0x00000001\t0\t9,4,1\t0a0b0c0d,03']
 
 class TestDissectAodv:
     def test_aodv_types(self, cmd_tshark, capture_file, test_env):

@@ -735,7 +735,7 @@ dissect_tcap_OCTET_STRING_SIZE_1_4(bool implicit_tag _U_, tvbuff_t *tvb _U_, uns
 static unsigned
 dissect_tcap_OrigTransactionID(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   tvbuff_t *parameter_tvb;
-  unsigned len, i;
+  unsigned len;
   proto_tree *subtree;
   int saved_offset;
   struct tcap_private_t *p_tcap_private = (struct tcap_private_t*)actx->value_ptr;
@@ -776,9 +776,7 @@ dissect_tcap_OrigTransactionID(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigne
 
     if (len) {
       col_append_str(actx->pinfo->cinfo, COL_INFO, "otid(");
-      for (i = 0; i < len; i++) {
-        col_append_fstr(actx->pinfo->cinfo, COL_INFO, "%02x",tvb_get_uint8(parameter_tvb,i));
-      }
+      col_append_str(actx->pinfo->cinfo, COL_INFO, tvb_bytes_to_str(actx->pinfo->pool, parameter_tvb, 0, len));
       col_append_str(actx->pinfo->cinfo, COL_INFO, ") ");
     }
   }
@@ -818,7 +816,7 @@ gp_tcapsrt_info->ope=TC_BEGIN;
 static unsigned
 dissect_tcap_DestTransactionID(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   tvbuff_t *parameter_tvb;
-  unsigned len, i;
+  unsigned len;
   proto_tree *subtree;
   int saved_offset;
   struct tcap_private_t *p_tcap_private = (struct tcap_private_t*)actx->value_ptr;
@@ -859,9 +857,7 @@ dissect_tcap_DestTransactionID(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigne
 
     if (len) {
       col_append_str(actx->pinfo->cinfo, COL_INFO, "dtid(");
-      for(i = 0; i < len; i++) {
-        col_append_fstr(actx->pinfo->cinfo, COL_INFO, "%02x",tvb_get_uint8(parameter_tvb,i));
-      }
+      col_append_str(actx->pinfo->cinfo, COL_INFO, tvb_bytes_to_str(actx->pinfo->pool, parameter_tvb, 0, len));
       col_append_str(actx->pinfo->cinfo, COL_INFO, ") ");
     }
   }
@@ -3151,7 +3147,7 @@ proto_register_tcap(void)
     { &hf_tcap_tag,
       { "Tag",
         "tcap.tag",
-        FT_UINT8, BASE_HEX, NULL, 0,
+        FT_UINT32, BASE_HEX, NULL, 0,
         "Tag of a parameter that is not dissected further", HFILL }
     },
     { &hf_tcap_class,
@@ -3163,7 +3159,7 @@ proto_register_tcap(void)
     { &hf_tcap_length,
       { "Length",
         "tcap.len",
-        FT_UINT8, BASE_DEC, NULL, 0,
+        FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }
     },
     { &hf_tcap_data,
@@ -3748,7 +3744,7 @@ dissect_tcap_ITU_ComponentPDU(bool implicit_tag _U_, tvbuff_t *tvb, int offset _
    */
   if (!tcap_subdissector_used) {
     p_tcap_context=tcapsrt_call_matching(tvb, actx->pinfo, tcap_stat_tree, gp_tcapsrt_info);
-    tcap_subdissector_used=false;
+    tcap_subdissector_used=true;
     gp_tcap_context=p_tcap_context;
     p_tcap_private->context=p_tcap_context;
   } else {

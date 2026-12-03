@@ -139,7 +139,7 @@ ABRT-apdu/_untag/user-information abrt_user_information
 #----------------------------------------------------------------------------------------
 #.FN_BODY OrigTransactionID
   tvbuff_t *parameter_tvb;
-  unsigned len, i;
+  unsigned len;
   proto_tree *subtree;
   int saved_offset;
   struct tcap_private_t *p_tcap_private = (struct tcap_private_t*)actx->value_ptr;
@@ -178,9 +178,7 @@ ABRT-apdu/_untag/user-information abrt_user_information
 
     if (len) {
       col_append_str(actx->pinfo->cinfo, COL_INFO, "otid(");
-      for (i = 0; i < len; i++) {
-        col_append_fstr(actx->pinfo->cinfo, COL_INFO, "%%02x",tvb_get_uint8(parameter_tvb,i));
-      }
+      col_append_str(actx->pinfo->cinfo, COL_INFO, tvb_bytes_to_str(actx->pinfo->pool, parameter_tvb, 0, len));
       col_append_str(actx->pinfo->cinfo, COL_INFO, ") ");
     }
   }
@@ -188,7 +186,7 @@ ABRT-apdu/_untag/user-information abrt_user_information
 #----------------------------------------------------------------------------------------
 #.FN_BODY DestTransactionID
   tvbuff_t *parameter_tvb;
-  unsigned len, i;
+  unsigned len;
   proto_tree *subtree;
   int saved_offset;
   struct tcap_private_t *p_tcap_private = (struct tcap_private_t*)actx->value_ptr;
@@ -227,9 +225,7 @@ ABRT-apdu/_untag/user-information abrt_user_information
 
     if (len) {
       col_append_str(actx->pinfo->cinfo, COL_INFO, "dtid(");
-      for(i = 0; i < len; i++) {
-        col_append_fstr(actx->pinfo->cinfo, COL_INFO, "%%02x",tvb_get_uint8(parameter_tvb,i));
-      }
+      col_append_str(actx->pinfo->cinfo, COL_INFO, tvb_bytes_to_str(actx->pinfo->pool, parameter_tvb, 0, len));
       col_append_str(actx->pinfo->cinfo, COL_INFO, ") ");
     }
   }
