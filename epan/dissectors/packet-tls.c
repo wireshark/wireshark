@@ -50,6 +50,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/reassemble.h>
 #include <epan/asn1.h>
 #include <epan/tap.h>
@@ -866,6 +867,14 @@ print_tls_fragment_tree(fragment_head *ipfd_head, proto_tree *tree, proto_tree *
  * Main dissector
  *
  *********************************************************************/
+/* What the first pass found for the reassembly at the end of the stream (FIN),
+ * stored per frame and TLS layer under TLS_FIN_INFO_KEY + layer. */
+#define TLS_FIN_INFO_KEY 0x10000u
+typedef struct _tls_fin_info {
+    struct tcp_multisegment_pdu *msp;
+    unsigned frag_offset;
+} tls_fin_info_t;
+
 /* Records of a frame where reassembly stopped at TLS_MAX_HS_FRAGMENTS, so
  * later passes show the same expert info. One map per frame, keyed by the
  * record id. */
@@ -961,8 +970,7 @@ dissect_ssl_records(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, struct 
     ssl_debug_printf("  conversation = %p, ssl_session = %p\n", (void *)conversation, (void *)ssl_session);
 
     /* Increment the proto depth, so any nested TLS gets the new depth.
-     * Make sure to decrement this when leaving the function.
-     * (XXX - Do we need a TRY...FINALLY or CLEANUP_CB_PUSH?) */
+     * dissect_ssl() restores it when leaving, also after an exception. */
     p_set_proto_depth(pinfo, proto_tls, curr_layer_num_ssl + 1);
 
     /* Initialize the protocol column; we'll override it later when we
@@ -1178,13 +1186,29 @@ dissect_ssl_records(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, struct 
                 pinfo->desegment_len = DESEGMENT_UNTIL_FIN;
             } else {
                 ssl_debug_printf("  desegmenting at end of stream (FIN)\n");
-                struct tcp_multisegment_pdu *msp;
-                msp = (struct tcp_multisegment_pdu *)wmem_tree_lookup32_le(decoder->flow->multisegment_pdus, decoder->flow->byte_seq);
+                struct tcp_multisegment_pdu *msp = NULL;
+                unsigned fin_frag_offset = 0;
+                /* The flow state is the one left by the last frame dissected,
+                 * so keep what the first pass found for later passes. */
+                tls_fin_info_t *fin_info = (tls_fin_info_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_tls, TLS_FIN_INFO_KEY + curr_layer_num_ssl);
+                if (fin_info) {
+                    msp = fin_info->msp;
+                    fin_frag_offset = fin_info->frag_offset;
+                } else if (!PINFO_FD_VISITED(pinfo)) {
+                    msp = (struct tcp_multisegment_pdu *)wmem_tree_lookup32_le(decoder->flow->multisegment_pdus, decoder->flow->byte_seq);
+                    if (msp) {
+                        fin_frag_offset = decoder->flow->byte_seq - msp->seq;
+                        fin_info = wmem_new(wmem_file_scope(), tls_fin_info_t);
+                        fin_info->msp = msp;
+                        fin_info->frag_offset = fin_frag_offset;
+                        p_add_proto_data(wmem_file_scope(), pinfo, proto_tls, TLS_FIN_INFO_KEY + curr_layer_num_ssl, fin_info);
+                    }
+                }
                 if (msp) {
                     fragment_head *ipfd_head;
                     ipfd_head = fragment_add(&ssl_reassembly_table, tvb, offset,
                                              pinfo, tls_msp_fragment_id(msp), msp,
-                                             decoder->flow->byte_seq - msp->seq,
+                                             fin_frag_offset,
                                              0, false);
                     if (ipfd_head && ipfd_head->reassembled_in == pinfo->num) {
                         tvbuff_t *next_tvb;
@@ -1262,10 +1286,30 @@ tls_get_tcpinfo(packet_info *pinfo, void *data)
     return NULL;
 }
 
+/* Restore the proto depth also when a record throws an exception, so
+ * that the next PDU in this frame starts at the right TLS layer. */
+static int
+dissect_ssl_restore_depth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                          struct tcpinfo *tcpinfo, uint8_t curr_layer_num_ssl)
+{
+    volatile int ret = 0;
+
+    TRY {
+        ret = dissect_ssl_records(tvb, pinfo, tree, tcpinfo);
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_tls, curr_layer_num_ssl);
+    }
+    ENDTRY;
+
+    return ret;
+}
+
 static int
 dissect_ssl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-    return dissect_ssl_records(tvb, pinfo, tree, tls_get_tcpinfo(pinfo, data));
+    return dissect_ssl_restore_depth(tvb, pinfo, tree, tls_get_tcpinfo(pinfo, data),
+                                     p_get_proto_depth(pinfo, proto_tls));
 }
 
 /*
@@ -3034,7 +3078,10 @@ dissect_tls_handshake(tvbuff_t *tvb, packet_info *pinfo,
                 unsigned hdr_len = rs->hdr_len;
                 memcpy(hdr, rs->hdr, sizeof(hdr));
                 if (hdr_len < 4) {
-                    unsigned avail = tvb_captured_length_remaining(tvb, offset);
+                    unsigned avail = offset_end - offset;
+                    if (avail > tvb_captured_length_remaining(tvb, offset)) {
+                        avail = tvb_captured_length_remaining(tvb, offset);
+                    }
                     if (avail > 4 - hdr_len) {
                         avail = 4 - hdr_len;
                     }
@@ -3986,7 +4033,7 @@ dissect_ssl2_hnd_client_hello(tvbuff_t *tvb, packet_info *pinfo,
     }
 
     /* iterate through the cipher specs, showing them */
-    while (cipher_spec_length > 0)
+    while (cipher_spec_length >= 3)
     {
         if (cs_tree)
             proto_tree_add_item(cs_tree, hf_ssl2_handshake_cipher_spec,
@@ -3994,6 +4041,8 @@ dissect_ssl2_hnd_client_hello(tvbuff_t *tvb, packet_info *pinfo,
         offset += 3;        /* length of one cipher spec */
         cipher_spec_length -= 3;
     }
+    /* A length that is not a multiple of 3 leaves a partial spec: skip it. */
+    offset += cipher_spec_length;
 
     /* if there's a session id, show it */
     if (session_id_length > 0)
@@ -4212,13 +4261,14 @@ dissect_ssl2_hnd_server_hello(tvbuff_t *tvb,
         }
 
         /* iterate through the cipher specs */
-        while (cipher_spec_length > 0)
+        while (cipher_spec_length >= 3)
         {
             proto_tree_add_item(subtree, hf_ssl2_handshake_cipher_spec,
                                 tvb, offset, 3, ENC_BIG_ENDIAN);
             offset += 3;
             cipher_spec_length -= 3;
         }
+        offset += cipher_spec_length;
     }
 
     if (connection_id_length > 0)
