@@ -109,30 +109,28 @@ if(LIBSSH_FOUND)
 endif()
 
 if(BUILD_androiddump)
+	set(androiddump_LIBS
+		extcap-base
+		wsutil
+		wireshark_flavor-obj
+		${SOCKET_LIBRARY}
+	)
 	if(EXTCAP_ANDROIDDUMP_LIBPCAP)
-		if(HAVE_LIBPCAP)
-			set(androiddump_LIBS
-				extcap-base
-				wsutil
-				${SOCKET_LIBRARY}
-				$<$<BOOL:${PCAP_FOUND}>:pcap::pcap>
-			)
-		else()
+		if(NOT HAVE_LIBPCAP)
 			message(FATAL_ERROR "You are trying to build androiddump with libpcap but do not have it")
 		endif()
+		list(APPEND androiddump_LIBS
+			$<$<BOOL:${PCAP_FOUND}>:pcap::pcap>
+		)
 	else()
-		set(androiddump_LIBS
-			extcap-base
+		list(APPEND androiddump_LIBS
 			ui
 			wiretap
-			wsutil
 			${CMAKE_DL_LIBS}
-			${SOCKET_LIBRARY}
 		)
 	endif()
 	set(androiddump_FILES
 		androiddump.c
-		../app/wireshark_flavor.c
 	)
 
 	set_executable_resources(androiddump "Androiddump")
@@ -148,12 +146,12 @@ if(BUILD_sshdump AND LIBSSH_FOUND)
 		extcap-base
 		ssh-base
 		wsutil
+		wireshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SOCKET_LIBRARY}
 	)
 	set(sshdump_FILES
 		sshdump.c
-		../app/wireshark_flavor.c
 	)
 
 	set_executable_resources(sshdump "Sshdump")
@@ -172,12 +170,12 @@ if(BUILD_ciscodump AND LIBSSH_FOUND)
 		ssh-base
 		writecap
 		wsutil
+		wireshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SOCKET_LIBRARY}
 	)
 	set(ciscodump_FILES
 		ciscodump.c
-		../app/wireshark_flavor.c
 	)
 
 	set_executable_resources(ciscodump "Ciscodump")
@@ -196,12 +194,12 @@ if(BUILD_wifidump AND LIBSSH_FOUND)
 		ssh-base
 		writecap
 		wsutil
+		wireshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SOCKET_LIBRARY}
 	)
 	set(wifidump_FILES
 		wifidump.c
-		../app/wireshark_flavor.c
 	)
 
 	set_executable_resources(wifidump "Wifidump")
@@ -242,13 +240,13 @@ if(BUILD_udpdump)
 	set(udpdump_LIBS
 		extcap-base
 		wsutil
+		wireshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SOCKET_LIBRARY}
 		writecap
 	)
 	set(udpdump_FILES
 		udpdump.c
-		../app/wireshark_flavor.c
 	)
 
 	set_executable_resources(udpdump "udpdump")
@@ -265,12 +263,12 @@ if(BUILD_randpktdump)
 		randpkt_core
 		wiretap
 		wsutil
+		wireshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SOCKET_LIBRARY}
 	)
 	set(randpktdump_FILES
 		randpktdump.c
-		../app/wireshark_flavor.c
 	)
 
 	set_executable_resources(randpktdump "randpktdump")
@@ -291,6 +289,7 @@ if(BUILD_etwdump AND WIN32)
 		wevtapi
 		rpcrt4
 		ntdll
+		wireshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SOCKET_LIBRARY}
 	)
@@ -299,7 +298,6 @@ if(BUILD_etwdump AND WIN32)
 		etl.c
 		etw_message.c
 		etw_ndiscap.c
-		../app/wireshark_flavor.c
 	)
 
 	set_executable_resources(etwdump "etwdump")
@@ -315,12 +313,12 @@ if(BUILD_sdjournal AND SYSTEMD_FOUND)
 		extcap-base
 		writecap
 		wsutil
+		stratoshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SYSTEMD_LIBRARIES}
 	)
 	set(sdjournal_FILES
 		sdjournal.c
-		../app/stratoshark_flavor.c
 	)
 
 	set_executable_resources(sdjournal "sdjournal")
@@ -337,12 +335,12 @@ if(BUILD_dumpcalls AND SINSP_FOUND)
 		extcap-base
 		wsutil
 		sinsp::sinsp
+		stratoshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		GCrypt::GCrypt
 	)
 	set(dumpcalls_FILES
 		dumpcalls.cpp
-		../app/stratoshark_flavor.c
 	)
 
 	set_executable_resources(dumpcalls "dumpcalls")
@@ -358,12 +356,12 @@ if(BUILD_falcodump AND SINSP_FOUND)
 		extcap-base
 		wsutil
 		sinsp::sinsp
+		stratoshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		GCrypt::GCrypt
 	)
 	set(falcodump_FILES
 		falcodump.cpp
-		../app/stratoshark_flavor.c
 	)
 
 	set_executable_resources(falcodump "falcodump")
@@ -379,12 +377,12 @@ if(BUILD_sshdig AND LIBSSH_FOUND)
 		extcap-base
 		ssh-base
 		wsutil
+		stratoshark_flavor-obj
 		${CMAKE_DL_LIBS}
 		${SOCKET_LIBRARY}
 	)
 	set(sshdig_FILES
 		sshdig.c
-		../app/stratoshark_flavor.c
 	)
 
 	set_executable_resources(sshdig "Sshdig")

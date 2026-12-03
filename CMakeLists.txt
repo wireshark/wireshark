@@ -3021,12 +3021,17 @@ set(EXTCAP_SUPPORT_SRC
 add_library(extcap_support OBJECT ${EXTCAP_SUPPORT_SRC})
 target_compile_options(extcap_support PRIVATE ${WERROR_COMMON_FLAGS})
 
+add_library(wireshark_flavor-obj OBJECT app/wireshark_flavor.c)
+target_compile_options(wireshark_flavor-obj PRIVATE "${WERROR_COMMON_FLAGS}")
+
+add_library(stratoshark_flavor-obj OBJECT app/stratoshark_flavor.c)
+target_compile_options(stratoshark_flavor-obj PRIVATE "${WERROR_COMMON_FLAGS}")
+
 if(BUILD_wireshark AND QT_FOUND)
 	set(WIRESHARK_SRC
 		file.c
 		fileset.c
 		${PLATFORM_UI_SRC}
-		app/wireshark_flavor.c
 	)
 	set(wireshark_FILES
 		$<TARGET_OBJECTS:extcap_support>
@@ -3041,7 +3046,6 @@ if(BUILD_stratoshark AND QT_FOUND)
 		file.c
 		fileset.c
 		${PLATFORM_UI_SRC}
-		app/stratoshark_flavor.c
 	)
 	set(stratoshark_FILES
 		$<TARGET_OBJECTS:extcap_support>
@@ -3330,6 +3334,7 @@ if(BUILD_wireshark AND QT_FOUND)
 		wiretap
 		epan
 		summary
+		wireshark_flavor-obj
 		${APPLE_APPLICATION_SERVICES_LIBRARY}
 		${APPLE_APPKIT_LIBRARY}
 		${APPLE_CORE_FOUNDATION_LIBRARY}
@@ -3452,6 +3457,7 @@ if(BUILD_stratoshark AND QT_FOUND)
 		wiretap
 		epan
 		summary
+		stratoshark_flavor-obj
 		${APPLE_APPLICATION_SERVICES_LIBRARY}
 		${APPLE_APPKIT_LIBRARY}
 		${APPLE_CORE_FOUNDATION_LIBRARY}
@@ -3632,6 +3638,9 @@ register_tap_files(tshark-tap-register.c
 	${TSHARK_TAP_SRC}
 )
 
+add_library(tap-objs OBJECT ${TSHARK_TAP_SRC})
+target_compile_options(tap-objs PRIVATE "${WERROR_COMMON_FLAGS}")
+
 if(BUILD_tshark)
 	set(tshark_LIBS
 		ui
@@ -3641,6 +3650,8 @@ if(BUILD_tshark)
 		epan
 		iface_monitor
 		wsutil
+		tap-objs
+		wireshark_flavor-obj
 		${APPLE_CORE_FOUNDATION_LIBRARY}
 		${APPLE_SYSTEM_CONFIGURATION_LIBRARY}
 		${SOCKET_LIBRARY}
@@ -3649,8 +3660,6 @@ if(BUILD_tshark)
 		$<TARGET_OBJECTS:extcap_support>
 		tshark-tap-register.c
 		tshark.c
-		app/wireshark_flavor.c
-		${TSHARK_TAP_SRC}
 		${TSHARK_COMMON_SRC}
 	)
 
@@ -3670,6 +3679,7 @@ if(BUILD_strato)
 		epan
 		iface_monitor
 		wsutil
+		stratoshark_flavor-obj
 		${APPLE_CORE_FOUNDATION_LIBRARY}
 		${APPLE_SYSTEM_CONFIGURATION_LIBRARY}
 		${SOCKET_LIBRARY}
@@ -3677,7 +3687,6 @@ if(BUILD_strato)
 	set(strato_FILES
 		$<TARGET_OBJECTS:extcap_support>
 		strato.c
-		app/stratoshark_flavor.c
 		${STRATO_TAP_SRC}
 		${STRATO_COMMON_SRC}
 		strato-tap-register.c
@@ -3698,13 +3707,13 @@ if(BUILD_tfshark)
 		ui
 		wiretap
 		epan
+		tap-objs
+		wireshark_flavor-obj
 		${APPLE_CORE_FOUNDATION_LIBRARY}
 		${APPLE_SYSTEM_CONFIGURATION_LIBRARY}
 	)
 	set(tfshark_FILES
 		tfshark.c
-		app/wireshark_flavor.c
-		${TSHARK_TAP_SRC}
 	)
 	set_executable_resources(tfshark "TFShark")
 	add_executable(tfshark ${tfshark_FILES})
@@ -3719,13 +3728,13 @@ if(BUILD_rawshark AND PCAP_FOUND)
 		ui
 		wiretap
 		epan
+		wireshark_flavor-obj
 		${APPLE_CORE_FOUNDATION_LIBRARY}
 		${APPLE_SYSTEM_CONFIGURATION_LIBRARY}
 		${SOCKET_LIBRARY}
 	)
 	set(rawshark_FILES
 		rawshark.c
-		app/wireshark_flavor.c
 	)
 	set_executable_resources(rawshark "Rawshark")
 	add_executable(rawshark ${rawshark_FILES})
@@ -3739,6 +3748,8 @@ if(BUILD_sharkd)
 		ui
 		wiretap
 		epan
+		tap-objs
+		wireshark_flavor-obj
 		${APPLE_CORE_FOUNDATION_LIBRARY}
 		${APPLE_SYSTEM_CONFIGURATION_LIBRARY}
 		${SOCKET_LIBRARY}
@@ -3750,8 +3761,6 @@ if(BUILD_sharkd)
 		sharkd.c
 		sharkd_daemon.c
 		sharkd_session.c
-		app/wireshark_flavor.c
-		${TSHARK_TAP_SRC}
 	)
 	set_executable_resources(sharkd "SharkD")
 	add_executable(sharkd ${sharkd_FILES})
@@ -3767,9 +3776,9 @@ if(BUILD_dftest)
 		ui
 		wiretap
 		epan
+		wireshark_flavor-obj
 	)
 	set(dftest_FILES
-		app/wireshark_flavor.c
 		dftest.c
 	)
 	set_executable_resources(dftest "Dftest")
@@ -3790,9 +3799,9 @@ if(BUILD_randpkt)
 		ui
 		wiretap
 		wsutil
+		wireshark_flavor-obj
 	)
 	set(randpkt_FILES
-		app/wireshark_flavor.c
 		randpkt.c
 	)
 	set_executable_resources(randpkt "Randpkt"
@@ -3813,11 +3822,11 @@ if(BUILD_text2pcap)
 		wsutil
 		ui
 		epan
+		wireshark_flavor-obj
 		$<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
 		$<TARGET_NAME_IF_EXISTS:ZLIBNG::ZLIBNG>
 	)
 	set(text2pcap_FILES
-		app/wireshark_flavor.c
 		text2pcap.c
 	)
 	set_executable_resources(text2pcap "Text2pcap"
@@ -3832,12 +3841,12 @@ if(BUILD_mergecap)
 	set(mergecap_LIBS
 		ui
 		wiretap
+		wireshark_flavor-obj
 		$<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
 		$<TARGET_NAME_IF_EXISTS:ZLIBNG::ZLIBNG>
 		${CMAKE_DL_LIBS}
 	)
 	set(mergecap_FILES
-		app/wireshark_flavor.c
 		mergecap.c
 	)
 	set_executable_resources(mergecap "Mergecap")
@@ -3851,12 +3860,12 @@ if(BUILD_reordercap)
 	set(reordercap_LIBS
 		ui
 		wiretap
+		wireshark_flavor-obj
 		$<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
 		$<TARGET_NAME_IF_EXISTS:ZLIBNG::ZLIBNG>
 		${CMAKE_DL_LIBS}
 	)
 	set(reordercap_FILES
-		app/wireshark_flavor.c
 		reordercap.c
 	)
 	set_executable_resources(reordercap "Reordercap")
@@ -3871,13 +3880,13 @@ if(BUILD_capinfos)
 		ui
 		wiretap
 		wsutil
+		wireshark_flavor-obj
 		$<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
 		$<TARGET_NAME_IF_EXISTS:ZLIBNG::ZLIBNG>
 		GCrypt::GCrypt
 		${CMAKE_DL_LIBS}
 	)
 	set(capinfos_FILES
-		app/wireshark_flavor.c
 		capinfos.c
 	)
 	set_executable_resources(capinfos "Capinfos")
@@ -3892,12 +3901,12 @@ if(BUILD_captype)
 		ui
 		wiretap
 		wsutil
+		wireshark_flavor-obj
 		$<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
 		$<TARGET_NAME_IF_EXISTS:ZLIBNG::ZLIBNG>
 		${CMAKE_DL_LIBS}
 	)
 	set(captype_FILES
-		app/wireshark_flavor.c
 		captype.c
 	)
 	set_executable_resources(captype "Captype")
@@ -3911,13 +3920,13 @@ if(BUILD_editcap)
 	set(editcap_LIBS
 		ui
 		wiretap
+		wireshark_flavor-obj
 		$<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
 		$<TARGET_NAME_IF_EXISTS:ZLIBNG::ZLIBNG>
 		GCrypt::GCrypt
 		${CMAKE_DL_LIBS}
 	)
 	set(editcap_FILES
-		app/wireshark_flavor.c
 		editcap.c
 	)
 	set_executable_resources(editcap "Editcap")
