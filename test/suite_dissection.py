@@ -146113,6 +146113,44 @@ class TestDissectSelfm:
         # the Read Response runs out of data and ends in an exception
         assert stdout.split() == ['2']
 
+    def test_selfm_config_and_item_lists(self, cmd_tshark, capture_file, test_env):
+        '''selfm_lists.pcapng.gz (Exported PDU, one conversation). Fast Meter
+        data frame 2 is decoded with the configuration of frame 1 (one
+        analog channel) and frame 4 with the later configuration of frame 3
+        (two channels), in one pass and two: a second pass must not pick
+        the configuration of a later frame. Frame 6 uses a configuration
+        with three analog channels of an unknown type and 255 samples: one
+        expert info at the first channel, no Malformed. Read Response frame
+        8 is decoded with the two items of the Data Format Response in frame
+        7 (values 7 and 8) and frame 10 with the single item of the new
+        sequence in frame 9 (value 99), also in two passes.'''
+        def tree(frame, *passes):
+            return subprocess.check_output((cmd_tshark, *self.OPTS, *passes,
+                    '-r', capture_file('selfm_lists.pcapng.gz'),
+                    '-Y', f'frame.number == {frame:d}', '-V', '-O', 'selfm',
+                ), encoding='utf-8', env=test_env)
+        for passes in ((), ('-2',)):
+            out = tree(2, *passes)
+            assert 'using frame number 1 as Configuration Frame' in out
+            assert 'Analog Channel 1: IA' in out and 'Analog Channel 2' not in out
+            out = tree(4, *passes)
+            assert 'using frame number 3 as Configuration Frame' in out
+            assert 'Value (Raw): 21' in out and 'Value (Raw): 22' in out
+            out = tree(8, *passes)
+            assert out.count('Using frame number 7 (Index Pos:') == 2
+            assert 'Value 1 (uint16): 7' in out and 'Value 1 (uint16): 8' in out
+            assert 'frame number 9' not in out
+            out = tree(10, *passes)
+            assert 'Using frame number 9 (Index Pos: 1)' in out and 'Value 1 (uint32): 99' in out
+            stdout = subprocess.check_output((cmd_tshark, *self.OPTS, *passes,
+                    '-r', capture_file('selfm_lists.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t\t', '2\t\t', '3\t\t', '4\t\t', '5\t\t',
+                '6\tUnknown analog channel type 127 for channel 1\t',
+                '7\t\t', '8\t\t', '9\t\t', '10\t\t']
+
 
 class TestDissectSercosiii:
     BAD = '_ws.malformed || _ws.expert.severity >= 0x00600000'
