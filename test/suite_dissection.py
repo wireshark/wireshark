@@ -148945,6 +148945,90 @@ class TestDissectSmb2:
                           passes=('-2',))
         assert one == two
 
+    def test_smb2_limits(self, cmd_tshark, capture_file, test_env):
+        '''smb2_limits.pcap.gz, SMB2 over TCP 445, in one and two passes
+        ("SMB2: Walk PDU, create context and interface chains in loops",
+        "SMB2: Stop at a NextEntryOffset that points into the entry",
+        "SMB2: Hash every field that the equal functions compare",
+        "SMB2: Fix several decoding and state bugs"). Frames 1-8 hold a
+        short chain and a chain of 300 elements each of compound
+        requests (5 and 256 decoded), back-to-back transform headers (5
+        and 256), create contexts (3 and 256) and network interface info
+        entries (3 and 256): the long chains stop at 256 with
+        smb2.chain_too_long and nothing asserts (the dissection depth
+        grew with every element before). Find responses of frames 10 and
+        12 have 3 file names; the last entry of frame 12 has a
+        NextEntryOffset of 4 and gets smb2.invalid_length after the
+        three names. Frames 13-44 are Echo pairs whose MessageId differs
+        only above bit 31 or whose SessionId has a constant sum of the
+        two halves, frames 45-56 opens with FileId 1/n: every response
+        is matched to its request, and the Close requests of frames
+        57-62 get the file names by FID. Frame 64 is an error response
+        with three error contexts (8, 16 and 24 octets) that are all
+        decoded at their offsets. Frames 65-67 are WSL symlink reparse
+        buffers with ReparseDataLength 7, 2 and 0: the last two get
+        smb2.invalid_length.'''
+        capture = capture_file('smb2_limits.pcap.gz')
+
+        def fields(passes, display_filter, *names):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture,
+                    '-Y', display_filter, '-Tfields', '-eframe.number',
+                    *[f'-e{n}' for n in names]),
+                encoding='utf-8', env=test_env, timeout=120)
+            return [line.split('\t') for line in stdout.splitlines()]
+
+        def count(row, column):
+            return len(row[column].split(',')) if row[column] else 0
+
+        pairs = [(9, 10), (11, 12)] + [(13 + 2 * i, 14 + 2 * i) for i in range(16)] \
+            + [(45 + 2 * i, 46 + 2 * i) for i in range(6)] + [(63, 64)]
+        for passes in ((), ('-2',)):
+            rows = fields(passes, 'frame.number <= 8', 'smb2.cmd',
+                    'smb2.header.transform.nonce', 'smb2.create.chain_offset',
+                    'smb2.ioctl.network_interfaces.next_offset')
+            assert [(count(r, 1), count(r, 2), count(r, 3), count(r, 4)) for r in rows] == [
+                (5, 0, 0, 0), (256, 0, 0, 0), (0, 5, 0, 0), (0, 256, 0, 0),
+                (1, 0, 3, 0), (1, 0, 256, 0), (1, 0, 0, 3), (1, 0, 0, 256)]
+            assert [r[0] for r in fields(passes, 'smb2.chain_too_long')] == ['2', '4', '6', '8']
+            rows = fields(passes, 'frame.number in {10, 12}', 'smb2.filename')
+            assert rows == [['10', 'one.txt,two.txt,three.txt'], ['12', 'one.txt,two.txt,three.txt']]
+            assert [r[0] for r in fields(passes, 'smb2.invalid_length')] == ['12', '66', '67']
+            assert [r[0] for r in fields(passes, '_ws.malformed')] == ['12', '66', '67']
+            rows = fields(passes, 'smb2.response_to', 'smb2.response_to')
+            assert rows == [[str(p[1]), str(p[0])] for p in pairs]
+            if passes:
+                rows = fields(passes, 'smb2.response_in', 'smb2.response_in')
+                assert rows == [[str(p[0]), str(p[1])] for p in pairs]
+            rows = fields(passes, 'smb2.cmd == 6', 'smb2.filename')
+            assert rows == [[str(57 + i), f'dir\\\\file{6 - i}.txt'] for i in range(6)]
+            rows = fields(passes, 'frame.number == 64', 'smb2.error.context.id',
+                    'smb2.error.context.length', 'smb2.error.data')
+            assert rows[0][1:3] == ['0x00000100,0x00000101,0x00000102', '8,16,24']
+            assert rows[0][3].split(',')[1:] == ['41' * 8, '42' * 16, '43' * 24]
+            rows = fields(passes, 'frame.number >= 65', 'smb2.wsl.symlink.version')
+            assert rows == [['65', '2'], ['66', '2'], ['67', '2']]
+
+    def test_smb2_compress_limits(self, cmd_tshark, capture_file, test_env):
+        '''smb2_compress_limits.pcap.gz, compression transforms in SMB2
+        responses, in one and two passes. A 100 octet message compressed
+        with LZ77, LZ77+Huffman and LZNT1 (frames 1-3) is decompressed
+        and its KeepAlive Response decoded. The output of the other four
+        is far larger than the declared OriginalSize (LZ77+Huffman
+        matches of 65538 octets from 3 octets of input, LZNT1 chunks of
+        5 octets that give 4098, an LZ77 match of 16 MB, and chained
+        LZNT1): decompression stops at the declared size and the message
+        is shown as invalid ("SMB2: Limit decompression to the declared
+        original size"). The bound of 16 MiB itself is too large for a
+        small capture.'''
+        capture = capture_file('smb2_compress_limits.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', capture,
+                    '-Tfields', '-eframe.number', '-e_ws.col.info'),
+                encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert rows == [[str(i), 'Decomp. SMB3; KeepAlive Response'] for i in (1, 2, 3)] \
+                + [[str(i), 'Comp. SMB3 (invalid)'] for i in (4, 5, 6, 7)]
+
 
 class TestDissectSmbBrowse:
     '''Browser protocol (\\MAILSLOT\\BROWSE and \\MAILSLOT\\LANMAN in NetBIOS
