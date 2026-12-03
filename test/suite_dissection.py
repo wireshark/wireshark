@@ -150582,6 +150582,28 @@ class TestDissectSmtp:
             '54\tTCP',
         ]
 
+    def test_smtp_two_messages_in_a_frame(self, cmd_tshark, capture_file, test_env):
+        '''smtp_two_messages.pcap.gz: the client sends two complete DATA
+        transactions and a QUIT in one segment (frame 6). The frame holds
+        the commands DATA, DATA and QUIT and both messages are dissected as
+        IMF (subjects "one" and "two"), in one pass and in two: the DATA
+        command of the second message is not taken for the end of the
+        first one, and the two reassemblies have their own ids (the first
+        message was lost, or showed up as "DATA fragment" with -2).'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('smtp_two_messages.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-eimf.subject',
+                    '-esmtp.req.command', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 7
+            assert rows[5] == ['6', 'SMTP/IMF/IMF', 'one,two', 'DATA,DATA,QUIT', '']
+            assert all(r[2] == '' for r in rows[:5] + rows[6:])
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectSna:
     '''SNA over 802.2 LLC (SAPs 0x04, 0x08, 0x0c, 0x40), SNA XID in LLC XID
