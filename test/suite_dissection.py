@@ -145575,6 +145575,31 @@ class TestDissectScylla:
                 ), encoding='utf-8', env=test_env, timeout=60)
             assert 'Feature length exceeds the negotiation data' in stdout
 
+    def test_scylla_two_pdus_in_segment(self, cmd_tshark, capture_file, test_env):
+        '''scylla_two_pdus.pcap.gz (fix "Scylla: Use the PDU offset when
+        finding PDU lengths"): a negotiation PDU and a request in one
+        segment (frame 4), a negotiation PDU and a response (5), two requests
+        (6) and two responses (7) in one segment each are framed from their
+        own offsets, so every PDU is dissected (no TCP-only frame, nothing
+        malformed). Request and response are linked by message id on the
+        second pass (frame 4 <-> 5, 6 <-> 7), the same in one and two
+        passes where they are shown.'''
+        cap = capture_file('scylla_two_pdus.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *self.OPTS, *passes, '-r', cap,
+                    '-Y', 'frame.number >= 4', '-Tfields', '-Eoccurrence=a',
+                    '-eframe.number', '-e_ws.col.protocol', '-escylla.msg_id',
+                    '-escylla.request.response', '-escylla.response.request',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[:3] for r in rows] == [['4', 'Scylla', '1'], ['5', 'Scylla', '1'],
+                                             ['6', 'Scylla', '2,3'], ['7', 'Scylla', '3,2']]
+            assert [r[4] for r in rows] == ['', '4', '', '6,6']
+            if passes:
+                assert [r[3] for r in rows] == ['5', '', '7,7', '']
+            assert [r[5] for r in rows] == [''] * 4
+
 
 class TestDissectSdh:
     OPTS = ('-o', 'sdh.data.rate:Guess')
