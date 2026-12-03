@@ -155534,6 +155534,30 @@ class TestDissectSua:
                 '-eframe.number', '-esua.parameter_tag')
         assert [len(r[1].split(',')) for r in rows][2:] == [8, 8]
 
+    def test_sua_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''sua_depth_leak.pcap.gz (generator sua/mksua_depth.py): frame 1
+        holds two SUA messages in one SCTP packet: a RKM REG REQ whose
+        Routing Key parameters are nested seven deep around a Correlation ID
+        without a value (it throws), and a MGMT ERR with an Error Code.
+        SCTP goes on with the second message after the exception. After "SUA:
+        Reset the parameter nesting counter for every message" the Error
+        Code of the second message is decoded in frame 1 as in frame 2,
+        which holds that message alone, and there is no "nested too deeply"
+        warning; one pass gives the same as -2.'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sua_depth_leak.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-esua.error_code',
+                    '-e_ws.expert.message', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        lines = run()
+        assert lines == run('-2')
+        rows = [l.split('\t') for l in lines]
+        assert rows[0][:3] == ['1', '1', 'Malformed Packet (Exception occurred)']
+        assert rows[0][3].endswith('ERR ')
+        assert rows[1] == ['2', '1', '', 'ERR ']
+        assert not any('nested' in l for l in lines)
+
 
 class TestDissectSv:
     # Ethernet frame with a gmIdentity of 3 octets (fails an assertion on
