@@ -13,6 +13,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/addr_resolv.h>
@@ -1352,7 +1353,7 @@ dissect_usb_rx_packet(proto_tree *main_tree, proto_tree *tree, packet_info *pinf
 }
 
 static int
-dissect_ubertooth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+dissect_ubertooth_urb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     proto_item       *main_tree = NULL;
     proto_tree       *main_item = NULL;
@@ -1989,6 +1990,24 @@ dissect_ubertooth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     pinfo->p2p_dir = p2p_dir_save;
 
     return offset;
+}
+
+static int
+dissect_ubertooth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+{
+    int          p2p_dir_save = pinfo->p2p_dir;
+    volatile int ret = 0;
+
+    /* Restore the direction even if the dissection throws on a short URB. */
+    TRY {
+        ret = dissect_ubertooth_urb(tvb, pinfo, tree, data);
+    }
+    FINALLY {
+        pinfo->p2p_dir = p2p_dir_save;
+    }
+    ENDTRY;
+
+    return ret;
 }
 
 void
