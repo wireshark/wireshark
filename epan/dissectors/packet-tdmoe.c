@@ -51,6 +51,7 @@ dissect_tdmoe(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U
 	tvbuff_t   *next_client;
 	uint16_t    channels;
 	uint16_t    subaddress;
+	uint8_t     samples;
 	int32_t offset = 0;
 	static int * const flags[] = { &hf_tdmoe_yellow_alarm, &hf_tdmoe_sig_bits_present, NULL };
 
@@ -59,6 +60,7 @@ dissect_tdmoe(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U
 		return 0;
 
 	subaddress = tvb_get_ntohs(tvb, 0);
+	samples    = tvb_get_uint8(tvb, 2);
 	channels   = tvb_get_ntohs(tvb, 6);
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "TDMoE");
@@ -102,8 +104,10 @@ dissect_tdmoe(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U
 	}
 
 	/* The rest is SAMPLES * CHANNELS bytes of channel data */
+	if (samples == 0)
+		return 1;
 	for (unsigned chan = 1; chan <= channels; chan++) {
-		next_client = tvb_new_subset_length(tvb, offset + ((chan - 1) * 8), 8);
+		next_client = tvb_new_subset_length(tvb, offset + ((chan - 1) * (unsigned)samples), samples);
 		if (chan == pref_tdmoe_d_channel) {
 			call_dissector(lapd_handle, next_client, pinfo, tree);
 		} else {
