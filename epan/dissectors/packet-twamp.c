@@ -243,9 +243,17 @@ dissect_twamp_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
             return 0;
         }
     }
-    if ((cp = (twamp_control_packet_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_twamp_control, 0)) == NULL) {
+    /* A frame may hold several control PDUs: keep one packet state per PDU in a per-frame map
+     * (key: raw offset of the PDU in the frame). */
+    wmem_map_t *cp_map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_twamp_control, 0);
+    if (cp_map == NULL) {
+        cp_map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_twamp_control, 0, cp_map);
+    }
+    void *cp_key = GUINT_TO_POINTER((unsigned)tvb_raw_offset(tvb) + 1);
+    if ((cp = (twamp_control_packet_t *)wmem_map_lookup(cp_map, cp_key)) == NULL) {
         cp = wmem_new0(wmem_file_scope(), twamp_control_packet_t);
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_twamp_control, 0, cp);
+        wmem_map_insert(cp_map, cp_key, cp);
 
         /* detect state */
         if (pinfo->fd->num == ct->first_data_frame) {
@@ -300,22 +308,29 @@ dissect_twamp_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
             if (accept == TWAMP_SESSION_ACCEPT_OK) {
                 receiver_port = tvb_get_ntohs(tvb, 2);
 
-                if ((frame = wmem_list_find_custom(ct->sessions, NULL,
-                        find_twamp_session_by_first_accept_waiting)) == NULL) {
-                    return 0;
-                }
-                session = (twamp_session_t*) wmem_list_frame_data(frame);
-                session->receiver_port = receiver_port;
+                /*
+                 * An Accept-Session is bound to the first session that is
+                 * still waiting for one; a repeated Accept-Session for a
+                 * session that has been accepted already binds nothing,
+                 * but is still a control message.
+                 */
+                frame = wmem_list_find_custom(ct->sessions, NULL,
+                        find_twamp_session_by_first_accept_waiting);
+                if (frame != NULL) {
+                    session = (twamp_session_t*) wmem_list_frame_data(frame);
+                    session->accepted = 1; /* the next Accept-Session belongs to the next session */
+                    session->receiver_port = receiver_port;
 
-                cp->conversation = find_conversation(pinfo->fd->num, &pinfo->dst, &pinfo->src, CONVERSATION_UDP,
-                        session->sender_port, session->receiver_port, 0);
-                if (cp->conversation == NULL /*|| cp->conversation->dissector_handle != twamp_test_handle*/) {
-                    cp->conversation = conversation_new(pinfo->fd->num, &pinfo->dst, &pinfo->src, CONVERSATION_UDP,
+                    cp->conversation = find_conversation(pinfo->fd->num, &pinfo->dst, &pinfo->src, CONVERSATION_UDP,
                             session->sender_port, session->receiver_port, 0);
-                    if (cp->conversation) {
-                        /* create conversation specific data for test sessions */
-                        conversation_add_proto_data(cp->conversation, proto_twamp_test, session);
-                        conversation_set_dissector(cp->conversation, twamp_test_handle);
+                    if (cp->conversation == NULL /*|| cp->conversation->dissector_handle != twamp_test_handle*/) {
+                        cp->conversation = conversation_new(pinfo->fd->num, &pinfo->dst, &pinfo->src, CONVERSATION_UDP,
+                                session->sender_port, session->receiver_port, 0);
+                        if (cp->conversation) {
+                            /* create conversation specific data for test sessions */
+                            conversation_add_proto_data(cp->conversation, proto_twamp_test, session);
+                            conversation_set_dissector(cp->conversation, twamp_test_handle);
+                        }
                     }
                 }
             }
@@ -505,7 +520,7 @@ dissect_twamp_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
 }
 
 static
-unsigned get_server_greeting_len(packet_info *pinfo _U_, tvbuff_t *tvb _U_, int offset _U_, void *data _U_)
+unsigned get_server_greeting_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
     conversation_t *conversation;
     twamp_control_transaction_t *ct;
@@ -516,7 +531,7 @@ unsigned get_server_greeting_len(packet_info *pinfo _U_, tvbuff_t *tvb _U_, int 
     if (ct == NULL) {
         return TWAMP_CONTROL_SERVER_GREETING_LEN;
     } else {
-        return tvb_captured_length(tvb);
+        return tvb_reported_length_remaining(tvb, offset);
     }
 }
 
