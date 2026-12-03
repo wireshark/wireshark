@@ -167851,6 +167851,30 @@ class TestDissectU3vCoverage:
             '> WRITEMEM_CMD [Device_Configuration]: 8 bytes',
             '< WRITEMEM_ACK ', '> READMEM_CMD  (0x00030000 (8) bytes)', '< PENDING_ACK  10 ms']
 
+    def test_u3v_state_passes(self, cmd_tshark, capture_file, test_env):
+        '''u3v_state_passes.pcap.gz (generator u3v/mku3v_state.py): a
+        READMEM command and acknowledge (frames 1-2), a READMEM of the SBRM
+        address (3-4, which sets it on the first pass), plain bulk data on
+        endpoint 0x82 (5) and a stream leader on that endpoint (6, which makes
+        it the stream endpoint). The state learned from later frames used to
+        reach the earlier frames on a later pass, so frames 1, 2 and 5 differed
+        in -2 ("U3V: Keep the state learned from earlier frames per frame").
+        Protocol, Info and register name are the same in one pass and -2:
+        frame 5 stays USB bulk data, frame 6 is a stream leader.'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('u3v_state_passes.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        lines = run()
+        assert lines == run('-2')
+        rows = [l.split('\t') for l in lines]
+        assert [r[1] for r in rows] == ['U3V', 'U3V', 'U3V', 'U3V', 'USB', 'U3V']
+        assert rows[0][2].startswith('> READMEM_CMD')
+        assert rows[4][2] == 'URB_BULK in'
+        assert rows[5][2].startswith('Stream Leader')
+
 
 class TestDissectUa3g:
     '''UA3G (the Alcatel-Lucent UA protocol, opcode 0x13 and the others) from
