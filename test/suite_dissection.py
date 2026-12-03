@@ -154907,6 +154907,23 @@ class TestDissectStarteam:
             '64\tTCP', '65\tTCP', '66\tTCP',
         ]
 
+    def test_starteam_twopass_info(self, cmd_tshark, capture_file, test_env):
+        '''starteam_twopass_info.pcap.gz (Exported PDU, generator
+        starteam/mkstarteam_info.py): frame 1 has one StarTeam reply and frame
+        2 two of them. The Info column of frame 1 used to get a leading " | "
+        with -2 because a static frame number said that it was not the first
+        PDU of a frame ("StarTeam: Keep the Info column state per frame, do
+        not wrap PDU length"). The Info is "Reply: 20 bytes" for frame 1 and
+        "Reply: 20 bytes | Reply: 20 bytes" for frame 2, in one pass and with
+        -2.'''
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('starteam_twopass_info.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+            assert lines == ['1\tReply: 20 bytes',
+                             '2\tReply: 20 bytes | Reply: 20 bytes']
+
 
 class TestDissectStat:
     '''STAT, the Network Status Monitor protocol (ONC RPC program 100024,
