@@ -147262,6 +147262,36 @@ class TestDissectSigcomp:
                 '-o', 'sigcomp.display.decomp.msg.as.txt:TRUE', '-Y', 'frame.number == 1', '-V')
         assert 'Decompressed SigComp message as raw text' in stdout
 
+    def test_sigcomp_tcp_framing(self, cmd_tshark, capture_file, test_env):
+        '''sigcomp_tcp.pcap.gz, SigComp over TCP port 5555 (fix "SigComp:
+        Limit the cost of SigComp over TCP framing"). Frames 4-6: one message
+        of 302 octets split over three segments is found by its 0xFFFF end
+        marker and dissected in frame 6, frame 7 is a short message. Frame
+        11: 70 messages in one segment are all dissected (70 sigcomp.length
+        values), but only the first 64 get a data source of their own (64
+        "Unescaped Data" sources in the byte view). One pass and two passes
+        agree; nothing is malformed.'''
+        cap = capture_file('sigcomp_tcp.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-Y', 'sigcomp',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['6', 'SIGCOMP', '7', 'SIGCOMP', '11', 'SIGCOMP']
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 11', '-Tfields', '-Eoccurrence=a', '-esigcomp.length',
+                ), encoding='utf-8', env=test_env)
+            assert len(stdout.strip().split(',')) == 70
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 11', '-x',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.count('Unescaped Data handed to the SigComp dissector') == 64
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00200000 && sigcomp',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
 
 class TestDissectSignalPdu:
     # The UAT files (the profile of the proposed capture); the Signal PDU
