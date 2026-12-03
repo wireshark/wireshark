@@ -15,6 +15,8 @@ This chapter will describe some of Wireshark’s advanced features.
 // https://docs.asciidoctor.org/asciidoc/latest/attributes/id/#add-additional-anchors-to-a-section
 
 [#ChAdvFollowStreamSection]
+// Keep the legacy inline anchor out of PDF cross-reference text.
+ifdef::backend-pdf[[reftext="Following Protocol Streams"]]
 === [[ChAdvFollowTCPSection]]Following Protocol Streams
 
 It can be very helpful to see a protocol in the way that the application
