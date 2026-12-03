@@ -150395,6 +150395,27 @@ class TestDissectSmrse:
                 '-esmrse.octet_Format', '-esmrse.message_reference')
         assert rows == [['43', '46701111111F', '77']]
 
+    def test_smrse_tcp_pdus_and_long_address(self, cmd_tshark, capture_file, test_env):
+        '''smrse_tcp.pcap.gz (TCP port 4321). Frame 1: a Bind whose
+        octet-format address has 14 octets shows the first 10 and has the
+        expert info that it is longer. Frame 2: a two byte segment is not
+        SMRSE and not malformed (the tag byte was read before the length
+        was checked). Frames 3-4: a Bind split over two segments is
+        dissected in frame 4. Frame 5: two Bind PDUs in one segment are both
+        dissected. No malformed packet, in one pass and two.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('smrse_tcp.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-esmrse.tag',
+                    '-esmrse.octet_Format', '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[1] for r in rows] == ['SMRSE', 'TCP', 'TCP', 'SMRSE', 'SMRSE']
+            assert [r[2] for r in rows] == ['3', '', '', '3', '3,3']
+            assert len(rows[0][3]) == 20
+            assert rows[0][4] == 'octet-format address is longer than 10 octets, only the first 10 are shown'
+            assert all(r[4] == '' and r[5] == '' for r in rows[1:])
+
 
 class TestDissectSmtp:
     '''SMTP over TCP 25 and 587 from the synthetic capture
