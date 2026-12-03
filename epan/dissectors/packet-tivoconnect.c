@@ -48,12 +48,11 @@ static int
 dissect_tivoconnect(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_tcp)
 {
     /* parsing variables */
-    char * string;
-    int length;
+    unsigned length;
     /* value strings */
     const char * proto_name;
-    char * packet_identity = NULL;
-    char * packet_machine = NULL;
+    const char * packet_identity = NULL;
+    const char * packet_machine = NULL;
 
     /* validate that we have a tivoconnect packet */
     if ( tvb_strncaseeql(tvb, 0, "tivoconnect", 11) != 0) {
@@ -61,7 +60,6 @@ dissect_tivoconnect(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is
     }
 
     length = tvb_captured_length(tvb);
-    string = (char*)tvb_get_string_enc(pinfo->pool, tvb, 0, length, ENC_ASCII);
 
     /* Make entries in Protocol column and Info column on summary display */
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "TiVoConnect");
@@ -78,71 +76,66 @@ dissect_tivoconnect(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is
 
         /* parsing variables */
         unsigned offset = 0;
-        char * field;
 
         /* create display subtree for the protocol */
         ti = proto_tree_add_item(tree, proto_tivoconnect, tvb, 0, -1, ENC_NA);
 
         tivoconnect_tree = proto_item_add_subtree(ti, ett_tivoconnect);
 
-        /* process the packet */
-        for ( field = strtok(string, "\n");
-              field;
-              field = strtok(NULL, "\n") ) {
-            char * value;
-            int fieldlen;
+        /* process the packet: the offsets are taken in the tvb, not in a converted string */
+        while (offset < length) {
+            unsigned line_start = offset;
+            unsigned line_end, value_offset, value_len;
+            unsigned found;
+            int hf_id;
+            char *field;
 
-            /* strtok() skips empty lines: take the offset from the pointer */
-            offset = (unsigned)(field - string);
-            length = (int)strlen(field) + 1;
+            /* if not found, found is the end of the data */
+            tvb_find_uint8_length(tvb, line_start, length - line_start, '\n', &found);
+            line_end = found;
+            offset = line_end + 1;
 
-            if ( !(value = strchr(field, '=')) ) {
+            if (line_end == line_start) {
+                /* empty line */
+                continue;
+            }
+
+            if (!tvb_find_uint8_length(tvb, line_start, line_end - line_start, '=', &found)) {
                 /* bad packet: missing the field separator */
                 continue;
             }
-            *value++ = '\0';
-            fieldlen = (int)strlen(field) + 1;
+            value_offset = found + 1;
+            value_len = line_end - value_offset;
+            field = (char*)tvb_get_string_enc(pinfo->pool, tvb, line_start, found - line_start, ENC_ASCII);
 
             if ( g_ascii_strcasecmp(field, "tivoconnect") == 0 ) {
-                proto_tree_add_item(tivoconnect_tree,
-                    hf_tivoconnect_flavor, tvb, offset+fieldlen,
-                    length-fieldlen-1, ENC_ASCII);
+                hf_id = hf_tivoconnect_flavor;
             }
             else if ( g_ascii_strcasecmp(field, "method") == 0 ) {
-                proto_tree_add_item(tivoconnect_tree,
-                    hf_tivoconnect_method, tvb, offset+fieldlen,
-                    length-fieldlen-1, ENC_ASCII);
+                hf_id = hf_tivoconnect_method;
             }
             else if ( g_ascii_strcasecmp(field, "platform") == 0 ) {
-                proto_tree_add_item(tivoconnect_tree,
-                    hf_tivoconnect_platform, tvb, offset+fieldlen,
-                    length-fieldlen-1, ENC_ASCII);
+                hf_id = hf_tivoconnect_platform;
             }
             else if ( g_ascii_strcasecmp(field, "machine") == 0 ) {
-                proto_tree_add_item(tivoconnect_tree,
-                    hf_tivoconnect_machine, tvb, offset+fieldlen,
-                    length-fieldlen-1, ENC_ASCII);
-                packet_machine = value;
+                hf_id = hf_tivoconnect_machine;
+                packet_machine = (const char*)tvb_get_string_enc(pinfo->pool, tvb, value_offset, value_len, ENC_ASCII);
             }
             else if ( g_ascii_strcasecmp(field, "identity") == 0 ) {
-                proto_tree_add_item(tivoconnect_tree,
-                    hf_tivoconnect_identity, tvb, offset+fieldlen,
-                    length-fieldlen-1, ENC_ASCII);
-                packet_identity = value;
+                hf_id = hf_tivoconnect_identity;
+                packet_identity = (const char*)tvb_get_string_enc(pinfo->pool, tvb, value_offset, value_len, ENC_ASCII);
             }
             else if ( g_ascii_strcasecmp(field, "services") == 0 ) {
-                proto_tree_add_item(tivoconnect_tree,
-                    hf_tivoconnect_services, tvb, offset+fieldlen,
-                    length-fieldlen-1, ENC_ASCII);
+                hf_id = hf_tivoconnect_services;
             }
             else if ( g_ascii_strcasecmp(field, "swversion") == 0 ) {
-                proto_tree_add_item(tivoconnect_tree,
-                    hf_tivoconnect_version, tvb, offset+fieldlen,
-                    length-fieldlen-1, ENC_ASCII);
+                hf_id = hf_tivoconnect_version;
             }
             else {
                 /* unknown field! */
+                continue;
             }
+            proto_tree_add_item(tivoconnect_tree, hf_id, tvb, value_offset, value_len, ENC_ASCII);
         }
 
         /* Adjust "Info" column and top of tree into more useful info */
