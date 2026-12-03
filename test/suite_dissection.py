@@ -2025,6 +2025,92 @@ class TestDissectTcp:
             ), encoding='utf-8', env=test_env)
         assert stdout.strip().startswith('4\t')
 
+    @staticmethod
+    def tcp_robust(cmd_tshark, capture_file, test_env, *args, passes=()):
+        '''Runs tshark on tcp_robustness.pcap.gz and returns the lines.'''
+        stdout = subprocess.check_output((cmd_tshark, *passes,
+                '-r', capture_file('tcp_robustness.pcap.gz'), *args,
+            ), encoding='utf-8', env=test_env, timeout=120)
+        return stdout.splitlines()
+
+    def test_tcp_pdus_depth_after_throw(self, cmd_tshark, capture_file, test_env):
+        '''tcp_robustness.pcap.gz frame 4, in one and two passes: one segment
+        to port 179 with six BGP UPDATEs that nest ATTR_SETs 100 levels deep
+        and throw, then two valid UPDATEs. Each failed PDU is malformed on its
+        own and the valid ones after them decode (both next hops and
+        prefix lengths 16 and 24); before "TCP: Restore the dissection depth
+        after a PDU throws" the leaked depth hit the limit and asserted.'''
+        for passes in ((), ('-2',)):
+            lines = self.tcp_robust(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number == 4', '-Tfields', '-ebgp.type',
+                    '-ebgp.update.path_attribute.next_hop', '-ebgp.prefix_length',
+                    '-e_ws.malformed', passes=passes)
+            assert len(lines) == 1
+            types, next_hops, prefix_lengths, malformed = lines[0].split('\t')
+            assert types == '2,2,2,2,2,2,2,2'
+            assert next_hops == '192.0.2.1,192.0.2.1'
+            assert prefix_lengths == '16,24'
+            assert malformed.split(',').count('_ws.malformed') == 6
+
+    def test_tcp_mptcp_subflow_list(self, cmd_tshark, capture_file, test_env):
+        '''tcp_robustness.pcap.gz frames 7-47: an MP_CAPABLE connection that
+        40 TCP connections join with MP_JOIN. The list of subflow stream ids
+        (newest first) has at most 32 ids and then "..." (frame 39 is the
+        first with more than 32 subflows, frame 10 lists four; the second pass
+        lists the final state in every frame); all the
+        joins belong to MPTCP stream 0.'''
+        for passes in ((), ('-2',)):
+            lines = self.tcp_robust(cmd_tshark, capture_file, test_env,
+                    '-Y', 'mptcp.analysis.subflows', '-Tfields', '-eframe.number',
+                    '-emptcp.stream', '-emptcp.analysis.subflows', passes=passes)
+            subflows = {l.split('\t')[0]: l.split('\t')[2] for l in lines}
+            assert {l.split('\t')[1] for l in lines} == {'0'}
+            assert all(len(v.split()) <= 33 for v in subflows.values())
+            if passes:
+                # the second pass lists the final state in every frame
+                assert subflows['10'] == ' '.join(str(i) for i in range(41, 9, -1)) + ' ...'
+                continue
+            assert subflows['10'] == '4 3 2 1 '
+            assert subflows['38'] == ' '.join(str(i) for i in range(32, 0, -1)) + ' '
+            assert subflows['39'] == ' '.join(str(i) for i in range(33, 1, -1)) + ' ...'
+            assert subflows['47'] == ' '.join(str(i) for i in range(41, 9, -1)) + ' ...'
+
+    def test_tcp_sack_without_blocks_and_scps(self, cmd_tshark, capture_file, test_env):
+        '''tcp_robustness.pcap.gz: a SACK option without blocks (frame 51)
+        leaves the segment well-formed and its HTTP request is dissected
+        (before "TCP: Fix several decoding errors in options and
+        fingerprints" it was Malformed and never reached HTTP). The SCPS
+        extended capabilities option of frame 55 is shown the same in one
+        and two passes (Illegal: the SYN/ACK 54 does not confirm SCPS; the
+        second pass used to accept it).'''
+        for passes in ((), ('-2',)):
+            lines = self.tcp_robust(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number == 51', '-Tfields', '-e_ws.col.protocol',
+                    '-ehttp.request.method', '-etcp.options.sack_le',
+                    '-e_ws.malformed', passes=passes)
+            assert lines == ['HTTP\tGET\t\t']
+        views = []
+        for passes in ((), ('-2',)):
+            lines = self.tcp_robust(cmd_tshark, capture_file, test_env,
+                    '-Y', 'frame.number == 55', '-V', passes=passes)
+            assert any('Illegal SCPS Extended Capabilities' in l for l in lines)
+            views.append([l for l in lines if 'SCPS' in l or 'Illegal' in l])
+        assert views[0] == views[1]
+
+    def test_tcp_out_of_order_truncated_segment(self, cmd_tshark, capture_file, test_env):
+        '''tcp_robustness.pcap.gz frames 56-57 with tcp.reassemble_out_of_order:
+        a segment cut by the snap length (an NBSS message claiming more than was
+        captured) and an in-order segment after it. No assertion in
+        find_maxnextseq() ("TCP: Harden preference-dependent reassembly, MPTCP
+        and Follow paths"); both segments are shown, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            lines = self.tcp_robust(cmd_tshark, capture_file, test_env,
+                    '-otcp.reassemble_out_of_order:TRUE', '-Y', 'tcp.port == 45000',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    passes=passes)
+            assert [l.split('\t')[0] for l in lines] == ['56', '57']
+            assert lines[0].split('\t')[1] == 'SMB'
+
 class TestDissectGit:
     def test_git_prot(self, cmd_tshark, capture_file, features, test_env):
         '''
