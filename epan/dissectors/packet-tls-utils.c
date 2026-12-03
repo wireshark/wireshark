@@ -11075,16 +11075,24 @@ ssl_dissect_hnd_compress_certificate(ssl_common_dissect_t *hf, tvbuff_t *tvb, pr
     ti = proto_tree_add_item(tree, hf->hf.hs_ext_compress_certificate_compressed_certificate_message,
                              tvb, offset, compressed_certificate_message_length, ENC_NA);
 
+    /* The declared length bounds the output of the decompressor. */
+    if (uncompressed_length == 0 || uncompressed_length > (1U << 24)) {
+        proto_tree_add_expert_format(tree, pinfo, &hf->ei.decompression_error,
+                                     tvb, offset, compressed_certificate_message_length,
+                                     "Invalid uncompressed length %u", uncompressed_length);
+        return;
+    }
+
     /* Certificate decompression following algorithm */
     switch (algorithm) {
     case 1: /* zlib */
-        uncompressed_tvb = tvb_child_uncompress_zlib(tvb, tvb, offset, compressed_certificate_message_length);
+        uncompressed_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset, compressed_certificate_message_length, uncompressed_length);
         break;
     case 2: /* brotli */
-        uncompressed_tvb = tvb_child_uncompress_brotli(tvb, tvb, offset, compressed_certificate_message_length);
+        uncompressed_tvb = tvb_child_uncompress_brotli_max(tvb, tvb, offset, compressed_certificate_message_length, uncompressed_length);
         break;
     case 3: /* zstd */
-        uncompressed_tvb = tvb_child_uncompress_zstd(tvb, tvb, offset, compressed_certificate_message_length);
+        uncompressed_tvb = tvb_child_uncompress_zstd_max(tvb, tvb, offset, compressed_certificate_message_length, uncompressed_length);
         break;
     }
 
