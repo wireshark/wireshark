@@ -291,6 +291,7 @@
    "epan/dissectors/packet-ppp.c",
    "epan/dissectors/packet-q931.c",
    "epan/dissectors/packet-syslog.c",
+   "epan/dissectors/packet-teimanagement.c",
    "wiretap/ascendtext.c"
   ],
   "TestDissectAsf": [
@@ -604,6 +605,7 @@
    "epan/dissectors/packet-bthci_evt.c"
   ],
   "TestDissectBtatt": [
+   "epan/dissectors/data-bluetooth.c",
    "epan/dissectors/packet-btatt.c",
    "epan/dissectors/packet-bthci_evt.c",
    "epan/dissectors/packet-btmesh-beacon.c",
@@ -969,11 +971,13 @@
   ],
   "TestDissectCip": [
    "epan/dissectors/packet-cip.c",
+   "epan/dissectors/packet-enip.c",
    "epan/dissectors/packet-mbtcp.c"
   ],
   "TestDissectCipMotion": [
    "epan/dissectors/packet-cip.c",
-   "epan/dissectors/packet-cipmotion.c"
+   "epan/dissectors/packet-cipmotion.c",
+   "epan/dissectors/packet-enip.c"
   ],
   "TestDissectCipSafety": [
    "epan/dissectors/packet-cip.c",
@@ -1984,6 +1988,7 @@
   "TestDissectEnip": [
    "epan/dissectors/packet-arp.c",
    "epan/dissectors/packet-cip.c",
+   "epan/dissectors/packet-cipmotion.c",
    "epan/dissectors/packet-enip.c",
    "epan/dissectors/packet-lldp.c"
   ],
@@ -2749,7 +2754,9 @@
    "epan/dissectors/packet-sndcp.c",
    "epan/dissectors/packet-v120.c",
    "epan/dissectors/packet-v5ef.c",
-   "epan/dissectors/packet-x75.c"
+   "epan/dissectors/packet-x75.c",
+   "plugins/epan/wimax/packet-wmx.c",
+   "plugins/epan/wimax/wimax_cdma_code_decoder.c"
   ],
   "TestDissectGsmtapLog": [
    "epan/dissectors/packet-gsmtap_log.c"
@@ -4204,6 +4211,7 @@
    "epan/dissectors/packet-mka.c"
   ],
   "TestDissectMle": [
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-mle.c",
    "epan/dissectors/packet-thread.c"
   ],
@@ -4529,7 +4537,9 @@
    "epan/dissectors/packet-ncp.c"
   ],
   "TestDissectNcp2222": [
-   "epan/dissectors/packet-ncp.c"
+   "epan/dissectors/packet-ncp.c",
+   "epan/dissectors/packet-ncp2222.inc",
+   "tools/dissector_generators/generate-ncp2222.py"
   ],
   "TestDissectNcpNmas": [
    "epan/dissectors/packet-json.c",
@@ -4827,6 +4837,7 @@
    "epan/dissectors/packet-nwp.c"
   ],
   "TestDissectNxp802154Sniffer": [
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-nxp_802154_sniffer.c",
    "epan/dissectors/packet-zbee-nwk.c"
   ],
@@ -4931,6 +4942,7 @@
   ],
   "TestDissectOpenthread": [
    "epan/dissectors/packet-6lowpan.c",
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-openthread.c",
    "epan/dissectors/packet-thread.c"
   ],
@@ -5716,6 +5728,7 @@
    "epan/dissectors/packet-rfid-pn532.c"
   ],
   "TestDissectRftap": [
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-lwm.c",
    "epan/dissectors/packet-pcap_pktdata.c",
    "epan/dissectors/packet-rfid-felica.c",
@@ -6122,6 +6135,7 @@
    "epan/dissectors/packet-sccpmg.c"
   ],
   "TestDissectScop": [
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-scop.c"
   ],
   "TestDissectScriptingservice": [
@@ -6235,6 +6249,7 @@
   "TestDissectSilabsDch": [
    "epan/dissectors/packet-bthci_cmd.c",
    "epan/dissectors/packet-btle.c",
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-silabs-dch.c"
   ],
   "TestDissectSimple": [
@@ -6282,6 +6297,7 @@
   "TestDissectSll": [
    "epan/dissectors/packet-arp.c",
    "epan/dissectors/packet-ieee80211.c",
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-ipx.c",
    "epan/dissectors/packet-mctp.c",
    "epan/dissectors/packet-netlink.c",
@@ -6821,6 +6837,7 @@
    "wiretap/mime_file.c"
   ],
   "TestDissectTrel": [
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-trel.c"
   ],
   "TestDissectTrill": [
@@ -7116,11 +7133,13 @@
   ],
   "TestDissectV52": [
    "epan/dissectors/packet-q931.c",
+   "epan/dissectors/packet-teimanagement.c",
    "epan/dissectors/packet-v52.c",
    "wiretap/eyesdn.c"
   ],
   "TestDissectV5dl": [
    "epan/dissectors/packet-q931.c",
+   "epan/dissectors/packet-teimanagement.c",
    "epan/dissectors/packet-v52.c",
    "epan/dissectors/packet-v5dl.c",
    "wiretap/eyesdn.c"
@@ -7128,6 +7147,7 @@
   "TestDissectV5ef": [
    "epan/dissectors/packet-lapd.c",
    "epan/dissectors/packet-q931.c",
+   "epan/dissectors/packet-teimanagement.c",
    "epan/dissectors/packet-v52.c",
    "epan/dissectors/packet-v5dl.c",
    "epan/dissectors/packet-v5ef.c",
@@ -7453,7 +7473,16 @@
   "TestDissectXml": [
    "epan/dissectors/packet-gssapi.c",
    "epan/dissectors/packet-spnego.c",
-   "epan/dissectors/packet-xml.c"
+   "epan/dissectors/packet-xml.c",
+   "resources/protocols/dtds/dc.dtd",
+   "resources/protocols/dtds/itunes.dtd",
+   "resources/protocols/dtds/mscml.dtd",
+   "resources/protocols/dtds/presence.dtd",
+   "resources/protocols/dtds/reginfo.dtd",
+   "resources/protocols/dtds/rlmi.dtd",
+   "resources/protocols/dtds/rss.dtd",
+   "resources/protocols/dtds/smil.dtd",
+   "resources/protocols/dtds/xcap-error.dtd"
   ],
   "TestDissectXmpp": [
    "epan/dissectors/packet-xml.c",
@@ -7512,6 +7541,7 @@
   ],
   "TestDissectZbeeAps": [
    "epan/dissectors/packet-zbee-aps.c",
+   "epan/dissectors/packet-zbee-zcl-general.c",
    "epan/dissectors/packet-zbee-zcl.c",
    "epan/dissectors/packet-zbee-zdp.c"
   ],
@@ -7523,6 +7553,7 @@
    "epan/dissectors/packet-zbee-aps.c",
    "epan/dissectors/packet-zbee-nwk-gp.c",
    "epan/dissectors/packet-zbee-nwk.c",
+   "epan/dissectors/packet-zbee-zcl-general.c",
    "epan/dissectors/packet-zbee-zcl.c"
   ],
   "TestDissectZbeeNwkGp": [
@@ -7541,6 +7572,8 @@
    "epan/dissectors/packet-zbee-zdp.c"
   ],
   "TestDissectZbeeZcl": [
+   "epan/dissectors/packet-zbee-zcl-closures.c",
+   "epan/dissectors/packet-zbee-zcl-general.c",
    "epan/dissectors/packet-zbee-zcl.c"
   ],
   "TestDissectZbeeZclClosures": [
@@ -7607,6 +7640,7 @@
    "epan/dissectors/packet-zebra.c"
   ],
   "TestDissectZep": [
+   "epan/dissectors/packet-ieee802154.c",
    "epan/dissectors/packet-zep.c"
   ],
   "TestDissectZiop": [
