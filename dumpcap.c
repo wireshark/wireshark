@@ -735,6 +735,11 @@ get_capture_device_open_failure_messages(cap_device_open_status open_status,
         snprintf(errmsg, errmsg_len,
                  "There is no device named \"%s\".\n(%s)",
                  iface, open_status_str);
+        if (g_ascii_strncasecmp(iface, "TCP@", 4) == 0) {
+            size_t len = strlen(errmsg);
+            snprintf(errmsg + len, errmsg_len - len,
+                     "\n\nSupport for capturing from TCP@host:port interface has been removed.");
+        }
         break;
 
     case CAP_DEVICE_OPEN_ERROR_RFMON_NOTSUP:
