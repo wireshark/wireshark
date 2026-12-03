@@ -63190,6 +63190,39 @@ class TestDissectFcp:
             results.append([(r[0], r[1], r[3]) for r in rows.values()])
         assert results[0] == results[1]
 
+    def test_fcp_cmdset_per_lun(self, cmd_tshark, capture_file, test_env):
+        '''fcp_cmdset.pcap.gz: an INQUIRY of LUN 0 reports a tape drive; the
+        REWIND that follows (frame 4) is decoded as SSC Rewind, not with the
+        disk command set, and the response of frame 5 agrees. LUN 1 was not
+        inquired and keeps the default command set (frame 6). The nexus
+        is kept per LUN (it was created for each frame on the stack), so one
+        pass and -2 give the same Info columns. The 20 responses without a
+        command (frames 8-27) decode in both passes, and -z scsi,srt,0
+        runs without error (it reads the nexus after the dissector returned).'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('fcp_cmdset.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info', '-escsi_ssc.opcode',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            rows = [[c.strip() for c in l.split('\t')] for l in stdout.splitlines()]
+            assert len(rows) == 27
+            assert rows[3][1] == 'SCSI Rewind LUN: 0x00 (Immed: 0)'
+            assert rows[3][2] == '0x01'
+            assert rows[4][1].startswith('SCSI Response LUN: 0x00 Rewind, ')
+            assert rows[5][1] == 'SCSI Command: 0x01 LUN:0x01'
+            assert rows[5][2] == ''
+            assert all(r[1] == 'FCP_RSP:Good<missing request>' for r in rows[7:])
+            assert all(r[3] == '' for r in rows)
+            results.append(rows)
+        assert results[0] == results[1]
+        stdout = subprocess.check_output((cmd_tshark, '-z', 'scsi,srt,0', '-q',
+                '-r', capture_file('fcp_cmdset.pcap.gz'),
+            ), encoding='utf-8', env=test_env)
+        assert 'SCSI SRT Statistics' in stdout
+        assert 'Inquiry' in stdout
+
 
 class TestDissectFcsb3:
     '''FC-SB3 (FICON, FC types 0x1B and 0x1C) over FCoE from the synthetic
