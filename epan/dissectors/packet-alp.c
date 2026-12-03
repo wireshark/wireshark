@@ -228,6 +228,7 @@ dissect_alp_mpegts(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tre
         memset(ts_frame + 5, 0xFF, 183);
 
         tvbuff_t *ts_frame_tvb = tvb_new_child_real_data(tvb, ts_frame, 188, 188);
+        add_new_data_source(pinfo, ts_frame_tvb, "MPEG TS packet");
         call_dissector(ts_handle, ts_frame_tvb, pinfo, tree);
         dnp--;
     }
@@ -242,6 +243,7 @@ dissect_alp_mpegts(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tre
     memcpy(header, ts_frame, 4);
 
     tvbuff_t *ts_frame_tvb = tvb_new_child_real_data(tvb, ts_frame, 188, 188);
+    add_new_data_source(pinfo, ts_frame_tvb, "MPEG TS packet");
     call_dissector(ts_handle, ts_frame_tvb, pinfo, tree);
 
     while (--numts) {
@@ -259,6 +261,7 @@ dissect_alp_mpegts(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, proto_tre
         }
 
         ts_frame_tvb = tvb_new_child_real_data(tvb, ts_frame, 188, 188);
+        add_new_data_source(pinfo, ts_frame_tvb, "MPEG TS packet");
         call_dissector(ts_handle, ts_frame_tvb, pinfo, tree);
     }
 
