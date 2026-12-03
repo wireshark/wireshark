@@ -2179,7 +2179,7 @@ dissect_tipc_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, voi
 #define TIPC_MAX_RECURSION_DEPTH 10 // Arbitrary
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_tipc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_tipc_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
 	proto_item *ti, *item;
 	proto_tree *tipc_tree, *tipc_data_tree;
@@ -2455,6 +2455,26 @@ dissect_tipc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 
 	p_set_proto_depth(pinfo, proto_tipc, recursion_depth - 1);
 	return tvb_captured_length(tvb);
+}
+
+/* Restore the nesting counter also when the PDU throws an exception, so
+ * that the next PDU of the frame does not start at a raised depth. */
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_tipc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+{
+	unsigned saved_depth = p_get_proto_depth(pinfo, proto_tipc);
+	volatile int ret = 0;
+
+	TRY {
+		ret = dissect_tipc_pdu(tvb, pinfo, tree);
+	}
+	FINALLY {
+		p_set_proto_depth(pinfo, proto_tipc, saved_depth);
+	}
+	ENDTRY;
+
+	return ret;
 }
 
 /* Register TIPC with Wireshark */
