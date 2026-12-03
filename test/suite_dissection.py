@@ -168886,6 +168886,31 @@ class TestDissectUbxGalileoE1bInav:
                          '97\t4\t0x00000055\t\t0x00000777', '98\t6\t0x00000055\t\t0x00000777',
                          '99\t\t\t\t']
 
+    def test_ubx_galileo_dsm_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''ubx_galileo_dsm_2pass.pcap.gz (Exported PDU, generator
+        ubx_galileo_e1b_inav/mkubx_galileo_dsm.py): 90 pages of one satellite
+        carry the six blocks of an OSNMA DSM-KROOT, 15 pages per block. The
+        DSM is complete in frame 90. Before "UBX Galileo I/NAV: Fix OSNMA DSM
+        reassembly on later passes" tshark -2 showed the re-assembled DSM
+        (NB_DK) in every frame that completed a block, because it counted the
+        blocks stored by later frames. Now one pass and -2 show it only in
+        frame 90, where the short DSM also gets the expert info that its
+        field lengths do not fit (no exception).'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ubx_galileo_dsm_2pass.pcap.gz'),
+                    '-Y', 'gal_inav.osnma.dsm.nb_dk', '-Tfields',
+                    '-eframe.number', '-egal_inav.osnma.dsm.nb_dk',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        assert run() == ['90\t0']
+        assert run('-2') == ['90\t0']
+        lines = subprocess.check_output((cmd_tshark, '-2',
+                '-r', capture_file('ubx_galileo_dsm_2pass.pcap.gz'),
+                '-Y', '_ws.malformed || _ws.expert', '-Tfields',
+                '-eframe.number', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        assert lines == ['90\tDSM field lengths do not fit in the re-assembled DSM']
+
 
 class TestDissectUbxGpsL1Lnav:
     CAP = 'ubx_gps_l1_lnav_coverage.pcap.gz'
