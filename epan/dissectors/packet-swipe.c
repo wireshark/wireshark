@@ -15,6 +15,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
 #include <epan/iana-info.h>
@@ -49,6 +50,21 @@ static expert_field ei_swipe_nested_too_deeply;
 
 static dissector_handle_t swipe_handle;
 static dissector_handle_t ipv6_handle;
+
+/* Call the IPv6 dissector with the nesting counter raised; the counter is
+ * restored even when the payload throws and a caller catches it. */
+static void
+swipe_call_ipv6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned nesting)
+{
+    p_set_proto_depth(pinfo, proto_swipe, nesting + 1);
+    TRY {
+        call_dissector(ipv6_handle, tvb, pinfo, tree);
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_swipe, nesting);
+    }
+    ENDTRY;
+}
 
 static int
 dissect_swipe(tvbuff_t *tvb, packet_info * pinfo, proto_tree *tree, void* data _U_)
@@ -90,9 +106,7 @@ dissect_swipe(tvbuff_t *tvb, packet_info * pinfo, proto_tree *tree, void* data _
         proto_tree_add_expert_remaining(tree, pinfo, &ei_swipe_nested_too_deeply, tvb, header_len);
         return tvb_captured_length(tvb);
     }
-    p_set_proto_depth(pinfo, proto_swipe, nesting + 1);
-    call_dissector(ipv6_handle, next_tvb, pinfo, tree);
-    p_set_proto_depth(pinfo, proto_swipe, nesting);
+    swipe_call_ipv6(next_tvb, pinfo, tree, nesting);
 
     return tvb_captured_length(tvb);
 }
