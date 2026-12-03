@@ -151005,6 +151005,32 @@ class TestDissectSndcpXid:
         assert len(types) == 65534
         assert types[:3] == ['1', '0', '0']
 
+    def test_sndcp_xid_algorithm_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''sndcp_xid_algo.pcap.gz: data compression fields for entity 0 in
+        Exported PDU frames. Frame 1 has the P bit clear and no algorithm
+        yet, so entity 0 is decoded as the default V.42 bis; frame 2 sets
+        V.44; frame 3 has the P bit clear again and follows frame 2. The
+        three are the same in one and two passes: the algorithm map is
+        reset with the file and not carried from the end of the first pass
+        into frame 1 (it showed V.44 there with -2).'''
+        expected = [
+            'Entity 0 decoded as Algorithm V.42 bis',
+            'Entity 0, Algorithm V.44',
+            'Entity 0 decoded as Algorithm V.44',
+        ]
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sndcp_xid_algo.pcap.gz'),
+                    '-O', 'sndcpxid', '-Y', 'sndcpxid',
+                ), encoding='utf-8', env=test_env)
+            lines = [l.strip() for l in stdout.splitlines() if l.strip().startswith('Entity 0')]
+            assert lines == expected
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sndcp_xid_algo.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert',
+                ), encoding='utf-8', env=test_env)
+            assert stdout == ''
+
 
 class TestDissectSnmp:
     @staticmethod
