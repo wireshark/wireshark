@@ -2385,7 +2385,7 @@ dissect_tecmp_log_or_replay_stream(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                 }
 
                 if (length2 > 0) {
-                    lin_info.len = tvb_captured_length_remaining(sub_tvb, offset2);
+                    lin_info.len = length2;
                     payload_tvb = tvb_new_subset_length(sub_tvb, offset2, length2);
 
 
@@ -2819,6 +2819,7 @@ dissect_tecmp_log_or_replay_stream(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                            Read:  S 1111 0xxW ACK yyyyyyyy ACK Sr 1111 0xxR ... for Address xx yyyy yyyy (R = Read, 1)
                          */
 
+                        unsigned op_start = offset2;
                         uint32_t i2c_addr;
                         bool write_read;
                         proto_tree_add_item_ret_uint(op_tree, hf_tecmp_payload_data_i2c_address1, sub_tvb, offset2, 1, ENC_NA, &i2c_addr);
@@ -2859,8 +2860,7 @@ dissect_tecmp_log_or_replay_stream(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                         }
 
                         uint32_t i2c_addr_10bit = (first_address_byte & 0x06) << 7 | addr_10bit_addr_byte2;
-                        uint32_t addr_len = write_read ? 6 : 4;
-                        proto_tree_add_uint_format_value(op_tree, hf_tecmp_payload_data_i2c_address_10bit, sub_tvb, offset2 - addr_len, addr_len, i2c_addr_10bit, "0x%03x", i2c_addr_10bit);
+                        proto_tree_add_uint_format_value(op_tree, hf_tecmp_payload_data_i2c_address_10bit, sub_tvb, op_start, offset2 - op_start, i2c_addr_10bit, "0x%03x", i2c_addr_10bit);
                         col_append_fstr(pinfo->cinfo, COL_INFO, " %s at 0x%03x (10 Bit): ", write_read ? "Read" : "Write", i2c_addr_10bit);
                         proto_item_append_text(ti_op, " %s at 0x%03x (10 Bit):", write_read ? " Read" : "Write", i2c_addr_10bit);
                     }
