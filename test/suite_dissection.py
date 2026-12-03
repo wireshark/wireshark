@@ -2304,6 +2304,81 @@ class TestDissectTls:
         self.check_tls_out_of_order(cmd_tshark, capture_file,
             test_env, extraArgs=['-2'])
 
+    def test_tls_handshake_robustness(self, cmd_tshark, features, capture_file, test_env):
+        '''tls_handshake_robustness.pcap.gz has one connection per case
+        (frames 1-40; generator test/captures/generators/tls/mktls_robust.py):
+        a handshake fragment cut by the snaplen followed by a one-message
+        record (frames 4, 5: no reassembly with an empty fragment, no
+        exception); CompressedCertificate with zlib, brotli and zstd (frames
+        10-18: valid ones decode the certificate list, a declared length that
+        differs from the output does not, and a larger one gives the
+        "Invalid uncompressed length" expert info); a Certificate in seven
+        1-byte records (frame 23: reassembled); a message in 4200 1-byte
+        records (frame 32: tls.handshake.too_many_fragments); TLS over SCTP
+        with the NULL cipher (frames 33-38, HTTP request decoded; needs
+        GnuTLS); and an SCTP packet whose first TLS record throws (frame 40:
+        the ServerHello in the next DATA chunk is in the same TLS stream).
+        One pass and two passes give the same output.'''
+        cap = capture_file('tls_handshake_robustness.pcap.gz')
+        fields = ('frame.number', 'tls.stream', 'tls.handshake.type',
+                  'tls.handshake.certificates_length', 'http.request.method',
+                  '_ws.malformed', '_ws.expert.message')
+
+        def rows(*opts):
+            out = subprocess.check_output((cmd_tshark, *opts, '-r', cap, '-Y', 'tls',
+                    '-Tfields', '-Eoccurrence=a', '-Eseparator=|',
+                    *(a for f in fields for a in ('-e', f))),
+                    encoding='utf-8', env=test_env, timeout=120)
+            return {int(r[0]): r for r in (l.split('|') for l in out.splitlines())}
+
+        first = rows()
+        col = {f: i for i, f in enumerate(fields)}
+        assert rows('-2') == first
+
+        def val(frame, field):
+            return first[frame][col[field]]
+
+        # truncated fragment, then a complete one-message record
+        assert val(4, '_ws.malformed') == '' and val(4, 'tls.handshake.type') == ''
+        assert val(5, '_ws.malformed') == '' and val(5, 'tls.handshake.type') == '14'
+
+        # CompressedCertificate: (valid, declared too small, declared too large)
+        tshark_v = subprocess.check_output((cmd_tshark, '-v'), encoding='utf-8',
+                                           env=test_env)
+        have = {10: '+zlib' in tshark_v, 11: features.have_brotli, 12: features.have_zstd}
+        for i, available in have.items():
+            assert val(i, 'tls.handshake.type') == '25'
+            assert val(i + 3, 'tls.handshake.type') == '25'
+            assert val(i + 3, 'tls.handshake.certificates_length') == ''
+            assert val(i + 3, '_ws.expert.message') == ''
+            assert val(i + 6, 'tls.handshake.certificates_length') == ''
+            if available:
+                assert val(i, 'tls.handshake.certificates_length') == '0'
+                assert val(i, '_ws.expert.message') == ''
+                assert val(i + 6, '_ws.expert.message') == \
+                        'Invalid uncompressed length 3 (expected 5)'
+
+        # a message in 1-byte records is reassembled
+        assert val(23, 'tls.handshake.type') == '11'
+        assert val(23, 'tls.handshake.certificates_length') == '0'
+        assert val(23, '_ws.malformed') == ''
+
+        # the fragment limit stops the reassembly with an expert info
+        assert 'Too many fragments' in val(32, '_ws.expert.message')
+        assert all(val(i, '_ws.expert.message') == '' for i in range(27, 32))
+        assert all(val(i, '_ws.malformed') == '' for i in range(27, 33))
+
+        # TLS over SCTP with the NULL cipher suite
+        assert all(val(i, '_ws.malformed') == '' for i in range(33, 39))
+        assert val(34, 'tls.handshake.type') == '2,14'
+        if features.have_gnutls:
+            assert val(37, 'http.request.method') == 'GET'
+
+        # an exception in one DATA chunk does not start a second TLS session
+        assert val(39, 'tls.stream') == '5'
+        assert val(40, 'tls.stream') == '5,5'
+        assert val(40, 'tls.handshake.type') == '2'
+
 class TestDissectMoqt:
     @staticmethod
     def _vi64(value):
