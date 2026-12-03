@@ -19,6 +19,7 @@
 
 #include <epan/packet.h>
 #include <epan/prefs.h>
+#include <epan/proto_data.h>
 #include "packet-tcp.h"
 
 void proto_register_starteam(void);
@@ -462,14 +463,6 @@ static const value_string starteam_opcode_vals[] = {
 
 static value_string_ext starteam_opcode_vals_ext = VALUE_STRING_EXT_INIT(starteam_opcode_vals);
 
-static int iPreviousFrameNumber = -1;
-
-static void
-starteam_init(void)
-{
-  iPreviousFrameNumber = -1;
-}
-
 static int
 dissect_starteam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
@@ -478,13 +471,13 @@ dissect_starteam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "StarTeam");
 
   /* This is a trick to know whether this is the first PDU in this packet or not */
-  if(iPreviousFrameNumber != (int) pinfo->num){
+  if (!p_get_proto_depth(pinfo, proto_starteam)) {
     col_clear(pinfo->cinfo, COL_INFO);
+    p_set_proto_depth(pinfo, proto_starteam, 1);
   } else {
     col_append_str(pinfo->cinfo, COL_INFO, " | ");
   }
 
-  iPreviousFrameNumber = pinfo->num;
   if(tvb_captured_length(tvb) >= 16){
     uint32_t iCommand = 0;
     bool bRequest = false;
@@ -560,6 +553,15 @@ dissect_starteam(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
   return tvb_captured_length(tvb);
 }
 
+/* Add the header size without wrapping around 32 bits. */
+static uint32_t
+starteam_add_len(uint32_t len, uint32_t hdr)
+{
+  if (len > UINT32_MAX - hdr)
+    return UINT32_MAX;
+  return len + hdr;
+}
+
 static unsigned
 get_starteam_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
                      int offset, void *data _U_)
@@ -567,10 +569,10 @@ get_starteam_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
   uint32_t iPDULength = 0;
   if(tvb_captured_length_remaining(tvb, offset) >= 8 && tvb_get_ntohl(tvb, offset + 0) == STARTEAM_MAGIC){
     /* Response */
-    iPDULength = tvb_get_letohl(tvb, offset + 4) + 16;
+    iPDULength = starteam_add_len(tvb_get_letohl(tvb, offset + 4), 16);
   } else if(tvb_captured_length_remaining(tvb, offset) >= 28 && tvb_get_ntohl(tvb, offset + 20) == STARTEAM_MAGIC){
     /* Request */
-    iPDULength = tvb_get_letohl(tvb, offset + 24) + 36;
+    iPDULength = starteam_add_len(tvb_get_letohl(tvb, offset + 24), 36);
   }
   return iPDULength;
 }
@@ -691,7 +693,6 @@ proto_register_starteam(void)
     "Whether the StarTeam dissector should reassemble messages spanning multiple TCP segments."
     " To use this option, you must also enable \"Allow subdissectors to reassemble TCP streams\" in the TCP protocol settings.",
     &starteam_desegment);
-  register_init_routine(&starteam_init);
 }
 
 void
