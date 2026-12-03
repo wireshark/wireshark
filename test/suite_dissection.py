@@ -155715,6 +155715,26 @@ class TestDissectSwipe:
             assert lines[2].startswith('9\t1,298,297,296,295\t')
             assert lines[2].endswith('\tswIPe nested too deeply')
 
+    def test_swipe_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''swipe_depth_leak.pcap.gz (Exported PDU for SSTP, generator
+        swipe/mkswipe_depth.py): one frame with a good SSTP data packet that
+        carries swIPe and IPv6, four packets whose swIPe payload is a cut IPv6
+        header (the IPv6 dissector throws and the TCP PDU loop goes on) and a
+        last good packet. After "swIPe: Restore the nesting counter when the
+        payload throws" the last packet decodes its IPv6 header too: both
+        good packets show the IPv6 source and there is no "nested too deeply"
+        warning, in one pass and with -2.'''
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('swipe_depth_leak.pcap.gz'),
+                    '-Tfields', '-eipv6.src', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+            assert len(lines) == 1
+            src, expert = lines[0].split('\t')
+            assert src == '2001:db8::1,2001:db8::1'
+            assert 'nested' not in expert
+            assert expert.count('IPv6 header must be exactly 40 bytes') == 4
+
 
 class TestDissectSymantec:
     '''Symantec firewall records (pcap link-layer type 99) from the
