@@ -414,6 +414,12 @@ static sua_assoc_info_t no_sua_assoc = {
     false   /* has_fw_key */
 };
 
+static void
+sua_init(void)
+{
+  next_assoc_id = 1;
+}
+
 static sua_assoc_info_t *
 new_assoc(uint32_t calling, uint32_t called)
 {
@@ -2173,6 +2179,8 @@ dissect_sua_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *sua_t
 
   message_class = 0;
   message_type = 0;
+  /* A previous message in this frame may have thrown while nested. */
+  p_set_proto_depth(pinfo, proto_sua, 0);
   sua_ri = 0;
   drn = 0;
   srn = 0;
@@ -2504,6 +2512,7 @@ proto_register_sua(void)
   sua_tap = register_tap("sua");
 
   assocs = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
+  register_init_routine(sua_init);
 
   register_external_value_string("sua_co_class_type_acro_values", sua_co_class_type_acro_values);
 }
