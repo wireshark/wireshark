@@ -143005,6 +143005,30 @@ class TestDissectSapdiag:
             ), encoding='utf-8', env=test_env)
         assert 'Function Name: Z_FUNCTION' in stdout or 'Function Name: Z_FUNCTION' in stdout.replace('Z_RFC_FUNCTION', 'Z_FUNCTION')
 
+    def test_sapdiag_decompress_budget(self, cmd_tshark, capture_file, test_env):
+        '''sapdiag_budget.pcap.gz: LZC compressed Diag messages that each
+        report 601 uncompressed bytes. Frame 4 has one, frame 5 has three in
+        one TCP segment and frame 6 one. The items of a frame share one
+        budget of sapdiag.max_uncompressed_size: with 1300 the first two
+        messages of frame 5 are decompressed and the third is only reported
+        ("Not decompressing", the pool is not filled with the reported
+        length), frames 4 and 6 are decompressed in full. With the default
+        size all five messages are decompressed. Same in one and two
+        passes. The 16 MiB bound itself is too large for a small capture.'''
+        def run(*opts, passes=()):
+            stdout = subprocess.check_output((cmd_tshark, *passes, *opts,
+                    '-r', capture_file('sapdiag_budget.pcap.gz'), '-Y', 'sapdiag',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-esapdiag.header.compression.returncode',
+                ), encoding='utf-8', env=test_env)
+            return stdout.splitlines()
+        budget = ('Not decompressing: the items of this frame would exceed the '
+                  'configured maximum of 1300 bytes in total')
+        for passes in ((), ('-2',)):
+            assert run('-o', 'sapdiag.max_uncompressed_size:1300', passes=passes) == [
+                '4\t\t1', '5\t' + budget + '\t1,1', '6\t\t1']
+            assert run(passes=passes) == ['4\t\t1', '5\t\t1,1,1', '6\t\t1']
+
 
 class TestDissectSapenqueue:
     def test_sapenqueue_ni_framing(self, cmd_tshark, capture_file, test_env):
@@ -143629,6 +143653,29 @@ class TestDissectSaprfc:
             assert [l[1] for l in lines] == ['', '1160', '1740', '2320', '870']
             assert all(l[-1] == '' for l in lines)
 
+    def test_saprfc_decompress_budget(self, cmd_tshark, capture_file, test_env):
+        '''saprfc_budget.pcap.gz: LZC compressed tables that each report 580
+        uncompressed bytes. Frame 4 has one, frame 5 has three in one APPC
+        message and frame 6 one. The tables of a frame share one budget of
+        saprfc.max_uncompressed_size: with 1500 the first two tables of
+        frame 5 are decompressed and the third is only reported ("Not
+        decompressing"), frames 4 and 6 are decompressed. With the default
+        size all five are decompressed. Same in one and two passes. The
+        16 MiB bound itself is too large for a small capture.'''
+        def run(*opts, passes=()):
+            stdout = subprocess.check_output((cmd_tshark, *passes, *opts,
+                    '-r', capture_file('saprfc_budget.pcap.gz'), '-Y', 'saprfc',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                    '-esaprfc.table.compression.returncode', '-esaprfc.table.content',
+                ), encoding='utf-8', env=test_env)
+            return stdout.splitlines()
+        budget = ('Not decompressing: the items of this frame would exceed the '
+                  'configured maximum of 1500 bytes in total')
+        for passes in ((), ('-2',)):
+            assert run('-o', 'saprfc.max_uncompressed_size:1500', passes=passes) == [
+                '4\t\t1\t1', '5\t' + budget + '\t1,1\t1,1,1', '6\t\t1\t1']
+            assert run(passes=passes) == ['4\t\t1\t1', '5\t\t1,1,1\t1,1,1', '6\t\t1\t1']
+
 
 class TestDissectSaprouter:
     def test_saprouter_protocols(self, cmd_tshark, capture_file, test_env):
@@ -143732,6 +143779,25 @@ class TestDissectSaprouter:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['1\tRoute password found', '12\tRoute password found',
                 '16\tInfo password found']
+
+    def test_saprouter_state_per_message(self, cmd_tshark, capture_file, test_env):
+        '''saprouter_state.pcap.gz: one connection with a route to hostA
+        port 3200, its pong, a message (SAP Diag, the route ends in port
+        3200), a second route to hostB port 3600 and its pong. Each message
+        is dissected with the route it had in the first pass: a second pass
+        must not take the last route of the conversation (frame 3 stays
+        SAP Diag, frame 2 stays "from hostA:3200").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('saprouter_state.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert [l[1] for l in lines] == ['SAPROUTER', 'SAPROUTER', 'SAPDIAG', 'SAPROUTER', 'SAPROUTER']
+            assert lines[1][2] == 'Pong message (route accepted), from hostA:3200 to hostA:3200'
+            assert lines[4][2] == 'Pong message (route accepted), from hostB:3600 to hostB:3600'
+            assert all(l[3] == '' for l in lines)
 
 
 class TestDissectSapsnc:
