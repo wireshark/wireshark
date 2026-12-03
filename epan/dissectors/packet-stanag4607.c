@@ -1160,6 +1160,16 @@ dissect_stanag4607(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
 				break;
 		}
 
+		if (seg_id == MISSION_SEGMENT || seg_id == DWELL_SEGMENT ||
+				seg_id == JOB_DEFINITION_SEGMENT || seg_id == PLATFORM_LOCATION_SEGMENT) {
+			/* The next segment starts after the declared segment size,
+			 * whatever the dissected segment used. */
+			if (seg_size > UINT32_MAX - saved_offset) {
+				break;
+			}
+			offset = saved_offset + seg_size;
+		}
+
 		if (offset < saved_offset) {
 			/* overflow */
 			break;
