@@ -716,11 +716,11 @@ static gboolean tcpcl_frame_loc_equal(const void *a, const void *b) {
  */
 static unsigned tcpcl_frame_loc_hash(const void *key) {
     const tcpcl_frame_loc_t *obj = key;
-    return (
-        g_int_hash(&(obj->frame_num))
-        ^ g_int_hash(&(obj->ds_idx))
-        ^ g_int_hash(&(obj->raw_offset))
-    );
+    /* Mix every compared field; xor alone collides across frames. */
+    unsigned hash = obj->frame_num;
+    hash = hash * 31U + (unsigned)obj->ds_idx;
+    hash = hash * 31U + obj->raw_offset;
+    return hash * 2654435761U;
 }
 
 struct tcpcl_ack_meta;
@@ -827,6 +827,18 @@ static tcpcl_transfer_t * get_or_create_transfer_t(wmem_map_t *table, const uint
         wmem_map_insert(table, key, xfer);
     }
     return xfer;
+}
+
+/* The implied ID of the latest TCPCLv3 transfer of a peer: transfers started
+ * by a START segment are numbered from 1, and a segment seen before any START
+ * uses ID 0, which is not counted. */
+static uint64_t v3_last_xfer_id(const tcpcl_peer_t *peer) {
+    const uint64_t zero = 0;
+    uint64_t count = wmem_map_size(peer->transfers);
+    if (count && wmem_map_lookup(peer->transfers, &zero)) {
+        count--;
+    }
+    return count;
 }
 
 static tcpcl_peer_t * tcpcl_peer_new(void) {
@@ -1334,7 +1346,7 @@ dissect_v3_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         xfer_id = wmem_map_lookup(ctx->tx_peer->frame_loc_to_transfer, ctx->cur_loc);
         if (!xfer_id) {
             xfer_id = wmem_new(pinfo->pool, uint64_t);
-            *xfer_id = wmem_map_size(ctx->tx_peer->transfers);
+            *xfer_id = v3_last_xfer_id(ctx->tx_peer);
 
             if (conv_hdr & TCPCLV3_DATA_START_FLAG) {
                 *xfer_id += 1;
@@ -1383,7 +1395,7 @@ dissect_v3_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         xfer_id = wmem_map_lookup(ctx->rx_peer->frame_loc_to_transfer, ctx->cur_loc);
         if (!xfer_id) {
             xfer_id = wmem_new(pinfo->pool, uint64_t);
-            *xfer_id = wmem_map_size(ctx->rx_peer->transfers);
+            *xfer_id = v3_last_xfer_id(ctx->rx_peer);
 
             tcpcl_peer_associate_transfer(ctx->rx_peer, ctx->cur_loc, *xfer_id);
         }
@@ -1439,7 +1451,7 @@ dissect_v3_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         xfer_id = wmem_map_lookup(ctx->rx_peer->frame_loc_to_transfer, ctx->cur_loc);
         if (!xfer_id) {
             xfer_id = wmem_new(pinfo->pool, uint64_t);
-            *xfer_id = wmem_map_size(ctx->rx_peer->transfers);
+            *xfer_id = v3_last_xfer_id(ctx->rx_peer);
 
             tcpcl_peer_associate_transfer(ctx->rx_peer, ctx->cur_loc, *xfer_id);
         }
@@ -1460,6 +1472,13 @@ dissect_v3_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     return offset;
 }
 
+/* The message length known to be needed so far, for a field that is not
+ * yet in the tvb: more than is there, so the PDU is reassembled. */
+static unsigned v4_msg_len_needed(int init_offset, int offset, uint64_t more) {
+    uint64_t total = (uint64_t)(offset - init_offset) + more;
+    return (unsigned)MIN(total, (uint64_t)INT_MAX);
+}
+
 static unsigned get_v4_msg_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset,
                             tcpcl_dissect_ctx_t *ctx _U_) {
     const int init_offset = offset;
@@ -1468,13 +1487,13 @@ static unsigned get_v4_msg_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset
     switch(msgtype) {
         case TCPCLV4_MSGTYPE_SESS_INIT: {
             if (tvb_reported_length_remaining(tvb, offset) < 2 + 8 + 8 + 2) {
-                return 0;
+                return v4_msg_len_needed(init_offset, offset, 2 + 8 + 8 + 2);
             }
             offset += 2 + 8 + 8;
             uint16_t nodeid_len = tvb_get_uint16(tvb, offset, ENC_BIG_ENDIAN);
             offset += 2;
-            if (tvb_reported_length_remaining(tvb, offset) < nodeid_len + 4U) {
-                return 0;
+            if ((unsigned)tvb_reported_length_remaining(tvb, offset) < nodeid_len + 4U) {
+                return v4_msg_len_needed(init_offset, offset, nodeid_len + 4U);
             }
             offset += nodeid_len;
             uint32_t extlist_len = tvb_get_uint32(tvb, offset, ENC_BIG_ENDIAN);
@@ -1490,24 +1509,24 @@ static unsigned get_v4_msg_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset
         }
         case TCPCLV4_MSGTYPE_XFER_SEGMENT: {
             if (tvb_reported_length_remaining(tvb, offset) < 1) {
-                return 0;
+                return v4_msg_len_needed(init_offset, offset, 1);
             }
             uint8_t flags = tvb_get_uint8(tvb, offset);
             offset += 1;
             offset += 8;
             if (flags & TCPCLV4_TRANSFER_FLAG_START) {
                 if (tvb_reported_length_remaining(tvb, offset) < 4) {
-                    return 0;
+                    return v4_msg_len_needed(init_offset, offset, 4);
                 }
                 uint32_t extlist_len = tvb_get_uint32(tvb, offset, ENC_BIG_ENDIAN);
                 offset += 4;
                 if ((unsigned)tvb_reported_length_remaining(tvb, offset) < extlist_len) {
-                    return 0;
+                    return v4_msg_len_needed(init_offset, offset, (uint64_t)extlist_len + 8);
                 }
                 offset += extlist_len;
             }
             if (tvb_reported_length_remaining(tvb, offset) < 8) {
-                return 0;
+                return v4_msg_len_needed(init_offset, offset, 8);
             }
             uint64_t data_len = tvb_get_uint64(tvb, offset, ENC_BIG_ENDIAN);
             offset += 8;
