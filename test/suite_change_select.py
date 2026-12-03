@@ -76,6 +76,17 @@ class TestDissectionClassify:
         assert sources == {'wiretap/vwr.c'}
         assert other == ['wiretap/pcapng.c']
 
+    def test_generated_dissector(self):
+        # The inputs of a dissector generated at build time are in the map.
+        readers = {'epan/dissectors/packet-ncp2222.inc',
+                   'tools/dissector_generators/generate-ncp2222.py'}
+        sources, _, other = dissection_select._classify(
+            ['epan/dissectors/packet-ncp2222.inc',
+             'tools/dissector_generators/generate-ncp2222.py',
+             'tools/dissector_generators/generate-other.py'], readers)
+        assert sources == readers
+        assert other == ['tools/dissector_generators/generate-other.py']
+
 
 BASE_SUITE = '''
 """Docstring."""

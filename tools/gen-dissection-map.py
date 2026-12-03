@@ -34,12 +34,20 @@ For each mapped class the protocols are:
     (BPQ carries AX.25, which carries ARP, IPv4, ...);
   - the protocols the class names itself: Decode As targets, preference
     prefixes and the fields it filters on or checks.
-The protocols are then mapped to the files that register them. A class
+The protocols are then mapped to the files that register them (for a
+protocol of the XML dissector, its DTD and packet-xml.c). A class
 that reads a file format other than pcap and pcapng also gets the wiretap
 reader of that format (the file that names the type captype prints).
 
+Only the files that git tracks count, so that the generated files of an
+in-source build do not change the map: the map is the same in every
+checkout, and CI can regenerate it and compare. A dissector generated at
+build time maps to its inputs instead (GENERATED_DISSECTORS).
+
 Rerun this script after adding or changing captures or test classes, with
-a tshark built from the same tree:
+a tshark built from the same tree. It runs tshark with an empty personal
+configuration, so that preferences, plugins and Lua dissectors of the
+user's do not end up in the map:
 
     tools/gen-dissection-map.py --program-path build/run
 
@@ -49,11 +57,13 @@ test time but does not skip new tests.
 
 import argparse
 import concurrent.futures
+import functools
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'test'))
 import dissection_select
@@ -63,6 +73,17 @@ CAPTURE_DIR = os.path.join(SRC_DIR, 'test', 'captures')
 MAP_FILE = dissection_select.MAP_FILE
 COVERAGE_TAG = dissection_select.COVERAGE_TAG
 DISSECTOR_DIRS = ('epan/dissectors', 'plugins/epan')
+# The XML dissector registers a protocol for each DTD with a proto_name.
+DTD_DIR = 'resources/protocols/dtds'
+XML_DISSECTOR = 'epan/dissectors/packet-xml.c'
+# Dissectors that the build generates outside the source tree, and the
+# files they are generated from. The ASN.1, PIDL and idl2wrs dissectors are
+# not here: their generated files are committed to the source tree.
+GENERATED_DISSECTORS = {
+    'epan/dissectors/packet-ncp2222.c': (
+        'epan/dissectors/packet-ncp2222.inc',
+        'tools/dissector_generators/generate-ncp2222.py'),
+}
 WIRETAP_DIRS = dissection_select.WIRETAP_DIRS
 # File types whose readers almost every class uses: a change to them
 # selects a sample, as for the rest of wiretap.
@@ -93,6 +114,11 @@ FILTER_RE = re.compile(r'^[\s!()]*[\w.-]+(?:[\s()]*(?:&&|\|\||\band\b|\bor\b)[\s
 REGISTER_RE = re.compile(
     r'\bproto_register_protocol(?:_in_name_only)?\s*\(([^;]*?)\)\s*;', re.DOTALL)
 DEFINE_RE = re.compile(r'^\s*#\s*define\s+(\w+)\s+"([^"]*)"', re.MULTILINE)
+# String and character literals, comments, and single characters.
+C_TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|//[^\n]*|.',
+                        re.DOTALL)
+DTD_PROTO_RE = re.compile(r'<\?wireshark-protocol\b[^?]*?\bproto_name\s*=\s*"([^"]+)"')
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
 STRVAR_RE = re.compile(r'\b(\w+)\s*(?:\[\s*\])?\s*=\s*"([^"]*)"\s*;')
 
 
@@ -112,7 +138,8 @@ def _prefixes(words, seps=('_', '-', '.', '')):
 
 
 def capture_subject(capture, known):
-    '''(protocol, file) that a capture is named after; either can be None.'''
+    '''(protocol, files) that a capture is named after; the protocol can
+    be None, and the set of files empty.'''
     stem = capture.split('.')[0]
     if COVERAGE_TAG in stem:
         cands = [stem.split(COVERAGE_TAG)[0]]
@@ -125,7 +152,7 @@ def capture_subject(capture, known):
         f = file_for_name(cand)
         if f:
             return None, f
-    return None, None
+    return None, set()
 
 
 def class_subject(name, known):
@@ -138,9 +165,27 @@ def class_subject(name, known):
     return None
 
 
+# The environment of tshark and captype, set by main: an empty personal
+# configuration directory and home directory, so that the user's
+# preferences, plugins and Lua dissectors do not change the map.
+ENV = None
+# Wireshark variables that point at other configuration, data or plugins.
+WIRESHARK_ENV_VARS = ('WIRESHARK_CONFIG_DIR', 'WIRESHARK_DATA_DIR',
+                      'WIRESHARK_PLUGIN_DIR', 'WIRESHARK_APPDATA',
+                      'XDG_CONFIG_HOME')
+
+
+def clean_env(empty_dir):
+    '''A copy of the environment with empty_dir as the home and personal
+    configuration directory.'''
+    env = {k: v for k, v in os.environ.items() if k not in WIRESHARK_ENV_VARS}
+    env.update(TZ='UTC', HOME=empty_dir, WIRESHARK_CONFIG_DIR=empty_dir)
+    return env
+
+
 def tshark_protocols(tshark):
     '''Return the set of protocol filter names known to tshark.'''
-    out = subprocess.check_output([tshark, '-G', 'protocols'],
+    out = subprocess.check_output([tshark, '-G', 'protocols'], env=ENV,
                                   encoding='utf-8', errors='replace')
     return {line.split('\t')[2] for line in out.splitlines()
             if line.count('\t') >= 2}
@@ -183,7 +228,7 @@ def capture_protocols(tshark, capture, opts):
 def file_types(tshark, path):
     '''The wiretap file type of a capture, as captype prints it.'''
     captype = os.path.join(os.path.dirname(tshark), 'captype')
-    proc = subprocess.run([captype, path], capture_output=True, encoding='utf-8',
+    proc = subprocess.run([captype, path], capture_output=True, encoding='utf-8', env=ENV,
                           errors='replace', timeout=600, check=False)
     m = re.match(r'.*: (\S+)$', proc.stdout.strip())
     return {m.group(1)} if proc.returncode == 0 and m else set()
@@ -193,27 +238,14 @@ def wiretap_files(file_type):
     '''The wiretap reader of a file type: the files that name it.'''
     if file_type in GENERIC_FILE_TYPES:
         return set()
-    found = set()
-    for top in WIRETAP_DIRS:
-        for dirpath, _, filenames in os.walk(os.path.join(SRC_DIR, top)):
-            for fn in filenames:
-                if not fn.endswith('.c'):
-                    continue
-                path = os.path.join(dirpath, fn)
-                rel = os.path.relpath(path, SRC_DIR).replace(os.sep, '/')
-                if rel in GENERIC_WIRETAP:
-                    continue
-                with open(path, encoding='utf-8', errors='replace') as f:
-                    if f'"{file_type}"' in f.read():
-                        found.add(rel)
-    return found
+    return {rel for rel in source_files(WIRETAP_DIRS)
+            if rel.endswith('.c') and rel not in GENERIC_WIRETAP
+            and f'"{file_type}"' in read_source(rel)}
 
 
 def leaf_protocols(tshark, path, opts):
     '''Return (leaf protocols, carriers, protocol stacks) of a capture
     file.'''
-    env = dict(os.environ, TZ='UTC', HOME='/wireshark-tests-unused')
-    env.pop('XDG_CONFIG_HOME', None)
     # Retry without the preferences (one may be unknown), then plain.
     no_prefs = []
     for i in range(0, len(opts), 2):
@@ -223,7 +255,7 @@ def leaf_protocols(tshark, path, opts):
         proc = subprocess.run([tshark, '-n', '-r', path, *args, '-Tfields',
                                '-e', 'frame.protocols'],
                               capture_output=True, encoding='utf-8',
-                              errors='replace', env=env, timeout=600, check=False)
+                              errors='replace', env=ENV, timeout=600, check=False)
         if proc.returncode == 0 or proc.stdout:
             break
     leaves = set()
@@ -266,9 +298,12 @@ def longest_protocol(token, known):
     return None
 
 
-def named_protocols(strings, known):
+def named_protocols(strings, known, words=frozenset()):
     '''Protocols a class names: (Decode As targets, protocols named in
-    preferences, filters and fields).'''
+    preferences, filters and fields). The protocols in words are names
+    that are also ordinary words ("list" and "dc", from DTDs): they count
+    in a field name ("dc.title") or a filter ("xml || dc"), but not as a
+    string of their own.'''
     targets = set()
     found = set()
     for s in strings:
@@ -281,7 +316,8 @@ def named_protocols(strings, known):
             found.add(m.group(1))
             continue
         if s in known:
-            found.add(s)
+            if s not in words:
+                found.add(s)
             continue
         bare_ok = bool(FILTER_RE.match(s))
         # Values in quotes are not field names ("ipv6.example.com").
@@ -305,58 +341,119 @@ def resolve_arg(arg, defines):
 
 
 def split_args(text):
+    '''Split the arguments of a C call, without its comments. A comma or
+    parenthesis in a string literal does not count ("Common Industrial
+    Protocol, I/O").'''
     args, depth, cur = [], 0, ''
-    for ch in text:
-        if ch in '([{':
+    for tok in C_TOKEN_RE.findall(text):
+        if tok.startswith(('/*', '//')):
+            cur += ' '
+            continue
+        if tok in ('(', '[', '{'):
             depth += 1
-        elif ch in ')]}':
+        elif tok in (')', ']', '}'):
             depth -= 1
-        if ch == ',' and depth == 0:
+        if tok == ',' and depth == 0:
             args.append(cur)
             cur = ''
         else:
-            cur += ch
+            cur += tok
     args.append(cur)
     return args
+
+
+@functools.cache
+def source_files(tops):
+    '''The files below the directories tops, relative to the source
+    directory: the ones git tracks, or every file when the source
+    directory is not a git checkout.'''
+    try:
+        out = subprocess.run(['git', 'ls-files', '-z', '--', *tops], cwd=SRC_DIR,
+                             capture_output=True, check=True).stdout
+        return frozenset(os.fsdecode(f) for f in out.split(b'\0') if f)
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    found = set()
+    for top in tops:
+        for dirpath, _, filenames in os.walk(os.path.join(SRC_DIR, top)):
+            for fn in filenames:
+                path = os.path.join(dirpath, fn)
+                found.add(os.path.relpath(path, SRC_DIR).replace(os.sep, '/'))
+    return frozenset(found)
+
+
+@functools.cache
+def read_source(rel):
+    with open(os.path.join(SRC_DIR, rel), encoding='utf-8', errors='replace') as f:
+        return f.read()
+
+
+def string_defines(rel, src):
+    '''The string constants of a source file: its #defines and string
+    variables, and the #defines of the headers it includes from its own
+    directory, epan/dissectors or the top of the source tree (packet-zbee.h
+    defines the filter names of the ZigBee ZCL protocols).'''
+    tracked = source_files(DISSECTOR_DIRS + ('epan/', 'wsutil/'))
+    defines = {}
+    for header in INCLUDE_RE.findall(src):
+        for cand in (f'{os.path.dirname(rel)}/{header}', f'{DISSECTOR_DIRS[0]}/{header}',
+                     header):
+            if cand in tracked:
+                defines.update(DEFINE_RE.findall(read_source(cand)))
+                break
+    defines.update(DEFINE_RE.findall(src))
+    defines.update(STRVAR_RE.findall(src))
+    return defines
 
 
 def protocol_files():
     '''Map protocol filter names to the source files that register them.'''
     files = {}
-    for top in DISSECTOR_DIRS:
-        for dirpath, dirnames, filenames in os.walk(os.path.join(SRC_DIR, top)):
-            rel = os.path.relpath(dirpath, SRC_DIR).replace(os.sep, '/')
-            # Templates; the generated files are scanned instead.
-            dirnames[:] = [d for d in dirnames
-                           if f'{rel}/{d}' not in ('epan/dissectors/asn1', 'epan/dissectors/pidl')]
-            for fn in filenames:
-                if not fn.endswith(('.c', '.cpp')):
-                    continue
-                path = os.path.join(dirpath, fn)
-                with open(path, encoding='utf-8', errors='replace') as f:
-                    src = f.read()
-                if 'proto_register_protocol' not in src:
-                    continue
-                defines = dict(DEFINE_RE.findall(src))
-                defines.update(STRVAR_RE.findall(src))
-                relpath = os.path.relpath(path, SRC_DIR).replace(os.sep, '/')
-                for m in REGISTER_RE.finditer(src):
-                    args = split_args(m.group(1))
-                    if len(args) >= 3:
-                        name = resolve_arg(args[2], defines)
-                        if name:
-                            files.setdefault(name, set()).add(relpath)
+    for rel in sorted(source_files(DISSECTOR_DIRS)):
+        # Templates; the generated files are scanned instead.
+        if not rel.endswith(('.c', '.cpp')) or \
+                rel.startswith(('epan/dissectors/asn1/', 'epan/dissectors/pidl/')):
+            continue
+        src = read_source(rel)
+        if 'proto_register_protocol' not in src:
+            continue
+        defines = string_defines(rel, src)
+        for m in REGISTER_RE.finditer(src):
+            args = split_args(m.group(1))
+            if len(args) >= 3:
+                name = resolve_arg(args[2], defines)
+                if name:
+                    files.setdefault(name, set()).add(rel)
+    for rel in sorted(source_files((DTD_DIR,))):
+        if rel.endswith('.dtd'):
+            for name in DTD_PROTO_RE.findall(read_source(rel)):
+                files.setdefault(name, set()).update((rel, XML_DISSECTOR))
     return files
 
 
+def naming_files(name):
+    '''The dissector sources that have the filter name of a protocol as a
+    string literal, for a protocol registered from a table (the
+    btgatt.uuid0x... protocols in data-bluetooth.c).'''
+    return {rel for rel in source_files(DISSECTOR_DIRS)
+            if rel.endswith(('.c', '.cpp'))
+            and not rel.startswith(('epan/dissectors/asn1/', 'epan/dissectors/pidl/'))
+            and f'"{name}"' in read_source(rel)}
+
+
 def file_for_name(name):
+    '''The files of the dissector named packet-<name>.c, if there is one:
+    the file itself or, for a generated dissector, its inputs.'''
+    tracked = source_files(DISSECTOR_DIRS)
     for top in DISSECTOR_DIRS[:1]:
         for cand in (name, name.replace('_', '-'), name.replace('-', '_'),
                      name.replace('.', '_'), name.replace('.', '-')):
             rel = f'{top}/packet-{cand}.c'
-            if os.path.exists(os.path.join(SRC_DIR, rel)):
-                return rel
-    return None
+            if rel in GENERATED_DISSECTORS:
+                return set(GENERATED_DISSECTORS[rel])
+            if rel in tracked:
+                return {rel}
+    return set()
 
 
 def main():
@@ -369,10 +466,19 @@ def main():
     parser.add_argument('-v', '--verbose', action='store_true',
                         help='print the protocols of each class')
     args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as empty_dir:
+        global ENV
+        ENV = clean_env(empty_dir)
+        generate(args)
+
+
+def generate(args):
 
     tshark = os.path.join(args.program_path, 'tshark')
     known = tshark_protocols(tshark)
     reg = protocol_files()
+    dtd_protocols = {p for p, f in reg.items() if XML_DISSECTOR in f
+                     and any(x.startswith(DTD_DIR) for x in f)}
     classes = list(mapped_classes())
 
     jobs = {}
@@ -400,20 +506,25 @@ def main():
                 files |= readers[t]
             protos |= leaves
             carriers |= below
-            subject, f = capture_subject(cap, known)
+            subject, subject_files = capture_subject(cap, known)
             for p in {subject, class_proto} - {None}:
                 protos.add(p)
                 protos |= carried_by(stacks, p)
-            if f:
-                files.add(f)
-        targets, named = named_protocols(strings, known)
+            files |= subject_files
+        targets, named = named_protocols(strings, known, dtd_protocols)
+        # Strings that only look like Decode As arguments (a preference
+        # such as aol.tcp.port:5190,15190), and dissectors that a test
+        # registers itself in Lua.
+        targets = {t for t in targets
+                   if t in known or t in reg or file_for_name(t)}
         # A field of a lower layer (udp.dstport to pick frames, for
         # example) does not make the class depend on that layer.
         protos |= targets | (named - carriers - LOWER_LAYERS)
         protos -= IGNORED_PROTOCOLS
         protos = {p for p in protos if not p.startswith('_ws')}
         for p in sorted(protos):
-            hit = reg.get(p) or ({file_for_name(p)} - {None})
+            hit = reg.get(p) or file_for_name(p) or \
+                (naming_files(p) if p in known else set())
             if hit:
                 files |= hit
             else:

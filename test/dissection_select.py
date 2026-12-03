@@ -305,8 +305,10 @@ def _data_names(f):
 def _classify(files, readers=frozenset()):
     '''Split changed files into (dissector sources and wiretap readers,
     {test data file: the names it goes by}, other files that tshark uses).
-    readers are the wiretap files in the map; other wiretap files are
-    "other".'''
+    readers are the files in the map, which besides dissector sources
+    are the wiretap readers and the inputs of dissectors generated at
+    build time (packet-ncp2222.inc and its generator). Other wiretap files
+    and generators are "other".'''
     sources, headers, data, other = set(), set(), {}, []
     for f in files:
         base = os.path.basename(f)
@@ -372,8 +374,7 @@ def select(ref, sample=DEFAULT_SAMPLE):
                            f'(module-level code of {SUITE_REL} changed)')
         direct, changed = names
 
-    readers = {f for v in dissection_map.values() for f in v
-               if f.startswith(WIRETAP_DIRS)}
+    readers = {f for v in dissection_map.values() for f in v}
     sources, data, other = _classify(files, readers)
     data_names = set().union(*data.values())
     mapped = [cls for cls in classes if cls.mapped]
