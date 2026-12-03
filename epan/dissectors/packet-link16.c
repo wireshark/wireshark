@@ -188,8 +188,6 @@ static int hf_link16_contlabel;
 
 static int ett_link16;
 
-static dissector_handle_t link16_handle;
-
 static int * const link16_initial_word_fields[] = {
     &hf_link16_wordformat,
     &hf_link16_label,
@@ -295,7 +293,7 @@ void proto_register_link16(void)
     proto_link16 = proto_register_protocol("Link 16", "LINK16", "link16");
     proto_register_field_array(proto_link16, hf, array_length (hf));
     proto_register_subtree_array(ett, array_length(ett));
-    link16_handle = register_dissector("link16", dissect_link16, proto_link16);
+    register_dissector("link16", dissect_link16, proto_link16);
 
 }
 
