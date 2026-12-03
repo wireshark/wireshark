@@ -140,6 +140,11 @@ ConferenceInviteResponse/userData userData-set-of
     }
 #.END
 
+#.FN_HDR UserData/_item
+    /* The H.221 identifier of an earlier item must not apply to this one */
+    actx->private_data = NULL;
+#.END
+
 #.FN_BODY UserData/_item/value VAL_PTR = &next_tvb
     tvbuff_t *next_tvb = NULL;
     tvbuff_t *t124NSIdentifier = (tvbuff_t*)actx->private_data;

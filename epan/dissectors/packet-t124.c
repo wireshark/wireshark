@@ -558,6 +558,8 @@ static const per_sequence_t UserData_item_sequence[] = {
 
 static unsigned
 dissect_t124_UserData_item(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+    /* The H.221 identifier of an earlier item must not apply to this one */
+    actx->private_data = NULL;
   offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
                                    ett_t124_UserData_item, UserData_item_sequence);
 
