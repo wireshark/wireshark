@@ -1235,6 +1235,7 @@ static const value_string vals_tn3270_header_response_flags_response[] = {
  * Data structure attached to a conversation, giving session information.
  */
 typedef struct tn3270_conv_info_t {
+  uint32_t first_frame; /* frame in which TN3270 mode starts */
   uint32_t outbound_port;
   int     extended;
   uint8_t altrows;
@@ -1760,7 +1761,7 @@ dissect_3270_field_validation(proto_tree *tn3270_tree, tvbuff_t *tvb, int offset
     NULL
   };
 
-  proto_tree_add_bitmask_text(tn3270_tree, tvb, 1, 1, "Field Validation: ",
+  proto_tree_add_bitmask_text(tn3270_tree, tvb, offset, 1, "Field Validation: ",
                               "None", ett_tn3270_field_validation, byte, ENC_BIG_ENDIAN, 0);
 
   offset += 1;
@@ -4306,7 +4307,10 @@ process_inbound_structured_field(proto_tree *sf_tree, tvbuff_t *tvb, int offset,
     offset += dissect_query_reply_field_outlining(sf_tree, tvb, offset, sf_body_length);
     break;
   case SF_IB_QUERY_REPLY_FIELD_VALIDATION:
-    offset += dissect_3270_field_validation(sf_tree, tvb, offset);
+    /* The flags byte must be part of this structured field; a field
+     * without a body would read the byte after it (or throw). */
+    if (sf_body_length >= 1)
+      offset += dissect_3270_field_validation(sf_tree, tvb, offset);
     break;
   case SF_IB_QUERY_REPLY_FORMAT_STORAGE_AUXILIARY_DEVICE:
     offset += dissect_query_reply_format_storage_aux_device(sf_tree, tvb, offset, sf_body_length);
@@ -4663,6 +4667,7 @@ dissect_structured_fields(proto_tree *tn3270_tree, packet_info *pinfo, tvbuff_t 
 {
   proto_tree  *sf_tree;
   int          start;
+  int          sf_start;
   int          sf_length;
   unsigned     sf_id;
   unsigned     sf_id_len;
@@ -4688,6 +4693,7 @@ dissect_structured_fields(proto_tree *tn3270_tree, packet_info *pinfo, tvbuff_t 
       continue;
     }
 
+    sf_start  = offset;
     sf_id     = tvb_get_uint8(tvb, offset+2);
     sf_id_len = 1;
     if ((sf_id == 0x0F) ||
@@ -4709,6 +4715,9 @@ dissect_structured_fields(proto_tree *tn3270_tree, packet_info *pinfo, tvbuff_t 
       else {
         offset += process_outbound_structured_field(sf_tree, pinfo, tvb, offset, tn3270_info, sf_id, sf_length-2-sf_id_len);
       }
+      /* Continue after this structured field, whatever the handler consumed */
+      if (sf_length >= (int)(2 + sf_id_len))
+        offset = sf_start + sf_length;
       continue;
     }
 
@@ -4719,13 +4728,15 @@ dissect_structured_fields(proto_tree *tn3270_tree, packet_info *pinfo, tvbuff_t 
                                sf_length, sf_id, sf_id_len, sf_id_str);
       offset += (sf_id_len + 2);
       offset += process_outbound_inbound_structured_field(sf_tree, tvb, offset, tn3270_info, sf_id, sf_length-2-sf_id_len);
+      if (sf_length >= (int)(2 + sf_id_len))
+        offset = sf_start + sf_length;
       continue;
     }
 
     /* Not found */
     sf_id_str = wmem_strdup_printf(pinfo->pool, "Unknown [%0*x]", sf_id_len*2, sf_id);
     display_sf_hdr(tn3270_tree, tvb, offset, sf_length,
-                   sf_length, sf_id_len, sf_id_str);
+                   sf_id, sf_id_len, sf_id_str);
     offset += sf_length;
   } /* while */
 
@@ -4736,7 +4747,7 @@ dissect_structured_fields(proto_tree *tn3270_tree, packet_info *pinfo, tvbuff_t 
 /* Start: Handle WCC, Orders and Data */
 
 static int
-dissect_stop_address(proto_tree *tn3270_tree, tvbuff_t *tvb, int offset)
+dissect_stop_address(proto_tree *tn3270_tree, tvbuff_t *tvb, int offset, bool has_char)
 {
   int start = offset;
   int is_oc_ge;
@@ -4746,7 +4757,11 @@ dissect_stop_address(proto_tree *tn3270_tree, tvbuff_t *tvb, int offset)
                       tvb, offset,
                       2,
                       ENC_BIG_ENDIAN);
-  offset += 1;
+  offset += 2;
+  /* Only Repeat to Address has a character; Erase Unprotected to Address
+   * ends after the stop address. */
+  if (!has_char)
+    return (offset - start);
   is_oc_ge = tvb_get_uint8(tvb, offset);
   if (is_oc_ge != OC_GE) {
     proto_tree_add_item(tn3270_tree,
@@ -4982,8 +4997,10 @@ dissect_orders_and_data(proto_tree *tn3270_tree, packet_info *pinfo, tvbuff_t *t
           offset += dissect_field_attribute_pair(tn3270_tree, tvb, offset);
           break;
         case OC_EUA:
+          offset += dissect_stop_address(tn3270_tree, tvb, offset, false);
+          break;
         case OC_RA:
-          offset += dissect_stop_address(tn3270_tree, tvb, offset);
+          offset += dissect_stop_address(tn3270_tree, tvb, offset, true);
           break;
         case OC_GE:
           proto_tree_add_item(tn3270_tree,
@@ -5288,6 +5305,13 @@ add_tn3270_conversation(packet_info *pinfo, int tn3270e, int model)
   conversation_t     *conversation;
   tn3270_conv_info_t *tn3270_info;
 
+  /*
+   * The mode is set on the first pass only; later passes find it
+   * already in place.
+   */
+  if (PINFO_FD_VISITED(pinfo))
+    return;
+
   conversation = find_or_create_conversation(pinfo);
 
   /*
@@ -5300,6 +5324,7 @@ add_tn3270_conversation(packet_info *pinfo, int tn3270e, int model)
      */
     tn3270_info = wmem_new(wmem_file_scope(), tn3270_conv_info_t);
 
+    tn3270_info->first_frame = pinfo->num;
     tn3270_info->outbound_port = pinfo->destport;
 
     conversation_add_proto_data(conversation, proto_tn3270, tn3270_info);
@@ -5344,9 +5369,9 @@ find_tn3270_conversation(packet_info *pinfo)
   conversation = find_conversation_pinfo(pinfo, 0);
   if (conversation != NULL) {
     tn3270_info = (tn3270_conv_info_t *)conversation_get_proto_data(conversation, proto_tn3270);
-    if (tn3270_info != NULL) {
+    if (tn3270_info != NULL && pinfo->num > tn3270_info->first_frame) {
       /*
-       * Do we already have a type and mechanism?
+       * Do we already have a type and mechanism, set in an earlier frame?
        */
       return 1;
     }

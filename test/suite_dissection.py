@@ -160693,10 +160693,13 @@ class TestDissectTn3270:
             assert count_output(stdout) == 0
 
     def test_tn3270_bogus_values(self, cmd_tshark, capture_file, test_env):
-        '''Unknown command codes, order codes and AIDs get a warning.'''
+        '''Unknown command codes, order codes and AIDs get a warning. (Frame
+        823, a Query Reply (Null) with the escaped 0xff of its id, used to
+        give an AID warning for the second 0xff, which belongs to the
+        structured field: the next field now starts after its length.)'''
         for name, frames in (('command_code', '115 116 117 118 979 1002'),
                              ('order_code', '99 100'),
-                             ('aid', '161 162 163 164 165 823')):
+                             ('aid', '161 162 163 164 165')):
             stdout = subprocess.check_output((cmd_tshark,
                     '-r', capture_file('tn3270_coverage.pcap.gz'),
                     '-Y', 'tn3270.%s.bogus' % name,
