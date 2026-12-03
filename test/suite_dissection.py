@@ -149969,6 +149969,40 @@ class TestDissectSmpp:
                 'frame.number == 156', ['frame.number', '_ws.col.protocol', '_ws.col.info'])
         assert rows == ['156\tSMPP\tEnquire_link']
 
+    def test_smpp_pdus_in_a_frame_and_tlv_length(self, cmd_tshark, capture_file, test_env):
+        '''smpp_pdu_state.pcap.gz (TCP 2775): frame 1 is a submit_sm with a
+        user data header longer than the message (malformed in the GSM SMS
+        dissector). Frame 2 holds three PDUs, a fragment, that malformed PDU
+        and a plain submit_sm; all three are dissected, the malformed one is
+        reported, and the addresses stay the IP ones (they are restored
+        after the exception). Frame 3 has sar_msg_ref_num with a declared
+        length of four, sar_total_segments with two and a sar_segment_seqnum:
+        the optional parameters are walked by their declared length, so
+        the three are decoded (1, 2, 1) and the frame is not malformed (the
+        walk used to go out of step at the first of them). One pass and
+        -2 are the same.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('smpp_pdu_state.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.def_src', '-e_ws.col.def_dst',
+                    '-e_ws.col.info', '-esmpp.sar_msg_ref_num', '-esmpp.sar_total_segments',
+                    '-esmpp.sar_segment_seqnum', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2', '3']
+            assert all(r[1:3] == ['192.0.2.1', '192.0.2.2'] for r in rows)
+            assert [r[3] for r in rows] == [
+                'Submit_sm[Malformed Packet]',
+                'Submit_sm, Submit_sm, Submit_sm',
+                'Submit_sm',
+            ]
+            assert rows[0][4:7] == rows[1][4:7] == ['', '', '']
+            assert 'GSM SMS UD' in rows[0][7] and 'GSM SMS UD' in rows[1][7]
+            assert rows[2][4:] == ['1', '2', '1', '']
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectSmpte2038:
     '''SMPTE ST 2038 (ANC data in MPEG-2 TS PES packets) from the synthetic
