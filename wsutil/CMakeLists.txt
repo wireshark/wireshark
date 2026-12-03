@@ -398,19 +398,47 @@ if (ENABLE_APPLICATION_BUNDLE)
 	)
 endif()
 
-add_library(wsutil
-	${WSUTIL_FILES}
-	${CMAKE_BINARY_DIR}/resources/libwsutil.rc
-)
+# Holds compile options for building wsutil object files.
+add_library(wsutil-iface INTERFACE)
+
+if(WIN32)
+	# On Windows, object files with dllimport/dllexport are different
+	# between static and DLL builds.
+	add_library(wsutil
+		${WSUTIL_FILES}
+		${CMAKE_BINARY_DIR}/resources/libwsutil.rc
+	)
+	target_link_libraries(wsutil PRIVATE wsutil-iface)
+	target_compile_definitions(wsutil PRIVATE
+		WS_BUILD_DLL
+		BUILD_WSUTIL
+	)
+
+	add_library(wsutil_static STATIC
+		${WSUTIL_FILES}
+	)
+	target_link_libraries(wsutil_static PRIVATE wsutil-iface)
+	target_compile_definitions(wsutil_static PRIVATE
+		ENABLE_STATIC
+		BUILD_WSUTIL
+	)
+else()
+	# On other platforms, static and dynamic libraries can reuse the same
+	# object files as long as these are built as position-independent code.
+	add_library(wsutil-objs OBJECT ${WSUTIL_FILES})
+	target_link_libraries(wsutil-objs PRIVATE wsutil-iface)
+
+	add_library(wsutil)
+	target_link_libraries(wsutil PRIVATE wsutil-objs)
+
+	add_library(wsutil_static STATIC)
+	target_link_libraries(wsutil_static PRIVATE wsutil-objs)
+endif()
 
 if(NOT VCSVERSION_OVERRIDE)
 	add_dependencies(wsutil vcs_version)
+	add_dependencies(wsutil_static vcs_version)
 endif()
-
-target_compile_definitions(wsutil PRIVATE
-	WS_BUILD_DLL
-	BUILD_WSUTIL
-)
 
 set_target_properties(wsutil PROPERTIES
 	PREFIX "lib"
@@ -427,7 +455,14 @@ target_link_libraries(wsutil
 	PUBLIC
 		GLib2::GLib2
 		GCrypt::GCrypt
-	PRIVATE
+)
+target_link_libraries(wsutil_static
+	PUBLIC
+		GLib2::GLib2
+		GCrypt::GCrypt
+)
+target_link_libraries(wsutil-iface
+	INTERFACE
 		$<TARGET_NAME_IF_EXISTS:GLib2::GModule>
 		${APPLE_CORE_FOUNDATION_LIBRARY}
 		${CMAKE_DL_LIBS}
@@ -451,8 +486,8 @@ target_link_libraries(wsutil
 # CMake package, such as out-of-tree plugins linking epan, get them from
 # WiresharkConfig.cmake; the top-level include_directories() only applies
 # inside this source tree.
-target_include_directories(wsutil SYSTEM
-	PRIVATE
+target_include_directories(wsutil-iface SYSTEM
+	INTERFACE
 		${GNUTLS_INCLUDE_DIRS}
 		${PCRE2_INCLUDE_DIRS}
 )
@@ -483,51 +518,10 @@ install(FILES ${WSUTIL_PUBLIC_HEADERS}
 	EXCLUDE_FROM_ALL
 )
 
-add_library(wsutil_static STATIC
-	${WSUTIL_FILES}
-)
-
-target_compile_definitions(wsutil_static PRIVATE
-	ENABLE_STATIC
-	BUILD_WSUTIL
-)
-
-target_link_libraries(wsutil_static
-	PUBLIC
-		GLib2::GLib2
-		GCrypt::GCrypt
-	PRIVATE
-		$<TARGET_NAME_IF_EXISTS:GLib2::GModule>
-		${APPLE_CORE_FOUNDATION_LIBRARY}
-		${CMAKE_DL_LIBS}
-		${GNUTLS_LIBRARIES}
-		${M_LIBRARIES}
-		$<TARGET_NAME_IF_EXISTS:XXHASH::XXHASH>
-		$<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
-		$<TARGET_NAME_IF_EXISTS:ZLIBNG::ZLIBNG>
-		$<TARGET_NAME_IF_EXISTS:ZSTD::ZSTD>
-		$<TARGET_NAME_IF_EXISTS:LZ4::LZ4>
-		$<IF:$<CONFIG:Debug>,${PCRE2_DEBUG_LIBRARIES},${PCRE2_LIBRARIES}>
-		${WIN_IPHLPAPI_LIBRARY}
-		${SOCKET_LIBRARY}
-		${WIN_PSAPI_LIBRARY}
-		$<$<BOOL:${CpuInfo_FOUND}>:CpuInfo::CpuInfo>
-)
-
-target_include_directories(wsutil_static SYSTEM
-	PRIVATE
-		${GNUTLS_INCLUDE_DIRS}
-		${PCRE2_INCLUDE_DIRS}
-)
-
 if(WIN32)
 	# For AssocQueryString in win32-utils.c
 	target_link_libraries(wsutil PRIVATE shlwapi)
 	target_link_libraries(wsutil_static PRIVATE shlwapi)
-endif()
-
-if(NOT VCSVERSION_OVERRIDE)
-	add_dependencies(wsutil_static vcs_version)
 endif()
 
 add_executable(wmem_test EXCLUDE_FROM_ALL wmem/wmem_test.c)

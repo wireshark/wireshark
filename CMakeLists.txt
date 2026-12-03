@@ -686,6 +686,7 @@ endif()
 # executables, so you can build position-independent executables.
 # -pie is added below for non-MSVC, but requires objects to be built with
 # -fPIC/-fPIE (so set CMAKE_POSITION_INDEPENDENT_CODE to enable that).
+# wsutil-objs also needs this for the dynamic wsutil library.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 if(WIN32)
