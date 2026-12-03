@@ -31,6 +31,7 @@
 void proto_register_tn5250(void);
 
 typedef struct tn5250_conv_info_t {
+  uint32_t first_frame; /* frame in which TN5250 mode starts */
   struct tn5250_conv_info_t *next;
   uint32_t outbound_port;
   int extended;
@@ -4264,6 +4265,7 @@ static uint32_t
 dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offset)
 {
   int start = offset;
+  int sf_start = offset;
   uint16_t sf_length = 0;
   int length, type, done = 0, used = 0;
 
@@ -4581,6 +4583,7 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
   };
 
   while (tvb_reported_length_remaining(tvb, offset) > 0 && !done) {
+    sf_start = offset;
     sf_length = tvb_get_ntohs(tvb,offset);
     type = tvb_get_uint8(tvb, offset+3);
 
@@ -4588,10 +4591,10 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
 
     switch (type) {
       case PASS_THROUGH:
-        if (sf_length > (offset - start)) {
+        if (sf_length > (offset - sf_start)) {
           proto_tree_add_item(tn5250_tree, hf_tn5250_field_data, tvb, offset,
-                              (sf_length - (offset - start)), ENC_EBCDIC);
-          offset += (uint32_t)(sf_length - (offset - start));
+                              (sf_length - (offset - sf_start)), ENC_EBCDIC);
+          offset += (uint32_t)(sf_length - (offset - sf_start));
         }
         break;
       case TN5250_QUERY:
@@ -4606,7 +4609,7 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
         proto_tree_add_item(tn5250_tree, hf_tn5250_dawt_id, tvb, offset,
                             1, ENC_BIG_ENDIAN);
         offset += 1;
-        while ((offset - start) < sf_length) {
+        while ((offset - sf_start) < sf_length) {
           length = tvb_get_uint8(tvb,offset);
           offset += tn5250_add_hf_items(tn5250_tree, tvb, offset, dawt_fields);
           if (length < 2) {
@@ -4615,24 +4618,24 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
           }
           proto_tree_add_item(tn5250_tree, hf_tn5250_dawt_message, tvb, offset,
                               (length - 2), ENC_EBCDIC);
-          offset += length;
+          offset += (length - 2);
         }
         break;
       case DEFINE_COMMAND_KEY_FUNCTION:
         proto_tree_add_item(tn5250_tree, hf_tn5250_dckf_id, tvb, offset,
                             1, ENC_BIG_ENDIAN);
         offset++;
-        while ((offset - start) < sf_length) {
+        while ((offset - sf_start) < sf_length) {
           length = tvb_get_uint8(tvb,offset);
           offset += tn5250_add_hf_items(tn5250_tree, tvb, offset,
                                         dckf_fields);
-          if (length < 2) {
+          if (length < 3) {
             /* XXX - expert info on the length field */
             break;
           }
           proto_tree_add_item(tn5250_tree, hf_tn5250_dckf_prompt_text, tvb,
-                              offset, (length - 2), ENC_EBCDIC);
-          offset += length;
+                              offset, (length - 3), ENC_EBCDIC);
+          offset += (length - 3);
         }
         break;
       case READ_TEXT_SCREEN:
@@ -4646,7 +4649,7 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
         break;
       case DEFINE_SCALE_LINE:
         offset += tn5250_add_hf_items(tn5250_tree, tvb, offset, dsl_fields);
-        while ((offset - start) < sf_length) {
+        while ((offset - sf_start) < sf_length) {
           /* XXX length unused
           length = tvb_get_uint8(tvb,offset); */
           offset += tn5250_add_hf_items(tn5250_tree, tvb, offset, dsl_fields2);
@@ -4675,24 +4678,24 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
         proto_tree_add_item(tn5250_tree, hf_tn5250_dorm_id, tvb, offset,
                             1, ENC_BIG_ENDIAN);
         offset++;
-        while ((offset - start) < sf_length) {
+        while ((offset - sf_start) < sf_length) {
           length = tvb_get_uint8(tvb,offset);
           offset += tn5250_add_hf_items(tn5250_tree, tvb, offset,
                                         dorm_fields);
-          if (length < 2) {
+          if (length < 3) {
             /* XXX - expert info on the length field */
             break;
           }
           proto_tree_add_item(tn5250_tree, hf_tn5250_dorm_mt, tvb, offset,
-                              (length - 2), ENC_EBCDIC);
-          offset += length;
+                              (length - 3), ENC_EBCDIC);
+          offset += (length - 3);
         }
         break;
       case DEFINE_PITCH_TABLE:
         proto_tree_add_item(tn5250_tree, hf_tn5250_dpt_id, tvb, offset,
                             1, ENC_BIG_ENDIAN);
         offset++;
-        while ((offset - start) < sf_length) {
+        while ((offset - sf_start) < sf_length) {
           proto_tree_add_item(tn5250_tree, hf_tn5250_length, tvb, offset,
                               1, ENC_BIG_ENDIAN);
           offset++;
@@ -4710,8 +4713,7 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
       case DEFINE_FAKE_DP_COMMAND_KEY_FUNCTION:
         offset += tn5250_add_hf_items(tn5250_tree, tvb, offset,
                                       dfdpck_fields);
-        while ((offset - start) < sf_length) {
-          length = tvb_get_uint8(tvb,offset);
+        while ((offset - sf_start) < sf_length) {
           type = tvb_get_uint8(tvb,offset+1);
           if (type == CORE_AREA_COMMAND_KEYS) {
             offset += tn5250_add_hf_items(tn5250_tree, tvb, offset,
@@ -4722,7 +4724,7 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
           } else {
             uint32_t step;
 
-            step = dissect_unknown_data(tn5250_tree, tvb, offset, start, length);
+            step = dissect_unknown_data(tn5250_tree, tvb, offset, sf_start, sf_length);
             if (step==0)
               break;
             offset += step;
@@ -4735,7 +4737,7 @@ dissect_write_structured_field(proto_tree *tn5250_tree, tvbuff_t *tvb, int offse
     }
   }
 
-  offset += dissect_unknown_data(tn5250_tree, tvb, offset, start, sf_length);
+  offset += dissect_unknown_data(tn5250_tree, tvb, offset, sf_start, sf_length);
 
   return (offset - start);
 }
@@ -5178,6 +5180,13 @@ add_tn5250_conversation(packet_info *pinfo, int tn5250e)
   conversation_t *conversation;
   tn5250_conv_info_t *tn5250_info = NULL;
 
+  /*
+   * The mode is set on the first pass only; later passes find it
+   * already in place.
+   */
+  if (PINFO_FD_VISITED(pinfo))
+    return;
+
   conversation = find_or_create_conversation(pinfo);
 
   /*
@@ -5189,6 +5198,7 @@ add_tn5250_conversation(packet_info *pinfo, int tn5250e)
      * it to the list of information structures.
      */
     tn5250_info = wmem_new(wmem_file_scope(), tn5250_conv_info_t);
+    tn5250_info->first_frame = pinfo->num;
     tn5250_info->outbound_port = pinfo->destport;
     conversation_add_proto_data(conversation, proto_tn5250, tn5250_info);
   }
@@ -5211,9 +5221,9 @@ find_tn5250_conversation(packet_info *pinfo)
   if (conversation != NULL) {
     tn5250_info = (tn5250_conv_info_t *)conversation_get_proto_data(conversation, proto_tn5250);
 
-    if (tn5250_info != NULL) {
+    if (tn5250_info != NULL && pinfo->num > tn5250_info->first_frame) {
       /*
-       * Do we already have a type and mechanism?
+       * Do we already have a type and mechanism, set in an earlier frame?
        */
       return 1;
     }
