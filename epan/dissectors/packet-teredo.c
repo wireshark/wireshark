@@ -16,6 +16,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
@@ -196,6 +197,20 @@ decode_teredo_ports(tvbuff_t *tvb, int offset, packet_info *pinfo,proto_tree *tr
 	call_dissector(data_handle,next_tvb, pinfo, tree);
 }
 
+/* Restore the nesting counter even when the payload throws and a caller
+ * catches the exception. */
+static void
+decode_teredo_ports_depth(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree, int th_header, unsigned depth)
+{
+	TRY {
+		decode_teredo_ports(tvb, offset, pinfo, tree, th_header);
+	}
+	FINALLY {
+		p_set_proto_depth(pinfo, proto_teredo, depth);
+	}
+	ENDTRY;
+}
+
 static int
 dissect_teredo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
@@ -203,14 +218,11 @@ dissect_teredo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
 	proto_item *ti;
 	int        offset = 0;
 	unsigned   depth;
-	static e_teredohdr teredohstruct[4], *teredoh;
-	static int teredoh_count = 0;
+	e_teredohdr *teredoh;
 
-	teredoh_count++;
-	if(teredoh_count>=4){
-		teredoh_count=0;
-	}
-	teredoh = &teredohstruct[teredoh_count];
+	/* One header per call: the tap listeners run after all the nested
+	 * Teredo headers have been dissected. */
+	teredoh = wmem_new0(pinfo->pool, e_teredohdr);
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "Teredo");
 	col_clear(pinfo->cinfo, COL_INFO);
@@ -241,8 +253,7 @@ dissect_teredo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _
 		return tvb_captured_length(tvb);
 	}
 	p_set_proto_depth(pinfo, proto_teredo, depth + 1);
-	decode_teredo_ports(tvb, offset, pinfo, tree, teredoh->th_header /* , teredoh->th_orgport*/);
-	p_set_proto_depth(pinfo, proto_teredo, depth);
+	decode_teredo_ports_depth(tvb, offset, pinfo, tree, teredoh->th_header, depth);
 	tap_queue_packet(teredo_tap, pinfo, teredoh);
 	return tvb_captured_length(tvb);
 }
