@@ -156658,6 +156658,45 @@ class TestDissectT38:
                 opts=('-d', 'tcp.port==6000,t38'))
         assert rows == []
 
+    def test_t38_robustness(self, cmd_tshark, capture_file, test_env):
+        '''t38_robustness.pcap.gz (generator t38/mkt38_robust.py): an HDLC
+        frame in frames 2-4, then frame 5 with t4-non-ecm-data fragments 0
+        and 2, a t4-non-ecm-sig-end that forces the reassembly with a lost
+        fragment, and a second reassembly in the same packet (its fragments
+        used to reach an assertion in the core reassembly code, because
+        the frame number was the reassembly id). No assertion; the forced
+        reassembly text is the same in one and two passes, the fragments
+        of the second reassembly are labelled with their fragment numbers
+        0, 1 and 2, the first pass also labels fragments 0 and 2 of the
+        first one (the fragment labels of a first reassembly only exist in
+        the first pass), and the HDLC frame is reassembled in both.'''
+        name = 't38_robustness.pcap.gz'
+        forced = '(t4-data Reassembled: 1 pack lost, 1 pack burst lost) '
+        second = ('t4-non-ecm-data[11223344] (t4-data fragment 0) '
+                  't4-non-ecm-data[11223344] (t4-data fragment 1) '
+                  't4-non-ecm-data[11223344] (t4-data fragment 2)')
+        for passes in ((), ('-2',)):
+            rows = self.fields(cmd_tshark, capture_file, test_env, name,
+                    'frame.number == 5', '-e_ws.col.info', '-et38.reassembled.in',
+                    passes=passes)
+            assert len(rows) == 1
+            info = rows[0][1]
+            assert info.split(forced)[1] == second
+            assert set(rows[0][2].split(',')) == {'5'}
+            if not passes:
+                assert ('t4-non-ecm-data[11223344] (t4-data fragment 0) t4-non-ecm-data '
+                        't4-non-ecm-data[11223344] (t4-data fragment 2) t4-non-ecm-sig-end '
+                        + forced) in info
+            rows = self.fields(cmd_tshark, capture_file, test_env, name,
+                    'frame.number == 4', '-e_ws.col.info', '-et38.reassembled.length',
+                    passes=passes)
+            assert 'HDLC Reassembled' in rows[0][1]
+            assert rows[0][2] == '5'
+            rows = self.fields(cmd_tshark, capture_file, test_env, name,
+                    '_ws.malformed || _ws.expert.severity >= warning', passes=passes)
+            assert rows == []
+
+
 
 class TestDissectTacacs:
     '''TACACS / XTACACS over UDP 49 and TACACS+ over TCP 49 from the
