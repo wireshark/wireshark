@@ -3516,7 +3516,9 @@ static tns_binds_t *tns_lookup_cursor_binds(packet_info *pinfo, uint32_t cursor)
 
 	tns_conv_info_t *tns_info = tns_get_conv_info(pinfo);
 	tns_binds_t *binds = (tns_binds_t *)wmem_map_lookup(tns_info->cursor_binds, GUINT_TO_POINTER(cursor));
-	if ( binds )
+	/* One entry per frame: a TCP segment can hold many messages, and the
+	 * frame's proto data is a list. */
+	if ( binds && !p_get_proto_data(wmem_file_scope(), pinfo, proto_tns, TNS_PROTO_DATA_BINDS) )
 		p_add_proto_data(wmem_file_scope(), pinfo, proto_tns, TNS_PROTO_DATA_BINDS, binds);
 	return binds;
 }
@@ -3897,7 +3899,8 @@ static tns_call_t *tns_answered_call(packet_info *pinfo)
 		return (tns_call_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_tns, TNS_PROTO_DATA_CALL);
 
 	tns_call_t *call = tns_get_conv_info(pinfo)->last_call;
-	if ( call )
+	/* One entry per frame, not per message. */
+	if ( call && !p_get_proto_data(wmem_file_scope(), pinfo, proto_tns, TNS_PROTO_DATA_CALL) )
 		p_add_proto_data(wmem_file_scope(), pinfo, proto_tns, TNS_PROTO_DATA_CALL, call);
 	return call;
 }
