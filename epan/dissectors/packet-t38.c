@@ -163,6 +163,15 @@ static expert_field ei_t38_malformed;
 static bool primary_part = true;
 static uint32_t seq_number;
 
+/* One-up counter for the reassembly IDs, assigned on the first pass */
+static uint32_t t38_reass_id_counter;
+
+static void
+t38_init_routine(void)
+{
+	t38_reass_id_counter = 0;
+}
+
 /* Tables for reassembly of Data fragments. */
 static reassembly_table data_reassembly_table;
 
@@ -284,6 +293,7 @@ void t38_add_address(packet_info *pinfo,
         p_conversation_data->src_t38_info.reass_start_seqnum = -1;
         p_conversation_data->src_t38_info.reass_start_data_field = 0;
         p_conversation_data->src_t38_info.reass_data_type = 0;
+        p_conversation_data->src_t38_info.reass_first_frame = 0;
         p_conversation_data->src_t38_info.last_seqnum = -1;
         p_conversation_data->src_t38_info.packet_lost = 0;
         p_conversation_data->src_t38_info.burst_lost = 0;
@@ -296,6 +306,7 @@ void t38_add_address(packet_info *pinfo,
         p_conversation_data->dst_t38_info.reass_start_seqnum = -1;
         p_conversation_data->dst_t38_info.reass_start_data_field = 0;
         p_conversation_data->dst_t38_info.reass_data_type = 0;
+        p_conversation_data->dst_t38_info.reass_first_frame = 0;
         p_conversation_data->dst_t38_info.last_seqnum = -1;
         p_conversation_data->dst_t38_info.packet_lost = 0;
         p_conversation_data->dst_t38_info.burst_lost = 0;
@@ -597,7 +608,7 @@ dissect_t38_T_field_type(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *act
                     actx->pinfo->fragmented = save_fragmented;
 
                     t38_info->time_first_t4_data = p_t38_packet_conv_info->time_first_t4_data;
-                    t38_info->frame_num_first_t4_data = p_t38_packet_conv_info->reass_ID; /* The reass_ID is the Frame number of the first t4 fragment */
+                    t38_info->frame_num_first_t4_data = p_t38_packet_conv_info->reass_first_frame; /* Frame number of the first t4 fragment */
 
                 } else {
                     new_tvb = process_reassembled_data(tvb, offset, actx->pinfo,
@@ -625,6 +636,8 @@ dissect_t38_T_field_type(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *act
         /* reset the reassemble ID and the start seq number if it is not HDLC data */
         if ( p_t38_conv && ( ((Data_Field_field_type_value >0) && (Data_Field_field_type_value <6)) || (Data_Field_field_type_value == 7) ) ){
             p_t38_conv_info->reass_ID = 0;
+            p_t38_conv_info->reass_data_type = 0;
+            p_t38_conv_info->reass_first_frame = 0;
             p_t38_conv_info->reass_start_seqnum = -1;
             p_t38_conv_info->additional_hdlc_data_field_counter = 0;
             p_t38_conv_info->seqnum_prev_data_field = -1;
@@ -675,13 +688,20 @@ dissect_t38_T_field_data(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *act
             actx->pinfo->fragmented = true;
 
             /* if we have not reassembled this packet and it is the first fragment, reset the reassemble ID and the start seq number*/
-            if (p_t38_packet_conv && p_t38_conv && (p_t38_packet_conv_info->reass_start_seqnum == -1)) {
-                /* we use the first fragment's frame_number as fragment ID because the protocol doesn't provide it */
-                /* XXX: We'd be better off assigning our own IDs using a one-up
-                 * counter, if it's possible for more than one reassembly to
-                 * begin in the same frame.
+            if (p_t38_packet_conv && p_t38_conv && !PINFO_FD_VISITED(actx->pinfo) && (p_t38_packet_conv_info->reass_start_seqnum == -1)) {
+                /* The protocol doesn't provide a fragment ID, so assign a one-up
+                 * one on the first pass (it is kept in the per-packet copy). More
+                 * than one reassembly can begin in the same frame, so the frame
+                 * number is not usable. The frame number of the first fragment is
+                 * kept in reass_first_frame for the tap.
                  */
-                    p_t38_conv_info->reass_ID = actx->pinfo->num;
+                    t38_reass_id_counter++;
+                    if (t38_reass_id_counter == 0) {
+                        t38_reass_id_counter = 1;
+                    }
+                    p_t38_conv_info->reass_ID = t38_reass_id_counter;
+                    p_t38_conv_info->reass_first_frame = actx->pinfo->num;
+                    p_t38_packet_conv_info->reass_first_frame = actx->pinfo->num;
                     p_t38_conv_info->reass_start_seqnum = seq_number;
                     p_t38_conv_info->time_first_t4_data = nstime_to_sec(&actx->pinfo->rel_ts);
                     p_t38_conv_info->additional_hdlc_data_field_counter = 0;
@@ -1000,6 +1020,7 @@ init_t38_info_conv(packet_info *pinfo)
 		p_t38_conv->src_t38_info.reass_start_seqnum = -1;
 		p_t38_conv->src_t38_info.reass_start_data_field = 0;
 		p_t38_conv->src_t38_info.reass_data_type = 0;
+		p_t38_conv->src_t38_info.reass_first_frame = 0;
 		p_t38_conv->src_t38_info.last_seqnum = -1;
 		p_t38_conv->src_t38_info.packet_lost = 0;
 		p_t38_conv->src_t38_info.burst_lost = 0;
@@ -1012,6 +1033,7 @@ init_t38_info_conv(packet_info *pinfo)
 		p_t38_conv->dst_t38_info.reass_start_seqnum = -1;
 		p_t38_conv->dst_t38_info.reass_start_data_field = 0;
 		p_t38_conv->dst_t38_info.reass_data_type = 0;
+		p_t38_conv->dst_t38_info.reass_first_frame = 0;
 		p_t38_conv->dst_t38_info.last_seqnum = -1;
 		p_t38_conv->dst_t38_info.packet_lost = 0;
 		p_t38_conv->dst_t38_info.burst_lost = 0;
@@ -1364,6 +1386,8 @@ proto_register_t38(void)
 	/* Register reassemble tables for HDLC */
 	reassembly_table_register(&data_reassembly_table,
                               &addresses_reassembly_table_functions);
+
+	register_init_routine(t38_init_routine);
 
 	t38_tap = register_tap("t38");
 

@@ -51,6 +51,7 @@ struct _t38_conv_info {
 	int reass_start_seqnum;
 	uint32_t reass_start_data_field;
 	uint32_t reass_data_type;
+	uint32_t reass_first_frame; /* frame of the first fragment, for the tap */
 	int32_t last_seqnum; /* used to avoid duplicated seq num shown in the Graph Analysis */
 	uint32_t packet_lost;
 	uint32_t burst_lost;

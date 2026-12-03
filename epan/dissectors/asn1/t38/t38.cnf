@@ -119,7 +119,7 @@ VAL_PTR=&Data_Field_field_type_value
                     actx->pinfo->fragmented = save_fragmented;
 
                     t38_info->time_first_t4_data = p_t38_packet_conv_info->time_first_t4_data;
-                    t38_info->frame_num_first_t4_data = p_t38_packet_conv_info->reass_ID; /* The reass_ID is the Frame number of the first t4 fragment */
+                    t38_info->frame_num_first_t4_data = p_t38_packet_conv_info->reass_first_frame; /* Frame number of the first t4 fragment */
 
                 } else {
                     new_tvb = process_reassembled_data(tvb, offset, actx->pinfo,
@@ -147,6 +147,8 @@ VAL_PTR=&Data_Field_field_type_value
         /* reset the reassemble ID and the start seq number if it is not HDLC data */
         if ( p_t38_conv && ( ((Data_Field_field_type_value >0) && (Data_Field_field_type_value <6)) || (Data_Field_field_type_value == 7) ) ){
             p_t38_conv_info->reass_ID = 0;
+            p_t38_conv_info->reass_data_type = 0;
+            p_t38_conv_info->reass_first_frame = 0;
             p_t38_conv_info->reass_start_seqnum = -1;
             p_t38_conv_info->additional_hdlc_data_field_counter = 0;
             p_t38_conv_info->seqnum_prev_data_field = -1;
@@ -191,13 +193,20 @@ VAL_PTR=&Data_Field_field_type_value
             actx->pinfo->fragmented = true;
 
             /* if we have not reassembled this packet and it is the first fragment, reset the reassemble ID and the start seq number*/
-            if (p_t38_packet_conv && p_t38_conv && (p_t38_packet_conv_info->reass_start_seqnum == -1)) {
-                /* we use the first fragment's frame_number as fragment ID because the protocol doesn't provide it */
-                /* XXX: We'd be better off assigning our own IDs using a one-up
-                 * counter, if it's possible for more than one reassembly to
-                 * begin in the same frame.
+            if (p_t38_packet_conv && p_t38_conv && !PINFO_FD_VISITED(actx->pinfo) && (p_t38_packet_conv_info->reass_start_seqnum == -1)) {
+                /* The protocol doesn't provide a fragment ID, so assign a one-up
+                 * one on the first pass (it is kept in the per-packet copy). More
+                 * than one reassembly can begin in the same frame, so the frame
+                 * number is not usable. The frame number of the first fragment is
+                 * kept in reass_first_frame for the tap.
                  */
-                    p_t38_conv_info->reass_ID = actx->pinfo->num;
+                    t38_reass_id_counter++;
+                    if (t38_reass_id_counter == 0) {
+                        t38_reass_id_counter = 1;
+                    }
+                    p_t38_conv_info->reass_ID = t38_reass_id_counter;
+                    p_t38_conv_info->reass_first_frame = actx->pinfo->num;
+                    p_t38_packet_conv_info->reass_first_frame = actx->pinfo->num;
                     p_t38_conv_info->reass_start_seqnum = seq_number;
                     p_t38_conv_info->time_first_t4_data = nstime_to_sec(&actx->pinfo->rel_ts);
                     p_t38_conv_info->additional_hdlc_data_field_counter = 0;

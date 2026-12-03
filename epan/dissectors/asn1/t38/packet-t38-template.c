@@ -133,6 +133,15 @@ static expert_field ei_t38_malformed;
 static bool primary_part = true;
 static uint32_t seq_number;
 
+/* One-up counter for the reassembly IDs, assigned on the first pass */
+static uint32_t t38_reass_id_counter;
+
+static void
+t38_init_routine(void)
+{
+	t38_reass_id_counter = 0;
+}
+
 /* Tables for reassembly of Data fragments. */
 static reassembly_table data_reassembly_table;
 
@@ -254,6 +263,7 @@ void t38_add_address(packet_info *pinfo,
         p_conversation_data->src_t38_info.reass_start_seqnum = -1;
         p_conversation_data->src_t38_info.reass_start_data_field = 0;
         p_conversation_data->src_t38_info.reass_data_type = 0;
+        p_conversation_data->src_t38_info.reass_first_frame = 0;
         p_conversation_data->src_t38_info.last_seqnum = -1;
         p_conversation_data->src_t38_info.packet_lost = 0;
         p_conversation_data->src_t38_info.burst_lost = 0;
@@ -266,6 +276,7 @@ void t38_add_address(packet_info *pinfo,
         p_conversation_data->dst_t38_info.reass_start_seqnum = -1;
         p_conversation_data->dst_t38_info.reass_start_data_field = 0;
         p_conversation_data->dst_t38_info.reass_data_type = 0;
+        p_conversation_data->dst_t38_info.reass_first_frame = 0;
         p_conversation_data->dst_t38_info.last_seqnum = -1;
         p_conversation_data->dst_t38_info.packet_lost = 0;
         p_conversation_data->dst_t38_info.burst_lost = 0;
@@ -439,6 +450,7 @@ init_t38_info_conv(packet_info *pinfo)
 		p_t38_conv->src_t38_info.reass_start_seqnum = -1;
 		p_t38_conv->src_t38_info.reass_start_data_field = 0;
 		p_t38_conv->src_t38_info.reass_data_type = 0;
+		p_t38_conv->src_t38_info.reass_first_frame = 0;
 		p_t38_conv->src_t38_info.last_seqnum = -1;
 		p_t38_conv->src_t38_info.packet_lost = 0;
 		p_t38_conv->src_t38_info.burst_lost = 0;
@@ -451,6 +463,7 @@ init_t38_info_conv(packet_info *pinfo)
 		p_t38_conv->dst_t38_info.reass_start_seqnum = -1;
 		p_t38_conv->dst_t38_info.reass_start_data_field = 0;
 		p_t38_conv->dst_t38_info.reass_data_type = 0;
+		p_t38_conv->dst_t38_info.reass_first_frame = 0;
 		p_t38_conv->dst_t38_info.last_seqnum = -1;
 		p_t38_conv->dst_t38_info.packet_lost = 0;
 		p_t38_conv->dst_t38_info.burst_lost = 0;
@@ -724,6 +737,8 @@ proto_register_t38(void)
 	/* Register reassemble tables for HDLC */
 	reassembly_table_register(&data_reassembly_table,
                               &addresses_reassembly_table_functions);
+
+	register_init_routine(t38_init_routine);
 
 	t38_tap = register_tap("t38");
 
