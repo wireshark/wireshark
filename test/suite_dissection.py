@@ -166433,6 +166433,38 @@ class TestDissectTrdp:
         assert 'GError set over the top' not in proc.stderr
         assert 'TRDP' in proc.stdout
 
+    def test_trdp_depth_leak(self, cmd_tshark, capture_file, test_env):
+        '''trdp_depth_leak.pcap.gz (generator trdp/mktrdp_depth.py): frame 1
+        is one TCP segment with a complete CSTINFO PDU, 180 PDUs cut inside
+        the nested dataset VEHICLE_INFO and a second complete PDU; frame 2 is
+        a complete PDU alone. Before "TRDP: Bound the dataset recursion
+        without the global depth counter" every cut PDU left its nesting
+        levels raised, which ran into the dissection depth limit and its
+        assertion. Now tshark finishes, the 180 cut PDUs are malformed, the
+        complete ones decode the vehicle (cstTopoCnt), and one pass gives the
+        same as -2.'''
+        def run(*passes):
+            return subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('trdp_depth_leak.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-etrdp.comid',
+                    '-etrdp.pdu.CONSIST_INFO.cstTopoCnt',
+                    '-etrdp.pdu.VEHICLE_INFO.vehId', '-e_ws.col.protocol',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        lines = run()
+        assert lines == run('-2')
+        assert len(lines) == 2
+        frame1 = lines[0].split('\t')
+        assert frame1[1].split(',') == ['2'] * 182
+        assert frame1[2].split(',') == ['5', '5']
+        assert len(frame1[3].split(',')) == 182
+        assert lines[1].split('\t') == ['2', '2', '5', 'VEH', 'TRDP']
+        messages = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('trdp_depth_leak.pcap.gz'),
+                '-Tfields', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+        assert messages[0].split(',') == ['Malformed Packet (Exception occurred)'] * 180
+        assert messages[1] == ''
+
 
 class TestDissectTrel:
     '''TREL (Thread Radio Encapsulation Link) from the synthetic capture
