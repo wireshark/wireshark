@@ -165782,6 +165782,37 @@ class TestDissectTnsCoverage:
         assert 'Header length 0 is below the minimum of 8' in stdout
         assert 'More than 100000 columns without data in one packet, stopping' in stdout
 
+    def test_tns_budgets(self, cmd_tshark, capture_file, test_env):
+        '''tns_budgets.pcap.gz, in one and two passes. A describe of 500
+        columns without data and packets of one-byte row tokens: 100 rows
+        (frames 3 and 4) are fine, 250 rows (frame 5) stop after 201 rows
+        with the expert info that the budget of 100000 empty columns of one
+        packet is used up (before "TNS: Budget empty column items per
+        packet" every row token started again with a new budget). Frame 7
+        has 300 two-byte TTC messages that all decode. Frame 10 has rows
+        whose column value starts with the NULL marker 0xFF: shown as NULL.'''
+        cap = capture_file('tns_budgets.pcap.gz')
+        for out in self.tshark(cmd_tshark, test_env, cap, '-Tfields', '-eframe.number',
+                '-etns.data_id', '-Y', 'frame.number in {3, 4, 5, 7}',
+                passes=((), ('-2',))):
+            lines = [l.split('\t') for l in out.splitlines()]
+            assert [l[0] for l in lines] == ['3', '4', '5', '7']
+            ids = {l[0]: l[1].split(',') for l in lines}
+            assert {k: len(v) for k, v in ids.items()} == {'3': 100, '4': 100, '5': 201, '7': 300}
+            assert set(ids['3'] + ids['4'] + ids['5']) == {'0x00000007'}
+            assert set(ids['7']) == {'0x0000000e'}
+        for out in self.tshark(cmd_tshark, test_env, cap, '-Y', '_ws.expert.message || _ws.malformed',
+                '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                passes=((), ('-2',))):
+            assert out.splitlines() == [
+                '5\tMore than 100000 columns without data in one packet, stopping']
+        for out in self.tshark(cmd_tshark, test_env, cap, '-V', '-Y', 'frame.number == 10',
+                passes=((), ('-2',))):
+            assert 'Column 1 (VARCHAR): NULL' in out
+            assert 'Column 2 (VARCHAR): abc' in out
+            assert 'Column 1 (VARCHAR): hi' in out
+            assert 'Column 2 (VARCHAR): NULL' in out
+
 
 class TestDissectTpkt:
     '''TPKT (RFC 1006, TCP port 102 and the RDP heuristic on 3389) and
