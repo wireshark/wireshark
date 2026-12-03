@@ -147,10 +147,6 @@ static expert_field ei_camel_bcd_not_digit;
 #define MAX_SSN 254
 static range_t *global_ssn_range;
 static dissector_handle_t  camel_handle;
-static dissector_handle_t  camel_v1_handle;
-static dissector_handle_t  camel_v2_handle;
-static dissector_handle_t  camel_v3_handle;
-static dissector_handle_t  camel_v4_handle;
 /* Handles for the BER OID registrations: ACSE and PRES pass their own
  * private data, which is not a tcap_private_t. */
 static dissector_handle_t  camel_v1_ber_handle;
@@ -1539,10 +1535,10 @@ void proto_register_camel(void) {
   proto_camel = proto_register_protocol("Camel", "CAMEL", "camel");
 
   camel_handle = register_dissector("camel", dissect_camel, proto_camel);
-  camel_v1_handle = register_dissector("camel-v1", dissect_camel_v1, proto_camel);
-  camel_v2_handle = register_dissector("camel-v2", dissect_camel_v2, proto_camel);
-  camel_v3_handle = register_dissector("camel-v3", dissect_camel_v3, proto_camel);
-  camel_v4_handle = register_dissector("camel-v4", dissect_camel_v4, proto_camel);
+  register_dissector("camel-v1", dissect_camel_v1, proto_camel);
+  register_dissector("camel-v2", dissect_camel_v2, proto_camel);
+  register_dissector("camel-v3", dissect_camel_v3, proto_camel);
+  register_dissector("camel-v4", dissect_camel_v4, proto_camel);
   camel_v1_ber_handle = create_dissector_handle(dissect_camel_v1_ber, proto_camel);
   camel_v2_ber_handle = create_dissector_handle(dissect_camel_v2_ber, proto_camel);
   camel_v3_ber_handle = create_dissector_handle(dissect_camel_v3_ber, proto_camel);
