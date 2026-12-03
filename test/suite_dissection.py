@@ -148212,6 +148212,29 @@ class TestDissectSita:
             '24\tRemote\t0x55\t0x03\tFalse\tFalse\tFalse\t\t',
         ]
 
+    def test_sita_exported_pdu_no_pseudo_header(self, cmd_tshark, capture_file, test_env):
+        '''sita_epdu_pseudoheader.pcapng: frame 1 is a SITA record (LAPB
+        SABM) and decodes with its pseudo header; frame 2 is an Exported PDU
+        record that names the sita dissector. It is not a SITA record, so
+        it has no SITA protocol, signals or errors, no UNKNOWN or LAPB
+        decoding and its four octets are left as data (it showed a made-up
+        SITA header of zeroes with "IOP protocol number: 0"). One pass and
+        -2 are the same.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sita_epdu_pseudoheader.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-esita.signals',
+                    '-esita.errors.protocol', '-edata.len', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert rows == [
+                ['1', 'LAPB', '0x1f', '0x01', '', ''],
+                ['2', '', '', '', '4', ''],
+            ]
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectSkinny:
     '''SKINNY (Cisco Skinny Client Control Protocol) on TCP port 2000 from
