@@ -154489,6 +154489,55 @@ class TestDissectSsh:
                 '-Y', 'frame.number in {311, 312}', '-2')
         assert rows == [['311', '0'], ['312', '0']]        # 0 = bad checksum
 
+    def test_ssh_robustness(self, cmd_tshark, capture_file, test_env):
+        '''ssh_robustness.pcapng.gz has five connections (generator
+        test/captures/generators/ssh/mkssh_robust.py; the Decryption Secrets
+        Block holds placeholder bytes, nothing is encrypted). Connection 1
+        (frames 4-15, cipher none): CHANNEL_DATA before its channel exists
+        and an SFTP message split over two CHANNEL_DATA do not crash in one
+        and two passes (frame 12 is decoded as SFTP only on the second pass,
+        when the channel is known; frame 15 is SSH_FXP_INIT). Connection 2 (frames
+        19-27): a second KEXDH_REPLY that picks another cipher still
+        dissects. Connection 3 (frame 36): six KEXDH_REPLY in one segment
+        with a private key entry all decode. Connection 4 (frames 40-48):
+        the key exchange decodes with 300 colliding cookies in the secrets
+        block (the keys cannot be observed without real ciphertext).
+        Connection 5 (frames 52-55): 300 SSH_MSG_IGNORE records in each of
+        two segments. No frame is malformed.'''
+        cap = capture_file('ssh_robustness.pcapng.gz')
+        fields = ('frame.number', 'ssh.message_code', '_ws.malformed',
+                  'ssh.channel_request_name', '_ws.col.info')
+
+        def rows(*opts):
+            out = subprocess.check_output((cmd_tshark, *opts, '-r', cap, '-Y', 'ssh',
+                    '-Tfields', '-Eoccurrence=a', '-Eseparator=|',
+                    *(a for f in fields for a in ('-e', f))),
+                    encoding='utf-8', env=test_env, timeout=120)
+            return {int(r[0]): r for r in (l.split('|') for l in out.splitlines())}
+
+        first = rows()
+        second = rows('-2')
+        # Frame 12 is CHANNEL_DATA for a channel that a later frame creates:
+        # on the second pass the channel is known and the data is SFTP.
+        assert first[12][4].endswith('Channel Data')
+        assert second[12][4].endswith('Channel Data, SSH_FXP_INIT')
+        second[12] = first[12]
+        assert second == first
+        assert all(r[2] == '' for r in first.values())
+
+        def codes(lo, hi):
+            return [first[i][1] for i in range(lo, hi + 1) if first[i][1]]
+
+        assert codes(6, 11) == ['20', '20', '30', '31', '21', '21']
+        assert first[13][3] == 'subsystem'
+        assert first[15][4] == 'Client: SSH_FXP_INIT'
+        assert codes(21, 27) == ['20', '20', '30', '31', '20', '31', '21']
+        assert first[36][1] == ','.join(['31'] * 6)
+        assert codes(42, 47) == ['20', '20', '30', '31', '21', '21']
+        assert first[48][4] == 'Client: Encrypted packet (len=80)'
+        for i in (54, 55):
+            assert first[i][1] == ','.join(['2'] * 300)
+
 
 class TestDissectSstp:
     '''SSTP (MS-SSTP) reached through HTTP SSTP_DUPLEX_POST, from the
