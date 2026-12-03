@@ -151992,6 +151992,29 @@ class TestDissectSocks:
             '234\tSocks\tVersion: 5, Remote Port: 80',
         ]
 
+    def test_socks_command_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''The PING and TRACEROUTE frames of socks_coverage.pcapng.gz (131-134
+        and 143-146) have the same Info column in one pass and with -2: the
+        command is kept per frame, so the request and response show their
+        own command and the later frames the one of the conversation at
+        that point (the first pass showed the request without "Ping Req"
+        and -2 differed). A UDP associate datagram (116, 121, 122) is the
+        same in both passes too.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('socks_coverage.pcapng.gz'),
+                    '-Y', ('frame.number in {116, 121, 122, 131, 132, 133, 134, '
+                           '143, 144, 145, 146}'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            rows = stdout.splitlines()
+            assert len(rows) == 11
+            assert rows[3] == '131\tVersion: 5, Ping Req Command Request - Ping'
+            assert rows[7] == '143\tVersion: 5, Traceroute Req Command Request - Traceroute'
+            results.append(rows)
+        assert results[0] == results[1]
+
 
 class TestDissectSolaredge:
     '''SolarEdge monitoring protocol from the synthetic capture
