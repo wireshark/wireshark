@@ -398,7 +398,7 @@ dissect_S101(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     uint16_t crc_data;
     uint64_t msgLength = 0;
     uint16_t crc;
-    uint8_t start, slot, message, version, dtd, command, flags = 0xFF, app_bytes[APP_BYTES_LEN];
+    uint8_t start, slot, message, version, dtd, command, flags = 0xFF, app_bytes[APP_BYTES_LEN] = {0};
 
     /* Check that the packet is long enough for it to belong to us. */
     len = tvb_reported_length(tvb);
