@@ -148020,6 +148020,81 @@ class TestDissectSip:
         assert lines == ['85\tSIP/sipfrag', '99\tSIP/XML', '103\tSIP/SDP/ISUP(ITU)',
                          '112\tSIP/XML', '114\tSIP/XML', '115\tSIP/XML']
 
+    def test_sip_request_matching_and_via(self, cmd_tshark, capture_file, test_env):
+        '''sip_robustness.pcap.gz frames 1-6 (fixes "SIP: Hash all fields
+        that the request lookup compares" and "SIP: Bound the Via oc-seq
+        search to the parameter"). Requests, retransmissions and responses
+        with one Call-ID from two source ports of one host: frame 2 is a
+        resend of 1, frame 6 of 3 (not of 1), the responses 4 and 5 belong
+        to the requests 3 and 1 by port. The Via oc-seq parameters of frame
+        1 (1700000000.250000 and 12.500000) are shown with seconds and
+        microseconds taken from their own parts. One pass and two passes
+        agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sip_robustness.pcap.gz'),
+                    '-Y', 'frame.number <= 6', '-Tfields', '-Eoccurrence=a',
+                    '-eframe.number', '-esip.resend', '-esip.resend-original',
+                    '-esip.response-request', '-esip.Via.oc_seq', '-esip.Via.oc_seq.ts',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert rows[0] == ['1', 'False', '', '', '1700000000.250000,12.500000',
+                               '2023-11-14T22:13:20.250000000Z,1970-01-01T00:00:12.500000000Z']
+            assert rows[1][:4] == ['2', 'True', '1', '']
+            assert rows[2][:4] == ['3', 'False', '', '']
+            assert rows[3][:4] == ['4', 'False', '', '3']
+            assert rows[4][:4] == ['5', 'False', '', '1']
+            assert rows[5][:4] == ['6', 'True', '3', '']
+
+    def test_sip_inflated_bodies(self, cmd_tshark, capture_file, test_env):
+        '''sip_robustness.pcap.gz frames 7-9 (fix "SIP: Limit the inflated
+        size of message bodies per frame"): a deflate body, a gzip body and a
+        deflated message/sip whose own body is deflated again still inflate
+        and decode as text. The 16 MiB budget is too large for a small
+        capture; this checks that valid compressed data still decodes, in
+        one and two passes.'''
+        out = subprocess.check_output((cmd_tshark, '-v'), encoding='utf-8', env=test_env)
+        if '+zlib' not in out:
+            pytest.skip('tshark was built without zlib')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sip_robustness.pcap.gz'),
+                    '-Y', 'frame.number in {7, 8, 9}', '-Tfields', '-Eoccurrence=a',
+                    '-eframe.number', '-etext', '-esip.Content-Encoding',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '7\tTimestamps,Hello deflate\tdeflate',
+                '8\tTimestamps,Hello gzip\tgzip',
+                '9\tTimestamps,Hello nested\tdeflate,deflate',
+            ]
+
+    def test_sip_message_state(self, cmd_tshark, capture_file, test_env):
+        '''sip_robustness.pcap.gz frames 10-16 (fix "SIP: Fix several
+        decoding and state bugs"). Frame 14 is one TCP segment with a
+        retransmission of the request of frame 13 followed by a new request:
+        sip.resend is True,False and sip.resend-original 13 in one pass and
+        in two passes. Frame 16 is an SCTP packet with six messages: four with
+        a one octet application/cbor body that throws an exception, then two
+        text/plain bodies that must still be decoded (the dissection depth
+        is restored), and none is reported as nested too deeply.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sip_robustness.pcap.gz'),
+                    '-Y', 'frame.number in {13, 14}', '-Tfields', '-Eoccurrence=a',
+                    '-eframe.number', '-esip.resend', '-esip.resend-original',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['13\tFalse\t', '14\tTrue,False\t13']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sip_robustness.pcap.gz'),
+                    '-Y', 'frame.number == 16', '-Tfields', '-Eoccurrence=a',
+                    '-eframe.number', '-etext', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            frame, text, expert = stdout.rstrip('\n').split('\t')
+            assert frame == '16'
+            assert text == 'Hello 4,Hello 5'
+            assert 'nested too deeply' not in expert
+            assert expert.count('Malformed Packet (Exception occurred)') == 4
+
 
 class TestDissectSipfrag:
     '''SIPFRAG (message/sipfrag bodies) from the synthetic capture
