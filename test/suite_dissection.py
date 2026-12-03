@@ -150327,6 +150327,35 @@ class TestDissectSmpte291Vanc:
             '129\tst2016_3', '130\tst334_2', '131\tst2031', '132\top47',
         ]
 
+    def test_smpte_291_vanc_st2010_passes(self, cmd_tshark, capture_file, test_env):
+        '''smpte_291_vanc_st2010_passes.pcap.gz (Exported PDU "st2110_40"):
+        frame 1 has two complete ST 2010 messages (first and last fragment
+        each), so both are reassembled in the same frame (19 octets, two
+        fragments each); frame 2 is an orphan following fragment with
+        its expert info; frames 3 and 4 are one message in two fragments,
+        reassembled in frame 4. One pass and -2 show the same lengths,
+        fragment counts and expert infos (with -2 the second message of
+        frame 1 was lost, and the orphan was shown as part of a
+        reassembly), and with -2 frame 3 points to frame 4.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('smpte_291_vanc_st2010_passes.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-est2010.reassembled.length',
+                    '-est2010.fragment.count', '-e_ws.expert.message',
+                    '-est2010.reassembled.in',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[:4] for r in rows] == [
+                ['1', '19,19', '2,2', ''],
+                ['2', '', '', 'Following ST 2010 fragment seen without a preceding first fragment'],
+                ['3', '', '', ''],
+                ['4', '19', '2', ''],
+            ]
+            results.append(rows)
+        assert [r[:4] for r in results[0]] == [r[:4] for r in results[1]]
+        assert results[1][2][4] == '4'
+
 
 class TestDissectSmrse:
     # Fields of the SMRSE address, in the order they appear
