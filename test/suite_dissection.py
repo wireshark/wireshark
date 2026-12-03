@@ -158910,6 +158910,28 @@ class TestDissectTeap:
         assert types.split(',') == ['9'] * 15
         assert message == 'TEAP TLVs nested too deeply'
 
+    def test_teap_depth_restored(self, cmd_tshark, capture_file, test_env):
+        '''teap_robustness.pcap.gz (Diameter over TCP, generator
+        teap/mkteap_robust.py): one Diameter message with 17 EAP-Payload
+        AVPs whose TEAP outer TLV is one octet long (the TLV header read
+        throws, Diameter catches it per AVP) and a last one with a valid
+        Result TLV (Success). The nesting counters used to leak with every
+        throwing AVP, so the last TEAP message was reported as "TEAP TLVs
+        nested too deeply"; it decodes normally. One pass only: the EAP
+        identifier state of the second pass of -2 is another matter (the
+        AVPs are shown as retransmissions and not passed to TEAP).'''
+        cap = capture_file('teap_robustness.pcap.gz')
+        stdout = subprocess.check_output((cmd_tshark, '-r', cap, '-Tfields',
+                '-e_ws.expert.message', '-eteap.tlv.type', '-eteap.status',
+                '-Eoccurrence=a', '-Eaggregator=|',
+            ), encoding='utf-8', env=test_env)
+        messages, tlv_type, status = stdout.rstrip('\n').split('\t')
+        messages = messages.split('|')
+        assert messages.count('Malformed Packet (Exception occurred)') == 17
+        assert all('nested too deeply' not in m for m in messages)
+        assert tlv_type == '3' and status == '1'
+
+
 
 class TestDissectTecmp:
     CAPTURE = 'tecmp_coverage.pcap.gz'
