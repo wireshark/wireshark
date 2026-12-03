@@ -1220,7 +1220,9 @@ dissect_ttl_segmented_message_entry(tvbuff_t* tvb, packet_info* pinfo, proto_tre
 
             if (frame_num == 0) {
                 // New fragment header, check if we have a reassembly in progress
-                if (fh && !(fh->flags & FD_DEFRAGMENTED)) {
+                // (the state is only changed on the first pass: this branch is also taken later
+                // when the first pass did not get to store the info for the frame)
+                if (!PINFO_FD_VISITED(pinfo) && fh && !(fh->flags & FD_DEFRAGMENTED)) {
                     // If we're here, we were missing fragments
                     tvbuff_t *old_tvb = fragment_delete(&ttl_reassembly_table, pinfo, reasm_key, NULL);
                     if (old_tvb) {
@@ -1235,13 +1237,15 @@ dissect_ttl_segmented_message_entry(tvbuff_t* tvb, packet_info* pinfo, proto_tre
                 proto_tree_add_item_ret_uint(tree, hf_ttl_trace_data_entry_segment_type, tvb, offset, 4, ENC_LITTLE_ENDIAN, &segment_type);
                 offset += 4;
 
-                new_info = g_new(ttl_segmented_info_t, 1);
-                new_info->full_size = segment_size;
-                new_info->type = segment_type;
+                if (!PINFO_FD_VISITED(pinfo)) {
+                    new_info = g_new(ttl_segmented_info_t, 1);
+                    new_info->full_size = segment_size;
+                    new_info->type = segment_type;
 
-                g_hash_table_insert(segmented_frames_info_ht, GUINT_TO_POINTER(reasm_key), new_info);
+                    g_hash_table_insert(segmented_frames_info_ht, GUINT_TO_POINTER(reasm_key), new_info);
+                }
 
-                more_frag = new_info->full_size > tvb_reported_length_remaining(tvb, offset);
+                more_frag = segment_size > tvb_reported_length_remaining(tvb, offset);
             }
             else {
                 new_info = g_hash_table_lookup(segmented_frames_info_ht, GUINT_TO_POINTER(reasm_key));
@@ -1257,7 +1261,7 @@ dissect_ttl_segmented_message_entry(tvbuff_t* tvb, packet_info* pinfo, proto_tre
                 p_set_proto_data(wmem_file_scope(), pinfo, proto_ttl, depth, stored_info);
             }
 
-            if (!more_frag) {
+            if (!more_frag && !PINFO_FD_VISITED(pinfo)) {
                 // We have all the fragments, we don't need the entry from the segmented table anymore
                 g_hash_table_remove(segmented_frames_info_ht, GUINT_TO_POINTER(reasm_key));
             }
