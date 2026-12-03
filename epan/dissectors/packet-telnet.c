@@ -1424,6 +1424,9 @@ dissect_vmware_subopt(packet_info *pinfo _U_, const char *optname _U_, tvbuff_t 
   case VMWARE_UNKNOWN_SUBOPTION_RCVD_1:
   case VMWARE_UNKNOWN_SUBOPTION_RCVD_2:
     /* Data: suboption */
+    if (len < 1) {
+      break;
+    }
     proto_tree_add_item(tree, hf_telnet_vmware_unknown_subopt_code, tvb, offset, 1, ENC_NA);
     offset++;
     len--;
@@ -1535,6 +1538,9 @@ dissect_vmware_subopt(packet_info *pinfo _U_, const char *optname _U_, tvbuff_t 
 
   case VMWARE_DO_PROXY:
     /* Data: direction serviceUri */
+    if (len < 1) {
+      break;
+    }
     proto_tree_add_item(tree, hf_telnet_vmware_proxy_direction, tvb, offset, 1, ENC_ASCII);
     offset++;
     len--;
