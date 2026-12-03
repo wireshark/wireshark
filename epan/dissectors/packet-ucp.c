@@ -834,44 +834,57 @@ ucp_handle_string(proto_tree *tree, tvbuff_t *tvb, int field, unsigned *offset)
     return ti;
 }
 
+/*
+ * Flush a run of decoded bytes (7-bit GSM default alphabet) to the string.
+ */
+static void
+ucp_flush_ira_bytes(wmem_strbuf_t *strbuf, packet_info *pinfo, GByteArray *bytes)
+{
+    if (bytes->len > 0) {
+        char *strval = (char*)get_ts_23_038_7bits_string_unpacked(pinfo->pool, bytes->data, bytes->len);
+        wmem_strbuf_append(strbuf, strval);
+        g_byte_array_set_size(bytes, 0);
+    }
+}
+
 static void
 ucp_handle_IRAstring(proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, int field, unsigned *offset)
 {
     GByteArray    *bytes;
     wmem_strbuf_t *strbuf;
-    char          *strval = NULL;
-    unsigned      idx, len;
+    unsigned      idx, len, i;
     bool          idx_found;
-    unsigned      tmpoff;
 
     idx_found = tvb_find_uint8_remaining(tvb, *offset, '/', &idx);
     if (!idx_found) {
         /* Force the appropriate exception to be thrown. */
-        tvb_ensure_bytes_exist(tvb, *offset, idx - *offset + 1);
+        len = tvb_captured_length_remaining(tvb, *offset);
+        tvb_ensure_bytes_exist(tvb, *offset, len + 1);
+        return;
     }
 
     len = idx - *offset;
-    bytes = g_byte_array_sized_new(len);
-    if (tvb_get_string_bytes(tvb, *offset, len, ENC_ASCII|ENC_STR_HEX|ENC_SEP_NONE, bytes, &tmpoff)) {
-        strval = (char*)get_ts_23_038_7bits_string_unpacked(pinfo->pool, bytes->data, bytes->len);
-    }
-    strbuf = wmem_strbuf_new(pinfo->pool, strval);
-    while ((tmpoff + 1) < idx) {
-        wmem_strbuf_append_unichar_repl(strbuf);
-        tmpoff += 2;
-        if ((tmpoff + 1) >= idx) break;
-        bytes = g_byte_array_set_size(bytes, 0);
-        if (tvb_get_string_bytes(tvb, tmpoff, idx-tmpoff, ENC_ASCII|ENC_STR_HEX|ENC_SEP_NONE, bytes, &tmpoff)) {
-            strval = (char*)get_ts_23_038_7bits_string_unpacked(pinfo->pool, bytes->data, bytes->len);
-            wmem_strbuf_append(strbuf, strval);
-        }
-    }
-    if (tmpoff < idx) {
-        /* Odd string length, which is impossible and indicates an error. */
-        wmem_strbuf_append_unichar_repl(strbuf);
-    }
-    g_byte_array_free(bytes, true);
+    strbuf = wmem_strbuf_new(pinfo->pool, NULL);
     if (len > 0) {
+        /* Decode the field once, in a single pass over its bytes. */
+        const uint8_t *s = tvb_get_ptr(tvb, *offset, len);
+        bytes = g_byte_array_sized_new(len / 2);
+        for (i = 0; i + 1 < len; i += 2) {
+            if (g_ascii_isxdigit(s[i]) && g_ascii_isxdigit(s[i + 1])) {
+                uint8_t b = (uint8_t)((g_ascii_xdigit_value(s[i]) << 4) |
+                                      g_ascii_xdigit_value(s[i + 1]));
+                g_byte_array_append(bytes, &b, 1);
+            } else {
+                ucp_flush_ira_bytes(strbuf, pinfo, bytes);
+                wmem_strbuf_append_unichar_repl(strbuf);
+            }
+        }
+        ucp_flush_ira_bytes(strbuf, pinfo, bytes);
+        g_byte_array_free(bytes, true);
+        if (i < len) {
+            /* Odd string length, which is impossible and indicates an error. */
+            wmem_strbuf_append_unichar_repl(strbuf);
+        }
         proto_tree_add_string(tree, field, tvb, *offset,
                               len, wmem_strbuf_finalize(strbuf));
     }
@@ -1810,8 +1823,13 @@ get_ucp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U
 
     offset = offset + 4;
     for (i = 0; i < UCP_LEN_LEN; i++) { /* Length       */
-        intval = 10 * intval +
-            (tvb_get_uint8(tvb, offset) - '0');
+        uint8_t c = tvb_get_uint8(tvb, offset);
+        if (!g_ascii_isdigit(c)) {
+            /* Not a valid LEN field; a length below the header size
+             * makes tcp_dissect_pdus() report a bounds error. */
+            return 1;
+        }
+        intval = 10 * intval + (c - '0');
         offset++;
     }
 
@@ -1850,6 +1868,13 @@ dissect_ucp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
     if (tvb_get_uint8(tvb, 0) != UCP_STX){
         proto_tree_add_expert_remaining(tree, pinfo, &ei_ucp_stx_missing, tvb, 0);
         return tvb_captured_length(tvb);
+    }
+
+    for (i = 0; i < UCP_LEN_LEN; i++) {
+        if (!g_ascii_isdigit(tvb_get_uint8(tvb, UCP_LEN_OFFSET + i))) {
+            proto_tree_add_expert_remaining(tree, pinfo, &ei_ucp_intstring_invalid, tvb, 0);
+            return tvb_captured_length(tvb);
+        }
     }
 
     /* Get data needed for dissect_ucp_common */
@@ -2042,6 +2067,11 @@ dissect_ucp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
     if ((tvb_get_uint8(tvb, 0)                            != UCP_STX) ||
         (tvb_get_uint8(tvb, UCP_TRN_OFFSET + UCP_TRN_LEN) != '/') ||
         (tvb_get_uint8(tvb, UCP_LEN_OFFSET + UCP_LEN_LEN) != '/') ||
+        !g_ascii_isdigit(tvb_get_uint8(tvb, UCP_LEN_OFFSET)) ||
+        !g_ascii_isdigit(tvb_get_uint8(tvb, UCP_LEN_OFFSET + 1)) ||
+        !g_ascii_isdigit(tvb_get_uint8(tvb, UCP_LEN_OFFSET + 2)) ||
+        !g_ascii_isdigit(tvb_get_uint8(tvb, UCP_LEN_OFFSET + 3)) ||
+        !g_ascii_isdigit(tvb_get_uint8(tvb, UCP_LEN_OFFSET + 4)) ||
         (tvb_get_uint8(tvb, UCP_O_R_OFFSET + UCP_O_R_LEN) != '/') ||
         (tvb_get_uint8(tvb, UCP_OT_OFFSET  + UCP_OT_LEN)  != '/'))
         return false;
