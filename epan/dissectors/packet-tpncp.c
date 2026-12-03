@@ -147,27 +147,41 @@ dissect_tpncp_data(unsigned data_id, packet_info *pinfo, tvbuff_t *tvb, proto_tr
             break;
         case TPNCP_SECURITY_OFFSET: {
             const uint32_t sec_offset = tvb_get_uint32(tvb, *offset, encoding);
-            if (sec_offset > 0 && open_channel_start >= 0)
-                security_offset = open_channel_start + sec_offset;
+            if (sec_offset > 0 && open_channel_start >= 0 && sec_offset <= (uint32_t)(G_MAXINT - open_channel_start))
+                security_offset = open_channel_start + (int)sec_offset;
             break;
         }
         case TPNCP_SECURITY_START:
-            *offset = security_offset;
+            /* Without a (valid) offset the section is not moved: do not go back to 0 */
+            if (security_offset > 0)
+                *offset = security_offset;
             open_channel_start = -1;
             security_offset = 0;
             break;
         case RTP_STATE_OFFSET:
             rtp_state_offset = tvb_get_int32(tvb, *offset, encoding);
-            if (rtp_state_offset > 0)
-                rtp_state_offset += initial_offset + 4; /* The offset starts after CID */
+            if (rtp_state_offset > 0) {
+                if (rtp_state_offset <= G_MAXINT - (initial_offset + 4))
+                    rtp_state_offset += initial_offset + 4; /* The offset starts after CID */
+                else
+                    rtp_state_offset = 0;
+            }
             break;
         case RTP_STATE_START:
-            *offset = rtp_state_offset;
-            rtp_state_offset = 0;
             if (rtp_tx_state_offset == 0) {
-                rtp_state_size = (tvb_reported_length_remaining(tvb, *offset) - 4) / 2;
+                unsigned rtp_remaining;
+                if (rtp_state_offset <= 0) {
+                    /* No (valid) offset: do not go back to 0 */
+                    rtp_state_offset = 0;
+                    break;
+                }
+                *offset = rtp_state_offset;
+                rtp_state_offset = 0;
+                rtp_remaining = tvb_reported_length_remaining(tvb, *offset);
+                rtp_state_size = rtp_remaining >= 4 ? (int)((rtp_remaining - 4) / 2) : 0;
                 rtp_tx_state_offset = *offset + rtp_state_size;
             } else {
+                rtp_state_offset = 0;
                 *offset = rtp_tx_state_offset;
                 rtp_tx_state_offset += rtp_state_size;
             }
@@ -350,9 +364,17 @@ static unsigned
 get_tpncp_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
     uint32_t plen;
+    unsigned encoding;
+
+    /* The header up to the ID, which gives the byte order, must be available */
+    if (!tvb_bytes_exist(tvb, offset, 10))
+        return 0;
+
+    /* Same byte order detection as in dissect_tpncp() */
+    encoding = tvb_get_ntohs(tvb, offset + 8) == 0 ? ENC_BIG_ENDIAN : ENC_LITTLE_ENDIAN;
 
     /* Get the length of the TPNCP packet. */
-    plen = tvb_get_ntohs(tvb, offset + 2) + 0xffff * tvb_get_uint8(tvb, offset + 6);
+    plen = tvb_get_uint16(tvb, offset + 2, encoding) + 0xffff * tvb_get_uint8(tvb, offset + 6);
 
     /* Length does not include the version+length field. */
     plen += 4;
@@ -379,12 +401,28 @@ dissect_tpncp_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
     return tvb_reported_length(tvb);
 }
 
+/* Dissect as TPNCP with pinfo->srcport set to the given port, restored also after an exception. */
+static int
+dissect_tpncp_with_srcport(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t port)
+{
+    uint32_t orig_port = pinfo->srcport;
+    volatile int res = 0;
+
+    pinfo->srcport = port;
+    TRY {
+        res = dissect_tpncp(tvb, pinfo, tree, NULL);
+    }
+    FINALLY {
+        pinfo->srcport = orig_port;
+    }
+    ENDTRY;
+    return res;
+}
+
 static int
 dissect_acdr_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
-    int res = 0;
     acdr_dissector_data_t *acdr_data = (acdr_dissector_data_t *) data;
-    uint32_t orig_port = pinfo->srcport;
 
     if (acdr_data == NULL)
         return 0;
@@ -397,18 +435,13 @@ dissect_acdr_event(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
     // differentiate command from event:
     // if (pinfo->srcport == UDP_PORT_TPNCP_TRUNKPACK) -> Event
     // so for proper dissection we want to imitate this behaviour
-    pinfo->srcport = UDP_PORT_TPNCP_TRUNKPACK;
-    res = dissect_tpncp(tvb, pinfo, tree, NULL);
-    pinfo->srcport = orig_port;
-    return res;
+    return dissect_tpncp_with_srcport(tvb, pinfo, tree, UDP_PORT_TPNCP_TRUNKPACK);
 }
 
 static int
 dissect_acdr_tpncp_by_tracepoint(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     acdr_dissector_data_t *acdr_data = (acdr_dissector_data_t *) data;
-    uint32_t orig_port = pinfo->srcport;
-    int res = 0;
 
     if (acdr_data == NULL)
         return 0;
@@ -419,13 +452,9 @@ dissect_acdr_tpncp_by_tracepoint(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
     // so for proper dissection we want to imitate this behaviour
 
     if (acdr_data->trace_point == Host2Net) // event
-        pinfo->srcport = UDP_PORT_TPNCP_TRUNKPACK;
-    else // Net2Host ->command
-        pinfo->srcport = UDP_PORT_TPNCP_TRUNKPACK + 1;
-
-    res = dissect_tpncp(tvb, pinfo, tree, NULL);
-    pinfo->srcport = orig_port;
-    return res;
+        return dissect_tpncp_with_srcport(tvb, pinfo, tree, UDP_PORT_TPNCP_TRUNKPACK);
+    // Net2Host ->command
+    return dissect_tpncp_with_srcport(tvb, pinfo, tree, UDP_PORT_TPNCP_TRUNKPACK + 1);
 }
 
 /*---------------------------------------------------------------------------*/
