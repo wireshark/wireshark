@@ -158666,6 +158666,30 @@ class TestDissectTds:
             '194\t0\t0x08\t', '195\t0\t0x04\t',
         ]
 
+    def test_tds_robustness(self, cmd_tshark, capture_file, test_env):
+        '''Crafted tokens followed by valid ones, from tds_robustness.pcap.gz,
+        in one and two passes. Frame 4: a COLMETADATA stops at an encrypted
+        column whose CryptoMetadata has an unknown base type ("Invalid data
+        type") and the ROW token after it decodes only the one column that
+        was filled in; frame 5: an encrypted column with a known base type
+        decodes both fields. Frames 6 and 8: NVARCHAR(max) with chunks is
+        fine; frame 7: a chunk length of 0xFFFFFFFF gives the invalid PLP
+        length expert info and ends the packet. Frame 14: four ROW tokens of
+        a cursor decode; frame 20: a ROW token of a column of type NULL takes
+        no bytes and gives tds.row.empty instead of being decoded for every
+        byte. Only frames 7 and 20 are malformed.'''
+        for passes in ((), ('-2',)):
+            def fields(display_filter, *names, passes=passes):
+                return self.tds_fields(cmd_tshark, capture_file, test_env, display_filter,
+                                       *names, passes=passes, capture='tds_robustness.pcap.gz')
+            assert fields('_ws.malformed') == ['7', '20']
+            assert fields('tds.invalid_plp_length') == ['7']
+            assert fields('tds.row.empty') == ['20']
+            assert fields('tds.row.field', 'tds.row.field') == [
+                '4\t1', '5\t1,1', '14\t1,1,1,1', '20\t1']
+            assert fields('_ws.expert.message && !_ws.malformed', '_ws.expert.message') == [
+                '4\tInvalid data type']
+
 
 class TestDissectTeamspeak2:
     '''TeamSpeak 2 over UDP 8767 from the synthetic capture
