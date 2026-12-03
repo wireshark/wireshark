@@ -144308,6 +144308,32 @@ class TestDissectSbus:
             ]
             assert stdout.splitlines()[1].split('\t')[3] != ''
 
+    def test_sbus_matching_and_retry(self, cmd_tshark, capture_file, test_env):
+        '''sbus_robust.pcap.gz: eight requests from eight source ports whose
+        sum of conversation index and sequence number is constant (they
+        used to share one hash value), answered in reverse order. Every
+        response is matched to the request of its own port (the matching
+        request numbers are shown on the second pass as response_in), and a
+        request repeated with the same sequence number (frames 17-18) is
+        marked as a retry only at frame 18, in one pass and in two.'''
+        def run(*passes):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sbus_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-esbus.response_to', '-esbus.response_in',
+                    '-esbus.request_in', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            return [l.split('\t') for l in stdout.splitlines()]
+        for passes in ((), ('-2',)):
+            lines = run(*passes)
+            assert len(lines) == 19
+            assert [l[1] for l in lines[8:16]] == ['8', '7', '6', '5', '4', '3', '2', '1']
+            assert [l[3] for l in lines] == [''] * 17 + ['17', '']
+            assert [l[4] for l in lines] == [''] * 17 + ['Repeated telegram (due to timeout?)', '']
+            assert lines[18][1] == '17'
+        lines = run('-2')
+        assert [l[2] for l in lines[:8]] == ['16', '15', '14', '13', '12', '11', '10', '9']
+        assert lines[16][2] == '19' and lines[17][2] == '19'
+
 
 class TestDissectSccp:
     '''SCCP in MTP3 (link type 141) and as bare SCCP (link type 142) from the
