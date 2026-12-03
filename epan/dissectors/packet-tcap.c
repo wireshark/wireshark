@@ -3632,9 +3632,9 @@ dissect_tcap_param(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, int offset
         if (depth >= TCAP_MAX_PARAM_NESTING) {
           proto_tree_add_expert_remaining(subtree, actx->pinfo, &ei_tcap_param_too_deep, next_tvb, 0);
         } else {
-          increment_dissection_depth(actx->pinfo);
+          /* Bounded by TCAP_MAX_PARAM_NESTING; no dissection depth is
+           * raised, as it would leak when a nested level throws. */
           dissect_tcap_param(actx, subtree, next_tvb, 0, depth + 1);
-          decrement_dissection_depth(actx->pinfo);
         }
       }
 
