@@ -165916,6 +165916,36 @@ class TestDissectTpkt:
                 '-Tfields', '-eframe.number', '-e_ws.col.info')
         assert lines == ['6\tContinuation', '7\tContinuation']
 
+    def test_tpkt_depth_after_throw(self, cmd_tshark, capture_file, test_env):
+        '''tpkt_depth.pcapng.gz, in one and two passes: seven TPKT PDUs in
+        one TCP segment to port 102 (frame 1, MMS) and six in an Exported
+        PDU of H.245 followed by a valid one (frame 2). The throwing PDUs
+        nest MMS Data arrays and H.245 MultiplexElements and end early; each
+        is a malformed PDU of its own, and the PDU after them is still
+        dissected (the visible-string, and the H.245 terminalType and
+        statusDeterminationNumber). Before "TPKT: Restore the dissection
+        depth after a PDU throws" the depth the failed PDUs left behind
+        reached the limit and the dissector asserted.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('tpkt_depth.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-etpkt.length',
+                    '-emms.data.visible-string', '-eh245.terminalType',
+                    '-eh245.statusDeterminationNumber',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '1\t120,120,120,120,120,120,27\thello\t\t',
+                '2\t55,55,55,55,55,55,11\t\t50\t1193046',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('tpkt_depth.pcapng.gz'),
+                    '-Y', '_ws.malformed', '-Tfields', '-e_ws.col.protocol',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert [(l[0], sum(f.startswith('[Malformed Packet') for f in l[1].split(','))) for l in lines] == [
+                ('MMS/IEC61850', 6), ('H.245', 6)]
+
 
 class TestDissectTplinkSmarthome:
     '''TP-Link Smart Home Protocol (TCP and UDP port 9999, Exported PDU)
