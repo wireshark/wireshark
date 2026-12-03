@@ -157469,6 +157469,41 @@ class TestDissectTcgStorage:
                 'frame.number == 109', ['_ws.col.info'])
         assert len(info) == 1 and info[0].endswith('TCG Security Send (TPer Reset)')
 
+    def test_tcg_storage_joins(self, cmd_tshark, capture_file, test_env):
+        '''tcg_storage_joins.pcap.gz (NVMe/TCP, generator
+        tcg_storage/mktcg-storage-joins.py), one pass and -2. Security Send
+        commands whose subpackets each finish a continued atom and start the
+        next one: frame 8 has 5 atoms (all joined and decoded), frame 10
+        has 300 subpackets and only the first 256 joins are decoded, the
+        rest is raw data with the tcg-storage.joins expert info (before the
+        fix every join added a data source to a list walked each time).
+        Frames 12 and 14: a ComPacket of 300 empty Packets for 300
+        sessions and for one session (one undo record per Packet, found
+        without walking the list); all Packets decode, with no experts.'''
+        cap = capture_file('tcg_storage_joins.pcap.gz')
+
+        def rows(passes, number, *fields):
+            out = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', f'frame.number == {number}', '-Tfields', '-Eoccurrence=a',
+                    *('-e' + f for f in fields)), encoding='utf-8', env=test_env)
+            return [f.split(',') if f else [] for f in out.rstrip('\n').split('\t')]
+
+        for passes in ((), ('-2',)):
+            bytes8, joins8 = rows(passes, 8, 'tcg-storage.tok.bytes', 'tcg-storage.joins')
+            assert bytes8 == ['55'] * 5 and joins8 == []
+            bytes10, joins10 = rows(passes, 10, 'tcg-storage.tok.bytes', 'tcg-storage.joins')
+            assert bytes10 == ['55'] * 256
+            assert len(joins10) >= 1
+            for number, sessions in ((12, 300), (14, 1)):
+                hsn, experts = rows(passes, number, 'tcg-storage.packet.hsn', '_ws.expert.message')
+                assert len(hsn) == 300 and len(set(hsn)) == sessions
+                assert experts == []
+            out = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= warning',
+                    '-Tfields', '-eframe.number'), encoding='utf-8', env=test_env)
+            assert out.split() == ['10']
+
+
 
 class TestDissectTcpCoverage:
     '''TCP from the synthetic capture tcp_coverage.pcapng.gz: handshakes,
