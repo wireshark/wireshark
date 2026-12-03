@@ -126,6 +126,7 @@ static bool try_otserv_key          = true,
 struct rsakey {
     address addr;
     uint16_t port;
+    bool from_packet; /* learned from a login server reply, not from the UAT */
 
     gcry_sexp_t privkey;
 };
@@ -540,15 +541,16 @@ ipv4tonl(const char *str)
 }
 
 static void
-register_gameserv_addr(struct tibia_convo *convo, uint32_t ipaddr, uint16_t port)
+register_gameserv_addr(struct tibia_convo *convo, packet_info *pinfo, uint32_t ipaddr, uint16_t port)
 {
-    (void)convo; (void)ipaddr; (void)port;
+    (void)convo; (void)pinfo; (void)ipaddr; (void)port;
 #if HAVE_LIBGNUTLS
     /* Game servers in the list inherit the same RSA key as the login server */
-    if (convo->has.rsa) {
+    if (convo->has.rsa && !PINFO_FD_VISITED(pinfo)) {
         struct rsakey *entry = g_new(struct rsakey, 1);
         alloc_address_wmem(NULL, &entry->addr, AT_IPv4, sizeof ipaddr, &ipaddr);
         entry->port = port;
+        entry->from_packet = true;
         entry->privkey = NULL;
         if (g_hash_table_lookup(rsakeys, entry) == NULL) {
             entry->privkey = convo->privkey;
@@ -863,7 +865,7 @@ dissect_loginserv_packet(struct tibia_convo *convo, tvbuff_t *tvb, unsigned offs
 
                                 ptvcursor_pop_subtree(ptvc);
 
-                                register_gameserv_addr(convo, ipv4addr, port);
+                                register_gameserv_addr(convo, pinfo, ipv4addr, port);
                             }
                             ptvcursor_pop_subtree(ptvc);
                         }
@@ -903,7 +905,7 @@ dissect_loginserv_packet(struct tibia_convo *convo, tvbuff_t *tvb, unsigned offs
 
                                 ptvcursor_pop_subtree(ptvc);
 
-                                register_gameserv_addr(convo, ipv4addr, port);
+                                register_gameserv_addr(convo, pinfo, ipv4addr, port);
                             }
 
                             ptvcursor_pop_subtree(ptvc);
@@ -1307,8 +1309,10 @@ dissect_game_packet(struct tibia_convo *convo, tvbuff_t *tvb, unsigned offset, p
 }
 
 static int
-dissect_tibia(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *fragment_num)
+dissect_tibia(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
+    unsigned *pdu_num = (unsigned *)data;
+    bool first_fragment;
     tvbuff_t *tvb_decrypted = tvb;
     bool is_xtea_encrypted = false;
     enum { TIBIA_GAMESERV, TIBIA_LOGINSERV } serv = TIBIA_GAMESERV;
@@ -1317,6 +1321,8 @@ dissect_tibia(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *fragmen
     /* if announced length != real length it's not a tibia packet */
     if (tvb_reported_length_remaining(tvb, 0) != plen)
         return 0;
+
+    first_fragment = (pdu_num == NULL) || (++*pdu_num == 1);
 
     struct tibia_convo *convo = tibia_get_convo(pinfo);
 
@@ -1369,7 +1375,7 @@ dissect_tibia(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *fragmen
     offset = 0; /* With the version extracted, let's build the tree */
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "Tibia");
-    if (GPOINTER_TO_UINT(fragment_num) == 1) {
+    if (first_fragment) {
         /* We don't want to repeat ourselves in the info column if there are fragments */
         if (serv == TIBIA_LOGINSERV)
             col_set_str(pinfo->cinfo, COL_INFO, "Login");
@@ -1393,7 +1399,7 @@ dissect_tibia(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *fragmen
     }
 
     if (serv == TIBIA_GAMESERV)
-        return dissect_game_packet(convo, tvb, offset, pinfo, tibia_tree, is_xtea_encrypted, GPOINTER_TO_UINT(fragment_num) == 1);
+        return dissect_game_packet(convo, tvb, offset, pinfo, tibia_tree, is_xtea_encrypted, first_fragment);
 
     proto_tree_add_item(tibia_tree, hf_tibia_client_command, tvb, offset, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
@@ -1653,6 +1659,19 @@ rsakey_free(void *_rsakey)
     g_free(rsakey);
 }
 
+/* Forget the server addresses learned from packets when a capture file is closed. */
+static gboolean
+rsakey_is_from_packet(void *key, void *value _U_, void *user_data _U_)
+{
+    return ((struct rsakey *)key)->from_packet;
+}
+
+static void
+rsakeys_cleanup(void)
+{
+    g_hash_table_foreach_remove(rsakeys, rsakey_is_from_packet, NULL);
+}
+
 static void
 rsa_parse_uat(void)
 {
@@ -1704,7 +1723,7 @@ rsa_parse_uat(void)
         ipaddr = ipv4tonl(uats->ipaddr);
         alloc_address_wmem(NULL, &entry->addr, AT_IPv4, sizeof ipaddr, &ipaddr);
         entry->privkey = private_key;
-
+        entry->from_packet = false;
 
         g_hash_table_insert(rsakeys, entry, entry->privkey);
 
@@ -2661,6 +2680,7 @@ proto_register_tibia(void)
     );
 
     rsakeys = g_hash_table_new_full(rsakey_hash, rsakey_equal, rsakey_free, NULL);
+    register_cleanup_routine(rsakeys_cleanup);
 #endif
 
     static uat_field_t xteakeylist_uats_flds[] = {
@@ -2716,19 +2736,12 @@ get_dissect_tibia_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *d
 static int
 dissect_tibia_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-    static uint32_t packet_num, fragment_num;
-
-    if (!packet_num) packet_num = pinfo->num;
-    if (packet_num != pinfo->num) {
-        fragment_num = 0;
-        packet_num = pinfo->num;
-    }
-
-    fragment_num++;
-
+    /* Counts the PDUs of this call, so that only the first one in the segment
+     * sets the Info column. */
+    unsigned pdu_num = 0;
 
     tcp_dissect_pdus(tvb, pinfo, tree, reassemble_tcp_segments, 2,
-               get_dissect_tibia_len, dissect_tibia, GUINT_TO_POINTER(fragment_num));
+               get_dissect_tibia_len, dissect_tibia, &pdu_num);
     return tvb_reported_length(tvb);
 }
 
