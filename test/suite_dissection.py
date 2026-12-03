@@ -160365,6 +160365,25 @@ class TestDissectThrift:
                 '-e_ws.expert.message')
         assert rows == ['0x01\tadd\t']
 
+    def test_thrift_depth_reset(self, cmd_tshark, capture_file, test_env):
+        '''thrift_robustness.pcap.gz (UDP 9090, generator
+        thrift/mkthrift_robust.py), one pass and -2. Frame 1 holds a message
+        of 30 nested structs (over the nesting limit of 25, one "Too many
+        level of sub-types nesting" error) followed by a valid message with
+        an i32 field of 42; frame 2 holds a valid message. The valid
+        message after the failing one starts at nesting level 0: it
+        decodes without a second nesting error, as the one of frame 2.'''
+        cap = capture_file('thrift_robustness.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-ethrift.i32', '-e_ws.expert.message',
+                    '-Eoccurrence=a', '-Eaggregator=|',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t42\tToo many level of sub-types nesting.',
+                '2\t42\t']
+
+
 
 class TestDissectTibia:
     '''Tibia from the synthetic capture tibia_coverage.pcap.gz (TCP ports
