@@ -128,6 +128,16 @@ static expert_field ei_tftp_oack_late;
 #define CONVERSATION_KEY 2
 #define WINDOWSIZE_CHANGE_KEY 3
 #define LATE_OPTIONS_ACK_KEY 4
+#define REQUEST_REF_KEY 5
+
+/* The request a frame belongs to, kept per frame on the first pass: a
+ * conversation can carry several requests, and the conversation state
+ * is only changed on the first pass. */
+typedef struct _tftp_request_ref_t {
+  const char  *filename;
+  uint32_t     request_frame;
+  bool         is_read;
+} tftp_request_ref_t;
 
 static dissector_handle_t tftp_handle;
 
@@ -402,6 +412,7 @@ static void dissect_tftp_message(tftp_conv_info_t *tftp_info,
   heur_dtbl_entry_t *hdtbl_entry;
   struct tftpinfo tftpinfo;
   uint32_t    payload_data_offset;
+  const uint8_t *request_file;
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "TFTP");
 
@@ -418,22 +429,33 @@ static void dissect_tftp_message(tftp_conv_info_t *tftp_info,
 
   /* read and write requests contain file names
      for other messages, we add the filenames from the conversation */
-  if (tftp_info->request_frame != 0 && opcode != TFTP_RRQ && opcode != TFTP_WRQ) {
-    if (tftp_info->source_file) {
-      filename = tftp_info->source_file;
-    } else if (tftp_info->destination_file) {
-      filename = tftp_info->destination_file;
+  if (opcode != TFTP_RRQ && opcode != TFTP_WRQ) {
+    tftp_request_ref_t *ref = (tftp_request_ref_t *)p_get_proto_data(wmem_file_scope(), pinfo,
+                                                                 proto_tftp, REQUEST_REF_KEY);
+    if (ref == NULL && !PINFO_FD_VISITED(pinfo) && tftp_info->request_frame != 0) {
+      ref = wmem_new0(wmem_file_scope(), tftp_request_ref_t);
+      if (tftp_info->source_file) {
+        ref->filename = tftp_info->source_file;
+      } else {
+        ref->filename = tftp_info->destination_file;
+      }
+      ref->request_frame = tftp_info->request_frame;
+      ref->is_read = tftp_info->source_file != NULL;
+      p_add_proto_data(wmem_file_scope(), pinfo, proto_tftp, REQUEST_REF_KEY, ref);
     }
+    if (ref != NULL) {
+      filename = ref->filename;
 
-    ti = proto_tree_add_string(tftp_tree, hf_tftp_destination_file, tvb, 0, 0, filename);
-    proto_item_set_generated(ti);
+      ti = proto_tree_add_string(tftp_tree, hf_tftp_destination_file, tvb, 0, 0, filename);
+      proto_item_set_generated(ti);
 
-    ti = proto_tree_add_uint_format(tftp_tree, hf_tftp_request_frame,
-                                    tvb, 0, 0, tftp_info->request_frame,
-                                    "%s in frame %u",
-                                    tftp_info->source_file ? "Read Request" : "Write Request",
-                                    tftp_info->request_frame);
-    proto_item_set_generated(ti);
+      ti = proto_tree_add_uint_format(tftp_tree, hf_tftp_request_frame,
+                                      tvb, 0, 0, ref->request_frame,
+                                      "%s in frame %u",
+                                      ref->is_read ? "Read Request" : "Write Request",
+                                      ref->request_frame);
+      proto_item_set_generated(ti);
+    }
   }
 
   switch (opcode) {
@@ -441,13 +463,17 @@ static void dissect_tftp_message(tftp_conv_info_t *tftp_info,
   case TFTP_RRQ:
     i1 = tvb_strsize(tvb, offset);
     proto_tree_add_item_ret_string(tftp_tree, hf_tftp_source_file,
-                        tvb, offset, i1, ENC_ASCII|ENC_NA, wmem_file_scope(), (const uint8_t**)&tftp_info->source_file);
+                        tvb, offset, i1, ENC_ASCII|ENC_NA, pinfo->pool, &request_file);
 
     /* we either have a source file name (for read requests) or a
        destination file name (for write requests)
-       when we set one of the names, we clear the other */
-    tftp_info->destination_file = NULL;
-    tftp_info->request_frame = pinfo->num;
+       when we set one of the names, we clear the other.
+       Only change the conversation state on the first pass. */
+    if (!PINFO_FD_VISITED(pinfo)) {
+      tftp_info->source_file = wmem_strdup(wmem_file_scope(), (const char *)request_file);
+      tftp_info->destination_file = NULL;
+      tftp_info->request_frame = pinfo->num;
+    }
 
     col_append_fstr(pinfo->cinfo, COL_INFO, ", File: %s",
                     tvb_format_stringzpad(pinfo->pool, tvb, offset, i1));
@@ -470,10 +496,13 @@ static void dissect_tftp_message(tftp_conv_info_t *tftp_info,
   case TFTP_WRQ:
     i1 = tvb_strsize(tvb, offset);
     proto_tree_add_item_ret_string(tftp_tree, hf_tftp_destination_file,
-                        tvb, offset, i1, ENC_ASCII|ENC_NA, wmem_file_scope(), (const uint8_t**)&tftp_info->destination_file);
+                        tvb, offset, i1, ENC_ASCII|ENC_NA, pinfo->pool, &request_file);
 
-    tftp_info->source_file = NULL; /* see above */
-    tftp_info->request_frame = pinfo->num;
+    if (!PINFO_FD_VISITED(pinfo)) {
+      tftp_info->destination_file = wmem_strdup(wmem_file_scope(), (const char *)request_file);
+      tftp_info->source_file = NULL; /* see above */
+      tftp_info->request_frame = pinfo->num;
+    }
 
     col_append_fstr(pinfo->cinfo, COL_INFO, ", File: %s",
                     tvb_format_stringzpad(pinfo->pool, tvb, offset, i1));
@@ -569,14 +598,16 @@ static void dissect_tftp_message(tftp_conv_info_t *tftp_info,
       call_data_dissector(tvb_new_subset_remaining(tvb, offset), pinfo, tree);
     } else {
       /* Reassembly completed successfully */
-      tftp_info->last_reassembly_package = pinfo->num;
+      if (!PINFO_FD_VISITED(pinfo)) {
+        tftp_info->last_reassembly_package = pinfo->num;
+      }
       if (tvb_reported_length(next_tvb) > 0) {
         tftpinfo.filename = filename;
         /* Is the payload recognised by another dissector? */
         if (!dissector_try_heuristic(heur_subdissector_list, next_tvb, pinfo,
                                      tree, &hdtbl_entry, &tftpinfo)) {
           call_data_dissector(next_tvb, pinfo, tree);
-        } else {
+        } else if (!PINFO_FD_VISITED(pinfo)) {
           tftp_info->is_simple_file = false;
         }
       }
@@ -756,7 +787,9 @@ static void dissect_tftp_message(tftp_conv_info_t *tftp_info,
     break;
 
   }
-  tftp_info->prev_opcode = opcode;
+  if (!PINFO_FD_VISITED(pinfo)) {
+    tftp_info->prev_opcode = opcode;
+  }
 }
 
 static tftp_conv_info_t *
@@ -855,7 +888,7 @@ static conversation_t* create_tftp_conversation(packet_info *pinfo)
 static bool
 dissect_tftp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  if (is_valid_request_body(tvb, pinfo)) {
+  if (is_valid_request(tvb, pinfo)) {
     conversation_t* conversation = create_tftp_conversation(pinfo);
     if (!conversation)
       conversation = find_or_create_conversation(pinfo);
