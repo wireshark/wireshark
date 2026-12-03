@@ -159529,6 +159529,39 @@ class TestDissectTelnet:
         assert self._rows(cmd_tshark, cap, test_env, 'frame.number == 407',
                 ['_ws.col.protocol']) == ['TELNET']
 
+    def test_telnet_tn3270_noeor(self, cmd_tshark, capture_file, test_env):
+        '''telnet_tn3270_noeor.pcap.gz (generator
+        telnet/mktelnet_noeor.py): a TN3270 session (IBM-3278-2) whose host
+        sends segments of 1000 bytes without any IAC. Connection 1: 70
+        segments (frames 7-76). Before "Telnet: Bound the wait for the end of
+        a TN3270/TN5250 record" telnet asked TCP for one more segment for
+        ever, so TCP rebuilt and rescanned the whole stream for every
+        segment. Now the wait ends at 64 KB: with -2 frames 7-71 are
+        reassembled in frame 72, which is handed to TN3270 ("TN3270 Data from
+        Mainframe"), and the remaining segments start a new, still unfinished
+        run. Connection 2 (frames 83-88) is below the limit and ends with IAC
+        EOR in frame 88. One pass gives the same handover frame.'''
+        def run(*passes):
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('telnet_tn3270_noeor.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.col.info', '-etcp.reassembled_in',
+                ), encoding='utf-8', env=test_env, timeout=120).splitlines()
+            return {int(l.split('\t')[0]): l.split('\t')[1:] for l in out}
+        for passes in ((), ('-2',)):
+            rows = run(*passes)
+            assert len(rows) == 88
+            assert rows[72][:2] == ['TN3270', 'TN3270 Data from Mainframe']
+            assert rows[88][:2] == ['TN3270', 'TN3270 Data from Mainframe, End of Record']
+            assert [n for n in rows if rows[n][0] == 'TN3270'] == [72, 88]
+        rows = run('-2')
+        for n in range(7, 72):
+            assert rows[n][0] == 'TCP' and rows[n][2] == '72'
+        for n in range(73, 77):
+            assert rows[n][0] in ('TCP', 'TELNET') and rows[n][2] in ('76', '')
+        for n in range(83, 88):
+            assert rows[n][0] == 'TCP' and rows[n][2] == '88'
+
 
 class TestDissectTeredo:
     HEUR = ('--enable-heuristic', 'teredo_udp')
