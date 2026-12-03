@@ -160672,6 +160672,39 @@ class TestDissectTipc:
             '113\tPayld:Normal NamedMsg type:4096 inst:7',
         ]
 
+    def test_tipc_robustness(self, cmd_tshark, capture_file, test_env):
+        '''tipc_robustness.pcap.gz (generator tipc/mktipc_robust.py), one
+        pass and -2, with Decode As tcp.port 6118. Frames 1-2: a message
+        fragmenter whose reassembled message is a bundle of four more
+        fragments with the same message id. The inner fragments are not
+        reassembled again (the count stays 2 and they are shown as
+        fragments: before the fix a second pass walked them recursively),
+        and the Info of frame 2 is the same in both passes. Frame 3 over
+        TCP: ten PDUs smaller than their header throw one exception each,
+        and the valid neighbour discovery PDU after them decodes, with no
+        "Maximum allowed recursion depth" error.'''
+        cap = capture_file('tipc_robustness.pcap.gz')
+        opts = ('-d', 'tcp.port==6118,tipc')
+        infos = []
+        for passes in ((), ('-2',)):
+            rows = self._rows(cmd_tshark, cap, test_env, 'frame.number == 2',
+                    ['tipc.msg.fragment.count', 'tipc.msg.fragment',
+                     'tipcv2.fragment_number', '_ws.col.info'], *passes, *opts)
+            assert len(rows) == 1
+            count, fragments, numbers, info = rows[0].split('\t')
+            assert (count, fragments, numbers) == ('2', '1,2', '2,3,4,5,6')
+            assert info.count('| Fragmenter   Fragment') == 4
+            infos.append(info)
+            out = subprocess.check_output((cmd_tshark, *passes, *opts, '-r', cap,
+                    '-Y', 'frame.number == 3', '-Tfields', '-e_ws.expert.message',
+                    '-e_ws.col.info', '-Eoccurrence=a', '-Eaggregator=|'),
+                    encoding='utf-8', env=test_env)
+            messages, info = out.rstrip('\n').split('\t')
+            assert messages.split('|') == ['Malformed Packet (Exception occurred)'] * 10
+            assert 'Ngbr Disc' in info and 'Request' in info
+        assert infos[0] == infos[1]
+
+
 
 class TestDissectTivoconnect:
     def test_tivoconnect_protocols(self, cmd_tshark, capture_file, test_env):
