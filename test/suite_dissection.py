@@ -152553,6 +152553,26 @@ class TestDissectSomeip:
             '1\t', '2\tNumber of items (1) outside limit 2-3',
             '3\tNumber of items (5) outside limit 2-3']
 
+    def test_someip_tp_keys_differ_in_type_and_version(self, cmd_tshark, capture_file, test_env):
+        '''someip_tp_keys.pcap.gz (Exported PDU): three SOME/IP-TP messages
+        with the same service, method, client and session ID that differ
+        only in the message type (0x20, 0x21) or the interface version (1,
+        2); their first segments come first (frames 1-3), the last segments
+        after them (frames 4-6). The type and the version are part of the
+        reassembly key (and of its hash), so each message is reassembled
+        on its own, with its own fill byte, in one pass and two. The size
+        of the hash chains cannot be seen on a small capture.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('someip_tp_keys.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-esomeip.tp.reassembled.length',
+                    '-esomeip.tp.reassembled.data', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert [r[1] for r in rows] == ['', '', '', '24', '24', '24']
+            assert [r[2] for r in rows[3:]] == ['aa' * 24, 'bb' * 24, 'cc' * 24]
+            assert all(r[3] == '' for r in rows)
+
 
 class TestDissectSomeipSd:
     '''SOME/IP-SD from the synthetic capture someip_sd_coverage.pcap.gz.
