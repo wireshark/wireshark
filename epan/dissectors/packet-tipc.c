@@ -25,6 +25,7 @@
 #include <epan/expert.h>
 #include <epan/etypes.h>
 #include <epan/address_types.h>
+#include <epan/exceptions.h>
 #include <epan/reassemble.h>
 
 #include <wsutil/ws_roundup.h>
@@ -567,6 +568,8 @@ static const value_string tipcv2_networkplane_strings[] = {
 
 /* functions forward declarations */
 static int dissect_tipc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_);
+static bool tipc_in_reassembled_msg(packet_info *pinfo);
+static void dissect_tipc_reassembled(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree);
 void proto_reg_handoff_tipc(void);
 
 static reassembly_table tipc_msg_reassembly_table;
@@ -1502,7 +1505,7 @@ dissect_tipc_v2_internal_msg(tvbuff_t *tipc_tvb, proto_tree *tipc_tree, packet_i
 			len = (msg_size - (orig_hdr_size<<2));
 			reported_len = tvb_reported_length_remaining(tipc_tvb, offset);
 
-			if (tipc_defragment) {
+			if (tipc_defragment && !tipc_in_reassembled_msg(pinfo)) {
 				/* reassemble fragmented packages */
 				save_fragmented = pinfo->fragmented;
 				pinfo->fragmented = true;
@@ -1535,7 +1538,7 @@ dissect_tipc_v2_internal_msg(tvbuff_t *tipc_tvb, proto_tree *tipc_tree, packet_i
 					 * encapsulated messages */
 					col_append_str(pinfo->cinfo, COL_INFO, " | ");
 					col_set_fence(pinfo->cinfo, COL_INFO);
-					dissect_tipc(new_tvb, pinfo, top_tree, NULL);
+					dissect_tipc_reassembled(new_tvb, pinfo, top_tree);
 				} else { /* make a new subset */
 					data_tvb = tvb_new_subset_length_caplen(tipc_tvb, offset, len, reported_len);
 					call_data_dissector(data_tvb, pinfo, top_tree);
@@ -2048,7 +2051,7 @@ dissect_tipc_int_prot_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tipc_tr
 			break;
 		case TIPC_SEGMENTATION_MANAGER:
 			save_fragmented = pinfo->fragmented;
-			if (tipc_defragment) {
+			if (tipc_defragment && !tipc_in_reassembled_msg(pinfo)) {
 				pinfo->fragmented = true;
 
 				frag_msg = fragment_add_seq_next(&tipc_msg_reassembly_table,
@@ -2096,7 +2099,7 @@ dissect_tipc_int_prot_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tipc_tr
 			pinfo->fragmented = save_fragmented;
 			if (new_tvb) {
 				col_set_fence(pinfo->cinfo, COL_INFO);
-				dissect_tipc(next_tvb, pinfo, tipc_tree, NULL);
+				dissect_tipc_reassembled(next_tvb, pinfo, tipc_tree);
 				return;
 			}
 
@@ -2135,6 +2138,32 @@ get_tipc_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _
 	return tvb_get_ntohl(tvb, offset) & 0x0001FFFF;
 }
 
+
+/* Key for the flag that is set while a reassembled TIPC message is dissected.
+ * Fragments inside it are not reassembled again, otherwise every fragment
+ * with the same id would return and re-dissect the same reassembled message
+ * on the passes after the first. */
+#define TIPC_PDATA_IN_REASM 1
+
+static bool
+tipc_in_reassembled_msg(packet_info *pinfo)
+{
+	return p_get_proto_data(pinfo->pool, pinfo, proto_tipc, TIPC_PDATA_IN_REASM) != NULL;
+}
+
+static void
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_tipc_reassembled(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+	p_add_proto_data(pinfo->pool, pinfo, proto_tipc, TIPC_PDATA_IN_REASM, GUINT_TO_POINTER(1));
+	TRY {
+		dissect_tipc(tvb, pinfo, tree, NULL);
+	}
+	FINALLY {
+		p_remove_proto_data(pinfo->pool, pinfo, proto_tipc, TIPC_PDATA_IN_REASM);
+	}
+	ENDTRY;
+}
 
 /* triggers the dissection of TIPC-over-TCP */
 static int
