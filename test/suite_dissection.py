@@ -145121,6 +145121,35 @@ class TestDissectScte35:
         assert rows['22'][2] == '0x30'
         assert rows['23'][1] == '10.5240/ABCD-EFGH-1234-5678-9012-Z'
 
+    def test_scte35_descriptor_length(self, cmd_tshark, capture_file, test_env):
+        '''Splice descriptors shorter than their 4 octet identifier, from
+        scte35_descriptor_length.pcap.gz (fix "SCTE-35: Check the length of a
+        splice descriptor"): lengths 0, 3 and 1 in frames 1-3 each give the
+        error expert info scte35.descriptor_length.bad, the descriptor is
+        skipped by its length and the avail descriptor that follows is
+        decoded (identifier CUEI, length 8). Frame 4 has a valid descriptor
+        only and no expert info. One pass and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('scte35_descriptor_length.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-escte35.splice_descriptor.length',
+                    '-escte35.splice_descriptor.identifier', '-e_ws.col.protocol',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert rows == [
+                ['1', '0,8', '0x43554549', 'SCTE-35', 'Descriptor length 0 is too short for the identifier'],
+                ['2', '3,8', '0x43554549', 'SCTE-35', 'Descriptor length 3 is too short for the identifier'],
+                ['3', '1,8', '0x43554549', 'SCTE-35', 'Descriptor length 1 is too short for the identifier'],
+                ['4', '8', '0x43554549', 'SCTE-35', ''],
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('scte35_descriptor_length.pcap.gz'),
+                    '-Y', '_ws.malformed || scte35.descriptor_length.bad',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['1', '2', '3']
+
 
 class TestDissectSctp:
     '''SCTP over IPv4 and IPv6 (IP protocol 132), over UDP 9899 and as
