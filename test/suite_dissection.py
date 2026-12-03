@@ -144133,6 +144133,36 @@ class TestDissectSbcAp:
         types = {l.split('\t')[3] for l in out.splitlines() if l.split('\t')[2:3] == ['sbc-ap.ext_id']}
         assert types == {'FT_UINT16'}
 
+    def test_sbc_ap_layers_and_nesting(self, cmd_tshark, capture_file, test_env):
+        '''sbc_ap_layers.pcap.gz (hand-encoded PER). Frame 1: a request with
+        20 Serial-Number IEs has one sbcap layer, not one per IE. Frame 2: a
+        Global-GNB-ID extension nested 12 levels deep stops after 8 levels
+        with "IE nesting too deep" (and without a tree too); frame 3: the
+        same nested 3 levels is decoded in full (4 elements). Frame 4: 260
+        chunks whose IE throws (caught per chunk, one Malformed expert each)
+        and a last valid chunk, which is decoded with its Serial-Number
+        (the nesting counter is restored after each chunk). One pass and
+        two give the same result.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sbc_ap_layers.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-esbc-ap.Global_GNB_ID_element', '-esbc-ap.Serial_Number',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert len(lines) == 4
+            assert lines[0][1] == 'eth:ethertype:ip:sctp:sbcap'
+            assert lines[0][3] == ','.join(['1234'] * 20)
+            assert lines[1][1] == 'eth:ethertype:ip:sctp:sbcap'
+            assert lines[1][2].count('1') == 8
+            assert lines[1][4] == 'IE nesting too deep'
+            assert lines[2][2].count('1') == 4 and lines[2][4] == ''
+            assert lines[3][1].count(':sbcap') == 261
+            assert lines[3][3] == '1234'
+            assert set(lines[3][4].split(',')) == {'Malformed Packet (Exception occurred)'}
+            assert len(lines[3][4].split(',')) >= 260
+
 
 class TestDissectSbc:
     def test_sbc_protocols(self, cmd_tshark, capture_file, test_env):
