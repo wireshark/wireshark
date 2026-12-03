@@ -151,6 +151,7 @@ static int ett_tnef_attribute_address;
 
 static expert_field ei_tnef_expect_single_item;
 static expert_field ei_tnef_incorrect_signature;
+static expert_field ei_tnef_bad_length;
 
 static dissector_handle_t tnef_handle;
 
@@ -231,10 +232,10 @@ static const value_string tnef_Attribute_vals[] = {
 
 static int dissect_counted_values(tvbuff_t *tvb, int offset, int hf_id,  packet_info *pinfo, proto_tree *tree, bool single, unsigned encoding)
 {
-  proto_item *item;
+  proto_item *item, *len_item;
   uint32_t    length, count, i;
 
-  proto_tree_add_item_ret_uint(tree, hf_tnef_values_count, tvb, offset, 4, ENC_LITTLE_ENDIAN, &count);
+  item = proto_tree_add_item_ret_uint(tree, hf_tnef_values_count, tvb, offset, 4, ENC_LITTLE_ENDIAN, &count);
 
   if(count > 1) {
     if(single) {
@@ -246,10 +247,22 @@ static int dissect_counted_values(tvbuff_t *tvb, int offset, int hf_id,  packet_
 
   offset += 4;
 
+  /* each value takes at least its 4 byte length */
+  if (count > tvb_reported_length_remaining(tvb, offset) / 4) {
+    expert_add_info(pinfo, item, &ei_tnef_bad_length);
+    return (int)tvb_reported_length(tvb);
+  }
+
   for(i = 0; i < count; i++) {
 
-    proto_tree_add_item_ret_uint(tree, hf_tnef_value_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &length);
+    len_item = proto_tree_add_item_ret_uint(tree, hf_tnef_value_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &length);
     offset += 4;
+
+    /* a length above the remaining bytes would otherwise become -1 ("to the end") and advance by too little */
+    if (length > tvb_reported_length_remaining(tvb, offset)) {
+      expert_add_info(pinfo, len_item, &ei_tnef_bad_length);
+      return (int)tvb_reported_length(tvb);
+    }
 
     proto_tree_add_item(tree, hf_id, tvb, offset, length, encoding);
     offset += length;
@@ -382,8 +395,14 @@ static void dissect_mapiprops(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
         proto_tree_add_item(tag_tree, hf_tnef_property_tag_name_id, tvb, offset, 4, ENC_LITTLE_ENDIAN);
         offset += 4;
       } else {
-        proto_tree_add_item_ret_uint(tag_tree, hf_tnef_property_tag_name_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &tag_length);
+        item = proto_tree_add_item_ret_uint(tag_tree, hf_tnef_property_tag_name_length, tvb, offset, 4, ENC_LITTLE_ENDIAN, &tag_length);
         offset += 4;
+
+        if (tag_length > tvb_reported_length_remaining(tvb, offset)) {
+          expert_add_info(pinfo, item, &ei_tnef_bad_length);
+          proto_item_set_len(prop_item, offset - start_offset);
+          break;
+        }
 
         proto_tree_add_item_ret_string(tag_tree, hf_tnef_property_tag_name_string, tvb, offset, tag_length,
           ENC_UTF_16|ENC_LITTLE_ENDIAN, pinfo->pool, &name_string);
@@ -820,6 +839,7 @@ proto_register_tnef(void)
 
   static ei_register_info ei[] = {
     { &ei_tnef_expect_single_item, { "tnef.expect_single_item", PI_MALFORMED, PI_ERROR, "Expected single item", EXPFILL }},
+    { &ei_tnef_bad_length, { "tnef.bad_length", PI_MALFORMED, PI_ERROR, "Length exceeds the remaining data", EXPFILL }},
     { &ei_tnef_incorrect_signature, { "tnef.signature.incorrect", PI_MALFORMED, PI_WARN, "Incorrect signature", EXPFILL }},
   };
 
