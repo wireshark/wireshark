@@ -12,6 +12,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 
 #include "packet-tcp.h"
 
@@ -162,7 +163,23 @@ dissect_synergy_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
 {
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "synergy");
-    col_clear(pinfo->cinfo, COL_INFO);
+
+    /* Several PDUs in one frame are shown separated by " | ". */
+    if (!p_get_proto_depth(pinfo, proto_synergy)) {
+        col_clear(pinfo->cinfo, COL_INFO);
+        p_set_proto_depth(pinfo, proto_synergy, 1);
+    } else {
+        col_append_str(pinfo->cinfo, COL_INFO, " | ");
+    }
+    if (tvb_captured_length(tvb) >= 8) {
+        if (tvb_strneql(tvb, 4, "Synergy", 7) == 0) {
+            col_append_str(pinfo->cinfo, COL_INFO, "Handshake");
+        } else {
+            const char *info_type = (char*)tvb_get_string_enc(pinfo->pool, tvb, 4, 4, ENC_ASCII);
+            col_append_fstr(pinfo->cinfo, COL_INFO, "%s (%s)",
+                    str_to_str_wmem(pinfo->pool, info_type, packet_type_vals, "Unknown"), info_type);
+        }
+    }
 
     if (tree) {
         int offset=0;
@@ -392,7 +409,12 @@ static void dissect_synergy_eicv( tvbuff_t *tvb, packet_info *pinfo _U_, proto_t
 static unsigned
 synergy_get_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 {
-	return tvb_get_ntohl(tvb, offset) + 4;
+	uint32_t len = tvb_get_ntohl(tvb, offset);
+
+	/* Do not wrap around 32 bits. */
+	if (len > UINT32_MAX - 4)
+		return UINT32_MAX;
+	return len + 4;
 }
 
 static int
