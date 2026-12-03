@@ -1564,14 +1564,16 @@ check_follow_fragments(follow_info_t *follow_info, bool is_server, uint32_t ackn
     uint32_t lowest_seq = 0;
     char *dummy_str;
 
-    fragment_entry = g_list_first(follow_info->fragments[is_server]);
+    /* The list is kept newest first (prepending is O(1)); walk it from the
+     * tail so that fragments are still considered in arrival order. */
+    fragment_entry = g_list_last(follow_info->fragments[is_server]);
     if (fragment_entry == NULL)
         return false;
 
     fragment = (follow_record_t*)fragment_entry->data;
     lowest_seq = fragment->seq;
 
-    for (; fragment_entry != NULL; fragment_entry = g_list_next(fragment_entry))
+    for (; fragment_entry != NULL; fragment_entry = g_list_previous(fragment_entry))
     {
         fragment = (follow_record_t*)fragment_entry->data;
 
@@ -1757,7 +1759,7 @@ follow_tcp_tap_listener(void *tapdata, packet_info *pinfo,
         while(check_follow_fragments(follow_info, is_server, 0, pinfo->fd->num, false));
     } else {
         /* Out of order packet (more preceding segments are expected). */
-        follow_info->fragments[is_server] = g_list_append(follow_info->fragments[is_server], follow_record);
+        follow_info->fragments[is_server] = g_list_prepend(follow_info->fragments[is_server], follow_record);
     }
     return TAP_PACKET_DONT_REDRAW;
 }
@@ -4516,6 +4518,7 @@ mptcp_analysis_dsn_lookup(packet_info *pinfo , tvbuff_t *tvb,
         if(mptcp_intersubflows_retransmission
             && !PINFO_FD_VISITED(pinfo)
             && tcph->th_seglen > 0
+            && tcph->th_mptcp->mh_rawdsn64 + (tcph->th_seglen - 1) >= tcph->th_mptcp->mh_rawdsn64
           ) {
                 mptcp_dsn2packet_mapping_t *packet = 0;
                 packet = wmem_new0(wmem_file_scope(), mptcp_dsn2packet_mapping_t);
@@ -4534,7 +4537,8 @@ mptcp_analysis_dsn_lookup(packet_info *pinfo , tvbuff_t *tvb,
         if enabled, look for overlapping mappings on other subflows */
         if(mptcp_intersubflows_retransmission
             && tcph->th_have_seglen
-            && tcph->th_seglen) {
+            && tcph->th_seglen
+            && tcph->th_mptcp->mh_rawdsn64 + (tcph->th_seglen - 1) >= tcph->th_mptcp->mh_rawdsn64) {
 
             wmem_list_frame_t *subflow_it = NULL;
             unsigned scanned = 0;
@@ -5068,8 +5072,12 @@ find_maxnextseq(packet_info *pinfo, struct tcp_multisegment_pdu *msp, uint32_t m
     DISSECTOR_ASSERT(msp);
 
     fd_head = fragment_get(&tcp_reassembly_table, pinfo, msp->first_frame, msp);
-    /* msp implies existence of fragments, this should never be NULL. */
-    DISSECTOR_ASSERT(fd_head);
+    /* An msp normally implies fragments, but a segment that could not be
+     * desegmented (e.g. truncated by the snaplen) leaves an msp without any;
+     * there is nothing to extend the sequence with then. */
+    if (!fd_head) {
+        return maxnextseq;
+    }
 
     /* Find length of contiguous fragments.
      * Start with the first gap, but the new fragment is allowed to
@@ -7332,6 +7340,11 @@ void analyze_mapping(struct tcp_analysis *tcpd, packet_info *pinfo, uint16_t len
     }
 
     if (PINFO_FD_VISITED(pinfo)) {
+        return;
+    }
+
+    /* The interval must not wrap around */
+    if (ssn + len - 1 < ssn) {
         return;
     }
 
