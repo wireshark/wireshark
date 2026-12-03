@@ -157819,6 +157819,24 @@ class TestDissectTcpcl:
         assert len(rows) == 10
         assert {r.split('\t')[1] for r in rows} == {'50020', '50021', '40020', '40021'}
 
+    def test_tcpcl_alp_data_source(self, cmd_tshark, capture_file, test_env):
+        '''tcpcl_alp.pcap.gz (ATSC ALP, link type 289, generator
+        tcpcl/mktcpcl_alp.py), one pass and -2. The TCPCLv4 contact header
+        and SESS_INIT arrive in MPEG-2 TS packets (PID 0x1FFE) that ALP
+        rebuilds, over DOCSIS, Ethernet, IPv4 and TCP. TCPCL asks for the
+        data source of the TCP payload, which ALP now registers (it used
+        to assert); both messages decode and nothing is malformed.'''
+        cap = capture_file('tcpcl_alp.pcap.gz')
+        for passes in ((), ('-2',)):
+            rows = self._fields(cmd_tshark, cap, test_env, 'tcpcl',
+                    ['frame.number', 'tcpcl.v4.chdr.flags', 'tcpcl.v4.mhdr.type',
+                     'tcpcl.v4.sess_init.keepalive', 'tcpcl.v4.sess_init.nodeid_data'], *passes)
+            assert rows == ['1\t0x00\t\t\t', '2\t\t0x07\t30\tipn:1.0']
+            assert self._fields(cmd_tshark, cap, test_env,
+                    '_ws.malformed || _ws.expert.severity >= warning',
+                    ['frame.number'], *passes) == []
+
+
 
 class TestDissectTcpros:
     '''TCPROS (the ROS connection header, ROS messages with a Header and
