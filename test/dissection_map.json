@@ -5626,6 +5626,7 @@
    "epan/dissectors/packet-t124.c"
   ],
   "TestDissectRdpdr": [
+   "epan/dissectors/packet-rdp.c",
    "epan/dissectors/packet-rdp_dr.c",
    "epan/dissectors/packet-rdp_multitransport.c",
    "epan/dissectors/packet-t124.c"
@@ -5717,6 +5718,7 @@
   "TestDissectRftap": [
    "epan/dissectors/packet-lwm.c",
    "epan/dissectors/packet-pcap_pktdata.c",
+   "epan/dissectors/packet-rfid-felica.c",
    "epan/dissectors/packet-rftap.c",
    "epan/dissectors/packet-user_encap.c"
   ],
@@ -5786,9 +5788,11 @@
    "epan/dissectors/packet-rmt-norm.c"
   ],
   "TestDissectRnsapCoverage": [
+   "epan/dissectors/packet-m3ua.c",
    "epan/dissectors/packet-ranap.c",
    "epan/dissectors/packet-rnsap.c",
-   "epan/dissectors/packet-rrc.c"
+   "epan/dissectors/packet-rrc.c",
+   "epan/dissectors/packet-sccp.c"
   ],
   "TestDissectRohc": [
    "epan/dissectors/packet-rohc.c"
@@ -5840,6 +5844,7 @@
    "epan/dissectors/packet-rpki-rtr.c"
   ],
   "TestDissectRpl": [
+   "epan/dissectors/packet-pcap_pktdata.c",
    "epan/dissectors/packet-rpl.c"
   ],
   "TestDissectRquota": [
@@ -5948,6 +5953,7 @@
   "TestDissectRtpMidi": [
    "epan/dissectors/packet-midi.c",
    "epan/dissectors/packet-rtp-midi.c",
+   "epan/dissectors/packet-rtp.c",
    "epan/dissectors/packet-sdp.c"
   ],
   "TestDissectRtpproxy": [
@@ -5982,6 +5988,7 @@
   ],
   "TestDissectRtsp": [
    "epan/dissectors/packet-h264.c",
+   "epan/dissectors/packet-rdt.c",
    "epan/dissectors/packet-rtcp.c",
    "epan/dissectors/packet-rtp.c",
    "epan/dissectors/packet-rtsp.c",
