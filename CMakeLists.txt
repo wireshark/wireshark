@@ -1610,6 +1610,15 @@ endif()
 if(BUILD_wireshark OR BUILD_stratoshark)
 	# We don't use any QVulkan* classes, so tell Qt's CMake modules not to look for Vulkan.
 	set(CMAKE_DISABLE_FIND_PACKAGE_WrapVulkanHeaders ON)
+	if(MINGW AND CMAKE_CROSSCOMPILING)
+		# Qt's deployment support looks for the host qtpaths wrapper in the
+		# target sysroot, but Fedora's MinGW packages move it elsewhere, so
+		# Qt warns that it can't find it:
+		# https://bugzilla.redhat.com/show_bug.cgi?id=2590217
+		# We don't use Qt's deployment API (our own scripts generate the
+		# NSIS manifests), so the warning doesn't matter.
+		set(QT_NO_QTPATHS_DEPLOYMENT_WARNING ON)
+	endif()
 	set(qtver 6)
 	if(DEFINED ENV{WIRESHARK_QT6_PREFIX_PATH})
 		list(APPEND CMAKE_PREFIX_PATH $ENV{WIRESHARK_QT6_PREFIX_PATH})
