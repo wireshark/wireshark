@@ -207,8 +207,6 @@ dissect_udld(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         if (length > 4) {
             proto_tree_add_item(tlv_tree, hf_udld_data, tvb, offset + 4,
                 length - 4, ENC_NA);
-        } else {
-            return offset;
         }
         offset += length;
         }
