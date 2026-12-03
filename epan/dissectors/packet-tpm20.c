@@ -18,6 +18,7 @@
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 #include <epan/wmem_scopes.h>
+#include <epan/conversation.h>
 
 typedef struct {
 	uint32_t com_pnum;
@@ -27,10 +28,34 @@ typedef struct {
 } tpm_entry;
 
 static wmem_tree_t *cmd_tree;
-static unsigned last_command_pnum;
-static bool response_size = true;
+
+/* Pairing state of one client/server address pair, so responses are not
+ * paired with the command of another host.  The platform port and the
+ * command port are separate TCP connections of the same client, so the
+ * state is kept per address pair and not per TCP connection. */
+typedef struct {
+	unsigned last_command_pnum;
+	bool response_size;
+} tpm_conv;
 
 static int proto_tpm20;
+
+static tpm_conv *
+get_tpm_conv(packet_info *pinfo)
+{
+	conversation_t *conv = find_conversation_strat(pinfo, CONVERSATION_IP, NO_PORT_X, false);
+	if (conv == NULL) {
+		conv = conversation_new_strat(pinfo, CONVERSATION_IP, NO_PORTS);
+	}
+	tpm_conv *tc = (tpm_conv *)conversation_get_proto_data(conv, proto_tpm20);
+	if (tc == NULL) {
+		tc = wmem_new0(wmem_file_scope(), tpm_conv);
+		tc->response_size = true;
+		conversation_add_proto_data(conv, proto_tpm20, tc);
+	}
+	return tc;
+}
+
 
 /* sub tree items */
 static int hf_tpm20_header;
@@ -642,7 +667,8 @@ dissect_tpm20_platform_command(tvbuff_t *tvb, packet_info *pinfo,
 	str_command = val_to_str(pinfo->pool, command, platform_commands, "Unknown (0x%02x)");
 	col_append_fstr(pinfo->cinfo, COL_INFO, ", Platform Command %s", str_command);
 	proto_item_append_text(tree, ", %s", str_command);
-	response_size = false;
+	if (!PINFO_FD_VISITED(pinfo))
+		get_tpm_conv(pinfo)->response_size = false;
 }
 
 static void
@@ -809,7 +835,8 @@ static void
 dissect_command(uint32_t command, tvbuff_t *tvb, packet_info *pinfo,
 	proto_tree *header, proto_tree *tree, unsigned *offset)
 {
-	last_command_pnum = pinfo->num;
+	if (!PINFO_FD_VISITED(pinfo))
+		get_tpm_conv(pinfo)->last_command_pnum = pinfo->num;
 
 	switch (command) {
 	case 0x144: /* TPM Start Up */
@@ -881,7 +908,8 @@ dissect_tpm20_tpm_command(tvbuff_t *tvb, packet_info *pinfo,
 	}
 
 	dissect_command(command, tvb, pinfo, header, tree, &offset);
-	response_size = true;
+	if (!PINFO_FD_VISITED(pinfo))
+		get_tpm_conv(pinfo)->response_size = true;
 }
 
 #define PNUM_UNINIT 0xFFFFFFFF
@@ -897,12 +925,13 @@ dissect_tpm20_platform_response(tvbuff_t *tvb, packet_info *pinfo _U_,
 	DISSECTOR_ASSERT(entry != NULL);
 
 	if (entry->resp_type == PNUM_UNINIT) {
-		if (response_size == true) {
+		tpm_conv *tc = get_tpm_conv(pinfo);
+		if (tc->response_size == true) {
 			entry->resp_type = RESP_SIZE;
-			response_size = false;
+			tc->response_size = false;
 		} else {
 			entry->resp_type = RESP_CODE;
-			response_size = true;
+			tc->response_size = true;
 		}
 	}
 
@@ -1051,7 +1080,7 @@ dissect_tpm20_tpm_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 	tpm_entry *entry = (tpm_entry *)wmem_tree_lookup32(cmd_tree, pinfo->num);
 	DISSECTOR_ASSERT(entry != NULL);
 	if (entry->com_pnum == PNUM_UNINIT) {
-		entry->com_pnum = last_command_pnum;
+		entry->com_pnum = get_tpm_conv(pinfo)->last_command_pnum;
 	}
 	tpm_entry *command_entry = (tpm_entry *)wmem_tree_lookup32(cmd_tree, entry->com_pnum);
 	if (command_entry == NULL) {
@@ -1381,8 +1410,6 @@ static void
 tpm_init(void)
 {
 	cmd_tree = wmem_tree_new(wmem_file_scope());
-	last_command_pnum = 0;
-	response_size = true;
 }
 
 void
