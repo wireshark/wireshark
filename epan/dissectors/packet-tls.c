@@ -2946,12 +2946,15 @@ dissect_tls_handshake(tvbuff_t *tvb, packet_info *pinfo,
     if (!PINFO_FD_VISITED(pinfo)) {
         // 1. (First pass:) If a previous handshake message needed reassembly.
         if (*hs_reassembly_id_p) {
-            // Continuation, so a previous fragment *must* exist.
+            // Continuation, so a previous fragment normally exists.
             fh = fragment_get(&tls_hs_reassembly_table, pinfo, *hs_reassembly_id_p, session);
-            DISSECTOR_ASSERT(fh);
-            // We expect that reassembly has not completed yet.
-            DISSECTOR_ASSERT(fh->tvb_data == NULL);
-
+            // We expect that reassembly has not completed yet and that the
+            // first fragment holds data; otherwise stop reassembly.
+            if (!fh || fh->tvb_data != NULL || fh->next == NULL) {
+                *hs_reassembly_id_p = 0;
+            }
+        }
+        if (*hs_reassembly_id_p) {
             // Combine all previous segments plus data from the current record
             // in order to find the length.
             tvbuff_t *len_tvb = tvb_new_composite();
@@ -3070,6 +3073,14 @@ dissect_tls_handshake(tvbuff_t *tvb, packet_info *pinfo,
         if (msg_len == 0 || subset_len < msg_len) {
             // Need more data to find the message length or complete it.
             if (!PINFO_FD_VISITED(pinfo)) {
+                if (!tvb_bytes_exist(tvb, offset, subset_len)) {
+                    // Not all data has been captured, so there is nothing to
+                    // reassemble. Just show the data.
+                    tls_show_handshake_details(pinfo, tree, version,
+                            tvb_bytes_exist(tvb, offset, 1) ? tvb_get_uint8(tvb, offset) : 0,
+                            false, is_first_msg, false, tvb, offset, subset_len);
+                    break;
+                }
                 uint8_t msg_type = tvb_get_uint8(tvb, offset);
                 *hs_reassembly_id_p = ++hs_reassembly_id_count;
                 frag_info = save_tls_handshake_fragment(pinfo, curr_layer_num_tls, record_id, *hs_reassembly_id_p,
