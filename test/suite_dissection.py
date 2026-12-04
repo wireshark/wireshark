@@ -173314,6 +173314,36 @@ class TestDissectUsbPtpCoverage:
                             '_ws.col.protocol', 'frame.protocols')
         assert rows == ['551\tUSB-PTP\tusb', '554\tUSB-PTP\tusb']
 
+    def test_usb_ptp_flavor_robust(self, cmd_tshark, capture_file, test_env):
+        '''usb_ptp_robust.pcapng.gz: two still image devices used in turn.
+        GetObjectPropsSupported (0x9801) is an MTP opcode, named only
+        after a GetDeviceInfo of device 2 announced the MTP extension (frame
+        29), "UNKNOWN" again after a GetDeviceInfo of a plain device (frame
+        37) and always "UNKNOWN" on device 3 between them ("USB PTP: Keep
+        the flavor in one per-frame map"). One pass equals -2, with the
+        flavor of each PDU. A frame with several PTP PDUs (USB/IP) is not
+        used: USB/IP bulk URBs do not reach the PTP dissector.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usb_ptp_robust.pcapng.gz'),
+                    '-Y', 'usb-ptp.operation.code == 0x9801 || usb-ptp.device.vendorextensionid',
+                    '-Tfields', '-eframe.number', '-eusb.device_address', '-e_ws.col.info',
+                    '-eusb-ptp.device.vendorextensionid', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            results.append([l.split('\t') for l in stdout.splitlines()])
+        assert results[0] == results[1]
+        assert results[0] == [
+            ['21', '2', 'CMD 00000001 (9801) UNKNOWN Undefined', '', ''],
+            ['23', '3', 'CMD 00000001 (9801) UNKNOWN Undefined', '', ''],
+            ['28', '2', 'DAT 00000002 (1001) GetDeviceInfo', '0x00000006', ''],
+            ['29', '2', 'CMD 00000003 (9801) GetObjectPropsSupported Undefined', '', ''],
+            ['31', '3', 'CMD 00000002 (9801) UNKNOWN Undefined', '', ''],
+            ['36', '2', 'DAT 00000004 (1001) GetDeviceInfo', '0x00000000', ''],
+            ['37', '2', 'CMD 00000005 (9801) UNKNOWN Undefined', '', ''],
+            ['39', '3', 'CMD 00000003 (9801) UNKNOWN Undefined', '', ''],
+        ]
+
 
 class TestDissectUsbVideo:
     '''USB Video Class (packet-usb-video.c) from the synthetic Linux usbmon /
