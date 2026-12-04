@@ -180637,6 +180637,52 @@ class TestDissectX2ap:
                               '-Tfields', '-eframe.number')
         assert count_output(stdout) == 50
 
+    def test_x2ap_ie_nesting(self, cmd_tshark, capture_file, test_env):
+        '''x2ap_ie_nesting.pcap.gz: HandoverRequests whose
+        E-RABs-Admitted-List (IE id 1) holds IE id 1 again, 2, 7, 8, 9, 20
+        and 600 levels deep (frames 1-6), and one with only an unknown IE
+        (frame 7). The dissector allows 8 levels of IE values: frames 1, 2
+        and 7 decode completely, frames 3-6 stop at the limit with the
+        x2ap.ie_too_deep expert info. The 600 levels used to reach the
+        dissection depth assertion without a tree, so the capture is
+        run with a tree (fields) and without one (plain tshark), in one pass
+        and in two, with the same result.'''
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+        cap = capture_file('x2ap_ie_nesting.pcap.gz')
+        outs = []
+        for passes in ((), ('-2',)):
+            outs.append(subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-ex2ap.id', '-ex2ap.ie_too_deep',
+                ), encoding='utf-8', env=env))
+            # no fields and no filter: no protocol tree is built
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap),
+                    encoding='utf-8', env=env)
+            assert count_output(stdout) == 7
+        assert outs[0] == outs[1]
+        rows = {l.split('\t')[0]: l.split('\t')[1:] for l in outs[0].splitlines()}
+        assert len(rows) == 7
+
+        def ones(n):
+            return ','.join(['1'] * n)
+
+        assert rows['1'] == [ones(2) + ',65520', '']
+        assert rows['2'] == [ones(7) + ',65520', '']
+        assert rows['7'] == ['65520', '']
+        # 8 levels of id 1 decode, the unknown IE inside the 8th is the 9th
+        # level and is cut off with the expert info; deeper ones never get further
+        assert rows['3'][0] == ones(8) + ',65520' and rows['3'][1] == '1'
+        for n in ('4', '5', '6'):
+            assert rows[n] == [ones(9), '1']
+        stdout = subprocess.check_output((cmd_tshark, '-r', cap,
+                '-Y', 'x2ap.ie_too_deep', '-Tfields', '-eframe.number', '-e_ws.expert.message',
+            ), encoding='utf-8', env=env)
+        assert stdout.splitlines() == [f'{n}\tIE nesting too deep' for n in (3, 4, 5, 6)]
+        # the messages of the coverage capture have no IE nested that deep
+        stdout = subprocess.check_output((cmd_tshark, '-r', capture_file('x2ap_coverage.pcap.gz'),
+                '-Y', 'x2ap.ie_too_deep', '-Tfields', '-eframe.number',
+            ), encoding='utf-8', env=env)
+        assert count_output(stdout) == 0
+
 
 class TestDissectX509af:
     '''X.509 Authentication Framework (x509af) from the synthetic capture
