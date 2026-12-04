@@ -177543,6 +177543,42 @@ class TestDissectWifiNan:
             ), encoding='utf-8', env=test_env)
         assert stdout.rstrip('\n') == '0x10\t0x07\t'
 
+    def test_wifi_nan_attribute_bounds(self, cmd_tshark, capture_file, test_env):
+        '''wifi-nan_robust.pcap.gz: attributes stay inside their length
+        ("Wi-Fi NAN: Bound the attribute decoders to their attribute").
+        Frame 1: 100 FTM Ranging Report attributes of length 0 add no
+        report item (it ran to the end of the frame for each) and no
+        expert info. Frame 2: 60 Further Service Discovery attributes of
+        length 0 give one length error each. Frame 4: an NDP extension
+        vendor TLV shorter than its OUI and frame 5: a Service Descriptor
+        Extension too short for its service info give a length error.
+        Frame 3 ("Fix the NDP status nibble"): NDP and NDP extension
+        attributes with type 1 and status 0, 1, 2, 0 and 2, 36 octets or
+        more into the frame: the responder NDI is shown for status 0 and 1
+        only. One pass and two passes give the same.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wifi-nan_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ewifi_nan.attribute.type',
+                    '-ewifi_nan.ftm.range_report', '-ewifi_nan.status',
+                    '-ewifi_nan.ndp.type', '-ewifi_nan.ndp.responder.ndi',
+                    '-ewifi_nan.expert.elem_len_invalid',
+                    '-Eoccurrence=a', '-Eaggregator=,',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+            rows = {r[0]: r[1:] for r in (l.split('\t') for l in stdout.splitlines())}
+            assert list(rows) == ['1', '2', '3', '4', '5']
+            # frame: types, report, status, NDP type, responder NDI, length errors
+            assert rows['1'] == [','.join(['28'] * 100), '', '', '', '', '']
+            assert rows['2'] == [','.join(['9'] * 60), '', '', '', '', ','.join(['1'] * 60)]
+            assert rows['3'] == [','.join(['0'] * 12 + ['16'] * 3 + ['41'] * 2), '',
+                                 '0,1,2,0,2', '1,1,1,1,1',
+                                 ','.join(['02-cc-00-00-00-a1'] * 3), '']
+            assert rows['4'] == ['41', '', '0', '0', '', '1']
+            assert rows['5'] == ['14', '', '', '', '', '1']
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectWifiP2p:
     '''Wi-Fi P2P attributes in the Wi-Fi Alliance vendor IE, in P2P public
