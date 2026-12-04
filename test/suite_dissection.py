@@ -171608,6 +171608,48 @@ class TestDissectUsbAudio:
             assert all(r[1] and r[2].startswith("Descriptor size is not") for r in rows if r[2])
             assert not any('Exception occurred' in line for line in stdout.splitlines())
 
+    def test_usbaudio_robust(self, cmd_tshark, capture_file, test_env):
+        '''usb_audio_robust.pcapng.gz: USB-MIDI devices 10-13 send SysEx
+        events in patterns where a second message of the cable completes
+        in the same transfer (a message followed by a lone end event, two
+        messages, a start that spans two transfers, ...), the reproducers
+        of "USB Audio: Do not leak the data of a second SysEx message in a
+        transfer". Each transfer shows the first message reassembled
+        (5 or 8 octets), the rest as plain events. Device 4 redefines
+        entity 5 from a Selector Unit to a Feature Unit between two
+        GET_CUR requests (frames 83-90, "USB Audio: Keep the entity types
+        per frame"): on both passes the first is named for the selector
+        and the second for the feature unit. One pass equals -2 and
+        nothing is malformed.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-V',
+                    '-r', capture_file('usb_audio_robust.pcapng.gz'),
+                    '-Y', 'usbaudio.midi.code_index || usbaudio.ac_if_fu.bUnitID || frame.number in {83,84,89,90}',
+                    '-Tfields', '-eframe.number', '-eusb.device_address', '-e_ws.col.info',
+                    '-eusbaudio.midi.code_index', '-eusbaudio.sysex.fragment.count',
+                    '-eusbaudio.sysex.reassembled.length', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout)
+        assert results[0] == results[1]
+        rows = [l.split('\t') for l in results[0].splitlines()]
+        assert all(r[-1] == '' for r in rows)
+        sysex = [r[:2] + r[3:6] for r in rows if r[1] in ('10', '11', '12', '13')]
+        assert sysex == (
+            [['12', '10', '0x04,0x06,0x05', '2', '5'], ['14', '10', '0x04,0x06,0x05', '2', '5'],
+             ['16', '10', '0x04,0x06,0x05', '2', '5']] +
+            [[str(f), '11', '0x04,0x06,0x04,0x06', '2', '5'] for f in (28, 30, 32)] +
+            [[str(f), '12', '0x04', '', ''] if f % 4 == 0 else [str(f), '12', '0x04,0x06,0x04,0x06', '3', '8']
+             for f in (44, 46, 48, 50, 52, 54)] +
+            [[str(f), '13', '0x04,0x06,0x04', '2', '5'] if f % 4 == 2 else [str(f), '13', '0x06', '', '']
+             for f in (66, 68, 70, 72, 74, 76)])
+        assert [r[:3] for r in rows if r[1] == '4' and r[2].startswith('GET_CUR')] == [
+            ['83', '4', 'GET_CUR SELECTOR request'],
+            ['84', '4', 'GET_CUR SELECTOR response'],
+            ['89', '4', 'GET_CUR VOLUME_CONTROL request'],
+            ['90', '4', 'GET_CUR VOLUME_CONTROL response'],
+        ]
+
 
 class TestDissectUsb:
     '''USB (packet-usb.c) from the synthetic capture usb_coverage.pcapng.gz:
