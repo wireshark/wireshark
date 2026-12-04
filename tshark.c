@@ -2670,18 +2670,20 @@ main(int argc, char *argv[])
         /* Process the packets in the file */
         ws_debug("tshark: invoking process_cap_file() to process the packets");
         TRY {
-            status = process_cap_file(&cfile, output_file_name, out_file_type, out_file_name_res,
+            status = process_cap_file(&cfile,
+                                      output_file_name,
+                                      out_file_type,
+                                      out_file_name_res,
 #ifdef HAVE_LIBPCAP
-                    global_capture_opts.has_autostop_packets ? global_capture_opts.autostop_packets : 0,
-                    global_capture_opts.has_autostop_filesize ? global_capture_opts.autostop_filesize : 0,
-                    global_capture_opts.has_autostop_written_packets ? global_capture_opts.autostop_written_packets : 0,
-                    compression_type);
+                                      global_capture_opts.has_autostop_packets ? global_capture_opts.autostop_packets : 0,
+                                      global_capture_opts.has_autostop_filesize ? global_capture_opts.autostop_filesize : 0,
+                                      global_capture_opts.has_autostop_written_packets ? global_capture_opts.autostop_written_packets : 0,
 #else
-            max_packet_count,
-                0,
-                0,
-                WS_FILE_UNCOMPRESSED);
+                                      max_packet_count,
+                                      0,
+                                      0,
 #endif
+                                      compression_type);
         }
         CATCH(OutOfMemoryError) {
             fprintf(stderr,
