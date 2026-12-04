@@ -274,6 +274,10 @@ struct _report_descriptor {
     bool                    uses_report_id;
     wmem_array_t           *fields_in;
     wmem_array_t           *fields_out;
+    /* Fields per report ID: report ID -> wmem_array_t of hid_field_t *
+     * (the key is 0 if the descriptor does not use report IDs) */
+    wmem_map_t             *fields_in_by_id;
+    wmem_map_t             *fields_out_by_id;
     /* TODO: features */
 
     report_descriptor_t    *next;
@@ -3741,6 +3745,27 @@ hid_unpack_signed(uint8_t *data, unsigned int idx, unsigned int size, int32_t *v
 #define HID_MAX_FIELD_BITS (65535 * 8)
 /* Deepest nesting of Collection items shown in a report descriptor */
 #define HID_MAX_COLLECTION_DEPTH 32
+/* Group the fields by report ID, keeping their order. The array must not
+ * change afterwards, the result points into it. */
+static wmem_map_t *
+hid_index_fields_by_id(wmem_allocator_t *scope, wmem_array_t *fields)
+{
+    wmem_map_t *map = wmem_map_new(scope, g_direct_hash, g_direct_equal);
+
+    for (unsigned j = 0; j < wmem_array_get_count(fields); j++) {
+        hid_field_t *field = (hid_field_t*) wmem_array_index(fields, j);
+        void *key = GUINT_TO_POINTER(field->report_id);
+        wmem_array_t *list = (wmem_array_t*) wmem_map_lookup(map, key);
+
+        if (list == NULL) {
+            list = wmem_array_new(scope, sizeof(hid_field_t*));
+            wmem_map_insert(map, key, list);
+        }
+        wmem_array_append_one(list, field);
+    }
+    return map;
+}
+
 static bool
 parse_report_descriptor(report_descriptor_t *rdesc)
 {
@@ -3988,6 +4013,8 @@ parse_report_descriptor(report_descriptor_t *rdesc)
         i += size + 1;
     }
 
+    rdesc->fields_in_by_id = hid_index_fields_by_id(scope, rdesc->fields_in);
+    rdesc->fields_out_by_id = hid_index_fields_by_id(scope, rdesc->fields_out);
     return true;
 
 err:
@@ -5466,20 +5493,21 @@ dissect_usb_hid_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *
             }
 
             if (usb_data->direction == P2P_DIR_RECV)
-                fields = rdesc->fields_in;
+                fields = (wmem_array_t*) wmem_map_lookup(rdesc->fields_in_by_id,
+                    GUINT_TO_POINTER(rdesc->uses_report_id ? report_id : 0));
             else
-                fields = rdesc->fields_out;
+                fields = (wmem_array_t*) wmem_map_lookup(rdesc->fields_out_by_id,
+                    GUINT_TO_POINTER(rdesc->uses_report_id ? report_id : 0));
 
-            for(unsigned int i = 0; i < wmem_array_get_count(fields); i++) {
-                hid_field_t *field = (hid_field_t*) wmem_array_index(fields, i);
+            for(unsigned int i = 0; fields && i < wmem_array_get_count(fields); i++) {
+                hid_field_t *field = *(hid_field_t**) wmem_array_index(fields, i);
                 unsigned int data_size = field->report_size * field->report_count;
 
-                /* skip items with invalid report IDs */
-                if (rdesc->uses_report_id && field->report_id != report_id)
-                    continue;
+                /* the rest of the descriptor describes data past the end of the report */
+                if ((uint64_t)hid_bit_offset >= (uint64_t)remaining * 8)
+                    break;
 
-                /* skip items with a report size of 0 (no data and won't
-                 * advance offset) */
+                /* skip items without data (the parser does not store them) */
                 if (field->report_size == 0 || field->report_count == 0) {
                     continue;
                 }
