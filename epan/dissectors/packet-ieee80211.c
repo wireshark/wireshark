@@ -23001,7 +23001,7 @@ save_proto_data(tvbuff_t *tvb, packet_info *pinfo, int offset, size_t size, int 
   }
   data = (uint8_t *)wmem_alloc(pinfo->pool, size);
   tvb_memcpy(tvb, data, offset, size);
-  p_add_proto_data(pinfo->pool, pinfo, proto_wlan, key, data);
+  p_set_proto_data(pinfo->pool, pinfo, proto_wlan, key, data);
 }
 
 static void
@@ -23010,7 +23010,7 @@ save_proto_data_value(packet_info *pinfo, unsigned value, int key)
   if (!enable_decryption) {
     return;
   }
-  p_add_proto_data(pinfo->pool, pinfo, proto_wlan, key, GUINT_TO_POINTER(value));
+  p_set_proto_data(pinfo->pool, pinfo, proto_wlan, key, GUINT_TO_POINTER(value));
 }
 
 static void
