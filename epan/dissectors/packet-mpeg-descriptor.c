@@ -2052,7 +2052,7 @@ static const range_string mpeg_descr_mosaic_logical_cell_presentation_info_vals[
 };
 
 static const range_string mpeg_descr_mosaic_cell_linkage_info_vals[] = {
-    { 0x00, 0x00, "Underfined" },
+    { 0x00, 0x00, "Undefined" },
     { 0x01, 0x01, "Bouquet related" },
     { 0x02, 0x02, "Service related" },
     { 0x03, 0x03, "Other mosaic related" },
@@ -3155,7 +3155,7 @@ proto_mpeg_descriptor_dissect_partial_transport_stream(tvbuff_t *tvb, unsigned o
     proto_tree_add_item(tree, hf_mpeg_descr_partial_transport_stream_reserved_future_use2, tvb, offset, 3, ENC_BIG_ENDIAN);
     rate = tvb_get_uint24(tvb, offset, ENC_BIG_ENDIAN) & PARTIAL_TRANSPORT_STREAM_DESCR_MINIMUM_SMOOTHING_RATE_MASK;
     proto_tree_add_uint_bits_format_value(tree, hf_mpeg_descr_partial_transport_stream_minimum_overall_smoothing_rate, tvb,
-    (offset*8)+2, 22, rate, ENC_BIG_ENDIAN, (rate==0x3FFFFFu)?"Underfined (0x3FFFFF)":"%u bits/s", rate*400u);
+    (offset*8)+2, 22, rate, ENC_BIG_ENDIAN, (rate==0x3FFFFFu)?"Undefined (0x3FFFFF)":"%u bits/s", rate*400u);
     offset += 3;
     cnt    -= 3;
 
@@ -3163,7 +3163,7 @@ proto_mpeg_descriptor_dissect_partial_transport_stream(tvbuff_t *tvb, unsigned o
     proto_tree_add_item(tree, hf_mpeg_descr_partial_transport_stream_reserved_future_use3, tvb, offset, 2, ENC_BIG_ENDIAN);
     unsigned buffer = tvb_get_uint16(tvb, offset, ENC_BIG_ENDIAN) & PARTIAL_TRANSPORT_STREAM_DESCR_MAXIMUM_SMOOTHING_BUFF_MASK;
     proto_tree_add_uint_bits_format_value(tree, hf_mpeg_descr_partial_transport_stream_maximum_overall_smoothing_buffer, tvb,
-    (offset*8)+2, 14, buffer, ENC_BIG_ENDIAN, (buffer==0x3FFFu)?"Underfined (0x3FFF)":"%u bytes", buffer);
+    (offset*8)+2, 14, buffer, ENC_BIG_ENDIAN, (buffer==0x3FFFu)?"Undefined (0x3FFF)":"%u bytes", buffer);
 }
 
 /* 0x64 Data Broadcast Descriptor */
@@ -3586,6 +3586,7 @@ proto_mpeg_descriptor_dissect_content_identifier(tvbuff_t *tvb, unsigned offset,
             offset += crid_len;
         } else if (crid_location == 0x01) {
             proto_tree_add_item(crid_tree, hf_mpeg_descr_content_identifier_cird_ref, tvb, offset, 2, ENC_BIG_ENDIAN);
+            offset += 2;
         }
 
     }
