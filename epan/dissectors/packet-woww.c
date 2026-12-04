@@ -903,6 +903,8 @@ static int ett_character;
 
 // Packets that do not have at least a u16 size field and a u16 opcode field are not valid.
 #define WOWW_MIN_LENGTH 4
+/* add_new_data_source() is O(n) in the number of sources of the frame */
+#define WOWW_MAX_HEADER_SOURCES 32
 
 // A participant can either be the server or a client.
 typedef struct WowwParticipant {
@@ -18966,7 +18968,8 @@ add_header_to_tree(WowwDecryptedHeader_t* decrypted_header,
                    tvbuff_t* tvb,
                    packet_info* pinfo,
                    uint8_t headerSize,
-                   unsigned start_offset)
+                   unsigned start_offset,
+                   uint32_t header_index)
 {
     // Size field does not count in the reported size, so we need to add it.
     const unsigned packet_size = (decrypted_header->size[0] << 8 | decrypted_header->size[1]) + WOWW_HEADER_SIZE_FIELD_WIDTH;
@@ -18977,7 +18980,9 @@ add_header_to_tree(WowwDecryptedHeader_t* decrypted_header,
 
     // Add to tree
     tvbuff_t *next_tvb = tvb_new_child_real_data(tvb, (uint8_t*)decrypted_header, headerSize, headerSize);
-    add_new_data_source(pinfo, next_tvb, "Decrypted Header");
+    if (header_index < WOWW_MAX_HEADER_SOURCES) {
+        add_new_data_source(pinfo, next_tvb, "Decrypted Header");
+    }
 
     // We're indexing into another tvb
     unsigned offset = 0;
@@ -19080,7 +19085,7 @@ dissect_woww(tvbuff_t *tvb,
             return pdu_offset;
         }
 
-        pdu_offset = add_header_to_tree(decrypted_header, woww_tree, tvb, pinfo, headerSize, pdu_offset);
+        pdu_offset = add_header_to_tree(decrypted_header, woww_tree, tvb, pinfo, headerSize, pdu_offset, header_index);
 
         header_index++;
     } while (pdu_offset < reported_length);
