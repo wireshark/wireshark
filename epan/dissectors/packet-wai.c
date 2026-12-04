@@ -958,9 +958,7 @@ Figure 18 from [ref:1]
             }
         }
         /* dissect Data field of WAI packet */
-        if (tree) {
-            dissect_wai_data(next_tvb, pinfo, wai_tree, subtype, length);
-        }
+        dissect_wai_data(next_tvb, pinfo, wai_tree, subtype, length);
     }
 
     return tvb_captured_length(tvb);
