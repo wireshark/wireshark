@@ -7,7 +7,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Generate test/captures/tns_dty_11g.pcap: the type negotiation of a thin
 client that asks for the time zone block and a type table in 16-bit
-entries at field version 11.2.
+entries at field version 11.2, and the server's answer to its version
+call.
 
     Frame 1 - the client's TTI_DTY: compile capabilities naming field
               version 6 (11.2) with capability 27 set, 7 runtime
@@ -16,9 +17,12 @@ entries at field version 11.2.
               entries
     Frame 2 - the server's reply: its time zone block (+00:00:00), the
               timezone file version 14, and its table in 16-bit entries
+    Frame 3 - the server's answer to the version call: TTI_RPA with the
+              banner and the packed release, then the status
 
 Frames 1 and 2 have the shape of what JDBC thin 11.2 and Oracle 11.2.0.2
-sent each other, each table cut to three entries and its terminator.
+sent each other, each table cut to three entries and its terminator;
+frame 3 is what 11.2.0.2 sent.
 """
 import os
 import struct
@@ -37,10 +41,14 @@ ENTRIES = bytes.fromhex(
     "0008000800010000"
     "0000"
 )
+VERSION_REPLY = (bytes.fromhex("0801") + bytes([73])
+                 + b"Oracle Database 11g Express Edition Release 11.2.0.2.0 - 64bit Production"
+                 + bytes.fromhex("04" "0b200200" "0901010103"))
 
 frames = [
     (True, DTY_HEAD + ENTRIES),
     (False, DTY_REPLY_HEAD + ENTRIES),
+    (False, VERSION_REPLY),
 ]
 
 

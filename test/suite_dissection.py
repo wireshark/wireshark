@@ -6107,7 +6107,23 @@ class TestDissectTns:
         assert rows == [
             ['6', '', '0', '1,2,8', '', ''],
             ['', '+00:00:00', '14', '1,2,8', '', ''],
+            ['', '', '', '', '', ''],
         ], rows
+
+    def test_tns_version_status(self, cmd_tshark, capture_file, test_env):
+        '''The reply to a version call is TTI_RPA with the banner and the
+        packed release, then the status that ends the call.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_dty_11g.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'frame.number == 3',
+            '-T', 'fields',
+            '-e', 'tns.data_opi.vers2.version',
+            '-e', 'tns.data_sta.call_status',
+            '-e', 'tns.data_sta.seq',
+            '-e', 'data.len',
+        ), encoding='utf-8', env=test_env)
+        assert stdout.rstrip('\n').split('\t') == ['186647040', '0x00000001', '3', ''], stdout
 
     def test_tns_oci_kod(self, cmd_tshark, capture_file, test_env):
         '''An OCI client describes an object type with TTI_KOD, by name or

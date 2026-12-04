@@ -7718,6 +7718,8 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 
 				proto_tree_add_item(data_tree, hf_tns_data_opi_version2_vsnum, tvb, offset, 4, (skip == 1) ? ENC_BIG_ENDIAN : ENC_LITTLE_ENDIAN);
 				offset += 4;
+				/* the status follows */
+				ctx->walk = true;
 			}
 			else if ( opi == OPI_OSESSKEY || opi == OPI_OAUTH )
 			{
