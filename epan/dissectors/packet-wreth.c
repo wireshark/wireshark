@@ -736,7 +736,7 @@ static int dissect_wreth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 
     /*Read the packet type, if not good, exit*/
     packet_type = tvb_get_ntohs(tvb,0);
-    if(packet_type != WSE_RETH_SUBTYPE) return 1;
+    if(packet_type != WSE_RETH_SUBTYPE) return 0;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "Wreth");
     /* Clear out stuff in the info column */
