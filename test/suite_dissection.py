@@ -96141,6 +96141,85 @@ class TestDissectKerberosRegress:
                 assert r[1].count('Used keymap=all_keys num_keys=1000 num_tries=1000') == 3
             assert err.count('kerberos key log: more than 1000 keys, ignoring the rest') == 1
 
+    def test_keys_learnt_and_longterm(self, cmd_tshark, capture_file, features, test_env):
+        '''kerberos_keys.pcapng.gz, in one and two passes; its Kerberos key
+        log (a decryption secrets block, which turns decryption on) sits
+        after frame 2. Frame 1 is a bare EncKrbCredPart with 20 cleartext
+        keys: each is learnt once and listed once ("Kerberos: Do not walk
+        the key lists when appending a new key"). Frame 2 is a bare
+        EncAPRepPart whose subkey is learnt and kept, frame 3 is a KRB-PRIV
+        encrypted with that subkey and decrypts with it ("Kerberos: Do not
+        keep a packet-scoped key in the session key map"), and frame 4
+        repeats frame 2. Frame 5 is an AS-REQ encrypted with the key of the
+        key log, which was loaded after the learnt keys and is used
+        ("Kerberos: Insert long-term keys when they are loaded after
+        learnt keys"). The budget of learnt keys tried per packet is far
+        from reached ("Kerberos: Limit the learnt keys tried for one
+        packet"), so there is no kerberos.key_tries expert info. Without
+        Kerberos support nothing is learnt or decrypted and only the
+        message types are checked.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('kerberos_keys.pcapng.gz'),
+                    '-Y', 'frame.number <= 5',
+                    '-Tfields', '-eframe.number', '-e_ws.col.info', '-e_ws.expert.message',
+                    '-e_ws.malformed'),
+                    capture_output=True, encoding='utf-8', env=test_env, check=False)
+            assert proc.returncode == 0
+            assert 'Dissector bug' not in proc.stderr
+            rows = {}
+            for line in proc.stdout.splitlines():
+                fields = line.split('\t') + ['', '', '']
+                rows[int(fields[0])] = fields[1:4]
+            assert sorted(rows) == [1, 2, 3, 4, 5]
+            assert rows[3][0] == 'KRB-PRIV'
+            assert rows[5][0] == 'AS-REQ'
+            assert all(row[2] == '' for row in rows.values())
+            if not features.have_kerberos:
+                continue
+            assert rows[1][1].count('Learnt KrbCredInfo_key keytype 18') == 20
+            assert rows[1][1].count('Provides learnt KrbCredInfo_key') == 20
+            assert rows[2][1].count('Learnt encAPRepPart_subkey keytype 18') == 1
+            assert rows[4][1].count('Learnt encAPRepPart_subkey keytype 18') == 1
+            assert rows[3][1].count('Decrypted keytype 18 usage 13 using learnt encAPRepPart_subkey') >= 1
+            assert rows[5][1].count('Decrypted keytype 18 usage 1 using decryption secrets') == 1
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('kerberos_keys.pcapng.gz'),
+                    '-Y', 'kerberos.key_tries', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(out) == 0
+
+    def test_keys_fast_nesting(self, cmd_tshark, capture_file, features, test_env):
+        '''kerberos_keys.pcapng.gz frames 6 and 7 are KRB-ERRORs whose
+        e-data nests encrypted PA-FX-FAST replies 3 and 20 levels deep,
+        where the limit is 16, with the key in the key log of the capture
+        ("Kerberos: Bound nesting of FAST padata"). Frame 6 decrypts all 3
+        levels; frame 7 stops after 15 with one nesting expert info
+        instead of the tree depth "Dissector bug", in one and two passes.
+        Without Kerberos support nothing is decrypted, and so there is no
+        nesting.'''
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-r', capture_file('kerberos_keys.pcapng.gz'), '-V',
+                    '-Y', 'frame.number >= 6'),
+                    capture_output=True, encoding='utf-8', env=test_env, check=False)
+            assert proc.returncode == 0
+            assert 'Dissector bug' not in proc.stdout + proc.stderr
+            out = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('kerberos_keys.pcapng.gz'),
+                    '-Y', 'frame.number >= 6', '-Tfields', '-eframe.number',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = dict(line.split('\t') for line in out.splitlines())
+            assert sorted(rows) == ['6', '7']
+            if not features.have_kerberos:
+                assert 'Kerberos messages nested too deeply' not in out
+                continue
+            assert rows['6'].count('Decrypted keytype 18 usage 52') == 3
+            assert 'Kerberos messages nested too deeply' not in rows['6']
+            assert rows['7'].count('Decrypted keytype 18 usage 52') == 15
+            assert rows['7'].count('Kerberos messages nested too deeply') == 1
+
 
 class TestDissectKerberos4:
     @staticmethod
