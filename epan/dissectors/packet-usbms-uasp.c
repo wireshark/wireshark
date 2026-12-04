@@ -342,8 +342,10 @@ dissect_uasp_iu(tvbuff_t *tvb, packet_info *pinfo,
 
         uitlq = get_itlq_nexus(pinfo, uasp_conv_info, tag);
         if (uitlq) {
-            uitlq->completed_frame = pinfo->num;
-            uitlq->itlq.last_exchange_frame = pinfo->num;
+            if (!PINFO_FD_VISITED(pinfo)) {
+                uitlq->completed_frame = pinfo->num;
+                uitlq->itlq.last_exchange_frame = pinfo->num;
+            }
 
             status = tvb_get_uint8(tvb, 6);
             dissect_scsi_rsp(tvb, pinfo, parent_tree, &uitlq->itlq, uitlq->itl, status);
@@ -370,18 +372,20 @@ dissect_uasp_iu(tvbuff_t *tvb, packet_info *pinfo,
 
     case READ_READY_IU_ID:
         uitlq = get_itlq_nexus(pinfo, uasp_conv_info, tag);
-        if (uitlq)
+        if (uitlq && !PINFO_FD_VISITED(pinfo))
             uitlq->read_ready_frame = pinfo->num;
 
-        create_ready_iu(uasp_conv_info->read_ready, pinfo, tag);
+        if (!PINFO_FD_VISITED(pinfo))
+            create_ready_iu(uasp_conv_info->read_ready, pinfo, tag);
         break;
 
     case WRITE_READY_IU_ID:
         uitlq = get_itlq_nexus(pinfo, uasp_conv_info, tag);
-        if (uitlq)
+        if (uitlq && !PINFO_FD_VISITED(pinfo))
             uitlq->write_ready_frame = pinfo->num;
 
-        create_ready_iu(uasp_conv_info->write_ready, pinfo, tag);
+        if (!PINFO_FD_VISITED(pinfo))
+            create_ready_iu(uasp_conv_info->write_ready, pinfo, tag);
         break;
     }
 
@@ -420,10 +424,12 @@ dissect_uasp_data(tvbuff_t *tvb, packet_info *pinfo,
 
     uitlq = get_itlq_nexus(pinfo, uasp_conv_info, tag);
     if (uitlq) {
-        if (is_request)
-            uitlq->data_sent_frame = pinfo->num;
-        else
-            uitlq->data_recv_frame = pinfo->num;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            if (is_request)
+                uitlq->data_sent_frame = pinfo->num;
+            else
+                uitlq->data_recv_frame = pinfo->num;
+        }
 
         add_uasp_tag_links(tvb, uasp_tree, uitlq, is_request ? DATA_WRITE : DATA_READ);
         dissect_scsi_payload(tvb, pinfo, parent_tree, is_request, &uitlq->itlq, uitlq->itl, 0);
