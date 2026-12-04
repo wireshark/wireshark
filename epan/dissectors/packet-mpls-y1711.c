@@ -201,7 +201,7 @@ dissect_mpls_y1711(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
     {
         /* 1 octets reserved (all 0x00) */
         if (tvb_memeql(tvb, offset, allzero, 1) == -1) {
-            proto_tree_add_expert_format(mpls_y1711_tree, pinfo, &ei_mpls_y1711_reserved_not_zero, tvb, offset, 3,
+            proto_tree_add_expert_format(mpls_y1711_tree, pinfo, &ei_mpls_y1711_reserved_not_zero, tvb, offset, 1,
                                          "Error: this byte is reserved and must be 0x00");
         }
         offset++;
