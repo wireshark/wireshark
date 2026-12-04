@@ -246,6 +246,12 @@ static uint16_t tree_add_common_dcch_dtch_fields(tvbuff_t *tvb, packet_info *pin
                         pinfo->destport, pinfo->srcport, NO_ADDR_B);
         if (p_conv != NULL) {
             umts_fp_conversation_info = (umts_fp_conversation_info_t *)conversation_get_proto_data(p_conv, proto_fp);
+            /* The per-frame fp_info may not come from this conversation
+             * (FP hint, DCT2000, K12), so channel_specific_info is only
+             * usable if the conversation is of the same channel type. */
+            if (umts_fp_conversation_info && umts_fp_conversation_info->channel != fpinf->channel) {
+                umts_fp_conversation_info = NULL;
+            }
         }
         /* Trying to resolve the U-RNTI for this C-RNTI based on the channel type*/
         switch(fpinf->channel){
@@ -370,7 +376,7 @@ static int dissect_mac_fdd_rach(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     macinf = (umts_mac_info *)p_get_proto_data(wmem_file_scope(), pinfo, proto_umts_mac, 0);
     fpinf  = (fp_info *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fp, 0);
     rlcinf = (rlc_info *)p_get_proto_data(wmem_file_scope(), pinfo, proto_umts_rlc, 0);
-    if (!macinf || !fpinf) {
+    if (!macinf || !fpinf || !rlcinf) {
         proto_tree_add_expert(rach_tree, pinfo, &ei_mac_per_frame_info_missing, tvb, 0, -1);
         return 1;
     }
@@ -468,7 +474,7 @@ static int dissect_mac_fdd_fach(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     fpinf  = (fp_info *)p_get_proto_data(wmem_file_scope(), pinfo, proto_fp, 0);
     rlcinf = (rlc_info *)p_get_proto_data(wmem_file_scope(), pinfo, proto_umts_rlc, 0);
 
-    if (!macinf || !fpinf) {
+    if (!macinf || !fpinf || !rlcinf) {
         proto_tree_add_expert(fach_tree, pinfo, &ei_mac_per_frame_info_missing, tvb, 0, -1);
         return 1;
     }
