@@ -37,6 +37,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/to_str.h>
 #include <epan/asn1.h>
 #include <epan/tap.h>
@@ -440,6 +441,64 @@ dtls_follow_index_filter(unsigned stream, unsigned sub_stream _U_)
   return ws_strdup_printf("dtls.stream eq %u", stream);
 }
 
+/* Dissect all the records of a datagram. A separate function so that the
+ * caller can restore the proto depth with TRY/FINALLY. */
+static void
+dissect_dtls_records(tvbuff_t *tvb, packet_info *pinfo, proto_tree *dtls_tree,
+                     SslSession *session, int is_from_server,
+                     SslDecryptSession *ssl_session, uint8_t curr_layer_num_ssl)
+{
+  uint32_t offset = 0;
+
+  /* iterate through the records in this tvbuff */
+  while (tvb_reported_length_remaining(tvb, offset) != 0)
+    {
+      /* first try to dispatch off the cached version
+       * known to be associated with the conversation
+       *
+       * In fact, all versions of DTLS have the same dissector. Note as
+       * we don't set DTLS as the conversation dissector, either
+       * looks_like_dtls() passed in dissect_dtls_heur(), or this has
+       * been set to DTLS explicitly via the port or some other method,
+       * so we already think this is DTLS. We don't expect Continuation
+       * Data over UDP datagrams (unlike TCP segments), but we'll check
+       * the content type in dissect_dtls_record and mark as Continuation
+       * Data if an unknown type, so the only thing calling looks_like_dtls()
+       * here would do is additionally verify the legacy_record_version -
+       * which MUST be ignored for all purposes per RFC 9147.
+       */
+      switch(session->version) {
+      case DTLSV1DOT0_VERSION:
+      case DTLSV1DOT0_OPENSSL_VERSION:
+      case DTLSV1DOT2_VERSION:
+      case DTLSV1DOT3_VERSION:
+      default:
+        offset = dissect_dtls_record(tvb, pinfo, dtls_tree,
+                                     offset, session, is_from_server,
+                                     ssl_session, curr_layer_num_ssl);
+        break;
+      }
+    }
+}
+
+/* The proto depth is restored even if a record throws an exception
+ * that a caller (SCTP, for one) catches before it goes on. In a function
+ * of its own so that no local of the caller is live across the TRY. */
+static void
+dissect_dtls_records_restore_depth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *dtls_tree,
+                                   SslSession *session, int is_from_server,
+                                   SslDecryptSession *ssl_session, uint8_t curr_layer_num_ssl)
+{
+  TRY {
+    dissect_dtls_records(tvb, pinfo, dtls_tree, session, is_from_server,
+                         ssl_session, curr_layer_num_ssl);
+  }
+  FINALLY {
+    p_set_proto_depth(pinfo, proto_dtls, curr_layer_num_ssl);
+  }
+  ENDTRY;
+}
+
 /*********************************************************************
  *
  * Main dissector
@@ -533,8 +592,7 @@ dissect_dtls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     ssl_session = NULL;
 
   /* Increment the proto depth, so any nested DTLS gets the new depth.
-   * Make sure to decrement when leaving the function.
-   * (XXX - Do we need a TRY...FINALLY or CLEANUP_CB_PUSH?) */
+   * Make sure to decrement when leaving the function. */
   p_set_proto_depth(pinfo, proto_dtls, curr_layer_num_ssl + 1);
 
   /* Initialize the protocol column; we'll set it later when we
@@ -551,40 +609,12 @@ dissect_dtls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
   ti = proto_tree_add_uint(dtls_tree, hf_dtls_stream, tvb, 0, 0, session->stream);
   proto_item_set_generated(ti);
 
-  /* iterate through the records in this tvbuff */
-  while (tvb_reported_length_remaining(tvb, offset) != 0)
-    {
-      /* first try to dispatch off the cached version
-       * known to be associated with the conversation
-       *
-       * In fact, all versions of DTLS have the same dissector. Note as
-       * we don't set DTLS as the conversation dissector, either
-       * looks_like_dtls() passed in dissect_dtls_heur(), or this has
-       * been set to DTLS explicitly via the port or some other method,
-       * so we already think this is DTLS. We don't expect Continuation
-       * Data over UDP datagrams (unlike TCP segments), but we'll check
-       * the content type in dissect_dtls_record and mark as Continuation
-       * Data if an unknown type, so the only thing calling looks_like_dtls()
-       * here would do is additionally verify the legacy_record_version -
-       * which MUST be ignored for all purposes per RFC 9147.
-       */
-      switch(session->version) {
-      case DTLSV1DOT0_VERSION:
-      case DTLSV1DOT0_OPENSSL_VERSION:
-      case DTLSV1DOT2_VERSION:
-      case DTLSV1DOT3_VERSION:
-      default:
-        offset = dissect_dtls_record(tvb, pinfo, dtls_tree,
-                                     offset, session, is_from_server,
+  dissect_dtls_records_restore_depth(tvb, pinfo, dtls_tree, session, is_from_server,
                                      ssl_session, curr_layer_num_ssl);
-        break;
-      }
-    }
 
   // XXX Is this tap needed?
   tap_queue_packet(dtls_tap, pinfo, NULL);
   tap_queue_packet(dtls_follow_tap, pinfo, p_get_proto_data(wmem_file_scope(), pinfo, proto_dtls, curr_layer_num_ssl));
-  p_set_proto_depth(pinfo, proto_dtls, curr_layer_num_ssl);
   return tvb_captured_length(tvb);
 }
 
@@ -619,6 +649,8 @@ dissect_dtls_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
   unsigned offset = 0;
   unsigned record_length;
   SslDecryptSession *ssl_session = NULL;
+  SslDecryptSession *cid_ssl_session = NULL;
+  bool cid_looked_up = false;
   SslSession *session = NULL;
 
   if (tvb_reported_length(tvb) == length) {
@@ -639,7 +671,14 @@ dissect_dtls_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
          */
         if (record_type & DTLS13_C_BIT_MASK) {
           /* CID length is not embedded in the packet */
-          ssl_session = ssl_get_session_by_cid(tvb, offset);
+          /* All records of a datagram belong to one connection: look the
+           * CID up only for the first record, as the lookup costs one
+           * hash per distinct CID length. */
+          if (!cid_looked_up) {
+            cid_ssl_session = ssl_get_session_by_cid(tvb, offset);
+            cid_looked_up = true;
+          }
+          ssl_session = cid_ssl_session;
           session = ssl_session ? &ssl_session->session : NULL;
           int is_from_server = ssl_packet_from_server(session, dtls_associations, pinfo);
           offset += dtls_cid_length(session, is_from_server);
@@ -668,7 +707,14 @@ dissect_dtls_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *dat
         offset += 11;
         if (record_type == SSL_ID_TLS12_CID) {
           /* CID length is not embedded in the packet */
-          ssl_session = ssl_get_session_by_cid(tvb, offset);
+          /* All records of a datagram belong to one connection: look the
+           * CID up only for the first record, as the lookup costs one
+           * hash per distinct CID length. */
+          if (!cid_looked_up) {
+            cid_ssl_session = ssl_get_session_by_cid(tvb, offset);
+            cid_looked_up = true;
+          }
+          ssl_session = cid_ssl_session;
           session = ssl_session ? &ssl_session->session : NULL;
           int is_from_server = ssl_packet_from_server(session, dtls_associations, pinfo);
           offset += dtls_cid_length(session, is_from_server);
@@ -1285,9 +1331,13 @@ dtls13_load_keys_from_epoch(SslDecryptSession *session, bool is_from_server, uin
     break;
   }
 
+  /* Record numbers restart at zero in each epoch, and records of an earlier
+   * epoch are refused above, so the expected number starts again. */
+  session->session.dtls13_next_seq_num[is_from_server] = 0;
+
   if (is_from_server && session->server) {
     session->server->dtls13_epoch = epoch;
-  } else if (session->client) {
+  } else if (!is_from_server && session->client) {
     session->client->dtls13_epoch = epoch;
   }
 
@@ -1933,21 +1983,32 @@ dtls13_maybe_increase_max_epoch(SslDecryptSession *ssl, bool is_from_server)
  */
 #define DTLS_MAX_MSG_FRAGMENTS 1000
 
+/* Key of the per-frame map of refused fragments in the frame's proto data.
+ * The other proto data of DTLS is keyed by the layer number (below 256). */
+#define DTLS_FRAG_LIMIT_PROTO_KEY 0x10000
+
 /*
  * Decide on the first pass whether this fragment is beyond the limit, and
  * remember a refusal per fragment so that later passes (when the list
- * holds the fragments of all frames) decide the same.
+ * holds the fragments of all frames) decide the same. The refusals of a
+ * frame are kept in one map under one proto data key, so that the frame's
+ * proto data list does not grow with the number of refused fragments. The
+ * map key is the message (epoch and message_seq), the fragment offset in
+ * the message and the layer, which tell the fragments apart whichever
+ * (decrypted) record they are in.
  */
 static bool
-dtls_fragment_limit_reached(packet_info *pinfo, uint32_t offset, uint32_t frag_seq)
+dtls_fragment_limit_reached(packet_info *pinfo, uint32_t frag_seq, uint32_t fragment_offset)
 {
-  static const char limit_marker = 1;
-  uint32_t key = offset + ((uint32_t)pinfo->curr_layer_num << 24);
+  uint64_t key = ((uint64_t)frag_seq << 32) |
+                 ((uint64_t)(pinfo->curr_layer_num & 0xff) << 24) |
+                 (fragment_offset & 0xffffff);
+  wmem_map_t *marks = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_dtls, DTLS_FRAG_LIMIT_PROTO_KEY);
   fragment_head *fd_head;
   unsigned count = 0;
 
   if (PINFO_FD_VISITED(pinfo))
-    return p_get_proto_data(wmem_file_scope(), pinfo, proto_dtls, key) != NULL;
+    return marks != NULL && wmem_map_contains(marks, &key);
 
   fd_head = fragment_get(&dtls_reassembly_table, pinfo, frag_seq, NULL);
   if (fd_head != NULL) {
@@ -1956,7 +2017,14 @@ dtls_fragment_limit_reached(packet_info *pinfo, uint32_t offset, uint32_t frag_s
       count++;
   }
   if (count >= DTLS_MAX_MSG_FRAGMENTS) {
-    p_add_proto_data(wmem_file_scope(), pinfo, proto_dtls, key, (void *)&limit_marker);
+    uint64_t *mkey;
+    if (marks == NULL) {
+      marks = wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
+      p_add_proto_data(wmem_file_scope(), pinfo, proto_dtls, DTLS_FRAG_LIMIT_PROTO_KEY, marks);
+    }
+    mkey = wmem_new(wmem_file_scope(), uint64_t);
+    *mkey = key;
+    wmem_map_insert(marks, mkey, marks);
     return true;
   }
   return false;
@@ -2165,7 +2233,7 @@ dissect_dtls_handshake(tvbuff_t *tvb, packet_info *pinfo,
               /* Don't pass the reassembly code data that doesn't exist */
               tvb_ensure_bytes_exist(tvb, offset, fragment_length);
 
-              if (dtls_fragment_limit_reached(pinfo, offset, frag_seq))
+              if (dtls_fragment_limit_reached(pinfo, frag_seq, fragment_offset))
                 {
                   expert_add_info(pinfo, fragment_length_item, &ei_dtls_handshake_too_many_fragments);
                   frag_msg = NULL;
