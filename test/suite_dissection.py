@@ -76132,6 +76132,85 @@ class TestDissectJson:
         assert results[0] == results[1]
 
 
+    PLUS_XML = r'''<?xml version="1.0" encoding="UTF-8"?>
+<json-dictionary>
+<base name="Plus Paths" version="1.0">
+<typedefn type-name="String" base-type="string"/>
+<typedefn type-name="Integer" base-type="int64"/>
+<protocol name="Plus Paths" port="9999"/>
+<field name="Order" path="order" type="Object">
+  <field name="Order Id" path="order.id" type="Integer"/>
+  <field name="Tags" path="order.tags" type="Array"><array-element type="String"/></field>
+</field>
+<field name="Name" path="name" type="String"/>
+</base>
+</json-dictionary>
+'''
+
+    def test_json_plus_long_keys_and_leading_bytes(self, cmd_tshark, capture_file, test_env,
+            conf_path):
+        '''json_plus_paths.pcap.gz holds four JSON datagrams to UDP port
+        9999, run with json.plus_form and json.ignore_leading_bytes and a
+        small JSON+ dictionary. Frames 1 and 2 have a key of 3000
+        characters over an array of 40 numbers and over an object of 40
+        members (see "JSON: Bound the paths built by the JSON+ walker": the
+        element paths used to repeat the key). Such a bound is a large
+        budget of memory, not visible in the output: the test checks that
+        they are dissected without an error and the same in one and two
+        passes. Frames 3 and 4 are the same short object with and without
+        four leading bytes ("XXXX"); the dictionary fields of the JSON+
+        form (see "JSON: Use the right offsets for JSON+ with ignored
+        leading bytes") cover the right bytes: the fields of frame 3 start
+        4 bytes after those of frame 4.'''
+        import json
+        d = os.path.join(conf_path, 'json')
+        os.makedirs(d)
+        with open(os.path.join(d, 'config.txt'), 'w', encoding='utf-8') as f:
+            f.write('x.xml\n')
+        with open(os.path.join(d, 'x.xml'), 'w', encoding='utf-8') as f:
+            f.write(self.PLUS_XML)
+        args = ('-r', capture_file('json_plus_paths.pcap.gz'),
+                '-d', 'udp.port==9999,json', '-o', 'json.plus_form:TRUE',
+                '-o', 'json.ignore_leading_bytes:TRUE')
+
+        def find(node, name):
+            if isinstance(node, dict):
+                if name in node:
+                    return node[name]
+                for v in node.values():
+                    r = find(v, name)
+                    if r is not None:
+                        return r
+            return None
+
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, *args,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-ejson.order',
+                    '-ejson.name', '-ejson.plus.invalid_json', '-e_ws.malformed',
+                    '-e_ws.expert.message', '-Eoccurrence=a',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['1', 'UDP/JSON', '', '', '', '', ''],
+                ['2', 'UDP/JSON', '', '', '', '', ''],
+                ['3', 'UDP/JSON', '{"id": 7, "tags": ["a", "b"]}', 'n', '', '', ''],
+                ['4', 'UDP/JSON', '{"id": 7, "tags": ["a", "b"]}', 'n', '', '', ''],
+            ]
+            assert '[path too long]' not in stdout
+            stdout = subprocess.check_output((cmd_tshark, *passes, *args,
+                    '-Y', 'frame.number >= 3', '-T', 'json', '-x',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            packets = json.loads(stdout)
+            assert len(packets) == 2
+            order = [find(p, 'json.order_raw')[1:3] for p in packets]
+            name = [find(p, 'json.name_raw')[1:3] for p in packets]
+            # 42 octets of headers, 4 leading bytes and the text {"order": ...
+            assert order == [[56, 29], [52, 29]]
+            assert name == [[96, 1], [92, 1]]
+        assert results[0] == results[1]
+
+
 class TestDissectJson3gppSession:
     def gtpu_imsi(self, cmd_tshark, capture_file, test_env, *args):
         stdout = subprocess.check_output((cmd_tshark, *args,
