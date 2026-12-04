@@ -137929,6 +137929,84 @@ class TestDissectRpc:
             assert stdout.splitlines() == ['10\tRPC\t', '11\tNFS\t', '12\tNFS\t']
 
 
+class TestDissectRpcGss3:
+    '''RPCSEC_GSS version 3 (RFC 7861) control messages from the synthetic
+    captures rpc_gss3.pcapng.gz (RPCSEC_GSS_CREATE and RPCSEC_GSS_LIST as
+    the RFC has them) and rpc_gss3_violations.pcapng.gz (one RFC rule broken
+    per call). The MICs and checksums are empty, so no keys are needed.'''
+
+    @staticmethod
+    def fields(cmd_tshark, capture_file, test_env, capture, flt, *fields, args=()):
+        return subprocess.check_output((cmd_tshark, *args,
+                '-r', capture_file(capture), '-Y', flt,
+                '-Tfields', '-eframe.number', *fields,
+            ), encoding='utf-8', env=test_env).splitlines()
+
+    def test_rpc_gss3_create(self, cmd_tshark, capture_file, test_env):
+        '''A CREATE with integrity and a LABEL, a PRIVS with two names (the
+        rp_name<> array of the RFC) and an unknown (7) assertion; the reply
+        returns the same assertions and the child handle, which the next
+        DATA and LIST calls use, created in frame 5. No malformed frame or
+        warning, the same in one and two passes.'''
+        for passes in ((), ('-2',)):
+            assert self.fields(cmd_tshark, capture_file, test_env, 'rpc_gss3.pcapng.gz',
+                    'frame.number <= 6', '-erpc.authgss.procedure', '-erpc.authgss.service',
+                    '-erpc.authgss3.assertion.type', '-erpc.authgss3.label.label',
+                    '-erpc.authgss3.privilege.name', '-erpc.authgss3.privilege.value',
+                    '-erpc.authgss3.ext', '-erpc.authgss.context.created_frame',
+                    args=passes) == [
+                '1\t\t\t\t\t\t\t\t', '2\t\t\t\t\t\t\t\t', '3\t\t\t\t\t\t\t\t',
+                '4\t5\t2\t0,1,7\tsystem_u:object_r:nfs_t:s0\tcopy_to_auth,PRIVlocal\t010203\t657874\t',
+                '5\t\t\t0,1,7\tsystem_u:object_r:nfs_t:s0\tcopy_to_auth,PRIVlocal\t010203\t657874\t5',
+                '6\t0\t2\t\t\t\t\t\t5']
+            assert self.fields(cmd_tshark, capture_file, test_env, 'rpc_gss3.pcapng.gz',
+                    '_ws.malformed || _ws.expert.severity >= 0x00600000', args=passes) == []
+
+    def test_rpc_gss3_list(self, cmd_tshark, capture_file, test_env):
+        '''LIST with integrity for LABEL, PRIVS and 9, and the reply with
+        one result of each; LIST with rpc_gss_svc_channel_prot on the child
+        handle, whose arguments and results are not wrapped.'''
+        for passes in ((), ('-2',)):
+            assert self.fields(cmd_tshark, capture_file, test_env, 'rpc_gss3.pcapng.gz',
+                    'frame.number >= 8', '-erpc.authgss.procedure', '-erpc.authgss.service',
+                    '-erpc.authgss3.list_what', '-erpc.authgss3.list_item.type',
+                    '-erpc.authgss3.label.lfs', '-erpc.authgss3.privilege.name', '-erpc.authgss3.ext',
+                    args=passes) == [
+                '8\t6\t2\t0,1,9\t\t\t\t',
+                '9\t\t\t\t0,1,9\t1\tcopy_from_auth\t78797a',
+                '10\t6\t4\t0\t\t\t\t',
+                '11\t\t\t\t0\t\t\t']
+
+    def test_rpc_gss3_violations(self, cmd_tshark, capture_file, test_env):
+        '''Each call breaks a rule of RFC 7861 and gets the expert info for
+        it: version 1 on CREATE, CREATE and LIST without integrity or
+        privacy, multi-principal authentication under integrity, a child
+        handle as the parent of a CREATE, a version 3 call on a version 1
+        handle, an XDR bool of 2, bytes after the arguments, a databody too
+        short for its sequence number, and a PRIVS assertion with a single
+        rp_name, which runs past the databody. The same in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            assert self.fields(cmd_tshark, capture_file, test_env, 'rpc_gss3_violations.pcapng.gz',
+                    'frame.number >= 4', '-e_ws.expert.message',
+                    args=passes) == [
+                '4\tRPCSEC_GSS_CREATE is an RPCSEC_GSS version 3 procedure, but the credential is version 1 (RFC 7861 section 2.4)',
+                '5\t',
+                '6\tRPCSEC_GSS_CREATE must be protected with rpc_gss_svc_integrity or rpc_gss_svc_privacy (RFC 7861 section 2.7)',
+                '7\tRPCSEC_GSS_CREATE must be protected with rpc_gss_svc_integrity or rpc_gss_svc_privacy (RFC 7861 section 2.7)',
+                '8\tRPCSEC_GSS_LIST must be protected with rpc_gss_svc_integrity or rpc_gss_svc_privacy (or rpc_gss_svc_channel_prot) (RFC 7861 section 2.7)',
+                '9\tRPCSEC_GSS_CREATE with multi-principal authentication must use rpc_gss_svc_privacy (RFC 7861 section 2.7.1.1)',
+                '10\t',
+                '11\t',
+                '12\tRPCSEC_GSS_CREATE on the child handle returned in frame 11; a child handle must not be used as a parent (RFC 7861 section 2)',
+                '13\t',
+                '14\tThe handle is used with RPCSEC_GSS version 3, but belongs to version 1 (RFC 7861 section 2.2)',
+                '15\tXDR bool is 2, not 0 or 1 (RFC 4506 section 4.4)',
+                '16\t4 bytes after the end of the rgss3_create_args',
+                '17\tThe databody is 2 bytes, too short for its sequence number',
+                '18\tMalformed Packet (Exception occurred)']
+
+
 class TestDissectRpcrdma:
     '''RPC-over-RDMA (RFC 8166) from the synthetic capture
     rpcrdma_coverage.pcapng.gz: RoCEv2 (set up with the InfiniBand

@@ -45,7 +45,11 @@
  *
  *	RFC 1832, "XDR: External Data Representation Standard";
  *
- *	RFC 2203, "RPCSEC_GSS Protocol Specification".
+ *	RFC 2203, "RPCSEC_GSS Protocol Specification";
+ *
+ *	RFC 5403, "RPCSEC_GSS Version 2";
+ *
+ *	RFC 7861, "Remote Procedure Call (RPC) Security Version 3".
  *
  * See also
  *
@@ -128,6 +132,20 @@ static const value_string rpc_authgss_proc[] = {
 	{ RPCSEC_GSS_INIT,	     "RPCSEC_GSS_INIT" },
 	{ RPCSEC_GSS_CONTINUE_INIT,  "RPCSEC_GSS_CONTINUE_INIT" },
 	{ RPCSEC_GSS_DESTROY,	     "RPCSEC_GSS_DESTROY" },
+	{ RPCSEC_GSS_BIND_CHANNEL,   "RPCSEC_GSS_BIND_CHANNEL" },
+	{ RPCSEC_GSS_CREATE,	     "RPCSEC_GSS_CREATE" },
+	{ RPCSEC_GSS_LIST,	     "RPCSEC_GSS_LIST" },
+	{ 0, NULL }
+};
+
+/* RFC 7861 rgss3_assertion_type and rgss3_list_item */
+#define RPCSEC_GSS_VERS_3 3
+#define RGSS3_LABEL 0
+#define RGSS3_PRIVS 1
+
+static const value_string rpc_authgss3_assertion_type[] = {
+	{ RGSS3_LABEL,		     "LABEL" },
+	{ RGSS3_PRIVS,		     "PRIVS" },
 	{ 0, NULL }
 };
 
@@ -144,6 +162,7 @@ const value_string rpc_authgss_svc[] = {
 	{ RPCSEC_GSS_SVC_NONE,	     "rpcsec_gss_svc_none" },
 	{ RPCSEC_GSS_SVC_INTEGRITY,  "rpcsec_gss_svc_integrity" },
 	{ RPCSEC_GSS_SVC_PRIVACY,    "rpcsec_gss_svc_privacy" },
+	{ RPCSEC_GSS_SVC_CHANNEL_PROT, "rpcsec_gss_svc_channel_prot" },
 	{ 0, NULL }
 };
 
@@ -171,6 +190,10 @@ static const value_string rpc_auth_state[] = {
 	{ AUTH_TOOWEAK,		     "rejected for security reasons" },
 	{ RPCSEC_GSSCREDPROB,	     "GSS credential problem" },
 	{ RPCSEC_GSSCTXPROB,	     "GSS context problem" },
+	{ RPCSEC_GSS_INNER_CREDPROBLEM, "No credentials for multi-principal assertion inner context user" },
+	{ RPCSEC_GSS_LABEL_PROBLEM,  "Problem with label assertion" },
+	{ RPCSEC_GSS_PRIVILEGE_PROBLEM, "Problem with structured privilege assertion" },
+	{ RPCSEC_GSS_UNKNOWN_MESSAGE, "Unknown structured privilege assertion" },
 	{ 0, NULL }
 };
 
@@ -223,6 +246,31 @@ static int hf_rpc_authgss_data_length;
 static int hf_rpc_authgss_data;
 static int hf_rpc_authgss_token;
 static int hf_rpc_authgss_checksum;
+static int hf_rpc_authgss3_create_args;
+static int hf_rpc_authgss3_create_res;
+static int hf_rpc_authgss3_list_args;
+static int hf_rpc_authgss3_list_res;
+static int hf_rpc_authgss3_mp_auth;
+static int hf_rpc_authgss3_rpcheader_mic;
+static int hf_rpc_authgss3_chan_binding;
+static int hf_rpc_authgss3_chan_bind_mic;
+static int hf_rpc_authgss3_assertions;
+static int hf_rpc_authgss3_assertion;
+static int hf_rpc_authgss3_assertion_type;
+static int hf_rpc_authgss3_label;
+static int hf_rpc_authgss3_lfs_id;
+static int hf_rpc_authgss3_pi_id;
+static int hf_rpc_authgss3_label_data;
+static int hf_rpc_authgss3_privs;
+static int hf_rpc_authgss3_priv_names;
+static int hf_rpc_authgss3_priv_name;
+static int hf_rpc_authgss3_privilege;
+static int hf_rpc_authgss3_ext;
+static int hf_rpc_authgss3_list_what;
+static int hf_rpc_authgss3_list_item;
+static int hf_rpc_authgss3_list_item_type;
+static int hf_rpc_authgss3_labels;
+static int hf_rpc_authgss3_privs_list;
 static int hf_rpc_authgssapi_v;
 static int hf_rpc_authgssapi_msg;
 static int hf_rpc_authgssapi_msgv;
@@ -281,9 +329,24 @@ static int ett_rpc_array;
 static int ett_rpc_authgssapi_msg;
 static int ett_gss_context;
 static int ett_gss_wrap;
+static int ett_rpc_authgss3;
+static int ett_rpc_authgss3_item;
 
 static expert_field ei_rpc_cannot_dissect;
 static expert_field ei_rpc_segment_needed;
+static expert_field ei_rpc_authgss3_version;
+static expert_field ei_rpc_authgss3_version_mix;
+static expert_field ei_rpc_authgss3_service;
+static expert_field ei_rpc_authgss3_mp_auth_service;
+static expert_field ei_rpc_authgss3_child_as_parent;
+static expert_field ei_rpc_authgss3_bad_bool;
+static expert_field ei_rpc_authgss3_trailing;
+static expert_field ei_rpc_authgss3_short;
+
+static dissector_handle_t authgss3_create_args_handle;
+static dissector_handle_t authgss3_create_res_handle;
+static dissector_handle_t authgss3_list_args_handle;
+static dissector_handle_t authgss3_list_res_handle;
 
 static dissector_handle_t rpc_tcp_handle;
 static dissector_handle_t rpc_handle;
@@ -1025,13 +1088,20 @@ dissect_rpc_authunix_cred(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, u
 typedef struct _gssauth_context_info_t {
 	uint32_t	create_frame;
 	uint32_t destroy_frame;
+	/* The frame with the RPCSEC_GSS_CREATE reply that returned this
+	 * handle as a child, 0 if it is not a child handle */
+	uint32_t child_frame;
+	/* The RPCSEC_GSS version the handle was first used with, 0 if
+	 * not known yet */
+	uint32_t version;
 } gssauth_context_info_t;
 
 
 static int
 dissect_rpc_authgss_context(proto_tree *tree, tvbuff_t *tvb, unsigned offset,
 			    packet_info *pinfo, rpc_conv_info_t *rpc_conv_info _U_,
-			    bool is_create, bool is_destroy)
+			    bool is_create, bool is_destroy,
+			    gssauth_context_info_t **context_info_ret)
 {
 	proto_item *context_item;
 	proto_tree *context_tree;
@@ -1055,6 +1125,9 @@ dissect_rpc_authgss_context(proto_tree *tree, tvbuff_t *tvb, unsigned offset,
 
 	offset = (offset + 3) & ~3U;
 
+	if (context_info_ret) {
+		*context_info_ret = NULL;
+	}
 	if (context_length > 16) {
 		/* we only track contexts up to 16 bytes in size */
 		return offset;
@@ -1074,9 +1147,7 @@ dissect_rpc_authgss_context(proto_tree *tree, tvbuff_t *tvb, unsigned offset,
 		tkey[1].length = 0;
 		tkey[1].key  = NULL;
 
-	   	context_info = wmem_new(wmem_file_scope(), gssauth_context_info_t);
-		context_info->create_frame  = 0;
-		context_info->destroy_frame = 0;
+		context_info = wmem_new0(wmem_file_scope(), gssauth_context_info_t);
 		wmem_tree_insert32_array(authgss_contexts, &tkey[0], context_info);
 	}
 	if (!PINFO_FD_VISITED(pinfo)) {
@@ -1102,6 +1173,9 @@ dissect_rpc_authgss_context(proto_tree *tree, tvbuff_t *tvb, unsigned offset,
 
 	proto_item_set_len(context_item, offset - old_offset);
 
+	if (context_info_ret && context_length != 0) {
+		*context_info_ret = context_info;
+	}
 	return offset;
 }
 
@@ -1113,9 +1187,12 @@ dissect_rpc_authgss_cred(tvbuff_t* tvb, proto_tree* tree, unsigned offset,
 	unsigned agc_proc;
 	unsigned agc_seq;
 	unsigned agc_svc;
+	proto_item *v_item, *svc_item;
+	gssauth_context_info_t *context_info;
+	unsigned context_offset;
 
 	agc_v = tvb_get_ntohl(tvb, offset);
-	proto_tree_add_uint(tree, hf_rpc_authgss_v,
+	v_item = proto_tree_add_uint(tree, hf_rpc_authgss_v,
 			    tvb, offset, 4, agc_v);
 	offset += 4;
 
@@ -1130,11 +1207,61 @@ dissect_rpc_authgss_cred(tvbuff_t* tvb, proto_tree* tree, unsigned offset,
 	offset += 4;
 
 	agc_svc = tvb_get_ntohl(tvb, offset);
-	proto_tree_add_uint(tree, hf_rpc_authgss_svc,
+	svc_item = proto_tree_add_uint(tree, hf_rpc_authgss_svc,
 			    tvb, offset, 4, agc_svc);
 	offset += 4;
 
-	offset = dissect_rpc_authgss_context(tree, tvb, offset, pinfo, rpc_conv_info, false, agc_proc == RPCSEC_GSS_DESTROY ? true : false);
+	context_offset = offset;
+	offset = dissect_rpc_authgss_context(tree, tvb, offset, pinfo, rpc_conv_info, false, agc_proc == RPCSEC_GSS_DESTROY ? true : false, &context_info);
+
+	if (agc_proc == RPCSEC_GSS_CREATE || agc_proc == RPCSEC_GSS_LIST) {
+		/* RFC 7861 2.4: the version 3 control procedures */
+		if (agc_v != RPCSEC_GSS_VERS_3) {
+			expert_add_info_format(pinfo, v_item, &ei_rpc_authgss3_version,
+				"%s is an RPCSEC_GSS version 3 procedure, but the credential is version %u (RFC 7861 section 2.4)",
+				val_to_str_const(agc_proc, rpc_authgss_proc, "Unknown"), agc_v);
+		}
+		/*
+		 * RFC 7861 2.7: integrity or privacy, never none. LIST may
+		 * also use channel_prot, on a child handle with channel
+		 * bindings.
+		 */
+		if (agc_svc != RPCSEC_GSS_SVC_INTEGRITY &&
+		    agc_svc != RPCSEC_GSS_SVC_PRIVACY &&
+		    (agc_proc == RPCSEC_GSS_CREATE ||
+		     agc_svc != RPCSEC_GSS_SVC_CHANNEL_PROT)) {
+			expert_add_info_format(pinfo, svc_item, &ei_rpc_authgss3_service,
+				"%s must be protected with rpc_gss_svc_integrity or rpc_gss_svc_privacy%s (RFC 7861 section 2.7)",
+				val_to_str_const(agc_proc, rpc_authgss_proc, "Unknown"),
+				agc_proc == RPCSEC_GSS_LIST ? " (or rpc_gss_svc_channel_prot)" : "");
+		}
+	}
+
+	if (context_info) {
+		/*
+		 * RFC 7861 2.2: a handle from version 3 is not to be used
+		 * with version 1 or 2, nor one from version 1 or 2 with
+		 * version 3.
+		 */
+		if (!PINFO_FD_VISITED(pinfo) && context_info->version == 0) {
+			context_info->version = agc_v;
+		}
+		if (context_info->version != agc_v &&
+		    (context_info->version == RPCSEC_GSS_VERS_3 ||
+		     agc_v == RPCSEC_GSS_VERS_3)) {
+			expert_add_info_format(pinfo, v_item, &ei_rpc_authgss3_version_mix,
+				"The handle is used with RPCSEC_GSS version %u, but belongs to version %u (RFC 7861 section 2.2)",
+				agc_v, context_info->version);
+		}
+		/* RFC 7861 2: a child handle is never the parent of a CREATE */
+		if (agc_proc == RPCSEC_GSS_CREATE && context_info->child_frame &&
+		    context_info->child_frame < pinfo->num) {
+			proto_tree_add_expert_format(tree, pinfo, &ei_rpc_authgss3_child_as_parent,
+				tvb, context_offset, offset - context_offset,
+				"RPCSEC_GSS_CREATE on the child handle returned in frame %u; a child handle must not be used as a parent (RFC 7861 section 2)",
+				context_info->child_frame);
+		}
+	}
 
 	return offset;
 }
@@ -1323,6 +1450,12 @@ dissect_rpc_cred(tvbuff_t* tvb, proto_tree* tree, unsigned offset,
 				proto_tree_add_item(ctree, hf_rpc_opaque_data, tvb, offset+8, length, ENC_NA);
 		break;
 		}
+	} else if (flavor == RPCSEC_GSS) {
+		/*
+		 * The GSS context handles are tracked on the first pass,
+		 * which may have no tree.
+		 */
+		dissect_rpc_authgss_cred(tvb, NULL, offset+8, pinfo, rpc_conv_info);
 	}
 	offset += 8 + length;
 
@@ -1465,7 +1598,7 @@ dissect_rpc_authgss_initres(tvbuff_t* tvb, proto_tree* tree, unsigned offset,
 {
 	int major, minor, window;
 
-	offset = dissect_rpc_authgss_context(tree, tvb, offset, pinfo, rpc_conv_info, true, false);
+	offset = dissect_rpc_authgss_context(tree, tvb, offset, pinfo, rpc_conv_info, true, false, NULL);
 
 	major = tvb_get_ntohl(tvb,offset);
 	proto_tree_add_uint(tree, hf_rpc_authgss_major, tvb,
@@ -1551,6 +1684,307 @@ dissect_auth_gssapi_data(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, un
 	return offset;
 }
 
+/*
+ * RPCSEC_GSSv3 control messages, RFC 7861 section 2.7. The arguments and
+ * results of RPCSEC_GSS_CREATE and RPCSEC_GSS_LIST follow the verifier of
+ * a NULLPROC call, protected with the service in the credential as the
+ * body of an RPCSEC_GSS_DATA message is.
+ */
+
+/* A MIC: a GSS-API token in an opaque<> */
+static unsigned
+dissect_rpc_authgss3_mic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+			 unsigned offset, int hfindex)
+{
+	unsigned length;
+
+	length = rpc_roundup(tvb_get_ntohl(tvb, offset));
+	tvb_ensure_bytes_exist64(tvb, offset + 4, length);
+	dissect_rpc_authgss_token(tvb, tree, offset, pinfo, hfindex);
+	return offset + 4 + length;
+}
+
+/* The bool of an XDR optional-data (RFC 4506 section 4.19) */
+static unsigned
+dissect_rpc_authgss3_optional(tvbuff_t *tvb, packet_info *pinfo,
+			      proto_tree *tree, unsigned offset, bool *present)
+{
+	proto_item *item;
+	uint32_t value;
+
+	value = tvb_get_ntohl(tvb, offset);
+	item = proto_tree_add_item(tree, hf_rpc_value_follows, tvb,
+				offset, 4, ENC_BIG_ENDIAN);
+	if (value > 1) {
+		expert_add_info_format(pinfo, item, &ei_rpc_authgss3_bad_bool,
+			"XDR bool is %u, not 0 or 1 (RFC 4506 section 4.4)", value);
+	}
+	*present = value != 0;
+	return offset + 4;
+}
+
+/* rgss3_gss_mp_auth, RFC 7861 section 2.7.1.1 */
+static unsigned
+dissect_rpc_authgss3_mp_auth(tvbuff_t *tvb, packet_info *pinfo,
+			     proto_tree *tree, unsigned offset,
+			     rpc_call_info_value *rpc_call, bool is_call)
+{
+	proto_item *item;
+	proto_tree *mtree;
+	bool present;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_mp_auth, tvb, offset, -1, ENC_NA);
+	mtree = proto_item_add_subtree(item, ett_rpc_authgss3_item);
+	offset = dissect_rpc_authgss3_optional(tvb, pinfo, mtree, offset, &present);
+	if (present) {
+		/* the inner handle */
+		offset = dissect_rpc_authgss_context(mtree, tvb, offset, pinfo,
+				NULL, false, false, NULL);
+		offset = dissect_rpc_authgss3_mic(tvb, pinfo, mtree, offset,
+				hf_rpc_authgss3_rpcheader_mic);
+		if (is_call && rpc_call && rpc_call->gss_svc != RPCSEC_GSS_SVC_PRIVACY) {
+			expert_add_info(pinfo, item, &ei_rpc_authgss3_mp_auth_service);
+		}
+	}
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+/* rgss3_chan_binding, RFC 7861 section 2.7.1.2 */
+static unsigned
+dissect_rpc_authgss3_chan_binding(tvbuff_t *tvb, packet_info *pinfo,
+				  proto_tree *tree, unsigned offset)
+{
+	proto_item *item;
+	proto_tree *ctree;
+	bool present;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_chan_binding, tvb, offset, -1, ENC_NA);
+	ctree = proto_item_add_subtree(item, ett_rpc_authgss3_item);
+	offset = dissect_rpc_authgss3_optional(tvb, pinfo, ctree, offset, &present);
+	if (present) {
+		offset = dissect_rpc_authgss3_mic(tvb, pinfo, ctree, offset,
+				hf_rpc_authgss3_chan_bind_mic);
+	}
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+/* rgss3_label, RFC 7861 section 2.7.1.3 */
+static int
+dissect_rpc_authgss3_label(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+			   proto_tree *tree, void *data _U_)
+{
+	proto_item *item;
+	proto_tree *ltree;
+	const char *label;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_label, tvb, offset, -1, ENC_NA);
+	ltree = proto_item_add_subtree(item, ett_rpc_authgss3_item);
+	offset = dissect_rpc_uint32(tvb, ltree, hf_rpc_authgss3_lfs_id, offset);
+	offset = dissect_rpc_uint32(tvb, ltree, hf_rpc_authgss3_pi_id, offset);
+	offset = dissect_rpc_string(tvb, pinfo, ltree, hf_rpc_authgss3_label_data,
+			offset, &label);
+	if (label) {
+		proto_item_append_text(item, ": %s", label);
+	}
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+static int
+dissect_rpc_authgss3_priv_name(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+			       proto_tree *tree, void *data _U_)
+{
+	return dissect_rpc_string(tvb, pinfo, tree, hf_rpc_authgss3_priv_name,
+			offset, NULL);
+}
+
+/*
+ * rgss3_privs, RFC 7861 section 2.7.1.4. rp_name is declared as
+ * "utf8str_cs rp_name<>", an array of strings, though the text speaks of
+ * a single name; it is dissected as declared.
+ */
+static int
+dissect_rpc_authgss3_privs(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+			   proto_tree *tree, void *data _U_)
+{
+	proto_item *item;
+	proto_tree *ptree;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_privs, tvb, offset, -1, ENC_NA);
+	ptree = proto_item_add_subtree(item, ett_rpc_authgss3_item);
+	offset = dissect_rpc_array(tvb, pinfo, ptree, offset,
+			dissect_rpc_authgss3_priv_name, hf_rpc_authgss3_priv_names);
+	offset = dissect_rpc_data(tvb, pinfo, ptree, hf_rpc_authgss3_privilege, offset);
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+/* rgss3_assertion_u, RFC 7861 section 2.7.1 */
+static int
+dissect_rpc_authgss3_assertion(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+			       proto_tree *tree, void *data _U_)
+{
+	proto_item *item;
+	proto_tree *atree;
+	uint32_t atype;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_assertion, tvb, offset, -1, ENC_NA);
+	atree = proto_item_add_subtree(item, ett_rpc_authgss3_item);
+	proto_tree_add_item_ret_uint(atree, hf_rpc_authgss3_assertion_type, tvb,
+			offset, 4, ENC_BIG_ENDIAN, &atype);
+	offset += 4;
+	proto_item_append_text(item, ": %s",
+		val_to_str(pinfo->pool, atype, rpc_authgss3_assertion_type, "Unknown (%u)"));
+
+	switch (atype) {
+	case RGSS3_LABEL:
+		offset = dissect_rpc_authgss3_label(tvb, offset, pinfo, atree, NULL);
+		break;
+	case RGSS3_PRIVS:
+		offset = dissect_rpc_authgss3_privs(tvb, offset, pinfo, atree, NULL);
+		break;
+	default:
+		offset = dissect_rpc_data(tvb, pinfo, atree, hf_rpc_authgss3_ext, offset);
+		break;
+	}
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+/* rgss3_create_args */
+static int
+dissect_rpc_authgss3_create_args(tvbuff_t *tvb, packet_info *pinfo,
+				 proto_tree *tree, void *data)
+{
+	proto_item *item;
+	proto_tree *ctree;
+	unsigned offset = 0;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_create_args, tvb, 0, -1, ENC_NA);
+	ctree = proto_item_add_subtree(item, ett_rpc_authgss3);
+	offset = dissect_rpc_authgss3_mp_auth(tvb, pinfo, ctree, offset,
+			(rpc_call_info_value *)data, true);
+	offset = dissect_rpc_authgss3_chan_binding(tvb, pinfo, ctree, offset);
+	offset = dissect_rpc_array(tvb, pinfo, ctree, offset,
+			dissect_rpc_authgss3_assertion, hf_rpc_authgss3_assertions);
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+/* rgss3_create_res */
+static int
+dissect_rpc_authgss3_create_res(tvbuff_t *tvb, packet_info *pinfo,
+				proto_tree *tree, void *data)
+{
+	proto_item *item;
+	proto_tree *ctree;
+	unsigned offset = 0;
+	gssauth_context_info_t *context_info;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_create_res, tvb, 0, -1, ENC_NA);
+	ctree = proto_item_add_subtree(item, ett_rpc_authgss3);
+	/* rcr_handle, the new child handle */
+	offset = dissect_rpc_authgss_context(ctree, tvb, offset, pinfo, NULL,
+			true, false, &context_info);
+	if (context_info && !PINFO_FD_VISITED(pinfo)) {
+		context_info->child_frame = pinfo->num;
+		context_info->version = RPCSEC_GSS_VERS_3;
+	}
+	offset = dissect_rpc_authgss3_mp_auth(tvb, pinfo, ctree, offset,
+			(rpc_call_info_value *)data, false);
+	offset = dissect_rpc_authgss3_chan_binding(tvb, pinfo, ctree, offset);
+	offset = dissect_rpc_array(tvb, pinfo, ctree, offset,
+			dissect_rpc_authgss3_assertion, hf_rpc_authgss3_assertions);
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+static int
+dissect_rpc_authgss3_list_what(tvbuff_t *tvb, unsigned offset, packet_info *pinfo _U_,
+			       proto_tree *tree, void *data _U_)
+{
+	return dissect_rpc_uint32(tvb, tree, hf_rpc_authgss3_list_what, offset);
+}
+
+/* rgss3_list_args, RFC 7861 section 2.7.2 */
+static int
+dissect_rpc_authgss3_list_args(tvbuff_t *tvb, packet_info *pinfo,
+			       proto_tree *tree, void *data _U_)
+{
+	return dissect_rpc_array(tvb, pinfo, tree, 0,
+			dissect_rpc_authgss3_list_what, hf_rpc_authgss3_list_args);
+}
+
+/* rgss3_list_item_u */
+static int
+dissect_rpc_authgss3_list_item(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
+			       proto_tree *tree, void *data _U_)
+{
+	proto_item *item;
+	proto_tree *ltree;
+	uint32_t itype;
+
+	item = proto_tree_add_item(tree, hf_rpc_authgss3_list_item, tvb, offset, -1, ENC_NA);
+	ltree = proto_item_add_subtree(item, ett_rpc_authgss3_item);
+	proto_tree_add_item_ret_uint(ltree, hf_rpc_authgss3_list_item_type, tvb,
+			offset, 4, ENC_BIG_ENDIAN, &itype);
+	offset += 4;
+	proto_item_append_text(item, ": %s",
+		val_to_str(pinfo->pool, itype, rpc_authgss3_assertion_type, "Unknown (%u)"));
+
+	switch (itype) {
+	case RGSS3_LABEL:
+		offset = dissect_rpc_array(tvb, pinfo, ltree, offset,
+				dissect_rpc_authgss3_label, hf_rpc_authgss3_labels);
+		break;
+	case RGSS3_PRIVS:
+		offset = dissect_rpc_array(tvb, pinfo, ltree, offset,
+				dissect_rpc_authgss3_privs, hf_rpc_authgss3_privs_list);
+		break;
+	default:
+		offset = dissect_rpc_data(tvb, pinfo, ltree, hf_rpc_authgss3_ext, offset);
+		break;
+	}
+	proto_item_set_end(item, tvb, offset);
+	return offset;
+}
+
+/* rgss3_list_res */
+static int
+dissect_rpc_authgss3_list_res(tvbuff_t *tvb, packet_info *pinfo,
+			      proto_tree *tree, void *data _U_)
+{
+	return dissect_rpc_array(tvb, pinfo, tree, 0,
+			dissect_rpc_authgss3_list_item, hf_rpc_authgss3_list_res);
+}
+
+/*
+ * The arguments or results of a control message, which are exactly
+ * length bytes: the databody of rpc_gss_integ_data less its seq_num, the
+ * plaintext of rpc_gss_priv_data less its seq_num, or the rest of the
+ * message without protection.
+ */
+static unsigned
+dissect_rpc_authgss3_body(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+			  unsigned offset, unsigned length,
+			  dissector_handle_t handle, rpc_call_info_value *rpc_call)
+{
+	tvbuff_t *body_tvb;
+	unsigned consumed;
+
+	body_tvb = tvb_new_subset_length(tvb, offset, length);
+	consumed = call_dissector_with_data(handle, body_tvb, pinfo, tree, rpc_call);
+	if (consumed < length) {
+		proto_tree_add_expert_format(tree, pinfo, &ei_rpc_authgss3_trailing,
+			body_tvb, consumed, length - consumed,
+			"%u bytes after the end of the %s",
+			length - consumed, dissector_handle_get_description(handle));
+	}
+	return offset + length;
+}
+
 static unsigned
 call_dissect_function(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 	unsigned offset, dissector_handle_t dissect_function, const char *progname,
@@ -1581,7 +2015,8 @@ static unsigned
 dissect_rpc_authgss_integ_data(tvbuff_t *tvb, packet_info *pinfo,
 	proto_tree *tree, unsigned offset,
 	dissector_handle_t dissect_function,
-	const char *progname, rpc_call_info_value *rpc_call)
+	const char *progname, rpc_call_info_value *rpc_call,
+	bool gss3_control)
 {
 	int reported_length, captured_length;
 	uint32_t length, rounded_length, seq;
@@ -1608,8 +2043,19 @@ dissect_rpc_authgss_integ_data(tvbuff_t *tvb, packet_info *pinfo,
 			    tvb, offset+4, 4, seq);
 	offset += 8;
 
-	/* offset = */
-	call_dissect_function(tvb, pinfo, gtree, offset, dissect_function, progname, rpc_call);
+	if (gss3_control) {
+		if (length < 4) {
+			proto_tree_add_expert_format(gtree, pinfo, &ei_rpc_authgss3_short,
+				tvb, offset - 8, 4,
+				"The databody is %u bytes, too short for its sequence number", length);
+			return tvb_reported_length(tvb);
+		}
+		dissect_rpc_authgss3_body(tvb, pinfo, gtree, offset, length - 4,
+				dissect_function, rpc_call);
+	} else {
+		/* offset = */
+		call_dissect_function(tvb, pinfo, gtree, offset, dissect_function, progname, rpc_call);
+	}
 
 	offset += rounded_length - 4;
 	offset = dissect_rpc_authgss_token(tvb, tree, offset, pinfo, hf_rpc_authgss_checksum);
@@ -2900,7 +3346,9 @@ dissect_rpc_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 	memset(&gssapi_encrypt, 0, sizeof(gssapi_encrypt));
 	gssapi_encrypt.decrypt_gssapi_tvb=DECRYPT_GSSAPI_NORMAL;
 
-	if (flavor == FLAVOR_GSSAPI && gss_proc == RPCSEC_GSS_DATA && gss_svc == RPCSEC_GSS_SVC_PRIVACY) {
+	if (flavor == FLAVOR_GSSAPI &&
+	    (gss_proc == RPCSEC_GSS_DATA || gss_proc == RPCSEC_GSS_CREATE || gss_proc == RPCSEC_GSS_LIST) &&
+	    gss_svc == RPCSEC_GSS_SVC_PRIVACY) {
 		proto_tree *gss_tree;
 
 		gss_tree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_gss_wrap, NULL, "GSS-Wrap");
@@ -3012,7 +3460,9 @@ dissect_rpc_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 			break;
 
 		case RPCSEC_GSS_DATA:
-			if (gss_svc == RPCSEC_GSS_SVC_NONE) {
+			if (gss_svc == RPCSEC_GSS_SVC_NONE ||
+			    gss_svc == RPCSEC_GSS_SVC_CHANNEL_PROT) {
+				/* RFC 5403 3.4: channel_prot data is not wrapped */
 				offset = call_dissect_function(tvb,
 						pinfo, ptree, offset,
 						dissect_function,
@@ -3022,7 +3472,7 @@ dissect_rpc_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 				offset = dissect_rpc_authgss_integ_data(tvb,
 						pinfo, ptree, offset,
 						dissect_function,
-						progname, rpc_call);
+						progname, rpc_call, false);
 			}
 			else if (gss_svc == RPCSEC_GSS_SVC_PRIVACY) {
 				if (gssapi_encrypt.gssapi_decrypted_tvb) {
@@ -3035,6 +3485,44 @@ dissect_rpc_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 				}
 			}
 			break;
+
+		case RPCSEC_GSS_CREATE:
+		case RPCSEC_GSS_LIST:
+		{
+			dissector_handle_t handle;
+
+			if (gss_proc == RPCSEC_GSS_CREATE) {
+				handle = (msg_type == RPC_CALL) ?
+					authgss3_create_args_handle :
+					authgss3_create_res_handle;
+			} else {
+				handle = (msg_type == RPC_CALL) ?
+					authgss3_list_args_handle :
+					authgss3_list_res_handle;
+			}
+			if (gss_svc == RPCSEC_GSS_SVC_INTEGRITY) {
+				offset = dissect_rpc_authgss_integ_data(tvb,
+						pinfo, ptree, offset, handle,
+						progname, rpc_call, true);
+			} else if (gss_svc == RPCSEC_GSS_SVC_PRIVACY) {
+				if (gssapi_encrypt.gssapi_decrypted_tvb) {
+					tvbuff_t *plain_tvb = gssapi_encrypt.gssapi_decrypted_tvb;
+
+					dissect_rpc_authgss3_body(plain_tvb,
+						pinfo, ptree, 4,
+						tvb_reported_length_remaining(plain_tvb, 4),
+						handle, rpc_call);
+					offset = tvb_reported_length(plain_tvb);
+				}
+			} else {
+				/* none (an error, flagged with the credential) or channel_prot */
+				offset = dissect_rpc_authgss3_body(tvb, pinfo,
+						ptree, offset,
+						tvb_reported_length_remaining(tvb, offset),
+						handle, rpc_call);
+			}
+			break;
+		}
 
 		default:
 			break;
@@ -4349,6 +4837,81 @@ proto_register_rpc(void)
 		{ &hf_rpc_authgss_token, {
 			"GSS Token", "rpc.authgss.token", FT_BYTES,
 			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_create_args, {
+			"RPCSEC_GSS_CREATE Arguments", "rpc.authgss3.create_args", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_create_res, {
+			"RPCSEC_GSS_CREATE Results", "rpc.authgss3.create_res", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_list_args, {
+			"RPCSEC_GSS_LIST Arguments", "rpc.authgss3.list_args", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_list_res, {
+			"RPCSEC_GSS_LIST Results", "rpc.authgss3.list_res", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_mp_auth, {
+			"Multi-principal Authentication", "rpc.authgss3.mp_auth", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_rpcheader_mic, {
+			"RPC Header MIC", "rpc.authgss3.mp_auth.rpcheader_mic", FT_BYTES,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_chan_binding, {
+			"Channel Binding", "rpc.authgss3.chan_binding", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_chan_bind_mic, {
+			"Channel Binding MIC", "rpc.authgss3.chan_binding.mic", FT_BYTES,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_assertions, {
+			"Assertions", "rpc.authgss3.assertions", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_assertion, {
+			"Assertion", "rpc.authgss3.assertion", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_assertion_type, {
+			"Assertion Type", "rpc.authgss3.assertion.type", FT_UINT32,
+			BASE_DEC, VALS(rpc_authgss3_assertion_type), 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_label, {
+			"Label", "rpc.authgss3.label", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_lfs_id, {
+			"Label Format Selector", "rpc.authgss3.label.lfs", FT_UINT32,
+			BASE_DEC, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_pi_id, {
+			"Policy Identifier", "rpc.authgss3.label.pi", FT_UINT32,
+			BASE_DEC, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_label_data, {
+			"Label", "rpc.authgss3.label.label", FT_STRING,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_privs, {
+			"Structured Privilege", "rpc.authgss3.privilege", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_priv_names, {
+			"Names", "rpc.authgss3.privilege.names", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_priv_name, {
+			"Name", "rpc.authgss3.privilege.name", FT_STRING,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_privilege, {
+			"Privilege", "rpc.authgss3.privilege.value", FT_BYTES,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_ext, {
+			"Extension Data", "rpc.authgss3.ext", FT_BYTES,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_list_what, {
+			"List What", "rpc.authgss3.list_what", FT_UINT32,
+			BASE_DEC, VALS(rpc_authgss3_assertion_type), 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_list_item, {
+			"List Item", "rpc.authgss3.list_item", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_list_item_type, {
+			"Item Type", "rpc.authgss3.list_item.type", FT_UINT32,
+			BASE_DEC, VALS(rpc_authgss3_assertion_type), 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_labels, {
+			"Labels", "rpc.authgss3.labels", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
+		{ &hf_rpc_authgss3_privs_list, {
+			"Structured Privileges", "rpc.authgss3.privileges", FT_NONE,
+			BASE_NONE, NULL, 0, NULL, HFILL }},
 		{ &hf_rpc_authgssapi_v, {
 			"AUTH_GSSAPI Version", "rpc.authgssapi.version",
 			FT_UINT32, BASE_DEC, NULL, 0, NULL,
@@ -4479,9 +5042,19 @@ proto_register_rpc(void)
 		&ett_rpc_unknown_program,
 		&ett_gss_context,
 		&ett_gss_wrap,
+		&ett_rpc_authgss3,
+		&ett_rpc_authgss3_item,
 	};
 	static ei_register_info ei[] = {
 		{ &ei_rpc_cannot_dissect, { "rpc.cannot_dissect", PI_UNDECODED, PI_WARN, "Cannot dissect", EXPFILL }},
+		{ &ei_rpc_authgss3_version, { "rpc.authgss3.version_bad", PI_PROTOCOL, PI_WARN, "An RPCSEC_GSS version 3 procedure with another version", EXPFILL }},
+		{ &ei_rpc_authgss3_version_mix, { "rpc.authgss3.version_mix", PI_PROTOCOL, PI_WARN, "RPCSEC_GSS handle used with another version", EXPFILL }},
+		{ &ei_rpc_authgss3_service, { "rpc.authgss3.service_bad", PI_PROTOCOL, PI_WARN, "RPCSEC_GSS control message with the wrong security service", EXPFILL }},
+		{ &ei_rpc_authgss3_mp_auth_service, { "rpc.authgss3.mp_auth.service_bad", PI_PROTOCOL, PI_WARN, "RPCSEC_GSS_CREATE with multi-principal authentication must use rpc_gss_svc_privacy (RFC 7861 section 2.7.1.1)", EXPFILL }},
+		{ &ei_rpc_authgss3_child_as_parent, { "rpc.authgss3.child_as_parent", PI_PROTOCOL, PI_WARN, "RPCSEC_GSS_CREATE on a child handle", EXPFILL }},
+		{ &ei_rpc_authgss3_bad_bool, { "rpc.authgss3.bool_bad", PI_MALFORMED, PI_ERROR, "XDR bool not 0 or 1", EXPFILL }},
+		{ &ei_rpc_authgss3_trailing, { "rpc.authgss3.trailing", PI_MALFORMED, PI_ERROR, "Bytes after the end of the RPCSEC_GSS control message", EXPFILL }},
+		{ &ei_rpc_authgss3_short, { "rpc.authgss3.short", PI_MALFORMED, PI_ERROR, "RPCSEC_GSS databody too short", EXPFILL }},
 		{ &ei_rpc_segment_needed, { "rpc.segment_needed", PI_REASSEMBLE, PI_NOTE, "Need another TCP segment but cannot desegment or not enabled (check RPC and TCP preferences)", EXPFILL }},
 	};
 
@@ -4555,6 +5128,14 @@ proto_register_rpc(void)
 	rpc_handle = register_dissector("rpc", dissect_rpc, proto_rpc);
 	rpc_tcp_handle = register_dissector("rpc-tcp", dissect_rpc_tcp, proto_rpc);
 	rpc_tls_handle = register_dissector("rpc-with-tls", dissect_rpc_tls, proto_rpc);
+	authgss3_create_args_handle = create_dissector_handle_with_name_and_description(
+		dissect_rpc_authgss3_create_args, proto_rpc, NULL, "rgss3_create_args");
+	authgss3_create_res_handle = create_dissector_handle_with_name_and_description(
+		dissect_rpc_authgss3_create_res, proto_rpc, NULL, "rgss3_create_res");
+	authgss3_list_args_handle = create_dissector_handle_with_name_and_description(
+		dissect_rpc_authgss3_list_args, proto_rpc, NULL, "rgss3_list_args");
+	authgss3_list_res_handle = create_dissector_handle_with_name_and_description(
+		dissect_rpc_authgss3_list_res, proto_rpc, NULL, "rgss3_list_res");
 	rpc_tap = register_tap("rpc");
 
 	register_srt_table(proto_rpc, NULL, 1, rpcstat_packet, rpcstat_init, rpcstat_param);
