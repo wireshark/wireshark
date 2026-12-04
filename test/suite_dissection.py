@@ -169624,6 +169624,36 @@ class TestDissectUdp:
                 '-Y', 'udp.proc.dstpid', '-Tfields', '-eframe.number')
         assert lines == []
 
+    def test_udp_pdus_depth_after_throwing_pdu(self, cmd_tshark, capture_file, test_env):
+        '''udp_depth_leak.pcap.gz: frame 1 is one datagram to the STUN
+        port with six Data Indications. Each holds a SIP MESSAGE (SIP over
+        TURN) with an application/isup body of 120 nested ISUP pass-along
+        messages that ends without an inner message, so every PDU throws
+        and is one Malformed Packet expert info. Frame 5 is the same over
+        TCP. Frame 6 is a datagram with one throwing Data Indication
+        followed by a Binding Request. udp_dissect_pdus() and ISUP used to
+        leave the levels of a failed PDU in the dissection depth and the
+        sixth PDU ended in the depth assertion. All PDUs are dissected
+        (also the Binding Request after the failed one) in one pass and
+        in two.'''
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+        rows = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('udp_depth_leak.pcap.gz'),
+                    '-Y', 'stun', '-Tfields', '-eframe.number', '-estun.type',
+                    '-e_ws.expert.message', '-Eaggregator=;',
+                ), encoding='utf-8', env=env)
+            rows.append(stdout)
+            frames = {l.split('\t')[0]: l.split('\t')[1:] for l in stdout.splitlines()}
+            assert sorted(frames) == ['1', '5', '6']
+            for n in ('1', '5'):
+                assert frames[n][0] == ';'.join(['0x0017'] * 6)
+                assert frames[n][1].count('Malformed Packet') == 6
+            assert frames['6'][0] == '0x0017;0x0001'
+            assert frames['6'][1].count('Malformed Packet') == 1
+        assert rows[0] == rows[1]
+
 
 class TestDissectUdpcp:
     '''UDPCP from the synthetic capture udpcp_coverage.pcap.gz. UDPCP has
