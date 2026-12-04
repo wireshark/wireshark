@@ -502,7 +502,7 @@ dissect_mpls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         offset += 4;
 
         if ((label == MPLS_LABEL_GACH) && !bos) {
-            proto_tree_add_expert_remaining(tree, pinfo, &ei_mpls_invalid_label, tvb, 0);
+            proto_tree_add_expert(tree, pinfo, &ei_mpls_invalid_label, tvb, offset - 4, 4);
         }
 
         if ((label == MPLS_LABEL_GACH) && bos) {
