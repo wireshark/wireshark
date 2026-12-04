@@ -51136,7 +51136,11 @@ class TestDissectDoIrp:
         request/response links in two passes. The Info column of a TCP
         segment with two messages (frame 70) shows both, separated by
         " | " (before "DO-IRP: Fix TCP length wrap, length checks and
-        request tracking" only the last one).'''
+        request tracking" only the last one). A response links only to an
+        earlier request: frame 11 no longer links to frame 12, and the
+        repeated request in frame 60 has its own response in frame 61
+        (since "DO-IRP: Link responses to earlier requests and bound the
+        credential").'''
         stdout = subprocess.check_output((cmd_tshark, '-2',
                 '-r', capture_file('do_irp_coverage.pcap.gz'),
                 '-Y', 'do-irp.opcode',
@@ -51155,7 +51159,7 @@ class TestDissectDoIrp:
             '8\t1\t0\t\t\tReqID=6 [RESOLUTION, RESERVED] [10.1000/6]',
             '9\t1\t302\t\t\tReqID=7 [RESOLUTION, SERVICE_REFERRAL]',
             '10\t1\t303\t\t\tReqID=8 [RESOLUTION, PREFIX_REFERRAL]',
-            '11\t1\t402\t\t12\tReqID=9 [RESOLUTION, AUTHEN_NEEDED]',
+            '11\t1\t402\t\t\tReqID=9 [RESOLUTION, AUTHEN_NEEDED]',
             '12\t200\t0\t\t\tReqID=9 [CHALLENGE_RESPONSE, RESERVED]',
             '13\t201\t0\t14\t\tReqID=10 [VERIFY_RESPONSE, RESERVED]',
             '14\t201\t1\t\t13\tReqID=10 [VERIFY_RESPONSE, SUCCESS]',
@@ -51194,8 +51198,8 @@ class TestDissectDoIrp:
             '57\t2\t0\t58\t\tReqID=21 [GET_SITEINFO, RESERVED]',
             '58\t2\t2\t\t57\tReqID=21 [GET_SITEINFO, ERROR]',
             '59\t2\t2\t\t57\tReqID=21 [GET_SITEINFO, ERROR]',
-            '60\t2\t0\t58\t\tReqID=21 [GET_SITEINFO, RESERVED]',
-            '61\t2\t2\t\t57\tReqID=21 [GET_SITEINFO, ERROR]',
+            '60\t2\t0\t61\t\tReqID=21 [GET_SITEINFO, RESERVED]',
+            '61\t2\t2\t\t60\tReqID=21 [GET_SITEINFO, ERROR]',
             '62\t999\t1\t\t\tReqID=38 [Unknown OpCode, SUCCESS]',
             '63\t2\t0\t\t\tReqID=40 [GET_SITEINFO, RESERVED]',
             '64\t1\t0\t\t\tReqID=39 [RESOLUTION, RESERVED] [10.1000/flags]',
@@ -51207,11 +51211,14 @@ class TestDissectDoIrp:
         ]
 
     def test_do_irp_response_in(self, cmd_tshark, capture_file, test_env):
-        '''Reproducer of the request tracking fix in "DO-IRP: Fix TCP
-        length wrap, length checks and request tracking": a request that
-        gets three responses links to the first one, in one pass (for the
-        repeated request) and in two passes (it linked to the last one).'''
-        for passes, expected in (((), ['60\t58']), (('-2',), ['57\t58', '60\t58'])):
+        '''Reproducer of the request tracking fixes in "DO-IRP: Fix TCP
+        length wrap, length checks and request tracking" and "DO-IRP: Link
+        responses to earlier requests and bound the credential": request 21
+        (frame 57) links to its first response (frame 58), not the last one,
+        and the request repeated after the responses (frame 60) links to its
+        own response (frame 61), not to frame 58. Only the second pass knows
+        the responses.'''
+        for passes, expected in (((), []), (('-2',), ['57\t58', '60\t61'])):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('do_irp_coverage.pcap.gz'),
                     '-Y', 'do-irp.reqid == 21 && do-irp.response_in',

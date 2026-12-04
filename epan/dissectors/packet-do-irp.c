@@ -1249,31 +1249,37 @@ decode_header_body_credential(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
         if(cred_len > 0) { /* If credential length is 0, is ends here */
 
-            offset += 8; /* Reserved */
+            /* Parse the credential within its own length */
+            tvbuff_t *cred_tvb = tvb_new_subset_length(tvb, offset, cred_len);
+            unsigned cred_off = 0;
 
-            proto_tree_add_item(do_irp_cred_tree, hf_do_irp_credential_sesscounter, tvb, offset, 4, ENC_BIG_ENDIAN);
-            offset += 4;
+            cred_off += 8; /* Reserved */
 
-            offset += decode_string(tvb, pinfo, do_irp_cred_tree, offset, hf_do_irp_credential_type, NULL);
+            proto_tree_add_item(do_irp_cred_tree, hf_do_irp_credential_sesscounter, cred_tvb, cred_off, 4, ENC_BIG_ENDIAN);
+            cred_off += 4;
 
-            uint32_t sig_len = tvb_get_uint32(tvb, offset, ENC_BIG_ENDIAN);
+            cred_off += decode_string(cred_tvb, pinfo, do_irp_cred_tree, cred_off, hf_do_irp_credential_type, NULL);
+
+            uint32_t sig_len = tvb_get_uint32(cred_tvb, cred_off, ENC_BIG_ENDIAN);
 
             if(sig_len) {
 
-                check_len(tvb, pinfo, do_irp_cred_tree, offset, sig_len);
+                check_len(cred_tvb, pinfo, do_irp_cred_tree, cred_off, sig_len);
 
-                proto_item *ti_signedinfo = proto_tree_add_item(do_irp_cred_tree, hf_do_irp_credential_signedinfo, tvb, offset, sig_len + 4, ENC_NA);
+                proto_item *ti_signedinfo = proto_tree_add_item(do_irp_cred_tree, hf_do_irp_credential_signedinfo, cred_tvb, cred_off, sig_len + 4, ENC_NA);
                 proto_tree *do_irp_signedinfo_tree = proto_item_add_subtree(ti_signedinfo, ett_do_irp_credential_signedinfo);
 
-                proto_tree_add_item(do_irp_signedinfo_tree, hf_do_irp_credential_signedinfo_len, tvb, offset, 4, ENC_BIG_ENDIAN);
-                offset += 4;
+                proto_tree_add_item(do_irp_signedinfo_tree, hf_do_irp_credential_signedinfo_len, cred_tvb, cred_off, 4, ENC_BIG_ENDIAN);
+                cred_off += 4;
 
                 const char *algo;
-                offset += decode_string(tvb, pinfo, do_irp_signedinfo_tree, offset, hf_do_irp_credential_signedinfo_algo, &algo);
+                cred_off += decode_string(cred_tvb, pinfo, do_irp_signedinfo_tree, cred_off, hf_do_irp_credential_signedinfo_algo, &algo);
                 proto_item_append_text(do_irp_signedinfo_tree, " (%s)", algo);
 
-                offset += decode_generic_data(tvb, pinfo, do_irp_signedinfo_tree, offset, hf_do_irp_credential_signedinfo_sig);
+                decode_generic_data(cred_tvb, pinfo, do_irp_signedinfo_tree, cred_off, hf_do_irp_credential_signedinfo_sig);
             }
+
+            offset += cred_len;
         }
     }
 
@@ -1282,41 +1288,48 @@ decode_header_body_credential(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     request_key.conv_index = conversation->conv_index;
     request_key.reqid      = reqid;
 
-    request_val = (struct do_irp_request_hash_val *) wmem_map_lookup(do_irp_request_hash_map, &request_key);
+    wmem_tree_t *requests = (wmem_tree_t *) wmem_map_lookup(do_irp_request_hash_map, &request_key);
 
-    /* If this packet is a request WITHOUT a registered request */
-    if(respcode == DO_IRP_RC_RESERVED && !request_val) {
+    if(respcode == DO_IRP_RC_RESERVED) {
+        /* A request. A reused request ID starts a new exchange once the previous one has a response. */
+        if(!PINFO_FD_VISITED(pinfo)) {
+            if(!requests) {
+                new_request_key = wmem_new(wmem_file_scope(), struct do_irp_request_hash_key);
+                *new_request_key = request_key;
+                requests = wmem_tree_new(wmem_file_scope());
+                wmem_map_insert(do_irp_request_hash_map, new_request_key, requests);
+            }
+            request_val = (struct do_irp_request_hash_val *) wmem_tree_lookup32_le(requests, pinfo->num);
+            if(!request_val || request_val->pnum_resp > 0) {
+                request_val = wmem_new(wmem_file_scope(), struct do_irp_request_hash_val);
+                request_val->pnum         = pinfo->num;
+                request_val->pnum_resp    = 0;
+                request_val->opcode       = opcode;
+                wmem_tree_insert32(requests, pinfo->num, request_val);
+            }
+        }
+        else if(requests) {
+            request_val = (struct do_irp_request_hash_val *) wmem_tree_lookup32(requests, pinfo->num);
+        }
 
-        new_request_key = wmem_new(wmem_file_scope(), struct do_irp_request_hash_key);
-        *new_request_key = request_key;
-
-        request_val = wmem_new(wmem_file_scope(), struct do_irp_request_hash_val);
-        request_val->pnum         = pinfo->num;
-        request_val->pnum_resp    = 0;
-        request_val->opcode       = opcode;
-
-        wmem_map_insert(do_irp_request_hash_map, new_request_key, request_val);
-
-    }
-    /* If this packet is a request WITH a registered request */
-    else if(respcode == DO_IRP_RC_RESERVED && request_val) {
-
-        if(request_val->pnum_resp > 0) {
+        if(request_val && request_val->pnum == pinfo->num && request_val->pnum_resp > 0) {
             r_pkt = proto_tree_add_uint(tree , hf_do_irp_response_in, tvb, 0, 0, request_val->pnum_resp);
             proto_item_set_generated(r_pkt);
         }
-
     }
-    /* If this packet is a response to a registered request */
-    else if(respcode != DO_IRP_RC_RESERVED && request_val) {
+    else if(requests && pinfo->num > 0) {
+        /* A response: link only to the closest earlier request */
+        request_val = (struct do_irp_request_hash_val *) wmem_tree_lookup32_le(requests, pinfo->num - 1);
 
-        /* Remember the first response, on the first pass only */
-        if(!PINFO_FD_VISITED(pinfo) && request_val->pnum_resp == 0) {
-            request_val->pnum_resp = pinfo->num;
+        if(request_val && request_val->pnum < pinfo->num) {
+            /* Remember the first response, on the first pass only */
+            if(!PINFO_FD_VISITED(pinfo) && request_val->pnum_resp == 0) {
+                request_val->pnum_resp = pinfo->num;
+            }
+
+            r_pkt = proto_tree_add_uint(tree , hf_do_irp_response_to, tvb, 0, 0, request_val->pnum);
+            proto_item_set_generated(r_pkt);
         }
-
-        r_pkt = proto_tree_add_uint(tree , hf_do_irp_response_to, tvb, 0, 0, request_val->pnum);
-        proto_item_set_generated(r_pkt);
     }
 
     return offset;
@@ -1489,7 +1502,14 @@ dissect_do_irp_tcp_full_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     unsigned offset = 0;
 
     offset += decode_envelope(tvb, pinfo, do_irp_tree, &reqid, &enc);
-    offset += decode_header_body_credential(tvb_new_subset_remaining(tvb, offset), pinfo, do_irp_tree, reqid);
+    if (!enc) {
+        offset += decode_header_body_credential(tvb_new_subset_remaining(tvb, offset), pinfo, do_irp_tree, reqid);
+    } else {
+        /* Encrypted message can't be decoded */
+        col_append_str(pinfo->cinfo, COL_INFO, " (encrypted)");
+        call_data_dissector(tvb_new_subset_remaining(tvb, offset), pinfo, do_irp_tree);
+        offset = tvb_captured_length(tvb);
+    }
 
     return offset;
 }
