@@ -140,35 +140,6 @@ static wmem_tree_t *sequence_number_result_table;
 /* Reassembly table. */
 static reassembly_table udpcp_reassembly_table;
 
-static void *udpcp_temporary_key(const packet_info *pinfo _U_, const uint32_t id _U_, const void *data)
-{
-    return (void *)data;
-}
-
-static void *udpcp_persistent_key(const packet_info *pinfo _U_, const uint32_t id _U_,
-                                     const void *data)
-{
-    return (void *)data;
-}
-
-static void udpcp_free_temporary_key(void *ptr _U_)
-{
-}
-
-static void udpcp_free_persistent_key(void *ptr _U_)
-{
-}
-
-static reassembly_table_functions udpcp_reassembly_table_functions =
-{
-    g_direct_hash,
-    g_direct_equal,
-    udpcp_temporary_key,
-    udpcp_persistent_key,
-    udpcp_free_temporary_key,
-    udpcp_free_persistent_key
-};
-
 
 /**************************************************************************/
 /* Preferences state                                                      */
@@ -350,7 +321,7 @@ dissect_udpcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
                 /* Add this fragment into reassembly */
                 fh = fragment_add_seq_check(&udpcp_reassembly_table, tvb, offset, pinfo,
                                             message_id,                                    /* id */
-                                            GUINT_TO_POINTER(message_id),                  /* data */
+                                            NULL,                                          /* data */
                                             fragment_number,                               /* frag_number */
                                             frag_data_len,                                 /* frag_data_len */
                                             (fragment_number < (fragment_amount-1))        /* more_frags */
@@ -662,7 +633,7 @@ proto_register_udpcp(void)
 
     /* Register reassembly table. */
     reassembly_table_register(&udpcp_reassembly_table,
-                              &udpcp_reassembly_table_functions);
+                              &addresses_ports_reassembly_table_functions);
 
     /* Preferences */
     udpcp_module = prefs_register_protocol(proto_udpcp, NULL);
