@@ -16,6 +16,7 @@
 
 #include <epan/packet.h>
 #include <epan/prefs.h>
+#include <epan/expert.h>
 #include "packet-tcp.h"
 
 void proto_register_netsync(void);
@@ -84,6 +85,8 @@ static int proto_netsync;
 static int hf_netsync_version;
 static int hf_netsync_command;
 static int hf_netsync_size;
+
+static expert_field ei_netsync_bad_size;
 static int hf_netsync_data;
 static int hf_netsync_checksum;
 
@@ -453,14 +456,19 @@ dissect_netsync_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
 			tmp = tvb_get_uint8(tvb, offset + size_bytes);
 			size_bytes += 1;
 
-			size |= (tmp & 0x7F) << shift;
+			size |= (uint32_t)(tmp & 0x7F) << shift;
 			shift += 7;
 		} while ((tmp & 0x80) && (shift < 32));
 
 
-		proto_tree_add_uint(netsync_tree, hf_netsync_size, tvb,
+		ti = proto_tree_add_uint(netsync_tree, hf_netsync_size, tvb,
 				    offset, size_bytes, size );
 		offset += size_bytes;
+
+		if (size > (unsigned)tvb_reported_length_remaining(tvb, offset)) {
+			expert_add_info(pinfo, ti, &ei_netsync_bad_size);
+			break;
+		}
 
 		switch (cmd) {
 			case NETSYNC_CMD_DONE:
@@ -707,11 +715,20 @@ proto_register_netsync(void)
 		&ett_netsync,
 	};
 
+	static ei_register_info ei[] = {
+		{ &ei_netsync_bad_size,
+			{ "netsync.bad_size", PI_MALFORMED, PI_ERROR,
+			  "Size is larger than the rest of the data", EXPFILL }},
+	};
+
 	module_t *netsync_module;
+	expert_module_t *expert_netsync;
 
 	proto_netsync = proto_register_protocol("Monotone Netsync", "Netsync", "netsync");
 	proto_register_field_array(proto_netsync, hf, array_length(hf));
 	proto_register_subtree_array(ett, array_length(ett));
+	expert_netsync = expert_register_protocol(proto_netsync);
+	expert_register_field_array(expert_netsync, ei, array_length(ei));
 
 	netsync_module = prefs_register_protocol(proto_netsync, NULL);
 
