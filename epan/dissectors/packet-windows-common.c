@@ -4640,15 +4640,15 @@ proto_do_register_windows_common(int proto_smb)
 		    NULL, HFILL }},
 
 		{ &hf_nt_ace_cond_value_int8,
-		  { "INT8", "nt.ace.cond.value_int8", FT_INT8, BASE_DEC,
+		  { "INT8", "nt.ace.cond.value_int8", FT_INT64, BASE_DEC,
 		    NULL, 0, NULL, HFILL }},
 
 		{ &hf_nt_ace_cond_value_int16,
-		  { "INT16", "nt.ace.cond.value_int16", FT_INT16, BASE_DEC,
+		  { "INT16", "nt.ace.cond.value_int16", FT_INT64, BASE_DEC,
 		    NULL, 0, NULL, HFILL }},
 
 		{ &hf_nt_ace_cond_value_int32,
-		  { "INT32", "nt.ace.cond.value_int32", FT_INT32, BASE_DEC,
+		  { "INT32", "nt.ace.cond.value_int32", FT_INT64, BASE_DEC,
 		    NULL, 0, NULL, HFILL }},
 
 		{ &hf_nt_ace_cond_value_int64,
