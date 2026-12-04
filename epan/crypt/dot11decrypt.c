@@ -1369,8 +1369,11 @@ Dot11DecryptRsnaMng(
 
     /* We should have decrypted at least 1 byte successfully and
        subtracted security trailer.  */
-    ws_assert(*decrypt_len > mac_header_len + DOT11DECRYPT_RSNA_HEADER &&
-              *decrypt_len < try_data_len);
+    if (*decrypt_len <= mac_header_len + DOT11DECRYPT_RSNA_HEADER ||
+        *decrypt_len >= try_data_len) {
+        g_free(try_data);
+        return DOT11DECRYPT_RET_UNSUCCESS;
+    }
 
     /* remove protection bit */
     decrypt_data[1]&=0xBF;
@@ -1653,8 +1656,10 @@ Dot11DecryptRsna4WHandshake(
         }
 
         sa = Dot11DecryptGetSa(ctx, id);
-        if (sa == NULL || sa->handshake >= 2) {
-            /* Either no SA exists or one exists but we're reauthenticating */
+        if (sa == NULL || sa->handshake >= 2 || sa->validKey) {
+            /* Either no SA exists or one exists but we're reauthenticating,
+               or the SA already holds a valid key (TDLS, FT, user TK,
+               group key) which message 1 must not turn into a pairwise SA. */
             sa = Dot11DecryptNewSa(id);
             if (sa == NULL) {
                 ws_warning("Failed to alloc broadcast sa");

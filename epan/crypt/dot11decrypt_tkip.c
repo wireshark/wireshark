@@ -200,7 +200,8 @@ int Dot11DecryptTkipDecrypt(
 	                      (ssize_t)(mac_header_len + DOT11DECRYPT_TKIP_HEADER + DOT11DECRYPT_WEP_ICV);
 	const uint8_t *TA;
 
-	if (decrypt_len < 1) {
+	/* At least one byte of data must remain after the Michael MIC. */
+	if (decrypt_len < 1 + DOT11DECRYPT_TKIP_MICLEN) {
 	    return -1;
 	}
 
