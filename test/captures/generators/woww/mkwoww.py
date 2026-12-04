@@ -158,7 +158,8 @@ def extra_main(frames, add, consts):
     port[0] += 1
     frames.append(exppdu(struct.pack('>H', 6) + struct.pack('<H', consts['SMSG_PONG']) + struct.pack('<I', 7) + bytes([1, 2, 3, 4, 5, 6, 7, 8]), 3724, port[0]))
     port[0] += 1
-    frames.append(exppdu(struct.pack('>H', 8) + struct.pack('<I', consts['CMSG_PING']) + struct.pack('<I', 7) + bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), port[0], 3724))
+    # size 12: opcode, sequence id and latency (1..4), then the 6 octet second header
+    frames.append(exppdu(struct.pack('>H', 12) + struct.pack('<I', consts['CMSG_PING']) + struct.pack('<I', 7) + bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), port[0], 3724))
     # SMSG_SEND_MAIL_RESULT, mail result two with an equip error
     add('server', consts['SMSG_SEND_MAIL_RESULT'], struct.pack('<IIII', 9, 0, 1, 5))
     # packed GUID data sources: reproducers of "WoWW: Fix CPU blow-ups on

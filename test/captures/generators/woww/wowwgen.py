@@ -258,6 +258,11 @@ class Gen:
                 # len = offset_packet_end - ptvcursor_current_offset(ptv): remaining
                 self.env[name] = self.choose('len', 0)
                 return
+            if rhs[:1] == ['tvb_reported_length']:
+                # len = tvb_reported_length(compressed_tvb): the length of the
+                # decompressed data, which is what the inner buffer then holds
+                self.env[name] = 400
+                return
             self.env[name] = self.ev(rhs)
             return
         # declarations without init
@@ -269,10 +274,6 @@ class Gen:
     def call(self, name, a):
         if name == 'ptvcursor_add':
             w = self.ev(a[2]) if len(a[2]) else 0
-            if a[2] == ['len'] and len(self.stack) > 1 and not self.short_inner:
-                # "len" is computed from the outer tvb offset (packet-woww.c, the
-                # zlib paths), so the decompressed data must be as long as that
-                w = 400
             if a[1][0].startswith('hf_woww_') and False: pass
             self.put(self.filler(w) if w else b'')
         elif name == 'ptvcursor_add_ret_uint':

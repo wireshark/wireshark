@@ -12082,7 +12082,7 @@ handle_packet_header(packet_info* pinfo,
                      WowwParticipant_t* participant,
                      WowwConversation_t* wowwConversation,
                      uint8_t headerSize,
-                     uint8_t index_in_pdu,
+                     uint32_t index_in_pdu,
                      int tvb_offset) {
     uint64_t key = ((uint64_t)index_in_pdu << 32) | pinfo->num;
 
@@ -13127,7 +13127,7 @@ add_body_fields(uint32_t header_opcode,
                 if (compressed_tvb != NULL) {
                     ptvcursor_t* old_ptv = ptv;
                     ptv = ptvcursor_new(pinfo->pool, tree, compressed_tvb, 0);
-                    len = offset_packet_end - ptvcursor_current_offset(ptv);
+                    len = tvb_reported_length(compressed_tvb);
                     ptvcursor_add(ptv, hf_woww_compressed_chat_data, len, ENC_NA);
                     ptvcursor_free(ptv);
                     ptv = old_ptv;
@@ -13948,7 +13948,7 @@ add_body_fields(uint32_t header_opcode,
             if (compressed_tvb != NULL) {
                 ptvcursor_t* old_ptv = ptv;
                 ptv = ptvcursor_new(pinfo->pool, tree, compressed_tvb, 0);
-                len = offset_packet_end - ptvcursor_current_offset(ptv);
+                len = tvb_reported_length(compressed_tvb);
                 ptvcursor_add(ptv, hf_woww_compressed_data, len, ENC_NA);
                 ptvcursor_free(ptv);
                 ptv = old_ptv;
@@ -19022,8 +19022,11 @@ add_header_to_tree(WowwDecryptedHeader_t* decrypted_header,
 
     unsigned offset_packet_end = start_offset + packet_size;
 
-    // Remember to go back to original tvb
-    add_body_fields(opcode, woww_tree, tvb, start_offset + headerSize, offset_packet_end, pinfo);
+    // Bound the body to this message so that it is not parsed into the next one
+    if (start_offset + headerSize <= offset_packet_end) {
+        tvbuff_t* msg_tvb = tvb_new_subset_length(tvb, 0, offset_packet_end);
+        add_body_fields(opcode, woww_tree, msg_tvb, start_offset + headerSize, offset_packet_end, pinfo);
+    }
 
     return offset_packet_end;
 }
@@ -19074,7 +19077,7 @@ dissect_woww(tvbuff_t *tvb,
 
     unsigned pdu_offset = 0;
     unsigned reported_length = tvb_reported_length(tvb);
-    uint8_t header_index = 0;
+    uint32_t header_index = 0;
     do {
         WowwDecryptedHeader_t* decrypted_header = handle_packet_header(pinfo, tvb, participant, wowwConversation, headerSize, header_index, pdu_offset);
         if (!decrypted_header) {
