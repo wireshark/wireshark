@@ -354,10 +354,10 @@ dissect_vlan_info(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tre
 	vlan_info_left -= 4;
 
 	/* VLAN name length appears to be rounded up to a multiple of 4. */
-	vlan_name_len = 4*((vlan_name_len + 3)/4);
-	proto_tree_add_item(vlan_info_tree, hf_vtp_vlan_name, tvb, offset, vlan_name_len, ENC_ASCII);
-	offset += vlan_name_len;
-	vlan_info_left -= vlan_name_len;
+	unsigned vlan_name_len_padded = 4*((unsigned)(vlan_name_len + 3)/4);
+	proto_tree_add_item(vlan_info_tree, hf_vtp_vlan_name, tvb, offset, vlan_name_len_padded, ENC_ASCII);
+	offset += vlan_name_len_padded;
+	vlan_info_left -= vlan_name_len_padded;
 
 	while (vlan_info_left > 0) {
 		type = tvb_get_uint8(tvb, offset + 0);
