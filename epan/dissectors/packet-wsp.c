@@ -33,6 +33,8 @@
 #include <epan/conversation.h>
 #include <epan/iana_charsets.h>
 #include <epan/tfs.h>
+#include <epan/proto_data.h>
+#include <epan/exceptions.h>
 
 #include <wsutil/str_util.h>
 #include <wsutil/array.h>
@@ -367,6 +369,7 @@ static expert_field ei_wsp_invalid_parameter_value;
 static expert_field ei_wsp_undecoded_parameter;
 static expert_field ei_hdr_x_wap_tod;
 static expert_field ei_wsp_trailing_quote;
+static expert_field ei_wsp_multipart_too_deep;
 static expert_field ei_wsp_header_invalid;
 static expert_field ei_wsp_oversized_uintvar;
 
@@ -1408,6 +1411,16 @@ parameter_value_q (proto_tree *tree, packet_info *pinfo, proto_item *ti, tvbuff_
          * \
          * BEGIN */
 
+/* Like wkh_1_WellKnownValue, but for a value without a header name byte */
+#define wkh_1_WellKnownValueNoName(ett, header) \
+    proto_tree_add_subtree(tree, tvb, hdr_start, offset - hdr_start, ett, \
+                                                &header_item, header); \
+    if (val_id & 0x80) { /* Well-known value */ \
+        offset++; \
+        /* Well-known value processing starts HERE \
+         * \
+         * BEGIN */
+
 #define wkh_2_TextualValue                  /* Parse Textual Value */ \
         /* END */ \
     } else if ((val_id == 0) || (val_id >= 0x20)) { /* Textual value */ \
@@ -1529,6 +1542,7 @@ wkh_content_type_header(proto_tree *tree, tvbuff_t *tvb, uint32_t hdr_start, pac
             val_str = (char *)tvb_get_stringz_enc(pinfo->pool, tvb, off, &len, ENC_ASCII);
             off += len; /* off now points to 1st byte after string */
             ti = proto_tree_add_string (header_tree, hf, tvb, hdr_start, offset - hdr_start, val_str);
+            ok = true;
         } else if (is_integer_value(peek)) {
             get_integer_value(val, tvb, off, len, ok);
             if (ok) {
@@ -1610,13 +1624,12 @@ add_content_type(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint32_t v
     bool ok = false;
     proto_item *ti = NULL;
     proto_tree *parameter_tree = NULL;
-    proto_tree *header_tree;
     proto_item *header_item;
 
     *textual_content = NULL;
     *well_known_content = 0;
 
-    wkh_1_WellKnownValue(hf_hdr_name_value, ett_add_content_type, "Content-Type");
+    wkh_1_WellKnownValueNoName(ett_add_content_type, "Content-Type");
         *textual_content = val_to_str_ext(pinfo->pool, val_id & 0x7F, &vals_content_types_ext,
                 "<Unknown media type identifier 0x%X>");
         proto_tree_add_string(tree, hf_hdr_content_type,
@@ -2913,8 +2926,10 @@ wkh_cache_control(proto_tree *tree, tvbuff_t *tvb, uint32_t hdr_start, packet_in
                     break;
             }
         } else if (is_token_text(cache_control_directive)) {
+            off--; /* The directive name starts at the byte just read */
             get_token_text(val_str, tvb, off, len, ok);
             if (ok) {
+                off += len; /* The value follows the name */
                 ti = proto_tree_add_string(tree, hf_hdr_cache_control,
                         tvb, hdr_start, offset - hdr_start, val_str);
                 get_integer_value(val, tvb, off, len, ok);
@@ -3035,6 +3050,7 @@ wkh_profile_warning(proto_tree *tree, tvbuff_t *tvb, uint32_t hdr_start, packet_
         off = val_start + val_len_len;
         warn_code = tvb_get_uint8(tvb, off++);
         if (warn_code & 0x80) { /* Well known warn code */
+            val = warn_code & 0x7F;
             val_str = try_val_to_str_ext(val, &vals_wsp_profile_warning_code_ext);
             if (val_str) { /* OK */
                 ti = proto_tree_add_string(tree, hf_hdr_profile_warning,
@@ -3173,6 +3189,7 @@ wkh_range(proto_tree *tree, tvbuff_t *tvb, uint32_t hdr_start, packet_info *pinf
             ti = proto_tree_add_string(tree, hf_hdr_range,
                     tvb, hdr_start, offset - hdr_start, "byte-range");
             subtree = proto_item_add_subtree(ti, ett_header);
+            off++; /* Skip the 0x80 marker */
             /* Get the First-byte-pos (Uintvar-integer) */
             get_uintvar_integer (val, tvb, off, len, ok);
             if (ok) {
@@ -3195,6 +3212,7 @@ wkh_range(proto_tree *tree, tvbuff_t *tvb, uint32_t hdr_start, packet_info *pinf
             ti = proto_tree_add_string(tree, hf_hdr_range,
                     tvb, hdr_start, offset - hdr_start, "suffix-byte-range");
             subtree = proto_item_add_subtree(ti, ett_header);
+            off++; /* Skip the 0x81 marker */
             /* Get the Suffix-length (Uintvar-integer) */
             get_uintvar_integer (val, tvb, off, len, ok);
             if (ok) {
@@ -5018,8 +5036,10 @@ dissect_wsp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                      * http://www.openmobilealliance.org/release/LightweightM2M/V1_0_2-20180209-A/OMA-TS-LightweightM2M-V1_0_2-20180209-A.pdf
                      * header bytes should be: 0xAF, 0x9A
                      */
-                    if (tvb_get_uint8(tvb, headerStart + headerLength - 1) == 0xAF && /* x-wap app id */
-                        tvb_get_uint8(tvb, headerStart + headerLength) == 0x9A) { /* x-wap app lwm2m.dm */
+                    /* The headers end with the two bytes 0xAF 0x9A */
+                    if (headersLength >= 2 &&
+                        tvb_get_uint8(tvb, headerStart + headersLength - 2) == 0xAF && /* x-wap app id */
+                        tvb_get_uint8(tvb, headerStart + headersLength - 1) == 0x9A) { /* x-wap app lwm2m.dm */
 
                         call_dissector(coap_handle, tmp_tvb, pinfo, tree);
                     } else if (! dissector_try_heuristic(heur_subdissector_list,
@@ -5476,6 +5496,57 @@ add_post_variable (proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, unsigned
 
 }
 
+/* A multipart part can be a multipart or an MMS message, which contains
+ * multiparts again: allow a few levels of nesting per packet. */
+#define WSP_MAX_MULTIPART_NESTING 8
+
+/*
+ * Hand the content of one multipart part to a subdissector. The nesting
+ * depth is restored when the subdissector throws an exception.
+ */
+static void
+dissect_multipart_content(tvbuff_t *tmp_tvb, const char *contentTypeStr,
+        packet_info *pinfo, proto_tree *mpart_tree, proto_item *ti)
+{
+    unsigned nesting = p_get_proto_depth(pinfo, proto_wsp);
+
+    if (nesting >= WSP_MAX_MULTIPART_NESTING) {
+        expert_add_info(pinfo, ti, &ei_wsp_multipart_too_deep);
+        return;
+    }
+    p_set_proto_depth(pinfo, proto_wsp, nesting + 1);
+    increment_dissection_depth(pinfo);
+    TRY {
+        int                found_match = 0;
+        heur_dtbl_entry_t *hdtbl_entry;
+
+        /*
+         * Try finding a dissector for the content
+         * first, then fallback.
+         */
+        if (contentTypeStr) {
+            /*
+             * Content type is a string.
+             */
+            found_match = dissector_try_string_with_data(media_type_table,
+                    contentTypeStr, tmp_tvb, pinfo, mpart_tree, true, NULL);
+        }
+        if (! found_match) {
+            if (! dissector_try_heuristic(heur_subdissector_list,
+                        tmp_tvb, pinfo, mpart_tree, &hdtbl_entry, NULL)) {
+
+                pinfo->match_string = contentTypeStr;
+                call_dissector_with_data(media_handle, tmp_tvb, pinfo, mpart_tree, NULL /* TODO: parameters */);
+            }
+        }
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+        p_set_proto_depth(pinfo, proto_wsp, nesting);
+    }
+    ENDTRY;
+}
+
 static void
 add_multipart_data (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo)
 {
@@ -5490,13 +5561,9 @@ add_multipart_data (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo)
     tvbuff_t   *tmp_tvb;
     int         partnr      = 1;
     int         part_start;
-    int         found_match;
-
     proto_item *sub_tree   = NULL;
     proto_item *ti         = NULL;
     proto_tree *mpart_tree = NULL;
-
-    heur_dtbl_entry_t       *hdtbl_entry;
 
     nEntries = tvb_get_uintvar (tvb, offset, &count, pinfo, &ei_wsp_oversized_uintvar);
     offset += count;
@@ -5540,30 +5607,7 @@ add_multipart_data (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo)
          * TODO - handle nested multipart documents.
          */
         tmp_tvb = tvb_new_subset_length(tvb, offset, DataLen);
-        /*
-         * Try finding a dissector for the content
-         * first, then fallback.
-         */
-        found_match = 0;
-        if (contentTypeStr) {
-            /*
-             * Content type is a string.
-             */
-            found_match = dissector_try_string_with_data(media_type_table,
-                    contentTypeStr, tmp_tvb, pinfo, mpart_tree, true, NULL);
-        }
-        if (! found_match) {
-            if (! dissector_try_heuristic(heur_subdissector_list,
-                        tmp_tvb, pinfo, mpart_tree, &hdtbl_entry, NULL)) {
-
-                pinfo->match_string = contentTypeStr;
-                call_dissector_with_data(media_handle, tmp_tvb, pinfo, mpart_tree, NULL /* TODO: parameters */);
-#if 0
-                proto_tree_add_item (mpart_tree, hf_wsp_multipart_data,
-                        tvb, offset, DataLen, ENC_NA);
-#endif
-            }
-        }
+        dissect_multipart_content(tmp_tvb, contentTypeStr, pinfo, mpart_tree, ti);
 
         offset += DataLen;
         partnr++;
@@ -7184,7 +7228,8 @@ proto_register_wsp(void)
       { &ei_wsp_undecoded_parameter, { "wsp.undecoded_parameter", PI_UNDECODED, PI_WARN, "Undecoded parameter value", EXPFILL }},
       { &ei_wsp_trailing_quote, { "wsp.trailing_quote", PI_PROTOCOL, PI_WARN, "Quoted-string value has been encoded with a trailing quote", EXPFILL }},
       { &ei_wsp_header_invalid, { "wsp.header_invalid", PI_MALFORMED, PI_ERROR, "Malformed header", EXPFILL }},
-      { &ei_wsp_oversized_uintvar, { "wsp.oversized_uintvar", PI_MALFORMED, PI_ERROR, "Uintvar is oversized", EXPFILL }}
+      { &ei_wsp_oversized_uintvar, { "wsp.oversized_uintvar", PI_MALFORMED, PI_ERROR, "Uintvar is oversized", EXPFILL }},
+      { &ei_wsp_multipart_too_deep, { "wsp.multipart_too_deep", PI_MALFORMED, PI_ERROR, "Multipart content nested too deeply", EXPFILL }}
     };
 
     expert_module_t* expert_wsp;

@@ -102,7 +102,7 @@ H = {   # header id -> list of valid value forms
            vl(si(0) + si(0x25) + tx('x-field')), vl(si(7) + si(0x25)),
            vl(si(2) + si(30)), vl(si(3) + li(300)), vl(si(4) + si(9)), vl(si(0x0b) + si(9)),
            vl(tx('tok') + si(3)), vl(tx('tok') + li(7)), vl(tx('tok') + tx('text')),
-           vl(b'x"quoted\0'), vl(b'x"quoted"\0'), vl(si(6)), vl(si(0x30) + si(1))],
+           vl(tx('x') + b'"quoted\0'), vl(tx('x') + b'"quoted"\0'), vl(si(6)), vl(si(0x30) + si(1))],
     0x09: [si(0), tx('keep-alive')],
     0x0a: text_forms(), 0x0b: [si(0), si(1), si(2), tx('br')],
     0x0c: [si(5), tx('en'), vl(b'\x01\x05')],
@@ -198,13 +198,8 @@ def resume(sid, caps=b'', headers=b''):
     return b'\x09' + uv(sid) + uv(len(caps)) + caps + headers
 def cap(ident, value): return uv(len(ident) + len(value)) + ident + value
 def cap_text(name, value):
-    """Textual capability names are read from the length octet on, so the
-    name only matches when the length octet is its first character."""
-    first = ord(name[0])
-    body = name[1:].encode() + b'\0' + b'\0' + value
-    body += bytes(first - len(body))
-    assert len(body) == first, name
-    return bytes([first]) + body
+    """A capability with a textual name: the name and its NUL, then the value."""
+    return cap(name.encode() + b'\0', value)
 
 def wtp_invoke(tidn, payload, cls=2):
     return bytes([0x0a]) + struct.pack('>H', tidn) + bytes([0x20 | cls]) + payload
@@ -229,12 +224,12 @@ def main_frames():
                      hdr(0x26, [tx('srv')])), 1, True)
     co(connect(b'', b''), 2)
     co(connect_reply(5), 2, True)
-    # textual capability names (the dissector reads them from the length octet)
+    # textual capability names
     tcaps = b''.join(cap_text(n, v) for n, v in (
         ('client-sdu-size', uv(1400)), ('server-sdu-size', uv(1400)), ('method-mor', b'\x03'),
         ('push-mor', b'\x04'), ('extended methods', b''), ('header code pages', b''),
         ('aliases', b''), ('client-message-size', uv(70000)), ('server-message-size', uv(70000))))
-    co(connect(tcaps + cap_text('protocol options', b'\xf8') + cap_text('xtra-capability', b'\x01')), 3)
+    co(connect(tcaps + cap_text('protocol options', b'\xf8') + cap_text('extra-capability', b'\x01')), 3)
     co(connect(cap(b'\x82', b'\x0a') + cap(b'\x83', b'\x03'), ver=0x11), 4)
     cl(connect(caps), n=2)
     cl(b'\x05' + uv(0x1234), n=3)                 # disconnect
@@ -469,7 +464,7 @@ def malformed_frames():
     conn(b'\xff\xff\xff\xff\xff\xff\x01')
     g(hdr(0x00, [vl(b'\x1f\x01\x02')]))
     conn(b'\x05\x80')
-    conn(cap_text('xtra-capability', b'\x01'))
+    conn(cap_text('extra-capability', b'\x01'))
     conn(cap(b'\x80', b'\xff\xff\xff\xff\xff\x7f'))
     # --- SIR problems
     for sirdata in (b'', b'\x00', b'\x00\x09', b'\x00\x02\xaf\x81\x09\xc4', b'\x01\x00\x00\x00\x05\x00',
