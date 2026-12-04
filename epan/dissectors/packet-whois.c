@@ -17,6 +17,7 @@
 #include "packet-tcp.h"
 
 #define WHOIS_PORT      43  /* This is the registered IANA port (nicname) */
+#define WHOIS_MAX_QUERY_LEN 4096 /* give up waiting for the end of a query */
 
 void proto_register_whois(void);
 void proto_reg_handoff_whois(void);
@@ -87,7 +88,8 @@ dissect_whois(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     if (!PINFO_FD_VISITED(pinfo)) {
         if (pinfo->can_desegment) {
             if (is_query) {
-                if ((len < 2) || (tvb_memeql(tvb, len - 2, (const uint8_t*)"\r\n", 2))) {
+                if (len < WHOIS_MAX_QUERY_LEN &&
+                    ((len < 2) || (tvb_memeql(tvb, len - 2, (const uint8_t*)"\r\n", 2)))) {
                     pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
                     pinfo->desegment_offset = 0;
                     return -1;
