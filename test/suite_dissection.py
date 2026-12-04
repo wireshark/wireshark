@@ -116712,6 +116712,36 @@ class TestDissectNetmonComment:
         assert [r[1] for r in run('-2')] == protocols
 
 
+class TestDissectNetperfmeter:
+    '''NetPerfMeter Add Flow messages of the synthetic capture
+    netperfmeter_column.pcapng.gz: two Exported PDU records (retransmission
+    trials 3 and 70000) and an SCTP packet with the first message.'''
+
+    def test_netperfmeter_custom_column(self, cmd_tshark, capture_file, test_env):
+        '''netperfmeter.addflow_retranstrials is a plain decimal field now
+        ("NetPerfMeter: Use BASE_DEC for the retransmission trials field"):
+        as a custom column it no longer aborts tshark with a failed
+        assertion on a missing format function (the exit status is 0)
+        and shows the trials; the field is also decoded in the tree. One
+        pass and two passes give the same result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            proc = subprocess.run((cmd_tshark, *passes,
+                    '-o', 'gui.column.format:"No.","%m","RT","%Cus:netperfmeter.addflow_retranstrials"',
+                    '-r', capture_file('netperfmeter_column.pcapng.gz'),
+                ), capture_output=True, encoding='utf-8', env=test_env, timeout=120, check=False)
+            assert proc.returncode == 0, proc.stderr
+            outputs.append(proc.stdout)
+            assert [line.split() for line in proc.stdout.splitlines()] == [
+                ['1', '3'], ['2', '70000'], ['3', '3']]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('netperfmeter_column.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-enetperfmeter.addflow_retranstrials',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['1\t3', '2\t70000', '3\t3']
+        assert outputs[0] == outputs[1]
+
+
 class TestDissectNetrom:
     '''netrom_coverage.pcap.gz, made by test/captures/generators/netrom/mknetrom.py:
     routing broadcasts in frames 1-10, layer 3 frames around the keepalive
