@@ -82997,6 +82997,34 @@ class TestDissectWsa:
             '8\tLatitude out of range',
         ]
 
+    def test_wsa_extension_data_sources(self, cmd_tshark, capture_file, test_env):
+        '''wsa_robust.pcap.gz: a WSA with 40 header extensions whose values
+        are octet aligned decodes completely and adds no "WSA extension
+        value" data source (each value used to get a copy and a data
+        source, which made a frame of n extensions quadratic, "WSA: Add a
+        data source only for unaligned extension values"). One pass and
+        two passes give the same.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wsa_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ewsa.ext.count', '-ewsa.ext.id',
+                    '-ewsa.ext.len', '-ewsa.ext.data', '-e_ws.malformed', '-e_ws.expert',
+                    '-Eoccurrence=a', '-Eaggregator=,',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+            assert stdout.splitlines() == [
+                '1\t40\t' + ','.join(['200'] * 40) + '\t' + ','.join(['1'] * 40) +
+                '\t' + ','.join(['55'] * 40) + '\t\t']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wsa_robust.pcap.gz'), '-x',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            assert 'WSA extension value' not in stdout
+            # only one data source (the frame itself)
+            assert [l for l in stdout.splitlines() if l.startswith('0000  ')] != []
+            assert len([l for l in stdout.splitlines() if l.startswith('0000  ')]) == 1
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectIeee17221:
     '''IEEE 1722.1 (AVDECC: ADP, ACMP and AECP with AEM commands and
