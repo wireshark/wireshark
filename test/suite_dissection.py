@@ -54352,6 +54352,71 @@ class TestDissectDtlsCoverage:
                 ), encoding='utf-8', env=test_env)
             assert count_output(stdout) == 0
 
+    def test_dtls_decrypt_state(self, cmd_tshark, capture_file, features, test_env):
+        '''dtls_decrypt_state.pcapng.gz has made-up secrets in a Decryption
+        Secrets Block, and the same output in one and two passes. Frame 3 is a
+        server record with epoch bits 01: no assertion and no 0-RTT keys
+        ("DTLS: Do not load 0-RTT keys for a server record"). In frames 4-10
+        the early data trial decryption runs once: the garbage record of
+        frame 6 is not decrypted and neither is the valid early record of
+        frame 7, the cipher suite of the ServerHello is kept (frame 8 is
+        decrypted) and the KeyUpdate of frame 9 gives keys that decrypt
+        frame 10 ("DTLS: Run the early data trial decryption once per
+        session"). In frames 11-15 a second ServerHello and
+        ChangeCipherSpec re-derive the keys of a DTLS 1.2 session: frame 15
+        decrypts with the new keys ("TLS: Close the cipher handles of
+        replaced decoders"). Frame 20 has two connection ID records and finds the
+        session of the second connection ID; frame 27 has a refused
+        fragment and, in the same datagram, the last fragment of another
+        message, which is reassembled in each pass ("DTLS: Fix cost and state
+        handling around records and fragments"); in frames 28 and 29 a
+        truncated record that throws in an SCTP chunk does not change the
+        session of the next chunk and frame.'''
+        if not features.have_gnutls:
+            pytest.skip('Requires GnuTLS.')
+        capture = capture_file('dtls_decrypt_state.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture,
+                    '-Tfields', '-eframe.number', '-edtls.stream',
+                    '-ecoap.opt.uri_path', '-e_ws.col.info',
+                ), encoding='utf-8', env=test_env)
+            rows = {}
+            for line in stdout.splitlines():
+                number, stream, path, info = (line.split('\t') + ['', '', ''])[:4]
+                rows[int(number)] = (stream, path, info)
+            assert len(rows) == 29
+            for number in (3, 6, 7):
+                assert rows[number][2] == 'Encrypted Data'
+                assert rows[number][1] == ''
+            assert rows[8][2] == 'Encrypted Extensions, Finished'
+            assert rows[9][2] == 'Key Update'
+            assert {n: rows[n][1] for n in (2, 10, 13, 15)} == {
+                2: 'early1', 10: 'updated', 13: 'first', 15: 'second'}
+            assert [rows[n][0] for n in range(1, 4)] == ['0'] * 3
+            assert [rows[n][0] for n in range(4, 11)] == ['1'] * 7
+            assert [rows[n][0] for n in range(11, 16)] == ['2'] * 5
+            assert [rows[n][0] for n in (18, 19, 20)] == ['4'] * 3
+            assert rows[20][2] == 'Connection ID, Connection ID'
+            assert {rows[n][0] for n in range(21, 28)} == {'5'}
+            assert rows[27][2] == 'Finished (Fragment), Finished (Reassembled)'
+            assert rows[28][0] == '6,6'
+            assert rows[29][0] == '6'
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture,
+                    '-Y', 'dtls.handshake.too_many_fragments || _ws.malformed',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            lines = stdout.splitlines()
+            assert [l.split('\t')[0] for l in lines] == ['27', '28']
+            assert lines[0].split('\t')[1] == ('Too many fragments in the handshake'
+                    ' message, fragment not reassembled')
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture, '-V',
+                    '-Y', 'frame.number in {3, 7, 27}',
+                ), encoding='utf-8', env=test_env)
+            assert 'Dissector bug' not in stdout
+
 
 class TestDissectDtp:
     def test_dtp_protocols(self, cmd_tshark, capture_file, test_env):
