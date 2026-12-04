@@ -85004,6 +85004,78 @@ class TestDissectIeee80211Robust:
                 ), encoding='utf-8', env=test_env)
             assert stdout.split() == ['1', '2']
 
+    @staticmethod
+    def _keys_state(cmd_tshark, capture_file, test_env, flt, *fields, passes=(), prefs=()):
+        '''Fields of the frames of ieee80211_keys_state.pcap.gz matching a filter.'''
+        args = [cmd_tshark, *passes, *prefs, '-r', capture_file('ieee80211_keys_state.pcap.gz'),
+                '-Y', flt, '-Tfields']
+        for f in fields:
+            args.append('-e' + f)
+        stdout = subprocess.check_output(args, encoding='utf-8', env=test_env)
+        return [l.split('\t') for l in stdout.splitlines()]
+
+    def test_ieee80211_s1g_state_two_passes(self, cmd_tshark, capture_file, test_env):
+        '''Frame 13 of ieee80211_keys_state.pcap.gz is an association
+        response from a station, frame 14 an S1G beacon from the same
+        address, frame 15 the association response again.  An S1G station's
+        association response has 4 octets of fixed fields instead of 6, so
+        frame 15 is decoded as S1G and is malformed.  Frame 13 precedes the
+        beacon and must be decoded as non-S1G in the first pass and in the
+        second one (-2): it used to change to S1G on the second pass
+        ("IEEE 802.11: Fix SSID, TDLS key scan, EAPOL key data and S1G
+        state").'''
+        for passes in ((), ('-2',)):
+            rows = self._keys_state(cmd_tshark, capture_file, test_env,
+                                    'frame.number >= 13 && frame.number <= 15 && _ws.malformed',
+                                    'frame.number', passes=passes)
+            assert rows == [['15']]
+            rows = self._keys_state(cmd_tshark, capture_file, test_env,
+                                    'frame.number == 13',
+                                    'wlan.fixed.status_code', 'wlan.fixed.aid', passes=passes)
+            assert rows == [['0x0000', '0x0001']]
+
+    def test_ieee80211_measurement_report_short_frame_body(self, cmd_tshark, capture_file, test_env):
+        '''Radio Measurement Report action frames with a Beacon Report in
+        ieee80211_keys_state.pcap.gz.  Frame 16 has a Reported Frame Body
+        subelement of 3 bytes, shorter than its 12 bytes of fixed fields: it
+        gets the "Reported Frame Body too short for the fixed fields"
+        expert info (wlan.tag.length) and the rest of the element is not
+        parsed past the subelement.  Frame 17 with 12 bytes (control) has no
+        expert info, in one and two passes ("IEEE 802.11: Fix SSID, TDLS key
+        scan, EAPOL key data and S1G state").'''
+        for passes in ((), ('-2',)):
+            rows = self._keys_state(cmd_tshark, capture_file, test_env,
+                                    'frame.number >= 16 && frame.number <= 17 && _ws.expert',
+                                    'frame.number', '_ws.expert.message', passes=passes)
+            assert rows == [['16', 'Reported Frame Body too short for the fixed fields']]
+
+    def test_ieee80211_retransmit_two_bssids(self, cmd_tshark, capture_file, test_env):
+        '''Retransmission analysis (wlan.retransmitted:FALSE) with the
+        sources of ieee80211_keys_state.pcap.gz frames 18-57: two BSSIDs
+        with eight sources each whose address bytes add up to the same
+        value.  Each source sends sequence number 7 (frames 18-25 and
+        42-49), repeats it (26-33 and 50-57) and then sends 8.  Exactly the
+        repeats are flagged, each as a retransmission of the frame of the
+        same source, in one and two passes.  The retransmit table is keyed
+        on a hash that used to be the byte sum, which made every one of
+        these sources collide ("IEEE 802.11: Hash the whole retransmit
+        key").  That the collisions no longer cost a linear scan is not
+        measured.'''
+        expected = {}
+        for first in (18, 42):
+            for i in range(8):
+                expected[str(first + 8 + i)] = str(first + i)
+        for passes in ((), ('-2',)):
+            rows = self._keys_state(cmd_tshark, capture_file, test_env,
+                                    'frame.number >= 18 && wlan.analysis.retransmission',
+                                    'frame.number', 'wlan.analysis.retransmission_frame',
+                                    passes=passes, prefs=('-o', 'wlan.retransmitted:FALSE'))
+            assert dict(rows) == expected
+            rows = self._keys_state(cmd_tshark, capture_file, test_env,
+                                    'frame.number >= 18 && wlan.analysis.retransmission',
+                                    'frame.number', passes=passes)
+            assert rows == []
+
 
 class TestDissectIeee802154:
     # The capture holds DLT 195 (FCS), 230 (no FCS), 283 (TAP), 215 (non-ASK PHY),

@@ -440,6 +440,44 @@ class TestDecrypt80211:
             assert 76 in llc
             assert 75 not in llc
 
+    def test_80211_ssid32_wildcard(self, cmd_tshark, capture_file, test_env):
+        '''A 32 byte SSID reaches the decryption code (ieee80211_keys_state.pcap.gz):
+        frames 1-3 are the beacon and handshake of a network with a 32 byte
+        SSID, frame 4 a CCMP frame.  The passphrase has no SSID of its own
+        so it only works with the SSID of the beacon; the SSID used to be
+        cut to 31 bytes and dropped ("IEEE 802.11: Fix SSID, TDLS key scan,
+        EAPOL key data and S1G state").'''
+        for passes in ((), ('-2',)):
+            llc = self._llc_frames(cmd_tshark, capture_file, test_env,
+                                   'ieee80211_keys_state.pcap.gz', passes)
+            assert 4 in llc
+
+    def test_80211_amsdu_eapol_key_data(self, cmd_tshark, capture_file, test_env):
+        '''The decrypted EAPOL-Key data is kept per message of an A-MSDU
+        (ieee80211_keys_state.pcap.gz).  Frames 8 and 12 are A-MSDUs with
+        three group key message 1 subframes with different GTKs.  Frame 8
+        shows the three GTKs c0.., d0.. and e0..; in frame 12 the key data
+        of the middle subframe cannot be decrypted and it shows no GTK
+        (it used to show the one of the previous subframe).  One pass and
+        -2 give the same result ("IEEE 802.11: Fix SSID, TDLS key scan,
+        EAPOL key data and S1G state").'''
+        gtks = {
+            8: ['c0c1c2c3c4c5c6c7c8c9cacbcccdcecf',
+                'd0d1d2d3d4d5d6d7d8d9dadbdcdddedf',
+                'e0e1e2e3e4e5e6e7e8e9eaebecedeeef'],
+            12: ['c0c1c2c3c4c5c6c7c8c9cacbcccdcecf',
+                 'e0e1e2e3e4e5e6e7e8e9eaebecedeeef'],
+        }
+        for passes in ((), ('-2',)):
+            for frame, expected in gtks.items():
+                stdout = subprocess.check_output((cmd_tshark, *passes,
+                        *self.DOT11_PWD,
+                        '-r', capture_file('ieee80211_keys_state.pcap.gz'),
+                        '-Y', f'frame.number == {frame}',
+                        '-Tfields', '-ewlan.rsn.ie.gtk_kde.gtk',
+                        ), encoding='utf-8', env=test_env)
+                assert stdout.strip().split(',') == expected, (passes, frame)
+
 class TestDecrypt80211UserTk:
     def test_80211_user_tk_tkip(self, cmd_tshark, capture_file, test_env_80211_user_tk):
         '''IEEE 802.11 decode TKIP using user TK'''
