@@ -52235,6 +52235,39 @@ class TestDissectDof:
         assert len(set(f[3] for f in out[1][5:])) == 1
         assert len(set(f[3] for f in out[0][5:])) == 20
 
+    def test_dof_sessions(self, cmd_tshark, capture_file, test_env):
+        '''dof_sessions.pcapng.gz, with the session key of DOF_KEYS, in one
+        and two passes. Frame 4 is an 802.11 A-MSDU with two secured PDUs
+        and frame 5 one with a plain PDU and a secured one: each PDU is
+        decrypted with its own data (packet numbers 8 and 9 with the TEP
+        reject codes 7 and 8; "DOF: Keep decryption state per DOF layer,
+        not per frame"). Frames 6-27 are one TEP request with 21 Accepts,
+        so 21 secure sessions: the secured PDUs of SSID 6 (frame 28) and
+        of SSID 110 (frame 29) find their session by the SSID and decrypt
+        ("DOF: Index secure sessions by SSID").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, *self.DOF_KEYS,
+                    '-r', capture_file('dof_sessions.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-edof.epp.v1.ccm.packet',
+                    '-edof.tep1.reject.code', '-edof.dpp.v2.security.ssid',
+                    '-e_ws.col.info', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            rows = {}
+            for line in stdout.splitlines():
+                fields = line.split('\t')
+                rows[int(fields[0])] = fields[1:] + [''] * (5 - len(fields[1:]))
+            assert len(rows) == 29
+            assert rows[3][:3] == ['7', '7', '5']
+            assert rows[4][:3] == ['8,9', '7,8', '5,5']
+            assert rows[5][:3] == ['10', '7', '5']
+            assert rows[28][:3] == ['1', '7', '6']
+            assert rows[29][:3] == ['2', '7', '110']
+            assert [rows[n][3].strip() for n in (3, 28, 29)] == ['TEP Reject'] * 3
+            assert rows[4][3].split() == ['TEP', 'Reject', 'TEP', 'Reject']
+            assert rows[5][3].split() == ['DPP', 'Ping', 'Response', 'TEP', 'Reject']
+            assert [rows[n][3].strip() for n in range(7, 28)] == ['TEP Accept'] * 21
+            assert not any(row[4] for row in rows.values())
+
 
 class TestDissectDoip:
     def test_doip_protocols(self, cmd_tshark, capture_file, test_env):
