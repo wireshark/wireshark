@@ -806,7 +806,7 @@ dump_facilities(proto_tree *tree, int *offset, tvbuff_t *tvb, packet_info *pinfo
 
                     if ((byte1 < 4) || (byte1 % 4)) {
                         expert_add_info(pinfo, ti, &ei_x25_facility_length);
-                        return;
+                        break;
                     }
                     for (i = 0; (i<byte1); i+=4) {
                         proto_tree_add_bytes_format_value(facility_tree, hf_x25_call_duration, tvb, *offset+2+i, 4,
@@ -824,7 +824,7 @@ dump_facilities(proto_tree *tree, int *offset, tvbuff_t *tvb, packet_info *pinfo
 
                     if ((byte1 < 8) || (byte1 % 8)) {
                         expert_add_info(pinfo, ti, &ei_x25_facility_length);
-                        return;
+                        break;
                     }
                     for (i = 0; (i<byte1); i+=8) {
                         proto_tree_add_item(facility_tree, hf_x25_segments_to_dte, tvb, *offset+2+i, 4, ENC_NA);
@@ -838,7 +838,7 @@ dump_facilities(proto_tree *tree, int *offset, tvbuff_t *tvb, packet_info *pinfo
 
                     if (byte1 < 2) {
                         expert_add_info(pinfo, ti, &ei_x25_facility_length);
-                        return;
+                        break;
                     }
                     byte2 = tvb_get_uint8(tvb, *offset+2);
                     if ((byte2 & 0xC0) == 0xC0) {
@@ -861,7 +861,7 @@ dump_facilities(proto_tree *tree, int *offset, tvbuff_t *tvb, packet_info *pinfo
 
                     if ((byte1 < 2) || (byte1 % 2)) {
                         expert_add_info(pinfo, ti, &ei_x25_facility_length);
-                        return;
+                        break;
                     }
                     for (i = 0; (i<byte1); i+=2) {
                         proto_tree_add_item(facility_tree, hf_x25_data_network_identification_code, tvb, *offset+2+i, 2, ENC_BIG_ENDIAN);
@@ -874,7 +874,7 @@ dump_facilities(proto_tree *tree, int *offset, tvbuff_t *tvb, packet_info *pinfo
 
                     if (byte1 < 1) {
                         expert_add_info(pinfo, ti, &ei_x25_facility_length);
-                        return;
+                        break;
                     }
                     byte2 = tvb_get_uint8(tvb, *offset+2) & 0x3F;
                     proto_tree_add_uint(facility_tree, hf_x25_facility_calling_addr_ext_num_semi_octets, tvb, *offset+2, 1, byte2);
@@ -894,7 +894,7 @@ dump_facilities(proto_tree *tree, int *offset, tvbuff_t *tvb, packet_info *pinfo
 
                     if (byte1 < 1) {
                         expert_add_info(pinfo, ti, &ei_x25_facility_length);
-                        return;
+                        break;
                     }
                     byte2 = tvb_get_uint8(tvb, *offset+2) & 0x3F;
                     proto_tree_add_uint(facility_tree, hf_x25_facility_called_addr_ext_num_semi_octets, tvb, *offset+2, 1, byte2);
@@ -920,7 +920,7 @@ dump_facilities(proto_tree *tree, int *offset, tvbuff_t *tvb, packet_info *pinfo
 
                     if (byte1 < 2) {
                         expert_add_info(pinfo, ti, &ei_x25_facility_length);
-                        return;
+                        break;
                     }
                     byte2 = tvb_get_uint8(tvb, *offset+2);
                     if ((byte2 & 0xC0) == 0xC0)
@@ -1239,6 +1239,7 @@ dissect_x25_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     tvbuff_t *next_tvb = NULL;
     bool q_bit_set = false;
     bool m_bit_set;
+    bool more_fragments = false;
     int payload_len;
     uint32_t frag_key;
     fragment_head *fd_head;
@@ -1877,7 +1878,7 @@ dissect_x25_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                                                 tvb, localoffset,
                                                 pinfo, frag_key, NULL,
                                                 payload_len, m_bit_set);
-                pinfo->fragmented = m_bit_set;
+                more_fragments = m_bit_set;
 
                 /* Fragment handling is not adapted to handle several x25
                  * packets in the same frame. This is common with XOT and
@@ -1943,7 +1944,7 @@ dissect_x25_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
     if (localoffset >= tvb_reported_length(tvb))
       return;
-    if (pinfo->fragmented)
+    if (more_fragments)
       return;
 
     if (!next_tvb)
