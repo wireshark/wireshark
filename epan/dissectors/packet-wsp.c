@@ -5147,7 +5147,7 @@ static const value_string wsp_capability_vals [] = {
 };
 
 static void
-add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint8_t pdu_type)
+add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *capas_tvb, uint8_t pdu_type)
 {
     proto_tree *wsp_capabilities, *cap_subtree, *cap_subtree2;
     proto_item *ti, *cap_item, *cap_item2;
@@ -5158,7 +5158,7 @@ add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint8_t p
     uint32_t    capaStart;        /* Start offset of the capability */
     uint32_t    capaLen;          /* Length of the entire capability */
     uint32_t    capaValueLen;     /* Length of the capability value & type */
-    uint32_t    tvb_len      = tvb_reported_length(tvb);
+    uint32_t    tvb_len      = tvb_reported_length(capas_tvb);
     bool        ok           = false;
     uint8_t     peek;
     uint32_t    value;
@@ -5168,7 +5168,7 @@ add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint8_t p
     }
 
     ti = proto_tree_add_item(tree, hf_capabilities_section,
-            tvb, 0, tvb_len, ENC_NA);
+            capas_tvb, 0, tvb_len, ENC_NA);
     wsp_capabilities = proto_item_add_subtree(ti, ett_capabilities);
 
     while (offset < tvb_len) {
@@ -5183,15 +5183,26 @@ add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint8_t p
          * Now Offset points to the 1st byte of a capability field.
          * Get the length of the capability field
          */
-        capaValueLen = tvb_get_uintvar(tvb, offset, &len, pinfo, &ei_wsp_oversized_uintvar);
+        capaValueLen = tvb_get_uintvar(capas_tvb, offset, &len, pinfo, &ei_wsp_oversized_uintvar);
         if (len == 0)
             return;
         capaLen = capaValueLen + len;
 
-        cap_subtree = proto_tree_add_subtree(wsp_capabilities, tvb, offset, capaLen, ett_capabilities_entry, &cap_item, "Capability");
+        cap_subtree = proto_tree_add_subtree(wsp_capabilities, capas_tvb, offset, capaLen, ett_capabilities_entry, &cap_item, "Capability");
         if (capaValueLen > tvb_len)
             return;
         offset += len;
+        /*
+         * Parse the capability in a tvb that ends with the capability, so
+         * that no string or value runs on into the following capabilities.
+         */
+        tvbuff_t *tvb = tvb_new_subset_length(capas_tvb, 0, MIN(capaStart + capaLen, tvb_len));
+        if (capaValueLen == 0) {
+            expert_add_info_format(pinfo, cap_item, &ei_wsp_capability_invalid,
+                    "Empty capability");
+            offset = capaStart + capaLen;
+            continue;
+        }
         /*
          * Now offset points to the 1st byte of the capability type.
          * Get the capability identifier.
@@ -5199,7 +5210,7 @@ add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint8_t p
         peek = tvb_get_uint8(tvb, offset);
         if (is_token_text(peek)) { /* Literal capability name */
             /* 1. Get the string from the tvb */
-            capaName = (char *)tvb_get_stringz_enc(pinfo->pool, tvb, capaStart, &len, ENC_ASCII);
+            capaName = (char *)tvb_get_stringz_enc(pinfo->pool, tvb, offset, &len, ENC_ASCII);
 
             /* 2. Look up the string capability name */
             if (g_ascii_strcasecmp(capaName, "client-sdu-size") == 0) {
@@ -5230,6 +5241,7 @@ add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint8_t p
                 continue;
             }
             offset += len;
+            len = 1; /* Value length for the MOR capabilities */
             /* Now offset points to the 1st value byte of the capability. */
         } else if (peek < 0x80) {
             expert_add_info_format(pinfo, cap_item, &ei_wsp_capability_invalid,
@@ -5260,12 +5272,10 @@ add_capabilities (proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, uint8_t p
             case WSP_CAPA_PROTOCOL_OPTIONS:
                 /*
                  * The bits are stored in one or more octets, not an
-                 * uintvar-integer! Note that capability name and value
-                 * have length capaValueLength, and that the capability
-                 * name has length = len. Hence the remaining length is
-                 * given by capaValueLen - len.
+                 * uintvar-integer! The value is what remains of the
+                 * capability after the capability name.
                  */
-                if (capaValueLen - len == 1) {
+                if (capaStart + capaLen - offset == 1) {
                     static int * const capabilities[] = {
                         &hf_capa_protocol_option_confirmed_push,
                         &hf_capa_protocol_option_push,
