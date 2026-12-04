@@ -84,6 +84,8 @@ CertificateList/signedCertificateList/revokedCertificates/_item/userCertificate	
   }
 
 #.FN_HDR AlgorithmIdentifier
+  /* Do not decode the parameters with the OID of an earlier item */
+  actx->external.direct_reference = NULL;
   if (algorithm_id) {
     wmem_free(wmem_file_scope(), (void*)algorithm_id);
     algorithm_id = NULL;

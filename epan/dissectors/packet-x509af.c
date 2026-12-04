@@ -273,6 +273,8 @@ static const ber_sequence_t AlgorithmIdentifier_sequence[] = {
 
 unsigned
 dissect_x509af_AlgorithmIdentifier(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  /* Do not decode the parameters with the OID of an earlier item */
+  actx->external.direct_reference = NULL;
   if (algorithm_id) {
     wmem_free(wmem_file_scope(), (void*)algorithm_id);
     algorithm_id = NULL;
