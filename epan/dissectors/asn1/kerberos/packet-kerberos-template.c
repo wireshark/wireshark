@@ -1087,7 +1087,8 @@ add_encryption_key(packet_info *pinfo,
 				       key_to_hexstr_maxfour(sek->keyvalue, sek->keylength));
 	}
 
-	kerberos_key_list_append(private_data->learnt_keys, new_key);
+	/* A new key is never in the list yet, don't walk it. */
+	wmem_list_append(private_data->learnt_keys, new_key);
 	private_data->last_added_key = new_key;
 	private_data->last_added_key_kept = keep_key;
 }
@@ -1334,7 +1335,8 @@ static void missing_encryption_key_ex(proto_tree *tree, packet_info *pinfo,
 			       keymap_size,
 			       decryption_count);
 
-	kerberos_key_list_append(private_data->missing_keys, mek);
+	/* A new key is never in the list yet, don't walk it. */
+	wmem_list_append(private_data->missing_keys, mek);
 }
 
 static void missing_encryption_key(proto_tree *tree, packet_info *pinfo,
@@ -1431,7 +1433,8 @@ static void missing_signing_key(proto_tree *tree, packet_info *pinfo,
 			       keymap_size,
 			       verify_count);
 
-	kerberos_key_list_append(private_data->missing_keys, mek);
+	/* A new key is never in the list yet, don't walk it. */
+	wmem_list_append(private_data->missing_keys, mek);
 }
 
 #endif /* HAVE_KRB5_PAC_VERIFY */
