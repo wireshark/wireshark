@@ -216,7 +216,7 @@ Dot11DecryptFtDerivePtk(
     const uint8_t mdid[2],
     const uint8_t *snonce,
     const uint8_t *r0kh_id, size_t r0kh_id_len,
-    const uint8_t *r1kh_id, size_t r1kh_id_len _U_,
+    const uint8_t *r1kh_id, size_t r1kh_id_len,
     int akm, int cipher,
     uint8_t *ptk, size_t *ptk_len);
 
@@ -2789,7 +2789,7 @@ Dot11DecryptFtDerivePtk(
     const uint8_t mdid[2],
     const uint8_t *snonce,
     const uint8_t *r0kh_id, size_t r0kh_id_len,
-    const uint8_t *r1kh_id, size_t r1kh_id_len _U_,
+    const uint8_t *r1kh_id, size_t r1kh_id_len,
     int akm, int cipher,
     uint8_t *ptk, size_t *ptk_len)
 {
@@ -2807,6 +2807,12 @@ Dot11DecryptFtDerivePtk(
 
     if (!sa || !key || !mdid || !snonce || !r0kh_id || !r1kh_id || !ptk || !ptk_len) {
         ws_warning("Invalid input for FT PTK derivation");
+        return DOT11DECRYPT_RET_NO_VALID_HANDSHAKE;
+    }
+
+    /* The R1KH-ID is a MAC address; the key derivation reads 6 bytes. */
+    if (r1kh_id_len != DOT11DECRYPT_MAC_LEN) {
+        ws_debug("Invalid R1KH-ID length");
         return DOT11DECRYPT_RET_NO_VALID_HANDSHAKE;
     }
 
