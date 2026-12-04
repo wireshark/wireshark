@@ -1238,6 +1238,7 @@ int Dot11DecryptInitContext(
     Dot11DecryptCleanSecAssoc(ctx);
 
     ctx->pkt_ssid_len = 0;
+    memset(ctx->wildcard_psk_cache, 0, sizeof(ctx->wildcard_psk_cache));
     ctx->sa_hash = g_hash_table_new_full(Dot11DecryptSaHash, Dot11DecryptIsSaIdEqual,
                                          g_free, Dot11DecryptCleanSA);
     if (ctx->sa_hash == NULL) {
@@ -1640,6 +1641,55 @@ Dot11DecryptIsPwdWildcardSsid(const PDOT11DECRYPT_CONTEXT ctx,
     return false;
 }
 
+/* Fill pkt_key with the wildcard-SSID passphrase key tmp_key and the PSK derived
+ * with the SSID of the current packet. The PBKDF2 derivation is expensive, so the
+ * PSK is cached per key together with the SSID it was derived for. */
+static void
+Dot11DecryptWildcardPktKey(PDOT11DECRYPT_CONTEXT ctx,
+                           const DOT11DECRYPT_KEY_ITEM *tmp_key,
+                           DOT11DECRYPT_KEY_ITEM *pkt_key)
+{
+    size_t idx;
+
+    memcpy(pkt_key, tmp_key, sizeof(*pkt_key));
+    memcpy(&pkt_key->UserPwd.Ssid, ctx->pkt_ssid, ctx->pkt_ssid_len);
+    pkt_key->UserPwd.SsidLen = ctx->pkt_ssid_len;
+
+    /* tmp_key may be a copy cached in a SA: find the configured key */
+    for (idx = 0; idx < ctx->keys_nr; idx++) {
+        const DOT11DECRYPT_KEY_ITEM *k = &ctx->keys[idx];
+        if (k->KeyType == DOT11DECRYPT_KEY_TYPE_WPA_PWD &&
+            k->UserPwd.SsidLen == 0 &&
+            k->UserPwd.PassphraseLen == tmp_key->UserPwd.PassphraseLen &&
+            memcmp(k->UserPwd.Passphrase, tmp_key->UserPwd.Passphrase,
+                   tmp_key->UserPwd.PassphraseLen) == 0) {
+            break;
+        }
+    }
+
+    if (idx < ctx->keys_nr) {
+        if (ctx->wildcard_psk_cache[idx].valid &&
+            ctx->wildcard_psk_cache[idx].ssid_len == ctx->pkt_ssid_len &&
+            memcmp(ctx->wildcard_psk_cache[idx].ssid, ctx->pkt_ssid, ctx->pkt_ssid_len) == 0) {
+            memcpy(pkt_key->KeyData.Wpa.Psk, ctx->wildcard_psk_cache[idx].psk,
+                   DOT11DECRYPT_WPA_PWD_PSK_LEN);
+            pkt_key->KeyData.Wpa.PskLen = DOT11DECRYPT_WPA_PWD_PSK_LEN;
+            return;
+        }
+    }
+
+    Dot11DecryptRsnaPwd2Psk(&pkt_key->UserPwd, pkt_key->KeyData.Wpa.Psk);
+    pkt_key->KeyData.Wpa.PskLen = DOT11DECRYPT_WPA_PWD_PSK_LEN;
+
+    if (idx < ctx->keys_nr) {
+        ctx->wildcard_psk_cache[idx].valid = true;
+        ctx->wildcard_psk_cache[idx].ssid_len = ctx->pkt_ssid_len;
+        memcpy(ctx->wildcard_psk_cache[idx].ssid, ctx->pkt_ssid, ctx->pkt_ssid_len);
+        memcpy(ctx->wildcard_psk_cache[idx].psk, pkt_key->KeyData.Wpa.Psk,
+               DOT11DECRYPT_WPA_PWD_PSK_LEN);
+    }
+}
+
 /* Refer to IEEE 802.11i-2004, 8.5.3, pag. 85 */
 static int
 Dot11DecryptRsna4WHandshake(
@@ -1784,11 +1834,7 @@ Dot11DecryptRsna4WHandshake(
             if (Dot11DecryptIsPwdWildcardSsid(ctx, tmp_key))
             {
                 /* We have a "wildcard" SSID.  Use the one from the packet. */
-                memcpy(&pkt_key, tmp_key, sizeof(pkt_key));
-                memcpy(&pkt_key.UserPwd.Ssid, ctx->pkt_ssid, ctx->pkt_ssid_len);
-                pkt_key.UserPwd.SsidLen = ctx->pkt_ssid_len;
-                Dot11DecryptRsnaPwd2Psk(&pkt_key.UserPwd, pkt_key.KeyData.Wpa.Psk);
-                pkt_key.KeyData.Wpa.PskLen = DOT11DECRYPT_WPA_PWD_PSK_LEN;
+                Dot11DecryptWildcardPktKey(ctx, tmp_key, &pkt_key);
                 tmp_pkt_key = &pkt_key;
             } else {
                 tmp_pkt_key = tmp_key;
@@ -2039,11 +2085,7 @@ Dot11DecryptScanFtAssocForKeys(
         if (Dot11DecryptIsPwdWildcardSsid(ctx, tmp_key))
         {
             /* We have a "wildcard" SSID.  Use the one from the packet. */
-            memcpy(&pkt_key, tmp_key, sizeof(pkt_key));
-            memcpy(&pkt_key.UserPwd.Ssid, ctx->pkt_ssid, ctx->pkt_ssid_len);
-            pkt_key.UserPwd.SsidLen = ctx->pkt_ssid_len;
-            Dot11DecryptRsnaPwd2Psk(&pkt_key.UserPwd, pkt_key.KeyData.Wpa.Psk);
-            pkt_key.KeyData.Wpa.PskLen = DOT11DECRYPT_WPA_PWD_PSK_LEN;
+            Dot11DecryptWildcardPktKey(ctx, tmp_key, &pkt_key);
             tmp_pkt_key = &pkt_key;
         } else {
             tmp_pkt_key = tmp_key;

@@ -152,6 +152,13 @@ typedef struct _DOT11DECRYPT_CONTEXT {
     size_t keys_nr;                               /**< Number of valid entries in @ref keys */
     uint8_t pkt_ssid[DOT11DECRYPT_WPA_SSID_MAX_LEN]; /**< SSID extracted from the current packet */
     size_t pkt_ssid_len;                          /**< Length in bytes of @ref pkt_ssid */
+    /** Cache of the PSK derived from each wildcard-SSID passphrase key (same index as @ref keys) */
+    struct {
+        bool valid;                               /**< The entry holds a derived PSK */
+        size_t ssid_len;                          /**< Length of the SSID the PSK was derived for */
+        uint8_t ssid[DOT11DECRYPT_WPA_SSID_MAX_LEN]; /**< SSID the PSK was derived for */
+        uint8_t psk[DOT11DECRYPT_WPA_PWD_PSK_LEN];   /**< Derived PSK */
+    } wildcard_psk_cache[DOT11DECRYPT_MAX_KEYS_NR];
 } DOT11DECRYPT_CONTEXT, *PDOT11DECRYPT_CONTEXT;
 
 
