@@ -1031,6 +1031,10 @@ wg_process_response(tvbuff_t *tvb, wg_handshake_state_t *hs)
 }
 
 
+/* Maximum number of sessions kept per sender index. The lookups walk the list
+ * for every message, so it must stay short. The oldest entry is dropped. */
+#define WG_MAX_SESSIONS_PER_ID 16
+
 static void
 wg_sessions_insert(uint32_t id, wg_session_t *session)
 {
@@ -1040,6 +1044,9 @@ wg_sessions_insert(uint32_t id, wg_session_t *session)
         wmem_map_insert(sessions, GUINT_TO_POINTER(id), list);
     }
     wmem_list_append(list, session);
+    if (wmem_list_count(list) > WG_MAX_SESSIONS_PER_ID) {
+        wmem_list_remove_frame(list, wmem_list_head(list));
+    }
 }
 
 static wg_session_t *
