@@ -62,6 +62,7 @@ x509af_export_publickey(tvbuff_t *tvb, asn1_ctx_t *actx, int offset, int len);
 /* proto_data keys */
 #define X509AF_EO_INFO_KEY      0
 #define X509AF_PRIVATE_DATA_KEY 1
+#define X509AF_PUBKEY_EXPORT_KEY 2
 
 typedef struct _x509af_eo_t {
   const char *subjectname;
@@ -131,21 +132,33 @@ x509af_eo_packet(void *tapdata, packet_info *pinfo, epan_dissect_t *edt _U_, con
   }
 }
 
-/* Exports the SubjectPublicKeyInfo structure as gnutls_datum_t.
- * actx->private_data is assumed to be a gnutls_datum_t pointer which will be
- * filled in if non-NULL. */
+/* Requests the export of the next SubjectPublicKeyInfo of this frame as a
+ * gnutls_datum_t. The request is kept in the per-frame proto data of x509af
+ * (not in actx->private_data, which belongs to the caller's dissector and
+ * has a different type for Kerberos, P1, DSP...). spki == NULL withdraws it. */
+void
+x509af_request_publickey(packet_info *pinfo, void *spki)
+{
+  p_remove_proto_data(pinfo->pool, pinfo, proto_x509af, X509AF_PUBKEY_EXPORT_KEY);
+  if (spki) {
+    p_add_proto_data(pinfo->pool, pinfo, proto_x509af, X509AF_PUBKEY_EXPORT_KEY, spki);
+  }
+}
+
+/* Exports the SubjectPublicKeyInfo structure as gnutls_datum_t, if
+ * x509af_request_publickey() asked for it. */
 static void
 x509af_export_publickey(tvbuff_t *tvb _U_, asn1_ctx_t *actx _U_, int offset _U_, int len _U_)
 {
 #if defined(HAVE_LIBGNUTLS)
-  gnutls_datum_t *subjectPublicKeyInfo = (gnutls_datum_t *)actx->private_data;
+  gnutls_datum_t *subjectPublicKeyInfo = (gnutls_datum_t *)p_get_proto_data(actx->pinfo->pool, actx->pinfo, proto_x509af, X509AF_PUBKEY_EXPORT_KEY);
   if (subjectPublicKeyInfo) {
     /* This is only passed to ssh_find_private_key_by_pubkey, which uses it
      * with gnutls_pubkey_import, which treats the data as const, so this
      * cast is acceptable. */
     subjectPublicKeyInfo->data = (unsigned char *) tvb_get_ptr(tvb, offset, len);
     subjectPublicKeyInfo->size = len;
-    actx->private_data = NULL;
+    x509af_request_publickey(actx->pinfo, NULL);
   }
 #endif
 }
