@@ -65,6 +65,8 @@
 
 #include "config.h"
 
+#include <limits.h>
+
 #include <epan/packet.h>
 #include <epan/conversation.h>
 #include <epan/prefs.h>
@@ -662,6 +664,16 @@ vnc_inflate_budget(packet_info *pinfo)
 }
 #endif
 
+/* Number of bytes to ask TCP for when a message needs "needed" bytes counted
+ * from the current offset and "available" bytes are left there. */
+static unsigned
+vnc_desegment_len(unsigned needed, unsigned available)
+{
+	if (needed <= available || needed - available >= DESEGMENT_UNTIL_FIN)
+		return DESEGMENT_ONE_MORE_SEGMENT;
+	return needed - available;
+}
+
 static int hf_vnc_padding;
 static int hf_vnc_server_proto_ver;
 static int hf_vnc_client_proto_ver;
@@ -1091,7 +1103,7 @@ dissect_vnc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 	 * there yet */
 	per_conversation_info = (vnc_conversation_t *)conversation_get_proto_data(conversation, proto_vnc);
 	if(!per_conversation_info) {
-		per_conversation_info = wmem_new(wmem_file_scope(), vnc_conversation_t);
+		per_conversation_info = wmem_new0(wmem_file_scope(), vnc_conversation_t);
 
 		per_conversation_info->vnc_next_state = VNC_SESSION_STATE_SERVER_VERSION;
 		per_conversation_info->security_type_selected = VNC_SECURITY_TYPE_INVALID;
@@ -1878,8 +1890,8 @@ vnc_client_to_server(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset,
 		     vnc_conversation_t *per_conversation_info)
 {
 	uint8_t message_type;
-	int bytes_needed = 0;
-	int bytes_available;
+	unsigned bytes_needed = 0;
+	unsigned bytes_available;
 	proto_item *ti;
 	proto_tree *vnc_client_message_type_tree;
 
@@ -1924,6 +1936,7 @@ vnc_client_to_server(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset,
 
 	case VNC_CLIENT_MESSAGE_TYPE_CLIENT_CUT_TEXT :
 		bytes_available = tvb_reported_length_remaining(tvb, *offset);
+		/* The offset is only moved when the whole message is there */
 		if(per_conversation_info->extended_clipboard_enabled) {
 			bytes_needed = vnc_client_cut_text_extended(tvb, pinfo, offset,
 						vnc_client_message_type_tree);
@@ -1932,8 +1945,9 @@ vnc_client_to_server(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset,
 						vnc_client_message_type_tree);
 		}
 		if (bytes_available < bytes_needed && vnc_preference_desegment && pinfo->can_desegment) {
-			pinfo->desegment_offset = *offset;
-			pinfo->desegment_len = bytes_needed - bytes_available;
+			/* Reassemble from the message type byte */
+			pinfo->desegment_offset = *offset - 1;
+			pinfo->desegment_len = vnc_desegment_len(bytes_needed, bytes_available);
 			break;
 		}
 		break;
@@ -2149,11 +2163,12 @@ vnc_client_set_encodings(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset,
 			case VNC_ENCODING_TYPE_TIGHT:
 				per_conversation_info->preferred_encoding = encoding;
 				break;
-			case VNC_ENCODING_EXTENDED_CLIPBOARD:
-				per_conversation_info->extended_clipboard_enabled = true;
-				break;
 			}
 		}
+
+		/* A pseudo-encoding can be listed anywhere in the list */
+		if (tvb_get_ntohl(tvb, *offset) == VNC_ENCODING_EXTENDED_CLIPBOARD)
+			per_conversation_info->extended_clipboard_enabled = true;
 
 		*offset += 4;
 	}
@@ -2240,11 +2255,16 @@ vnc_client_cut_text(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset,
 
 	col_set_str(pinfo->cinfo, COL_INFO, "Client cut text");
 
+	/* 3 bytes of padding, the length and the text. Nothing is consumed
+	 * until all of it is there, so that the caller can reassemble from
+	 * the start of the message. */
+	VNC_BYTES_NEEDED(7);
+	text_len = tvb_get_ntohl(tvb, *offset + 3);
+	VNC_BYTES_NEEDED((text_len > UINT_MAX - 7) ? UINT_MAX : 7 + text_len);
+
 	proto_tree_add_item(tree, hf_vnc_padding, tvb, *offset, 3, ENC_NA);
 	*offset += 3; /* Skip over 3 bytes of padding */
 
-	text_len = tvb_get_ntohl(tvb, *offset);
-	VNC_BYTES_NEEDED((uint32_t) text_len);
 	proto_tree_add_item(tree, hf_vnc_client_cut_text_len, tvb, *offset, 4,
 			    ENC_BIG_ENDIAN);
 	*offset += 4;
@@ -2261,8 +2281,10 @@ vnc_client_cut_text_extended(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset
 {
 	int32_t raw_length;
 	unsigned message_length;
+	unsigned body_offset;
 	bool original_format;
 
+	VNC_BYTES_NEEDED(7);
 	raw_length = tvb_get_ntohil(tvb, *offset + 3);
 
 	if (raw_length >= 0) {
@@ -2273,12 +2295,13 @@ vnc_client_cut_text_extended(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset
 		/* Negate in unsigned arithmetic; well defined for INT32_MIN. */
 		message_length = 0U - (unsigned) raw_length;
 	}
-	VNC_BYTES_NEEDED(message_length);
+	VNC_BYTES_NEEDED((message_length > UINT_MAX - 7) ? UINT_MAX : 7 + message_length);
 	proto_tree_add_item(tree, hf_vnc_padding, tvb, *offset, 3, ENC_NA);
 	*offset += 3; /* Skip over 3 bytes of padding */
 	col_set_str(pinfo->cinfo, COL_INFO, "Client cut text (extended)");
 	proto_tree_add_int(tree, hf_vnc_client_cut_text_len_ext, tvb, *offset, 4, raw_length);
 	*offset += 4;
+	body_offset = *offset;
 	if (original_format) {
 		proto_tree_add_item(tree, hf_vnc_client_cut_text, tvb, *offset,
 	    message_length, ENC_ASCII);
@@ -2286,7 +2309,8 @@ vnc_client_cut_text_extended(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset
 		vnc_client_cut_text_extended_non_compatible(
 		    tvb, pinfo, offset, tree, message_length);
 	}
-	*offset += message_length;
+	/* The non-compatible parser moves the offset over what it dissected */
+	*offset = body_offset + message_length;
 	return 0;
 }
 
@@ -3574,7 +3598,8 @@ process_tight_rect_filter_palette(tvbuff_t *tvb, packet_info *pinfo, unsigned *o
 				  proto_tree *tree, int *bits_per_pixel)
 {
 	vnc_packet_t *per_packet_info;
-	uint8_t num_colors;
+	uint8_t num_colors_field;
+	unsigned num_colors;
 	unsigned palette_bytes;
 
 	/* See TightVNC's vnc_unixsrc/vncviewer/tight.c:InitFilterPaletteBPP() */
@@ -3584,10 +3609,11 @@ process_tight_rect_filter_palette(tvbuff_t *tvb, packet_info *pinfo, unsigned *o
 	DISSECTOR_ASSERT(per_packet_info != NULL);
 
 	VNC_BYTES_NEEDED(1);
-	proto_tree_add_item_ret_uint8(tree, hf_vnc_tight_palette_num_colors, tvb, *offset, 1, ENC_BIG_ENDIAN, &num_colors);
+	proto_tree_add_item_ret_uint8(tree, hf_vnc_tight_palette_num_colors, tvb, *offset, 1, ENC_BIG_ENDIAN, &num_colors_field);
 	*offset += 1;
 
-	num_colors++;
+	/* The field holds the number of colors minus one: 256 colors is 255 */
+	num_colors = (unsigned)num_colors_field + 1;
 	if (num_colors < 2)
 		return 0;
 
@@ -3803,9 +3829,9 @@ vnc_server_set_colormap_entries(tvbuff_t *tvb, packet_info *pinfo, unsigned *off
 
 	col_append_sep_str(pinfo->cinfo, COL_INFO, "; ", "Server set colormap entries");
 
+	/* padding, first color and the number of colors */
+	VNC_BYTES_NEEDED(5);
 	number_of_colors = tvb_get_ntohs(tvb, *offset + 3);
-
-	VNC_BYTES_NEEDED(3);
 	proto_tree_add_item(tree, hf_vnc_padding, tvb, *offset, 1, ENC_NA);
 	*offset += 1; /* Skip over 1 byte of padding */
 

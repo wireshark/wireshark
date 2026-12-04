@@ -296,7 +296,7 @@ def build_main(net, verbose):
     t.append(rect(0, 0, 8, 2, TIGHT) + b'\x40\x01\x01' + b'\x00\x00\x00\xff\xff\xff' + b'\xa5\x5a')  # palette 2 colours
     t.append(rect(0, 0, 4, 4, TIGHT) + b'\x41\x01\x03' + b'\x01' * 12 + compact(6) + b'abcdef')   # palette 4 colours, compressed
     t.append(rect(0, 0, 1, 1, TIGHT) + b'\x40\x01\x00' + b'\x01\x02\x03')                  # palette count byte 0 -> no palette
-    t.append(rect(0, 0, 1, 1, TIGHT) + b'\x40\x01\xff' + b'\x01\x02\x03')                  # palette byte 255 wraps
+    t.append(rect(0, 0, 1, 1, TIGHT) + b'\x40\x01\xff' + bytes(range(256)) * 3 + b'\x00')     # palette byte 255: 256 colours
     t.append(rect(0, 0, 1, 3, TIGHT) + b'\x40\x02' + b'\x05' * 9)                          # gradient filter
     t.append(rect(0, 0, 1, 3, TIGHT) + b'\x40\x07' + b'\x05' * 9)                          # unknown filter
     for x in t:
