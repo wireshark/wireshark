@@ -371,6 +371,7 @@ static expert_field ei_mswsp_invalid_sort_type;
 static expert_field ei_mswsp_invalid_length;
 static expert_field ei_mswsp_invalid_cbreserved;
 static expert_field ei_mswsp_invalid_rows;
+static expert_field ei_mswsp_rows_budget;
 static expert_field ei_missing_msg_context;
 static expert_field ei_mswsp_msg_cpmsetbinding_ccolumns;
 
@@ -4952,7 +4953,31 @@ static int parse_CRowVariantArrayInfo(tvbuff_t *tvb, int offset, proto_tree *tre
 	return offset;
 }
 
-static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset, proto_tree *tree, uint64_t base_address, bool is_64bit, struct CRowVariant *variant, struct vtype_data *vt_list_type)
+/*
+ * Column values are decoded through addresses taken from the packet and
+ * many of them can point at the same octets. Each GetRowsOut gets a
+ * budget of decoded value octets: the larger of four times the PDU and
+ * MSWSP_ROWS_MIN_BUDGET. Every decoded value costs at least
+ * MSWSP_VALUE_MIN_COST.
+ */
+#define MSWSP_ROWS_MIN_BUDGET (1024 * 1024)
+#define MSWSP_VALUE_MIN_COST 16
+
+static void mswsp_budget_check(packet_info *pinfo, proto_tree *tree, size_t *budget)
+{
+	if (*budget == 0) {
+		expert_add_info(pinfo, tree, &ei_mswsp_rows_budget);
+		THROW(ReportedBoundsError);
+	}
+}
+
+static void mswsp_budget_charge(size_t *budget, int len)
+{
+	size_t cost = (len > MSWSP_VALUE_MIN_COST) ? (size_t)len : MSWSP_VALUE_MIN_COST;
+	*budget -= MIN(*budget, cost);
+}
+
+static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset, proto_tree *tree, uint64_t base_address, bool is_64bit, struct CRowVariant *variant, struct vtype_data *vt_list_type, size_t *budget)
 {
 	uint32_t i = 0;
 	uint64_t count = 0;
@@ -4994,6 +5019,7 @@ static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset,
 			item_address = tvb_get_letohl(tvb, address_of_address);
 			proto_tree_add_uint_format(sub_tree, hf_mswsp_rowvariant_item_address32, tvb, address_of_address, size, (uint32_t)item_address, "address[%d] 0x%x", i, (uint32_t)item_address);
 		}
+		mswsp_budget_check(pinfo, sub_tree, budget);
 		strbuf = wmem_strbuf_new(pinfo->pool, "");
 		if (vt_list_type->size == -1) {
 			/* dynamic type */
@@ -5008,12 +5034,13 @@ static int parse_VariantColVector(tvbuff_t *tvb, packet_info* pinfo, int offset,
 			vt_list_type->tvb_get(tvb, pinfo, (int)(item_address - base_address), &value);
 			vt_list_type->strbuf_append(strbuf, &value);
 		}
+		mswsp_budget_charge(budget, len);
 		proto_tree_add_string(sub_tree, hf_mswsp_rowvariant_item_value, tvb, (int)(item_address - base_address), len, wmem_strbuf_get_str(strbuf));
 	}
 	return offset;
 }
 
-static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *parent_tree, uint64_t base_address, uint32_t length _U_, bool is_64bit, struct CRowVariant *variant, const char *txt)
+static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *parent_tree, uint64_t base_address, uint32_t length _U_, bool is_64bit, struct CRowVariant *variant, const char *txt, size_t *budget)
 {
 	proto_tree *tree;
 	proto_item *item, *ti_type;
@@ -5024,6 +5051,7 @@ static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto
 	uint16_t vtype_high;
 
 	tree = proto_tree_add_subtree(parent_tree, tvb, offset, 0, ett_CRowVariant, &item, txt);
+	mswsp_budget_check(pinfo, tree, budget);
 
 	variant->vtype = tvb_get_letohs(tvb, offset);
 	vt_type = vType_get_type((enum vType)variant->vtype);
@@ -5063,7 +5091,7 @@ static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto
 
 	if (vtype_high == VT_VECTOR || vtype_high == VT_ARRAY) {
 		offset = parse_VariantColVector(tvb, pinfo, offset, tree, base_address,
-										is_64bit, variant, vt_type);
+										is_64bit, variant, vt_type, budget);
 	} else {
 		wmem_strbuf_t *strbuf = wmem_strbuf_new(pinfo->pool, "");
 		if (size != -1) {
@@ -5074,6 +5102,7 @@ static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto
 				expert_add_info(pinfo, item, &ei_mswsp_invalid_variant_type);
 				THROW(ReportedBoundsError);
 			}
+			mswsp_budget_charge(budget, size);
 			vt_type->tvb_get(tvb, pinfo, offset, &variant->content);
 			vt_type->strbuf_append(strbuf, &variant->content);
 			proto_tree_add_string_format_value(tree, hf_mswsp_rowvariant_item_value, tvb, offset, size, desc, "%s: %s", desc, wmem_strbuf_get_str(strbuf));
@@ -5100,6 +5129,7 @@ static int parse_VariantCol(tvbuff_t *tvb, packet_info *pinfo, int offset, proto
 
 			len = vt_type->tvb_get_value_only(tvb, pinfo, (int)(value_address - base_address), 0, &non_fixed_size_val);
 			vt_type->strbuf_append(strbuf, &non_fixed_size_val);
+			mswsp_budget_charge(budget, len);
 			proto_tree_add_string(tree, hf_mswsp_rowvariant_item_value, tvb, (int)(value_address - base_address), len, wmem_strbuf_get_str(strbuf));
 		}
 	}
@@ -5114,7 +5144,7 @@ static const value_string STATUS[] = {
 	{0, NULL}
 };
 
-static int parse_RowsBufferCol(tvbuff_t *tvb, packet_info *pinfo, int offset, uint32_t row, uint32_t col, struct CPMSetBindingsIn *bindingsin, struct rows_data *rowsin, bool b_is_64bit, proto_tree *parent_tree, const char *txt)
+static int parse_RowsBufferCol(tvbuff_t *tvb, packet_info *pinfo, int offset, uint32_t row, uint32_t col, struct CPMSetBindingsIn *bindingsin, struct rows_data *rowsin, bool b_is_64bit, proto_tree *parent_tree, const char *txt, size_t *budget)
 {
 	proto_tree *tree;
 	proto_item *item;
@@ -5143,7 +5173,7 @@ static int parse_RowsBufferCol(tvbuff_t *tvb, packet_info *pinfo, int offset, ui
 			len = tvb_get_letohs(tvb, buf_offset + pcol->lengthoffset) - pcol->valuesize;
 		}
 		if (pcol->vtype == VT_VARIANT) {
-			parse_VariantCol(tvb, pinfo, tmp_offset, tree, base_address, len, b_is_64bit, &variant, "CRowVariant");
+			parse_VariantCol(tvb, pinfo, tmp_offset, tree, base_address, len, b_is_64bit, &variant, "CRowVariant", budget);
 		}
 	}
 	return offset;
@@ -5154,6 +5184,7 @@ static int parse_RowsBuffer(tvbuff_t *tvb, packet_info *pinfo, int offset, uint3
 	proto_tree *tree;
 	proto_item *item;
 	uint32_t num;
+	size_t budget = MAX((size_t)4 * tvb_reported_length(tvb), (size_t)MSWSP_ROWS_MIN_BUDGET);
 
 	tree = proto_tree_add_subtree(parent_tree, tvb, offset, 0, ett_GetRowsRow, &item, txt);
 
@@ -5170,7 +5201,7 @@ static int parse_RowsBuffer(tvbuff_t *tvb, packet_info *pinfo, int offset, uint3
 		proto_tree *row_tree;
 		row_tree = proto_tree_add_subtree_format(tree, tvb, offset, 0, ett_GetRowsRow, NULL, "Row[%d]", num);
 		for (col = 0; col < bindingsin->ccolumns; col++) {
-			parse_RowsBufferCol(tvb, pinfo, offset, num, col, bindingsin, rowsin, is64bit, row_tree, wmem_strdup_printf(pinfo->pool, "Col[%u]", col));
+			parse_RowsBufferCol(tvb, pinfo, offset, num, col, bindingsin, rowsin, is64bit, row_tree, wmem_strdup_printf(pinfo->pool, "Col[%u]", col), &budget);
 		}
 	}
 	return offset;
@@ -7744,6 +7775,7 @@ proto_register_mswsp(void)
 		{ &ei_mswsp_invalid_sort_type, { "mswsp.invalid_sort_type", PI_PROTOCOL, PI_ERROR, "Invalid sort aggregate type", EXPFILL }},
 		{ &ei_mswsp_invalid_length, { "mswsp.invalid_length", PI_MALFORMED, PI_ERROR, "Length does not match the message contents", EXPFILL }},
 		{ &ei_mswsp_invalid_cbreserved, { "mswsp.invalid_cbreserved", PI_PROTOCOL, PI_WARN, "Invalid cbReserved", EXPFILL }},
+		{ &ei_mswsp_rows_budget, { "mswsp.rows_budget", PI_PROTOCOL, PI_WARN, "Row values too large to decode, stopping", EXPFILL }},
 		{ &ei_mswsp_invalid_rows, { "mswsp.invalid_rows", PI_MALFORMED, PI_ERROR, "Invalid row count or row size", EXPFILL }},
 		{ &ei_missing_msg_context, { "mswsp.msg.cpmgetrows.missing_msg_context", PI_SEQUENCE, PI_WARN, "previous messages needed for context not captured", EXPFILL }},
 		{ &ei_mswsp_msg_cpmsetbinding_ccolumns, { "mswsp.msg.cpmsetbinding.ccolumns.invalid", PI_PROTOCOL, PI_WARN, "Invalid number of cColumns for packet", EXPFILL }}
@@ -7759,6 +7791,27 @@ proto_register_mswsp(void)
 	for (i=0; i<(int)array_length(GuidPropertySet); i++) {
 		guids_add_guid(&GuidPropertySet[i].guid, GuidPropertySet[i].def);
 	}
+}
+
+/*
+ * parse_CRestriction raises the dissection depth for each nested
+ * restriction; an exception in a child skips the matching decrement.
+ * Restore the depth here so that the next PDU of the frame starts clean.
+ */
+static int
+dissect_mswsp_depth(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool in, void *data)
+{
+	unsigned saved_depth = pinfo->dissection_depth;
+	volatile int ret = 0;
+
+	TRY {
+		ret = dissect_mswsp(tvb, pinfo, tree, in, data);
+	}
+	FINALLY {
+		pinfo->dissection_depth = saved_depth;
+	}
+	ENDTRY;
+	return ret;
 }
 
 static int dissect_mswsp_smb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
@@ -7784,7 +7837,7 @@ static int dissect_mswsp_smb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 		return 0;
 	}
 	p_add_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0, (void*)&SMB1);
-	return dissect_mswsp(tvb, pinfo, tree, in, data);
+	return dissect_mswsp_depth(tvb, pinfo, tree, in, data);
 }
 
 static bool
@@ -7814,7 +7867,7 @@ static int dissect_mswsp_smb2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
 	in = !(si->flags & SMB2_FLAGS_RESPONSE);
 	p_add_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0, (void*)&SMB2);
-	return dissect_mswsp(tvb, pinfo, tree, in, data);
+	return dissect_mswsp_depth(tvb, pinfo, tree, in, data);
 }
 
 static bool
