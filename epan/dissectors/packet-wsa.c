@@ -491,8 +491,15 @@ dissect_wsa_extensions(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsi
         if (!wsa_length(ext_tree, pinfo, hf_wsa_ext_len, tvb, bo, &len))
             return false;
         if (len > 0) {
-            tvbuff_t *val_tvb = tvb_new_octet_aligned(tvb, *bo, len * 8);
-            add_new_data_source(pinfo, val_tvb, "WSA extension value");
+            tvbuff_t *val_tvb;
+
+            if ((*bo & 7) == 0) {
+                /* Already on an octet boundary: no copy and no data source */
+                val_tvb = tvb_new_subset_length(tvb, *bo >> 3, len);
+            } else {
+                val_tvb = tvb_new_octet_aligned(tvb, *bo, len * 8);
+                add_new_data_source(pinfo, val_tvb, "WSA extension value");
+            }
             dissect_wsa_ext_value(val_tvb, pinfo, ext_tree, id, ext_item);
         }
         *bo += len * 8;
