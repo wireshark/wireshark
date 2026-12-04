@@ -111071,6 +111071,80 @@ class TestDissectMswsp:
             assert self.streams(cmd_tshark, capture_file, test_env,
                                 'mswsp.ctablecolumn.status', passes) == [18, 19]
 
+    def test_mswsp_rows_budget(self, cmd_tshark, capture_file, test_env):
+        '''mswsp_budget.pcap.gz has a SetBindings of 40 VT_VARIANT columns
+        that bind the same row value and a GetRowsOut whose one row holds a
+        vector of 220 strings that all point at the same string of 64
+        characters: 8800 decoded values of 130 octets, more than the budget
+        of a GetRowsOut (the larger of four times the PDU and 1 MiB, every
+        value costing at least 16 octets; see "MS-WSP: Bound the decoding
+        of GetRowsOut values and restore the depth"). The rows stop with
+        the "Row values too large" expert info on the response (frame 12)
+        and nothing else is reported. The same holds with a full tree
+        (-V): the items stay below the generic limit of 50000 items that do
+        not advance, so there is no "Dissector bug" expert info and nothing
+        on standard error. One and two passes give the same output.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mswsp_budget.pcap.gz'),
+                    '-Y', '_ws.expert.severity >= 0x00400000',
+                    '-Tfields', '-eframe.number', '-emswsp.rows_budget',
+                    '-e_ws.expert.message', '-Eoccurrence=a',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            tree = subprocess.run((cmd_tshark, *passes, '-V',
+                    '-r', capture_file('mswsp_budget.pcap.gz')),
+                    encoding='utf-8', env=test_env, timeout=120, check=True,
+                    capture_output=True)
+            assert 'Row values too large to decode, stopping' in tree.stdout
+            assert 'Dissector bug' not in tree.stdout
+            assert 'consecutive item' not in tree.stdout
+            assert tree.stderr == ''
+        assert outputs[0] == outputs[1]
+        assert [l.split('\t') for l in outputs[0].splitlines()] == [
+            ['12', '1', ('Row values too large to decode, stopping,'
+                         'Malformed Packet (Exception occurred)')]]
+
+    def test_mswsp_props_and_depth(self, cmd_tshark, capture_file, test_env):
+        '''mswsp_props.pcap.gz has four TCP connections. 0: rows with a
+        vector of 3 strings in each of 2 columns decode (frame 12 shows the
+        6 values, no expert info). 1: a column whose property name (kind
+        LPWSTR) is longer than the message is reported with the "Invalid
+        variant type" expert info and a malformed packet (the length 2 *
+        propid used to overflow an int; "MS-WSP: Fix property
+        specification lengths and per-PDU state"). 2: a property named
+        "abcd" is decoded. 3: SMB1 with three Write AndX requests whose
+        restriction chain of depth 200 ends inside the data and a valid
+        Connect after them, all in one TCP segment: each failing PDU is
+        reported as malformed and the NetBIOS session loop goes on with the
+        next PDU, whose depth is restored ("NBSS: Restore the dissection
+        depth when a PDU throws" and "MS-WSP: Bound the decoding of
+        GetRowsOut values and restore the depth"; 3 * 200 would exceed the
+        tree depth of 500 and assert), so the Connect is dissected. One
+        and two passes give the same output.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mswsp_props.pcap.gz'),
+                    '-Y', 'mswsp', '-Tfields', '-eframe.number', '-etcp.stream',
+                    '-e_ws.col.info', '-emswsp.rowvariant.item.value',
+                    '-emswsp.cfullpropspec.propname', '-e_ws.expert.message',
+                    '-Eoccurrence=a',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        rows = {int(l.split('\t')[0]): l.split('\t') for l in outputs[0].splitlines()}
+        assert sorted(rows) == [3, 6, 7, 9, 12, 15, 17, 21, 23, 34]
+        assert rows[12][2:6] == ['WSP Response: GetRows',
+                                 '"AAAA","AAAA","AAAA","AAAA","AAAA","AAAA"', '', '']
+        assert rows[17][2] == 'WSP Request: SetBindings[Malformed Packet]'
+        assert rows[17][5] == 'Invalid variant type,Malformed Packet (Exception occurred)'
+        assert rows[23][2:6] == ['WSP Request: SetBindings', '', 'abcd', '']
+        assert rows[34][1] == '3'
+        assert rows[34][2] == 'WSP Request: Connect'
+        assert rows[34][5].count('Malformed Packet (Exception occurred)') == 3
+
 
 class TestDissectMtp2:
     '''MTP2 over LINKTYPE_MTP2 and MTP2_WITH_PHDR, and the MTP2 bit
