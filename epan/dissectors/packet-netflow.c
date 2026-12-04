@@ -13467,6 +13467,10 @@ dissect_v9_v10_options_template(tvbuff_t *tvb, packet_info *pinfo, proto_tree *p
                       || (option_field_count > v9_tmplt_max_fields)))  {
                     break; /* Don't cache this template */
                 }
+                if (((uint64_t)option_scope_field_count + option_field_count) * 4 >
+                        (uint64_t)tvb_reported_length_remaining(tvb, offset)) {
+                    break; /* Truncated; the fields cannot all be present */
+                }
                 if (tmplt_p != NULL) {
                     /* Entry for this template already exists; Can be dup or changed */
                     /* ToDo: Test for changed template ? If so: expert ?             */
@@ -13579,6 +13583,9 @@ dissect_v9_v10_data_template(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pdut
                 if ((count == 0) ||
                     (v9_tmplt_max_fields && (count > v9_tmplt_max_fields))) {
                     break; /* Don't cache this template */
+                }
+                if ((uint64_t)count * 4 > (uint64_t)tvb_reported_length_remaining(tvb, offset)) {
+                    break; /* Truncated; the fields cannot all be present */
                 }
                 if (tmplt_p != NULL) {
                     /* Entry for this template already exists; Can be dup or changed */
