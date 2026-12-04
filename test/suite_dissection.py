@@ -51370,6 +51370,30 @@ class TestDissectDoIrp:
             '73\t\tHS_SIGNED\tSHA1withDSA\t\t\t',
         ]
 
+    def test_do_irp_credential_length_and_encrypted_tcp(self, cmd_tshark, capture_file, test_env):
+        '''do_irp_cred.pcap.gz: frame 4 is one TCP segment with two
+        resolution requests; the credential of the first has 6 octets after
+        its fields inside its stated length, and the second request
+        (request ID 2) is decoded after the credential length, with no
+        malformed packet. Frame 5 is an encrypted message (EC flag) over
+        TCP: it is shown as "(encrypted)" with 40 bytes of data and no
+        header or body decoding. One and two passes agree.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('do_irp_cred.pcap.gz'),
+                    '-Y', 'do-irp', '-Tfields', '-eframe.number',
+                    '-e_ws.col.info', '-edo-irp.reqid', '-edo-irp.opcode',
+                    '-edo-irp.credential.type', '-edata.len',
+                    '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == [
+            ('4\tReqID=1 [RESOLUTION, RESERVED] [10.1000/1] | '
+             'ReqID=2 [RESOLUTION, RESERVED] [10.1000/2]\t1,2\t1,1\tHS_MAC\t\t\t'),
+            '5\tReqID=3 (encrypted)\t3\t\t\t40\t\t']
+
 
 class TestDissectDocsis:
     '''DOCSIS MAC frames, configuration file TLVs and VSIF encodings
