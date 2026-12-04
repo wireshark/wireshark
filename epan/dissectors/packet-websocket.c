@@ -50,6 +50,10 @@ static dissector_handle_t sip_handle;
 /* Use key values counting down from UINT32_MAX to avoid clash with pkt_info proto_data key */
 #define FRAG_DATA_KEY (UINT32_MAX - 0)
 
+/* Packet scope proto data key of the number of decompressed bytes that the
+ * messages of the frame may still keep. */
+#define WS_PD_BUDGET 2
+
 static int   pref_text_type             = WEBSOCKET_NONE;
 static bool pref_decompress         = true;
 
@@ -278,9 +282,28 @@ websocket_init_z_stream_context(int8_t wbits)
 /* Same constants as tvbuff_zlib.c */
 #define TVB_Z_MIN_BUFSIZ 32768
 #define TVB_Z_MAX_BUFSIZ 1048576 * 10
-/* Maximum decompressed size kept per message; the rest is inflated and
- * discarded so that the sliding window stays in sync. */
+/* Maximum decompressed size kept per message, and in all messages of a
+ * frame together; the rest is inflated and discarded so that the sliding
+ * window stays in sync. */
 #define WS_MAX_DECOMPRESSED (10U * 1024U * 1024U)
+#define WS_MAX_DECOMPRESSED_FRAME (64U * 1024U * 1024U)
+/* The decompressed data is kept for the life of the capture file, because
+ * with context takeover a message cannot be inflated again on its own. Keep
+ * at most WS_KEEP_BASE bytes plus WS_KEEP_RATIO times the compressed bytes
+ * seen in the file; deflate can expand about 1000:1. Messages are inflated
+ * only on the first pass, in frame order, so the totals do not depend on
+ * how often a frame is dissected again. */
+#define WS_KEEP_BASE  (64U * 1024U * 1024U)
+#define WS_KEEP_RATIO 64U
+static uint64_t ws_compr_seen;
+static uint64_t ws_decompr_kept;
+
+static void
+websocket_cleanup(void)
+{
+  ws_compr_seen = 0;
+  ws_decompr_kept = 0;
+}
 
 static bool
 websocket_uncompress(tvbuff_t* tvb, packet_info* pinfo, zlib_streamp z_strm, tvbuff_t** uncompressed_tvb, uint32_t key, bool *truncated)
@@ -293,11 +316,27 @@ websocket_uncompress(tvbuff_t* tvb, packet_info* pinfo, zlib_streamp z_strm, tvb
   uint8_t  *decompr_payload = NULL;
   unsigned  decompr_len = 0;
   unsigned  compr_len, decompr_buf_len;
+  unsigned  max_decompr = WS_MAX_DECOMPRESSED;
+  unsigned *budget;
+  uint64_t  file_allowance;
   uint8_t  *compr_payload, *decompr_buf;
   int       err;
 
   *truncated = false;
+  budget = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_websocket, WS_PD_BUDGET);
+  if (budget == NULL) {
+    budget = wmem_new(pinfo->pool, unsigned);
+    *budget = WS_MAX_DECOMPRESSED_FRAME;
+    p_add_proto_data(pinfo->pool, pinfo, proto_websocket, WS_PD_BUDGET, budget);
+  }
+  if (*budget < max_decompr)
+    max_decompr = *budget;
   compr_len = tvb_captured_length(tvb) + 4;
+  ws_compr_seen += compr_len;
+  file_allowance = WS_KEEP_BASE + WS_KEEP_RATIO * ws_compr_seen;
+  file_allowance = file_allowance > ws_decompr_kept ? file_allowance - ws_decompr_kept : 0;
+  if (file_allowance < max_decompr)
+    max_decompr = (unsigned)file_allowance;
   compr_payload = (uint8_t *)wmem_alloc(pinfo->pool, compr_len);
   tvb_memcpy(tvb, compr_payload, 0, compr_len-4);
   compr_payload[compr_len-4] = compr_payload[compr_len-3] = 0x00;
@@ -335,12 +374,12 @@ websocket_uncompress(tvbuff_t* tvb, packet_info* pinfo, zlib_streamp z_strm, tvb
          * probably gets left in a bad state.  */
         continue;
       }
-      if (avail_bytes && decompr_len >= WS_MAX_DECOMPRESSED) {
+      if (avail_bytes && decompr_len >= max_decompr) {
         *truncated = true;
         avail_bytes = 0;
-      } else if (avail_bytes > WS_MAX_DECOMPRESSED - decompr_len) {
+      } else if (avail_bytes > max_decompr - decompr_len) {
         *truncated = true;
-        avail_bytes = WS_MAX_DECOMPRESSED - decompr_len;
+        avail_bytes = max_decompr - decompr_len;
       }
       if (avail_bytes) {
         decompr_payload = (uint8_t *)wmem_realloc(wmem_file_scope(), decompr_payload,
@@ -351,10 +390,13 @@ websocket_uncompress(tvbuff_t* tvb, packet_info* pinfo, zlib_streamp z_strm, tvb
     }
   } while (err == Z_OK);
 
+  *budget -= decompr_len;
+
   if (err == Z_STREAM_END || err == Z_BUF_ERROR) {
     /* Data was (partially) uncompressed. */
     websocket_packet_t *pkt_info = wmem_new0(wmem_file_scope(), websocket_packet_t);
     pkt_info->truncated = *truncated;
+    ws_decompr_kept += decompr_len;
     if (decompr_len > 0) {
       pkt_info->decompr_payload = decompr_payload;
       pkt_info->decompr_len = decompr_len;
@@ -475,7 +517,12 @@ dissect_websocket_data_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
     }
     if (truncated) {
       proto_tree_add_expert_format(tree, pinfo, &ei_ws_decompression_truncated, tvb, 0, 0,
-                                   "Decompressed payload truncated to %u bytes", WS_MAX_DECOMPRESSED);
+                                   "Decompressed payload truncated to %u bytes",
+                                   uncompressed ? tvb_captured_length(uncompressed) : 0);
+      if (!uncompressed) {
+        /* Nothing was kept, do not dissect the compressed data. */
+        return;
+      }
     }
   }
 #endif /* USE_ZLIB_OR_ZLIBNG */
@@ -1134,6 +1181,9 @@ proto_register_websocket(void)
   expert_register_field_array(expert_websocket, ei, array_length(ei));
 
   websocket_handle = register_dissector("websocket", dissect_websocket, proto_websocket);
+#ifdef USE_ZLIB_OR_ZLIBNG
+  register_cleanup_routine(websocket_cleanup);
+#endif
   websocket_tcp_handle = register_dissector("websocket_tcp", dissect_websocket_tcp, proto_websocket);
 
   websocket_module = prefs_register_protocol(proto_websocket, NULL);
