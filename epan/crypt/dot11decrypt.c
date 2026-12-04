@@ -442,6 +442,12 @@ Dot11DecryptDecryptKeyData(PDOT11DECRYPT_CONTEXT ctx,
     if (key_version == DOT11DECRYPT_WPA_KEY_VER_NOT_CCMP){
         /* TKIP */
         key_bytes_len = eapol_parsed->key_len;
+
+        /* The key data buffer only holds Key Data Length bytes. */
+        if (eapol_parsed->key_data == NULL ||
+            key_bytes_len > eapol_parsed->key_data_len) {
+            return DOT11DECRYPT_RET_UNSUCCESS;
+        }
     }else if (key_version == DOT11DECRYPT_WPA_KEY_VER_AES_CCMP){
         /* AES */
         key_bytes_len = eapol_parsed->key_data_len;
