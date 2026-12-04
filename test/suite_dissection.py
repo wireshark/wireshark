@@ -108608,6 +108608,23 @@ class TestDissectMpegDescriptor:
             assert rows[1][1:] == ['', '0xc4,0x05']
         assert outputs[0] == outputs[1]
 
+    def test_mpeg_descriptor_crid_reference(self, cmd_tshark, capture_file, test_env):
+        '''mpeg_descriptor_crid.pcap.gz: a content identifier descriptor
+        with two CRIDs of crid_location 1 (type 1 ref 0x1234, type 2 ref
+        0x5678). The 2 byte reference is skipped, so both CRIDs are decoded
+        from their own bytes (two types, two locations, two references)
+        without a malformed packet or expert info, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mpeg_descriptor_crid.pcap.gz'),
+                    '-Tfields', '-eframe.number',
+                    '-empeg_descr.content_identifier.crid_type',
+                    '-empeg_descr.content_identifier.crid_location',
+                    '-empeg_descr.content_identifier.crid_ref',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            assert stdout.splitlines() == ['1\t0x01,0x02\t0x01,0x01\t0x1234,0x5678\t\t']
+
 
 class TestDissectMpegDsmcc:
     '''MPEG DSM-CC from the synthetic capture mpeg_dsmcc_coverage.pcap.gz:
@@ -108949,6 +108966,24 @@ class TestDissectMpegPes:
         assert [l.split('\t')[0] for l in lines] == ['30', '31']
         assert lines[0].endswith('mpeg-pes:h264')
         assert lines[1].endswith('mpeg-pes:h265')
+
+    def test_mpeg_pes_rates(self, cmd_tshark, capture_file, test_env):
+        '''mpeg_pes_rates.pcap.gz: the 22 bit ES_rate (1 gives 50, 0x3fffff
+        gives 209715150), the 13 bit P-STD buffer size (0x1fff in units of
+        1024 bytes gives 8387584, 0x1abc in units of 128 bytes gives
+        876032) and a program mux rate of 0x3fffff (209715150) in a pack
+        header, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mpeg_pes_rates.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-empeg-pes.es-rate',
+                    '-empeg-pes.pstd-buffer', '-empeg-pes.program-mux-rate',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            assert stdout.splitlines() == [
+                '1\t50\t8387584\t\t\t',
+                '2\t209715150\t876032\t\t\t',
+                '3\t\t\t209715150\t\t']
 
 
 class TestDissectMpegPmt:
