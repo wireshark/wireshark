@@ -109785,6 +109785,69 @@ class TestDissectMplsY1711:
                 assert spans == [(19, 1)]
 
 
+class TestDissectMq:
+    '''WebSphere MQ structures of the synthetic capture mq_headers.pcap.gz
+    (one TCP connection to port 1414): an MQOPEN with a distribution list
+    (frame 4), an MQPUT with an IMS header (frame 5), an LPOO (frame 6) and
+    an XA_START (frame 7).'''
+
+    @staticmethod
+    def fields(cmd_tshark, capture_file, test_env, fields, *opts, flt=None):
+        args = ['-Y', flt] if flt else []
+        stdout = subprocess.check_output((cmd_tshark, *opts,
+                '-r', capture_file('mq_headers.pcap.gz'), *args, '-Tfields',
+                *[f'-e{f}' for f in fields],
+            ), encoding='utf-8', env=test_env, timeout=120)
+        return [line.split('\t') for line in stdout.splitlines()]
+
+    def test_mq_od_records_and_field_types(self, cmd_tshark, capture_file, test_env):
+        '''The object records and response records of the OD of frame 4 are
+        decoded at the offsets stored in the OD (200 and 392), not at the
+        start of the OD ("MQ: Fix IIH, OD record offsets and two field
+        types"): QUEUE.ONE/QM.ONE and QUEUE.TWO/QM.TWO, completion codes 1
+        and 1, reason codes 2 and 3. The queue protection values of the
+        big endian LPOO of frame 6 are read in the integer encoding of
+        the message (0x01020304 is 16909060, the string encoding gave the
+        little endian value) and the XA XID format ID of frame 7 is the
+        number 4660. One pass and two passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            rows = self.fields(cmd_tshark, capture_file, test_env,
+                    ['frame.number', 'mq.or.objname', 'mq.or.objqmgrname',
+                     'mq.rr.completioncode', 'mq.rr.reasoncode',
+                     'mq.lpoo.qprotect.val1', 'mq.lpoo.qprotect.val2',
+                     'mq.xa.xid.formatid', '_ws.malformed'],
+                    *passes, flt='mq')
+            results.append(rows)
+            assert [r[0] for r in rows] == ['4', '5', '6', '7']
+            assert [n.strip() for n in rows[0][1].split(',')] == ['QUEUE.ONE', 'QUEUE.TWO']
+            assert [n.strip() for n in rows[0][2].split(',')] == ['QM.ONE', 'QM.TWO']
+            assert rows[0][3:5] == ['1,1', '2,3']
+            assert rows[2][5:7] == ['16909060', '0']
+            assert rows[3][7] == '4660'
+            assert all(r[8] == '' for r in rows)
+        assert results[0] == results[1]
+
+    def test_mq_iih_without_tree(self, cmd_tshark, capture_file, test_env):
+        '''Frame 5 is an MQPUT with an IMS header (IIH), an IMS message and
+        a PCF header. The offset past the IMS message is advanced with or
+        without a tree ("MQ: Fix IIH, OD record offsets and two field
+        types"): the protocol and Info columns of a run that builds no
+        tree (only columns requested, as on the first pass of tshark -2)
+        equal those of a run that builds one, and the tree run shows the
+        IMS transaction and the PCF command header.'''
+        for passes in ((), ('-2',)):
+            plain = self.fields(cmd_tshark, capture_file, test_env,
+                    ['frame.number', '_ws.col.protocol', '_ws.col.info'], *passes)
+            full = self.fields(cmd_tshark, capture_file, test_env,
+                    ['frame.number', '_ws.col.protocol', '_ws.col.info',
+                     'mq.ims.trx', 'mqpcf.cfh.command'], *passes)
+            assert len(plain) == 7
+            assert [r[:3] for r in full] == plain
+            assert plain[4][1:] == ['MQ', 'MQPUT             Hdl=0x0001 (Data 52 bytes)']
+            assert full[4][3:] == ['CODE0001', '0']
+
+
 class TestDissectMqPcf:
     '''MQ PCF messages of the synthetic capture mq_pcf_robust.pcap.gz (one
     TCP connection to port 1414, four MQPUT messages).'''
