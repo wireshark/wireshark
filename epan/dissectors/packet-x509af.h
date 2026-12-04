@@ -17,6 +17,8 @@
 #ifndef PACKET_X509AF_H
 #define PACKET_X509AF_H
 
+#include <epan/packet_info.h>
+
 extern const value_string x509af_Version_vals[];
 extern const value_string x509af_Time_vals[];
 WS_DLL_PUBLIC int dissect_x509af_Certificate(bool implicit_tag _U_, tvbuff_t *tvb _U_, int offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
@@ -44,6 +46,10 @@ int dissect_x509af_AttributeCertificateAssertion(bool implicit_tag _U_, tvbuff_t
 int dissect_x509af_Certificate_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tree *tree _U_, void *data _U_);
 
 extern const char* x509af_get_last_algorithm_id(void);
+
+/* Ask the x509af dissector to export the next SubjectPublicKeyInfo of this
+ * frame into *spki (a gnutls_datum_t *). A NULL spki withdraws the request. */
+extern void x509af_request_publickey(packet_info *pinfo, void *spki);
 
 #endif  /* PACKET_X509AF_H */
 
