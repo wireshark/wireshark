@@ -1265,6 +1265,10 @@ dtls13_load_keys_from_epoch(SslDecryptSession *session, bool is_from_server, uin
   switch (epoch)
   {
   case 1:
+    if (is_from_server) {
+      /* 0-RTT keys exist for the client only. */
+      return -1;
+    }
     secret_type = TLS_SECRET_0RTT_APP;
     tls13_change_key(session, master_key_map, is_from_server, secret_type);
     break;
@@ -1576,6 +1580,11 @@ static bool dtls13_setup_keys(uint8_t hdr_flags, bool is_from_server, SslDecrypt
 
   /* early data */
   if (epoch == 1) {
+    if (is_from_server) {
+      /* Only the client sends early data. */
+      ssl_debug_printf("%s: early data epoch in a server record, abort decryption\n", G_STRFUNC);
+      return false;
+    }
     if (ssl->session.dtls13_current_epoch[is_from_server] > 1) {
       ssl_debug_printf("%s: early data received after encrypted HS, abort decryption\n", G_STRFUNC);
       return false;
