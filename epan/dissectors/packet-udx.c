@@ -475,6 +475,36 @@ udx_retire_seg(packet_info *pinfo, udx_flow_t *flow, udx_seg_t *seg)
 }
 
 /*
+ * Find the newest segment at or below sequence number *seq (in sequence
+ * space, "top" being the highest number of the range being walked) and
+ * return its sequence number in *seq. The tree is ordered by the raw
+ * 32-bit value, so when the search runs off the bottom it continues once
+ * from the top of the number space to cover a range that wraps.
+ * This visits only segments that exist, however wide the range is.
+ */
+static udx_seg_t *
+udx_seg_at_or_below(wmem_tree_t *segs, uint32_t *seq, uint32_t top,
+                    bool *wrapped)
+{
+    udx_seg_t *seg;
+    uint32_t   found;
+
+    seg = (udx_seg_t *) wmem_tree_lookup32_le_full(segs, *seq, &found);
+    if (seg == NULL) {
+        if (*wrapped)
+            return NULL;
+        *wrapped = true;
+        seg = (udx_seg_t *) wmem_tree_lookup32_le_full(segs, UINT32_MAX, &found);
+        if (seg == NULL)
+            return NULL;
+    }
+    if (UDX_SEQ_GT(found, top))
+        return NULL;
+    *seq = found;
+    return seg;
+}
+
+/*
  * Retire every segment of the acknowledged flow below "ack", link the last
  * of them to the acknowledging packet, and take an RTT sample from it.
  */
@@ -484,6 +514,8 @@ udx_process_ack(packet_info *pinfo, udx_flow_t *acked_flow,
 {
     udx_seg_t *newest = NULL;
     uint32_t   seq = ack - 1;
+    const uint32_t top = ack - 1;
+    bool       wrapped = false;
     unsigned   guard;
 
     if (!acked_flow->have_seq)
@@ -495,19 +527,19 @@ udx_process_ack(packet_info *pinfo, udx_flow_t *acked_flow,
      * already retired, by an earlier acknowledgement or by a selective one,
      * is skipped rather than counted again, and the walk carries on past it
      * so that anything older still outstanding is retired too. The counter
-     * only bounds pathological captures.
+     * only bounds pathological captures; it counts segments, since
+     * only existing segments are visited.
      */
     for (guard = 0; guard < 4096; guard++, seq--) {
-        udx_seg_t *seg;
+        udx_seg_t *seg = udx_seg_at_or_below(acked_flow->segs, &seq, top,
+                                             &wrapped);
 
+        if (seg == NULL)
+            break;
         if (have_prev && UDX_SEQ_LT(seq, prev_ack))
             break;
         if (UDX_SEQ_LT(seq, acked_flow->low_seq))
             break;
-
-        seg = (udx_seg_t *) wmem_tree_lookup32(acked_flow->segs, seq);
-        if (seg == NULL)
-            continue;
 
         if (udx_retire_seg(pinfo, acked_flow, seg) && newest == NULL)
             newest = seg;
@@ -687,15 +719,19 @@ udx_analyze(packet_info *pinfo, udx_conv_t *conv, uint8_t flags, uint8_t data_of
                             flow->have_ack, ppd);
 
         for (unsigned i = 0; i < n_sacks; i++) {
-            uint32_t s;
-            unsigned guard = 0;
+            uint32_t s = sack_end[i] - 1;
+            const uint32_t top = s;
+            bool wrapped = false;
 
-            for (s = sack_start[i]; UDX_SEQ_LT(s, sack_end[i]) && guard < 1024;
-                 s++, guard++) {
-                udx_seg_t *ss = (udx_seg_t *) wmem_tree_lookup32(rflow->segs, s);
+            /* Walk the segments inside the range, newest first. */
+            for (unsigned guard = 0; guard < 1024 &&
+                                     UDX_SEQ_LT(sack_start[i], sack_end[i]);
+                 guard++, s--) {
+                udx_seg_t *ss = udx_seg_at_or_below(rflow->segs, &s, top,
+                                                    &wrapped);
 
-                if (ss == NULL)
-                    continue;
+                if (ss == NULL || UDX_SEQ_LT(s, sack_start[i]))
+                    break;
 
                 ss->sacked = true;
 
