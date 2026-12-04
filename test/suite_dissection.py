@@ -116679,6 +116679,39 @@ class TestDissectNetlinkSockDiag:
         assert rows == [['3', '4']]
 
 
+class TestDissectNetmonComment:
+    '''NetMon 2.2 file with frame comments (netmon_comment.cap.gz): frames
+    1, 3, 4 and 5 have a comment, frame 2 has none. A frame with a comment
+    reaches the NetMon header dissector, which passes the frame on by its
+    own encapsulation.'''
+
+    def test_netmon_comment_sub_encap(self, cmd_tshark, capture_file, test_env):
+        '''The 802.11 frames with a comment (1, 3 and 5) are dissected as
+        802.11 like frame 2 without one, and the Ethernet frame 4 as
+        Ethernet/IPv4 ("NetMon: Save sub_encap before copying the
+        subheader"; the copy of the 802.11 subheader overwrote sub_encap
+        and the frames were shown as data). The comment titles of the
+        frames are checked in one pass only: on the second pass the
+        file reader looks the comment of the last frame up for every
+        frame.'''
+        def run(*passes):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('netmon_comment.cap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-enetmon_header.title_comment',
+                    '-enetmon_header.description_comment',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            return [line.split('\t') for line in stdout.splitlines()]
+        protocols = ['802.11', '802.11', '802.11', 'IPv4', '802.11']
+        rows = run()
+        assert [r[1] for r in rows] == protocols
+        assert [r[2] for r in rows] == ['first', '', 'second', 'third', 'fourth']
+        assert [r[3] for r in rows] == ['', '', 'RTF description', '', '']
+        assert all(r[4] == '' for r in rows)
+        assert [r[1] for r in run('-2')] == protocols
+
+
 class TestDissectNetrom:
     '''netrom_coverage.pcap.gz, made by test/captures/generators/netrom/mknetrom.py:
     routing broadcasts in frames 1-10, layer 3 frames around the keepalive
