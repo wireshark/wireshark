@@ -48638,6 +48638,30 @@ class TestDissectDhcpFailover:
             '66\t149\t12\t0x00000a03\t\t2,3,16\t149',
         ]
 
+    def test_dhcpfo_message_digest_length(self, cmd_tshark, capture_file, test_env):
+        '''dhcp_failover_digest.pcap.gz: a HMAC-MD5 message digest (type 1)
+        of 16 bytes has no expert info (frame 1); of 8 and 24 bytes it
+        gets "Message digest length does not match its type" (frames 2,
+        3). The Microsoft type 2 digest is not checked, whatever its length
+        (32 and 3 bytes, frames 4, 5). One and two passes agree.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dhcp_failover_digest.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-edhcpfo.message_digest_type',
+                    '-edhcpfo.messagedigest', '-e_ws.expert.message',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        bad = 'Message digest length does not match its type'
+        assert [l.split('\t') for l in outputs[0].splitlines()] == [
+            ['1', '1', '0102030405060708090a0b0c0d0e0f10', '', ''],
+            ['2', '1', '0102030405060708', bad, ''],
+            ['3', '1', '0102030405060708090a0b0c0d0e0f101112131415161718', bad, ''],
+            ['4', '2', bytes(range(1, 33)).hex(), '', ''],
+            ['5', '2', '010203', '', '']]
+
 
 class TestDissectDhcpv6:
     def test_dhcpv6_protocols(self, cmd_tshark, capture_file, test_env):
