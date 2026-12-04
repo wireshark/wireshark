@@ -1890,7 +1890,10 @@ dissect_json(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 			// Check if dictionary is loaded
 			if (json_plus_dictionary.fields) {
 				const char *path_parts[JSON_PLUS_MAX_PATH_DEPTH];
-				jsonplus_display_json_tree_dict(tvb, json_tree_plus, pinfo, pinfo->pool, parser_data.tokens, 0, json_buf,
+				/* Token offsets are relative to the JSON text, which
+				 * starts after the ignored leading bytes. */
+				tvbuff_t *json_tvb = tvb_new_subset_remaining(tvb, parser_data.base_offset);
+				jsonplus_display_json_tree_dict(json_tvb, json_tree_plus, pinfo, pinfo->pool, parser_data.tokens, 0, json_buf,
 					path_parts, 0);
 			} else {
 				proto_tree_add_expert_format(json_tree_plus, pinfo, &ei_json_plus_parse_error,
