@@ -182,6 +182,7 @@ static int ett_wtp;
 static int ett_wtp_sub_pdu_tree;
 
 static expert_field ei_wtp_nested_concat;
+static expert_field ei_wtp_empty_sub_pdu;
 static int ett_header;
 static int ett_tpilist;
 static int ett_wsp_fragments;
@@ -268,10 +269,12 @@ wtp_handle_tpi(proto_tree *tree, tvbuff_t *tvb)
                     tvb, offset, tLen, ENC_NA);
             break;
         case 0x02:            /* Option    */
-            proto_tree_add_item(subTree, hf_wtp_tpi_opt,
-                    tvb, offset++, 1, ENC_LITTLE_ENDIAN);
-            proto_tree_add_item(subTree, hf_wtp_tpi_optval,
-                    tvb, offset, tLen - 1, ENC_NA);
+            if (tLen > 0) {
+                proto_tree_add_item(subTree, hf_wtp_tpi_opt,
+                        tvb, offset++, 1, ENC_LITTLE_ENDIAN);
+                proto_tree_add_item(subTree, hf_wtp_tpi_optval,
+                        tvb, offset, tLen - 1, ENC_NA);
+            }
             break;
         case 0x03:            /* PSN    */
             proto_tree_add_item(subTree, hf_wtp_tpi_psn,
@@ -362,6 +365,14 @@ dissect_wtp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool nes
             }
             if (i > 1) {
                 col_append_str(pinfo->cinfo, COL_INFO, ", ");
+            }
+            if (c_pdulen == 0) {
+                /* Nothing to dissect; go on with the next sub-PDU */
+                proto_tree_add_expert(wtp_tree, pinfo, &ei_wtp_empty_sub_pdu,
+                        tvb, offCur, c_fieldlen);
+                offCur += c_fieldlen;
+                i++;
+                continue;
             }
             /* Skip the length field for the WTP sub-tvb */
             wtp_tvb = tvb_new_subset_length(tvb, offCur + c_fieldlen, c_pdulen);
@@ -525,7 +536,7 @@ dissect_wtp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool nes
                             ", Type: User (%u)"
                             ", Reason: %s (%u)",
                             ABORT,
-                            PROVIDER,
+                            USER,
                             val_to_str_ext_const(reason, &vals_wsp_reason_codes_ext, "Undefined"),
                             reason);
                 }
@@ -1001,6 +1012,8 @@ proto_register_wtp(void)
     static ei_register_info ei[] = {
         { &ei_wtp_nested_concat, { "wtp.nested_concat", PI_MALFORMED, PI_ERROR,
             "Concatenated PDU nested in another concatenated PDU", EXPFILL }},
+        { &ei_wtp_empty_sub_pdu, { "wtp.empty_sub_pdu", PI_MALFORMED, PI_ERROR,
+            "Empty sub-PDU in concatenated PDU", EXPFILL }},
     };
     expert_module_t *expert_wtp;
 
