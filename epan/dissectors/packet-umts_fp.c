@@ -3610,7 +3610,7 @@ dissect_hsdsch_type_2_channel_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                     /*Figure out RLC_MODE based on MACd-flow-ID, basically MACd-flow-ID = 0 then it's SRB0 == UM else AM*/
                     rlcinf->mode[j] = lchId_rlc_map[lchid_val];
 
-                    macinf->ctmux[n] = false;
+                    macinf->ctmux[j] = false;
 
                     rlcinf->li_size[j] = RLC_LI_7BITS;
                     rlcinf->ciphered[j] = false;
@@ -4806,7 +4806,7 @@ heur_dissect_fp_hsdsch_type_1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
         umts_fp_conversation_info = (umts_fp_conversation_info_t *)conversation_get_proto_data(p_conv, proto_fp);
         if (umts_fp_conversation_info) {
             fp_hsdsch_channel_info = (fp_hsdsch_channel_info_t*)umts_fp_conversation_info->channel_specific_info;
-            if (umts_fp_conversation_info->channel == CHANNEL_HSDSCH && fp_hsdsch_channel_info->hsdsch_entity == hs) {
+            if (umts_fp_conversation_info->channel == CHANNEL_HSDSCH && fp_hsdsch_channel_info != NULL && fp_hsdsch_channel_info->hsdsch_entity == hs) {
                 conversation_set_dissector(p_conv, fp_handle);
                 dissect_fp(tvb, pinfo, tree, data);
                 return true;
@@ -4937,7 +4937,7 @@ heur_dissect_fp_hsdsch_type_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
         umts_fp_conversation_info = (umts_fp_conversation_info_t *)conversation_get_proto_data(p_conv, proto_fp);
         if (umts_fp_conversation_info) {
             fp_hsdsch_channel_info = (fp_hsdsch_channel_info_t*)umts_fp_conversation_info->channel_specific_info;
-            if (umts_fp_conversation_info->channel == CHANNEL_HSDSCH && fp_hsdsch_channel_info->hsdsch_entity == ehs) {
+            if (umts_fp_conversation_info->channel == CHANNEL_HSDSCH && fp_hsdsch_channel_info != NULL && fp_hsdsch_channel_info->hsdsch_entity == ehs) {
                 conversation_set_dissector(p_conv, fp_handle);
                 dissect_fp(tvb, pinfo, tree, data);
                 return true;
@@ -5107,7 +5107,7 @@ heur_dissect_fp_edch_type_1(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         umts_fp_conversation_info = (umts_fp_conversation_info_t *)conversation_get_proto_data(p_conv, proto_fp);
         if (umts_fp_conversation_info) {
             fp_edch_channel_info = (fp_edch_channel_info_t*)umts_fp_conversation_info->channel_specific_info;
-            if (umts_fp_conversation_info->channel == CHANNEL_EDCH && fp_edch_channel_info->edch_type == 0) {
+            if (umts_fp_conversation_info->channel == CHANNEL_EDCH && fp_edch_channel_info != NULL && fp_edch_channel_info->edch_type == 0) {
                 conversation_set_dissector(p_conv, fp_handle);
                 dissect_fp(tvb, pinfo, tree, data);
                 return true;
