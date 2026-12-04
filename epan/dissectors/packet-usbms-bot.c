@@ -289,7 +289,9 @@ dissect_usbms_bot_csw(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree
     if(!itlq){
         return tvb_captured_length(tvb);
     }
-    itlq->last_exchange_frame=pinfo->num;
+    if (!PINFO_FD_VISITED(pinfo)) {
+        itlq->last_exchange_frame=pinfo->num;
+    }
 
     itl=(itl_nexus_t *)wmem_tree_lookup32(usbms_bot_conv_info->itl, itlq->lun);
     if(!itl){
@@ -421,7 +423,15 @@ dissect_usbms_bot_bulk_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 {
     static const unsigned char usbc[] = {0x55, 0x53, 0x42, 0x43};
     static const unsigned char usbs[] = {0x55, 0x53, 0x42, 0x53};
+    urb_info_t *urb = (urb_info_t *)data;
+
     if (tvb_reported_length(tvb) < 4)
+        return false;
+
+    /* Do not claim the conversation of an interface of another class. */
+    if (urb == NULL || urb->conv == NULL ||
+        (urb->conv->interfaceClass != IF_CLASS_MASS_STORAGE &&
+         urb->conv->interfaceClass != IF_CLASS_UNKNOWN))
         return false;
 
     if (tvb_memeql(tvb, 0, usbc, sizeof(usbc)) == 0 ||
