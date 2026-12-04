@@ -78495,6 +78495,30 @@ class TestDissectHciUsb:
                                 'frame.number', passes=passes, name=name)
             assert rows == []
 
+    def test_hci_usb_reasm_after_complete_packet(self, cmd_tshark, capture_file, test_env):
+        '''A packet that starts in a record after a complete one is
+        reassembled (hci_usb_reasm_addr.pcapng.gz).  Frames 4-5 are an ACL
+        packet split over two records (control), frames 6-7 the same packet
+        with the first part after a complete packet in its record, frames
+        8-9 an event split the same way.  bthci_acl and bthci_evt replace
+        the packet addresses, which the reassembly table is keyed on, so the
+        continuation in frames 7 and 9 did not find the first part.  Now
+        frames 5 and 7 decode as L2CAP, frame 9 as HCI_EVT, and the source
+        and destination columns still show the USB addresses (frame 3 came
+        from "controller" before) in one and two passes ("HCI USB: Keep the
+        addresses across the HCI dissectors").'''
+        for passes in ((), ('-2',)):
+            rows = self._fields(cmd_tshark, capture_file, test_env, 'frame.number >= 3',
+                                'frame.number', '_ws.col.protocol', '_ws.col.def_src',
+                                '_ws.col.def_dst', passes=passes,
+                                name='hci_usb_reasm_addr.pcapng.gz')
+            assert [r[:2] for r in rows] == [
+                ['3', 'HCI_EVT'], ['4', 'HCI_USB'], ['5', 'L2CAP'], ['6', 'HCI_USB'],
+                ['7', 'L2CAP'], ['8', 'HCI_USB'], ['9', 'HCI_EVT']]
+            assert [r[2:] for r in rows] == [
+                ['1.4.1', 'host'], ['host', '1.4.2'], ['host', '1.4.2'], ['host', '1.4.2'],
+                ['host', '1.4.2'], ['1.4.1', 'host'], ['1.4.1', 'host']]
+
 
 class TestDissectHclnfsd:
     '''HCLNFSD (Hummingbird NFS daemon, ONC RPC program 0x2f00dbad) over
