@@ -673,6 +673,7 @@ typedef struct _dof_packet_data
     dof_session_key_exchange_data *security_session;
     void *security_packet;
     uint8_t *decrypted_buffer;
+    unsigned decrypted_length;
     tvbuff_t *decrypted_tvb;
     uint16_t decrypted_offset;
     char *decrypted_buffer_error;
@@ -5897,7 +5898,7 @@ static dof_packet_data* create_packet_data(packet_info *pinfo)
  */
 static int dissect_dof_udp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-    dof_api_data *api_data = (dof_api_data *)p_get_proto_data(wmem_file_scope(), pinfo, proto_2008_1_dof_udp, 0);
+    dof_api_data *api_data = (dof_api_data *)p_get_proto_data(wmem_file_scope(), pinfo, proto_2008_1_dof_udp, pinfo->curr_layer_num);
     if (api_data == NULL)
     {
         conversation_t *conversation;
@@ -5958,7 +5959,7 @@ static int dissect_dof_udp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 
         api_data->transport_session = &transport_session->common;
         api_data->transport_packet = transport_packet;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_2008_1_dof_udp, 0, api_data);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_2008_1_dof_udp, pinfo->curr_layer_num, api_data);
     }
 
     return dissect_dof_common(tvb, pinfo, tree, api_data);
@@ -6957,6 +6958,10 @@ static int dissect_dpp_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
         /* TODO: Output error. */
         return 0;
     }
+
+    /* The decrypted tvb is only valid within the dissection that created it. */
+    packet_data->decrypted_tvb = NULL;
+    packet_data->decrypted_offset = 0;
 
     /* We should have everything required for determining the SID ID. */
     assign_sid_id(api_data);
@@ -8024,7 +8029,10 @@ static int dissect_ccm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 
                 app = tvb_new_subset_length(tvb, offset, plain_len);
                 if (!dof_packet->decrypted_buffer && plain_len > 0)
+                {
                     dof_packet->decrypted_buffer = (uint8_t *)tvb_memdup(wmem_file_scope(), app, 0, plain_len);
+                    dof_packet->decrypted_length = plain_len;
+                }
                 dof_packet->decrypted_tvb = app;
                 dof_packet->decrypted_offset = 0;
             }
@@ -8032,7 +8040,12 @@ static int dissect_ccm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
             {
                 unsigned plain_len = e_len - session->mac_len;
 
-                if (dof_packet->decrypted_buffer)
+                if (dof_packet->decrypted_buffer && dof_packet->decrypted_length != plain_len)
+                {
+                    /* The cached plaintext belongs to a different length. */
+                    dof_packet->decrypted_buffer_error = "[Encrypted packet - decryption failure]";
+                }
+                else if (dof_packet->decrypted_buffer)
                 {
                     /* No need to decrypt, but still need to create buffer. */
                     app = tvb_new_real_data((const uint8_t *)dof_packet->decrypted_buffer, plain_len, plain_len);
@@ -8052,6 +8065,7 @@ static int dissect_ccm(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
                         tvb_set_child_real_data_tvbuff(tvb, app);
                         add_new_data_source(pinfo, app, "Decrypted DOF");
                         dof_packet->decrypted_buffer = cache;
+                        dof_packet->decrypted_length = plain_len;
                         dof_packet->decrypted_offset = 0;
                         dof_packet->decrypted_tvb = app;
                     }
