@@ -176217,7 +176217,11 @@ class TestDissectWassp:
             rows = [line.split('\t') for line in stdout.splitlines()]
             assert len(rows) == 237
             protocols = [r[0] for r in rows]
-            assert protocols.count('WASSP') == 230
+            # frame 81 carries an SNMP message (version 0, empty community)
+            # in its statistics TLV, now decoded by the SNMP dissector
+            # ("WASSP: ... fall back to the SNMP dissector")
+            assert protocols.count('WASSP') == 229
+            assert protocols.count('SNMP') == 1
             assert all(r[2] == '' for r in rows)
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('wassp_coverage.pcapng.gz'),

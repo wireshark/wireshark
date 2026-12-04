@@ -2153,6 +2153,7 @@ typedef enum
 
 static const TLV_PARSER_ENTRY tlvSTopoMcastFilterBlock[] =
 {
+	{ 0, "Unused 0", TLV_TYPE_UINT, 0, 0, 0, 0, 0, 0, 0, 0},
 	{ EID_S_TOPO_MCAST_FILTER_NAME, "Site Topology  Multicast Filter Name", TLV_TYPE_STRING, 0, 0, 0, 0, 0, 0, 0, 0},
 	{ EID_S_TOPO_MCAST_FILTER_RULES, "Site Topology  Multicast Filter Rules", TLV_TYPE_OCTETS, 0, 0, 0, 0, 0, 0, 0, 0},
 	{ EID_S_TOPO_MCAST_FILTER_RULES_EXT_BLOCK, "Site Topology  Multicast Filter Rules Block", TLV_TYPE_BLOCK_TLV, TAB_S_TOPO_MCAST_FILTER_RULES_EXT_BLOCK, 0, 0, 0, 0, 0, 0, 0}
@@ -2171,6 +2172,7 @@ typedef enum
 
 static const TLV_PARSER_ENTRY  tlvSTopoMcastFilterRuleBlock[] =
 {
+	{ 0, "Unused 0", TLV_TYPE_UINT, 0, 0, 0, 0, 0, 0, 0, 0},
 	{ EID_S_TOPO_MCAST_FILTER_RULE_EXT_ACT_FLAGS, "Site Topology  Multicast Filter Rule Action Flags", TLV_TYPE_OCTETS, 0, 0, 0, 0, 0, 0, 0, 0},
 	{ EID_S_TOPO_MCAST_FILTER_RULES_IPV6, "Site Topology  Multicast Filter Rule IPv6 Addresses", TLV_TYPE_OCTETS, 0, 0, 0, 0, 0, 0, 0, 0}
 };
@@ -3962,6 +3964,7 @@ static int hf_wassp_ipaddress;
 static int hf_wassp_sub_tree;
 
 static expert_field ei_wassp_subtlv_too_deep;
+static expert_field ei_wassp_tlv_invalid_length;
 static int hf_wassp_topologykey;
 static int hf_wassp_vlanid;
 static int hf_wassp_topology_mode;
@@ -4127,7 +4130,7 @@ static dissector_handle_t data_handle;
 static dissector_handle_t eth_handle;
 static dissector_handle_t ip_handle;
 //static dissector_handle_t ieee80211_handle;
-//static dissector_handle_t snmp_handle;
+static dissector_handle_t snmp_handle;
 
 
 static const WASSP_SUBTLV_DECODER_INFO_t wassp_decr_info[TAB_MAX] =
@@ -4353,6 +4356,14 @@ static int dissect_wassp_tlv(proto_tree *wassp_tree, tvbuff_t *tvb, packet_info 
 
 /* Registered WASSP subdissectors */
 static dissector_table_t wassp_dissector_table;
+
+/* Dissect SNMP encoded data: a subdissector registered for it, else SNMP */
+static void
+wassp_dissect_snmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+	if (!dissector_try_uint(wassp_dissector_table, WASSP_SNMP, tvb, pinfo, tree) && snmp_handle)
+		call_dissector(snmp_handle, tvb, pinfo, tree);
+}
 
 /* WASSP dissector routines */
 static int dissect_wassp_mu(proto_tree *, tvbuff_t *, packet_info *, int, int);
@@ -4993,8 +5004,6 @@ int dissect_wassp_tlv(proto_tree *wassp_tree, tvbuff_t *tvb, packet_info *pinfo,
 			break;
 
 		case EID_STATUS:                    // 1
-			ru_msg_type = (wassp_ru_msg_t) tvb_get_uint8(tvb, WASSP_HDR_TYPE);
-
 			/*this is an action TLV*/
 			if (WASSP_RU_SW_Version_Validate_Rsp == ru_msg_type)
 			{
@@ -5196,14 +5205,14 @@ int dissect_wassp_tlv(proto_tree *wassp_tree, tvbuff_t *tvb, packet_info *pinfo,
 		case EID_GW_IP_ADDR:                   // 325
 		case EID_STATIC_VSA_IPADDR:            // 387
 		case EID_STATIC_VSA_NETMASK:           // 388
-			proto_tree_add_item(tlv_tree, hf_wassp_tlv_value_ip, tvb, offset, 4, ENC_BIG_ENDIAN);
+			proto_tree_add_item(tlv_tree, hf_wassp_tlv_value_ip, tvb, offset + TLV_VALUE, 4, ENC_BIG_ENDIAN);
 			offset += length;
 			break;
 
 		case EID_CONFIG:                       // 10
 		case EID_ALARM:                        // 38
 			/* Dissect SNMP encoded configuration */
-			dissector_try_uint(wassp_dissector_table, WASSP_SNMP, tvb_new_subset_length(tvb, offset + TLV_VALUE, length - 4), pinfo, tlv_tree);
+			wassp_dissect_snmp(tvb_new_subset_length(tvb, offset + TLV_VALUE, length - 4), pinfo, tlv_tree);
 			offset += length;
 			break;
 
@@ -5600,8 +5609,9 @@ int dissect_wassp_tlv(proto_tree *wassp_tree, tvbuff_t *tvb, packet_info *pinfo,
 
 		if (tlv_type == EID_UNUSED_0)
 		{
-			proto_tree_add_item(wassp_tree, hf_wassp_tlv_invalid, tvb, offset, value, ENC_BIG_ENDIAN);
-			offset += length;
+			proto_tree_add_expert_remaining(wassp_tree, pinfo, &ei_wassp_tlv_invalid_length, tvb, offset);
+			offset = (int)tvb_reported_length(tvb);
+			break;
 		}
 	}
 	return offset;
@@ -5631,15 +5641,15 @@ static int dissect_mu_netflow(proto_tree *tree, tvbuff_t *tvb, int offset)
 	ti = proto_tree_add_item(tree, hf_wassp_mu_netflow_tree, tvb, offset, -1, ENC_NA);
 	wassp_mu_netflow_tree = proto_item_add_subtree(ti, ett_wassp_mu_data_netflow);
 
-	temp = proto_tree_add_item(wassp_mu_netflow_tree, hf_wassp_mu_netflow_header, tvb, MU_NETFLOW_HDR_VERSION, MU_NETFLOW_HEADER_TOTAL_LENGTH, ENC_NA);
+	temp = proto_tree_add_item(wassp_mu_netflow_tree, hf_wassp_mu_netflow_header, tvb, offset + MU_NETFLOW_HDR_VERSION, MU_NETFLOW_HEADER_TOTAL_LENGTH, ENC_NA);
 	mu_netflow_header_tree = proto_item_add_subtree(temp, ett_wassp_mu_data_netflow_header);
-	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_version, tvb, MU_NETFLOW_HDR_VERSION, 2, ENC_BIG_ENDIAN);
-	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_length, tvb, MU_NETFLOW_HDR_LENGTH, 2, ENC_BIG_ENDIAN);
-	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_flags, tvb, MU_NETFLOW_HDR_FLAG, 2, ENC_BIG_ENDIAN);
-	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_uptime, tvb, MU_NETFLOW_HDR_UPTIME, 4, ENC_TIME_SECS_NSECS);
+	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_version, tvb, offset + MU_NETFLOW_HDR_VERSION, 2, ENC_BIG_ENDIAN);
+	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_length, tvb, offset + MU_NETFLOW_HDR_LENGTH, 2, ENC_BIG_ENDIAN);
+	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_flags, tvb, offset + MU_NETFLOW_HDR_FLAG, 2, ENC_BIG_ENDIAN);
+	proto_tree_add_item(mu_netflow_header_tree, hf_wassp_mu_netflow_uptime, tvb, offset + MU_NETFLOW_HDR_UPTIME, 4, ENC_TIME_SECS_NSECS);
 	offset += MU_NETFLOW_HEADER_TOTAL_LENGTH;
 
-	netflowLen = tvb_get_ntohs(tvb, MU_NETFLOW_HDR_LENGTH);
+	netflowLen = tvb_get_ntohs(tvb, offset - MU_NETFLOW_HEADER_TOTAL_LENGTH + MU_NETFLOW_HDR_LENGTH);
 	totalRecord = (netflowLen - MU_NETFLOW_HEADER_TOTAL_LENGTH) / MU_NETFLOW_RECORD_SIZE;  //netflow record size is 46 bytes
 	if (totalRecord > 0)
 	{
@@ -5711,7 +5721,7 @@ static int dissect_wassp_mu(proto_tree *wassp_tree, tvbuff_t *tvb, packet_info *
 			length = WASSP_MU_HDR_WITH_ASSO_STATUS_LEN;
 
 		/* Dissect the WASSP MU header */
-		temp = proto_tree_add_item(wassp_mu_tree, hf_wassp_mu_data_header, tvb, WASSP_MU_HDR_TYPE, length, ENC_NA);
+		temp = proto_tree_add_item(wassp_mu_tree, hf_wassp_mu_data_header, tvb, offset + WASSP_MU_HDR_TYPE, length, ENC_NA);
 		mu_data_header_tree = proto_item_add_subtree(temp, ett_mu_data_header);
 		proto_tree_add_item(mu_data_header_tree, hf_wassp_mu_type, tvb, offset + WASSP_MU_HDR_TYPE, 1, ENC_BIG_ENDIAN);
 		proto_tree_add_item(mu_data_header_tree, hf_wassp_mu_qos, tvb, offset + WASSP_MU_HDR_QOS, 1, ENC_BIG_ENDIAN);
@@ -5771,11 +5781,11 @@ static int dissect_wassp_mu(proto_tree *wassp_tree, tvbuff_t *tvb, packet_info *
 
 
 
-static void dissect_unfragmented_wassp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16_t plength2, wassp_ru_msg_t ru_msg_type, int offset2)
+static void dissect_unfragmented_wassp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t plength2, wassp_ru_msg_t ru_msg_type, int offset2)
 {
 	proto_tree *wassp_tree;
 	int offset = offset2;
-	uint16_t plength = plength2;
+	uint32_t plength = plength2;
 	uint16_t lsbHeaderMagic = 0;
 
 	wassp_tree = tree;
@@ -5853,11 +5863,11 @@ static void dissect_unfragmented_wassp(tvbuff_t *tvb, packet_info *pinfo, proto_
 		goto tlv_dissect;
 	case WASSP_RU_Stats_Notify:                      // 14
 		/* Dissect SNMP encoded RU statistics */
-		dissector_try_uint(wassp_dissector_table, WASSP_SNMP, tvb_new_subset_length(tvb, offset, plength), pinfo, wassp_tree);
+		wassp_dissect_snmp(tvb_new_subset_length(tvb, offset, plength), pinfo, wassp_tree);
 		offset += plength;
 		goto data_dissect;
 	case WASSP_LBS_TAG_REPORT:                       // 55
-		lsbHeaderMagic = tvb_get_ntohs(tvb, 36);
+		lsbHeaderMagic = tvb_get_ntohs(tvb, offset + 28);
 		call_dissector(ip_handle, tvb_new_subset_length(tvb, offset, plength), pinfo, wassp_tree);
 		if (lsbHeaderMagic == LBS_HDR_MAGIC)
 			offset = decode_lbs_tag_header(wassp_tree, tvb, offset + 28);
@@ -5954,7 +5964,7 @@ static int dissect_wassp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree )
 		temp = proto_tree_add_item(wassp_tree, hf_ru_discover_header, tvb, RU_HDR_VERSION, length, ENC_NA);
 		ru_discover_header_tree = proto_item_add_subtree(temp, ett_ru_discover_header);
 		proto_tree_add_item(ru_discover_header_tree, hf_wassp_version, tvb, RU_HDR_VERSION, 1, ENC_BIG_ENDIAN);
-		proto_item_append_text(ti, ", %s", (char*)try_val_to_str(ru_msg_type, wassp_header_types)); //Update WASSP protocol with message type
+		proto_item_append_text(ti, ", %s", val_to_str_const(ru_msg_type, wassp_header_types, "Unknown")); //Update WASSP protocol with message type
 		proto_tree_add_item(ru_discover_header_tree, hf_wassp_type, tvb, RU_HDR_TYPE, 1, ENC_BIG_ENDIAN);
 		proto_tree_add_item(ru_discover_header_tree, hf_ru_rad_num, tvb, RU_HDR_RAD_NUM, 2, ENC_BIG_ENDIAN);
 		proto_tree_add_item(ru_discover_header_tree, hf_wassp_length, tvb, RU_HDR_LENGTH, 2, ENC_BIG_ENDIAN);
@@ -5974,7 +5984,7 @@ static int dissect_wassp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree )
 		/* seq_number used 10 bits only */
 		seq_number = flag >> 6;
 		proto_tree_add_item(wassp_header_tree, hf_wassp_version, tvb, WASSP_HDR_VERSION, 1, ENC_NA);
-		proto_item_append_text(ti, ", %s", (char*)try_val_to_str(ru_msg_type, wassp_header_types)); //Update WASSP protocol with message type
+		proto_item_append_text(ti, ", %s", val_to_str_const(ru_msg_type, wassp_header_types, "Unknown")); //Update WASSP protocol with message type
 		proto_tree_add_item(wassp_header_tree, hf_wassp_type, tvb, WASSP_HDR_TYPE, 1, ENC_BIG_ENDIAN);
 		temp = proto_tree_add_item(wassp_header_tree, hf_wassp_seq_num_flag, tvb, WASSP_HDR_SEQ_NUM, 2, ENC_BIG_ENDIAN);
 		wassp_seq_flag_tree = proto_item_add_subtree(temp, ett_seq_flags);
@@ -6009,6 +6019,9 @@ static int dissect_wassp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree )
 		{
 			col_append_str(pinfo->cinfo, COL_INFO, " (Message Reassembled)");
 			next_tvb = combined_tvb;
+			/* the length of the reassembled payload plus the header
+			 * that dissect_unfragmented_wassp() subtracts again */
+			remain_len = tvb_reported_length(combined_tvb) + WASSP_HDR_LEN;
 			complete = true;
 			offset = 0;
 		}
@@ -7032,6 +7045,8 @@ void proto_register_wassp(void)
 
 	/* Register wassp protocol */
 	static ei_register_info ei[] = {
+		{ &ei_wassp_tlv_invalid_length, { "wassp.tlv_invalid_length", PI_MALFORMED, PI_ERROR,
+			"Invalid TLV (unused type or bad length), the rest of the TLVs is not decoded", EXPFILL }},
 		{ &ei_wassp_subtlv_too_deep, { "wassp.subtlv_too_deep", PI_MALFORMED, PI_ERROR,
 			"Sub-TLVs nested too deeply", EXPFILL }},
 	};
@@ -7097,7 +7112,7 @@ proto_reg_handoff_wassp(void)
 	dissector_add_uint_range_with_preference("udp.port", PORT_WASSP_RANGE, wassp_handle);
 	heur_dissector_add("udp", dissect_wassp_heur, "WASSP over UDP", "wassp_udp", proto_wassp, HEURISTIC_DISABLE);
 
-	/* snmp_handle = */ find_dissector_add_dependency("snmp", proto_wassp);
+	snmp_handle = find_dissector_add_dependency("snmp", proto_wassp);
 	/* ieee80211_handle = */ find_dissector_add_dependency("wlan_withoutfcs", proto_wassp);
 	eth_handle = find_dissector("eth_withoutfcs");
 	data_handle = find_dissector("data");
