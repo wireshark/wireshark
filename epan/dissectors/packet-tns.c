@@ -1132,6 +1132,9 @@ static const value_string tns_charsets[] = {
  * says what kind of LOB it is; flags 3 and 4 how a CLOB's characters are
  * encoded: UTF-16 with the variable-length charset bit, little-endian
  * with the little-endian bit too, UTF-8 without. An NCLOB is UTF-16. */
+/* A LOB define's cont flag asking for the data with the locator, as much
+ * of it as the define's max size says. */
+#define TNS_LOB_PREFETCH_FLAG             0x02000000
 #define TNS_LOB_LOC_FLAG_1                0x04
 #define TNS_LOB_LOC_FLAG_3                0x06
 #define TNS_LOB_LOC_FLAG_4                0x07
@@ -1454,6 +1457,7 @@ typedef struct _tns_column_t {
 	uint8_t type;
 	uint8_t csform;         /* character set form: 2 = national */
 	bool is_array;          /* a PL/SQL associative-array bind */
+	bool lob_prefetch;      /* a LOB define that asks for the data with the locator */
 	uint32_t data_len;
 } tns_column_t;
 
@@ -2774,7 +2778,7 @@ static void tns_add_call_status_flags(proto_item *ti, tvbuff_t *tvb, int start, 
 static int dissect_tns_oac(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, tns_column_t *col)
 {
 	int v = 0, start;
-	uint64_t u = 0;
+	uint64_t u = 0, cont_flags;
 	unsigned fv = tns_field_version(pinfo);
 	bool fv_12_1 = fv >= TNS_FV_12_1, fv_12_2 = fv >= TNS_FV_12_2;
 
@@ -2811,8 +2815,9 @@ static int dissect_tns_oac(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 	offset += get_sb4_custom(tvb, offset, &v);
 	if ( v > 0 )
 		proto_tree_add_uint(tree, hf_tns_data_col_max_elements, tvb, start, offset - start, v);
-	/* cont flags (ub8, skip) */
+	/* cont flags (ub8) */
 	offset += get_ub8_custom(tvb, offset, &u);
+	cont_flags = u;
 	/* type OID (bytes_with_length, skip) */
 	offset += get_field_with_length(tvb, pinfo, offset, NULL);
 	/* version (ub4, skip) */
@@ -2830,6 +2835,9 @@ static int dissect_tns_oac(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 	start = offset;
 	offset += get_sb4_custom(tvb, offset, &v);
 	proto_tree_add_uint(tree, hf_tns_data_col_max_size, tvb, start, offset - start, v);
+	if ( col )
+		col->lob_prefetch = (col->type == TNS_DATATYPE_CLOB || col->type == TNS_DATATYPE_BLOB)
+			&& (cont_flags & TNS_LOB_PREFETCH_FLAG) && v > 0;
 	/* oaccolid (ub4, skip) */
 	if ( fv_12_2 )
 		offset += get_sb4_custom(tvb, offset, &v);
@@ -3028,6 +3036,7 @@ static bool tns_bfile_names(tvbuff_t *tvb, int offset, int len,
  * returns for a bind - an OUT or IN OUT bind, or a RETURNING one. */
 typedef enum {
 	TNS_VALUE_FETCH,
+	TNS_VALUE_PREFETCH,     /* a LOB fetched with its data, as its define asked */
 	TNS_VALUE_BIND,
 	TNS_VALUE_OUT
 } tns_value_kind_t;
@@ -3048,6 +3057,7 @@ static int dissect_tns_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 	bool lob_meta = false;
 	uint64_t lob_size = 0;
 	int lob_chunk = 0, size_start = 0, size_len = 0, lchunk_start = 0, lchunk_len = 0;
+	int lob_data_start = 0, lob_data_len = 0;
 	int image_start = 0, image_len = 0, obj_toid_start = 0, obj_toid_len = 0;
 	proto_item *ti;
 	uint8_t frame = dtype;
@@ -3318,7 +3328,31 @@ static int dissect_tns_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 			else
 			{
 				offset += get_sb4_custom(tvb, offset, &v);
-				if ( dtype != TNS_DATATYPE_BFILE && v > 8 && kind != TNS_VALUE_BIND )
+				if ( kind == TNS_VALUE_PREFETCH )
+				{
+					/* The size and chunk size, for a CLOB whether a
+					 * charset follows, the charset and the form, then the
+					 * data the define asked for ahead of the locator. */
+					lob_meta = true;
+					size_start = offset;
+					offset += get_ub8_custom(tvb, offset, &lob_size);
+					size_len = offset - size_start;
+					lchunk_start = offset;
+					offset += get_sb4_custom(tvb, offset, &lob_chunk);
+					lchunk_len = offset - lchunk_start;
+					if ( dtype == TNS_DATATYPE_CLOB )
+					{
+						int cs = 0;
+						if ( tvb_get_uint8(tvb, offset++) != 0 )
+							offset += get_sb4_custom(tvb, offset, &cs);
+						offset += 1; /* form */
+					}
+					lob_data_start = offset;
+					offset += get_dalc_custom(tvb, pinfo, offset, NULL);
+					lob_data_len = offset - lob_data_start;
+					rendered = wmem_strdup_printf(pinfo->pool, "locator, size %" PRIu64, lob_size);
+				}
+				else if ( dtype != TNS_DATATYPE_BFILE && v > 8 && kind != TNS_VALUE_BIND )
 				{
 					uint8_t next = tvb_get_uint8(tvb, offset);
 					if ( kind == TNS_VALUE_OUT || (next <= 8 && next != v) )
@@ -3443,6 +3477,14 @@ static int dissect_tns_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 			proto_tree *vt = proto_item_add_subtree(ti, ett_tns_value);
 			proto_tree_add_uint64(vt, hf_tns_data_lob_size, tvb, size_start, size_len, lob_size);
 			proto_tree_add_uint(vt, hf_tns_data_lob_chunk_size, tvb, lchunk_start, lchunk_len, lob_chunk);
+			/* the data fetched with a LOB, without its DALC length byte
+			 * (chunked data is shown whole) */
+			if ( lob_data_len > 1 )
+			{
+				bool chunked = tvb_get_uint8(tvb, lob_data_start) == 0xfe;
+				proto_tree_add_item(vt, hf_tns_data_lob_data, tvb, chunked ? lob_data_start : lob_data_start + 1,
+					chunked ? lob_data_len : lob_data_len - 1, ENC_NA);
+			}
 			/* the image of a prefetched JSON / VECTOR value, without its
 			 * DALC length byte (chunked images are shown whole) */
 			if ( image_len > 1 )
@@ -6731,7 +6773,8 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 							continue;
 						}
 						offset = dissect_tns_value(tvb, pinfo, row_tree, offset,
-							col->type, col->csform, TNS_VALUE_FETCH, c + 1, hf_tns_data_col_value, "Column");
+							col->type, col->csform, col->lob_prefetch ? TNS_VALUE_PREFETCH : TNS_VALUE_FETCH,
+							c + 1, hf_tns_data_col_value, "Column");
 					}
 					proto_item_set_len(row_item, offset - r_start);
 					if ( budget_hit )
@@ -7481,6 +7524,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 						{
 							desc->cols[i].type = dcols[i].type;
 							desc->cols[i].csform = dcols[i].csform;
+							desc->cols[i].lob_prefetch = dcols[i].lob_prefetch;
 						}
 						tns_info->last_describe = desc;
 					}

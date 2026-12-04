@@ -5011,6 +5011,32 @@ class TestDissectTns:
         assert 'Column 2 (CLOB): locator, size 5' in verbose, verbose
         assert 'Malformed' not in verbose, verbose
 
+    def test_tns_lob_prefetch(self, cmd_tshark, capture_file, test_env):
+        '''A LOB define whose cont flag asks for the data, with a max size
+        saying how much, gets each value with its size, chunk size and
+        data ahead of the locator - for a CLOB after whether a charset
+        follows, the charset and the form - so the status after the row
+        decodes.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_lob_prefetch.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'tns.data_oer.err_code',
+            '-T', 'fields',
+            '-e', 'tns.data_lob.size',
+            '-e', 'tns.data_lob.chunk_size',
+            '-e', 'tns.data_lob.data',
+            '-e', 'tns.data_oer.err_code',
+            '-e', '_ws.malformed',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert len(rows) == 6, rows
+        assert rows[0] == ['3', '8132', '006100620063', '1403', ''], rows[0]
+        assert rows[1] == ['3', '8132', '00780079007a', '1403', ''], rows[1]
+        assert rows[2] == ['3', '8132', '0a0b0c', '1403', ''], rows[2]
+        assert rows[3] == ['0', '8132', '', '1403', ''], rows[3]
+        assert rows[4] == ['', '', '', '1403', ''], rows[4]
+        assert rows[5][:2] == ['300', '8132'] and rows[5][3:] == ['1403', ''], rows[5]
+
     def test_tns_json_vector_column(self, cmd_tshark, capture_file, test_env):
         '''A JSON or VECTOR column value carries its image in the row, in the
         LOB metadata framing with the image ahead of the locator. Both are
