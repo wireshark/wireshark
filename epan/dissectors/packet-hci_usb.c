@@ -109,6 +109,7 @@ dissect_hci_usb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     tvbuff_t          *next_tvb = NULL;
     bluetooth_data_t  *bluetooth_data;
     int                p2p_dir_save;
+    address            src_save, dst_save;
     uint32_t           session_id;
     uint32_t           reassembly_id = 0;
     unsigned           pdu_idx;
@@ -132,6 +133,9 @@ dissect_hci_usb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "HCI_USB");
 
     p2p_dir_save = pinfo->p2p_dir;
+    /* bthci_* replace the addresses, which the reassembly table keys on */
+    copy_address_shallow(&src_save, &pinfo->src);
+    copy_address_shallow(&dst_save, &pinfo->dst);
     pinfo->p2p_dir = (urb->is_request) ? P2P_DIR_SENT : P2P_DIR_RECV;
 
     switch (pinfo->p2p_dir) {
@@ -268,6 +272,8 @@ dissect_hci_usb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     offset += tvb_reported_length_remaining(tvb, offset);
 
     pinfo->p2p_dir = p2p_dir_save;
+    copy_address_shallow(&pinfo->src, &src_save);
+    copy_address_shallow(&pinfo->dst, &dst_save);
 
     return offset;
 }
