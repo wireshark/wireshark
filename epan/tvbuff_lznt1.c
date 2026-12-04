@@ -142,15 +142,15 @@ tvb_uncompress_lznt1_max(tvbuff_t *tvb, const unsigned offset, unsigned in_size,
 	wmem_allocator_t *pool;
 	wmem_array_t *obuf;
 	tvbuff_t *out;
+	volatile unsigned out_size;
 
-	if (max_out > MAX_OUTPUT_SIZE)
-		max_out = MAX_OUTPUT_SIZE;
+	out_size = MIN(max_out, MAX_OUTPUT_SIZE);
 
 	pool = wmem_allocator_new(WMEM_ALLOCATOR_SIMPLE);
-	obuf = wmem_array_sized_new(pool, 1, MIN(in_size*2, max_out + 1));
+	obuf = wmem_array_sized_new(pool, 1, MIN(in_size*2, out_size + 1));
 
 	TRY {
-                ok = do_uncompress(tvb, offset, in_size, obuf, max_out);
+		ok = do_uncompress(tvb, offset, in_size, obuf, out_size);
 	} CATCH_ALL {
 		ok = false;
 	}

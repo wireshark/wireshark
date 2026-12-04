@@ -380,20 +380,20 @@ tvb_uncompress_lz77huff_max(tvbuff_t *tvb,
 	wmem_allocator_t *pool;
 	wmem_array_t *obuf;
 	tvbuff_t *out;
+	volatile unsigned out_size;
 	struct input input = {
 			      .tvb = tvb,
 			      .offset = offset,
 			      .size = input_size
 	};
 
-	if (max_out > MAX_OUTPUT_SIZE)
-		max_out = MAX_OUTPUT_SIZE;
+	out_size = MIN(max_out, MAX_OUTPUT_SIZE);
 
 	pool = wmem_allocator_new(WMEM_ALLOCATOR_SIMPLE);
-	obuf = wmem_array_sized_new(pool, 1, MIN(input_size*2, max_out + 1));
+	obuf = wmem_array_sized_new(pool, 1, MIN(input_size*2, out_size + 1));
 
 	TRY {
-		ok = do_uncompress(&input, obuf, max_out);
+		ok = do_uncompress(&input, obuf, out_size);
 	} CATCH_ALL {
 		ok = false;
 	}
