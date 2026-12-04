@@ -135,11 +135,7 @@ typedef struct _x11_conv_data {
       int       *modifiermap[array_length(modifiers)];/* modifier to keycode.*/
       int       keycodes_per_modifier;
 
-      union {
-            struct {
-                  int   first_keycode;
-            } GetKeyboardMapping;
-      } request;
+      wmem_map_t *first_keycode_table;  /* hashtable of sequencenumber of a GetKeyboardMapping <-> first_keycode + 1 */
 } x11_conv_data_t;
 
 static wmem_map_t *extension_table; /* hashtable of extension name <-> dispatch function */
@@ -3279,9 +3275,11 @@ static void dissect_x11_initial_conn(tvbuff_t *tvb, packet_info *pinfo,
       /*
        * ...and we're expecting a reply to it.
        */
-      state->sequencenumber = 0;
-      wmem_map_insert(state->seqtable, GINT_TO_POINTER(state->sequencenumber),
-                          (int *)INITIAL_CONN);
+      if (!PINFO_FD_VISITED(pinfo)) {
+            state->sequencenumber = 0;
+            wmem_map_insert(state->seqtable, GINT_TO_POINTER(state->sequencenumber),
+                                (int *)INITIAL_CONN);
+      }
 }
 
 static void dissect_x11_initial_reply(tvbuff_t *tvb, packet_info *pinfo,
@@ -3578,6 +3576,15 @@ static void dissect_x11_request(tvbuff_t *tvb, packet_info *pinfo,
       proto_item_append_text(ti, ", Request, opcode: %d (%s)", opcode, str_opcode);
 
       /*
+       * Remember the first keycode of a GetKeyboardMapping for its reply,
+       * which has to find it by sequence number (+ 1 so that 0 is a value).
+       */
+      if (opcode == X_GetKeyboardMapping && length >= 8 && !PINFO_FD_VISITED(pinfo))
+            wmem_map_insert(state->first_keycode_table,
+                                GINT_TO_POINTER(state->sequencenumber),
+                                GINT_TO_POINTER((int)tvb_get_uint8(tvb, 4) + 1));
+
+      /*
        * Does this request expect a reply?
        */
       switch(opcode) {
@@ -3590,10 +3597,13 @@ static void dissect_x11_request(tvbuff_t *tvb, packet_info *pinfo,
                   query_ext_offset += 2;
                   /* Some unused bytes */
                   query_ext_offset += 2;
-                  name = (char*)tvb_get_string_enc(wmem_file_scope(), tvb, query_ext_offset, v16, ENC_ASCII);
-
-                  /* store string of extension, opcode will be set at reply */
-                  i = 0;
+                  /* store string of extension, opcode will be set at reply;
+                   * only on the first pass, the tables belong to the
+                   * sequence number at that time */
+                  name = NULL;
+                  i = PINFO_FD_VISITED(pinfo) ? MAX_OPCODES : 0;
+                  if (i < MAX_OPCODES)
+                        name = (char*)tvb_get_string_enc(wmem_file_scope(), tvb, query_ext_offset, v16, ENC_ASCII);
                   while(i < MAX_OPCODES) {
                         if (state->opcode_vals[i].strptr == NULL) {
                               state->opcode_vals[i].strptr = name;
@@ -3656,9 +3666,10 @@ static void dissect_x11_request(tvbuff_t *tvb, packet_info *pinfo,
             /*
              * Those requests expect a reply.
              */
-            wmem_map_insert(state->seqtable,
-                                GINT_TO_POINTER(state->sequencenumber),
-                                GINT_TO_POINTER(opcode));
+            if (!PINFO_FD_VISITED(pinfo))
+                  wmem_map_insert(state->seqtable,
+                                      GINT_TO_POINTER(state->sequencenumber),
+                                      GINT_TO_POINTER(opcode));
 
             break;
 
@@ -3670,9 +3681,10 @@ static void dissect_x11_request(tvbuff_t *tvb, packet_info *pinfo,
                   uint32_t minor;
                   minor = tvb_get_uint8(tvb, 1);
 
-                  wmem_map_insert(state->seqtable,
-                                      GINT_TO_POINTER(state->sequencenumber),
-                                      GINT_TO_POINTER(opcode | (minor << 8)));
+                  if (!PINFO_FD_VISITED(pinfo))
+                        wmem_map_insert(state->seqtable,
+                                            GINT_TO_POINTER(state->sequencenumber),
+                                            GINT_TO_POINTER(opcode | (minor << 8)));
             }
 
             /*
@@ -4663,8 +4675,7 @@ static void dissect_x11_request(tvbuff_t *tvb, packet_info *pinfo,
             proto_tree_add_item(t, hf_x11_unused, tvb, *offsetp, 1, ENC_NA);
             *offsetp += 1;
             requestLength(tvb, offsetp, t, byte_order);
-            state->request.GetKeyboardMapping.first_keycode
-            = KEYCODE(first_keycode);
+            KEYCODE(first_keycode);
             FIELD8(count);
             proto_tree_add_item(t, hf_x11_unused, tvb, *offsetp, 2, ENC_NA);
             *offsetp += 2;
@@ -5200,6 +5211,7 @@ x11_stateinit(conversation_t *conversation)
 
       state->seqtable = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
       state->valtable = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+      state->first_keycode_table = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
       wmem_map_insert(state->seqtable, (int *)0, (int *)NOTHING_SEEN);
       state->byte_order = BYTE_ORDER_UNKNOWN; /* don't know yet*/
       conversation_add_proto_data(conversation, proto_x11, state);
@@ -5688,8 +5700,11 @@ dissect_x11_reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                   break;
 
             case X_GetKeyboardMapping: {
-                  state->first_keycode =
-                        state->request.GetKeyboardMapping.first_keycode;
+                  state->first_keycode = GPOINTER_TO_INT(
+                        wmem_map_lookup(state->first_keycode_table,
+                                        GINT_TO_POINTER(sequence_number))) - 1;
+                  if (state->first_keycode < 0)
+                        state->first_keycode = 0; /* request not seen */
                   REPLY(reply);
                   int keysyms_per_keycode =
                         FIELD8(keysyms_per_keycode);
@@ -5698,7 +5713,7 @@ dissect_x11_reply(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                   proto_tree_add_item(t, hf_x11_unused, tvb, *offsetp, 24, ENC_NA);
                   *offsetp += 24;
                   LISTofKEYSYM(keysyms, state->keycodemap,
-                               state->request.GetKeyboardMapping.first_keycode,
+                               state->first_keycode,
                                /* XXX - length / keysyms_per_keycode can raise a division by zero,
                                 * don't know if this is the *right* way to fix it ... */
                                keysyms_per_keycode ? (int)MIN(nsyms / keysyms_per_keycode, 256U) : 0,
