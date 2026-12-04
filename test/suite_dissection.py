@@ -177939,7 +177939,10 @@ class TestDissectWireguard:
         assert by_frame['3'] == ['0', '', '']
         assert by_frame['4'] == ['0', '', '']
         assert by_frame['7'] == ['', '', '']          # unknown receiver
-        assert by_frame['8'] == ['1', '9', '']
+        # a cookie reply is not a handshake response ("WireGuard: Do not mark
+        # a session established by a Cookie Reply"): it is linked back to the
+        # initiation, which does not show it as its response
+        assert by_frame['8'] == ['1', '', '']
         assert by_frame['9'] == ['1', '', '8']        # cookie reply
         assert by_frame['10'] == ['', '', '']         # cookie reply to nobody
         assert by_frame['12'] == ['', '', '']         # response to another port

@@ -1499,7 +1499,8 @@ wg_dissect_handshake_cookie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *wg_tr
         /* Check for Cookie Reply from Responder to Initiator. */
         session = wg_sessions_lookup_initiation(pinfo, receiver_id);
         if (session) {
-            session->response_frame = pinfo->num;
+            /* A Cookie Reply does not complete the handshake, so it must not
+             * set response_frame (that marks an established session). */
             wg_session_update_address(session, pinfo, false);
             wg_pinfo->session = session;
         }
