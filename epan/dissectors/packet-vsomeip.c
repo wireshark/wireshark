@@ -545,8 +545,12 @@ dissect_vsomeip_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree_root
                 }
             }
 
-            if (offset < (int)(subcmd_start + subcmd_size)) {
-                proto_tree_add_item(tree_subcmd, hf_vsomeip_unparsed, tvb, offset, subcmd_start + subcmd_size - offset, ENC_NA);
+            /* The sub-command covers its 5 byte header and subcmd_size bytes.
+             * Skip whatever was not parsed so the next one starts after it. */
+            uint32_t subcmd_end = subcmd_start + 5 + subcmd_size;
+            if ((uint32_t)offset < subcmd_end) {
+                proto_tree_add_item(tree_subcmd, hf_vsomeip_unparsed, tvb, offset, subcmd_end - offset, ENC_NA);
+                offset = (int)subcmd_end;
             }
         }
     }
@@ -747,6 +751,11 @@ dissect_vsomeip_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree_root
 
         while (offset + 5 <= offset_services_end) {
             uint32_t instances_size = tvb_get_uint32(tvb, offset + 1, ENC_LITTLE_ENDIAN);
+
+            if (instances_size > (unsigned)tvb_reported_length_remaining(tvb, offset + 5)) {
+                proto_tree_add_expert_format_remaining(tree, pinfo, &ei_vsomeip_bad_size, tvb, offset, "Instances size %u exceeds the remaining data", instances_size);
+                break;
+            }
 
             proto_item *ti_services;
             proto_tree *tree_services = proto_tree_add_subtree(tree, tvb, offset, 5 + instances_size, ett_vsomeip_offered_services, &ti_services, "Offered Services: ");

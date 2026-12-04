@@ -175457,7 +175457,9 @@ class TestDissectVsomeip:
     def test_vsomeip_routing_info(self, cmd_tshark, capture_file, test_env):
         '''Routing info sub commands: clients with and without an address
         and port, service instances, several sub commands in one message,
-        an unknown sub command and a truncated one.'''
+        an unknown sub command whose 6 octet body is one Unparsed item (the
+        sub command ends at its start + 5 + size, "vSomeIP: Skip whole
+        routing info sub-commands and check sizes") and a truncated one.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('vsomeip_coverage.pcapng.gz'),
                 '-Y', 'frame.number >= 10 && frame.number <= 24',
@@ -175480,7 +175482,7 @@ class TestDissectVsomeip:
             '20\t39\t0x04\t0x0104\t192.0.2.4\t30512\t0x1234,0x5678\t',
             '21\t99\t0x00,0x02,0x01,0x04,0x01\t0x0201,0x0202,0x0201,0x0202,0x0203\t'
             '192.0.2.5,192.0.2.6\t30513,30514\t0x1234,0x5678,0x0042,0x1234\t',
-            '22\t11\t0x09,0x09\t\t\t\t\t09,aa',
+            '22\t11\t0x09\t\t\t\t\t0900000000aa',
             '23\t0\t\t\t\t\t\t',
             '24\t4\t\t\t\t\t\t00020000',
         ]
