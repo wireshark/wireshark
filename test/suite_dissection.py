@@ -114994,6 +114994,40 @@ class TestDissectNetflow:
             assert all(r[2] == '' for r in rows[9:])
         assert outputs[0] == outputs[1]
 
+    def test_netflow_template_truncated(self, cmd_tshark, capture_file, test_env):
+        '''netflow_tmpl_trunc.pcap.gz (IPFIX, UDP frames 1-9, one TCP segment
+        with four messages in frame 13): data templates 257 and 261 claim 50
+        fields and options templates 258 and 262 claim 63 (3 scope) and 120
+        (60 scope) fields but the packet holds none or two. Such a template is not
+        cached and not allocated in file scope ("NetFlow: Do not allocate
+        templates for more fields than the packet holds"): the data sets of
+        261 (frame 5), 258 (frame 7) and 262 (frame 13) show "no template
+        found", while the valid templates 256, 257 (sent after the truncated
+        257), 259 and 260 (after the truncated 262, over TCP) decode their
+        data. One pass and two passes give the same result.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('netflow_tmpl_trunc.pcap.gz'), '-Y', 'cflow',
+                    '-Tfields', '-eframe.number', '-ecflow.template_id',
+                    '-ecflow.no_template_found', '-ecflow.srcaddr', '-ecflow.packets',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+            rows = {r[0]: r for r in (line.split('\t') for line in stdout.splitlines())}
+            assert sorted(rows, key=int) == ['1', '2', '3', '4', '5', '6', '7', '8', '9', '13']
+            assert rows['1'][1:5] == ['256', '', '10.0.0.1', '1234']
+            assert rows['3'][1:5] == ['257', '', '10.0.0.4', '4321']
+            assert rows['8'][1] == '259'
+            assert rows['9'][1:5] == ['', '', '10.0.0.5', '5555']
+            # truncated templates: malformed, nothing cached
+            for f in ('2', '4', '6'):
+                assert rows[f][2:5] == ['', '', ''] and rows[f][5] != ''
+            for f in ('5', '7'):
+                assert rows[f][1:5] == ['', '1', '', ''] and rows[f][5] != ''
+            assert rows['13'][1:5] == ['262,260', '1', '10.0.0.7,10.0.0.8', '9,10']
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectNetlink:
     '''Linux netlink (LINKTYPE_NETLINK) from the synthetic capture
