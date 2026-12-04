@@ -438,7 +438,7 @@ typedef struct wccp_address_table {
   bool in_use;
   int16_t family;
   int16_t version;
-  uint16_t table_length;
+  uint32_t table_length;
   ws_in4_addr *table_ipv4;
   ws_in6_addr *table_ipv6;
 } wccp_address_table;
@@ -586,7 +586,7 @@ static const char * decode_wccp_encoded_address(tvbuff_t *tvb, int offset, packe
           }
           /* are we be beyond the end of the table? */
           if (addr_index > addr_table->table_length) {
-            buffer = wmem_strdup_printf(pinfo->pool, "INVALID IPv4 index: %d > %d",
+            buffer = wmem_strdup_printf(pinfo->pool, "INVALID IPv4 index: %d > %u",
                        addr_index, addr_table->table_length);
             break;
           }
@@ -610,7 +610,7 @@ static const char * decode_wccp_encoded_address(tvbuff_t *tvb, int offset, packe
 
           /* are we be beyond the end of the table? */
           if (addr_index > addr_table->table_length) {
-            buffer = wmem_strdup_printf(pinfo->pool, "INVALID IPv6 index: %d > %d",
+            buffer = wmem_strdup_printf(pinfo->pool, "INVALID IPv6 index: %d > %u",
                        addr_index, addr_table->table_length);
             break;
           }
@@ -668,7 +668,7 @@ static proto_item* wccp_add_ipaddress_item(proto_tree* tree, int hf_index, int h
         /* are we be beyond the end of the table? */
         if (addr_index > addr_table->table_length) {
           return proto_tree_add_uint_format_value(tree, hf_index, tvb, offset, length, host_addr,
-                     "INVALID IPv4 index: %d > %d", addr_index, addr_table->table_length);
+                     "INVALID IPv4 index: %d > %u", addr_index, addr_table->table_length);
         }
 
         /* ok get the IP */
@@ -688,7 +688,7 @@ static proto_item* wccp_add_ipaddress_item(proto_tree* tree, int hf_index, int h
         /* are we be beyond the end of the table? */
         if (addr_index > addr_table->table_length) {
           return proto_tree_add_uint_format_value(tree, hf_index, tvb, offset, length, host_addr,
-                        "INVALID IPv6 index: %d > %d", addr_index, addr_table->table_length);
+                        "INVALID IPv6 index: %d > %u", addr_index, addr_table->table_length);
         }
 
         /* ok get the IP */
@@ -1473,7 +1473,9 @@ dissect_wccp2r1_address_table_info(tvbuff_t *tvb, int offset, int length,
    * a packet, so we take the first one. */
   if (wccp_wccp_address_table->in_use == false) {
     wccp_wccp_address_table->family = family;
-    wccp_wccp_address_table->table_length =  table_length;
+    /* Every entry takes at least 4 bytes in the packet, so there can be no
+     * more entries than that; this also bounds the allocations below. */
+    wccp_wccp_address_table->table_length = length > 0 ? MIN(table_length, (uint32_t)length / 4) : 0;
 
     switch (wccp_wccp_address_table->family) {
     case 1:
@@ -1579,7 +1581,7 @@ dissect_wccp2_hash_assignment_info(tvbuff_t *tvb, int offset, int length,
   uint8_t bucket;
 
   if (length < HASH_ASSIGNMENT_INFO_MIN_LEN)
-    return length - ASSIGNMENT_INFO_MIN_LEN;
+    return length - HASH_ASSIGNMENT_INFO_MIN_LEN;
 
   proto_tree_add_item_ret_uint(info_tree, hf_wc_view_wc_num, tvb, offset, 4, ENC_BIG_ENDIAN, &n_web_caches);
   EAT(4);
@@ -2137,7 +2139,7 @@ dissect_32_bit_capability_flags(tvbuff_t *tvb, int curr_offset,
         first = false;
       } else {
         proto_item_append_text( tm, ", %s", flags[i].short_name);
-        proto_item_append_text( header, " (%s", flags[i].short_name);
+        proto_item_append_text( header, ", %s", flags[i].short_name);
       }
     }
   }
@@ -2344,8 +2346,8 @@ dissect_wccp2_alternate_assignment_info(tvbuff_t *tvb, int offset, int length,
 
   if (length > assignment_length)  {
     expert_add_info_format(pinfo, tf, &ei_wccp_assignment_length_bad,
-                           "Assignment length is %d but %d remain in the packet. Assuming that the assignment length is wrong and setting it to %d.",
-                           assignment_length, length, length);
+                           "Assignment length is %d but %d remain in the packet. Assuming that the assignment length is wrong and using the remaining length.",
+                           assignment_length, length);
   }
 
   new_length=dissect_wccp2_assignment_key_element(tvb, offset, length, pinfo,  info_tree, addr_table);
