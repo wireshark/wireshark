@@ -101954,6 +101954,46 @@ class TestDissectLteRrc:
         assert outputs[0] == outputs[1]
         assert outputs[0].splitlines() == ['1\t\t', '2\t1\t']
 
+    def test_lte_rrc_state(self, cmd_tshark, capture_file, test_env):
+        '''lterrc_state.pcapng.gz: frame 1 is an 802.11 A-MSDU of eight
+        GSMTAP LTE RRC messages. The first seven nest LTE, NR, LTE and a
+        truncated NR message that throws inside the nested dissector; the
+        eighth is a valid LTE-NR-LTE-NR-LTE chain. Seven malformed
+        exceptions are reported and the eighth message still decodes down
+        to its innermost LTE message (the nesting counter is restored after
+        each throw, so there is no "nesting too deep"). Frames 2 to 9 are
+        PDCP-LTE signalling of one UE around a SecurityModeCommand,
+        SecurityModeFailure; the output of one pass and of -2 is identical
+        (the failure reverts the security state on the first pass only).
+        The SIB11/SIB12 data coding scheme state of the same fix is not
+        covered here.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.run((cmd_tshark, *passes,
+                    '--enable-heuristic', 'pdcp_lte_udp',
+                    '-r', capture_file('lterrc_state.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.col.info', '-elte_rrc.nesting_too_deep',
+                    '-enr-rrc.ul_DCCH_MessageEUTRA',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=60,
+                capture_output=True, check=True)
+            assert 'Dissector bug' not in stdout.stderr
+            outputs.append(stdout.stdout)
+        assert outputs[0] == outputs[1]
+        lines = [l.split('\t') for l in outputs[0].splitlines()]
+        assert len(lines) == 9
+        # nesting_too_deep is empty, the innermost message of the eighth
+        # chain was reached, seven exceptions
+        assert lines[0][3] == ''
+        assert '9c00' in lines[0][4].split(',')
+        assert lines[0][5].split(',') == ['Malformed Packet (Exception occurred)'] * 7
+        for l in lines[1:]:
+            assert l[3] == '' and l[5] == ''
+        assert [l[1] for l in lines[1:5]] == ['LTE RRC UL_DCCH', 'LTE RRC DL_DCCH',
+                                              'LTE RRC DL_DCCH', 'LTE RRC UL_DCCH']
+        assert all(l[1] == 'PDCP-LTE' for l in lines[5:])
+
 
 class TestDissectLtp:
     '''Synthetic LTP capture generated with Python struct (mkltp.py).'''
