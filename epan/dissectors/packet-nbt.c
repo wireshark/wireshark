@@ -1292,6 +1292,7 @@ dissect_nbss_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     uint8_t       error_code;
     tvbuff_t     *next_tvb;
     const char   *saved_proto;
+    unsigned      saved_depth;
     static int * const nbss_flags[] = {
         &hf_nbss_flags_e,
         NULL
@@ -1386,12 +1387,14 @@ dissect_nbss_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
          * data.
          */
         saved_proto = pinfo->current_proto;
+        saved_depth = pinfo->dissection_depth;
         TRY {
             dissect_netbios_payload(next_tvb, pinfo, tree);
         }
         CATCH_NONFATAL_ERRORS {
             show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
             pinfo->current_proto = saved_proto;
+            pinfo->dissection_depth = saved_depth;
         }
         ENDTRY;
         break;
