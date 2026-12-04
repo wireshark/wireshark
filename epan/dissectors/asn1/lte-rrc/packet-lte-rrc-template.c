@@ -2745,10 +2745,13 @@ lte_rrc_dl_1024QAM_TotalWeightedLayers_r15_fmt(char *s, uint32_t v)
 static void
 lte_rrc_call_dissector(dissector_handle_t handle, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
+  unsigned saved_depth = pinfo->dissection_depth;
+
   TRY {
     call_dissector(handle, tvb, pinfo, tree);
   }
   CATCH_BOUNDS_ERRORS {
+    pinfo->dissection_depth = saved_depth;
     show_exception(tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
   }
   ENDTRY;
@@ -2772,11 +2775,44 @@ lte_rrc_enter_nesting(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb)
   return true;
 }
 
+typedef int (*lte_rrc_nested_pdu_fn)(tvbuff_t *, packet_info *, proto_tree *, void *);
+
+/* Dissect a nested NR RRC message with the nesting counter and the
+ * dissection depth raised, and restore both when the nested dissector
+ * throws. */
 static void
-lte_rrc_leave_nesting(packet_info *pinfo)
+lte_rrc_dissect_nested(lte_rrc_nested_pdu_fn fn, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
-  decrement_dissection_depth(pinfo);
-  p_set_proto_depth(pinfo, proto_lte_rrc, p_get_proto_depth(pinfo, proto_lte_rrc) - 1);
+  unsigned saved_depth = pinfo->dissection_depth;
+  unsigned saved_nesting = p_get_proto_depth(pinfo, proto_lte_rrc);
+
+  if (!lte_rrc_enter_nesting(pinfo, tree, tvb))
+    return;
+  TRY {
+    fn(tvb, pinfo, tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+    p_set_proto_depth(pinfo, proto_lte_rrc, saved_nesting);
+  }
+  ENDTRY;
+}
+
+/* Dissect a reassembled DCCH message with the dissection depth raised,
+ * and restore it when the nested dissector throws. */
+static void
+lte_rrc_dissect_reassembled(lte_rrc_nested_pdu_fn fn, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+{
+  unsigned saved_depth = pinfo->dissection_depth;
+
+  increment_dissection_depth(pinfo);
+  TRY {
+    fn(tvb, pinfo, tree, NULL);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_depth;
+  }
+  ENDTRY;
 }
 
 /* Index of the DCCH segment reassembly within this frame, counted per

@@ -2238,9 +2238,7 @@ SoundingRS-UL-ConfigDedicated/setup/duration STRINGS=TFS(&lte_rrc_duration_val)
       if (reassembled_tvb) {
         /* The reassembled message can itself be a segment, which would
          * reassemble and dissect recursively, so bound the depth. */
-        increment_dissection_depth(actx->pinfo);
-        dissect_lte_rrc_DL_DCCH_Message_PDU(reassembled_tvb, actx->pinfo, tree, NULL);
-        decrement_dissection_depth(actx->pinfo);
+        lte_rrc_dissect_reassembled(dissect_lte_rrc_DL_DCCH_Message_PDU, reassembled_tvb, actx->pinfo, tree);
       }
     }
   }
@@ -2316,9 +2314,7 @@ SoundingRS-UL-ConfigDedicated/setup/duration STRINGS=TFS(&lte_rrc_duration_val)
       if (reassembled_tvb) {
         /* The reassembled message can itself be a segment, which would
          * reassemble and dissect recursively, so bound the depth. */
-        increment_dissection_depth(actx->pinfo);
-        dissect_lte_rrc_UL_DCCH_Message_PDU(reassembled_tvb, actx->pinfo, tree, NULL);
-        decrement_dissection_depth(actx->pinfo);
+        lte_rrc_dissect_reassembled(dissect_lte_rrc_UL_DCCH_Message_PDU, reassembled_tvb, actx->pinfo, tree);
       }
     }
   }
@@ -3494,10 +3490,7 @@ P0-SL-r12 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UNS(&units_dbm)
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_nr_SecondaryCellGroupConfig_r15);
-    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
-      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
-      lte_rrc_leave_nesting(actx->pinfo);
-    }
+    lte_rrc_dissect_nested(dissect_nr_rrc_RRCReconfiguration_PDU, rrc_reconfiguration_tvb, actx->pinfo, subtree);
   }
 
 #.FN_BODY RRCConnectionReconfiguration-v1510-IEs/nr-RadioBearerConfig1-r15 VAL_PTR = &radio_bearer_config_tvb
@@ -3530,10 +3523,7 @@ P0-SL-r12 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UNS(&units_dbm)
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_sl_ConfigDedicatedForNR_r16);
-    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
-      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
-      lte_rrc_leave_nesting(actx->pinfo);
-    }
+    lte_rrc_dissect_nested(dissect_nr_rrc_RRCReconfiguration_PDU, rrc_reconfiguration_tvb, actx->pinfo, subtree);
   }
 
 #.FN_BODY RRCConnectionReconfigurationComplete-v1510-IEs/scg-ConfigResponseNR-r15 VAL_PTR = &rrc_reconfiguration_complete_tvb
@@ -3577,10 +3567,7 @@ P0-SL-r12 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UNS(&units_dbm)
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_nr_SecondaryCellGroupConfig);
-    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
-      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
-      lte_rrc_leave_nesting(actx->pinfo);
-    }
+    lte_rrc_dissect_nested(dissect_nr_rrc_RRCReconfiguration_PDU, rrc_reconfiguration_tvb, actx->pinfo, subtree);
   }
 
 #.FN_BODY RRCConnectionResumeComplete-v1610-IEs/scg-ConfigResponseNR-r16 VAL_PTR = &rrc_reconfiguration_complete_tvb
@@ -3624,10 +3611,7 @@ P0-SL-r12 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UNS(&units_dbm)
   if (nr_ul_dcch_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_ul_DCCH_MessageNR_r15);
-    if (lte_rrc_enter_nesting(actx->pinfo, subtree, nr_ul_dcch_tvb)) {
-      dissect_nr_rrc_UL_DCCH_Message_PDU(nr_ul_dcch_tvb, actx->pinfo, subtree, NULL);
-      lte_rrc_leave_nesting(actx->pinfo);
-    }
+    lte_rrc_dissect_nested(dissect_nr_rrc_UL_DCCH_Message_PDU, nr_ul_dcch_tvb, actx->pinfo, subtree);
   }
 
 #.FN_BODY ULInformationTransferIRAT-r16-IEs/ul-DCCH-MessageNR-r16 VAL_PTR = &nr_ul_dcch_tvb
@@ -3638,10 +3622,7 @@ P0-SL-r12 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UNS(&units_dbm)
   if (nr_ul_dcch_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_ul_DCCH_MessageNR_r16);
-    if (lte_rrc_enter_nesting(actx->pinfo, subtree, nr_ul_dcch_tvb)) {
-      dissect_nr_rrc_UL_DCCH_Message_PDU(nr_ul_dcch_tvb, actx->pinfo, subtree, NULL);
-      lte_rrc_leave_nesting(actx->pinfo);
-    }
+    lte_rrc_dissect_nested(dissect_nr_rrc_UL_DCCH_Message_PDU, nr_ul_dcch_tvb, actx->pinfo, subtree);
   }
 
 #.FN_BODY SL-Parameters-v1610/sl-ParameterNR-r16 VAL_PTR = &sl_params_nr_tvb
@@ -3711,10 +3692,7 @@ P0-SL-r12 DISPLAY=BASE_DEC|BASE_UNIT_STRING STRINGS=UNS(&units_dbm)
   if (rrc_reconfiguration_tvb) {
     proto_tree *subtree;
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_sourceOtherConfigSN_NR_r15);
-    if (lte_rrc_enter_nesting(actx->pinfo, subtree, rrc_reconfiguration_tvb)) {
-      dissect_nr_rrc_RRCReconfiguration_PDU(rrc_reconfiguration_tvb, actx->pinfo, subtree, NULL);
-      lte_rrc_leave_nesting(actx->pinfo);
-    }
+    lte_rrc_dissect_nested(dissect_nr_rrc_RRCReconfiguration_PDU, rrc_reconfiguration_tvb, actx->pinfo, subtree);
   }
 
 #.FN_BODY AS-Context-v1130/eag_2/sourceContextEN-DC-r15 VAL_PTR = &scg_config_info_tvb
