@@ -866,34 +866,30 @@ static int dissect_uftp_encinfo(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tre
     proto_tree_add_item(encinfo_tree, hf_uftp_encinfo_rand1, tvb, offset, RAND_LEN, ENC_NA);
     offset += RAND_LEN;
     if (keylen > 0) {
-        int parsed = 0;
-
         next_tvb = tvb_new_subset_length(tvb, offset, keylen);
         blobtype = tvb_get_uint8(tvb, offset);
         switch (blobtype) {
         case KEYBLOB_RSA:
-            parsed = dissect_uftp_rsablob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_keyblob);
+            dissect_uftp_rsablob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_keyblob);
             break;
         case KEYBLOB_EC:
-            parsed = dissect_uftp_ecblob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_keyblob);
+            dissect_uftp_ecblob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_keyblob);
             break;
         }
-        offset += parsed;
+        offset += keylen;
     }
     if (dhlen > 0) {
-        int parsed = 0;
-
         next_tvb = tvb_new_subset_length(tvb, offset, dhlen);
         blobtype = tvb_get_uint8(tvb, offset);
         switch (blobtype) {
         case KEYBLOB_RSA:
-            parsed = dissect_uftp_rsablob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_dhblob);
+            dissect_uftp_rsablob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_dhblob);
             break;
         case KEYBLOB_EC:
-            parsed = dissect_uftp_ecblob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_dhblob);
+            dissect_uftp_ecblob(next_tvb, pinfo, encinfo_tree, hf_uftp_encinfo_dhblob);
             break;
         }
-        offset += parsed;
+        offset += dhlen;
     }
     if (siglen > 0) {
         proto_tree_add_item(encinfo_tree, hf_uftp_encinfo_sig, tvb, offset, siglen, ENC_NA);
@@ -980,6 +976,7 @@ static void dissect_uftp_announce(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
             break;
         }
         if (!parsed) break;
+        if ((unsigned)parsed > extlen_total) break;
         extlen_total -= parsed;
         offset += parsed;
     }
@@ -1089,19 +1086,17 @@ static void dissect_uftp_clientkey(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
     proto_tree_add_item(clientkey_tree, hf_uftp_clientkey_siglen, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
     if (keylen > 0) {
-        int parsed = 0;
-
         next_tvb = tvb_new_subset_length(tvb, offset, keylen);
         blobtype = tvb_get_uint8(tvb, offset);
         switch (blobtype) {
         case KEYBLOB_RSA:
-            parsed = dissect_uftp_rsablob(next_tvb, pinfo, clientkey_tree, hf_uftp_clientkey_keyblob);
+            dissect_uftp_rsablob(next_tvb, pinfo, clientkey_tree, hf_uftp_clientkey_keyblob);
             break;
         case KEYBLOB_EC:
-            parsed = dissect_uftp_ecblob(next_tvb, pinfo, clientkey_tree, hf_uftp_clientkey_keyblob);
+            dissect_uftp_ecblob(next_tvb, pinfo, clientkey_tree, hf_uftp_clientkey_keyblob);
             break;
         }
-        offset += parsed;
+        offset += keylen;
     }
     if (verifylen > 0) {
         proto_tree_add_item(clientkey_tree, hf_uftp_clientkey_verify, tvb, offset, verifylen, ENC_NA);
@@ -1279,7 +1274,7 @@ static void dissect_uftp_fileinfo(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     proto_tree_add_item(fileinfo_tree, hf_uftp_fileinfo_reserved, tvb, offset, 1, ENC_BIG_ENDIAN);
     offset += 1;
     // high bytes of file timestamp
-    ftstamp.secs = (int64_t)tvb_get_ntohs(tvb, offset) << 16;
+    ftstamp.secs = (int64_t)tvb_get_ntohs(tvb, offset) << 32;
     proto_tree_add_item(fileinfo_tree, hf_uftp_fileinfo_ftstamp_hi, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset +=2;
     proto_tree_add_item(fileinfo_tree, hf_uftp_fileinfo_namelen, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -1463,6 +1458,7 @@ static void dissect_uftp_fileseg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
             break;
         }
         if (!parsed) break;
+        if ((unsigned)parsed > extlen_total) break;
         extlen_total -= parsed;
         offset += parsed;
     }
@@ -1495,7 +1491,7 @@ static void dissect_uftp_done(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
     }
 
     file_id = tvb_get_ntohs(tvb, 2);
-    section = tvb_get_ntohs(tvb, 6);
+    section = tvb_get_ntohs(tvb, 4);
     if (file_id > 0) {
         col_append_fstr(pinfo->cinfo, COL_INFO, ":%04X  Section=%d",
                         file_id, section);
@@ -1624,6 +1620,7 @@ static void dissect_uftp_status(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             break;
         }
         if (!parsed) break;
+        if ((unsigned)parsed > extlen_total) break;
         extlen_total -= parsed;
         offset += parsed;
     }
@@ -1720,6 +1717,7 @@ static void dissect_uftp_complete(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
             break;
         }
         if (!parsed) break;
+        if ((unsigned)parsed > extlen_total) break;
         extlen_total -= parsed;
         offset += parsed;
     }
@@ -1819,19 +1817,17 @@ static void dissect_uftp_hbreq(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
     proto_tree_add_item(hbreq_tree, hf_uftp_hbreq_nonce, tvb, offset, 4, ENC_BIG_ENDIAN);
     offset += 4;
     if (keylen > 0) {
-        int parsed = 0;
-
         next_tvb = tvb_new_subset_length(tvb, offset, keylen);
         blobtype = tvb_get_uint8(tvb, offset);
         switch (blobtype) {
         case KEYBLOB_RSA:
-            parsed = dissect_uftp_rsablob(next_tvb, pinfo, hbreq_tree, hf_uftp_hbreq_keyblob);
+            dissect_uftp_rsablob(next_tvb, pinfo, hbreq_tree, hf_uftp_hbreq_keyblob);
             break;
         case KEYBLOB_EC:
-            parsed = dissect_uftp_ecblob(next_tvb, pinfo, hbreq_tree, hf_uftp_hbreq_keyblob);
+            dissect_uftp_ecblob(next_tvb, pinfo, hbreq_tree, hf_uftp_hbreq_keyblob);
             break;
         }
-        offset += parsed;
+        offset += keylen;
     }
     if (siglen > 0) {
         proto_tree_add_item(hbreq_tree, hf_uftp_hbreq_verify, tvb, offset, siglen, ENC_NA);
@@ -1911,34 +1907,30 @@ static void dissect_uftp_proxykey(tvbuff_t *tvb, packet_info *pinfo _U_, proto_t
     proto_tree_add_item(proxykey_tree, hf_uftp_proxykey_siglen, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
     if (keylen > 0) {
-        int parsed = 0;
-
         next_tvb = tvb_new_subset_length(tvb, offset, keylen);
         blobtype = tvb_get_uint8(tvb, offset);
         switch (blobtype) {
         case KEYBLOB_RSA:
-            parsed = dissect_uftp_rsablob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_keyblob);
+            dissect_uftp_rsablob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_keyblob);
             break;
         case KEYBLOB_EC:
-            parsed = dissect_uftp_ecblob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_keyblob);
+            dissect_uftp_ecblob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_keyblob);
             break;
         }
-        offset += parsed;
+        offset += keylen;
     }
     if (dhlen > 0) {
-        int parsed = 0;
-
         next_tvb = tvb_new_subset_length(tvb, offset, dhlen);
         blobtype = tvb_get_uint8(tvb, offset);
         switch (blobtype) {
         case KEYBLOB_RSA:
-            parsed = dissect_uftp_rsablob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_dhblob);
+            dissect_uftp_rsablob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_dhblob);
             break;
         case KEYBLOB_EC:
-            parsed = dissect_uftp_ecblob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_dhblob);
+            dissect_uftp_ecblob(next_tvb, pinfo, proxykey_tree, hf_uftp_proxykey_dhblob);
             break;
         }
-        offset += parsed;
+        offset += dhlen;
     }
     if (siglen > 0) {
         proto_tree_add_item(proxykey_tree, hf_uftp_proxykey_sig, tvb, offset, siglen, ENC_NA);
@@ -2057,6 +2049,7 @@ static void dissect_uftp_ccack(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
             break;
         }
         if (!parsed) break;
+        if ((unsigned)parsed > extlen_total) break;
         extlen_total -= parsed;
         offset += parsed;
     }
@@ -2291,7 +2284,7 @@ void proto_register_uftp5(void)
         },
         { &hf_uftp_gsize,
             { "Group Size", "uftp5.gsize",
-            FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL }
+            FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }
         },
         { &hf_uftp_reserved,
             { "Reserved", "uftp5.reserved",
