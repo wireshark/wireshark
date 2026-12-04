@@ -682,7 +682,7 @@ dissect_usbip_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
 static unsigned int
 get_usbip_message_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset,
-                      void *data _U_)
+                      void *data)
 {
     uint16_t version;
 
@@ -774,57 +774,62 @@ get_usbip_message_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset,
             return USBIP_HEADER_LEN;
 
         case OP_CMD_SUBMIT: {
-            int expected_size = USBIP_HEADER_LEN;
-            int actual_length = tvb_get_ntohl(tvb, offset + 0x18);
-            int dir = tvb_get_ntohl(tvb, offset + 0xc);
-            int n_iso = tvb_get_ntohl(tvb, offset + 0x20);
+            uint64_t expected_size = USBIP_HEADER_LEN;
+            int32_t actual_length = (int32_t)tvb_get_ntohl(tvb, offset + 0x18);
+            uint32_t dir = tvb_get_ntohl(tvb, offset + 0xc);
+            int32_t n_iso = (int32_t)tvb_get_ntohl(tvb, offset + 0x20);
 
-            if (dir == USBIP_DIR_OUT)
-                expected_size += actual_length;
+            if (dir == USBIP_DIR_OUT && actual_length > 0)
+                expected_size += (uint32_t)actual_length;
 
             if (n_iso > 0)
-                expected_size += n_iso * 4 * 4;
+                expected_size += (uint64_t)n_iso * 4 * 4;
 
-            return expected_size;
+            return (unsigned)MIN(expected_size, (uint64_t)INT32_MAX);
         }
 
         case OP_RET_SUBMIT: {
-            int expected_size = USBIP_HEADER_LEN;
-            int actual_length = tvb_get_ntohl(tvb, offset + 0x18);
-            int n_iso = tvb_get_ntohl(tvb, offset + 0x20);
+            uint64_t expected_size = USBIP_HEADER_LEN;
+            int32_t actual_length = (int32_t)tvb_get_ntohl(tvb, offset + 0x18);
+            int32_t n_iso = (int32_t)tvb_get_ntohl(tvb, offset + 0x20);
 
             usbip_transaction_t *usbip_trans = NULL;
-            usbip_conv_info_t *usbip_info = usbip_get_usbip_conv(pinfo);
+            usbip_conv_info_t *usbip_info = (usbip_conv_info_t *)data;
             uint32_t status = tvb_get_ntohl(tvb, offset + 0x14);
 
             if (usbip_info) {
                 usbip_trans = (usbip_transaction_t *) wmem_tree_lookup32(
                     usbip_info->pdus, tvb_get_ntohl(tvb, offset + 4));
 
-                if (usbip_trans && usbip_trans->dir == USBIP_DIR_IN && status == 0)
-                    expected_size += actual_length;
+                if (usbip_trans && usbip_trans->dir == USBIP_DIR_IN && status == 0 &&
+                    actual_length > 0)
+                    expected_size += (uint32_t)actual_length;
             }
 
             if (status == 0) {
                 if (n_iso >= 0)
-                    expected_size += n_iso * 4 * 4;
+                    expected_size += (uint64_t)n_iso * 4 * 4;
             }
             else
-                expected_size = tvb_captured_length(tvb);
+                return tvb_captured_length_remaining(tvb, offset);
 
-            return expected_size;
+            return (unsigned)MIN(expected_size, (uint64_t)INT32_MAX);
         }
         }
     }
 
-    return tvb_captured_length(tvb);
+    return tvb_captured_length_remaining(tvb, offset);
 }
 
 static int
-dissect_usbip(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
+dissect_usbip(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
+    /* get_usbip_message_len() runs with the endpoints of the previous PDU in
+     * pinfo, so look up the conversation here and pass it as data. */
+    usbip_conv_info_t *usbip_info = usbip_get_usbip_conv(pinfo);
+
     tcp_dissect_pdus(tvb, pinfo, tree, true, FRAME_HEADER_LEN,
-                     get_usbip_message_len, dissect_usbip_common, data);
+                     get_usbip_message_len, dissect_usbip_common, usbip_info);
 
     return tvb_captured_length(tvb);
 }
