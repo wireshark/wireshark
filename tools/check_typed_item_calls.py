@@ -210,7 +210,7 @@ compatible_encoding_args = {
                            'ENC_TIME_MSECS', 'ENC_TIME_USECS',
                            'ENC_TIME_NSECS', 'ENC_TIME_SECS_NTP', 'ENC_TIME_RFC_3971',
                            'ENC_TIME_MSEC_NTP', 'ENC_TIME_MIP6', 'ENC_TIME_CLASSIC_MAC_OS_SECS',
-                           'ENC_TIME_ZBEE_ZCL', 'ENC_TIME_MP4_FILE_SECS'},
+                           'ENC_TIME_ZBEE_ZCL', 'ENC_TIME_MP4_FILE_SECS', 'ENC_TIME_WINDOWS'},
     'FT_RELATIVE_TIME':   {'ENC_LITTLE_ENDIAN', 'ENC_BIG_ENDIAN',
                            'ENC_TIME_SECS_NSECS', 'ENC_TIME_SECS_USECS', 'ENC_TIME_SECS',
                            'ENC_TIME_MSECS', 'ENC_TIME_USECS', 'ENC_TIME_NSECS'}
