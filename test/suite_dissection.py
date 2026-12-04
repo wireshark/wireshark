@@ -171722,6 +171722,29 @@ class TestDissectUsb:
         assert 'host                 <-> 1.2.0' in stdout
         assert 'host                 <-> 6.2.0' in stdout
 
+    def test_usb_interface_class_per_frame(self, cmd_tshark, capture_file, test_env):
+        '''usb_robust.pcapng.gz: a smart card (CCID) interface whose alternate
+        setting 1 is vendor specific; a command goes out on bulk endpoint 2
+        before SET_INTERFACE (frame 11) and one after it (frame 15). The
+        interface class is the one in effect at the frame, also on the
+        second pass ("USB: Keep the interface class of each URB across
+        passes"): frame 11 stays USBCCID, frame 15 is plain bulk data.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usb_robust.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            results.append([l.split('\t') for l in stdout.splitlines()])
+        assert results[0] == results[1]
+        rows = {r[0]: r[1:] for r in results[0]}
+        assert len(rows) == 16
+        assert rows['11'] == ['USBCCID', 'CCID Packet - PC to Reader: ICC Power On', '']
+        assert rows['13'][1] == 'SET INTERFACE Request'
+        assert rows['15'] == ['USB', 'URB_BULK out', '']
+        assert rows['16'] == ['USB', 'URB_BULK out', '']
+
 
 class TestDissectUsbCcid:
     '''USB CCID (smart card readers, interface class 0x0b) from the
@@ -172613,6 +172636,35 @@ class TestDissectUsbip:
             ['58', 'USBIP', 'URB Unlink Response'],
             ['59', 'USB', 'URB Response'],
         ]
+
+    def test_usbip_robust(self, cmd_tshark, capture_file, test_env):
+        '''usbip_robust.pcapng.gz: frame 1 is a TCP segment with two
+        CMD_SUBMIT and frame 2 one with the two RET_SUBMIT (4 octets of data
+        each); the PDU lengths are 48, 48 and 52, 52 ("USBIP: Look up the
+        conversation with the TCP endpoints"), each response is matched to
+        its command (the links to the response differ between the passes
+        and are not compared). Frames 3-5 are Exported PDU records with 24 URBs each
+        of one device ("USB: Do not grow the frame's proto data per URB"):
+        every URB is decoded, with the same result in one and two passes.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *self.OPTS, *passes,
+                    '-r', capture_file('usbip_robust.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-eusbip.sequence_no',
+                    '-eusbip.actual_length', '-eusbip.cmd_frame',
+                    '-etcp.pdu.size', '-e_ws.col.protocol', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout)
+        assert results[0] == results[1]
+        rows = [l.split('\t') for l in results[0].splitlines()]
+        assert len(rows) == 5
+        assert rows[0] == ['1', '1,2', '', '1,1', '48,48', 'USB', '']
+        assert rows[1] == ['2', '1,2', '4,4', '1,1', '52,52', 'USB', '']
+        for row, first in zip(rows[2:], (1, 25, 49)):
+            assert row[0] == str(first // 24 + 3)
+            assert row[1] == ','.join(str(n) for n in range(first, first + 24))
+            assert row[3] == ','.join([str(first // 24 + 3)] * 24)
+            assert row[4:] == ['', 'USB', '']
 
 
 class TestDissectUsbll:
