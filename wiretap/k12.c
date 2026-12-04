@@ -579,6 +579,7 @@ process_packet_data(wtap *wth, wtap_rec *rec, Buffer *k12_rec,
 
     /* extra information need by some protocols */
     extra_len = record_len - buffer_offset - length;
+    ws_buffer_clean(&(k12->extra_info));
     ws_buffer_append(&(k12->extra_info),
            buffer + buffer_offset + length, extra_len);
     rec->rec_header.packet_header.pseudo_header.k12.extra_info = (uint8_t*)ws_buffer_start_ptr(&(k12->extra_info));
