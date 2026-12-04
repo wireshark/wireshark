@@ -99,13 +99,16 @@
 #define MAX_WIN_BUF_LEN 0x7fff		/* storage size for decompressed data */
 #define MAX_WCP_BUF_LEN 2048		/* storage size for compressed data */
 #define FROM_DCE	0x80		/* for direction setting */
+/* Circuits (conversations) that get decompression windows */
+#define WCP_MAX_CIRCUITS 256
 
 void proto_register_wcp(void);
 void proto_reg_handoff_wcp(void);
 
 typedef struct {
 	uint8_t *buf_cur;
-	uint8_t buffer[MAX_WIN_BUF_LEN];
+	/* MAX_WIN_BUF_LEN bytes, allocated when the direction is first used */
+	uint8_t *buffer;
 	/* initialized bytes in the buffer (since buf_cur may wrap around) */
 	uint16_t initialized;
 } wcp_window_t;
@@ -113,13 +116,24 @@ typedef struct {
 typedef struct {
 	wcp_window_t recv;
 	wcp_window_t send;
+	/* too many circuits, no windows */
+	bool disabled;
 } wcp_circuit_data_t;
 
-/* XXX do I really want the length in here */
+/* Allocated with room for len bytes only */
 typedef struct {
 	uint16_t len;
-	uint8_t buffer[MAX_WCP_BUF_LEN];
+	uint8_t buffer[];
 } wcp_pdata_t;
+
+/* Number of circuits that have windows */
+static unsigned wcp_circuit_count;
+
+static void
+wcp_cleanup(void)
+{
+	wcp_circuit_count = 0;
+}
 
 
 static int proto_wcp;
@@ -160,6 +174,7 @@ static expert_field ei_wcp_compressed_data_exceeds;
 static expert_field ei_wcp_uncompressed_data_exceeds;
 static expert_field ei_wcp_invalid_window_offset;
 static expert_field ei_wcp_buffer_too_long;
+static expert_field ei_wcp_too_many_circuits;
 /* static expert_field ei_wcp_invalid_match_length; */
 
 static dissector_handle_t wcp_handle;
@@ -279,10 +294,14 @@ static void wcp_save_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree* tree) {
 		proto_tree_add_expert_remaining(tree, pinfo, &ei_wcp_buffer_too_long, tvb, 0);
 		return;
 	}
+	buf_ptr = get_wcp_window_ptr(pinfo);
+	if (buf_ptr == NULL) {
+		proto_tree_add_expert_remaining(tree, pinfo, &ei_wcp_too_many_circuits, tvb, 0);
+		return;
+	}
 	/* The window is only updated on the first pass. */
 	if (pinfo->fd->visited)
 		return;
-	buf_ptr = get_wcp_window_ptr(pinfo);
 	buf_end = buf_ptr->buffer + MAX_WIN_BUF_LEN;
 
 	room = (unsigned)(buf_end - buf_ptr->buf_cur);
@@ -425,24 +444,36 @@ wcp_window_t *get_wcp_window_ptr(packet_info *pinfo) {
 
 	/* find the circuit for this DLCI, create one if needed */
 	/* and return the wcp_window data structure pointer */
-	/* for the direction of this packet */
+	/* for the direction of this packet. The window of a */
+	/* direction is allocated when it is first used. */
+	/* Returns NULL if there are too many circuits. */
 
 	conversation_t *conv;
 	wcp_circuit_data_t *wcp_circuit_data;
+	wcp_window_t *window;
+	bool from_dce;
 
 	conv = find_or_create_conversation(pinfo);
 
 	wcp_circuit_data = (wcp_circuit_data_t *)conversation_get_proto_data(conv, proto_wcp);
 	if (!wcp_circuit_data) {
 		wcp_circuit_data = wmem_new0(wmem_file_scope(), wcp_circuit_data_t);
-		wcp_circuit_data->recv.buf_cur = wcp_circuit_data->recv.buffer;
-		wcp_circuit_data->send.buf_cur = wcp_circuit_data->send.buffer;
+		if (wcp_circuit_count >= WCP_MAX_CIRCUITS)
+			wcp_circuit_data->disabled = true;
+		else
+			wcp_circuit_count++;
 		conversation_add_proto_data(conv, proto_wcp, wcp_circuit_data);
 	}
-	if (pinfo->pseudo_header->dte_dce.flags & FROM_DCE)
-		return &wcp_circuit_data->recv;
-	else
-		return &wcp_circuit_data->send;
+	if (wcp_circuit_data->disabled)
+		return NULL;
+
+	from_dce = (pinfo->pseudo_header->dte_dce.flags & FROM_DCE) != 0;
+	window = from_dce ? &wcp_circuit_data->recv : &wcp_circuit_data->send;
+	if (window->buffer == NULL) {
+		window->buffer = (uint8_t *)wmem_alloc0(wmem_file_scope(), MAX_WIN_BUF_LEN);
+		window->buf_cur = window->buffer;
+	}
+	return window;
 }
 
 
@@ -501,6 +532,10 @@ static tvbuff_t *wcp_uncompress(tvbuff_t *src_tvb, unsigned offset, packet_info 
 	wcp_pdata_t *pdata_ptr;
 
 	buf_ptr = get_wcp_window_ptr(pinfo);
+	if (buf_ptr == NULL) {
+		proto_tree_add_expert_remaining(tree, pinfo, &ei_wcp_too_many_circuits, src_tvb, offset);
+		return NULL;
+	}
 
 	buf_start = buf_ptr->buffer;
 	buf_end = buf_start + MAX_WIN_BUF_LEN;
@@ -693,9 +728,9 @@ static tvbuff_t *wcp_uncompress(tvbuff_t *src_tvb, unsigned offset, packet_info 
 		}
 
 		/* save the new data as per packet data */
-		pdata_ptr = wmem_new0(wmem_file_scope(), wcp_pdata_t);
-		memcpy( &pdata_ptr->buffer, buf_ptr->buf_cur, len);
-		pdata_ptr->len = len;
+		pdata_ptr = (wcp_pdata_t *)wmem_alloc(wmem_file_scope(), sizeof(wcp_pdata_t) + len);
+		memcpy(pdata_ptr->buffer, buf_ptr->buf_cur, len);
+		pdata_ptr->len = (uint16_t)len;
 
 		p_add_proto_data(wmem_file_scope(), pinfo, proto_wcp, 0, (void*)pdata_ptr);
 
@@ -812,6 +847,7 @@ proto_register_wcp(void)
 		{ &ei_wcp_uncompressed_data_exceeds, { "wcp.uncompressed_data.exceeds", PI_MALFORMED, PI_ERROR, "Uncompressed data exceeds maximum buffer length", EXPFILL }},
 		{ &ei_wcp_invalid_window_offset, { "wcp.off.invalid", PI_MALFORMED, PI_ERROR, "Offset points outside of visible window", EXPFILL }},
 		{ &ei_wcp_buffer_too_long, { "wcp.buffer_too_long", PI_MALFORMED, PI_ERROR, "Buffer too long", EXPFILL }},
+		{ &ei_wcp_too_many_circuits, { "wcp.too_many_circuits", PI_UNDECODED, PI_WARN, "Too many circuits, data not decompressed", EXPFILL }},
 #if 0
 		{ &ei_wcp_invalid_match_length, { "wcp.len.invalid", PI_MALFORMED, PI_ERROR, "Length greater than offset", EXPFILL }},
 #endif
@@ -825,6 +861,7 @@ proto_register_wcp(void)
 	expert_wcp = expert_register_protocol(proto_wcp);
 	expert_register_field_array(expert_wcp, ei, array_length(ei));
 	wcp_handle = register_dissector("wcp", dissect_wcp, proto_wcp);
+	register_cleanup_routine(wcp_cleanup);
 }
 
 
