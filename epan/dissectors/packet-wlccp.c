@@ -415,6 +415,7 @@ static unsigned dissect_wlccp_mip_msg(proto_tree *_tree, tvbuff_t *_tvb, unsigne
 
 #define WLCCP_MAX_TLV_DEPTH 32
 static expert_field ei_wlccp_tlv_too_deep;
+static expert_field ei_wlccp_tlv_bad_length;
 static unsigned dissect_wlccp_tlvs(proto_tree *_tree, tvbuff_t *tvb, packet_info *pinfo, unsigned tlv_offset, unsigned _depth);
 
 static unsigned dissect_wlccp_ccm_tlv(proto_tree *_tree, tvbuff_t *_tvb, unsigned _offset, int _type_id, unsigned _length, proto_item *_ti);
@@ -1830,7 +1831,12 @@ static unsigned dissect_wlccp_tlvs( proto_tree *_tree, tvbuff_t *_tvb, packet_in
 	/* save the pointer because we'll add some text to it later */
 	_temp_ti = _ti;
 
-
+	/* a TLV is at least its 4 byte header; a smaller length would make
+	   _length - 4 wrap around */
+	if (_length < 4) {
+		expert_add_info(pinfo, _temp_ti, &ei_wlccp_tlv_bad_length);
+		return _offset + 4;
+	}
 
 	/* add an arbitrary safety factor in case we foul up the dissector recursion */
 	if (_depth >= WLCCP_MAX_TLV_DEPTH) {
@@ -4098,6 +4104,8 @@ proto_register_wlccp(void)
 	static ei_register_info ei[] = {
 		{ &ei_wlccp_tlv_too_deep, { "wlccp.tlv_too_deep", PI_MALFORMED, PI_ERROR,
 			"TLV nesting too deep", EXPFILL }},
+		{ &ei_wlccp_tlv_bad_length, { "wlccp.tlv_bad_length", PI_MALFORMED, PI_ERROR,
+			"TLV length is less than the 4 byte TLV header", EXPFILL }},
 	};
 
 	/* Register the protocol name and description */
