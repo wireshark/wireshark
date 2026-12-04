@@ -180,12 +180,12 @@ proto_register_jpeg(void)
 		},
 		{ &hf_rtp_jpeg_main_hdr_width,
 			{ "Width", "jpeg.main_hdr.width",
-			  FT_UINT8, BASE_DEC, NULL, 0,
+			  FT_UINT16, BASE_DEC, NULL, 0,
 			  NULL, HFILL }
 		},
 		{ &hf_rtp_jpeg_main_hdr_height,
 			{ "Height", "jpeg.main_hdr.height",
-			  FT_UINT8, BASE_DEC, NULL, 0,
+			  FT_UINT16, BASE_DEC, NULL, 0,
 			  NULL, HFILL }
 		},
 		{ &hf_rtp_jpeg_restart_hdr,
