@@ -150,7 +150,17 @@ workflow:
     - export DEB_BUILD_OPTIONS="nocheck parallel=$(( $(getconf _NPROCESSORS_ONLN) + 2 ))"
     - export DH_QUIET=1
     - export MAKEFLAGS=--silent
-    - NUM_COMMITS=$(curl --silent $CI_API_V4_URL/projects/$CI_MERGE_REQUEST_PROJECT_ID/merge_requests/$CI_MERGE_REQUEST_IID/commits | jq length)
+    # The API returns 20 commits per page by default and at most 100, so
+    # count them page by page.
+    - |
+      NUM_COMMITS=0
+      page=1
+      while [ -n "$CI_MERGE_REQUEST_IID" ]; do
+        count=$(curl --silent "$CI_API_V4_URL/projects/$CI_MERGE_REQUEST_PROJECT_ID/merge_requests/$CI_MERGE_REQUEST_IID/commits?per_page=100&page=$page" | jq length)
+        NUM_COMMITS=$(( NUM_COMMITS + ${count:-0} ))
+        [ "${count:-0}" -eq 100 ] || break
+        page=$(( page + 1 ))
+      done
     - echo "$NUM_COMMITS commit(s) in this MR"
     - mkdir build
     - cd build
@@ -992,6 +1002,13 @@ Clang + Code Checks:
     - source $CI_PROJECT_DIR/.venv/bin/activate
     # build-ubuntu puts us in `build`.
     - cd ..
+    # The checks below examine the files changed since HEAD~NUM_COMMITS. In
+    # a merged results pipeline HEAD is a merge into the target branch, and
+    # HEAD~NUM_COMMITS would follow the target branch and pick up the files
+    # of its latest commits too; the files the MR changes are those since
+    # the merge's first parent, HEAD~1.
+    - if git rev-parse --quiet --verify HEAD^2 > /dev/null; then NUM_COMMITS=1; fi
+    - echo "Checking the files changed since HEAD~$NUM_COMMITS"
     - mkdir cppcheck
     - ./tools/cppcheck/cppcheck.sh -l $NUM_COMMITS | tee cppcheck/cppcheck_report.txt
     - if [[ -s "cppcheck/cppcheck_report.txt" ]]; then ./tools/cppcheck/cppcheck.sh -l $NUM_COMMITS -x > cppcheck/cppcheck_report.xml ; fi
@@ -1023,7 +1040,7 @@ Clang + Code Checks:
     - ansi2txt < ../tmp_clang_report.txt > ../clang_report.txt
     - ansi2html < ../tmp_clang_report.txt > ../html/clang_report.html
     - ./run/tshark -v 2> >(tee ../checkhf_conflict.txt)
-    - ../tools/validate-clang-check.sh -c $CLANG_VERSION 2> >(tee ../tmp_clang_analyzer_check.txt)
+    - ../tools/validate-clang-check.sh -c $CLANG_VERSION -l $NUM_COMMITS 2> >(tee ../tmp_clang_analyzer_check.txt)
     - ansi2txt < ../tmp_clang_analyzer_check.txt > ../clang_analyzer_check.txt
     - ansi2html < ../tmp_clang_analyzer_check.txt > ../html/clang_analyzer_check.html
     - ninja checkAPI
