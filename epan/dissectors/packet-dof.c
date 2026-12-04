@@ -484,6 +484,8 @@ typedef struct _dof_secure_session_data
      * for a secure packet and caches it.
      */
     struct _dof_secure_session_data *next;
+    /* Next secure session of the same parent with the same SSID (see secure_sessions_by_ssid). */
+    struct _dof_secure_session_data *next_same_ssid;
     struct _dof_session_data *parent;
     uint32_t original_session_id;
     bool is_2_node;
@@ -522,6 +524,13 @@ typedef struct _dof_session_data
      * of the list must be distinguished.
      */
     dof_secure_session_data *secure_sessions;
+
+    /**
+     * Index of the secure sessions by SSID. The value is the most recently
+     * added secure session with that SSID, the others follow through
+     * next_same_ssid.
+     */
+    wmem_map_t *secure_sessions_by_ssid;
 
     /**
      * Protocol-specific data.
@@ -5887,6 +5896,47 @@ static dof_packet_data* create_packet_data(packet_info *pinfo)
     return packet;
 }
 
+/**
+ * Find a secure session of a DOF session by SSID. If domain is not NULL it
+ * must match too. The lookup uses an index, so the cost does not depend on the
+ * number of secure sessions.
+ */
+static dof_secure_session_data *dof_session_find_secure(dof_session_data *session, uint32_t ssid, unsigned domain_length, const uint8_t *domain)
+{
+    dof_secure_session_data *search;
+
+    if (!session->secure_sessions_by_ssid)
+        return NULL;
+
+    search = (dof_secure_session_data *)wmem_map_lookup(session->secure_sessions_by_ssid, GUINT_TO_POINTER(ssid));
+    while (search)
+    {
+        if (!domain ||
+            (search->domain_length == domain_length &&
+             (domain_length == 0 || memcmp(search->domain, domain, domain_length) == 0)))
+            break;
+
+        search = search->next_same_ssid;
+    }
+
+    return search;
+}
+
+/**
+ * Add a secure session to the front of the list of a DOF session and to its SSID index.
+ */
+static void dof_session_add_secure(dof_session_data *session, dof_secure_session_data *secure)
+{
+    if (!session->secure_sessions_by_ssid)
+        session->secure_sessions_by_ssid = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+
+    secure->next = session->secure_sessions;
+    session->secure_sessions = secure;
+
+    secure->next_same_ssid = (dof_secure_session_data *)wmem_map_lookup(session->secure_sessions_by_ssid, GUINT_TO_POINTER(secure->ssid));
+    wmem_map_insert(session->secure_sessions_by_ssid, GUINT_TO_POINTER(secure->ssid), secure);
+}
+
 /* Dissectors for Transports (UDP/TCP) */
 
 /**
@@ -7338,14 +7388,7 @@ static int dissect_dpp_2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 
                 if (api_data->session && !api_data->secure_session)
                 {
-                    dof_secure_session_data *search = api_data->session->secure_sessions;
-                    while (search)
-                    {
-                        if (ssid == search->ssid)
-                            break;
-
-                        search = search->next;
-                    }
+                    dof_secure_session_data *search = dof_session_find_secure(api_data->session, ssid, 0, NULL);
 
                     if (search)
                     {
@@ -9738,7 +9781,7 @@ static int dissect_tep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         * add it to the list of secure sessions for the unsecure session, and EPP will do the
         * rest.
         */
-        if (packet->decrypted_buffer == NULL && api_data->session != NULL)
+        if (packet->decrypted_buffer == NULL && api_data->session != NULL && !packet->processed)
         {
             /* This triggers the creation of the corresponding secure DPS session if it is not already
             * created. This allows information to be stored in that session even though no packets
@@ -9748,19 +9791,10 @@ static int dissect_tep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
             {
                 dof_session_data *dof_session = api_data->session;
 
-                dof_secure_session = dof_session->secure_sessions;
-                while (dof_secure_session != NULL)
-                {
-                    /* Determine matching session. The session list already is scoped by transport and DPS
-                    * session, so the only thing remaining is the domain and secure session ID.
-                    */
-                    if ((dof_secure_session->ssid == ssid) &&
-                        (dof_secure_session->domain_length == rekey_data->domain_length) &&
-                        (memcmp(dof_secure_session->domain, rekey_data->domain, rekey_data->domain_length) == 0))
-                        break;
-
-                    dof_secure_session = dof_secure_session->next;
-                }
+                /* Determine matching session. The session list already is scoped by transport and DPS
+                * session, so the only thing remaining is the domain and secure session ID.
+                */
+                dof_secure_session = dof_session_find_secure(dof_session, ssid, rekey_data->domain_length, rekey_data->domain);
 
                 if (!dof_secure_session)
                 {
@@ -9775,8 +9809,7 @@ static int dissect_tep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
                     dof_secure_session->original_session_id = api_data->session->session_id;
                     dof_secure_session->parent = dof_session;
                     dof_secure_session->is_2_node = true;
-                    dof_secure_session->next = api_data->session->secure_sessions;
-                    api_data->session->secure_sessions = dof_secure_session;
+                    dof_session_add_secure(api_data->session, dof_secure_session);
 
                     if (!dof_secure_session->session_security_data_last)
                         dof_secure_session->session_security_data = rekey_data->key_data;
