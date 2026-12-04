@@ -11,6 +11,8 @@
 #       -c      colorize html output
 #       -h      html output (default is gcc)
 #       -x      xml output (default is gcc)
+#       -X file write xml output to file and print it in gcc format, so that
+#               a single run produces both
 #       -j n    threads (default: 4)
 #       -l n    check files from the last [n] commits
 #       -o      check modified files
@@ -43,6 +45,7 @@ MODE="gcc"
 COLORIZE_HTML_MODE="no"
 OPEN_FILES="no"
 XML_ARG=""
+XML_FILE=""
 
 colorize_worker()
 {
@@ -68,12 +71,13 @@ exit_cleanup() {
     fi
 }
 
-while getopts "achxj:l:ov" OPTCHAR ; do
+while getopts "achxX:j:l:ov" OPTCHAR ; do
     case $OPTCHAR in
         a) SUPPRESSIONS=" " ;;
         c) COLORIZE_HTML_MODE="yes" ;;
         h) MODE="html" ;;
         x) MODE="xml" ;;
+        X) XML_FILE="$OPTARG" ;;
         j) THREADS="$OPTARG" ;;
         l) LAST_COMMITS="$OPTARG" ;;
         o) OPEN_FILES="yes" ;;
@@ -120,6 +124,10 @@ if [ -z "$TARGET" ] ; then
     TARGET=.
 fi
 
+if [ -n "$XML_FILE" ]; then
+    MODE="xml"
+fi
+
 if [ "$MODE" = "xml" ]; then
     XML_ARG="--xml"
 fi
@@ -138,6 +146,18 @@ fi
 # cppcheck puts the report in stderr and its parsing errors (e.g.,
 # all files were excluded) in stdout, but we want to pipe stderr
 # to tee, etc. So swap them.
+
+if [ -n "$XML_FILE" ]; then
+    # shellcheck disable=SC2086
+    $CPPCHECK --force --enable=style $QUIET    \
+        $SUPPRESSIONS $INCLUDES $LIBRARIES \
+        -i doc/ \
+        -i epan/dissectors/asn1/ \
+        --std=c11 \
+        -j $THREADS $TARGET $XML_ARG --output-file="$XML_FILE" >&2 || exit_cleanup $?
+    "$CPPCHECK_DIR/xml2text.py" "$XML_FILE"
+    exit_cleanup $?
+fi
 
 # shellcheck disable=SC2086
 $CPPCHECK --force --enable=style $QUIET    \
