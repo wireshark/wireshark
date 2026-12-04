@@ -9765,10 +9765,23 @@ static int dissect_tep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
                     dof_secure_session->next = api_data->session->secure_sessions;
                     api_data->session->secure_sessions = dof_secure_session;
 
-                    if (!dof_secure_session->session_security_data_last)
+                    dof_secure_session->session_security_data = rekey_data->key_data;
+                    dof_secure_session->session_security_data_last = rekey_data->key_data;
+                }
+                else if (rekey_data->key_data && rekey_data->key_data != dof_secure_session->session_security_data_last &&
+                         !rekey_data->key_data->next)
+                {
+                    /* A rekey of an existing secure session: the new key follows the old ones. */
+                    dof_session_key_exchange_data *last = dof_secure_session->session_security_data_last;
+
+                    if (!last)
                         dof_secure_session->session_security_data = rekey_data->key_data;
                     else
-                        dof_secure_session->session_security_data_last->next = rekey_data->key_data;
+                    {
+                        while (last->next)
+                            last = last->next;
+                        last->next = rekey_data->key_data;
+                    }
 
                     dof_secure_session->session_security_data_last = rekey_data->key_data;
                 }
@@ -9779,7 +9792,7 @@ static int dissect_tep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
         * sent will be encrypted with these settings. This means that we must determine
         * the security settings and set them in the session.
         */
-        if (!packet->processed && rekey_data->is_rekey)
+        if (!packet->processed && rekey_data->is_rekey && rekey_data->key_data && !rekey_data->key_data->session_key)
         {
             int i;
             uint8_t *session_key = NULL;
@@ -9802,7 +9815,7 @@ static int dissect_tep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
             for (i = 0; session_key == NULL && i < globals.global_security->session_key_count; i++)
             {
                 if (validate_session_key(rekey_data, S_length, S, confirmation, globals.global_security->session_key[i].session_key))
-                    session_key = globals.global_security->session_key[i].session_key;
+                    session_key = (uint8_t *)wmem_memdup(wmem_file_scope(), globals.global_security->session_key[i].session_key, 32);
             }
 
 
@@ -10692,6 +10705,13 @@ static void dof_reset(void)
     {
         secmode_field_t *list = secmode_list;
         unsigned i;
+
+        for (i = 0; i < global_security.group_data_count; i++) {
+            g_free(global_security.group_data[i].domain);
+            g_free(global_security.group_data[i].identity);
+            g_free(global_security.group_data[i].kek);
+        }
+        g_free(global_security.group_data);
 
         global_security.group_data = g_new0(dof_group_data, num_secmode_list);
         global_security.group_data_count = num_secmode_list;
@@ -12514,6 +12534,15 @@ dof_shutdown_routine(void)
         g_free(global_security.group_data[i].identity);
         g_free(global_security.group_data[i].kek);
     }
+    g_free(global_security.group_data);
+    global_security.group_data = NULL;
+    global_security.group_data_count = 0;
+
+    for (i = 0; i < global_security.session_key_count; i++)
+        g_free(global_security.session_key[i].session_key);
+    g_free(global_security.session_key);
+    global_security.session_key = NULL;
+    global_security.session_key_count = 0;
 
     if (addr_port_to_id)
         g_hash_table_destroy(addr_port_to_id);
