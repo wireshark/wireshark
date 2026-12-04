@@ -97,8 +97,9 @@ dissect_mpls_mac(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
 
         switch(type){
             case 0x0001:
-                proto_tree_add_item(tlv_tree, hf_mpls_mac_tlv_sequence_number, tvb, offset, 4, ENC_BIG_ENDIAN);
-                offset += 4;
+                if (length >= 4)
+                    proto_tree_add_item(tlv_tree, hf_mpls_mac_tlv_sequence_number, tvb, offset, 4, ENC_BIG_ENDIAN);
+                offset += length;
             break;
             default:
                 offset += length;
