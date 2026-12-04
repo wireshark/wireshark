@@ -520,13 +520,25 @@ dissect_usb_ptp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void
 
     /* The flavor can change while dissecting (GetDeviceInfo); keep the value
      * each frame started with so later passes see the same tables. */
-    if (!PINFO_FD_VISITED(pinfo)) {
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_usb_ptp, 0,
-                         GUINT_TO_POINTER(usb_ptp_conv_info->flavor | 0x80000000u));
-    } else {
-        void *stored = p_get_proto_data(wmem_file_scope(), pinfo, proto_usb_ptp, 0);
-        if (stored)
-            usb_ptp_conv_info->flavor = GPOINTER_TO_UINT(stored) & ~0x80000000u;
+    {
+        /* One map per frame under a constant key; USB/IP can deliver several
+         * PTP PDUs in a frame, each is keyed by its layer and raw offset. */
+        wmem_map_t *flavors = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_usb_ptp, 0);
+        uint64_t *key = wmem_new(pinfo->pool, uint64_t);
+        *key = ((uint64_t)pinfo->curr_layer_num << 32) | (uint32_t)tvb_raw_offset(tvb);
+        if (!PINFO_FD_VISITED(pinfo)) {
+            if (!flavors) {
+                flavors = wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_usb_ptp, 0, flavors);
+            }
+            uint64_t *fkey = wmem_new(wmem_file_scope(), uint64_t);
+            *fkey = *key;
+            wmem_map_insert(flavors, fkey, GUINT_TO_POINTER(usb_ptp_conv_info->flavor | 0x80000000u));
+        } else if (flavors) {
+            void *stored = wmem_map_lookup(flavors, key);
+            if (stored)
+                usb_ptp_conv_info->flavor = GPOINTER_TO_UINT(stored) & ~0x80000000u;
+        }
     }
 
     proto_tree_add_item(tree, hf_container_length, tvb, offset, 4, ENC_LITTLE_ENDIAN);
