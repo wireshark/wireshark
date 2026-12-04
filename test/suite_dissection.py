@@ -177892,6 +177892,34 @@ class TestDissectWhois:
         assert len([v for v in answered.values() if v[1]]) == 7
         assert two == one
 
+    def test_whois_query_without_crlf(self, cmd_tshark, capture_file, test_env):
+        '''whois_query_noeol.pcap.gz: a query of 45 segments of 100
+        octets without CR LF, then a normal query with an answer. The
+        dissector used to ask for one more segment for ever; it now stops
+        waiting at 4096 octets, so the segment that makes 4100 octets
+        (frame 44) completes the reassembly and is dissected as a query
+        (with the missing CR LF warning). With -2 the segments before it
+        point to it. The answer (frame 54) of the normal query (frame 52)
+        points back to the query in one pass and in two; with -2 the query
+        points to the answer too.'''
+        cap = capture_file('whois_query_noeol.pcap.gz')
+
+        def fields(passes, flt, *fields):
+            return subprocess.check_output((cmd_tshark, *passes, '-r', cap, '-Y', flt,
+                    '-Tfields', '-eframe.number', *('-e' + f for f in fields),
+                ), encoding='utf-8', env=test_env).splitlines()
+
+        for passes in ((), ('-2',)):
+            assert fields(passes, 'len(whois.query) == 4100', 'whois.query') == ['44\t' + 'a' * 4100]
+            lines = fields(passes, 'frame.number == 44', '_ws.expert.message')
+            assert lines == ['44\tMissing <CR><LF>']
+            assert fields(passes, 'whois.answer_to', 'whois.answer_to') == ['54\t52']
+            assert fields(passes, 'whois.query == "example.net\\r\\n"', 'whois.query') == [
+                    '52\texample.net\\r\\n']
+        assert fields(('-2',), 'whois.answer_in', 'whois.answer_in') == ['52\t54']
+        lines = fields(('-2',), 'tcp.reassembled_in == 44')
+        assert lines == [str(n) for n in range(4, 44)]
+
 
 class TestDissectWifiDisplay:
     '''Wi-Fi Display subelements in the Wi-Fi Alliance vendor IE of 802.11
