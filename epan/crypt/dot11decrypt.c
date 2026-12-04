@@ -681,8 +681,8 @@ int Dot11DecryptScanTdlsForKeys(
         return DOT11DECRYPT_RET_NO_VALID_HANDSHAKE;
     }
 
-    /* skip Token + capabilities */
-    offset += 5;
+    /* skip Token + capabilities (the Setup Confirm has no capability field) */
+    offset += (action == 1) ? 5 : 3;
 
     /* search for RSN, Fast BSS Transition, Link Identifier and Timeout Interval IEs */
 
