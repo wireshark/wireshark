@@ -6654,8 +6654,10 @@
    "epan/dissectors/packet-tcg-storage.c"
   ],
   "TestDissectTcp": [
+   "epan/dissectors/packet-bgp.c",
    "epan/dissectors/packet-dns.c",
    "epan/dissectors/packet-http.c",
+   "epan/dissectors/packet-smb.c",
    "epan/dissectors/packet-tcp.c",
    "epan/dissectors/packet-tls.c"
   ],
@@ -6803,6 +6805,7 @@
    "epan/dissectors/packet-tns.c"
   ],
   "TestDissectTpkt": [
+   "epan/dissectors/packet-mms.c",
    "epan/dissectors/packet-ositp.c",
    "epan/dissectors/packet-rdp.c",
    "epan/dissectors/packet-tls.c",
