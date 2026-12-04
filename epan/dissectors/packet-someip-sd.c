@@ -1306,15 +1306,15 @@ proto_register_someip_sd(void) {
     /* Register preferences */
     someipsd_module = prefs_register_protocol(proto_someip_sd, NULL);
 
-    range_convert_str(wmem_epan_scope(), &someip_ignore_ports_udp, "", 65535);
+    range_convert_str(wmem_epan_scope(), &someip_ignore_ports_udp, "", MAX_UDP_PORT);
     prefs_register_range_preference(someipsd_module, "ports.udp.ignore", "UDP Ports ignored",
         "SOME/IP Ignore Port Ranges UDP. These ports are not automatically added by the SOME/IP-SD.",
-        &someip_ignore_ports_udp, 65535);
+        &someip_ignore_ports_udp, MAX_UDP_PORT);
 
-    range_convert_str(wmem_epan_scope(), &someip_ignore_ports_tcp, "", 65535);
+    range_convert_str(wmem_epan_scope(), &someip_ignore_ports_tcp, "", MAX_TCP_PORT);
     prefs_register_range_preference(someipsd_module, "ports.tcp.ignore", "TCP Ports ignored",
         "SOME/IP Ignore Port Ranges TCP. These ports are not automatically added by the SOME/IP-SD.",
-        &someip_ignore_ports_tcp, 65535);
+        &someip_ignore_ports_tcp, MAX_TCP_PORT);
  }
 
 void

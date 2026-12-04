@@ -5391,12 +5391,12 @@ proto_register_tls(void)
              &tls_ignore_mac_failed);
 
         /* Port 443 is too overloaded... */
-        range_convert_str(wmem_epan_scope(), &tls_try_heuristic_first, PORT_HEUR_DEFAULT, 65535);
+        range_convert_str(wmem_epan_scope(), &tls_try_heuristic_first, PORT_HEUR_DEFAULT, MAX_TCP_PORT);
         prefs_register_range_preference(ssl_module,
              "try_heuristic_first",
              "Try heuristic sub-dissectors first on ports",
              "Try to decode a packet using an heuristic sub-dissector before using a sub-dissector registered to a specific port for these ports, e.g. the overloaded port 443. An ALPN for a connection always has precedence.",
-             &tls_try_heuristic_first, 65535);
+             &tls_try_heuristic_first, MAX_TCP_PORT);
         ssl_common_register_options(ssl_module, &ssl_options, false);
     }
 

@@ -136,10 +136,10 @@ void proto_register_opa_fe(void)
     proto_register_subtree_array(ett, array_length(ett));
 
     opa_fe_module = prefs_register_protocol(proto_opa_fe, proto_reg_handoff_opa_fe);
-    range_convert_str(wmem_epan_scope(), &global_fe_ssl_range, OPA_FE_SSL_RANGE, 65535);
+    range_convert_str(wmem_epan_scope(), &global_fe_ssl_range, OPA_FE_SSL_RANGE, MAX_TCP_PORT);
     prefs_register_range_preference(opa_fe_module, "tls.port", "SSL/TLS Ports",
         "SSL/TLS Ports range",
-        &global_fe_ssl_range, 65535);
+        &global_fe_ssl_range, MAX_TCP_PORT);
     prefs_register_obsolete_preference(opa_fe_module, "ssl.port");
 }
 

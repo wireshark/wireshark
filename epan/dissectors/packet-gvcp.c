@@ -1726,7 +1726,7 @@ static void learn_udp_port(packet_info *pinfo, uint32_t port, dissector_handle_t
 {
 	conversation_t *conv;
 
-	if (PINFO_FD_VISITED(pinfo) || port == 0 || port > 65535)
+	if (PINFO_FD_VISITED(pinfo) || port == 0 || port > MAX_UDP_PORT)
 		return;
 	conv = conversation_new(pinfo->num, &pinfo->src, &pinfo->dst, CONVERSATION_UDP, port, 0, NO_ADDR2 | NO_PORT2);
 	conversation_set_dissector(conv, handle);

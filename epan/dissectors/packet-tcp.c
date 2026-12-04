@@ -12140,10 +12140,10 @@ proto_register_tcp(void)
         "You need to enable DSS mapping analysis for this option to work",
         &mptcp_intersubflows_retransmission);
 
-    range_convert_str(wmem_epan_scope(), &tcp_clientport_dissectors_range, TCP_DEFAULT_CLIENTPORT_DISSECTORS, 65535);
+    range_convert_str(wmem_epan_scope(), &tcp_clientport_dissectors_range, TCP_DEFAULT_CLIENTPORT_DISSECTORS, MAX_TCP_PORT);
     prefs_register_range_preference(tcp_module, "clientport_dissectors", "Client port dissectors",
         "Ports for which the dissector will to be chosen based on the client port instead of the server port",
-        &tcp_clientport_dissectors_range, 65535);
+        &tcp_clientport_dissectors_range, MAX_TCP_PORT);
 
     register_conversation_table(proto_mptcp, false, mptcpip_conversation_packet, mptcpip_endpoint_packet);
     register_follow_stream(proto_tcp, "tcp_follow", tcp_follow_conv_filter, tcp_follow_index_filter, tcp_follow_address_filter,
