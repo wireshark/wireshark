@@ -798,18 +798,19 @@ dissect_vines_ipc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "VIPC");
 	col_clear(pinfo->cinfo, COL_INFO);
 
-	/* To do: check for runts, errs, etc. */
-
-	/* Avoids alignment problems on many architectures. */
-	tvb_memcpy(tvb, (uint8_t *)&viph, offset, sizeof(e_vipc));
-
-	viph.vipc_sport = g_ntohs(viph.vipc_sport);
-	viph.vipc_dport = g_ntohs(viph.vipc_dport);
-	viph.vipc_lclid = g_ntohs(viph.vipc_lclid);
-	viph.vipc_rmtid = g_ntohs(viph.vipc_rmtid);
-	viph.vipc_seqno = g_ntohs(viph.vipc_seqno);
-	viph.vipc_ack = g_ntohs(viph.vipc_ack);
-	viph.vipc_err_len = g_ntohs(viph.vipc_err_len);
+	/* Datagrams have a 6-byte header, the other types 16 bytes. */
+	memset(&viph, 0, sizeof(viph));
+	viph.vipc_sport = tvb_get_ntohs(tvb, 0);
+	viph.vipc_dport = tvb_get_ntohs(tvb, 2);
+	viph.vipc_pkttype = tvb_get_uint8(tvb, 4);
+	viph.vipc_control = tvb_get_uint8(tvb, 5);
+	if (viph.vipc_pkttype != PKTTYPE_DGRAM) {
+		viph.vipc_lclid = tvb_get_ntohs(tvb, 6);
+		viph.vipc_rmtid = tvb_get_ntohs(tvb, 8);
+		viph.vipc_seqno = tvb_get_ntohs(tvb, 10);
+		viph.vipc_ack = tvb_get_ntohs(tvb, 12);
+		viph.vipc_err_len = tvb_get_ntohs(tvb, 14);
+	}
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "Vines IPC");
 	switch (viph.vipc_pkttype) {
@@ -846,7 +847,8 @@ dissect_vines_ipc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 		break;
 	}
 
-	ti = proto_tree_add_item(tree, proto_vines_ipc, tvb, offset, sizeof(viph), ENC_NA);
+	ti = proto_tree_add_item(tree, proto_vines_ipc, tvb, offset,
+	    (viph.vipc_pkttype == PKTTYPE_DGRAM) ? 6 : (int)sizeof(viph), ENC_NA);
 	vipc_tree = proto_item_add_subtree(ti, ett_vines_ipc);
 
 	proto_tree_add_item(vipc_tree, hf_vines_ipc_src_port, tvb, offset, 2, ENC_BIG_ENDIAN);
