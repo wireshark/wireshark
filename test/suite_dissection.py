@@ -94999,6 +94999,35 @@ class TestDissectJmirror:
         assert '    Session Identifier: 0x80000001 (2147483649)' in stdout
 
 
+class TestDissectJuniper:
+    '''Juniper PIC packets (link types 130-200) from the synthetic
+    capture juniper_magic.pcapng.gz.'''
+
+    def test_juniper_missing_magic(self, cmd_tshark, capture_file, test_env):
+        '''Frame 1 is a valid Juniper Ethernet packet ("MGC" and an
+        Ethernet frame). Frames 2-14 are one packet for each of 13 Juniper
+        link types that start with "XYZ" instead of the magic number (see
+        "Juniper: Return -1 for a missing magic number"): each one gets the
+        "No Magic-Number found" expert info and nothing is dissected after
+        the Juniper header (no Ethernet, IP or other payload), instead of
+        parsing the cookies and the payload from offset 0. One and two
+        passes give the same output.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('juniper_magic.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-ejuniper.magic-number.none', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        rows = [l.split('\t') for l in outputs[0].splitlines()]
+        assert len(rows) == 14
+        assert rows[0] == ['1', 'juniper:eth:ethertype:ip:udp:data', '', '']
+        for n, row in enumerate(rows[1:], 2):
+            assert row == [str(n), 'juniper', '1', ''], row
+
+
 class TestDissectJxta:
     '''JXTA messages over UDP (heuristic, media type application/x-jxta-msg)
     from the synthetic capture jxta_sigelem_exponential.pcap.gz.'''
