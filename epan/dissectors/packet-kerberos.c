@@ -1400,6 +1400,15 @@ kerberos_dsb_insert_cb(void *data, void *user_data)
 	keytab_file_key_map_insert((wmem_map_t *)user_data, (enc_key_t *)data);
 }
 
+/*
+ * The numbers of long-term and key log keys that were last put into
+ * the key map. Keys learnt from the capture are in the same map, so its
+ * size says nothing about whether the other keys are there.
+ */
+static bool kerberos_longterm_inserted;
+static unsigned kerberos_longterm_inserted_count;
+static unsigned kerberos_dsb_inserted_count;
+
 static void insert_longterm_keys_into_key_map(wmem_map_t *key_map)
 {
 	unsigned longterm_count = wmem_map_size(keytab_get_file_longterm_keys());
@@ -1419,7 +1428,9 @@ static void insert_longterm_keys_into_key_map(wmem_map_t *key_map)
 	if (kerberos_dsb_keys != NULL) {
 		dsb_count = wmem_list_count(kerberos_dsb_keys);
 	}
-	if (wmem_map_size(key_map) < longterm_count + dsb_count) {
+	if (!kerberos_longterm_inserted ||
+	    kerberos_longterm_inserted_count != longterm_count ||
+	    kerberos_dsb_inserted_count != dsb_count) {
 		struct insert_longterm_keys_into_key_map_state state = {
 			.key_map = key_map,
 		};
@@ -1434,6 +1445,9 @@ static void insert_longterm_keys_into_key_map(wmem_map_t *key_map)
 					  kerberos_dsb_insert_cb,
 					  key_map);
 		}
+		kerberos_longterm_inserted = true;
+		kerberos_longterm_inserted_count = longterm_count;
+		kerberos_dsb_inserted_count = dsb_count;
 	}
 }
 
@@ -9753,6 +9767,7 @@ kerberos_secrets_cleanup(void)
 	enc_key_t *ek;
 
 	kerberos_learnt_key_count = 0;
+	kerberos_longterm_inserted = false;
 
 	if (kerberos_dsb_keys == NULL) {
 		kerberos_dsb_decrypt = false;
