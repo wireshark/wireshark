@@ -95113,6 +95113,35 @@ class TestDissectK12:
         assert rows[0][1] == 'k12'
         assert all(r[2] == '' for r in rows)
 
+    def test_k12_extra_info_per_record(self, cmd_tshark, capture_file, test_env):
+        '''k12_extra.rf5.gz has one source description (port "port1", stack
+        file "stack_fp.stk") and five records, each followed by its own
+        extra information that the K12 dissector hands to the FP dissector
+        (selected with an entry in the "K12 Protocols" UAT given with -o):
+        the channel type of the extra information is RACH, FACH, DCH, none
+        (the extra information is empty) and RACH. Every record is
+        decoded with its own extra information (see "K12: Reset the extra
+        info buffer for every record": the buffer was never emptied, so
+        every record saw the extra information of the first one). One and
+        two passes give the same output.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-o', 'uat:k12_protos:"stack_fp","fp"',
+                    '-r', capture_file('k12_extra.rf5.gz'),
+                    '-Tfields', '-eframe.number', '-ek12.port_name',
+                    '-efp.channel-type', '-efp.direction', '-e_ws.col.protocol',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert [l.split('\t') for l in outputs[0].splitlines()] == [
+            ['1', 'port1', '0x01', 'True', 'FP'],       # RACH (FDD), uplink
+            ['2', 'port1', '0x03', 'False', 'FP'],      # FACH (FDD), downlink
+            ['3', 'port1', '0x0c', 'True', 'FP'],       # DCH, uplink
+            ['4', 'port1', '0x00', 'False', 'FP'],      # no extra information
+            ['5', 'port1', '0x01', 'True', 'FP'],       # RACH again
+        ]
+
 
 class TestDissectKadm5:
     @staticmethod
