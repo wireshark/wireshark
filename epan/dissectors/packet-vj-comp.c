@@ -27,6 +27,7 @@
 #include <epan/in_cksum.h>
 #include <epan/expert.h>
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <epan/iana-info.h>
 #include <wsutil/pint.h>
@@ -70,6 +71,8 @@ typedef struct vjc_conv_s {
     uint8_t    *frame_headers;  // Full copy of the IP header
     uint8_t     header_len;     // Length of the stored IP header
     vjc_hdr_t   vjc_headers;
+    unsigned    ord;            // Number of the PDU in its frame, from 1
+    struct vjc_conv_s *earlier; // Entry of the previous PDU of this connection in the same frame
 } vjc_conv_t;
 
 /* Map of frame number and connection ID to vjc_conv_t */
@@ -86,6 +89,21 @@ void proto_register_vjc(void);
 void proto_reg_handoff_vjc(void);
 
 static int proto_vjc;
+
+/* Number of the VJC PDU in this frame (both kinds), counted per pass. The
+ * map above has one entry per frame and connection, so the entries of PDUs
+ * of one frame are chained. */
+static unsigned
+vjc_next_ordinal(packet_info *pinfo)
+{
+    unsigned *counter = (unsigned *)p_get_proto_data(pinfo->pool, pinfo, proto_vjc, 0);
+
+    if (counter == NULL) {
+        counter = wmem_new0(pinfo->pool, unsigned);
+        p_add_proto_data(pinfo->pool, pinfo, proto_vjc, 0, counter);
+    }
+    return ++(*counter);
+}
 
 static int ett_vjc;
 static int ett_vjc_change_mask;
@@ -255,6 +273,7 @@ dissect_vjc_uncomp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
     vjc_conv_t     *pkt_data    = NULL;
     uint8_t        *pdata       = NULL;
     static uint8_t  real_proto  = IP_PROTO_TCP;
+    unsigned        pdu_ord     = vjc_next_ordinal(pinfo);
 
     ti = proto_tree_add_item(tree, proto_vjc, tvb, 0, -1, ENC_NA);
     subtree = proto_item_add_subtree(ti, ett_vjc);
@@ -339,6 +358,9 @@ dissect_vjc_uncomp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
         pkt_data->vjc_headers.tcp_chksum = pntohu16(pdata + ip_len + 16);
         pkt_data->vjc_headers.urg = pntohu16(pdata + ip_len + 18);
 
+        /* Chain it after an earlier PDU of this connection in this frame */
+        pkt_data->ord = pdu_ord;
+        pkt_data->earlier = (vjc_conv_t *)wmem_multimap_lookup32(vjc_conv_table, conv_id, pinfo->num);
         wmem_multimap_insert32(vjc_conv_table, conv_id, pinfo->num, (void *)pkt_data);
     }
     else {
@@ -378,9 +400,11 @@ dissect_vjc_comp(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* 
     vjc_hdr_t      *last_hdr    = NULL;
     vjc_conv_t     *last_data   = NULL;
     vjc_conv_t     *this_data   = NULL;
+    vjc_conv_t     *frame_head  = NULL;
     uint8_t        *pdata       = NULL;
     tvbuff_t       *tcpip_tvb   = NULL;
     tvbuff_t       *sub_tvb     = NULL;
+    unsigned        pdu_ord     = vjc_next_ordinal(pinfo);
 
     /* Calculate the length of the VJC header,
      * accounting for extensions in the delta fields.
@@ -518,8 +542,19 @@ done_header_len:
     }
     conv_id = vjc_get_conv_key(pinfo, vjc_cnum);
     if (conv_id != NULL) {
-        // Get the most recent headers from *before* this packet
-        last_data = (vjc_conv_t *)wmem_multimap_lookup32_le(vjc_conv_table, conv_id, pinfo->num - 1);
+        // Get the most recent headers from *before* this packet: those of
+        // the previous PDU of this connection in this frame, if there is
+        // one, otherwise those of the last earlier frame.
+        vjc_conv_t *entry;
+
+        frame_head = entry = (vjc_conv_t *)wmem_multimap_lookup32(vjc_conv_table, conv_id, pinfo->num);
+        while (entry != NULL && entry->ord >= pdu_ord) {
+            if (entry->ord == pdu_ord)
+                this_data = entry;
+            entry = entry->earlier;
+        }
+        last_data = entry ? entry :
+            (vjc_conv_t *)wmem_multimap_lookup32_le(vjc_conv_table, conv_id, pinfo->num - 1);
     }
     if (last_data == NULL) {
         proto_tree_add_expert(subtree, pinfo, &ei_vjc_no_conversation,
@@ -636,6 +671,11 @@ done_header_len:
         last_hdr = &last_data->vjc_headers;
 
         this_data = wmem_memdup(wmem_file_scope(), last_data, sizeof(vjc_conv_t));
+        /* Own copy of the template header, the frames must not share it */
+        this_data->frame_headers = (uint8_t *)wmem_memdup(wmem_file_scope(), last_data->frame_headers,
+                                                          last_data->header_len);
+        this_data->ord = pdu_ord;
+        this_data->earlier = frame_head;
         this_hdr = &this_data->vjc_headers;
         this_hdr->tcp_chksum = (uint16_t)tcp_chksum;
         this_hdr->urg = (uint16_t)urg;
@@ -653,18 +693,21 @@ done_header_len:
         /* We have visited this packet before.
          * Get the values we saved the first time.
          */
-        this_data = (vjc_conv_t *)wmem_multimap_lookup32(vjc_conv_table, conv_id, pinfo->num);
-        DISSECTOR_ASSERT(this_data != NULL);
+        if (this_data == NULL) {
+            proto_tree_add_expert(subtree, pinfo, &ei_vjc_no_conv_data, tvb, offset,
+                    tvb_captured_length_remaining(tvb, offset));
+            return tvb_captured_length(tvb);
+        }
         this_hdr = &this_data->vjc_headers;
     }
     if (this_hdr != NULL) {
         /* this_data->frame_headers is our template packet header data.
-         * Apply changes to it as needed.
-         * The changes are intentionally done in the template before copying.
+         * Apply changes to a copy of it as needed.
          */
         pkt_len = this_data->header_len + tvb_reported_length_remaining(tvb, offset);
 
-        pdata = this_data->frame_headers; /* shorthand */
+        /* Patch a copy for this pass; the template is not changed */
+        pdata = (uint8_t *)wmem_memdup(pinfo->pool, this_data->frame_headers, this_data->header_len);
         ip_len = (pdata[0] & 0x0F) << 2;
 
         /* IP length */
