@@ -172306,6 +172306,65 @@ class TestDissectUsbHidCoverage:
         assert len(rows) == 28
         assert all(r.split('\t')[1:] == ['', '', ''] for r in rows)
 
+    def test_usb_hid_descriptor_robustness(self, cmd_tshark, capture_file, test_env):
+        '''usb_hid_robust.pcapng.gz holds one report descriptor and its
+        interrupt reports per device (2-9). Devices 2-4 end a run of 33
+        Collections with an item whose data is cut short (reproducers of
+        "USB HID: Check item sizes against the report descriptor length"):
+        the descriptor is refused, so their reports have no fields.
+        Devices 5 and 6 have an array and a padding field with a Report
+        Count of 0 followed by a real field: only the real field is shown
+        and -V works. Device 7 uses Report IDs 1 and 2: each report shows
+        only the fields of its own ID, an unknown ID shows none. Device 8
+        has a long item (0xFE) and the reserved item 0xFC, both items of
+        type 3 and neither confuses the items after them. Device 9 is cut
+        short inside two Collections: that frame alone is malformed. One
+        pass and -2 give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-V',
+                    '-r', capture_file('usb_hid_robust.pcapng.gz'),
+                    '-Y', 'usbhid.data',
+                    '-Tfields', '-eframe.number', '-eusb.device_address',
+                    '-eusbhid.data.report_id', '-eusbhid.data.axis.x',
+                    '-eusbhid.data.axis.y', '-eusbhid.data.axis.z',
+                    '-eusbhid.data.padding', '-eusbhid.data.array',
+                ), encoding='utf-8', env=test_env)
+            results.append(stdout)
+        assert results[0] == results[1]
+        assert [l.split('\t') for l in results[0].splitlines()] == [
+            ['14', '2', '', '', '', '', '', ''],
+            ['28', '3', '', '', '', '', '', ''],
+            ['42', '4', '', '', '', '', '', ''],
+            ['56', '5', '', '', '5', '', '', ''],
+            ['70', '6', '', '', '5', '', '', ''],
+            ['84', '7', '0x01', '17', '', '', '', ''],
+            ['86', '7', '0x02', '', '34', '51', '', ''],
+            ['88', '7', '0x01', '68', '', '', '', ''],
+            ['90', '7', '0x03', '', '', '', '', ''],
+            ['104', '8', '', '', '', '', '', ''],
+            ['118', '9', '', '', '', '', '', ''],
+        ]
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usb_hid_robust.pcapng.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= Warning',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '12\tCollection nesting too deep, stopping',
+                '26\tCollection nesting too deep, stopping',
+                '40\tCollection nesting too deep, stopping',
+                '116\tMalformed Packet (Exception occurred)']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usb_hid_robust.pcapng.gz'),
+                    '-Y', 'frame.number in {102,116}',
+                    '-Tfields', '-eframe.number', '-eusbhid.item.bType',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '102\t1,2,0,3,3,1,2,1,1,1,1,0,0',
+                '116\t1,2,0,0,1,2,1,1,1,1,0,1']
+
 
 class TestDissectUsbHub:
     '''USB hub class requests (packet-usb-hub.c) from the synthetic
