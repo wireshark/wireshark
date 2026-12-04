@@ -170933,6 +170933,31 @@ class TestDissectUma:
         assert rows[2][2] == '161'
         assert rows[5][2] == '86'
 
+    def test_uma_short_ie_lengths(self, cmd_tshark, capture_file, test_env):
+        '''uma_ie_length.pcap.gz: URR messages with information elements
+        that are too short. AP Service Name (61) of length 0, Radio Identity
+        (3) and MS Radio Identity (96) of length 1, and IP address (97) of
+        length 1 and 4 have no value to show: each gives the Unknown format
+        warning (frame 4: 3, frame 5: 2, frame 6: 2) and no string or address
+        item (the service name used to be a string of length -1, a copy of
+        the rest of the PDU, per IE). Frame 7 has well formed IEs: service
+        name "ssid" and address 192.0.2.9, no warning. One pass equals -2.'''
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+        outs = []
+        for passes in ((), ('-2',)):
+            outs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('uma_ie_length.pcap.gz'), '-Y', 'uma',
+                    '-Tfields', '-eframe.number', '-euma.urr.ap_service_name_value',
+                    '-euma.urr.uncipv4', '-e_ws.expert.message', '-Eaggregator=;',
+                ), encoding='utf-8', env=env))
+        assert outs[0] == outs[1]
+        rows = {l.split('\t')[0]: l.split('\t')[1:] for l in outs[0].splitlines()}
+        assert sorted(rows) == ['4', '5', '6', '7']
+        assert rows['4'] == ['', '', ';'.join(['Unknown format'] * 3)]
+        assert rows['5'] == ['', '', ';'.join(['Unknown format'] * 2)]
+        assert rows['6'] == ['', '', ';'.join(['Unknown format'] * 2)]
+        assert rows['7'] == ['ssid', '192.0.2.9', '']
+
 
 class TestDissectUmtsFp:
     '''UMTS FP (packet-umts_fp.c) with three synthetic captures:
