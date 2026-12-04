@@ -171226,6 +171226,45 @@ class TestDissectUmtsMac:
                 ), encoding='utf-8', env=test_env))
         assert outs[0] == outs[1]
 
+    def test_umts_mac_state_of_other_dissectors(self, cmd_tshark, capture_file, test_env):
+        '''umts_mac_confusion.pcapng.gz. Frames 1-2: an HS-DSCH type 1 frame
+        found by the fp_mux heuristic makes an HS-DSCH FP conversation, then
+        an FP Hint says RACH for the same addresses and its MAC PDU holds a
+        C-RNTI. MAC used to take the HS-DSCH channel info of the conversation
+        for RACH channel info (wild read); now the C-RNTI 0x1234 is used
+        as the UE id and no U-RNTI is resolved. Frames 8-10 and 16-18: RPCAP
+        records with an FP Hint (which keeps per-frame information of its
+        own) followed by a record for mac.fdd.edch.type2. MAC-is used to
+        read the hint's information as MAC-is information and ended in
+        reassembly assertions; now there is no MAC-is PDU (no per-frame MAC-is
+        information from FP) and no assertion. The C-RNTI to U-RNTI result
+        of the coverage capture (frame 9) is the same in one pass and -2.'''
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+        cap = capture_file('umts_mac_confusion.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-emac.ueid_type', '-emac.ueid', '-emac.resolved_urnti',
+                    '-emac.edch.type2.ss', '-emac.macis_bad_fragment',
+                ), encoding='utf-8', env=env)
+            rows = {l.split('\t')[0]: l.split('\t')[1:] for l in stdout.splitlines()}
+            assert len(rows) == 18
+            assert rows['2'] == ['RLC', '1', '0x1234', '', '', '']
+            for n in (8, 9, 10, 16, 17, 18):
+                assert rows[str(n)] == ['R|', '', '', '', '', '']
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=env)
+            assert count_output(stdout) == 0
+        outs = []
+        for passes in ((), ('-2',)):
+            outs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file(self.CAPTURE), '-Y', 'mac.resolved_urnti',
+                    '-Tfields', '-eframe.number', '-emac.resolved_urnti',
+                    '-emac.crnti_urnti_match_frame',
+                ), encoding='utf-8', env=env))
+        assert outs[0] == outs[1] == '9\t0x00003200\t3\n'
+
 
 class TestDissectUmtsRlc:
     CAPTURE = 'umts_rlc_coverage.pcapng.gz'
