@@ -404,6 +404,12 @@ dissect_wsmp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         }
         proto_tree_add_item(wsmp_tree,
                             hf_wsmp_WSMP_S_data, tvb, offset, supLen, ENC_BIG_ENDIAN);
+        if (supLen > wsmlength)
+        {
+            proto_tree_add_expert(wsmp_tree, pinfo, &ei_wsmp_length_field_err,
+                                  tvb, offset - 2, 2);
+            return tvb_captured_length(tvb);
+        }
         wsmlength -= supLen;
         offset    += supLen;
     }
