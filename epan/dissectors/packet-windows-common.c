@@ -2968,6 +2968,32 @@ dissect_nt_ace_system_resource_attribute(tvbuff_t *tvb, packet_info* pinfo, int 
 
 #define COND_ACE_MAX_NESTING 32
 
+static int
+dissect_nt_conditional_ace_token(tvbuff_t *tvb, packet_info *pinfo, int offset, uint16_t size, proto_tree *parent_tree, unsigned nesting);
+
+/* Dissect the tokens of a composite. The dissection depth is restored
+   even if a nested token throws, as dissect_nt_acl() catches the
+   exception and carries on with the next ACE. */
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_nt_cond_ace_composite(tvbuff_t *tvb, packet_info *pinfo, int offset, int end_offset,
+			      uint16_t size, proto_tree *tree, unsigned nesting)
+{
+	volatile int off = offset;
+
+	increment_dissection_depth(pinfo);
+	TRY {
+		while (off < end_offset) {
+			off = dissect_nt_conditional_ace_token(tvb, pinfo, off, size, tree, nesting);
+		}
+	}
+	FINALLY {
+		decrement_dissection_depth(pinfo);
+	}
+	ENDTRY;
+	return off;
+}
+
 /* Dissect Condition ACE token, see [MS-DTYP] v20180912 section 2.4.4.17.4 */
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
@@ -3087,11 +3113,7 @@ dissect_nt_conditional_ace_token(tvbuff_t *tvb, packet_info *pinfo, int offset, 
 				offset += remaining > 0 ? remaining : 0;
 			} else if (remaining >= (int)len) {
 				int end_offset = offset + len;
-				increment_dissection_depth(pinfo);
-				while (offset < end_offset) {
-					offset = dissect_nt_conditional_ace_token(tvb, pinfo, offset, remaining, tree, nesting + 1);
-				}
-				decrement_dissection_depth(pinfo);
+				offset = dissect_nt_cond_ace_composite(tvb, pinfo, offset, end_offset, remaining, tree, nesting + 1);
 			} else {
 				/* malformed: composite len is longer
 				 * than the remaining data in the ace
