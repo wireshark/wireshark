@@ -528,12 +528,12 @@ dissect_juniper_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, prot
 
   magic_item = proto_tree_add_item(juniper_subtree, hf_juniper_magic, tvb, 0, 3, ENC_BIG_ENDIAN);
 
-  /* be liberal with magic-number detection -
-   * some older JUNOS releases (e.g. 6.4),
-   * which are still in the field do not generate magic-numbers */
+  /* Without the magic number the flags, and so the layout of the rest of
+   * the packet, are unknown. Report it and let the callers stop, as they
+   * do for -1. */
   if (magic_number != JUNIPER_PCAP_MAGIC) {
     expert_add_info(pinfo, magic_item, &ei_juniper_no_magic);
-    return 0;
+    return -1;
   }
 
   proto_tree_add_item(juniper_subtree, hf_juniper_direction, tvb, 3, 1, ENC_NA);
