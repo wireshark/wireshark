@@ -18,6 +18,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/reassemble.h>
+#include <epan/proto_data.h>
 #include "packet-midi.h"
 #include "packet-usb.h"
 
@@ -984,6 +985,50 @@ is_last_sysex_packet_in_tvb(tvbuff_t *tvb, int offset)
     return last;
 }
 
+/* Key of the per-frame map of the SysEx events that went into reassembly */
+#define USB_AUDIO_MIDI_SYSEX_KEY 0
+
+/*
+ * Decide, on the first pass, whether a SysEx event is added to the
+ * reassembly of its cable, and keep the decision for later passes in one
+ * per-frame map (event offset -> 1).
+ *
+ * The reassembled message of a cable is stored under (frame, cable), so a
+ * second message of a cable completing in the same frame would replace the
+ * first one and leak its data. Nothing is added once a message of the cable
+ * has completed in this frame. A SysEx end event (CIN 5, 6, 7) is added
+ * only if a message of the cable is pending or it starts with 0xF0.
+ */
+static bool
+usb_midi_sysex_is_added(packet_info *pinfo, int offset, uint8_t code,
+                        uint8_t cable, uint8_t first_byte)
+{
+    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo,
+            proto_usb_audio, USB_AUDIO_MIDI_SYSEX_KEY);
+    bool add;
+
+    if (PINFO_FD_VISITED(pinfo))
+        return map && wmem_map_contains(map, GUINT_TO_POINTER((unsigned)offset));
+
+    if (fragment_get_reassembled_id(&midi_data_reassembly_table, pinfo, cable))
+        add = false;
+    else if (code == 0x04)
+        add = true;
+    else
+        add = first_byte == 0xF0 ||
+              fragment_get(&midi_data_reassembly_table, pinfo, cable, NULL) != NULL;
+
+    if (add) {
+        if (!map) {
+            map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_usb_audio,
+                    USB_AUDIO_MIDI_SYSEX_KEY, map);
+        }
+        wmem_map_insert(map, GUINT_TO_POINTER((unsigned)offset), GUINT_TO_POINTER(1U));
+    }
+    return add;
+}
+
 static void
 dissect_usb_midi_event(tvbuff_t *tvb, packet_info *pinfo,
                        proto_tree *parent_tree,
@@ -992,11 +1037,16 @@ dissect_usb_midi_event(tvbuff_t *tvb, packet_info *pinfo,
     uint8_t     code;
     uint8_t     cable;
     bool        save_fragmented;
+    bool        sysex_added = false;
     proto_tree *tree = NULL;
 
     code = tvb_get_uint8(tvb, offset);
     cable = (code & 0xF0) >> 4;
     code &= 0x0F;
+
+    if (is_sysex_code(code))
+        sysex_added = usb_midi_sysex_is_added(pinfo, offset, code, cable,
+                tvb_get_uint8(tvb, offset + 1));
 
     if (parent_tree)
     {
@@ -1013,7 +1063,10 @@ dissect_usb_midi_event(tvbuff_t *tvb, packet_info *pinfo,
         padding_size = 3 - event_size;
         if (event_size > 0)
         {
-            if (is_sysex_code(code)) {
+            if (is_sysex_code(code) &&
+                !(code == 0x05 && !sysex_added && tvb_get_uint8(tvb, offset+1) != 0xF7)) {
+                /* A single byte that does not end a SysEx message is a
+                 * System Common message (e.g. Tune Request) */
                 proto_tree_add_item(tree, hf_midi_event, tvb, offset+1, event_size, ENC_NA);
             } else {
                 tvbuff_t* midi_tvb = tvb_new_subset_length(tvb, offset+1, event_size);
@@ -1030,7 +1083,7 @@ dissect_usb_midi_event(tvbuff_t *tvb, packet_info *pinfo,
     save_fragmented = pinfo->fragmented;
 
     /* Reassemble SysEx commands */
-    if (is_sysex_code(code))
+    if (sysex_added)
     {
         tvbuff_t* new_tvb = NULL;
         fragment_head *frag_sysex_msg = NULL;
@@ -1058,7 +1111,9 @@ dissect_usb_midi_event(tvbuff_t *tvb, packet_info *pinfo,
                 false);
         }
 
-        if (is_last_sysex_packet_in_tvb(tvb, offset))
+        /* Show a message when it ends, and the state of the transfer at
+         * its last SysEx event */
+        if (code != 0x04 || is_last_sysex_packet_in_tvb(tvb, offset))
         {
             new_tvb = process_reassembled_data(tvb, offset+1, pinfo,
                 "Reassembled Message", frag_sysex_msg, &sysex_msg_frag_items,
