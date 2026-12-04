@@ -344,13 +344,13 @@ dissect_addid(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
     proto_tree_add_item(mac_tree, hf_wai_asue_mac, tvb, offset+6, 6, ENC_NA);
 }
 
-static uint16_t
-dissect_identity(tvbuff_t * tvb, const uint16_t offset, proto_tree * tree,
+static unsigned
+dissect_identity(tvbuff_t * tvb, const unsigned offset, proto_tree * tree,
    const char * const label)
 {
     proto_tree *id_tree;
     proto_item *id_item;
-    uint16_t    length;
+    unsigned    length;
 
     length = tvb_get_ntohs(tvb, offset+2);
 
@@ -365,13 +365,13 @@ dissect_identity(tvbuff_t * tvb, const uint16_t offset, proto_tree * tree,
 }
 
 static unsigned
-dissect_certificate(tvbuff_t * tvb, const int offset, proto_tree * tree,
+dissect_certificate(tvbuff_t * tvb, const unsigned offset, proto_tree * tree,
                     const char * const label)
 {
     proto_item  *certificate_item;
     proto_tree  *certificate_tree;
     proto_item  *id_item;
-    uint16_t     length;
+    unsigned     length;
     uint16_t     id;
     const char *id_name = "unknown";
 
@@ -397,14 +397,14 @@ dissect_certificate(tvbuff_t * tvb, const int offset, proto_tree * tree,
     return length + 4;
 }
 
-static uint16_t
-dissect_ecdh_parameter(tvbuff_t * tvb, const int offset, proto_tree * tree)
+static unsigned
+dissect_ecdh_parameter(tvbuff_t * tvb, const unsigned offset, proto_tree * tree)
 {
     proto_item  *ecdh_item;
     proto_tree  *ecdh_tree;
     proto_item  *ecdh_id_item;
     uint8_t      ecdh_id;
-    uint16_t     ecdh_len;
+    unsigned     ecdh_len;
     const char *id_name = "unknown";
 
     ecdh_id = tvb_get_uint8(tvb, offset);
@@ -427,11 +427,11 @@ dissect_ecdh_parameter(tvbuff_t * tvb, const int offset, proto_tree * tree)
     return ecdh_len + 3;
 }
 
-static uint16_t
+static unsigned
 dissect_challenge(tvbuff_t *tvb, unsigned offset, proto_tree *tree, const char * const label)
 {
     proto_item    *challenge_item;
-    const uint16_t challenge_length = 32;
+    const unsigned challenge_length = 32;
 
     challenge_item = proto_tree_add_item(tree, hf_wai_challenge, tvb, offset, 32, ENC_NA);
     proto_item_append_text(challenge_item, "(%schallenge)",  ((label==NULL)?"":label));
@@ -497,11 +497,13 @@ dissect_identity_list(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
 {
     proto_item *id_list_item;
     proto_tree *id_list_tree;
-    uint16_t    length;
+    unsigned    length;
     uint16_t    no_of_ids;
     uint16_t    i;
+    unsigned    list_end;
 
     length = tvb_get_ntohs(tvb, offset+1);
+    list_end = offset + 3 + length;
     id_list_item = proto_tree_add_item(tree, hf_wai_identity_list, tvb, offset, length+3, ENC_NA);
     id_list_tree = proto_item_add_subtree(id_list_item, ett_wai_identity_list);
     proto_tree_add_item(id_list_tree, hf_wai_attr_type, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -513,7 +515,7 @@ dissect_identity_list(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
     proto_tree_add_item_ret_uint16(id_list_tree, hf_wai_no_of_ids, tvb, offset, 2, ENC_BIG_ENDIAN, &no_of_ids);
     offset += 2;
 
-    for(i=0; i < no_of_ids; i++) {
+    for(i=0; i < no_of_ids && offset < list_end; i++) {
         char number[6] = {0};
 
         snprintf(number, 6, "%d", i);
@@ -523,7 +525,7 @@ dissect_identity_list(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
     return length + 3;
 }
 
-static uint16_t
+static unsigned
 dissect_signature_algorithm(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
 {
     proto_item *sa_item;
@@ -532,10 +534,10 @@ dissect_signature_algorithm(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
     proto_tree *param_tree;
     proto_item *alg_name_item;
     proto_item *sig_name_item;
-    uint16_t    length;
+    unsigned    length;
     uint8_t     alg_id;
     uint8_t     sig_id;
-    uint16_t    param_len;
+    unsigned    param_len;
 
     length  = tvb_get_ntohs(tvb, offset);
 
@@ -571,12 +573,12 @@ dissect_signature_algorithm(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
     return length + 2;
 }
 
-static uint16_t
+static unsigned
 dissect_signature_value(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
 {
     proto_item *sv_item;
     proto_tree *sv_tree;
-    uint16_t    length = 0;
+    unsigned    length = 0;
 
     length  = tvb_get_ntohs(tvb, offset);
 
@@ -591,7 +593,7 @@ dissect_signature_value(tvbuff_t *tvb, unsigned offset, proto_tree *tree)
     return length + 2;
 }
 
-static uint16_t
+static unsigned
 dissect_signature(tvbuff_t *tvb, unsigned offset, proto_tree *tree, const char *const label)
 {
     proto_item *ss_item;
@@ -657,7 +659,7 @@ dissect_wai_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t su
         case WAI_SUB_AUTH_ACTIVATION:
         {
             /* Chapter 8.1.4.2.1 WAI Authentication Activation  [ref: 1] */
-            uint16_t offset = 0;
+            unsigned offset = 0;
 
             dissect_flag(tvb, offset, data_tree);
             offset += 1;
@@ -671,7 +673,7 @@ dissect_wai_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t su
         case WAI_SUB_ACCESS_AUTH_REQ:
         {
             /* Chapter 8.1.4.2.2 Access WAI Authentication Request  [ref: 1] */
-            uint16_t offset = 0;
+            unsigned offset = 0;
             uint8_t optional_field;
 
             optional_field = tvb_get_uint8(tvb, 0) & FLAG_BIT3;
@@ -696,7 +698,7 @@ dissect_wai_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t su
         case WAI_SUB_ACCESS_AUTH_RESP:
         {
             /* Chapter 8.1.4.2.5 Access WAI Authentication Response  [ref: 1] */
-            uint16_t offset = 0;
+            unsigned offset = 0;
             uint8_t optional_field;
 
             optional_field = tvb_get_uint8(tvb, 0) & FLAG_BIT3;
@@ -727,7 +729,7 @@ dissect_wai_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t su
         case WAI_SUB_CERT_AUTH_REQ:
         {
             /* Chapter 8.1.4.2.3 Certificate Authentication Request  [ref: 1] */
-            uint16_t offset = 0;
+            unsigned offset = 0;
             uint8_t optional_field;
 
             optional_field = tvb_get_uint8(tvb, 0) & FLAG_BIT3;
@@ -746,7 +748,7 @@ dissect_wai_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t su
         case WAI_SUB_CERT_AUTH_RESP:
         {
             /* Chapter 8.1.4.2.4 Certificate Authentication Response  [ref: 1] */
-            uint16_t offset = 0;
+            unsigned offset = 0;
 
             dissect_addid(tvb, offset, data_tree);
             offset += 12;
@@ -816,7 +818,7 @@ dissect_wai_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint8_t su
         case WAI_SUB_MULTICAST_ANNOUNCE:
         {
             /* Chapter 8.1.4.4.1 Multicast Key/STAKey Announcement [ref: 1] */
-            uint16_t offset = 0;
+            unsigned offset = 0;
 
             dissect_flag(tvb, offset, data_tree);
             offset += 1;
