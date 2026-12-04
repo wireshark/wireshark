@@ -9,6 +9,7 @@
 
 #include <config.h>
 #include <epan/packet.h>
+#include <epan/exceptions.h>
 #include <epan/expert.h>
 #include <epan/tfs.h>
 #include <epan/proto_data.h>
@@ -1558,8 +1559,7 @@ dissect_attr_ndp(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t attr
         ett_type_status, ndp_type_status_fields, ENC_LITTLE_ENDIAN);
 
     uint8_t bits_type = tvb_get_bits8(tvb, sub_offset * 8 + 4, 4);
-    uint8_t bit_offset = (sub_offset * 8) + 4;
-    uint8_t bits_status = tvb_get_bits8(tvb, bit_offset, 4);
+    uint8_t bits_status = tvb_get_bits8(tvb, sub_offset * 8, 4);
     sub_offset++;
     proto_tree_add_item(attr_tree, hf_nan_reason_code, tvb, sub_offset, 1, ENC_BIG_ENDIAN);
     sub_offset++;
@@ -1621,8 +1621,7 @@ dissect_attr_ndpe(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t att
     offset += 4;
     dissected_len += 4;
     uint8_t bits_type = tvb_get_bits8(tvb, offset * 8 + 4, 4);
-    uint32_t bit_offset = (offset * 8) + 4;
-    uint8_t bits_status = tvb_get_bits8(tvb, bit_offset, 4);
+    uint8_t bits_status = tvb_get_bits8(tvb, offset * 8, 4);
 
     proto_tree_add_item(attr_tree, hf_nan_reason_code, tvb, offset + 1, 1, ENC_BIG_ENDIAN);
     proto_tree_add_item(attr_tree, hf_nan_attr_ndp_initiator, tvb, offset + 2, 6, ENC_NA);
@@ -2237,8 +2236,13 @@ nan_dissect_nested_ie(tvbuff_t* ie_tvb, packet_info* pinfo, proto_tree* tree,
         return;
     }
     p_set_proto_depth(pinfo, proto_nan, depth + 1);
-    dissector_try_uint_with_data(ie_handle_table, tag, ie_tvb, pinfo, tree, true, field_data);
-    p_set_proto_depth(pinfo, proto_nan, depth);
+    TRY {
+        dissector_try_uint_with_data(ie_handle_table, tag, ie_tvb, pinfo, tree, true, field_data);
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_nan, depth);
+    }
+    ENDTRY;
 }
 
 static void
