@@ -95057,6 +95057,35 @@ class TestDissectJxta:
             ), encoding='utf-8', env=test_env, timeout=120)
         assert stdout.splitlines() == ['1', '2']
 
+    def test_jxta_trailing_partial_message(self, cmd_tshark, capture_file, test_env):
+        '''jxta_partial.pcap.gz holds three UDP datagrams, each with a
+        complete message and a trailing partial one (see "JXTA: Do not
+        assert on a trailing partial message" and "JXTA: Stop scanning a
+        message on an incomplete names table or element"): a version 1
+        message cut after the version, a version 2 message cut inside its
+        names table and one cut before the element count. A datagram
+        cannot be reassembled, so the complete message is dissected and the
+        rest is ignored without an assertion (it used to fail on
+        tree_offset == offset). Each datagram shows its one message (the
+        version, the names and the element count of the complete one), and
+        the output is the same in one and two passes.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('jxta_partial.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-ejxta.message.version', '-ejxta.message.names',
+                    '-ejxta.message.names.name', '-ejxta.message.elements',
+                    '-e_ws.malformed', '-e_ws.expert.message', '-E', 'occurrence=a',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert [l.split('\t') for l in outputs[0].splitlines()] == [
+            ['1', 'JXTA', '0', '0', '', '1', '', ''],
+            ['2', 'JXTA', '0', '0', '', '1', '', ''],
+            ['3', 'JXTA', '1', '2', 'ab,x', '0', '', ''],
+        ]
+
 
 class TestDissectK12:
     '''The K12 dissector reached through Exported PDU from the synthetic
