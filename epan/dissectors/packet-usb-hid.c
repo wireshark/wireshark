@@ -3768,6 +3768,10 @@ parse_report_descriptor(report_descriptor_t *rdesc)
         if (size == 3)  /* HID spec: 6.2.2.2 - Short Items */
             size = 4;
 
+        /* The item data must be inside the descriptor */
+        if (size >= (unsigned)rdesc->desc_length - (unsigned)i)
+            goto err;
+
         switch (type)
         {
             case USBHID_ITEMTYPE_MAIN:
