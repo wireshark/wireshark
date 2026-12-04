@@ -116851,6 +116851,36 @@ class TestDissectNetrom:
                 'netrom.dst == "KEEPLI"') == [11, 12, 13, 14]
 
 
+class TestDissectNetsync:
+    '''Monotone Netsync of the synthetic capture netsync_size.pcapng.gz:
+    Exported PDU records for the "netsync" dissector.'''
+
+    def test_netsync_bad_size(self, cmd_tshark, capture_file, test_env):
+        '''Frame 1 has two messages whose sizes (0xfffffffe and 0xfffffff5)
+        are larger than the data: the first gets the netsync.bad_size
+        expert info and the loop ends instead of running until the core
+        gives up ("NetSync: Check the PDU size against the remaining
+        data"; each record cost seconds before). Frames 2 and 3 (one and
+        two valid messages) have no error and in frame 4 the second message
+        has the bad size 0xfffffff5 after a valid one. One pass and two
+        passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('netsync_size.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-enetsync.command', '-enetsync.size',
+                    '-enetsync.bad_size',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            assert stdout.splitlines() == [
+                '1\t0x07\t4294967294\t1',
+                '2\t0x07\t2\t',
+                '3\t0x07,0x07\t2,2\t',
+                '4\t0x07,0x07\t2,4294967285\t1',
+            ]
+        assert results[0] == results[1]
+
+
 class TestDissectNfapi:
     '''nFAPI (small cell PHY API, P4/P5 and P7 messages) from the synthetic
     capture nfapi_coverage.pcap.gz. The frames are Exported PDU records
