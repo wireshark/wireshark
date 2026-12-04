@@ -178779,6 +178779,39 @@ class TestDissectWireguard:
             ), encoding='utf-8', env=test_env, timeout=120)
         assert 'This is a Keepalive message' in stdout
 
+    def test_wireguard_session_limit(self, cmd_tshark, capture_file, test_env):
+        '''wireguard_robust.pcap.gz: 20 Handshake Initiations with one sender
+        index (frames 1-20), the Handshake Response for it (21) and three
+        Keepalives for that index (22-24). The sessions kept per sender
+        index are limited to 16 ("WireGuard: Bound the sessions kept per
+        sender index"); the limit itself is not reachable with a small
+        capture, so this checks that everything still decodes: each
+        initiation is a stream of its own, the response is linked to the
+        last initiation (frames 20 and 21) and the Keepalives belong to its
+        stream (19). One pass and -2 differ only in the forward link of
+        frame 20.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wireguard_robust.pcap.gz'),
+                    '-Y', 'wg', '-Tfields', '-eframe.number', '-ewg.type', '-ewg.stream',
+                    '-ewg.response_in', '-ewg.response_to',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append([l.split('\t') for l in stdout.splitlines()])
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wireguard_robust.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00600000',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout == ''
+        first, second = results
+        assert len(first) == 24
+        assert [r[:3] for r in first] == (
+            [[str(i + 1), '1', str(i)] for i in range(20)] + [['21', '2', '19']] +
+            [[str(i), '4', '19'] for i in (22, 23, 24)])
+        assert first[20][4] == '20' and all(r[3] == '' for r in first)
+        assert second[19][3] == '21'
+        assert second[:19] == first[:19] and second[20:] == first[20:]
+
 
 class TestDissectWisun:
     def test_wisun_protocols(self, cmd_tshark, capture_file, test_env):
