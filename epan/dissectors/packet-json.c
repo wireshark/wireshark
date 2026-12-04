@@ -2090,6 +2090,29 @@ jsonplus_normalize_array_path(wmem_allocator_t *pool, const char *path)
 	return wmem_strbuf_finalize(norm_buf);
 }
 
+/* Copy a key from the JSON text, at most JSON_MAX_PATH_LEN bytes of it:
+ * the copy becomes a path component. */
+static char *
+jsonplus_bound_key(wmem_allocator_t *pool, const char *str, int len)
+{
+	if (len < 0)
+		len = 0;
+	if (len > JSON_MAX_PATH_LEN)
+		len = JSON_MAX_PATH_LEN;
+	return wmem_strndup(pool, str, (size_t)len);
+}
+
+/* Build the path of array element i below parent (which may be NULL). */
+static char *
+jsonplus_elem_path(wmem_allocator_t *pool, const char *parent, int i)
+{
+	if (parent == NULL)
+		return wmem_strdup_printf(pool, "[%d]", i);
+	if (strlen(parent) > JSON_MAX_PATH_LEN)
+		return wmem_strdup_printf(pool, JSON_PATH_TOO_LONG "[%d]", i);
+	return wmem_strdup_printf(pool, "%s[%d]", parent, i);
+}
+
 /*
  * Build JSON path from current position
  * path_parts: array of path components (ie., ["user", "profile", "age"])
@@ -2112,13 +2135,17 @@ jsonplus_build_json_path(wmem_allocator_t *pool, const char **path_parts, int de
 		if (i > 0) {
 			wmem_strbuf_append_c(path_buf, '.');
 		}
-		wmem_strbuf_append(path_buf, path_parts[i]);
-		/* Bound the path, it is copied for every node */
-		if (wmem_strbuf_get_len(path_buf) > JSON_MAX_PATH_LEN) {
-			wmem_strbuf_truncate(path_buf, JSON_MAX_PATH_LEN);
+		/* Bound the path, it is copied for every node: append only
+		 * what fits */
+		size_t cur_len = wmem_strbuf_get_len(path_buf);
+		size_t part_len = strlen(path_parts[i]);
+		if (cur_len + part_len > JSON_MAX_PATH_LEN) {
+			if (cur_len < JSON_MAX_PATH_LEN)
+				wmem_strbuf_append_len(path_buf, path_parts[i], JSON_MAX_PATH_LEN - cur_len);
 			wmem_strbuf_append(path_buf, "...");
 			break;
 		}
+		wmem_strbuf_append_len(path_buf, path_parts[i], part_len);
 	}
 
 	return wmem_strbuf_finalize(path_buf);
@@ -2874,7 +2901,7 @@ static int jsonplus_dissect_dict_object_field(tvbuff_t *tvb, proto_tree *tree, p
 				continue;
 			}
 
-			char *key_str = wmem_strndup(pool,
+			char *key_str = jsonplus_bound_key(pool,
 				json_buf + key_token->start,
 				key_token->end - key_token->start);
 
@@ -2917,7 +2944,7 @@ static int jsonplus_dissect_dict_object_field(tvbuff_t *tvb, proto_tree *tree, p
 			continue;
 		}
 
-		char *key_str = wmem_strndup(pool,
+		char *key_str = jsonplus_bound_key(pool,
 			json_buf + key_token->start,
 			key_token->end - key_token->start);
 
@@ -2986,8 +3013,7 @@ static int jsonplus_dissect_dict_array_field(tvbuff_t *tvb, proto_tree *tree, pa
 
 			if (path_depth > 0) {
 				// Construct path like items[5] from parent items
-				elem_path = wmem_strdup_printf(pool, "%s[%d]",
-					path_parts[path_depth - 1], i);
+				elem_path = jsonplus_elem_path(pool, path_parts[path_depth - 1], i);
 			} else {
 				elem_path = wmem_strdup_printf(pool, "[%d]", i);
 			}
@@ -3038,7 +3064,7 @@ static int jsonplus_dissect_dict_array_field(tvbuff_t *tvb, proto_tree *tree, pa
 
 		if (path_depth > 0) {
 			// Construct path like items[5] from parent item
-			elem_path = wmem_strdup_printf(pool, "%s[%d]", parent_path_backup, i);
+			elem_path = jsonplus_elem_path(pool, parent_path_backup, i);
 		} else {
 			elem_path = wmem_strdup_printf(pool, "[%d]", i);
 		}
@@ -3133,7 +3159,7 @@ static int jsonplus_display_json_tree_dict(tvbuff_t *tvb, proto_tree *tree, pack
 				continue;
 			}
 
-			char *key_str = wmem_strndup(pool,
+			char *key_str = jsonplus_bound_key(pool,
 				json_buf + key_token->start,
 				key_token->end - key_token->start);
 
@@ -3292,7 +3318,7 @@ static int jsonplus_display_json_tree_dict(tvbuff_t *tvb, proto_tree *tree, pack
 				continue;
 			}
 
-			char *key_str = wmem_strndup(pool,
+			char *key_str = jsonplus_bound_key(pool,
 				json_buf + key_token->start,
 				key_token->end - key_token->start);
 
@@ -3354,7 +3380,7 @@ static int jsonplus_display_json_tree_dict(tvbuff_t *tvb, proto_tree *tree, pack
 
 			/* Construct path like "items[5]" from parent */
 			if (path_depth > 0) {
-				elem_path = wmem_strdup_printf(pool, "%s[%d]", path_parts[path_depth - 1], i);
+				elem_path = jsonplus_elem_path(pool, path_parts[path_depth - 1], i);
 			} else {
 				elem_path = wmem_strdup_printf(pool, "[%d]", i);
 			}
