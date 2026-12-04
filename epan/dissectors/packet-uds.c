@@ -3263,9 +3263,7 @@ dissect_uds_internal(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint16
             proto_tree_add_item_ret_uint( uds_tree, hf_uds_roe_subfunction, tvb, offset, 1, ENC_BIG_ENDIAN, &eventTypeSubFunc);
             proto_tree_add_item( uds_tree, hf_uds_roe_store_flag, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            col_add_fstr( pinfo->cinfo, COL_INFO, "%s %s : %s"
-                        , sid & UDS_REPLY_MASK ? "Replay " : "Request"
-                        , val_to_str_const( UDS_SERVICES_ROE, _uds_services, "")
+            col_append_fstr( pinfo->cinfo, COL_INFO, " : %s"
                         , val_to_str_const( eventTypeSubFunc & UDS_ROE_SUBFUNC_MASK, uds_roe_types, "Unknown subfunction"));
             if( sid & UDS_REPLY_MASK)
             {
