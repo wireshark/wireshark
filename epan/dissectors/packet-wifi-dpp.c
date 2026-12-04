@@ -305,11 +305,13 @@ dissect_wifi_dpp_attributes(packet_info *pinfo _U_, proto_tree *tree,
 
     switch (attribute_id) {
     case DPP_STATUS:
+      if (attribute_len < 1)
+        break;
       status = tvb_get_uint8(tvb, offset);
       proto_item_append_text(si, ": %s", val_to_str(pinfo->pool, status,
                                          dpp_status_codes,
                                          "Unknown (%u)"));
-      proto_tree_add_item(specific_attr, hf_wifi_dpp_status, tvb, offset, attribute_len, ENC_LITTLE_ENDIAN);
+      proto_tree_add_item(specific_attr, hf_wifi_dpp_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
       break;
 
     case DPP_INITIATOR_BOOTSTRAPPING_KEY_HASH:
@@ -438,7 +440,7 @@ dissect_wifi_dpp_public_action(tvbuff_t *tvb, packet_info *pinfo,
   unsigned remaining_len;
   proto_item *dpp_item;
   proto_tree *dpp_tree, *attr_tree;
-  uint16_t attributes_len;
+  unsigned attributes_len;
   int offset = 0;
 
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "wifi_dpp");
@@ -603,6 +605,15 @@ get_wifi_dpp_tcp_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset,
   unsigned pkt_len;
 
   pkt_len = tvb_get_ntohl(tvb, offset);
+
+  /*
+   * Adding the length field to a length near the top of the range
+   * would wrap, possibly to 0, which tcp_dissect_pdus() takes as a
+   * request for one more segment. Return a length below the header
+   * length instead, which it reports as malformed.
+   */
+  if (pkt_len > UINT_MAX - 4)
+    return 1;
 
   return pkt_len + 4;
 }
