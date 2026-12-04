@@ -176055,6 +176055,38 @@ class TestDissectVsomeip:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['59\t0\t010203', '60\t1\t0908']
 
+    def test_vsomeip_routing_info_sizes(self, cmd_tshark, capture_file, test_env):
+        '''vsomeip_robust.pcap.gz holds ROUTING_INFO and OFFERED_SERVICES
+        _RESPONSE messages ("vSomeIP: Skip whole routing info sub-commands
+        and check sizes"). Frame 1: an unknown sub-command whose size covers
+        the 200 octet message and whose body looks like 40
+        sub-commands: one sub-command with one Unparsed item of 195 octets.
+        Frame 2: an unknown sub-command with a 7 octet body that looks like
+        an ADD_CLIENT, then a real ADD_CLIENT: two sub-commands, the body
+        of the first is one Unparsed item. Frames 3 and 4: an instances size
+        larger than the rest of the message gives the "bad size" expert
+        info (frame 3 first has a valid entry). One pass and two passes
+        give the same.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('vsomeip_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-evsomeip.routing_info.subcommand',
+                    '-evsomeip.routing_info.size', '-evsomeip.routing_info.client',
+                    '-evsomeip.unparsed', '-evsomeip.bad_size',
+                    '-Eoccurrence=a', '-Eaggregator=,',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+            rows = {r[0]: r[1:] for r in (l.split('\t') for l in stdout.splitlines())}
+            assert list(rows) == ['1', '2', '3', '4']
+            assert rows['1'][:3] == ['0x10', '195', '']
+            assert len(rows['1'][3]) == 195 * 2 and rows['1'][3].startswith('10be000000')
+            assert rows['1'][4] == ''
+            assert rows['2'] == ['0x10,0x00', '7,2', '0x0101', '00020000000101', '']
+            assert rows['3'] == ['', '', '', '0001020304050607,01ffffffff0000000000000000', '1']
+            assert rows['4'] == ['', '', '', '01ffffffff0000000000000000', '1']
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectVssmonitoring:
     '''VSS Monitoring Ethernet trailers (heuristic dissector on eth.trailer,
