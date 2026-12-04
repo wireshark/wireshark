@@ -154,6 +154,8 @@ typedef enum
  *
  * serialize
  *    - stores the size of _MEMBER type in case of the M_TYPE_ARRAY and M_VAR_TARRAY,
+ *    - the size of _MEMBER for the CSN_UINT, CSN_UINT_LH, CSN_UINT_OFFSET, and
+ *      CSN_SPLIT_BITS types, so that the value is stored with the size of _MEMBER,
  *    - the address of the function which is provided by the M_SERIALIZE type.
  ******************************************************************************************/
 
@@ -293,6 +295,23 @@ int16_t csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* p
         {CSN_NEXT_EXIST_LH, _NoOfExisting, {(void*)1}, offsetof(_STRUCT, _MEMBER), true, #_MEMBER, NULL, 0, _HF_PTR, NULL, NULL}
 
 /******************************************************************************
+ * CSN_UINT_SIZE(Par1, Par2, Par3)
+ * The size of an integer member for M_UINT and similar macros. The value is
+ * stored with the size of the member, which must be 1, 2, or 4 bytes and wide
+ * enough for the number of bits; otherwise the array size is negative and the
+ * compiler reports an error.
+ *      Par1: C structure name
+ *      Par2: C structure element name
+ *      Par3: number of bits used to code the element
+ *****************************************************************************/
+#define CSN_MEMBER_SIZE(_STRUCT, _MEMBER) sizeof(((_STRUCT*)0)->_MEMBER)
+#define CSN_UINT_SIZE(_STRUCT, _MEMBER, _BITS)\
+        (CSN_MEMBER_SIZE(_STRUCT, _MEMBER) + 0 * sizeof(char[\
+          ((CSN_MEMBER_SIZE(_STRUCT, _MEMBER) == 1 || CSN_MEMBER_SIZE(_STRUCT, _MEMBER) == 2 ||\
+            CSN_MEMBER_SIZE(_STRUCT, _MEMBER) == 4) &&\
+           (_BITS) <= 8 * CSN_MEMBER_SIZE(_STRUCT, _MEMBER)) ? 1 : -1]))
+
+/******************************************************************************
  * M_UINT(Par1, Par2, Par3, Par4)
  * Defines an integer number.
  *      Par1: C structure name
@@ -301,7 +320,7 @@ int16_t csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* p
  *      Par4: pointer to the header field
  *****************************************************************************/
 #define M_UINT(_STRUCT, _MEMBER, _BITS, _HF_PTR)\
-        {CSN_UINT, _BITS, {0}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, 0, _HF_PTR, NULL, NULL}
+        {CSN_UINT, _BITS, {0}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, CSN_UINT_SIZE(_STRUCT, _MEMBER, _BITS), _HF_PTR, NULL, NULL}
 
 /******************************************************************************
  * M_UINT_SPLIT(Par1, Par2, Par3, Par4)
@@ -313,7 +332,7 @@ int16_t csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* p
  *      Par4: pointer to the header field
  *****************************************************************************/
 #define M_SPLIT_BITS(_STRUCT, _MEMBER, _SPEC, _BITS, _HF_PTR)\
-        {CSN_SPLIT_BITS, _BITS, {_SPEC}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, 0, _HF_PTR, NULL, NULL}
+        {CSN_SPLIT_BITS, _BITS, {_SPEC}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, CSN_UINT_SIZE(_STRUCT, _MEMBER, _BITS), _HF_PTR, NULL, NULL}
 
 /******************************************************************************
  * M_NULL_SPLIT(Par1, Par2, Par3, Par4)
@@ -334,7 +353,7 @@ int16_t csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* p
  * Covers the case {null | 0 | 1 < IE >}
  *****************************************************************************/
 #define M_UINT_OR_NULL(_STRUCT, _MEMBER, _BITS, _HF_PTR)\
-        {CSN_UINT, _BITS, {0}, offsetof(_STRUCT, _MEMBER), true, #_MEMBER, NULL, 0, _HF_PTR, NULL, NULL}
+        {CSN_UINT, _BITS, {0}, offsetof(_STRUCT, _MEMBER), true, #_MEMBER, NULL, CSN_UINT_SIZE(_STRUCT, _MEMBER, _BITS), _HF_PTR, NULL, NULL}
 
 /******************************************************************************
  * M_UINT_LH(Par1, Par2, Par3, Par4)
@@ -344,7 +363,7 @@ int16_t csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* p
  * received CSN.1 message
  *****************************************************************************/
 #define M_UINT_LH(_STRUCT, _MEMBER, _BITS, _HF_PTR)\
-        {CSN_UINT_LH, _BITS, {0}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, 0, _HF_PTR, NULL, NULL}
+        {CSN_UINT_LH, _BITS, {0}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, CSN_UINT_SIZE(_STRUCT, _MEMBER, _BITS), _HF_PTR, NULL, NULL}
 
 /******************************************************************************
  * M_UINT_OFFSET(Par1, Par2, Par3, Par4)
@@ -355,7 +374,7 @@ int16_t csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* p
  *      Par4: value added to the returned integer (offset)
  *****************************************************************************/
 #define M_UINT_OFFSET(_STRUCT, _MEMBER, _BITS, _OFFSET, _HF_PTR)\
-        {CSN_UINT_OFFSET, _BITS, {.value = _OFFSET}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, 0, _HF_PTR, NULL, NULL}
+        {CSN_UINT_OFFSET, _BITS, {.value = _OFFSET}, offsetof(_STRUCT, _MEMBER), false, #_MEMBER, NULL, CSN_UINT_SIZE(_STRUCT, _MEMBER, _BITS), _HF_PTR, NULL, NULL}
 
 /******************************************************************************
  * M_UINT_ARRAY(Par1, Par2, Par3, Par4)

@@ -30,10 +30,35 @@ static expert_field ei_csn1_more32bits;
 static expert_field ei_csn1_fixed_not_matched;
 static expert_field ei_csn1_stream_not_supported;
 
-#define pvDATA(_pv, _offset) ((void*) ((unsigned char*)_pv + _offset))
-#define pui8DATA(_pv, _offset) ((uint8_t*) pvDATA(_pv, _offset))
-#define pui16DATA(_pv, _offset) ((uint16_t*) pvDATA(_pv, _offset))
-#define pui32DATA(_pv, _offset) ((uint32_t*) pvDATA(_pv, _offset))
+#define pvDATA(_pv, _offset) ((unsigned char*)(_pv) + (_offset))
+
+/*
+ * Store an unsigned integer in host byte order in a structure member of
+ * the given size. For the integer types (M_UINT etc.) the descriptor has
+ * the size of the member. The member can be an enum, so copy the bytes
+ * rather than store through a pointer to an integer type.
+ */
+static void
+csn_store_uint(unsigned char *p, unsigned size, uint32_t value)
+{
+  switch (size)
+  {
+    case 1:
+      *p = (uint8_t)value;
+      break;
+    case 2:
+    {
+      uint16_t ui16 = (uint16_t)value;
+      memcpy(p, &ui16, sizeof ui16);
+      break;
+    }
+    case 4:
+      memcpy(p, &value, sizeof value);
+      break;
+    default:
+      DISSECTOR_ASSERT_NOT_REACHED();
+  }
+}
 
 /* used to tag existence of next element in variable length lists */
 #define STANDARD_TAG 1
@@ -156,8 +181,6 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
   int   remaining_bits_len = ar->remaining_bits_len;
   int   bit_offset         = ar->bit_offset;
   uint8_t*  pui8 = NULL;
-  uint16_t* pui16;
-  uint32_t* pui32;
   uint8_t Tag = STANDARD_TAG;
 
   /* Negative number definitely indicates an error */
@@ -174,7 +197,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
       {
         if (remaining_bits_len > 0)
         {
-          pui8  = pui8DATA(data, pDescr->offset);
+          pui8  = pvDATA(data, pDescr->offset);
 
           *pui8 = tvb_get_bits8(tvb, bit_offset, 1);
           proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, 1, ENC_BIG_ENDIAN);
@@ -183,7 +206,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         }
         else if(pDescr->may_be_null)
         {
-          pui8  = pui8DATA(data, pDescr->offset);
+          pui8  = pvDATA(data, pDescr->offset);
           *pui8 = 0;
           proto_tree_add_none_format(tree, hf_null_data, tvb, 0, 0, "[NULL data]: %s Not Present", proto_registrar_get_name(*(pDescr->hf_ptr)));
         }
@@ -211,25 +234,9 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
         if (remaining_bits_len >= no_of_bits)
         {
-          if (no_of_bits <= 8)
+          if (no_of_bits <= 32)
           {
-            uint8_t ui8 = tvb_get_bits8(tvb, bit_offset, no_of_bits);
-            pui8  = pui8DATA(data, pDescr->offset);
-            *pui8 = ui8;
-            proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-          }
-          else if (no_of_bits <= 16)
-          {
-            uint16_t ui16 = tvb_get_bits16(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-            pui16  = pui16DATA(data, pDescr->offset);
-            memcpy(pui16, &ui16, 2);
-            proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-          }
-          else if (no_of_bits <= 32)
-          {
-            uint32_t ui32 = tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-            pui32  = pui32DATA(data, pDescr->offset);
-            memcpy(pui32, &ui32, 4);
+            csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN));
             proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
           }
           else
@@ -241,21 +248,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         }
         else if(pDescr->may_be_null)
         {
-            if (no_of_bits <= 8)
-            {
-              pui8  = pui8DATA(data, pDescr->offset);
-              *pui8 = 0;
-            }
-            else if (no_of_bits <= 16)
-            {
-              pui16  = pui16DATA(data, pDescr->offset);
-              memset(pui16, 0, 2);
-            }
-            else if (no_of_bits <= 32)
-            {
-              pui32  = pui32DATA(data, pDescr->offset);
-              memset(pui32, 0, 4);
-            }
+            csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, 0);
             proto_tree_add_none_format(tree, hf_null_data, tvb, 0, 0, "[NULL data]: %s Not Present", proto_registrar_get_name(*(pDescr->hf_ptr)));
         }
         else
@@ -273,35 +266,15 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
         if (remaining_bits_len >= no_of_bits)
         {
-          if (no_of_bits <= 8)
+          if (no_of_bits <= 32)
           {
-            uint8_t ui8 = tvb_get_bits8(tvb, bit_offset, no_of_bits);
-            pui8      = pui8DATA(data, pDescr->offset);
-            *pui8     = ui8 + (uint8_t)pDescr->descr.value;
+            uint32_t raw = tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
+            uint32_t value = raw + pDescr->descr.value;
 
+            csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, value);
             proto_tree_add_uint_bits_format_value(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits,
-                                                  *pui8, ENC_BIG_ENDIAN, "%u (Raw %u + Offset %u)", *pui8, ui8,
-                                                  (uint8_t) pDescr->descr.value);
-          }
-          else if (no_of_bits <= 16)
-          {
-            uint16_t ui16 = tvb_get_bits16(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN) + (uint16_t)pDescr->descr.value;
-            pui16       = pui16DATA(data, pDescr->offset);
-            memcpy(pui16, &ui16, 2);
-
-            proto_tree_add_uint_bits_format_value(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits,
-                                                  *pui16, ENC_BIG_ENDIAN, "%u (Raw %u + Offset %u)", *pui16, ui16,
-                                                  (uint16_t) pDescr->descr.value);
-          }
-          else if (no_of_bits <= 32)
-          {
-            uint32_t ui32 = tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN) + (uint16_t)pDescr->descr.value;
-            pui32       = pui32DATA(data, pDescr->offset);
-            memcpy(pui32, &ui32, 4);
-
-            proto_tree_add_uint_bits_format_value(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits,
-                                                  *pui32, ENC_BIG_ENDIAN, "%u (Raw %u + Offset %u)", *pui32, ui32,
-                                                  (uint16_t) pDescr->descr.value);
+                                                  value, ENC_BIG_ENDIAN, "%u (Raw %u + Offset %u)", value, raw,
+                                                  pDescr->descr.value);
           }
           else
           {
@@ -327,9 +300,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         {
           if (no_of_bits <= 8)
           {
-            uint8_t ui8 = tvb_get_masked_bits8(tvb, bit_offset, no_of_bits);
-            pui8      = pui8DATA(data, pDescr->offset);
-            *pui8     = ui8;
+            csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, tvb_get_masked_bits8(tvb, bit_offset, no_of_bits));
             proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
 
           }
@@ -355,22 +326,9 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
           uint64_t value;
 
           proto_tree_add_split_bits_item_ret_val(tree, *pDescr->hf_ptr, tvb, bit_offset, pDescr->descr.crumb_spec, &value);
-          if (no_of_value_bits <= 8)
+          if (no_of_value_bits <= 32)
           {
-            pui8      = pui8DATA(data, pDescr->offset);
-            *pui8     = (uint8_t)value;
-          }
-          else if (no_of_value_bits <= 16)
-          {
-            uint16_t ui16 = (uint16_t) value;
-            pui16       = pui16DATA(data, pDescr->offset);
-            memcpy(pui16, &ui16, 2);
-          }
-          else if (no_of_value_bits <= 32)
-          {
-            uint32_t ui32 = (uint32_t) value;
-            pui32       = pui32DATA(data, pDescr->offset);
-            memcpy(pui32, &ui32, 4);
+            csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, (uint32_t)value);
           }
           else
           {
@@ -411,7 +369,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         if (pDescr->value != 0)
         { /* nCount specified by a reference to field holding value i.e. M_VAR_UINT_ARRAY(...)
            * the count field is a uint8_t, like the other count fields */
-          nCount = *pui8DATA(data, nCount);
+          nCount = *pvDATA(data, nCount);
           if (pDescr->aux_fn != NULL && nCount > (uint16_t)(uintptr_t)pDescr->aux_fn)
           { /* the count comes from the stream; more elements than the array holds */
             return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
@@ -423,7 +381,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
           remaining_bits_len -= (no_of_bits * nCount);
           if (no_of_bits <= 8)
           {
-            pui8 = pui8DATA(data, pDescr->offset);
+            pui8 = pvDATA(data, pDescr->offset);
             while (nCount > 0)
             {
               pi = proto_tree_add_bits_ret_val(tree, *(pDescr->hf_ptr), tvb,
@@ -466,14 +424,14 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         uint16_t     nSize  = (uint16_t)(int32_t)pDescr->value;
         int i =0;
 
-        pui8 = pui8DATA(data, pDescr->offset);
+        pui8 = pvDATA(data, pDescr->offset);
         if (pDescr->type == CSN_VARIABLE_TARRAY)
         { /* Count specified in field */
-          nCount = *pui8DATA(data, pDescr->i);
+          nCount = *pvDATA(data, pDescr->i);
         }
         else if (pDescr->type == CSN_VARIABLE_TARRAY_OFFSET)
         { /* Count specified in field */
-          nCount = *pui8DATA(data, pDescr->i);
+          nCount = *pvDATA(data, pDescr->i);
           /*  nCount--; the 1 offset is already taken into account in CSN_UINT_OFFSET */
         }
         if (pDescr->type != CSN_TYPE_ARRAY && nCount > (int16_t)(uintptr_t)pDescr->aux_fn)
@@ -602,7 +560,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
             descr[0]      = pChoice->descr;
             memset(&descr[1], 0x00, sizeof(CSN_DESCR));
             descr[1].type = CSN_END;
-            pui8          = pui8DATA(data, pDescr->offset);
+            pui8          = pvDATA(data, pDescr->offset);
             *pui8         = i;
 
             if (pDescr->sz)
@@ -753,7 +711,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         }
 
         /* Assign UnionType */
-        pui8  = pui8DATA(data, pDescr->offset);
+        pui8  = pvDATA(data, pDescr->offset);
         *pui8 = t_index;
 
         /* script index to continue on, limited in case we do not have a power of 2 */
@@ -764,7 +722,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
           case CSN_BIT:
           {
-            pui8  = pui8DATA(data, pDescr->offset);
+            pui8  = pvDATA(data, pDescr->offset);
 
             proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, 1, ENC_BIG_ENDIAN);
 
@@ -791,28 +749,10 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
             uint8_t no_of_bits = (uint8_t) pDescr->i;
             if (remaining_bits_len >= no_of_bits)
             {
-              if (no_of_bits <= 8)
+              if (no_of_bits <= 32)
               {
-                uint8_t ui8 = tvb_get_bits8(tvb, bit_offset, no_of_bits);
-                pui8      = pui8DATA(data, pDescr->offset);
-                *pui8     = ui8;
+                csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN));
                 proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-
-              }
-              else if (no_of_bits <= 16)
-              {
-                uint16_t ui16 = tvb_get_bits16(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-                pui16       = pui16DATA(data, pDescr->offset);
-                memcpy(pui16, &ui16, 2);
-                proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-              }
-              else if (no_of_bits <= 32)
-              {
-                uint32_t ui32 = tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-                pui32       = pui32DATA(data, pDescr->offset);
-                memcpy(pui32, &ui32, 4);
-                proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
-
               }
               else
               {
@@ -836,26 +776,15 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
             if (remaining_bits_len >= no_of_bits)
             {
-              if (no_of_bits <= 8)
+              if (no_of_bits <= 32)
               {
-                uint8_t ui8 = tvb_get_bits8(tvb, bit_offset, no_of_bits);
-                pui8      = pui8DATA(data, pDescr->offset);
-                *pui8     = ui8 + (uint8_t)pDescr->descr.value;
-                proto_tree_add_uint_bits_format_value(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ui8, ENC_BIG_ENDIAN, "%d", ui8);
-              }
-              else if (no_of_bits <= 16)
-              {
-                uint16_t ui16 = tvb_get_bits16(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN) + (uint16_t)pDescr->descr.value;
-                pui16       = pui16DATA(data, pDescr->offset);
-                memcpy(pui16, &ui16, 2);
-                proto_tree_add_uint_bits_format_value(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ui16, ENC_BIG_ENDIAN, "%d", ui16);
-              }
-              else if (no_of_bits <= 32)
-              {
-                uint32_t ui32 = tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN) + (uint16_t)pDescr->descr.value;
-                pui32       = pui32DATA(data, pDescr->offset);
-                memcpy(pui32, &ui32, 4);
-                proto_tree_add_uint_bits_format_value(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ui32, ENC_BIG_ENDIAN, "%d", ui32);
+                uint32_t raw = tvb_get_bits32(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
+                uint32_t value = raw + pDescr->descr.value;
+
+                csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, value);
+                proto_tree_add_uint_bits_format_value(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits,
+                                                      value, ENC_BIG_ENDIAN, "%u (Raw %u + Offset %u)", value, raw,
+                                                      pDescr->descr.value);
               }
               else
               {
@@ -881,9 +810,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
             {
               if (no_of_bits <= 8)
               {
-                uint8_t ui8 = tvb_get_masked_bits8(tvb, bit_offset, no_of_bits);
-                pui8      = pui8DATA(data, pDescr->offset);
-                *pui8     = ui8;
+                csn_store_uint(pvDATA(data, pDescr->offset), pDescr->value, tvb_get_masked_bits8(tvb, bit_offset, no_of_bits));
                 proto_tree_add_bits_item(tree, *(pDescr->hf_ptr), tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
               }
               else
@@ -913,7 +840,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
             if (pDescr->value != 0)
             { /* nCount specified by a reference to field holding value i.e. M_VAR_UINT_ARRAY(...)
                * the count field is a uint8_t, like the other count fields */
-              nCount = *pui8DATA(data, nCount);
+              nCount = *pvDATA(data, nCount);
               if (pDescr->aux_fn != NULL && nCount > (uint16_t)(uintptr_t)pDescr->aux_fn)
               { /* the count comes from the stream; more elements than the array holds */
                 return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
@@ -925,7 +852,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
               remaining_bits_len -= (no_of_bits * nCount);
               if (no_of_bits <= 8)
               {
-                pui8 = pui8DATA(data, pDescr->offset);
+                pui8 = pvDATA(data, pDescr->offset);
 
                 while (nCount > 0)
                 {
@@ -940,7 +867,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
               }
               else if (no_of_bits <= 16)
               {
-                pui16 = pui16DATA(data, pDescr->offset);
+                pui8 = pvDATA(data, pDescr->offset);
 
                 while (nCount > 0)
                 {
@@ -948,7 +875,8 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
                                                    bit_offset, no_of_bits,
                                                    &ret_val, ENC_BIG_ENDIAN);
                   proto_item_append_text(pi, " (count %d)", i++);
-                  *pui16++ = (uint16_t)ret_val;
+                  csn_store_uint(pui8, 2, (uint32_t)ret_val);
+                  pui8 += 2;
                   bit_offset += no_of_bits;
                   nCount--;
                 }
@@ -981,15 +909,15 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
             uint16_t     nSize  = (uint16_t)(uint32_t)pDescr->value;
             int i = 0;
 
-            pui8  = pui8DATA(data, pDescr->offset);
+            pui8  = pvDATA(data, pDescr->offset);
 
             if (CSN_VARIABLE_TARRAY == pDescr->type)
             { /* Count specified in field */
-              nCount = *pui8DATA(data, pDescr->i);
+              nCount = *pvDATA(data, pDescr->i);
             }
             else if (CSN_VARIABLE_TARRAY_OFFSET == pDescr->type)
             { /* Count specified in field */
-              nCount = *pui8DATA(data, pDescr->i);
+              nCount = *pvDATA(data, pDescr->i);
               nCount--; /* Offset 1 */
             }
             if (pDescr->type != CSN_TYPE_ARRAY && nCount > (uint16_t)(uintptr_t)pDescr->aux_fn)
@@ -1093,7 +1021,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
       {
         uint8_t fExist;
 
-        pui8  = pui8DATA(data, pDescr->offset);
+        pui8  = pvDATA(data, pDescr->offset);
 
         if (CSN_EXIST_LH == pDescr->type)
         {
@@ -1126,7 +1054,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
       {
         uint8_t isnull;
 
-        pui8  = pui8DATA(data, pDescr->offset);
+        pui8  = pvDATA(data, pDescr->offset);
 
         /* this if-statement represents the M_NEXT_EXIST_OR_NULL description element */
         if ((pDescr->may_be_null) && (remaining_bits_len == 0))
@@ -1178,7 +1106,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
       case CSN_NEXT_EXIST_LH:
       {
         uint8_t isnull;
-        pui8  = pui8DATA(data, pDescr->offset);
+        pui8  = pvDATA(data, pDescr->offset);
 
         /* this if-statement represents the M_NEXT_EXIST_OR_NULL_LH description element */
         if ((pDescr->descr.ptr != NULL) && (remaining_bits_len == 0))
@@ -1233,7 +1161,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         { /* the length field is a uint8_t and cannot hold the length of the bitmap */
           return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
         }
-        *pui8DATA(data, (int16_t)pDescr->descr.value) = (uint8_t) remaining_bits_len; /* length of bitmap == remaining bits */
+        *pvDATA(data, (int16_t)pDescr->descr.value) = (uint8_t) remaining_bits_len; /* length of bitmap == remaining bits */
 
         /*no break -
          * with a length set we have a regular variable length bitmap so we continue */
@@ -1245,7 +1173,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
          * Bit array with length (in bits) specified in parameter (pDescr->descr)
          * The result is right aligned!
          */
-        int16_t no_of_bits = *pui8DATA(data, (int16_t)pDescr->descr.value);
+        int16_t no_of_bits = *pvDATA(data, (int16_t)pDescr->descr.value);
 
         no_of_bits += pDescr->i; /* adjusted by offset */
 
@@ -1272,7 +1200,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         { /* the length field is a uint8_t and cannot hold the length of the bitmap */
           return ProcessError(tree, ar->pinfo, tvb, bit_offset, CSN_ERROR_STREAM_NOT_SUPPORTED, &ei_csn1_stream_not_supported, pDescr);
         }
-        *pui8DATA(data, (int16_t)pDescr->descr.value) = (uint8_t) remaining_bits_len; /* length of bitmap == remaining bits */
+        *pvDATA(data, (int16_t)pDescr->descr.value) = (uint8_t) remaining_bits_len; /* length of bitmap == remaining bits */
 
         /* no break -
          * with a length set we have a regular left aligned variable length bitmap so we continue
@@ -1284,7 +1212,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
          * <N: bit (5)> <bitmap: bit(N + offset)>
          * bit array with length (in bits) specified in parameter (pDescr->descr)
          */
-        int16_t no_of_bits = *pui8DATA(data, (int16_t)pDescr->descr.value);/* Size of bitmap */
+        int16_t no_of_bits = *pvDATA(data, (int16_t)pDescr->descr.value);/* Size of bitmap */
 
         no_of_bits += pDescr->i;/* size adjusted by offset */
 
@@ -1357,7 +1285,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
          *  <count: bit (x)>
          *  <list: octet(count + offset)>
          */
-        int16_t count = *pui8DATA(data, (int16_t)pDescr->descr.value);
+        int16_t count = *pvDATA(data, (int16_t)pDescr->descr.value);
 
         count += pDescr->i; /* Adjusted by offset */
 
@@ -1368,7 +1296,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
         if (count > 0)
         {
-          pui8 = pui8DATA(data, pDescr->offset);
+          pui8 = pvDATA(data, pDescr->offset);
 
           while (count > 0)
           {
@@ -1401,7 +1329,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         uint32_t nSizeArray = (uint32_t)((uintptr_t)pDescr->aux_fn);
         uint8_t ElementCount = 0;
 
-        pui8  = pui8DATA(data, pDescr->offset);
+        pui8  = pvDATA(data, pDescr->offset);
 
         while (existNextElement(tvb, bit_offset, Tag))
         { /* tag control shows existence of next list elements */
@@ -1420,7 +1348,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
           if (no_of_bits <= 8)
             pui8[ElementCount - 1] = tvb_get_bits8(tvb, bit_offset, no_of_bits);
           else
-            pui16DATA(data, pDescr->offset)[ElementCount - 1] = tvb_get_bits16(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN);
+            csn_store_uint(pui8 + 2 * (ElementCount - 1), 2, tvb_get_bits16(tvb, bit_offset, no_of_bits, ENC_BIG_ENDIAN));
 
           if (remaining_bits_len < 0)
           {
@@ -1439,7 +1367,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         remaining_bits_len--;
 
         /* Store the counted number of elements of the array */
-        *pui8DATA(data, (int16_t)pDescr->descr.value) = ElementCount;
+        *pvDATA(data, (int16_t)pDescr->descr.value) = ElementCount;
 
         pDescr++;
         break;
@@ -1454,7 +1382,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         uint32_t nSizeArray = (uint32_t)((uintptr_t)pDescr->aux_fn);
         uint8_t ElementCount = 0;
 
-        pui8 = pui8DATA(data, pDescr->offset);
+        pui8 = pvDATA(data, pDescr->offset);
 
         while (existNextElement(tvb, bit_offset, Tag))
         { /* tag control shows existence of next list elements */
@@ -1508,7 +1436,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         remaining_bits_len --;
 
         /* Store the counted number of elements of the array */
-        *pui8DATA(data, (int16_t)(int32_t)pDescr->i) = ElementCount;
+        *pvDATA(data, (int16_t)(int32_t)pDescr->i) = ElementCount;
 
         pDescr++;
         break;
@@ -1538,7 +1466,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
         proto_item   *ti;
         proto_tree   *test_tree;
 
-        pui8 = pui8DATA(data, pDescr->offset);
+        pui8 = pvDATA(data, pDescr->offset);
 
         do
         { /* get data element */
@@ -1585,7 +1513,7 @@ csnStreamDissector(proto_tree *tree, csnStream_t* ar, const CSN_DESCR* pDescr, t
 
 
         /* Store the count of the array */
-        *pui8DATA(data, pDescr->i) = ElementCount;
+        *pvDATA(data, pDescr->i) = ElementCount;
         Tag = STANDARD_TAG; /* in case it was set to "reversed" */
         pDescr++;
         break;
