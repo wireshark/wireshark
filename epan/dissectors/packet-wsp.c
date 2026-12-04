@@ -1437,6 +1437,10 @@ parameter_value_q (proto_tree *tree, packet_info *pinfo, proto_item *ti, tvbuff_
             val_len_len = 1; \
         } \
         offset += val_len_len + val_len; \
+        /* Bound all reads of the value to the value: a string without \
+         * a terminator in the value throws, it does not run on into the \
+         * following headers. */ \
+        tvb = tvb_new_subset_length(tvb, 0, MIN(offset, tvb_reported_length(tvb))); \
         /* Value with length processing starts HERE \
          * The value lies between val_start and offset: \
          *  - Value Length: Start  = val_start \
