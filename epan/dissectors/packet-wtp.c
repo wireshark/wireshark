@@ -692,7 +692,7 @@ dissect_wtp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool nes
             if (fd_wtp) {
                 /* Reassembled */
                 reassembled_in = fd_wtp->reassembled_in;
-                if (pinfo->num == reassembled_in) {
+                if (pinfo->num == reassembled_in && wsp_tvb) {
                     /* Reassembled in this very packet:
                      * We can safely hand the tvb to the WSP dissector */
                     call_dissector(wsp_handle, wsp_tvb, pinfo, tree);
