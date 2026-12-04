@@ -140,7 +140,7 @@ void except_deinit(void)
  * We don't protext the init level with a mutex, as we only initialize
  * it and de-initialize it once.
  */
-static int init_counter;
+static int init_counter _U_; // Only used w/o NDEBUG (in assert)
 static void unhandled_catcher(except_t *);
 static void (*uh_catcher_ptr)(except_t *) = unhandled_catcher;
 /* We need this 'size_t' cast due to a glitch in GLib where g_malloc was prototyped
