@@ -518,6 +518,8 @@ Dot11DecryptGetSa(
     return (DOT11DECRYPT_SEC_ASSOCIATION *)g_hash_table_lookup(ctx->sa_hash, id);
 }
 
+static void Dot11DecryptCleanSA(void *first_sa);
+
 static PDOT11DECRYPT_SEC_ASSOCIATION
 Dot11DecryptNewSa(const DOT11DECRYPT_SEC_ASSOCIATION_ID *id)
 {
@@ -554,6 +556,8 @@ Dot11DecryptPrependSa(
     return existing_sa;
 }
 
+#define DOT11DECRYPT_MAX_SAS_PER_ID 8
+
 /* Add SA, keep existing (if any). Return pointer to newly inserted (first) SA */
 static PDOT11DECRYPT_SEC_ASSOCIATION
 Dot11DecryptAddSa(
@@ -563,7 +567,18 @@ Dot11DecryptAddSa(
 {
     DOT11DECRYPT_SEC_ASSOCIATION *existing_sa = Dot11DecryptGetSa(ctx, id);
     if (existing_sa != NULL) {
+        unsigned count = 1;
         sa = Dot11DecryptPrependSa(existing_sa, sa);
+        /* Keep at most DOT11DECRYPT_MAX_SAS_PER_ID SAs per ID: every protected
+         * frame that is not decrypted by the first ones walks the whole list.
+         * Free the oldest (the tail). */
+        for (DOT11DECRYPT_SEC_ASSOCIATION *iter = sa; iter != NULL; iter = iter->next) {
+            if (count++ >= DOT11DECRYPT_MAX_SAS_PER_ID && iter->next != NULL) {
+                Dot11DecryptCleanSA(iter->next);
+                iter->next = NULL;
+                break;
+            }
+        }
     } else {
         void *key = g_memdup2(id, sizeof(DOT11DECRYPT_SEC_ASSOCIATION_ID));
         g_hash_table_insert(ctx->sa_hash, key, sa);
@@ -802,6 +817,18 @@ Dot11DecryptCopyBroadcastKey(
     memset(broadcast_sa->wpa.ptk, 0, sizeof(broadcast_sa->wpa.ptk));
     memcpy(DOT11DECRYPT_GET_TK(broadcast_sa->wpa.ptk, broadcast_sa->wpa.akm,
                                broadcast_sa->wpa.pmk_len * 8), gtk, gtk_len);
+    /* Do not add another SA if the newest broadcast SA already holds this GTK:
+     * the same GTK is sent again in every group key handshake. */
+    DOT11DECRYPT_SEC_ASSOCIATION *newest = Dot11DecryptGetSa(ctx, &broadcast_id);
+    if (newest != NULL && newest->validKey &&
+        newest->wpa.key_ver == broadcast_sa->wpa.key_ver &&
+        newest->wpa.akm == broadcast_sa->wpa.akm &&
+        newest->wpa.cipher == broadcast_sa->wpa.cipher &&
+        newest->wpa.ptk_len == broadcast_sa->wpa.ptk_len &&
+        memcmp(newest->wpa.ptk, broadcast_sa->wpa.ptk, sizeof(newest->wpa.ptk)) == 0) {
+        g_free(broadcast_sa);
+        return DOT11DECRYPT_RET_SUCCESS_HANDSHAKE;
+    }
     Dot11DecryptAddSa(ctx, &broadcast_id, broadcast_sa);
     return DOT11DECRYPT_RET_SUCCESS_HANDSHAKE;
 }
