@@ -982,6 +982,7 @@ static uint32_t vsip_ContentTypeSwitchResp(proto_tree *tree, packet_info *pinfo 
    proto_tree_add_item(tree, hf_vsip_ContentTypeSwitchResp_DeviceGUID, tvb, offset, 16, ENC_BIG_ENDIAN);
    offset += 16;
    proto_tree_add_item(tree, hf_vsip_ContentTypeSwitchResp_SwitchResult, tvb, offset, 1, ENC_NA);
+   offset += 1;
 
    return offset - soffset;
 }
