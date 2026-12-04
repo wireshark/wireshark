@@ -17,6 +17,8 @@
 #ifndef PACKET_X509AF_H
 #define PACKET_X509AF_H
 
+#include <epan/packet_info.h>
+
 #define id_at_userCertificate          id_at".36"
 #define id_at_cAcertificate            id_at".37"
 #define id_at_authorityRevocationList  id_at".38"
@@ -56,6 +58,10 @@ unsigned dissect_x509af_AttributeCertificateAssertion(bool implicit_tag _U_, tvb
 int dissect_x509af_Certificate_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tree *tree _U_, void *data _U_);
 
 extern const char* x509af_get_last_algorithm_id(void);
+
+/* Ask the x509af dissector to export the next SubjectPublicKeyInfo of this
+ * frame into *spki (a gnutls_datum_t *). A NULL spki withdraws the request. */
+extern void x509af_request_publickey(packet_info *pinfo, void *spki);
 
 #endif  /* PACKET_X509AF_H */
 

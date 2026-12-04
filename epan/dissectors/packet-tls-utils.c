@@ -23,6 +23,7 @@
 #include <epan/expert.h>
 #include <epan/asn1.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/oids.h>
 #include <epan/secrets.h>
 
@@ -10856,6 +10857,27 @@ ssl_dissect_hnd_encrypted_extensions(ssl_common_dissect_t *hf, tvbuff_t *tvb,
 }
 
 /* Certificate and Certificate Request dissections. {{{ */
+#if defined(HAVE_LIBGNUTLS)
+/* Dissect a certificate and ask the x509af dissector to return the public
+ * key details. The request points to the caller's stack, so withdraw it
+ * however the dissection ends. Kept separate from ssl_dissect_hnd_cert so
+ * that no locals of that function are live across the TRY. */
+static void
+ssl_dissect_cert_with_pubkey(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *asn1_ctx,
+                             proto_tree *tree, int hf_index, packet_info *pinfo,
+                             gnutls_datum_t *spki)
+{
+    x509af_request_publickey(pinfo, spki);
+    TRY {
+        dissect_x509af_Certificate(false, tvb, offset, asn1_ctx, tree, hf_index);
+    }
+    FINALLY {
+        x509af_request_publickey(pinfo, NULL);
+    }
+    ENDTRY;
+}
+#endif
+
 void
 ssl_dissect_hnd_cert(ssl_common_dissect_t *hf, tvbuff_t *tvb, proto_tree *tree,
                      uint32_t offset, uint32_t offset_end, packet_info *pinfo,
@@ -10912,12 +10934,6 @@ ssl_dissect_hnd_cert(ssl_common_dissect_t *hf, tvbuff_t *tvb, proto_tree *tree,
     } else {
         cert_type = CERT_X509;
     }
-
-#if defined(HAVE_LIBGNUTLS)
-    /* Ask the pkcs1 dissector to return the public key details */
-    if (ssl)
-        asn1_ctx.private_data = &subjectPublicKeyInfo;
-#endif
 
     /* TLS 1.3: opaque certificate_request_context<0..2^8-1> */
     if (session->version == TLSV1DOT3_VERSION || session->version == DTLSV1DOT3_VERSION) {
@@ -10985,14 +11001,18 @@ ssl_dissect_hnd_cert(ssl_common_dissect_t *hf, tvbuff_t *tvb, proto_tree *tree,
             }
             offset += 3;
 
-            dissect_x509af_Certificate(false, tvb, offset, &asn1_ctx, subtree, hf->hf.hs_certificate);
 #if defined(HAVE_LIBGNUTLS)
+            /* Only attempt to get the RSA modulus for the first cert. */
             if (is_from_server && ssl && certificate_index == 0) {
+                /* Ask the x509af dissector to return the public key
+                 * details, and withdraw the request (it points to our
+                 * stack) however the dissection ends. */
+                ssl_dissect_cert_with_pubkey(tvb, offset, &asn1_ctx, subtree,
+                        hf->hf.hs_certificate, pinfo, &subjectPublicKeyInfo);
                 ssl_find_private_key_by_pubkey(ssl, &subjectPublicKeyInfo);
-                /* Only attempt to get the RSA modulus for the first cert. */
-                asn1_ctx.private_data = NULL;
-            }
+            } else
 #endif
+            dissect_x509af_Certificate(false, tvb, offset, &asn1_ctx, subtree, hf->hf.hs_certificate);
             offset += cert_length;
             break;
         }
