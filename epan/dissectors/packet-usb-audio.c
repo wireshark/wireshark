@@ -878,6 +878,8 @@ typedef enum {
 typedef struct _audio_conv_info_t {
     /* Mapping from entity ID to its type. */
     usb_audio_entity_t entity_type[256];
+    /* Frame number -> copy of entity_type after the descriptors of that frame */
+    wmem_tree_t *snapshots;
 } audio_conv_info_t;
 
 static int hf_sysex_msg_fragments;
@@ -1141,6 +1143,7 @@ static audio_conv_info_t*
 allocate_audio_conv_info(void)
 {
     audio_conv_info_t *info = wmem_new(wmem_file_scope(), audio_conv_info_t);
+    info->snapshots = wmem_tree_new(wmem_file_scope());
     info->entity_type[0] = USB_AUDIO_ENTITY_INTERFACE;
     for (int i = 1; i < 256; i++) {
         info->entity_type[i] = USB_AUDIO_ENTITY_UNKNOWN;
@@ -1149,7 +1152,7 @@ allocate_audio_conv_info(void)
 }
 
 static void
-set_entity_type(urb_info_t *urb, uint8_t id, usb_audio_entity_t type)
+set_entity_type(packet_info *pinfo, urb_info_t *urb, uint8_t id, usb_audio_entity_t type)
 {
     audio_conv_info_t *audio_conv_info = (audio_conv_info_t *)urb->conv->class_data;
     if (!audio_conv_info) {
@@ -1163,18 +1166,41 @@ set_entity_type(urb_info_t *urb, uint8_t id, usb_audio_entity_t type)
 
     /* Only set entity type for valid entity IDs */
     if (id != 0) {
+        usb_audio_entity_t *snapshot;
+
         audio_conv_info->entity_type[id] = type;
+
+        /* Keep the entity types as of this frame, so that requests are
+         * named from the descriptors before them on every pass. */
+        snapshot = (usb_audio_entity_t *)wmem_tree_lookup32(audio_conv_info->snapshots, pinfo->num);
+        if (!snapshot) {
+            snapshot = (usb_audio_entity_t *)wmem_memdup(wmem_file_scope(),
+                    audio_conv_info->entity_type, sizeof(audio_conv_info->entity_type));
+            wmem_tree_insert32(audio_conv_info->snapshots, pinfo->num, snapshot);
+        } else {
+            snapshot[id] = type;
+        }
     }
 }
 
 static usb_audio_entity_t
-get_entity_type(urb_info_t *urb, uint8_t id)
+get_entity_type(packet_info *pinfo, urb_info_t *urb, uint8_t id)
 {
     audio_conv_info_t *audio_conv_info = (audio_conv_info_t *)urb->conv->class_data;
+    usb_audio_entity_t *snapshot;
+
     if (!audio_conv_info || (urb->conv->class_data_type != USB_CONV_AUDIO)) {
         return USB_AUDIO_ENTITY_UNKNOWN;
     }
-    return audio_conv_info->entity_type[id];
+    if (id == 0) {
+        return USB_AUDIO_ENTITY_INTERFACE;
+    }
+    /* The entity types set by the last descriptor before this frame */
+    snapshot = (usb_audio_entity_t *)wmem_tree_lookup32_le(audio_conv_info->snapshots, pinfo->num);
+    if (!snapshot) {
+        return USB_AUDIO_ENTITY_UNKNOWN;
+    }
+    return snapshot[id];
 }
 
 static void
@@ -1410,7 +1436,7 @@ dissect_ac_if_output_terminal(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
 }
 
 static int
-dissect_ac_if_feature_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
+dissect_ac_if_feature_unit(tvbuff_t *tvb, int offset, packet_info *pinfo,
         proto_tree *tree, urb_info_t *urb, uint8_t desc_len)
 {
     int offset_start;
@@ -1465,7 +1491,7 @@ dissect_ac_if_feature_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
     offset_start = offset;
 
     if (!PINFO_FD_VISITED(pinfo)) {
-        set_entity_type(urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_FEATURE_UNIT);
+        set_entity_type(pinfo, urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_FEATURE_UNIT);
     }
     proto_tree_add_item(tree, hf_ac_if_fu_unitid, tvb, offset, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
@@ -1531,7 +1557,7 @@ dissect_ac_if_feature_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
     return offset-offset_start;
 }
 
-static int dissect_ac_if_selector_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_, proto_tree *tree, urb_info_t *urb)
+static int dissect_ac_if_selector_unit(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree, urb_info_t *urb)
 {
     int offset_start;
     uint32_t nrinpins,i;
@@ -1553,7 +1579,7 @@ static int dissect_ac_if_selector_unit(tvbuff_t *tvb, int offset, packet_info *p
     offset_start = offset;
 
     if (!PINFO_FD_VISITED(pinfo)) {
-        set_entity_type(urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_SELECTOR);
+        set_entity_type(pinfo, urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_SELECTOR);
     }
     proto_tree_add_item(tree, hf_ac_if_su_unitid, tvb, offset, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
@@ -1638,7 +1664,7 @@ dissect_ac_if_mixed_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
 }
 
 static int
-dissect_ac_if_clock_source(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
+dissect_ac_if_clock_source(tvbuff_t *tvb, int offset, packet_info *pinfo,
         proto_tree *tree, urb_info_t *urb)
 {
     int offset_start;
@@ -1657,7 +1683,7 @@ dissect_ac_if_clock_source(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
     offset_start = offset;
 
     if (!PINFO_FD_VISITED(pinfo)) {
-        set_entity_type(urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_CLOCK_SOURCE);
+        set_entity_type(pinfo, urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_CLOCK_SOURCE);
     }
     proto_tree_add_item(tree, hf_ac_if_clksrc_id, tvb, offset, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
@@ -1678,7 +1704,7 @@ dissect_ac_if_clock_source(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
 }
 
 static int
-dissect_ac_if_clock_selector(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
+dissect_ac_if_clock_selector(tvbuff_t *tvb, int offset, packet_info *pinfo,
         proto_tree *tree, urb_info_t *urb)
 {
     int    offset_start;
@@ -1691,7 +1717,7 @@ dissect_ac_if_clock_selector(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
     offset_start = offset;
 
     if (!PINFO_FD_VISITED(pinfo)) {
-        set_entity_type(urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_CLOCK_SELECTOR);
+        set_entity_type(pinfo, urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_CLOCK_SELECTOR);
     }
     proto_tree_add_item(tree, hf_ac_if_clksel_id, tvb, offset, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
@@ -1715,7 +1741,7 @@ dissect_ac_if_clock_selector(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
 }
 
 static int
-dissect_ac_if_extension_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
+dissect_ac_if_extension_unit(tvbuff_t *tvb, int offset, packet_info *pinfo,
                              proto_tree *tree, urb_info_t *urb)
 {
     int offset_start;
@@ -1763,7 +1789,7 @@ dissect_ac_if_extension_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
     };
 
     if (!PINFO_FD_VISITED(pinfo)) {
-        set_entity_type(urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_EXTENSION_UNIT);
+        set_entity_type(pinfo, urb, tvb_get_uint8(tvb, offset), USB_AUDIO_ENTITY_EXTENSION_UNIT);
     }
     proto_tree_add_item(tree, hf_ac_if_extunit_id, tvb, offset, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
@@ -1801,7 +1827,7 @@ dissect_ac_if_extension_unit(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
 }
 
 static int
-dissect_as_if_general_body(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
+dissect_as_if_general_body(tvbuff_t *tvb, int offset, packet_info *pinfo,
         proto_tree *tree, urb_info_t *urb)
 {
     int                offset_start;
@@ -1916,7 +1942,7 @@ dissect_as_if_general_body(tvbuff_t *tvb, int offset, packet_info *pinfo _U_,
 
     if (!PINFO_FD_VISITED(pinfo)) {
         // Just to ensure that urb->conv->class_data is set to a audio_conv_info_t
-        set_entity_type(urb, 0, USB_AUDIO_ENTITY_INTERFACE);
+        set_entity_type(pinfo, urb, 0, USB_AUDIO_ENTITY_INTERFACE);
     }
 
     if (urb->conv->interfaceProtocol == AUDIO_PROTOCOL_V1) {
@@ -2560,13 +2586,13 @@ dissect_usb_audio_descriptor(tvbuff_t *tvb, packet_info *pinfo,
 }
 
 static usb_audio_entity_t
-get_addressed_entity_type(urb_info_t *urb)
+get_addressed_entity_type(packet_info *pinfo, urb_info_t *urb)
 {
     usb_audio_entity_t  entity = USB_AUDIO_ENTITY_UNKNOWN;
 
     if (USB_RECIPIENT(urb->usb_trans_info->setup.requesttype) == RQT_SETUP_RECIPIENT_INTERFACE) {
         uint8_t id = (urb->usb_trans_info->setup.wIndex & 0xFF00) >> 8;
-        entity = get_entity_type(urb, id);
+        entity = get_entity_type(pinfo, urb, id);
     }
 
     return entity;
@@ -2616,7 +2642,7 @@ dissect_v1_control(tvbuff_t *tvb, int offset, packet_info *pinfo,
     proto_item         *ti;
     const char         *request_str;
     uint8_t             bRequest;
-    usb_audio_entity_t  entity = get_addressed_entity_type(urb);
+    usb_audio_entity_t  entity = get_addressed_entity_type(pinfo, urb);
     const value_string *control_selector_vals = NULL;
     uint8_t             control_selector;
     const char         *str;
@@ -2713,7 +2739,7 @@ dissect_v2_control_cur_range(tvbuff_t *tvb, int offset, packet_info *pinfo,
 {
     int                 offset_start = offset;
     proto_item         *ti;
-    usb_audio_entity_t  entity = get_addressed_entity_type(urb);
+    usb_audio_entity_t  entity = get_addressed_entity_type(pinfo, urb);
     const value_string *control_selector_vals = NULL;
     uint8_t             control_selector, channel_number;
     parameter_layout_t  layout = PARAMETER_LAYOUT_UNKNOWN;
