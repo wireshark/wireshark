@@ -118030,7 +118030,7 @@ class TestDissectNtsKe:
         assert stdout.count('NTS-KE Record (New Cookie for NTPv4)') == 10000
         assert stdout.count('Next Protocol ID: Unassigned (1)') == 16001
 
-    def test_nts_ke_cookie_frames(self, cmd_tshark, capture_file, test_env):
+    def test_nts_ke_cookie_frames(self, cmd_tshark, features, capture_file, test_env):
         '''nts_ke_cookie_frames.pcapng.gz: the cookie of the NTS-KE record
         in frame 1 is used by 120 NTP client packets (frames 2-121, each with
         a Unique Identifier and a Cookie extension) and by one packet with 20
@@ -118040,6 +118040,8 @@ class TestDissectNtsKe:
         in" list is capped at 100 items per packet, not 360 (fix "NTS-KE:
         Fix quadratic cookie and UID tracking"). The same in one and two
         passes.'''
+        if not features.have_gcrypt_1_10:
+            pytest.skip('Requires libgcrypt 1.10 for CIPHER_MODE_SIV.')
         for passes in ((), ('-2',)):
             out = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('nts_ke_cookie_frames.pcapng.gz'),
