@@ -110421,6 +110421,34 @@ class TestDissectMrpMsrp:
             assert sorted(positions) == expected
 
 
+class TestDissectMrpMvrp:
+    '''MRP-MVRP (ethertype 0x88f5) from the synthetic capture
+    mrp_mvrp_events.pcap.gz: one VID attribute with three values per frame.'''
+
+    def test_mrp_mvrp_three_packed_event(self, cmd_tshark, capture_file, test_env):
+        '''Three events are packed into one octet as a base 6 number, so the
+        octets above 215 are invalid ("MRP-MVRP: Flag ThreePackedEvent bytes
+        above 215"): octet 0x00 (frame 1) and 215 (frame 2, 5/5/5) decode
+        without a warning, 216 (frame 3, first event 6) and 255 (frame 4)
+        have the mrp-mvrp.three_packed_event.invalid expert info. One pass
+        and two passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mrp_mvrp_events.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-emrp-mvrp.three_packed_event',
+                    '-emrp-mvrp.three_packed_event.invalid',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            results.append(stdout)
+            assert stdout.splitlines() == [
+                '1\t0,0,0\t',
+                '2\t5,5,5\t',
+                '3\t6,0,0\t1',
+                '4\t7,0,3\t1',
+            ]
+        assert results[0] == results[1]
+
+
 class TestDissectMsDo:
     '''MS-DO (Delivery Optimization, TCP 7680 and Exported PDU) from the
     synthetic capture ms-do_coverage.pcapng.gz.'''
