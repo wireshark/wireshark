@@ -4692,7 +4692,7 @@ dissect_attrs(tvbuff_t * tvb, packet_info * pinfo, proto_item *item _U_, proto_t
       if (tlv_length) {
         tlv_subitem = proto_tree_add_item(tlv_tree, hf_docsis_bpkmattr_cmts_designation, tvb, pos, tlv_length, ENC_NA);
         tlv_subtree = proto_item_add_subtree(tlv_subitem, ett_docsis_bpkmattr_cmts_designation);
-        proto_tree_add_item_ret_uint(tlv_tree, hf_docsis_bpkmattr_cmts_designation_data_type,
+        proto_tree_add_item_ret_uint(tlv_subtree, hf_docsis_bpkmattr_cmts_designation_data_type,
                                      tvb, pos, 1, ENC_BIG_ENDIAN, &tlv_subtype);
         switch (tlv_subtype)
         {
