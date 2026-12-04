@@ -219,8 +219,8 @@ typedef struct
   uint8_t UnionType;
   union
   {
-    uint8_t LSA_ID;
-    uint8_t ShortLSA_ID;
+    uint32_t LSA_ID;
+    uint16_t ShortLSA_ID;
   } u;
 } LSA_ID_Info_Element_t;
 
@@ -4870,7 +4870,7 @@ typedef struct
 {
   uint8_t Exist_HandoverReference;
   uint8_t HandoverReference;
-  uint8_t ARFCN;
+  uint16_t ARFCN;
   uint8_t SI;
   uint8_t NCI;
   uint8_t BSIC;
@@ -4998,7 +4998,7 @@ typedef struct
 
 typedef struct
 {
-   uint8_t MESSAGE_TYPE;
+   uint16_t MESSAGE_TYPE;
    uint8_t CTRL_ACK;
 }UL_Packet_Control_Ack_11_t;
 
