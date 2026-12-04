@@ -178518,6 +178518,69 @@ class TestDissectWindowsCommon:
                             cap='windows_common_fix.pcap.gz', passes=('-2',))
         assert len(lines) == 4
 
+    def test_windows_common_ace_robustness(self, cmd_tshark, capture_file, test_env):
+        '''windows_common_robust.pcap.gz holds SMB2 CREATE requests with
+        "SecD" security descriptors (frames 6-21) and a CLDAP
+        nTSecurityDescriptor entry (frame 23). Frames 6 and 23 have 12
+        descriptors each with a conditional ACE of 32 nested composites
+        whose innermost token is cut off by the end of the data: the
+        dissection depth is restored when the token throws and no
+        assertion is hit (they ended in the dissection depth assertion).
+        Frame 8: the throwing SACL is followed by a DACL that still
+        decodes. Frame 11: 300 system resource attribute values at one
+        string give the "too many value bytes" expert info, frame 16 a
+        name offset outside the ACE. Frame 19: conditional ACE string
+        tokens of length 0xffffffff give one "bad length" expert info per
+        ACL. Frame 21: INT8, INT16, INT32 and INT64 tokens are shown
+        signed. Same in one and two passes.'''
+        cap = 'windows_common_robust.pcap.gz'
+        results = []
+        for passes in ((), ('-2',)):
+            lines = self.fields(cmd_tshark, capture_file, test_env,
+                                'smb2.cmd == 5 || cldap', 'nt.sid',
+                                'nt.ace_cond_bad_len', 'nt.ace_sra_bad_name_offset',
+                                'nt.ace_sra_too_many_value_bytes',
+                                'nt.ace.cond.value_int8', 'nt.ace.cond.value_int16',
+                                'nt.ace.cond.value_int32', 'nt.ace.cond.value_int64',
+                                cap=cap, passes=passes, opts=('-Eoccurrence=a',))
+            results.append(lines)
+            by_frame = {l.split('\t')[0]: l.split('\t')[1:] for l in lines}
+            assert list(by_frame) == ['6', '8', '11', '14', '16', '19', '21', '23']
+            # Every ACL of the 12 descriptors is dissected, up to its ACE SID
+            assert by_frame['6'][0].split(',') == ['S-1-5-18'] * 24
+            assert by_frame['23'][0].split(',') == ['S-1-5-18'] * 24
+            assert by_frame['6'][1:] == [''] * 7
+            assert by_frame['23'][1:] == [''] * 7
+            assert by_frame['8'] == ['S-1-5-18,S-1-5-18,S-1-5-544'] + [''] * 7
+            assert by_frame['11'] == ['S-1-5-18,S-1-5-18', '', '', '1,1', '', '', '', '']
+            # Values at an unterminated string stay inside the ACE: no
+            # expert info, no malformed packet.
+            assert by_frame['14'] == ['S-1-5-18,S-1-5-18'] + [''] * 7
+            assert by_frame['16'] == ['S-1-5-18,S-1-5-18', '', '1,1', '', '', '', '', '']
+            assert by_frame['19'] == ['S-1-5-18,S-1-5-18', '1,1', '', '', '', '', '', '']
+            assert by_frame['21'] == ['S-1-5-18,S-1-5-18', '', '', '', '-5,-5',
+                                      '-300,-300', '-70000,-70000',
+                                      '-5000000000,-5000000000']
+            # The expert infos: one for every ACL that throws (24 in the
+            # frames with 12 descriptors), the new ones in 11, 16 and 19
+            lines = self.fields(cmd_tshark, capture_file, test_env,
+                                '_ws.expert.severity >= 0x00800000', '_ws.expert.message',
+                                cap=cap, passes=passes, opts=('-Eoccurrence=a',))
+            messages = {l.split('\t')[0]: l.split('\t')[1].split(',') for l in lines}
+            throws = 'ACE Extends beyond end of reassembled data'
+            assert messages == {
+                '6': [throws] * 24, '8': [throws], '14': [throws] * 2,
+                '11': ['Values take more bytes than the ACE holds'] * 2,
+                '16': ['Name offset beyond end of ACE'] * 2,
+                '19': ['Conditional ACE token length extends beyond the ACE'] * 2,
+                '23': [throws] * 24}
+        assert results[0] == results[1]
+        stdout = subprocess.check_output((cmd_tshark, '-r', capture_file(cap),
+                '-Y', 'frame.number == 21', '-V',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert 'INT32: -70000' in stdout
+        assert 'Warning' not in stdout
+
 
 class TestDissectWinsrepl:
     '''WINS replication over TCP port 42, from the synthetic capture
