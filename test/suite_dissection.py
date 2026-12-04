@@ -176554,9 +176554,10 @@ class TestDissectWai:
     filler bytes.'''
 
     @staticmethod
-    def wai_fields(cmd_tshark, capture_file, test_env, display_filter, *fields, args=()):
+    def wai_fields(cmd_tshark, capture_file, test_env, display_filter, *fields, args=(),
+                   cap='wai_coverage.pcap.gz'):
         stdout = subprocess.check_output((cmd_tshark, *args,
-                '-r', capture_file('wai_coverage.pcap.gz'),
+                '-r', capture_file(cap),
                 '-Y', display_filter, '-Tfields', '-eframe.number', '-Eaggregator=|',
                 *(f'-e{f}' for f in fields),
             ), encoding='utf-8', env=test_env)
@@ -176622,6 +176623,32 @@ class TestDissectWai:
         assert len(rows) == 2
         assert len(rows[0][1]) == 80 and rows[1][1] in ('', '<MISSING>')
         assert rows[0][2] == '13' * 20
+
+    def test_wai_identity_list_bounds(self, cmd_tshark, capture_file, test_env):
+        '''wai_robust.pcap.gz: three Certificate authentication requests
+        with an identity list ("WAI: Use unsigned offsets and lengths for
+        the identity fields"). The list stops at the end given by its length:
+        frame 1 says 50 identities but holds 2 and more octets follow it
+        (2 are shown), frame 3 holds 5 (5 are shown). In frame 2 the first
+        identity has the length 0xfffc, which wrapped to 0 and made the
+        loop stand still: the packet is malformed. The malformed data is
+        also reported when no tree is built ("WAI: Dissect the data field
+        without a tree", tshark -z expert). Same in one and two passes.'''
+        for passes in ((), ('-2',)):
+            rows = self.wai_fields(cmd_tshark, capture_file, test_env, 'wai',
+                    'wai.no.of.ids', 'wai.identity.id', '_ws.malformed',
+                    cap='wai_robust.pcap.gz', args=passes)
+            assert rows == [
+                ['1', '50', '0x0001|0x0001', ''],
+                ['2', '100', '', '[Malformed Packet: WAI]|_ws.malformed'],
+                ['3', '50', '0x0001|0x0001|0x0001|0x0001|0x0001', ''],
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wai_robust.pcap.gz'),
+                    '-q', '-z', 'expert,error',
+                ), encoding='utf-8', env=test_env)
+            assert 'Errors (1)' in stdout
+            assert 'Malformed Packet (Exception occurred)' in stdout
 
 
 class TestDissectWap:
