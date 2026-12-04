@@ -1,7 +1,8 @@
 #!/bin/bash
 # Copyright 2018, Alexis La Goutte (See AUTHORS file)
 #
-# Verifies last commit with clang-check (like scan-build) for Petri Dish
+# Verifies the last commit, or the last n commits with -l n, with
+# clang-check (like scan-build) for Petri Dish
 #
 # Wireshark - Network traffic analyzer
 # By Gerald Combs <gerald@wireshark.org>
@@ -10,20 +11,25 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 
-COMMIT_FILES=$( git diff-index --cached --name-status HEAD^ | grep -v "^D" | cut -f2 | grep "\\.c$\|cpp$" )
 CLANG_CHECK_CMD=clang-check
+LAST_COMMITS=1
 
-while getopts c: OPTCHAR
+while getopts c:l: OPTCHAR
 do
     case $OPTCHAR in
     c)
         CLANG_CHECK_CMD="clang-check-$OPTARG"
         ;;
+    l)
+        LAST_COMMITS="$OPTARG"
+        ;;
     *)
-        echo "Usage: $( basename "$0" ) [ -c <clang version> ]"
+        echo "Usage: $( basename "$0" ) [ -c <clang version> ] [ -l <last commits> ]"
         exit 0
     esac
 done
+
+COMMIT_FILES=$( git diff-index --cached --name-status HEAD~"$LAST_COMMITS" | grep -v "^D" | cut -f2 | grep "\\.c$\|cpp$" )
 
 for FILE in $COMMIT_FILES; do
     # Skip some special cases
