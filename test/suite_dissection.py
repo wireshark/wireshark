@@ -48827,6 +48827,36 @@ class TestDissectDhcpv6:
             '34\t1\t\t\t\t\t',
         ]
 
+    def test_dhcpv6_auth_by_protocol(self, cmd_tshark, capture_file, test_env):
+        '''dhcpv6_auth.pcap.gz: OPTION_AUTH is decoded by its protocol
+        field. Delayed authentication (2) with an empty realm (frame 1),
+        a 256 byte realm (frame 2) and a 12 byte realm (frame 3) shows
+        key ID 77 and the 16 byte HMAC-MD5 value; the reconfigure key
+        protocol (3) shows the type (1 key, 2 HMAC-MD5 digest) and the
+        16 byte value (frames 4, 5); another protocol (1, frame 6) shows
+        the raw authentication information. No expert info or malformed
+        packet, one pass and two passes the same.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dhcpv6_auth.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-edhcpv6.auth.protocol',
+                    '-edhcpv6.auth.realm', '-edhcpv6.auth.key_id',
+                    '-edhcpv6.auth.md5_data', '-edhcpv6.auth.reconfigure_type',
+                    '-edhcpv6.auth.reconfigure_value', '-edhcpv6.auth.info',
+                    '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        md5 = '101112131415161718191a1b1c1d1e1f'
+        assert outputs[0].splitlines() == [
+            '1\t2\t\t77\t' + md5 + '\t\t\t\t\t',
+            '2\t2\t' + 'R' * 256 + '\t77\t' + md5 + '\t\t\t\t\t',
+            '3\t2\texample.test\t77\t' + md5 + '\t\t\t\t\t',
+            '4\t3\t\t\t\t1\t303132333435363738393a3b3c3d3e3f\t\t\t',
+            '5\t3\t\t\t\t2\t404142434445464748494a4b4c4d4e4f\t\t\t',
+            '6\t1\t\t\t\t\t\t746f6b656e\t\t']
+
 
 class TestDissectDiameter:
     def test_diameter_protocols(self, cmd_tshark, capture_file, test_env):
