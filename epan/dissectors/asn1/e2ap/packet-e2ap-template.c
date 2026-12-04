@@ -721,7 +721,7 @@ e2ap_nested_sequence(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tre
     return offset;
   p_set_proto_depth(actx->pinfo, proto_e2ap, nesting + 1);
   TRY {
-    new_offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index, ett_index, sequence);
+    new_offset = dissect_per_sequence(tvb, new_offset, actx, tree, hf_index, ett_index, sequence);
   }
   FINALLY {
     p_set_proto_depth(actx->pinfo, proto_e2ap, nesting);
@@ -741,7 +741,7 @@ e2ap_nested_choice(tvbuff_t *tvb, uint32_t offset, asn1_ctx_t *actx, proto_tree 
     return offset;
   p_set_proto_depth(actx->pinfo, proto_e2ap, nesting + 1);
   TRY {
-    new_offset = dissect_per_choice(tvb, offset, actx, tree, hf_index, ett_index, choice, NULL);
+    new_offset = dissect_per_choice(tvb, new_offset, actx, tree, hf_index, ett_index, choice, NULL);
   }
   FINALLY {
     p_set_proto_depth(actx->pinfo, proto_e2ap, nesting);
