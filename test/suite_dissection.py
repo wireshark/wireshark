@@ -179137,6 +179137,32 @@ class TestDissectWlccp:
             '51\t\t\t\t\tSwitch-with-long-name-012345\t192.0.2.40',
         ]
 
+    def test_wlccp_tlv_short_length(self, cmd_tshark, capture_file, test_env):
+        '''wlccp_robust.pcap.gz: TLVs with a length below the 4 octet TLV
+        header ("WLCCP: Reject TLVs shorter than their header") give the
+        "TLV length is less than the 4 byte TLV header" expert info and
+        only their header is skipped, without a length item that covers
+        the rest of the packet. Frame 1: TLVs of length 0, 1, 2 and 3
+        between two IPv4 address TLVs, which decode. Frame 2: 60 TLVs of
+        length 3. One pass and two passes give the same.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wlccp_robust.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-ewlccp.tlv_length',
+                    '-ewlccp.ipv4_address', '-ewlccp.tlv_bad_length',
+                    '-e_ws.expert.message',
+                    '-Eoccurrence=a', '-Eaggregator=,',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            message = 'TLV length is less than the 4 byte TLV header'
+            assert rows == [
+                ['1', '8,8', '192.0.2.1,192.0.2.2', '1,1,1,1', ','.join([message] * 4)],
+                ['2', '', '', ','.join(['1'] * 60), ','.join([message] * 60)],
+            ]
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectWmio:
     def test_wmio_expert(self, cmd_tshark, capture_file, test_env):
