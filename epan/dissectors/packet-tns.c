@@ -95,6 +95,14 @@ void proto_register_tns(void);
  * TNS_CCAP_FIELD_VERSION_* name them. The wire shape of several messages
  * depends on the one a connection negotiates. */
 #define TNS_CCAP_FIELD_VERSION  7
+/* Compile capability 27 asks for the server's type table in 16-bit
+ * entries, which from 12.1 it gets regardless. */
+#define TNS_CCAP_UB2_DTY        27
+/* Runtime capability 1 says the client sends the session's time zone
+ * block in its TTI_DTY, and from 7 runtime capabilities a timezone file
+ * version after it; the server answers with its own. */
+#define TNS_RCAP_TZ             1
+#define TNS_RCAP_LEN_TZ_FILE    7
 #define TNS_FV_10_2             4   /* older than any python-oracledb names */
 #define TNS_FV_11_2             6
 #define TNS_FV_12_1             7
@@ -1513,6 +1521,12 @@ typedef struct _tns_conv_info_t {
 	/* The TTC field version the server offered in its TTI_PRO reply,
 	 * which can be higher; 0 until seen. */
 	uint8_t server_field_version;
+	/* What a thin client's TTI_DTY asked the reply to carry: the time
+	 * zone block, the timezone file version after it, and the type table
+	 * in 16-bit entries below 12.1. */
+	bool dty_tz;
+	bool dty_tz_file;
+	bool dty_ub2;
 	/* Native network encryption: the server picked an algorithm, and
 	 * the frame of the client's last negotiation packet, after which the
 	 * data packets are encrypted. */
@@ -5215,6 +5229,10 @@ static int dissect_tns_dty_tz(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 	h = tvb_get_uint8(tvb, offset + 4) - 60;
 	m = tvb_get_uint8(tvb, offset + 5) - 60;
 	sec = tvb_get_uint8(tvb, offset + 6) - 60;
+	/* JDBC thin 11.2 sends a block whose seventh byte is 0x80, not an
+	 * offset; how it is laid out is not known. */
+	if ( abs(h) > 59 || abs(m) > 59 || abs(sec) > 59 )
+		return offset + 11;
 	negative = h < 0 || m < 0 || sec < 0;
 	proto_item_set_generated(proto_tree_add_string(tree, hf_tns_data_setdt_tz_offset, tvb, offset + 4, 3,
 		wmem_strdup_printf(pinfo->pool, "%c%02d:%02d:%02d", negative ? '-' : '+', abs(h), abs(m), abs(sec))));
@@ -5742,10 +5760,23 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 
 			if ( !is_request )
 			{
-				/* The server's reply, from 12.1: 16-bit (type, conversion
-				 * type) pairs - with four more bytes when the conversion
-				 * type is not 0 - up to a 0 type. */
-				if ( tns_field_version(pinfo) < TNS_FV_12_1 )
+				/* The server's reply: the database's time zone block
+				 * and the timezone file version when the client asked
+				 * for them, then, from 12.1 or when the client asked for
+				 * it, 16-bit (type, conversion type) pairs - with four
+				 * more bytes when the conversion type is not 0 - up to a
+				 * 0 type. */
+				tns_conv_info_t *tns_info = tns_get_conv_info(pinfo);
+				if ( tns_info->dty_tz && tvb_bytes_exist(tvb, offset, 11) )
+				{
+					offset = dissect_tns_dty_tz(tvb, pinfo, data_tree, offset);
+					if ( tns_info->dty_tz_file && tvb_bytes_exist(tvb, offset, 4) )
+					{
+						proto_tree_add_item(data_tree, hf_tns_data_setdt_tzfile, tvb, offset, 4, ENC_BIG_ENDIAN);
+						offset += 4;
+					}
+				}
+				if ( tns_field_version(pinfo) < TNS_FV_12_1 && !tns_info->dty_ub2 )
 					break;
 				while ( tvb_reported_length_remaining(tvb, offset) >= 2 )
 				{
@@ -5801,11 +5832,15 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					tns_info->field_version = tns_info->server_field_version != 0
 						? MIN(fv, tns_info->server_field_version) : fv;
 			}
+			if ( caps_len > TNS_CCAP_UB2_DTY && !PINFO_FD_VISITED(pinfo) )
+				tns_get_conv_info(pinfo)->dty_ub2 = tvb_get_uint8(tvb, offset + 1 + TNS_CCAP_UB2_DTY) != 0;
 			offset += 1 + caps_len;
 
 			/* runtime capabilities */
 			caps_len = tvb_get_uint8(tvb, offset);
 			proto_tree_add_item(data_tree, hf_tns_data_setdt_tblhdr, tvb, offset, 1 + caps_len, ENC_NA);
+			bool rcap_tz = caps_len > TNS_RCAP_TZ && tvb_get_uint8(tvb, offset + 1 + TNS_RCAP_TZ) != 0;
+			bool rcap_tz_file = caps_len >= TNS_RCAP_LEN_TZ_FILE;
 			offset += 1 + caps_len;
 
 			if ( dty_flag & TNS_DTY_ENCODING_OCI )
@@ -5830,6 +5865,24 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 				proto_tree_add_item(data_tree, hf_tns_data_setdt_ncharset, tvb, offset, 2, ENC_LITTLE_ENDIAN);
 				offset += 2;
 				break;
+			}
+
+			/* A thin client that sets RCAP_TZ, JDBC thin 11.2, sends the
+			 * time zone block and, with 7 runtime capabilities, the
+			 * timezone file version ahead of its table. */
+			if ( !PINFO_FD_VISITED(pinfo) )
+			{
+				tns_get_conv_info(pinfo)->dty_tz = rcap_tz;
+				tns_get_conv_info(pinfo)->dty_tz_file = rcap_tz && rcap_tz_file;
+			}
+			if ( rcap_tz && tvb_bytes_exist(tvb, offset, 11) )
+			{
+				offset = dissect_tns_dty_tz(tvb, pinfo, data_tree, offset);
+				if ( rcap_tz_file && tvb_bytes_exist(tvb, offset, 4) )
+				{
+					proto_tree_add_item(data_tree, hf_tns_data_setdt_tzfile, tvb, offset, 4, ENC_BIG_ENDIAN);
+					offset += 4;
+				}
 			}
 
 			ov_item = proto_tree_add_item(data_tree, hf_tns_data_setdt_overrides, tvb, offset, -1, ENC_NA);

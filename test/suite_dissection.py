@@ -6086,6 +6086,29 @@ class TestDissectTns:
             ['', '+00:00:00', '', '', '', '', ''],
         ], rows
 
+    def test_tns_dty_11g(self, cmd_tshark, capture_file, test_env):
+        '''A thin client that sets runtime capability 1 sends the time zone
+        block and, with 7 runtime capabilities, a timezone file version
+        ahead of its type table, and the server answers with its own
+        before its table. With compile capability 27 set the server's
+        table comes in 16-bit entries at field version 11.2 too.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_dty_11g.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-T', 'fields',
+            '-e', 'tns.data_setdt.field_version',
+            '-e', 'tns.data_setdt.tz_offset',
+            '-e', 'tns.data_setdt.tzfile_version',
+            '-e', 'tns.data_setdt.type',
+            '-e', 'data.len',
+            '-e', '_ws.malformed',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert rows == [
+            ['6', '', '0', '1,2,8', '', ''],
+            ['', '+00:00:00', '14', '1,2,8', '', ''],
+        ], rows
+
     def test_tns_oci_kod(self, cmd_tshark, capture_file, test_env):
         '''An OCI client describes an object type with TTI_KOD, by name or
         by REF. The reply is a name header for a by-name call, a record
