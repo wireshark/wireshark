@@ -109273,6 +109273,29 @@ class TestDissectMpls:
         assert rows[3][1] == 'eth:ethertype:mpls:ipv6:udp:discard'
         assert rows[4][1] == 'eth:ethertype:mpls:pwach:ip:udp:discard'
 
+    def test_mpls_gal_not_bottom(self, cmd_tshark, capture_file, test_env):
+        '''mpls_fixes.pcap.gz frame 3: a GAL label (13) that is not at
+        the bottom of the stack gets the "Invalid Label" expert info on the
+        4 bytes of the label (offset 14), not on the rest of the frame; the
+        label after it (100) and the UDP packet are still decoded. One and
+        two passes agree.'''
+        import xml.etree.ElementTree as ET
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mpls_fixes.pcap.gz'), '-Y', 'frame.number == 3',
+                    '-Tpdml'), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+            root = ET.fromstring(stdout)
+            spans = [(int(f.get('pos')), int(f.get('size')))
+                     for w in root.iter('proto') if w.get('name') == 'fake-field-wrapper'
+                     for f in w if f.get('name') == '' and f.get('show') == 'Invalid Label']
+            assert spans == [(14, 4)]
+            assert [f.get('show') for f in root.iter('field')
+                    if f.get('name') == 'mpls.label'] == ['13', '100']
+        assert outputs[0].count('mpls.invalid_label') == 1
+        assert outputs[1].count('mpls.invalid_label') == 1
+
 
 class TestDissectMplsEcho:
     '''MPLS Echo (LSP ping, packet-mpls-echo.c) over UDP 3503, MPLS and the
@@ -109387,6 +109410,23 @@ class TestDissectMplsEcho:
                 ('1', 10, ''), ('2', 260, ''), ('3', 10, '')]
         assert outputs[0] == outputs[1]
 
+    def test_mpls_echo_ddmap_unknown_multipath_label(self, cmd_tshark, capture_file, test_env):
+        '''mpls_fixes.pcap.gz frame 1: a Downstream Detailed Mapping TLV
+        with a multipath sub-TLV of unknown type 99 followed by a label
+        stack sub-TLV. The type is shown once, the 4 byte value is exactly
+        the sub-TLV value (not the rest of the TLV), the following sub-TLV
+        is decoded and its label 1000 (more than 8 bits) can be filtered
+        on. One and two passes agree and there is no malformed packet.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mpls_fixes.pcap.gz'),
+                    '-Y', 'mpls_echo.subtlv.label == 1000', '-Tfields',
+                    '-eframe.number', '-empls_echo.subtlv.dd_map.multipath_type',
+                    '-empls_echo.subtlv.dd_map.multipath_value',
+                    '-empls_echo.subtlv.label', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['1\t99\taabbccdd\t1000\t']
+
 
 class TestDissectMplsMac:
     '''MPLS-MAC (MAC address withdrawal over a static pseudowire,
@@ -109441,6 +109481,20 @@ class TestDissectMplsMac:
                           ['frame.protocols'])
         assert [r[0] for r in rows] == ['eth:ethertype:mpls:pwach:mpls_mac',
                                         'eth:ethertype:mpls:mpls_mac']
+
+    def test_mpls_mac_sequence_number_length(self, cmd_tshark, capture_file, test_env):
+        '''mpls_fixes.pcap.gz frame 2: a sequence number TLV (type 1)
+        with length 8 followed by a TLV of type 2. The dissector advances by
+        the TLV length, so both TLVs are found (types 0x0001 and 0x0002)
+        and the sequence number is 7. One and two passes agree.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mpls_fixes.pcap.gz'),
+                    '-Y', 'mpls_mac', '-Tfields', '-eframe.number',
+                    '-empls_mac.tlv.type', '-empls_mac.tlv.sequence_number',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['2\t0x0001,0x0002\t7\t\t']
 
 
 class TestDissectMplsPm:
@@ -109712,6 +109766,23 @@ class TestDissectMplsY1711:
         rows = self._rows(cmd_tshark, capture_file, test_env,
                           'frame.number in {1..4, 13..20, 31} && _ws.expert', ['frame.number'])
         assert rows == []
+
+    def test_mpls_y1711_reserved_expert_length(self, cmd_tshark, capture_file, test_env):
+        '''mpls_fixes.pcap.gz frames 4 (FDI) and 5 (BDI) have the reserved
+        byte 0x05. The expert info "this byte is reserved and must be
+        0x00" covers that one byte (offset 19), not the following three
+        bytes, in one and two passes.'''
+        import xml.etree.ElementTree as ET
+        for passes in ((), ('-2',)):
+            for frame in (4, 5):
+                stdout = subprocess.check_output((cmd_tshark, *passes,
+                        '-r', capture_file('mpls_fixes.pcap.gz'),
+                        '-Y', f'frame.number == {frame}', '-Tpdml'),
+                        encoding='utf-8', env=test_env)
+                spans = [(int(f.get('pos')), int(f.get('size')))
+                         for f in ET.fromstring(stdout).iter('field')
+                         if f.get('name') == '' and 'reserved' in f.get('show', '')]
+                assert spans == [(19, 1)]
 
 
 class TestDissectMqPcf:
