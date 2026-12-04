@@ -209,6 +209,8 @@ static expert_field ei_nt_ace_extends_beyond_data;
 static expert_field ei_nt_ace_cond_too_deep;
 static expert_field ei_nt_ace_sra_bad_count;
 static expert_field ei_nt_ace_sra_bad_value_offset;
+static expert_field ei_nt_ace_sra_bad_name_offset;
+static expert_field ei_nt_ace_sra_too_many_value_bytes;
 static expert_field ei_nt_ace_extends_beyond_reassembled_data;
 static expert_field ei_nt_group_sid_beyond_data;
 static expert_field ei_nt_group_sid_beyond_reassembled_data;
@@ -2862,14 +2864,21 @@ dissect_nt_ace_system_resource_attribute(tvbuff_t *tvb, packet_info* pinfo, int 
 	proto_tree_add_uint(sra_tree, hf_nt_ace_sra_name_offset,
 			    tvb, offset, sizeof(name), name);
 
-	int name_offset = (start_offset + name);
-	unsigned name_len = tvb_unicode_strsize(tvb, name_offset);
-	proto_item *name_item;
-	name_item = proto_tree_add_item(sra_tree, hf_nt_ace_sra_name,
-					tvb, name_offset, name_len,
-					ENC_UTF_16 | ENC_LITTLE_ENDIAN);
-	proto_item_append_text(sra_item, ": %s=",
-			       proto_item_get_display_repr(pinfo->pool, name_item));
+	/* The name and the values must lie within the ACE: dissect them in
+	   a subset of the ACE so that a string cannot run on past its end. */
+	tvbuff_t *ace_tvb = tvb_new_subset_length(tvb, start_offset, size);
+	if (name < size) {
+		unsigned name_len = tvb_unicode_strsize(ace_tvb, (int)name);
+		proto_item *name_item;
+		name_item = proto_tree_add_item(sra_tree, hf_nt_ace_sra_name,
+						ace_tvb, (int)name, name_len,
+						ENC_UTF_16 | ENC_LITTLE_ENDIAN);
+		proto_item_append_text(sra_item, ": %s=",
+				       proto_item_get_display_repr(pinfo->pool, name_item));
+	} else {
+		expert_add_info(pinfo, sra_item, &ei_nt_ace_sra_bad_name_offset);
+		proto_item_append_text(sra_item, ": (invalid name)=");
+	}
 	offset += sizeof(name);
 
 	/* ValueType */
@@ -2945,6 +2954,9 @@ dissect_nt_ace_system_resource_attribute(tvbuff_t *tvb, packet_info* pinfo, int 
 						    NULL, "Values");
 	}
 
+	/* Bound the bytes all the values together may take to the size of
+	   the ACE, offsets that overlap cannot multiply the work. */
+	unsigned value_bytes = 0;
 	proto_item_append_text(sra_item, "{");
 	for (uint32_t i = 0; i < value_count; ++i) {
 		if (i) {
@@ -2958,8 +2970,13 @@ dissect_nt_ace_system_resource_attribute(tvbuff_t *tvb, packet_info* pinfo, int 
 			expert_add_info(pinfo, vo_item, &ei_nt_ace_sra_bad_value_offset);
 			continue;
 		}
-		dissect_nt_ace_system_resource_attribute_value(tvb, pinfo, start_offset + value_offset,
+		int value_end = dissect_nt_ace_system_resource_attribute_value(ace_tvb, pinfo, (int)value_offset,
 							       value_tree, value_type, sra_item);
+		value_bytes += (unsigned)value_end - value_offset;
+		if (value_bytes > size) {
+			expert_add_info(pinfo, vo_item, &ei_nt_ace_sra_too_many_value_bytes);
+			break;
+		}
 	}
 	proto_item_append_text(sra_item, "}");
 
@@ -4763,6 +4780,8 @@ proto_do_register_windows_common(int proto_smb)
 	static ei_register_info ei[] = {
 		{ &ei_nt_ace_cond_too_deep, { "nt.ace_cond_too_deep", PI_MALFORMED, PI_ERROR, "Conditional ACE composite nested too deeply", EXPFILL }},
 		{ &ei_nt_ace_sra_bad_count, { "nt.ace_sra_bad_count", PI_MALFORMED, PI_ERROR, "Value count larger than the ACE can hold", EXPFILL }},
+		{ &ei_nt_ace_sra_bad_name_offset, { "nt.ace_sra_bad_name_offset", PI_MALFORMED, PI_ERROR, "Name offset beyond end of ACE", EXPFILL }},
+		{ &ei_nt_ace_sra_too_many_value_bytes, { "nt.ace_sra_too_many_value_bytes", PI_MALFORMED, PI_ERROR, "Values take more bytes than the ACE holds", EXPFILL }},
 		{ &ei_nt_ace_sra_bad_value_offset, { "nt.ace_sra_bad_value_offset", PI_MALFORMED, PI_ERROR, "Value offset beyond end of ACE", EXPFILL }},
 		{ &ei_nt_ace_extends_beyond_data, { "nt.ace_extends_beyond_data", PI_MALFORMED, PI_ERROR, "ACE Extends beyond end of data", EXPFILL }},
 		{ &ei_nt_ace_extends_beyond_reassembled_data, { "nt.ace_extends_beyond_reassembled_data", PI_MALFORMED, PI_ERROR, "ACE Extends beyond end of reassembled data", EXPFILL }},
