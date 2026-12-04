@@ -99579,6 +99579,56 @@ class TestDissectLdss:
                 ), encoding='utf-8', env=test_env)
             assert stdout == ''
 
+    def test_ldss_proxy_header(self, cmd_tshark, capture_file, test_env):
+        '''ldss_proxy.pcap.gz frames 1-5: a broadcast offer naming TCP
+        port 40000, then a TCP connection to another port that starts with a
+        PROXY header naming port 40000 (see "LDSS: Do not assert on a
+        missing transfer conversation"). The PROXY dissector hands the
+        proxied ports to the TCP dissector, which finds the LDSS
+        conversation of the offer, but the outer ports have none: the
+        dissector declines instead of asserting, so the data after the
+        PROXY header is not dissected as an LDSS transfer. One and two
+        passes agree, and nothing is malformed.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ldss_proxy.pcap.gz'), '-Y', 'frame.number <= 5',
+                    '-Tfields', '-eframe.number', '-eframe.protocols',
+                    '-eldss.digest_type', '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        rows = {int(l.split('\t')[0]): l.split('\t') for l in outputs[0].splitlines()}
+        assert rows[1][1].endswith(':udp:ldss') and rows[1][2] == '1'
+        assert rows[5][1].endswith(':tcp:proxy:data') and rows[5][2] == ''
+        assert all(r[3] == '' for r in rows.values())
+        assert 'Dissector bug' not in outputs[0]
+
+    def test_ldss_digest_32_bytes_and_compression(self, cmd_tshark, capture_file, test_env):
+        '''ldss_proxy.pcap.gz frames 6-15 (see "LDSS: Fix digest handling,
+        per-pass state and the compression value"). A pull request with a
+        "sha256:" digest of 32 bytes (frame 10) shows all 32 bytes (the last
+        one used to be cut), and "Compression: 300" gives 0 (it was 300
+        cast to 44). The 10 byte file of a push (frame 15) is shorter than
+        the digest: the digest shows the 10 bytes, the size and the link to
+        the search (frame 11) are not lost, and the frame is not malformed.
+        One and two passes give the same output.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('ldss_proxy.pcap.gz'),
+                    '-Y', 'frame.number in {10, 15}', '-Tfields', '-eframe.number',
+                    '-eldss.digest_type', '-eldss.digest', '-eldss.compression',
+                    '-eldss.size', '-eldss.file_data', '-eldss.initiated_by',
+                    '-e_ws.malformed', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert [l.split('\t') for l in outputs[0].splitlines()] == [
+            ['10', '3', bytes(range(0x10, 0x30)).hex(), '0', '100', '', '6', '', ''],
+            ['15', '3', bytes(range(10)).hex(), '0', '10', '30313233343536373839', '11',
+             '', '']]
+
 
 class TestDissectLg8979:
     # L&G 8979 has no default port: the capture uses TCP port 29998
