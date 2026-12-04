@@ -3789,10 +3789,14 @@ parse_report_descriptor(report_descriptor_t *rdesc)
                             (uint64_t)field.report_size * field.report_count > HID_MAX_FIELD_BITS)
                             goto err;
 
-                        /* new field */
-                        wmem_array_append_one(rdesc->fields_in, field);
-
-                        field.usages = wmem_array_new(scope, sizeof(uint32_t));
+                        /* new field, unless it holds no data */
+                        if (field.report_size != 0 && field.report_count != 0) {
+                            wmem_array_append_one(rdesc->fields_in, field);
+                            field.usages = wmem_array_new(scope, sizeof(uint32_t));
+                        } else {
+                            wmem_free(scope, field.usages);
+                            field.usages = wmem_array_new(scope, sizeof(uint32_t));
+                        }
                         first_item = false;
 
                         /* only keep the global items */
@@ -3810,10 +3814,14 @@ parse_report_descriptor(report_descriptor_t *rdesc)
                             (uint64_t)field.report_size * field.report_count > HID_MAX_FIELD_BITS)
                             goto err;
 
-                        /* new field */
-                        wmem_array_append_one(rdesc->fields_out, field);
-
-                        field.usages = wmem_array_new(scope, sizeof(uint32_t));
+                        /* new field, unless it holds no data */
+                        if (field.report_size != 0 && field.report_count != 0) {
+                            wmem_array_append_one(rdesc->fields_out, field);
+                            field.usages = wmem_array_new(scope, sizeof(uint32_t));
+                        } else {
+                            wmem_free(scope, field.usages);
+                            field.usages = wmem_array_new(scope, sizeof(uint32_t));
+                        }
                         first_item = false;
 
                         defined &= HID_GLOBAL_MASK;
@@ -5472,7 +5480,7 @@ dissect_usb_hid_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *
 
                 /* skip items with a report size of 0 (no data and won't
                  * advance offset) */
-                if (field->report_size == 0) {
+                if (field->report_size == 0 || field->report_count == 0) {
                     continue;
                 }
 
