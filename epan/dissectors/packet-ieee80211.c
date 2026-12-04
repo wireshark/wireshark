@@ -42920,14 +42920,9 @@ retransmit_hash(const void *k)
 {
   const retransmit_key *key = (const retransmit_key *)k;
   unsigned hash_val;
-  int   i;
 
-  hash_val = 0;
-  for (i = 0; i < 6; i++)
-    hash_val += key->bssid[i];
-
-  for (i = 0; i < 6; i++)
-    hash_val += key->src[i];
+  hash_val = wmem_strong_hash(key->bssid, sizeof key->bssid);
+  hash_val ^= wmem_strong_hash(key->src, sizeof key->src);
 
   return hash_val;
 }
