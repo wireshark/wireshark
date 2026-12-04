@@ -1962,8 +1962,13 @@ static unsigned dissect_mq_od(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tre
                 iOffsetOR = tvb_get_int32(tvb, offset + 184, p_mq_parm->mq_int_enc);
                 iOffsetRR = tvb_get_int32(tvb, offset + 188, p_mq_parm->mq_int_enc);
 
-                iSize += dissect_mq_or(tvb, tree, offset, (unsigned)iNbrRecords, iOffsetOR, p_mq_parm);
-                iSize += dissect_mq_rr(tvb, tree, offset, (unsigned)iNbrRecords, iOffsetRR, p_mq_parm);
+                /* The offsets are relative to the start of the OD; ignore negative or out of range ones */
+                if (iOffsetOR < 0 || (unsigned)iOffsetOR > tvb_reported_length_remaining(tvb, offset))
+                    iOffsetOR = 0;
+                if (iOffsetRR < 0 || (unsigned)iOffsetRR > tvb_reported_length_remaining(tvb, offset))
+                    iOffsetRR = 0;
+                iSize += dissect_mq_or(tvb, tree, offset + iOffsetOR, (unsigned)iNbrRecords, iOffsetOR, p_mq_parm);
+                iSize += dissect_mq_rr(tvb, tree, offset + iOffsetRR, (unsigned)iNbrRecords, iOffsetRR, p_mq_parm);
             }
         }
     }
@@ -3211,8 +3216,8 @@ static void dissect_mq_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree)
             if (iSize == 88)
             {
                 proto_tree_add_item(mq_tree, hf_mq_lpoo_qprotect, tvb, offset + iPos, 48, p_mq_parm->mq_str_enc);
-                proto_tree_add_item(mq_tree, hf_mq_lpoo_qprotect_val1, tvb, offset + iPos + 48, 4, p_mq_parm->mq_str_enc);
-                proto_tree_add_item(mq_tree, hf_mq_lpoo_qprotect_val2, tvb, offset + iPos + 52, 4, p_mq_parm->mq_str_enc);
+                proto_tree_add_item(mq_tree, hf_mq_lpoo_qprotect_val1, tvb, offset + iPos + 48, 4, p_mq_parm->mq_int_enc);
+                proto_tree_add_item(mq_tree, hf_mq_lpoo_qprotect_val2, tvb, offset + iPos + 52, 4, p_mq_parm->mq_int_enc);
                 iPos += 56;
             }
             if (iVersion >= 1)
@@ -3537,7 +3542,6 @@ static void dissect_mq_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree)
                                 proto_tree_add_item(mq_ims, hf_mq_ims_trx, tvb, iPos + 4, 8, p_mq_parm->mq_str_enc);
                                 if (sLen > 12)
                                     proto_tree_add_item(mq_ims, hf_mq_ims_data, tvb, iPos + 12, sLen - 12, ENC_NA);
-                                offset += sLen;
                             }
                             else if (p_mq_parm->mq_strucID == MQ_STRUCTID_CIH || p_mq_parm->mq_strucID == MQ_STRUCTID_CIH_EBCDIC)
                             {
@@ -3643,6 +3647,14 @@ static void dissect_mq_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree)
                                 proto_tree_add_item(mq_tree, hf_mq_head_flags, tvb, offset + 28, 4, p_mq_parm->mq_int_enc);
                                 proto_tree_add_item(mq_tree, hf_mq_head_struct, tvb, offset + 32, iSizeHeader - 32, ENC_NA);
                             }
+                        }
+                        if ((p_mq_parm->mq_strucID == MQ_STRUCTID_IIH || p_mq_parm->mq_strucID == MQ_STRUCTID_IIH_EBCDIC) &&
+                            tvb_reported_length_remaining(tvb, offset + iSizeHeader) >= 2)
+                        {
+                            /* The IMS message follows the IIH; skip it with or without a tree */
+                            unsigned iImsLen = tvb_get_uint16(tvb, offset + iSizeHeader, p_mq_parm->mq_int_enc);
+                            if (iImsLen <= (unsigned)tvb_reported_length_remaining(tvb, offset + iSizeHeader))
+                                offset += iImsLen;
                         }
                         offset += iSizeHeader;
                         iHeadersLength += iSizeHeader;
@@ -4674,7 +4686,7 @@ void proto_register_mq(void)
         {&hf_mq_xa_tmflags_fail, {"FAIL", "mq.xa.tmflags.fail", FT_BOOLEAN, 32, TFS(&tfs_set_notset), MQ_XA_TMFAIL, "XA TM Flags FAIL", HFILL}},
         {&hf_mq_xa_tmflags_onephase, {"ONEPHASE", "mq.xa.tmflags.onephase", FT_BOOLEAN, 32, TFS(&tfs_set_notset), MQ_XA_TMONEPHASE, "XA TM Flags ONEPHASE", HFILL}},
 
-        {&hf_mq_xa_xid_formatid, {"Format ID....", "mq.xa.xid.formatid", FT_STRING, BASE_NONE, NULL, 0x0, "XA Xid Format ID", HFILL}},
+        {&hf_mq_xa_xid_formatid, {"Format ID....", "mq.xa.xid.formatid", FT_UINT32, BASE_DEC, NULL, 0x0, "XA Xid Format ID", HFILL}},
         {&hf_mq_xa_xid_glbxid_len, {"GlbTransIDLen", "mq.xa.xid.gxidl", FT_UINT8, BASE_DEC, NULL, 0x0, "XA Xid Global TransactionId Length", HFILL}},
         {&hf_mq_xa_xid_brq_length, {"BranchQualLen", "mq.xa.xid.bql", FT_UINT8, BASE_DEC, NULL, 0x0, "XA Xid Branch Qualifier Length", HFILL}},
         {&hf_mq_xa_xid_globalxid, {"GlbTransactID", "mq.xa.xid.gxid", FT_BYTES, BASE_NONE, NULL, 0x0, "XA Xid Global TransactionId", HFILL}},
