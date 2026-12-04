@@ -11,6 +11,7 @@
 #include "config.h"
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <wsutil/pint.h>
 #include <epan/reassemble.h>
@@ -678,7 +679,7 @@ static expert_field ei_wisun_nrie_reserved_bits_not_zero;
 static expert_field ei_wisun_jmie_metric_unsupported;
 
 static unsigned
-wisun_add_wbxml_uint(tvbuff_t *tvb, proto_tree *tree, int hf, unsigned offset)
+wisun_add_wbxml_uint(tvbuff_t *tvb, proto_tree *tree, int hf, unsigned offset, unsigned *lenp)
 {
     unsigned val = 0;
     unsigned len = 0;
@@ -688,13 +689,8 @@ wisun_add_wbxml_uint(tvbuff_t *tvb, proto_tree *tree, int hf, unsigned offset)
         val = (val << 7) | (b & 0x7f);
     } while (b & 0x80 && len < 2);
     proto_tree_add_uint(tree, hf, tvb, offset, len, val);
+    *lenp = len;
     return val;
-}
-
-static unsigned
-wisun_vidlen(unsigned vid)
-{
-    return vid > 0x7f ? 2 : 1;
 }
 
 static void
@@ -865,11 +861,12 @@ dissect_wisun_rslie(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, uns
 static int
 dissect_wisun_vhie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
 {
-    unsigned vid = wisun_add_wbxml_uint(tvb, tree, hf_wisun_vhie_vid, offset);
+    unsigned vid_len;
+    unsigned vid = wisun_add_wbxml_uint(tvb, tree, hf_wisun_vhie_vid, offset, &vid_len);
     if (!dissector_try_uint(vhie_dissector_table, vid,
-                            tvb_new_subset_remaining(tvb, offset + wisun_vidlen(vid)),
+                            tvb_new_subset_remaining(tvb, offset + vid_len),
                             pinfo, tree))
-        call_data_dissector(tvb_new_subset_remaining(tvb, offset + wisun_vidlen(vid)), pinfo, tree);
+        call_data_dissector(tvb_new_subset_remaining(tvb, offset + vid_len), pinfo, tree);
     return tvb_reported_length(tvb);
 }
 
@@ -1322,15 +1319,16 @@ dissect_wisun_vpie(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void
     proto_item *item;
     proto_tree *subtree;
     unsigned vid;
+    unsigned vid_len;
 
     item = proto_tree_add_item(tree, hf_wisun_vpie, tvb, 0, tvb_reported_length(tvb), ENC_NA);
     subtree = proto_item_add_subtree(item, ett_wisun_vpie);
 
-    vid = wisun_add_wbxml_uint(tvb, subtree, hf_wisun_vpie_vid, 2);
+    vid = wisun_add_wbxml_uint(tvb, subtree, hf_wisun_vpie_vid, 2, &vid_len);
     if (!dissector_try_uint(vpie_dissector_table, vid,
-                            tvb_new_subset_remaining(tvb, 2 + wisun_vidlen(vid)),
+                            tvb_new_subset_remaining(tvb, 2 + vid_len),
                             pinfo, subtree))
-        call_data_dissector(tvb_new_subset_remaining(tvb, 2 + wisun_vidlen(vid)), pinfo, subtree);
+        call_data_dissector(tvb_new_subset_remaining(tvb, 2 + vid_len), pinfo, subtree);
     return tvb_reported_length(tvb);
 }
 
@@ -1828,29 +1826,31 @@ static int dissect_wisun_netricity_sc(tvbuff_t *tvb, packet_info *pinfo, proto_t
     if (is_segmented) {
         bool save_fragmented = pinfo->fragmented;
         pinfo->fragmented = true;
-        fragment_head *frag_msg = fragment_add_seq_check(&netricity_reassembly_table,
-                                                         frame,
-                                                         seg_count == 0 ? 0 : mhr_len,
-                                                         pinfo,
-                                                         packet->seqno,
-                                                         NULL,
-                                                         seg_count,
-                                                         (seg_count == 0 ? mhr_len : 0) + seg_len,
-                                                         !is_last);
-        tvbuff_t *reframe = process_reassembled_data(tvb, offset, pinfo, "Reassembled segments", frag_msg, &netricity_scr_frag_items, NULL, subtree);
+        TRY {
+            fragment_head *frag_msg = fragment_add_seq_check(&netricity_reassembly_table,
+                                                             frame,
+                                                             seg_count == 0 ? 0 : mhr_len,
+                                                             pinfo,
+                                                             packet->seqno,
+                                                             NULL,
+                                                             seg_count,
+                                                             (seg_count == 0 ? mhr_len : 0) + seg_len,
+                                                             !is_last);
+            tvbuff_t *reframe = process_reassembled_data(tvb, offset, pinfo, "Reassembled segments", frag_msg, &netricity_scr_frag_items, NULL, subtree);
 
-        if (reframe) {
-            call_dissector(ieee802154_nofcs_handle, reframe, pinfo, tree);
-            unsigned nfrags = 0;
-            for (fragment_item *fi = frag_msg ? frag_msg->next : NULL; fi; fi = fi->next)
-                nfrags++;
-            col_append_fstr(pinfo->cinfo, COL_INFO, " (Reassembled %u segments)", nfrags);
-        } else {
-            call_data_dissector(tvb_new_subset_remaining(frame, mhr_len), pinfo, subtree);
-            col_append_fstr(pinfo->cinfo, COL_INFO, " (Segment %u)", seg_count);
-        }
-
-        pinfo->fragmented = save_fragmented;
+            if (reframe) {
+                call_dissector(ieee802154_nofcs_handle, reframe, pinfo, tree);
+                unsigned nfrags = 0;
+                for (fragment_item *fi = frag_msg ? frag_msg->next : NULL; fi; fi = fi->next)
+                    nfrags++;
+                col_append_fstr(pinfo->cinfo, COL_INFO, " (Reassembled %u segments)", nfrags);
+            } else {
+                call_data_dissector(tvb_new_subset_remaining(frame, mhr_len), pinfo, subtree);
+                col_append_fstr(pinfo->cinfo, COL_INFO, " (Segment %u)", seg_count);
+            }
+        } FINALLY {
+            pinfo->fragmented = save_fragmented;
+        } ENDTRY;
     } else {
         tvbuff_t *payload = ieee802154_decrypt_payload(frame, mhr_len, pinfo, ieee802154_tree, packet);
         if (payload) {
