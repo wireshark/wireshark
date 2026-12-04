@@ -2549,6 +2549,7 @@ nas_5gs_decode_user_data_cont(tvbuff_t* tvb, proto_tree* tree, packet_info* pinf
     if (g_nas_5gs_decode_user_data_container_as != DECODE_USER_DATA_AS_NONE) {
         tvbuff_t *user_data_cont_tvb;
         volatile dissector_handle_t handle;
+        unsigned saved_depth = pinfo->dissection_depth;
 
         user_data_cont_tvb = tvb_new_subset_length(tvb, offset, len);
         if (g_nas_5gs_decode_user_data_container_as == DECODE_USER_DATA_AS_IP) {
@@ -2574,6 +2575,7 @@ nas_5gs_decode_user_data_cont(tvbuff_t* tvb, proto_tree* tree, packet_info* pinf
                 call_dissector_only(handle, user_data_cont_tvb, pinfo, toptree, NULL);
             } CATCH_BOUNDS_ERRORS {
                 /* Dissection exception: message was probably non IP and heuristic was too weak */
+                pinfo->dissection_depth = saved_depth;
                 proto_tree *subtree = proto_item_add_subtree(item, ett_nas_5gs_user_data_cont);
                 show_exception(user_data_cont_tvb, pinfo, subtree, EXCEPT_CODE, GET_MESSAGE);
             } ENDTRY
@@ -3570,15 +3572,16 @@ static const value_string nas_5gs_mm_pld_cont_opt_ie_type_vals[] = {
 /*
  *   9.11.3.39    Payload container
  */
+static uint16_t de_nas_5gs_mm_pld_cont(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
+    uint32_t offset, unsigned len, char *add_string, int string_len);
+
 static uint16_t
 // NOLINTNEXTLINE(misc-no-recursion)
-de_nas_5gs_mm_pld_cont(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
-    uint32_t offset, unsigned len,
-    char *add_string _U_, int string_len _U_)
+de_nas_5gs_mm_pld_cont_inner(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
+    uint32_t offset, unsigned len)
 {
     struct nas5gs_private_data *nas5gs_data = nas5gs_get_private_data(pinfo);
 
-    increment_dissection_depth(pinfo);
     switch (nas5gs_data->payload_container_type) {
     case 1: /* N1 SM information */
         dissect_nas_5gs_common(tvb_new_subset_length(tvb, offset, len), pinfo, tree, 0, NULL);
@@ -3723,7 +3726,24 @@ de_nas_5gs_mm_pld_cont(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
         proto_tree_add_item(tree, hf_nas_5gs_mm_pld_cont, tvb, offset, len, ENC_NA);
         break;
     }
-    decrement_dissection_depth(pinfo);
+
+    return len;
+}
+
+static uint16_t
+// NOLINTNEXTLINE(misc-no-recursion)
+de_nas_5gs_mm_pld_cont(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo,
+    uint32_t offset, unsigned len,
+    char *add_string _U_, int string_len _U_)
+{
+    increment_dissection_depth(pinfo);
+    TRY {
+        de_nas_5gs_mm_pld_cont_inner(tvb, tree, pinfo, offset, len);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+    }
+    ENDTRY;
 
     return len;
 }
@@ -13248,7 +13268,7 @@ dissect_nas_5gs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
     /* Security header type associated with a spare half octet; or
     * PDU session identity                                         octet 2 */
     /* Determine if it's a plain 5GS NAS Message or not */
-    sec_hdr_type = tvb_get_uint8(tvb, offset + 1);
+    sec_hdr_type = tvb_get_uint8(tvb, offset + 1) & 0x0f;
     nas5gs_data->sec_hdr_type = sec_hdr_type;
     if (sec_hdr_type == NAS_5GS_PLAIN_NAS_MSG) {
         return dissect_nas_5gs_common(tvb, pinfo, nas_5gs_tree, offset, data);
