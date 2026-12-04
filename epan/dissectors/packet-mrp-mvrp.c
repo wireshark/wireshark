@@ -21,6 +21,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/expert.h>
 #include <epan/etypes.h>
 
 void proto_register_mrp_mvrp(void);
@@ -116,6 +117,8 @@ static int hf_mvrp_three_packed_event;
 
 static int hf_mvrp_end_mark;
 
+static expert_field ei_mvrp_three_packed_invalid;
+
 /* Initialize the subtree pointers */
 static int ett_mvrp;
 static int ett_msg;
@@ -164,7 +167,7 @@ dissect_mvrp_common2(proto_tree *vect_attr_tree, tvbuff_t *tvb, int msg_offset)
  * dissect one or more ThreePackedEvents
  */
 static unsigned
-dissect_mvrp_three_packed_event(proto_tree *vect_attr_tree, tvbuff_t *tvb, unsigned offset, uint16_t number_of_values)
+dissect_mvrp_three_packed_event(proto_tree *vect_attr_tree, packet_info *pinfo, tvbuff_t *tvb, unsigned offset, uint16_t number_of_values)
 {
     unsigned counter;
 
@@ -179,6 +182,10 @@ dissect_mvrp_three_packed_event(proto_tree *vect_attr_tree, tvbuff_t *tvb, unsig
         value -=  6 * three_packed_event[1];
         three_packed_event[2] = value;
 
+        if (tvb_get_uint8(tvb, offset) > 215) {
+            /* 6*6*6 = 216 combinations; the first event would be above 5 */
+            proto_tree_add_expert(vect_attr_tree, pinfo, &ei_mvrp_three_packed_invalid, tvb, offset, sizeof(uint8_t));
+        }
         proto_tree_add_uint(vect_attr_tree, hf_mvrp_three_packed_event, tvb, offset, sizeof(uint8_t),
                             three_packed_event[0]);
         counter++;
@@ -311,7 +318,7 @@ dissect_mvrp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                                         MVRP_FIRST_VALUE_GROUP_OFFSET + msg_offset + vect_offset, 2, ENC_BIG_ENDIAN);
 
                     /* Decode three packed events. */
-                    dissect_mvrp_three_packed_event(vect_attr_tree, tvb,
+                    dissect_mvrp_three_packed_event(vect_attr_tree, pinfo, tvb,
                                                              MVRP_VID_THREE_PACKED_OFFSET + msg_offset + vect_offset,
                                                              number_of_values);
 
@@ -397,6 +404,14 @@ proto_register_mrp_mvrp(void)
         },
     };
 
+    static ei_register_info ei[] = {
+        { &ei_mvrp_three_packed_invalid,
+            { "mrp-mvrp.three_packed_event.invalid", PI_MALFORMED, PI_WARN,
+              "ThreePackedEvent byte above 215", EXPFILL }
+        },
+    };
+    expert_module_t *expert_mvrp;
+
     /* Setup protocol subtree array */
     static int *ett[] = {
         &ett_mvrp,
@@ -413,6 +428,8 @@ proto_register_mrp_mvrp(void)
 
     /* Required function calls to register the header fields and subtrees used */
     proto_register_field_array(proto_mvrp, hf, array_length(hf));
+    expert_mvrp = expert_register_protocol(proto_mvrp);
+    expert_register_field_array(expert_mvrp, ei, array_length(ei));
     proto_register_subtree_array(ett, array_length(ett));
 
     /* Register the dissector */
