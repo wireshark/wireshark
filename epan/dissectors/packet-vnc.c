@@ -1056,6 +1056,7 @@ static expert_field ei_vnc_invalid_encoding;
 static expert_field ei_vnc_too_many_colors;
 static expert_field ei_vnc_too_many_cut_text;
 static expert_field ei_vnc_zrle_failed;
+static expert_field ei_vnc_zrle_truncated;
 static expert_field ei_vnc_inflate_limit;
 static expert_field ei_vnc_unknown_tight;
 static expert_field ei_vnc_reassemble;
@@ -3470,7 +3471,10 @@ vnc_zrle_encoding(tvbuff_t *tvb, packet_info *pinfo _U_, unsigned *offset,
 
 		if(subencoding_type == 0) { /* Raw */
 			length = (unsigned)width * height * bytes_per_cpixel;
-			VNC_BYTES_NEEDED(length);
+			if (length > tvb_reported_length_remaining(uncomp_tvb, uncomp_offset)) {
+				proto_tree_add_expert_remaining(zrle_subencoding_tree, pinfo, &ei_vnc_zrle_truncated, uncomp_tvb, uncomp_offset);
+				goto zrle_done;
+			}
 
 			/* XXX - not working yet! */
 
@@ -3480,7 +3484,10 @@ vnc_zrle_encoding(tvbuff_t *tvb, packet_info *pinfo _U_, unsigned *offset,
 
 		} else if(subencoding_type >= 130 && subencoding_type <= 255) {
 			length = palette_size * bytes_per_cpixel;
-			VNC_BYTES_NEEDED(length);
+			if (length > tvb_reported_length_remaining(uncomp_tvb, uncomp_offset)) {
+				proto_tree_add_expert_remaining(zrle_subencoding_tree, pinfo, &ei_vnc_zrle_truncated, uncomp_tvb, uncomp_offset);
+				goto zrle_done;
+			}
 
 			proto_tree_add_item(zrle_subencoding_tree,
 					    hf_vnc_zrle_palette, uncomp_tvb,
@@ -3492,6 +3499,7 @@ vnc_zrle_encoding(tvbuff_t *tvb, packet_info *pinfo _U_, unsigned *offset,
 	} else {
 		proto_tree_add_expert(tree, pinfo, &ei_vnc_zrle_failed, tvb, *offset, data_len);
 	}
+zrle_done:
 #endif /* HAVE_ZLIB */
 
 	*offset += data_len;
@@ -5414,6 +5422,7 @@ proto_register_vnc(void)
 		{ &ei_vnc_too_many_colors, { "vnc.too_many_colors", PI_MALFORMED, PI_ERROR, "Too many colors, aborting dissection", EXPFILL }},
 		{ &ei_vnc_too_many_cut_text, { "vnc.too_many_cut_text", PI_MALFORMED, PI_ERROR, "Too much cut text, aborting dissection", EXPFILL }},
 		{ &ei_vnc_zrle_failed, { "vnc.zrle_failed", PI_UNDECODED, PI_ERROR, "Decompression of ZRLE data failed", EXPFILL }},
+		{ &ei_vnc_zrle_truncated, { "vnc.zrle_truncated", PI_MALFORMED, PI_ERROR, "ZRLE subencoding data is longer than the decompressed data", EXPFILL }},
 		{ &ei_vnc_inflate_limit, { "vnc.inflate_limit", PI_UNDECODED, PI_WARN, "Decompression failed or the decompressed size limit was reached", EXPFILL }},
 		{ &ei_vnc_unknown_tight, { "vnc.unknown_tight_packet", PI_UNDECODED, PI_WARN, "Unknown packet (TightVNC)", EXPFILL }},
 		{ &ei_vnc_reassemble, { "vnc.reassemble", PI_REASSEMBLE, PI_CHAT, "See further on for dissection of the complete (reassembled) PDU", EXPFILL }},
