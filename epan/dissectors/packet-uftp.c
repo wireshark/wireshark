@@ -994,7 +994,7 @@ static void dissect_uftp_status(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     }
 
     file_id = tvb_get_ntohs(tvb, 2);
-    section = tvb_get_ntohs(tvb, 2);
+    section = tvb_get_ntohs(tvb, 6);
     pass = tvb_get_uint8(tvb, 4);
     seq = tvb_get_uint8(tvb, 5);
     nak_count = tvb_get_ntohl(tvb, 8);
@@ -1031,7 +1031,6 @@ static void dissect_uftp_prstatus(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     unsigned offset = 0;
     uint8_t pass, seq;
     uint16_t file_id, destcount, idx, section;
-    uint32_t nak_count;
 
     if (tvb_reported_length(tvb) < PRSTATUS_LEN) {
         proto_tree_add_expert_format_remaining(tree, pinfo, &ei_uftp_length_invalid, tvb, offset,
@@ -1048,12 +1047,11 @@ static void dissect_uftp_prstatus(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
     }
 
     file_id = tvb_get_ntohs(tvb, 2);
-    section = tvb_get_ntohs(tvb, 2);
+    section = tvb_get_ntohs(tvb, 6);
     pass = tvb_get_uint8(tvb, 4);
     seq = tvb_get_uint8(tvb, 5);
-    nak_count = tvb_get_ntohl(tvb, 8);
-    col_append_fstr(pinfo->cinfo, COL_INFO, ":%04X  Pass=%d Section=%d Seq=%d "
-                    "NAKs=%d", file_id, pass, section, seq, nak_count);
+    col_append_fstr(pinfo->cinfo, COL_INFO, ":%04X  Pass=%d Section=%d Seq=%d",
+                    file_id, pass, section, seq);
 
     ti = proto_tree_add_item(tree, hf_uftp_prstatus, tvb, offset, -1, ENC_NA);
     prstatus_tree = proto_item_add_subtree(ti, ett_uftp_prstatus);
