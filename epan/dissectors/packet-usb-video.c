@@ -654,7 +654,7 @@ typedef struct
 /* video_entity_t's (units/terminals) associated with each video interface */
 /* There is one such structure for each video conversation (interface) */
 typedef struct _video_conv_info_t {
-    wmem_tree_t* entities;      /* indexed by entity ID */
+    wmem_tree_t* entities;      /* indexed by entity ID and frame number */
 } video_conv_info_t;
 
 /*****************************************************************************/
@@ -1029,15 +1029,22 @@ dissect_usb_video_control_interface_descriptor(proto_tree *parent_tree, tvbuff_t
             return descriptor_len;
         }
 
-        entity = (video_entity_t*) wmem_tree_lookup32(video_conv_info->entities, entity_id);
-        if (!entity)
+        if (!PINFO_FD_VISITED(pinfo))
         {
+            uint32_t key_id = entity_id;
+            uint32_t key_frame = pinfo->num;
+            wmem_tree_key_t key[] = {
+                {1, &key_id},
+                {1, &key_frame},
+                {0, NULL}
+            };
+
             entity = wmem_new(wmem_file_scope(), video_entity_t);
             entity->entityID     = entity_id;
             entity->subtype      = subtype;
             entity->terminalType = terminal_type;
 
-            wmem_tree_insert32(video_conv_info->entities, entity_id, entity);
+            wmem_tree_insert32_array(video_conv_info->entities, key, entity);
         }
     }
 
@@ -1559,13 +1566,14 @@ dissect_usb_vid_probe(proto_tree *parent_tree, tvbuff_t *tvb, int offset)
 /**
  * Fetch the table that describes known control selectors for the specified unit/terminal.
  *
+ * @param  pinfo          Packet info; the entity is the one described before this frame
  * @param  entity_id      Unit or terminal of interest
  * @param  usb_conv_info  Information about the interface the entity is part of
  *
  * @return Table describing control selectors for the specified entity (may be NULL)
  */
 static value_string_ext*
-get_control_selector_values(uint8_t entity_id, usb_conv_info_t *usb_conv_info)
+get_control_selector_values(packet_info *pinfo, uint8_t entity_id, usb_conv_info_t *usb_conv_info)
 {
     video_conv_info_t *video_conv_info;
     video_entity_t    *entity = NULL;
@@ -1576,8 +1584,20 @@ get_control_selector_values(uint8_t entity_id, usb_conv_info_t *usb_conv_info)
     }
 
     video_conv_info = (video_conv_info_t *)usb_conv_info->class_data;
-    if (video_conv_info)
-        entity = (video_entity_t*) wmem_tree_lookup32(video_conv_info->entities, entity_id);
+    if (video_conv_info) {
+        /* The last descriptor of the entity before this frame */
+        uint32_t key_id = entity_id;
+        uint32_t key_frame = pinfo->num;
+        wmem_tree_key_t key[] = {
+            {1, &key_id},
+            {1, &key_frame},
+            {0, NULL}
+        };
+
+        entity = (video_entity_t*) wmem_tree_lookup32_array_le(video_conv_info->entities, key);
+        if (entity && entity->entityID != entity_id)
+            entity = NULL;
+    }
 
     if (entity_id == 0)
     {
@@ -1626,6 +1646,7 @@ get_control_selector_values(uint8_t entity_id, usb_conv_info_t *usb_conv_info)
 /**
  * Fetch the name of an entity's control.
  *
+ * @param  pinfo          Packet info; the entity is the one described before this frame
  * @param  entity_id      Unit or terminal of interest
  * @param  control_sel    Control of interest
  * @param  usb_conv_info  Information about the interface the entity is part of
@@ -1633,12 +1654,12 @@ get_control_selector_values(uint8_t entity_id, usb_conv_info_t *usb_conv_info)
  * @return Table describing control selectors for the specified entity (may be NULL)
  */
 static const char*
-get_control_selector_name(uint8_t entity_id, uint8_t control_sel, usb_conv_info_t *usb_conv_info)
+get_control_selector_name(packet_info *pinfo, uint8_t entity_id, uint8_t control_sel, usb_conv_info_t *usb_conv_info)
 {
     const char       *control_name = NULL;
     value_string_ext *selectors = NULL;
 
-    selectors = get_control_selector_values(entity_id, usb_conv_info);
+    selectors = get_control_selector_values(pinfo, entity_id, usb_conv_info);
 
     if (selectors)
         control_name = try_val_to_str_ext(control_sel, selectors);
@@ -1779,7 +1800,7 @@ dissect_usb_vid_get_set(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb,
 
     /* Display something informative in the INFO column */
     col_append_str(pinfo->cinfo, COL_INFO, " [");
-    short_name = get_control_selector_name(entity_id, control_sel, urb->conv);
+    short_name = get_control_selector_name(pinfo, entity_id, control_sel, urb->conv);
 
     if (short_name)
         col_append_str(pinfo->cinfo, COL_INFO, short_name);
@@ -2053,7 +2074,7 @@ dissect_usb_vid_interrupt(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
             offset++;
 
             control_sel = tvb_get_uint8(tvb, offset);
-            control_name = get_control_selector_name(originating_entity, control_sel, urb->conv);
+            control_name = get_control_selector_name(pinfo, originating_entity, control_sel, urb->conv);
             if (!control_name)
                 control_name = "Unknown";
 
