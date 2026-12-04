@@ -301,7 +301,7 @@ static void write_src_info(packet_info *pinfo, axia_adv_info_t *info)
                        info->src_info->fsid == info->src_info->bsid;
     if (is_backfeed)
     {
-        info->src_info->psid = (uint32_t)(0 - (int32_t)info->src_info->psid);
+        info->src_info->psid = 0u - info->src_info->psid;
     }
     /* Check for an existing src_info entry for this source, by PSID
        If there is already an entry for this source, copy the new values into it, and delete the new one.
@@ -710,10 +710,12 @@ static int dissect_axia_adv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                 lcid = 9 - lcid;
             else
             {
-                lcid = 14 - lcid;
+                /* Only 9 to 14 are valid pins; 15 would wrap */
+                if (lcid <= 14)
+                    lcid = 14 - lcid;
                 gpi = true;
             }
-            proto_item_append_text(lcid_item, gpi ? " (GPI Pin %d)" : " (GPO Pin %d)", lcid);
+            proto_item_append_text(lcid_item, gpi ? " (GPI Pin %u)" : " (GPO Pin %u)", lcid);
             proto_item *pmult_item = proto_tree_add_item_ret_uint(gpio_tree, hf_axia_gpio_pmult, tvb, offset + 5, 1, ENC_BIG_ENDIAN, &mult);
             proto_item *state_item = proto_tree_add_item_ret_uint(gpio_tree, hf_axia_gpio_state, tvb, offset + 5, 1, ENC_BIG_ENDIAN, &state);
             proto_item *plen_item = proto_tree_add_item_ret_uint(gpio_tree, hf_axia_gpio_plen, tvb, offset + 5, 1, ENC_BIG_ENDIAN, &plen);
@@ -742,8 +744,8 @@ static int dissect_axia_adv_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                 if (source_is_new)
                     col_append_fstr(pinfo->cinfo, COL_INFO, "[%s@%s] ", source->psnm, term->atrn);
             }
-            proto_item_append_text(ti, "Pin=%s %d State=", gpi ? "GPI" : "GPO", lcid);
-            col_append_fstr(pinfo->cinfo, COL_INFO, "Pin=%s %d State=", gpi ? "GPI" : "GPO", lcid);
+            proto_item_append_text(ti, "Pin=%s %u State=", gpi ? "GPI" : "GPO", lcid);
+            col_append_fstr(pinfo->cinfo, COL_INFO, "Pin=%s %u State=", gpi ? "GPI" : "GPO", lcid);
             if (plen)
             {
                 proto_item_append_text(ti, "Pulse ");
