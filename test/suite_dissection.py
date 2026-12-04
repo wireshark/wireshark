@@ -179213,6 +179213,42 @@ class TestDissectWmio:
         assert 'Maximum tree depth' not in stdout
         assert stdout.count('[Expert Info (Error/Malformed): Object nesting too deep]') == 4     # 2 per frame
 
+    def test_wmio_repeated_heap_references(self, cmd_tshark, capture_file, test_env):
+        '''wmio_robust.pcap.gz holds two GetObject responses (frames 7 and
+        17) with many references to one 100 byte heap string, which "WMIO:
+        Decode each heap string and method table once" decodes once. Frame
+        7: a class of 20 properties that all name the string; every
+        reference shows the same text (the first adds the string field,
+        the others reuse the decoded string) and the PropertyInfo is
+        dissected once. Frame 17: four objects share one methods table
+        (named by the string) and the three after the first show
+        "(methods already dissected)". No expert info, one pass is the
+        same as two.'''
+        text = 'A' * 100
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wmio_robust.pcap.gz'),
+                    '-Y', 'wmio', '-V',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            frames = stdout.split('Frame 17:')
+            assert frames[0].count('Property Name Ref: ' + text + '\n') == 21
+            assert frames[0].count('Property Info (already dissected)') == 19
+            assert frames[0].count('(methods already dissected)') == 0
+            assert frames[1].count('Methodname: ' + text + '\n') == 5
+            assert frames[1].count('(methods already dissected)') == 3
+            assert '[Expert Info' not in stdout
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('wmio_robust.pcap.gz'),
+                    '-Y', 'wmio', '-Tfields', '-eframe.number',
+                    '-ewmio.property_lookup.propertynameref',
+                    '-ewmio.methodspart.methoddescription.methodname',
+                    '-Eoccurrence=a', '-Eaggregator=,',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert [l.split('\t')[0] for l in outputs[0].splitlines()] == ['7', '17']
+
 
 class TestDissectWol:
     def test_wol_protocols(self, cmd_tshark, capture_file, test_env):
