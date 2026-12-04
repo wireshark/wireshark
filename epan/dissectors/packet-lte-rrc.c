@@ -68348,8 +68348,10 @@ dissect_lte_rrc_T_dataCodingScheme(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
     /* Offset by one to distinguish DCS 0 from lookup failure */
-    wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
-                        GUINT_TO_POINTER(dataCodingScheme + 1));
+    if (!PINFO_FD_VISITED(actx->pinfo)) {
+      wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
+                      GUINT_TO_POINTER(dataCodingScheme + 1));
+    }
   }
 
   return offset;
@@ -68514,8 +68516,10 @@ dissect_lte_rrc_T_dataCodingScheme_r9(tvbuff_t *tvb _U_, uint32_t offset _U_, as
     subtree = proto_item_add_subtree(actx->created_item, ett_lte_rrc_dataCodingScheme);
     dataCodingScheme = dissect_cbs_data_coding_scheme(data_coding_scheme_tvb, actx->pinfo, subtree, 0);
     /* Offset by one to distinguish DCS 0 from lookup failure */
-    wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
-                        GUINT_TO_POINTER(dataCodingScheme + 1));
+    if (!PINFO_FD_VISITED(actx->pinfo)) {
+      wmem_map_insert(lte_rrc_etws_cmas_dcs_hash, GUINT_TO_POINTER((unsigned)private_data_get_message_identifier(actx)),
+                      GUINT_TO_POINTER(dataCodingScheme + 1));
+    }
   }
 
   return offset;
@@ -90266,7 +90270,9 @@ dissect_lte_rrc_SecurityModeFailure(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1
 
   if (p_mac_lte_info != NULL) {
     /* Inform PDCP that the UE failed to execute the securityModeCommand */
-    set_pdcp_lte_security_algorithms_failed(p_mac_lte_info->ueid);
+    if (!PINFO_FD_VISITED(actx->pinfo)) {
+      set_pdcp_lte_security_algorithms_failed(p_mac_lte_info->ueid);
+    }
   }
 
   col_append_sep_str(actx->pinfo->cinfo, COL_INFO, NULL, "SecurityModeFailure");
