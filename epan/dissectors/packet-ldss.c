@@ -30,6 +30,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/strutil.h>
+#include <wsutil/strtoi.h>
 #include "packet-tcp.h"
 
 /* The digest is up to 32 bytes long */
@@ -252,7 +253,6 @@ dissect_ldss_broadcast(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 	uint8_t digest_type;
 	uint8_t compression;
 	uint32_t cookie;
-	uint8_t *digest;
 	uint64_t	size;
 	uint64_t	offset;
 	uint32_t	targetTime;
@@ -268,7 +268,6 @@ dissect_ldss_broadcast(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 	digest_type = tvb_get_uint8 (tvb,  2);
 	compression = tvb_get_uint8 (tvb,  3);
 	cookie      = tvb_get_ntohl  (tvb,  4);
-	digest      = (uint8_t *)tvb_memdup (wmem_file_scope(), tvb,  8, DIGEST_LEN);
 	size	    = tvb_get_ntoh64 (tvb, 40);
 	offset	    = tvb_get_ntoh64 (tvb, 48);
 	targetTime  = tvb_get_ntohl  (tvb, 56);
@@ -399,7 +398,7 @@ dissect_ldss_broadcast(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 		data->compression = compression;
 
 		data->file = wmem_new0(wmem_file_scope(), ldss_file_t);
-		data->file->digest = digest;
+		data->file->digest = (uint8_t *)tvb_memdup (wmem_file_scope(), tvb,  8, DIGEST_LEN);
 		data->file->digest_type = digest_type;
 
 		data->broadcaster = wmem_new0(wmem_file_scope(), ldss_broadcaster_t);
@@ -489,6 +488,7 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 			const char *line;
 			unsigned linelen;
 			unsigned digest_type_len = 0;
+			uint8_t line_digest_type = DIGEST_TYPE_UNKNOWN;
 
 			tvb_find_line_end_remaining(tvb, offset, &linelen, &next_offset);
 
@@ -501,19 +501,19 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 
 			if (strncmp(line,"md5:",4)==0) {
 				digest_type_len = 4;
-				transfer_info->file->digest_type = DIGEST_TYPE_MD5;
+				line_digest_type = DIGEST_TYPE_MD5;
 			}
 			else if (strncmp(line, "sha1:", 5)==0) {
 				digest_type_len = 5;
-				transfer_info->file->digest_type = DIGEST_TYPE_SHA1;
+				line_digest_type = DIGEST_TYPE_SHA1;
 			}
 			else if (strncmp(line, "sha256:", 7)==0) {
 				digest_type_len = 7;
-				transfer_info->file->digest_type = DIGEST_TYPE_SHA256;
+				line_digest_type = DIGEST_TYPE_SHA256;
 			}
 			else if (strncmp(line, "unknown:", 8)==0) {
 				digest_type_len = 8;
-				transfer_info->file->digest_type = DIGEST_TYPE_UNKNOWN;
+				line_digest_type = DIGEST_TYPE_UNKNOWN;
 			}
 			else if (strncmp(line, "Size: ", 6)==0) {
 				/* Sample size line:
@@ -534,7 +534,13 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 			else if (strncmp(line, "Compression: ", 13)==0) {
 				/* Sample compression line:
 				 * Compression: 0\n */
-				transfer_info->req->compression = (int8_t)strtol(line+13, NULL, 10); /* XXX - bad cast */
+				if (!PINFO_FD_VISITED(pinfo)) {
+					uint8_t comp = 0;
+
+					if (!ws_strtou8(line+13, NULL, &comp))
+						comp = 0;
+					transfer_info->req->compression = comp;
+				}
 				ti = proto_tree_add_uint(line_tree, hf_ldss_compression,
 						tvb, offset+13, linelen-13, transfer_info->req->compression);
 				proto_item_set_generated(ti);
@@ -546,6 +552,9 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 			if (digest_type_len > 0) {
 				proto_item *tii = NULL;
 
+				if (!PINFO_FD_VISITED(pinfo))
+					transfer_info->file->digest_type = line_digest_type;
+
 				/* Sample digest-type/digest line:
 				 * md5:0123456789ABCDEF\n */
 				if (!transfer_info->file->digest) {
@@ -554,8 +563,8 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 					digest_bytes = g_byte_array_new();
 					hex_str_to_bytes(line + digest_type_len, digest_bytes, false);
 
-					if(digest_bytes->len >= DIGEST_LEN)
-						digest_bytes->len = (DIGEST_LEN-1);
+					if (digest_bytes->len > DIGEST_LEN)
+						digest_bytes->len = DIGEST_LEN;
 					/* Ensure the digest is zero-padded */
 					transfer_info->file->digest = (uint8_t *)wmem_alloc0(wmem_file_scope(), DIGEST_LEN);
 					memcpy(transfer_info->file->digest, digest_bytes->data, digest_bytes->len);
@@ -674,7 +683,8 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 			 * are the digest, which they aren't: they're actually the first 32
 			 * bytes of the file that was sent. */
 			ti = proto_tree_add_bytes(ldss_tree, hf_ldss_digest,
-					tvb, 0, DIGEST_LEN, transfer_info->file->digest);
+					tvb, 0, MIN(DIGEST_LEN, tvb_captured_length(tvb)),
+					transfer_info->file->digest);
 		}
 		proto_item_set_generated(ti);
 		ti = proto_tree_add_uint64(ldss_tree, hf_ldss_size,
@@ -729,7 +739,8 @@ dissect_ldss_transfer (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 	if (transfer_tcpinfo->seq == 1 &&
 	    transfer_tcpinfo->lastackseq == 1) {
 
-		prepare_ldss_transfer_conv(transfer_info->broadcast);
+		if (!PINFO_FD_VISITED(pinfo))
+			prepare_ldss_transfer_conv(transfer_info->broadcast);
 	}
 
 	return tvb_captured_length(tvb);
