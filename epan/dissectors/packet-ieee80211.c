@@ -31273,7 +31273,7 @@ ieee80211_tag_ssid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
   ieee80211_tagged_field_data_t* field_data = (ieee80211_tagged_field_data_t*)data;
   int offset = 0;
   /* 7.3.2.1 SSID element (0) */
-  char ssid[MAX_SSID_LEN]; /* The SSID may consist of arbitrary bytes */
+  char ssid[MAX_SSID_LEN + 1]; /* The SSID may consist of arbitrary bytes */
   int ssid_len;
 
   if (get_beacon_padding(pinfo) != 0) /* padding bug */
@@ -31365,7 +31365,7 @@ ieee80211_tag_ssid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
    * one place and is used in call to dissector_try_uint_with_data, it is
    * OK to do so.
    */
-  ssid_len = tvb_get_raw_bytes_as_string(tvb_new_subset_length(tvb, offset, tag_len), offset, ssid, MAX_SSID_LEN);
+  ssid_len = tvb_get_raw_bytes_as_string(tvb_new_subset_length(tvb, offset, tag_len), offset, ssid, sizeof ssid);
   if (ssid_len == (int)tag_len) {
     Dot11DecryptSetLastSSID(&dot11decrypt_ctx, (char *) ssid, ssid_len);
   }
@@ -33812,7 +33812,8 @@ ieee80211_tag_measure_req(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
      while (offset < tag_len)
      {
-       uint8_t sub_id, sub_length, sub_tag_end;
+       uint8_t sub_id, sub_length;
+      int sub_tag_end;
        proto_item *sub_elem_item, *sub_elem_len_item;
        proto_tree *sub_elem_tree;
 
@@ -34214,7 +34215,8 @@ ieee80211_tag_measure_rep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
     while (offset < tag_len)
     {
-      uint8_t sub_id, sub_length, sub_tag_end;
+      uint8_t sub_id, sub_length;
+      int sub_tag_end;
       proto_item *sub_elem_item, *sub_elem_len_item;
       proto_tree *sub_elem_tree;
 
@@ -34252,6 +34254,14 @@ ieee80211_tag_measure_rep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
               (tvb_get_uint8(tvb, sub_tag_end) == MEASURE_REP_BEACON_SUB_REPORTED_FRAME_BODY_FRAG_ID) &&
               ((tvb_get_uint8(tvb, sub_tag_end + 3) & 0x7f) > 0))
             fixed_fields = false;
+
+          if (fixed_fields && sub_length < 12) {
+            /* Too short for the fixed fields: leave all of it undecoded */
+            expert_add_info_format(pinfo, sub_elem_len_item, &ei_ieee80211_tag_length,
+                                   "Reported Frame Body too short for the fixed fields");
+            offset += sub_length;
+            break;
+          }
 
           if (fixed_fields) {
             add_ff_timestamp(rep_tree, tvb, pinfo, offset);
@@ -34333,7 +34343,8 @@ ieee80211_tag_measure_rep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
     while (offset < tag_len)
     {
-      uint8_t sub_id, sub_length, sub_tag_end;
+      uint8_t sub_id, sub_length;
+      int sub_tag_end;
       proto_item *sub_elem_item, *sub_elem_len_item;
       proto_tree *sub_elem_tree;
 
@@ -34404,10 +34415,10 @@ ieee80211_tag_measure_rep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
           offset += 1;
 
           /* Retention Expires Relative (optional) */
-          if ((sub_tag_end - 1) == 2 ) {
+          if (sub_length == 3) {
             proto_tree_add_item(sub_elem_tree, hf_ieee80211_tag_measure_report_lci_urp_retention_expires_relative,
                                   tvb, offset, 2, ENC_LITTLE_ENDIAN);
-            offset += 1;
+            offset += 2;
           }
           break;
         }
@@ -34436,7 +34447,8 @@ ieee80211_tag_measure_rep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, v
 
     while (offset < tag_len)
     {
-      uint8_t sub_id, sub_length, sub_tag_end;
+      uint8_t sub_id, sub_length;
+      int sub_tag_end;
       proto_item *sub_elem_item, *sub_elem_len_item;
       proto_tree *sub_elem_tree;
 
@@ -40238,6 +40250,11 @@ static void
 check_s1g_setting(packet_info *pinfo, tvbuff_t *tvb, int offset)
 {
   uint8_t *src_addr[6];
+
+  /* The station table changes as the file is read; only the first pass
+   * may record the result, later passes read what it stored. */
+  if (PINFO_FD_VISITED(pinfo))
+    return;
   tvb_memcpy(tvb, src_addr, offset, 6);
   unsigned result = GPOINTER_TO_UINT(wmem_map_lookup(sta_prop_hash, &src_addr));
   if (result == STA_IS_S1G) {
@@ -41305,12 +41322,13 @@ dissect_ieee80211_pv0(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
       col_append_fstr(pinfo->cinfo, COL_INFO,
             ", FN=%d", frag_number);
 
+      check_s1g_setting(pinfo, tvb, 10);
+
       if (tree)
       {
         proto_tree_add_mac48_detail(&mac_da, NULL, ett_addr, tvb, hdr_tree, 4);
         proto_tree_add_mac48_detail(&mac_ta, NULL, ett_addr, tvb, hdr_tree, 10);
         proto_tree_add_mac48_detail(&mac_sa, NULL, ett_addr, tvb, hdr_tree, 10);
-        check_s1g_setting(pinfo, tvb, 10);
         proto_tree_add_mac48_detail(&mac_bssid, NULL, ett_addr, tvb, hdr_tree, 16);
 
         /* FIXME: With mgmt frames FROM_TO_DS is always 0, perhaps compare address to bssid instead? */
@@ -42737,7 +42755,8 @@ dissect_ieee80211_common(tvbuff_t *tvb, packet_info *pinfo,
 
   whdr = wmem_alloc0_array(pinfo->pool, wlan_hdr_t, 4);
 
-  p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_S1G_KEY, GINT_TO_POINTER(isS1G));
+  if (!PINFO_FD_VISITED(pinfo))
+    p_set_proto_data(wmem_file_scope(), pinfo, proto_wlan, IS_S1G_KEY, GINT_TO_POINTER(isS1G));
 
   /* Handling for one-one mapping between associations and conversations */
   if (!pinfo->fd->visited) {
@@ -43146,8 +43165,24 @@ get_assoc_parsed(packet_info *pinfo, PDOT11DECRYPT_ASSOC_PARSED assoc_parsed)
     GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_wlan, GTK_SUBELEM_KEY_LEN_KEY));
 }
 
+/*
+ * A frame can carry several EAPOL-Key messages (A-MSDU), so the decrypted
+ * key data is kept in one map per frame, keyed by the position of the
+ * message in the frame's data.
+ */
+static wmem_map_t *
+get_decrypted_eapol_map(packet_info *pinfo, bool create)
+{
+  wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_wlan, DECRYPTED_EAPOL_KEY);
+  if (!map && create) {
+    map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+    p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, DECRYPTED_EAPOL_KEY, map);
+  }
+  return map;
+}
+
 static void
-try_decrypt_keydata(packet_info *pinfo)
+try_decrypt_keydata(tvbuff_t *tvb, packet_info *pinfo)
 {
   uint32_t dec_caplen = DOT11DECRYPT_EAPOL_MAX_LEN;
   unsigned char dec_data[DOT11DECRYPT_EAPOL_MAX_LEN];
@@ -43180,7 +43215,8 @@ try_decrypt_keydata(packet_info *pinfo)
     eapol->keydata = (uint8_t *)wmem_memdup(wmem_file_scope(), dec_data, dec_caplen);
 
     /* Save decrypted eapol keydata for rsna dissector */
-    p_add_proto_data(wmem_file_scope(), pinfo, proto_wlan, DECRYPTED_EAPOL_KEY, eapol);
+    wmem_map_insert(get_decrypted_eapol_map(pinfo, true),
+                    GUINT_TO_POINTER(tvb_raw_offset(tvb)), eapol);
   }
 }
 
@@ -43578,12 +43614,15 @@ dissect_wlan_rsna_eapol_wpa_or_rsn_key(tvbuff_t *tvb, packet_info *pinfo, proto_
        * stored in EAPOL_KEY proto data.
        */
       if (!pinfo->fd->visited) {
-        try_decrypt_keydata(pinfo);
+        try_decrypt_keydata(tvb, pinfo);
       }
 
-      proto_keydata_t *eapol;
-      eapol = (proto_keydata_t*)
-        p_get_proto_data(wmem_file_scope(), pinfo, proto_wlan, DECRYPTED_EAPOL_KEY);
+      proto_keydata_t *eapol = NULL;
+      wmem_map_t *eapol_map = get_decrypted_eapol_map(pinfo, false);
+      if (eapol_map) {
+        eapol = (proto_keydata_t*)
+          wmem_map_lookup(eapol_map, GUINT_TO_POINTER(tvb_raw_offset(tvb)));
+      }
 
       if (eapol) {
         int keydata_len = eapol->keydata_len;
@@ -43642,9 +43681,9 @@ dissect_wlan_rsna_eapol_wpa_or_rsn_key(tvbuff_t *tvb, packet_info *pinfo, proto_
   return tvb_captured_length(tvb);
 }
 
-static void try_scan_tdls_keys(tvbuff_t *tvb, packet_info *pinfo _U_, int offset)
+static void try_scan_tdls_keys(tvbuff_t *tvb, packet_info *pinfo, int offset)
 {
-  if (!enable_decryption) {
+  if (!enable_decryption || PINFO_FD_VISITED(pinfo)) {
     return;
   }
   int len = tvb_captured_length(tvb) - offset;
