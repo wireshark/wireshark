@@ -519,7 +519,7 @@ dissect_wtls_handshake(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigne
 			offset+=2;
 
 			/* cycle through client_key_ids entries */
-			for (;count > 0;count-=client_size) {
+			for (;count > 0;count = (count > (unsigned)client_size) ? count - (unsigned)client_size : 0) {
 				/* get encryption suite id (one byte) */
 				value = tvb_get_uint8 (tvb, offset);
 				cli_key_item = proto_tree_add_uint(wtls_msg_type_item_sub_tree,
@@ -636,7 +636,7 @@ dissect_wtls_handshake(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigne
 					tvb,offset,2,ENC_BIG_ENDIAN);
 
 			offset+=2;
-			for (;count > 0;count-=client_size) {
+			for (;count > 0;count = (count > (unsigned)client_size) ? count - (unsigned)client_size : 0) {
 				/* get encryption suite id (one byte) */
 				value = tvb_get_uint8 (tvb, offset);
 				cli_key_item = proto_tree_add_uint(wtls_msg_type_item_sub_tree,
@@ -747,7 +747,7 @@ dissect_wtls_handshake(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigne
 					 count+1, ENC_NA);
 			wtls_msg_type_item_sub_tree = proto_item_add_subtree(ti, ett_wtls_msg_type_item_sub);
 			offset+=1;
-			for (;count > 0;count-=client_size) {
+			for (;count > 0;count = (count > (unsigned)client_size) ? count - (unsigned)client_size : 0) {
 			       value = tvb_get_uint8 (tvb, offset);
 			       valBulk = try_val_to_str_ext(value, &wtls_vals_cipher_bulk_ext);
 			       offset++;
@@ -788,7 +788,7 @@ dissect_wtls_handshake(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigne
 					 count+1, ENC_NA);
 			wtls_msg_type_item_sub_tree = proto_item_add_subtree(ti, ett_wtls_msg_type_item_sub);
 			offset+=1;
-			for (;count > 0;count-=client_size) {
+			for (;count > 0;count = (count > (unsigned)client_size) ? count - (unsigned)client_size : 0) {
 				client_size=0;
 				proto_tree_add_item(wtls_msg_type_item_sub_tree,
 						hf_wtls_hands_cli_hello_compression, tvb, offset,1,
@@ -857,7 +857,7 @@ dissect_wtls_handshake(proto_tree *tree, tvbuff_t *tvb, unsigned offset, unsigne
 			wtls_msg_type_item_tree = proto_item_add_subtree(ti, ett_wtls_msg_type_item);
 			count = tvb_get_ntohs (tvb, offset);
 			offset+=2;
-			for (;count > 0;count-=client_size) {
+			for (;count > 0;count = (count > (unsigned)client_size) ? count - (unsigned)client_size : 0) {
 				cli_key_item = proto_tree_add_item(wtls_msg_type_item_tree,
 						hf_wtls_hands_certificate, tvb, offset,1,
 						ENC_NA);
