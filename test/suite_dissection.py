@@ -179483,6 +179483,49 @@ class TestDissectWoww:
         assert count == '0x00000064'
         assert records.split(',') == ['spam'] * 100
 
+    def test_woww_inflate_limits(self, cmd_tshark, capture_file, test_env):
+        '''woww_robust.pcap.gz (frames 24-27, after the first header and 22
+        deduction frames) holds CMSG_UPDATE_ACCOUNT_DATA messages with a
+        zlib body ("WOWW: Limit the inflated size of compressed messages").
+        Frame 25 announces 3000 octets and inflates to 3000: decompression
+        still works. Frame 26 announces 3 MiB, over the limit of 1 MiB: the
+        expert info and nothing is inflated. Frame 27 has six messages of
+        1 MiB: the first four use up the budget of 4 MiB per frame and
+        the last two get the expert info. Frame 24 ("Add the decrypted
+        header data source only for the first messages") has 100 small
+        messages and a compressed one: 101 messages are dissected, the
+        compressed one included, and only 32 "Decrypted Header" data sources
+        are added. One pass and two passes give the same.'''
+        cap = capture_file('woww_robust.pcap.gz')
+        for passes in ((), ('-2',)):
+            def frames(flt, passes=passes):
+                stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                        '-Y', flt, '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env, timeout=120)
+                return stdout.split()
+            assert frames('frame.number >= 24 && woww') == ['24', '25', '26', '27']
+            assert frames('count(woww.opcode) == 101 && '
+                          'len(woww.compressed.data) == 3000') == ['24']
+            assert frames('len(woww.compressed.data) == 3000') == ['24', '25']
+            assert frames('woww.decompressed.size == 0x300000 && '
+                          '!woww.compressed.data') == ['26']
+            assert frames('count(woww.decompressed.size) == 6 && '
+                          'count(woww.compressed.data) == 4 && '
+                          'len(woww.compressed.data) == 1048576') == ['27']
+            for number, warns in (('24', 0), ('25', 0), ('26', 1), ('27', 2)):
+                stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                        '-q', '-z', 'expert,warn,frame.number == ' + number,
+                    ), encoding='utf-8', env=test_env, timeout=120)
+                if warns:
+                    assert f'Warns ({warns})' in stdout
+                    assert 'Decompressed size exceeds the dissector limit' in stdout
+                else:
+                    assert 'Warns' not in stdout
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'frame.number == 24', '-x',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.count('Decrypted Header (6 bytes)') == 32
+
 
 class TestDissectWps:
     '''Wi-Fi Protected Setup: the WPS IE in 802.11 management frames, the
