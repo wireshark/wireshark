@@ -339,6 +339,10 @@ dissect_ccsds(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
         length = CCSDS_PRIMARY_HEADER_LENGTH + CCSDS_SECONDARY_HEADER_LENGTH;
     else
         length = ccsds_length;
+    /* A packet shorter than both headers (allowed without a secondary
+     * header) must not be taken to extend past its own bytes. */
+    if (length > reported_length)
+        length = reported_length;
 
     ccsds_packet = proto_tree_add_item(tree, proto_ccsds, tvb, 0, length, ENC_NA);
     ccsds_tree   = proto_item_add_subtree(ccsds_packet, ett_ccsds);

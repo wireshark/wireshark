@@ -149,16 +149,19 @@ static const value_string smex_data_class[] = {
 * the video channels 28-30 are designated as bitstream channels
 * the fill channel 63 is designated as bitstream
 */
-static int bitstream_channels[] =
-{
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 0-9 */
-    0, 0, 1, 1, 1, 1, 1, 1, 1, 1,  /* channels 10-19 */
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 20-29 */
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 30-39 */
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 40-49 */
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 50-59 */
-    0, 0, 0, 1                     /* channels 60-63 */
-};
+#define DEFAULT_BITSTREAM_CHANNELS \
+{ \
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 0-9 */ \
+    0, 0, 1, 1, 1, 1, 1, 1, 1, 1,  /* channels 10-19 */ \
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 20-29 */ \
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 30-39 */ \
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 40-49 */ \
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  /* channels 50-59 */ \
+    0, 0, 0, 1                     /* channels 60-63 */ \
+}
+
+static const int default_bitstream_channels[64] = DEFAULT_BITSTREAM_CHANNELS;
+static int bitstream_channels[64] = DEFAULT_BITSTREAM_CHANNELS;
 
 typedef struct {
     unsigned channel;
@@ -194,6 +197,11 @@ vcdu_prefs_apply_cb(void)
         {
             bitstream_channels[uat_bitchannels[i].channel] = 1;
         }
+    }
+    else
+    {
+        /* The UAT is empty: restore the default channel assignment */
+        memcpy(bitstream_channels, default_bitstream_channels, sizeof(bitstream_channels));
     }
 }
 
@@ -395,25 +403,26 @@ dissect_vcdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         /* process as many ccsds packet headers as we can using the ccsds packet dissector */
         else
         {
-            unsigned packet_boundary;
             unsigned new_offset;
 
             /* compute offset and packet boundary lengths for ccsds dissector loop */
             new_offset = offset + 2 + new_ptr;
 
-            packet_boundary =
-                tvb_reported_length(tvb) - VCDU_HEADER_LENGTH
-                - CCSDS_PRIMARY_HEADER_LENGTH - CCSDS_SECONDARY_HEADER_LENGTH;
-
-            while ( ((new_offset-offset+2) < packet_boundary)  &&  ((new_offset-offset+2) >= 4) )
+            /* both new_offset and the reported length are absolute: stop
+             * when there is no room for a CCSDS primary header */
+            while ( (uint64_t)new_offset + CCSDS_PRIMARY_HEADER_LENGTH <= tvb_reported_length(tvb) )
             {
                 unsigned ccsds_len;
+                unsigned pkt_len;
                 tvbuff_t *new_tvb;
 
                 ccsds_tree_added = true;
                 ccsds_len = tvb_get_ntohs(tvb, new_offset+4);
 
-                new_tvb = tvb_new_subset_remaining(tvb, new_offset);
+                /* the packet ends after its length field plus 7, or at the
+                 * end of the frame if it continues in the next one */
+                pkt_len = MIN(ccsds_len + 7, tvb_reported_length_remaining(tvb, new_offset));
+                new_tvb = tvb_new_subset_length(tvb, new_offset, pkt_len);
                 call_dissector(ccsds_handle, new_tvb, pinfo, vcdu_tree);
 
                 new_offset = new_offset + ccsds_len + 7;
