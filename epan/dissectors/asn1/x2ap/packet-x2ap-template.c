@@ -23,6 +23,7 @@
 #include <epan/prefs.h>
 #include <epan/proto_data.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
 #include <wsutil/array.h>
@@ -134,6 +135,7 @@ static int hf_x2ap_tAC_Name;
 #include "packet-x2ap-hf.c"
 
 static expert_field ei_x2ap_nested_too_deep;
+static expert_field ei_x2ap_ie_too_deep;
 
 /* Initialize the subtree pointers */
 static int ett_x2ap;
@@ -211,9 +213,13 @@ enum{
 };
 
 #define X2AP_MAX_NESTED_MESSAGES 2
+/* IEs inside IEs (a ProtocolIE-Single-Container can carry the same IE id
+ * again) are limited per packet, well before the dissection depth limit. */
+#define X2AP_MAX_IE_NESTING 8
 
 struct x2ap_private_data {
   unsigned message_depth;
+  unsigned ie_nesting;
   uint32_t procedure_code;
   uint32_t protocol_ie_id;
   uint32_t message_type;
@@ -306,18 +312,31 @@ x2ap_get_private_data(packet_info *pinfo)
 
 #include "packet-x2ap-fn.c"
 
-static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+static int dissect_ie_value(dissector_table_t table, tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
   struct x2ap_private_data *x2ap_data = x2ap_get_private_data(pinfo);
+  int ret;
 
-  return (dissector_try_uint_with_data(x2ap_ies_dissector_table, x2ap_data->protocol_ie_id, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  if (x2ap_data->ie_nesting >= X2AP_MAX_IE_NESTING ||
+      wmem_list_count(pinfo->layers) + 16 >= prefs.gui_max_tree_depth ||
+      pinfo->dissection_depth + 32 >= prefs.gui_max_tree_depth) {
+    proto_tree_add_expert_remaining(tree, pinfo, &ei_x2ap_ie_too_deep, tvb, 0);
+    return tvb_captured_length(tvb);
+  }
+  x2ap_data->ie_nesting++;
+  ret = (dissector_try_uint_with_data(table, x2ap_data->protocol_ie_id, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  x2ap_data->ie_nesting--;
+  return ret;
+}
+
+static int dissect_ProtocolIEFieldValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+  return dissect_ie_value(x2ap_ies_dissector_table, tvb, pinfo, tree);
 }
 
 static int dissect_ProtocolExtensionFieldExtensionValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
-  struct x2ap_private_data *x2ap_data = x2ap_get_private_data(pinfo);
-
-  return (dissector_try_uint_with_data(x2ap_extension_dissector_table, x2ap_data->protocol_ie_id, tvb, pinfo, tree, false, NULL)) ? tvb_captured_length(tvb) : 0;
+  return dissect_ie_value(x2ap_extension_dissector_table, tvb, pinfo, tree);
 }
 
 static int dissect_InitiatingMessageValue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
@@ -349,6 +368,11 @@ dissect_x2ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
   proto_item *x2ap_item;
   proto_tree *x2ap_tree;
+  struct x2ap_private_data *x2ap_data;
+  unsigned saved_dissection_depth;
+  unsigned saved_message_depth;
+  unsigned saved_ie_nesting;
+  volatile int ret = 0;
 
   /* make entry in the Protocol column on summary display */
   col_set_str(pinfo->cinfo, COL_PROTOCOL, "X2AP");
@@ -359,7 +383,22 @@ dissect_x2ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
   x2ap_item = proto_tree_add_item(tree, proto_x2ap, tvb, 0, -1, ENC_NA);
   x2ap_tree = proto_item_add_subtree(x2ap_item, ett_x2ap);
 
-  return dissect_X2AP_PDU_PDU(tvb, pinfo, x2ap_tree, data);
+  x2ap_data = x2ap_get_private_data(pinfo);
+  /* The asn2wrs depth guards and the nesting counters do not unwind when an
+   * exception is thrown: restore them when this PDU is done. */
+  saved_dissection_depth = pinfo->dissection_depth;
+  saved_message_depth = x2ap_data->message_depth;
+  saved_ie_nesting = x2ap_data->ie_nesting;
+  TRY {
+    ret = dissect_X2AP_PDU_PDU(tvb, pinfo, x2ap_tree, data);
+  }
+  FINALLY {
+    pinfo->dissection_depth = saved_dissection_depth;
+    x2ap_data->message_depth = saved_message_depth;
+    x2ap_data->ie_nesting = saved_ie_nesting;
+  }
+  ENDTRY;
+  return ret;
 }
 
 /*--- proto_register_x2ap -------------------------------------------*/
@@ -758,6 +797,7 @@ void proto_register_x2ap(void) {
 
   static ei_register_info ei[] = {
     { &ei_x2ap_nested_too_deep, { "x2ap.nested_too_deep", PI_MALFORMED, PI_ERROR, "X2AP-Message nested too deeply", EXPFILL }},
+    { &ei_x2ap_ie_too_deep, { "x2ap.ie_too_deep", PI_MALFORMED, PI_ERROR, "IE nesting too deep", EXPFILL }},
   };
 
   /* Register protocol */
