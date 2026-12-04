@@ -3113,7 +3113,7 @@ dissect_e_dch_t2_or_common_channel_info(tvbuff_t *tvb, packet_info *pinfo, proto
 
             /* Call MAC for this PDU if configured to */
             if (preferences_call_mac_dissectors && data) {
-                p_add_proto_data(wmem_file_scope(), pinfo, proto_umts_mac, 0, mac_is_info);
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_umts_mac, UMTS_MAC_IS_INFO_KEY, mac_is_info);
                 call_dissector_with_data(mac_fdd_edch_type2_handle, tvb_new_subset_remaining(tvb, offset), pinfo, top_level_tree, data);
             }
             else {

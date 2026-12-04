@@ -47,6 +47,12 @@ enum mac_content_type {
 #define MAC_N_A     9
 
 #define MAX_MAC_FRAMES 64
+
+/* Keys for p_add_proto_data() with proto_umts_mac. Key 0 holds the
+ * umts_mac_info of a frame. */
+#define UMTS_MAC_INFO_KEY       0
+#define UMTS_MAC_IS_INFO_KEY    1
+#define UMTS_MAC_URNTI_KEY      2
 typedef struct umts_mac_info
 {
     bool ctmux[MAX_MAC_FRAMES];
