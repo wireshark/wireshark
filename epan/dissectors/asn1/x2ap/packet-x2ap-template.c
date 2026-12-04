@@ -384,6 +384,11 @@ dissect_x2ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
   x2ap_tree = proto_item_add_subtree(x2ap_item, ett_x2ap);
 
   x2ap_data = x2ap_get_private_data(pinfo);
+  /* An exception in an earlier PDU of this frame (SCTP continues with the
+   * next chunk) must not leave nesting state behind. */
+  x2ap_data->message_depth = 0;
+  x2ap_data->rrc_container_type = RRC_CONTAINER_TYPE_UNKNOWN;
+
   /* The asn2wrs depth guards and the nesting counters do not unwind when an
    * exception is thrown: restore them when this PDU is done. */
   saved_dissection_depth = pinfo->dissection_depth;

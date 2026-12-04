@@ -15431,9 +15431,15 @@ dissect_x2ap_X2AP_Message(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *ac
     if (x2ap_data->message_depth >= X2AP_MAX_NESTED_MESSAGES) {
       expert_add_info(actx->pinfo, actx->created_item, &ei_x2ap_nested_too_deep);
     } else {
+      /* The nested message shares the per-frame private data: keep the
+       * outer message's procedure code and message type. */
+      uint32_t saved_procedure_code = x2ap_data->procedure_code;
+      uint32_t saved_message_type = x2ap_data->message_type;
       x2ap_data->message_depth++;
       dissect_X2AP_PDU_PDU(parameter_tvb, actx->pinfo, subtree, NULL);
       x2ap_data->message_depth--;
+      x2ap_data->procedure_code = saved_procedure_code;
+      x2ap_data->message_type = saved_message_type;
     }
   }
 
@@ -23728,6 +23734,11 @@ dissect_x2ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
   x2ap_tree = proto_item_add_subtree(x2ap_item, ett_x2ap);
 
   x2ap_data = x2ap_get_private_data(pinfo);
+  /* An exception in an earlier PDU of this frame (SCTP continues with the
+   * next chunk) must not leave nesting state behind. */
+  x2ap_data->message_depth = 0;
+  x2ap_data->rrc_container_type = RRC_CONTAINER_TYPE_UNKNOWN;
+
   /* The asn2wrs depth guards and the nesting counters do not unwind when an
    * exception is thrown: restore them when this PDU is done. */
   saved_dissection_depth = pinfo->dissection_depth;
