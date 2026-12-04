@@ -3000,7 +3000,7 @@ static char* get_name_from_fullpropspec(struct CFullPropSpec *v, wmem_allocator_
 {
 	const struct GuidPropertySet *pset = GuidPropertySet_find_guid(&v->guid);
 	const char *id_str, *guid_str;
-	id_str = pset ? try_val_to_str(v->u.propid, pset->id_map) : NULL;
+	id_str = (pset && v->kind != PRSPEC_LPWSTR) ? try_val_to_str(v->u.propid, pset->id_map) : NULL;
 
 	if (id_str)
 		return wmem_strdup(allocator, id_str);
@@ -3282,6 +3282,8 @@ static int parse_CFullPropSpec(tvbuff_t *tvb, packet_info* pinfo, int offset, pr
 {
 	const struct GuidPropertySet *pset;
 	const char *id_str, *guid_str;
+	uint32_t propid;
+	char *name = NULL;
 
 	proto_item *item;
 	proto_tree *tree;
@@ -3296,16 +3298,23 @@ static int parse_CFullPropSpec(tvbuff_t *tvb, packet_info* pinfo, int offset, pr
 	proto_tree_add_item_ret_uint(tree, hf_mswsp_cfullpropspec_kind, tvb, offset, 4, ENC_LITTLE_ENDIAN, (uint32_t*)&v->kind);
 	offset += 4;
 
-	proto_tree_add_item_ret_uint(tree, hf_mswsp_cfullpropspec_propid, tvb, offset, 4, ENC_LITTLE_ENDIAN, &v->u.propid);
+	proto_tree_add_item_ret_uint(tree, hf_mswsp_cfullpropspec_propid, tvb, offset, 4, ENC_LITTLE_ENDIAN, &propid);
 	offset += 4;
+	v->u.propid = propid;
 
 	if (v->kind == PRSPEC_LPWSTR) {
-		int len = 2*v->u.propid;
-		proto_tree_add_item_ret_display_string(tree, hf_mswsp_cfullpropspec_propname, tvb, offset, len, ENC_LITTLE_ENDIAN | ENC_UCS_2, pinfo->pool, &v->u.name);
-		offset += len;
+		/* 64 bit arithmetic: 2*propid does not fit in an int */
+		uint64_t len = 2 * (uint64_t)propid;
+		if (len > (uint64_t)tvb_reported_length_remaining(tvb, offset)) {
+			expert_add_info(pinfo, item, &ei_mswsp_invalid_variant_type);
+			THROW(ReportedBoundsError);
+		}
+		proto_tree_add_item_ret_display_string(tree, hf_mswsp_cfullpropspec_propname, tvb, offset, (int)len, ENC_LITTLE_ENDIAN | ENC_UCS_2, pinfo->pool, &name);
+		offset += (int)len;
+		v->u.name = name;
 	}
 
-	id_str = pset ? try_val_to_str(v->u.propid, pset->id_map) : NULL;
+	id_str = (pset && v->kind != PRSPEC_LPWSTR) ? try_val_to_str(propid, pset->id_map) : NULL;
 
 	if (id_str) {
 		proto_item_append_text(item, ": %s", id_str);
@@ -3319,9 +3328,9 @@ static int parse_CFullPropSpec(tvbuff_t *tvb, packet_info* pinfo, int offset, pr
 		}
 
 		if (v->kind == PRSPEC_LPWSTR) {
-			proto_item_append_text(item, " \"%s\"", v->u.name);
+			proto_item_append_text(item, " \"%s\"", name);
 		} else if (v->kind == PRSPEC_PROPID) {
-			proto_item_append_text(item, " 0x%08x", v->u.propid);
+			proto_item_append_text(item, " 0x%08x", propid);
 		} else {
 			proto_item_append_text(item, " <INVALID>");
 		}
@@ -7836,7 +7845,7 @@ static int dissect_mswsp_smb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 	if (g_ascii_strcasecmp(fid_info->fsi->filename, "\\MsFteWds") != 0) {
 		return 0;
 	}
-	p_add_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0, (void*)&SMB1);
+	p_set_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0, (void*)&SMB1);
 	return dissect_mswsp_depth(tvb, pinfo, tree, in, data);
 }
 
@@ -7866,7 +7875,7 @@ static int dissect_mswsp_smb2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 	}
 
 	in = !(si->flags & SMB2_FLAGS_RESPONSE);
-	p_add_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0, (void*)&SMB2);
+	p_set_proto_data(wmem_file_scope(), pinfo, proto_mswsp, 0, (void*)&SMB2);
 	return dissect_mswsp_depth(tvb, pinfo, tree, in, data);
 }
 
