@@ -4018,6 +4018,22 @@ ssl_create_flow(void)
 }
 /* }}} */
 
+/* Close the cipher handles of a decoder that was replaced and is not used
+ * any more. The decoder itself stays in file scope (it is small) and its
+ * destroy callback finds the handles already closed. Without this, every
+ * renegotiation or key update would keep its libgcrypt handles until the
+ * capture file is closed. */
+static void
+ssl_decoder_release_ciphers(SslDecoder *dec)
+{
+    if (dec == NULL)
+        return;
+    if (dec->evp)
+        ssl_cipher_cleanup(&dec->evp);
+    if (dec->sn_evp)
+        ssl_cipher_cleanup(&dec->sn_evp);
+}
+
 /* Use the negotiated security parameters for decryption. {{{ */
 void
 ssl_change_cipher(SslDecryptSession *ssl_session, bool server)
@@ -4027,6 +4043,8 @@ ssl_change_cipher(SslDecryptSession *ssl_session, bool server)
     ssl_debug_printf("ssl_change_cipher %s%s\n", server ? "SERVER" : "CLIENT",
             *new_decoder ? "" : " (No decoder found - retransmission?)");
     if (*new_decoder) {
+        if (*dest != *new_decoder)
+            ssl_decoder_release_ciphers(*dest);
         *dest = *new_decoder;
         *new_decoder = NULL;
     }
@@ -4553,6 +4571,13 @@ ssl_generate_keyring_material(SslDecryptSession*ssl_session)
     }
 
 create_decoders:
+    /* A pair created by an earlier ServerHello that no ChangeCipherSpec
+     * installed is superseded. */
+    ssl_decoder_release_ciphers(ssl_session->client_new);
+    ssl_decoder_release_ciphers(ssl_session->server_new);
+    ssl_session->client_new = NULL;
+    ssl_session->server_new = NULL;
+
     /* create both client and server ciphers*/
     ssl_debug_printf("%s ssl_create_decoder(client)\n", G_STRFUNC);
     ssl_session->client_new = ssl_create_decoder(cipher_suite, cipher_algo, ssl_session->session.compression, c_mk, c_wk, NULL, c_iv, write_iv_len);
@@ -4666,9 +4691,11 @@ tls13_generate_keys(SslDecryptSession *ssl_session, const StringInfo *secret, bo
      * like "Follow TLS" working (by linking application data records). */
     if (is_from_server) {
         decoder->flow = ssl_session->server ? ssl_session->server->flow : ssl_create_flow();
+        ssl_decoder_release_ciphers(ssl_session->server);
         ssl_session->server = decoder;
     } else {
         decoder->flow = ssl_session->client ? ssl_session->client->flow : ssl_create_flow();
+        ssl_decoder_release_ciphers(ssl_session->client);
         ssl_session->client = decoder;
     }
     ssl_debug_printf("%s %s ready using cipher suite 0x%04x (cipher %s hash %s)\n", G_STRFUNC,
@@ -6407,8 +6434,10 @@ tls13_load_secret(SslDecryptSession *ssl, ssl_master_key_map_t *mk_map,
         ssl_debug_printf("%s Cannot find %s, decryption impossible\n", G_STRFUNC, label);
         /* Disable decryption, the keys are invalid. */
         if (is_from_server) {
+            ssl_decoder_release_ciphers(ssl->server);
             ssl->server = NULL;
         } else {
+            ssl_decoder_release_ciphers(ssl->client);
             ssl->client = NULL;
         }
         return NULL;
