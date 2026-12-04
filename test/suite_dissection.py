@@ -52905,6 +52905,26 @@ class TestDissectDplay:
             '01060000|02060000|03060000|04060000',
         ]
 
+    def test_dplay_player_message_heuristic(self, cmd_tshark, capture_file, test_env):
+        '''dplay_p2p.pcap.gz: player to player messages (tokens 0xfab, 0xcab,
+        0xbab, without "play") whose first source player ID byte (byte 20)
+        is not zero are recognised by the dplay_udp heuristic (frames 1 to
+        3); a message with a non-zero byte inside the padding (frame 4) is
+        not DirectPlay. One and two passes agree.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '--enable-heuristic', 'dplay_udp',
+                    '-r', capture_file('dplay_p2p.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-edplay.token', '-e_ws.expert.message', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=60)
+            outputs.append(stdout)
+        assert outputs[0] == outputs[1]
+        assert outputs[0].splitlines() == [
+            '1\tDPLAY\t0x00000fab\t\t', '2\tDPLAY\t0x00000cab\t\t',
+            '3\tDPLAY\t0x00000bab\t\t', '4\tUDP\t\t\t']
+
 
 class TestDissectDpnet:
     def test_dpnet_protocols(self, cmd_tshark, capture_file, test_env):
