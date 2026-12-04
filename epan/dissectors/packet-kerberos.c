@@ -160,6 +160,7 @@ typedef struct {
 #ifdef HAVE_KERBEROS
 	enc_key_t *last_decryption_key;
 	enc_key_t *last_added_key;
+	bool last_added_key_kept;
 	enc_key_t *current_ticket_key;
 	tvbuff_t *last_ticket_enc_part_tvb;
 #endif
@@ -1475,6 +1476,7 @@ add_encryption_key(packet_info *pinfo,
 	proto_item *item = NULL;
 
 	private_data->last_added_key = NULL;
+	private_data->last_added_key_kept = false;
 
 	if (src1 != NULL && src2 != NULL) {
 		methodl = "derived";
@@ -1570,6 +1572,7 @@ add_encryption_key(packet_info *pinfo,
 
 	kerberos_key_list_append(private_data->learnt_keys, new_key);
 	private_data->last_added_key = new_key;
+	private_data->last_added_key_kept = keep_key;
 }
 
 static void
@@ -1669,7 +1672,13 @@ save_EncAPRepPart_subkey(tvbuff_t *tvb, int offset, int length,
 		ak->pac_names = tk->pac_names;
 	}
 
-	keytab_file_key_map_insert(keytab_get_file_session_keys(), private_data->last_added_key);
+	/*
+	 * The session keys map lives as long as the file; a key that
+	 * was not kept is allocated on the packet pool.
+	 */
+	if (private_data->last_added_key_kept) {
+		keytab_file_key_map_insert(keytab_get_file_session_keys(), private_data->last_added_key);
+	}
 }
 
 static void
@@ -1695,7 +1704,7 @@ save_EncTicketPart_key(tvbuff_t *tvb, int offset, int length,
 		return;
 	}
 
-	if (private_data->last_added_key == NULL) {
+	if (private_data->last_added_key == NULL || !private_data->last_added_key_kept) {
 		return;
 	}
 
