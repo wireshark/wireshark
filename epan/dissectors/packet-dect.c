@@ -1311,7 +1311,7 @@ dissect_bfield(bool dect_packet_type _U_, uint8_t ba,
 		break;
 	}
 
-	proto_tree_add_string(ColumnsTree, hf_dect_cc_BField, tvb, offset, 1, bfield_short_str);
+	proto_tree_add_string(ColumnsTree, hf_dect_cc_BField, tvb, offset, 0, bfield_short_str);
 
 	if(blen)
 	{
