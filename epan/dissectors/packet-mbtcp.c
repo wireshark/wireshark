@@ -806,6 +806,20 @@ is_mbtcp(tvbuff_t* tvb, packet_info* pinfo)
 static int
 dissect_mbtcp_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data, dissector_t dissect_pdu)
 {
+    /*
+     * The start of an ADU can come in a segment that is too short for
+     * is_mbtcp(). If the octets that we have agree with an MBAP header,
+     * ask for more data instead of rejecting the segment.
+     */
+    if (mbtcp_desegment && pinfo->can_desegment && !tvb_bytes_exist(tvb, 0, 8)) {
+        if ((!tvb_bytes_exist(tvb, 2, 2) || tvb_get_ntohs(tvb, 2) == 0) &&
+            (!tvb_bytes_exist(tvb, 4, 2) || tvb_get_ntohs(tvb, 4) >= 2)) {
+            pinfo->desegment_offset = 0;
+            pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
+            return tvb_captured_length(tvb);
+        }
+    }
+
     if (!is_mbtcp(tvb, pinfo))
         return 0;
 

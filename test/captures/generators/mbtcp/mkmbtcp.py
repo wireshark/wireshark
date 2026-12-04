@@ -428,12 +428,30 @@ def decodeas_frames():
     return f
 
 
+def small_segment_frames(cport=49501, port=502):
+    """Requests whose first segment is shorter than the 8 octets that
+    identify Modbus/TCP: splits after 4 to 7 octets, and one octet per
+    segment followed by the response in one segment."""
+    c = TCP(CLI, cport, SRV, port)
+    f = c.handshake()
+    for k in range(4, 8):
+        rq = mbap(2000 + k, 1, pdu(FC_WSREG, w(k) + w(30)))
+        f.append(c.c2s(rq[:k]))
+        f.append(c.c2s(rq[k:]))
+    rq = mbap(2010, 1, pdu(FC_WSREG, w(6) + w(30)))
+    for i in range(len(rq)):
+        f.append(c.c2s(rq[i:i + 1]))
+    f.append(c.s2c(rq))
+    return f
+
+
 def main_frames():
     f, c = tcp_frames()
     f += tcp_special(c)
     f += udp_frames()
     f += tls_frames()
     f += rtu_raw_frames()
+    f += small_segment_frames()
     return f
 
 

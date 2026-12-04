@@ -103297,15 +103297,15 @@ class TestDissectMbtcp:
     subfunctions, exceptions, request/response matching and reassembly.'''
 
     def test_mbtcp_protocols(self, cmd_tshark, capture_file, test_env):
-        '''345 frames decode without malformed packets or warnings in one
+        '''369 frames decode without malformed packets or warnings in one
         and two passes.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('mbtcp_coverage.pcapng.gz'),
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
         protocols = [p.strip() for p in stdout.splitlines()]
-        assert len(protocols) == 345
-        assert protocols.count('Modbus/TCP') == 232
+        assert len(protocols) == 369
+        assert protocols.count('Modbus/TCP') == 243
         assert protocols.count('Modbus/UDP') == 62
         assert protocols.count('Modbus/TCP Security') == 16
         assert protocols.count('Modbus RTU') == 21
@@ -103338,6 +103338,33 @@ class TestDissectMbtcp:
                 '226\t1010\t\t32',
                 '227\t1010\t226\t',
                 '228\t1010\t\t',
+            ]
+
+    def test_mbtcp_short_first_segment(self, cmd_tshark, capture_file, test_env):
+        '''A request whose first segment has fewer than 8 octets is
+        reassembled: splits after 3 to 7 octets (frames 237, 350-356) and
+        one octet per segment (frame 368). The requests that follow in the
+        same connection are also dissected (frames 242-245).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mbtcp_coverage.pcapng.gz'),
+                    '-Y', 'mbtcp && frame.number in {237, 241..245, 346..369}',
+                    '-Tfields', '-eframe.number', '-embtcp.trans_id',
+                    '-emodbus.func_code', '-emodbus.request_frame',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '237\t1041\t3\t',
+                '241\t1041\t3\t237',
+                '242\t1050\t6\t',
+                '243\t1051\t6\t',
+                '244\t1060\t16\t',
+                '245\t1061\t7\t',
+                '350\t2004\t6\t',
+                '352\t2005\t6\t',
+                '354\t2006\t6\t',
+                '356\t2007\t6\t',
+                '368\t2010\t6\t',
+                '369\t2010\t6\t368',
             ]
 
     def test_mbtcp_read_data(self, cmd_tshark, capture_file, test_env):
