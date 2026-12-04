@@ -5156,6 +5156,29 @@ class TestDissectTns:
         assert 'Actual Length: 0' in stdout, stdout
         assert 'Oracle Error Return' in stdout, stdout
 
+    def test_tns_lob_out_11g(self, cmd_tshark, capture_file, test_env):
+        '''Below 12.1 a server answers a LOB OUT bind with the locator's
+        length and the locator alone, with no size or chunk size, so the
+        return parameters and the status after the binds decode.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_lob_out_11g.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'frame.number == 5',
+            '-T', 'fields',
+            '-e', 'tns.data_bind.actual_len',
+            '-e', 'tns.data_lob.size',
+            '-e', 'tns.data_oer.cursor_id',
+            '-e', 'tns.data_oer.rowcount',
+            '-e', '_ws.malformed',
+        ), encoding='utf-8', env=test_env)
+        assert stdout.rstrip('\n').split('\t') == ['0,0', '', '1', '1', ''], stdout
+        verbose = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_lob_out_11g.pcap'),
+            '-d', 'tcp.port==1521,tns', '-O', 'tns',
+        ), encoding='utf-8', env=test_env)
+        assert 'Bind 1 (CLOB): locator' in verbose, verbose
+        assert 'Bind 2 (BLOB): locator' in verbose, verbose
+
     def test_tns_lob_reply(self, cmd_tshark, capture_file, test_env):
         '''The reply to a LOB operation: LOB_DATA with the content for a
         READ, then return parameters holding the locator as the server now

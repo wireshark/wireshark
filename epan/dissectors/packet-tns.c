@@ -3317,8 +3317,8 @@ static int dissect_tns_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 			 * metadata form's is the size's width, at most 8. A real
 			 * locator is far longer than 8 bytes, so the two cannot meet.
 			 * A BFILE is always bare, as is the locator a client binds;
-			 * a value a server returns for a bind always carries the
-			 * size and chunk size. */
+			 * a value a server returns for a bind carries the size and
+			 * chunk size from 12.1, and is bare below. */
 			first = tvb_get_uint8(tvb, offset);
 			if ( first == 0 )
 			{
@@ -3355,7 +3355,9 @@ static int dissect_tns_value(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 				else if ( dtype != TNS_DATATYPE_BFILE && v > 8 && kind != TNS_VALUE_BIND )
 				{
 					uint8_t next = tvb_get_uint8(tvb, offset);
-					if ( kind == TNS_VALUE_OUT || (next <= 8 && next != v) )
+					unsigned fv = tns_field_version(pinfo);
+					bool out_meta = kind == TNS_VALUE_OUT && (fv == 0 || fv >= TNS_FV_12_1);
+					if ( out_meta || (next <= 8 && next != v) )
 					{
 						lob_meta = true;
 						size_start = offset;
