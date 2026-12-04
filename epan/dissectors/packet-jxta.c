@@ -1249,6 +1249,10 @@ static int dissect_jxta_message(tvbuff_t * tvb, packet_info * pinfo, proto_tree 
 
                 offset += (int)sizeof(name_len) + name_len;
             }
+
+            if (needed > 0) {
+                break;
+            }
         }
 
         /* parse element count */
@@ -1293,6 +1297,10 @@ static int dissect_jxta_message(tvbuff_t * tvb, packet_info * pinfo, proto_tree 
                 }
 
                 offset += processed;
+            }
+
+            if (needed > 0) {
+                break;
             }
         }
 
