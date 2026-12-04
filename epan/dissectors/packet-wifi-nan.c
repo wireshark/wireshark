@@ -995,6 +995,16 @@ static const range_string op_starting_freq[] = {
     {0, 0, NULL}
 };
 
+/* Add the rest of the attribute as bytes; tvb ends with the attribute. */
+static void
+nan_add_attr_tail(proto_tree* tree, int hfindex, tvbuff_t* tvb, unsigned offset)
+{
+    unsigned remaining = tvb_reported_length(tvb);
+
+    if (offset < remaining)
+        proto_tree_add_item(tree, hfindex, tvb, offset, remaining - offset, ENC_NA);
+}
+
 static void
 dissect_attr_master_indication(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t attr_len, packet_info* pinfo)
 {
@@ -1215,6 +1225,11 @@ dissect_attr_sdea(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t att
     // If Service Info field is present
     if (dissected_len < attr_len)
     {
+        if (attr_len - dissected_len < 6)
+        {
+            expert_add_info(pinfo, attr_tree, &ei_nan_elem_len_invalid);
+            return;
+        }
         proto_tree_add_item(attr_tree, hf_nan_attr_sdea_service_info_length, tvb,
             offset, 2, ENC_LITTLE_ENDIAN);
         proto_tree* service_info_tree = proto_tree_add_subtree(attr_tree, tvb, offset + 2,
@@ -1299,7 +1314,7 @@ dissect_attr_p2p_operation(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uin
     proto_tree_add_bitmask(attr_tree, tvb, sub_offset, hf_nan_map_ctrl_field,
         ett_map_control, map_control_fields, ENC_LITTLE_ENDIAN);
     sub_offset++;
-    proto_tree_add_item(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset, -1, ENC_NA);
+    nan_add_attr_tail(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset);
 }
 
 static void
@@ -1319,7 +1334,7 @@ dissect_attr_ibss(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t att
     proto_tree_add_bitmask(attr_tree, tvb, sub_offset, hf_nan_map_ctrl_field,
         ett_map_control, map_control_fields, ENC_LITTLE_ENDIAN);
     sub_offset++;
-    proto_tree_add_item(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset, -1, ENC_NA);
+    nan_add_attr_tail(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset);
 }
 
 static void
@@ -1356,17 +1371,23 @@ dissect_attr_mesh(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t att
     sub_offset++;
     proto_tree_add_item(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset, bitmap_length, ENC_NA);
     sub_offset += bitmap_length;
-    proto_tree_add_item(attr_tree, hf_nan_attr_mesh_id, tvb, sub_offset, -1, ENC_NA);
+    nan_add_attr_tail(attr_tree, hf_nan_attr_mesh_id, tvb, sub_offset);
 }
 
 static void
-dissect_attr_further_service_discovery(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t attr_len)
+dissect_attr_further_service_discovery(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t attr_len, packet_info* pinfo)
 {
+    if (attr_len < 1)
+    {
+        expert_add_info(pinfo, attr_tree, &ei_nan_elem_len_invalid);
+        return;
+    }
+
     unsigned sub_offset = offset + 3;
     proto_tree_add_bitmask(attr_tree, tvb, sub_offset, hf_nan_map_ctrl_field,
         ett_map_control, map_control_fields, ENC_LITTLE_ENDIAN);
     sub_offset++;
-    int bitmap_length = attr_len - 1;
+    unsigned bitmap_length = attr_len - 1;
     proto_tree_add_item(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset, bitmap_length, ENC_NA);
 }
 
@@ -1389,7 +1410,7 @@ dissect_attr_further_availability_map(proto_tree* attr_tree, tvbuff_t* tvb, int 
     sub_offset++;
     proto_tree_add_item(attr_tree, hf_nan_attr_further_av_map_channel_num, tvb, sub_offset, 1, ENC_BIG_ENDIAN);
     sub_offset++;
-    proto_tree_add_item(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset, -1, ENC_NA);
+    nan_add_attr_tail(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset);
 }
 
 static void
@@ -1416,7 +1437,7 @@ dissect_attr_ranging(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t 
     sub_offset++;
     proto_tree_add_item(attr_tree, hf_nan_attr_ranging_protocol, tvb, sub_offset, 1, ENC_BIG_ENDIAN);
     sub_offset++;
-    proto_tree_add_item(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset, -1, ENC_NA);
+    nan_add_attr_tail(attr_tree, hf_nan_availability_intervals_bitmap, tvb, sub_offset);
 }
 
 static void
@@ -1565,7 +1586,7 @@ dissect_attr_ndp(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t attr
     }
     if (bits_ndp_info)
     {
-        proto_tree_add_item(attr_tree, hf_nan_attr_ndp_specific_info, tvb, sub_offset, -1, ENC_NA);
+        nan_add_attr_tail(attr_tree, hf_nan_attr_ndp_specific_info, tvb, sub_offset);
     }
 }
 
@@ -1645,6 +1666,13 @@ dissect_attr_ndpe(proto_tree* attr_tree, tvbuff_t* tvb, int offset, uint16_t att
             dissected_len += 11;
             break;
         case 1:
+            if (tlv_len < 3)
+            {
+                expert_add_info(pinfo, tlv_tree, &ei_nan_elem_len_invalid);
+                offset += tlv_len + 3;
+                dissected_len += tlv_len + 3;
+                break;
+            }
             proto_tree_add_item(tlv_tree, hf_nan_oui, tvb, offset + 3, 3, ENC_NA);
             proto_tree_add_item(tlv_tree, hf_nan_attr_vendor_specific_body, tvb, offset + 6, tlv_len - 3, ENC_NA);
             offset += tlv_len + 3;
@@ -2195,7 +2223,7 @@ static void
 dissect_attr_ftm_report(proto_tree* attr_tree, tvbuff_t* tvb, int offset)
 {
     unsigned sub_offset = offset + 3;
-    proto_tree_add_item(attr_tree, hf_nan_attr_ftm_range_report, tvb, sub_offset, -1, ENC_NA);
+    nan_add_attr_tail(attr_tree, hf_nan_attr_ftm_range_report, tvb, sub_offset);
 }
 
 static void
@@ -2466,7 +2494,7 @@ dissect_attr_shared_key_descriptor(proto_tree* attr_tree, tvbuff_t* tvb, int off
     unsigned sub_offset = offset + 3;
     proto_tree_add_item(attr_tree, hf_nan_publish_id, tvb, sub_offset, 1, ENC_BIG_ENDIAN);
     sub_offset += 1;
-    proto_tree_add_item(attr_tree, hf_nan_attr_shared_key_rsna_descriptor, tvb, sub_offset, -1, ENC_NA);
+    nan_add_attr_tail(attr_tree, hf_nan_attr_shared_key_rsna_descriptor, tvb, sub_offset);
 }
 
 static void
@@ -2692,128 +2720,130 @@ find_attribute_field(proto_tree* nan_tree, tvbuff_t* tvb, unsigned tvb_len, unsi
 
     proto_tree* attr_tree = proto_tree_add_subtree(nan_tree, tvb, *offset, attr_len + 3,
         ett_attributes, NULL, val_to_str(pinfo->pool, attr_id, attribute_types, "Unknown attribute ID (%u)"));
+    /* Bound the attribute decoders to the attribute, not to the frame. */
+    tvbuff_t* attr_tvb = tvb_new_subset_length(tvb, *offset, attr_len + 3);
 
     proto_tree_add_item(attr_tree, hf_nan_attribute_type, tvb, *offset, 1, ENC_NA);
     proto_tree_add_item(attr_tree, hf_nan_attribute_len, tvb, *offset + 1, 2, ENC_LITTLE_ENDIAN);
 
     switch (attr_id) {
     case NAN_ATTR_SERVICE_DESCRIPTOR:
-        dissect_attr_sda(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_sda(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_MASTER_INDICATION:
-        dissect_attr_master_indication(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_master_indication(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_CLUSTER:
-        dissect_attr_cluster(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_cluster(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_CIPHER_SUITE_INFO:
-        dissect_attr_cipher_suite_info(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_cipher_suite_info(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_SECURITY_CONTEXT_INFO:
-        dissect_attr_security_context_info(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_security_context_info(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_SHARED_KEY_DESCRIPTOR:
-        dissect_attr_shared_key_descriptor(attr_tree, tvb, *offset);
+        dissect_attr_shared_key_descriptor(attr_tree, attr_tvb, 0);
         break;
     case NAN_ATTR_PUBLIC_AVAILABILITY:
-        dissect_attr_public_availability(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_public_availability(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_ELEMENT_CONTAINER:
-        dissect_attr_element_container(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_element_container(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_FTM_RANGING_REPORT:
-        dissect_attr_ftm_report(attr_tree, tvb, *offset);
+        dissect_attr_ftm_report(attr_tree, attr_tvb, 0);
         break;
     case NAN_ATTR_RANGING_SETUP:
-        dissect_attr_ranging_setup(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ranging_setup(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_RANGING_INFORMATION:
-        dissect_attr_ranging_info(attr_tree, tvb, *offset);
+        dissect_attr_ranging_info(attr_tree, attr_tvb, 0);
         break;
     case NAN_ATTR_UNALIGNED_SCHEDULE:
-        dissect_attr_unaligned_schedule(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_unaligned_schedule(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_NDL_QOS:
-        dissect_attr_ndl_qos(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ndl_qos(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_EXTENDED_WLAN_INFRA:
-        dissect_attr_extended_wlan_infra(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_extended_wlan_infra(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_EXTENDED_P2P_OPERATION:
-        dissect_attr_extended_p2p_operation(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_extended_p2p_operation(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_EXTENDED_IBSS:
-        dissect_attr_extended_ibss(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_extended_ibss(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_EXTENDED_MESH:
-        dissect_attr_extended_mesh(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_extended_mesh(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_CONNECTION_CAPABILITY:
-        dissect_attr_connection_capability(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_connection_capability(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_CLUSTER_DISCOVERY:
-        dissect_attr_cluter_discovery(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_cluter_discovery(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_RANGING:
-        dissect_attr_ranging(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ranging(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_COUNTRY_CODE:
-        dissect_attr_country_code(attr_tree, tvb, *offset);
+        dissect_attr_country_code(attr_tree, attr_tvb, 0);
         break;
     case NAN_ATTR_FURTHER_AVAILABILITY_MAP:
-        dissect_attr_further_availability_map(attr_tree, tvb, *offset);
+        dissect_attr_further_availability_map(attr_tree, attr_tvb, 0);
         break;
     case NAN_ATTR_FURTHER_SERVICE_DISCOVERY:
-        dissect_attr_further_service_discovery(attr_tree, tvb, *offset, attr_len);
+        dissect_attr_further_service_discovery(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_MESH:
-        dissect_attr_mesh(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_mesh(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_IBSS:
-        dissect_attr_ibss(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ibss(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_P2P_OPERATION:
-        dissect_attr_p2p_operation(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_p2p_operation(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_WLAN_INFRA:
-        dissect_attr_wlan_infra(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_wlan_infra(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_NDP:
-        dissect_attr_ndp(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ndp(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_NDP_EXTENSION:
-        dissect_attr_ndpe(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ndpe(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_SERVICE_DESCRIPTOR_EXTENSION:
-        dissect_attr_sdea(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_sdea(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_DEVICE_CAPABILITY:
-        dissect_attr_device_capability(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_device_capability(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_AVAILABILITY:
-        dissect_attr_availability(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_availability(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_NDC:
-        dissect_attr_ndc(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ndc(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_SERVICE_ID_LIST:
     case NAN_ATTR_SUBSCRIBE_SERVICE_ID_LIST:
-        dissect_attr_service_id_list(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_service_id_list(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_VENDOR_SPECIFIC:
-        dissect_attr_vendor_specific(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_vendor_specific(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_NDL:
-        dissect_attr_ndl(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_ndl(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_DEVICE_CAPABILITY_EXTENSION:
-        dissect_attr_device_capability_extension(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_device_capability_extension(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_IDENTITY_RESOLUTION:
-        dissect_attr_nan_identity_resolution(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_nan_identity_resolution(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     case NAN_ATTR_PAIRING_BOOTSTRAPPING:
-        dissect_attr_nan_pairing_bootstrapping(attr_tree, tvb, *offset, attr_len, pinfo);
+        dissect_attr_nan_pairing_bootstrapping(attr_tree, attr_tvb, 0, attr_len, pinfo);
         break;
     default:
         expert_add_info(pinfo, attr_tree, &ei_nan_unknown_attr_id);
