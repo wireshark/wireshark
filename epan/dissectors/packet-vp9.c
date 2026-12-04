@@ -188,13 +188,11 @@ dissect_vp9(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree _U_, void *data 
         if (f)
         {
             //  1 octet is present for the layer indices
-            proto_item_set_len(vp9_descriptor_item, 4);
         }
         else
         {
             //  2 octets are present for the layer indices
             proto_tree_add_item(vp9_descriptor_tree, hf_vp9_pld_tl0picidx_bits, tvb, offset, 1, ENC_BIG_ENDIAN);
-            proto_item_set_len(vp9_descriptor_item, 5);
             offset++;
         }
     }
@@ -206,22 +204,18 @@ dissect_vp9(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree _U_, void *data 
     */
     if (p && f)
     {
-        uint8_t n = tvb_get_uint8(tvb, offset) & (VP9_1_BIT_MASK >> 7);
+        /* The first P_DIFF is always present; N says another follows. */
+        uint8_t n;
         int idx = 0;
         int max_p_diff = 3;
-        while (n && idx < max_p_diff)
+        do
         {
+            n = tvb_get_uint8(tvb, offset) & (VP9_1_BIT_MASK >> 7);
             proto_tree_add_item(vp9_descriptor_tree, hf_vp9_pld_p_diff_bits, tvb, offset, 1, ENC_BIG_ENDIAN);
             proto_tree_add_item(vp9_descriptor_tree, hf_vp9_pld_n_bit, tvb, offset, 1, ENC_BIG_ENDIAN);
-            proto_item_set_len(vp9_descriptor_item, 6);
             offset++;
-            n = tvb_get_uint8(tvb, offset) & (VP9_1_BIT_MASK >> 7);
             idx++;
-            if (n && idx == max_p_diff)
-            {
-                //  Malformed packet
-            }
-        }
+        } while (n && idx < max_p_diff);
     }
 
     /*
@@ -295,6 +289,8 @@ dissect_vp9(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree _U_, void *data 
             //  TODO: handle N_G
         }
     }
+
+    proto_item_set_len(vp9_descriptor_item, offset);
 
     return tvb_captured_length(tvb);
 }

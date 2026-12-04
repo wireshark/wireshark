@@ -174866,17 +174866,20 @@ class TestDissectVp9:
         assert stdout.splitlines() == [
             '6\t3\tFalse\t5\tTrue\t51\t',
             '7\t4\tTrue\t3\tFalse\t\t',
-            '11\t1\tFalse\t0\tTrue\t\t',
-            '22\t7\tTrue\t7\tTrue\t\t127,127',
+            '11\t1\tFalse\t0\tTrue\t\t7',
+            '22\t7\tTrue\t7\tTrue\t\t127,127,0',
         ]
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('vp9_coverage.pcap.gz'),
                 '-Y', 'vp9.pld.p == 1 && vp9.pld.f == 1',
                 '-Tfields', '-eframe.number', '-evp9.pld.p_diff', '-evp9.pld.n',
             ), encoding='utf-8', env=test_env)
-        # the dissector shows a P_DIFF only when the N bit of its byte is set
+        # the first P_DIFF octet is always shown, its N bit says whether
+        # another one follows ("VP9: Show the first P_DIFF and set the
+        # descriptor length")
         assert stdout.splitlines() == [
-            '8\t\t', '9\t2\tTrue', '10\t4,5\tTrue,True', '11\t\t', '22\t127,127\tTrue,True']
+            '8\t1\tFalse', '9\t2,3\tTrue,False', '10\t4,5,6\tTrue,True,False',
+            '11\t7\tFalse', '22\t127,127,0\tTrue,True,False']
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('vp9_coverage.pcap.gz'),
                 '-Y', 'vp9.pld.v == 1',
