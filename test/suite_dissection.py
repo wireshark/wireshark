@@ -184594,6 +184594,26 @@ class TestDissectJpeg:
                 '-Tfields', '-e_ws.expert.message')
         assert lines == ['Initial App0 segment with "JFIF" Identifier not found']
 
+    def test_jpeg_rtp_width_height(self, cmd_tshark, capture_file, test_env):
+        '''jpeg_rtp_size.pcap.gz holds four RTP/JPEG packets (UDP port
+        5004, decoded as RTP with -d) whose main header has the width and
+        height 1x255, 31x150, 200x32 and 255x1 in units of 8 pixels. The
+        fields hold the sizes in pixels, up to 2040, in 16 bits (they were
+        8 bit fields, "JPEG: Make the RTP width and height fields 16
+        bits"). One and two passes agree.'''
+        for passes in ((), ('-2',)):
+            lines = self._fields(cmd_tshark, capture_file, test_env,
+                    'jpeg_rtp_size.pcap.gz', *passes, '-d', 'udp.port==5004,rtp',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-ejpeg.main_hdr.width', '-ejpeg.main_hdr.height',
+                    '-e_ws.malformed', '-e_ws.expert.message')
+            assert lines == [
+                '1\tJPEG\t8\t2040\t\t',
+                '2\tJPEG\t248\t1200\t\t',
+                '3\tJPEG\t1600\t256\t\t',
+                '4\tJPEG\t2040\t8\t\t',
+            ]
+
 
 class TestDissectMmodule:
     '''M-Module (file-mmodule.c): mmodule_coverage.m.gz is read as a file
