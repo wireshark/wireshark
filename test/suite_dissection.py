@@ -51826,6 +51826,25 @@ class TestDissectDocsisMacmgmt:
                     '-Y', '!_ws.expert',
                 ), encoding='utf-8', env=test_env)
             assert stdout.splitlines() == lines
+    def test_docsis_macmgmt_cmts_designation_subtree(self, cmd_tshark, capture_file, test_env):
+        '''Frame 29 (BPKM with a CMTS designation attribute of each data
+        type): the data type field is inside the CMTS designation subtree
+        (the child of the attribute item), next to the name fields, and
+        the 11 designation items each hold their data type.'''
+        import xml.etree.ElementTree as ET
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file(self.CAPTURE), '-Y', 'frame.number == 29',
+                '-Tpdml'), encoding='utf-8', env=test_env, timeout=60)
+        root = ET.fromstring(stdout)
+        parents = {c: p for p in root.iter() for c in p}
+        types = [f for f in root.iter('field')
+                 if f.get('name') == 'docsis_bpkm.attr.cmts_designation.data_type']
+        assert len(types) == 11
+        for f in types:
+            assert parents[f].get('name') == 'docsis_bpkm.attr.cmts_designation'
+        assert sum(1 for f in root.iter('field')
+                   if f.get('name') == 'docsis_bpkm.attr.cmts_designation') == 11
+
 
 class TestDissectDof:
     '''DOF (Distributed Object Framework) over UDP 3567/5567, TCP 3567,
