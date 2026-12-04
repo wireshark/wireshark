@@ -93,7 +93,8 @@ def srv_challenge(result=0, gen=b'\x07', prime=None):
         return bytes([0, 0, result])
     prime = prime or bytes(range(1, 33))
     return (bytes([0, 0, 0]) + bytes(range(32)) + bytes([len(gen)]) + gen +
-            bytes([len(prime)]) + prime + bytes(range(100, 132)) + bytes(range(200, 216)))
+            bytes([len(prime)]) + prime + bytes(range(100, 132)) + bytes(range(200, 216)) +
+            bytes([0]))    # security flags (protocol version 3, the version of client_challenge)
 
 def logon_proof_c(nkeys=1):
     m = bytes(range(32)) + bytes(range(20)) + bytes(range(20, 40)) + bytes([nkeys])

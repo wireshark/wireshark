@@ -17,6 +17,7 @@
 
 #include "packet-tcp.h"
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 #include <epan/prefs.h>
 #include <epan/wmem_scopes.h>
 #include <wsutil/array.h>
@@ -366,7 +367,12 @@ get_wow_pdu_len(packet_info *pinfo, tvbuff_t *tvb, int offset, void *data _U_)
 	if(WOW_CLIENT_TO_SERVER && cmd == CMD_AUTH_LOGON_CHALLENGE)
 		size_field_offset = 2;
 
-	pkt_len = tvb_get_letohs(tvb, size_field_offset);
+	if (size_field_offset < 0) {
+		/* No size field: the PDU takes the rest of the segment */
+		return tvb_reported_length_remaining(tvb, offset);
+	}
+
+	pkt_len = tvb_get_letohs(tvb, offset + size_field_offset);
 
 	return pkt_len + size_field_offset + 2;
 }
@@ -882,6 +888,34 @@ dissect_wow_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
 			    val_to_str_const(header_opcode, cmd_vs,
 				       "Unrecognized packet type"));
 
+	/* The protocol version comes from the client's logon challenge. The
+	 * version in effect is stored per frame on the first pass so that
+	 * later passes and frames dissected out of order agree. */
+	conversation_t* conv = find_or_create_conversation(pinfo);
+	uint32_t* conv_version = (uint32_t*)conversation_get_proto_data(conv, proto_wow);
+	if (conv_version == NULL) {
+		conv_version = wmem_new0(wmem_file_scope(), uint32_t);
+		conversation_add_proto_data(conv, proto_wow, conv_version);
+		/* 2 is the lowest valid version. */
+		*conv_version = 2;
+	}
+	uint32_t* protocol_version = (uint32_t*)p_get_proto_data(wmem_file_scope(), pinfo, proto_wow, 0);
+	if (protocol_version == NULL && !PINFO_FD_VISITED(pinfo)) {
+		if (WOW_CLIENT_TO_SERVER && header_opcode == CMD_AUTH_LOGON_CHALLENGE &&
+		    tvb_captured_length(tvb) > 1) {
+			uint8_t version = tvb_get_uint8(tvb, 1);
+			if (try_val_to_str(version, e_protocol_version_strings) != NULL) {
+				*conv_version = version;
+			}
+		}
+		protocol_version = wmem_new(wmem_file_scope(), uint32_t);
+		*protocol_version = *conv_version;
+		p_add_proto_data(wmem_file_scope(), pinfo, proto_wow, 0, protocol_version);
+	}
+	if (protocol_version == NULL) {
+		protocol_version = conv_version;
+	}
+
 	if(!tree) {
 		return tvb_captured_length(tvb);
 	}
@@ -892,15 +926,6 @@ dissect_wow_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
 	ptvcursor_t* ptv = ptvcursor_new(pinfo->pool, wow_tree, tvb, offset);
 
 	ptvcursor_add(ptv, hf_wow_command, 1, ENC_LITTLE_ENDIAN);
-
-        conversation_t* conv = find_or_create_conversation(pinfo);
-        uint32_t* protocol_version = (uint32_t*)conversation_get_proto_data(conv, proto_wow);
-        if (protocol_version == NULL) {
-            protocol_version = (uint32_t*)wmem_new0(wmem_file_scope(), uint32_t);
-            conversation_add_proto_data(conv, proto_wow, protocol_version);
-            // 2 is the lowest valid version.
-            *protocol_version = 2;
-        }
 
         add_body_fields(pinfo, header_opcode, ptv, protocol_version);
 
@@ -1303,7 +1328,7 @@ proto_register_wow(void)
         },
         { &hf_wow_realm_type,
             { "Realm Type", "wow.realm.type",
-                FT_UINT8, BASE_HEX_DEC, VALS(e_realm_type_strings), 0,
+                FT_UINT32, BASE_HEX_DEC, VALS(e_realm_type_strings), 0,
                 NULL, HFILL
             }
         },
