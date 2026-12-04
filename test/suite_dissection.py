@@ -5192,6 +5192,26 @@ class TestDissectTns:
         assert rows[1][2].startswith('(DESCRIPTION=') and len(rows[1][2]) == 238, rows[1]
         assert rows[1][3].endswith('Connect Data'), rows[1]
 
+    def test_tns_connect_flags(self, cmd_tshark, capture_file, test_env):
+        '''A CONNECT's connect flags say whether the client takes part in
+        native network encryption and integrity: 0x04 disables the
+        services, 0x01 wants them, and 0x80 offers security
+        renegotiation.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_connect_flags.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-T', 'fields',
+            '-e', 'tns.connect_flags.security_renegotiation',
+            '-e', 'tns.connect_flags.na_disabled',
+            '-e', 'tns.connect_flags.no_na_services',
+            '-e', 'tns.connect_flags.wantna',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert rows == [
+            ['True,True', 'True,True', 'False,False', 'False,False'],
+            ['False,False', 'False,False', 'False,False', 'True,True'],
+        ], rows
+
     def test_tns_txn_priority(self, cmd_tshark, capture_file, test_env):
         '''A 23ai client sets its transaction priority with an ALTER SESSION
         piggyback in front of the next call, an empty value restoring the

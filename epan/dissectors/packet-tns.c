@@ -260,9 +260,10 @@ static int hf_tns_connect_data_max;
 
 static int hf_tns_connect_flags0;
 static int hf_tns_connect_flags1;
+static int hf_tns_conn_flag_security_reneg;
 static int hf_tns_conn_flag_nareq;
-static int hf_tns_conn_flag_nalink;
-static int hf_tns_conn_flag_enablena;
+static int hf_tns_conn_flag_no_na_services;
+static int hf_tns_conn_flag_na_disabled;
 static int hf_tns_conn_flag_ichg;
 static int hf_tns_conn_flag_wantna;
 
@@ -671,9 +672,10 @@ static int * const tns_accept_flags2[] = {
 };
 
 static int * const tns_connect_flags[] = {
+	&hf_tns_conn_flag_security_reneg,
 	&hf_tns_conn_flag_nareq,
-	&hf_tns_conn_flag_nalink,
-	&hf_tns_conn_flag_enablena,
+	&hf_tns_conn_flag_no_na_services,
+	&hf_tns_conn_flag_na_disabled,
 	&hf_tns_conn_flag_ichg,
 	&hf_tns_conn_flag_wantna,
 	NULL
@@ -8729,15 +8731,18 @@ void proto_register_tns(void)
 			"Connect Flags 1", "tns.connect_flags1", FT_UINT8, BASE_HEX,
 			NULL, 0x0, NULL, HFILL }},
 
+		{ &hf_tns_conn_flag_security_reneg, {
+			"Security renegotiation supported", "tns.connect_flags.security_renegotiation", FT_BOOLEAN, 8,
+			NULL, 0x80, NULL, HFILL }},
 		{ &hf_tns_conn_flag_nareq, {
 			"NA services required", "tns.connect_flags.nareq", FT_BOOLEAN, 8,
 			NULL, 0x10, NULL, HFILL }},
-		{ &hf_tns_conn_flag_nalink, {
-			"NA services linked in", "tns.connect_flags.nalink", FT_BOOLEAN, 8,
-			NULL, 0x08, NULL, HFILL }},
-		{ &hf_tns_conn_flag_enablena, {
-			"NA services enabled", "tns.connect_flags.enablena", FT_BOOLEAN, 8,
-			NULL, 0x04, NULL, HFILL }},
+		{ &hf_tns_conn_flag_no_na_services, {
+			"No NA services", "tns.connect_flags.no_na_services", FT_BOOLEAN, 8,
+			NULL, 0x08, "A client does not negotiate native network encryption and integrity", HFILL }},
+		{ &hf_tns_conn_flag_na_disabled, {
+			"NA services disabled", "tns.connect_flags.na_disabled", FT_BOOLEAN, 8,
+			NULL, 0x04, "A client does not negotiate native network encryption and integrity", HFILL }},
 		{ &hf_tns_conn_flag_ichg, {
 			"Interchange is involved", "tns.connect_flags.ichg", FT_BOOLEAN, 8,
 			NULL, 0x02, NULL, HFILL }},
