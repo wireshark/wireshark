@@ -161,6 +161,8 @@ typedef struct {
 	enc_key_t *last_decryption_key;
 	enc_key_t *last_added_key;
 	bool last_added_key_kept;
+	unsigned learnt_key_tries;
+	bool key_tries_reported;
 	enc_key_t *current_ticket_key;
 	tvbuff_t *last_ticket_enc_part_tvb;
 #endif
@@ -784,6 +786,7 @@ static expert_field ei_krb_gssapi_bndlen;
 static expert_field ei_kerberos_pac_buffer;
 static expert_field ei_kerberos_nesting;
 static expert_field ei_kerberos_key_limit;
+static expert_field ei_kerberos_key_tries;
 static expert_field ei_krb_gssapi_dlglen;
 static expert_field ei_krb_gssapi_extlen;
 
@@ -1442,6 +1445,37 @@ static void insert_longterm_keys_into_key_map(wmem_map_t *key_map)
  */
 #define KERBEROS_MAX_LEARNT_KEYS 10000
 #define KERBEROS_PROTO_DATA_KEY_LIMIT 1
+
+/*
+ * Every decryption and every PAC signature check tries all the keys
+ * learnt from the capture. Don't try more than this many of them for
+ * one packet, in total. Keys from a keytab or a key log are not
+ * counted.
+ */
+#define KERBEROS_MAX_LEARNT_KEY_TRIES 20000
+
+static bool
+kerberos_learnt_key_try_allowed(kerberos_private_data_t *private_data, const enc_key_t *ek)
+{
+	if (ek->fd_num == -1) {
+		return true;
+	}
+	if (private_data->learnt_key_tries >= KERBEROS_MAX_LEARNT_KEY_TRIES) {
+		return false;
+	}
+	private_data->learnt_key_tries++;
+	return true;
+}
+
+static void
+kerberos_report_key_tries(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, kerberos_private_data_t *private_data)
+{
+	if (private_data->learnt_key_tries >= KERBEROS_MAX_LEARNT_KEY_TRIES &&
+	    !private_data->key_tries_reported) {
+		private_data->key_tries_reported = true;
+		proto_tree_add_expert(tree, pinfo, &ei_kerberos_key_tries, tvb, 0, 0);
+	}
+}
 static unsigned kerberos_learnt_key_count;
 
 static void
@@ -2039,6 +2073,10 @@ decrypt_krb5_with_cb_try_key(void *__key _U_, void *value, void *userdata)
 		return;
 	}
 
+	if (!kerberos_learnt_key_try_allowed(state->private_data, ek)) {
+		return;
+	}
+
 #ifdef HAVE_KRB5_C_FX_CF2_SIMPLE
 	if (ak != NULL && ak != ek && ak->keytype == state->keytype && ek->fd_num == -1) {
 		switch (state->usage) {
@@ -2278,6 +2316,7 @@ decrypt_krb5_with_cb(proto_tree *tree,
 	}
 
 	wmem_map_foreach(key_map, decrypt_krb5_with_cb_try_key, &state);
+	kerberos_report_key_tries(pinfo, tree, cryptotvb, private_data);
 	if (state.ek != NULL) {
 		used_encryption_key(tree, pinfo, private_data,
 				    state.ek, usage, cryptotvb,
@@ -2656,6 +2695,7 @@ keytype_for_cksumtype(krb5_cksumtype checksum)
 
 struct verify_krb5_pac_state {
 	const packet_info *pinfo;
+	kerberos_private_data_t *private_data;
 	int pacbuffer_length;
 	const uint8_t *pacbuffer;
 	krb5_pac pac;
@@ -2698,6 +2738,10 @@ verify_krb5_pac_try_server_key(void *__key _U_, void *value, void *userdata)
 	}
 
 	if (kerberos_key_from_later_frame(ek, state->pinfo)) {
+		return;
+	}
+
+	if (!kerberos_learnt_key_try_allowed(state->private_data, ek)) {
 		return;
 	}
 
@@ -3255,6 +3299,7 @@ verify_krb5_pac(proto_tree *tree _U_, asn1_ctx_t *actx, tvbuff_t *pactvb)
 	unsigned dsb_count;
 	struct verify_krb5_pac_state state = {
 		.pinfo = actx->pinfo,
+		.private_data = private_data,
 		.kdc_checksum = 0,
 	};
 
@@ -3326,6 +3371,7 @@ verify_krb5_pac(proto_tree *tree _U_, asn1_ctx_t *actx, tvbuff_t *pactvb)
 	wmem_map_foreach(keytab_get_file_all_keys(),
 			 verify_krb5_pac_try_server_key,
 			 &state);
+	kerberos_report_key_tries(actx->pinfo, tree, pactvb, private_data);
 	if (state.server_ek != NULL) {
 		used_signing_key(tree, actx->pinfo, private_data,
 				 state.server_ek, pactvb,
@@ -11364,6 +11410,7 @@ void proto_register_kerberos(void) {
 		{ &ei_kerberos_decrypted_keytype, { "kerberos.decrypted_keytype", PI_SECURITY, PI_CHAT, "Decrypted keytype", EXPFILL }},
 		{ &ei_kerberos_learnt_keytype, { "kerberos.learnt_keytype", PI_SECURITY, PI_CHAT, "Learnt keytype", EXPFILL }},
 		{ &ei_kerberos_address, { "kerberos.address.unknown", PI_UNDECODED, PI_WARN, "KRB Address: I don't know how to parse this type of address yet", EXPFILL }},
+		{ &ei_kerberos_key_tries, { "kerberos.key_tries", PI_DECRYPTION, PI_WARN, "Too many learnt keys tried for this packet, not trying more", EXPFILL }},
 		{ &ei_kerberos_key_limit, { "kerberos.key_limit", PI_DECRYPTION, PI_WARN, "Too many learnt keys, not remembering this key", EXPFILL }},
 		{ &ei_kerberos_nesting, { "kerberos.nesting_too_deep", PI_MALFORMED, PI_ERROR, "Kerberos messages nested too deeply", EXPFILL }},
 		{ &ei_kerberos_pac_buffer, { "kerberos.pac_buffer.invalid", PI_MALFORMED, PI_ERROR, "Invalid PAC_INFO_BUFFER", EXPFILL }},
