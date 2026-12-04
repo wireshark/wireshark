@@ -6382,6 +6382,43 @@ class TestDissectTns:
             ['PYO_AQ_RAW', 'SUB1', 'corr-1', 'tab.priority = 5', '', ''],
         ], rows
 
+    def test_tns_oci_aq(self, cmd_tshark, capture_file, test_env):
+        '''An OCI client's Advanced Queuing calls and their replies are in
+        the native form: fixed-width integers, 8-byte pointers, strings
+        behind a length byte, five ub8 lengths in a dequeue to 11.2, and
+        the payload in an object cell. The RAW and object enqueues and
+        dequeues to 10.2 and 11.2 decode, through the status after each
+        reply.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_oci_aq.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'tns.data_aq.queue || tns.data_aq.msgid',
+            '-T', 'fields',
+            '-e', 'frame.number',
+            '-e', 'tns.data_aq.queue',
+            '-e', 'tns.data_aq.correlation',
+            '-e', 'tns.data_aq.priority',
+            '-e', 'tns.data_aq.expiration',
+            '-e', 'tns.data_aq.payload',
+            '-e', 'tns.data_aq.msgid',
+            '-e', 'tns.data_sta.seq',
+            '-e', '_ws.malformed',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert rows == [
+            ['5', 'TEST_QUEUE', 'CORR1', '7', '3600', '68656c6c6f204151', '', '', ''],
+            ['6', 'TEST_QUEUE', 'CORR1', '', '', '', '', '', ''],
+            ['7', '', '', '0', '-1', '0000000868656c6c6f204151',
+             '612f9b6d4dcf48e4e060a8c096007eb1', '13', ''],
+            ['12', 'TEST_QUEUE', 'CORR1', '', '', '', '', '', ''],
+            ['13', '', 'CORR1', '7', '3600', '0000000868656c6c6f204151',
+             '6132524374ab5247e060a8c09600a5e0', '13', ''],
+            ['14', 'OBJECT_QUEUE', '', '0', '-1', '8401fe0000000f02c10a046e696e65', '', '', ''],
+            ['15', 'OBJECT_QUEUE', '', '', '', '', '', '', ''],
+            ['16', '', '', '0', '-1', '84010b02c10a046e696e65',
+             '6132856948a31b57e060a8c09600a638', '19', ''],
+        ], rows
+
     def test_tns_oci_10g(self, cmd_tshark, capture_file, test_env):
         '''An OCI 11.2 client's session with a 10g server runs at the
         server's field version, 10.2, though the client's data-type

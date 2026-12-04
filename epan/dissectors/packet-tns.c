@@ -3985,11 +3985,96 @@ static tns_call_t *tns_answered_call(packet_info *pinfo)
 	return call;
 }
 
+/* The form an Advanced Queuing call or reply is written in. A thin
+ * client writes its integers and pointers as TTC's variable-width
+ * fields. An OCI client writes them at fixed widths, little-endian, a
+ * pointer as 8 bytes, and a string's bytes always behind a length byte;
+ * to 11.2 its dequeue has five of its lengths as ub8s (wide). Measured
+ * from OCI 11.2 with Oracle 10.2.0.5 and 11.2.0.2. */
+typedef struct {
+	bool native;
+	bool wide;
+} tns_aq_form_t;
+
+static const tns_aq_form_t tns_aq_thin = { false, false };
+
+static bool tns_is_oci(packet_info *pinfo);
+
+/* Read an integer of an AQ call or reply: thin's variable-width one, or
+ * the native form's little-endian one of size bytes. Advances *offset
+ * and returns the value. */
+static int tns_aq_int(tvbuff_t *tvb, int *offset, const tns_aq_form_t *form, int size)
+{
+	int v = 0;
+
+	if ( !form->native )
+		*offset += get_sb4_custom(tvb, *offset, &v);
+	else
+	{
+		if ( size == 2 )
+			v = tvb_get_letohs(tvb, *offset);
+		else if ( size == 8 )
+			v = (int)tvb_get_letoh64(tvb, *offset);
+		else
+			v = (int)tvb_get_letohl(tvb, *offset);
+		*offset += size;
+	}
+	return v;
+}
+
+/* Read one of the lengths a dequeue writes as a ub8 in the wide form.
+ * Advances *offset and returns the value. */
+static int tns_aq_len(tvbuff_t *tvb, int *offset, const tns_aq_form_t *form)
+{
+	return tns_aq_int(tvb, offset, form, form->wide ? 8 : 4);
+}
+
+/* Read a pointer of an AQ call: thin's byte, or the native form's 8
+ * bytes. Advances *offset and returns whether it is set. */
+static bool tns_aq_ptr(tvbuff_t *tvb, int *offset, const tns_aq_form_t *form)
+{
+	bool set;
+
+	if ( form->native )
+	{
+		set = tvb_get_letoh64(tvb, *offset) != 0;
+		*offset += 8;
+	}
+	else
+	{
+		set = tvb_get_uint8(tvb, *offset) != 0;
+		*offset += 1;
+	}
+	return set;
+}
+
+/* Read a string of an AQ message: a count and, when it is not zero, the
+ * string behind its own length, as get_field_with_length() reads one.
+ * Returns bytes consumed; *out_str (when non-NULL) gets the string, or
+ * NULL when the field is empty. */
+static int tns_aq_string(tvbuff_t *tvb, packet_info *pinfo, int offset, const tns_aq_form_t *form,
+		const char **out_str)
+{
+	int start = offset;
+	int count = tns_aq_int(tvb, &offset, form, 4);
+
+	if ( out_str )
+		*out_str = NULL;
+	if ( count > 0 )
+		offset += get_dalc_custom(tvb, pinfo, offset, out_str);
+	return offset - start;
+}
+
 /* Decode num key/value pairs: each a ub2 text length and text, a ub2
  * binary length and bytes, and a ub2 keyword number saying which session
- * attribute the value is for. Returns the new offset. */
-static int dissect_tns_kv_pairs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int num)
+ * attribute the value is for. In the native form of an AQ message the
+ * lengths are ub4s and the keyword a ub2, at fixed widths. Returns the
+ * new offset. */
+static int dissect_tns_kv_pairs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int num,
+		bool native)
 {
+	const tns_aq_form_t form = { native, false };
+
 	for ( int i = 0; i < num && tvb_reported_length_remaining(tvb, offset) > 0; i++ )
 	{
 		proto_tree *kv_tree;
@@ -3999,14 +4084,14 @@ static int dissect_tns_kv_pairs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 
 		kv_tree = proto_tree_add_subtree_format(tree, tvb, offset, -1, ett_tns_kv,
 			&kv_item, "Key/Value Pair %d", i + 1);
-		offset += get_sb4_custom(tvb, offset, &len);
+		len = tns_aq_int(tvb, &offset, &form, 4);
 		if ( len > 0 )
 		{
 			start = offset;
 			offset += get_dalc_custom(tvb, pinfo, offset, &text);
 			proto_tree_add_string(kv_tree, hf_tns_data_kv_text, tvb, start, offset - start, text);
 		}
-		offset += get_sb4_custom(tvb, offset, &len);
+		len = tns_aq_int(tvb, &offset, &form, 4);
 		if ( len > 0 )
 		{
 			start = offset;
@@ -4014,7 +4099,7 @@ static int dissect_tns_kv_pairs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 			proto_tree_add_item(kv_tree, hf_tns_data_kv_binary, tvb, start + 1, offset - start - 1, ENC_NA);
 		}
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &keyword);
+		keyword = tns_aq_int(tvb, &offset, &form, 2);
 		proto_tree_add_uint(kv_tree, hf_tns_data_kv_keyword, tvb, start, offset - start, keyword);
 		proto_item_append_text(kv_item, ": %s", val_to_str(pinfo->pool, keyword, tns_kv_keywords, "keyword %u"));
 		if ( text )
@@ -4058,7 +4143,7 @@ static int dissect_tns_return_params(tvbuff_t *tvb, packet_info *pinfo, proto_tr
 	start = offset;
 	offset += get_sb4_custom(tvb, offset, &num);
 	proto_tree_add_uint(rpa_tree, hf_tns_data_rpa_num_kv, tvb, start, offset - start, num);
-	offset = dissect_tns_kv_pairs(tvb, pinfo, rpa_tree, offset, num);
+	offset = dissect_tns_kv_pairs(tvb, pinfo, rpa_tree, offset, num, false);
 	/* registration: a byte count and the bytes */
 	offset += get_sb4_custom(tvb, offset, &len);
 	if ( len > 0 )
@@ -4178,9 +4263,12 @@ static int dissect_tns_call_token(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
  * request writes them and a dequeue reply returns them: the priority,
  * delay and expiration, the correlation, the number of delivery
  * attempts, the exception queue, the state, the enqueue time and
- * transaction id, extensions as key/value pairs, and flags.
- * Returns the new offset. */
-static int dissect_tns_aq_msg_props(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, bool reply)
+ * transaction id, extensions as key/value pairs, and flags. An OCI
+ * client sends user properties - a count of 1, a string of 36 bytes and
+ * 28 bytes no field is known for - in place of the change and dependency
+ * SCNs and the flags. Returns the new offset. */
+static int dissect_tns_aq_msg_props(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, bool reply,
+		const tns_aq_form_t *form)
 {
 	proto_tree *props_tree;
 	proto_item *props_item;
@@ -4190,31 +4278,31 @@ static int dissect_tns_aq_msg_props(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 	props_tree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_tns_aq_props, &props_item,
 		"Message Properties");
 	start = offset;
-	offset += get_sb4_custom(tvb, offset, &v);
+	v = tns_aq_int(tvb, &offset, form, 4);
 	proto_tree_add_uint(props_tree, hf_tns_data_aq_priority, tvb, start, offset - start, v);
 	start = offset;
-	offset += get_sb4_custom(tvb, offset, &v);
+	v = tns_aq_int(tvb, &offset, form, 4);
 	proto_tree_add_uint(props_tree, hf_tns_data_aq_delay, tvb, start, offset - start, v);
 	start = offset;
-	offset += get_sb4_custom(tvb, offset, &v);
+	v = tns_aq_int(tvb, &offset, form, 4);
 	proto_tree_add_int(props_tree, hf_tns_data_aq_expiration, tvb, start, offset - start, v);
 	start = offset;
-	offset += get_field_with_length(tvb, pinfo, offset, &text);
+	offset += tns_aq_string(tvb, pinfo, offset, form, &text);
 	if ( text )
 		proto_tree_add_string(props_tree, hf_tns_data_aq_correlation, tvb, start, offset - start, text);
 	start = offset;
-	offset += get_sb4_custom(tvb, offset, &v);
+	v = tns_aq_int(tvb, &offset, form, 4);
 	proto_tree_add_uint(props_tree, hf_tns_data_aq_attempts, tvb, start, offset - start, v);
 	start = offset;
-	offset += get_field_with_length(tvb, pinfo, offset, &text);
+	offset += tns_aq_string(tvb, pinfo, offset, form, &text);
 	if ( text )
 		proto_tree_add_string(props_tree, hf_tns_data_aq_exception_queue, tvb, start, offset - start, text);
 	start = offset;
-	offset += get_sb4_custom(tvb, offset, &v);
+	v = tns_aq_int(tvb, &offset, form, 4);
 	proto_tree_add_uint(props_tree, hf_tns_data_aq_state, tvb, start, offset - start, v);
 	/* the enqueue time: a length and, in a reply, a date */
 	start = offset;
-	offset += get_sb4_custom(tvb, offset, &v);
+	v = tns_aq_int(tvb, &offset, form, 4);
 	if ( reply && v > 0 )
 	{
 		int date_start = offset;
@@ -4227,35 +4315,44 @@ static int dissect_tns_aq_msg_props(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 				proto_tree_add_string(props_tree, hf_tns_data_aq_enq_time, tvb, start, offset - start, when);
 		}
 	}
-	offset += get_field_with_length(tvb, pinfo, offset, NULL);   /* transaction id */
-	offset += get_sb4_custom(tvb, offset, &num);                 /* extensions */
+	offset += tns_aq_string(tvb, pinfo, offset, form, NULL);     /* transaction id */
+	num = tns_aq_int(tvb, &offset, form, 4);                     /* extensions */
 	if ( num > 0 )
 	{
 		offset += 1;
-		offset = dissect_tns_kv_pairs(tvb, pinfo, props_tree, offset, num);
+		offset = dissect_tns_kv_pairs(tvb, pinfo, props_tree, offset, num, form->native);
 	}
-	offset += get_sb4_custom(tvb, offset, &v);                   /* user properties */
-	offset += get_sb4_custom(tvb, offset, &v);                   /* change SCN */
-	offset += get_sb4_custom(tvb, offset, &v);                   /* dependency SCN */
-	start = offset;
-	offset += get_sb4_custom(tvb, offset, &v);
-	proto_tree_add_uint(props_tree, hf_tns_data_aq_delivery_flags, tvb, start, offset - start, v);
+	v = tns_aq_int(tvb, &offset, form, 4);                       /* user properties */
+	if ( form->native && v > 0 )
+	{
+		offset += tns_aq_string(tvb, pinfo, offset, form, NULL);
+		offset += 28;
+	}
+	else
+	{
+		tns_aq_int(tvb, &offset, form, 4);                       /* change SCN */
+		tns_aq_int(tvb, &offset, form, 4);                       /* dependency SCN */
+		start = offset;
+		v = tns_aq_int(tvb, &offset, form, 4);
+		proto_tree_add_uint(props_tree, hf_tns_data_aq_delivery_flags, tvb, start, offset - start, v);
+	}
 	if ( tns_field_version(pinfo) >= TNS_FV_21_1 )
-		offset += get_sb4_custom(tvb, offset, &v);               /* shard */
+		tns_aq_int(tvb, &offset, form, 4);                       /* shard */
 	proto_item_set_len(props_item, offset - props_start);
 	return offset;
 }
 
 /* Add a string of an Advanced Queuing call's data section, whose length
  * the header gave. From 12.1 the string has a length byte of its own in
- * front; before 12.1 it stands alone. Returns the new offset. */
+ * front; before 12.1 it stands alone, except in the native form, which
+ * always has the length byte. Returns the new offset. */
 static int dissect_tns_aq_text(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset,
-		int len, int hf, const char **text)
+		int len, int hf, const char **text, const tns_aq_form_t *form)
 {
 	int start = offset;
 
 	*text = NULL;
-	if ( tns_field_version(pinfo) != 0 && tns_field_version(pinfo) < TNS_FV_12_1 )
+	if ( !form->native && tns_field_version(pinfo) != 0 && tns_field_version(pinfo) < TNS_FV_12_1 )
 	{
 		*text = (const char *)tvb_get_string_enc(pinfo->pool, tvb, offset, len, ENC_UTF_8|ENC_NA);
 		offset += len;
@@ -4267,132 +4364,164 @@ static int dissect_tns_aq_text(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 	return offset;
 }
 
+/* An AQ payload in the native form: the cell an OCI client's object
+ * bind carries - the type's id, the object's id and its snapshot, each
+ * a ub4 and the bytes behind a length byte, a ub2 version, a ub4 image
+ * length, ub2 flags and the image behind its own length. A dequeued RAW
+ * payload comes in it too, with no type id. Returns the new offset. */
+static int dissect_tns_aq_oci_object(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
+{
+	const tns_aq_form_t form = { true, false };
+	int start, len;
+
+	for ( int i = 0; i < 3; i++ )                       /* type id, object id, snapshot */
+		offset += tns_aq_string(tvb, pinfo, offset, &form, NULL);
+	tns_aq_int(tvb, &offset, &form, 2);                 /* version */
+	len = tns_aq_int(tvb, &offset, &form, 4);
+	tns_aq_int(tvb, &offset, &form, 2);                 /* flags */
+	if ( len > 0 )
+	{
+		start = offset;
+		offset += get_dalc_custom(tvb, pinfo, offset, NULL);
+		if ( tvb_get_uint8(tvb, start) != 0xfe && offset - start > 1 )
+			proto_tree_add_item(tree, hf_tns_data_aq_payload, tvb, start + 1, offset - start - 1, ENC_NA);
+		else
+			proto_tree_add_item(tree, hf_tns_data_aq_payload, tvb, start, offset - start, ENC_NA);
+	}
+	return offset;
+}
+
 /* Decode an Advanced Queuing enqueue (121) or dequeue (122) call. Each
  * opens with a header of pointers and lengths - the queue name, the
  * options, the payload type's OID and, for an enqueue, the message
- * properties - and ends with the values those lengths describe.
+ * properties - and ends with the values those lengths describe. An OCI
+ * client writes the same fields in the native form (tns_aq_form_t),
+ * with the message version a ub2, 12 bytes no field is known for in
+ * place of an enqueue's output acknowledgement length, and in a wide
+ * dequeue 4 more bytes after the wait and 2 after the message version.
  * Returns the new offset. */
 static int dissect_tns_aq_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, uint32_t func)
 {
 	const char *text = NULL;
 	int start, v = 0, qname_len = 0, consumer_len = 0, correlation_len = 0;
 	int condition_len = 0, toid_len = 0, raw_len = 0, num_recipients = 0;
-	uint8_t msgid_ptr = 0, toid_ptr, raw_ptr = 0;
+	bool msgid_ptr = false, toid_ptr, raw_ptr = false;
 	unsigned fv = tns_field_version(pinfo);
+	tns_aq_form_t form = { tns_is_oci(pinfo), false };
 
-	offset += 1;                                        /* queue name pointer */
-	offset += get_sb4_custom(tvb, offset, &qname_len);
+	form.wide = form.native && func == TTI_AQ_DEQUEUE && fv >= TNS_FV_11_2;
+	tns_aq_ptr(tvb, &offset, &form);                    /* queue name pointer */
+	qname_len = tns_aq_len(tvb, &offset, &form);
 	if ( func == TTI_AQ_ENQUEUE )
 	{
-		offset = dissect_tns_aq_msg_props(tvb, pinfo, tree, offset, false);
-		offset += 1;                                    /* recipients pointer */
-		offset += get_sb4_custom(tvb, offset, &num_recipients);
+		offset = dissect_tns_aq_msg_props(tvb, pinfo, tree, offset, false, &form);
+		tns_aq_ptr(tvb, &offset, &form);                /* recipients pointer */
+		num_recipients = tns_aq_int(tvb, &offset, &form, 4);
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &v);
+		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_uint(tree, hf_tns_data_aq_visibility, tvb, start, offset - start, v);
-		offset += 1;                                    /* relative message id */
-		offset += get_sb4_custom(tvb, offset, &v);
-		offset += get_sb4_custom(tvb, offset, &v);      /* sequence deviation */
-		toid_ptr = tvb_get_uint8(tvb, offset);
-		offset += 1;
-		offset += get_sb4_custom(tvb, offset, &toid_len);
-		offset += get_sb4_custom(tvb, offset, &v);      /* message version */
-		offset += 1;                                    /* payload pointer */
-		raw_ptr = tvb_get_uint8(tvb, offset);
-		offset += 1;
-		offset += get_sb4_custom(tvb, offset, &raw_len);
-		offset += 1;                                    /* return message id */
-		offset += get_sb4_custom(tvb, offset, &v);
+		tns_aq_ptr(tvb, &offset, &form);                /* relative message id */
+		tns_aq_int(tvb, &offset, &form, 4);
+		tns_aq_int(tvb, &offset, &form, 4);             /* sequence deviation */
+		toid_ptr = tns_aq_ptr(tvb, &offset, &form);
+		toid_len = tns_aq_int(tvb, &offset, &form, 4);
+		tns_aq_int(tvb, &offset, &form, 2);             /* message version */
+		tns_aq_ptr(tvb, &offset, &form);                /* payload pointer */
+		raw_ptr = tns_aq_ptr(tvb, &offset, &form);
+		raw_len = tns_aq_int(tvb, &offset, &form, 4);
+		tns_aq_ptr(tvb, &offset, &form);                /* return message id */
+		tns_aq_int(tvb, &offset, &form, 4);
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &v);
+		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_uint(tree, hf_tns_data_aq_flags, tvb, start, offset - start, v);
-		for ( int i = 0; i < 2; i++ )                   /* two extension lists */
-		{
-			offset += 1;
-			offset += get_sb4_custom(tvb, offset, &v);
+		for ( int i = 0; i < 4; i++ )                   /* two extension lists and */
+		{                                               /* two sequence numbers */
+			tns_aq_ptr(tvb, &offset, &form);
+			tns_aq_int(tvb, &offset, &form, 4);
 		}
-		for ( int i = 0; i < 2; i++ )                   /* sequence numbers */
-		{
-			offset += 1;
-			offset += get_sb4_custom(tvb, offset, &v);
-		}
-		offset += 1;                                    /* output ack length */
+		offset += form.native ? 12 : 1;                 /* output ack length; the native
+								 * form has 12 bytes no field is
+								 * known for */
 		for ( int i = 0; i < 3; i++ )                   /* correlation, sender name and address */
 		{
-			offset += 1;
-			offset += get_sb4_custom(tvb, offset, &v);
+			tns_aq_ptr(tvb, &offset, &form);
+			tns_aq_int(tvb, &offset, &form, 4);
 		}
-		offset += 2;                                    /* sender charsets */
+		tns_aq_ptr(tvb, &offset, &form);                /* sender charsets */
+		tns_aq_ptr(tvb, &offset, &form);
 		if ( fv >= TNS_FV_20_1 )
-			offset += 1;                                /* JSON payload pointer */
+			tns_aq_ptr(tvb, &offset, &form);            /* JSON payload pointer */
 	}
 	else
 	{
-		offset += 4;                                    /* message properties and
-								 * recipient list pointers */
-		offset += 1;                                    /* consumer name pointer */
-		offset += get_sb4_custom(tvb, offset, &consumer_len);
+		for ( int i = 0; i < 4; i++ )                   /* message properties and */
+			tns_aq_ptr(tvb, &offset, &form);            /* recipient list pointers */
+		tns_aq_ptr(tvb, &offset, &form);                /* consumer name pointer */
+		consumer_len = tns_aq_int(tvb, &offset, &form, 4);
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &v);
+		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_uint(tree, hf_tns_data_aq_deq_mode, tvb, start, offset - start, v);
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &v);
+		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_uint(tree, hf_tns_data_aq_navigation, tvb, start, offset - start, v);
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &v);
+		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_uint(tree, hf_tns_data_aq_visibility, tvb, start, offset - start, v);
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &v);
+		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_int(tree, hf_tns_data_aq_wait, tvb, start, offset - start, v);
-		msgid_ptr = tvb_get_uint8(tvb, offset);
-		offset += 1;
-		offset += get_sb4_custom(tvb, offset, &v);
-		offset += 1;                                    /* correlation pointer */
-		offset += get_sb4_custom(tvb, offset, &correlation_len);
-		toid_ptr = tvb_get_uint8(tvb, offset);
-		offset += 1;
-		offset += get_sb4_custom(tvb, offset, &toid_len);
-		offset += get_sb4_custom(tvb, offset, &v);      /* message version */
-		offset += 2;                                    /* payload, message id */
-		offset += get_sb4_custom(tvb, offset, &v);
+		if ( form.wide )
+			offset += 4;                                /* no field is known for these */
+		msgid_ptr = tns_aq_ptr(tvb, &offset, &form);
+		tns_aq_len(tvb, &offset, &form);
+		tns_aq_ptr(tvb, &offset, &form);                /* correlation pointer */
+		correlation_len = tns_aq_len(tvb, &offset, &form);
+		toid_ptr = tns_aq_ptr(tvb, &offset, &form);
+		toid_len = tns_aq_int(tvb, &offset, &form, 4);
+		tns_aq_int(tvb, &offset, &form, 2);             /* message version */
+		if ( form.wide )
+			offset += 2;                                /* no field is known for these */
+		tns_aq_ptr(tvb, &offset, &form);                /* payload */
+		tns_aq_ptr(tvb, &offset, &form);                /* message id */
+		tns_aq_int(tvb, &offset, &form, 4);
 		start = offset;
-		offset += get_sb4_custom(tvb, offset, &v);
+		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_uint(tree, hf_tns_data_aq_flags, tvb, start, offset - start, v);
-		offset += 1;                                    /* condition pointer */
-		offset += get_sb4_custom(tvb, offset, &condition_len);
-		offset += 1;                                    /* extensions pointer */
-		offset += get_sb4_custom(tvb, offset, &v);
+		tns_aq_ptr(tvb, &offset, &form);                /* condition pointer */
+		condition_len = tns_aq_len(tvb, &offset, &form);
+		tns_aq_ptr(tvb, &offset, &form);                /* extensions pointer */
+		tns_aq_len(tvb, &offset, &form);
 		if ( fv >= TNS_FV_20_1 )
-			offset += 1;                                /* JSON payload pointer */
+			tns_aq_ptr(tvb, &offset, &form);            /* JSON payload pointer */
 		if ( fv >= TNS_FV_21_1 )
-			offset += get_sb4_custom(tvb, offset, &v);  /* shard id */
+			tns_aq_int(tvb, &offset, &form, 4);         /* shard id */
 	}
 
 	/* the values the header's lengths describe */
 	if ( qname_len > 0 )
 	{
-		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, qname_len, hf_tns_data_aq_queue, &text);
+		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, qname_len, hf_tns_data_aq_queue, &text, &form);
 		if ( text )
 			col_append_fstr(pinfo->cinfo, COL_INFO, " [%s]", text);
 	}
 	if ( func == TTI_AQ_ENQUEUE && num_recipients > 0 )
-		offset = dissect_tns_kv_pairs(tvb, pinfo, tree, offset, num_recipients);
+		offset = dissect_tns_kv_pairs(tvb, pinfo, tree, offset, num_recipients, form.native);
 	if ( consumer_len > 0 )
-		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, consumer_len, hf_tns_data_aq_consumer, &text);
+		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, consumer_len, hf_tns_data_aq_consumer, &text, &form);
 	if ( msgid_ptr )
 	{
 		proto_tree_add_item(tree, hf_tns_data_aq_msgid, tvb, offset, TNS_AQ_MSGID_LEN, ENC_NA);
 		offset += TNS_AQ_MSGID_LEN;
 	}
 	if ( correlation_len > 0 )
-		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, correlation_len, hf_tns_data_aq_correlation, &text);
+		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, correlation_len, hf_tns_data_aq_correlation, &text, &form);
 	if ( toid_ptr && toid_len > 0 )
 	{
 		proto_tree_add_item(tree, hf_tns_data_aq_toid, tvb, offset, toid_len, ENC_NA);
 		offset += toid_len;
 	}
 	if ( condition_len > 0 )
-		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, condition_len, hf_tns_data_aq_condition, &text);
+		offset = dissect_tns_aq_text(tvb, pinfo, tree, offset, condition_len, hf_tns_data_aq_condition, &text, &form);
 	if ( func == TTI_AQ_ENQUEUE )
 	{
 		/* the payload: raw bytes of the length the header gave, else an
@@ -4402,6 +4531,8 @@ static int dissect_tns_aq_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 			proto_tree_add_item(tree, hf_tns_data_aq_payload, tvb, offset, raw_len, ENC_NA);
 			offset += raw_len;
 		}
+		else if ( form.native && tvb_reported_length_remaining(tvb, offset) > 0 )
+			offset = dissect_tns_aq_oci_object(tvb, pinfo, tree, offset);
 		else if ( tvb_reported_length_remaining(tvb, offset) > 0 )
 			offset = dissect_tns_value(tvb, pinfo, tree, offset, TNS_DATATYPE_ADT, 0,
 				TNS_VALUE_BIND, 1, hf_tns_data_aq_payload, "Payload");
@@ -4457,10 +4588,10 @@ static int dissect_tns_aq_array_call(tvbuff_t *tvb, packet_info *pinfo, proto_tr
 			int num_recipients = 0, payload_len = 0;
 			offset += 1;                                /* row data */
 			offset += get_sb4_custom(tvb, offset, &v);  /* flags */
-			offset = dissect_tns_aq_msg_props(tvb, pinfo, tree, offset, false);
+			offset = dissect_tns_aq_msg_props(tvb, pinfo, tree, offset, false, &tns_aq_thin);
 			offset += get_sb4_custom(tvb, offset, &num_recipients);
 			if ( num_recipients > 0 )
-				offset = dissect_tns_kv_pairs(tvb, pinfo, tree, offset, num_recipients);
+				offset = dissect_tns_kv_pairs(tvb, pinfo, tree, offset, num_recipients, false);
 			offset += get_sb4_custom(tvb, offset, &v);  /* visibility */
 			offset += get_sb4_custom(tvb, offset, &v);  /* relative message id */
 			offset += get_sb4_custom(tvb, offset, &v);  /* sequence deviation */
@@ -4484,7 +4615,7 @@ static int dissect_tns_aq_array_call(tvbuff_t *tvb, packet_info *pinfo, proto_tr
 			proto_tree_add_string(tree, hf_tns_data_aq_queue, tvb, start, offset - start, text);
 			col_append_fstr(pinfo->cinfo, COL_INFO, " [%s]", text);
 		}
-		offset = dissect_tns_aq_msg_props(tvb, pinfo, tree, offset, false);
+		offset = dissect_tns_aq_msg_props(tvb, pinfo, tree, offset, false, &tns_aq_thin);
 		offset += get_sb4_custom(tvb, offset, &v);      /* recipients */
 		start = offset;
 		offset += get_field_with_length(tvb, pinfo, offset, &text);
@@ -4957,8 +5088,6 @@ typedef struct _tns_msg_ctx_t {
 } tns_msg_ctx_t;
 
 static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *data_tree, bool is_request, unsigned data_func_id, tns_msg_ctx_t *ctx);
-
-static bool tns_is_oci(packet_info *pinfo);
 
 /* Whether a message that follows another in the same packet is one we
  * step into. A response is a run of messages back to back - a describe,
@@ -6335,7 +6464,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					offset += get_sb4_custom(tvb, offset, &num);
 					proto_tree_add_uint(data_tree, hf_tns_data_spb_num_kv, tvb, start, offset - start, num);
 					offset += 1;                               /* length */
-					offset = dissect_tns_kv_pairs(tvb, pinfo, data_tree, offset, num);
+					offset = dissect_tns_kv_pairs(tvb, pinfo, data_tree, offset, num, false);
 					start = offset;
 					offset += get_sb4_custom(tvb, offset, &v);
 					proto_tree_add_uint(data_tree, hf_tns_data_spb_flags, tvb, start, offset - start, v);
@@ -7927,7 +8056,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 						if ( len > 0 )
 						{
 							offset += 1;
-							offset = dissect_tns_aq_msg_props(tvb, pinfo, data_tree, offset, true);
+							offset = dissect_tns_aq_msg_props(tvb, pinfo, data_tree, offset, true, &tns_aq_thin);
 						}
 						offset += get_sb4_custom(tvb, offset, &v);      /* recipients */
 						offset += get_sb4_custom(tvb, offset, &len);
@@ -7953,16 +8082,20 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 				else if ( call && call->func == TTI_AQ_DEQUEUE )
 				{
 					/* a length, and when it is not zero the message: its
-					 * properties, recipients, payload and id */
-					int len = 0;
-					offset += get_sb4_custom(tvb, offset, &len);
+					 * properties, recipients, payload and id. The native
+					 * form writes the length and the recipients' count as
+					 * ub2s, and the payload as an object cell. */
+					tns_aq_form_t form = { tns_is_oci(pinfo), false };
+					int len = tns_aq_int(tvb, &offset, &form, 2);
 					if ( len > 0 )
 					{
-						int v = 0;
-						offset = dissect_tns_aq_msg_props(tvb, pinfo, data_tree, offset, true);
-						offset += get_sb4_custom(tvb, offset, &v);  /* recipients */
-						offset = dissect_tns_value(tvb, pinfo, data_tree, offset, TNS_DATATYPE_ADT, 0,
-							TNS_VALUE_OUT, 1, hf_tns_data_aq_payload, "Payload");
+						offset = dissect_tns_aq_msg_props(tvb, pinfo, data_tree, offset, true, &form);
+						tns_aq_int(tvb, &offset, &form, 2);         /* recipients */
+						if ( form.native )
+							offset = dissect_tns_aq_oci_object(tvb, pinfo, data_tree, offset);
+						else
+							offset = dissect_tns_value(tvb, pinfo, data_tree, offset, TNS_DATATYPE_ADT, 0,
+								TNS_VALUE_OUT, 1, hf_tns_data_aq_payload, "Payload");
 						proto_tree_add_item(data_tree, hf_tns_data_aq_msgid, tvb, offset, TNS_AQ_MSGID_LEN, ENC_NA);
 						offset += TNS_AQ_MSGID_LEN;
 					}
