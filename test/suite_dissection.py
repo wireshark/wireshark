@@ -173052,6 +173052,43 @@ class TestDissectUsbmsBot:
                             'frame.number', '_ws.col.protocol', '_ws.col.info')
         assert rows == ['211\tUASP\tSCSI Test Unit Ready LUN: 0x00 ', '213\tUASP\tUnknown IU [0x55]']
 
+    def test_usbms_bot_robust(self, cmd_tshark, capture_file, test_env):
+        '''usbms_robust.pcapng.gz: device 2 is a Bulk-Only disk with four
+        commands (CBW, data, CSW as separate transfers), device 4 a CDC data
+        interface whose bulk transfers start with the signatures "USBC" and
+        "USBS" (frames 79-82). The heuristic leaves the CDC conversation to
+        its class ("USBMS BOT: Only claim mass storage conversations in the
+        heuristic"): frames 79 and 82 are USBCOM and nothing of device 4 is
+        USBMS. The links to the command and the time of each response are
+        the same in one and two passes; the second pass also has the link
+        to the response on the command and the data frames (last exchange
+        frame, "Update itlq->last_exchange_frame only on the first pass").'''
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usbms_robust.pcapng.gz'),
+                    '-Y', 'usb.device_address == 2 && usbms',
+                    '-Tfields', '-eframe.number', '-escsi.request_frame',
+                    '-escsi.response_frame', '-escsi.time',
+                ), encoding='utf-8', env=test_env)
+            results.append([l.split('\t') for l in stdout.splitlines()])
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usbms_robust.pcapng.gz'),
+                    '-Y', 'usb.device_address == 4 && frame.number > 78',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['79', 'USBCOM', ''], ['80', 'USB', ''], ['81', 'USB', ''], ['82', 'USBCOM', '']]
+        assert [r[0] for r in results[0]] == ['11', '14', '16', '17', '20', '22', '23', '25', '28', '29', '32']
+        assert [r[:2] + r[3:] for r in results[0]] == [r[:2] + r[3:] for r in results[1]]
+        assert [r[1:] for r in results[0]] == [
+            ['', '', ''], ['11', '', ''], ['11', '', '0.005000000'],
+            ['', '', ''], ['17', '', ''], ['17', '', '0.005000000'],
+            ['', '', ''], ['23', '', ''], ['23', '', '0.005000000'],
+            ['', '', ''], ['29', '', '0.003000000']]
+        assert [r[2] for r in results[1]] == ['16', '16', '', '22', '22', '', '28', '28', '', '32', '']
+
 
 class TestDissectUsbmsUasp:
     '''USB Attached SCSI (packet-usbms-uasp.c) from the synthetic Linux usbmon
@@ -173138,6 +173175,39 @@ class TestDissectUsbmsUasp:
         rows = self._fields(cmd_tshark, capture_file, test_env, 'frame.number in {195, 198, 203, 204, 205, 206}',
                             'frame.number', '_ws.col.protocol')
         assert rows == ['195\tUSBMS', '198\tUSBMS', '203\tUSB', '204\tUSB', '205\tUSB', '206\tUSB']
+
+    def test_usbms_uasp_robust(self, cmd_tshark, capture_file, test_env):
+        '''usbms_robust.pcapng.gz: device 3 is a UAS disk with a read, a
+        write and a read (frames 45-68) with Read or Write Ready, data and
+        Sense IUs. The links to the command, the ready IU and the data IU
+        are on the later frames and the same in one and two passes; the
+        second pass adds the forward links on the earlier frames ("UASP:
+        Update per-command frame state only on the first pass"). The
+        links are read here only; the capture cannot redissect a frame
+        out of order.'''
+        by_pass = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usbms_robust.pcapng.gz'),
+                    '-Y', 'usb.device_address == 3 && uasp',
+                    '-Tfields', '-eframe.number', '-escsi.request_frame',
+                    '-euasp.tag_started_frame', '-euasp.tag_read_ready_frame',
+                    '-euasp.tag_write_ready_frame', '-euasp.tag_data_recv_frame',
+                    '-euasp.tag_data_sent_frame', '-euasp.tag_completed_frame',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            by_pass.append({r[0]: r[1:] for r in (l.split('\t') for l in stdout.splitlines())})
+        # backward links only
+        assert by_pass[0]['52'] == ['45', '45', '48', '', '50', '', '', '']
+        assert by_pass[0]['60'] == ['53', '53', '', '56', '', '57', '', '']
+        assert by_pass[0]['68'] == ['61', '61', '64', '', '66', '', '', '']
+        for frame in ('52', '60', '68'):
+            assert [c for i, c in enumerate(by_pass[1][frame]) if i != 6] == \
+                   [c for i, c in enumerate(by_pass[0][frame]) if i != 6]
+        # forward link to the completion on the second pass
+        assert [by_pass[1][f][6] for f in ('45', '48', '50', '52')] == ['52', '52', '52', '']
+        assert [by_pass[1][f][6] for f in ('53', '57', '60')] == ['60', '60', '']
+        assert [by_pass[1][f][6] for f in ('61', '64', '66', '68')] == ['68', '68', '68', '']
 
 
 class TestDissectUsbPrinter:
