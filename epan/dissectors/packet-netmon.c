@@ -404,6 +404,7 @@ dissect_netmon_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
 	proto_item *ti;
 	proto_tree *header_tree;
 	union wtap_pseudo_header temp_header;
+	unsigned sub_encap;
 	char *comment;
 
 	ti = proto_tree_add_item(tree, proto_netmon_header, tvb, 0, 0, ENC_NA);
@@ -438,7 +439,8 @@ dissect_netmon_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
 	/* Save the pseudo header data to a temp variable before it's copied to
 	 * real pseudo header
 	 */
-	switch (pinfo->pseudo_header->netmon.sub_encap)
+	sub_encap = pinfo->pseudo_header->netmon.sub_encap;
+	switch (sub_encap)
 	{
 	case WTAP_ENCAP_ATM_PDUS:
 		memcpy(&temp_header.atm, &pinfo->pseudo_header->netmon.subheader.atm, sizeof(temp_header.atm));
@@ -455,7 +457,7 @@ dissect_netmon_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
 	}
 
 	if (!dissector_try_uint_with_data(wtap_encap_table,
-		pinfo->pseudo_header->netmon.sub_encap, tvb, pinfo, tree, true,
+		sub_encap, tvb, pinfo, tree, true,
 		(void *)pinfo->pseudo_header)) {
 		call_data_dissector(tvb, pinfo, tree);
 	}
