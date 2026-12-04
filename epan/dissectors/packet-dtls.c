@@ -1487,9 +1487,21 @@ dtls13_decrypt_early_data(tvbuff_t *tvb, packet_info *pinfo, uint32_t hdr_off, u
   };
 
   bool success = false;
+  uint16_t saved_cipher = ssl->session.cipher;
+  const SslCipherSuite *saved_cipher_suite = ssl->cipher_suite;
 
   ssl_debug_printf("Trying early data encryption, first record / trial decryption: %s\n",
                   !(ssl->state & SSL_SEEN_0RTT_APPDATA) ? "true" : "false");
+
+  /* Only try the trial decryption for the first record of the session:
+   * each try creates a new decoder, which lives until the capture file is
+   * closed. When it succeeded, the next early data records are decrypted
+   * with that decoder and do not get here. */
+  if (ssl->state & SSL_SEEN_0RTT_APPDATA) {
+      ssl_debug_printf("Early data trial decryption already done\n");
+      return false;
+  }
+  ssl->state |= SSL_SEEN_0RTT_APPDATA;
 
   // Early data is used with a PSK. (The early secret is computed w/o
   // input from the (EC)DHE even if psk_dhe_ke is used.)
@@ -1521,6 +1533,9 @@ dtls13_decrypt_early_data(tvbuff_t *tvb, packet_info *pinfo, uint32_t hdr_off, u
   }
   if (!success) {
       ssl_debug_printf("Trial decryption of early data failed!\n");
+      /* Do not leave the cipher of the last try in the session. */
+      ssl->session.cipher = saved_cipher;
+      ssl->cipher_suite = saved_cipher_suite;
   }
   return success;
 }
