@@ -324,6 +324,122 @@ class TestDecrypt80211:
         assert count_output(stdout, 'EAPOL') == 2
         assert count_output(stdout, 'ICMP') == 6
 
+    # The synthetic captures dot11decrypt_keys.pcap.gz and
+    # ieee80211_keys_state.pcap.gz need a passphrase without an SSID in the
+    # key table; they are made by test/captures/generators/ieee80211.
+    DOT11_PWD = ('-o', 'uat:80211_keys:"wpa-pwd","wireshark-test"')
+
+    @staticmethod
+    def _llc_frames(cmd_tshark, capture_file, test_env, name, passes):
+        '''Numbers of the frames that show decrypted LLC data.'''
+        stdout = subprocess.check_output((cmd_tshark, *passes,
+                *TestDecrypt80211.DOT11_PWD,
+                '-r', capture_file(name),
+                '-Y', 'llc.type == 0x88b5', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+        return [int(n) for n in stdout.split()]
+
+    @staticmethod
+    def _decrypted_sources(cmd_tshark, capture_file, test_env, name, passes, frame):
+        '''The "Decrypted ..." data sources of one frame.'''
+        stdout = subprocess.check_output((cmd_tshark, *passes,
+                *TestDecrypt80211.DOT11_PWD,
+                '-r', capture_file(name), '-Y', f'frame.number == {frame}', '-x',
+                ), encoding='utf-8', env=test_env)
+        return [l.rstrip(':') for l in stdout.splitlines() if l.startswith('Decrypted ')]
+
+    def test_80211_dot11decrypt_forged_tdls_keys(self, cmd_tshark, capture_file, test_env):
+        '''Dot11Decrypt with security associations made from a forged TDLS
+        Setup Response (dot11decrypt_keys.pcap.gz).  Frame 3 is a TKIP frame
+        with five bytes of data and MIC after an EAPOL-Key message 1 with
+        key descriptor version 1 (frame 2) for the same pair: it used to
+        underflow the length (assertion or a 4 GB memcpy), now it is not
+        decrypted and no dissector bug is reported.  Control: the same
+        message 1 on a second pair (frame 5) must not stop the TDLS key from
+        decrypting the CCMP frame 6.  Frame 8 is an RC4 group key message
+        with Key Length 300 and one byte of key data (heap over-read, the
+        bytes were shown as decrypted key data): nothing is decrypted;
+        frame 9 with equal lengths shows 32 bytes of decrypted RC4 key data.
+        Frames 10 and 11 are FT reassociation requests with a 1 and a 6
+        byte R1KH-ID (the key derivation read 6 bytes of the short one):
+        both decode without malformed packets or expert info.  One pass and
+        -2 agree ("Dot11Decrypt: Fix short TKIP frames", "Dot11Decrypt:
+        Check the RC4 key data length", "Dot11Decrypt: Check the FT R1KH-ID
+        length").'''
+        name = 'dot11decrypt_keys.pcap.gz'
+        for passes in ((), ('-2',)):
+            llc = self._llc_frames(cmd_tshark, capture_file, test_env, name, passes)
+            assert 3 not in llc
+            assert 6 in llc
+            assert self._decrypted_sources(cmd_tshark, capture_file, test_env, name,
+                                           passes, 3) == []
+            assert self._decrypted_sources(cmd_tshark, capture_file, test_env, name,
+                                           passes, 8) == []
+            assert self._decrypted_sources(cmd_tshark, capture_file, test_env, name,
+                                           passes, 9) == ['Decrypted RC4 keydata (32 bytes)']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    *self.DOT11_PWD,
+                    '-r', capture_file(name),
+                    '-Y', 'frame.number >= 10 && frame.number <= 11 && (_ws.malformed || _ws.expert)',
+                    '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    *self.DOT11_PWD,
+                    '-r', capture_file(name),
+                    '-Y', 'frame.number >= 10 && frame.number <= 11 && wlan.fc.type_subtype == 2',
+                    '-Tfields', '-eframe.number',
+                    ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 2
+
+    def test_80211_dot11decrypt_sa_lists(self, cmd_tshark, capture_file, test_env):
+        '''Dot11Decrypt security association lists (dot11decrypt_keys.pcap.gz).
+        Frames 12-31 are 20 TDLS Setup Responses with different SNonces for
+        one pair, frames 32-35 CCMP data frames under the newest, the eighth
+        newest, the ninth newest and the oldest key.  A list keeps 8
+        associations and drops the oldest: 32 and 33 decrypt, 34 and 35 do
+        not.  Frames 37-60 are a WPA2 handshake, group key message 1 with
+        GTK A, GTK B and twenty repeats of B; frames 61 and 62 are group
+        frames under A and B.  A repeated GTK adds no association, so A is
+        still known and both decrypt.  One pass and -2 agree
+        ("Dot11Decrypt: Bound the security association lists").  The
+        limits of the unbounded reproducers (thousands of associations) are
+        far beyond what a small capture can reach, so the bound itself is
+        checked through which keys survive.'''
+        name = 'dot11decrypt_keys.pcap.gz'
+        results = []
+        for passes in ((), ('-2',)):
+            llc = self._llc_frames(cmd_tshark, capture_file, test_env, name, passes)
+            assert [n for n in llc if 32 <= n <= 35] == [32, 33]
+            assert [n for n in llc if 61 <= n <= 62] == [61, 62]
+            results.append(llc)
+        assert results[0] == results[1]
+
+    def test_80211_dot11decrypt_wildcard_ssid_cache(self, cmd_tshark, capture_file, test_env):
+        '''A passphrase without an SSID is derived per SSID and cached
+        (dot11decrypt_keys.pcap.gz).  Frames 63-74 are handshakes and a
+        CCMP frame each for the network "wlan-one", for "wlan-two" and for
+        "wlan-one" again with new nonces: the cache must be keyed on the
+        SSID, so the data frames 66, 70 and 74 all decrypt, in one pass and
+        -2 ("Dot11Decrypt: Cache the PSK of wildcard-SSID passphrases").
+        The cost of the per-frame derivation is not measured.'''
+        name = 'dot11decrypt_keys.pcap.gz'
+        for passes in ((), ('-2',)):
+            llc = self._llc_frames(cmd_tshark, capture_file, test_env, name, passes)
+            assert [n for n in llc if 63 <= n <= 74] == [66, 70, 74]
+
+    def test_80211_dot11decrypt_tdls_confirm(self, cmd_tshark, capture_file, test_env):
+        '''The keys of a TDLS Setup Confirm are found (dot11decrypt_keys.pcap.gz):
+        frame 75 is a Setup Confirm (it has no capability field) with a
+        valid MIC and no earlier Setup Response; the CCMP frame 76 after it
+        decrypts, in one pass and -2 ("Dot11Decrypt: Fix the TDLS Setup
+        Confirm element offset").'''
+        name = 'dot11decrypt_keys.pcap.gz'
+        for passes in ((), ('-2',)):
+            llc = self._llc_frames(cmd_tshark, capture_file, test_env, name, passes)
+            assert 76 in llc
+            assert 75 not in llc
+
 class TestDecrypt80211UserTk:
     def test_80211_user_tk_tkip(self, cmd_tshark, capture_file, test_env_80211_user_tk):
         '''IEEE 802.11 decode TKIP using user TK'''
