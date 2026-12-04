@@ -112356,6 +112356,44 @@ class TestDissectNas5gs:
             results.append(rows)
         assert results[0] == results[1]
 
+    def test_nas_5gs_security_header_and_user_data(self, cmd_tshark, capture_file, test_env):
+        '''nas_5gs_sechdr.pcap.gz (Exported PDU records for "nas-5gs").
+        Frames 1-3 are a Security mode complete whose second octet is 0x00,
+        0xf0 and 0x50: the high nibble is spare, so all three are plain
+        messages with security header type 0 ("NAS-5GS: Mask the security
+        header type and restore the depth on errors"); frame 4 is
+        integrity protected (type 1, sequence number 7) around the same
+        message. Frame 5 is a UL NAS transport whose payload container of
+        type 15 holds 100 CIoT user data containers with a truncated IPv4
+        header and then an entry with the octets cafe: with
+        nas-5gs.decode_user_data_container_as:ip the IPv4 exception is
+        caught inside the container and the last entry still decodes (the
+        depth is restored); without the preference there is no error. One
+        pass and two passes give the same result.'''
+        results = []
+        for passes in ((), ('-2',)):
+            for opts in ((), ('-o', 'nas-5gs.decode_user_data_container_as:ip')):
+                stdout = subprocess.check_output((cmd_tshark, *passes, *opts,
+                        '-r', capture_file('nas_5gs_sechdr.pcap.gz'),
+                        '-Tfields', '-eframe.number', '-enas-5gs.security_header_type',
+                        '-enas-5gs.mm.message_type', '-enas-5gs.seq_no',
+                        '-enas-5gs.mm.pld_cont', '-e_ws.malformed',
+                    ), encoding='utf-8', env=test_env, timeout=120)
+                results.append(stdout)
+                rows = [line.split('\t') for line in stdout.splitlines()]
+                assert len(rows) == 5
+                for r in rows[:3]:
+                    assert r[1:6] == ['0', '0x5e', '', '', '']
+                assert rows[3][1:6] == ['1,0', '0x5e', '7', '', '']
+                assert rows[4][1] == '0'
+                assert rows[4][2] == '0x67'
+                containers = rows[4][4].split(',')
+                assert len(containers) == 101
+                assert containers[:100] == ['4f' + '00' * 20] * 100
+                assert containers[100] == 'cafe'
+                assert (rows[4][5] != '') == bool(opts)
+        assert results[0] == results[2] and results[1] == results[3]
+
 
 class TestDissectNasdaqItch:
     '''Nasdaq TotalView-ITCH from the synthetic capture
