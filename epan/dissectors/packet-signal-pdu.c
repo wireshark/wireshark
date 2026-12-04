@@ -1044,7 +1044,7 @@ post_update_spdu_signal_list_read_in_data(spdu_signal_list_uat_t *data, unsigned
                  * shutdown. Ideally this list and its items should be allocated
                  * with an wmem_allocator that is freed when the prefs are reset.
                  */
-                list = wmem_new(wmem_epan_scope(), spdu_signal_list_t);
+                list = wmem_new0(wmem_epan_scope(), spdu_signal_list_t);
 
                 list->id = data[i].id;
                 list->num_of_items = data[i].num_of_params;
