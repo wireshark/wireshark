@@ -956,6 +956,12 @@ dissect_dhcpfo_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
 				expert_add_info_format(pinfo, ti, &ei_dhcpfo_message_digest_type_not_allowed, "Message digest type: %u, not allowed", message_digest_type);
 			}
 
+			/* HMAC-MD5 is 16 bytes. Type 2 is Microsoft-specific
+			 * and its length is not documented. */
+			if (message_digest_type == 1 && option_length != 1 + 16) {
+				expert_add_info_format(pinfo, oi, &ei_dhcpfo_bad_length, "Message digest length does not match its type");
+			}
+
 			proto_tree_add_item(option_tree,
 			    hf_dhcpfo_message_digest, tvb, offset+1,
 			    option_length-1, ENC_NA);
