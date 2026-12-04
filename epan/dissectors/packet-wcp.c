@@ -315,6 +315,8 @@ static void wcp_save_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree* tree) {
 			tvb_memcpy(tvb, buf_ptr->buffer, 2 + room, len - room);
 		buf_ptr->buf_cur = buf_ptr->buffer + (len - room);
 	}
+	/* The data is in the window now, compressed data can refer to it. */
+	buf_ptr->initialized = (uint16_t)MIN(MAX_WIN_BUF_LEN, buf_ptr->initialized + len);
 }
 
 
@@ -467,7 +469,10 @@ wcp_window_t *get_wcp_window_ptr(packet_info *pinfo) {
 	if (wcp_circuit_data->disabled)
 		return NULL;
 
-	from_dce = (pinfo->pseudo_header->dte_dce.flags & FROM_DCE) != 0;
+	if (pinfo->rec->rec_header.packet_header.pkt_encap == WTAP_ENCAP_FRELAY_WITH_PHDR)
+		from_dce = (pinfo->pseudo_header->dte_dce.flags & FROM_DCE) != 0;
+	else
+		from_dce = cmp_address(&pinfo->src, &pinfo->dst) > 0;
 	window = from_dce ? &wcp_circuit_data->recv : &wcp_circuit_data->send;
 	if (window->buffer == NULL) {
 		window->buffer = (uint8_t *)wmem_alloc0(wmem_file_scope(), MAX_WIN_BUF_LEN);
@@ -719,17 +724,17 @@ static tvbuff_t *wcp_uncompress(tvbuff_t *src_tvb, unsigned offset, packet_info 
 		}
 		len = pdata_ptr->len;
 	} else {
-		if (buf_ptr->buf_cur + len > buf_end) {
-			wcp_record_failure(pinfo, cd_item, &ei_wcp_invalid_window_offset, offset,
-				wmem_strdup_printf(pinfo->pool,
-					"Uncompressed data exceeds available buffer length (%d > %d)",
-					len, (int) (buf_end - buf_ptr->buf_cur)));
-			return NULL;
-		}
+		unsigned room = (unsigned)(buf_end - buf_ptr->buf_cur);
 
-		/* save the new data as per packet data */
+		/* save the new data as per packet data; the output may have
+		 * wrapped around the end of the window */
 		pdata_ptr = (wcp_pdata_t *)wmem_alloc(wmem_file_scope(), sizeof(wcp_pdata_t) + len);
-		memcpy(pdata_ptr->buffer, buf_ptr->buf_cur, len);
+		if (len <= room) {
+			memcpy(pdata_ptr->buffer, buf_ptr->buf_cur, len);
+		} else {
+			memcpy(pdata_ptr->buffer, buf_ptr->buf_cur, room);
+			memcpy(pdata_ptr->buffer + room, buf_start, len - room);
+		}
 		pdata_ptr->len = (uint16_t)len;
 
 		p_add_proto_data(wmem_file_scope(), pinfo, proto_wcp, 0, (void*)pdata_ptr);
