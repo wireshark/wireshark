@@ -9712,7 +9712,10 @@ dissect_japan_chg_inf(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isu
 /* ------------------------------------------------------------------ */
 // NOLINTBEGIN(misc-no-recursion)
 static void
-dissect_ansi_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id)
+dissect_ansi_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id);
+
+static void
+dissect_ansi_isup_message_body(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id)
 {
   isup_tap_rec_t *tap_rec;
 
@@ -9729,9 +9732,6 @@ dissect_ansi_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree 
   tap_called_number             = NULL;
   tap_cause_value               = 0;
   offset                        = 0;
-
-  // We call ourselves for MESSAGE_TYPE_PASS_ALONG.
-  increment_dissection_depth(pinfo);
 
   /* Extract message type field */
   type_item = proto_tree_add_item_ret_uint(isup_tree, hf_isup_message_type_ansi, message_tvb, 0, MESSAGE_TYPE_LENGTH, ENC_NA, &message_type);
@@ -9990,13 +9990,32 @@ dissect_ansi_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree 
   tap_rec->cause_value    = tap_cause_value;
   tap_queue_packet(isup_tap, pinfo, tap_rec);
 
-  decrement_dissection_depth(pinfo);
+}
+
+/*
+ * Raise the dissection depth for the nested messages of MESSAGE_TYPE_PASS_ALONG
+ * and lower it again even if the message throws.
+ */
+static void
+dissect_ansi_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id)
+{
+  increment_dissection_depth(pinfo);
+  TRY {
+    dissect_ansi_isup_message_body(message_tvb, pinfo, isup_tree, itu_isup_variant, circuit_id);
+  }
+  FINALLY {
+    decrement_dissection_depth(pinfo);
+  }
+  ENDTRY;
 }
 // NOLINTEND(misc-no-recursion)
 
 // NOLINTBEGIN(misc-no-recursion)
 static void
-dissect_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id)
+dissect_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id);
+
+static void
+dissect_isup_message_body(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id)
 {
   isup_tap_rec_t *tap_rec;
 
@@ -10013,9 +10032,6 @@ dissect_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup
   tap_called_number             = NULL;
   tap_cause_value               = 0;
   offset                        = 0;
-
-  // We call ourselves for MESSAGE_TYPE_PASS_ALONG.
-  increment_dissection_depth(pinfo);
 
   /* Extract message type field */
   switch (itu_isup_variant) {
@@ -10361,7 +10377,23 @@ dissect_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup
   tap_rec->cause_value    = tap_cause_value;
   tap_queue_packet(isup_tap, pinfo, tap_rec);
 
-  decrement_dissection_depth(pinfo);
+}
+
+/*
+ * Raise the dissection depth for the nested messages of MESSAGE_TYPE_PASS_ALONG
+ * and lower it again even if the message throws.
+ */
+static void
+dissect_isup_message(tvbuff_t *message_tvb, packet_info *pinfo, proto_tree *isup_tree, uint8_t itu_isup_variant, uint32_t circuit_id)
+{
+  increment_dissection_depth(pinfo);
+  TRY {
+    dissect_isup_message_body(message_tvb, pinfo, isup_tree, itu_isup_variant, circuit_id);
+  }
+  FINALLY {
+    decrement_dissection_depth(pinfo);
+  }
+  ENDTRY;
 }
 // NOLINTEND(misc-no-recursion)
 
