@@ -1969,9 +1969,9 @@ static void
 vnc_server_to_client(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset,
 		     proto_tree *tree)
 {
-	int start_offset;
+	unsigned start_offset;
 	uint8_t message_type;
-	int bytes_needed = 0;
+	unsigned bytes_needed = 0;
 
 	proto_item *ti;
 	proto_tree *vnc_server_message_type_tree;
@@ -2035,6 +2035,10 @@ again:
 	if(bytes_needed > 0 && vnc_preference_desegment && pinfo->can_desegment) {
 		proto_tree_add_expert_remaining(vnc_server_message_type_tree, pinfo, &ei_vnc_reassemble, tvb, start_offset);
 		pinfo->desegment_offset = start_offset;
+		/* bytes_needed covers only the part that failed its check, not
+		 * the rest of the message, so ask for one more segment. An exact
+		 * length here makes TCP dissect a message of many small
+		 * rectangles about twice as often. */
 		pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
 		return;
 	}
@@ -2729,6 +2733,11 @@ vnc_hextile_encoding(tvbuff_t *tvb, packet_info *pinfo, unsigned *offset,
 	proto_tree *tile_tree, *subencoding_mask_tree, *subrect_tree, *num_subrects_tree;
 	proto_item *ti;
 	uint16_t    current_height  = 0, current_width;
+
+	/* Every tile takes at least one byte (its subencoding mask): ask
+	 * for that much up front so that an incomplete rectangle is not
+	 * dissected again for each segment that arrives. */
+	VNC_BYTES_NEEDED((unsigned)(((width + 15) / 16) * ((height + 15) / 16)));
 
 	while(current_height != height) {
 		if (current_height + 16 > height)
