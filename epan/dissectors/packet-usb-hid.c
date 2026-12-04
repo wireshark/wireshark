@@ -16,6 +16,7 @@
 
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include "wsutil/sign_ext.h"
 #include "wsutil/pint.h"
 #include "packet-usb.h"
@@ -327,6 +328,7 @@ static const value_string usb_hid_item_bSize_vals[] = {
 #define USBHID_ITEMTYPE_GLOBAL  1
 #define USBHID_ITEMTYPE_LOCAL   2
 #define USBHID_ITEMTYPE_LONG    3
+#define USBHID_LONG_ITEM_PREFIX 0xFE
 static const value_string usb_hid_item_bType_vals[] = {
     {USBHID_ITEMTYPE_MAIN,   "Main"},
     {USBHID_ITEMTYPE_GLOBAL, "Global"},
@@ -3718,7 +3720,7 @@ hid_unpack_value(uint8_t *data, unsigned int idx, unsigned int size)
     uint32_t value = 0;
 
     for(unsigned int i = 1; i <= size; i++)
-        value |= data[idx + i] << (8 * (i - 1));
+        value |= (uint32_t)data[idx + i] << (8 * (i - 1));
 
     return value;
 }
@@ -4461,6 +4463,28 @@ dissect_usb_hid_report_localitem_data(packet_info *pinfo, proto_tree *tree, tvbu
     return offset;
 }
 
+static int dissect_usb_hid_report_item(packet_info *pinfo, proto_tree *parent_tree, tvbuff_t *tvb, int offset, urb_info_t *urb, const struct usb_hid_global_state *global, unsigned nesting);
+
+/* Dissect the items of a Collection, restoring the dissection depth even
+ * if a nested item throws. */
+static int
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_usb_hid_report_collection(packet_info *pinfo, proto_tree *parent_tree, tvbuff_t *tvb, int offset, urb_info_t *urb, const struct usb_hid_global_state *global, unsigned nesting)
+{
+    volatile int ret = offset;
+
+    increment_dissection_depth(pinfo);
+    TRY {
+        ret = dissect_usb_hid_report_item(pinfo, parent_tree, tvb, offset, urb, global, nesting);
+    }
+    FINALLY {
+        decrement_dissection_depth(pinfo);
+    }
+    ENDTRY;
+
+    return ret;
+}
+
 /* Dissector for individual HID report items.  Recursive. */
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
@@ -4512,7 +4536,7 @@ dissect_usb_hid_report_item(packet_info *pinfo _U_, proto_tree *parent_tree, tvb
         proto_tree_add_item(tree, hf_usb_hid_item_bType, tvb, offset,   1, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_usb_hid_curitem_bTag, tvb, offset, 1, ENC_LITTLE_ENDIAN);
         offset++;
-        if ((bType == 3) && (bTag == 16)) {
+        if (tmp == USBHID_LONG_ITEM_PREFIX) {
             /* Long item */
             proto_tree_add_item_ret_uint(subtree, hf_usb_hid_item_bDataSize, tvb, offset, 1, ENC_LITTLE_ENDIAN, &bSize);
             offset++;
@@ -4546,9 +4570,7 @@ dissect_usb_hid_report_item(packet_info *pinfo _U_, proto_tree *parent_tree, tvb
                     expert_add_info(pinfo, subitem, &ei_usb_hid_collection_depth);
                     return (int)tvb_reported_length(tvb);
                 }
-                increment_dissection_depth(pinfo);
-                offset = dissect_usb_hid_report_item(pinfo, subtree, tvb, offset, urb, &cur_global, nesting + 1);
-                decrement_dissection_depth(pinfo);
+                offset = dissect_usb_hid_report_collection(pinfo, subtree, tvb, offset, urb, &cur_global, nesting + 1);
                 proto_item_set_len(subitem, offset-old_offset);
             } else if (bTag == USBHID_MAINITEM_TAG_ENDCOLLECTION) {
                 /* End collection, break out to parent tree item */
