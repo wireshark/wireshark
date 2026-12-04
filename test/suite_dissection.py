@@ -173443,6 +173443,30 @@ class TestDissectUsbVideo:
                         '158\t5\t0x05\t0x09\t\t\t\t\taabb', '160\t77\t0x01\t0x00\t1\t\t\t\t',
                         '162\t0\t0x02\t0x02\t\t\t\t1\t', '164\t1\t\t\t\t\t\t\t', '166\t1\t\t\t\t\t\t\t']
 
+    def test_usb_video_redefined_entity(self, cmd_tshark, capture_file, test_env):
+        '''usb_video_robust.pcapng.gz: the device is read twice and entity 3
+        is a Processing Unit the first time and the Camera Terminal the
+        second time. The GET_CUR of control 2 of entity 3 is named for the
+        entity in effect at its frame: Brightness (frames 9-10) and then
+        Auto-Exposure Mode (frames 15-16), in one pass and in two passes
+        ("USB Video: Keep the entity descriptors per frame"). The request
+        before the descriptors (frames 3-4) is plain USB.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('usb_video_robust.pcapng.gz'),
+                    '-Y', 'frame.number in {3,4,9,10,15,16}',
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-e_ws.col.info',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert [l.split('\t') for l in stdout.splitlines()] == [
+                ['3', 'USB', 'URB_CONTROL in', ''],
+                ['4', 'USB', 'URB_CONTROL in', ''],
+                ['9', 'USBVIDEO', 'GET CUR Request  [Brightness]', ''],
+                ['10', 'USBVIDEO', 'GET CUR Response [Brightness]', ''],
+                ['15', 'USBVIDEO', 'GET CUR Request  [Auto-Exposure Mode]', ''],
+                ['16', 'USBVIDEO', 'GET CUR Response [Auto-Exposure Mode]', ''],
+            ]
+
 
 class TestDissectUserEncap:
     '''DLT_USER encapsulation (packet-user_encap.c) from the synthetic capture
