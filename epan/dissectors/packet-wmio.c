@@ -418,10 +418,23 @@ static int dissect_wmio_objectblock(tvbuff_t *tvb, int offset, packet_info *pinf
  */
 static wmem_map_t *wmio_seen_heap_entries;
 
+/*
+ * Strings already decoded from the heap, by offset. Property, qualifier and
+ * method names are references that can all point at the same string, so
+ * decode each string once and let later references reuse the result.
+ */
+typedef struct {
+    char *str;
+    unsigned len;       /* Length of the string field, without the flags byte. */
+} wmio_heap_string_t;
+
+static wmem_map_t *wmio_heap_strings;
+
+/* kind 0 = method signature, 1 = PropertyInfo, 2 = methods table */
 static bool
 wmio_heap_entry_seen(int offset, unsigned kind)
 {
-    void *key = GUINT_TO_POINTER(((unsigned)offset << 1) | kind);
+    void *key = GUINT_TO_POINTER(((unsigned)offset << 2) | kind);
 
     if (wmem_map_contains(wmio_seen_heap_entries, key)) {
         return true;
@@ -529,10 +542,19 @@ dissect_wmio_encoded_string(tvbuff_t *tvb, int offset, int hfindex, packet_info 
 
         old_offset = offset;
 
+        wmio_heap_string_t *cached = NULL;
+        if (heapoffset > 0) {
+            cached = (wmio_heap_string_t *)wmem_map_lookup(wmio_heap_strings, GUINT_TO_POINTER((unsigned)offset));
+        }
+
         proto_tree_add_bitmask_ret_uint64(sub_tree, tvb, offset, hf_wmio_encoded_string_flags, ett_wmio_encoded_string_flags, wmio_encoded_string_flags, ENC_NA, &encoded_string_flags);
         offset++;
 
-        if (encoded_string_flags == 0){
+        if (cached) {
+            /* Already decoded through another reference. */
+            s = cached->str;
+            fn_len = cached->len;
+        } else if (encoded_string_flags == 0){
             /* ASCII */
             proto_tree_add_item_ret_length(sub_tree, hfindex, tvb, offset, -1, ENC_ASCII, &fn_len);
             s = tvb_get_string_enc(pinfo->pool, tvb, offset, fn_len, ENC_ASCII);
@@ -540,6 +562,12 @@ dissect_wmio_encoded_string(tvbuff_t *tvb, int offset, int hfindex, packet_info 
             /* UNICODE */
             proto_tree_add_item_ret_length(sub_tree, hfindex, tvb, offset, -1, ENC_UTF_16|ENC_LITTLE_ENDIAN, &fn_len);
             s = tvb_get_string_enc(pinfo->pool, tvb, offset, fn_len, ENC_UTF_16|ENC_LITTLE_ENDIAN);
+        }
+        if (!cached && heapoffset > 0 && s) {
+            cached = wmem_new(pinfo->pool, wmio_heap_string_t);
+            cached->str = s;
+            cached->len = fn_len;
+            wmem_map_insert(wmio_heap_strings, GUINT_TO_POINTER((unsigned)(offset - 1)), cached);
         }
         offset += fn_len;
 
@@ -1245,7 +1273,13 @@ dissect_wmio_encoding_methodpart(tvbuff_t *tvb, int offset, packet_info *pinfo, 
     if(methodscount > 0){
         int methodsHeapOffset = offset + (methodscount * 24);
         methodsHeapOffset += 4;
-        offset = dissect_wmio_encoding_methodpart_methods(tvb, offset, pinfo, tree, methodscount, methodsHeapOffset);
+        if (wmio_heap_entry_seen(offset, 2)) {
+            /* Several objects can share one methods table. */
+            proto_item_append_text(item, " (methods already dissected)");
+            offset += (int)(methodscount * 24);
+        } else {
+            offset = dissect_wmio_encoding_methodpart_methods(tvb, offset, pinfo, tree, methodscount, methodsHeapOffset);
+        }
     }
 
     {
@@ -1290,6 +1324,7 @@ dissect_wmio(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree, dc
     offset+= 4;
 
     wmio_seen_heap_entries = wmem_map_new(pinfo->pool, g_direct_hash, g_direct_equal);
+    wmio_heap_strings = wmem_map_new(pinfo->pool, g_direct_hash, g_direct_equal);
     p_set_proto_depth(pinfo, proto_WMIO, 0);
     dissect_wmio_objectblock(tvb, offset, pinfo, sub_tree);
 
