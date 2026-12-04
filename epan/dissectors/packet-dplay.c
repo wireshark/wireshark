@@ -1080,7 +1080,7 @@ static bool heur_dissect_dplay(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
       /* Check the s_addr_in structure */
       if (tvb_get_letohs(tvb, 4) == WINSOCK_AF_INET) {
         int offset;
-        for (offset = 12; offset <= 20; offset++)
+        for (offset = 12; offset < 20; offset++)
           if (tvb_get_uint8(tvb, offset) != 0)
             return false;
 
