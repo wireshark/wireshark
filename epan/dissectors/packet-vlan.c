@@ -9,6 +9,7 @@
  */
 #include "config.h"
 
+#include <epan/exceptions.h>
 #include <epan/packet.h>
 #include <epan/capture_dissectors.h>
 #include <wsutil/pint.h>
@@ -186,7 +187,7 @@ columns_set_vlan(column_info *cinfo, uint16_t tci)
 }
 
 static int
-dissect_vlan(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_vlan_body(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 {
   proto_item *ti;
   uint16_t tci, vlan_id;
@@ -367,8 +368,24 @@ dissect_vlan(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 
     call_dissector_with_data(ethertype_handle, tvb, pinfo, tree, &ethertype_data);
   }
-  p_set_proto_depth(pinfo, proto_vlan, vlan_nested_count - 1);
   return tvb_captured_length(tvb);
+}
+
+static int
+dissect_vlan(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+{
+  unsigned saved_nested_count = p_get_proto_depth(pinfo, proto_vlan);
+  volatile int ret = 0;
+
+  /* Restore the tag counter even if the payload throws. */
+  TRY {
+    ret = dissect_vlan_body(tvb, pinfo, tree);
+  }
+  FINALLY {
+    p_set_proto_depth(pinfo, proto_vlan, saved_nested_count);
+  }
+  ENDTRY;
+  return ret;
 }
 
 void
