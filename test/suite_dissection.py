@@ -5612,6 +5612,26 @@ class TestDissectTns:
         assert rows[1][:2] == ['SCOTT', 'True'], rows[1]
         assert rows[1][2] == 'AUTH_SESSKEY,AUTH_PASSWORD,SESSION_CLIENT_DRIVER_NAME', rows[1]
 
+    def test_tns_server_release(self, cmd_tshark, capture_file, test_env):
+        '''The authentication reply's AUTH_VERSION_NO is the server's
+        release packed into one number, read in the layout before 18c or
+        in a release update's from 18c.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_server_release.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-T', 'fields',
+            '-e', 'tns.data_opi.server_release',
+        ), encoding='utf-8', env=test_env)
+        assert stdout.split() == ['186647040', '387588096'], stdout
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_server_release.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-V',
+        ), encoding='utf-8', env=test_env)
+        releases = [l.strip() for l in stdout.splitlines() if 'Server Release:' in l]
+        assert releases == ['[Server Release: 11.2.0.2.0]', '[Server Release: 23.26.2.0.0]'], releases
+        assert 'Malformed' not in stdout
+
     def test_tns_pro_reply(self, cmd_tshark, capture_file, test_env):
         '''The server's TTI_PRO reply: after the banner its charset, the
         national charset from the fdo block, and its capabilities, offering

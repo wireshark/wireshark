@@ -24,6 +24,7 @@
 
 #include <wsutil/array.h>
 #include <wsutil/pint.h>
+#include <wsutil/strtoi.h>
 
 void proto_register_tns(void);
 
@@ -333,6 +334,7 @@ static int hf_tns_data_opi_num_of_params;
 static int hf_tns_data_opi_param_length;
 static int hf_tns_data_opi_param_name;
 static int hf_tns_data_opi_param_value;
+static int hf_tns_data_auth_version_no;
 static int hf_tns_data_auth_mode;
 static int hf_tns_data_auth_mode_logon;
 static int hf_tns_data_auth_mode_change_password;
@@ -1639,7 +1641,7 @@ static unsigned get_data_func_id(tvbuff_t *tvb, int offset)
 	}
 }
 
-static int get_strtype_custom(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
+static int get_strtype_custom(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, const char **value)
 {
 	int ret = 1; // 1st byte contains 254 or length if smaller than 64
 	int len = 0;
@@ -1666,6 +1668,8 @@ static int get_strtype_custom(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 
 	proto_tree_add_uint(tree, hf_tns_data_opi_param_length, tvb, offset, 1, len);
 	proto_tree_add_string(tree, hf_tns_data_opi_param_value, tvb, offset+1, ret-1, wmem_strbuf_get_str(strbuf));
+	if ( value )
+		*value = wmem_strbuf_get_str(strbuf);
 
 	return ret;
 }
@@ -2706,7 +2710,7 @@ static void vsnum_to_vstext_basecustom(char *result, uint32_t vsnum)
 	snprintf(result, ITEM_LABEL_LENGTH, "%d.%d.%d.%d.%d",
 		 vsnum >> 24,
 		(vsnum >> 20) & 0xf,
-		(vsnum >> 12) & 0xf,
+		(vsnum >> 12) & 0xff,
 		(vsnum >>  8) & 0xf,
 		 vsnum & 0xff);
 }
@@ -7695,6 +7699,8 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					proto_tree *par_tree;
 					proto_item *par_ti;
 					unsigned len, offset_prev;
+					const char *name = NULL, *value = NULL;
+					uint32_t vsnum;
 
 					par_tree = proto_tree_add_subtree(params_tree, tvb, offset, -1, ett_tns_opi_par, &par_ti, "Parameter");
 					proto_item_append_text(par_ti, " %u", par);
@@ -7706,7 +7712,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					/* Name */
 					if ( !(len == 0 || len == 2) ) /* Not empty (2 - SQLDeveloper specific sign). */
 					{
-						proto_tree_add_item(par_tree, hf_tns_data_opi_param_name, tvb, offset, len, ENC_ASCII);
+						proto_tree_add_item_ret_string(par_tree, hf_tns_data_opi_param_name, tvb, offset, len, ENC_ASCII, pinfo->pool, (const uint8_t **)&name);
 						offset += len;
 					}
 
@@ -7717,11 +7723,19 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					/* Value length */
 					if ( opi == OPI_OSESSKEY )
 					{
-						len = get_strtype_custom(tvb, pinfo, par_tree, offset);
+						len = get_strtype_custom(tvb, pinfo, par_tree, offset, &value);
 					}
 					else /* OPI_OAUTH */
 					{
-						len = tvb_get_uint8(tvb, offset_prev) == 0 ? 0 : get_strtype_custom(tvb, pinfo, par_tree, offset);
+						len = tvb_get_uint8(tvb, offset_prev) == 0 ? 0 : get_strtype_custom(tvb, pinfo, par_tree, offset, &value);
+					}
+
+					/* The server's release, packed into one number as a
+					 * decimal string. */
+					if ( name && value && strcmp(name, "AUTH_VERSION_NO") == 0 && ws_strtou32(value, NULL, &vsnum) )
+					{
+						proto_item *rel_ti = proto_tree_add_uint(par_tree, hf_tns_data_auth_version_no, tvb, offset + 1, len - 1, vsnum);
+						proto_item_set_generated(rel_ti);
 					}
 
 					/*
@@ -9228,6 +9242,10 @@ void proto_register_tns(void)
 		{ &hf_tns_data_opi_param_value, {
 			"Value", "tns.data_opi.param_value", FT_STRING, BASE_NONE,
 			NULL, 0x0, NULL, HFILL }},
+
+		{ &hf_tns_data_auth_version_no, {
+			"Server Release", "tns.data_opi.server_release", FT_UINT32, BASE_CUSTOM,
+			CF_FUNC(vsnum_to_vstext_basecustom), 0x0, NULL, HFILL }},
 
 		{ &hf_tns_data_iov_num_binds, {
 			"Number of Binds", "tns.data_iov.num_binds", FT_UINT32, BASE_DEC,
