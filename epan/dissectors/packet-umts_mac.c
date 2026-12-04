@@ -274,24 +274,41 @@ static uint16_t tree_add_common_dcch_dtch_fields(tvbuff_t *tvb, packet_info *pin
                 }
                 break;
         }
-        if(channel_rnti_map) {
-            fp_crnti_allocation_info = (fp_crnti_allocation_info_t *)wmem_tree_lookup32(channel_rnti_map, c_rnti);
-        }
-        /* If not found in the RACH/FACH channel's map, Look in the global RNTIs map */
-        if(fp_crnti_allocation_info == NULL) {
-            fp_crnti_allocation_info = (fp_crnti_allocation_info_t *)wmem_tree_lookup32(rrc_global_urnti_crnti_map, c_rnti);
-            if(fp_crnti_allocation_info != NULL) {
-                /* If found in the global map, check how many times it was retrieved (including this one) */
-                fp_crnti_allocation_info->global_retrieval_count++;
-                /* If seen 2 times (RACH + fast FACH) remove from global map */
-                if(fp_crnti_allocation_info->global_retrieval_count == 2) {
-                    wmem_tree_remove32(rrc_global_urnti_crnti_map, c_rnti);
-                }
-                /* Also add to this channel's map for later retrieval */
-                if(channel_rnti_map) {
-                    wmem_tree_insert32(channel_rnti_map, c_rnti, (void *)fp_crnti_allocation_info);
+        if (PINFO_FD_VISITED(pinfo)) {
+            /* Use what the first pass resolved for this transport block. */
+            wmem_map_t *urnti_map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_umts_mac, UMTS_MAC_URNTI_KEY);
+            if (urnti_map) {
+                fp_crnti_allocation_info = (fp_crnti_allocation_info_t *)wmem_map_lookup(urnti_map, GUINT_TO_POINTER(fpinf->cur_tb));
+            }
+        } else {
+            wmem_map_t *urnti_map;
+            if(channel_rnti_map) {
+                fp_crnti_allocation_info = (fp_crnti_allocation_info_t *)wmem_tree_lookup32(channel_rnti_map, c_rnti);
+            }
+            /* If not found in the RACH/FACH channel's map, Look in the global RNTIs map */
+            if(fp_crnti_allocation_info == NULL) {
+                fp_crnti_allocation_info = (fp_crnti_allocation_info_t *)wmem_tree_lookup32(rrc_global_urnti_crnti_map, c_rnti);
+                if(fp_crnti_allocation_info != NULL) {
+                    /* If found in the global map, check how many times it was retrieved (including this one) */
+                    fp_crnti_allocation_info->global_retrieval_count++;
+                    /* If seen 2 times (RACH + fast FACH) remove from global map */
+                    if(fp_crnti_allocation_info->global_retrieval_count == 2) {
+                        wmem_tree_remove32(rrc_global_urnti_crnti_map, c_rnti);
+                    }
+                    /* Also add to this channel's map for later retrieval */
+                    if(channel_rnti_map) {
+                        wmem_tree_insert32(channel_rnti_map, c_rnti, (void *)fp_crnti_allocation_info);
+                    }
                 }
             }
+            /* Keep the result for this transport block for later passes
+             * (one map per frame, keyed by the transport block). */
+            urnti_map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_umts_mac, UMTS_MAC_URNTI_KEY);
+            if (urnti_map == NULL) {
+                urnti_map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_umts_mac, UMTS_MAC_URNTI_KEY, urnti_map);
+            }
+            wmem_map_insert(urnti_map, GUINT_TO_POINTER(fpinf->cur_tb), fp_crnti_allocation_info);
         }
         /* Choosing between resolved U-RNTI (if found) or the C-RNTI as UE-ID for RLC */
         if(fp_crnti_allocation_info != NULL) {
