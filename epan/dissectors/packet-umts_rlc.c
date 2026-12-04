@@ -282,7 +282,7 @@ struct rlc_frag {
 
 struct rlc_sdu {
     tvbuff_t        *tvb;     /* contains reassembled tvb */
-    uint16_t         len;     /* total length of reassembled SDU */
+    uint32_t         len;     /* total length of reassembled SDU */
     uint16_t         fragcnt; /* number of fragments within this SDU */
     uint8_t         *data;    /* reassembled data buffer */
 
@@ -590,7 +590,7 @@ tree_add_fragment_list(struct rlc_sdu *sdu, tvbuff_t *tvb,packet_info *pinfo, pr
 {
     proto_item      *ti;
     proto_tree      *frag_tree;
-    uint16_t         offset;
+    unsigned         offset;
     struct rlc_frag *sdufrag;
 
     ti = proto_tree_add_item(tree, hf_rlc_frags, tvb, 0, -1, ENC_NA);
@@ -626,7 +626,7 @@ tree_add_fragment_list_incomplete(struct rlc_sdu *sdu, tvbuff_t *tvb, proto_tree
 {
     proto_item      *ti;
     proto_tree      *frag_tree;
-    uint16_t         offset;
+    unsigned         offset;
     struct rlc_frag *sdufrag;
 
     ti = proto_tree_add_item(tree, hf_rlc_frags, tvb, 0, 0, ENC_NA);
@@ -639,7 +639,7 @@ tree_add_fragment_list_incomplete(struct rlc_sdu *sdu, tvbuff_t *tvb, proto_tree
     while (sdufrag) {
         proto_tree_add_uint_format(frag_tree, hf_rlc_frag, tvb, 0,
             0, sdufrag->frame_num, "Frame: %u, payload %u-%u (%u bytes) (Seq: %u)",
-            sdufrag->frame_num, offset, (unsigned)offset + (sdufrag->len ? sdufrag->len - 1 : 0), sdufrag->len, sdufrag->seq);
+            sdufrag->frame_num, offset, offset + (sdufrag->len ? sdufrag->len - 1 : 0), sdufrag->len, sdufrag->seq);
         offset += sdufrag->len;
         sdufrag = sdufrag->next;
     }
@@ -845,7 +845,7 @@ static void
 reassemble_data(struct rlc_channel *ch, struct rlc_sdu *sdu, struct rlc_frag *frag)
 {
     struct rlc_frag *temp;
-    uint16_t         offs = 0;
+    uint32_t         offs = 0;
 
     if (!sdu || !ch || !sdu->frags) return;
 
