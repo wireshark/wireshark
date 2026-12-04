@@ -8508,9 +8508,15 @@ static const ber_choice_t PA_FX_FAST_REQUEST_choice[] = {
 
 static unsigned
 dissect_kerberos_PA_FX_FAST_REQUEST(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
   offset = dissect_ber_choice(actx, tree, tvb, offset,
                                  PA_FX_FAST_REQUEST_choice, hf_index, ett_kerberos_PA_FX_FAST_REQUEST,
                                  NULL);
+
+  kerberos_nesting_leave(actx);
 
   return offset;
 }
@@ -8574,9 +8580,15 @@ static const ber_choice_t PA_FX_FAST_REPLY_choice[] = {
 
 static unsigned
 dissect_kerberos_PA_FX_FAST_REPLY(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  if (!kerberos_nesting_enter(actx, tree, tvb, offset)) {
+    return tvb_reported_length(tvb);
+  }
+
   offset = dissect_ber_choice(actx, tree, tvb, offset,
                                  PA_FX_FAST_REPLY_choice, hf_index, ett_kerberos_PA_FX_FAST_REPLY,
                                  NULL);
+
+  kerberos_nesting_leave(actx);
 
   return offset;
 }
