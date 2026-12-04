@@ -727,7 +727,8 @@ static int vrt_words_to_bytes(tvbuff_t *tvb, int offset, uint32_t words, int hdr
 static int dissect_context_array_of_records(proto_tree *tree _U_, tvbuff_t *tvb, int offset) {
     // This is a placeholder that does not populate a proto tree, but computes & returns the
     // variable field length so subsequent field indexing is correct.
-    return vrt_words_to_bytes(tvb, offset, tvb_get_ntohl(tvb, offset), 0);
+    /* A size of 0 still occupies the size word itself. */
+    return MAX(vrt_words_to_bytes(tvb, offset, tvb_get_ntohl(tvb, offset), 0), 4);
 }
 
 static int dissect_context_assoc_lists(proto_tree *tree, tvbuff_t *tvb, int offset) {
