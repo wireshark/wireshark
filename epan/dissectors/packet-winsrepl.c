@@ -674,6 +674,9 @@ get_winsrepl_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
 	unsigned pdu_len;
 
 	pdu_len=tvb_get_ntohl(tvb, offset);
+	/* Saturate instead of wrapping to 0, which asks for one more segment. */
+	if (pdu_len > UINT32_MAX - 4)
+		return UINT32_MAX;
 	return pdu_len+4;
 }
 
