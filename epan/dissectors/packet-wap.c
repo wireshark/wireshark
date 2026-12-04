@@ -47,10 +47,15 @@ tvb_get_uintvar (tvbuff_t *tvb, unsigned offset,
         counter++;
 
         previous_value = value;
-        value <<= 7;  /* Value only exists in 7 of the 8 bits */
-        value += (octet & 0x7F);
+        /* Check before shifting: a wrapped value can look valid */
+        if (value > (MAX_WAP_UINTVAR >> 7)) {
+            value = MAX_WAP_UINTVAR + 1;
+        } else {
+            value <<= 7;  /* Value only exists in 7 of the 8 bits */
+            value += (octet & 0x7F);
+        }
         if (value < previous_value || value > MAX_WAP_UINTVAR) {
-            /* overflow; clamp the value at UINT_MAX */
+            /* too large; clamp the value at MAX_WAP_UINTVAR */
             proto_tree_add_expert(NULL, pinfo, ei, tvb, offset, counter);
             value = MAX_WAP_UINTVAR;
             break;
