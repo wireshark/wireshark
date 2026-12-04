@@ -910,7 +910,8 @@ dissect_wmio_encoding_qualifierset(tvbuff_t *tvb, int offset, packet_info *pinfo
 
     proto_item_set_len(item, offset - old_offset);
 
-    return old_offset+length;
+    /* The length includes the length field itself; never move backwards. */
+    return old_offset + (length < 4 ? 4 : length);
 }
 
 /* PropertyInfo
