@@ -168,6 +168,8 @@ static expert_field ei_wbxml_content_type_not_supported;
 static expert_field ei_wbxml_content_type_disabled;
 static expert_field ei_wbxml_oversized_uintvar;
 static expert_field ei_wbxml_too_much_recursion;
+static expert_field ei_wbxml_strtbl_index;
+static expert_field ei_wbxml_strtbl_budget;
 
 static dissector_handle_t wbxml_handle;
 
@@ -1214,28 +1216,45 @@ static value_string_ext vals_wbxml1x_global_tokens_ext = VALUE_STRING_EXT_INIT(v
  *
  * Wireless Markup Language
  ***************************************/
+/* The tvb is the string table (see wbxml_strtbl_tvb()) and value an offset
+ * in it. The copied name is limited so that a variable referenced from many
+ * tokens costs a bounded amount per token. */
+#define WBXML_MAX_VARIABLE_NAME 256
 static char *
-ext_t_0_wml_10(wmem_allocator_t* allocator, tvbuff_t *tvb, uint32_t value, uint32_t str_tbl)
+wml_10_variable(wmem_allocator_t* allocator, tvbuff_t *tvb, uint32_t value, const char *what)
 {
-	char *str = wmem_strdup_printf(allocator, "Variable substitution - escaped: '%s'",
-				    tvb_get_stringz_enc(allocator, tvb, str_tbl + value, NULL, ENC_ASCII));
-	return str;
+	unsigned avail = tvb_captured_length(tvb);
+	unsigned slen;
+	unsigned found;
+
+	if (value >= avail)
+		return wmem_strdup_printf(allocator, "Variable substitution - %s: (invalid string table index %u)",
+					  what, value);
+	avail -= value;
+	if (tvb_find_uint8_length(tvb, value, MIN(avail, WBXML_MAX_VARIABLE_NAME), 0, &found))
+		slen = found - value;
+	else
+		slen = MIN(avail, WBXML_MAX_VARIABLE_NAME);
+	return wmem_strdup_printf(allocator, "Variable substitution - %s: '%s'", what,
+				  tvb_get_string_enc(allocator, tvb, value, slen, ENC_ASCII));
 }
 
 static char *
-ext_t_1_wml_10(wmem_allocator_t* allocator, tvbuff_t *tvb, uint32_t value, uint32_t str_tbl)
+ext_t_0_wml_10(wmem_allocator_t* allocator, tvbuff_t *tvb, uint32_t value, uint32_t str_tbl _U_)
 {
-	char *str = wmem_strdup_printf(allocator, "Variable substitution - unescaped: '%s'",
-				    tvb_get_stringz_enc(allocator, tvb, str_tbl + value, NULL, ENC_ASCII));
-	return str;
+	return wml_10_variable(allocator, tvb, value, "escaped");
 }
 
 static char *
-ext_t_2_wml_10(wmem_allocator_t* allocator, tvbuff_t *tvb, uint32_t value, uint32_t str_tbl)
+ext_t_1_wml_10(wmem_allocator_t* allocator, tvbuff_t *tvb, uint32_t value, uint32_t str_tbl _U_)
 {
-	char *str = wmem_strdup_printf(allocator, "Variable substitution - no transformation: '%s'",
-				    tvb_get_stringz_enc(allocator, tvb, str_tbl + value, NULL, ENC_ASCII));
-	return str;
+	return wml_10_variable(allocator, tvb, value, "unescaped");
+}
+
+static char *
+ext_t_2_wml_10(wmem_allocator_t* allocator, tvbuff_t *tvb, uint32_t value, uint32_t str_tbl _U_)
+{
+	return wml_10_variable(allocator, tvb, value, "no transformation");
 }
 /*****   Global extension tokens   *****/
 static const value_string wbxml_wmlc10_global_cp0[] = {
@@ -6937,6 +6956,101 @@ map_token (const value_valuestring *token_map, uint8_t codepage, uint8_t token) 
 
 
 
+/* The string table of the body being dissected, kept per packet under
+ * WBXML_PD_STRTBL. References into it (STR_T, LITERAL and the WML variable
+ * tokens) only read inside the table, and the bytes they copy are limited to
+ * a budget of WBXML_STRREF_BUDGET_FACTOR times the packet length, so a small
+ * packet cannot make the dissector copy and format a long string many times. */
+#define WBXML_PD_STRTBL 1
+#define WBXML_STRREF_BUDGET_FACTOR 16
+
+typedef struct {
+	uint32_t start;    /* offset of the first string in the tvb */
+	uint32_t len;      /* length of the string table */
+	uint64_t budget;   /* bytes that may still be copied */
+	bool     reported; /* budget expert info already added */
+} wbxml_strtbl_t;
+
+static void
+wbxml_strtbl_init(packet_info *pinfo, tvbuff_t *tvb, uint32_t start, uint32_t len)
+{
+	wbxml_strtbl_t *st = wmem_new(pinfo->pool, wbxml_strtbl_t);
+
+	st->start = start;
+	st->len = len;
+	st->budget = (uint64_t)tvb_reported_length(tvb) * WBXML_STRREF_BUDGET_FACTOR + 256;
+	st->reported = false;
+	p_add_proto_data(pinfo->pool, pinfo, proto_wbxml, WBXML_PD_STRTBL, st);
+}
+
+/* The string table as a tvb, for the extension token functions. */
+static tvbuff_t *
+wbxml_strtbl_tvb(packet_info *pinfo, tvbuff_t *tvb)
+{
+	wbxml_strtbl_t *st = (wbxml_strtbl_t *)p_get_proto_data(pinfo->pool, pinfo, proto_wbxml, WBXML_PD_STRTBL);
+	unsigned start, len;
+
+	if (st == NULL)
+		return tvb_new_subset_length_caplen(tvb, 0, 0, 0);
+	start = MIN(st->start, tvb_captured_length(tvb));
+	len = MIN(st->len, tvb_captured_length_remaining(tvb, start));
+	return tvb_new_subset_length_caplen(tvb, start, len, len);
+}
+
+/* Return the string at index idx of the string table. Never returns NULL:
+ * an index outside the table or an exhausted budget gives an empty string
+ * and an expert info. */
+static const char *
+wbxml_strtbl_str(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, int off, uint32_t idx)
+{
+	wbxml_strtbl_t *st = (wbxml_strtbl_t *)p_get_proto_data(pinfo->pool, pinfo, proto_wbxml, WBXML_PD_STRTBL);
+	unsigned encoding = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_wbxml, 0));
+	unsigned unit = 1;
+	unsigned remaining, slen, n;
+	uint32_t pos;
+
+	if (st == NULL || idx >= st->len) {
+		proto_tree_add_expert(tree, pinfo, &ei_wbxml_strtbl_index, tvb, off, 1);
+		return "";
+	}
+	if ((encoding & ENC_CHARENCODING_MASK) == ENC_UTF_16 ||
+	    (encoding & ENC_CHARENCODING_MASK) == ENC_UCS_2)
+		unit = 2;
+	if (idx > UINT32_MAX - st->start) {
+		proto_tree_add_expert(tree, pinfo, &ei_wbxml_strtbl_index, tvb, off, 1);
+		return "";
+	}
+	pos = st->start + idx;
+	remaining = MIN(st->len - idx, tvb_captured_length_remaining(tvb, pos));
+	/* Find the end of the string, but not past the string table */
+	slen = remaining;
+	if (remaining == 0) {
+		slen = 0;
+	} else if (unit == 1) {
+		unsigned found;
+		if (tvb_find_uint8_length(tvb, pos, remaining, 0, &found))
+			slen = found - pos;
+	} else {
+		for (n = 0; n + 2 <= remaining; n += 2) {
+			if (tvb_get_ntohs(tvb, pos + n) == 0) {
+				slen = n;
+				break;
+			}
+		}
+		slen -= slen % 2;
+	}
+	if ((uint64_t)slen + 1 > st->budget) {
+		st->budget = 0;
+		if (!st->reported) {
+			st->reported = true;
+			proto_tree_add_expert(tree, pinfo, &ei_wbxml_strtbl_budget, tvb, off, 1);
+		}
+		return "";
+	}
+	st->budget -= (uint64_t)slen + 1;
+	return (const char *)tvb_get_string_enc(pinfo->pool, tvb, pos, slen, encoding);
+}
+
 /* Parse and display the WBXML string table. */
 static void
 show_wbxml_string_table (proto_tree *tree, packet_info* pinfo, tvbuff_t *tvb, uint32_t str_tbl,
@@ -7043,7 +7157,7 @@ static const char * Indent (uint8_t level) {
  */
 static uint32_t
 parse_wbxml_attribute_list_defined (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo,
-				    uint32_t offset, uint32_t str_tbl, uint8_t *codepage_attr,
+				    uint32_t offset, uint32_t str_tbl _U_, uint8_t *codepage_attr,
 				    const wbxml_decoding *map)
 {
 	uint32_t     tvb_len = tvb_reported_length (tvb);
@@ -7110,7 +7224,7 @@ parse_wbxml_attribute_list_defined (proto_tree *tree, tvbuff_t *tvb, packet_info
 			idx = tvb_get_uintvar (tvb, off+1, &len, pinfo, &ei_wbxml_oversized_uintvar);
 			if (len <= tvb_len) {
 				attr_save_known = 0;
-				attr_save_literal = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, str_tbl+idx, &str_len, encoding);
+				attr_save_literal = wbxml_strtbl_str(tree, pinfo, tvb, off, idx);
 				proto_tree_add_string_format(tree, hf_wbxml_literal, tvb, off, 1+len, attr_save_literal,
 					         "  %3d |  Attr | A %3d    | LITERAL (Literal Attribute)     |   %s<%s />",
 					         recursion_level, *codepage_attr, Indent (recursion_level), attr_save_literal);
@@ -7143,7 +7257,7 @@ parse_wbxml_attribute_list_defined (proto_tree *tree, tvbuff_t *tvb, packet_info
 				if (map != NULL) {
 
 					if (map->ext_t[peek & 0x03])
-						s = (map->ext_t[peek & 0x03])(pinfo->pool, tvb, idx, str_tbl);
+						s = (map->ext_t[peek & 0x03])(pinfo->pool, wbxml_strtbl_tvb(pinfo, tvb), idx, 0);
 					else
 						s = wmem_strdup_printf(pinfo->pool, "EXT_T_%1x (%s)", peek & 0x03,
 								    map_token (map->global, 0, peek));
@@ -7165,7 +7279,7 @@ parse_wbxml_attribute_list_defined (proto_tree *tree, tvbuff_t *tvb, packet_info
 		case 0x83: /* STR_T */
 			idx = tvb_get_uintvar (tvb, off+1, &len, pinfo, &ei_wbxml_oversized_uintvar);
 			if (len <= tvb_len) {
-				str = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, str_tbl+idx, &str_len, encoding);
+				str = wbxml_strtbl_str(tree, pinfo, tvb, off, idx);
 				proto_tree_add_string_format(tree, hf_wbxml_str_t, tvb, off, 1+len, str,
 					         "  %3d |  Attr | A %3d    | STR_T (Tableref string)         |     %s\'%s\'",
 					         recursion_level, *codepage_attr, Indent (recursion_level), str);
@@ -7424,7 +7538,7 @@ parse_wbxml_tag_defined (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, ui
 				if (map)
 				{
 					if (map->ext_t[peek & 0x03])
-						s = (map->ext_t[peek & 0x03])(pinfo->pool, tvb, idx, str_tbl);
+						s = (map->ext_t[peek & 0x03])(pinfo->pool, wbxml_strtbl_tvb(pinfo, tvb), idx, 0);
 					else
 						s = wmem_strdup_printf(pinfo->pool, "EXT_T_%1x (%s)", peek & 0x03,
 							        map_token (map->global, 0, peek));
@@ -7441,7 +7555,7 @@ parse_wbxml_tag_defined (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, ui
 			break;
 		case 0x83: /* STR_T */
 			idx = tvb_get_uintvar (tvb, off+1, &len, pinfo, &ei_wbxml_oversized_uintvar);
-			str = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, str_tbl+idx, &str_len, encoding);
+			str = wbxml_strtbl_str(tree, pinfo, tvb, off, idx);
 			proto_tree_add_string_format(tree, hf_wbxml_str_t, tvb, off, 1+len, str,
 					     "  %3d | Tag   | T %3d    | STR_T (Tableref string)         | %s\'%s\'",
 					     recursion_level, *codepage_stag, Indent (recursion_level), str);
@@ -7527,7 +7641,7 @@ parse_wbxml_tag_defined (proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, ui
 			if ((peek & 0x3F) == 4) { /* LITERAL */
 				DebugLog(("STAG: LITERAL tag (peek = 0x%02X, off = %u) - TableRef follows!\n", peek, off));
 				idx = tvb_get_uintvar (tvb, off+1, &tag_len, pinfo, &ei_wbxml_oversized_uintvar);
-				tag_new_literal = (char*)tvb_get_stringz_enc(pinfo->pool, tvb, str_tbl+idx, &str_len, encoding);
+				tag_new_literal = wbxml_strtbl_str(tree, pinfo, tvb, off, idx);
 				tag_new_known = 0; /* invalidate known tag_new */
 			} else { /* Known tag */
 				tag_new_known = peek & 0x3F;
@@ -7834,6 +7948,7 @@ dissect_wbxml_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
 	str_tbl_len = tvb_get_uintvar (tvb, offset, &len, pinfo, &ei_wbxml_oversized_uintvar);
 	str_tbl = offset + len; /* Start of 1st string in string table */
+	wbxml_strtbl_init(pinfo, tvb, str_tbl, str_tbl_len);
 
 	/* String Table */
 	wbxml_str_tbl_tree = proto_tree_add_subtree_format(wbxml_tree,
@@ -8144,7 +8259,9 @@ proto_register_wbxml(void)
 		{ &ei_wbxml_content_type_not_supported, { "wbxml.content_type.not_supported", PI_UNDECODED, PI_WARN, "Rendering of this content type not (yet) supported", EXPFILL }},
 		{ &ei_wbxml_content_type_disabled, { "wbxml.content_type.disabled", PI_PROTOCOL, PI_NOTE, "Rendering of this content type has been disabled (edit WBXML preferences to enable)", EXPFILL }},
 		{ &ei_wbxml_oversized_uintvar, { "wbxml.oversized_uintvar", PI_MALFORMED, PI_ERROR, "Uintvar is oversized", EXPFILL }},
-		{ &ei_wbxml_too_much_recursion, { "wbxml.too_much_recursion", PI_UNDECODED, PI_WARN, "Too much recursion", EXPFILL }}
+		{ &ei_wbxml_too_much_recursion, { "wbxml.too_much_recursion", PI_UNDECODED, PI_WARN, "Too much recursion", EXPFILL }},
+		{ &ei_wbxml_strtbl_index, { "wbxml.strtbl_index", PI_MALFORMED, PI_ERROR, "String table index outside the string table", EXPFILL }},
+		{ &ei_wbxml_strtbl_budget, { "wbxml.strtbl_budget", PI_UNDECODED, PI_WARN, "Too much string table data referenced, strings not shown", EXPFILL }}
 	};
 
 	expert_module_t* expert_wbxml;
