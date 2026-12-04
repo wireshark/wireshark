@@ -1402,12 +1402,11 @@ dissect_mpls_echo_tlv_dd_map(tvbuff_t *tvb, packet_info *pinfo, unsigned offset,
                     break;
                 proto_tree_add_uint_format(tlv_dd_map_tree, hf_mpls_echo_sub_tlv_multipath_type, tvb, offset, 1, multipath_type,
                                             "Multipath Type not identified (%u)", multipath_type);
-                proto_tree_add_item(tlv_dd_map_tree, hf_mpls_echo_sub_tlv_multipath_type, tvb,
-                                    offset, 1, ENC_BIG_ENDIAN);
                 proto_tree_add_item(tlv_dd_map_tree,
                                     hf_mpls_echo_sub_tlv_multipath_length, tvb, offset + 1, 2, ENC_BIG_ENDIAN);
-                proto_tree_add_item(tlv_dd_map_tree, hf_mpls_echo_sub_tlv_multipath_value, tvb,
-                                    offset + 3, rem, ENC_NA);
+                if (subtlv_length > 4)
+                    proto_tree_add_item(tlv_dd_map_tree, hf_mpls_echo_sub_tlv_multipath_value, tvb,
+                                        offset + 4, subtlv_length - 4, ENC_NA);
                 break;
             }
 
@@ -2692,7 +2691,7 @@ proto_register_mpls_echo(void)
         },
         { &hf_mpls_echo_sub_tlv_label,
           { "Label", "mpls_echo.subtlv.label",
-            FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
+            FT_UINT24, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_mpls_echo_sub_tlv_traffic_class,
           { "Traffic Class", "mpls_echo.subtlv.traffic_class",

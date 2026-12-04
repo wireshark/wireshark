@@ -108641,7 +108641,9 @@ class TestDissectMplsEcho:
                           ['frame.number', 'mpls_echo.subtlv.dd_map.multipath_type',
                            'mpls_echo.subtlv.label', 'mpls_echo.tlv.dd_map.addr_type',
                            'mpls_echo.tlv.fec.type'])
-        assert [r[1] for r in rows] == ['', '0', '2', '4', '8', '8', '9', '', '', '', '', '5,5', '']
+        # The unknown multipath type 5 is shown once (twice before "MPLS
+        # Echo: Fix the DDMAP multipath unknown type and label field type").
+        assert [r[1] for r in rows] == ['', '0', '2', '4', '8', '8', '9', '', '', '', '', '5', '']
         assert [r[2] for r in rows[:6]] == ['30,0', '30,0', '30,0', '30,0', '7', '']
         assert [r[3] for r in rows[:5]] == ['1', '1', '1', '3', '5']
         assert [r[4] for r in rows[7:10]] == ['1', '1,14', '15']
