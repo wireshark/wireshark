@@ -174294,6 +174294,44 @@ class TestDissectVcdu:
             '20\t0\t2\t0\t31\t1\tFalse\tFalse\tFalse',
         ]
 
+    def test_vcdu_ccsds_packet_lengths(self, cmd_tshark, capture_file, test_env):
+        '''vcdu_ccsds_packets.pcap.gz: CCSDS packets in the M_PDU of VCDU
+        frames (Exported PDU "vcdu"). Each packet is given only its own
+        length (it used to get the whole rest of the frame, which was then
+        shown as data after every packet): frame 1 has 30 packets of 16
+        octets, frame 2 three of 16 and one of 26 octets, and each user data
+        field is the length of its packet. Frame 3 ends with a packet whose
+        length field (50) is longer than the rest of the frame (20 octets
+        are there): it is limited to the frame, with the length expert info
+        of CCSDS and no exception, and no data follows the packets.
+        Frame 4 has packets of 7 and 10 octets followed by one of 16.
+        One pass equals -2.'''
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+        outs = []
+        for passes in ((), ('-2',)):
+            outs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('vcdu_ccsds_packets.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-eccsds.length', '-eccsds.user_data',
+                    '-edata.len', '-e_ws.expert.message', '-Eaggregator=;',
+                ), encoding='utf-8', env=env))
+        assert outs[0] == outs[1]
+        rows = {l.split('\t')[0]: l.split('\t')[1:] for l in outs[0].splitlines()}
+        assert sorted(rows) == ['1', '2', '3', '4']
+        # frame 4: packets of 7 and 10 octets without secondary header, then one
+        # of 16: each has its own length (used to throw) and the last one decodes
+        assert rows['4'][0] == '0;3;9'
+        assert [len(d) // 2 for d in rows['4'][1].split(';')] == [1, 4, 10]
+        assert rows['4'][2:] == ['', '']
+        assert rows['1'][0] == ';'.join(['9'] * 30)
+        assert [len(d) // 2 for d in rows['1'][1].split(';')] == [10] * 30
+        assert rows['2'][0] == '9;9;9;19'
+        assert [len(d) // 2 for d in rows['2'][1].split(';')] == [10, 10, 10, 20]
+        assert rows['3'][0] == '9;9;50'
+        assert [len(d) // 2 for d in rows['3'][1].split(';')] == [10, 10, 14]
+        assert rows['3'][3] == 'Length field value is greater than the packet seen on the wire'
+        assert rows['1'][2] == rows['2'][2] == rows['3'][2] == ''
+        assert rows['1'][3] == rows['2'][3] == ''
+
 
 class TestDissectVicp:
     def test_vicp_frames(self, cmd_tshark, capture_file, test_env):
