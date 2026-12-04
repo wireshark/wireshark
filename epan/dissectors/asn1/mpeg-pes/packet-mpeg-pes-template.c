@@ -268,7 +268,7 @@ dissect_mpeg_pes_header_data(tvbuff_t *tvb, packet_info *pinfo _U_,
 		offset += 6;
 	}
 	if (flags & ES_RATE_FLAG) {
-		unsigned int es_rate = (tvb_get_ntohs(tvb, offset) >> 1 & 0x3fff) * 50;
+		unsigned int es_rate = ((tvb_get_ntoh24(tvb, offset) >> 1) & 0x3fffff) * 50;
 		proto_tree_add_uint(tree, hf_mpeg_pes_es_rate, tvb,
 				offset, 3, es_rate);
 		offset += 3;
@@ -364,7 +364,7 @@ dissect_mpeg_pes_header_data(tvbuff_t *tvb, packet_info *pinfo _U_,
 		if (flags2 & PSTD_BUFFER_FLAG) {
 			unsigned int pstd = tvb_get_ntohs(tvb, offset);
 			proto_tree_add_uint(tree, hf_mpeg_pes_pstd_buffer, tvb,
-					offset, 2, (pstd & 0x2000 ? 1024 : 128) * (pstd & 0x1ff));
+					offset, 2, (pstd & 0x2000 ? 1024 : 128) * (pstd & 0x1fff));
 			offset += 2;
 		}
 		if (flags2 & EXTENSION_FLAG2) {
@@ -682,7 +682,7 @@ proto_register_mpeg_pes(void)
 				FT_RELATIVE_TIME, BASE_NONE, NULL, 0, NULL, HFILL }},
 		{ &hf_mpeg_pes_program_mux_rate,
 			{ "PES program mux rate", "mpeg-pes.program-mux-rate",
-				FT_UINT24, BASE_DEC, NULL, 0, NULL, HFILL }},
+				FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL }},
 		{ &hf_mpeg_pes_stuffing_length,
 			{ "PES stuffing length", "mpeg-pes.stuffing-length",
 				FT_UINT8, BASE_DEC, NULL, 0x07, NULL, HFILL }},
@@ -706,7 +706,7 @@ proto_register_mpeg_pes(void)
 				FT_RELATIVE_TIME, BASE_NONE, NULL, 0, NULL, HFILL }},
 		{ &hf_mpeg_pes_es_rate,
 			{ "elementary stream rate", "mpeg-pes.es-rate",
-				FT_UINT24, BASE_DEC, NULL, 0x7ffe, NULL, HFILL }},
+				FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL }},
 		{ &hf_mpeg_pes_dsm_trick_mode,
 			{ "Trick mode", "mpeg-pes.trick-mode",
 				FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
@@ -749,7 +749,7 @@ proto_register_mpeg_pes(void)
 				FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
 		{ &hf_mpeg_pes_pstd_buffer,
 			{ "P-STD buffer size", "mpeg-pes.pstd-buffer",
-				FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL }},
+				FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL }},
 		{ &hf_mpeg_pes_extension2,
 			{ "extension2", "mpeg-pes.extension2",
 				FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
