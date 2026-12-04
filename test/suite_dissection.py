@@ -115096,6 +115096,115 @@ class TestDissectNetlinkSockDiag:
         assert rows == [['3', '4']]
 
 
+class TestDissectNetrom:
+    '''netrom_coverage.pcap.gz, made by test/captures/generators/netrom/mknetrom.py:
+    routing broadcasts in frames 1-10, layer 3 frames around the keepalive
+    in frames 11-17.'''
+    @staticmethod
+    def run(cmd_tshark, capture_file, test_env, *args):
+        return subprocess.check_output((cmd_tshark,
+                '-r', capture_file('netrom_coverage.pcap.gz'), *args,
+            ), encoding='utf-8', env=test_env).splitlines()
+
+    def frames(self, cmd_tshark, capture_file, test_env, dfilter, *passes):
+        return [int(n) for n in self.run(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', dfilter, '-Tfields', '-eframe.number')]
+
+    def test_netrom_protocols(self, cmd_tshark, capture_file, test_env):
+        '''Every frame is NET/ROM. Only the malformed routing broadcasts
+        (4-6) are malformed, and only the one with 12 announces (3) has a
+        warning, in either pass.'''
+        lines = self.run(cmd_tshark, capture_file, test_env,
+                '-Tfields', '-e_ws.col.protocol')
+        assert lines == ['NET/ROM'] * 17
+        for passes in ((), ('-2',)):
+            assert self.frames(cmd_tshark, capture_file, test_env,
+                    '_ws.malformed', *passes) == [4, 5, 6]
+            assert self.frames(cmd_tshark, capture_file, test_env,
+                    '_ws.expert.severity == warning', *passes) == [3]
+
+    def test_netrom_routing_detection(self, cmd_tshark, capture_file, test_env):
+        '''A routing broadcast is a UI frame (P bit or not) to NODES (any
+        SSID) whose payload starts with 0xFF: not one in an I frame (8),
+        to another destination (9) or without the signature (10).'''
+        assert self.frames(cmd_tshark, capture_file, test_env,
+                'netrom.signature == 0xff') == [1, 2, 3, 4, 5, 6, 7]
+        assert self.frames(cmd_tshark, capture_file, test_env,
+                'netrom.type') == list(range(8, 18))
+
+    def test_netrom_routing_info(self, cmd_tshark, capture_file, test_env):
+        '''The Info column names the sending node and counts the announces.'''
+        lines = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'netrom.signature', '-Tfields', '-eframe.number', '-e_ws.col.info')
+        assert lines == [
+            '1\tRouting table update from F1NOD (MYNODE), 2 announces',
+            '2\tRouting table update from F1NOD (MAX), 11 announces',
+            '3\tRouting table update from F1NOD (BIG), 12 announces',
+            '4\tRouting table update from F1NOD (BAD) [Malformed]',
+            '5\tRouting table update from F1NOD (EMPTY) [Malformed]',
+            '6\tRouting table update [Malformed]',
+            '7\tRouting table update from F1NOD, 1 announce',
+        ]
+
+    def test_netrom_routing_announces(self, cmd_tshark, capture_file, test_env):
+        '''Each 21 octet announce: destination callsign and mnemonic,
+        neighbour callsign, quality.'''
+        lines = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'frame.number in {1, 2, 3, 7}', '-Tfields', '-eframe.number',
+                '-enetrom.name', '-enetrom.route.count', '-enetrom.route.dst',
+                '-enetrom.route.dst_name', '-enetrom.route.neighbor',
+                '-enetrom.route.quality')
+        assert lines[0] == '1\tMYNODE\t2\tF4ABC,F5DEF\tPARIS ,      \tF4XYZ,F4XYZ\t200,0'
+        assert lines[1].split('\t')[2] == '11'
+        assert lines[2].split('\t')[2:4] == ['12', ','.join(f'F{i % 10}AA' for i in range(12))]
+        assert lines[2].split('\t')[6] == ','.join(str(q) for q in range(100, 112))
+        assert lines[3] == '7\t      \t1\tF4ABC\tPARIS \tF4XYZ\t200'
+
+    def test_netrom_routing_experts(self, cmd_tshark, capture_file, test_env):
+        '''More than 11 announces, a length that is not 7 plus a multiple of
+        21 or no announce, and an announce of quality 0.'''
+        m = lambda dfilter: self.frames(cmd_tshark, capture_file, test_env, dfilter)
+        assert m('netrom.routing.too_many_announces') == [3]
+        assert m('netrom.routing.malformed') == [4, 5, 6]
+        assert m('netrom.route.quality_zero') == [1]
+        assert m('_ws.expert.severity == note && netrom.route.quality_zero') == [1]
+        lines = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'netrom.routing.malformed', '-Tfields', '-eframe.number',
+                '-e_ws.expert.message')
+        assert lines == [
+            '4\tRouting announces span 45 bytes, which is not a multiple of 21',
+            '5\tRouting table update carries no routing announce',
+            '6\tRouting table update of 3 bytes is shorter than its 7 byte header',
+        ]
+
+    def test_netrom_routing_malformed_data(self, cmd_tshark, capture_file, test_env):
+        '''A malformed broadcast shows what follows its header as data,
+        and no announce.'''
+        lines = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'netrom.routing.malformed', '-Tfields', '-eframe.number',
+                '-edata.len', '-enetrom.route.count')
+        assert lines == ['4\t45\t', '5\t\t', '6\t2\t']
+
+    def test_netrom_keepalive(self, cmd_tshark, capture_file, test_env):
+        '''An information frame (More flag or not) to KEEPLI with an empty
+        information field is a keepalive; not one with data (13), an
+        information acknowledge (14), one to KEEPLI-1 (15) or to another
+        destination (16).'''
+        lines = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'frame.number >= 11', '-Tfields', '-eframe.number', '-e_ws.col.info')
+        assert lines == [
+            '11\tInformation (0x05), keepalive',
+            '12\tInformation, More (0x25), keepalive',
+            '13\tInformation (0x05)',
+            '14\tInformation acknowledge (0x06)',
+            '15\tInformation (0x05)',
+            '16\tInformation (0x05)',
+            '17\tInformation (0x05)',
+        ]
+        assert self.frames(cmd_tshark, capture_file, test_env,
+                'netrom.dst == "KEEPLI"') == [11, 12, 13, 14]
+
+
 class TestDissectNfapi:
     '''nFAPI (small cell PHY API, P4/P5 and P7 messages) from the synthetic
     capture nfapi_coverage.pcap.gz. The frames are Exported PDU records
