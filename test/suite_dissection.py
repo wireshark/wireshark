@@ -180805,6 +180805,34 @@ class TestDissectX509af:
         # sha256.cer, repeated certificates get a (n) suffix
         assert len([f for f in files if len(f) == 68]) == 35
 
+    def test_x509af_krb5_nesting(self, cmd_tshark, capture_file, test_env):
+        '''x509af_krb5_nesting.pcap.gz: Kerberos AS-REQs (TCP port 88) whose
+        padata PA-FOR-X509-USER holds a certificate with a
+        SubjectPublicKeyInfo and whose PA-TGS-REQ holds the next AS-REQ.
+        Dissecting the certificate used to throw away the nesting counter
+        of Kerberos, so the chain (frame 4: 40 levels) was not bounded
+        (stack overflow with -2). Now it stops after the 16 levels that
+        Kerberos allows, with the expert info, like the control chain whose
+        certificates have no SubjectPublicKeyInfo (frame 8). Frame 12 is
+        one AS-REQ with such a certificate that decodes without errors.
+        No keys are used. One pass equals -2.'''
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+        outs = []
+        for passes in ((), ('-2',)):
+            outs.append(subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('x509af_krb5_nesting.pcap.gz'), '-Y', 'kerberos',
+                    '-Tfields', '-eframe.number', '-ekerberos.msg_type',
+                    '-ex509af.algorithm.id', '-e_ws.expert.message', '-Eaggregator=;',
+                ), encoding='utf-8', env=env))
+        assert outs[0] == outs[1]
+        rows = {l.split('\t')[0]: l.split('\t')[1:] for l in outs[0].splitlines()}
+        assert sorted(rows) == ['12', '4', '8']
+        for n in ('4', '8'):
+            assert rows[n][0] == ';'.join(['10'] * 16)
+            assert rows[n][2] == 'Kerberos messages nested too deeply'
+        assert rows['4'][1].count('1.2.3') >= 16
+        assert rows['12'] == ['10', '1.2.3;1.2.3', '']
+
 
 class TestDissectX509ce:
     '''X.509 Certificate Extensions (x509ce) from the synthetic capture
