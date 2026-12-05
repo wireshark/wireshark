@@ -268,6 +268,12 @@ pcapng_write_nflx_custom_block(wtap_dumper *wdh, const wtap_rec *rec, int *err,
     options_size = pcapng_compute_options_size(rec->block, NULL);
 
     mandatory_data = (wtapng_nflx_custom_mandatory_t *)rec->block->mandatory_data;
+    if (mandatory_data == NULL) {
+        /* A malformed block that was kept when read; we don't know its type. */
+        *err = WTAP_ERR_UNWRITABLE_REC_DATA;
+        *err_info = ws_strdup("pcapng: malformed Netflix BBLog block can't be written");
+        return false;
+    }
 
     /* write block header */
     bh.block_type = BLOCK_TYPE_CB_COPY;

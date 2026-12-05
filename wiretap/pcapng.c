@@ -3018,8 +3018,7 @@ pcapng_read_custom_block(wtap *wth _U_, FILE_T fh, uint32_t block_type,
         wblock->internal = false;
         if (!pen_handler->parser(fh, section_info, wblock, err, err_info)) {
             if (*err == WTAP_ERR_REC_MALFORMED) {
-                /* Allow the packet to be kept */
-                wblock->rec->rec_header.packet_header.pkt_encap = WTAP_ENCAP_NULL;
+                /* Allow the block to be kept */
                 *err = 0;
                 g_free(*err_info);
                 *err_info = NULL;
