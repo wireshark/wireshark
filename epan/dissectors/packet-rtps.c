@@ -1924,6 +1924,7 @@ static expert_field ei_rtps_typecode_too_deep;
 static expert_field ei_rtps_type_id_too_deep;
 static expert_field ei_rtps_invalid_psk;
 static expert_field ei_rtps_invalid_fragment_size;
+static expert_field ei_rtps_invalid_fragment_number;
 static expert_field ei_rtps_user_data_dissection_error;
 
 /***************************************************************************/
@@ -13935,7 +13936,7 @@ int rtps_prepare_encapsulated_data(
 
 static void dissect_serialized_data(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, int offset,
                         int  size, const char *label, uint16_t vendor_id, bool is_discovery_data,
-                        endpoint_guid * guid, int32_t frag_number /* -1 if no fragmentation */) {
+                        endpoint_guid * guid, int64_t frag_number /* -1 if no fragmentation */) {
   proto_item *ti;
   proto_tree *rtps_parameter_sequence_tree;
   uint16_t encapsulation_id;
@@ -15074,7 +15075,7 @@ static void dissect_DATA_FRAG(tvbuff_t *tvb, packet_info *pinfo, uint8_t flags,
       || (wid == ENTITYID_RTI_BUILTIN_PARTICIPANT_CONFIG_SECURE_READER) ? true : false;
     dissect_serialized_data(tree, pinfo, tvb, offset,
                         octets_to_next_header - offset + 4,
-                        "serializedData", vendor_id, from_builtin_writer, NULL, (int32_t)frag_number);
+                        "serializedData", vendor_id, from_builtin_writer, NULL, frag_number);
   }
 }
 
@@ -15327,7 +15328,7 @@ static void dissect_NOKEY_DATA_FRAG(tvbuff_t *tvb, packet_info *pinfo,
       || (wid == ENTITYID_RTI_BUILTIN_PARTICIPANT_CONFIG_SECURE_READER) ? true : false;
     dissect_serialized_data(tree, pinfo, tvb,offset,
                         octets_to_next_header - offset + 4,
-                        "serializedData", vendor_id, from_builtin_writer, NULL, (int32_t)frag_number);
+                        "serializedData", vendor_id, from_builtin_writer, NULL, frag_number);
   }
 }
 
@@ -16415,6 +16416,28 @@ static void dissect_RTPS_DATA_SESSION(tvbuff_t* tvb, packet_info* pinfo, uint8_t
 /* *********************************************************************** */
 /* *                 R T P S _ D A T A _ F R A G _ [SESSION]             * */
 /* *********************************************************************** */
+/* Get the offset in the sample, the size and whether more fragments follow of
+ * a DATA_FRAG fragment (numbered from 1). Returns false if the fragment does not
+ * start within the sample. */
+static bool
+rtps_get_fragment_in_sample(uint64_t frag_number, uint32_t frag_size, uint32_t sample_size,
+        uint32_t *frag_offset, uint32_t *this_frag_size, bool *more_fragments)
+{
+  uint64_t start;
+
+  if (frag_number == 0) {
+    return false;
+  }
+  start = (frag_number - 1) * frag_size;
+  if (start >= sample_size) {
+    return false;
+  }
+  *frag_offset = (uint32_t)start;
+  *more_fragments = start + frag_size < sample_size;
+  *this_frag_size = *more_fragments ? frag_size : (uint32_t)(sample_size - start);
+  return true;
+}
+
 static void dissect_RTPS_DATA_FRAG_kind(tvbuff_t *tvb, packet_info *pinfo, uint8_t flags,
                 const unsigned encoding, int octets_to_next_header, proto_tree *tree,
                 uint16_t vendor_id, bool is_session, endpoint_guid *guid) {
@@ -16498,6 +16521,7 @@ static void dissect_RTPS_DATA_FRAG_kind(tvbuff_t *tvb, packet_info *pinfo, uint8
   bool from_builtin_writer;
   uint32_t status_info = 0xffffffff;
   proto_item *octet_item;
+  proto_item *frag_number_item;
   coherent_set_entity_info coherent_set_entity_info_object = {0};
 
   proto_tree_add_bitmask_value(tree, tvb, offset + 1, hf_rtps_sm_flags, ett_rtps_flags, RTPS_DATA_FRAG_FLAGS, flags);
@@ -16565,7 +16589,7 @@ static void dissect_RTPS_DATA_FRAG_kind(tvbuff_t *tvb, packet_info *pinfo, uint8
       offset += 8;
   }
   /* Fragment number */
-  proto_tree_add_item_ret_uint(tree, hf_rtps_data_frag_number, tvb, offset, 4, encoding, &frag_number);
+  frag_number_item = proto_tree_add_item_ret_uint(tree, hf_rtps_data_frag_number, tvb, offset, 4, encoding, &frag_number);
   offset += 4;
 
   /* Fragments in submessage */
@@ -16608,16 +16632,20 @@ static void dissect_RTPS_DATA_FRAG_kind(tvbuff_t *tvb, packet_info *pinfo, uint8
       || (wid == ENTITYID_RTI_BUILTIN_PARTICIPANT_CONFIG_SECURE_WRITER)
       || (wid == ENTITYID_RTI_BUILTIN_PARTICIPANT_CONFIG_SECURE_READER) ? true : false;
 
-    uint32_t frag_index_in_submessage = 0, this_frag_number, this_frag_size, fragment_offset;
+    uint32_t frag_index_in_submessage = 0, this_frag_size, fragment_offset, sample_offset;
+    uint64_t this_frag_number;
     bool more_fragments;
     if (enable_rtps_reassembly) {
       tvbuff_t* new_tvb = NULL;
       fragment_head *frag_msg = NULL;
       while(frag_index_in_submessage < num_frags) {
-        this_frag_number = frag_number + frag_index_in_submessage;
-        more_fragments = (this_frag_number * frag_size < sample_size);
-        this_frag_size = more_fragments ? frag_size : (sample_size - ((this_frag_number - 1) * frag_size));
-        fragment_offset = this_frag_number == 1 ? 0 : (((this_frag_number - 1) * frag_size));
+        this_frag_number = (uint64_t)frag_number + frag_index_in_submessage;
+        if (!rtps_get_fragment_in_sample(this_frag_number, frag_size, sample_size,
+                &fragment_offset, &this_frag_size, &more_fragments)) {
+          expert_add_info_format(pinfo, frag_number_item, &ei_rtps_invalid_fragment_number,
+            "Fragment %" PRIu64 " is not within the sample size %u", this_frag_number, sample_size);
+          break;
+        }
         pinfo->fragmented = true;
         frag_msg = fragment_add_check(&rtps_reassembly_table,
             tvb, offset + (frag_index_in_submessage * frag_size), pinfo,
@@ -16648,19 +16676,23 @@ static void dissect_RTPS_DATA_FRAG_kind(tvbuff_t *tvb, packet_info *pinfo, uint8
         } else {
             snprintf(label, 32, "fragment [%u]", frag_index_in_submessage);
             dissect_serialized_data(tree, pinfo, tvb, offset + (frag_index_in_submessage * frag_size),
-                this_frag_size, label, vendor_id, from_builtin_writer, NULL, this_frag_number);
+                this_frag_size, label, vendor_id, from_builtin_writer, NULL, (int64_t)this_frag_number);
         }
         frag_index_in_submessage++;
       }
     } else {
       while (frag_index_in_submessage < num_frags) {
-        this_frag_number = frag_number + frag_index_in_submessage;
-        more_fragments = (this_frag_number * frag_size < sample_size);
-        this_frag_size = more_fragments ? frag_size : (sample_size - ((this_frag_number - 1) * frag_size));
+        this_frag_number = (uint64_t)frag_number + frag_index_in_submessage;
+        if (!rtps_get_fragment_in_sample(this_frag_number, frag_size, sample_size,
+                &sample_offset, &this_frag_size, &more_fragments)) {
+          expert_add_info_format(pinfo, frag_number_item, &ei_rtps_invalid_fragment_number,
+            "Fragment %" PRIu64 " is not within the sample size %u", this_frag_number, sample_size);
+          break;
+        }
         fragment_offset = frag_index_in_submessage * frag_size;
         snprintf(label, 32, "fragment [%u]", frag_index_in_submessage);
         dissect_serialized_data(tree, pinfo, tvb, offset + fragment_offset,
-            this_frag_size, label, vendor_id, from_builtin_writer, NULL, this_frag_number);
+            this_frag_size, label, vendor_id, from_builtin_writer, NULL, (int64_t)this_frag_number);
         frag_index_in_submessage++;
         }
       generate_status_info(pinfo, wid, status_info);
@@ -22966,6 +22998,7 @@ void proto_register_rtps(void) {
      { &ei_rtps_checksum_check_error, { "rtps.checksum_error", PI_CHECKSUM, PI_ERROR, "Error: Unexpected checksum", EXPFILL }},
      { &ei_rtps_invalid_psk, { "rtps.psk_decryption_error", PI_UNDECODED, PI_ERROR, "Unable to decrypt content using PSK", EXPFILL }},
      { &ei_rtps_invalid_fragment_size, { "rtps.fragment_size", PI_MALFORMED, PI_WARN, "Invalid fragment size", EXPFILL }},
+     { &ei_rtps_invalid_fragment_number, { "rtps.fragment_number", PI_MALFORMED, PI_WARN, "Invalid fragment number", EXPFILL }},
      { &ei_rtps_user_data_dissection_error, { "rtps.user_data_dissection_error", PI_PROTOCOL, PI_WARN, "User data dissection failed: payload may be encrypted", EXPFILL }},
   };
 
