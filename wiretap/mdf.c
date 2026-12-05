@@ -844,10 +844,13 @@ mdf_chan_uint(const mdf_chan_t *c, const uint8_t *rec, uint32_t rec_len, uint64_
     if (c->linear) {
         d = c->p1 + c->p2 * d;
     }
-    if (d < 0.0 || d >= 18446744073709551615.0) {
+    /* 2^64 - hex float literals might be easier */
+    if (!(d >= 0.0 && d < 18446744073709551616.0)) {
+        /* out of range or not a number */
         return false;
     }
-    *out = (uint64_t)llround(d);
+    /* llround is signed only, this is exact */
+    *out = (uint64_t)round(d);
     return true;
 }
 
@@ -1130,7 +1133,7 @@ mdf_add_event(mdf_t *mdf, uint32_t group_idx, mdf_group_t *g, const uint8_t *rec
     double      t;
     uint64_t    bus = 0;
     double      ns;
-    int64_t     abs_ns;
+    int64_t     rel_ns;
 
     if (!mdf_chan_phys(&g->time, rec, g->rec_size, &t)) {
         return false;
@@ -1139,12 +1142,20 @@ mdf_add_event(mdf_t *mdf, uint32_t group_idx, mdf_group_t *g, const uint8_t *rec
         bus = 0;
     }
     ns = t * 1e9;
+    /* Use hex floating literals here? (C++ finally got them in C++17.) */
     if (!(ns > -9.0e18 && ns < 9.0e18)) {
         /* out of range or not a number */
         return false;
     }
-    abs_ns = (int64_t)mdf->start_ns + (int64_t)llround(ns);
-    ev.ts_ns = abs_ns < 0 ? 0 : (uint64_t)abs_ns;
+    rel_ns = (int64_t)llround(ns);
+    if (ckd_add(&ev.ts_ns, mdf->start_ns, rel_ns)) {
+        if (rel_ns >= 0) {
+            /* after the latest time we can represent */
+            return false;
+        }
+        /* before the epoch */
+        ev.ts_ns = 0;
+    }
     ev.pos = pos;
     ev.group = group_idx;
     ev.iface = (uint32_t)MIN(bus, (uint64_t)UINT32_MAX);
@@ -1335,6 +1346,8 @@ mdf_scan_dg(mdf_t *mdf, FILE_T fh, int64_t dg_pos, int *err, char **err_info) {
                 ok = false;
                 goto out;
             }
+            /* XXX - If this fails, we should at least log instead of
+             * silently skipping. */
             mdf_add_event(mdf, info->group_idx, info->group, rec, pos);
         }
     } else {
@@ -1393,6 +1406,8 @@ mdf_scan_dg(mdf_t *mdf, FILE_T fh, int64_t dg_pos, int *err, char **err_info) {
                         ok = false;
                         goto out;
                     }
+                    /* XXX - If this fails, we should at least log instead of
+                     * silently skipping. */
                     mdf_add_event(mdf, info->group_idx, info->group, p, pos + rec_id_size);
                 }
                 pos += rec_id_size + info->rec_size;
