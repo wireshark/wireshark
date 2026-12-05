@@ -10146,19 +10146,25 @@ static int rtps_util_add_bitmap(proto_tree *tree,
  *
  * Returns the new offset after reading the bitmap.
  */
+/* The size of a FragmentNumberSet with a base of base_size octets: the base,
+ * numBits, and a bitmap of numBits bits in 32-bit words. */
+static int64_t rtps_fragment_number_set_size(uint32_t num_bits, int base_size) {
+  return ((int64_t)num_bits + 31) / 32 * 4 + base_size + 4;
+}
+
 static int rtps_util_add_fragment_number_set(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
                         int offset, const unsigned encoding, const char *label, int section_size) {
   uint64_t base;
-  int32_t num_bits;
+  uint32_t num_bits;
   uint32_t data;
   wmem_strbuf_t *temp_buff = wmem_strbuf_create(pinfo->pool);
   char *last_one;
-  int i, j, idx;
+  uint32_t i, idx;
+  int j;
   proto_item *ti;
   proto_tree *bitmap_tree;
   const int original_offset = offset;
   uint32_t datamask;
-  int expected_size;
   int base_size;
 
   bitmap_tree = proto_tree_add_subtree(tree, tvb, original_offset, offset-original_offset, ett_rtps_bitmap, &ti, label);
@@ -10169,17 +10175,14 @@ static int rtps_util_add_fragment_number_set(proto_tree *tree, packet_info *pinf
    * message match what is here. If not re-decode it as 64-bit.
    */
   num_bits = tvb_get_uint32(tvb, offset+4, encoding);
-  expected_size = ((num_bits + 31) / 32) * 4 + 8;
-  if (expected_size == section_size) {
+  if (rtps_fragment_number_set_size(num_bits, 4) == section_size) {
     base = (uint64_t)tvb_get_uint32(tvb, offset, encoding);
     base_size = 4;
     offset += 8;
   } else {
     /* Attempt to use 64-bit for base */
     num_bits = tvb_get_uint32(tvb, offset+8, encoding);
-    /* num_bits/8 must be aligned to the 4-byte word */
-    expected_size = (((num_bits / 8) + 3) / 4) * 4 + 12;
-    if (expected_size == section_size) {
+    if (rtps_fragment_number_set_size(num_bits, 8) == section_size) {
       uint64_t hi = (uint64_t)tvb_get_uint32(tvb, offset, encoding);
       uint64_t lo = (uint64_t)tvb_get_uint32(tvb, offset+4, encoding);
       base = (hi << 32) | lo;
