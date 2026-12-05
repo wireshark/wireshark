@@ -5847,6 +5847,9 @@
    "epan/dissectors/packet-portmap.c",
    "epan/dissectors/packet-rpc.c"
   ],
+  "TestDissectRpcGss3": [
+   "epan/dissectors/packet-rpc.c"
+  ],
   "TestDissectRpcap": [
    "epan/dissectors/packet-pcap_pktdata.c",
    "epan/dissectors/packet-rpcap.c"
