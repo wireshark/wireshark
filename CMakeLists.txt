@@ -3947,19 +3947,11 @@ if(BUILD_dumpcap AND PCAP_FOUND)
 		${APPLE_SYSTEM_CONFIGURATION_LIBRARY}
 		${SOCKET_LIBRARY}
 	)
-	if(UNIX)
-		list(APPEND CAPUTILS_SRC
-			capture/capture-pcap-util-unix.c)
-	endif()
 	if(WIN32)
-		list(APPEND CAPUTILS_SRC
-			capture/capture_win_ifnames.c
-			capture/capture-wpcap.c
-		)
+		list(APPEND dumpcap_LIBS caputils_static_wsutil)
+	else()
+		list(APPEND dumpcap_LIBS caputils)
 	endif()
-	list(APPEND CAPUTILS_SRC
-		capture/capture-pcap-util.c
-	)
 	#
 	# We don't link with libiface_monitor or libui because those
 	# are built to be linked against libwsutil as a shared library,
@@ -3981,7 +3973,6 @@ if(BUILD_dumpcap AND PCAP_FOUND)
 		capture/sync_pipe_write.c
 		capture/ws80211_utils.c
 		ui/capture_opts.c
-		${CAPUTILS_SRC}
 	)
 	set_executable_resources(dumpcap "Dumpcap" UNIQUE_RC)
 	add_executable(dumpcap ${dumpcap_FILES})

@@ -32,28 +32,34 @@ set_source_files_properties(
 	COMPILE_FLAGS "${WERROR_COMMON_FLAGS}"
 )
 
+set(caputils_targets caputils)
+add_library(caputils STATIC ${CAPUTILS_SRC})
+target_link_libraries(caputils PRIVATE wsutil)
 
-add_library(caputils STATIC
-	${CAPUTILS_SRC}
-)
-
-target_link_libraries(caputils
-	PUBLIC
-		$<$<BOOL:${PCAP_FOUND}>:pcap::pcap>
-	PRIVATE
-		wsutil
-		${WIN_IPHLPAPI_LIBRARY}
-)
 if(WIN32)
-	target_link_libraries(caputils PRIVATE $<TARGET_NAME_IF_EXISTS:GLib2::GModule>)
+	add_library(caputils_static_wsutil STATIC ${CAPUTILS_SRC})
+	target_compile_definitions(caputils_static_wsutil PRIVATE ENABLE_STATIC)
+	target_link_libraries(caputils_static_wsutil PRIVATE wsutil_static)
+	list(APPEND caputils_targets caputils_static_wsutil)
 endif()
 
-set_target_properties(caputils PROPERTIES
-	LINK_FLAGS "${WS_LINK_FLAGS}"
-	FOLDER "Libs")
-if(MSVC)
-	set_target_properties(caputils PROPERTIES LINK_FLAGS_DEBUG "${WS_MSVC_DEBUG_LINK_FLAGS}")
-endif()
+foreach(_caputils_target IN LISTS caputils_targets)
+	target_link_libraries(${_caputils_target}
+		PUBLIC
+			$<$<BOOL:${PCAP_FOUND}>:pcap::pcap>
+		PRIVATE
+			${WIN_IPHLPAPI_LIBRARY}
+	)
+	if(WIN32 AND HAVE_LIBPCAP)
+		# For capture-wpcap.c
+		target_link_libraries(${_caputils_target}
+			PRIVATE
+				$<TARGET_NAME_IF_EXISTS:GLib2::GModule>
+		)
+	endif()
+endforeach()
+
+set_target_properties(${caputils_targets} PROPERTIES FOLDER "Libs")
 
 set(CAPCHILD_SRC
 	capture_ifinfo.c
