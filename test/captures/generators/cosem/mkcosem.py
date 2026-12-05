@@ -545,8 +545,7 @@ def build_main():
     down(b'\xd8\x01\x02')
 
     # ---- Access ----
-    # Access-Request with every request choice (and no date-time: the
-    # dissector does not skip the octets of a date-time)
+    # Access-Request with every request choice (and no date-time)
     spec = (alen(5)
             + b'\x01' + attr(1, SAP, 2)
             + b'\x02' + attr(15, ASSOC, 7)
@@ -642,6 +641,12 @@ def build_main():
     down(b'\xc4\x01' + bytes([IID]) + b'\x00' + d_struct(d_unsigned(1), b'\x07\x00'))
     # Access-Request with an invalid request choice (warning)
     up(b'\xd9' + struct.pack('>I', 2) + b'\x00' + alen(1) + b'\x09' + alen(0))
+    # Access-Request and Access-Response with a date-time (its octets used
+    # to be read as the access request specification)
+    up(b'\xd9' + struct.pack('>I', 0x40000001) + b'\x0c'
+       + date_time(2024, 7, 4, 4, 10, 0, 0, 0) + b'\x01\x01' + attr(1, SAP, 2) + b'\x00')
+    down(b'\xda' + struct.pack('>I', 0x40000001) + b'\x0c'
+         + date_time(2024, 7, 4, 4, 10, 0, 0, 0) + b'\x00\x00\x00')
     return F
 
 
@@ -682,12 +687,6 @@ def build_malformed():
     # EXTERNAL with a data value descriptor (BER error)
     F.append(udp(wrapper(tlv(0x60, tlv(0xa1, APP_CTX_LN) + tlv(0xac, tlv(0xa2,
         oid(1, 2, 3, 4) + tlv(0x07, b'desc') + tlv(0x81, b'\x01'))))), True))
-    # Access-Request and Access-Response with a date-time: its octets are
-    # not skipped, so the specification is read from them
-    up(b'\xd9' + struct.pack('>I', 0x40000001) + b'\x0c'
-       + date_time(2024, 7, 4, 4, 10, 0, 0, 0) + b'\x01\x01' + attr(1, SAP, 2) + b'\x00')
-    down(b'\xda' + struct.pack('>I', 0x40000001) + b'\x0c'
-         + date_time(2024, 7, 4, 4, 10, 0, 0, 0) + b'\x00\x00\x00')
     # Exception-Response and Access-Response cut short
     down(b'\xd8\x01')
     down(b'\xda\x00\x00\x00\x01\x00\x00\x00\x01')

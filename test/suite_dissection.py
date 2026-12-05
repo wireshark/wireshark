@@ -34370,8 +34370,8 @@ class TestDissectCosem:
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
         protocols = stdout.split()
-        assert len(protocols) == 111
-        assert protocols.count('DLMS/COSEM') == 92
+        assert len(protocols) == 113
+        assert protocols.count('DLMS/COSEM') == 94
         assert protocols.count('DLMS') == 16
         assert protocols.count('TCP') == 3
         for passes in ((), ('-2',)):
@@ -34437,6 +34437,21 @@ class TestDissectCosem:
             'Get-Response-Normal', 'HDLC RNR', 'HDLC DISC', 'HDLC FRMR',
             'HDLC UI', 'Unknown HDLC frame', 'HDLC DISC', 'HDLC DISC',
         ]
+        assert info['112'] == 'Access-Request data.value SAP assignment'
+        assert info['113'] == 'Access-Response'
+
+    def test_cosem_access_date_time(self, cmd_tshark, capture_file, test_env):
+        '''The date-time of an Access-Request and Access-Response is skipped,
+        and the access request specification is read after it.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('cosem_coverage.pcap.gz'),
+                '-Y', 'frame.number == 112 || frame.number == 113',
+                '-O', 'dlms',
+            ), encoding='utf-8', env=test_env)
+        lines = [l.strip() for l in stdout.splitlines()]
+        assert lines.count('Date-Time (2024/07/04 10:00:00.00)') == 2
+        assert 'Instance Id: SAP assignment (0.0.41.0.0.255)' in lines
+        assert not any('Malformed' in l for l in lines)
 
     def test_cosem_association(self, cmd_tshark, capture_file, test_env):
         '''The ACSE fields and the InitiateRequest and InitiateResponse
