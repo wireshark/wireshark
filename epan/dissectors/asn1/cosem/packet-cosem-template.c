@@ -1032,8 +1032,23 @@ dlms_get_length(tvbuff_t* tvb, int* offset)
     }
     else {
         unsigned i, n = length & 0x7f;
+        /* XXX - First octet == 0x80 (indefinite) and == 0xFF (reserved for
+         * future extensions) are prohibited in A-XDR, but are treated like
+         * ordinary long forms. */
         length = 0;
         for (i = 0; i < n; i++) {
+            /* XXX - We should probably throw a ReportedBoundsError (and
+             * perhaps a separate expert info) if this overflows, rather than
+             * returning a wrapped value. Note that A-XDR requires a minimal
+             * length encoding (similar to CER/DER), without extra unnecessary
+             * zero bytes; since lengths are unsigned, we could reject if
+             * n > sizeof(unsigned). Clause 6.7 distinguishes a case where an
+             * EXPLICIT keyword causes "ASN.1 explicit tagging" and that in
+             * that case "the same encoding applies as defined in BER," which
+             * would seem to imply that _there_ non-minimal forms are allowed
+             * as in BER, but in practice that seems rare, and it's unclear
+             * if it applies to anything that calls this.
+             */
             length = (length << 8) + tvb_get_uint8(tvb, *offset + 1 + i);
         }
         *offset += 1 + n;
@@ -1852,21 +1867,29 @@ dlms_dissect_exception_response(tvbuff_t* tvb, packet_info* pinfo, proto_tree* t
     expert_add_info(pinfo, item, &ei_dlms_no_success);
 }
 
+/* Dissect the date-time (an octet-string) of an Access-Request or
+ * Access-Response, and skip its octets */
+static void
+dlms_dissect_access_date_time(tvbuff_t* tvb, proto_tree* tree, int* offset)
+{
+    int start = *offset;
+    unsigned length = dlms_get_length(tvb, offset);
+    int value_offset = *offset;
+    proto_item* item;
+
+    *offset = dlms_skip_value(tvb, value_offset, length);
+    item = proto_tree_add_item(tree, hf_dlms_date_time, tvb, start, *offset - start, ENC_NA);
+    dlms_append_date_time_maybe(tvb, item, value_offset, length);
+}
+
 static void
 dlms_dissect_access_request(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, int offset)
 {
-    int date_time_offset;
-    int date_time_length;
-    proto_item* item;
-
     col_set_str(pinfo->cinfo, COL_INFO, "Access-Request");
 
     dlms_dissect_long_invoke_id_and_priority(tree, tvb, &offset);
 
-    date_time_offset = offset;
-    date_time_length = dlms_get_length(tvb, &offset);
-    item = proto_tree_add_item(tree, hf_dlms_date_time, tvb, date_time_offset, offset - date_time_offset + date_time_length, ENC_NA);
-    dlms_append_date_time_maybe(tvb, item, offset, date_time_length);
+    dlms_dissect_access_date_time(tvb, tree, &offset);
 
     offset = dlms_dissect_access_request_specification(tvb, pinfo, tree, offset);
 
@@ -1876,8 +1899,6 @@ dlms_dissect_access_request(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree,
 static void
 dlms_dissect_access_response(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, int offset)
 {
-    int date_time_offset;
-    int date_time_length;
     proto_item* item;
     proto_tree* subtree, * subsubtree;
     int sequence_of, i;
@@ -1886,10 +1907,7 @@ dlms_dissect_access_response(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree
 
     dlms_dissect_long_invoke_id_and_priority(tree, tvb, &offset);
 
-    date_time_offset = offset;
-    date_time_length = dlms_get_length(tvb, &offset);
-    item = proto_tree_add_item(tree, hf_dlms_date_time, tvb, date_time_offset, offset - date_time_offset + date_time_length, ENC_NA);
-    dlms_append_date_time_maybe(tvb, item, offset, date_time_length);
+    dlms_dissect_access_date_time(tvb, tree, &offset);
 
     offset = dlms_dissect_access_request_specification(tvb, pinfo, tree, offset);
 
