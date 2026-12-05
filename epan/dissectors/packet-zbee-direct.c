@@ -13,12 +13,20 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+/*
+   Zigbee is a low-power, low-data-rate wireless mesh networking protocol built on
+   the IEEE 802.15.4 standard and maintained by the Connectivity Standards Alliance.
+   It is designed for short-range device communication in smart homes, building automation,
+   industrial sensors, and energy management.
+*/
 #include "config.h"
 
 #include <gcrypt.h>
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/uat.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-zbee.h"
 #include "packet-zbee-zcl.h"
@@ -26,7 +34,6 @@
 
 #include "packet-zbee-security.h"
 #include "packet-bluetooth.h"
-#include "packet-ieee802154.h"
 #include "packet-zbee-nwk.h"
 #include "packet-zbee-tlv.h"
 #include "packet-zbee-direct.h"
@@ -1865,6 +1872,12 @@ proto_register_zbee_zcl_zbd_configuration(void)
 } /*proto_register_zbee_zcl_zbd_configuration*/
 
 
+dissector_group_info_t proto_reg_group_zbee_zcl_zbd_configuration(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_ZBD_CONFIGURATION };
+    return group_info;
+}
+
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_zbd_configuration
@@ -2176,6 +2189,12 @@ void proto_register_zb_direct(void)
                                    "which were provided after current packet "
                                    "during decryption",
                                    &ignore_late_keys);
+}
+
+dissector_group_info_t proto_reg_group_zb_direct(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, "zbd" };
+    return group_info;
 }
 
 /**

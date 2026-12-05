@@ -15,9 +15,10 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-btl2cap.h"
-#include "packet-btsdp.h"
 
 static int proto_bt3ds;
 
@@ -163,6 +164,12 @@ proto_register_bt3ds(void)
             "Bluetooth Profile 3DS version: 1.0",
             "Version of profile supported by this dissector.");
 
+}
+
+dissector_group_info_t proto_reg_group_bt3ds(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bt3ds" };
+        return group_info;
 }
 
 void

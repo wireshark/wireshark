@@ -22,10 +22,10 @@
 #include "packet-bluetooth.h"
 #include "packet-btrfcomm.h"
 #include "packet-btl2cap.h"
-#include "packet-btsdp.h"
 #include <wsutil/array.h>
+#include "dissectors.h"
 
-/* Initialize the protocol and registered fields */
+ /* Initialize the protocol and registered fields */
 static int proto_obex;
 static int proto_btavrcp;
 static int hf_opcode;
@@ -4253,6 +4253,12 @@ proto_register_obex(void)
     prefs_register_static_text_preference(module, "supported_bluetooth_profiles",
             "Protocol OBEX support Bluetooth profiles: AVRCP 1.6, BIP 1.2, BPP 1.2, CTN 1.0, FTP 1.3, GOEP 1.3, GPP 1.0, MAP 1.2, OPP 1.2, PBAP 1.2, SYNCH 1.2",
             "Versions of Bluetooth profiles supported by this dissector.");
+}
+
+dissector_group_info_t proto_reg_group_obex(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "obex.profile.bt.ctn" };
+        return group_info;
 }
 
 void

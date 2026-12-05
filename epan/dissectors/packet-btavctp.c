@@ -15,12 +15,12 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
-#include <epan/decode_as.h>
 #include <epan/proto_data.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-bluetooth.h"
 #include "packet-btl2cap.h"
-#include "packet-btsdp.h"
 #include "packet-btavctp.h"
 
 #define PACKET_TYPE_SINGLE    0x00
@@ -480,6 +480,11 @@ proto_register_btavctp(void)
             "Version of protocol supported by this dissector.");
 }
 
+dissector_group_info_t proto_reg_group_btavctp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btavctp" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_btavctp(void)

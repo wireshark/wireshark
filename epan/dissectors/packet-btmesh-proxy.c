@@ -18,10 +18,9 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/reassemble.h>
-#include <epan/tvbuff-int.h>
 #include <epan/expert.h>
-#include <wsutil/wsgcrypt.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-btmesh.h"
 
 #define PROXY_COMPLETE_MESSAGE      0x00
@@ -683,6 +682,12 @@ proto_register_btmesh_proxy(void)
     register_init_routine(proxy_init_routine);
     register_cleanup_routine(proxy_cleanup_dissector);
     reassembly_table_register(&proxy_reassembly_table, &addresses_reassembly_table_functions);
+}
+
+dissector_group_info_t proto_reg_group_btmesh_proxy(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btmproxy" };
+        return group_info;
 }
 
 void

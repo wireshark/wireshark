@@ -18,7 +18,8 @@
 #include <epan/expert.h>
 #include <epan/proto_data.h>
 #include <epan/reassemble.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include <wiretap/wtap.h>
 
 #include "packet-bluetooth.h"
@@ -2517,6 +2518,12 @@ proto_register_btbredr_rf(void)
 
     reassembly_table_register(&l2cap_msg_reassembly_table,
         &addresses_reassembly_table_functions);
+}
+
+dissector_group_info_t proto_reg_group_btbredr_rf(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btbredr_rf" };
+        return group_info;
 }
 
 void

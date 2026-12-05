@@ -28,6 +28,8 @@
 #include <epan/unit_strings.h>
 
 #include <wiretap/wtap.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-bluetooth.h"
 #include "packet-bthci_acl.h"
@@ -3942,6 +3944,11 @@ proto_register_btl2cap(void)
         &addresses_reassembly_table_functions);
 }
 
+dissector_group_info_t proto_reg_group_btl2cap(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btl2cap" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_btl2cap(void)

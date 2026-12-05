@@ -18,6 +18,8 @@
 
 #include <epan/packet.h>
 #include <wiretap/wtap.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bluetooth.h"
 
 static int proto_hci_h4;
@@ -131,6 +133,12 @@ proto_register_hci_h4(void)
 
     hci_h4_table = register_dissector_table("hci_h4.type",
             "HCI H4 pdu type", proto_hci_h4, FT_UINT8, BASE_HEX);
+}
+
+dissector_group_info_t proto_reg_group_hci_h4(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "hci_h4" };
+        return group_info;
 }
 
 void

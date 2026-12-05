@@ -16,7 +16,8 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <wiretap/wtap.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bluetooth.h"
 #include "packet-hci_mon.h"
 
@@ -661,6 +662,12 @@ proto_register_hci_mon(void)
     prefs_register_static_text_preference(module, "bthci_mon.version",
             "Bluetooth Linux Monitor Transport introduced in BlueZ 5.x",
             "Version of protocol supported by this dissector.");
+}
+
+dissector_group_info_t proto_reg_group_hci_mon(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "hci_mon" };
+        return group_info;
 }
 
 void

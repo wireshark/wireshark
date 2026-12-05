@@ -19,6 +19,8 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/tfs.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-btmesh.h"
 
@@ -347,6 +349,12 @@ proto_register_btmesh_beacon(void)
 
     prefs_register_protocol_subtree("Bluetooth", proto_btmesh_beacon, NULL);
     register_dissector("btmesh.beacon", dissect_btmesh_beacon_msg, proto_btmesh_beacon);
+}
+
+dissector_group_info_t proto_reg_group_btmesh_beacon(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "beacon" };
+        return group_info;
 }
 
 /*

@@ -15,8 +15,6 @@
 
 
 #include <epan/packet.h>
-#include <epan/exceptions.h>
-#include <epan/prefs.h>
 #include <epan/addr_resolv.h>
 #include <epan/address_types.h>
 #include <epan/expert.h>
@@ -26,11 +24,12 @@
 #include <epan/tap.h>
 #include <wsutil/bits_ctz.h>    /* for ws_ctz */
 #include <wsutil/pint.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-ieee802154.h"
 #include "packet-zbee.h"
 #include "packet-zbee-nwk.h"
 #include "packet-zbee-aps.h"    /* for ZBEE_APS_CMD_KEY_LENGTH */
-#include "packet-zbee-zdp.h"
 #include "packet-zbee-security.h"
 #include "packet-zbee-tlv.h"
 
@@ -2470,6 +2469,12 @@ void proto_register_zbee_nwk(void)
     register_conversation_table(proto_zbee_nwk, true, zbee_nwk_conversation_packet, zbee_nwk_endpoint_packet);
     register_conversation_filter(ZBEE_PROTOABBREV_NWK, "ZigBee Network Layer", zbee_nwk_filter_valid, zbee_nwk_build_filter, NULL);
 } /* proto_register_zbee_nwk */
+
+dissector_group_info_t proto_reg_group_zbee_nwk(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_NWK };
+    return group_info;
+}
 
 /**
  *Registers the zigbee dissector with Wireshark.

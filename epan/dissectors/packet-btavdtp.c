@@ -16,6 +16,8 @@
 #include <epan/expert.h>
 #include <epan/prefs.h>
 #include <epan/unit_strings.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-bluetooth.h"
 #include "packet-btl2cap.h"
@@ -3096,6 +3098,12 @@ proto_register_btavdtp(void)
 #endif
 }
 
+dissector_group_info_t proto_reg_group_btavdtp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btavdtp" };
+        return group_info;
+}
+
 void
 proto_reg_handoff_btavdtp(void)
 {
@@ -3749,6 +3757,12 @@ proto_register_bta2dp(void)
             &force_a2dp_codec, pref_a2dp_codec, false);
 }
 
+dissector_group_info_t proto_reg_group_bta2dp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bta2dp" };
+        return group_info;
+}
+
 void
 proto_reg_handoff_bta2dp(void)
 {
@@ -3989,6 +4003,12 @@ proto_register_btvdp(void)
             &force_vdp_codec, pref_vdp_codec, false);
 }
 
+dissector_group_info_t proto_reg_group_btvdp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btvdp" };
+        return group_info;
+}
+
 void
 proto_reg_handoff_btvdp(void)
 {
@@ -4056,6 +4076,12 @@ proto_register_bta2dp_content_protection_header_scms_t(void)
     register_dissector("bta2dp_content_protection_header_scms_t", dissect_a2dp_cp_scms_t, proto_bta2dp_cph_scms_t);
 }
 
+dissector_group_info_t proto_reg_group_bta2dp_content_protection_header_scms_t(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "proto_bta2dp_cph_scms_t" };
+        return group_info;
+}
+
 static int
 dissect_vdp_cp_scms_t(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data _U_)
 {
@@ -4104,6 +4130,12 @@ proto_register_btvdp_content_protection_header_scms_t(void)
     proto_register_subtree_array(ett, array_length(ett));
 
     register_dissector("btvdp_content_protection_header_scms_t", dissect_vdp_cp_scms_t, proto_btvdp_cph_scms_t);
+}
+
+dissector_group_info_t proto_reg_group_btvdp_content_protection_header_scms_t(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btvdp_content_protection_header_scms_t" };
+        return group_info;
 }
 
 /*

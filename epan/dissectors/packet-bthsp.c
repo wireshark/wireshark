@@ -19,6 +19,8 @@
 #include <epan/unit_strings.h>
 
 #include <wsutil/strtoi.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-btrfcomm.h"
 #include "packet-btsdp.h"
@@ -1149,6 +1151,12 @@ proto_register_bthsp(void)
 
     expert_bthsp = expert_register_protocol(proto_bthsp);
     expert_register_field_array(expert_bthsp, ei, array_length(ei));
+}
+
+dissector_group_info_t proto_reg_group_bthsp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthsp" };
+        return group_info;
 }
 
 void

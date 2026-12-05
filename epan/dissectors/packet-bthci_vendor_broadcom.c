@@ -15,7 +15,8 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/tap.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bluetooth.h"
 #include "packet-bthci_cmd.h"
 #include "packet-bthci_evt.h"
@@ -2422,6 +2423,12 @@ proto_register_bthci_vendor_broadcom(void)
 
     expert_module = expert_register_protocol(proto_bthci_vendor_broadcom);
     expert_register_field_array(expert_module, ei, array_length(ei));
+}
+
+dissector_group_info_t proto_reg_group_bthci_vendor_broadcom(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthci_vendor.broadcom" };
+        return group_info;
 }
 
 void

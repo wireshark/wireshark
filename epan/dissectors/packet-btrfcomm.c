@@ -25,7 +25,8 @@
 #include <epan/uat.h>
 #include <epan/decode_as.h>
 #include <epan/proto_data.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bluetooth.h"
 #include "packet-btsdp.h"
 #include "packet-btl2cap.h"
@@ -1203,6 +1204,12 @@ proto_register_btrfcomm(void)
     register_decode_as(&btrfcomm_directed_channel_da);
 }
 
+dissector_group_info_t proto_reg_group_btrfcomm(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btrfcomm" };
+        return group_info;
+}
+
 void
 proto_reg_handoff_btrfcomm(void)
 {
@@ -1280,6 +1287,12 @@ proto_register_btdun(void)
     proto_register_subtree_array(ett, array_length(ett));
 }
 
+dissector_group_info_t proto_reg_group_btdun(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btdun" };
+        return group_info;
+}
+
 void
 proto_reg_handoff_btdun(void)
 {
@@ -1347,6 +1360,12 @@ proto_register_btspp(void)
     proto_register_subtree_array(ett, array_length(ett));
 }
 
+dissector_group_info_t proto_reg_group_btspp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btspp" };
+        return group_info;
+}
+
 void
 proto_reg_handoff_btspp(void)
 {
@@ -1398,6 +1417,12 @@ proto_register_btgnss(void)
 
     proto_register_field_array(proto_btgnss, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+}
+
+dissector_group_info_t proto_reg_group_btgnss(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btgnss" };
+        return group_info;
 }
 
 void

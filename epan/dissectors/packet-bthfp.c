@@ -22,6 +22,8 @@
 #include <epan/expert.h>
 #include <epan/strutil.h>
 #include <epan/unit_strings.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include <wsutil/strtoi.h>
 
@@ -3283,6 +3285,12 @@ proto_register_bthfp(void)
 
     expert_bthfp = expert_register_protocol(proto_bthfp);
     expert_register_field_array(expert_bthfp, ei, array_length(ei));
+}
+
+dissector_group_info_t proto_reg_group_bthfp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthfp" };
+        return group_info;
 }
 
 void

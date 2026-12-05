@@ -19,7 +19,8 @@
 #include <epan/prefs.h>
 #include <epan/reassemble.h>
 #include <epan/expert.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-btmesh.h"
 
 #define BTMESH_PB_ADV_NOT_USED 0
@@ -541,6 +542,12 @@ proto_register_btmesh_pbadv(void)
     register_dissector("btmesh.pbadv", dissect_btmesh_pbadv_msg, proto_btmesh_pbadv);
 
     reassembly_table_register(&pbadv_reassembly_table, &pbadv_reassembly_table_functions);
+}
+
+dissector_group_info_t proto_reg_group_btmesh_pbadv(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "pbadv" };
+        return group_info;
 }
 
 void

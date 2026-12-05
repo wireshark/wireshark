@@ -16,7 +16,6 @@
 
 #include <wireshark.h>
 #include <epan/packet.h>
-#include <epan/exceptions.h>
 
 #include <epan/prefs.h>
 #include <epan/expert.h>
@@ -28,7 +27,8 @@
  */
 #include <wsutil/wsgcrypt.h>
 #include <wsutil/pint.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-ieee802154.h"
 #include "packet-zbee.h"
 #include "packet-zbee-nwk.h"
@@ -367,6 +367,12 @@ void zbee_security_register(module_t *zbee_prefs, int proto)
     expert_register_field_array(expert_zbee_sec, ei, array_length(ei));
 
 } /* zbee_security_register */
+
+dissector_group_info_t proto_reg_group_zbee_security(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE,"" };
+    return group_info;
+}
 
 void proto_reg_handoff_zbee_security(void)
 {

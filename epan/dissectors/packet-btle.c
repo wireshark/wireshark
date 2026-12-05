@@ -26,6 +26,8 @@
 #include <epan/unit_strings.h>
 
 #include <wiretap/wtap.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-btle.h"
 #include "packet-bthci_cmd.h"
@@ -8015,6 +8017,12 @@ proto_register_btle(void)
         &addresses_reassembly_table_functions);
 
     register_init_routine(btle_init);
+}
+
+dissector_group_info_t proto_reg_group_btle(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btle" };
+        return group_info;
 }
 
 void

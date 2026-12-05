@@ -13,8 +13,8 @@
 #include <epan/expert.h>
 #include <epan/packet.h>
 #include <epan/proto_data.h>
-
-#include "packet-ieee802154.h"
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-ieee802154.h"
 #include "packet-zbee-tlv.h"
 #include "packet-zbee.h"
@@ -22,8 +22,6 @@
 #include "packet-zbee-zdp.h"
 #include "packet-zbee-aps.h"
 #include "packet-zbee-direct.h"
-
-#include "conversation.h"
 
 /*-------------------------------------
  * Dissector Function Prototypes
@@ -3600,6 +3598,12 @@ void proto_register_zbee_tlv(void)
     register_dissector("zbee_tlv", dissect_zbee_tlv_default, proto_zbee_tlv);
     zbee_nwk_handle = find_dissector("zbee_nwk");
 } /* proto_register_zbee_tlv */
+
+dissector_group_info_t proto_reg_group_zbee_tlv(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, "zbee_tlv" };
+    return group_info;
+}
 
 void proto_reg_handoff_zbee_tlv(void)
 {

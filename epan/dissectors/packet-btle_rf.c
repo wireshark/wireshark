@@ -14,6 +14,8 @@
 
 #include <epan/packet.h>
 #include <wiretap/wtap.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-btle.h"
 
@@ -428,6 +430,12 @@ proto_register_btle_rf(void)
     proto_register_field_array(proto_btle_rf, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
     btle_rf_handle = register_dissector("btle_rf", dissect_btle_rf, proto_btle_rf);
+}
+
+dissector_group_info_t proto_reg_group_btle_rf(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btle_rf" };
+        return group_info;
 }
 
 void

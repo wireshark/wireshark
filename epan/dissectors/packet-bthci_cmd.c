@@ -33,7 +33,8 @@
 #include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include <wsutil/utf8_entities.h>
 
 #include "data-usb.h"
@@ -11472,6 +11473,11 @@ proto_register_bthci_cmd(void)
     register_external_value_string("bthci_cmd_inq_modes", bthci_cmd_inq_modes);
 }
 
+dissector_group_info_t proto_reg_group_bthci_cmd(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthci_cmd" };
+        return group_info;
+}
 
 /* If this dissector uses sub-dissector registration add a registration routine.
    This format is required because a script is used to find these routines and
@@ -14036,6 +14042,12 @@ proto_register_btcommon(void)
 
     register_decode_as(&bluetooth_eir_ad_manufacturer_company_id_da);
     register_decode_as(&bluetooth_eir_ad_tds_organization_id_da);
+}
+
+dissector_group_info_t proto_reg_group_btcommon(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btcommon" };
+        return group_info;
 }
 
 void

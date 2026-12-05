@@ -15,6 +15,8 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-btl2cap.h"
 #include "packet-btsdp.h"
@@ -639,6 +641,12 @@ proto_register_bthcrp(void)
     prefs_register_uint_preference(module, "hcrp.notification.psm", "L2CAP PSM for Notification",
          "L2CAP PSM for Notification",
          10, &psm_notification);
+}
+
+dissector_group_info_t proto_reg_group_bthcrp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthcrp" };
+        return group_info;
 }
 
 void

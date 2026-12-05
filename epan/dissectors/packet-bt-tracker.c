@@ -16,6 +16,8 @@
 #include <epan/to_str.h>
 #include <epan/prefs.h>
 #include <epan/unit_strings.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 void proto_register_bt_tracker(void);
 void proto_reg_handoff_bt_tracker(void);
@@ -595,6 +597,12 @@ proto_register_bt_tracker(void)
 
   proto_register_field_array(proto_bt_tracker, hf, array_length(hf));
   proto_register_subtree_array(ett, array_length(ett));
+}
+
+dissector_group_info_t proto_reg_group_bt_tracker(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_BITTORRENT, "bt_tracker" };
+    return group_info;
 }
 
 void

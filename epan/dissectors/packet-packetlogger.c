@@ -14,6 +14,8 @@
 
 #include <epan/packet.h>
 #include <wiretap/wtap.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-bluetooth.h"
 
@@ -254,6 +256,13 @@ void proto_register_packetlogger (void)
 
   proto_register_field_array (proto_packetlogger, hf, array_length (hf));
   proto_register_subtree_array (ett, array_length (ett));
+}
+
+dissector_group_info_t proto_reg_group_packetlogger(void)
+{
+      dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "packetlogger" };
+
+      return group_info;
 }
 
 void proto_reg_handoff_packetlogger (void)

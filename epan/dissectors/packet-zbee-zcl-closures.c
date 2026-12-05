@@ -16,7 +16,7 @@
 #include <epan/packet.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
-
+#include "dissectors.h"
 #include "packet-zbee.h"
 #include "packet-zbee-aps.h"
 #include "packet-zbee-zcl.h"
@@ -218,6 +218,13 @@ proto_register_zbee_zcl_shade_configuration(void)
     /* Register the ZigBee ZCL Shade Configuration dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_SHADE_CONFIG, dissect_zbee_zcl_shade_configuration, proto_zbee_zcl_shade_configuration);
 } /*proto_register_zbee_zcl_shade_configuration*/
+
+
+dissector_group_info_t proto_reg_group_zbee_zcl_shade_configuration(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_SHADE_CONFIG };
+    return group_info;
+}
 
 /**
  *Hands off the ZCL Shade Configuration dissector.
@@ -553,6 +560,11 @@ proto_register_zbee_zcl_door_lock(void)
 
 } /*proto_register_zbee_zcl_door_lock*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_door_lock(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_DOOR_LOCK };
+    return group_info;
+}
 
 /**
  *Hands off the ZCL Door Lock dissector.
@@ -809,6 +821,13 @@ proto_register_zbee_zcl_window_covering(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_WINDOW_COVERING, dissect_zbee_zcl_window_covering, proto_zbee_zcl_window_covering);
 
 } /*proto_register_zbee_zcl_window_covering*/
+
+
+dissector_group_info_t proto_reg_group_zbee_zcl_window_covering(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_WINDOW_COVERING };
+    return group_info;
+}
 
 
 /**

@@ -21,6 +21,8 @@
 #include <epan/prefs.h>
 #include <epan/to_str.h>
 #include <epan/expert.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #define DHT_MIN_LEN 5
 
@@ -947,6 +949,12 @@ proto_register_bt_dht(void)
   expert_register_field_array(expert_bt_dht, ei, array_length(ei));
 
   bt_dht_handle = register_dissector("bt-dht", dissect_bt_dht, proto_bt_dht);
+}
+
+dissector_group_info_t proto_reg_group_bt_dht(void)
+{
+  dissector_group_info_t group_info = { PROTOCOL_GROUP_BITTORRENT, "bt-dht" };
+  return group_info;
 }
 
 void

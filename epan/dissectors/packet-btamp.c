@@ -13,7 +13,8 @@
 #include "config.h"
 
 #include <epan/packet.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-btl2cap.h"
 
 /* Initialize the protocol and registered fields */
@@ -630,6 +631,12 @@ proto_register_btamp(void)
     /* Required function calls to register the header fields and subtrees used */
     proto_register_field_array(proto_btamp, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+}
+
+dissector_group_info_t proto_reg_group_btamp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btamp" };
+        return group_info;
 }
 
 void

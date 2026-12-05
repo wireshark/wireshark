@@ -31,6 +31,8 @@
 #include <epan/oui.h>
 
 #include <wsutil/str_util.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-bluetooth.h"
 
@@ -236,7 +238,8 @@ bluetooth_uuid_to_str(void* uuid, wmem_allocator_t* scope)
 void bluetooth_add_custom_uuid(const char *uuid_str, const char *label, bool long_attr)
 {
     bluetooth_uuid_t uuid = get_bluetooth_uuid_from_str(uuid_str);
-    if (uuid.size > 0)
+    /* If the bluetooth dissetor is dissabled bluetooth_uuid_id = 0*/
+    if (uuid.size > 0 && bluetooth_uuid_id > 0)
     {
         //Now that the UUID is valid, add it to the table
         bluetooth_uuid_t* uuid_copy = wmem_memdup(wmem_epan_scope(), &uuid, sizeof(uuid));
@@ -1113,6 +1116,12 @@ proto_register_bluetooth(void)
 
     register_external_value_string_ext("bluetooth_company_id_vals_ext", &bluetooth_company_id_vals_ext);
     register_external_value_string_ext("bluetooth_uuid_vals_ext", &bluetooth_uuid_vals_ext);
+}
+
+dissector_group_info_t proto_reg_group_bluetooth(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bluetooth" };
+        return group_info;
 }
 
 void
@@ -2501,6 +2510,11 @@ proto_register_btad_apple_continuity(void)
     /* btad_apple_ibeacon = */ register_dissector("bluetooth.apple.ibeacon", dissect_btad_apple_continuity, proto_btad_apple_continuity);
 }
 
+dissector_group_info_t proto_reg_group_btad_apple_continuity(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "apple_continuity" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_btad_apple_continuity(void)
@@ -2591,6 +2605,12 @@ proto_reg_handoff_btad_alt_beacon(void)
     dissector_add_for_decode_as("btcommon.eir_ad.manufacturer_company_id", btad_alt_beacon);
 }
 
+dissector_group_info_t proto_reg_group_btad_alt_beacon(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "alt_beacon" };
+        return group_info;
+}
+
 static int proto_btad_gaen;
 
 static int hf_btad_gaen_rpi128;
@@ -2661,6 +2681,12 @@ proto_register_btad_gaen(void)
     proto_register_field_array(proto_btad_gaen, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
     btad_gaen = register_dissector("bluetooth.gaen", dissect_btad_gaen, proto_btad_gaen);
+}
+
+dissector_group_info_t proto_reg_group_btad_gaen(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bluetooth.gaen" };
+        return group_info;
 }
 
 void
@@ -2807,6 +2833,13 @@ proto_register_btad_matter(void)
     proto_register_field_array(proto_btad_matter, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
     btad_matter = register_dissector("bluetooth.matter", dissect_btad_matter, proto_btad_matter);
+}
+
+dissector_group_info_t proto_reg_group_btad_matter(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bluetooth.matter" };
+
+    return group_info;
 }
 
 void

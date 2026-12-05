@@ -23,6 +23,8 @@
 #include <epan/uat.h>
 #include <wsutil/bits_ctz.h>
 #include <wsutil/pint.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-zbee.h"
 #include "packet-zbee-nwk.h"
 #include "packet-zbee-security.h"
@@ -2990,6 +2992,12 @@ proto_register_zbee_nwk_gp(void)
     register_dissector(ZBEE_PROTOABBREV_NWK_GP, dissect_zbee_nwk_gp, proto_zbee_nwk_gp);
     register_dissector(ZBEE_PROTOABBREV_NWK_GP_CMD, dissect_zbee_nwk_gp_cmd, proto_zbee_nwk_gp);
 } /* proto_register_zbee_nwk_gp */
+
+dissector_group_info_t proto_reg_group_zbee_nwk_gp(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_NWK_GP };
+    return group_info;
+}
 
 /**
  *Registers the ZigBee dissector with Wireshark.

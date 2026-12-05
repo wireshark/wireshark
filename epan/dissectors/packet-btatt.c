@@ -24,7 +24,8 @@
 #include <epan/proto_data.h>
 #include <epan/unit_strings.h>
 #include <epan/reassemble.h>
-#include <epan/strutil.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "data-usb.h"
 #include "packet-bluetooth.h"
@@ -17689,6 +17690,12 @@ proto_register_btatt(void)
     btatt_tap_handles = register_tap("btatt.handles");
 }
 
+dissector_group_info_t proto_reg_group_btatt(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btatt" };
+        return group_info;
+}
+
 void
 proto_reg_handoff_btatt(void)
 {
@@ -18151,6 +18158,12 @@ proto_register_btgatt(void)
 
     proto_register_field_array(proto_btgatt, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+}
+
+dissector_group_info_t proto_reg_group_btgatt(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btgatt" };
+        return group_info;
 }
 
 void

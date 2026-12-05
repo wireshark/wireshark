@@ -15,7 +15,9 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
-#include "packet-btsdp.h"
+#include <wsutil/array.h>
+#include "dissectors.h"
+
 
 enum {
     TOP_DISSECT_OFF       = 0,
@@ -705,6 +707,11 @@ proto_register_btsap(void)
             &top_dissect, pref_top_dissect, false);
 }
 
+dissector_group_info_t proto_reg_group_btsap(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btsap" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_btsap(void)

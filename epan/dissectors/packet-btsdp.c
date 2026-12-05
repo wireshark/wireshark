@@ -25,6 +25,8 @@
 #include <epan/to_str.h>
 #include <epan/iana_charsets.h>
 #include <epan/exceptions.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "data-usb.h"
 #include "packet-btsdp.h"
@@ -6578,6 +6580,11 @@ proto_register_btsdp(void)
             "Version of protocol supported by this dissector.");
 }
 
+dissector_group_info_t proto_reg_group_btsdp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btsdp" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_btsdp(void)

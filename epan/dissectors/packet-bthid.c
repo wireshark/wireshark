@@ -15,9 +15,9 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-btl2cap.h"
-#include "packet-btsdp.h"
 
 static int proto_bthid;
 static int hf_bthid_transaction_type;
@@ -400,6 +400,11 @@ proto_register_bthid(void)
             "Show what is deprecated in HID 1.1", &show_deprecated);
 }
 
+dissector_group_info_t proto_reg_group_bthid(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthid" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_bthid(void)

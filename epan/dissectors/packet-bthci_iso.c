@@ -17,7 +17,8 @@
 #include <epan/addr_resolv.h>
 #include <epan/expert.h>
 #include <epan/unit_strings.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bluetooth.h"
 #include "packet-bthci_iso.h"
 
@@ -594,6 +595,11 @@ proto_register_bthci_iso(void)
     chandle_tree = wmem_tree_new_autoreset(wmem_epan_scope(), wmem_file_scope());
 }
 
+dissector_group_info_t proto_reg_group_bthci_iso(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthci_iso" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_bthci_iso(void)
@@ -695,6 +701,11 @@ proto_register_iso_data(void)
     bthci_iso_data_handle = register_dissector("bthci_iso_data", dissect_iso_data, proto_bthci_iso_data);
 }
 
+dissector_group_info_t proto_reg_group_iso_data(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthci_iso_data" };
+        return group_info;
+}
 
 /*
  * Editor modelines  -  https://www.wireshark.org/tools/modelines.html

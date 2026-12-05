@@ -17,6 +17,8 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bluetooth.h"
 #include "packet-btl2cap.h"
 
@@ -571,6 +573,12 @@ proto_register_btsmp(void)
     /* Required function calls to register the header fields and subtrees used */
     proto_register_field_array(proto_btsmp, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
+}
+
+dissector_group_info_t proto_reg_group_btsmp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btsmp" };
+        return group_info;
 }
 
 void

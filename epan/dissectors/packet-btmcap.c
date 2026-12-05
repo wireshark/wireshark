@@ -17,6 +17,8 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/unit_strings.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 static int proto_btmcap;
 
@@ -404,6 +406,11 @@ proto_register_btmcap(void)
             "Version of protocol supported by this dissector.");
 }
 
+dissector_group_info_t proto_reg_group_btmcap(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btmcap" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_btmcap(void)

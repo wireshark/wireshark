@@ -20,7 +20,8 @@
 #include <epan/prefs.h>
 #include <epan/proto_data.h>
 #include <epan/unit_strings.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bt-utp.h"
 
 void proto_register_bt_utp(void);
@@ -1326,6 +1327,12 @@ proto_register_bt_utp(void)
   register_init_routine(utp_init);
 
   bt_utp_handle = register_dissector("bt-utp", dissect_bt_utp, proto_bt_utp);
+}
+
+dissector_group_info_t proto_reg_group_bt_utp(void)
+{
+  dissector_group_info_t group_info = { PROTOCOL_GROUP_BITTORRENT, "bt_utp" };
+  return group_info;
 }
 
 void

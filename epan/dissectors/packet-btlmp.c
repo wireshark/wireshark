@@ -14,7 +14,8 @@
 
 #include <epan/packet.h>
 #include <epan/unit_strings.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-btbredr_rf.h"
 
@@ -2427,6 +2428,12 @@ proto_register_btlmp(void)
     proto_register_field_array(proto_btlmp, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
     /* btlmp_handle = */ register_dissector("btlmp", dissect_btlmp, proto_btlmp);
+}
+
+dissector_group_info_t proto_reg_group_btlmp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btlmp" };
+        return group_info;
 }
 
 void

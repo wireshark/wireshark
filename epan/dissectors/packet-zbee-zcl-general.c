@@ -26,6 +26,7 @@
 #include <wsutil/utf8_entities.h>
 #include <wsutil/wsgcrypt.h>
 
+#include "dissectors.h"
 #include "packet-zbee.h"
 #include "packet-zbee-aps.h"
 #include "packet-zbee-nwk.h"
@@ -383,6 +384,12 @@ proto_register_zbee_zcl_basic(void)
     /* Register the ZigBee ZCL Basic dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_BASIC, dissect_zbee_zcl_basic, proto_zbee_zcl_basic);
 } /*proto_register_zbee_zcl_basic*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_BASIC };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -854,6 +861,12 @@ proto_register_zbee_zcl_power_config(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_POWER_CONFIG, dissect_zbee_zcl_power_config, proto_zbee_zcl_power_config);
 } /*proto_register_zbee_zcl_power_config*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_power_config(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_POWER_CONFIG };
+    return group_info;
+}
+
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_power_config
@@ -1079,6 +1092,12 @@ proto_register_zbee_zcl_device_temperature_configuration(void)
     /* Register the ZigBee ZCL Device Temperature Configuration dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_DEVICE_TEMP_CONFIG, dissect_zbee_zcl_device_temperature_configuration, proto_zbee_zcl_device_temperature_configuration);
 } /*proto_register_zbee_zcl_device_temperature_configuration*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_device_temperature_configuration(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_DEVICE_TEMP_CONFIG };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -1456,6 +1475,11 @@ proto_register_zbee_zcl_identify(void)
 
 } /*proto_register_zbee_zcl_identify*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_identify(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_IDENTIFY };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -2048,6 +2072,11 @@ proto_register_zbee_zcl_groups(void)
 
 } /*proto_register_zbee_zcl_groups*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_groups(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_GROUPS };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -3148,6 +3177,11 @@ proto_register_zbee_zcl_scenes(void)
 
 } /*proto_register_zbee_zcl_scenes*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_scenes(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_SCENES };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -3532,6 +3566,12 @@ proto_register_zbee_zcl_on_off(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_ONOFF, dissect_zbee_zcl_on_off, proto_zbee_zcl_on_off);
 } /* proto_register_zbee_zcl_on_off */
 
+dissector_group_info_t proto_reg_group_zbee_zcl_on_off(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_ONOFF };
+    return group_info;
+}
+
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_on_off
@@ -3727,6 +3767,12 @@ proto_register_zbee_zcl_on_off_switch_configuration(void)
     /* Register the ZigBee ZCL OnOff dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_ONOFF_SWITCH_CONFIG, dissect_zbee_zcl_on_off_switch_configuration, proto_zbee_zcl_on_off_switch_configuration);
 } /* proto_register_zbee_zcl_on_off_switch_configuration */
+
+dissector_group_info_t proto_reg_group_zbee_zcl_on_off_switch_configuration(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_ONOFF_SWITCH_CONFIG };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -4082,6 +4128,11 @@ proto_register_zbee_zcl_alarms(void)
 
 } /*proto_register_zbee_zcl_alarms*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_alarms(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_ALARMS };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -4316,6 +4367,12 @@ proto_register_zbee_zcl_time(void)
     /* Register the ZigBee ZCL Time dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_TIME, dissect_zbee_zcl_time, proto_zbee_zcl_time);
 } /*proto_register_zbee_zcl_time*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_time(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_TIME };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -4761,6 +4818,12 @@ proto_register_zbee_zcl_level_control(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_LEVEL_CONTROL, dissect_zbee_zcl_level_control, proto_zbee_zcl_level_control);
 
 } /*proto_register_zbee_zcl_level_control*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_level_control(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_LEVEL_CONTROL };
+    return group_info;
+}
 
 
 /*FUNCTION:------------------------------------------------------
@@ -5965,6 +6028,11 @@ proto_register_zbee_zcl_rssi_location(void)
 
 } /*proto_register_zbee_zcl_rssi_location*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_rssi_location(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_RSSI_LOCATION };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -6245,6 +6313,13 @@ proto_register_zbee_zcl_analog_input_basic(void)
     /* Register the ZigBee ZCL Analog Input Basic dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_ANALOG_INPUT_BASIC, dissect_zbee_zcl_analog_input_basic, proto_zbee_zcl_analog_input_basic);
 } /*proto_register_zbee_zcl_analog_input_basic*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_analog_input_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_ANALOG_INPUT_BASIC };
+    return group_info;
+
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -6535,6 +6610,12 @@ proto_register_zbee_zcl_analog_output_basic(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_ANALOG_OUTPUT_BASIC, dissect_zbee_zcl_analog_output_basic, proto_zbee_zcl_analog_output_basic);
 } /*proto_register_zbee_zcl_analog_output_basic*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_analog_output_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_ANALOG_OUTPUT_BASIC };
+    return group_info;
+}
+
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_analog_output_basic
@@ -6813,6 +6894,13 @@ proto_register_zbee_zcl_analog_value_basic(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_ANALOG_VALUE_BASIC, dissect_zbee_zcl_analog_value_basic, proto_zbee_zcl_analog_value_basic);
 } /*proto_register_zbee_zcl_analog_value_basic*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_analog_value_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_ANALOG_VALUE_BASIC };
+    return group_info;
+
+}
+
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_analog_value_basic
@@ -7063,6 +7151,12 @@ proto_register_zbee_zcl_binary_input_basic(void)
     /* Register the ZigBee ZCL Binary Input Basic dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_BINARY_INPUT_BASIC, dissect_zbee_zcl_binary_input_basic, proto_zbee_zcl_binary_input_basic);
 } /*proto_register_zbee_zcl_binary_input_basic*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_binary_input_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_BINARY_INPUT_BASIC };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -7368,6 +7462,12 @@ proto_register_zbee_zcl_binary_output_basic(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_BINARY_OUTPUT_BASIC, dissect_zbee_zcl_binary_output_basic, proto_zbee_zcl_binary_output_basic);
 } /*proto_register_zbee_zcl_binary_output_basic*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_binary_output_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_BINARY_OUTPUT_BASIC };
+    return group_info;
+}
+
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_binary_output_basic
@@ -7654,6 +7754,11 @@ proto_register_zbee_zcl_binary_value_basic(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_BINARY_VALUE_BASIC, dissect_zbee_zcl_binary_value_basic, proto_zbee_zcl_binary_value_basic);
 } /*proto_register_zbee_zcl_binary_value_basic*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_binary_value_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_BINARY_VALUE_BASIC };
+    return group_info;
+}
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_binary_value_basic
@@ -7884,6 +7989,13 @@ proto_register_zbee_zcl_multistate_input_basic(void)
     /* Register the ZigBee ZCL Multistate Input Basic dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_MULTISTATE_INPUT_BASIC, dissect_zbee_zcl_multistate_input_basic, proto_zbee_zcl_multistate_input_basic);
 } /*proto_register_zbee_zcl_multistate_input_basic*/
+
+
+dissector_group_info_t proto_reg_group_zbee_zcl_multistate_input_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_MULTISTATE_INPUT_BASIC };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -8171,6 +8283,11 @@ proto_register_zbee_zcl_multistate_output_basic(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_MULTISTATE_OUTPUT_BASIC, dissect_zbee_zcl_multistate_output_basic, proto_zbee_zcl_multistate_output_basic);
 } /*proto_register_zbee_zcl_multistate_output_basic*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_multistate_output_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_MULTISTATE_OUTPUT_BASIC };
+    return group_info;
+}
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_multistate_output_basic
@@ -8443,6 +8560,12 @@ proto_register_zbee_zcl_multistate_value_basic(void)
     /* Register the ZigBee ZCL Multistate Value Basic dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_MULTISTATE_VALUE_BASIC, dissect_zbee_zcl_multistate_value_basic, proto_zbee_zcl_multistate_value_basic);
 } /*proto_register_zbee_zcl_multistate_value_basic*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_multistate_value_basic(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_MULTISTATE_VALUE_BASIC };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -9041,6 +9164,13 @@ proto_register_zbee_zcl_commissioning(void)
 
 } /*proto_register_zbee_zcl_commissioning*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_commissioning(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_COMMISSIONING };
+    return group_info;
+
+}
+
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -9603,6 +9733,12 @@ void proto_register_zbee_zcl_part(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_PART, dissect_zbee_zcl_part, proto_zbee_zcl_part);
 } /* proto_register_zbee_zcl_part */
 
+dissector_group_info_t proto_reg_group_zbee_zcl_part(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_PART };
+    return group_info;
+
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -10884,7 +11020,12 @@ void proto_register_zbee_zcl_ota(void)
 
 } /* proto_register_zbee_zcl_ota */
 
+dissector_group_info_t proto_reg_group_zbee_zcl_ota(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_OTA };
+    return group_info;
 
+}
 /*FUNCTION:------------------------------------------------------
  *  NAME
  *      proto_reg_handoff_zbee_zcl_ota
@@ -12019,6 +12160,12 @@ proto_register_zbee_zcl_pwr_prof(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_PWRPROF, dissect_zbee_zcl_pwr_prof, proto_zbee_zcl_pwr_prof);
 } /* proto_register_zbee_zcl_pwr_prof */
 
+dissector_group_info_t proto_reg_group_zbee_zcl_pwr_prof(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_PWRPROF };
+    return group_info;
+
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -12688,6 +12835,11 @@ proto_register_zbee_zcl_appl_ctrl(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_APPLCTRL, dissect_zbee_zcl_appl_ctrl, proto_zbee_zcl_appl_ctrl);
 } /*proto_register_zbee_zcl_appl_ctrl*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_appl_ctrl(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_APPLCTRL };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -12953,6 +13105,12 @@ proto_register_zbee_zcl_poll_ctrl(void)
     /* Register the ZigBee ZCL Poll Control dissector. */
     register_dissector(ZBEE_PROTOABBREV_ZCL_POLL, dissect_zbee_zcl_poll_ctrl, proto_zbee_zcl_poll_ctrl);
 } /*proto_register_zbee_zcl_poll_ctrl*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_poll_ctrl(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_POLL };
+    return group_info;
+}
 
 /*FUNCTION:------------------------------------------------------
  *  NAME
@@ -15705,6 +15863,12 @@ proto_register_zbee_zcl_gp(void)
     register_dissector(ZBEE_PROTOABBREV_ZCL_GP, dissect_zbee_zcl_gp, proto_zbee_zcl_gp);
 } /*proto_register_zbee_zcl_gp*/
 
+dissector_group_info_t proto_reg_group_zbee_zcl_gp(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_GP };
+    return group_info;
+}
+
 /**
  *      proto_reg_handoff_zbee_zcl_gp
  *
@@ -16929,6 +17093,13 @@ proto_register_zbee_zcl_touchlink(void)
 
     register_init_routine(zbee_zcl_touchlink_init);
 } /*proto_register_zbee_zcl_touchlink*/
+
+dissector_group_info_t proto_reg_group_zbee_zcl_touchlink(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, ZBEE_PROTOABBREV_ZCL_TOUCHLINK };
+    return group_info;
+
+}
 
 /**
  *Hands off the ZCL Touchlink Commissioning dissector.

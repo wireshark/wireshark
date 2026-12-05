@@ -32,7 +32,8 @@
 #include <epan/unit_strings.h>
 
 #include <wsutil/utf8_entities.h>
-
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-bluetooth.h"
 #include "packet-bthci_sco.h"
 #include "packet-bthci_cmd.h"
@@ -12134,6 +12135,11 @@ proto_register_bthci_evt(void)
     register_external_value_string("bthci_evt_hci_version", bthci_evt_hci_version);
 }
 
+dissector_group_info_t proto_reg_group_bthci_evt(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthci_evt" };
+        return group_info;
+}
 
 void
 proto_reg_handoff_bthci_evt(void)

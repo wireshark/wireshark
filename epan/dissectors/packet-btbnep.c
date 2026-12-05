@@ -16,10 +16,11 @@
 #include <epan/prefs.h>
 #include <epan/etypes.h>
 #include <epan/expert.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 
 #include "packet-bluetooth.h"
 #include "packet-btl2cap.h"
-#include "packet-btsdp.h"
 
 #define BNEP_TYPE_GENERAL_ETHERNET                                          0x00
 #define BNEP_TYPE_CONTROL                                                   0x01
@@ -629,6 +630,12 @@ proto_register_btbnep(void)
     prefs_register_bool_preference(module, "bnep.top_dissect",
             "Dissecting the top protocols", "Dissecting the top protocols",
             &top_dissect);
+}
+
+dissector_group_info_t proto_reg_group_btbnep(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btbnep" };
+        return group_info;
 }
 
 void

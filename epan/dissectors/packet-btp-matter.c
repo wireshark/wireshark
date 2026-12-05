@@ -22,6 +22,8 @@
 #include <epan/packet.h>
 #include <epan/reassemble.h>
 #include <epan/decode_as.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-btatt.h"
 
 void proto_register_btatt_matter(void);
@@ -589,6 +591,12 @@ proto_register_btatt_matter(void)
     /* Register decode-as table for payload */
     matter_btp_payload_table = register_decode_as_next_proto(proto_matter_btp, "btp-matter.payload",
         "BTP-Matter payload", NULL);
+}
+
+dissector_group_info_t proto_reg_group_btatt_matter(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btp-matter" };
+        return group_info;
 }
 
 void

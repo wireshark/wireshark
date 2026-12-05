@@ -17,6 +17,8 @@
 #include <epan/expert.h>
 #include <epan/oui.h>
 #include <epan/iana_charsets.h>
+#include <wsutil/array.h>
+#include "dissectors.h"
 #include "packet-btl2cap.h"
 #include "packet-btsdp.h"
 #include "packet-btavctp.h"
@@ -3216,6 +3218,12 @@ proto_register_btavrcp(void)
     prefs_register_static_text_preference(module, "avrcp.version",
             "Bluetooth Profile AVRCP version: 1.5",
             "Version of profile supported by this dissector.");
+}
+
+dissector_group_info_t proto_reg_group_btavrcp(void)
+{
+        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "btavrcp" };
+        return group_info;
 }
 
 void
