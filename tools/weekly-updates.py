@@ -18,6 +18,7 @@ import sys
 
 # A list of update tools to run
 # - name: The name of the tool; it will be printed in the commit message if it fails.
+# - enabled: True if this should be run, False otherwise. Optional, default is True.
 # - master_only: True if this should only be run from the master branch (optional).
 # - path: Path to the tool relative to the repository root.
 # - args: List of arguments to pass to the tool (optional).
@@ -103,6 +104,7 @@ UPDATE_TOOLS = (
     },
     {
         "name": "Asterix",
+        "enabled": False,
         "master_only": True,
         "path": "tools/asterix/update-specs.py",
         "args": ["--update", "epan/dissectors/packet-asterix-generated.h"],
@@ -178,9 +180,13 @@ def main():
         for tool in UPDATE_TOOLS:
             try:
                 if args.target_branch != "master" and tool["master_only"]:
+                    print(f"{tool['path']} is  master only. Skipping.\n")
                     continue
             except KeyError:
                 pass
+            if not tool.get("enabled", True):
+                print(f"{tool['path']} is disabled. Skipping.\n")
+                continue
             print(f"Running {tool['path']}.\n")
             res = subprocess.run([sys.executable, tool["path"]] + tool.get("args", []), capture_output=True, encoding="UTF-8", check=False)
             print(res.stdout, end="")
