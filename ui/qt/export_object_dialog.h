@@ -56,8 +56,13 @@ private slots:
     void currentHasChanged(QModelIndex current);
 
 private:
-    bool mimeTypeIsPreviewable(QString mime_type);
-    void saveCurrentEntry(QString *tempFile = Q_NULLPTR);
+    static QString previewSuffix(const QString &mime_type);
+    static bool mimeTypeIsPreviewable(const QString &mime_type);
+    static QString contentMimeType(const export_object_entry_t *entry);
+    export_object_entry_t *entryForIndex(const QModelIndex &proxyIndex);
+    void updatePreviewButton(const QModelIndex &current);
+    void saveCurrentEntry();
+    void previewCurrentEntry();
     void saveAllEntries();
 
     Ui::ExportObjectDialog *eo_ui_;
