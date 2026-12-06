@@ -124,6 +124,20 @@ class TestExtcaps:
 
 
 @pytest.fixture
+def randpktdump_available(cmd_extcap):
+    '''
+    Resolve randpktdump so that its absence is reported by the usual means.
+
+    The bookmark and profile configuration tests drive the randpkt interface
+    through tshark instead of running the extcap themselves, so they depend on
+    randpktdump without ever requesting it. Resolving it here lets
+    --skip-missing-programs skip them when randpktdump was not built, instead
+    of letting tshark fail with an unhelpful non-zero exit status.
+    '''
+    cmd_extcap('randpktdump')
+
+
+@pytest.fixture
 def bookmark_conf_path(conf_path):
     '''A configuration directory with a bookmark for the randpkt interface.'''
     with open(os.path.join(conf_path, 'interfaces.jsonc'), 'w') as f:
@@ -153,6 +167,7 @@ def written_bookmark_conf_path(conf_path):
     return conf_path
 
 
+@pytest.mark.usefixtures('randpktdump_available')
 class TestExtcapBookmarks:
     def test_extcap_bookmark_written_info(self, cmd_tshark, program_path,
             written_bookmark_conf_path, base_env):
@@ -258,6 +273,7 @@ def profile_conf_path(conf_path):
     return conf_path
 
 
+@pytest.mark.usefixtures('randpktdump_available')
 class TestExtcapProfileConfig:
     def test_extcap_profile_config_bookmark(self, cmd_tshark, program_path,
             profile_conf_path, base_env):
