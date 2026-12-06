@@ -3224,9 +3224,10 @@ Dot11DecryptTDLSDeriveKey(
 {
 
     gcry_md_hd_t sha256_handle;
-    gcry_md_hd_t hmac_handle;
     const uint8_t *snonce, *anonce, *initiator, *responder, *bssid;
     uint8_t key_input[32];
+    uint8_t context[3 * DOT11DECRYPT_MAC_LEN];
+    uint8_t tpk[32];
     uint8_t mic[16], seq_num = action + 1;
     uint8_t zeros[16] = { 0 };
     gcry_mac_hd_t cmac_handle;
@@ -3254,34 +3255,27 @@ Dot11DecryptTDLSDeriveKey(
     bssid = &data[offset_link + 2];
     initiator = &data[offset_link + 8];
     responder = &data[offset_link + 14];
-    if (gcry_md_open(&hmac_handle, GCRY_MD_SHA256, GCRY_MD_FLAG_HMAC)) {
-        return DOT11DECRYPT_RET_UNSUCCESS;
-    }
-    if (gcry_md_setkey(hmac_handle, key_input, 32)) {
-        gcry_md_close(hmac_handle);
-        return DOT11DECRYPT_RET_UNSUCCESS;
-    }
-    gcry_md_putc(hmac_handle, 1);
-    gcry_md_putc(hmac_handle, 0);
-    gcry_md_write(hmac_handle, "TDLS PMK", 8);
+    /* TPK = KDF-256(TPK-Key-Input, "TDLS PMK",
+     *               min(MAC_I, MAC_R) || max(MAC_I, MAC_R) || BSSID) */
     if (memcmp(initiator, responder, DOT11DECRYPT_MAC_LEN) < 0) {
-          gcry_md_write(hmac_handle, initiator, DOT11DECRYPT_MAC_LEN);
-          gcry_md_write(hmac_handle, responder, DOT11DECRYPT_MAC_LEN);
+        memcpy(context, initiator, DOT11DECRYPT_MAC_LEN);
+        memcpy(context + DOT11DECRYPT_MAC_LEN, responder, DOT11DECRYPT_MAC_LEN);
     } else {
-          gcry_md_write(hmac_handle, responder, DOT11DECRYPT_MAC_LEN);
-          gcry_md_write(hmac_handle, initiator, DOT11DECRYPT_MAC_LEN);
+        memcpy(context, responder, DOT11DECRYPT_MAC_LEN);
+        memcpy(context + DOT11DECRYPT_MAC_LEN, initiator, DOT11DECRYPT_MAC_LEN);
     }
-    gcry_md_write(hmac_handle, bssid, DOT11DECRYPT_MAC_LEN);
-    gcry_md_putc(hmac_handle, 0);
-    gcry_md_putc(hmac_handle, 1);
-    memcpy(key_input, gcry_md_read(hmac_handle, 0), 32);
-    gcry_md_close(hmac_handle);
+    memcpy(context + 2 * DOT11DECRYPT_MAC_LEN, bssid, DOT11DECRYPT_MAC_LEN);
+    if (!dot11decrypt_kdf(key_input, sizeof(key_input), "TDLS PMK",
+                          context, sizeof(context), GCRY_MD_SHA256,
+                          tpk, sizeof(tpk))) {
+        return DOT11DECRYPT_RET_UNSUCCESS;
+    }
 
     /* Check MIC */
     if (gcry_mac_open(&cmac_handle, GCRY_MAC_CMAC_AES, 0, NULL)) {
         return DOT11DECRYPT_RET_UNSUCCESS;
     }
-    if (gcry_mac_setkey(cmac_handle, key_input, 16)) {
+    if (gcry_mac_setkey(cmac_handle, tpk, 16)) {
         gcry_mac_close(cmac_handle);
         return DOT11DECRYPT_RET_UNSUCCESS;
     }
@@ -3316,7 +3310,7 @@ Dot11DecryptTDLSDeriveKey(
     sa->wpa.cipher = 4;
     sa->wpa.ptk_len = Dot11DecryptGetPtkLen(sa->wpa.akm, sa->wpa.cipher, sa->wpa.pmk_len * 8) / 8;
     memcpy(DOT11DECRYPT_GET_TK(sa->wpa.ptk, sa->wpa.akm, sa->wpa.pmk_len * 8),
-           key_input + 16, Dot11DecryptGetTkLen(sa->wpa.cipher) / 8);
+           tpk + 16, Dot11DecryptGetTkLen(sa->wpa.cipher) / 8);
     memcpy(sa->wpa.nonce, snonce, DOT11DECRYPT_WPA_NONCE_LEN);
     sa->validKey = true;
     sa->wpa.key_ver = DOT11DECRYPT_WPA_KEY_VER_AES_CCMP;
