@@ -66,6 +66,7 @@ static int hf_fsso_host;
 static int hf_fsso_version;
 static int hf_fsso_message_kind;
 static int hf_fsso_additional_ip;
+static int hf_fsso_additional_ipv6;
 static int hf_fsso_tsagent_sync_id;
 static int hf_fsso_tsagent_event_type;
 static int hf_fsso_tsagent_length;
@@ -108,6 +109,7 @@ static int hf_fsso_fgt_logon_info_ref_point;
 static int hf_fsso_fgt_record;
 static int hf_fsso_fgt_record_logon;
 static int hf_fsso_fgt_record_ip;
+static int hf_fsso_fgt_record_ipv6;
 static int hf_fsso_fgt_record_workstation;
 static int hf_fsso_fgt_record_domain;
 static int hf_fsso_fgt_record_user;
@@ -191,7 +193,7 @@ dissect_fortinet_sso(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
     uint32_t payload_length, client_ip;
     uint32_t event_type, session_id;
     unsigned kind, i;
-    unsigned string_length;
+    unsigned string_length, ipv6_length = 0;
     const char *string;
     unsigned offset = 0;
 
@@ -217,6 +219,13 @@ dissect_fortinet_sso(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
     proto_tree_add_item_ret_string_and_length(fsso_tree, hf_fsso_string, tvb, offset, -1, ENC_ASCII, pinfo->pool, (const uint8_t**)&string, &string_length);
     col_add_str(pinfo->cinfo, COL_INFO, string);
 
+    /* An agent on a machine with IPv6 addresses puts them after the string,
+     * 16 bytes each. The Payload Length then counts the string, its NUL and
+     * those addresses; without them it stops at the string. */
+    if (payload_length > string_length && (payload_length - string_length) % 16 == 0) {
+        ipv6_length = payload_length - string_length;
+    }
+
     if(client_ip == 0xFFFFFFFF) { //if client_ip equal 255.255.255.255 (0xFFFFFFFF) is KeepAlive packet
         /* Host / "KEEPALIVE" / Version. The host is the name of the Domain
          * Controller (DC Agent) or the address of the terminal server (TS Agent),
@@ -233,6 +242,15 @@ dissect_fortinet_sso(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
         fsso_add_field(fsso_tree, hf_fsso_host, tvb, &offset, &string_length);
         fsso_add_field(fsso_tree, hf_fsso_domain, tvb, &offset, &string_length);
         fsso_add_field(fsso_tree, hf_fsso_user, tvb, &offset, &string_length);
+    }
+
+    if (ipv6_length > 0) {
+        for (size_t n = 0; n < ipv6_length; n += 16) {
+            proto_tree_add_item(fsso_tree, hf_fsso_additional_ipv6, tvb, offset, 16, ENC_NA);
+            offset += 16;
+        }
+        /* One more NUL closes the payload */
+        offset += 1;
     }
 
     if(tvb_reported_length_remaining(tvb, offset) == 4) {
@@ -401,6 +419,7 @@ static const value_string fsso_fgt_message_type_vals[] = {
 #define FSSO_FGT_ID_RECORD_MONITOR_TYPE     0x59
 #define FSSO_FGT_ID_RECORD_PORT_RANGE       0x5c
 #define FSSO_FGT_ID_RECORD_SESSION_ID       0x5d
+#define FSSO_FGT_ID_RECORD_IPV6             0x5e
 #define FSSO_FGT_ID_LOGON_INFO_FLAG         0x60
 #define FSSO_FGT_ID_LOGON_INFO_REF          0x61
 #define FSSO_FGT_ID_LOGON_EVENT_FLAG        0x70
@@ -703,6 +722,19 @@ dissect_fsso_fgt_fields(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
                     col_append_fstr(pinfo->cinfo, COL_INFO, "/%s", text);
                 }
                 break;
+            case FSSO_FGT_ID_RECORD_IPV6:
+                /* Takes the place of the IP Address for a user on IPv6 */
+                if (value_length == 16) {
+                    item = proto_tree_add_item(tree, hf_fsso_fgt_record_ipv6, tvb, value_offset, 16, ENC_NA);
+                    text = tvb_ip6_to_str(pinfo->pool, tvb, value_offset);
+                    proto_item_append_text(record_item, ", %s", text);
+                    if (logon_event) {
+                        col_append_fstr(pinfo->cinfo, COL_INFO, ", %s", text);
+                    }
+                } else {
+                    item = proto_tree_add_item(tree, hf_fsso_fgt_field_bytes, tvb, value_offset, value_length, ENC_NA);
+                }
+                break;
             case FSSO_FGT_ID_RECORD_GROUPS:
                 item = proto_tree_add_item(tree, hf_fsso_fgt_record_groups, tvb, value_offset, value_length, ENC_ASCII);
                 field_tree = fsso_fgt_add_field_header(item, tvb, offset);
@@ -923,6 +955,10 @@ proto_register_fortinet_sso(void)
         { "Additional IP", "fortinet_sso.additional_ip", FT_IPv4, BASE_NONE, NULL, 0x0,
         "Another IPv4 address of the client, 0.0.0.0 when unused", HFILL}},
 
+        { &hf_fsso_additional_ipv6,
+        { "Additional IPv6", "fortinet_sso.additional_ipv6", FT_IPv6, BASE_NONE, NULL, 0x0,
+        "An IPv6 address of the client", HFILL}},
+
         { &hf_fsso_tsagent_sync_id,
         { "Sync ID", "fortinet_sso.tsagent.sync_id", FT_UINT32, BASE_HEX, NULL, 0x0,
         "Changes when the TS Agent restarts", HFILL}},
@@ -1077,6 +1113,10 @@ proto_register_fortinet_sso(void)
         { &hf_fsso_fgt_record_ip,
         { "IP Address", "fortinet_sso_fortigate.record.ip", FT_IPv4, BASE_NONE, NULL, 0x0,
         "Address the user is logged on from", HFILL}},
+
+        { &hf_fsso_fgt_record_ipv6,
+        { "IPv6 Address", "fortinet_sso_fortigate.record.ipv6", FT_IPv6, BASE_NONE, NULL, 0x0,
+        "Address the user is logged on from, in place of the IP Address", HFILL}},
 
         { &hf_fsso_fgt_record_workstation,
         { "Workstation", "fortinet_sso_fortigate.record.workstation", FT_STRING, BASE_NONE, NULL, 0x0,
