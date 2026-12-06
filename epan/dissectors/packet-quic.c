@@ -1353,23 +1353,27 @@ quic_connection_find(packet_info *pinfo, uint8_t long_packet_type,
             // No match found, truncate DCID (not really needed, but this
             // ensures that debug prints clearly show that DCID is invalid).
             dcid->len = 0;
-        } else if (quic_connection_from_conv(pinfo) == NULL) {
-            // Connection information might not be attached to the 5-tuple
-            // conversation, because of connection migration.
-            conversation_t *conv = find_conversation(pinfo->num, &pinfo->src, &pinfo->dst, conversation_pt_to_conversation_type(pinfo->ptype), pinfo->srcport, pinfo->destport, 0);
-            if (conv) {
-                // attach the connection information to the conversation.
-                conversation_add_proto_data(conv, proto_quic, conn);
-                // Found this connection, but (especially if 0 length DCIDs
-                // are used for the client) we need to add the server endpoint
-                // to the list seen.
-                // XXX - RFC 9000 Section 9 appears to say that the client can
-                // migrate its own address freely, but should only migrate to
-                // a server address given in the preferred_address transport
-                // parameter in the TLS handshake. Should there be an expert
-                // info if this is an unknown address? (#20165)
-                quic_connection_add_server_endpoint(pinfo, conn);
-            }
+        }
+    }
+
+    if (!is_long_packet && conn && quic_connection_from_conv(pinfo) == NULL) {
+        // Connection information might not be attached to the 5-tuple
+        // conversation, because of connection migration. This also applies
+        // when the DCID matched at its full length above, as it does for a
+        // 20 byte Connection ID.
+        conversation_t *conv = find_conversation(pinfo->num, &pinfo->src, &pinfo->dst, conversation_pt_to_conversation_type(pinfo->ptype), pinfo->srcport, pinfo->destport, 0);
+        if (conv) {
+            // attach the connection information to the conversation.
+            conversation_add_proto_data(conv, proto_quic, conn);
+            // Found this connection, but (especially if 0 length DCIDs
+            // are used for the client) we need to add the server endpoint
+            // to the list seen.
+            // XXX - RFC 9000 Section 9 appears to say that the client can
+            // migrate its own address freely, but should only migrate to
+            // a server address given in the preferred_address transport
+            // parameter in the TLS handshake. Should there be an expert
+            // info if this is an unknown address? (#20165)
+            quic_connection_add_server_endpoint(pinfo, conn);
         }
     }
     return conn;

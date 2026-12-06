@@ -3674,6 +3674,24 @@ class TestDissectQuic:
         assert not grep_output(stdout, 'Warns')
         assert not grep_output(stdout, 'Errors')
 
+    def test_quic_migration_zero_length_cid(self, cmd_tshark, capture_file, test_env):
+        '''quic_migration_zero_length_cid.pcapng.gz (aioquic over 127.0.0.1,
+        the TLS secrets are in the capture): the client has a zero-length
+        Connection ID and the server a 20 byte one. After the client moves
+        to a new port, the server packets to that port are found and
+        decrypted, the first one with PATH_CHALLENGE, in one and two
+        passes (#21767).'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('quic_migration_zero_length_cid.pcapng.gz'),
+                    '-Y', 'udp.dstport == 53420',
+                    '-Tfields', '-equic.frame_type', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert len(rows) == 2
+            assert rows[0][0].split(',')[0] == '0x000000000000001a'
+            assert all(r[0] and not r[1] for r in rows)
+
     def test_quic_limits_and_passes(self, cmd_tshark, capture_file, test_env):
         '''quic_limits.pcap.gz: eight client ports, one scenario each, with
         Initials protected by the public Initial keys. CRYPTO frames with a
