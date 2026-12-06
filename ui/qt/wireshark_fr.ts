@@ -14211,7 +14211,7 @@ Changer la direction de la connexion (voir le flux inverse).&lt;/p&gt;&lt;/body&
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Questions (Q&amp;&amp;A)</translation>
+        <translation type="vanished">Questions (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>

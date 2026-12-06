@@ -14294,7 +14294,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Fråga (F&amp;&amp;S)</translation>
+        <translation type="vanished">Fråga (F&amp;&amp;S)</translation>
     </message>
     <message>
         <source>Next Packet</source>

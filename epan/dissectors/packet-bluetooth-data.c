@@ -4791,7 +4791,7 @@ static const value_string bluetooth_company_id_vals[] = {
     { 0x0D25,   "System Elite Holdings Group Limited" },
     { 0x0D26,   "Burkert Werke GmbH & Co. KG" },
     { 0x0D27,   "velocitux" },
-    { 0x0D28,   "FUJITSU COMPONENT LIMITED" },
+    { 0x0D28,   "Meiko Electronic Components Co., Ltd." },
     { 0x0D29,   "MIYAKAWA ELECTRIC WORKS LTD." },
     { 0x0D2A,   "PhysioLogic Devices, Inc." },
     { 0x0D2B,   "Sensoryx AG" },
@@ -5745,6 +5745,8 @@ static const value_string bluetooth_company_id_vals[] = {
     { 0x1155,   "Atlas Technologies Limited" },
     { 0x1156,   "Dongguan Edifier Esports Technology Co., Ltd." },
     { 0x1157,   "Springs Window Fashions, LLC" },
+    { 0x1158,   "Rosenberger Hochfrequenztechnik GmbH & Co. KG" },
+    { 0x1159,   "Unmatched" },
     { 0xFFFF,   "For use in internal and interoperability tests" },
     {      0,   NULL }
 };

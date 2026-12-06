@@ -2270,7 +2270,7 @@ Ad esempio, usa 1 ora per fare in modo che un nuovo file sia creato ogni ora.</t
     </message>
     <message>
         <source>Clear all dissection behaviors.</source>
-        <translation>Cancella tutti i comportamenti delle decodifiche.</translation>
+        <translation>Cancella tutti i comportamenti di decodifica.</translation>
     </message>
     <message>
         <source>Decode As…</source>
@@ -14290,7 +14290,7 @@ Ad esempio, usa 1 ora per fare in modo che un nuovo file sia creato ogni ora.</t
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Chiedi (Q&amp;&amp;A)</translation>
+        <translation type="vanished">Chiedi (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>

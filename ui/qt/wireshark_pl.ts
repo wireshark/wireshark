@@ -14230,7 +14230,7 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Zapytaj (Q&amp;&amp;A)</translation>
+        <translation type="vanished">Zapytaj (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>

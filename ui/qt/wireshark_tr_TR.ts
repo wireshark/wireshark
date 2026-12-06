@@ -14179,7 +14179,7 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Sor (Soru-Cevap)</translation>
+        <translation type="vanished">Sor (Soru-Cevap)</translation>
     </message>
     <message>
         <source>Next Packet</source>

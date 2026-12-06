@@ -14183,7 +14183,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Tanya (Q&amp;&amp;A)</translation>
+        <translation type="vanished">Tanya (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>

@@ -14334,7 +14334,7 @@ Mar shampla, bain úsáid as 1 uair an chloig chun comhad nua a chruthú gach ua
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Fiafraigh (Ceisteanna agus Freagraí)</translation>
+        <translation type="vanished">Fiafraigh (Ceisteanna agus Freagraí)</translation>
     </message>
     <message>
         <source>Next Packet</source>

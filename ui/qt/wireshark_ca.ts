@@ -14296,7 +14296,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Consulta (Q&amp;&amp;A)</translation>
+        <translation type="vanished">Consulta (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>

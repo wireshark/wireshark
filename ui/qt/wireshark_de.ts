@@ -14294,7 +14294,7 @@ Um zum Beispiel eine neue Datei zu jeder vollen Stunde zu haben, 1 Stunde angebe
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Fragen (Q&amp;&amp;A) (en)</translation>
+        <translation type="vanished">Fragen (Q&amp;&amp;A) (en)</translation>
     </message>
     <message>
         <source>Next Packet</source>

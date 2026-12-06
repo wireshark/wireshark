@@ -14170,7 +14170,7 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>提问 (问答平台)</translation>
+        <translation type="vanished">提问 (问答平台)</translation>
     </message>
     <message>
         <source>Next Packet</source>

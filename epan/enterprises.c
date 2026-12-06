@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-/* (last updated 2026-11-25) */
+/* (last updated 2026-12-04) */
 
 #include "config.h"
 
@@ -31362,7 +31362,7 @@ static const char * const table[] =
     "Jiwalu",                                                                             // 31340
     "innoSysTec GmbH",                                                                    // 31341
     "S-Terra CSP",                                                                        // 31342
-    "Festo AG & Co. KG",                                                                  // 31343
+    "Festo SE & Co. KG",                                                                  // 31343
     "Tripadvisor",                                                                        // 31344
     "Sun Microsystems (B.C.) Inc.",                                                       // 31345
     "Cine-tal",                                                                           // 31346
@@ -51579,7 +51579,7 @@ static const char * const table[] =
     "SecurIT360 LLC",                                                                     // 51557
     "Europower Consulting GmbH",                                                          // 51558
     "duagon AG",                                                                          // 51559
-    "Informatics Systemhaus",                                                             // 51560
+    "Informatics-SYSTEMS",                                                                // 51560
     "Fry-IT Limited",                                                                     // 51561
     "Fasttrack Immediate Care LLC",                                                       // 51562
     "TelcoEdge Pty Ltd",                                                                  // 51563
@@ -56000,7 +56000,7 @@ static const char * const table[] =
     "Ekebu srl",                                                                          // 55978
     "Shenzhen Kstar New Energy Company Limited",                                          // 55979
     "Hoyos Integrity Corp.",                                                              // 55980
-    "IIB Education Private Limited",                                                      // 55981
+    "IIB Career Institute Private Limited",                                               // 55981
     "Wenzhou Yeeka Lock Technology Co.,Ltd.",                                             // 55982
     "MARCUUS",                                                                            // 55983
     "NETLOCK GmbH",                                                                       // 55984
@@ -61551,7 +61551,7 @@ static const char * const table[] =
     "REC SYSTEM co.,ltd",                                                                 // 61529
     "G & X Services",                                                                     // 61530
     "Layer9.space",                                                                       // 61531
-    "ServerStep Technology",                                                              // 61532
+    "SERVERSTEP TECHNOLOGIES PRIVATE LIMITED",                                            // 61532
     "ComroeStudios LLC",                                                                  // 61533
     "Envirovision Solutions Systems",                                                     // 61534
     "Groupe Hospitalier Nord-Essonne",                                                    // 61535
@@ -67790,7 +67790,7 @@ static const char * const table[] =
     "Ministry of Health Kuwait",                                                          // 67768
     "ENEA S.A.",                                                                          // 67769
     "Rajaji Rajkumar",                                                                    // 67770
-    "Enrique Sevilla Duran",                                                              // 67771
+    "Neon Systems",                                                                       // 67771
     "CEDUC UCN",                                                                          // 67772
     "SKYLINK NEXT GLOBAL PRIVATE LIMITED",                                                // 67773
     "Bang Bang Marketing",                                                                // 67774
@@ -67832,7 +67832,167 @@ static const char * const table[] =
     "Smarsh CR&A",                                                                        // 67810
     "William Shockey",                                                                    // 67811
     "Seneca s.r.l.",                                                                      // 67812
-    "Nexalis Core"                                                                        // 67813
+    "Nexalis Core",                                                                       // 67813
+    "Avren",                                                                              // 67814
+    "Mondi Dynäs AB",                                                                     // 67815
+    "Zaccone Labs LLC",                                                                   // 67816
+    "KLS Martin SE & Co. KG",                                                             // 67817
+    "Jinan Xinxing Electronic Technology Co., Ltd.",                                      // 67818
+    "Avaneidi",                                                                           // 67819
+    "LIUXYON",                                                                            // 67820
+    "RheinNetz GmbH",                                                                     // 67821
+    "2A2D les passereaux",                                                                // 67822
+    "nekomakura",                                                                         // 67823
+    "Phronto Group LLC",                                                                  // 67824
+    "Belelectromontazhnaladka",                                                           // 67825
+    "ADOLPHSON-GRAY CONSULTING PTY LTD",                                                  // 67826
+    "SGR Audio",                                                                          // 67827
+    "Agd Productions, Inc.",                                                              // 67828
+    "Smartizer",                                                                          // 67829
+    "EncryptionSign Inc.",                                                                // 67830
+    "nCight, Inc",                                                                        // 67831
+    "Gemeente Emmen",                                                                     // 67832
+    "Aksyn Private Limited",                                                              // 67833
+    "MIMI STUDIO LLC",                                                                    // 67834
+    "esarom gmbh",                                                                        // 67835
+    "Agentizer, LLC",                                                                     // 67836
+    "SENSONET",                                                                           // 67837
+    "Sysr00t Labs Pvt Ltd",                                                               // 67838
+    "Quatt B.V.",                                                                         // 67839
+    "MinComplySentinel Carsten Ruhnau",                                                   // 67840
+    "Gestión Integral de Cobranzas S.A.",                                                 // 67841
+    "TheClabs",                                                                           // 67842
+    "Thrax Audio",                                                                        // 67843
+    "VALERYAN PTE. LTD.",                                                                 // 67844
+    "BuiltAir",                                                                           // 67845
+    "Adam Cheney",                                                                        // 67846
+    "MSB Technology Corporation",                                                         // 67847
+    "Private Vector AI Sp. z o.o.",                                                       // 67848
+    "Nomi Energy Pty Ltd",                                                                // 67849
+    "Wuhan Intelligence Metro Technology Co.Ltd",                                         // 67850
+    "Offcenit AS",                                                                        // 67851
+    "Kiurutimber Oy",                                                                     // 67852
+    "Virtec",                                                                             // 67853
+    "Wedo Bilgi Teknolojileri AS",                                                        // 67854
+    "Nycomm Networks",                                                                    // 67855
+    "VirdraStudio",                                                                       // 67856
+    "IFD Technologies Inc.",                                                              // 67857
+    "Celari",                                                                             // 67858
+    "Matt Doza",                                                                          // 67859
+    "星涵煦 (Xing Hanxu)",                                                                   // 67860
+    "Klarcode GmbH",                                                                      // 67861
+    "COVADA Co,. Ltd",                                                                    // 67862
+    "Nextech Systems",                                                                    // 67863
+    "New American Funding",                                                               // 67864
+    "HKL Skog AB",                                                                        // 67865
+    "JazzWorld Pakistan Limited",                                                         // 67866
+    "Arctic Tern ehf.",                                                                   // 67867
+    "Cachelan",                                                                           // 67868
+    "One telecom",                                                                        // 67869
+    "INTERBEEP UK LTD",                                                                   // 67870
+    "Silverlake MasterSAM",                                                               // 67871
+    "SpecFile Project Sp. z o.o.",                                                        // 67872
+    "GigaDevice Semiconductor Inc.",                                                      // 67873
+    "SYNHAWK s.r.o.",                                                                     // 67874
+    "Enrique Guitart Baraut",                                                             // 67875
+    "MagiClick Digital",                                                                  // 67876
+    "AXELK",                                                                              // 67877
+    "SJB Consulting LLC",                                                                 // 67878
+    "Telefonica Brasil - Cognis",                                                         // 67879
+    "Orchard City Amateur Radio Club",                                                    // 67880
+    "Viniplast Indústria e Comércio de Lonas LTDA",                                       // 67881
+    "Bouncr Labs, Inc.",                                                                  // 67882
+    "Centre Hospitalier Universitaire de Clermont-Ferrand",                               // 67883
+    "Visualisierungsinstitut der Universität Stuttgart",                                  // 67884
+    "Cloud Native Teknoloji Bilisim ve Danismanlik Ticaret ve Sanayi A.S. (CloudNativeWorks)",// 67885
+    "Xishuang Banna,Dadi Shenyun,Technology Co., Ltd.",                                   // 67886
+    "Gray Security and Risk Management",                                                  // 67887
+    "Utilvo",                                                                             // 67888
+    "Viktor Tereschenkov",                                                                // 67889
+    "VARIABLECONSTANT, LLC",                                                              // 67890
+    "Laboratorio de Multimedia e Internet",                                               // 67891
+    "DCI Technologies Inc.",                                                              // 67892
+    "make Utopia GmbH",                                                                   // 67893
+    "Barnab Limited",                                                                     // 67894
+    "Ciubi.NET SRL",                                                                      // 67895
+    "Bulletproof Software LLC",                                                           // 67896
+    "South East University Chengxian College CS Association",                             // 67897
+    "Fidelir S.R.L.",                                                                     // 67898
+    "Darestan Sannat Nikan",                                                              // 67899
+    "Docusolution s.r.o.",                                                                // 67900
+    "Mamura Inter Media PT",                                                              // 67901
+    "Parason Machinery (India) Private Limited",                                          // 67902
+    "Symbase Hydrogen Energy",                                                            // 67903
+    "Documentos Digitales PSC C.A",                                                       // 67904
+    "HOUWA SYSTEM DESIGN K.K.",                                                           // 67905
+    "Antillion Ltd",                                                                      // 67906
+    "Orthomerica Products, Inc.",                                                         // 67907
+    "Banque Centrale de la Republique de Guinee",                                         // 67908
+    "Spring systems s.r.o.",                                                              // 67909
+    "PTTS",                                                                               // 67910
+    "IDevSec",                                                                            // 67911
+    "Tobias Blomberg",                                                                    // 67912
+    "Industria Activa",                                                                   // 67913
+    "Illium AC Inc.",                                                                     // 67914
+    "Uwin Infosys Co., Ltd.",                                                             // 67915
+    "Shenzhen RexCool Intelligent Technology Co., Ltd.",                                  // 67916
+    "kuncom",                                                                             // 67917
+    "Yunke Internet (Zaozhuang) Technology Co., Ltd.",                                    // 67918
+    "Enterprise Open",                                                                    // 67919
+    "Global-Sec GmbH",                                                                    // 67920
+    "pei tel Communications",                                                             // 67921
+    "Briclinks Africa Plc",                                                               // 67922
+    "Karl Segerström AB",                                                                 // 67923
+    "WITRON Group",                                                                       // 67924
+    "Airplus İklimlendirme Teknolojileri Sanayi ve Ticaret Ltd. Şti.",                    // 67925
+    "Unleash Networks Private Limited",                                                   // 67926
+    "Leuchtturm-Software GmbH",                                                           // 67927
+    "Eniris",                                                                             // 67928
+    "ifm efector gmbh",                                                                   // 67929
+    "Ohme Operations Limited",                                                            // 67930
+    "Fyorin",                                                                             // 67931
+    "Tigercat Industries",                                                                // 67932
+    "I.S.E. Ingegneria dei Sistemi Elettronici s.r.l.",                                   // 67933
+    "PONA Teknoloji Bilisim San. Tic. Ltd. Sti.",                                         // 67934
+    "Obsidian Global, LLC.",                                                              // 67935
+    "XplicitTrust GmbH",                                                                  // 67936
+    "PT Kodingin Digital Nusantara",                                                      // 67937
+    "Hark Labs, Inc.",                                                                    // 67938
+    "Crelis Labs Pte. Ltd.",                                                              // 67939
+    "Epiqueera Private Limited",                                                          // 67940
+    "Sin-Pie",                                                                            // 67941
+    "Net-Base Software GmbH",                                                             // 67942
+    "PUH CHEMIROL sp. z o.o.",                                                            // 67943
+    "iTuendo B.V.",                                                                       // 67944
+    "PurFoods, LLC d/b/a Mom's Meals",                                                    // 67945
+    "Sentriko Pte. Ltd.",                                                                 // 67946
+    "PQ Sec",                                                                             // 67947
+    "agent-fleet-manager",                                                                // 67948
+    "neuroplastio",                                                                       // 67949
+    "Kaunismetsä Oy",                                                                     // 67950
+    "LBC Frakt i Värmland AB",                                                            // 67951
+    "Malung-Sälen kommun",                                                                // 67952
+    "RGB Technology Sp. z o.o.",                                                          // 67953
+    "Instituto Colombiano de Normas Técnicas y Certificación - Icontec",                  // 67954
+    "Yates Technology Group, LLC",                                                        // 67955
+    "Neia S.A.S",                                                                         // 67956
+    "ASIGINT srl",                                                                        // 67957
+    "Tucuvi Care",                                                                        // 67958
+    "Shenzhen Ficotek Photonics Co, Ltd.",                                                // 67959
+    "PC Partner Group Limited",                                                           // 67960
+    "SK Broadband Co., Ltd.",                                                             // 67961
+    "HIPERSIGN TECHNOLOGIES",                                                             // 67962
+    "Bajada Labs LLC",                                                                    // 67963
+    "ME-Media",                                                                           // 67964
+    "LGMS Berhad",                                                                        // 67965
+    "Viti Tecnologia Ltda",                                                               // 67966
+    "Opus Logic B.V.",                                                                    // 67967
+    "DarhtTech Solutions Ltd",                                                            // 67968
+    "Karpeles Lab Inc",                                                                   // 67969
+    "DAMPSOFT GmbH",                                                                      // 67970
+    "HEALTH LEVEL INC.",                                                                  // 67971
+    "Auris Health, Inc.",                                                                 // 67972
+    "CloudRaker Inc."                                                                     // 67973
 };
 
 const char* global_enterprises_lookup(uint32_t value)

@@ -14218,7 +14218,7 @@ Por exemplo, use 1 hora para que um novo arquivo seja criado a cada hora, de hor
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Perguntar (P&amp;R)</translation>
+        <translation type="vanished">Perguntar (P&amp;R)</translation>
     </message>
     <message>
         <source>Next Packet</source>

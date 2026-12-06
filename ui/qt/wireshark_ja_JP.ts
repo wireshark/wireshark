@@ -14258,7 +14258,7 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>問い合わせ (Q&amp;&amp;A)</translation>
+        <translation type="vanished">問い合わせ (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>
