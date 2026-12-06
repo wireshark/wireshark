@@ -17,6 +17,7 @@
 #include <epan/iana-info.h>
 #include <epan/ftypes/ftypes.h>
 #include <epan/proto.h>
+#include <epan/register.h>
 #include <epan/stat_groups.h>
 
 #define ENUM(arg) { #arg, arg }
@@ -484,9 +485,12 @@ static ws_enum_t const all_enums[] = {
     ENUM(PI_SEVERITY_MASK),
     ENUM(PI_UNDECODED),
     ENUM(PI_WARN),
+    ENUM(PROTOCOL_GROUP_BITTORRENT),
+    ENUM(PROTOCOL_GROUP_BLUETOOTH),
     ENUM(PROTOCOL_GROUP_GAMES),
     ENUM(PROTOCOL_GROUP_MAX),
     ENUM(PROTOCOL_GROUP_NONE),
+    ENUM(PROTOCOL_GROUP_ZIGBEE),
     ENUM(PROTO_CHECKSUM_E_BAD),
     ENUM(PROTO_CHECKSUM_E_GOOD),
     ENUM(PROTO_CHECKSUM_E_ILLEGAL),
@@ -512,6 +516,19 @@ static ws_enum_t const all_enums[] = {
     ENUM(PT_TCP),
     ENUM(PT_UDP),
     ENUM(PT_USB),
+    ENUM(RA_DISSECTORS),
+    ENUM(RA_EXTCAP),
+    ENUM(RA_HANDOFF),
+    ENUM(RA_INTERFACES),
+    ENUM(RA_LISTENERS),
+    ENUM(RA_LUA_DEREGISTER),
+    ENUM(RA_LUA_PLUGINS),
+    ENUM(RA_NONE),
+    ENUM(RA_PLUGIN_HANDOFF),
+    ENUM(RA_PLUGIN_REGISTER),
+    ENUM(RA_PREFERENCES),
+    ENUM(RA_PREFERENCES_APPLY),
+    ENUM(RA_REGISTER),
     ENUM(REGISTER_ANALYZE_GROUP_CONVERSATION_FILTER),
     ENUM(REGISTER_LOG_ANALYZE_GROUP_UNSORTED),
     ENUM(REGISTER_LOG_STAT_GROUP_UNSORTED),

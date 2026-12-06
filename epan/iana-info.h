@@ -23,7 +23,7 @@ extern "C" {
 /*
  * Address family numbers, from
  *
- *  http://www.iana.org/assignments/address-family-numbers
+ *  https://www.iana.org/assignments/address-family-numbers
  */
 #define AFNUM_RESERVED_0                                  0         /* Reserved */
 #define AFNUM_IP                                          1         /* IP (IP version 4) */
@@ -79,7 +79,7 @@ WS_DLL_PUBLIC const value_string afn_vals[];
 
 /*
  * IP protocol numbers.
- * http://www.iana.org/assignments/protocol-numbers/protocol-numbers.xml
+ * https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xml
  */
 #define IP_PROTO_HOPOPT                                   0         /* IPv6 Hop-by-Hop Option */
 #define IP_PROTO_ICMP                                     1         /* Internet Control Message */

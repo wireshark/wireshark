@@ -1853,10 +1853,6 @@ Pas exemple, inquiquez 1 heure pour avoir un nouveau fichier créé toutes les h
         <translation>Ajouter une règle de coloration.</translation>
     </message>
     <message>
-        <source>Delete this coloring rule.</source>
-        <translation type="vanished">Supprimer cette règle de coloration.</translation>
-    </message>
-    <message>
         <source>Duplicate this coloring rule.</source>
         <translation>Dupliquer cette règle de coloration.</translation>
     </message>
@@ -1923,10 +1919,6 @@ Pas exemple, inquiquez 1 heure pour avoir un nouveau fichier créé toutes les h
     <message>
         <source>Copy coloring rules from another profile.</source>
         <translation>Copier les règles de coloration depuis un autre profil.</translation>
-    </message>
-    <message>
-        <source>Open </source>
-        <translation type="vanished">Ouvrir </translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
@@ -2509,10 +2501,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>Modifier le comportement de dissection d&apos;un protocole.</translation>
     </message>
     <message>
-        <source>Remove this dissection behavior.</source>
-        <translation type="vanished">Supprimer la dissection.</translation>
-    </message>
-    <message>
         <source>Remove the selected dissection behaviors.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2527,10 +2515,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Decode As…</source>
         <translation>Décoder comme…</translation>
-    </message>
-    <message>
-        <source>Open </source>
-        <translation type="vanished">Ouvrir </translation>
     </message>
 </context>
 <context>
@@ -2900,7 +2884,8 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>Filtre invalide : </translation>
     </message>
     <message>
-        <source>This filter is included from the parent profile. Remove it there.</source>
+        <source>This filter is included from a parent profile. Remove it there.</source>
+        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4022,11 +4007,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>Créer un nouveau filtre.</translation>
     </message>
     <message>
-        <source>Remove this filter.</source>
-        <oldsource>Remove this profile.</oldsource>
-        <translation type="vanished">Supprimer ce filtre.</translation>
-    </message>
-    <message>
         <source>Copy this filter.</source>
         <oldsource>Copy this profile.</oldsource>
         <translation>Copier ce filtre.</translation>
@@ -4100,10 +4080,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Open </source>
-        <translation type="vanished">Ouvrir</translation>
-    </message>
-    <message>
         <source>New capture filter</source>
         <extracomment>This text is automatically filled in when a new filter is created</extracomment>
         <translation>Nouveau filtre de capture</translation>
@@ -4153,7 +4129,8 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>This filter is included from the parent profile. Remove it there.</source>
+        <source>This filter is included from a parent profile. Remove it there.</source>
+        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4216,10 +4193,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>Éditer</translation>
     </message>
     <message>
-        <source>Included from profile &apos;%1&apos;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Disable</source>
         <translation>Désactiver</translation>
     </message>
@@ -4248,6 +4221,10 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Could not read &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Can&apos;t save the filters to &quot;%1&quot;: %2.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5073,11 +5050,11 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
+        <source>Hide the unchecked entries and the included entries that this profile overrides.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
+        <source>Hide the included entries that this profile overrides.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6402,17 +6379,16 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
+        <source>Not used: this profile has a matching entry that overrides the entry included from &apos;%1&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also use the entries of %1.
+An entry of this profile overrides a matching included entry.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Included from profile &apos;%1&apos;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Also use the entries of each parent profile: %1.
-An entry of this profile overrides an entry with the same name.
-Entries disabled in a parent are not used.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7778,6 +7754,10 @@ Entries disabled in a parent are not used.</source>
     </message>
     <message>
         <source>The entries of this profile are hidden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hidden entries are kept.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10869,7 +10849,8 @@ on an existing breakpoint, toggle its active state</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The Default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10975,10 +10956,6 @@ on an existing breakpoint, toggle its active state</source>
         <translation type="unfinished">Afficher dans le Dossier</translation>
     </message>
     <message>
-        <source>The selected profiles cannot be exported. Global, default, deleted and not yet applied profiles are not exported.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Exporting profiles</source>
         <translation>Exportation de profils</translation>
     </message>
@@ -11037,6 +11014,10 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>Zip File (*.zip)</source>
         <translation>Fichier zip (*.zip)</translation>
+    </message>
+    <message>
+        <source>The selected profiles cannot be exported. The Default profile, global profiles and deleted or not yet applied profiles are not exported.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>No profiles found for import in %1</source>
@@ -11136,8 +11117,16 @@ on an existing breakpoint, toggle its active state</source>
         <translation>Un nom de profil ne peut contenir aucun des caractères suivants : %1</translation>
     </message>
     <message>
+        <source>A profile name cannot contain the &apos;/&apos; character. Use New sub-profile to create a profile inside another profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A profile cannot be named &quot;.&quot; or &quot;..&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>A profile name cannot contain the &apos;/&apos; character</source>
-        <translation>Un nom de profil ne peut pas contenir le &apos;/&apos; personnage</translation>
+        <translation type="vanished">Un nom de profil ne peut pas contenir le &apos;/&apos; personnage</translation>
     </message>
     <message>
         <source>A profile cannot start or end with a period (.)</source>
@@ -14931,6 +14920,25 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
 </context>
 <context>
+    <name>SharkSwimWidget</name>
+    <message>
+        <source>Swimming shark</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disturb the water and see what stirs…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the Shark for Now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Don&apos;t Show the Shark Again</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ShortcutListModel</name>
     <message>
         <source>Display Filter Input</source>
@@ -16103,14 +16111,6 @@ Changer la direction de la connexion (voir le flux inverse).&lt;/p&gt;&lt;/body&
     </message>
     <message>
         <source>Copy tagging rules from another profile.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open </source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>(no tagrules.jsonc file yet — will be created on save)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -18020,22 +18020,6 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation>Créer une nouvelle entrée</translation>
     </message>
     <message>
-        <source>Remove the selected entry(ies).</source>
-        <translation type="vanished">Supprimer la ou les entrée(s) sélectionnée(s).</translation>
-    </message>
-    <message>
-        <source>Copy the selected entry(ies).</source>
-        <translation type="vanished">Copier la ou les entrée(s) sélectionnée(s).</translation>
-    </message>
-    <message>
-        <source>Move the selected entry(ies) up.</source>
-        <translation type="vanished">Déplacer la ou les entrée(s) sélectionnée(s) vers le haut.</translation>
-    </message>
-    <message>
-        <source>Move the selected entry(ies) down.</source>
-        <translation type="vanished">Déplacer la ou les entrée(s) sélectionnée(s) vers le bas.</translation>
-    </message>
-    <message>
         <source>Remove the selected entries.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18075,32 +18059,8 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation>Créer une nouvelle entrée.</translation>
     </message>
     <message>
-        <source>Remove the selected entry(ies).</source>
-        <translation type="vanished">Supprimer la ou les entrée(s) sélectionnée(s).</translation>
-    </message>
-    <message>
-        <source>Copy the selected entry(ies).</source>
-        <translation type="vanished">Copier la ou les entrée(s) sélectionnée(s).</translation>
-    </message>
-    <message>
-        <source>Move the selected entry(ies) up.</source>
-        <translation type="vanished">Déplacer la ou les entrée(s) sélectionnée(s) vers le haut.</translation>
-    </message>
-    <message>
-        <source>Move the selected entry(ies) down.</source>
-        <translation type="vanished">Déplacer la ou les entrée(s) sélectionnée(s) vers le bas.</translation>
-    </message>
-    <message>
         <source>Clear all entries.</source>
         <translation>Effacer toutes les entrées.</translation>
-    </message>
-    <message>
-        <source>Copy entries from another profile.</source>
-        <translation type="vanished">Copier les entrées d&apos;un autre profil.</translation>
-    </message>
-    <message>
-        <source>Copy from</source>
-        <translation type="vanished">Copier à partir de</translation>
     </message>
     <message>
         <source>Remove the selected entries.</source>
@@ -18486,6 +18446,14 @@ Preferences → Protocols → TCP to use this table.</source>
         <source>List of recently opened capture files. Double-click or press Enter to open.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Summon the Shark</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Something lurks beneath the surface…</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
         <source>%n interface(s) shown, %1 hidden</source>
         <translation type="obsolete">
@@ -18866,7 +18834,7 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Ask (Q&amp;&amp;A)</source>
-        <translation>Questions (Q&amp;&amp;A)</translation>
+        <translation type="vanished">Questions (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>
@@ -20506,14 +20474,6 @@ Preferences → Protocols → TCP to use this table.</source>
     <message>
         <source>Release Notes</source>
         <translation>Notes de version</translation>
-    </message>
-    <message>
-        <source>Personal Themes Folder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open the folder that holds your own theme files</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&amp;VoIP Calls</source>
