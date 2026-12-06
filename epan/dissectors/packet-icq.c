@@ -448,7 +448,7 @@ table_v5 [] = {
 
 
 static uint32_t
-get_v5key(uint32_t code, int len)
+get_v5key(uint32_t code, uint32_t len)
 {
     uint32_t a1, a2, a3, a4, a5;
     uint32_t check, key;
@@ -466,26 +466,27 @@ get_v5key(uint32_t code, int len)
     a5 = a5 << 0x0f;
 
     check = a5 + a1 + a2 + a3 + a4;
-    key = len * 0x68656C6C;
+    key = len * 0x68656C6CU;
     key += check;
     return key;
 }
 
+/* Decrypt an ICQ v5 client packet in place. The buffer starts at the
+ * start of the packet, as the key table index and the check code skipped
+ * depend on the offset in the packet. */
 static void
-decrypt_v5(unsigned char *bfr, uint32_t size,uint32_t key)
+decrypt_v5(unsigned char *bfr, uint32_t size, uint32_t key)
 {
-    uint32_t i;
+    uint32_t i, j;
     uint32_t k;
 
-    for (i=ICQ5_CL_SESSIONID; i < size; i+=4 ) {
-        k = key+table_v5[i&0xff];
-        if ( i != 0x16 ) {
-            bfr[i] ^= (unsigned char)(k & 0xff);
-            bfr[i+1] ^= (unsigned char)((k & 0xff00)>>8);
-        }
-        if ( i != 0x12 ) {
-            bfr[i+2] ^= (unsigned char)((k & 0xff0000)>>16);
-            bfr[i+3] ^= (unsigned char)((k & 0xff000000)>>24);
+    for (i = ICQ5_CL_SESSIONID; i < size; i += 4) {
+        k = key + table_v5[i & 0xff];
+        for (j = 0; j < 4 && j < size - i; j++) {
+            /* The check code isn't encrypted. */
+            if (i + j >= ICQ5_CL_CHECKCODE && i + j < ICQ5_CL_CHECKCODE + 4)
+                continue;
+            bfr[i + j] ^= (unsigned char)(k >> (8 * j));
         }
     }
 }
@@ -1061,9 +1062,8 @@ dissect_icqv5Client(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     proto_tree *icq_header_tree, *icq_body_tree;
     proto_item *ti, *cmd_item;
 
-    int pktsize;        /* The actual size of the ICQ content */
-    int capturedsize;       /* The captured size of the ICQ content */
-    uint32_t rounded_size;
+    unsigned pktsize;       /* The actual size of the ICQ content */
+    unsigned capturedsize;  /* The captured size of the ICQ content */
     uint32_t code, key;
     uint16_t cmd;
     uint8_t *decr_pd;        /* Decrypted content */
@@ -1076,21 +1076,9 @@ dissect_icqv5Client(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
     code = tvb_get_letohl(tvb, ICQ5_CL_CHECKCODE);
     key = get_v5key(code, pktsize);
 
-    /*
-     * Make a copy of the packet data, and decrypt it.
-     * The decryption processes 4 bytes at a time, and starts at
-     * an offset of ICQ5_CL_SESSIONID (which isn't a multiple of 4),
-     * so we make sure that there are
-     *
-     *  (ICQ5_CL_SESSIONID + a multiple of 4)
-     *
-     * bytes in the buffer.
-     */
-    rounded_size = ((((capturedsize - ICQ5_CL_SESSIONID) + 3)/4)*4) + ICQ5_CL_SESSIONID;
-    /* rounded_size might exceed the tvb bounds so we can't just use tvb_memdup here. */
-    decr_pd = (uint8_t *)wmem_alloc(pinfo->pool, rounded_size);
-    tvb_memcpy(tvb, decr_pd, 0, capturedsize);
-    decrypt_v5(decr_pd, rounded_size, key);
+    /* Make a copy of the packet data, and decrypt it. */
+    decr_pd = (uint8_t *)tvb_memdup(pinfo->pool, tvb, 0, capturedsize);
+    decrypt_v5(decr_pd, capturedsize, key);
 
     /* Allocate a new tvbuff, referring to the decrypted data. */
     decr_tvb = tvb_new_child_real_data(tvb, decr_pd, capturedsize, pktsize);
