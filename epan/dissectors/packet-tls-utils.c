@@ -3383,8 +3383,12 @@ tls_prf(StringInfo* secret, const char *usage,
         goto free_s1;
     }
 
-    memcpy(s1.data,secret->data,s_l);
-    memcpy(s2.data,secret->data + (secret->data_len - s_l),s_l);
+    /* The secret is empty for the IV block of a TLS 1.0 export cipher
+     * (RFC 2246, section 6.3), and then s1.data and s2.data are NULL. */
+    if (s_l > 0) {
+        memcpy(s1.data,secret->data,s_l);
+        memcpy(s2.data,secret->data + (secret->data_len - s_l),s_l);
+    }
 
     ssl_debug_printf("tls_prf: tls_hash(md5 secret_len %d seed_len %d )\n", s1.data_len, seed.data_len);
     if(tls_hash(&s1, &seed, ssl_get_digest_by_name("MD5"), &md5_out, out_len) != 0)
