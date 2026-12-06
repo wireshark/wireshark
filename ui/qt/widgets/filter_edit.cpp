@@ -202,6 +202,13 @@ void FilterEdit::validateNow()
 
 void FilterEdit::keyPressEvent(QKeyEvent *event)
 {
+    if (completer_ && completer_->popup()->isVisible()
+            && completer_->popup()->currentIndex().isValid()
+            && (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return)) {
+        // The completer inserts the selected entry.
+        event->ignore();
+        return;
+    }
     QLineEdit::keyPressEvent(event);
     if (completer_ && completer_->popup()->isVisible()) {
         QRect cr = cursorRect();
