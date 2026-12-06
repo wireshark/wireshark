@@ -19,6 +19,9 @@
  * as a logoff, and keeps a "tsagent syncid" for each TS Agent to detect a
  * restart.
  *
+ * With "Secure Communication" set on an agent the same messages are sent in a
+ * TLS 1.3 connection (TCP, port 8003 by default) that uses a preshared key.
+ *
  * The Collector Agent to FortiGate connection (TCP, port 8000 by default) is a
  * different format: nested fields, each made of a 4 byte length that counts
  * itself, a 1 byte ID, a 1 byte data type and the value. A message is a
@@ -26,7 +29,11 @@
  * are the ones the Collector Agent (5.0.0335) logs when it sends or processes
  * them ("send LOGON_EVENT", "packet seq:%d", "option:%08x ref point:%08x",
  * "monitorType:%d", "port range:%d-%d", ...). Fields it does not log are shown
- * by data type only.
+ * by data type only. With SSL enabled on the FortiGate the same messages are
+ * sent in a TLS connection (TCP, port 8001 by default).
+ *
+ * Both TLS forms are decoded when the TLS dissector has the secrets of the
+ * session.
  */
 
 #include "config.h"
@@ -39,6 +46,8 @@
 #include "packet-tcp.h"
 
 #define UDP_FSSO        8002
+#define TLS_FSSO        8003
+#define TLS_FSSO_FGT    8001
 
 void proto_register_fortinet_sso(void);
 void proto_reg_handoff_fortinet_sso(void);
@@ -119,6 +128,7 @@ static expert_field ei_fsso_fgt_auth_refused;
 static expert_field ei_fsso_fgt_message_type_unknown;
 
 static dissector_handle_t fortinet_sso_handle;
+static dissector_handle_t fortinet_sso_tls_handle;
 static dissector_handle_t fortinet_sso_fortigate_handle;
 
 #define FSSO_KIND_DC_LOGON          1
@@ -283,7 +293,8 @@ dissect_fortinet_sso(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
                     kind = FSSO_KIND_TS_EVENT;
                 }
 
-                /* Not set by the TS Agent: zero in a logon, any value in a logoff */
+                /* Not set by the TS Agent: seen with any value, in a logon
+                 * and in a logoff */
                 proto_tree_add_item(fsso_tree, hf_fsso_unknown, tvb, offset, 1, ENC_NA);
                 offset += 1;
 
@@ -848,6 +859,22 @@ dissect_fortinet_fsso_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     return true;
 }
 
+/* In the TLS connection of an agent the messages follow one another, each
+ * with its own length. The TLS ports are preferences and not heuristics: the
+ * messages have no fixed bytes to tell them from other decrypted data. */
+static unsigned
+get_fortinet_sso_message_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
+{
+    return tvb_get_ntohs(tvb, offset);
+}
+
+static int
+dissect_fortinet_sso_tls(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
+{
+    tcp_dissect_pdus(tvb, pinfo, tree, true, 2, get_fortinet_sso_message_len, dissect_fortinet_sso, data);
+    return tvb_reported_length(tvb);
+}
+
 void
 proto_register_fortinet_sso(void)
 {
@@ -1120,6 +1147,7 @@ proto_register_fortinet_sso(void)
 
     proto_fortinet_sso = proto_register_protocol("Fortinet Single Sign On", "fortinet_sso", "fortinet_sso");
     fortinet_sso_handle = register_dissector("fortinet_sso", dissect_fortinet_sso, proto_fortinet_sso);
+    fortinet_sso_tls_handle = register_dissector("fortinet_sso.tls", dissect_fortinet_sso_tls, proto_fortinet_sso);
 
     proto_register_field_array(proto_fortinet_sso, hf, array_length(hf));
     proto_register_subtree_array(ett, array_length(ett));
@@ -1141,9 +1169,11 @@ proto_reg_handoff_fortinet_sso(void)
 {
     dissector_add_uint_with_preference("udp.port", 0, fortinet_sso_handle);
     heur_dissector_add("udp", dissect_fortinet_fsso_heur, "Fortinet SSO over UDP", "fortinet_sso", proto_fortinet_sso, HEURISTIC_ENABLE);
+    dissector_add_uint_with_preference("tls.port", TLS_FSSO, fortinet_sso_tls_handle);
 
     dissector_add_for_decode_as_with_preference("tcp.port", fortinet_sso_fortigate_handle);
     heur_dissector_add("tcp", dissect_fortinet_fsso_fgt_heur, "Fortinet SSO FortiGate over TCP", "fortinet_sso_fortigate_tcp", proto_fortinet_sso_fortigate, HEURISTIC_ENABLE);
+    dissector_add_uint_with_preference("tls.port", TLS_FSSO_FGT, fortinet_sso_fortigate_handle);
 }
 
 /*
