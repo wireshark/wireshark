@@ -153,7 +153,8 @@ dissect_componentstatusprotocol_cspreport_association(tvbuff_t *message_tvb, pro
 
   timestamp = tvb_get_ntoh64(message_tvb, 8);
   t.secs  = (time_t)(timestamp / 1000000);
-  t.nsecs = (int)((timestamp - 1000000 * t.secs) * 1000);
+  t.nsecs = (int)((timestamp % 1000000) * 1000);
+  // TODO = We could use a time_value_string here perhaps.
   if(timestamp == 0xffffffffffffffffULL) {
     proto_tree_add_time_format_value(message_tree, hf_cspreport_association_duration, message_tvb, 8, 8, &t, "Unknown");
   }
@@ -180,7 +181,7 @@ dissect_componentstatusprotocol_cspreport_message(tvbuff_t *message_tvb, proto_t
 
   interval = tvb_get_ntohl(message_tvb, 24);
   t.secs  = (time_t)(interval / 1000000);
-  t.nsecs = (int)((interval - 1000000 * t.secs) * 1000);
+  t.nsecs = (int)((interval % 1000000) * 1000);
   proto_tree_add_time(message_tree, hf_cspreport_report_interval, message_tvb,  24,   4, &t);
   proto_tree_add_item(message_tree, hf_cspreport_location,        message_tvb,  28, 128, ENC_UTF_8);
   proto_tree_add_item(message_tree, hf_cspreport_status,          message_tvb, 156, 128, ENC_UTF_8);
@@ -239,7 +240,7 @@ dissect_componentstatusprotocol_message(tvbuff_t *message_tvb, packet_info *pinf
 
   timestamp = tvb_get_ntoh64(message_tvb, 16);
   t.secs  = (time_t)(timestamp / 1000000);
-  t.nsecs = (int)((timestamp - 1000000 * t.secs) * 1000);
+  t.nsecs = (int)((timestamp % 1000000) * 1000);
   proto_tree_add_time(componentstatusprotocol_tree, hf_message_sender_timestamp, message_tvb, 16, 8, &t);
 
   switch (tap_rec->type) {
