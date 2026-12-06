@@ -14,7 +14,10 @@
 #include <ui/qt/models/filter_validator.h>
 #include <ui/qt/models/filter_completer.h>
 
+#include <QAbstractItemView>
+#include <QKeyEvent>
 #include <QPainter>
+#include <QScrollBar>
 #include <QStyle>
 #include <QStyleOptionFrame>
 #include <QTimer>
@@ -195,6 +198,17 @@ void FilterEdit::validateNow()
     }
     setState(mapped);
     emit validated();
+}
+
+void FilterEdit::keyPressEvent(QKeyEvent *event)
+{
+    QLineEdit::keyPressEvent(event);
+    if (completer_ && completer_->popup()->isVisible()) {
+        QRect cr = cursorRect();
+        cr.setWidth(completer_->popup()->sizeHintForColumn(0)
+                    + completer_->popup()->verticalScrollBar()->sizeHint().width());
+        completer_->complete(cr);
+    }
 }
 
 // invalid indicator

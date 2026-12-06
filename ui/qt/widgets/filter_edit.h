@@ -119,6 +119,7 @@ protected:
      */
     void setState(SyntaxState state);
 
+    void keyPressEvent(QKeyEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
     /** @brief True while a debounced validation is queued, i.e. state() is stale. */
