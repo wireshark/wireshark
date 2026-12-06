@@ -141362,6 +141362,22 @@ class TestDissectRtps:
             assert rows == ['206\t1\tDATA -> InstanceStateDataResponse',
                             '209\t1\tDATA -> InstanceStateDataResponse']
 
+    def test_rtps_short_last_fragment(self, cmd_tshark, result_file, test_env):
+        '''A 10-octet sample in fragments of 8: the last DATA_FRAG holds
+        2 octets, is the last submessage and has octetsToNextHeader 0.
+        It is valid and is reassembled, in one and two passes (#20971).'''
+        def data_frag(frag_number, data, octets_to_next_header):
+            body = struct.pack('<HH', 0, 28) + struct.pack('>II', 0, 0x00000102)
+            body += struct.pack('<iIIHHI', 0, 1, frag_number, 1, 8, 10) + data
+            return (b'RTPS\x02\x05\x01\x01' + self.PREFIX
+                    + struct.pack('<BBH', 0x16, 0x01, octets_to_next_header) + body)
+        frames = [data_frag(1, b'\x00\x01\x00\x00abcd', 40), data_frag(2, b'ef', 0)]
+        for passes in ((), ('-2',)):
+            out = self._repro(cmd_tshark, result_file, test_env, 'rtps_short_frag.pcap',
+                              frames, *passes, '-Tfields', '-eframe.number',
+                              '-ertps.reassembled.length', '-e_ws.expert.severity')
+            assert out.splitlines() == ['1\t\t', '2\t10\t']
+
     def test_rtps_typecode_overlap(self, cmd_tshark, result_file, test_env):
         '''A typecode whose struct members overlap (all members share one
         nested struct) is rejected instead of costing members^depth work.'''

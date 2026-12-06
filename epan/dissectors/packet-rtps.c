@@ -16532,12 +16532,15 @@ static void dissect_RTPS_DATA_FRAG_kind(tvbuff_t *tvb, packet_info *pinfo, uint8
   octet_item = proto_tree_add_item(tree, hf_rtps_sm_octets_to_next_header, tvb,
                         offset + 2, 2, encoding);
 
-  /* Calculates the minimum length for this submessage
+  /* Calculates the minimum length for this submessage: the 32 octets of
+   * fixed fields and at least one octet of serializedData. The last
+   * fragment of a sample can be shorter than 4 octets, and it need not
+   * be padded when the DATA_FRAG is the last submessage of the message.
    * RTPS_DATA_FRAG_SESSION len = RTPS_DATA_FRAG len + 8 (extra virtualSequenceNum field).
    */
   min_len = (is_session)
-        ? 44
-        : 36;
+        ? 41
+        : 33;
   if ((flags & FLAG_RTPS_DATA_FRAG_Q) != 0) min_len += 4;
 
   if (octets_to_next_header < min_len) {
