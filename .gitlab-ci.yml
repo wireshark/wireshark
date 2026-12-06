@@ -19,8 +19,10 @@ variables:
   # https://gitlab.com/gitlab-org/gitlab-runner/-/issues/3460
   # In the mean time, fetching the last 5000 commits does the job.
   # Ensure that all variables are string
-  GIT_DEPTH: "1"
-  GIT_FETCH_EXTRA_FLAGS: "--depth=5000"
+  # Fetch everything for now, since we have more than 5000 commits since 5.1.0rc0.
+  # GIT_DEPTH: "1"
+  # GIT_FETCH_EXTRA_FLAGS: "--depth=5000"
+  GIT_DEPTH: "0"
   CCACHE_DIR: "${CI_PROJECT_DIR}/ccache"
   # The Qt versions that we ship in the development installers.
   WINDOWS_QT_VERSION: "6.12.1"
