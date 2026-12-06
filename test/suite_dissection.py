@@ -153463,6 +153463,17 @@ class TestDissectSomeip:
             '1\t', '2\tNumber of items (1) outside limit 2-3',
             '3\tNumber of items (5) outside limit 2-3']
 
+    def test_someip_udp_message_after_classic_pdu(self, cmd_tshark, test_env, tmp_path):
+        '''A datagram with an AUTOSAR classic PDU (only an ID and a length,
+        here with 8 zero octets of data) and then two SOME/IP messages. The
+        dissector uses the length field to find each message in UDP.'''
+        classic = struct.pack('>II', 0x00000abc, 8) + bytes(8)
+        cap = tmp_path / 'someip.pcap'
+        cap.write_bytes(self.pcap([classic + self.message(1, b'one') + self.message(2, b'two!')]))
+        stdout = subprocess.check_output((cmd_tshark, '-r', str(cap), '-d', 'udp.port==30501,someip',
+                '-Tfields', '-esomeip.methodid'), encoding='utf-8', env=test_env, timeout=120)
+        assert stdout.splitlines() == ['0x0abc,0x0001,0x0002']
+
     def test_someip_tp_keys_differ_in_type_and_version(self, cmd_tshark, capture_file, test_env):
         '''someip_tp_keys.pcap.gz (Exported PDU): three SOME/IP-TP messages
         with the same service, method, client and session ID that differ
