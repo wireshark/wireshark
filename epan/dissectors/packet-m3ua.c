@@ -746,12 +746,11 @@ static const value_string v567_status_type_info_values[] = {
 static void
 dissect_v567_status_parameter(tvbuff_t *parameter_tvb, proto_tree *parameter_tree, proto_item *parameter_item)
 {
-  uint16_t status_type, status_info;
+  unsigned status_type; // if uint16_t we'd have to cast below due to promotion
+  uint16_t status_info;
 
-  status_type = tvb_get_ntohs(parameter_tvb, STATUS_TYPE_OFFSET);
+  proto_tree_add_item_ret_uint(parameter_tree, hf_status_type, parameter_tvb, STATUS_TYPE_OFFSET, STATUS_TYPE_LENGTH, ENC_BIG_ENDIAN, &status_type);
   status_info = tvb_get_ntohs(parameter_tvb, STATUS_INFO_OFFSET);
-
-  proto_tree_add_item(parameter_tree, hf_status_type, parameter_tvb, STATUS_TYPE_OFFSET, STATUS_TYPE_LENGTH, ENC_BIG_ENDIAN);
   proto_tree_add_uint_format_value(parameter_tree, hf_status_info, parameter_tvb, STATUS_INFO_OFFSET, STATUS_INFO_LENGTH, status_info,
                              "%s (%u)", val_to_str_const(status_type * 256 * 256 + status_info, v567_status_type_info_values, "unknown"), status_info);
 
@@ -771,12 +770,11 @@ static const value_string status_type_info_values[] = {
 static void
 dissect_status_parameter(tvbuff_t *parameter_tvb, proto_tree *parameter_tree, proto_item *parameter_item)
 {
-  uint16_t status_type, status_info;
+  unsigned status_type; // if uint16_t we'd have to cast below due to promotion
+  uint16_t status_info;
 
-  status_type = tvb_get_ntohs(parameter_tvb, STATUS_TYPE_OFFSET);
+  proto_tree_add_item_ret_uint(parameter_tree, hf_status_type, parameter_tvb, STATUS_TYPE_OFFSET, STATUS_TYPE_LENGTH, ENC_BIG_ENDIAN, &status_type);
   status_info = tvb_get_ntohs(parameter_tvb, STATUS_INFO_OFFSET);
-
-  proto_tree_add_item(parameter_tree, hf_status_type, parameter_tvb, STATUS_TYPE_OFFSET, STATUS_TYPE_LENGTH, ENC_BIG_ENDIAN);
   proto_tree_add_uint_format_value(parameter_tree, hf_status_info, parameter_tvb, STATUS_INFO_OFFSET, STATUS_INFO_LENGTH, status_info,
                              "%s (%u)", val_to_str_const(status_type * 256 * 256 + status_info, status_type_info_values, "unknown"), status_info);
 
