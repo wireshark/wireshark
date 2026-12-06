@@ -27,8 +27,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDesktopServices>
+#include <QMap>
 #include <QMenu>
+#include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QToolButton>
+#include <QUrl>
 
 ExportObjectDialog::ExportObjectDialog(QWidget &parent, CaptureFile &cf, register_eo_t* eo) :
     WiresharkDialog(parent, cf),
@@ -107,14 +111,10 @@ ExportObjectDialog::~ExportObjectDialog()
 
 void ExportObjectDialog::currentHasChanged(const QModelIndex &current)
 {
+    updatePreviewButton(current);
     if (current.isValid())
     {
         QModelIndex sibl = current.sibling(current.row(), ExportObjectModel::colPacket);
-        if (eo_ui_->buttonBox->button(QDialogButtonBox::Open))
-        {
-            QString mime_type = sibl.sibling(current.row(), ExportObjectModel::colContent).data().toString();
-            eo_ui_->buttonBox->button(QDialogButtonBox::Open)->setEnabled(mimeTypeIsPreviewable(mime_type));
-        }
         mainApp->gotoFrame(sibl.data().toInt());
     }
 }
@@ -129,18 +129,75 @@ void ExportObjectDialog::selectionHasChanged(const QItemSelection &)
     }
 }
 
-bool ExportObjectDialog::mimeTypeIsPreviewable(QString mime_type)
+// The suffix to give the file of a previewed object, or an empty string if
+// objects of the MIME type can't be previewed.
+QString ExportObjectDialog::previewSuffix(const QString &mime_type)
 {
-    // XXX This excludes everything except HTTP. Maybe that's a good thing?
-    // Take care when adding to this, e.g. text/html or image/svg might contain JavaScript.
-    QStringList previewable_mime_types = QStringList()
-            << "text/plain"
-            << "image/gif" << "image/jpeg" << "image/png";
+    // The type is found from the content, so this applies to objects from
+    // any protocol, whatever content type they're advertised as (e.g., the
+    // source of a text/css or application/javascript object can be shown
+    // as text/plain.) The file is named with the suffix for the type here,
+    // so it's opened by the program for that suffix, not the type that the
+    // packets claim. Take care when adding to this, e.g. text/html or
+    // image/svg+xml might contain JavaScript.
+    static const QMap<QString, QString> previewable_mime_types = {
+        { QStringLiteral("text/plain"), QStringLiteral("txt") },
+        { QStringLiteral("image/gif"), QStringLiteral("gif") },
+        { QStringLiteral("image/jpeg"), QStringLiteral("jpg") },
+        { QStringLiteral("image/png"), QStringLiteral("png") },
+    };
 
-    if (previewable_mime_types.contains(mime_type)) {
-        return true;
+    return previewable_mime_types.value(mime_type);
+}
+
+bool ExportObjectDialog::mimeTypeIsPreviewable(const QString &mime_type)
+{
+    return !previewSuffix(mime_type).isEmpty();
+}
+
+// The MIME type of an object, found from its content. The file name and the
+// content type in the list both come from the packets, so they aren't used.
+QString ExportObjectDialog::contentMimeType(const export_object_entry_t *entry)
+{
+    // The magic rules only look at the start of the data, so they take the
+    // same time for a large object. As extra hardening, we limit the size
+    // ourselves. (::fromRawData does not copy the data.)
+    QByteArray data = QByteArray::fromRawData(reinterpret_cast<const char *>(entry->payload_data),
+                                              static_cast<qsizetype>(qMin(entry->payload_len, size_t(16384))));
+
+    return QMimeDatabase().mimeTypeForData(data).name();
+}
+
+export_object_entry_t *ExportObjectDialog::entryForIndex(const QModelIndex &proxyIndex)
+{
+    QModelIndex index = proxyModel_.mapToSource(proxyIndex);
+    if (!index.isValid())
+        return nullptr;
+
+    return model_.objectEntry(index.row());
+}
+
+void ExportObjectDialog::updatePreviewButton(const QModelIndex &current)
+{
+    QPushButton *preview_bt = eo_ui_->buttonBox->button(QDialogButtonBox::Open);
+    if (!preview_bt)
+        return;
+
+    export_object_entry_t *entry = entryForIndex(current);
+    if (entry == nullptr) {
+        preview_bt->setEnabled(false);
+        preview_bt->setToolTip(QString());
+        return;
     }
-    return false;
+
+    QString mime_type = contentMimeType(entry);
+    if (mimeTypeIsPreviewable(mime_type)) {
+        preview_bt->setEnabled(true);
+        preview_bt->setToolTip(QString());
+    } else {
+        preview_bt->setEnabled(false);
+        preview_bt->setToolTip(tr("Objects with this content (%1) can't be previewed. Save the object to open it.").arg(mime_type));
+    }
 }
 
 void ExportObjectDialog::modelDataChanged(const QModelIndex&, int from, int to)
@@ -181,6 +238,7 @@ void ExportObjectDialog::modelRowsReset()
 
     if (save_bt_) save_bt_->setEnabled(false);
     if (save_all_bt_) save_all_bt_->setEnabled(false);
+    updatePreviewButton(QModelIndex());
 }
 
 void ExportObjectDialog::show()
@@ -253,22 +311,8 @@ void ExportObjectDialog::on_buttonBox_clicked(QAbstractButton *button)
         saveAllEntries();
         break;
     case QDialogButtonBox::Open:
-    {
-        QString temp;
-        saveCurrentEntry(&temp);
-
-        if (temp.length() > 0) {
-            QMimeDatabase mime_db;
-            QMimeType mime_type = mime_db.mimeTypeForFile(temp, QMimeDatabase::MatchContent);
-            if (mimeTypeIsPreviewable(mime_type.name())) {
-                QDesktopServices::openUrl(QUrl(QStringLiteral("file:///").append(temp), QUrl::TolerantMode));
-            } else {
-                desktop_show_in_folder(temp);
-            }
-
-        }
+        previewCurrentEntry();
         break;
-    }
     default: // Help, Cancel
         break;
     }
@@ -286,7 +330,7 @@ void ExportObjectDialog::uniqueToggled(bool checked)
     proxyModel_.setUniqueFilter(checked);
 }
 
-void ExportObjectDialog::saveEntry(const QModelIndex &proxyIndex, QString *tempFile)
+void ExportObjectDialog::saveEntry(const QModelIndex &proxyIndex)
 {
     if (!proxyIndex.isValid())
         return;
@@ -300,27 +344,69 @@ void ExportObjectDialog::saveEntry(const QModelIndex &proxyIndex, QString *tempF
         return;
 
     QString file_name;
-    if (!tempFile)
-    {
-        GString *safe_filename = eo_massage_str(entry_filename.toUtf8().constData(), EXPORT_OBJECT_MAXFILELEN, 0);
-        file_name = WiresharkFileDialog::getSaveFileName(this, mainApp->windowTitleString(tr("Save Object As…")),
-                                                safe_filename->str);
-        g_string_free(safe_filename, TRUE);
-    } else {
-        QString path = QDir::tempPath().append("/").append(entry_filename);
-        /* This means, the system must remove the file! */
-        file_name = path;
-        if (QFileInfo::exists(path))
-            QFile::remove(path);
-        *tempFile = path;
-    }
+    GString *safe_filename = eo_massage_str(entry_filename.toUtf8().constData(), EXPORT_OBJECT_MAXFILELEN, 0);
+    file_name = WiresharkFileDialog::getSaveFileName(this, mainApp->windowTitleString(tr("Save Object As…")),
+                                            safe_filename->str);
+    g_string_free(safe_filename, TRUE);
 
     model_.saveEntry(index, file_name);
 }
 
-void ExportObjectDialog::saveCurrentEntry(QString *tempFile)
+// A private directory (only accessible by the user on UN*X) for the files of
+// previewed objects. It's removed with its contents when Wireshark exits,
+// not when the dialog is closed, as the files are opened by other programs
+// after QDesktopServices::openUrl() returns.
+static QTemporaryDir *previewDir()
 {
-    saveEntry(eo_ui_->objectTree->currentIndex(), tempFile);
+    static QTemporaryDir preview_dir(QDir::tempPath() + QStringLiteral("/wireshark_preview_XXXXXX"));
+
+    return preview_dir.isValid() ? &preview_dir : nullptr;
+}
+
+void ExportObjectDialog::previewCurrentEntry()
+{
+    export_object_entry_t *entry = entryForIndex(eo_ui_->objectTree->currentIndex());
+    if (entry == nullptr)
+        return;
+
+    // The program that opens the file is chosen by the desktop environment,
+    // from the file name extension on Windows and macOS. A file with an
+    // extension such as .bat or .js might be run instead of opened even if
+    // its content is text/plain (or something matching an image type, as
+    // some interpreters skip leading data.) Name the file ourselves, with
+    // the suffix for the type found from the content.
+    //
+    // The Preview button is only enabled for content that can be previewed,
+    // but check again, in case the current entry changed without updating it.
+    QString mime_type = contentMimeType(entry);
+    QString suffix = previewSuffix(mime_type);
+    if (suffix.isEmpty()) {
+        QMessageBox::information(this, mainApp->windowTitleString(tr("Preview")),
+                                 tr("Objects with this content (%1) can't be previewed. Save the object to open it.").arg(mime_type));
+        return;
+    }
+
+    QByteArray data = QByteArray::fromRawData(reinterpret_cast<const char *>(entry->payload_data),
+                                              static_cast<qsizetype>(entry->payload_len));
+
+    QTemporaryDir *preview_dir = previewDir();
+    if (preview_dir == nullptr) {
+        QMessageBox::warning(this, mainApp->windowTitleString(tr("Preview")),
+                             tr("Unable to create a temporary directory for the preview."));
+        return;
+    }
+
+    QTemporaryFile preview_file(preview_dir->filePath(QStringLiteral("preview_XXXXXX.") + suffix));
+    preview_file.setAutoRemove(false);
+    if (!preview_file.open() || preview_file.write(data) != data.size()) {
+        QMessageBox::warning(this, mainApp->windowTitleString(tr("Preview")),
+                             tr("Unable to write the preview file: %1").arg(preview_file.errorString()));
+        preview_file.remove();
+        return;
+    }
+    preview_file.close();
+
+    QDesktopServices::openUrl(QUrl::fromLocalFile(preview_file.fileName()));
 }
 
 void ExportObjectDialog::saveEntries(const QModelIndexList &proxyIndices)
