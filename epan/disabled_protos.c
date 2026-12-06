@@ -21,30 +21,41 @@
 #include <wsutil/filesystem.h>
 #include <epan/proto.h>
 #include <epan/packet.h>
+#include "epan/dissectors/dissectors.h"
 
 #include "disabled_protos.h"
 #include <wsutil/file_util.h>
 #include <wsutil/report_message.h>
 #include <wsutil/wslog.h>
+#include <wsutil/json_dumper.h>
+#include <wsutil/wsjson.h>
 
-#define ENABLED_PROTOCOLS_FILE_NAME     "enabled_protos"
-#define DISABLED_PROTOCOLS_FILE_NAME    "disabled_protos"
-#define HEURISTICS_FILE_NAME            "heuristic_protos"
+#define ENABLED_PROTOCOLS_FILE_NAME     "enabled_protos.jsonc"
+#define DISABLED_PROTOCOLS_FILE_NAME    "disabled_protos.jsonc"
+#define HEURISTICS_FILE_NAME            "heuristic_protos.jsonc"
+#define OMITTED_DISSECTORS_FILE_NAME    "omitted_dissectors.jsonc"
 
 /*
  * Item in a list of disabled protocols.
  */
 typedef struct {
-  char *name;		/* protocol name */
+  char *name;           /* protocol name */
 } protocol_def;
 
 /*
  * Item in a list of heuristic dissectors and their enabled state.
  */
 typedef struct {
-  char *name;		/* heuristic short name */
-  bool enabled;	/* heuristic enabled */
+  char *name;           /* heuristic short name */
+  bool enabled;         /* heuristic enabled */
 } heur_protocol_def;
+
+/*
+ * Item in a list of disabled dissectors.
+ */
+typedef struct {
+  char* register_routine_name;     /* register routine name */
+} dissector_reg_def;
 
 /*
  * List of disabled protocols
@@ -61,6 +72,14 @@ static GList *enabled_protos;
  * Use the same list for Global and personal files
  */
 static GList *disabled_heuristics;
+
+/*
+ * List of dissectors to not run register and handoff routines for.
+ * This is used to disable dissectors
+ * More than one protocol may be dissabled depending on the dissector's register routine
+ * Use the same list for Global and personal files
+ */
+//static GList* do_not_register_list;
 
 static bool unsaved_changes;
 
@@ -176,6 +195,13 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
     g_free(ff_path_new);
     return;
   }
+  /* json */
+  json_dumper dumper = {
+    .output_file = ff,
+    .flags = JSON_DUMPER_FLAGS_PRETTY_PRINT,
+  };
+
+  json_dumper_begin_array(&dumper);
 
   /* Iterate over all the protocols */
   for (i = proto_get_first_protocol(&cookie); i != -1;
@@ -190,6 +216,7 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
       continue;
 
     if (first) {
+      fprintf(ff, "// This file was created by %s. Edit with care.\n", app_env_var_prefix);
       if (header_comment != NULL) {
         /* Write out a comment explaining what the file is */
         fprintf(ff, "%s\n", header_comment);
@@ -198,8 +225,12 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
     }
 
     /* Write out the protocol name. */
-    fprintf(ff, "%s\n", proto_get_protocol_filter_name(i));
+    json_dumper_value_string(&dumper, proto_get_protocol_filter_name(i));
   }
+
+  json_dumper_end_array(&dumper);
+
+  json_dumper_finish(&dumper);
 
   if (fclose(ff) == EOF) {
     *pref_path_return = ff_path;
@@ -244,117 +275,191 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
   g_free(ff_path);
 }
 
-static int
-read_protos_list_file(const char *ff_path, FILE *ff, GList **flp)
+/*
+ * Write out a list of protocols based on condition
+ *
+ * On success, "*pref_path_return" is set to NULL.
+ * On error, "*pref_path_return" is set to point to the pathname of
+ * the file we tried to read - it should be freed by our caller -
+ * and "*errno_return" is set to the error.
+ */
+static void
+save_dissectors_list(char** pref_path_return, int* errno_return, const char* filename,
+  const char* app_env_var_prefix)
 {
-  protocol_def *prot;
-  int         c;
-  char       *prot_name;
-  int         prot_name_len;
-  int         prot_name_index;
-  int         line = 1;
-  bool        in_comment = false;
+  char* ff_path, * ff_path_new;
+  FILE* ff;
 
+  *pref_path_return = NULL;     /* assume no error */
 
-  /* Allocate the protocol name buffer. */
-  prot_name_len = INIT_BUF_SIZE;
-  prot_name = (char *)g_malloc(prot_name_len + 1);
+  ff_path = get_persconffile_path(filename, true, app_env_var_prefix);
 
-  for (line = 1; ; line++) {
-    /* Lines in a protocol file contain the "filter name" of a protocol
-       to be enabled or disabled. */
+  /* Write to "XXX.new", and rename if that succeeds.
+     That means we don't trash the file if we fail to write it out
+     completely. */
+  ff_path_new = ws_strdup_printf("%s.new", ff_path);
 
-    /* Skip over leading white space, if any. */
-    while ((c = ws_getc_unlocked(ff)) != EOF && g_ascii_isspace(c)) {
-      if (c == '\n') {
-        /* Blank line. */
-        continue;
-      }
+  if ((ff = ws_fopen(ff_path_new, "w")) == NULL) {
+    *pref_path_return = ff_path;
+    *errno_return = errno;
+    g_free(ff_path_new);
+    return;
+  }
+  /* json */
+  json_dumper dumper = {
+    .output_file = ff,
+    .flags = JSON_DUMPER_FLAGS_PRETTY_PRINT,
+  };
+
+  fprintf(ff, "// This file was created by %s. Edit with care.\n", app_env_var_prefix);
+
+  json_dumper_begin_array(&dumper);
+
+  /* Iterate over all the dissectors */
+  for (unsigned long i = 0; i < dissector_reg_proto_count; i++) {
+    if (!dissector_reg_proto[i].do_register) {
+      /* Write out the protocol name. */
+      json_dumper_value_string(&dumper, dissector_reg_proto[i].cb_name);
     }
+  }
+  json_dumper_end_array(&dumper);
 
-    if (c == EOF) {
-      if (ferror(ff))
-        goto error;     /* I/O error */
-      else
-        break;  /* Nothing more to read */
-    }
-    ungetc(c, ff);      /* Unread the non-white-space character. */
+  json_dumper_finish(&dumper);
 
-    /* Get the name of the protocol. */
-    prot_name_index = 0;
-    for (;;) {
-      c = ws_getc_unlocked(ff);
-      if (c == EOF)
-        break;  /* End of file, or I/O error */
-      if (g_ascii_isspace(c))
-        break;  /* Trailing white space, or end of line. */
-      if (c == '#') {
-        in_comment = true;
-        break;  /* Start of comment, running to end of line. */
-      }
-      /* Add this character to the protocol name string. */
-      if (prot_name_index >= prot_name_len) {
-        /* protocol name buffer isn't long enough; double its length. */
-        prot_name_len *= 2;
-        prot_name = (char *)g_realloc(prot_name, prot_name_len + 1);
-      }
-      prot_name[prot_name_index] = c;
-      prot_name_index++;
-    }
+  if (fclose(ff) == EOF) {
+    *pref_path_return = ff_path;
+    *errno_return = errno;
+    ws_unlink(ff_path_new);
+    g_free(ff_path_new);
+    return;
+  }
 
-    if (g_ascii_isspace(c) && c != '\n') {
-      /* Skip over trailing white space. */
-      while ((c = ws_getc_unlocked(ff)) != EOF && c != '\n' && g_ascii_isspace(c))
-        ;
-      if (c != EOF && c != '\n' && c != '#') {
-        /* Non-white-space after the protocol name; warn about it,
-           in case we come up with a reason to use it. */
-        ws_warning("'%s' line %d has extra stuff after the protocol name.",
-                  ff_path, line);
-      }
-    }
-    if (c != EOF && c != '\n' && in_comment == true) {
-      /* Skip to end of line. */
-      while ((c = ws_getc_unlocked(ff)) != EOF && c != '\n')
-        ;
-    }
+#ifdef _WIN32
+  /* ANSI C doesn't say whether "rename()" removes the target if it
+     exists; the Win32 call to rename files doesn't do so, which I
+     infer is the reason why the MSVC++ "rename()" doesn't do so.
+     We must therefore remove the target file first, on Windows.
 
-    if (c == EOF) {
-      if (ferror(ff))
-        goto error;     /* I/O error */
-      else {
-        /* EOF, not error; no newline seen before EOF */
-        ws_warning("'%s' line %d doesn't have a newline.", ff_path,
-                  line);
-      }
-      break;    /* nothing more to read */
-    }
+     XXX - ws_rename() should be ws_stdio_rename() on Windows,
+     and ws_stdio_rename() uses MoveFileEx() with MOVEFILE_REPLACE_EXISTING,
+     so it should remove the target if it exists, so this stuff
+     shouldn't be necessary.  Perhaps it dates back to when we were
+     calling rename(), with that being a wrapper around Microsoft's
+     _rename(), which didn't remove the target. */
+  if (ws_remove(ff_path) < 0 && errno != ENOENT) {
+    /* It failed for some reason other than "it's not there"; if
+       it's not there, we don't need to remove it, so we just
+       drive on. */
+    *pref_path_return = ff_path;
+    *errno_return = errno;
+    ws_unlink(ff_path_new);
+    g_free(ff_path_new);
+    return;
+  }
+#endif
 
-    if (in_comment) {
-      in_comment = false;
+  if (ws_rename(ff_path_new, ff_path) < 0) {
+    *pref_path_return = ff_path;
+    *errno_return = errno;
+    ws_unlink(ff_path_new);
+    g_free(ff_path_new);
+    return;
+  }
+  g_free(ff_path_new);
+  g_free(ff_path);
+}
+
+static int
+read_names_array_file(const char* path, FILE* f, GList** flp)
+{
+  long        size;
+  char* buf;
+  size_t      nread;
+  int         num_tokens;
+  jsmntok_t* tokens;
+  int         array_len;
+  jsmntok_t* element;
+  dissector_reg_def* dissector_reg;
+
+  if (fseek(f, 0, SEEK_END) == -1) {
+    return errno;
+  }
+  size = ftell(f);
+  if (size < 0) {
+    return errno;
+  }
+  if (fseek(f, 0, SEEK_SET) == -1) {
+    return errno;
+  }
+  if (size == 0) {
+    return 0;
+  }
+
+  buf = (char*)g_malloc(size + 1);
+  nread = fread(buf, 1, size, f);
+  if (ferror(f)) {
+    int ret = errno;
+    g_free(buf);
+    return ret;
+  }
+  buf[nread] = '\0';
+
+  if (!json_strip_jsonc_comments(buf)) {
+    report_warning("Error parsing name array file\n\"%s\": unterminated block comment.", path);
+    g_free(buf);
+    return 0;
+  }
+
+  num_tokens = json_parse(buf, NULL, 0);
+  if (num_tokens == 0) {
+    /* Only comments and whitespace: a valid, empty rule list. */
+    g_free(buf);
+    return 0;
+  }
+  if (num_tokens < 0) {
+    report_warning("Error parsing name array file\n\"%s\": invalid JSON.", path);
+    g_free(buf);
+    return 0;
+  }
+
+  tokens = g_new(jsmntok_t, num_tokens);
+  if (json_parse(buf, tokens, num_tokens) <= 0 || tokens[0].type != JSMN_ARRAY) {
+    report_warning("Error parsing name array file\n\"%s\": invalid JSON.", path);
+    g_free(tokens);
+    g_free(buf);
+    return 0;
+  }
+
+  array_len = json_get_array_len(&tokens[0]);
+  element = json_get_array_index(&tokens[0], 0);
+
+  for (int i = 0; i < array_len; i++, element = json_get_next_object(element)) {
+    char* name;
+
+    if (element->type != JSMN_STRING) {
       continue;
     }
 
-    /* Null-terminate the protocol name. */
-    if (prot_name_index >= prot_name_len) {
-      /* protocol name buffer isn't long enough; double its length. */
-      prot_name_len *= 2;
-      prot_name = (char *)g_realloc(prot_name, prot_name_len + 1);
+    name = g_strndup(&buf[element->start], (gsize)(element->end - element->start));
+    g_warning("name=%s", name);
+    if (!json_decode_string_inplace(name)) {
+      g_free(name);
+      continue;
     }
-    prot_name[prot_name_index] = '\0';
-
     /* Add the new protocol to the list of disabled protocols */
-    prot         = g_new(protocol_def, 1);
-    prot->name   = g_strdup(prot_name);
-    *flp = g_list_append(*flp, prot);
-  }
-  g_free(prot_name);
-  return 0;
+    dissector_reg = g_new(dissector_reg_def, 1);
+    dissector_reg->register_routine_name = g_strdup(name);
+    *flp = g_list_append(*flp, dissector_reg);
 
-error:
-  g_free(prot_name);
-  return errno;
+    g_free(name);
+  }
+
+  g_free(tokens);
+  g_free(buf);
+  return 0;
 }
+
+
 
 /*
  * Read in global and personal versions of a list of protocols.
@@ -393,7 +498,7 @@ read_protos_list(char **gpath_return, int *gopen_errno_return,
   *gpath_return = NULL;
   if ((ff = ws_fopen(gff_path, "r")) != NULL) {
     /* We succeeded in opening it; read it. */
-    err = read_protos_list_file(gff_path, ff, protos_list);
+    err = read_names_array_file(gff_path, ff, protos_list);
     if (err != 0) {
       /* We had an error reading the file; return the errno and the
          pathname, so our caller can report the error. */
@@ -422,7 +527,7 @@ read_protos_list(char **gpath_return, int *gopen_errno_return,
   *path_return = NULL;
   if ((ff = ws_fopen(ff_path, "r")) != NULL) {
     /* We succeeded in opening it; read it. */
-    err = read_protos_list_file(ff_path, ff, protos_list);
+    err = read_names_array_file(ff_path, ff, protos_list);
     if (err != 0) {
       /* We had an error reading the file; return the errno and the
          pathname, so our caller can report the error. */
@@ -444,6 +549,7 @@ read_protos_list(char **gpath_return, int *gopen_errno_return,
       g_free(ff_path);
   }
 }
+
 
 /************************************************************************
  * Disabling dissectors
@@ -556,121 +662,117 @@ set_disabled_heur_dissector_list(void)
 
 }
 
+/*
+ * [
+ *   { "Heuristic dissector short name": {
+ *       "enabled": "<boolean value>",
+ *     }
+ *   }
+ * ]
+*/
 static int
 read_heur_dissector_list_file(const char *ff_path, FILE *ff, GList **flp)
 {
   heur_protocol_def *heur;
-  int         c;
-  char       *heuristic_name;
-  int         heuristic_name_len;
-  int         name_index;
-  bool        parse_enabled;
-  bool        enabled;
-  int         line = 1;
+  long        size;
+  char* buf;
+  size_t      nread;
+  int         num_tokens;
+  jsmntok_t* tokens;
+  int         array_len;
+  jsmntok_t* element;
 
+  if (fseek(ff, 0, SEEK_END) == -1) {
+    return errno;
+  }
+  size = ftell(ff);
+  if (size < 0) {
+    return errno;
+  }
+  if (fseek(ff, 0, SEEK_SET) == -1) {
+    return errno;
+  }
+  if (size == 0) {
+    return 0;
+  }
 
-  /* Allocate the protocol name buffer. */
-  heuristic_name_len = INIT_BUF_SIZE;
-  heuristic_name = (char *)g_malloc(heuristic_name_len + 1);
+  buf = (char*)g_malloc(size + 1);
+  nread = fread(buf, 1, size, ff);
+  if (ferror(ff)) {
+    int ret = errno;
+    g_free(buf);
+    return ret;
+  }
+  buf[nread] = '\0';
 
-  for (line = 1; ; line++) {
-    /* Lines in a disabled protocol file contain the "filter name" of
-       a protocol to be disabled. */
+  if (!json_strip_jsonc_comments(buf)) {
+    report_warning("Error parsing coloring rules file\n\"%s\": unterminated block comment.", ff_path);
+    g_free(buf);
+    return 0;
+  }
 
-    /* Skip over leading white space, if any. */
-    while ((c = ws_getc_unlocked(ff)) != EOF && g_ascii_isspace(c)) {
-      if (c == '\n') {
-        /* Blank line. */
-        continue;
-      }
+  num_tokens = json_parse(buf, NULL, 0);
+  if (num_tokens == 0) {
+    /* Only comments and whitespace: a valid, empty rule list. */
+    g_free(buf);
+    return 0;
+  }
+  if (num_tokens < 0) {
+    /*
+     * Not JSON at all. For the personal and global rule files that is
+     * an error the user must see, since none of the file's rules are
+     * used. An imported file may be in the legacy format, which never
+     * parses as JSON, so it just yields no rules here.
+     */
+    report_warning("Error parsing coloring rules file\n\"%s\": invalid JSON.", ff_path);
+    g_free(buf);
+    return 0;
+  }
+
+  tokens = g_new(jsmntok_t, num_tokens);
+  if (json_parse(buf, tokens, num_tokens) <= 0 || tokens[0].type != JSMN_ARRAY) {
+    report_warning("Error parsing coloring rules file\n\"%s\": invalid JSON.", ff_path);
+    g_free(tokens);
+    g_free(buf);
+    return 0;
+  }
+
+  array_len = json_get_array_len(&tokens[0]);
+  element = json_get_array_index(&tokens[0], 0);
+
+  for (int i = 0; i < array_len; i++, element = json_get_next_object(element)) {
+    char* name;
+    bool        enabled = true;
+    jsmntok_t* name_tok, * properties_tok;
+
+    if (element->type != JSMN_OBJECT || element->size != 1) {
+      continue;
     }
 
-    if (c == EOF) {
-      if (ferror(ff))
-        goto error;     /* I/O error */
-      else
-        break;  /* Nothing more to read */
-    }
-    ungetc(c, ff);      /* Unread the non-white-space character. */
-
-    /* Get the name of the protocol. */
-    name_index = 0;
-    enabled = false;
-    parse_enabled = false;
-    for (;;) {
-      c = ws_getc_unlocked(ff);
-      if (c == EOF)
-        break;  /* End of file, or I/O error */
-      if (g_ascii_isspace(c))
-        break;  /* Trailing white space, or end of line. */
-      if (c == ',') {/* Separator for enable/disable */
-        parse_enabled = true;
-        continue;
-      }
-      if (c == '#')
-        break;  /* Start of comment, running to end of line. */
-      if (parse_enabled) {
-          enabled = ((c == '1') ? true : false);
-          break;
-      }
-      /* Add this character to the protocol name string. */
-      if (name_index >= heuristic_name_len) {
-        /* protocol name buffer isn't long enough; double its length. */
-        heuristic_name_len *= 2;
-        heuristic_name = (char *)g_realloc(heuristic_name, heuristic_name_len + 1);
-      }
-      heuristic_name[name_index] = c;
-      name_index++;
+    /* "<Heuristic dissector short name>": { ... } */
+    name_tok = element + 1;
+    properties_tok = name_tok + 1;
+    if (name_tok->type != JSMN_STRING || properties_tok->type != JSMN_OBJECT) {
+      continue;
     }
 
-    if (g_ascii_isspace(c) && c != '\n') {
-      /* Skip over trailing white space. */
-      while ((c = ws_getc_unlocked(ff)) != EOF && c != '\n' && g_ascii_isspace(c))
-        ;
-      if (c != EOF && c != '\n' && c != '#') {
-        /* Non-white-space after the protocol name; warn about it,
-           in case we come up with a reason to use it. */
-        ws_warning("'%s' line %d has extra stuff after the protocol name.",
-                  ff_path, line);
-      }
-    }
-    if (c != EOF && c != '\n') {
-      /* Skip to end of line. */
-      while ((c = ws_getc_unlocked(ff)) != EOF && c != '\n')
-        ;
+    name = g_strndup(&buf[name_tok->start], (gsize)(name_tok->end - name_tok->start));
+    if (!json_decode_string_inplace(name)) {
+      g_free(name);
+      continue;
     }
 
-    if (c == EOF) {
-      if (ferror(ff))
-        goto error;     /* I/O error */
-      else {
-        /* EOF, not error; no newline seen before EOF */
-        ws_warning("'%s' line %d doesn't have a newline.", ff_path,
-                  line);
-      }
-      break;    /* nothing more to read */
-    }
-
-    /* Null-terminate the protocol name. */
-    if (name_index >= heuristic_name_len) {
-      /* protocol name buffer isn't long enough; double its length. */
-      heuristic_name_len *= 2;
-      heuristic_name = (char *)g_realloc(heuristic_name, heuristic_name_len + 1);
-    }
-    heuristic_name[name_index] = '\0';
-
+    json_get_boolean(buf, properties_tok, "enabled", &enabled);
     /* Add the new protocol to the list of protocols */
-    heur         = g_new(heur_protocol_def, 1);
-    heur->name   = g_strdup(heuristic_name);
+    heur = g_new(heur_protocol_def, 1);
+    heur->name = g_strdup(name);
     heur->enabled = enabled;
     *flp = g_list_append(*flp, heur);
-  }
-  g_free(heuristic_name);
-  return 0;
 
-error:
-  g_free(heuristic_name);
-  return errno;
+    g_free(name);
+
+  }
+  return 0;
 }
 
 static void
@@ -753,14 +855,29 @@ heur_compare(const void *a, const void *b)
                 ((const heur_dtbl_entry_t *)b)->short_name);
 }
 
+/*
+ * [
+ *   { "Heuristic dissectors short name": {
+ *       "enabled": "<boolean value>",
+ *     }
+ *   }
+ * ]
+*/
 static void
 write_heur_dissector(void *data, void *user_data)
 {
   heur_dtbl_entry_t* dtbl_entry = (heur_dtbl_entry_t*)data;
-  FILE *ff = (FILE*)user_data;
+  json_dumper* dumper = (json_dumper*)user_data;
 
   /* Write out the heuristic short name and its enabled state */
-  fprintf(ff, "%s,%d\n", dtbl_entry->short_name, dtbl_entry->enabled ? 1 : 0);
+  json_dumper_begin_object(dumper);
+  json_dumper_set_member_name(dumper, dtbl_entry->short_name);
+  json_dumper_begin_object(dumper);
+  json_dumper_set_member_name_const(dumper, "enabled");
+  json_dumper_value_anyf(dumper, "%s", dtbl_entry->enabled ? "true" : "false");
+  json_dumper_end_object(dumper);
+  json_dumper_end_object(dumper);
+
 }
 
 static void
@@ -805,8 +922,16 @@ save_disabled_heur_dissector_list(const char* app_env_var_prefix, char **pref_pa
   /* Iterate over all the heuristic dissectors to sort them in alphabetical order by short name */
   dissector_all_heur_tables_foreach_table(sort_heur_dissector_tables, &sorted_heur_list, NULL);
 
+  json_dumper dumper = {
+   .output_file = ff,
+.   flags = JSON_DUMPER_FLAGS_PRETTY_PRINT,
+  };
+
   /* Write the list */
-  g_slist_foreach(sorted_heur_list, write_heur_dissector, ff);
+  json_dumper_begin_array(&dumper);
+  g_slist_foreach(sorted_heur_list, write_heur_dissector, &dumper);
+  json_dumper_end_array(&dumper);
+  json_dumper_finish(&dumper);
   g_slist_free(sorted_heur_list);
 
   if (fclose(ff) == EOF) {
@@ -1022,7 +1147,7 @@ save_enabled_and_disabled_lists(const char* app_env_var_prefix)
   }
 
   save_protos_list(&pf_path, &pf_save_errno, DISABLED_PROTOCOLS_FILE_NAME,
-                   NULL, app_env_var_prefix, disable_proto_list_check);
+   NULL, app_env_var_prefix, disable_proto_list_check);
   if (pf_path != NULL) {
     report_failure("Could not save to your disabled protocols file\n\"%s\": %s.",
                    pf_path, g_strerror(pf_save_errno));
@@ -1045,6 +1170,40 @@ save_enabled_and_disabled_lists(const char* app_env_var_prefix)
   if (pf_path != NULL) {
     report_failure("Could not save to your disabled heuristic protocol file\n\"%s\": %s.",
                    pf_path, g_strerror(pf_save_errno));
+    g_free(pf_path);
+    ok = false;
+  }
+
+  if (ok)
+    unsaved_changes = false;
+}
+
+/*
+ * Write out the lists of dissabled dissectors to the corresponding files.
+ * Report errors through the UI.
+ */
+void
+save_dissabled_dissectors_lists(const char* app_env_var_prefix)
+{
+  char* pf_dir_path;
+  char* pf_path;
+  int pf_save_errno;
+  bool ok = true;
+
+  /* Create the directory that holds personal configuration files, if
+     necessary.  */
+  if (create_persconffile_dir(app_env_var_prefix, &pf_dir_path) == -1) {
+    report_failure("Can't create directory\n\"%s\"\nfor disabled dissectors file: %s.",
+      pf_dir_path, g_strerror(errno));
+    g_free(pf_dir_path);
+    return;
+  }
+
+  save_dissectors_list(&pf_path, &pf_save_errno, OMITTED_DISSECTORS_FILE_NAME, app_env_var_prefix);
+  //save_dissectors_list(char** pref_path_return, int* errno_return, const char* filename, const char* app_env_var_prefix)
+  if (pf_path != NULL) {
+    report_failure("Could not save to your disabled dissectors file\n\"%s\": %s.",
+      pf_path, g_strerror(pf_save_errno));
     g_free(pf_path);
     ok = false;
   }
