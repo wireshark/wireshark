@@ -330,7 +330,16 @@ def read_git_archive(tagged_version_extra, untagged_version_extra):
     return repo_data
 
 
-def read_git_repo(src_dir, tagged_version_extra, untagged_version_extra):
+def run_git_describe(cmd):
+    # Exit with an error if git describe fails.
+    try:
+        return subprocess.check_output(cmd, universal_newlines=True).strip()
+    except (subprocess.CalledProcessError, OSError) as e:
+        sys.stderr.write(f'Error: "{" ".join(cmd)}" failed: {e}\n')
+        sys.exit(1)
+
+
+def read_git_repo(src_dir, tagged_version_extra, untagged_version_extra, set_release=False):
     # Reads metadata from the git repo for generating the version string
     # Returns the data in a dict
 
@@ -352,10 +361,12 @@ def read_git_repo(src_dir, tagged_version_extra, untagged_version_extra):
     git_last_changetime = subprocess.check_output(git_last_changetime_cmd, universal_newlines=True).strip()
 
     # Commits since last annotated tag.
+    # For releases (--set-release), omit --always so git describe fails if no matching tag exists.
+    always = '' if set_release else ' --always'
     # Output could be something like: v3.7.2rc0-64-g84d83a8292cb
     # Or g84d83a8292cb
-    git_describe_cmd = shlex.split(f'git --git-dir="{GIT_DIR}" describe --abbrev={GIT_ABBREV_LENGTH} --long --always --match "v[1-9]*"')
-    ws_git_description = subprocess.check_output(git_describe_cmd, universal_newlines=True).strip()
+    git_describe_cmd = shlex.split(f'git --git-dir="{GIT_DIR}" describe --abbrev={GIT_ABBREV_LENGTH} --long{always} --match "v[1-9]*"')
+    ws_git_description = run_git_describe(git_describe_cmd)
     parts = ws_git_description.split('-')
     if len(parts) > 1:
         ws_num_commits = int(parts[1])
@@ -368,8 +379,8 @@ def read_git_repo(src_dir, tagged_version_extra, untagged_version_extra):
     if match:
         ws_release_candidate = match.groups()[0]
 
-    git_describe_cmd = shlex.split(f'git --git-dir="{GIT_DIR}" describe --abbrev={GIT_ABBREV_LENGTH} --long --always --match "ssv[0-9]*"')
-    ss_git_description = subprocess.check_output(git_describe_cmd, universal_newlines=True).strip()
+    git_describe_cmd = shlex.split(f'git --git-dir="{GIT_DIR}" describe --abbrev={GIT_ABBREV_LENGTH} --long{always} --match "ssv[0-9]*"')
+    ss_git_description = run_git_describe(git_describe_cmd)
     parts = ss_git_description.split('-')
     if len(parts) > 1:
         ss_num_commits = int(parts[1])
@@ -433,11 +444,11 @@ def parse_versionstring(version_arg):
     return version_parts
 
 
-def read_repo_info(src_dir, tagged_version_extra, untagged_version_extra):
+def read_repo_info(src_dir, tagged_version_extra, untagged_version_extra, set_release=False):
     if IS_GIT_ARCHIVE:
         repo_data = read_git_archive(tagged_version_extra, untagged_version_extra)
     elif os.path.exists(src_dir + os.sep + '.git') and not os.path.exists(os.path.join(src_dir, '.git', 'svn')):
-        repo_data = read_git_repo(src_dir, tagged_version_extra, untagged_version_extra)
+        repo_data = read_git_repo(src_dir, tagged_version_extra, untagged_version_extra, set_release)
     else:
         raise MakeVersionError(src_dir + " does not appear to be a git repo or git archive!")
 
@@ -498,7 +509,7 @@ def main():
         repo_data['ss_version_minor'] = args.set_stratoshark_version[1]
         repo_data['ss_version_patch'] = args.set_stratoshark_version[2]
     else:
-        repo_data.update(read_repo_info(src_dir, args.tagged_version_extra, args.untagged_version_extra))
+        repo_data.update(read_repo_info(src_dir, args.tagged_version_extra, args.untagged_version_extra, args.set_release))
 
     set_vcs = not (args.set_release or set_version)
     VERSION_FILE = 'vcs_version.h'
