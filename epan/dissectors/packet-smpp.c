@@ -2644,10 +2644,12 @@ dissect_smpp_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data
     }
 
     /* Queue packet for Tap */
-    tap_rec = wmem_new0(pinfo->pool, smpp_tap_rec_t);
-    tap_rec->command_id = command_id;
-    tap_rec->command_status = command_status;
-    tap_queue_packet(smpp_tap, pinfo, tap_rec);
+    if (have_tap_listener(smpp_tap)) {
+        tap_rec = wmem_new0(pinfo->pool, smpp_tap_rec_t);
+        tap_rec->command_id = command_id;
+        tap_rec->command_status = command_status;
+        tap_queue_packet(smpp_tap, pinfo, tap_rec);
+    }
 
     return tvb_captured_length(tvb);
 }
@@ -2683,7 +2685,11 @@ dissect_smpp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
                 pdu_real_len = pdu_len;
             pdu_tvb = tvb_new_subset_length_caplen(tvb, offset, pdu_real_len, pdu_len);
             dissect_smpp_pdu(pdu_tvb, pinfo, tree, data);
-            offset += pdu_len;
+            /* Make sure the offset doesn't overflow. We already checked
+             * if pdu_len was zero. */
+            if (ckd_add(&offset, offset, pdu_len)) {
+                break;
+            }
         }
     }
 
