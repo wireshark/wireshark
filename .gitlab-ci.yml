@@ -14,15 +14,14 @@ stages:
   - fuzz-valgrind
 
 variables:
-  # Ensure that checkouts are a) fast and b) have a reachable tag. In a
-  # brighter, more glorious future we might be able to use --shallow-since:
-  # https://gitlab.com/gitlab-org/gitlab-runner/-/issues/3460
-  # In the mean time, fetching the last 5000 commits does the job.
-  # Ensure that all variables are string
-  # Fetch everything for now, since we have more than 5000 commits since 5.1.0rc0.
-  # GIT_DEPTH: "1"
-  # GIT_FETCH_EXTRA_FLAGS: "--depth=5000"
+  # Ensure that checkouts are a) fast and b) have a reachable tag.
+  # git for-each-ref --sort=-creatordate --count=1 --format='%(creatordate:short)' 'refs/tags/v*'
+  # v5.1.0rc0 = 2026-10-14
+  # GIT_FETCH_EXTRA_FLAGS: "--shallow-since=2026-10-14"
+  FF_USE_GIT_NATIVE_CLONE: true
+  GIT_STRATEGY: clone
   GIT_DEPTH: "0"
+  GIT_CLONE_EXTRA_FLAGS: "--shallow-since=2026-10-14"
   CCACHE_DIR: "${CI_PROJECT_DIR}/ccache"
   # The Qt versions that we ship in the development installers.
   WINDOWS_QT_VERSION: "6.12.1"
