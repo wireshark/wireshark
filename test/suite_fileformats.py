@@ -12,6 +12,7 @@ import gzip
 import hashlib
 import json
 import os.path
+import re
 import struct
 import subprocess
 from pathlib import PurePath
@@ -66,6 +67,21 @@ class TestFileFormatPcap:
                 ),
             encoding='utf-8', env=test_env)
         assert capture_stdout == fileformats_baseline_str
+
+    def test_editcap_split_no_empty_files(self, cmd_editcap, cmd_capinfos, capture_file, result_file, test_env):
+        '''editcap -c doesn't create empty files for packets that are not written'''
+        outfile = result_file('split.pcap')
+        # Delete the two packets that would go in the second output file.
+        subprocess.check_call((cmd_editcap, '-c', '2', '-F', 'pcap',
+                capture_file('dhcp.pcap'), outfile, '3', '4'),
+            env=test_env)
+        outfiles = sorted(f for f in os.listdir(os.path.dirname(outfile))
+                if f.startswith('split_') and f.endswith('.pcap'))
+        assert len(outfiles) == 1
+        capinfos_stdout = subprocess.check_output((cmd_capinfos, '-c', '-M',
+                os.path.join(os.path.dirname(outfile), outfiles[0])),
+            encoding='utf-8', env=test_env)
+        assert re.search(r'Number of packets:\s+2\b', capinfos_stdout)
 
 
 class TestFileFormatsPcapng:

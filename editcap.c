@@ -2425,6 +2425,13 @@ main(int argc, char *argv[])
 
         read_count++;
 
+        /*
+         * Remember the time stamp as it was read, to name split files
+         * after it even if the time stamp is adjusted before writing.
+         */
+        const bool orig_has_ts = (read_rec.presence_flags & WTAP_HAS_TS) != 0;
+        const nstime_t orig_ts = read_rec.ts;
+
         /* Extra actions for the first packet */
         if (read_count == 1) {
             if (split_packet_count != 0 || !nstime_is_unset(&secs_per_block)) {
@@ -2517,42 +2524,6 @@ main(int argc, char *argv[])
                 }
             }
         }  /* time stamp handling */
-
-        if (split_packet_count != 0) {
-            /* time for the next file? */
-            if (written_count > 0 && (written_count % split_packet_count) == 0) {
-
-                /* We presumably want to write the DSBs from files given
-                 * on the command line to every file.
-                 */
-                wtap_block_array_ref(params.dsbs_initial);
-                if (!wtap_dump_close(pdh, NULL, &write_err, &write_err_info)) {
-                    report_cfile_close_failure(filename, write_err,
-                                               write_err_info);
-                    ret = WRITE_ERROR;
-                    goto clean_exit;
-                }
-
-                g_free(filename);
-                filename = fileset_get_filename_by_pattern(block_cnt++,
-                                                           (read_rec.presence_flags & WTAP_HAS_TS) ? &read_rec.ts : NULL,
-                                                           fprefix, fsuffix);
-                ws_assert(filename);
-
-                if (verbose)
-                    fprintf(stderr, "Continuing writing in file %s\n", filename);
-
-                pdh = editcap_dump_open(filename, &params, idbs_seen,
-                                        &write_err, &write_err_info, compression_type);
-                if (pdh == NULL) {
-                    report_cfile_dump_open_failure(filename,
-                                                   write_err, write_err_info,
-                                                   out_file_type_subtype);
-                    ret = WS_EXIT_INVALID_FILE;
-                    goto clean_exit;
-                }
-            }
-        } /* split packet handling */
 
         if (check_startstop) {
             ts_okay = false;
@@ -2763,6 +2734,49 @@ main(int argc, char *argv[])
                     }
                 } /* suppress duplicates by time window */
             }
+
+            /*
+             * Start a new file only when there is a packet that is about to
+             * be written to it.  Doing this earlier, before the packet has
+             * been checked against the selection, time range and duplicate
+             * filters, would create an empty output file for every skipped
+             * packet that follows a full file.
+             */
+            if (split_packet_count != 0) {
+                /* time for the next file? */
+                if (written_count > 0 && (written_count % split_packet_count) == 0) {
+
+                    /* We presumably want to write the DSBs from files given
+                     * on the command line to every file.
+                     */
+                    wtap_block_array_ref(params.dsbs_initial);
+                    if (!wtap_dump_close(pdh, NULL, &write_err, &write_err_info)) {
+                        report_cfile_close_failure(filename, write_err,
+                                                   write_err_info);
+                        ret = WRITE_ERROR;
+                        goto clean_exit;
+                    }
+
+                    g_free(filename);
+                    filename = fileset_get_filename_by_pattern(block_cnt++,
+                                                               orig_has_ts ? &orig_ts : NULL,
+                                                               fprefix, fsuffix);
+                    ws_assert(filename);
+
+                    if (verbose)
+                        fprintf(stderr, "Continuing writing in file %s\n", filename);
+
+                    pdh = editcap_dump_open(filename, &params, idbs_seen,
+                                            &write_err, &write_err_info, compression_type);
+                    if (pdh == NULL) {
+                        report_cfile_dump_open_failure(filename,
+                                                       write_err, write_err_info,
+                                                       out_file_type_subtype);
+                        ret = WS_EXIT_INVALID_FILE;
+                        goto clean_exit;
+                    }
+                }
+            } /* split packet handling */
 
             /* Random error mutation */
             if (err_prob > 0.0) {
