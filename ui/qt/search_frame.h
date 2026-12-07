@@ -13,14 +13,19 @@
 #include <config.h>
 
 #include "accordion_frame.h"
+#include "capture_event.h"
 
 #include <epan/cfile.h>
 
+#include <QByteArray>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QList>
 #include <QTimer>
+#include <QVector>
 
 class InPacketSearch;
+class MatchCountLabel;
 
 namespace Ui {
 class SearchFrame;
@@ -204,6 +209,27 @@ private:
      */
     void updateInPacketFindCounter();
 
+    /**
+     * @brief Start counting the packets that match the search, unless the
+     *        same search is already counted.
+     */
+    void startMatchCount(const QByteArray &string);
+
+    /**
+     * @brief Stop counting and clear the match count.
+     */
+    void stopMatchCount();
+
+    /**
+     * @brief Show the match count in the search field.
+     */
+    void updateMatchCount();
+
+    /**
+     * @brief Key identifying the current search text and options.
+     */
+    QString matchCountKey() const;
+
     InPacketSearch *in_packet_search_;
     QTimer *in_packet_debounce_timer_;
     Ui::SearchFrame *sf_ui_;   /**< Qt Designer-generated UI object for this frame. */
@@ -219,6 +245,16 @@ private:
     int              selected_frame_; /**< Selected frame number, or -1. */
     int              last_searched_frame_; /**< Frame last searched in-packet, or -1. */
     int              saved_full_search_type_; /**< Search type before in-packet mode. */
+    MatchCountLabel *match_count_label_; /**< Match count in the search field. */
+    QTimer          *count_timer_;   /**< Runs the match count in time slices. */
+    QElapsedTimer    count_update_;  /**< Time since the match count was last shown. */
+    QString          count_key_;     /**< Search counted, or empty when there is no count. */
+    QVector<uint32_t> count_matches_; /**< Matching frame numbers, in order. */
+    uint32_t         count_frame_;   /**< Next frame to check. */
+    bool             count_done_;    /**< All frames have been checked. */
+    dfilter_t       *count_dfp_;     /**< Display filter being counted. */
+    ws_regex_t      *count_regex_;   /**< Regular expression being counted. */
+    QByteArray       count_string_;  /**< String or bytes being counted. */
 
 private slots:
     /**
@@ -275,6 +311,16 @@ private slots:
      * @brief Called when application focus changes so the checkbox can update.
      */
     void onApplicationFocusChanged(QWidget *old, QWidget *now);
+
+    /**
+     * @brief Checks the next frames for the match count.
+     */
+    void countMatches();
+
+    /**
+     * @brief Stops or pauses the match count while the capture file changes.
+     */
+    void captureEvent(CaptureEvent e);
 
     /**
      * @brief Executes a search in the current direction using the current criteria.

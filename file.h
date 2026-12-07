@@ -616,6 +616,22 @@ bool cf_find_packet_data(capture_file *cf, const uint8_t *string,
                              bool multiple);
 
 /**
+ * Check whether a frame matches the search settings in the capture file,
+ * as set up for cf_find_packet_data(), cf_find_packet_summary_line(),
+ * cf_find_packet_protocol_tree() or cf_find_packet_dfilter().
+ *
+ * @param cf the capture file
+ * @param fdata the frame to check
+ * @param sfcode the display filter to match, for a display filter search
+ * @param string the string or bytes to find, for other searches
+ * @param string_size the size of the string or bytes
+ * @return true if the frame matches, false otherwise
+ */
+bool cf_packet_matches_search(capture_file *cf, frame_data *fdata,
+                              dfilter_t *sfcode, const uint8_t *string,
+                              size_t string_size);
+
+/**
  * Find packet that matches a compiled display filter.
  *
  * @param cf the capture file
