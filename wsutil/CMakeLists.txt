@@ -435,11 +435,6 @@ else()
 	target_link_libraries(wsutil_static PRIVATE wsutil-objs)
 endif()
 
-if(NOT VCSVERSION_OVERRIDE)
-	add_dependencies(wsutil vcs_version)
-	add_dependencies(wsutil_static vcs_version)
-endif()
-
 set_target_properties(wsutil PROPERTIES
 	PREFIX "lib"
 	LINK_FLAGS "${WS_LINK_FLAGS}"

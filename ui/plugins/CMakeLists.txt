@@ -31,10 +31,6 @@ add_library(uiqt_plugin
 	${UIPLUGINS_FILES}
 )
 
-if(NOT VCSVERSION_OVERRIDE)
-	add_dependencies(uiqt_plugin vcs_version)
-endif()
-
 target_compile_definitions(uiqt_plugin PRIVATE
 	WS_BUILD_DLL
 )
