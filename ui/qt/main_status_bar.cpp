@@ -319,8 +319,6 @@ void MainStatusBar::showExpert() {
 void MainStatusBar::captureFileClosing() {
     expert_button_->hide();
     progress_frame_.captureFileClosing();
-    field_status_supplement_.clear();
-    field_status_include_base_ = true;
     field_status_base_.clear();
     popGenericStatus(STATUS_CTX_FIELD);
 }
@@ -426,25 +424,9 @@ void MainStatusBar::setStatusbarForCaptureFile()
     }
 }
 
-void MainStatusBar::setFieldStatusSupplement(const QString &supplement, bool include_selected_field)
-{
-    field_status_supplement_ = supplement;
-    field_status_include_base_ = include_selected_field;
-    refreshFieldStatus();
-}
-
 void MainStatusBar::refreshFieldStatus()
 {
-    QString display;
-    if (!field_status_supplement_.isEmpty()) {
-        display = field_status_supplement_;
-        if (field_status_include_base_ && !field_status_base_.isEmpty()) {
-            display += QLatin1Char(' ') + field_status_base_;
-        }
-    } else {
-        display = field_status_base_;
-    }
-    pushGenericStatus(STATUS_CTX_FIELD, display);
+    pushGenericStatus(STATUS_CTX_FIELD, field_status_base_);
 }
 
 void MainStatusBar::selectedFieldChanged(FieldInformation * finfo)

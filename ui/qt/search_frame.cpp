@@ -21,7 +21,6 @@
 #include <wsutil/regex.h>
 #include "main_window.h"
 #include "main_application.h"
-#include "main_status_bar.h"
 #include "utils/qt_ui_utils.h"
 #include <ui/qt/utils/zoom_scaling.h>
 
@@ -1012,7 +1011,10 @@ void SearchFrame::countMatches()
 
 void SearchFrame::updateMatchCount()
 {
-    if (count_key_.isEmpty() || sf_ui_->inPacketCheckBox->isChecked()) {
+    if (sf_ui_->inPacketCheckBox->isChecked()) {
+        return;
+    }
+    if (count_key_.isEmpty()) {
         match_count_label_->setCountText(QString());
         return;
     }
@@ -1184,52 +1186,25 @@ void SearchFrame::updateInPacketSearchSyntax()
 
 void SearchFrame::updateInPacketFindCounter()
 {
-    MainWindow *mw = mainApp->mainWindow();
-    if (!mw) {
-        return;
-    }
-    MainStatusBar *status_bar = mw->statusBar();
-    if (!status_bar) {
-        return;
-    }
-
-    auto clearFieldStatusSupplement = [status_bar]() {
-        status_bar->setFieldStatusSupplement(QString());
-        mainApp->popStatus(MainApplication::FilterSyntax);
-    };
-
-    if (!sf_ui_->inPacketCheckBox->isChecked() || !in_packet_search_) {
-        clearFieldStatusSupplement();
-        return;
-    }
-
-    const QString pattern = sf_ui_->searchLineEdit->text();
-    if (pattern.isEmpty()) {
-        clearFieldStatusSupplement();
-        return;
-    }
-
-    const int search_type = searchTypeIndex();
-    if (search_type == regex_search_ && !regexCompile()) {
-        clearFieldStatusSupplement();
-        return;
-    }
-
     mainApp->popStatus(MainApplication::FilterSyntax);
-
-    if (in_packet_search_->isRegexInvalid()) {
-        status_bar->setFieldStatusSupplement(QString());
-    } else if (in_packet_search_->matchCount() == 0) {
-        const QString search_type_name = (search_type == regex_search_)
-                ? tr("Regular Expression") : tr("String");
-        status_bar->setFieldStatusSupplement(
-                tr("[no matches] %1").arg(tr("No %1 found.").arg(search_type_name)),
-                false);
-    } else {
-        status_bar->setFieldStatusSupplement(tr("[%1 of %2]")
-                .arg(in_packet_search_->currentMatchIndex() + 1)
-                .arg(in_packet_search_->matchCount()));
+    if (!sf_ui_->inPacketCheckBox->isChecked()) {
+        return;
     }
+
+    QString text;
+    const QString pattern = sf_ui_->searchLineEdit->text();
+    if (!in_packet_search_ || pattern.isEmpty()
+            || (searchTypeIndex() == regex_search_ && !regexCompile())
+            || in_packet_search_->isRegexInvalid()) {
+        // No count for an empty or invalid search.
+    } else if (in_packet_search_->matchCount() == 0) {
+        text = tr("Not found");
+    } else {
+        text = tr("%1 of %2")
+                .arg(in_packet_search_->currentMatchIndex() + 1)
+                .arg(in_packet_search_->matchCount());
+    }
+    match_count_label_->setCountText(text);
 }
 
 void SearchFrame::onApplicationFocusChanged(QWidget *old, QWidget *now)

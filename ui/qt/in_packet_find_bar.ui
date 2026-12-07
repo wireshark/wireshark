@@ -55,29 +55,6 @@
     </widget>
    </item>
    <item>
-    <spacer name="spacer_small">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
-     </property>
-     <property name="sizeType">
-      <enum>QSizePolicy::Fixed</enum>
-     </property>
-     <property name="sizeHint">
-      <size>
-       <width>8</width>
-       <height>10</height>
-      </size>
-     </property>
-    </spacer>
-   </item>
-   <item>
-    <widget class="QLabel" name="counter_label_">
-     <property name="minimumWidth">
-      <number>70</number>
-     </property>
-    </widget>
-   </item>
-   <item>
     <spacer name="spacer_before_find">
      <property name="orientation">
       <enum>Qt::Horizontal</enum>

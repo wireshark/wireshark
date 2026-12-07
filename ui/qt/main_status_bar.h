@@ -70,14 +70,6 @@ public:
      */
     void setFileName(CaptureFile &cf);
 
-    /**
-     * @brief Optional supplement for STATUS_CTX_FIELD, formatted by the caller.
-     *
-     * When @a include_selected_field is true and a field is selected, the selected-field
-     * text is appended after @a supplement.
-     */
-    void setFieldStatusSupplement(const QString &supplement, bool include_selected_field = true);
-
 protected:
 
     /**
@@ -164,14 +156,8 @@ private:
     /** Selected-field text for STATUS_CTX_FIELD. */
     QString field_status_base_;
 
-    /** Optional supplement prepended to @ref field_status_base_. */
-    QString field_status_supplement_;
-
-    /** Whether @ref field_status_base_ is appended to @ref field_status_supplement_. */
-    bool field_status_include_base_ = true;
-
     /**
-     * @brief Push STATUS_CTX_FIELD using @ref field_status_supplement_ and @ref field_status_base_.
+     * @brief Push STATUS_CTX_FIELD using @ref field_status_base_.
      */
     void refreshFieldStatus();
 
