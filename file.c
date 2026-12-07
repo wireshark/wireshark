@@ -3602,17 +3602,12 @@ typedef struct {
  * search.
  */
 
-bool
-cf_find_packet_data(capture_file *cf, const uint8_t *string, size_t string_size,
-        search_direction dir, bool multiple)
+static ws_match_function
+data_match_function(capture_file *cf, const uint8_t *string, search_direction dir,
+        cbs_t *info, ws_mempbrk_pattern *pattern)
 {
-    cbs_t  info;
     char needles[3];
-    ws_mempbrk_pattern pattern = {0};
     ws_match_function match_function;
-
-    info.data = string;
-    info.data_len = string_size;
 
     /* Regex, String or hex search? */
     if (cf->regex) {
@@ -3624,8 +3619,8 @@ cf_find_packet_data(capture_file *cf, const uint8_t *string, size_t string_size,
             needles[0] = (char)string[0];
             needles[1] = g_ascii_tolower(needles[0]);
             needles[2] = '\0';
-            ws_mempbrk_compile(&pattern, needles);
-            info.pattern = &pattern;
+            ws_mempbrk_compile(pattern, needles);
+            info->pattern = pattern;
             switch (cf->scs_type) {
 
                 case SCS_NARROW_AND_WIDE:
@@ -3642,7 +3637,7 @@ cf_find_packet_data(capture_file *cf, const uint8_t *string, size_t string_size,
 
                 default:
                     ws_assert_not_reached();
-                    return false;
+                    return NULL;
             }
 
         } else {
@@ -3664,11 +3659,29 @@ cf_find_packet_data(capture_file *cf, const uint8_t *string, size_t string_size,
 
                 default:
                     ws_assert_not_reached();
-                    return false;
+                    return NULL;
             }
         }
     } else {
         match_function = (dir == SD_FORWARD) ? match_binary : match_binary_reverse;
+    }
+
+    return match_function;
+}
+
+bool
+cf_find_packet_data(capture_file *cf, const uint8_t *string, size_t string_size,
+        search_direction dir, bool multiple)
+{
+    cbs_t  info;
+    ws_mempbrk_pattern pattern = {0};
+    ws_match_function match_function;
+
+    info.data = string;
+    info.data_len = string_size;
+    match_function = data_match_function(cf, string, dir, &info, &pattern);
+    if (match_function == NULL) {
+        return false;
     }
 
     if (multiple && cf->current_frame && (cf->search_pos || cf->search_len)) {
@@ -3694,6 +3707,50 @@ cf_find_packet_data(capture_file *cf, const uint8_t *string, size_t string_size,
     cf->search_pos = 0; /* Reset the position */
     cf->search_len = 0; /* Reset length */
     return find_packet(cf, match_function, &info, dir, true);
+}
+
+bool
+cf_packet_matches_search(capture_file *cf, frame_data *fdata, dfilter_t *sfcode,
+        const uint8_t *string, size_t string_size)
+{
+    ws_match_function match_function = NULL;
+    void *criterion = NULL;
+    match_data mdata = {0};
+    cbs_t info = {0};
+    ws_mempbrk_pattern pattern = {0};
+    uint32_t search_pos = cf->search_pos;
+    uint32_t search_len = cf->search_len;
+    wtap_rec rec;
+    match_result result;
+
+    if (cf->hex || (cf->string && cf->packet_data)) {
+        info.data = string;
+        info.data_len = string_size;
+        match_function = data_match_function(cf, string, SD_FORWARD, &info, &pattern);
+        criterion = &info;
+    } else if (cf->string && (cf->summary_data || cf->decode_data)) {
+        mdata.string = (const char *)string;
+        mdata.string_len = string_size;
+        mdata.cf = cf;
+        match_function = cf->summary_data ? match_summary_line : match_protocol_tree;
+        criterion = &mdata;
+    } else if (sfcode) {
+        match_function = match_dfilter;
+        criterion = sfcode;
+    }
+    if (match_function == NULL) {
+        return false;
+    }
+
+    wtap_rec_init(&rec, DEFAULT_INIT_BUFFER_SIZE_2048);
+    cf->search_pos = 0;
+    cf->search_len = 0;
+    result = match_function(cf, fdata, &rec, criterion);
+    cf->search_pos = search_pos;
+    cf->search_len = search_len;
+    wtap_rec_cleanup(&rec);
+
+    return result == MR_MATCHED;
 }
 
 static match_result
