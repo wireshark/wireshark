@@ -13,7 +13,7 @@ jobs:
       WIRESHARK_VERSION_EXTRA: -GithubActionBuild
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Choco install
@@ -49,7 +49,7 @@ jobs:
         run: cmake --build . --config RelWithDebInfo --target test-programs
         working-directory: build
       - name: Set up Python 3.13
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: 3.13
       - name: Install pytest
@@ -63,7 +63,7 @@ jobs:
           msbuild /m /p:Configuration=RelWithDebInfo wireshark_nsis.vcxproj
         working-directory: build
       - name: Upload Windows packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: package
           path: build/packaging/nsis/*exe
