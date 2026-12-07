@@ -3146,7 +3146,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
     uint32_t numPrbc=0, numPrbu=0;
     uint32_t ueId = 0;
     proto_item *ueId_ti = NULL;
-    uint32_t section_beamId = 0;
+    uint32_t section_beamId = UINT_MAX;
     proto_item *section_beamId_ti = NULL;
     bool section_beamId_ignored = false;
 
@@ -6000,7 +6000,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
     /* End of section extension handling */
 
     /* Tap section beamId if not overwritten by SEs */
-    if (!section_beamId_ignored && section_beamId != 0) {
+    if (!section_beamId_ignored && section_beamId != UINT_MAX) {
         add_beam_id_to_tap(tap_info, section_beamId);
     }
 
