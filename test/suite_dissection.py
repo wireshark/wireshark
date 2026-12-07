@@ -112058,6 +112058,23 @@ class TestDissectMysql:
             assert by_frame[frame][1] == '65535'
         assert by_frame['25'][2] == '1'
 
+    def test_mysql_null_bitmap(self, cmd_tshark, capture_file, test_env):
+        '''mysql_null.pcap.gz: a parameter set in the NULL bitmap has no
+        value, also when its type is LONG. COM_STMT_EXECUTE ('bob', NULL)
+        (frame 7) and (NULL, 30) (frame 9), and a query with the attributes
+        NULL and 7 (frame 14).'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('mysql_null.pcap.gz'),
+                '-Y', 'frame.number in {7, 9, 14}', '-Tfields', '-eframe.number',
+                '-emysql.nullbitmap', '-emysql.exec.field.string', '-emysql.exec.field.long',
+                '-emysql.exec.field.null', '-emysql.query', '-e_ws.malformed',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert stdout.splitlines() == [
+            '7\t02\tbob\t\t1\t\t',
+            '9\t01\t\t30\t1\t\t',
+            '14\t01\t\t7\t1\tSELECT 1\t',
+        ]
+
 
 class TestDissectMysqlx:
     '''MySQL X Protocol on TCP 33060 from the synthetic capture

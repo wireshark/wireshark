@@ -1343,6 +1343,7 @@ static int hf_mysql_fld_blob;
 static int hf_mysql_fld_unsigned;
 static int hf_mysql_fld_zero_fill;
 static int hf_mysql_exec_field_null;
+static int hf_mysql_null_bitmap;
 static int hf_mysql_null_buffer;
 static int hf_mysql_fld_binary;
 static int hf_mysql_fld_enum;
@@ -1703,7 +1704,8 @@ static void mysql_dissect_exec_unsigned_longlong(tvbuff_t *tvb, packet_info *pin
 static void mysql_dissect_exec_year(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, proto_item *field_tree, unsigned encoding);
 static void mysql_dissect_exec_null(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, proto_item *field_tree, unsigned encoding);
 static char mysql_dissect_exec_param(proto_item *req_tree, tvbuff_t *tvb, int *offset,
-		int *param_offset, uint8_t param_flags, packet_info *pinfo, unsigned encoding, bool queryattrs);
+		int *param_offset, uint8_t param_flags, packet_info *pinfo, unsigned encoding, bool queryattrs,
+		bool is_null);
 static char mysql_dissect_binary_row_value(tvbuff_t *tvb, packet_info *pinfo, proto_item *pi, int *offset,
 		proto_item *tree, uint8_t field_type, uint16_t field_flag, unsigned field_encoding);
 
@@ -2623,7 +2625,8 @@ mysql_dissect_exec_null(tvbuff_t *tvb _U_, packet_info *pinfo _U_, int *param_of
 static char
 mysql_dissect_exec_param(proto_item *req_tree, tvbuff_t *tvb, int *offset,
 			 int *param_offset, uint8_t param_flags,
-			 packet_info *pinfo, unsigned encoding, bool queryattrs)
+			 packet_info *pinfo, unsigned encoding, bool queryattrs,
+			 bool is_null)
 {
 	uint8_t param_type, param_unsigned, lenfle;
 	uint64_t param_name_len;
@@ -2656,6 +2659,12 @@ mysql_dissect_exec_param(proto_item *req_tree, tvbuff_t *tvb, int *offset,
 		}
 	}
 
+	/* A parameter set in the NULL bitmap has no value, whatever its type. */
+	if (is_null) {
+		proto_tree_add_item(field_tree, hf_mysql_exec_field_null, tvb, *param_offset, 0, ENC_NA);
+		return 1;
+	}
+
 	if ((param_flags & MYSQL_PARAM_FLAG_STREAMED) == MYSQL_PARAM_FLAG_STREAMED) {
 		expert_add_info(pinfo, field_tree, &ei_mysql_streamed_param);
 		return 1;
@@ -2669,6 +2678,13 @@ mysql_dissect_exec_param(proto_item *req_tree, tvbuff_t *tvb, int *offset,
 		dissector_index++;
 	}
 	return 0;
+}
+
+/* Whether parameter param_index is set in the NULL bitmap at null_offset */
+static bool
+mysql_param_is_null(tvbuff_t *tvb, int null_offset, int param_index)
+{
+	return (tvb_get_uint8(tvb, null_offset + param_index / 8) & (1 << (param_index % 8))) != 0;
 }
 
 /* Calculate param_offset if Query Attributes are used
@@ -2779,7 +2795,8 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 
 			if ((n_params > 0) && (n_params <= 250)) {
 				int null_count = (n_params + 7) / 8;
-				proto_tree_add_item(req_tree, hf_mysql_unused, tvb, offset, null_count, ENC_NA);
+				int null_offset = offset;
+				proto_tree_add_item(req_tree, hf_mysql_null_bitmap, tvb, offset, null_count, ENC_NA);
 				offset += null_count;
 
 				proto_tree_add_item(req_tree, hf_mysql_new_parameter_bound_flag, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -2796,7 +2813,8 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 				for (int i = 0; i<n_params; i++) {
 					if (!mysql_dissect_exec_param(req_tree, tvb, &offset, &param_offset,
 						0, pinfo, encoding,
-						conn_data->clnt_caps_ext & MYSQL_CAPS_QA))
+						conn_data->clnt_caps_ext & MYSQL_CAPS_QA,
+						mysql_param_is_null(tvb, null_offset, i)))
 						break;
 				}
 				offset = param_offset;
@@ -3121,9 +3139,11 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 			if (param_count != 0) {
 				uint8_t stmt_bound;
 				int null_bitmap_length;
+				int null_offset = offset;
 				/* NULL bitmap */
 				null_bitmap_length = (int)((param_count + 7) / 8);
 				tvb_ensure_bytes_exist(tvb, offset, null_bitmap_length);
+				proto_tree_add_item(req_tree, hf_mysql_null_bitmap, tvb, offset, null_bitmap_length, ENC_NA);
 				offset += null_bitmap_length;
 				proto_tree_add_item(req_tree, hf_mysql_new_parameter_bound_flag, tvb, offset, 1, ENC_NA);
 				stmt_bound = tvb_get_uint8(tvb, offset);
@@ -3148,7 +3168,8 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 						}
 						if (!mysql_dissect_exec_param(req_tree, tvb, &offset, &param_offset,
 									      flags, pinfo, encoding,
-									      conn_data->clnt_caps_ext & MYSQL_CAPS_QA))
+									      conn_data->clnt_caps_ext & MYSQL_CAPS_QA,
+									      mysql_param_is_null(tvb, null_offset, stmt_pos)))
 							break;
 					}
 					offset = param_offset;
@@ -6188,6 +6209,11 @@ void proto_register_mysql(void)
 		{ "Zero fill", "mysql.field.flags.zero_fill",
 		FT_BOOLEAN, 16, TFS(&tfs_set_notset), MYSQL_FLD_ZEROFILL_FLAG,
 		"Field: flag zero fill", HFILL }},
+
+		{ &hf_mysql_null_bitmap,
+		{ "NULL bitmap", "mysql.nullbitmap",
+		FT_BYTES, BASE_NONE, NULL, 0x0,
+		NULL, HFILL }},
 
 		{ &hf_mysql_null_buffer,
 		{ "Row null buffer", "mysql.row.nullbuffer",
