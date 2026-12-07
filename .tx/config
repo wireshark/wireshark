@@ -11,8 +11,8 @@ replace_edited_strings = false
 keep_translations      = false
 
 [o:wireshark:p:wireshark:r:qt-46]
-resource_name          = Gettext .po, 4.6 branch
-file_filter            = ui/qt/wireshark_<lang>.ts
+resource_name          = Qt .ts, 4.6 branch
+xfile_filter            = ui/qt/wireshark_<lang>.ts
 source_file            = ui/qt/wireshark_en.ts
 source_lang            = en
 type                   = QT
