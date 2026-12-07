@@ -205,7 +205,7 @@ private:
     void updateInPacketSearchSyntax();
 
     /**
-     * @brief Update the status bar find-in-packet match counter prefix.
+     * @brief Show the find-in-packet match count in the search field.
      */
     void updateInPacketFindCounter();
 

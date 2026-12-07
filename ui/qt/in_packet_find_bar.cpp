@@ -17,6 +17,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include "widgets/in_packet_find_edit.h"
+#include "widgets/match_count_label.h"
 #include <ui/qt/utils/theme_manager.h>
 #include <ui/qt/utils/font_manager.h>
 #include <ui/qt/utils/zoom_scaling.h>
@@ -36,11 +37,13 @@ InPacketFindBar::InPacketFindBar(ProtoTree *tree, QWidget *parent) :
     QWidget(parent),
     proto_tree_(tree),
     search_(new InPacketSearch(tree, this)),
+    match_count_label_(nullptr),
     is_open_(false),
     natural_height_(0)
 {
     ui_ = new Ui::InPacketFindBar();
     ui_->setupUi(this);
+    match_count_label_ = new MatchCountLabel(ui_->search_edit_);
     ZoomScaling::scaleSizeLimits(ui_->find_button_);
     ZoomScaling::scaleSizeLimits(ui_->cancel_button_);
     updateStyleSheet();
@@ -162,7 +165,7 @@ void InPacketFindBar::hideAnimated()
         setVisible(false);
         search_->setHighlightEnabled(false);
         search_->clearMatches();
-        ui_->counter_label_->clear();
+        match_count_label_->setCountText(QString());
         ui_->search_edit_->clearSearchSyntax();
         emit matchesChanged();
         disconnect(*conn);
@@ -262,21 +265,17 @@ void InPacketFindBar::onToggleChanged()
 
 void InPacketFindBar::updateCounterLabel()
 {
-    if (ui_->search_edit_->text().isEmpty()) {
-        ui_->counter_label_->clear();
-        return;
+    QString text;
+    if (ui_->search_edit_->text().isEmpty() || search_->isRegexInvalid()) {
+        // No count for an empty or invalid search.
+    } else if (search_->matchCount() == 0) {
+        text = tr("Not found");
+    } else {
+        text = tr("%1 of %2")
+                .arg(search_->currentMatchIndex() + 1)
+                .arg(search_->matchCount());
     }
-    if (search_->matchCount() == 0) {
-        if (search_->isRegexInvalid()) {
-            ui_->counter_label_->setText(tr("invalid pattern"));
-        } else {
-            ui_->counter_label_->setText(tr("no matches"));
-        }
-        return;
-    }
-    ui_->counter_label_->setText(tr("%1 of %2")
-            .arg(search_->currentMatchIndex() + 1)
-            .arg(search_->matchCount()));
+    match_count_label_->setCountText(text);
 }
 
 void InPacketFindBar::executeFind()

@@ -16,6 +16,7 @@
 #include <QWidget>
 
 class InPacketSearch;
+class MatchCountLabel;
 class ProtoTree;
 
 namespace Ui {
@@ -75,6 +76,7 @@ private:
 
     ProtoTree *proto_tree_;
     InPacketSearch *search_;
+    MatchCountLabel *match_count_label_;
     Ui::InPacketFindBar *ui_ = nullptr;
 
     QTimer *debounce_timer_;
