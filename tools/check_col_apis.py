@@ -50,7 +50,7 @@ class ColCall:
 
     def issue_prefix(self):
         generated = '(GENERATED) ' if self.generated else ''
-        return self.filename + ':' + generated + str(self.line_number) + ' : called ' + self.name + ' with ' + self.last_args
+        return generated + ' : called ' + self.name + ' with ' + self.last_args
 
     def check(self, result):
         self.last_args = self.last_args.replace('\\\"', "'")
@@ -59,18 +59,18 @@ class ColCall:
         # Empty string never a good idea
         if self.last_args == r'""':
             if 'append' not in self.name:
-                result.warn(self.issue_prefix(), '- if want to clear column, use col_clear() instead')
+                result.warn(f'{self.issue_prefix()} - if want to clear column, use col_clear() instead', line_number=self.line_number)
             else:
                 # TODO: pointless if appending, but unlikely to see
                 pass
 
         # This is never a good idea..
         if self.last_args.startswith(r'"%s"'):
-            result.warn(self.issue_prefix(), " - don't need fstr API?")
+            result.warn(f"{self.issue_prefix()} - don't need fstr API?", line_number=self.line_number)
 
         # Unlikely, but did someone accidentally include a specifier but call str() function with no args?
         if self.last_args.startswith('"') and "%" in self.last_args and 'fstr' not in self.name:
-            result.warn(self.issue_prefix(), " - meant to call fstr version of function?")
+            result.warn(f'{self.issue_prefix()} - meant to call fstr version of function?', line_number=self.line_number)
 
         ternary_re = re.compile(r'.*\s*\?\s*.*\".*\"\s*:\s*.*\".*\"')
 
@@ -83,16 +83,18 @@ class ColCall:
             else:
                 if self.verbose:
                     # Not easy/possible to judge lifetime of string..
-                    result.note(self.issue_prefix(), '- is this persistent enough??')
+                    result.note(f'{self.issue_prefix()} - is this persistent enough??',
+                                line_number=self.line_number)
 
         if self.name == 'col_add_str':
             # If literal string, could have used col_set_str instead?
             self.last_args = self.last_args.replace('\\\"', "'")
             self.last_args = self.last_args.strip()
             if self.last_args.startswith('"'):
-                result.warn(self.issue_prefix(), '- could call col_set_str() instead')
+                result.warn(f'{self.issue_prefix()} - could call col_set_str() instead', line_number=self.line_number)
             elif self.last_args.startswith('val_to_str_const') or self.last_args.startswith('val_to_str_ext_const'):
-                result.warn(self.issue_prefix(), '- const so could use col_set_str() instead')
+                result.warn(f'{self.issue_prefix()} - const so could use col_set_str() instead',
+                            line_number=self.line_number)
 
         if self.name == 'col_append_str':
             pass
@@ -108,16 +110,17 @@ class ColCall:
                 format_string = ''.join(re.findall(r'"([^"]*)"', m.group(0)))
                 # Should contain at least one format specifier!
                 if format_string and '%' not in format_string:
-                    result.warn(self.issue_prefix(), 'with no format specifiers  - "' + format_string + '" - use _str() version instead')
+                    result.warn(f'{self.issue_prefix()}  with no format specifiers - use _str() version instead',
+                                line_number=self.line_number)
 
 
 # Check the given dissector file.
 def checkFile(filename, generated, verbose=False):
-    result = Result()
+    result = Result(filename)
 
     # Check file exists - e.g. may have been deleted in a recent commit.
     if not os.path.exists(filename):
-        result.note(filename, 'does not exist!')
+        result.issue(filename, 'does not exist!')
         return result
 
     with open(filename, 'r', encoding="utf8") as f:

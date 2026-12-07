@@ -2027,8 +2027,8 @@ proto_register_gob(void)
         },
         {
             &ei_gob_array_type_mismatch,
-            { "gob.array_length_not_present", PI_MALFORMED, PI_ERROR,
-              "Array length not present", EXPFILL }
+            { "gob.array_type_mismatch", PI_MALFORMED, PI_ERROR,
+              "Array type mismatch", EXPFILL }
         },
         {
             &ei_gob_array_length_mismatch,

@@ -22,6 +22,7 @@ from check_common import (
      getFilesFromOpen,
      isGeneratedFile,
      removeComments,
+     GetLineNumberFromMatch
 )
 
 # This utility scans the dissector code for various issues.
@@ -253,8 +254,8 @@ class EncodingCheckerBasic:
         # Are more encodings allowed?
         if not self.allow_multiple and self.encodings_seen >= 1:
             # Would ideally make this error once confident about result
-            result.warn(api_check.file + ':' + str(call.line_number),
-                        api_check.fun_name + ' called for ' + type + ' field "' + call.hf_name + '"', ' with encoding', encoding, 'but only one encoding flag allowed for type')
+            result.warn(f'{api_check.fun_name} called for {type} field "{call.hf_name}" with encoding {encoding}, but only one encoding flag allowed for type',
+                        line_number=call.line_number)
 
         # Is this encoding allowed for this type?
         if encoding not in self.allowed_encodings:
@@ -263,18 +264,16 @@ class EncodingCheckerBasic:
                 return
 
             # Have an exemption for FT_BYTES if called with _bits_ as endianness then matters
-            if type == 'FT_BYTES' and '_bits_' in call.function_name:
-                if encoding in { 'ENC_LITTLE_ENDIAN' }:
-                    return
+            if type == 'FT_BYTES' and '_bits_' in call.function_name and encoding in { 'ENC_LITTLE_ENDIAN' }:
+                return
 
-            result.warn(api_check.file + ':' + str(call.line_number),
-                        api_check.fun_name + ' called for ' + type + ' field "' + call.hf_name + '"', ' - with bad encoding - ' + '"' + encoding + '"', '-',
-                        compatible_encoding_args[type], 'allowed')
+            result.warn(f'{api_check.fun_name} called for {type} field "{call.hf_name}" - with bad encoding - "{encoding}" - {compatible_encoding_args[type]} allowed',
+                        line_number=call.line_number)
 
         # Warn if encoding not supported for this type
         if encoding in self.unsupported_encodings:
-            result.warn(api_check.file + ':' + str(call.line_number),
-                        api_check.fun_name + ' called for ' + type + ' field "' + call.hf_name + '"', ' - with unsupported encoding - ' + '"' + encoding + '"')
+            result.warn(f'{api_check.fun_name} called for {type} field "{call.hf_name}" - with unsupported encoding - "{encoding}"',
+                        line_number=call.line_number)
 
 
         self.encodings_seen += 1
@@ -421,28 +420,28 @@ class APICheck:
                 item_lengths[items_defined[call.hf_name].item_type] < call.length and
                 '_add_uint' not in self.fun_name):
                     # Don't warn if adding value - value is unlikely to just be bytes value
-                    result.warn(self.file + ':' + str(call.line_number),
-                                self.fun_name + ' called for', call.hf_name, ' - ',
-                                'item type is', items_defined[call.hf_name].item_type, 'but call has len', call.length)
+                    result.warn(f'{self.fun_name} called for {call.hf_name} - ' +
+                                f'item type is {items_defined[call.hf_name].item_type}, but call has len {call.length}',
+                                line_number=call.line_number)
 
             # Needs a +ve length
             if self.positive_length and call.length is not None and call.length != -1 and call.length <= 0:
-                result.error(self.fun_name + '(.., ' + call.hf_name + ', ...) called at ' +
-                             self.file + ':' + str(call.line_number) +
-                             ' with length ' + str(call.length) + ' - must be > 0 or -1')
+                result.error(f'{self.fun_name}(.., {call.hf_name}, ...) called ' +
+                             f' with length {call.length} - must be > 0 or -1',
+                             line_number=call.line_number)
 
             if call.hf_name in items_defined:
                 # Is type allowed?
                 if items_defined[call.hf_name].item_type not in self.allowed_types:
-                    result.error(self.fun_name + '(.., ' + call.hf_name + ', ...) called at ' +
-                                 self.file + ':' + str(call.line_number) +
-                                 ' with type ' + items_defined[call.hf_name].item_type,
-                                 '    (allowed types are', self.allowed_types, ')\n')
+                    result.error(f'{self.fun_name}(.., {call.hf_name}, ...) called' +
+                                 f' with type {items_defined[call.hf_name].item_type},' +
+                                 f' (allowed types are {self.allowed_types})',
+                                 line_number=call.line_number)
                 # No mask allowed
                 if not self.mask_allowed and items_defined[call.hf_name].mask_value != 0:
-                    result.error(self.fun_name + '(.., ' + call.hf_name + ', ...) called at ' +
-                                 self.file + ':' + str(call.line_number) +
-                                 ' with mask ' + items_defined[call.hf_name].mask + '    (must be zero!)\n')
+                    result.error(f'{self.fun_name}(.., {call.hf_name}, ...) called ' +
+                                 f' with mask {items_defined[call.hf_name].mask}    (must be zero!)',
+                                 line_number=call.line_number)
 
             if ('add_bitmask' in self.fun_name and call.hf_name in items_defined and field_arrays and
                 call.fields in field_arrays and
@@ -451,14 +450,14 @@ class APICheck:
                 items_defined[call.hf_name].mask_value != field_arrays[call.fields][1] and
                 not self.does_mask_cover_value(items_defined[call.hf_name].mask_value, field_arrays[call.fields][1])):
                     # TODO: only really a problem if bit is set in array but not in top-level item?
-                    result.warn(self.file, call.hf_name, call.fields, "masks don't match. root=",
-                                items_defined[call.hf_name].mask,
-                                "array has", hex(field_arrays[call.fields][1]))
+                    result.warn(f"{call.hf_name} {call.fields} masks don't match. root={items_defined[call.hf_name].mask}" +
+                                f"array has {hex(field_arrays[call.fields][1])}",
+                                line_number=call.line_number)
 
             if check_missing_items and call.hf_name in items_declared and call.hf_name not in items_defined and call.hf_name not in items_declared_extern:
                 # not in common_hf_var_names:
-                result.warn(self.file + ':' + str(call.line_number),
-                            self.fun_name + ' called for "' + call.hf_name + '"', ' - but no item found')
+                result.warn(f'{self.fun_name} called for "{call.hf_name}" - but no item found',
+                            line_number=call.line_number)
 
             # Checking that encoding arg is compatible with item type
             check_call_enc_matches_item(items_defined, call, self, result)
@@ -520,8 +519,8 @@ class ProtoTreeAddItemCheck(APICheck):
                                       'BASE_SHOW_UTF_8_PRINTABLE'
                                     }):
 
-                            result.warn(self.file + ':' + str(line_number),
-                                        self.fun_name + ' called for "' + hf_name + '"',  'check last/enc param:', enc, '?')
+                            result.warn(f'{self.fun_name} called for "{hf_name}" check last/enc param: {enc} ?',
+                                        line_number=line_number)
                     self.calls.append(Call(self.fun_name, hf_name, macros, line_number=line_number, offset=m.group(2), length=m.group(3), fields=None, enc=enc))
 
     def check_against_items(self, items_defined, items_declared, items_declared_extern,
@@ -538,9 +537,9 @@ class ProtoTreeAddItemCheck(APICheck):
                     if item_lengths[items_defined[call.hf_name].item_type] < call.length and '_add_uint' not in self.fun_name:
                         # On balance, it is not worth complaining about these - the value is unlikely to be
                         # just the value found in these bytes..
-                        result.warn(self.file + ':' + str(call.line_number),
-                                    self.fun_name + ' called for', call.hf_name, ' - ',
-                                    'item type is', items_defined[call.hf_name].item_type, 'but call has len', call.length)
+                        result.warn(f'{self.fun_name} called for {call.hf_name} - ' +
+                                    f'item type is {items_defined[call.hf_name].item_type} but call has len {call.length}',
+                                    line_number=call.line_number)
 
                     # If have mask and length is too short, that is likely to be a problem.
                     # N.B. shouldn't be from width of field, but how many bytes a mask spans (e.g., 0x0ff0 spans 2 bytes)
@@ -548,10 +547,10 @@ class ProtoTreeAddItemCheck(APICheck):
                             items_defined[call.hf_name].mask_value != 0 and
                             int((items_defined[call.hf_name].mask_width + 7) / 8) > call.length):
 
-                        result.warn(self.file + ':' + str(call.line_number),
-                                    self.fun_name + ' called for', call.hf_name, ' - ',
-                                    'item type is', items_defined[call.hf_name].item_type, 'but call has len', call.length,
-                                    'and mask is', hex(items_defined[call.hf_name].mask_value))
+                        result.warn(f'{self.fun_name} called for {call.hf_name} - ' +
+                                    f'item type is {items_defined[call.hf_name].item_type} but call has len {call.length}' +
+                                    f'and mask is {hex(items_defined[call.hf_name].mask_value)}',
+                                    line_number=call.line_number)
 
                 # Checking that encoding arg is compatible with item type
                 check_call_enc_matches_item(items_defined, call, self, result)
@@ -559,8 +558,8 @@ class ProtoTreeAddItemCheck(APICheck):
             elif check_missing_items:
                 if call.hf_name in items_declared and call.hf_name not in items_declared_extern:
                     # not in common_hf_var_names:
-                    result.warn(self.file + ':' + str(call.line_number),
-                                self.fun_name + ' called for "' + call.hf_name + '"', ' - but no item found')
+                    result.warn(f'{self.fun_name} called for "{call.hf_name}" - but no item found',
+                                line_number=call.line_number)
 
 
 class TVBGetBits:
@@ -583,9 +582,11 @@ class TVBGetBits:
 
             if length > self.maxlen:
                 # Error if some bits would get chopped off.
-                result.error(file + ' ' + m.group(0) + '...  has length of ' + m.group(2) + ', which is > API limit of ' + str(self.maxlen))
+                result.error(f'{m.group(0)}...  has length of {m.group(2)} which is > API limit of {self.maxlen}',
+                             line_number=GetLineNumberFromMatch(contents, m))
             elif self.maxlen > 8 and length <= self.maxlen/2:
-                result.note(file + ' ' + m.group(0) + '...  has length of ' + m.group(2) + ', could have used smaller version of function?')
+                result.note(f'{m.group(0)}...  has length of {m.group(2)}, could have used smaller version of function?',
+                            line_number=GetLineNumberFromMatch(contents, m))
 
         return []
 
@@ -857,21 +858,21 @@ class ValueString:
             # Are the entries not in strict ascending order?
             if do_extra_checks and not self.out_of_order:
                 if value <= previous_value:
-                    result.warn(self.file, ': value_string', self.name, 'not in ascending order - label',
-                                label, 'with value', value, 'comes after', previous_label, 'with value', previous_value)
+                    result.warn(f'value_string {self.name} not in ascending order - label {label} with value {value} ' +
+                                f'comes after {previous_label} with value {previous_value}')
                     self.out_of_order = True
                 previous_value = value
                 previous_label = label
 
             # Check for value conflict before inserting
             if do_extra_checks and value in self.parsed_vals and label == self.parsed_vals[value]:
-                result.warn(self.file, ': value_string', self.name, '- value ', value, 'repeated with same string - ', label)
+                result.warn(f'value_string {self.name} - value {value} repeated with same string - {label}')
 
             # Same value, different label
             if value in self.parsed_vals and label != self.parsed_vals[value]:
 
-                result.warn(self.file, ': value_string', self.name, '- value ', value, 'repeated with different values - was',
-                            self.parsed_vals[value], 'now', label)
+                result.warn(f'value_string {self.name} - value {value} repeated with different values - was' +
+                            f'{self.parsed_vals[value]} now {label}')
             else:
                 # Add into table, while checking for repeated label
                 self.parsed_vals[value] = label
@@ -893,8 +894,7 @@ class ValueString:
 
                     if not excepted and len(label) > 2:
                         previous_values = [str(v) for v in self.parsed_vals if self.parsed_vals[v] == label]
-                        result.warn(self.file, ': value_string', self.name, '- label', label, 'repeated, value now', value,
-                                    'previously', ','.join(previous_values[:-1]))
+                        result.warn(f"value_string {self.name} - label {label} repeated, value now {value}, previously {','.join(previous_values[:-1])}")
                 else:
                     self.seen_labels.add(label)
 
@@ -915,14 +915,14 @@ class ValueString:
         if num_items > 4 and span > num_items and (span-num_items <= 1):
             for val in range(self.min_value, self.max_value):
                 if val not in self.parsed_vals:
-                    result.warn(self.file, ': value_string', self.name, '- value', val, 'missing?', '(', num_items, 'entries )',
-                                'USED AS EXT!' if self.name in self.ext else '')
+                    result.warn(f'value_string {self.name} - value {val} missing? ({num_items} entries )' +
+                                ('USED AS EXT!' if self.name in self.ext else ''))
 
         # N.B., arbitrary threshold for suggesting value_string_ext
         ext_threshold = 64
         if not self.out_of_order and span >= ext_threshold and span == len(self.parsed_vals) and self.name not in self.ext:
             # print(self.ext)
-            result.note(self.file, ': value_string', self.name, 'has', span, 'consecutive entries - possible candidate for value_string_ext?')
+            result.note(f'value_string {self.name} has {span} consecutive entries - possible candidate for value_string_ext?')
 
         # Do most of the labels match the number?
         matching_label_entries = set()
@@ -939,7 +939,7 @@ class ValueString:
             last_val = list(self.parsed_vals)[-1]
             if first_val not in matching_label_entries or last_val not in matching_label_entries:
                 return
-            result.warn(self.file, ': value_string', self.name, 'Labels match value except for 1!', matching_label_entries, num_items, self)
+            result.warn(f'value_string {self.name} Labels match value except for 1! {matching_label_entries} {num_items}, {self}')
 
         # Do all labels start with lower-or-upper char?
         startLower, startUpper = 0, 0
@@ -957,7 +957,7 @@ class ValueString:
             if startLower > startUpper:
                 standouts += [self.parsed_vals[val] for val in self.parsed_vals if self.parsed_vals[val][1].isupper()]
 
-            result.note(self.file, ': value_string', self.name, 'mix of upper', startUpper, 'and lower', startLower, standouts)
+            result.note(f'value_string {self.name} mix of upper {startUpper} and lower {startLower} {standouts}')
 
     def __str__(self):
         return self.name + '= { ' + self.raw_vals + ' }'
@@ -1037,15 +1037,15 @@ class RangeString:
             # This value should not be entirely hidden by earlier entries
             for prev in self.parsed_vals:
                 if prev.hides(mini, maxi):
-                    result.warn(self.file, ': range_string label', label, 'hidden by', prev)
+                    result.warn(f'range_string label {label} hidden by {prev}')
 
             # Min should not be > max
             if mini > maxi:
-                result.warn(self.file, ': range_string', self.name, 'entry', label, 'min', mini, '>', maxi)
+                result.warn(f'range_string {self.name} entry {label} min {mini} > {maxi}')
 
             # Check label.
             if label[1:-1].startswith(' ') or label[1:-1].endswith(' '):
-                result.warn(self.file, ': range_string', self.name, 'entry', label, 'starts or ends with space')
+                result.warn(f'range_string {self.name} entry {label} starts or ends with space')
 
             # OK, add this entry
             self.parsed_vals.append(RangeStringEntry(mini, maxi, label))
@@ -1076,10 +1076,10 @@ class RangeString:
                     covered = True
                     break
             if not covered:
-                result.warn(self.file, ': range_string', self.name, 'value', str(n) + '-?', '(' + str(hex(n)) + '-?)', 'not covered by any entries')
+                result.warn(f'range_string {self.name} value {n}-? ({hex(n)}-?) not covered by any entries')
 
         if could_use_value_string:
-            result.warn(self.file, ': range_string', self.name, 'could be value_string instead!')
+            result.warn(f'range_string {self.name} could be value_string instead!')
 
         # TODO: can multiple values be coalesced into fewer?
         # TODO: Partial overlapping?
@@ -1100,8 +1100,7 @@ class StringString:
             key = m.group(1).strip()
             value = m.group(2).strip()
             if key in self.parsed_vals:
-                result.error(self.file, ': string_string', self.name, 'entry', key, 'has been added twice (values',
-                             self.parsed_vals[key], 'and now', value, ')')
+                result.error(f'string_string {self.name} entry {key} has been added twice (values {self.parsed_vals[key]} and now {value})')
 
             else:
                 self.parsed_vals[key] = value
@@ -1111,7 +1110,7 @@ class StringString:
 
         if not terminated:
             # Would already be reported by check_apis.py
-            result.error(self.file, ': string_string', self.name, "is not terminated with { NULL, NULL }")
+            result.error(f'string_string {self.name} is not terminated with {{ NULL, NULL }}')
 
     def extraChecks(self, result):
         pass
@@ -1261,14 +1260,15 @@ def checkExpertCalls(filename, expertEntries, result):
 
                     # Exact match is bad if there is only 1 call to it...
                     if number_of_calls == 1 and exact_match:
-                        result.error(filename, 'calling expert_add_info_format() for', item, '- no format specifiers in',
-                                     '"' + format_string + '" - which exactly matches expert item default! (only call)')
+                        result.error(f'calling expert_add_info_format() for {item} - no format specifiers in' +
+                                     f'"{format_string}" - which exactly matches expert item default! (only call)',
+                                     line_number=GetLineNumberFromMatch(contents, m))
                         # if not isGeneratedFile(filename):
                         #    errors += 1
                     else:
                         # There may be good reasons for this - they could be specializations..
                         # TODO: noteworthy if all usages had same string?
-                        # result.note(filename, 'calling expert_add_info_format() for', item, '- no format specifiers in',
+                        # result.note('calling expert_add_info_format() for', item, '- no format specifiers in',
                         #            '"' + format_string + '" - default is ' +
                         #            ('"' + default_string + '"') if default_string is not None else '<??>',
                         #            '- total calls', number_of_calls, '(EXACT MATCH)' if exact_match else '')
@@ -1302,22 +1302,22 @@ class ExpertEntry:
 
         # Some immediate checks (already covered by other scripts)
         if group not in valid_groups:
-            result.error(filename, name, 'Expert group', group, 'is not in', valid_groups)
+            result.error(f'{name} Expert group {group} is not in {valid_groups}')
 
         if severity not in valid_levels:
-            result.error(filename, name, 'Expert severity', severity, 'is not in', valid_levels)
+            result.error(f'{name} Expert severity {severity} is not in {valid_levels}')
 
         # Checks on the summary field
         if summary.startswith(' '):
-            result.warn(filename, 'Expert info summary', '"' + summary + '"', 'for', name, 'starts with space')
+            result.warn(f'Expert info summary "{summary}" for {name} starts with space')
         if summary.endswith(' '):
-            result.warn(filename, 'Expert info summary', '"' + summary + '"', 'for', name, 'ends with space')
+            result.warn(f'Expert info summary "{summary}" for {name} ends with space')
         if '  ' in summary:
-            result.warn(filename, 'Expert info summary', '"' + summary + '"', 'for', name, 'has a double space')
+            result.warn(f'Expert info summary "{summary}" for {name} has a double space')
 
         # The summary field is shown in the expert window without substituting args..
         if '%' in summary:
-            result.warn(filename, 'Expert info summary', '"' + summary + '"', 'for', name, 'has format specifiers in it?')
+            result.warn(f'Expert info summary "{summary}" for {name} has format specifiers in it?')
 
 
 # Collection of entries for this dissector
@@ -1337,15 +1337,13 @@ class ExpertEntries:
         # If summaries are not unique, can't tell apart from expert window (need to look into frame to see details)
         # TODO: summary strings will never be seen if all calls to that item use expert_add_info_format()
         if (entry.summary, entry.severity) in self.summaries:
-            self.result.note(self.filename, 'Expert summary', '"' + entry.summary + '"',
-                             'has already been seen (now in', entry.name, '- previously in', self.summary_reverselookup[entry.summary], ')')
+            self.result.note(f'Expert summary "{entry.summary}" has already been seen (now in {entry.name} - previously in {self.summary_reverselookup[entry.summary]})')
         self.summaries.add((entry.summary, entry.severity))
         self.summary_reverselookup[entry.summary] = entry.name
 
         # Not sure if anyone ever filters on these, but check if are unique
         if entry.filter in self.filters:
-            self.result.error(self.filename, 'Expert filter', '"' + entry.filter + '"',
-                              'has already been seen (now in', entry.name, '- previously in', self.filter_reverselookup[entry.filter], ')')
+            self.result.error(f'Expert filter "{entry.filter}" has already been seen (now in {entry.name} - previously in {self.filter_reverselookup[entry.filter]})')
         self.filters.add(entry.filter)
         self.filter_reverselookup[entry.filter] = entry.name
 
@@ -1365,7 +1363,7 @@ class ExpertEntries:
 
         # None matched...
         if item not in ['hf', 'dissect_hf']:
-            self.result.warn(self.filename, 'Expert info added with', '"' + item + '"', 'was not registered (in this file)?')
+            self.result.warn(f'Expert info added with "{item}" was not registered (in this file)?')
 
     def NumberOfCalls(self, item):
         for entry in self.entries:
@@ -1402,14 +1400,12 @@ class Item:
         self.result = result
 
         if blurb == '0':
-            result.error(filename, hf, ': - filter "' + filter +
-                         '" has blurb of 0 - if no string, please set NULL instead')
+            result.error(f'{hf} - filter "{filter}" has blurb of 0 - if no string, please set NULL instead')
 
         if check_consecutive:
             for previous_index, previous_item in enumerate(Item.previousItems):
                 if previous_item.filter == filter and label != previous_item.label and not is_ignored_consecutive_filter(self.filter):
-                    result.warn('Warning:', filename, hf, ': - filter "' + filter +
-                                '" appears ' + str(previous_index+1) + ' items before - labels are "' + previous_item.label + '" and "' + label + '"')
+                    result.warn(f'{hf}: - filter "{filter}" appears {previous_index+1} items before - labels are "{previous_item.label}" and "{label}"')
 
             # Add this one to front of (short) previous list
             Item.previousItems = [self] + Item.previousItems
@@ -1440,11 +1436,11 @@ class Item:
 
         # N.B. these checks are already done by check_apis.py
         if 'RVALS' in strings and 'BASE_RANGE_STRING' not in display:
-            result.warn(filename, hf, 'filter "' + filter + ' strings has RVALS but display lacks BASE_RANGE_STRING')
+            result.warn(f'{hf} filter "{filter}" strings has RVALS but display lacks BASE_RANGE_STRING')
 
         # For RVALS, is BASE_RANGE_STRING also set (checked by check_apis.py)?
         if 'VALS_EXT_PTR' in strings and 'BASE_EXT_STRING' not in display:
-            result.warn(filename, hf, 'filter "' + filter + ' strings has VALS_EXT_PTR but display lacks BASE_EXT_STRING')
+            result.warn(f'{hf} filter "{filter}" strings has VALS_EXT_PTR but display lacks BASE_EXT_STRING')
 
         # For VALS, lookup the corresponding ValueString and try to check range.
         vs_re = re.compile(r'VALS\(([a-zA-Z0-9_]*)\)')
@@ -1468,12 +1464,12 @@ class Item:
         # if (' frame' in self.label.lower() or 'frame ' in self.label.lower()) and 'frames' not in self.label.lower() and
         #    ('in' in self.label.lower() or 'for' in self.label.lower()) and
         #    self.item_type == 'FT_UINT32' and self.mask_value == 0x0):
-        #    result.warn(self.filename, self.hf, 'filter "' + self.filter + '", label "' + label + '"', 'item type is', self.item_type, '- could be FT_FRANENUM?')
+        #    result.warn(f'{self.hf} filter "{self.filter}" label "{label}" item type is{self.item_type} - could be FT_FRANENUM?')
 
         if item_type == 'FT_IPv4' and (label.endswith('6') or filter.endswith('6')):
-            result.warn(filename, hf, 'filter ' + filter + 'label "' + label + '" but is a v4 field')
+            result.warn(f'{hf} filter {filter} label "{label}" but is a v4 field')
         if item_type == 'FT_IPv6' and (label.endswith('4') or filter.endswith('4')):
-            result.warn(filename, hf, 'filter ' + filter + 'label "' + label + '" but is a v6 field')
+            result.warn(f'{hf} filter {filter} label "{label}" but is a v6 field')
 
         # Could/should this entry use one of the port type display types?
         if False:
@@ -1481,8 +1477,7 @@ class Item:
                 desc = str(self).lower()
                 # TODO: use re to avoid matching 'transport' ?
                 if 'port' in desc.lower() and ('udp' in desc or 'tcp' in desc or 'sctp' in desc):
-                    result.warn(filename, hf, 'filter "' + filter + '" label "' + label + '" field might be a transport port - should use e.g., BASE_PT_UDP as display??')
-                    # print(self)
+                    result.warn(f'{hf} filter "{filter}" label "{label}" field might be a transport port - should use e.g., BASE_PT_UDP as display??')
 
     def __str__(self):
         return f'Item ({self.filename} {self.hf} "{self.label}" "{self.filter}" type={self.item_type}:{self.display} {self.strings} mask={self.mask})'
@@ -1494,13 +1489,13 @@ class Item:
             return
 
         if label.startswith(' ') or label.endswith(' '):
-            self.result.warn(self.filename, self.hf, 'filter "' + self.filter, label_name,  '"' + label + '" begins or ends with a space')
+            self.result.warn(f'{self.hf} filter {self.filter} "{label_name}" label begins or ends with a space')
 
         if (label.count('(') != label.count(')') or label.count('[') != label.count(']') or label.count('{') != label.count('}')) and "'" not in label:
             # Ignore if includes quotes, as may be unbalanced.
-            self.result.warn(self.filename, self.hf, 'filter "' + self.filter + '"', label_name, '"' + label + '"', 'has unbalanced parens/braces/brackets')
+            self.result.warn(f'{self.hf} filter "{self.filter}" {label_name} "{label}"vhas unbalanced parens/braces/brackets')
         if self.item_type != 'FT_NONE' and label.endswith(':'):
-            self.result.warn(self.filename, self.hf, 'filter "' + self.filter + '"', label_name, '"' + label + '"', 'with type', self.item_type, 'ends with an unnecessary colon')
+            self.result.warn(f'{self.hf} filter "{self.filter}" {label_name} "{label}" with type {self.item_type} ends with an unnecessary colon')
 
     def check_blurb_vs_label(self):
         if self.blurb == "NULL":
@@ -1519,11 +1514,11 @@ class Item:
 
         # Subset - often happens when part specific to that field is dropped
         if set(label_words) > set(blurb_words):
-            self.result.warn(self.filename, self.hf, 'label="' + self.label + '" blurb="' + self.blurb + '"', "- words in blurb are subset of label words")
+            self.result.warn(f'{self.hf} label="{self.label}" blurb="{self.blurb}"- words in blurb are subset of label words')
 
         # Just a re-ordering (but may also contain capitalization changes.)
         if blurb_words == label_words:
-            self.result.warn(self.filename, self.hf, 'label="' + self.label + '" blurb="' + self.blurb + '"', "- blurb words are label words (re-ordered?)")
+            self.result.warn(f'{self.hf} label="{self.label}" blurb="{self.blurb}" - blurb words are label words (re-ordered?)')
 
         # TODO: could have item know protocol name(s) from file this item was found in, and complain if blurb is just prot-name + label ?
 
@@ -1611,9 +1606,8 @@ class Item:
 
         item_max = (2 ** self.mask_width)
         if vs_max > item_max:
-            self.result.warn(self.filename, self.hf, 'filter=', self.filter,
-                             self.strings, "has max value", vs_max, '(' + hex(vs_max) + ')', "which doesn't fit into", self.mask_width, 'bits',
-                             '( mask is', hex(self.mask_value), ')')
+            self.result.warn(f"{self.hf} filter={self.filter} {self.strings} has max value {vs_max}({hex(vs_max)}) which doesn't fit into {self.mask_width} bits" +
+                             f'( mask is {hex(self.mask_value)})')
 
     def check_range_string_range(self, rs_min, rs_max):
         item_width = self.get_field_width_in_bits()
@@ -1624,9 +1618,8 @@ class Item:
 
         item_max = (2 ** self.mask_width)
         if rs_max > item_max:
-            self.result.warn(self.filename, self.hf, 'filter=', self.filter,
-                             self.strings, "has values", rs_min, rs_max, '(' + hex(rs_max) + ')', "which doesn't fit into", self.mask_width, 'bits',
-                             '( mask is', hex(self.mask_value), ')')
+            self.result.warn(f"{self.hf} filter={self.filter} {self.strings} has values {rs_min}, {rs_max} ({hex(rs_max)} which doesn't fit into {self.mask_width} bits" +
+                             f"(mask is {hex(self.mask_value)})")
 
     # Return true if bit position n is set in value.
     def check_bit(self, value, n):
@@ -1674,8 +1667,8 @@ class Item:
         mask_width = n-1-mask_start
         if field_width is not None and (mask_width > field_width):
             # N.B. No call, so no line number.
-            self.result.warn(self.filename + ':', self.hf, 'filter=', self.filter, self.item_type, 'so field_width=', field_width,
-                             'but mask is', mask, 'which is', mask_width, 'bits wide!')
+            self.result.warn(f'{self.hf} filter={self.filter} {self.item_type} so field_width={field_width} ' +
+                             f'but mask is {mask}, which is {mask_width} bits wide!')
         # Now, any more zero set bits are an error!
         if self.filter in known_non_contiguous_fields or self.filter.startswith('rtpmidi'):
             # Don't report if we know this one is Ok.
@@ -1683,8 +1676,7 @@ class Item:
             return
         while n <= 63:
             if self.check_bit(self.mask_value, n):
-                self.result.warn(self.filename, self.hf, 'filter=', self.filter, ' - mask with non-contiguous bits',
-                                 mask, '(', hex(self.mask_value), ')')
+                self.result.warn(f'{self.hf} filter={self.filter} - mask with non-contiguous bits {mask} ({hex(self.mask_value)})')
                 return
             n += 1
 
@@ -1715,8 +1707,8 @@ class Item:
             width_in_bits = self.get_field_width_in_bits()
             # Warn if odd number of digits.  TODO: only if >= 5?
             if len(mask) % 2 and self.item_type != 'FT_BOOLEAN':
-                self.result.warn(self.filename, self.hf, 'filter=', self.filter, ' - mask has odd number of digits', mask,
-                                 'expected max for', self.item_type, 'is', int(width_in_bits/4))
+                self.result.warn(f'{self.hf} filter={self.filter} - mask has odd number of digits {mask}' +
+                                 f'expected max for {self.item_type} is {width_in_bits/4}')
 
             if self.item_type in field_widths:
                 # Longer than it should be?
@@ -1726,29 +1718,29 @@ class Item:
                     extra_digits = mask[2:2+(len(mask)-2 - int(width_in_bits/4))]
                     # Its definitely an error if any of these are non-zero, as they won't have any effect!
                     if extra_digits != '0'*len(extra_digits):
-                        self.result.error(self.filename, self.hf, 'filter=', self.filter, 'mask', self.mask, "with len is", len(mask)-2,
-                                          "but type", self.item_type, " indicates max of", int(width_in_bits/4),
-                                          "and extra digits are non-zero (" + extra_digits + ")")
+                        self.result.error(f'{self.hf} filter={self.filter} mask {self.mask} with len {len(mask)-2} ' +
+                                          f'but type {self.item_type} indicates max of {int(width_in_bits/4)} ' +
+                                          f'and extra digits are non-zero ({extra_digits})')
                     else:
                         # Has extra leading zeros, still confusing, so warn.
-                        self.result.warn(self.filename, self.hf, 'filter=', self.filter, 'mask', self.mask, "with len", len(mask)-2,
-                                         "but type", self.item_type, " indicates max of", int(width_in_bits/4))
+                        self.result.warn(f'{self.hf} filter={self.filter} mask {self.mask} with lenv{len(mask)-2}' +
+                                         f'but type {self.item_type} indicates max of {int(width_in_bits/4)}')
 
                 # Strict/fussy check - expecting mask length to match field width exactly!
                 # Currently only doing for FT_BOOLEAN, and don't expect to be in full for 64-bit fields!
                 if self.mask_exact_width:
                     ideal_mask_width = int(width_in_bits/4)
                     if self.item_type == 'FT_BOOLEAN' and ideal_mask_width < 16 and len(mask)-2 != ideal_mask_width:
-                        self.result.warn(self.filename, self.hf, 'filter=', self.filter, 'mask', self.mask, "with len", len(mask)-2,
-                                         "but type", self.item_type, "|", self.display,  " indicates should be", int(width_in_bits/4))
+                        self.result.warn(f'{self.hf} filter={self.filter} mask {self.mask} with len {len(mask)-2}' +
+                                         f'but type {self.item_type}|{self.display} indicates should be {int(width_in_bits/4)}')
 
             else:
                 # This type shouldn't have a mask set at all.
-                self.result.warn(self.filename, self.hf, 'filter=', self.filter, ' - item has type', self.item_type, 'but mask set:', mask)
+                self.result.warn(f'{self.hf} filter={self.filter} - item has typev{self.item_type} but mask set: {mask}')
 
     def check_digits_all_zeros(self, mask):
         if mask.startswith('0x') and len(mask) > 3 and mask[2:] == '0'*(len(mask)-2):
-            self.result.warn(self.filename, self.hf, 'filter=', self.filter, ' - item mask has all zeros - this is confusing! :', '"' + mask + '"')
+            self.result.warn(f'{self.hf} filter={self.filter} - item mask has all zeros - this is confusing! :"{mask}")')
 
     # A mask where all bits are set should instead be 0.
     # Exceptions might be where:
@@ -1776,7 +1768,7 @@ class Item:
 
                 # No point in setting all bits if only want decimal number..
                 if self.display == "BASE_DEC":
-                    self.result.note(self.filename, self.hf, 'filter=', self.filter, " - mask is all set - if only want value (rather than bits), set 0 instead? :", '"' + mask + '"')
+                    self.result.note(f'{self.hf} filter={self.filter} - mask is all set - if only want value (rather than bits), set 0 instead? :"{mask}"')
 
     # An item that appears in a bitmask set, needs to have a non-zero mask.
     def check_mask_if_in_field_array(self, mask, field_arrays):
@@ -1790,7 +1782,7 @@ class Item:
                 break
         if found and self.mask_read and self.mask_value == 0:
             # It needs to have a non-zero mask.
-            self.result.error(self.filename, self.hf, 'is in fields array', arr, 'but has a zero mask - this is not allowed')
+            self.result.error(f'{self.hf} is in fields array {arr} but has a zero mask - this is not allowed')
 
     # Return True if appears to be a match
     def check_label_vs_filter(self, reportError=True, reportNumericalMismatch=True):
@@ -1824,8 +1816,7 @@ class Item:
         filter_numbers = [int(n) for n in re.findall(r'\d+', last_filter_orig)]
         if len(label_numbers) == len(filter_numbers) and label_numbers != filter_numbers:
             if reportNumericalMismatch:
-                self.result.note(self.filename, self.hf, 'label="' + self.label + '" has different **numbers** from  filter="' + self.filter + '"',
-                                 label_numbers, filter_numbers)
+                self.result.note(f'{self.hf} label="{self.label}" has different **numbers** from  filter="{self.filter}" {label_numbers} {filter_numbers}')
             return False
 
         # If they match after trimming number from filter, they should match.
@@ -1835,7 +1826,7 @@ class Item:
         # Are they just different?
         if last_filter.lower() not in label.lower():
             if reportError:
-                self.result.warn(self.filename, self.hf, 'label="' + self.label + '" does not seem to match filter="' + self.filter + '"')
+                self.result.warn(f'{self.hf} label="{self.label}" does not seem to match filter="{self.filter}"')
             return False
 
         return True
@@ -1843,16 +1834,16 @@ class Item:
     def check_boolean_length(self):
         # If mask is 0, display must be BASE_NONE.
         if self.item_type == 'FT_BOOLEAN' and self.mask_read and self.mask_value == 0 and self.display.find('BASE_NONE') == -1:
-            self.result.error(self.filename, self.hf, 'type is FT_BOOLEAN, no mask set (', self.mask, ') - display should be BASE_NONE, is instead', self.display)
+            self.result.error(f'{self.hf} type is FT_BOOLEAN, no mask set ({self.mask}) - display should be BASE_NONE, is instead {self.display}')
         # TODO: check for length > 64?
 
     def check_string_display(self):
         if self.item_type in {'FT_STRING', 'FT_STRINGZ', 'FT_UINT_STRING'} and 'BASE_NONE' not in self.display and 'BASE_STR_WSP' not in self.display:
-            self.result.warn(self.filename, self.hf, 'type is', self.item_type, 'display must be BASE_NONE or BASE_STR_WSP, is instead', self.display)
+            self.result.warn(f'{self.hf} type is {self.item_type} display must be BASE_NONE or BASE_STR_WSP, is instead {self.display}')
 
     def check_ipv4_display(self):
         if self.item_type == 'FT_IPv4' and self.display not in {'BASE_NETMASK', 'BASE_NONE'}:
-            self.result.error(self.filename, self.hf, 'type is FT_IPv4, should be BASE_NETMASK or BASE_NONE, is instead', self.display)
+            self.result.error(f'{self.hf} type is FT_IPv4, should be BASE_NETMASK or BASE_NONE, is instead {self.display}')
 
 
 # TODO: delete this class?
@@ -1890,8 +1881,8 @@ class CombinedCallsCheck:
                         break
                 # Also more compelling if check for and scope changes { } in lines in-between?
                 if not scope_different:
-                    self.result.warn(f + ':' + str(call.line_number),
-                                     call.hf_name + ' called consecutively at line', call.line_number, '- previous at', prev.line_number)
+                    self.result.warn(f'{call.hf_name} called consecutively - previous at {prev.line_number}',
+                                     line_number=call.line_number)
             prev = call
 
 
@@ -2000,7 +1991,7 @@ def check_filename_in_first_line(filename, result, line):
         read_filename = first_line[0:file_end_idx+len(ext)].strip()
         basename = os.path.basename(filename)
         if read_filename != basename:
-            result.warn(filename, 'first line names a different file:', read_filename)
+            result.warn(f'first line names a different file: {read_filename}')
     except RuntimeError:
         pass
 
@@ -2096,14 +2087,16 @@ def find_field_arrays(filename, contents, all_fields, all_hf, result):
         if fields[0].startswith('ett_'):
             continue
         if 'NULL' not in fields[-1] and fields[-1] != '0':
-            result.warn(filename, name, 'is not NULL-terminated - {', ', '.join(fields), '}')
+            result.warn(f"{name} is not NULL-terminated - ({', '.join(fields)})",
+                        line_number=GetLineNumberFromMatch(contents, m))
             continue
 
         # Do any hf items reappear?
         seen_fields = set()
         for f in fields:
             if f in seen_fields:
-                result.warn(filename, name, f, 'already added!')
+                result.warn(f'{name} {f} already added!',
+                            line_number=GetLineNumberFromMatch(contents, m))
             seen_fields.add(f)
 
         # Check for duplicated flags among entries..
@@ -2113,7 +2106,8 @@ def find_field_arrays(filename, contents, all_fields, all_hf, result):
                 # Don't use invalid mask.
                 new_mask = all_hf[f].mask_value if not all_hf[f].mask_value_invalid else 0
                 if new_mask & combined_mask:
-                    result.warn(filename, name, 'has overlapping mask - {', ', '.join(fields), '} combined currently', hex(combined_mask), f, 'adds', hex(new_mask))
+                    result.warn(f"{name} has overlapping mask - ({', '.join(fields)}) combined currently {hex(combined_mask)} {f} adds {hex(new_mask)}",
+                                line_number=GetLineNumberFromMatch(contents, m))
                 combined_mask |= new_mask
 
         # Make sure all entries have the same width
@@ -2123,7 +2117,8 @@ def find_field_arrays(filename, contents, all_fields, all_hf, result):
                 new_field_width = all_hf[f].get_field_width_in_bits()
                 if set_field_width is not None and new_field_width != set_field_width:
                     # Its not uncommon for fields to be used in multiple sets, some of which can be different widths..
-                    result.note(filename, name, 'set items not all same width - {', ', '.join(fields), '} seen', set_field_width, 'now', new_field_width)
+                    result.note(f"set items not all same width - ({', '.join(fields)}) seen {set_field_width} now {new_field_width}",
+                                line_number=GetLineNumberFromMatch(contents, m))
                 set_field_width = new_field_width
 
         # Add entry to table
@@ -2259,14 +2254,10 @@ def check_double_fetches(filename, contents, items, result):
 
         # TODO: allow match if underscores are removed?
         if line_has_fetch_function(prev_line) and hf_matches_variable(hf_name, first_prev_token) and '=' in prev_line_tokens:
-            result.warn(filename, 'PREV: val=', first_prev_token, 'hfname=', hf_name,
-                        'mask=', hex(mask_value), 'type=', item_type,
-                        '- use', suggest + '() ?\n',
+            result.warn(f'PREV: val={first_prev_token} hfname={hf_name} mask={hex(mask_value)} type={item_type} - use {suggest}() ?\n' +
                         m.group(0))
         elif line_has_fetch_function(next_line) and hf_matches_variable(hf_name, first_next_token) and '=' in next_line_tokens:
-            result.warn(filename, 'NEXT: val=', first_next_token, 'hfname=', hf_name,
-                        'mask=', hex(mask_value), 'type=', item_type,
-                        '- use', suggest + '() ?\n',
+            result.warn(f'NEXT: val={first_next_token} hfname={hf_name} mask={hex(mask_value)} type={item_type} - use {suggest}() ?\n' +
                         m.group(0))
 
 
@@ -2277,7 +2268,8 @@ def check_reassembly_registered(filename, contents_no_comments, result):
         if not m:
             m = re.search(r'reassembly_table_init\s*\(\s*&\s*' + table, contents_no_comments)
             if not m:
-                result.error(filename, 'reassembly_table  ', table, ' not registered')
+                result.error(f'reassembly_table  {table} not registered',
+                             line_number=GetLineNumberFromMatch(contents_no_comments, m))
 
 
 # Run checks on the given dissector file.
@@ -2285,12 +2277,12 @@ def checkFile(filename, check_mask=False, mask_exact_width=False, check_label=Fa
               check_missing_items=False, check_bitmask_fields=False, label_vs_filter=False, extra_value_string_checks=False,
               check_expert_items=False, check_double_fetch=False):
 
-    result = Result()
+    result = Result(filename)
     is_generated = None
 
     # Check file exists - e.g. may have been deleted in a recent commit.
     if not os.path.exists(filename):
-        result.note(filename, 'does not exist!')
+        result.note('does not exist!')
         return result
 
     # Get file contents with and without comments, and pass into functions below
@@ -2384,7 +2376,7 @@ def checkFile(filename, check_mask=False, mask_exact_width=False, check_label=Fa
         # Only checking if almost every field does match.
         checking = len(items_defined) and matches < len(items_defined) and ((matches / len(items_defined)) > 0.93)
         if checking:
-            result.note(filename, ':', matches, 'label-vs-filter matches out of', len(items_defined), 'so reporting mismatches')
+            result.note(f'{matches} label-vs-filter matches out of {len(items_defined)} so reporting mismatches')
             for hf in items_defined:
                 items_defined[hf].check_label_vs_filter(reportError=True, reportNumericalMismatch=False)
 

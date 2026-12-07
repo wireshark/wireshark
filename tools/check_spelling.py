@@ -216,16 +216,13 @@ class File:
 
                 # Is it a known bad (wikipedia) word?
                 if word in wiki_db:
-                    result.issue(bcolors.BOLD,
-                                 self.file, value_index, '/', num_values, '"' + original + '"', bcolors.FAIL + word + bcolors.ENDC,
-                                 "(wikipedia-flags => " + wiki_db[word] + ")",
-                                 '-> ', '?')
+                    # Highlight words that appeared in Wikipedia list.
+                    result.issue(f'{bcolors.BOLD} {value_index} / {num_values} "{original}"{bcolors.FAIL} {word}{bcolors.ENDC}' +
+                                 f'(wikipedia-flags => "{wiki_db[word]}") -> ?')
                     result.local_missing_words.append(word)
 
                 elif len(word) > 4 and spell.unknown([word]) and not self.checkMultiWords(word) and not self.wordBeforeId(word):
-                    # Highlight words that appeared in Wikipedia list.
-                    result.issue(self.file, value_index, '/', num_values, '"' + original + '"', bcolors.FAIL + word + bcolors.ENDC,
-                                 '-> ', '?')
+                    result.issue(f'{value_index} / {num_values} "{original}"{bcolors.FAIL} {word} {bcolors.ENDC} -> ?')
 
                     # TODO: this can be interesting, but takes too long!
                     # bcolors.OKGREEN + spell.correction(word) + bcolors.ENDC
@@ -381,7 +378,7 @@ def findFilesInFolder(folder, recursive=True):
 
 # Check the given file.
 def checkFile(filename, check_comments=False):
-    result = Result()
+    result = Result(filename)
 
     # Check file exists - e.g. may have been deleted in a recent commit.
     if not os.path.exists(filename):

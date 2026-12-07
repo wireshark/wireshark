@@ -406,7 +406,7 @@ def check_snprintf_plus_strlen(file_contents, filename, result):
     items = re.findall(r'snprintf[^;]*;', file_contents, re.DOTALL)
     for item in items:
         if re.search(r'strlen\s*\(', item):
-            result.error(f"{filename} uses snprintf + strlen to assemble strings.")
+            result.error("uses snprintf + strlen to assemble strings.")
             break
 
 
@@ -414,7 +414,7 @@ def check_complex_snprintf(file_contents, filename, result):
     """Check for complex snprintf usage."""
     items = re.findall(r'=\s*snprintf', file_contents)
     if items:
-        result.warn(f"{filename} appears to use snprintf to assemble\n"
+        result.warn("appears to use snprintf to assemble "
                     "strings. Consider using a wmem_strbuf or GString instead.")
 
 
@@ -445,7 +445,7 @@ def check_value_string_arrays(file_contents, filename, debug_flag, result):
         if debug_flag:
             decl_m = re.search(rf'(.+{vs_varname_re}[^=]+)=', vsx)
             if decl_m:
-                result.note(f"==> {filename:<50.50s}: {decl_m.group(1)}")
+                result.note(f"==> {decl_m.group(1)}")
             result.note(vs)
         vs_nospace = re.sub(r'\s', '', vs)
 
@@ -466,19 +466,19 @@ def check_value_string_arrays(file_contents, filename, debug_flag, result):
         if not re.search(expected_trailer + r',?\};$', vs_nospace):
             decl_m = re.search(rf'({vs_varname_re}[^=]+)=', vsx)
             decl = decl_m.group(1) if decl_m else "?"
-            result.error(f"{filename:<}: {{{trailer_hint}}} is required as the last {type_name} array entry: {decl}")
+            result.error(f"{{{trailer_hint}}} is required as the last {type_name} array entry: {decl}")
             count += 1
 
         if not re.search(rf'(?:static)?const{vs_varname_re}', vs_nospace):
             decl_m = re.search(rf'({vs_varname_re}[^=]+)=', vsx)
             decl = decl_m.group(1) if decl_m else "?"
-            result.error(f"{filename:<50.50s}: Missing 'const': {decl}")
+            result.error(f"Missing 'const': {decl}")
             count += 1
 
         if re.search(newline_string_re, vs) and type_name != "bytes_string":
             decl_m = re.search(rf'({vs_varname_re}[^=]+)=', vsx)
             decl = decl_m.group(1) if decl_m else "?"
-            result.error(f"{filename:<50.50s}: XXX_string contains a newline: {decl}")
+            result.error(f"XXX_string contains a newline: {decl}")
             count += 1
 
     # Brute force check for enum_val_t arrays which are missing {NULL, NULL, ...}
@@ -494,7 +494,7 @@ def check_value_string_arrays(file_contents, filename, debug_flag, result):
         if debug_flag:
             decl_m = re.search(r'(.+enum_val_t[^=]+)=', vsx)
             if decl_m:
-                result.note(f"==> {filename:<50.50s}: {decl_m.group(1)}")
+                result.note(f"==> {decl_m.group(1)}")
             result.note(vs)
         vs_nospace = re.sub(r'\s', '', vs)
 
@@ -504,19 +504,19 @@ def check_value_string_arrays(file_contents, filename, debug_flag, result):
         if not re.search(r'NULL,NULL,-?[0-9]\},?\};$', vs_nospace):
             decl_m = re.search(r'(enum_val_t[^=]+)=', vsx)
             decl = decl_m.group(1) if decl_m else "?"
-            result.error(f"{filename:<50.50s}: {{NULL, NULL, ...}} is required as the last enum_val_t array entry: {decl}")
+            result.error(f"{{NULL, NULL, ...}} is required as the last enum_val_t array entry: {decl}")
             count += 1
 
         if not re.search(r'(?:static)?constenum_val_t', vs_nospace):
             decl_m = re.search(r'(enum_val_t[^=]+)=', vsx)
             decl = decl_m.group(1) if decl_m else "?"
-            result.error(f"{filename:<50.50s}: Missing 'const': {decl}")
+            result.error(f"Missing 'const': {decl}")
             count += 1
 
         if re.search(newline_string_re, vs):
             decl_m = re.search(r'((?:value|string|range)_string[^=]+)=', vsx)
             decl = decl_m.group(1) if decl_m else "?"
-            result.error(f"{filename:<50.50s}: enum_val_t contains a newline: {decl}")
+            result.error(f"enum_val_t contains a newline: {decl}")
             count += 1
 
     return count
@@ -534,7 +534,7 @@ def check_included_files(file_contents, filename, result):
         for inc in inc_files:
             if re.search(r'"ui_.*\.h"$', inc):
                 base = inc.strip('"')
-                result.note(f"{filename}: Please use #include <{base}> instead of #include \"{base}\".")
+                result.note(f"Please use #include <{base}> instead of #include \"{base}\".")
 
 
 def check_proto_tree_add_XXX(file_contents, filename, result):
@@ -548,7 +548,7 @@ def check_proto_tree_add_XXX(file_contents, filename, result):
         if (re.search(r',\s*tvb_get_', args, re.DOTALL) and
             re.match(r'^proto_tree_add_(time|bytes|ipxnet|ipv4|ipv6|ether|guid|oid|string|boolean|float|double|uint|uint64|int|int64|eui64|bitmask_list_value)$', func)):
 
-                result.error(f"{filename} uses {func} with tvb_get_*. Use proto_tree_add_item instead")
+                result.error(f"uses {func} with tvb_get_*. Use proto_tree_add_item instead")
                 # Print out the function args to make it easier
                 # to find the offending code.  But first make
                 # it readable by eliminating extra white space.
@@ -565,7 +565,7 @@ def check_proto_tree_add_XXX(file_contents, filename, result):
         if (re.search(r',\s*ENC_', args_no_parens, re.DOTALL) and
             not re.search(r'proto_tree_add_(time|item|bitmask|[a-z0-9]+_bits_format_value|bits_item|bits_ret_val|item_ret_int|item_ret_uint|bytes_item|checksum)', func)):
 
-            result.error(f"{filename} uses {func} with ENC_*.")
+            result.error(f"uses {func} with ENC_*.")
             # Print out the function args to make it easier
             # to find the offending code.  But first make
             # it readable by eliminating extra white space.
@@ -596,7 +596,7 @@ def check_ett_registration(file_contents, filename, result):
     ett_address_uses = re.findall(r'&\s*(' + ett_var_re + r')', file_contents, re.IGNORECASE | re.MULTILINE)
 
     if not ett_address_uses:
-        result.note(f"Found no ett address uses in {filename}")
+        result.note("Found no ett address uses")
         return 0
 
     # Convert to a set for fast lookup
@@ -606,7 +606,7 @@ def check_ett_registration(file_contents, filename, result):
     unused_etts = [ett for ett in ett_declarations if ett not in ett_uses and '[' not in ett]
 
     if unused_etts:
-        result.error(f"found these unregistered ett variables in {filename}: {' '.join(unused_etts)}")
+        result.error(f"found these unregistered ett variables {' '.join(unused_etts)}")
 
 
 def check_hf_entries(file_contents, filename, result):
@@ -621,53 +621,53 @@ def check_hf_entries(file_contents, filename, result):
         convert = re.sub(r'\bGET_VALS_EXTP\(', 'VALS_EXT_PTR(', convert)
 
         if abbrev in ('""', 'NULL'):
-            result.error(f"{hf} does not have an abbreviation in {filename}")
+            result.error(f"{hf} does not have an abbreviation")
         if re.search(r'\.\.+', abbrev):
-            result.error(f"the abbreviation for {hf} ({abbrev}) contains two or more sequential periods in {filename}")
+            result.error(f"the abbreviation for {hf} ({abbrev}) contains two or more sequential periods")
         if name == abbrev:
-            result.error(f"the abbreviation for {hf} ({abbrev}) matches the field name ({name}) in {filename}")
+            result.error(f"the abbreviation for {hf} ({abbrev}) matches the field name ({name})")
         if blurb != 'NULL' and name.lower() == blurb.lower():
-            result.error(f"the blurb for {hf} ({blurb}) matches the field name ({name}) in {filename}")
+            result.error(f"the blurb for {hf} ({blurb}) matches the field name ({name})")
         if re.match(r'"\s+', name):
-            result.error(f"the name for {hf} ({name}) has leading space in {filename}")
+            result.error(f"the name for {hf} ({name}) has leading space")
         if re.search(r'\s+"', name):
-            result.error(f"the name for {hf} ({name}) has trailing space in {filename}")
+            result.error(f"the name for {hf} ({name}) has trailing space")
         if re.match(r'"\s+', blurb):
-            result.error(f"the blurb for {hf} ({blurb}) has leading space in {filename}")
+            result.error(f"the blurb for {hf} ({blurb}) has leading space")
         if re.search(r'\s+"', blurb):
-            result.error(f"the blurb for {hf} ({blurb}) has trailing space in {filename}")
+            result.error(f"the blurb for {hf} ({blurb}) has trailing space")
         if re.search(r'\s+', abbrev):
-            result.error(f"the abbreviation for {hf} ({abbrev}) has white space in {filename}")
+            result.error(f"the abbreviation for {hf} ({abbrev}) has white space")
         if f'"{hf}"' == name:
-            result.error(f"name is the hf_variable_name in field {name} ({abbrev}) in {filename}")
+            result.error(f"name is the hf_variable_name in field {name} ({abbrev})")
         if f'"{hf}"' == abbrev:
-            result.error(f"abbreviation is the hf_variable_name in field {name} ({abbrev}) in {filename}")
+            result.error(f"abbreviation is the hf_variable_name in field {name} ({abbrev})")
         if ft != "FT_BOOLEAN" and re.match(r'^TFS\(.*\)', convert):
-            result.error(f"{hf} uses a true/false string but is an {ft} instead of FT_BOOLEAN in {filename}")
+            result.error(f"{hf} uses a true/false string but is an {ft} instead of FT_BOOLEAN")
         if ft == "FT_BOOLEAN" and re.match(r'^VALS\(.*\)', convert):
-            result.error(f"{hf} uses a value_string but is an FT_BOOLEAN in {filename}")
+            result.error(f"{hf} uses a value_string but is an FT_BOOLEAN")
         if ft == "FT_BOOLEAN" and not re.match(r'^(?:0x)?0+$', bitmask) and re.match(r'^BASE_', display):
-            result.error(f"{hf}: FT_BOOLEAN with a bitmask must specify a 'parent field width' for 'display' in {filename}")
+            result.error(f"{hf}: FT_BOOLEAN with a bitmask must specify a 'parent field width' for 'display'")
         if ft == "FT_BOOLEAN" and not re.match(r'^(?:(?:0[xX]0?)?0$|NULL$|TFS)', convert):
-            result.error(f"{hf}: FT_BOOLEAN with non-null 'convert' field missing TFS in {filename}")
+            result.error(f"{hf}: FT_BOOLEAN with non-null 'convert' field missing TFS")
         if re.search(r'RVALS', convert) and 'BASE_RANGE_STRING' not in display:
-            result.error(f"{hf} uses RVALS but 'display' does not include BASE_RANGE_STRING in {filename}")
+            result.error(f"{hf} uses RVALS but 'display' does not include BASE_RANGE_STRING")
         if re.search(r'VALS64', convert) and 'BASE_VAL64_STRING' not in display:
-            result.error(f"{hf} uses VALS64 but 'display' does not include BASE_VAL64_STRING in {filename}")
+            result.error(f"{hf} uses VALS64 but 'display' does not include BASE_VAL64_STRING")
         if 'BASE_EXT_STRING' in display and not re.match(r'^(?:VALS_EXT_PTR\(|&)', convert):
-            result.error(f"{hf}: BASE_EXT_STRING should use VALS_EXT_PTR for 'strings' instead of '{convert}' in {filename}")
+            result.error(f"{hf}: BASE_EXT_STRING should use VALS_EXT_PTR for 'strings' instead of '{convert}'")
         if 'BASE_UNIT_STRING' in display and not re.match(r'^(?:(?:0[xX]0?)?0$|NULL$|UNS)', convert):
-            result.error(f"{hf}: BASE_UNIT_STRING with non-null 'convert' field missing UNS in {filename}")
+            result.error(f"{hf}: BASE_UNIT_STRING with non-null 'convert' field missing UNS")
         if re.match(r'^FT_U?INT(?:8|16|24|32)$', ft) and re.match(r'^VALS64\(', convert):
-            result.error(f"{hf}: 32-bit field must use VALS instead of VALS64 in {filename}")
+            result.error(f"{hf}: 32-bit field must use VALS instead of VALS64")
         if re.match(r'^FT_U?INT(?:40|48|56|64)$', ft) and re.match(r'^VALS\(', convert):
-            result.error(f"{hf}: 64-bit field must use VALS64 instead of VALS in {filename}")
+            result.error(f"{hf}: 64-bit field must use VALS64 instead of VALS")
         if re.match(r'^(?:VALS|VALS64|RVALS)\(&.*\)', convert):
             m2 = re.match(r'^(VALS|VALS64|RVALS)', convert)
-            result.error(f"{hf} is passing the address of a pointer to {m2.group(1)} in {filename}")
+            result.error(f"{hf} is passing the address of a pointer to {m2.group(1)}")
         if (not re.match(r'^(?:(?:0[xX]0?)?0$|NULL$|VALS|VALS64|VALS_EXT_PTR|RVALS|TIME_VALS|TFS|UNS|CF_FUNC|FRAMENUM_TYPE|&|STRINGS_ENTERPRISES)', convert) and
                 'BASE_CUSTOM' not in display):
-            result.error(f"non-null {hf} 'convert' field missing 'VALS|VALS64|VALS_EXT_PTR|RVALS|TIME_VALS|TFS|UNS|CF_FUNC|FRAMENUM_TYPE|&|STRINGS_ENTERPRISES' in {filename} ?")
+            result.error(f"non-null {hf} 'convert' field missing 'VALS|VALS64|VALS_EXT_PTR|RVALS|TIME_VALS|TFS|UNS|CF_FUNC|FRAMENUM_TYPE|&|STRINGS_ENTERPRISES' ?")
 
 
 def extract_balanced_parens(text):
@@ -764,7 +764,7 @@ def check_pref_var_dupes(file_contents, filename, result):
                 count[var] = 1
 
     if dupes:
-        result.error(f"{filename}: found these preference variables used in more than one prefs_register_*_preference:\n\t{', '.join(dupes)}")
+        result.error(f"found these preference variables used in more than one prefs_register_*_preference:\n\t{', '.join(dupes)}")
 
 
 def check_try_catch(file_words, file_contents, filename, result):
@@ -776,7 +776,7 @@ def check_try_catch(file_words, file_contents, filename, result):
     items = re.findall(r'\bTRY\s*\{(.+?)\}\s*\\?\s*ENDTRY\b', file_contents, re.DOTALL)
     for block in items:
         if re.search(r'\breturn\b', block):
-            result.error(f"return is forbidden in TRY/CATCH in {filename}")
+            result.error("return is forbidden in TRY/CATCH")
 
         goto_labels = re.findall(r'\bgoto\s+(\w+)', block)
         seen = set()
@@ -786,7 +786,7 @@ def check_try_catch(file_words, file_contents, filename, result):
             seen.add(goto_label)
 
             if not re.search(r'^\s*' + re.escape(goto_label) + r'\s*:', block, re.MULTILINE):
-                result.error(f"goto to label '{goto_label}' outside TRY/CATCH is forbidden in {filename}")
+                result.error(f"goto to label '{goto_label}' outside TRY/CATCH is forbidden")
 
 
 def remove_if0_code(code, filename):
@@ -826,7 +826,7 @@ def remove_if0_code(code, filename):
                     if0_lvl = 0
                 if_lvl -= 1
                 if if_lvl < 0:
-                    raise RuntimeError(f"patsub: #if/#endif mismatch in {filename}")
+                    raise RuntimeError("patsub: #if/#endif mismatch")
 
         # Keep preprocessor lines and blocks that are not enclosed in #if 0
         if directive or if0 != 1:
@@ -894,7 +894,7 @@ def print_usage():
 
 
 def checkFile(filename, source_dir, check_hf, check_value_string_array, debug_flag, check_shadow, machine_readable, api_groups):
-    result = Result()
+    result = Result(filename)
 
     file_contents = ''
     found_apis = []
@@ -902,17 +902,17 @@ def checkFile(filename, source_dir, check_hf, check_value_string_array, debug_fl
     if source_dir and not os.path.exists(filename):
         filename = os.path.join(source_dir, filename)
     if not os.path.exists(filename):
-        result.error(f'Warning: No such file: "{filename}"')
+        result.error('Warning: No such file')
         return result
 
     # delete leading './'
     filename = re.sub(r'^\.\/', '', filename)
     if not os.path.isfile(filename):
-        result.warn(f"{filename} is not of type file - skipping.")
+        result.warn("not of type file - skipping.")
         return result
 
     if has_utf8_bom(filename):
-        result.error(f"Found UTF-8 BOM at start of file {filename}")
+        result.error("Found UTF-8 BOM at start of file")
         return result
 
     # Read in the file
@@ -924,15 +924,15 @@ def checkFile(filename, source_dir, check_hf, check_value_string_array, debug_fl
         try:
             line_bytes.decode('utf-8')
         except UnicodeDecodeError:
-            result.error(f"Found an invalid UTF-8 sequence on line {line_num} of {filename}")
+            result.error("Found an invalid UTF-8 sequence", line_number=line_num)
 
     file_contents = raw.decode('utf-8', errors='replace')
 
     if re.search(r'\$Id.*\$', file_contents):
-        result.warn(f"{filename} has an SVN Id tag. Please remove it!")
+        result.warn("has an SVN Id tag. Please remove it!")
 
     if re.search(r'tab-width:\s*[0-7|9]+|tabstop=[0-7|9]+|tabSize=[0-7|9]+', file_contents):
-        result.error(f"Found modelines with tabstops set to something other than 8 in {filename}")
+        result.error("Found modelines with tabstops set to something other than 8")
 
     # Remove C/C++ comments
     file_contents = remove_comments(file_contents)
@@ -943,7 +943,7 @@ def checkFile(filename, source_dir, check_hf, check_value_string_array, debug_fl
 
     if re.search(r'%\d*?ll', file_contents):
         # use PRI[dux...]N instead of ll
-        result.error(f"Found %ll in {filename}")
+        result.error("Found %ll")
 
     # check for files that we should not include directly
     check_included_files(file_contents, filename, result)
@@ -977,13 +977,13 @@ def checkFile(filename, source_dir, check_hf, check_value_string_array, debug_fl
 
     # check_apis_called_with_tvb_get_ptr(api_list, file_contents, found_apis);
     # if (found_apis) {
-    #     print(f"Found APIs with embedded tvb_get_ptr() calls in {filename} : {','.join(found_apis)}")
+    #     print(f"Found APIs with embedded tvb_get_ptr() calls : {','.join(found_apis)}")
 
     if check_shadow:
         found_apis = []
         check_shadow_variable(ShadowVariables, file_words, file_contents, found_apis)
         if found_apis:
-            result.warn(f"Found shadow variable(s) in {filename} : {','.join(found_apis)}")
+            result.warn(f"Found shadow variable(s) : {','.join(found_apis)}")
 
     check_snprintf_plus_strlen(file_contents, filename, result)
 
@@ -1022,10 +1022,10 @@ def checkFile(filename, source_dir, check_hf, check_value_string_array, debug_fl
             pfx = OutputType.ERR
 
         if found_apis and not machine_readable:
-            result.output(pfx, f"Found {group} APIs in {filename}: {','.join(found_apis)}")
+            result.output(pfx, f"Found {group} APIs: {','.join(found_apis)}")
         if found_apis and machine_readable:
             for api in found_apis:
-                result.output(pfx, f"{group:<20.20s} {filename:<30.30s} {api:<45.45s}")
+                result.output(pfx, f"{group:<20.20s} {api:<45.45s}")
 
     return result
 

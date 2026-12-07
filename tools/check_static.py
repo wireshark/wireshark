@@ -242,9 +242,9 @@ class DefinedSymbols:
             line = self.global_symbols[gs]
             if gs not in called_symbols and not gs.startswith('__'):
                 mentioned_in_header = self.mentionedInHeaders(gs)
-                self.result.note(self.filename, '' if not self.from_generated_file else '(GENERATED)',
-                                 '(' + line + ')',
-                                 'is not referred to so could be static?', '(declared in header but not referred to)' if mentioned_in_header else '')
+                self.result.note(f'{"" if not self.from_generated_file else "(GENERATED)"} ({line})' +
+                                 ' is not referred to so could be static?' +
+                                 '(declared in header but not referred to)' if mentioned_in_header else '')
 
 
 # Helper functions.
@@ -253,7 +253,7 @@ def getCalls(file, called_obj, current_build_folder, build_type):
     return called_obj.getCalls(file, current_build_folder, build_type)
 
 def checkIfSymbolsAreCalled(file, referred_set, current_build_folder, build_type):
-    result = Result()
+    result = Result(file)
     DefinedSymbols(file, result, current_build_folder, build_type).checkIfSymbolsAreCalled(referred_set)
     result.should_exit = should_exit
     return result

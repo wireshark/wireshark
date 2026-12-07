@@ -46,11 +46,11 @@ errors_found = 0
 
 # Check the given dissector file.
 def checkFile(filename, generated):
-    result = Result()
+    result = Result(filename)
 
     # Check file exists - e.g. may have been deleted in a recent commit.
     if not os.path.exists(filename):
-        result.note(filename, 'does not exist!')
+        result.note('does not exist!')
         return
 
     with open(filename, 'r', encoding="utf8") as f:
@@ -73,25 +73,20 @@ def checkFile(filename, generated):
                 # TODO: I suppose it could be escaped, but haven't seen this...
                 if '%' in format_string:
                     # This is an error as format specifier would show in app
-                    result.error(filename, "  ", m.group(0),
-                                 '   - should not have specifiers in unknown string',
-                                 '(GENERATED)' if generated else '')
+                    result.error(f'  {m.group(0)} - should not have specifiers in unknown string {"(GENERATED)" if generated else ""}')
             else:
                 # These ones need to have a specifier, and it should be suitable for an int
                 count = format_string.count('%')
                 if count == 0:
-                    result.warn(filename, "  ", m.group(0),
-                                '   - should have suitable format specifier in unknown string (or use _const()?)',
+                    result.warn(f'    {m.group(0)} - should have suitable format specifier in unknown string (or use _const()?)' +
                                 '(GENERATED)' if generated else '')
                 elif count > 1:
-                    result.warn(filename, "  ", m.group(0),
-                                '   - has more than one specifier?',
+                    result.warn('     {m.group(0)} - has more than one specifier?' +
                                 '(GENERATED)' if generated else '')
                 # TODO: check allowed specifiers (d, u, x, ?) and modifiers (0-9*) in re ?
                 if '%s' in format_string:
                     # This is an error as this likely causes a crash
-                    result.error(filename, "  ", m.group(0),
-                                 '    - inappropriate format specifier in unknown string',
+                    result.error(f'    {m.group(0)} - inappropriate format specifier in unknown string' +
                                  '(GENERATED)' if generated else '')
 
     result.should_exit = should_exit

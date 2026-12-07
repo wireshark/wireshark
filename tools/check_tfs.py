@@ -57,7 +57,7 @@ class TFS:
 
         # Should not be empty
         if not len(true_val) or not len(false_val):
-            result.warn(file, name, 'has an empty field', self)
+            result.warn(f'{name} has an empty field {self}')
         # else:
             # Strange if one begins with capital but other doesn't?
             # if true_val[0].isalpha() and false_val[0].isalpha():
@@ -72,15 +72,15 @@ class TFS:
 
         # Should really not be identical...
         if true_val.lower() == false_val.lower():
-            result.warn(file, name, 'true and false strings are the same', self)
+            result.warn(f'{name} true and false strings are the same {self}')
 
         # Shouldn't both be negation (with exception..)
         if (file != os.path.join('epan', 'dissectors', 'packet-smb.c') and 'not ' in true_val.lower() and 'not' in false_val.lower()):
-            result.warn(file, name, self, 'both strings contain not')
+            result.warn(f'{name} {self} both strings contain not')
 
         # Not expecting full-stops inside strings..
         if '.' in true_val or '.' in false_val:
-            result.warn(file, name, 'Period found in string', self)
+            result.warn(f'{name} Period found in string {self}')
 
     def __str__(self):
         return '{' + '"' + self.true_val + '", "' + self.false_val + '"}'
@@ -313,7 +313,7 @@ errors_found = 0
 
 # Check the given dissector file.
 def checkFile(filename, common_tfs, look_for_common=False, check_value_strings=False, count_common_usage=False):
-    result = Result()
+    result = Result(filename)
 
     # Check file exists - e.g. may have been deleted in a recent commit.
     if not os.path.exists(filename):
@@ -349,9 +349,9 @@ def checkFile(filename, common_tfs, look_for_common=False, check_value_strings=F
 
                 if found:
                     if exact_case:
-                        result.error(filename, f, "- could have used", c, 'from tfs.c instead: ', common_tfs[c])
+                        result.error(f'{f} - could have used {c} from tfs.c instead: {common_tfs[c]}')
                     else:
-                        result.warn(filename, f, "- could have used", c, 'from tfs.c instead: ', common_tfs[c], '  (capitalisation differs)')
+                        result.warn(f'{f} - could have used {c}, from tfs.c instead: {common_tfs[c]} (capitalisation differs)')
                     break
         if not found and look_for_common:
             vals = (file_tfs[f].true_val, file_tfs[f].false_val)
@@ -402,11 +402,11 @@ def checkFile(filename, common_tfs, look_for_common=False, check_value_strings=F
                             for i in items:
                                 if re.match(r'VALS\(\s*'+v+r'\s*\)', items[i].strings) and items[i].bits_set == 1:
                                     if exact_case:
-                                        result.warn(filename, 'value_string', "'"+v+"'", '- could have used tfs.c entry instead: for', i,
-                                                    ' - "FT_BOOLEAN,', str(items[i].get_field_width_in_bits()) + ', TFS(&' + c + '),"')
+                                        result.warn(f'value_string "{v}" - could have used tfs.c entry instead: for {i}' +
+                                                    f' - "FT_BOOLEAN,{items[i].get_field_width_in_bits()!s} TFS(&{c}"')
                                     else:
-                                        result.note(filename, 'value_string', "'"+v+"'", '- could have used tfs.c entry instead: for', i,
-                                                    ' - "FT_BOOLEAN,', str(items[i].get_field_width_in_bits()) + ', TFS(&' + c + '),"',
+                                        result.note(f'value_string "{v}" - could have used tfs.c entry instead: for {i}' +
+                                                    ' - "FT_BOOLEAN,{str(items[i].get_field_width_in_bits())} TFS(&{c}"' +
                                                     '  (capitalisation differs)')
 
     if count_common_usage:
@@ -482,7 +482,7 @@ if __name__ == '__main__':
 
 
     # Get standard/ shared ones.
-    common_result = Result()
+    common_result = Result(filename=os.path.join('epan', 'tfs.c'))
     common_tfs_entries = findTFS(os.path.join('epan', 'tfs.c'), common_result)
 
     # Global data for these optional checks.
