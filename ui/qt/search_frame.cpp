@@ -329,7 +329,9 @@ void SearchFrame::keyPressEvent(QKeyEvent *event)
     if (event->modifiers() == Qt::NoModifier) {
         if (event->key() == Qt::Key_Escape) {
             cancelSearch();
-        } else if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return) {
+        } else if ((event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return)
+                && !sf_ui_->searchLineEdit->hasFocus()) {
+            // The search field searches on returnPressed.
             executeSearch();
         }
     }
