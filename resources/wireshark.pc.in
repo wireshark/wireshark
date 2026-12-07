@@ -11,5 +11,5 @@ Version: @PROJECT_VERSION@
 License: GPL-2.0-or-later
 
 Requires: glib-2.0, gmodule-2.0, gthread-2.0
-Libs: -L${libdir} -lwireshark -lwsutil
+Libs: -L${libdir} -lwireshark -lwiretap -lwsutil
 Cflags: -I${includedir}/wireshark
