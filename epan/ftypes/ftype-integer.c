@@ -515,7 +515,8 @@ sinteger64_to_repr(wmem_allocator_t *scope, const fvalue_t *fv, ftrepr_t rtype _
 
 	if (fv->value.sinteger64 < 0) {
 		*buf++ = '-';
-		val = -fv->value.sinteger64;
+		/* Avoid UB when negating INT64_MIN (and MSVC warnings). */
+		val = 0U - (uint64_t)fv->value.sinteger64;
 	}
 	else {
 		val = fv->value.sinteger64;

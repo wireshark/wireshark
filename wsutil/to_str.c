@@ -461,7 +461,8 @@ char *
 int_to_str_back(char *ptr, int32_t value)
 {
 	if (value < 0) {
-		ptr = uint_to_str_back(ptr, -value);
+		// Avoid UB (and MSVC warnings) when negating INT_MIN
+		ptr = uint_to_str_back(ptr, 0U - (uint32_t)value);
 		*(--ptr) = '-';
 	} else
 		ptr = uint_to_str_back(ptr, value);
@@ -473,7 +474,8 @@ char *
 int64_to_str_back(char *ptr, int64_t value)
 {
 	if (value < 0) {
-		ptr = uint64_to_str_back(ptr, -value);
+		// Avoid UB (and MSVC warnings) when negating INT64_MIN
+		ptr = uint64_to_str_back(ptr, 0U - (uint64_t)value);
 		*(--ptr) = '-';
 	} else
 		ptr = uint64_to_str_back(ptr, value);
