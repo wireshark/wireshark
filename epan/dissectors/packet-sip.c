@@ -2127,7 +2127,7 @@ dissect_sip_contact_item(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, un
              */
             if (!tvb_get_string_uint(tvb, contact_params_start_offset + 8,
                 current_offset - (contact_params_start_offset + 8), ENC_STR_DEC,
-                &endoff, &expire)) {
+                &expire, &endoff)) {
                 *offset = contact_params_start_offset + 8;
                 return true;
             }
@@ -2464,9 +2464,9 @@ dissect_sip_sec_mechanism(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, u
                         break;
                     case MECH_PARA_UINT:
                         /* Extract the value */
-                        if (!tvb_get_string_uint(tvb, equals_offset+1, semi_colon_offset-equals_offset+1, ENC_STR_DEC, &uint_value, &token_end_offset)) {
-                            proto_tree_add_expert(tree, pinfo, &ei_sip_sipsec_malformed,
-                                                  tvb, current_offset, -1);
+                        if (!tvb_get_string_uint(tvb, equals_offset+1, semi_colon_offset-equals_offset-1, ENC_STR_DEC, &uint_value, &token_end_offset)) {
+                            proto_tree_add_expert_remaining(tree, pinfo, &ei_sip_sipsec_malformed,
+                                                  tvb, current_offset);
                         } else {
                             proto_tree_add_uint(tree, *sec_mechanism_parameters_hf_array[hf_index].hf_item, tvb,
                                                 equals_offset+1, semi_colon_offset-equals_offset-1, uint_value);
@@ -3133,7 +3133,6 @@ dissect_sip_p_charging_vector_header(tvbuff_t *tvb, packet_info* pinfo, proto_tr
     length = semi_colon_offset - current_offset;
 
     /* Parse parameter and value */
-    equals_offset = tvb_find_uint8_length(tvb, current_offset + 1, length, '=', &equals_offset);
     if (!tvb_find_uint8_length(tvb, current_offset + 1, length, '=', &equals_offset)) {
         /* Does not conform to ABNF */
         return;
@@ -3159,7 +3158,7 @@ dissect_sip_p_charging_vector_header(tvbuff_t *tvb, packet_info* pinfo, proto_tr
         length = semi_colon_offset - current_offset;
 
         /* Parse parameter and value */
-        if (!tvb_find_uint8_length(tvb, current_offset + 1, length, '=', &equals_offset)) {
+        if (length > 1 && tvb_find_uint8_length(tvb, current_offset + 1, length - 1, '=', &equals_offset)) {
             /* Has value part */
             par_name_end_offset = equals_offset;
             /* Extract the parameter name */
