@@ -10,6 +10,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          # make-version.py --set-release needs the version tags.
+          fetch-depth: 0
           persist-credentials: false
       - name: Install deps
         run: sudo tools/os_setup/debian-setup.sh --install-all python3-pip -y
