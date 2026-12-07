@@ -1896,9 +1896,7 @@ dissect_esp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
               if (sn_length == IPSEC_SA_ESN) {
                 uint8_t sn_bytes[4];
                 phtonu32(sn_bytes, sn_upper);
-                for (int i = 0; i < 4; i++) {
-                  gcry_md_putc(md_hd, sn_bytes[i]);
-                }
+                gcry_md_write(md_hd, sn_bytes, 4);
               }
 
               esp_icv_computed = gcry_md_read (md_hd, auth_algo_libgcrypt);
