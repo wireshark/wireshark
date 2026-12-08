@@ -77,6 +77,14 @@ static int proto_ieee802154;
 /* proto_data key (under proto_zbee_nwk) that marks a frame whose key was refused */
 #define ZBEE_SEC_PROTO_DATA_KEYRING_FULL 1
 
+/* proto_data key (under proto_zbee_nwk) for the ZC address used by a relayed downstream frame */
+#define ZBEE_SEC_PROTO_DATA_RELAY_SRC 2
+
+typedef struct {
+    bool     found;
+    uint64_t addr64;
+} zbee_sec_relay_src_t;
+
 /* Report a key refused because the ring was full, on every pass. */
 static bool
 zbee_sec_keyring_full_seen(packet_info *pinfo)
@@ -628,10 +636,24 @@ dissect_zbee_secure(tvbuff_t *tvb, packet_info *pinfo, proto_tree* tree, unsigne
                             else {
                                 addr16.pan = nwk_hints->src_pan;
                             }
-                            map_rec = (ieee802154_map_rec *) g_hash_table_lookup(zbee_nwk_map.short_table, &addr16);
-                            if (map_rec)
+                            /* Use the address found on the first pass, later passes
+                             * see a translation table changed by later frames. */
+                            zbee_sec_relay_src_t *relay_src = (zbee_sec_relay_src_t *)p_get_proto_data(wmem_file_scope(), pinfo,
+                                    proto_zbee_nwk, ZBEE_SEC_PROTO_DATA_RELAY_SRC);
+                            if (!relay_src && !PINFO_FD_VISITED(pinfo))
                             {
-                                packet.src64 = map_rec->addr64;
+                                relay_src = wmem_new0(wmem_file_scope(), zbee_sec_relay_src_t);
+                                map_rec = (ieee802154_map_rec *) g_hash_table_lookup(zbee_nwk_map.short_table, &addr16);
+                                if (map_rec)
+                                {
+                                    relay_src->found = true;
+                                    relay_src->addr64 = map_rec->addr64;
+                                }
+                                p_add_proto_data(wmem_file_scope(), pinfo, proto_zbee_nwk, ZBEE_SEC_PROTO_DATA_RELAY_SRC, relay_src);
+                            }
+                            if (relay_src && relay_src->found)
+                            {
+                                packet.src64 = relay_src->addr64;
                             }
                         }
                         break;
@@ -1331,6 +1353,10 @@ void zbee_sec_add_key_to_keyring(packet_info *pinfo, const uint8_t *key)
     if ( !pinfo->fd->visited && (nwk_hints = (zbee_nwk_hints_t *)p_get_proto_data(wmem_file_scope(), pinfo,
                     proto_zbee_nwk, 0))) {
         nwk_keyring = (GSList **)g_hash_table_lookup(zbee_table_nwk_keyring, &nwk_hints->src_pan);
+        if ( !nwk_keyring && g_hash_table_size(zbee_table_nwk_keyring) >= ZBEE_SEC_MAX_NWK_PANS ) {
+            zbee_sec_keyring_full(pinfo);
+            return;
+        }
         if ( !nwk_keyring ) {
             nwk_keyring = (GSList **)g_malloc0(sizeof(GSList*));
             g_hash_table_insert(zbee_table_nwk_keyring,
@@ -1353,10 +1379,6 @@ void zbee_sec_add_key_to_keyring(packet_info *pinfo, const uint8_t *key)
                 } else {
                     /* Store a new key in the key ring */
                     key_record.frame_num = pinfo->num;
-        if ( !nwk_keyring && g_hash_table_size(zbee_table_nwk_keyring) >= ZBEE_SEC_MAX_NWK_PANS ) {
-            zbee_sec_keyring_full(pinfo);
-            return;
-        }
                     key_record.label = NULL;
                     memcpy(&key_record.key, key, ZBEE_APS_CMD_KEY_LENGTH);
                     *nwk_keyring = g_slist_prepend(*nwk_keyring, g_memdup2(&key_record, sizeof(key_record_t)));
@@ -1385,6 +1407,10 @@ void zbee_sec_add_key_to_keyring_panid(packet_info *pinfo, const uint8_t *key, i
     /* Update the key ring for this pan */
     if ( !pinfo->fd->visited ) {
         nwk_keyring = (GSList **)g_hash_table_lookup(zbee_table_nwk_keyring, &panid);
+        if ( !nwk_keyring && g_hash_table_size(zbee_table_nwk_keyring) >= ZBEE_SEC_MAX_NWK_PANS ) {
+            zbee_sec_keyring_full(pinfo);
+            return;
+        }
         if ( !nwk_keyring ) {
             nwk_keyring = (GSList **)g_malloc0(sizeof(GSList*));
             g_hash_table_insert(zbee_table_nwk_keyring,
@@ -1407,10 +1433,6 @@ void zbee_sec_add_key_to_keyring_panid(packet_info *pinfo, const uint8_t *key, i
                 } else {
                     /* Store a new key in the key ring */
                     key_record.frame_num = pinfo->num;
-        if ( !nwk_keyring && g_hash_table_size(zbee_table_nwk_keyring) >= ZBEE_SEC_MAX_NWK_PANS ) {
-            zbee_sec_keyring_full(pinfo);
-            return;
-        }
                     key_record.label = NULL;
                     memcpy(&key_record.key, key, ZBEE_APS_CMD_KEY_LENGTH);
                     *nwk_keyring = g_slist_prepend(*nwk_keyring, g_memdup2(&key_record, sizeof(key_record_t)));
