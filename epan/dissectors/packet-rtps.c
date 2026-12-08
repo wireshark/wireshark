@@ -4247,7 +4247,8 @@ static void rtps_util_dissect_parameter_header(tvbuff_t * tvb, int * offset,
   *member_length = tvb_get_uint16(tvb, *offset, encoding);
   *offset += 2;
 
-  if (*member_id == PID_EXTENDED) {
+  /* Accept PID_EXTENDED with or without the XCDR1 must-understand flag. */
+  if ((*member_id & ~0x4000u) == PID_EXTENDED) {
     /* get extended member id and length */
     *member_id = tvb_get_uint32(tvb, *offset, encoding);
     *offset += 4;
