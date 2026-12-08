@@ -3023,11 +3023,15 @@ target_compile_options(extcap_support PRIVATE ${WERROR_COMMON_FLAGS})
 
 add_library(wireshark_flavor-obj OBJECT app/wireshark_flavor.c)
 target_compile_options(wireshark_flavor-obj PRIVATE "${WERROR_COMMON_FLAGS}")
-add_dependencies(wireshark_flavor-obj vcs_version)
+if(NOT VCSVERSION_OVERRIDE)
+	add_dependencies(wireshark_flavor-obj vcs_version)
+endif()
 
 add_library(stratoshark_flavor-obj OBJECT app/stratoshark_flavor.c)
 target_compile_options(stratoshark_flavor-obj PRIVATE "${WERROR_COMMON_FLAGS}")
-add_dependencies(stratoshark_flavor-obj vcs_version)
+if(NOT VCSVERSION_OVERRIDE)
+	add_dependencies(stratoshark_flavor-obj vcs_version)
+endif()
 
 if(BUILD_wireshark AND QT_FOUND)
 	set(WIRESHARK_SRC
