@@ -165398,6 +165398,59 @@ class TestDissectZbeeTlv:
         assert 'Channels: 0-9' in lines
         assert 'Channel Page: 5' in lines
 
+    def test_zbee_tlv_lengths(self, cmd_tshark, capture_file, test_env):
+        '''zbee_tlv_lengths.pcapng.gz, 11 frames of TLVs with a short, long
+        or odd length, in one pass and in two. Ten Manufacturer Specific
+        TLVs with length byte 0 (frame 1, there is no room for the
+        manufacturer id: ten zbee_tlv.bad_length, and the Next PAN ID
+        after them is still decoded; each one used to add an item
+        holding the rest of the frame). A 256 octet TLV (length byte 255,
+        frame 2) keeps all its octets. The Joiner and Beacon Appendix
+        encapsulation TLVs (frames 3 and 4) hold only their own TLVs: the
+        sibling after them is a top level TLV. A public point TLV
+        shorter than the EUI64 (5), a relay TLV shorter than the joiner
+        address (6) and route request, reply and status TLVs shorter than
+        their value (7, 8, 10, 11) are bad lengths and the TLV after
+        them is decoded; a longer concentrator information TLV (9) shows
+        the surplus and the next TLV is found.'''
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_tlv_lengths.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-ezbee_tlv.bad_length', '-ezbee_tlv.next_pan_id',
+                    '-ezbee_tlv.next_channel', '-ezbee_tlv.route_seq_num',
+                    '-ezbee_tlv.max_source_route_length'),
+                    encoding='utf-8', env=test_env).splitlines()
+            assert lines == [
+                '1\t1,1,1,1,1,1,1,1,1,1\t0x1a62\t\t\t',
+                '2\t\t0x1a62\t\t\t',
+                '3\t\t0x1a62\t0x00008000\t\t',
+                '4\t\t0x1a62\t0x00008000\t\t',
+                '5\t1\t0x1a62\t\t\t',
+                '6\t1\t\t\t\t',
+                '7\t1\t\t\t\t0x08',
+                '8\t1\t\t\t0x0010\t',
+                '9\t\t\t\t0x0010\t0x08',
+                '10\t1\t\t\t0x0020\t',
+                '11\t1\t\t\t0x0030\t',
+            ]
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_tlv_lengths.pcapng.gz'),
+                    '-Y', 'frame.number == 2 || frame.number == 9', '-Tfields',
+                    '-eframe.number', '-ezbee_tlv.value'),
+                    encoding='utf-8', env=test_env).splitlines()
+            assert [(l.split('\t')[0], l.split('\t')[1]) for l in lines] == [
+                ('2', '43' * 256), ('9', '7777')]
+        # The encapsulated TLV is indented under its TLV, the sibling is not
+        for frame in ('3', '4'):
+            stdout = subprocess.check_output((cmd_tshark,
+                    '-r', capture_file('zbee_tlv_lengths.pcapng.gz'),
+                    '-Y', 'frame.number == ' + frame, '-V'),
+                    encoding='utf-8', env=test_env)
+            lines = stdout.splitlines()
+            assert lines.count('TLV') == 2
+            assert '    Next Channel Change: 0x00008000' in lines
+            assert '        Next PAN ID Change: 0x1a62' in lines
+
 
 class TestDissectZbeeZcl:
     CAP = 'zbee-zcl_coverage.pcap.gz'
