@@ -1080,6 +1080,11 @@ static int dissect_zbee_zcl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         return 0;
     nwk = (zbee_nwk_packet *)data;
 
+    /* ZCL never nests inside itself through this entry point; start the
+     * array/set nesting counter afresh in case an earlier PDU in this
+     * frame left it raised by throwing an exception. */
+    p_set_proto_depth(pinfo, proto_zbee_zcl, 0);
+
     /* Init. */
     memset(&packet, 0, sizeof(zbee_zcl_packet));
 
@@ -1770,6 +1775,7 @@ static void dissect_zcl_read_attr_struct(tvbuff_t* tvb, packet_info* pinfo _U_, 
     uint16_t cluster_id, uint16_t mfr_code, bool direction)
 {
     proto_tree *sub_tree = NULL;
+    proto_item *sel_item = NULL;
     unsigned tvb_len;
     unsigned i = 0, j=0;
 //    uint16_t attr_id;
@@ -1778,11 +1784,11 @@ static void dissect_zcl_read_attr_struct(tvbuff_t* tvb, packet_info* pinfo _U_, 
     tvb_len = tvb_captured_length(tvb);
     while (*offset < tvb_len && i < ZBEE_ZCL_NUM_SEL_ETT) {
         /* Create subtree for selector field */
-        sub_tree = proto_tree_add_subtree(tree, tvb, *offset, 0, ett_zbee_zcl_sel[i], NULL, "Selector");
+        sub_tree = proto_tree_add_subtree(tree, tvb, *offset, 0, ett_zbee_zcl_sel[i], &sel_item, "Selector");
         i++;
         /* Dissect the attribute identifier */
 //        attr_id = tvb_get_letohs(tvb, *offset);
-        dissect_zcl_attr_id(tvb, tree, offset, cluster_id, mfr_code, client_attr);
+        dissect_zcl_attr_id(tvb, sub_tree, offset, cluster_id, mfr_code, client_attr);
         proto_tree_add_item_ret_uint8(sub_tree, hf_zbee_zcl_indicator, tvb, *offset, 1, ENC_LITTLE_ENDIAN, &indicator);
         *offset += 1;
         j=0;
@@ -1793,6 +1799,7 @@ static void dissect_zcl_read_attr_struct(tvbuff_t* tvb, packet_info* pinfo _U_, 
             j++;
             *offset += 2;
         }
+        proto_item_set_end(sel_item, tvb, *offset);
     }
 
 }/*dissect_zcl_read_attr_struct*/
@@ -1802,6 +1809,8 @@ static void dissect_zcl_write_attr_struct(tvbuff_t* tvb, packet_info* pinfo, pro
 {
     proto_tree *sub_tree = NULL;
     proto_tree *sub_tree_1 = NULL;
+    proto_item *rec_item = NULL;
+    proto_item *sel_item = NULL;
     unsigned tvb_len, indicator;
     unsigned i = 0, j=0;
     uint16_t attr_id;
@@ -1809,27 +1818,27 @@ static void dissect_zcl_write_attr_struct(tvbuff_t* tvb, packet_info* pinfo, pro
     tvb_len = tvb_captured_length(tvb);
     while(*offset < tvb_len && i < ZBEE_ZCL_NUM_ATTR_ETT){
         /* Create subtree for selector field */
-        sub_tree = proto_tree_add_subtree(tree, tvb, *offset, 0, ett_zbee_zcl_attr[i], NULL, "Attribute Record");
-        sub_tree_1 = proto_tree_add_subtree(sub_tree, tvb, *offset, 0, ett_zbee_zcl_attr[i], NULL, "Selector");
+        sub_tree = proto_tree_add_subtree(tree, tvb, *offset, 0, ett_zbee_zcl_attr[i], &rec_item, "Attribute Record");
+        sub_tree_1 = proto_tree_add_subtree(sub_tree, tvb, *offset, 0, ett_zbee_zcl_attr[i], &sel_item, "Selector");
         i++;
         /* Dissect the attribute identifier */
         attr_id = tvb_get_letohs(tvb, *offset);
-        dissect_zcl_attr_id(tvb, sub_tree, offset, cluster_id, mfr_code, client_attr);
-        if(sub_tree_1){
-            proto_tree_add_item_ret_uint(sub_tree, hf_zbee_zcl_indicator, tvb, *offset, 1, ENC_LITTLE_ENDIAN, &indicator);
-            (* offset) += 1;
-            j=0;
-            while (j < indicator) {
-                proto_tree_add_item(sub_tree, hf_zbee_zcl_index, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
-                j++;
-                (* offset) += 2;
-            }
+        dissect_zcl_attr_id(tvb, sub_tree_1, offset, cluster_id, mfr_code, client_attr);
+        proto_tree_add_item_ret_uint(sub_tree_1, hf_zbee_zcl_indicator, tvb, *offset, 1, ENC_LITTLE_ENDIAN, &indicator);
+        (* offset) += 1;
+        j=0;
+        while (j < indicator) {
+            proto_tree_add_item(sub_tree_1, hf_zbee_zcl_index, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
+            j++;
+            (* offset) += 2;
         }
+        /* Set end for the selector subtree */
+        proto_item_set_end(sel_item, tvb, *offset);
         /* Dissect the attribute data type and data */
         dissect_zcl_attr_data_type_val(tvb, pinfo, sub_tree, offset, attr_id, cluster_id, mfr_code, client_attr);
+        /* Set end for the record subtree */
+        proto_item_set_end(rec_item, tvb, *offset);
     }
-    /* Set end for subtree */
-    proto_item_set_end(proto_tree_get_parent(sub_tree_1), tvb, *offset);
 }
 
 static void dissect_zcl_write_attr_struct_resp(tvbuff_t* tvb, packet_info* pinfo _U_, proto_tree* tree, unsigned* offset,    uint16_t cluster_id, uint16_t mfr_code, bool direction){
@@ -2252,7 +2261,7 @@ void dissect_zcl_attr_data(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, 
 
         case ZBEE_ZCL_64_BIT_INT:
             proto_tree_add_item(tree, hf_zbee_zcl_attr_int64, tvb, *offset, 8, ENC_LITTLE_ENDIAN);
-            proto_item_append_text(tree, ", Int: %" PRIu64, tvb_get_letoh64(tvb, *offset));
+            proto_item_append_text(tree, ", Int: %" PRId64, tvb_get_letohi64(tvb, *offset));
             (*offset) += 8;
             break;
 
