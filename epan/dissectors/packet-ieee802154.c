@@ -5803,7 +5803,7 @@ ccm_cbc_mac(const uint8_t *key, const uint8_t *iv, const uint8_t *a, int a_len, 
 /* Key hash function. */
 unsigned ieee802154_short_addr_hash(const void *key)
 {
-    return (((const ieee802154_short_addr *)key)->addr) | (((const ieee802154_short_addr *)key)->pan << 16);
+    return ((unsigned)((const ieee802154_short_addr *)key)->addr) | ((unsigned)((const ieee802154_short_addr *)key)->pan << 16);
 }
 
 /* Key equal function. */
