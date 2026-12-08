@@ -505,8 +505,10 @@ xml_frame_t *xml_get_attrib(xml_frame_t *frame, const char *name)
 
     xml_frame_t *xml_item = frame->first_child;
     while (xml_item) {
-        if ((xml_item->type == XML_FRAME_ATTRIB) &&
-            xml_item->name_orig_case && !strcmp(xml_item->name_orig_case, name)) {
+        /* Attributes are the first children, before any content. */
+        if (xml_item->type != XML_FRAME_ATTRIB)
+            break;
+        if (xml_item->name_orig_case && !strcmp(xml_item->name_orig_case, name)) {
             attr = xml_item;
             break;
         }
