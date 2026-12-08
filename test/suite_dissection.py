@@ -151135,6 +151135,15 @@ class TestDissectSmb2:
             rows = fields(passes, 'frame.number >= 65', 'smb2.wsl.symlink.version')
             assert rows == [['65', '2'], ['66', '2'], ['67', '2']]
 
+    def test_smb2_srt_unmatched(self, cmd_tshark, capture_file, test_env):
+        '''-z smb2,srt counts only responses whose request is in the
+        capture (#21825): the Ioctl responses of smb2_limits.pcap.gz
+        have no request, and no Ioctl row is given.'''
+        stdout = subprocess.check_output((cmd_tshark, '-r', capture_file('smb2_limits.pcap.gz'),
+                '-q', '-z', 'smb2,srt'), encoding='utf-8', env=test_env, timeout=120)
+        rows = [line.split()[1] for line in stdout.splitlines() if line.split() and line.split()[0].isdigit()]
+        assert rows == ['Create', 'KeepAlive', 'Find']
+
     def test_smb2_compress_limits(self, cmd_tshark, capture_file, test_env):
         '''smb2_compress_limits.pcap.gz, compression transforms in SMB2
         responses, in one and two passes. A 100 octet message compressed

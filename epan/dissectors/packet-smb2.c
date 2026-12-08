@@ -1413,7 +1413,7 @@ smb2stat_packet(void *pss, packet_info *pinfo, epan_dissect_t *edt _U_, const vo
 	}
 
 	/* if we haven't seen the request, just ignore it */
-	if(!si->saved){
+	if(!si->saved || !si->saved->frame_req){
 		return TAP_PACKET_DONT_REDRAW;
 	}
 
