@@ -177,7 +177,9 @@ int guid_cmp(const e_guid_t *g1, const e_guid_t *g2)
 
 unsigned guid_hash(const e_guid_t *guid)
 {
-	return g_int64_hash((const int64_t *)guid);
+	/* Hash all 16 bytes (e_guid_t has no padding) with a seeded hash,
+	 * as GUIDs often come from packet data. */
+	return wmem_strong_hash((const uint8_t *)guid, sizeof(e_guid_t));
 }
 
 /*

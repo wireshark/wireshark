@@ -1861,9 +1861,7 @@ dcerpc_bind_hash(const void *k)
 
     hash = GPOINTER_TO_UINT(key->conv);
     hash += key->ctx_id;
-    /* sizeof(unsigned) might be smaller than sizeof(uint64_t) */
-    hash += (unsigned)key->transport_salt;
-    hash += (unsigned)(key->transport_salt << sizeof(unsigned));
+    hash += g_int64_hash(&key->transport_salt);
 
     return hash;
 }
@@ -1886,9 +1884,7 @@ dcerpc_auth_context_hash(const void *k)
 
     hash = GPOINTER_TO_UINT(key->conv);
     hash += key->auth_context_id;
-    /* sizeof(unsigned) might be smaller than sizeof(uint64_t) */
-    hash += (unsigned)key->transport_salt;
-    hash += (unsigned)(key->transport_salt << sizeof(unsigned));
+    hash += g_int64_hash(&key->transport_salt);
 
     return hash;
 }
@@ -1941,9 +1937,7 @@ dcerpc_cn_call_hash(const void *k)
 
     hash = GPOINTER_TO_UINT(key->conv);
     hash += key->call_id;
-    /* sizeof(unsigned) might be smaller than sizeof(uint64_t) */
-    hash += (unsigned)key->transport_salt;
-    hash += (unsigned)(key->transport_salt << sizeof(unsigned));
+    hash += g_int64_hash(&key->transport_salt);
 
     return hash;
 }
@@ -1952,12 +1946,7 @@ static unsigned
 dcerpc_dg_call_hash(const void *k)
 {
     const dcerpc_dg_call_key *key = (const dcerpc_dg_call_key *)k;
-    return (GPOINTER_TO_UINT(key->conv) + key->seqnum + key->act_id.data1
-            + (key->act_id.data2 << 16)    + key->act_id.data3
-            + (key->act_id.data4[0] << 24) + (key->act_id.data4[1] << 16)
-            + (key->act_id.data4[2] << 8)  + (key->act_id.data4[3] << 0)
-            + (key->act_id.data4[4] << 24) + (key->act_id.data4[5] << 16)
-            + (key->act_id.data4[6] << 8)  + (key->act_id.data4[7] << 0));
+    return GPOINTER_TO_UINT(key->conv) + key->seqnum + guid_hash(&key->act_id);
 }
 
 /* to keep track of matched calls/responses

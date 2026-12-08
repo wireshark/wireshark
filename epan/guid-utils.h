@@ -93,9 +93,9 @@ WS_DLL_PUBLIC const char* guids_resolve_guid_to_str(const e_guid_t *guid, wmem_a
 WS_DLL_PUBLIC int guid_cmp(const e_guid_t *g1, const e_guid_t *g2);
 
 /**
- * @brief Created 32-bit hash value for GUID
+ * @brief Create a 32-bit hash value for a GUID
  *
- * Take the first 8 bytes of the GUID and create hash value from it
+ * Hash all 16 bytes of the GUID with a randomly seeded hash
  *
  * @param guid GUID value to hash
  * @return Hash value for GUID
