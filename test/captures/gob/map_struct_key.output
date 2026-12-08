@@ -1,0 +1,199 @@
+{
+  "Type specification": {
+    "map": {
+      "gob.type.length": "16",
+      "gob.type.id": "-66",
+      "gob.container_type": "4",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "2",
+      "gob.trailing_type_id": "66",
+      "gob.base_type.offset": "0",
+      "gob.map.offset": "1",
+      "gob.map.key.type": "[ Null ]",
+      "gob.map.offset": "1",
+      "gob.map.value.type": "[ Null ]",
+      "gob.map.offset": "0",
+      "gob.map.offset": "0"
+    },
+    "struct": {
+      "gob.type.length": "48",
+      "gob.type.id": "-64",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "2",
+      "gob.trailing_type_id": "64",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "3",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Timestamp",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #2": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "IpAddress",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #3": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Port",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    },
+    "struct": {
+      "gob.type.length": "37",
+      "gob.type.id": "-65",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "2",
+      "gob.trailing_type_id": "65",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "3",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "In",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #2": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Out",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #3": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Error",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "81",
+    "gob.type": "66",
+    "gob.data.offset": "0",
+    "gob.map.size": "3",
+    "Key": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Timestamp: unsigned integer)": {
+          "gob.uint": "1781695647"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (IpAddress: unsigned integer)": {
+          "gob.uint": "3232235777"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #3 (Port: unsigned integer)": {
+          "gob.uint": "21"
+        },
+        "gob.struct.field.offset": "0"
+      }
+    },
+    "Value": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (In: unsigned integer)": {
+          "gob.uint": "123"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (Out: unsigned integer)": {
+          "gob.uint": "122"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #3 (Error: unsigned integer)": {
+          "gob.uint": "1"
+        },
+        "gob.struct.field.offset": "0"
+      }
+    },
+    "Key": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Timestamp: unsigned integer)": {
+          "gob.uint": "1781695647"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (IpAddress: unsigned integer)": {
+          "gob.uint": "3232235777"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #3 (Port: unsigned integer)": {
+          "gob.uint": "80"
+        },
+        "gob.struct.field.offset": "0"
+      }
+    },
+    "Value": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (In: unsigned integer)": {
+          "gob.uint": "34567"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (Out: unsigned integer)": {
+          "gob.uint": "34560"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #3 (Error: unsigned integer)": {
+          "gob.uint": "7"
+        },
+        "gob.struct.field.offset": "0"
+      }
+    },
+    "Key": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Timestamp: unsigned integer)": {
+          "gob.uint": "1781695647"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (IpAddress: unsigned integer)": {
+          "gob.uint": "3232235777"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #3 (Port: unsigned integer)": {
+          "gob.uint": "143"
+        },
+        "gob.struct.field.offset": "0"
+      }
+    },
+    "Value": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (In: unsigned integer)": {
+          "gob.uint": "12345678"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (Out: unsigned integer)": {
+          "gob.uint": "8"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #3 (Error: unsigned integer)": {
+          "gob.uint": "12345670"
+        },
+        "gob.struct.field.offset": "0"
+      }
+    }
+  }
+}

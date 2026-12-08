@@ -152,3 +152,11 @@ indent_size = tab
 [tvbuff_zlib.[ch]]
 indent_style = tab
 indent_size = tab
+
+[gob_decode.[ch]]
+indent_style = space
+indent_size = 4
+end_of_line = lf
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true

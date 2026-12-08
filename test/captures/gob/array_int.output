@@ -1,0 +1,30 @@
+{
+  "Type specification": {
+    "array": {
+      "gob.type.length": "13",
+      "gob.type.id": "-64",
+      "gob.container_type": "1",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "2",
+      "gob.trailing_type_id": "64",
+      "gob.base_type.offset": "0",
+      "gob.array.offset": "1",
+      "gob.array.elem.type": "unsigned integer",
+      "gob.array.offset": "1",
+      "gob.array.size": "3",
+      "gob.array.offset": "0",
+      "gob.array.offset": "0"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "13",
+    "gob.type": "64",
+    "gob.data.offset": "0",
+    "Array": {
+      "gob.array.size": "3",
+      "gob.uint": "56789",
+      "gob.uint": "10001",
+      "gob.uint": "1023"
+    }
+  }
+}

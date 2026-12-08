@@ -78,6 +78,8 @@ set(LIBWIRESHARK_PUBLIC_HEADERS
 	frame_data_sequence.h
 	funnel.h
 	#geoip_db.h
+        gob_data.h
+        gob_decode.h
 	golay.h
 	guid-utils.h
 	iana_charsets.h
@@ -246,6 +248,8 @@ set(LIBWIRESHARK_NONGENERATED_FILES
 	wmem_scopes.c
 	protobuf-helper.c
 	protobuf_lang_tree.c
+	gob_decode.c
+	gob_data.c
 	${CMAKE_CURRENT_BINARY_DIR}/ps.c
 )
 

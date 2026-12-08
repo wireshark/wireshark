@@ -1,0 +1,107 @@
+{
+  "Type specification": {
+    "map": {
+      "gob.type.length": "13",
+      "gob.type.id": "-64",
+      "gob.container_type": "4",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "2",
+      "gob.trailing_type_id": "64",
+      "gob.base_type.offset": "0",
+      "gob.map.offset": "1",
+      "gob.map.key.type": "string",
+      "gob.map.offset": "1",
+      "gob.map.value.type": "",
+      "gob.map.offset": "0",
+      "gob.map.offset": "0"
+    },
+    "SubType1": {
+      "gob.interface.name": "main.SubType1",
+      "gob.type.id": "-65",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "SubType1",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "65",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "1",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Foo",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "string",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0",
+      "gob.interface.fragment_length": "55",
+      "gob.interface.id": "65",
+      "gob.interface.data_length": "6"
+    },
+    "SubType2": {
+      "gob.interface.name": "main.SubType2",
+      "gob.type.id": "-66",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "SubType2",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "66",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "1",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Bar",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "string",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0",
+      "gob.interface.fragment_length": "24",
+      "gob.interface.id": "66",
+      "gob.interface.data_length": "6"
+    },
+    "unsigned integer": {
+      "gob.interface.name": "uint32",
+      "gob.type.id": "3",
+      "gob.interface.data_length": "4",
+      "gob.data.offset": "0"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "50",
+    "gob.type": "64",
+    "gob.data.offset": "0",
+    "gob.map.size": "3",
+    "gob.map.key": "a",
+    "Value": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Foo: string)": {
+          "gob.string": "Bar"
+        }
+      }
+    },
+    "gob.map.key": "b",
+    "Value": {
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Bar: string)": {
+          "gob.string": "Foo"
+        }
+      }
+    },
+    "gob.map.key": "c",
+    "Value": {
+      "gob.uint": "21341"
+    }
+  }
+}

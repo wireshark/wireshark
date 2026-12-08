@@ -1,0 +1,37 @@
+{
+  "Type specification": {
+    "map": {
+      "gob.type.length": "14",
+      "gob.type.id": "-65",
+      "gob.container_type": "4",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "2",
+      "gob.trailing_type_id": "65",
+      "gob.base_type.offset": "0",
+      "gob.map.offset": "1",
+      "gob.map.key.type": "integer",
+      "gob.map.offset": "1",
+      "gob.map.value.type": "string",
+      "gob.map.offset": "0",
+      "gob.map.offset": "0"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "30",
+    "gob.type": "65",
+    "gob.data.offset": "0",
+    "gob.map.size": "3",
+    "gob.map.key": "1",
+    "Value": {
+      "gob.string": "apple"
+    },
+    "gob.map.key": "100",
+    "Value": {
+      "gob.string": "banana"
+    },
+    "gob.map.key": "10000",
+    "Value": {
+      "gob.string": "cherry"
+    }
+  }
+}

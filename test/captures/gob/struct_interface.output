@@ -1,0 +1,160 @@
+{
+  "Type specification": {
+    "MyStruct": {
+      "gob.type.length": "71",
+      "gob.type.id": "-64",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "MyStruct",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "64",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "4",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Data",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "string",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #2": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Interface",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "Interface",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #3": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "SubType",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "SubType2",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #4": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Metadata",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "map[string]string",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    },
+    "SubType2": {
+      "gob.type.length": "30",
+      "gob.type.id": "-65",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "SubType2",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "65",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "1",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Bar",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "string",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    },
+    "map[string]string": {
+      "gob.type.length": "33",
+      "gob.type.id": "-66",
+      "gob.container_type": "4",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "map[string]string",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "66",
+      "gob.base_type.offset": "0",
+      "gob.map.offset": "1",
+      "gob.map.key.type": "string",
+      "gob.map.offset": "1",
+      "gob.map.value.type": "string",
+      "gob.map.offset": "0",
+      "gob.map.offset": "0"
+    },
+    "SubType1": {
+      "gob.interface.name": "main.SubType1",
+      "gob.type.id": "-67",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "SubType1",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "67",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "1",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Foo",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "string",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0",
+      "gob.interface.fragment_length": "45",
+      "gob.interface.id": "67",
+      "gob.interface.data_length": "7"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "62",
+    "gob.type": "64",
+    "Fields": {
+      "gob.struct.field.offset": "1",
+      "Field #1 (Data: string)": {
+        "gob.string": "Hello, World!"
+      },
+      "gob.struct.field.offset": "1",
+      "Field #2 (Interface)": {
+        "Fields": {
+          "gob.struct.field.offset": "1",
+          "Field #1 (Foo: string)": {
+            "gob.string": "Test"
+          },
+          "gob.struct.field.offset": "0"
+        }
+      },
+      "gob.struct.field.offset": "1",
+      "Field #3 (SubType: SubType2)": {
+        "Fields": {
+          "gob.struct.field.offset": "1",
+          "Field #1 (Bar: string)": {
+            "gob.string": "None"
+          },
+          "gob.struct.field.offset": "0"
+        }
+      },
+      "gob.struct.field.offset": "1",
+      "Field #4 (Metadata: map[string]string)": {
+        "gob.map.size": "2",
+        "gob.map.key": "key1",
+        "Value": {
+          "gob.string": "value1"
+        },
+        "gob.map.key": "key2",
+        "Value": {
+          "gob.string": "value2"
+        }
+      },
+      "gob.struct.field.offset": "0"
+    }
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "Type specification": {
+    "Struct": {
+      "gob.type.length": "130",
+      "gob.type.id": "-64",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "Struct",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "64",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "10",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field1",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "boolean",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #2": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field2",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #3": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field3",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #4": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field4",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #5": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field5",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #6": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field6",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #7": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field7",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "boolean",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #8": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field8",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "float",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #9": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field9",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "string",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #10": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Field10",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "complex",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "5",
+    "gob.type": "64",
+    "Fields": {
+      "Field #1 (Field1: boolean)": {
+        "gob.bool": "0"
+      },
+      "Field #2 (Field2: unsigned integer)": {
+        "gob.int": "0"
+      },
+      "Field #3 (Field3: unsigned integer)": {
+        "gob.int": "0"
+      },
+      "Field #4 (Field4: unsigned integer)": {
+        "gob.int": "0"
+      },
+      "Field #5 (Field5: unsigned integer)": {
+        "gob.int": "0"
+      },
+      "Field #6 (Field6: integer)": {
+        "gob.int": "0"
+      },
+      "gob.struct.field.offset": "7",
+      "Field #7 (Field7: boolean)": {
+        "gob.bool": "1"
+      },
+      "Field #8 (Field8: float)": {
+        "gob.float": "0"
+      },
+      "Field #9 (Field9: string)": "",
+      "Field #10 (Field10: complex)": {
+        "complex": {
+          "gob.value.complex.real": "0",
+          "gob.value.complex.imaginary": "0"
+        }
+      },
+      "gob.struct.field.offset": "0"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "Data item": {
+    "gob.data.length": "14",
+    "gob.type": "7",
+    "gob.data.offset": "0",
+    "complex": {
+      "gob.value.complex.real": "3.5",
+      "gob.value.complex.imaginary": "2.7"
+    }
+  }
+}

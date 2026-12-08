@@ -1,0 +1,89 @@
+{
+  "Type specification": {
+    "slice": {
+      "gob.type.length": "13",
+      "gob.type.id": "-66",
+      "gob.container_type": "2",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "2",
+      "gob.trailing_type_id": "66",
+      "gob.base_type.offset": "0",
+      "gob.array.offset": "1",
+      "gob.slice.elem.type": "Struct",
+      "gob.array.offset": "0",
+      "gob.array.offset": "0"
+    },
+    "Struct": {
+      "gob.type.length": "39",
+      "gob.type.id": "-65",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "Struct",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "65",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "2",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Type",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #2": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Value",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "float",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "42",
+    "gob.type": "66",
+    "gob.data.offset": "0",
+    "Slice": {
+      "gob.slice.size": "3",
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Type: unsigned integer)": {
+          "gob.uint": "42"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (Value: float)": {
+          "gob.float": "1.5"
+        },
+        "gob.struct.field.offset": "0"
+      },
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Type: unsigned integer)": {
+          "gob.uint": "1231"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (Value: float)": {
+          "gob.float": "0.87633321"
+        },
+        "gob.struct.field.offset": "0"
+      },
+      "Fields": {
+        "gob.struct.field.offset": "1",
+        "Field #1 (Type: unsigned integer)": {
+          "gob.uint": "100001"
+        },
+        "gob.struct.field.offset": "1",
+        "Field #2 (Value: float)": {
+          "gob.float": "100.0001"
+        },
+        "gob.struct.field.offset": "0"
+      }
+    }
+  }
+}

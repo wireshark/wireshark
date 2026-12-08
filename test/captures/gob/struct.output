@@ -1,0 +1,128 @@
+{
+  "Type specification": {
+    "Struct": {
+      "gob.type.length": "80",
+      "gob.type.id": "-65",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "Struct",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "65",
+      "gob.base_type.offset": "0",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "5",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "ByteSlice",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "byte slice",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #2": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "ListCount",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #3": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "List",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "[]string",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #4": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "MapCount",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "unsigned integer",
+          "gob.struct.type.offset": "0"
+        },
+        "Field #5": {
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.name": "Map",
+          "gob.struct.type.offset": "1",
+          "gob.struct.field.trailing_type": "map[string]string",
+          "gob.struct.type.offset": "0"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    },
+    "[]string": {
+      "gob.type.length": "22",
+      "gob.type.id": "-66",
+      "gob.container_type": "2",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "[]string",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "66",
+      "gob.base_type.offset": "0",
+      "gob.array.offset": "1",
+      "gob.slice.elem.type": "string",
+      "gob.array.offset": "0",
+      "gob.array.offset": "0"
+    },
+    "map[string]string": {
+      "gob.type.length": "33",
+      "gob.type.id": "-67",
+      "gob.container_type": "4",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "1",
+      "gob.type.name": "map[string]string",
+      "gob.base_type.offset": "1",
+      "gob.trailing_type_id": "67",
+      "gob.base_type.offset": "0",
+      "gob.map.offset": "1",
+      "gob.map.key.type": "string",
+      "gob.map.offset": "1",
+      "gob.map.value.type": "string",
+      "gob.map.offset": "0",
+      "gob.map.offset": "0"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "60",
+    "gob.type": "65",
+    "Fields": {
+      "gob.struct.field.offset": "1",
+      "Field #1 (ByteSlice: byte slice)": {
+        "gob.value.byte_slice": "303336"
+      },
+      "gob.struct.field.offset": "1",
+      "Field #2 (ListCount: unsigned integer)": {
+        "gob.uint": "3"
+      },
+      "gob.struct.field.offset": "1",
+      "Field #3 (List: []string)": {
+        "Slice": {
+          "gob.slice.size": "3",
+          "gob.string": "apple",
+          "gob.string": "cherry",
+          "gob.string": "banana"
+        }
+      },
+      "gob.struct.field.offset": "1",
+      "Field #4 (MapCount: unsigned integer)": {
+        "gob.uint": "2"
+      },
+      "gob.struct.field.offset": "1",
+      "Field #5 (Map: map[string]string)": {
+        "gob.map.size": "2",
+        "gob.map.key": "key1",
+        "Value": {
+          "gob.string": "value1"
+        },
+        "gob.map.key": "key2",
+        "Value": {
+          "gob.string": "value2"
+        }
+      },
+      "gob.struct.field.offset": "0"
+    }
+  }
+}
