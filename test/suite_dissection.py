@@ -185145,6 +185145,24 @@ class TestDissectXot:
         n = self.tshark(cmd_tshark, capture_file, test_env, 'x25.reassembled.length', '-Tfields', '-eframe.number')
         assert len(n) >= 4
 
+    def test_xot_mbit_sequence(self, cmd_tshark, capture_file, test_env):
+        '''The capture xot_mbit_sequence.pcap.gz holds 90 X.25 data
+        packets with the M bit set, 30 per TCP segment, and a last one
+        without it. With xot.x25_desegment on, the sequence is far below
+        the 65536 bytes after which XOT stops asking for more data (see
+        "XOT: Bound the M-bit sequence scan", which bounds long
+        sequences; a sequence of that size is too large for a test), so it
+        is still reassembled by X.25 (frame 7, 183 bytes) in one and two
+        passes, without expert infos.'''
+        cap = capture_file('xot_mbit_sequence.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-o', 'xot.x25_desegment:TRUE', '-r', cap,
+                    '-Y', 'x25.reassembled.length || _ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number', '-ex25.reassembled.length', '-e_ws.col.protocol',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['7\t183\tX.25']
+
 
 class TestDissectXra:
     '''XRA (Excentis DOCSIS 3.1 sniffer header, link-layer type 273) from
