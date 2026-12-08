@@ -164190,6 +164190,38 @@ class TestDissectZ3950:
         assert len(ids) == 54
         assert all(i.isprintable() for i in ids)
 
+    def test_z3950_marc_lengths(self, cmd_tshark, capture_file, test_env):
+        '''z3950_marc_lengths.pcap.gz holds five presentResponse frames with
+        a MARC record each. Frame 1 has control fields of directory length 0
+        and frame 2 data fields of length 4 (below 5): "MARC field 0 length
+        N is invalid" and no field item past the directory (they used to
+        add one item per entry holding the rest of the record). Frame 3 has
+        a leader data offset beyond the record length and frame 4 a
+        directory whose second entry does not fit before the data offset:
+        an expert info each. Frame 5 is consistent, decodes its subfield and
+        has no error. One pass and -2 give the same result.'''
+        cap = capture_file('z3950_marc_lengths.pcap.gz')
+        for passes in ((), ('-2',)):
+            rows = self.fields(cmd_tshark, test_env, cap, 'marc', 'frame.number', 'marc.field',
+                               'marc.directory.entry', 'marc.field.subfield', passes=passes)
+            assert len(rows) == 5
+            by_frame = {r.split('\t')[0]: r.split('\t') for r in rows}
+            assert by_frame['1'][1] == '' and by_frame['1'][2].count(',') == 5
+            assert by_frame['2'][1] == '' and by_frame['2'][2].count(',') == 5
+            assert by_frame['5'][1].count(',') == 1 and by_frame['5'][3] == 'test'
+            for frame, text in (('1', 'MARC field 0 length 0 is invalid'),
+                                ('2', 'MARC field 0 length 4 is invalid'),
+                                ('3', 'MARC data offset 500 is outside the record (length 40)'),
+                                ('4', 'MARC directory entry 1 does not fit in the directory')):
+                stdout = self.fields(cmd_tshark, test_env, cap, 'frame.number == ' + frame,
+                                     '_ws.expert.message', passes=passes)
+                assert text in stdout[0], frame
+            assert self.fields(cmd_tshark, test_env, cap,
+                               'frame.number == 5 && (_ws.malformed || _ws.expert)',
+                               'frame.number', passes=passes) == []
+            assert self.fields(cmd_tshark, test_env, cap, 'marc.invalid_length',
+                               'frame.number', passes=passes) == ['1', '2', '3', '4']
+
 
 class TestDissectZabbix:
     '''Zabbix protocol (TCP 10050/10051), from the synthetic capture
