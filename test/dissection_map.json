@@ -7510,8 +7510,12 @@
    "epan/dissectors/packet-x509sat.c"
   ],
   "TestDissectX509sat": [
+   "epan/dissectors/packet-diameter.c",
+   "epan/dissectors/packet-eap.c",
+   "epan/dissectors/packet-tls.c",
    "epan/dissectors/packet-x509af.c",
    "epan/dissectors/packet-x509ce.c",
+   "epan/dissectors/packet-x509if.c",
    "epan/dissectors/packet-x509sat.c"
   ],
   "TestDissectX75": [
@@ -7568,6 +7572,7 @@
    "epan/dissectors/packet-xmpp.c"
   ],
   "TestDissectXnap": [
+   "epan/dissectors/packet-nr-rrc.c",
    "epan/dissectors/packet-xnap.c"
   ],
   "TestDissectXot": [
@@ -7626,6 +7631,7 @@
   ],
   "TestDissectZbeeDirect": [
    "epan/dissectors/packet-bthci_evt.c",
+   "epan/dissectors/packet-zbee-aps.c",
    "epan/dissectors/packet-zbee-direct.c"
   ],
   "TestDissectZbeeNwk": [
@@ -7641,7 +7647,8 @@
   "TestDissectZbeeSecurity": [
    "epan/dissectors/packet-bthci_evt.c",
    "epan/dissectors/packet-zbee-security.c",
-   "epan/dissectors/packet-zbee-tlv.c"
+   "epan/dissectors/packet-zbee-tlv.c",
+   "epan/dissectors/packet-zbee-zcl-general.c"
   ],
   "TestDissectZbeeTlv": [
    "epan/dissectors/packet-bthci_evt.c",
@@ -7651,6 +7658,9 @@
    "epan/dissectors/packet-zbee-zdp.c"
   ],
   "TestDissectZbeeZcl": [
+   "epan/dissectors/packet-ieee802154.c",
+   "epan/dissectors/packet-zbee-aps.c",
+   "epan/dissectors/packet-zbee-nwk.c",
    "epan/dissectors/packet-zbee-zcl-closures.c",
    "epan/dissectors/packet-zbee-zcl-general.c",
    "epan/dissectors/packet-zbee-zcl.c"
