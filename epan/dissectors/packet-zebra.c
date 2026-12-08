@@ -43,6 +43,8 @@
 
 #include <wsutil/array.h>
 #include <epan/packet.h>
+#include <epan/exceptions.h>
+#include <epan/show_exception.h>
 
 /*  Function declarations */
 void proto_reg_handoff_zebra(void);
@@ -2404,13 +2406,29 @@ test_zebra(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *data _U_)
 	return true;
 }
 
+/* Dissect one PDU; a malformed PDU does not stop the PDUs after it. */
+static void
+dissect_zebra_pdu(proto_tree *tree, packet_info *pinfo, bool request,
+		  tvbuff_t *pdu_tvb, uint16_t len, uint16_t command,
+		  uint8_t version)
+{
+	TRY {
+		dissect_zebra_request(tree, request, pdu_tvb, 0, len, len,
+				      command, version);
+	}
+	CATCH_NONFATAL_ERRORS {
+		show_exception(pdu_tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
+	}
+	ENDTRY;
+}
+
 static int
 dissect_zebra(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
 	proto_item	*ti;
 	proto_tree	*zebra_tree;
 	bool	request;
-	int		left, offset = 0;
+	int		offset = 0;
 
 	if (!test_zebra(pinfo, tvb, offset, data)) {
 		return 0;
@@ -2419,8 +2437,6 @@ dissect_zebra(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "ZEBRA");
 
 	request = (pinfo->destport == pinfo->match_uint);
-	left = tvb_reported_length(tvb);
-
 	col_set_str(pinfo->cinfo, COL_INFO,
 		    request? "Zebra Request" : "Zebra Reply");
 
@@ -2471,11 +2487,12 @@ dissect_zebra(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
 			}
 			zebra_request_tree = proto_item_add_subtree(ti,
 							ett_zebra_request);
-			dissect_zebra_request(zebra_request_tree, request, tvb,
-					      offset, left, header.len,
-					      header.command, header.version);
+			/* Parse the PDU on a tvb of its own length, so that
+			 * counts inside it cannot run into the next PDU. */
+			dissect_zebra_pdu(zebra_request_tree, pinfo, request,
+					  tvb_new_subset_length(tvb, offset, header.len),
+					  header.len, header.command, header.version);
 			offset += header.len;
-			left -= header.len;
 		}
 	}
 
