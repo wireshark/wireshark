@@ -167093,6 +167093,53 @@ class TestDissectZbncp:
             '402\t2\tResponse, SECUR_GET_CERT, Status: OK',
         ]
 
+    def test_zbncp_fragment_context(self, cmd_tshark, capture_file, test_env):
+        '''zbncp_fragments.pcap.gz: 360 frames. 80 groups of first, middle
+        and last fragment (alternating calls), then 20 rounds of fragments of
+        both directions interleaved (dump header direction bit). The
+        fragment context is kept per direction and per frame (it used to be
+        a new conversation on every pass): the Info column of the middle
+        fragment names the call of its own direction, one pass equals -2,
+        nothing is malformed and the handle belongs to the zbncp protocol.'''
+        cap = 'zbncp_fragments.pcap.gz'
+        results = []
+        for passes in ((), ('-2',)):
+            lines = self.fields(cmd_tshark, capture_file, test_env, cap, *passes,
+                    '-Tfields', '-eframe.number', '-e_ws.col.info')
+            assert len(lines) == 360
+            results.append(lines)
+            lines = self.fields(cmd_tshark, capture_file, test_env, cap, *passes,
+                    '-Y', '_ws.malformed || _ws.expert.severity == "Error"',
+                    '-Tfields', '-eframe.number')
+            assert lines == []
+        assert results[0] == results[1]
+        info = results[0]
+        assert info[0:6] == [
+            '1\tRequest, GET_MODULE_VERSION, first fragment',
+            '2\t, GET_MODULE_VERSION, fragment',
+            '3\t, last fragment',
+            '4\tRequest, GET_ZIGBEE_ROLE, first fragment',
+            '5\t, GET_ZIGBEE_ROLE, fragment',
+            '6\t, last fragment',
+        ]
+        assert info[240:252] == [
+            '241\tRequest, GET_MODULE_VERSION, first fragment',
+            '242\tResponse, GET_ZIGBEE_ROLE, Status: OK, first fragment',
+            '243\t, GET_MODULE_VERSION, fragment',
+            '244\t, GET_ZIGBEE_ROLE, fragment',
+            '245\t, last fragment',
+            '246\t, last fragment',
+            '247\tRequest, GET_ZIGBEE_ROLE, first fragment',
+            '248\tResponse, GET_MODULE_VERSION, Status: OK, first fragment',
+            '249\t, GET_ZIGBEE_ROLE, fragment',
+            '250\t, GET_MODULE_VERSION, fragment',
+            '251\t, last fragment',
+            '252\t, last fragment',
+        ]
+        stdout = subprocess.check_output((cmd_tshark, '-G', 'dissectors'),
+                encoding='utf-8', env=test_env)
+        assert 'zbncp\tZB NCP' in stdout.splitlines()
+
 
 class TestDissectZebra:
     def test_zebra_protocols(self, cmd_tshark, capture_file, test_env):
