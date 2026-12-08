@@ -858,7 +858,8 @@ zbee_gp_keyring_add(packet_info *pinfo, const uint8_t *key)
         expert_add_info(pinfo, NULL, &ei_zbee_nwk_gp_keyring_full);
         return;
     }
-    key_record.frame_num = 0;
+    /* Frames before the one that revealed the key must not use it */
+    key_record.frame_num = pinfo->num;
     key_record.label = NULL;
     memcpy(key_record.key, key, ZBEE_SEC_CONST_KEYSIZE);
     zbee_gp_keyring = g_slist_prepend(zbee_gp_keyring, g_memdup2(&key_record, sizeof(key_record_t)));
@@ -979,6 +980,8 @@ dissect_zbee_nwk_gp_cmd_commissioning(tvbuff_t *tvb, packet_info *pinfo, proto_t
                     gp_decrypted = false;
 
                     for (GSList_i = zbee_gp_keyring; GSList_i && !gp_decrypted; GSList_i = g_slist_next(GSList_i)) {
+                        if (((key_record_t *)(GSList_i->data))->frame_num > pinfo->num)
+                            continue;
                         packet->security_frame_counter = packet->source_id; /* for Nonce creation*/
                         gp_decrypted = zbee_gp_decrypt_payload(packet, enc_buffer_withA, 4
                             , dec_buffer, ZBEE_SEC_CONST_KEYSIZE, 4, ((key_record_t *)(GSList_i->data))->key);
@@ -1546,6 +1549,8 @@ dissect_zbee_nwk_gp_cmd_commissioning_reply(tvbuff_t *tvb, packet_info *pinfo, p
                 gp_decrypted = false;
 
                 for (GSList_i = zbee_gp_keyring; GSList_i && !gp_decrypted; GSList_i = g_slist_next(GSList_i)) {
+                    if (((key_record_t *)(GSList_i->data))->frame_num > pinfo->num)
+                        continue;
                     packet->security_frame_counter = tvb_get_uint32(tvb, offset - 4, ENC_LITTLE_ENDIAN); /*for Nonce creation */
                     gp_decrypted = zbee_gp_decrypt_payload(packet, enc_buffer_withA, 4
                         , dec_buffer, ZBEE_SEC_CONST_KEYSIZE, 4, ((key_record_t *)(GSList_i->data))->key);
@@ -2348,9 +2353,11 @@ dissect_zbee_nwk_gp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
     if (packet.security_level == ZBEE_NWK_GP_SECURITY_LEVEL_FULLENCR) {
         gp_decrypted = false;
 
-        if (tvb_captured_length(tvb) >= tvb_reported_length(tvb)) {
+        if (packet.mic_size && tvb_captured_length(tvb) >= tvb_reported_length(tvb)) {
             dec_buffer = (uint8_t *)wmem_alloc(pinfo->pool, packet.payload_len);
             for (GSList_i = zbee_gp_keyring; GSList_i && !gp_decrypted; GSList_i = g_slist_next(GSList_i)) {
+                if (((key_record_t *)(GSList_i->data))->frame_num > pinfo->num)
+                    continue;
                 gp_decrypted = zbee_gp_decrypt_payload(&packet, enc_buffer, offset - packet.payload_len -
                     packet.mic_size, dec_buffer, packet.payload_len, packet.mic_size,
                     ((key_record_t *)(GSList_i->data))->key);
