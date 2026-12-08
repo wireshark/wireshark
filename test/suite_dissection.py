@@ -163519,6 +163519,25 @@ class TestDissectYami:
                 args=('-Y', 'frame.number == 2'))
         assert lines == ['40,5,32,0,3,2,2,3,3\t3,9']
 
+    def test_yami_nesting_depth(self, cmd_tshark, capture_file, test_env):
+        '''The capture yami_nesting_depth.pcap.gz (TCP port 7000) has two
+        segments of two PDUs each. In frame 4 the first PDU has 31 nested
+        parameters with a string past the end of the PDU (an exception);
+        the second PDU of the segment, with the integer 42, is dissected
+        and not reported as nested too deeply (fixed in "YAMI: Pass the
+        nesting depth as a parameter"). In frame 5 the first PDU
+        has 40 nested parameters and gets one nested_too_deep error, the
+        ordinary second PDU none. One and two passes show the same.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-d', 'tcp.port==7000,yami',
+                    '-r', capture_file('yami_nesting_depth.pcap.gz'), '-Y', 'yami',
+                    '-Tfields', '-eframe.number', '-eyami.param.value_int',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['4\t42\tMalformed Packet (Exception occurred)',
+                             '5\t42\tNested parameters nested too deeply']
+
 
 class TestDissectYhoo:
     '''YHOO is disabled by default (protocol and heuristic) and port 5050
