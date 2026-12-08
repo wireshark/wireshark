@@ -5816,7 +5816,10 @@ gboolean ieee802154_short_addr_equal(const void *a, const void *b)
 /* Key hash function. */
 unsigned ieee802154_long_addr_hash(const void *key)
 {
-    return (unsigned)(((const ieee802154_long_addr *)key)->addr) & 0xFFFFFFFF;
+    /* Hash all 64 bits with a seeded hash: the low 32 bits alone let a
+     * capture with colliding extended addresses make lookups quadratic. */
+    int64_t addr = (int64_t)((const ieee802154_long_addr *)key)->addr;
+    return wmem_int64_hash(&addr);
 }
 
 /* Key equal function. */
