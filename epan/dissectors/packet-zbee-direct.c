@@ -606,12 +606,6 @@ static bool zb_direct_decryption_needed(packet_info *pinfo)
     {
         if (h->states[i] < pinfo->num)
         {
-            /* If the packet is before the beginning of current crypted block, shutdown the search */
-            if (pinfo->num < h->states[i])
-            {
-                return false;
-            }
-
             /* If encrypted block was opened and not closed till now, or closed after current packet */
             if (i == h->counter - 1 || pinfo->num < h->states[i + 1])
             {
