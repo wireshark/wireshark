@@ -164369,6 +164369,47 @@ class TestDissectZabbix:
             '66\t\t\tTrue', '68\t\t\t', '70\tTrue\t\t', '72\t\t\t', '74\t\t\t',
             '76\t\t\t']
 
+    def test_zabbix_inflate_limits(self, cmd_tshark, capture_file, test_env):
+        '''The capture zabbix_inflate_limits.pcap.gz holds compressed
+        requests to port 10051. A valid one (frame 4) is inflated and
+        decoded. In frame 8 the declared uncompressed length is 15 bytes
+        and the zlib stream inflates to 300000: the output is limited to
+        the declared length, so it is not inflatable and no JSON is
+        decoded (fixed in "Zabbix: Limit the output of zlib
+        decompression"). Frame 12 declares 32 MiB: it gets the
+        uncompressed_too_large expert info without being inflated. In
+        frames 16-19 of one connection (a proxy config and an active
+        checks request with their responses) the message type of each
+        frame is the same in one and two passes (fixed in "Zabbix: Keep
+        the operation flags per frame"); only the host name shown in the
+        response of frame 17 still comes from the later request on the
+        second pass, so the names are not compared. Skipped without
+        zlib.'''
+        if '+zlib' not in subprocess.check_output((cmd_tshark, '--version'),
+                encoding='utf-8', env=test_env):
+            pytest.skip('Needs tshark with zlib')
+        cap = capture_file('zabbix_inflate_limits.pcap.gz')
+        infos = []
+        for passes in ((), ('-2',)):
+            rows = self.fields(cmd_tshark, test_env, cap, 'zabbix', 'frame.number',
+                'zabbix.agent.name', 'zabbix.uncompressed_len', '_ws.expert.message',
+                passes=passes)
+            assert [r.split('\t')[0] for r in rows] == ['4', '8', '12', '16', '17', '18', '19']
+            rows = [r.split('\t') for r in rows]
+            assert rows[0][:4] == ['4', 'agent1', '43', '']
+            assert rows[1][:3] == ['8', '', '15']
+            assert rows[2][:3] == ['12', '', '33554432']
+            assert self.fields(cmd_tshark, test_env, cap, 'zabbix.uncompressed_too_large',
+                'frame.number', passes=passes) == ['12']
+            assert self.fields(cmd_tshark, test_env, cap, 'zabbix.data',
+                'frame.number', passes=passes) == ['4', '8', '16', '17', '18', '19']
+            res = self.infos(cmd_tshark, test_env, cap, passes=passes)
+            # The bomb is not decoded as JSON
+            assert res[8].startswith('Zabbix Server/proxy request for passive agent checks')
+            assert res[4].startswith('Zabbix Agent request for active checks')
+            infos.append({n: i.split(' for "')[0] for n, i in res.items()})
+        assert infos[0] == infos[1]
+
 
 class TestDissectZbeeAps:
     '''ZigBee APS (data, acknowledgement and command frames, fragmentation,
