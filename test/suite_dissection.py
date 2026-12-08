@@ -165239,6 +165239,46 @@ class TestDissectZbeeSecurity:
                 ['41', '42', '43', '44', '45', '129', '130', '137']
             assert all(l.endswith('APS: Command, Relay') for l in lines)
 
+    def test_zbee_security_pan_keyrings(self, cmd_tshark, features, capture_file, test_env):
+        '''zbee_security_keyrings.pcapng.gz, 23 frames of real AES-CCM*
+        with made-up keys. Frames 1-17 are Transport-Key commands from
+        17 PANs (each with another key): at most 16 PANs get a key ring
+        ("ZigBee Security: Limit the number of PANs with a NWK key ring"), so the
+        17th gives one "Key ring is full" expert info, in one pass and
+        in two, and its key is still decoded. NWK frames encrypted with
+        the key of the first and of the 16th PAN decrypt (frames 18,
+        19), the one for the 17th PAN does not (20). Frame 22 is a Relay
+        Message Downstream carrying an APS command secured with a UAT
+        link key and the nonce of the coordinator address of that point
+        of the capture; frame 23 gives the coordinator another address.
+        The relayed command decrypts the same in one pass and with -2
+        (the address of the coordinator was looked up again on every
+        pass).'''
+        if not features.have_gcrypt_1_10:
+            pytest.skip('Requires libgcrypt.')
+        key = 'uat:zigbee_pc_keys:"00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff","Normal","test"'
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-o', key,
+                    '-r', capture_file('zbee_security_keyrings.pcapng.gz'),
+                    '-q', '-z', 'expert,warn',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert count_output(stdout, r'^\s+1\s+Protocol\s+ZigBee APS\s+Key ring is full, key not added') == 1
+            assert count_output(stdout, r'^\s+1\s+Undecoded\s+ZigBee\s+Encrypted Payload') == 1
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-o', key,
+                    '-r', capture_file('zbee_security_keyrings.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info', '-ezbee_aps.cmd.id',
+                    '-ezbee_aps.cmd.key', '-ezbee_sec.encrypted_payload',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            lines = [l.split('\t') for l in stdout.splitlines()]
+            assert len(lines) == 23
+            assert all(l[1] == 'Transport Key' and len(l[3]) == 32 for l in lines[:17])
+            assert [l[1] for l in lines[17:19]] == ['ZCL OnOff: On, Seq: 1'] * 2
+            assert lines[19][1].startswith('Data, ') and lines[19][4] == '1'
+            assert lines[21][1:3] == ['Switch Key, Relay', '0x11,0x09']
+            outputs.append(lines)
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectZbeeTlv:
     '''ZigBee TLVs (packet-zbee-tlv.c) from the synthetic capture
