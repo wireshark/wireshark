@@ -104,6 +104,7 @@ static int ett_zabbix_flags;
 /* Expert fields */
 static expert_field ei_zabbix_packet_too_large;
 static expert_field ei_zabbix_json_error;
+static expert_field ei_zabbix_uncompressed_too_large;
 
 /* Other dissector-specifics */
 static range_t *zabbix_port_range;
@@ -122,6 +123,8 @@ typedef struct _zabbix_conv_info_t {
 #define ZABBIX_HDR_MIN_LEN          13              /* When not large packet */
 #define ZABBIX_HDR_MAX_LEN          21              /* When large packet */
 #define ZABBIX_MAX_LENGTH_ALLOWED   1024*1024*1024  /* 1 GB */
+/* Largest uncompressed payload that is inflated and parsed as JSON */
+#define ZABBIX_MAX_UNCOMPRESSED_LENGTH (16*1024*1024)
 #define ZABBIX_TCP_PORTS            "10050,10051"   /* IANA registered ports */
 
 #define ZABBIX_FLAG_ZABBIX_COMMUNICATIONS   0x01
@@ -234,7 +237,7 @@ dissect_zabbix_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
     uint8_t flags;
     uint16_t agent_listenport = 0;
     uint64_t length;
-    uint64_t uncompressed_length;
+    uint64_t uncompressed_length = 0;
     uint64_t datalen;
     int64_t agent_variant = 0;
     int64_t config_revision = -1;
@@ -327,17 +330,23 @@ dissect_zabbix_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
         }
         offset += 4;
     }
+    if (is_compressed && !is_too_large && uncompressed_length > ZABBIX_MAX_UNCOMPRESSED_LENGTH) {
+        expert_add_info(pinfo, temp_ti, &ei_zabbix_uncompressed_too_large);
+        is_too_large = true;
+    }
     if (is_too_large) {
         /* Set next_tvb for response time calculation to work later */
         next_tvb = tvb_new_subset_remaining(tvb, offset);
         /* ... but don't do any content-based inspection, just skip to the end */
         goto final_outputs;
     } else if (is_compressed) {
-        next_tvb = tvb_uncompress_zlib(tvb, offset, tvb_reported_length_remaining(tvb, offset));
+        /* The output is limited by the declared uncompressed length, which is
+         * at most ZABBIX_MAX_UNCOMPRESSED_LENGTH here */
+        next_tvb = tvb_child_uncompress_zlib_max(tvb, tvb, offset,
+            tvb_reported_length_remaining(tvb, offset), (unsigned)uncompressed_length);
         if (next_tvb) {
-            tvb_set_child_real_data_tvbuff(tvb, next_tvb);
             add_new_data_source(pinfo, next_tvb, "Uncompressed data");
-            datalen = uncompressed_length;
+            datalen = tvb_reported_length(next_tvb);
         } else {
             /* Handle uncompressed */
             next_tvb = tvb_new_subset_remaining(tvb, offset);
@@ -1420,6 +1429,11 @@ proto_register_zabbix(void)
             &ei_zabbix_json_error,
                 { "zabbix.json_error", PI_PROTOCOL, PI_ERROR,
                 "Cannot parse JSON", EXPFILL }
+        },
+        {
+            &ei_zabbix_uncompressed_too_large,
+                { "zabbix.uncompressed_too_large", PI_PROTOCOL, PI_WARN,
+                "Uncompressed length is too large for detailed dissection", EXPFILL }
         },
     };
 
