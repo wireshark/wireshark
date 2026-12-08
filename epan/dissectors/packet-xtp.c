@@ -380,12 +380,17 @@ dissect_xtp_aseg(tvbuff_t *tvb, proto_tree *tree, uint32_t offset) {
 			proto_item_append_text(ti2,
 				", Unsupported aformat(%u)", aseg->aformat);
 			error = 1;
+		} else if (aseg->alen < XTP_NULL_ADDR_SEG_LEN / 2) {
+			proto_item_append_text(ti,
+				", bogus length(%u, must be at least %u)",
+				aseg->alen, XTP_NULL_ADDR_SEG_LEN / 2);
+			error = 1;
 		}
 		break;
 	}
 
 	if (error)
-		return (offset - start);
+		return 0;
 
 	/** parse and display each address fileds */
 	switch (aseg->aformat) {
@@ -394,7 +399,6 @@ dissect_xtp_aseg(tvbuff_t *tvb, proto_tree *tree, uint32_t offset) {
 		aseg->dsthost = tvb_get_ntohl(tvb, offset);
 		proto_tree_add_uint(xtp_subtree, hf_xtp_aseg_address,
 				tvb, offset, 4, aseg->dsthost);
-		offset += 4;
 		break;
 	case 1:
 		/* dsthost(4) */
@@ -416,7 +420,6 @@ dissect_xtp_aseg(tvbuff_t *tvb, proto_tree *tree, uint32_t offset) {
 		aseg->srcport = tvb_get_ntohs(tvb, offset);
 		proto_tree_add_uint(xtp_subtree, hf_xtp_aseg_srcport,
 				tvb, offset, 2, aseg->srcport);
-		offset += 2;
 
 		/** add summary **/
 		proto_item_append_text(top_ti, ", Dst Port: %u", aseg->dstport);
@@ -426,7 +429,8 @@ dissect_xtp_aseg(tvbuff_t *tvb, proto_tree *tree, uint32_t offset) {
 		break;
 	}
 
-	return (offset - start);
+	/* The segment is alen bytes long, also for the formats we do not decode */
+	return aseg->alen;
 }
 
 static int
@@ -701,10 +705,11 @@ dissect_xtp_cntl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 static void
 dissect_xtp_first(tvbuff_t *tvb, proto_tree *tree, uint32_t offset) {
 
-	if (!dissect_xtp_aseg(tvb, tree, offset))
+	int aseg_len = dissect_xtp_aseg(tvb, tree, offset);
+	if (aseg_len == 0)
 		return;
 
-	offset += XTP_IP_ADDR_SEG_LEN;
+	offset += (uint32_t)aseg_len;
 	dissect_xtp_tspec(tvb, tree, offset);
 
 	return;
@@ -753,7 +758,7 @@ dissect_xtp_ecntl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 	spans_len = 16 * ecntl->nspan;
 
 	if (len != spans_len) {
-		expert_add_info_format(pinfo, top_ti, &ei_xtp_spans_bad, "Number of spans (%u) incorrect. Should be %u.", ecntl->nspan, len);
+		expert_add_info_format(pinfo, top_ti, &ei_xtp_spans_bad, "Number of spans (%u) incorrect. Should be %u.", ecntl->nspan, len / 16);
 		return;
 	}
 
@@ -823,10 +828,11 @@ dissect_xtp_jcntl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 		return;
 
 	offset += XTP_TRAFFIC_CNTL_LEN;
-	if (!dissect_xtp_aseg(tvb, tree, offset))
+	int aseg_len = dissect_xtp_aseg(tvb, tree, offset);
+	if (aseg_len == 0)
 		return;
 
-	offset += XTP_IP_ADDR_SEG_LEN;
+	offset += (uint32_t)aseg_len;
 	dissect_xtp_tspec(tvb, tree, offset);
 
 	return;
@@ -1003,7 +1009,7 @@ dissect_xtp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 		}
 		offset += 4;
 		/* check(2) */
-		if (!pinfo->fragmented) {
+		if (!pinfo->fragmented && !error) {
 			uint32_t check_len = XTP_HEADER_LEN;
 			if (!(xtph->cmd_options & XTP_CMD_OPTIONS_NOCHECK))
 				check_len += xtph->dlen;
