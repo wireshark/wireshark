@@ -699,11 +699,17 @@ static void zb_direct_ieee_from_mac(const uint8_t *mac_address, uint8_t *ieee)
  *
  * @param  pinfo packet info
  * @param  mac   BLE MAC (bd_addr) corresponding to current packet sender
+ * @return true if the source is a 6 byte address and mac was filled in
  */
-static void zb_direct_bd_addr_from_packet_data(const packet_info *pinfo,
+static bool zb_direct_bd_addr_from_packet_data(const packet_info *pinfo,
                                                uint8_t           *mac)
 {
+    if (pinfo->dl_src.type != AT_ETHER || pinfo->dl_src.len != 6)
+    {
+        return false;
+    }
     (void)address_to_bytes(&pinfo->dl_src, mac, 6);
+    return true;
 }
 
 /**
@@ -711,13 +717,18 @@ static void zb_direct_bd_addr_from_packet_data(const packet_info *pinfo,
  *
  * @param  pinfo packet info
  * @param  ieee  calculated IEEE in BE
+ * @return true if the source address was usable and ieee was filled in
  */
-static void zb_direct_ieee_from_packet_data(const packet_info *pinfo,
+static bool zb_direct_ieee_from_packet_data(const packet_info *pinfo,
                                             uint8_t           *ieee)
 {
     uint8_t mac[6];
-    zb_direct_bd_addr_from_packet_data(pinfo, mac);
+    if (!zb_direct_bd_addr_from_packet_data(pinfo, mac))
+    {
+        return false;
+    }
     zb_direct_ieee_from_mac(mac, ieee);
+    return true;
 }
 
 /**
@@ -767,7 +778,7 @@ static int zb_direct_decrypt(tvbuff_t    **tvb,
         GSList **pan_keyring;
         GSList  *i = zbee_pc_keyring;
 
-        zb_direct_ieee_from_packet_data(pinfo, ieee);
+        bool have_ieee = zb_direct_ieee_from_packet_data(pinfo, ieee);
 
         if (ignore_late_keys)
         {
@@ -797,7 +808,7 @@ static int zb_direct_decrypt(tvbuff_t    **tvb,
         }
 
         /* Retrieve all pan-specific nwk keyrings from the hash table */
-        if (!success && zbee_table_nwk_keyring)
+        if (!success && have_ieee && zbee_table_nwk_keyring)
         {
             GHashTableIter keyring_iter;
             g_hash_table_iter_init(&keyring_iter, zbee_table_nwk_keyring);
