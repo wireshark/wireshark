@@ -167319,6 +167319,36 @@ class TestDissectZebra:
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines()[0] == '0,0,1\t2,10,1\t32,128,0\t192.0.2.254\t2001:db8::fffe'
 
+    def test_zebra_pdu_length(self, cmd_tshark, capture_file, test_env):
+        '''The capture zebra_pdu_length.pcap.gz (port 2600) holds a ZAPI v6
+        Nexthop Update of 73 bytes that declares 3 nexthops of 255 labels
+        each. Each PDU is dissected on a tvb of its own length (fixed in
+        "Zebra: Dissect each PDU on a tvb of its own length"), so the
+        labels stop at the end of the PDU: frame 4 shows 12 labels, the
+        exception is shown for that PDU only and the 30 Hello PDUs behind
+        it are dissected; the next segment (frame 5) is a Hello and
+        decodes. In frame 6 a Nexthop Update without nexthops is
+        followed by three Hello PDUs, all dissected with the offsets of
+        their own PDU. One and two passes show the same.'''
+        cap = capture_file('zebra_pdu_length.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Y', 'zebra', '-Tfields', '-eframe.number',
+                    '-ezebra.command', '-ezebra.len', '-ezebra.label',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            results.append(rows)
+            assert [r[0] for r in rows] == ['4', '5', '6']
+            assert rows[0][1] == ','.join(['21'] * 2 + ['17'] * 60)
+            assert rows[0][2] == ','.join(['73'] + ['14'] * 30)
+            assert len(rows[0][3].split(',')) <= 255
+            assert rows[0][4] == 'Malformed Packet (Exception occurred)'
+            assert rows[1] == ['5', '17,17', '14', '', '']
+            assert rows[2] == ['6', '21,21,17,17,17,17,17,17', '73,14,14,14', '', '']
+        assert results[0] == results[1]
+
 
 class TestDissectZep:
     def test_zep_protocols(self, cmd_tshark, capture_file, test_env):
