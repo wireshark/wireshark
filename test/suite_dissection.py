@@ -184921,6 +184921,76 @@ class TestDissectXmpp:
                              'xmpp.too_deep')
         assert lines == ['201\t', '202\t']
 
+    def test_xmpp_robust(self, cmd_tshark, capture_file, test_env):
+        '''xmpp_robust.pcap.gz (one connection to TCP 5222, frames 1-3 are
+        the handshake) holds stanzas that used to cost quadratic time or
+        lose data: an error with five text conditions (frame 4), an x:event
+        with four conditions (5), 40 items in a disco#items (6), three
+        stanzas of which the second is unknown (7), one message in three
+        segments (8-10), an iq request with two responses of the same id
+        (11-13), text between two stanzas (14) and a document with an XML
+        declaration (15).  The output is the same in one and two passes.
+        The 256 KiB desegmentation limit is too large for a small capture;
+        the three segments show that reassembly still works.'''
+        name = capture_file('xmpp_robust.pcap.gz')
+
+        def run(passes, *args):
+            return subprocess.check_output(
+                [cmd_tshark, *passes, '-r', name, *args], encoding='utf-8',
+                env=test_env, timeout=120).splitlines()
+
+        for passes in ((), ('-2',)):
+            lines = run(passes, '-Y', 'xmpp.error', '-T', 'fields',
+                        '-e', '_ws.expert.message')
+            assert lines == [('Required attribute "condition" doesn\'t appear '
+                              'in "error".,Stanza error Text: t0 Text: t1 '
+                              'Text: t2 Text: t3 Text: t4')]
+            lines = run(passes, '-Y', 'frame.number == 5', '-V')
+            assert any('CONDITION: offline/offline/offline/offline' in l
+                       for l in lines)
+            lines = run(passes, '-Y', 'frame.number == 6', '-T', 'fields',
+                        '-e', 'xmpp.query.item.jid')
+            assert lines[0].split(',') == [f'i{i}.example.com'
+                                           for i in range(40)]
+            # The XML subtree of the unknown stanza is shown, once, and
+            # both known stanzas around it are decoded.
+            lines = run(passes, '-Y', 'frame.number == 7', '-O', 'xmpp,xml')
+            assert sum(l.startswith('    eXtensible Markup Language')
+                       for l in lines) == 1
+            assert sum(l.startswith('    MESSAGE [id=') for l in lines) == 2
+            assert any('<unknownstanza' in l for l in lines)
+            # Frames 8 and 9 are the first two segments of the message.
+            lines = run(passes, '-Y', 'frame.number in {8, 9, 10} && xmpp',
+                        '-T', 'fields', '-e', 'frame.number')
+            assert lines == ['10']
+            lines = run(passes, '-Y', 'frame.number == 10', '-V')
+            assert any('BODY [value="split into three segments"]' in l
+                       for l in lines)
+            # The response stays the first one; the second response also
+            # points at the request.
+            lines = run(passes, '-Y', 'xmpp.response_to', '-T', 'fields',
+                        '-e', 'frame.number', '-e', 'xmpp.response_to')
+            assert lines == ['12\t11', '13\t11']
+            # Text between the stanzas is not an unknown packet.
+            lines = run(passes, '-Y', 'frame.number in {14, 15}', '-T',
+                        'fields', '-e', 'frame.number', '-e',
+                        '_ws.expert.message', '-e', 'xmpp.message.body')
+            assert lines == ['14\t\t1,1', '15\t\t1']
+            lines = run(passes, '-Y', 'frame.number == 15', '-V')
+            assert any('BODY [value="text at an offset"]' in l for l in lines)
+            lines = run(passes, '-Y', 'frame.number in {14, 15} && '
+                        '_ws.malformed')
+            assert lines == []
+        lines = run(('-2',), '-Y', 'frame.number == 11', '-T', 'fields',
+                    '-e', 'xmpp.response_in')
+        assert lines == ['12']
+        one = run((), '-T', 'fields', '-e', 'frame.number', '-e',
+                  '_ws.col.info')
+        two = run(('-2',), '-T', 'fields', '-e', 'frame.number', '-e',
+                  '_ws.col.info')
+        assert [l for l in one if not l.startswith(('8\t', '9\t', '11\t'))] \
+            == [l for l in two if not l.startswith(('8\t', '9\t', '11\t'))]
+
 
 class TestDissectXnap:
     '''XnAP synthetic coverage capture: xnap_coverage.pcap.gz.'''
