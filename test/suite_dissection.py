@@ -185283,6 +185283,40 @@ class TestDissectXra:
                 '-Y', 'xra.tlv.mer', '-Tfields', '-eframe.number', '-exra.tlv.mer')
         assert [self.dec(r) for r in rows[:5]] == ['1\t36', '2\t40', '3\t0', '73\t0.25', '74\t63.75']
 
+    def test_xra_tlv_lengths(self, cmd_tshark, capture_file, test_env):
+        '''The capture xra_tlv_lengths.pcap.gz has MER TLVs of 0, 1 and 2
+        octets (frames 1-3) and estimated power level TLVs of 0, 1 and 2
+        octets (frames 4-6), each followed by a channel ID TLV. A TLV that
+        is too short gets the xra.tlv.length_bad expert info and is skipped
+        (frames 1, 4 and 5), the channel ID behind it is still decoded,
+        and the proper ones show 36 dB and -10 dBmV (fixed in "XRA: Check
+        MER and power level TLV lengths, fix PLC loop"). In frames 7 and 8 the
+        message channel block of a PLC packet ends exactly with a 6 octet
+        DOCSIS REQ frame, with and without a fill octet behind it: both are
+        dissected as DOCSIS. One and two passes show the same.'''
+        cap = capture_file('xra_tlv_lengths.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'xra.tlv.length_bad', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.split() == ['1', '4', '5']
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number',
+                    '-exra.tlv.mer', '-exra.tlv.power_level', '-exra.tlv.ds_channel_id',
+                    '-exra.tlv.us_channel_id', '-e_ws.col.protocol',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [self.dec(l).split('\t') for l in stdout.splitlines()]
+            assert rows == [
+                ['1', '', '', '7', '', 'Packet'],
+                ['2', '36', '', '7', '', 'Packet'],
+                ['3', '36', '', '7', '', 'Packet'],
+                ['4', '', '', '', '3', 'Packet'],
+                ['5', '', '', '', '3', 'Packet'],
+                ['6', '', '-10', '', '3', 'Packet'],
+                ['7', '', '', '159', '', 'DOCSIS'],
+                ['8', '', '', '159', '', 'DOCSIS'],
+            ]
+
 
 class TestDissectXti:
     '''XTI (Eurex T7 "Enhanced Cash Trading Interface" for Xetra, TCP
