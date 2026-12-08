@@ -1956,6 +1956,11 @@ file_seek(FILE_T file, int64_t offset, int whence, int *err)
         case UNCOMPRESSED:
             /* In an uncompressed portion, seek directly to the offset */
             off2 = (file->pos + offset);
+            if (offset < 0) {
+                /* Also read the data before the offset, so that
+                   the next backward seeks are within the buffer. */
+                off2 = MAX(here->out, off2 - (int64_t)file->size);
+            }
             off = here->in + (off2 - here->out);
             break;
 
