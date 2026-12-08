@@ -721,7 +721,7 @@ decode_temp_meas_tolerance(char *s, uint16_t value)
     if (value > ZBEE_ZCL_ATTR_ID_TEMP_MEAS_TOL_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
-        snprintf(s, ITEM_LABEL_LENGTH, "%d.%d [" UTF8_DEGREE_SIGN "C]", value/100, value%100);
+        snprintf(s, ITEM_LABEL_LENGTH, "%d.%02d [" UTF8_DEGREE_SIGN "C]", value/100, value%100);
 
     return;
 } /*decode_temp_meas_tolerance*/
@@ -963,6 +963,15 @@ dissect_zcl_press_meas_attr_data(proto_tree *tree, packet_info* pinfo, tvbuff_t 
     }
 } /*dissect_zcl_press_meas_attr_data*/
 
+/* Pressure in units of 0.1 kPa, with the sign also for values above -1 kPa. */
+static void
+format_press_kpa(char *s, int value)
+{
+    int magnitude = value < 0 ? -value : value;
+
+    snprintf(s, ITEM_LABEL_LENGTH, "%s%d.%d [kPa]", value < 0 ? "-" : "", magnitude / 10, magnitude % 10);
+}
+
 /**
  *This function decodes pressure value
  *
@@ -974,10 +983,10 @@ decode_press_meas_value(char *s, int16_t value)
 {
     if (value == (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_INVALID_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Invalid value");
-    if (value < (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_MIN_LO_VALUE)
+    else if (value < (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_MIN_LO_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
-        snprintf(s, ITEM_LABEL_LENGTH, "%d.%d [kPa]", value/10, value%10);
+        format_press_kpa(s, value);
 
     return;
 } /*decode_press_meas_value*/
@@ -994,7 +1003,7 @@ decode_press_meas_min_value(char *s, int16_t value)
     if (value > (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_MIN_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
-        snprintf(s, ITEM_LABEL_LENGTH, "%d.%d [kPa]", value/10, value%10);
+        format_press_kpa(s, value);
 
     return;
 } /*decode_press_meas_min_value*/
@@ -1011,7 +1020,7 @@ decode_press_meas_max_value(char *s, int16_t value)
     if (value < (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_MAX_LO_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
-        snprintf(s, ITEM_LABEL_LENGTH, "%d.%d [kPa]", value/10, value%10);
+        format_press_kpa(s, value);
 
     return;
 } /*decode_press_meas_max_value*/
@@ -1028,7 +1037,7 @@ decode_press_meas_tolerance(char *s, uint16_t value)
     if (value > (uint16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_TOL_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
-         snprintf(s, ITEM_LABEL_LENGTH, "%d.%d [kPa]", value/10, value%10);
+         format_press_kpa(s, value);
 
     return;
 } /*decode_press_meas_tolerance*/
