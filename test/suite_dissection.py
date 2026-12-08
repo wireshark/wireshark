@@ -183815,6 +183815,50 @@ class TestDissectXcp:
                 '-Y', 'xcp && can', '-Tfields', '-eframe.number')
         assert len(rows) == 18
 
+    def test_xcp_state_per_pdu(self, cmd_tshark, capture_file, xcp_env):
+        '''The capture xcp_state.pcap.gz (ECU 1, UDP 5555). A DAQ packet
+        for an ODT whose entries were never written (frame 13) gets the
+        odt_entry_size_zero expert info instead of using an unset size
+        (fixed in "XCP: Initialize the size of new ODT entries"). With
+        one and two passes: the UPLOAD response of frame 15 is decoded
+        with the one octet address granularity of its CONNECT, that of
+        frame 19 with the four octet granularity of the second CONNECT;
+        the DAQ packets of frames 36 and 51 (both PID 0) use the ODT
+        that was configured before them (2 and 4 octet elements); a GET_SEED
+        response and an UNLOCK request use their length bytes; both PDUs
+        of the datagrams of frames 56 and 57 are decoded (fixed in "XCP:
+        Keep per-PDU state and fix key and seed lengths").'''
+        cap = capture_file('xcp_state.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', 'xcp.odt_entry_size_zero', '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=xcp_env, timeout=120)
+            assert stdout.split() == ['13']
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=xcp_env, timeout=120)
+            assert stdout.split() == []
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-excp.packet.data_element_1byte', '-excp.packet.data_element_4bytes',
+                    '-excp.packet.get_seed.seed', '-excp.packet.unlock.key',
+                    '-excp.header_eth.counter',
+                ), encoding='utf-8', env=xcp_env, timeout=120)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            results.append(rows)
+            by_frame = {r[0]: r for r in rows}
+            assert by_frame['15'][1] == 'XCP S->M: UPLOAD RES 0x11 0x22 0x33 0x44'
+            assert by_frame['19'][3] == '0x44332211'
+            assert by_frame['36'][1] == 'XCP S->M: DAQ: Param 0: 0xa2a1'
+            assert by_frame['51'][1] == 'XCP S->M: DAQ: Param 0: 0xb4b3b2b1'
+            assert by_frame['53'][4] == '51 52 53 54'
+            assert by_frame['54'][5] == '61 62 63'
+            assert by_frame['56'][6] == '56,57'
+            assert by_frame['57'][6] == '58,59'
+        assert results[0] == results[1]
+
 
 class TestDissectXcsl:
     '''XCSL (Call Specification Language) over TCP, found by the TCP
