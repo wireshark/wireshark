@@ -412,6 +412,8 @@ dissect_xml(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     tt = tvbparse_init(pinfo->pool, decoded, 0, -1, stack, want_ignore);
     current_frame->start_offset = 0;
     current_frame->length = tvb_captured_length(decoded);
+    /* Callers that use the offsets of the XML structure need the tvb they refer to. */
+    current_frame->value = decoded;
 
     current_frame->decryption_keys = wmem_map_new(pinfo->pool, g_str_hash, g_str_equal);
 
@@ -441,7 +443,7 @@ dissect_xml(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     while(tvbparse_get(tt, want)) ;
 
     /* Save XML structure in case it is useful for the caller */
-    p_add_proto_data(pinfo->pool, pinfo, xml_ns.hf_tag, 0, current_frame);
+    p_set_proto_data(pinfo->pool, pinfo, xml_ns.hf_tag, 0, current_frame);
 
     return tvb_captured_length(tvb);
 }
