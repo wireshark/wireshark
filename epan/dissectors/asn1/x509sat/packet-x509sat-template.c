@@ -37,6 +37,7 @@ static int proto_x509sat;
 #include "packet-x509sat-ett.c"
 
 static expert_field ei_x509sat_nested_too_deep;
+static expert_field ei_x509sat_invalid_guid;
 
 #include "packet-x509sat-fn.c"
 
@@ -51,6 +52,7 @@ void proto_register_x509sat(void) {
 
   static ei_register_info ei[] = {
     { &ei_x509sat_nested_too_deep, { "x509sat.nested_too_deep", PI_UNDECODED, PI_ERROR, "Nested too deeply. Giving up.", EXPFILL }},
+    { &ei_x509sat_invalid_guid, { "x509sat.invalid_guid", PI_MALFORMED, PI_ERROR, "Invalid GUID length", EXPFILL }},
   };
   expert_module_t *expert_x509sat;
 

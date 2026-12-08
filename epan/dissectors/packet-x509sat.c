@@ -1723,6 +1723,16 @@ dissect_x509sat_GUID(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _
     len=remaining>0 ? remaining : 0;
   }
 
+  if (len != 16) {
+    unsigned skip = tvb_reported_length_remaining(tvb, offset);
+    if (len < skip) {
+      skip = len;
+    }
+    proto_tree_add_expert_format(tree, actx->pinfo, &ei_x509sat_invalid_guid, tvb, offset, skip,
+        "GUID length %u, expected 16", len);
+    return offset + skip;
+  }
+
   tvb_get_ntohguid (tvb, offset, &uuid);
   actx->created_item = proto_tree_add_guid(tree, hf_index, tvb, offset, len, &uuid);
   offset += len;
