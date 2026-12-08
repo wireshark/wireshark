@@ -78,7 +78,6 @@ static tvbuff_t *dissect_zbncp_dump_info(tvbuff_t *, packet_info *, proto_tree *
 
 /* ZBNCP hdr */
 static int zbncp_frame = -1;
-static int proto_zbncp;
 
 /* Fragment contexts, one per direction, kept in the conversation */
 typedef struct {
@@ -6384,7 +6383,7 @@ void proto_register_zbncp(void)
     proto_register_field_array(zbncp_frame, hf_zbncp_phy, array_length(hf_zbncp_phy));
     proto_register_subtree_array(ett, array_length(ett));
 
-    zbncp_handle = register_dissector("zbncp", dissect_zbncp, proto_zbncp);
+    zbncp_handle = register_dissector("zbncp", dissect_zbncp, zbncp_frame);
 } /* proto_register_zbncp */
 
 void proto_reg_handoff_zbncp(void)
