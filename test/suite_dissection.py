@@ -183530,6 +183530,49 @@ class TestDissectX509sat:
                     '-Tfields', '-eframe.number'), encoding='utf-8', env=env)
             assert (stdout.split() == ['1']) == expect, depth
 
+    def test_x509sat_guard_in_diameter_eap_tls(self, cmd_tshark, capture_file, test_env):
+        '''diameter_x509_nesting.pcap.gz, one Diameter message with five EAP-Message
+        AVPs, each with an EAP-TLS certificate (serial 1 to 5). With
+        gui.max_tree_depth 100 the Criteria "not" chains of the certificates
+        1 and 3 and the Refinement chain of certificate 2 reach the
+        nesting guards: x509sat.nested_too_deep twice, x509if.nested_too_deep
+        once, no dissector bug assertion (WIRESHARK_ABORT_ON_DISSECTOR_BUG=1
+        and exit status 0), and all five serial numbers still decode (the
+        guards used to throw and leave the dissection depth raised, so the
+        next AVPs hit the depth assertion). One pass and -2 are identical.'''
+        cap = capture_file('diameter_x509_nesting.pcap.gz')
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-o', 'gui.max_tree_depth:100',
+                    '-r', cap, '-Tfields', '-ex509sat.nested_too_deep', '-ex509if.nested_too_deep',
+                    '-ex509af.serialNumber'), encoding='utf-8', env=env)
+            outputs.append(stdout)
+            sat, refinement, serials = stdout.rstrip('\n').split('\t')
+            assert sat == '1,1'
+            assert refinement == '1'
+            assert serials == '01,02,03,04,05'
+        assert outputs[0] == outputs[1]
+
+    def test_x509sat_guid_wrong_length(self, cmd_tshark, capture_file, test_env):
+        '''In the last certificate of diameter_x509_nesting.pcap.gz (default
+        preferences) the subject has an entryUUID of 4 octets and one of 16:
+        one "GUID length 4, expected 16" expert info, one decoded GUID and the
+        common name after them; the certificates before it have no other
+        error. One pass and -2 are identical.'''
+        cap = capture_file('diameter_x509_nesting.pcap.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = self.fields(cmd_tshark, test_env, cap, 'x509sat.invalid_guid', 'x509sat.GUID',
+                                 'x509sat.uTF8String', '_ws.expert.message', passes=passes)
+            outputs.append(stdout)
+            assert len(stdout) == 1
+            cols = stdout[0].split('\t')
+            assert cols[1] == '30313233-3435-3637-3839-3a3b3c3d3e3f'
+            assert 'after.guid' in cols[2]
+            assert cols[3] == 'GUID length 4, expected 16'
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectX75:
     '''X.75 (async data over ISDN B channels) from the synthetic capture
