@@ -406,7 +406,7 @@ dissect_zbee_zcl_thermostat(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                 offset++;
                 amount = tvb_get_int8(tvb, offset);
                 proto_tree_add_float(tree, hf_zbee_zcl_thermostat_setpoint_amount,
-                    tvb, offset, 1, (amount / 100.0f));
+                    tvb, offset, 1, (amount / 10.0f));
                 offset++;
                 break;
 
