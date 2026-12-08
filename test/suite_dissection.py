@@ -164909,6 +164909,34 @@ class TestDissectZbeeNwk:
                 '-e_ws.col.protocol', '-ezbee_nwk')
         assert lines == ['93\tIEEE 802.15.4\t', '94\tIEEE 802.15.4\t', '95\tIEEE 802.15.4\t', '96\tIEEE 802.15.4\t']
 
+    def test_zbee_nwk_inferred_extended_source(self, cmd_tshark, capture_file, test_env):
+        '''zbee_nwk_extsrc.pcapng.gz: 40 NWK frames from 40 short addresses
+        whose extended source addresses differ only in the high 32 bits
+        (they all hashed to the same bucket of the IEEE 802.15.4 long
+        address table), then 40 frames from the same short addresses
+        without an extended source. Each of the second 40 shows the
+        extended source of its own short address and the frame that
+        taught it (Origin), on the first pass as well as with -2 (the
+        inferred address used to be shown on later passes only).'''
+        expected = ['\t'.join((str(41 + i), ':'.join(f'{b:02x}' for b in
+                    (((i + 1) << 32) | 1).to_bytes(8, 'big')), str(1 + i))) for i in range(40)]
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_nwk_extsrc.pcapng.gz'),
+                    '-Y', 'frame.number > 40', '-Tfields', '-eframe.number',
+                    '-ezbee_nwk.src64', '-ezbee_nwk.src64.origin'),
+                    encoding='utf-8', env=test_env)
+            outputs.append(stdout.splitlines())
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_nwk_extsrc.pcapng.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number'),
+                    encoding='utf-8', env=test_env).splitlines()
+            assert lines == []
+        assert outputs[0] == expected
+        assert outputs[1] == expected
+
 
 class TestDissectZbeeNwkGp:
     '''ZigBee Green Power frames over IEEE 802.15.4 (LINKTYPE 230, short
