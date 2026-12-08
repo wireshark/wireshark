@@ -76,8 +76,10 @@ dissect_ypbind_domain_v2_reply(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
 		offset += 4;
 
 		/* port */
-		offset = dissect_rpc_uint32(tvb, tree,
-				hf_ypbind_port, offset);
+		/* opaque[2], padded to four bytes */
+		proto_tree_add_item(tree, hf_ypbind_port,
+			tvb, offset, 2, ENC_BIG_ENDIAN);
+		offset += 4;
 
 		break;
 	case YPBIND_RESP_TYPE_FAIL_VAL:
@@ -105,8 +107,10 @@ dissect_ypbind_setdomain_v2_request(tvbuff_t *tvb, packet_info *pinfo, proto_tre
 	offset += 4;
 
 	/* port */
-	offset = dissect_rpc_uint32(tvb, tree,
-			hf_ypbind_port, offset);
+	/* opaque[2], padded to four bytes */
+	proto_tree_add_item(tree, hf_ypbind_port,
+		tvb, offset, 2, ENC_BIG_ENDIAN);
+	offset += 4;
 
 	/* version */
 	offset = dissect_rpc_uint32(tvb, tree,

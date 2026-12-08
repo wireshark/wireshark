@@ -99,8 +99,12 @@ class Conv:
 PROG = 100007
 ADDR = bytes([192, 0, 2, 10])
 
+def port2(port):
+    # ypbind_binding_port is opaque[2]: two bytes, padded to four
+    return struct.pack('!H', port) + b'\0\0'
+
 def succ(addr=ADDR, port=861):
-    return struct.pack('!I', 1) + addr + struct.pack('!I', port)
+    return struct.pack('!I', 1) + addr + port2(port)
 
 def fail(err):
     return struct.pack('!II', 2, err)
@@ -115,13 +119,13 @@ def sequence(c):
     # a response type that is neither SUCC_VAL nor FAIL_VAL
     c.pair(2, 1, xstr('badtype'), struct.pack('!I', 7))
     # SETDOMAIN: domain, server address, port, version
-    c.pair(2, 2, xstr('example.org') + ADDR + struct.pack('!II', 861, 2))
+    c.pair(2, 2, xstr('example.org') + ADDR + port2(861) + struct.pack('!I', 2))
     # NULL procedures
     c.pair(2, 0)
     c.pair(1, 0)
     # version 1: DOMAIN and SETDOMAIN are not decoded
     c.pair(1, 1, xstr('example.org'), succ())
-    c.pair(1, 2, xstr('example.org') + ADDR + struct.pack('!II', 861, 1))
+    c.pair(1, 2, xstr('example.org') + ADDR + port2(861) + struct.pack('!I', 1))
 
 def main(out):
     F = []
@@ -138,7 +142,7 @@ def main(out):
     c.pair(2, 1, struct.pack('!I', 5000) + b'abc')                     # domain longer than the call
     c.pair(2, 1, b'')                                                  # no domain
     c.pair(2, 2, xstr('example.org') + ADDR)                           # SETDOMAIN cut in the port
-    c.pair(2, 2, xstr('example.org') + ADDR + struct.pack('!I', 861))  # cut in the version
+    c.pair(2, 2, xstr('example.org') + ADDR + port2(861))  # cut in the version
     c.call_only(2, 2, b'')
     pcap(os.path.join(out, 'ypbind-coverage-malformed.pcap'), M)
 
