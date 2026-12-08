@@ -92,7 +92,7 @@ static expert_field ei_yami_header_size;
 
 static int
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_yami_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_item *par_ti)
+dissect_yami_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, proto_item *par_ti, unsigned depth)
 {
 	const int orig_offset = offset;
 
@@ -367,21 +367,18 @@ dissect_yami_parameter(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int 
 
 			proto_item_append_text(ti, ", Type: nested, %u parameters: ", count);
 
-			unsigned depth = p_get_proto_depth(pinfo, proto_yami);
 			if (depth >= YAMI_MAX_NESTING) {
 				expert_add_info(pinfo, ti, &ei_yami_nesting_too_deep);
 				return -1;
 			}
-			p_set_proto_depth(pinfo, proto_yami, depth + 1);
 			for (i = 0; i < count; i++) {
 				increment_dissection_depth(pinfo);
-				offset = dissect_yami_parameter(tvb, pinfo, yami_param, offset, ti);
+				offset = dissect_yami_parameter(tvb, pinfo, yami_param, offset, ti, depth + 1);
 				decrement_dissection_depth(pinfo);
 				/* smth went wrong */
 				if (offset == -1)
 					break;
 			}
-			p_set_proto_depth(pinfo, proto_yami, depth);
 			if (offset == -1)
 				return -1;
 			break;
@@ -416,7 +413,7 @@ dissect_yami_data(tvbuff_t *tvb, packet_info *pinfo, bool data, proto_tree *tree
 	proto_item_append_text(ti, ", %u parameters: ", count);
 
 	for (i = 0; i < count; i++) {
-		offset = dissect_yami_parameter(tvb, pinfo, yami_data_tree, offset, ti);
+		offset = dissect_yami_parameter(tvb, pinfo, yami_data_tree, offset, ti, 0);
 		/* smth went wrong */
 		if (offset == -1)
 			return -1;
