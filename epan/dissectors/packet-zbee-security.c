@@ -69,6 +69,8 @@ static expert_field ei_zbee_sec_keyring_full;
 
 /* Maximum number of keys kept in the keyring of one PAN */
 #define ZBEE_SEC_MAX_NWK_KEYS 64
+/* Maximum number of PANs with a keyring; bounds the total number of learnt keys */
+#define ZBEE_SEC_MAX_NWK_PANS 16
 static int proto_zbee_nwk;
 static int proto_ieee802154;
 
@@ -1351,6 +1353,10 @@ void zbee_sec_add_key_to_keyring(packet_info *pinfo, const uint8_t *key)
                 } else {
                     /* Store a new key in the key ring */
                     key_record.frame_num = pinfo->num;
+        if ( !nwk_keyring && g_hash_table_size(zbee_table_nwk_keyring) >= ZBEE_SEC_MAX_NWK_PANS ) {
+            zbee_sec_keyring_full(pinfo);
+            return;
+        }
                     key_record.label = NULL;
                     memcpy(&key_record.key, key, ZBEE_APS_CMD_KEY_LENGTH);
                     *nwk_keyring = g_slist_prepend(*nwk_keyring, g_memdup2(&key_record, sizeof(key_record_t)));
@@ -1401,6 +1407,10 @@ void zbee_sec_add_key_to_keyring_panid(packet_info *pinfo, const uint8_t *key, i
                 } else {
                     /* Store a new key in the key ring */
                     key_record.frame_num = pinfo->num;
+        if ( !nwk_keyring && g_hash_table_size(zbee_table_nwk_keyring) >= ZBEE_SEC_MAX_NWK_PANS ) {
+            zbee_sec_keyring_full(pinfo);
+            return;
+        }
                     key_record.label = NULL;
                     memcpy(&key_record.key, key, ZBEE_APS_CMD_KEY_LENGTH);
                     *nwk_keyring = g_slist_prepend(*nwk_keyring, g_memdup2(&key_record, sizeof(key_record_t)));
