@@ -222,7 +222,7 @@ dissect_zcl_appl_idt_attr_data(proto_tree *tree, packet_info* pinfo, tvbuff_t *t
 
         case ZBEE_ZCL_ATTR_ID_APPL_IDT_BASIC_IDENT:
             value64 = tvb_get_letoh56(tvb, *offset);
-            sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 8, ett_zbee_zcl_appl_idt_basic, NULL,
+            sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 7, ett_zbee_zcl_appl_idt_basic, NULL,
                     "Basic Identification: 0x%" PRIx64, value64);
 
             proto_tree_add_item(sub_tree, hf_zbee_zcl_appl_idt_company_id, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
@@ -1161,7 +1161,7 @@ dissect_zcl_appl_stats_log_queue_rsp(tvbuff_t *tvb, proto_tree *tree, unsigned *
     /* Dissect the attribute id list */
     list_len = tvb_reported_length_remaining(tvb, *offset);
     if ( list_len > 0 ) {
-        while ( *offset < (unsigned)list_len ) {
+        while ( tvb_reported_length_remaining(tvb, *offset) >= 4 ) {
             /* Retrieve 'Log ID' field */
             proto_tree_add_item(tree, hf_zbee_zcl_appl_stats_log_id, tvb, *offset, 4, ENC_LITTLE_ENDIAN);
             *offset += 4;
