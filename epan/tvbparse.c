@@ -929,7 +929,12 @@ tvbparse_t* tvbparse_init(wmem_allocator_t *scope,
     tt->scope = scope;
     tt->tvb = tvb;
     tt->offset = offset;
-    len = (len == -1) ? (int) tvb_captured_length(tvb) : len;
+    if (len == -1) {
+        /* To the end of the tvb, not captured length bytes past offset. */
+        unsigned captured = tvb_captured_length(tvb);
+
+        len = ((unsigned)offset < captured) ? (int)(captured - (unsigned)offset) : 0;
+    }
     tt->end_offset = offset + len;
     tt->data = data;
     tt->ignore = ignore;
