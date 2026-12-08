@@ -70,6 +70,20 @@
 
 #define TVBPARSE_MAX_RECURSION_DEPTH 100 // Arbitrary. Matches DAAP and PNIO.
 
+/*
+ * Enter one level of recursion. Returns false, without changing the depth,
+ * when the limit is reached; the cut is recorded so that a failed scan
+ * that was cut short is not remembered as a failure.
+ */
+static bool tvbparse_enter(tvbparse_t* tt) {
+    if (tt->recursion_depth >= TVBPARSE_MAX_RECURSION_DEPTH) {
+        tt->depth_cut = true;
+        return false;
+    }
+    tt->recursion_depth++;
+    return true;
+}
+
 static tvbparse_elem_t* new_tok(tvbparse_t* tt,
                                 int id,
                                 int offset,
@@ -401,7 +415,7 @@ static int cond_one_of(tvbparse_t* tt, const int offset, const tvbparse_wanted_t
     if ( offset > tt->end_offset )
         return -1;
 
-    if (++tt->recursion_depth > TVBPARSE_MAX_RECURSION_DEPTH)
+    if (!tvbparse_enter(tt))
         return -1;
 
     for(i=0; i < wanted->control.elems->len; i++) {
@@ -482,7 +496,7 @@ static int cond_hash(tvbparse_t* tt, const int offset, const tvbparse_wanted_t* 
     if ( offset > tt->end_offset )
         return -1;
 
-    if (++tt->recursion_depth > TVBPARSE_MAX_RECURSION_DEPTH)
+    if (!tvbparse_enter(tt))
         return -1;
 
     key_len = wanted->control.hash.key->condition(tt, offset, wanted->control.hash.key,  &key_elem);
@@ -587,7 +601,7 @@ static int cond_seq(tvbparse_t* tt, int offset, const tvbparse_wanted_t * wanted
     if ( offset > tt->end_offset )
         return -1;
 
-    if (++tt->recursion_depth > TVBPARSE_MAX_RECURSION_DEPTH)
+    if (!tvbparse_enter(tt))
         return -1;
 
     for(i=0; i < wanted->control.elems->len; i++) {
@@ -671,7 +685,7 @@ static int cond_some(tvbparse_t* tt, int offset, const tvbparse_wanted_t * wante
     if ( offset > tt->end_offset )
         return -1;
 
-    if (++tt->recursion_depth > TVBPARSE_MAX_RECURSION_DEPTH)
+    if (!tvbparse_enter(tt))
         return -1;
 
     if ( wanted->min == 0 ) {
@@ -758,6 +772,9 @@ static int cond_until(tvbparse_t* tt, const int offset, const tvbparse_wanted_t 
     tvbparse_elem_t* new_elem = NULL;
     int len = 0;
     int target_offset = offset;
+    void* failed_at = NULL;
+    bool have_failed = false;
+    bool saved_cut;
 #ifdef TVBPARSE_DEBUG
     if (TVBPARSE_DEBUG & TVBPARSE_DEBUG_UNTIL) ws_warning("cond_until: START");
 #endif
@@ -765,14 +782,43 @@ static int cond_until(tvbparse_t* tt, const int offset, const tvbparse_wanted_t 
     if ( offset + wanted->control.until.subelem->len > tt->end_offset )
         return -1;
 
-    if (++tt->recursion_depth > TVBPARSE_MAX_RECURSION_DEPTH)
+    /*
+     * A scan from X that found no terminator covers every later start
+     * offset up to the last one a scan tests (end_offset - 2), so do not
+     * repeat it.
+     */
+    if (tt->until_failed &&
+        wmem_map_lookup_extended(tt->until_failed, wanted, NULL, &failed_at)) {
+        unsigned first_failed = GPOINTER_TO_UINT(failed_at);
+        unsigned start = (unsigned)offset;
+
+        have_failed = true;
+        if (start == first_failed ||
+            (start > first_failed && start + 2 <= (unsigned)tt->end_offset))
+            return -1;
+    }
+
+    if (!tvbparse_enter(tt))
         return -1;
+
+    saved_cut = tt->depth_cut;
+    tt->depth_cut = false;
 
     do {
         len = wanted->control.until.subelem->condition(tt, target_offset++, wanted->control.until.subelem,  &new_elem);
     } while(len < 0  && target_offset+1 < tt->end_offset);
 
     tt->recursion_depth--;
+
+    /* Do not remember a failure that a recursion cut may have caused. */
+    if (len < 0 && !tt->depth_cut) {
+        if (!tt->until_failed)
+            tt->until_failed = wmem_map_new(tt->scope, g_direct_hash, g_direct_equal);
+        /* Keep the smallest failed start offset: it covers the most. */
+        if (!have_failed || (unsigned)offset < GPOINTER_TO_UINT(failed_at))
+            wmem_map_insert(tt->until_failed, wanted, GUINT_TO_POINTER((unsigned)offset));
+    }
+    tt->depth_cut = tt->depth_cut || saved_cut;
 
     if (len >= 0) {
 
@@ -888,6 +934,8 @@ tvbparse_t* tvbparse_init(wmem_allocator_t *scope,
     tt->data = data;
     tt->ignore = ignore;
     tt->recursion_depth = 0;
+    tt->depth_cut = false;
+    tt->until_failed = NULL;
     return tt;
 }
 
@@ -902,6 +950,7 @@ bool tvbparse_reset(tvbparse_t* tt,
     if( tvb_captured_length_remaining(tt->tvb, offset) >= len) {
         tt->offset = offset;
         tt->end_offset = offset + len;
+        tt->until_failed = NULL;
         return true;
     } else {
         return false;

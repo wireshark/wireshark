@@ -156,6 +156,8 @@ struct _tvbparse_t {
     void* data;                           /**< Optional user-defined parser context data. */
     const tvbparse_wanted_t* ignore;      /**< Optional rule to ignore during parsing. */
     int recursion_depth;                  /**< Current recursion depth for nested parsing. */
+    bool depth_cut;                       /**< A rule failed because of the recursion limit. */
+    wmem_map_t* until_failed;             /**< Failed until-scans: wanted element to first failed start offset. */
 };
 
 
