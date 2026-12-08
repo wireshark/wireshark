@@ -205,11 +205,11 @@ xmpp_error(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, xmpp_element_t *
         {"condition", &hf_xmpp_error_condition, true, true, NULL, NULL} /*TODO: validate list to the condition element*/
     };
 
-    char *error_info;
+    wmem_strbuf_t *error_info;
 
     xmpp_attr_t *fake_condition = NULL;
 
-    error_info = wmem_strdup(pinfo->pool, "Stanza error");
+    error_info = wmem_strbuf_new(pinfo->pool, "Stanza error");
 
     error_item = proto_tree_add_item(tree, hf_xmpp_error, tvb, element->offset, element->length, ENC_BIG_ENDIAN);
     error_tree = proto_item_add_subtree(error_item, ett_xmpp_query_item);
@@ -220,7 +220,7 @@ xmpp_error(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, xmpp_element_t *
         fake_condition = xmpp_ep_init_attr_t(pinfo->pool, cond_element->name, cond_element->offset, cond_element->length);
         g_hash_table_insert(element->attrs, (void *)"condition", fake_condition);
 
-        error_info = wmem_strdup_printf(pinfo->pool, "%s: %s;", error_info, cond_element->name);
+        wmem_strbuf_append_printf(error_info, ": %s;", cond_element->name);
     }
 
 
@@ -230,10 +230,10 @@ xmpp_error(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, xmpp_element_t *
     {
         xmpp_error_text(error_tree, tvb, text_element);
 
-        error_info = wmem_strdup_printf(pinfo->pool, "%s Text: %s", error_info, text_element->data?text_element->data->value:"");
+        wmem_strbuf_append_printf(error_info, " Text: %s", text_element->data?text_element->data->value:"");
     }
 
-    expert_add_info_format(pinfo, error_item, &ei_xmpp_response, "%s", error_info);
+    expert_add_info_format(pinfo, error_item, &ei_xmpp_response, "%s", wmem_strbuf_get_str(error_info));
 
     xmpp_unknown(error_tree, tvb, pinfo, element);
 }

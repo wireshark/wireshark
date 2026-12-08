@@ -840,7 +840,7 @@ xmpp_x_event(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, xmpp_element_t
 
     xmpp_element_t *cond, *id;
 
-    char *cond_value = wmem_strdup(pinfo->pool, "");
+    wmem_strbuf_t *cond_value = wmem_strbuf_new(pinfo->pool, "");
 
     x_item =  proto_tree_add_item(tree, hf_xmpp_x_event, tvb, element->offset, element->length, ENC_BIG_ENDIAN);
     x_tree = proto_item_add_subtree(x_item, ett_xmpp_x_event);
@@ -853,13 +853,12 @@ xmpp_x_event(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, xmpp_element_t
 
     while((cond = xmpp_steal_element_by_names(element, cond_names, array_length(cond_names))) != NULL)
     {
-        if(strcmp(cond_value,"") != 0)
-            cond_value = wmem_strdup_printf(pinfo->pool, "%s/%s",cond_value, cond->name);
-        else
-            cond_value = wmem_strdup(pinfo->pool, cond->name);
+        if(wmem_strbuf_get_len(cond_value) != 0)
+            wmem_strbuf_append_c(cond_value, '/');
+        wmem_strbuf_append(cond_value, cond->name);
     }
 
-    fake_cond = xmpp_ep_init_attr_t(pinfo->pool, cond_value, element->offset, element->length);
+    fake_cond = xmpp_ep_init_attr_t(pinfo->pool, wmem_strbuf_get_str(cond_value), element->offset, element->length);
     g_hash_table_insert(element->attrs, (void *)"condition", fake_cond);
 
 
