@@ -184047,8 +184047,9 @@ class TestDissectXmpp:
         (xmpp_xml_frame_to_element_t recursed until the tree depth
         assertion) are cut off with the xmpp.too_deep expert info and do
         not abort the dissector; frame 1 is just under the first limit.
-        Without a tree the XML dissector has no depth limit and the
-        600 deep frame reaches the XMPP limit of 64 levels.'''
+        The XML dissector stops adding subtrees below 100 levels but
+        keeps parsing, so the 600 deep frame reaches the XMPP limit of 64
+        levels too.'''
         def nest(n):
             return b'<a>' * n + b'</a>' * n
 
@@ -184064,9 +184065,7 @@ class TestDissectXmpp:
                 (cmd_tshark, *extra, '-r', cap, '-Y', 'xmpp.too_deep',
                  '-Tfields', '-eframe.number'),
                 encoding='utf-8', env=env, timeout=120)
-            # frame 8 (600 levels) is past the tree depth limit of the XML
-            # dissector (500), which gives up before XMPP sees it
-            assert out.split() == ['2', '3', '4', '5', '6', '7']
+            assert out.split() == ['2', '3', '4', '5', '6', '7', '8']
             out = subprocess.check_output(
                 (cmd_tshark, *extra, '-r', cap, '-Tfields', '-e_ws.col.info'),
                 encoding='utf-8', env=env, timeout=120)
