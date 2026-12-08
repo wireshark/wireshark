@@ -164561,6 +164561,30 @@ class TestDissectZbeeAps:
         assert lines[2].startswith('114\tZigBee ')
         assert lines[6] == '118\tZigBee HA\t0x01\t11'
 
+    def test_zbee_aps_first_fragment_block_zero(self, cmd_tshark, capture_file, test_env):
+        '''zbee_aps_block0.pcapng.gz, 5 frames: a first fragment whose
+        block count is 0 (frame 1) no longer wraps the number of blocks
+        to 0xffffffff and raises no expert info; the plain ZCL On/Off
+        frames after it (2 and 5) decode normally, and a two block
+        message (3, 4) is still reassembled (3 octets in frame 4). One
+        pass equals -2.'''
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_aps_block0.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-ezbee_aps.reassembled.length', '-e_ws.expert', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout.splitlines())
+        assert outputs[0] == outputs[1]
+        assert outputs[0] == [
+            '1\tAPS: Data, Dst Endpt: 1, Src Endpt: 1 (fragment 0)\t\t\t',
+            '2\tZCL OnOff: On, Seq: 1\t\t\t',
+            '3\tAPS: Data, Dst Endpt: 1, Src Endpt: 1 (fragment 0)\t\t\t',
+            '4\tZCL OnOff: On, Seq: 1\t3\t\t',
+            '5\tZCL OnOff: On, Seq: 1\t\t\t',
+        ]
+
 
 class TestDissectZbeeDirect:
     '''ZigBee Direct (packet-zbee-direct.c) from the synthetic capture
