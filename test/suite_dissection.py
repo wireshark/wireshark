@@ -184627,6 +184627,66 @@ class TestDissectXml:
             'HTTP/XML', 'HTTP/XML', 'SIP/XML', 'TCP/XML', 'UDP/XML',
             'UDP/XML']
 
+    def test_xml_robust(self, cmd_tshark, capture_file, test_env):
+        '''xml_robust.pcap.gz has six UDP 3702 documents: a run of
+        unterminated "<!" tags (frame 1), an unterminated comment, CDATA
+        section and DOCTYPE followed by elements (2), a
+        BinarySecurityToken with three CDATA chunks (3), two CipherValue
+        elements without keys (4), 150 nested elements (5) and 120 nested
+        elements with a wrong closing tag (6).  Checked: all decode as
+        XML without malformed packets, the elements after the unterminated
+        tags are found and the root is closed, the CDATA chunks and
+        CipherValue texts decode, the nesting warning is given once and
+        the closing tags past depth 100 still match, and one pass equals
+        two.  The wrong closing tag of frame 6 is a malformed element.'''
+        name = capture_file('xml_robust.pcap.gz')
+
+        def run(passes, *fields):
+            args = [cmd_tshark, *passes, '-r', name, '-T', 'fields']
+            for f in fields:
+                args += ['-e', f]
+            return subprocess.check_output(
+                args, encoding='utf-8', env=test_env,
+                timeout=120).splitlines()
+
+        outputs = []
+        for passes in ((), ('-2',)):
+            lines = run(passes, 'frame.number', '_ws.col.protocol',
+                        '_ws.expert.message', 'xml.tag', 'xml.cdata',
+                        'xml.closing_unopened_tag', 'xml.nesting_too_deep')
+            outputs.append(lines)
+            rows = [l.split('\t') for l in lines]
+            assert [r[1] for r in rows] == ['UDP/XML'] * 6
+            # Frames 1-4 have no expert info at all.
+            assert all(r[2] == '' for r in rows[:4])
+            assert rows[0][3] == '<root>'
+            assert rows[1][3] == "<root>,<item id='c4'/>"
+            assert rows[2][3].count(',') == 1
+            assert rows[2][3].endswith("ValueType='#X509v3' "
+                                       "EncodingType='#Base64Binary'>")
+            assert rows[3][4] == ','.join(['QUJDREVGR0hJSktMTU5PUA=='] * 2)
+            assert all(r[5] == '' for r in rows[:5])
+            # 150 elements: the warning is given once, all closing tags
+            # match.
+            assert rows[4][2] == 'Elements nested too deeply, not indenting further'
+            assert rows[4][3].count(',') == 149
+            assert rows[4][4] == 'x'
+            assert rows[4][5] == '' and rows[4][6] == '1'
+            # 120 elements, one wrong closing tag: one unopened tag, the
+            # 120 closing tags that follow match.
+            assert rows[5][2] == ('Elements nested too deeply, not '
+                                  'indenting further,Closing an unopened tag')
+            assert rows[5][5] == '1' and rows[5][6] == '1'
+        assert outputs[0] == outputs[1]
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output(
+                [cmd_tshark, *passes, '-r', name, '-Y',
+                 ('frame.number <= 4 && (_ws.malformed || '
+                  '_ws.expert.severity >= 0x00400000)'), '-T', 'fields', '-e',
+                 'frame.number'], encoding='utf-8', env=test_env,
+                timeout=120).splitlines()
+            assert lines == []
+
 
 class TestDissectXmpp:
     '''XMPP over TCP 5222 (before STARTTLS) from the synthetic capture
