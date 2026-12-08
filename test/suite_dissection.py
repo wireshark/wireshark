@@ -185462,6 +185462,38 @@ class TestDissectXtp:
                 '-extp.diag.msg')
         assert rows == ['2\t0x1122334455667788\t\t\t', '49\t\t1\t2\tdiagnostic message 1']
 
+    def test_xtp_address_segment_length(self, cmd_tshark, capture_file, test_env):
+        '''The capture xtp_aseg_lengths.pcap.gz. The traffic specifier of a
+        FIRST or JCNTL packet follows the address segment whatever its
+        length: a NULL segment of 8 octets (frames 1 and 7), an IP segment
+        and a segment of format 200 with 24 octets (frame 3) all show their
+        specifier (fixed in "XTP: Fix address segment length, checksum and
+        spans text"). A bogus segment length (frames 4-6) stops the packet
+        without a specifier. Frame 8 has a data length beyond the packet:
+        no checksum is computed and the sort and sequence fields behind it
+        are still shown. The expert info of frame 9 says that 2 spans are
+        present, not the 32 remaining octets. One and two passes show the
+        same.'''
+        cap = capture_file('xtp_aseg_lengths.pcap.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', cap,
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol', '-extp.aseg.alen',
+                    '-extp.tspec.traffic', '-extp.sort', '-extp.seq',
+                    '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert rows == [
+                ['1', 'XTP', '8', '4369', '0', '1', ''],
+                ['2', 'XTP', '16', '8738', '0', '2', ''],
+                ['3', 'XTP', '24', '13107', '0', '3', ''],
+                ['4', 'XTP', '2', '', '0', '4', ''],
+                ['5', 'XTP', '40', '', '0', '5', ''],
+                ['6', 'XTP', '2', '', '0', '6', ''],
+                ['7', 'XTP', '8', '30583', '0', '7', ''],
+                ['8', 'XTP', '', '', '119', '119', ''],
+                ['9', 'XTP', '', '', '0', '9', 'Number of spans (5) incorrect. Should be 2.'],
+            ]
+
 
 class TestDissectXyplex:
     '''Xyplex (UDP 173 registration and the TCP return connection) from
