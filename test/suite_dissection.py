@@ -168029,6 +168029,45 @@ class TestDissectZvt:
             'Status Information', 'Status Information', 'Print Text Block',
             'Status Information']
 
+    def test_zvt_tlv_limits(self, cmd_tshark, capture_file, test_env):
+        '''The capture zvt_tlv_limits.pcap.gz (TCP port 20007) holds a
+        status APDU with a subsequence TLV that contains the header of a
+        longer one starting on the next small TLV: each child is checked
+        against its parent and gets the "TLV length exceeds the enclosing
+        sequence" error (fixed in "ZVT: Check the TLV length against the
+        enclosing sequence"), so the TLVs do not nest into each other.
+        In frame 5 eight nested TLVs claim more than the APDU holds
+        (an exception at the deepest level) and the next APDU of the
+        segment, with the text "OK", is dissected without the "nested too
+        deeply" error (fixed in "ZVT: Restore the nesting depth and keep
+        transactions per frame"). Two registrations are answered by two
+        completions that are linked to their own request in one and two
+        passes.'''
+        cap = capture_file('zvt_tlv_limits.pcap.gz')
+        resp_to = []
+        for passes in ((), ('-2',)):
+            def fields(flt, *names, passes=passes):
+                stdout = subprocess.check_output((cmd_tshark, *passes, *self.OPTS,
+                        '-r', cap, '-Y', flt, '-Tfields', '-eframe.number',
+                        *('-e' + n for n in names)),
+                    encoding='utf-8', env=test_env, timeout=120)
+                return [l.split('\t') for l in stdout.splitlines()]
+            rows = fields('zvt.tlv.len_invalid', 'zvt.tlv.len_invalid')
+            assert [r[0] for r in rows] == ['4']
+            rows = fields('frame.number == 4', '_ws.expert.message')
+            messages = rows[0][1].split(',')
+            assert 0 < len(messages) <= 40
+            assert set(messages) == {'TLV length exceeds the enclosing sequence'}
+            assert fields('zvt.tlv.too_deep') == []
+            rows = fields('frame.number == 5', 'zvt.tlv.text_lines.line', '_ws.expert.message')
+            assert rows == [['5', 'OK', 'Malformed Packet (Exception occurred)']]
+            rows = fields('zvt.resp_to', 'zvt.resp_to')
+            assert rows == [['7', '6'], ['9', '8']]
+            resp_to.append(rows)
+            rows = fields('zvt.resp_in', 'zvt.resp_in')
+            assert rows == ([] if not passes else [['6', '7'], ['8', '9']])
+        assert resp_to[0] == resp_to[1]
+
 
 class TestDissectDhcpOpt109:
     def test_dhcp4o6_s46_saddr(self, cmd_tshark, capture_file, test_env):
