@@ -165780,6 +165780,41 @@ class TestDissectZbeeZclGeneral:
                 '-ezbee_zcl_general.ota.upgrade_time')
         assert rows == [['1028', '60', ''], ['1033', '', '60'], ['1035', '', '4294967295']]
 
+    def test_zbee_zcl_general_fixes(self, cmd_tshark, capture_file, test_env):
+        '''zbee_zcl_general_fixes.pcapng.gz: a GP Notification with a cut
+        short GPD command ends its Info column with [Malformed Packet]
+        (frame 1; the column is writable again after the nested
+        dissector threw), a complete one does not (frame 2). The Touchlink
+        Get Endpoint List Response shows its Endpoint Count, not a Group
+        ID Count (frame 3). All 20 Energy Phases of a schedule
+        notification (4), all 18 of a Power Profile Notification (5), all
+        20 nack ids of a Partition Multiple Ack (6) and all 35 functions
+        of an Appliance Control Write Functions (7) are decoded, which is
+        more than the 16, 16, 16 and 32 ett subtrees. One pass and -2.'''
+        cap = capture_file('zbee_zcl_general_fixes.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Tfields', '-eframe.number', '-e_ws.col.Info',
+                    '-ezbee_zcl_general.touchlink.endpoint_count',
+                    '-ezbee_zcl_general.touchlink.group_count',
+                    '-ezbee_zcl_general.part.nack_id',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[1].endswith('[Malformed Packet]') for r in rows] == [
+                True, False, False, False, False, False, False]
+            assert rows[2][2:5] == ['2', '', '']
+            assert len(rows[5][4].split(',')) == 20
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-V',
+                ), encoding='utf-8', env=test_env)
+            lines = [line.strip() for line in stdout.splitlines()]
+            assert 'Energy Phase #19' in lines
+            assert 'Energy Phase #20' not in lines
+            assert lines.count('Energy Phase #17') == 2
+            functions = [x for x in lines if x.startswith('Function #')]
+            assert len(functions) == 35
+            assert functions[-1].startswith('Function #34, ')
+
 
 class TestDissectZbeeZclHa:
     CAP = 'zbee-zcl-ha_coverage.pcap.gz'
