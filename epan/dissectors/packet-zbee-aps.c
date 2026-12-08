@@ -18,6 +18,7 @@
 #include <epan/expert.h>
 #include <epan/reassemble.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 #include "dissectors.h"
@@ -1081,6 +1082,7 @@ dissect_zbee_aps_no_endpt:
         fragment_head   *frag_msg = NULL;
         tvbuff_t        *new_tvb;
         uint32_t        counter;
+        bool            save_fragmented = pinfo->fragmented;
 
         /* Set the fragmented flag. */
         pinfo->fragmented = true;
@@ -1104,7 +1106,8 @@ dissect_zbee_aps_no_endpt:
          * the block number is the block being sent.
          */
         if (packet.fragmentation == ZBEE_APS_EXT_FCF_FRAGMENT_FIRST) {
-            num_blocks = packet.block_number - 1;
+            /* A block count of 0 is invalid: do not wrap to 0xFFFFFFFF */
+            num_blocks = packet.block_number ? (uint32_t)packet.block_number - 1 : 0;
             block_num = 0;  /* first packet. */
         }
         else {
@@ -1123,6 +1126,7 @@ dissect_zbee_aps_no_endpt:
 
         new_tvb = process_reassembled_data(payload_tvb, 0, pinfo, "Reassembled ZigBee APS" ,
                 frag_msg, &zbee_aps_frag_items, NULL, aps_tree);
+        pinfo->fragmented = save_fragmented;
 
         if (new_tvb) {
             /* The reassembly handler defragmented the message, and created a new tvbuff. */
@@ -1733,6 +1737,20 @@ dissect_zbee_aps_auth_data(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tr
 */
 #define ZBEE_APS_MAX_TUNNEL_DEPTH 4
 
+static void
+call_zbee_aps_tunnel(tvbuff_t *tunnel_tvb, packet_info *pinfo, proto_tree *root, void *data, unsigned depth)
+{
+    p_set_proto_depth(pinfo, proto_zbee_aps, depth + 1);
+    TRY {
+        call_dissector_with_data(zbee_aps_handle, tunnel_tvb, pinfo, root, data);
+    }
+    FINALLY {
+        /* Restore the depth also when the tunnelled frame throws */
+        p_set_proto_depth(pinfo, proto_zbee_aps, depth);
+    }
+    ENDTRY;
+}
+
 static unsigned
 dissect_zbee_aps_tunnel(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, void *data)
 {
@@ -1751,9 +1769,7 @@ dissect_zbee_aps_tunnel(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
         proto_tree_add_expert_remaining(tree, pinfo, &ei_zbee_aps_tunnel_depth, tvb, offset);
         return tvb_captured_length(tvb);
     }
-    p_set_proto_depth(pinfo, proto_zbee_aps, depth + 1);
-    call_dissector_with_data(zbee_aps_handle, tunnel_tvb, pinfo, root, data);
-    p_set_proto_depth(pinfo, proto_zbee_aps, depth);
+    call_zbee_aps_tunnel(tunnel_tvb, pinfo, root, data, depth);
     offset = tvb_captured_length(tvb);
 
     /* Done */
