@@ -12,6 +12,7 @@
 #include <config.h>
 #include <epan/packet.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <wiretap/wtap.h>
 #include <wsutil/array.h>
@@ -62,10 +63,10 @@ static void dissect_zbncp_high_level(tvbuff_t *, packet_info *, proto_tree *, un
 static unsigned dissect_zbncp_high_level_hdr(tvbuff_t *, packet_info *, proto_tree *, unsigned, uint8_t *, uint16_t *);
 static void dissect_zbncp_high_level_body(tvbuff_t *, packet_info *, proto_tree *, unsigned, uint8_t, uint16_t);
 static void dissect_zbncp_fragmentation_body(tvbuff_t *, packet_info *, proto_tree *, unsigned);
-static unsigned dissect_zbncp_packet(tvbuff_t *, packet_info *, proto_tree *, unsigned);
+static unsigned dissect_zbncp_packet(tvbuff_t *, packet_info *, proto_tree *, unsigned, unsigned);
 static unsigned dissect_zbncp_status(tvbuff_t *, packet_info *, proto_tree *, unsigned);
 
-static tvbuff_t *dissect_zbncp_dump_info(tvbuff_t *, packet_info *, proto_tree *);
+static tvbuff_t *dissect_zbncp_dump_info(tvbuff_t *, packet_info *, proto_tree *, unsigned *);
 
 /*-------------------------------------
  * Dissector Function Prototypes
@@ -78,6 +79,11 @@ static tvbuff_t *dissect_zbncp_dump_info(tvbuff_t *, packet_info *, proto_tree *
 /* ZBNCP hdr */
 static int zbncp_frame = -1;
 static int proto_zbncp;
+
+/* Fragment contexts, one per direction, kept in the conversation */
+typedef struct {
+    const char *ctx[2];
+} zbncp_conv_t;
 
 static int hf_zbncp_hdr_sign;
 static int hf_zbncp_packet_len;
@@ -1212,7 +1218,7 @@ dissect_zbncp_status(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
 }
 
 static tvbuff_t *
-dissect_zbncp_dump_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
+dissect_zbncp_dump_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *dir)
 {
     proto_tree *zbncp_dump_info_tree;
     unsigned idx, offset;
@@ -1257,6 +1263,7 @@ dissect_zbncp_dump_info(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree)
 
     if (options & ZBNCP_DUMP_DIR_MASK)
     {
+        *dir = 1;
         col_set_str(pinfo->cinfo, COL_DEF_SRC, "NCP");
         col_set_str(pinfo->cinfo, COL_DEF_DST, "HOST");
     }
@@ -5045,13 +5052,14 @@ dissect_zbncp_ll_hdr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
 }
 
 static unsigned
-dissect_zbncp_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
+dissect_zbncp_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned dir)
 {
     uint8_t flags;
     uint16_t cmd_id;
 
     conversation_t *conversation;
-    char *zbncp_ctx_str;
+    zbncp_conv_t *zconv;
+    const char *zbncp_ctx_str;
 
     flags = 0;
     offset = dissect_zbncp_ll_hdr(tvb, pinfo, tree, offset, &flags);
@@ -5071,18 +5079,23 @@ dissect_zbncp_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
             /* First fragment */
             if (!ZBNCP_GET_PACKET_FLAGS_LAST_FRAG_BIT(flags))
             {
-                const char *tmp = val_to_str_const(cmd_id, zbncp_hl_call_id, "Unknown Call ID");
-                zbncp_ctx_str = wmem_alloc(wmem_file_scope(), 64);
-
-                if(zbncp_ctx_str != NULL)
+                if (!PINFO_FD_VISITED(pinfo))
                 {
-                    memcpy(zbncp_ctx_str, tmp, strlen(tmp) + 1);
-
-                    conversation = conversation_new(pinfo->num,  &pinfo->src, &pinfo->dst,
-                        conversation_pt_to_conversation_type(pinfo->ptype),
-                        pinfo->srcport, pinfo->destport, 0);
-
-                    conversation_add_proto_data(conversation, zbncp_frame, (void *)zbncp_ctx_str);
+                    conversation = find_conversation_pinfo(pinfo, 0);
+                    if (conversation == NULL)
+                    {
+                        conversation = conversation_new(pinfo->num, &pinfo->src, &pinfo->dst,
+                            conversation_pt_to_conversation_type(pinfo->ptype),
+                            pinfo->srcport, pinfo->destport, 0);
+                    }
+                    zconv = (zbncp_conv_t *) conversation_get_proto_data(conversation, zbncp_frame);
+                    if (zconv == NULL)
+                    {
+                        zconv = wmem_new0(wmem_file_scope(), zbncp_conv_t);
+                        conversation_add_proto_data(conversation, zbncp_frame, zconv);
+                    }
+                    /* The name is a static string, no copy needed */
+                    zconv->ctx[dir] = val_to_str_const(cmd_id, zbncp_hl_call_id, "Unknown Call ID");
                 }
 
                 col_append_str(pinfo->cinfo, COL_INFO, ", first fragment");
@@ -5093,19 +5106,30 @@ dissect_zbncp_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsign
             /* Fragmentation frame */
             dissect_zbncp_fragmentation_body(tvb, pinfo, tree, offset);
 
-            conversation = find_conversation(pinfo->num, &pinfo->src, &pinfo->dst,
-                conversation_pt_to_conversation_type(pinfo->ptype),
-                pinfo->srcport, pinfo->destport, 0);
-
-            if (conversation != NULL)
+            if (!PINFO_FD_VISITED(pinfo))
             {
-                zbncp_ctx_str = (char *) conversation_get_proto_data(conversation, zbncp_frame);
-
-                if (zbncp_ctx_str != NULL)
+                zbncp_ctx_str = NULL;
+                conversation = find_conversation_pinfo(pinfo, 0);
+                if (conversation != NULL)
                 {
-                    col_append_fstr(pinfo->cinfo, COL_INFO, ", %s", zbncp_ctx_str);
-                    conversation_delete_proto_data(conversation, zbncp_frame);
+                    zconv = (zbncp_conv_t *) conversation_get_proto_data(conversation, zbncp_frame);
+                    if (zconv != NULL && zconv->ctx[dir] != NULL)
+                    {
+                        zbncp_ctx_str = zconv->ctx[dir];
+                        zconv->ctx[dir] = NULL;
+                        /* Later passes read the context back from the frame */
+                        p_add_proto_data(wmem_file_scope(), pinfo, zbncp_frame, dir, (void *)zbncp_ctx_str);
+                    }
                 }
+            }
+            else
+            {
+                zbncp_ctx_str = (const char *) p_get_proto_data(wmem_file_scope(), pinfo, zbncp_frame, dir);
+            }
+
+            if (zbncp_ctx_str != NULL)
+            {
+                col_append_fstr(pinfo->cinfo, COL_INFO, ", %s", zbncp_ctx_str);
             }
 
             if (ZBNCP_GET_PACKET_FLAGS_LAST_FRAG_BIT(flags))
@@ -5133,9 +5157,11 @@ static int
 dissect_zbncp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 {
     tvbuff_t *new_tvb;
-    new_tvb = dissect_zbncp_dump_info(tvb, pinfo, tree);
+    unsigned dir = 0;
 
-    dissect_zbncp_packet(new_tvb, pinfo, tree, 0);
+    new_tvb = dissect_zbncp_dump_info(tvb, pinfo, tree, &dir);
+
+    dissect_zbncp_packet(new_tvb, pinfo, tree, 0, dir);
 
     return tvb_captured_length(tvb);
 }
