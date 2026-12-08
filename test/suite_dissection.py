@@ -184306,6 +184306,24 @@ class TestDissectXip:
         assert rows == ['58\tXIP Packet (with Serval)\t0',
                         '59\tXIP Packet (with Serval)\t0']
 
+    def test_xip_sink_node_type(self, cmd_tshark, capture_file, test_env):
+        '''The capture xip_sink_type.pcap.gz has five packets with a Serval
+        data header as payload and a last destination node of type SERVAL
+        (0x18), FLOWID (0x19), 0x118, 0x01000119 and 0x80000018. The type is
+        compared as 32 bits, so only the first two are handed to XIP
+        Serval; the others have the same low 8 bits and no longer are
+        (fixed in "XIP: Pass the sink node type as 32 bits"). One and two
+        passes show the same.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('xip_sink_type.pcap.gz'), '-Y', 'xip',
+                    '-Tfields', '-eframe.number', '-e_ws.col.info', '-exip_serval.proto',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == ['1\tXIP Packet (with Serval)\t0',
+                                           '2\tXIP Packet (with Serval)\t0',
+                                           '3\tXIP Packet\t', '4\tXIP Packet\t',
+                                           '5\tXIP Packet\t']
+
 
 class TestDissectXipServal:
     '''XIP Serval (behind an XIP header whose sink node is a FLOWID or
