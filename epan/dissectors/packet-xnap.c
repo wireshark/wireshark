@@ -4532,10 +4532,10 @@ typedef enum {
 struct xnap_conv_info {
   address addr_a;
   uint32_t port_a;
-  GlobalNG_RANNode_ID_enum ranmode_id_a;
+  wmem_tree_t *ranmode_id_a;  /* frame number -> node type + 1, set on the first pass */
   address addr_b;
   uint32_t port_b;
-  GlobalNG_RANNode_ID_enum ranmode_id_b;
+  wmem_tree_t *ranmode_id_b;
 };
 
 /* IEs inside IEs (a ProtocolIE-Single-Container can carry the same IE id
@@ -4563,6 +4563,13 @@ xnap_get_private_data(packet_info *pinfo)
 }
 
 static GlobalNG_RANNode_ID_enum
+xnap_lookup_ranmode_id(wmem_tree_t *tree, packet_info *pinfo)
+{
+  void *v = wmem_tree_lookup32_le(tree, pinfo->num);
+  return v ? (GlobalNG_RANNode_ID_enum)(GPOINTER_TO_INT(v) - 1) : (GlobalNG_RANNode_ID_enum)-1;
+}
+
+static GlobalNG_RANNode_ID_enum
 xnap_get_ranmode_id(address *addr, uint32_t port, packet_info *pinfo)
 {
   struct xnap_private_data *xnap_data = xnap_get_private_data(pinfo);
@@ -4570,9 +4577,9 @@ xnap_get_ranmode_id(address *addr, uint32_t port, packet_info *pinfo)
 
   if (xnap_data->xnap_conv) {
     if (addresses_equal(addr, &xnap_data->xnap_conv->addr_a) && port == xnap_data->xnap_conv->port_a) {
-      ranmode_id = xnap_data->xnap_conv->ranmode_id_a;
+      ranmode_id = xnap_lookup_ranmode_id(xnap_data->xnap_conv->ranmode_id_a, pinfo);
     } else if (addresses_equal(addr, &xnap_data->xnap_conv->addr_b) && port == xnap_data->xnap_conv->port_b) {
-      ranmode_id = xnap_data->xnap_conv->ranmode_id_b;
+      ranmode_id = xnap_lookup_ranmode_id(xnap_data->xnap_conv->ranmode_id_b, pinfo);
     }
   }
   return ranmode_id;
@@ -5727,13 +5734,13 @@ dissect_xnap_GlobalNG_RANNode_ID(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ct
                                  ett_xnap_GlobalNG_RANNode_ID, GlobalNG_RANNode_ID_choice,
                                  &value);
 
-  if (xnap_data->xnap_conv && xnap_data->procedure_code == id_xnSetup) {
+  if (xnap_data->xnap_conv && xnap_data->procedure_code == id_xnSetup && !PINFO_FD_VISITED(actx->pinfo)) {
     if (addresses_equal(&actx->pinfo->src, &xnap_data->xnap_conv->addr_a) &&
         actx->pinfo->srcport == xnap_data->xnap_conv->port_a) {
-      xnap_data->xnap_conv->ranmode_id_a = (GlobalNG_RANNode_ID_enum)value;
+      wmem_tree_insert32(xnap_data->xnap_conv->ranmode_id_a, actx->pinfo->num, GINT_TO_POINTER(value + 1));
     } else if (addresses_equal(&actx->pinfo->src, &xnap_data->xnap_conv->addr_b) &&
                actx->pinfo->srcport == xnap_data->xnap_conv->port_b) {
-      xnap_data->xnap_conv->ranmode_id_b = (GlobalNG_RANNode_ID_enum)value;
+      wmem_tree_insert32(xnap_data->xnap_conv->ranmode_id_b, actx->pinfo->num, GINT_TO_POINTER(value + 1));
     }
   }
 
@@ -38538,10 +38545,10 @@ dissect_xnap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
     xnap_data->xnap_conv = wmem_new0(wmem_file_scope(), struct xnap_conv_info);
     copy_address_wmem(wmem_file_scope(), &xnap_data->xnap_conv->addr_a, &pinfo->src);
     xnap_data->xnap_conv->port_a = pinfo->srcport;
-    xnap_data->xnap_conv->ranmode_id_a = (GlobalNG_RANNode_ID_enum)-1;
+    xnap_data->xnap_conv->ranmode_id_a = wmem_tree_new(wmem_file_scope());
     copy_address_wmem(wmem_file_scope(), &xnap_data->xnap_conv->addr_b, &pinfo->dst);
     xnap_data->xnap_conv->port_b = pinfo->destport;
-    xnap_data->xnap_conv->ranmode_id_b = (GlobalNG_RANNode_ID_enum)-1;
+    xnap_data->xnap_conv->ranmode_id_b = wmem_tree_new(wmem_file_scope());
     conversation_add_proto_data(conversation, proto_xnap, xnap_data->xnap_conv);
   }
 
@@ -38555,6 +38562,7 @@ dissect_xnap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
   FINALLY {
     pinfo->dissection_depth = saved_dissection_depth;
     xnap_data->ie_nesting = saved_ie_nesting;
+    xnap_data->number_type = E212_NONE;
   }
   ENDTRY;
   return ret;
