@@ -34,6 +34,7 @@
 #include <wsutil/array.h>
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include "packet-tcp.h"
@@ -313,6 +314,9 @@ static expert_field ei_zvt_tlv_len_invalid;
 
 #define ZVT_MAX_SUBSEQ_DEPTH 8
 
+/* Per-frame proto data key: the transaction a response in this frame answers */
+#define ZVT_PD_RESPONSE 1
+
 static const value_string serial_char[] = {
     { STX, "Start of text (STX)" },
     { ETX, "End of text (ETX)" },
@@ -526,7 +530,7 @@ static inline int dissect_zvt_tlv_subseq(
 {
     proto_tree *subseq_tree;
     unsigned    depth;
-    int         ret;
+    volatile int ret = 0;
 
     subseq_tree = proto_tree_add_subtree(tree,
             tvb, offset, len, ett_zvt_tlv_subseq, NULL,
@@ -539,8 +543,15 @@ static inline int dissect_zvt_tlv_subseq(
         return len;
     }
     p_set_proto_depth(pinfo, proto_zvt, depth + 1);
-    ret = dissect_zvt_tlv_seq(tvb, offset, len, pinfo, subseq_tree, seq_info);
-    p_set_proto_depth(pinfo, proto_zvt, depth);
+    /* Restore the depth even if the nested dissection throws, the next APDU
+       in the same frame must not start at the leaked depth. */
+    TRY {
+        ret = dissect_zvt_tlv_seq(tvb, offset, len, pinfo, subseq_tree, seq_info);
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_zvt, depth);
+    }
+    ENDTRY;
     return ret;
 }
 
@@ -1139,11 +1150,23 @@ dissect_zvt_apdu(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_tree *tree
         proto_tree_add_item(apdu_tree, hf_zvt_aprc, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset++;
 
-        zvt_trans = (zvt_transaction_t *)wmem_tree_lookup32_le(
-                transactions, pinfo->num);
-        if (zvt_trans && zvt_trans->resp_frame==0) {
-            /* there's a pending request, this packet is the response */
-            zvt_trans->resp_frame = pinfo->num;
+        if (!PINFO_FD_VISITED(pinfo)) {
+            zvt_trans = (zvt_transaction_t *)wmem_tree_lookup32_le(
+                    transactions, pinfo->num);
+            if (zvt_trans && zvt_trans->resp_frame==0) {
+                /* there's a pending request, this packet is the response */
+                zvt_trans->resp_frame = pinfo->num;
+            }
+            if (zvt_trans && !p_get_proto_data(wmem_file_scope(), pinfo,
+                        proto_zvt, ZVT_PD_RESPONSE)) {
+                p_add_proto_data(wmem_file_scope(), pinfo, proto_zvt,
+                        ZVT_PD_RESPONSE, zvt_trans);
+            }
+        }
+        else {
+            /* later passes must not see requests that came after this frame */
+            zvt_trans = (zvt_transaction_t *)p_get_proto_data(
+                    wmem_file_scope(), pinfo, proto_zvt, ZVT_PD_RESPONSE);
         }
 
         if (zvt_trans && zvt_trans->resp_frame == pinfo->num) {
