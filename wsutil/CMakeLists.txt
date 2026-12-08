@@ -428,8 +428,8 @@ else()
 	add_library(wsutil-objs OBJECT ${WSUTIL_FILES})
 	target_link_libraries(wsutil-objs PRIVATE wsutil-iface)
 
-	add_library(wsutil)
-	target_link_libraries(wsutil PRIVATE wsutil-objs)
+	add_library(wsutil $<TARGET_OBJECTS:wsutil-objs>)
+	target_link_libraries(wsutil PRIVATE $<BUILD_INTERFACE:wsutil-iface>)
 
 	add_library(wsutil_static STATIC)
 	target_link_libraries(wsutil_static PRIVATE wsutil-objs)
