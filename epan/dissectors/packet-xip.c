@@ -444,7 +444,7 @@ construct_dag(tvbuff_t *tvb, packet_info *pinfo, proto_tree *xip_tree,
 
 static int
 dissect_xip_sink_node(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
-	int offset, uint8_t sink_node)
+	int offset, uint32_t sink_node)
 {
 	tvbuff_t *next_tvb;
 
