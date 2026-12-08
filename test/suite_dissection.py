@@ -165888,6 +165888,27 @@ class TestDissectZbeeZclHa:
         assert len(names) == 58
         assert {'Attribute: APS Decrypt Failures (0x0116)', 'Attribute: APS FC Failure (0x0113)', 'Attribute: APS RX Broadcast (0x0106)', 'Attribute: APS RX Unicast (0x0108)'} <= names
 
+    def test_zbee_zcl_ha_fixes(self, cmd_tshark, capture_file, test_env):
+        '''zbee-zcl-ha_fixes.pcapng.gz: the Basic Identification subtree
+        of the Appliance Identification cluster is 7 bytes long, not 8,
+        so it does not cover the next attribute (frame 1), and an
+        Appliance Statistics Log Queue Response shows all 8 Log IDs, not
+        only the first half of them (frame 2). One pass and -2.'''
+        cap = capture_file('zbee-zcl-ha_fixes.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Y', 'frame.number == 1', '-Tpdml',
+                ), encoding='utf-8', env=test_env)
+            subtrees = [x for x in stdout.splitlines() if 'show="Basic Identification: 0x' in x]
+            assert len(subtrees) == 1
+            assert ' size="7" ' in subtrees[0]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Tfields', '-eframe.number',
+                    '-ezbee_zcl_ha.applstats.log.id', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '1\t\t', '2\t256,257,258,259,260,261,262,263\t']
+
 
 class TestDissectZbeeZclHvac:
     CAP = 'zbee-zcl-hvac_coverage.pcap.gz'
