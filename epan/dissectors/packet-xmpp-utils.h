@@ -61,6 +61,9 @@ typedef struct _xmpp_element_t{
     int length;
 
     bool was_read;
+    /* where the steal functions resume their search (see packet-xmpp-utils.c) */
+    void *steal_cache;
+    wmem_allocator_t *pool;
     /* nesting depth, 0 for the stanza itself */
     unsigned depth;
 } xmpp_element_t;

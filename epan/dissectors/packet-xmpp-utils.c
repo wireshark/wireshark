@@ -439,22 +439,117 @@ xmpp_find_element_by_name(xmpp_element_t *packet,const char *name)
  * function searches element in packet and sets it as read.
  * if element doesn't exist, NULL is returned.
  * If element is set as read, it is invisible for these functions.*/
+/* Searching from the head of the child list for every steal makes a loop that
+ * steals N children cost O(N^2), because the children stolen earlier stay in
+ * the list marked as read. Each parent therefore remembers, for a few recent
+ * searches, the list position after the last match: a child that was read or
+ * did not match then does not need to be looked at again, since children are
+ * never marked unread. */
+#define XMPP_STEAL_CACHE_SIZE 8
+
+typedef enum {
+    STEAL_BY_NAME,
+    STEAL_BY_ATTR,
+    STEAL_BY_NAME_AND_ATTR
+} xmpp_steal_kind_t;
+
+typedef struct {
+    xmpp_steal_kind_t kind;
+    char *name;
+    char *attr_name;
+    char *attr_value;
+    GList *pos;
+    bool done;
+    bool used;
+} xmpp_steal_entry_t;
+
+typedef struct {
+    xmpp_steal_entry_t entries[XMPP_STEAL_CACHE_SIZE];
+    unsigned next_slot;
+} xmpp_steal_cache_t;
+
+static bool
+xmpp_steal_str_eq(const char *a, const char *b)
+{
+    if (a == NULL || b == NULL)
+        return a == b;
+    return strcmp(a, b) == 0;
+}
+
+static xmpp_element_t*
+xmpp_steal_element(xmpp_element_t *packet, xmpp_steal_kind_t kind, const char *name,
+                   const char *attr_name, const char *attr_value)
+{
+    xmpp_steal_cache_t *cache = (xmpp_steal_cache_t *)packet->steal_cache;
+    xmpp_steal_entry_t *entry = NULL;
+    GList *childs;
+    unsigned i;
+
+    if (cache == NULL) {
+        cache = wmem_new0(packet->pool, xmpp_steal_cache_t);
+        packet->steal_cache = cache;
+    }
+
+    for (i = 0; i < XMPP_STEAL_CACHE_SIZE; i++) {
+        xmpp_steal_entry_t *e = &cache->entries[i];
+        if (e->used && e->kind == kind && xmpp_steal_str_eq(e->name, name) &&
+            xmpp_steal_str_eq(e->attr_name, attr_name) &&
+            xmpp_steal_str_eq(e->attr_value, attr_value)) {
+            entry = e;
+            break;
+        }
+    }
+    if (entry == NULL) {
+        entry = &cache->entries[cache->next_slot];
+        cache->next_slot = (cache->next_slot + 1) % XMPP_STEAL_CACHE_SIZE;
+        entry->used = true;
+        entry->kind = kind;
+        entry->name = name ? wmem_strdup(packet->pool, name) : NULL;
+        entry->attr_name = attr_name ? wmem_strdup(packet->pool, attr_name) : NULL;
+        entry->attr_value = attr_value ? wmem_strdup(packet->pool, attr_value) : NULL;
+        entry->pos = packet->elements;
+        entry->done = (entry->pos == NULL);
+    }
+
+    childs = entry->done ? NULL : entry->pos;
+    while (childs) {
+        xmpp_element_t *child_elem = (xmpp_element_t *)childs->data;
+        bool match = false;
+
+        if (kind == STEAL_BY_NAME) {
+            match = !child_elem->was_read && strcmp(child_elem->name, name) == 0;
+        } else {
+            xmpp_attr_t *attr = xmpp_get_attr(child_elem, attr_name);
+
+            if (attr)
+                attr->was_read = false;
+
+            match = !child_elem->was_read && attr && strcmp(attr->value, attr_value) == 0 &&
+                    (kind == STEAL_BY_ATTR || strcmp(child_elem->name, name) == 0);
+        }
+
+        if (match) {
+            child_elem->was_read = true;
+            entry->pos = childs->next;
+            entry->done = (entry->pos == NULL);
+            return child_elem;
+        }
+        childs = childs->next;
+    }
+
+    entry->pos = NULL;
+    entry->done = true;
+    return NULL;
+}
+
+/* steal_*
+ * function searches element in packet and sets it as read.
+ * if element doesn't exist, NULL is returned.
+ * If element is set as read, it is invisible for these functions.*/
 xmpp_element_t*
 xmpp_steal_element_by_name(xmpp_element_t *packet,const char *name)
 {
-    GList *element_l;
-    xmpp_element_t *element = NULL;
-
-    element_l = xmpp_find_element_by_name(packet, name);
-
-    if(element_l)
-    {
-        element = (xmpp_element_t *)element_l->data;
-        element->was_read = true;
-    }
-
-    return element;
-
+    return xmpp_steal_element(packet, STEAL_BY_NAME, name, NULL, NULL);
 }
 
 xmpp_element_t*
@@ -475,54 +570,13 @@ xmpp_steal_element_by_names(xmpp_element_t *packet, const char **names, int name
 xmpp_element_t*
 xmpp_steal_element_by_attr(xmpp_element_t *packet, const char *attr_name, const char *attr_value)
 {
-    GList *childs = packet->elements;
-    xmpp_element_t *result = NULL;
-
-    while (childs) {
-        xmpp_element_t *child_elem = (xmpp_element_t *)childs->data;
-        xmpp_attr_t *attr = xmpp_get_attr(child_elem, attr_name);
-
-        if(attr)
-            attr->was_read = false;
-
-        if (!child_elem->was_read && attr && strcmp(attr->value, attr_value) == 0) {
-
-            result = (xmpp_element_t *)childs->data;
-
-            result->was_read = true;
-
-            break;
-        } else
-            childs = childs->next;
-    }
-
-    return result;
+    return xmpp_steal_element(packet, STEAL_BY_ATTR, NULL, attr_name, attr_value);
 }
 
 xmpp_element_t*
 xmpp_steal_element_by_name_and_attr(xmpp_element_t *packet, const char *name, const char *attr_name, const char *attr_value)
 {
-    GList *childs = packet->elements;
-    xmpp_element_t *result = NULL;
-
-    while (childs) {
-        xmpp_element_t *child_elem = (xmpp_element_t *)childs->data;
-        xmpp_attr_t *attr = xmpp_get_attr(child_elem, attr_name);
-
-        if(attr)
-            attr->was_read = false;
-
-        if (!child_elem->was_read && attr && strcmp(child_elem->name, name) == 0 && strcmp(attr->value, attr_value) == 0) {
-
-            result = (xmpp_element_t *)childs->data;
-
-            result->was_read = true;
-
-            break;
-        } else
-            childs = childs->next;
-    }
-    return result;
+    return xmpp_steal_element(packet, STEAL_BY_NAME_AND_ATTR, name, attr_name, attr_value);
 }
 
 xmpp_element_t*
@@ -562,6 +616,7 @@ xmpp_xml_frame_to_element_t(packet_info *pinfo, xml_frame_t *xml_frame, xmpp_ele
     node->was_read = false;
     node->default_ns_abbrev = NULL;
 
+    node->pool = pinfo->pool;
     node->name = wmem_strdup(pinfo->pool, xml_frame->name_orig_case);
     node->offset = 0;
     node->length = 0;
