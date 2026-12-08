@@ -944,6 +944,8 @@ dissect_diameter_user_equipment_info_value(tvbuff_t *tvb, packet_info *pinfo, pr
 static void
 call_avp_subdissector(uint32_t vendorid, uint32_t code, tvbuff_t *subtvb, packet_info *pinfo, proto_tree *avp_tree, diam_sub_dis_t *diam_sub_dis_inf)
 {
+	const unsigned saved_depth = pinfo->dissection_depth;
+
 	TRY {
 		switch (vendorid) {
 		case 0:
@@ -967,6 +969,8 @@ call_avp_subdissector(uint32_t vendorid, uint32_t code, tvbuff_t *subtvb, packet
 		*/
 	}
 	CATCH_NONFATAL_ERRORS {
+		/* The exception skipped the depth decrements of the nested dissectors. */
+		pinfo->dissection_depth = saved_depth;
 		show_exception(subtvb, pinfo, avp_tree, EXCEPT_CODE, GET_MESSAGE);
 	}
 	ENDTRY;
@@ -1276,6 +1280,7 @@ static const char *
 proto_avp(diam_ctx_t *c, diam_avp_t *a, tvbuff_t *tvb, diam_sub_dis_t *diam_sub_dis_inf)
 {
 	proto_avp_t *t = (proto_avp_t *)a->type_data;
+	const unsigned saved_depth = c->pinfo->dissection_depth;
 
 	col_set_writable(c->pinfo->cinfo, COL_PROTOCOL, false);
 	col_set_writable(c->pinfo->cinfo, COL_INFO, false);
@@ -1289,6 +1294,7 @@ proto_avp(diam_ctx_t *c, diam_avp_t *a, tvbuff_t *tvb, diam_sub_dis_t *diam_sub_
 		call_dissector_with_data(t->handle, tvb, c->pinfo, c->tree, diam_sub_dis_inf);
 	}
 	CATCH_NONFATAL_ERRORS {
+		c->pinfo->dissection_depth = saved_depth;
 		show_exception(tvb, c->pinfo, c->tree, EXCEPT_CODE, GET_MESSAGE);
 	}
 	ENDTRY;
