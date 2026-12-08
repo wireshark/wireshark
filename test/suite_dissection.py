@@ -166101,6 +166101,26 @@ class TestDissectZbeeZclMeasSensing:
         assert len(names) == 151
         assert {'Attribute: AC Active Power Overload (0x0803)', 'Attribute: AC Alarms Mask (0x0800)', 'Attribute: AC Current Divisor (0x0603)', 'Attribute: AC Current Multiplier (0x0602)'} <= names
 
+    def test_zbee_zcl_meas_sensing_fixes(self, cmd_tshark, capture_file, test_env):
+        '''zbee-zcl-meas-sensing_fixes.pcapng.gz: pressure values are shown
+        with one decimal also when negative (-1.5 kPa, not -1.-5), the
+        invalid value 0x8000 stays "Invalid value" instead of "Out of
+        range", and the temperature tolerance 105 is 1.05 degrees (the
+        fraction was not padded). One pass and -2.'''
+        cap = capture_file('zbee-zcl-meas-sensing_fixes.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-V',
+                ), encoding='utf-8', env=test_env)
+            lines = [line.strip() for line in stdout.splitlines()]
+            values = [x for x in lines if x.startswith((
+                'Measured Value: ', 'Min Measured Value: ', 'Max Measured Value: ', 'Tolerance: '))]
+            assert values == [
+                'Measured Value: -1.5 [kPa]', 'Measured Value: Invalid value',
+                'Measured Value: 101.3 [kPa]', 'Min Measured Value: -1.5 [kPa]',
+                'Max Measured Value: 2.0 [kPa]', 'Tolerance: 2.5 [kPa]',
+                'Tolerance: 1.05 [\u00b0C]']
+
 
 class TestDissectZbeeZclMisc:
     CAP = 'zbee-zcl-misc_coverage.pcap.gz'
