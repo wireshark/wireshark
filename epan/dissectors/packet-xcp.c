@@ -969,6 +969,7 @@ static int ett_xcp_element;
 /* expert info items */
 static expert_field ei_xcp_not_implemented;
 static expert_field ei_xcp_daq_count_too_large;
+static expert_field ei_xcp_odt_entry_size_zero;
 
 /* Largest DAQ_COUNT of an ALLOC_DAQ that is tracked. */
 #define XCP_MAX_DAQ_COUNT 256
@@ -2583,6 +2584,7 @@ dissect_xcp_m2s(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t of
                     odt_entry.addr_ext = 0;
                     odt_entry.address = 0;
                     odt_entry.name = NULL;
+                    odt_entry.size = 0;
                     wmem_array_append(odt->current_odt_entries, &odt_entry, 1);
                 }
             }
@@ -3558,7 +3560,9 @@ dissect_xcp_s2m(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t of
             for (i = 0; i < odt->number_of_odt_entries; i++) {
                 xcp_odt_entry_t *odt_entry = wmem_array_index(odt->current_odt_entries, i);
 
-                if (odt_entry != NULL) {
+                if (odt_entry != NULL && odt_entry->size == 0) {
+                    proto_tree_add_expert(xcp_tree, pinfo, &ei_xcp_odt_entry_size_zero, tvb, offset, 0);
+                } else if (odt_entry != NULL) {
                     if (odt_entry->name != NULL) {
                         col_append_fstr(pinfo->cinfo, COL_INFO, " %s:", odt_entry->name);
                     } else {
@@ -4241,6 +4245,7 @@ proto_register_xcp(void) {
 
     static ei_register_info ei[] = {
         { &ei_xcp_not_implemented,{ "xcp.not_implemented", PI_UNDECODED, PI_WARN, "Not implemented yet. Please consider creating a ticket and attaching an example trace.", EXPFILL } },
+        { &ei_xcp_odt_entry_size_zero,{ "xcp.odt_entry_size_zero", PI_PROTOCOL, PI_WARN, "ODT entry has no size (no WRITE_DAQ before the DAQ packet)", EXPFILL } },
         { &ei_xcp_daq_count_too_large,{ "xcp.daq_count_too_large", PI_PROTOCOL, PI_WARN, "DAQ_COUNT too large", EXPFILL } },
     };
 
