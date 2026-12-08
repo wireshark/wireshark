@@ -77,6 +77,7 @@
 #include "globals.h"
 
 #include "sharkd.h"
+#include <math.h>
 
 struct sharkd_filter_item
 {
@@ -1908,6 +1909,11 @@ sharkd_session_process_tap_stats_node_cb(const char *key, const stat_node *n)
                     sharkd_json_value_anyf("avg", "%.2f", node->total.float_total / node->counter);
                     sharkd_json_value_anyf("min", "%f", node->minvalue.float_min);
                     sharkd_json_value_anyf("max", "%f", node->maxvalue.float_max);
+                    break;
+	        case STAT_DT_LOGDB:
+		    sharkd_json_value_anyf("avg", "%.2f", 10*log10(node->total.float_total / node->counter));
+		    sharkd_json_value_anyf("min", "%f", 10*log10(node->minvalue.float_min));
+		    sharkd_json_value_anyf("max", "%f", 10*log10(node->maxvalue.float_max));
                     break;
             }
         }

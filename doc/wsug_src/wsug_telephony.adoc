@@ -277,6 +277,22 @@ The Message Transfer Part level 3 (MTP3) protocol is a part of the Signaling Sys
 
 This menu shows MTP3 Statistics and MTP3 Summary windows.
 
+[#ChTelOran]
+
+=== O-RAN FH Windows
+
+O-RAN FH is a protocol for transfer of L1 data and control between RU
+and DU in a 3GPP basestation.  The O-RAN menu items open windows that
+show related statistics.
+
+The user can filter the data (independent of any display filters set in the main window).
+
+One option opens a window that displays statistics on logical parts of the capture, such
+as section types and beam IDs per eAxC.  This is equivalent to tshark -z oran_fh_cus,stat.
+
+The second option shows statistics based on measured power per section (provided IQ display is
+enabled) per eAxC, and is roughly equivalent to tshark -z oran_fh_cus,tree.
+
 [#ChTelOsmux]
 
 === Osmux Windows

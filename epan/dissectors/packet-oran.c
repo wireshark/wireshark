@@ -27,6 +27,7 @@
 #include <epan/tap.h>
 #include <epan/tfs.h>
 #include <epan/reassemble.h>
+#include <epan/stats_tree.h>
 
 #include <epan/unit_strings.h>
 
@@ -2136,6 +2137,8 @@ static const value_string acknack_type_vals[] = {
 
 /* Table maintained on first pass from flow_key(uint32_t) -> flow_state_t* */
 static wmem_tree_t *flow_states_table;
+/* Table For collecting tap-info statistics per eaxc -> stats_state_t* */
+static wmem_tree_t * stats_states_table = NULL;
 
 
 /* Includes transport details (eth addresses + vlan) */
@@ -2165,43 +2168,36 @@ static uint32_t flow_key_addresses(packet_info *pinfo, bool opposite_dir)
     return word;
 }
 
+/* construct a key - used by lookup_flow/store_flow and by lookup_stats/store_stats */
+static void construct_key(wmem_tree_key_t key[3], uint32_t words[2], packet_info *pinfo, uint16_t eaxc_id,
+                              uint8_t plane, bool opposite_dir)
+{
+
+    /* 1st value is vlan_id(15) | plane(1) | eaxc_id(16) */
+    words[0] = eaxc_id | (plane << 16) | (pinfo->vlan_id << 17);
+    key[0].length = 1;
+    key[0].key = &words[0];
+    /* 2nd word is first/last bytes of eth src/dst */
+    words[1] = flow_key_addresses(pinfo, opposite_dir);
+    key[1].length = 1;
+    key[1].key = &words[1];
+    key[2].length = 0;
+    key[2].key = NULL;
+}
+
 static flow_state_t* lookup_flow(packet_info *pinfo, uint16_t eaxc_id, uint8_t plane, bool opposite_dir)
 {
     wmem_tree_key_t key[3];
-    uint32_t word1, word2;
-
-    /* 1st value is vlan_id(15) | plane(1) | eaxc_id(16) */
-    word1 = eaxc_id | (plane << 16) | (pinfo->vlan_id << 17);
-    key[0].length = 1;
-    key[0].key = &word1;
-
-    /* 2nd word is first/last bytes of eth src/dst */
-    word2 = flow_key_addresses(pinfo, opposite_dir);
-    key[1].length = 1;
-    key[1].key = &word2;
-    key[2].length = 0;
-    key[2].key = NULL;
-
+    uint32_t words[2];
+    construct_key(key, words, pinfo, eaxc_id, plane, opposite_dir);
     return (flow_state_t*)wmem_tree_lookup32_array(flow_states_table, key);
 }
 
 static void store_flow(packet_info *pinfo, uint16_t eaxc_id, uint8_t plane, bool opposite_dir, flow_state_t *state)
 {
     wmem_tree_key_t key[3];
-    uint32_t word1, word2;
-
-    /* 1st value is vlan_id(15) | plane(1) | eaxc_id(16) */
-    word1 = eaxc_id | (plane << 16) | (pinfo->vlan_id << 17);
-    key[0].length = 1;
-    key[0].key = &word1;
-
-    /* 2nd word is first/last bytes of eth src/dst */
-    word2 = flow_key_addresses(pinfo, opposite_dir);
-    key[1].length = 1;
-    key[1].key = &word2;
-    key[2].length = 0;
-    key[2].key = NULL;
-
+    uint32_t words[2];
+    construct_key(key, words, pinfo, eaxc_id, plane, opposite_dir);
     wmem_tree_insert32_array(flow_states_table, key, state);
 }
 
@@ -7803,7 +7799,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     }
 
     /* Expert error if we are short of tvb by > 3 bytes */
-    if (tvb_reported_length_remaining(tvb, offset) > 3) {
+    if ((tvb_reported_length(tvb) > 60) && (tvb_reported_length_remaining(tvb, offset) > 3)) {
         expert_add_info_format(pinfo, protocol_item, &ei_oran_frame_length,
                                "%u bytes remain at end of frame - should be 0-3",
                                tvb_reported_length_remaining(tvb, offset));
@@ -8319,7 +8315,6 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
         tap_info->compression_methods |= (1 << compression);
         tap_info->compression_width = MAX(tap_info->compression_width, *sample_bit_width_ptr);
     }
-
     /* Not supported! TODO: other places where comp method is looked up (e.g., bfw?) */
     switch (compression) {
     case COMP_NONE:
@@ -8602,6 +8597,8 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
                                ud_comp_len, offset-section_start_offset);
     }
     /* Show total power: average over full bandwidth */
+    tap_info->power_dBFS = -INFINITY;
+    tap_info->papr       = -INFINITY;
     if ( pref_showIQSampleValues ) {
         if ( total_power > 0.0f ) {
             float power_dBFS = (float)(10.0*log10(total_power/numPrbu));
@@ -8611,6 +8608,7 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
             proto_item *ti = proto_tree_add_float(section_tree, hf_oran_u_total_power, tvb, section_start_offset, offset-section_start_offset, power_dBFS);
             proto_item_set_generated(ti);
             proto_item_append_text(sectionHeading, " [Mean Power %3.2f dBFS]", power_dBFS);
+            tap_info->power_dBFS = power_dBFS;
         } else {
             proto_item_append_text(sectionHeading, " [all zeros]");
         }
@@ -8621,6 +8619,7 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
             unsigned sample_size = (peak_location + 2*(*sample_bit_width_ptr) + 7)/8 - peak_location/8;
             proto_item *ti = proto_tree_add_float(section_tree, hf_oran_u_peak_power, tvb, peak_location/8, sample_size, peak_to_average);
             proto_item_set_generated(ti);
+            tap_info->papr = peak_to_average;
         }
     }
     return offset;
@@ -8919,6 +8918,13 @@ dissect_oran_u(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     /* Show number of sections found */
     proto_item *ti = proto_tree_add_uint(oran_tree, hf_oran_numberOfSections, tvb, 0, 0, number_of_sections);
     proto_item_set_generated(ti);
+
+    /* Expert error if we are short of tvb by > 3 bytes */
+    if ( (tvb_reported_length(tvb) > 60) && (tvb_reported_length_remaining(tvb, offset) > 3)) {
+        expert_add_info_format(pinfo, protocol_item, &ei_oran_frame_length,
+                               "%u bytes remain at end of frame - should be 0-3",
+                               tvb_reported_length_remaining(tvb, offset));
+    }
 
     return tvb_captured_length(tvb);
 }
@@ -12534,15 +12540,143 @@ proto_register_oran(void)
                               &oran_reassembly_table_functions);
 }
 
+/* Define structure containing indices for stats_tree items. */
+#define STATS_STATE_NAME_LEN (40)
+typedef struct {
+    int node;
+    char eaxc_str[STATS_STATE_NAME_LEN];
+    int nodeDir[2];
+    char direction[2][STATS_STATE_NAME_LEN];
+    int data[2];
+    int control[2];
+} stats_state_t;
+
 /*
-* Editor modelines  -  http://www.wireshark.org/tools/modelines.html
-*
-* Local Variables:
-* c-basic-offset: 4
-* tab-width: 8
-* indent-tabs-mode: nil
-* End:
-*
-* ex: set shiftwidth=4 tabstop=8 expandtab:
-* :indentSize=4:tabSize=8:noTabs=true:
+  Lookup the stats_state_t item from the stats_states_table
+  Includes transport details (eth addresses + vlan)
 */
+static stats_state_t * lookup_stats(packet_info *pinfo, uint16_t eaxc_id, uint8_t plane, bool opposite_dir)
+{
+    wmem_tree_key_t key[3];
+    uint32_t words[2];
+    construct_key(key, words, pinfo, eaxc_id, plane, opposite_dir);
+    stats_state_t * reply = (stats_state_t*)wmem_tree_lookup32_array(stats_states_table, key);
+    return reply;
+}
+
+/* insert stats into the stats_state_table */
+static void store_stats(packet_info *pinfo, uint16_t eaxc_id, uint8_t plane, bool opposite_dir, stats_state_t *state)
+{
+    wmem_tree_key_t key[3];
+    uint32_t words[2];
+    construct_key(key, words, pinfo, eaxc_id, plane, opposite_dir);
+    wmem_tree_insert32_array(stats_states_table, key, state);
+}
+
+static const char * st_direction[2] = {"Downlink", "Uplink"};
+static const char* stats_tree_root_description = "ORAN Packets";
+static int stats_tree_root_node = -1;
+
+static void oran_stats_tree_init(stats_tree* st _U_)
+{
+    if ( stats_states_table ) wmem_free(wmem_file_scope(),stats_states_table);
+    stats_states_table = wmem_tree_new(wmem_file_scope());
+    stats_tree_root_node = stats_tree_create_node(st, stats_tree_root_description, 0, STAT_DT_FLOAT, true);
+}
+
+/*
+  Allocate space for a stats_state_t item, and initialise the control fields
+*/
+static stats_state_t * oran_stats_new_item(void) {
+    stats_state_t *stats_item;
+    stats_item = (stats_state_t *) wmem_new0(wmem_file_scope(), stats_state_t);
+    stats_item->node = -1;
+    stats_item->nodeDir[0] = -1;
+    stats_item->nodeDir[1] = -1;
+    stats_item->data[0] = -1;
+    stats_item->data[1] = -1;
+    stats_item->control[0] = -1;
+    stats_item->control[1] = -1;
+    return stats_item;
+}
+
+/* Statistics for ORAN packets */
+static tap_packet_status oran_stats_tree(stats_tree* st, packet_info* pinfo, epan_dissect_t* edt _U_,
+                                         const void* p, tap_flags_t flags _U_)
+{
+    const oran_tap_info *pi = (oran_tap_info *)p;
+    /* increment by one (tick) the root node */
+    tick_stat_node(st, stats_tree_root_description, 0, false);
+    char eaxc_id[20];
+    char eaxc_string[STATS_STATE_NAME_LEN];
+    snprintf(eaxc_id, 20, "%x:%x:%x:%x", (int)pi->eaxc_du_port_id, (int)pi->eaxc_bandsector_id,
+             (int)pi->eaxc_cc_id, (int)pi->eaxc_ru_port_id);
+    snprintf(eaxc_string, STATS_STATE_NAME_LEN, "eAxC %s",eaxc_id);
+    stats_state_t *stats_item = lookup_stats(pinfo, pi->eaxc, false, pi->uplink);
+    if ( stats_item == NULL ) {
+        if ( !pi->userplane ) stats_item = lookup_stats(pinfo, pi->eaxc, false, !pi->uplink);
+        if ( stats_item == NULL ) {
+            stats_item = oran_stats_new_item();
+            g_strlcpy(stats_item->eaxc_str,eaxc_string,STATS_STATE_NAME_LEN);
+            stats_item->node = stats_tree_create_pivot(st, stats_item->eaxc_str, stats_tree_root_node);
+            g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
+            stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
+            store_stats(pinfo, pi->eaxc, false, pi->uplink, stats_item);
+        }
+    }
+    if ( stats_item != NULL ) {
+        tick_stat_node(st, stats_item->eaxc_str, stats_tree_root_node, false);
+        if ( pi->userplane ) {
+            if ( stats_item->nodeDir[pi->uplink] == -1 ) {
+                stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
+                g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
+            }
+            if ( stats_item->nodeDir[pi->uplink] == -1 ) {
+                ws_warning("Failed to make node dir");
+            } else {
+                if ( stats_item->data[pi->uplink] == -1 ) {
+                   stats_item->data[pi->uplink] = stats_tree_create_pivot(st,"data", stats_item->nodeDir[pi->uplink]);
+                }
+                tick_stat_node(st, "data", stats_item->nodeDir[pi->uplink],false);
+                tick_stat_node(st,st_direction[pi->uplink],stats_item->node,false);
+                if ( pref_showIQSampleValues ) {
+                    if ( pi->power_dBFS != -INFINITY ) {
+                        avg_stat_node_add_value_logdB(st, "Power (dBFS)", stats_item->data[pi->uplink], false, pi->power_dBFS);
+                    }
+                    if ( pi->papr != -INFINITY ) {
+                        avg_stat_node_add_value_logdB(st, "PAPR (dB)", stats_item->data[pi->uplink], false, pi->papr);
+                    }
+                }
+                avg_stat_node_add_value_int(st, "Num PRBs", stats_item->data[pi->uplink], false, pi->num_prbs);
+                avg_stat_node_add_value_int(st, "PDU Size", stats_item->data[pi->uplink], false, pi->pdu_size);
+                avg_stat_node_add_value_int(st, "Num Section IDs", stats_item->data[pi->uplink], false, pi->num_section_ids);
+            }
+        } else {
+            if ( stats_item->nodeDir[pi->uplink] == -1 ) {
+                stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
+                g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
+            }
+            if ( stats_item->control[pi->uplink] == -1 ) {
+                stats_item->control[pi->uplink] = stats_tree_create_pivot(st,"control", stats_item->nodeDir[pi->uplink]);
+            }
+            if ( stats_item->control[pi->uplink] != -1 ) {
+                tick_stat_node(st, "control", stats_item->nodeDir[pi->uplink], true);
+                tick_stat_node(st,st_direction[pi->uplink],stats_item->node,false);
+                avg_stat_node_add_value_int(st, "PDU Size", stats_item->control[pi->uplink], false, pi->pdu_size);
+                avg_stat_node_add_value_int(st, "Num Beams", stats_item->control[pi->uplink], false, pi->num_beams);
+                avg_stat_node_add_value_int(st, "Num Section IDs", stats_item->control[pi->uplink], false, pi->num_section_ids);
+            }
+        }
+    }
+
+    return TAP_PACKET_REDRAW;
+}
+
+/* Simpler form of proto_reg_handoff_oran which can be used if there are
+ * no prefs-dependent registration function calls. */
+void
+proto_reg_handoff_oran(void)
+{
+    stats_tree_register("oran-fh-cus","oran-fh-cus", "O-RAN Power Statistics", 0,
+                        oran_stats_tree, oran_stats_tree_init, NULL);
+}

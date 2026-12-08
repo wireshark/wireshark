@@ -7,6 +7,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#ifndef __PACKET_ORAN_H__
+#define __PACKET_ORAN_H__
+
 /* Section types from Table 7.3.1-1 */
 enum section_c_types {
     SEC_C_UNUSED_RB = 0,
@@ -89,6 +92,9 @@ typedef struct oran_tap_info {
     uint32_t num_prbs_zero;
     uint32_t num_res_zero;
 
+    float power_dBFS;
+    float papr;
+
     uint32_t ul_delay_in_us;
     uint32_t ul_delay_configured_max;
     /* TODO: compression/bitwidth, beams? */
@@ -121,6 +127,7 @@ typedef struct _oran_bfws_t {
     float q[64];
 } oran_bfws_t;
 
+#endif // __PACKET_ORAN_H__
 /*
  * Editor modelines  -  https://www.wireshark.org/tools/modelines.html
  *

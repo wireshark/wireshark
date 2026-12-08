@@ -298,6 +298,8 @@ set(WIRESHARK_QT_HEADERS
 	mtp3_summary_dialog.h
 	mka_ca_dialog.h
 	multicast_statistics_dialog.h
+	oran_power_statistics_dialog.h
+	oran_stat_statistics_dialog.h
 	packet_comment_dialog.h
 	packet_diagram.h
 	packet_dialog.h
@@ -689,6 +691,8 @@ set(WIRESHARK_QT_SRC
 	manage_interfaces_dialog.cpp
 	manuf_dialog.cpp
 	module_preferences_scroll_area.cpp
+	oran_power_statistics_dialog.cpp
+	oran_stat_statistics_dialog.cpp
 	packet_comment_dialog.cpp
 	packet_diagram.cpp
 	packet_dialog.cpp
@@ -784,6 +788,8 @@ set(WIRESHARK_QT_TAP_SRC
 	${CMAKE_CURRENT_SOURCE_DIR}/mtp3_summary_dialog.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/mka_ca_dialog.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/multicast_statistics_dialog.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/oran_power_statistics_dialog.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/oran_stat_statistics_dialog.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/plot.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/plot_dialog.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/rtp_stream_dialog.cpp

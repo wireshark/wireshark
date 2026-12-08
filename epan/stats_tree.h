@@ -72,8 +72,9 @@ typedef void  (*stat_tree_cleanup_cb)(stats_tree *);
  * @brief Numeric data type stored in a statistics tree node's accumulator.
  */
 typedef enum _stat_node_datatype {
-    STAT_DT_INT,  /**< Node accumulates a signed integer value */
-    STAT_DT_FLOAT /**< Node accumulates a floating-point value */
+    STAT_DT_INT,   /**< Node accumulates a signed integer value */
+    STAT_DT_FLOAT, /**< Node accumulates a floating-point value */
+    STAT_DT_LOGDB  /**< Node accumulates floating point value (10^(v/10) and displays 10*log(average) */
 } stat_node_datatype;
 
 typedef struct _stats_tree_cfg stats_tree_cfg;
@@ -333,6 +334,13 @@ WS_DLL_PUBLIC int stats_tree_manip_node_float(manip_node_mode mode,
                                         bool with_children,
                                         float value);
 
+WS_DLL_PUBLIC int stats_tree_manip_node_logdB(manip_node_mode mode,
+                                        stats_tree *st,
+                                        const char *name,
+                                        int parent_id,
+                                        bool with_children,
+                                        float value);
+
 #define increase_stat_node(st,name,parent_id,with_children,value)       \
     (stats_tree_manip_node_int(MN_INCREASE,(st),(name),(parent_id),(with_children),(value)))
 
@@ -361,6 +369,9 @@ WS_DLL_PUBLIC int stats_tree_manip_node_float(manip_node_mode mode,
 
 #define avg_stat_node_add_value_float(st,name,parent_id,with_children,value)  \
     (stats_tree_manip_node_float(MN_AVERAGE,(st),(name),(parent_id),(with_children),value))
+
+#define avg_stat_node_add_value_logdB(st,name,parent_id,with_children,value) \
+    (stats_tree_manip_node_logdB(MN_AVERAGE,(st),(name),(parent_id),(with_children),value))
 
 /* Set flags for this node. Node created if it does not yet exist. */
 #define stat_node_set_flags(st,name,parent_id,with_children,flags)      \

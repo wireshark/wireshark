@@ -1298,6 +1298,13 @@ private slots:
     RtpAnalysisDialog *openTelephonyRtpAnalysisDialog();
 
     /**
+     * @brief Opens the Oran Statistics dialog via the stat-command mechanism.
+     * @param arg      The "-z" argument string.
+     */
+    void statCommandOranStatistics(const char *arg, void *);
+    void statCommandOranPowerStatistics(const char *arg, void *);
+
+    /**
      * @brief Opens the LTE MAC Statistics dialog via the stat-command mechanism.
      * @param arg      The "-z" argument string.
      */

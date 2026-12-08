@@ -143,6 +143,8 @@ DIAG_ON(frame-larger-than=)
 #include "manuf_dialog.h"
 #include "mtp3_summary_dialog.h"
 #include "multicast_statistics_dialog.h"
+#include "oran_power_statistics_dialog.h"
+#include "oran_stat_statistics_dialog.h"
 #include "packet_comment_dialog.h"
 #include "packet_diagram.h"
 #include "packet_dialog.h"
@@ -3937,6 +3939,10 @@ void WiresharkMainWindow::connectTelephonyMenuActions()
         mtp3s_dialog->show();
     });
 
+    connect(main_ui_->actionTelephonyORANStatistics,      &QAction::triggered, this, [=]() { statCommandOranStatistics("oran_fh_cus",NULL); });
+    connect(main_ui_->actionTelephonyORANPowerStatistics,      &QAction::triggered, this, [=]() { statCommandOranPowerStatistics("oran_fh_cus",NULL); });
+    //    connect(main_ui_->actionTelephonyORANStatTreeStatistics, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("oran-fh-cus"); });
+
     connect(main_ui_->actionTelephonyOsmuxPacketCounter, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("osmux"); });
 
     connect(main_ui_->actionTelephonyRtpStreams, &QAction::triggered, this, &WiresharkMainWindow::openTelephonyRtpStreamsDialog);
@@ -4003,6 +4009,23 @@ RtpAnalysisDialog *WiresharkMainWindow::openTelephonyRtpAnalysisDialog()
 
     return dialog;
 }
+
+// oran -z oran_fh_cus,stat
+void WiresharkMainWindow::statCommandOranStatistics(const char *arg, void *)
+{
+    OranStatStatisticsDialog *oran_stats_dlg = new OranStatStatisticsDialog(*this, capture_file_, arg);
+    connect(oran_stats_dlg, &OranStatStatisticsDialog::filterAction, this, &WiresharkMainWindow::filterAction);
+    oran_stats_dlg->show();
+}
+
+// oran power statistics/ -z oran_fh_cus,tree
+void WiresharkMainWindow::statCommandOranPowerStatistics(const char *arg, void *)
+{
+    OranPowerStatisticsDialog *oran_power_dlg = new OranPowerStatisticsDialog(*this, capture_file_, arg);
+    connect(oran_power_dlg, &OranPowerStatisticsDialog::filterAction, this, &WiresharkMainWindow::filterAction);
+    oran_power_dlg->show();
+}
+
 
 // -z mac-3gpp,stat
 void WiresharkMainWindow::statCommandLteMacStatistics(const char *arg, void *)

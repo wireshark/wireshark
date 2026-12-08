@@ -25,6 +25,7 @@
 
 #include <epan/stats_tree_priv.h>
 #include <epan/prefs.h>
+#define _USE_MATH_DEFINES
 #include <math.h>
 #include <string.h>
 
@@ -176,6 +177,7 @@ reset_stat_node(stat_node *node)
         node->maxvalue.int_max = INT_MIN;
         break;
     case STAT_DT_FLOAT:
+    case STAT_DT_LOGDB:
         node->total.float_total = 0;
         node->minvalue.float_min = FLT_MAX;
         node->maxvalue.float_max = -FLT_MAX;
@@ -237,6 +239,7 @@ stats_tree_reinit(void *p)
         st->root.maxvalue.int_max = INT_MIN;
         break;
     case STAT_DT_FLOAT:
+    case STAT_DT_LOGDB:
         st->root.total.float_total = 0;
         st->root.minvalue.float_min = FLT_MAX;
         st->root.maxvalue.float_max = -FLT_MAX;
@@ -377,6 +380,7 @@ stats_tree_new(stats_tree_cfg *cfg, tree_pres *pr, const char *filter)
         st->root.maxvalue.int_max = INT_MIN;
         break;
     case STAT_DT_FLOAT:
+    case STAT_DT_LOGDB:
         st->root.minvalue.float_min = FLT_MAX;
         st->root.maxvalue.float_max = -FLT_MAX;
         break;
@@ -489,6 +493,7 @@ stats_tree_presentation(void (*registry_iterator)(void *,void *,void *),
 *    parent_name: the name of the ALREADY REGISTERED parent
 *    with_hash: whether or not it should keep a hash with its children names
 *    as_named_node: whether or not it has to be registered in the root namespace
+*    XXX/dac: Comments do not match arguments.
 */
 static stat_node*
 new_stat_node(stats_tree *st, const char *name, int parent_id, stat_node_datatype datatype,
@@ -506,6 +511,7 @@ new_stat_node(stats_tree *st, const char *name, int parent_id, stat_node_datatyp
         node->maxvalue.int_max = INT_MIN;
         break;
     case STAT_DT_FLOAT:
+    case STAT_DT_LOGDB:
         node->minvalue.float_min = FLT_MAX;
         node->maxvalue.float_max = -FLT_MAX;
         break;
@@ -740,10 +746,12 @@ stats_tree_manip_node_int(manip_node_mode mode, stats_tree *st, const char *name
 * if the node does not exist yet it's created (with counter=1)
 * using parent_name as parent node.
 * with_hash=true to indicate that the created node will have a parent
+* Common code for STAT_DT_FLOAT and STAT_DT_LOG.
+* XXX/DAC: Should this check for datatype mismatch with node->datatype?
 */
-int
-stats_tree_manip_node_float(manip_node_mode mode, stats_tree *st, const char *name,
-    int parent_id, bool with_hash, float value)
+static inline int
+stats_tree_manip_node_float_log(manip_node_mode mode, stats_tree *st, const char *name,
+                            int parent_id, bool with_hash, float value, stat_node_datatype datatype)
 {
     stat_node *node = NULL;
     stat_node *parent = NULL;
@@ -760,7 +768,7 @@ stats_tree_manip_node_float(manip_node_mode mode, stats_tree *st, const char *na
     }
 
     if (node == NULL)
-        node = new_stat_node(st, name, parent_id, STAT_DT_FLOAT, with_hash, with_hash);
+        node = new_stat_node(st, name, parent_id, datatype, with_hash, with_hash);
 
     switch (mode) {
     case MN_AVERAGE:
@@ -787,6 +795,32 @@ stats_tree_manip_node_float(manip_node_mode mode, stats_tree *st, const char *na
         return node->id;
     else
         return -1;
+}
+
+/*
+* Increases by delta the counter of the node whose name is given
+* if the node does not exist yet it's created (with counter=1)
+* using parent_name as parent node.
+* with_hash=true to indicate that the created node will have a parent
+*/
+int
+stats_tree_manip_node_float(manip_node_mode mode, stats_tree *st, const char *name,
+                            int parent_id, bool with_hash, float value)
+{
+    return stats_tree_manip_node_float_log(mode, st, name, parent_id, with_hash, value, STAT_DT_FLOAT);
+}
+
+/*
+* Increases by delta the counter of the node whose name is given
+* if the node does not exist yet it's created (with counter=1)
+* using parent_name as parent node.
+* with_hash=true to indicate that the created node will have a parent
+*/
+int
+stats_tree_manip_node_logdB(manip_node_mode mode, stats_tree *st, const char *name,
+                            int parent_id, bool with_hash, float value)
+{
+    return stats_tree_manip_node_float_log(mode, st, name, parent_id, with_hash, powf(10.0f,(float)(value/10.0)), STAT_DT_LOGDB);
 }
 
 char*
@@ -1147,6 +1181,9 @@ stats_tree_get_values_from_node (const stat_node* node)
             case STAT_DT_FLOAT:
                 values[COL_AVERAGE] = ws_strdup_printf("%.2f", node->total.float_total / node->counter);
                 break;
+            case STAT_DT_LOGDB:
+                values[COL_AVERAGE] = ws_strdup_printf("%.2f", 10*log10(node->total.float_total / node->counter));
+                break;
             }
         } else {
             values[COL_AVERAGE] = g_strdup("-");
@@ -1164,6 +1201,9 @@ stats_tree_get_values_from_node (const stat_node* node)
                 break;
             case STAT_DT_FLOAT:
                 values[COL_MIN] = ws_strdup_printf("%f", node->minvalue.float_min);
+                break;
+            case STAT_DT_LOGDB:
+                values[COL_MIN] = ws_strdup_printf("%.3f", 10*log10(node->minvalue.float_min));
                 break;
             }
         }
@@ -1184,6 +1224,9 @@ stats_tree_get_values_from_node (const stat_node* node)
                 break;
             case STAT_DT_FLOAT:
                 values[COL_MAX] = ws_strdup_printf("%f", node->maxvalue.float_max);
+                break;
+            case STAT_DT_LOGDB:
+                values[COL_MAX] = ws_strdup_printf("%.3f", 10*log10(node->maxvalue.float_max));
                 break;
             }
         }
@@ -1254,6 +1297,7 @@ stats_tree_sort_compare (const stat_node *a, const stat_node *b, int sort_column
                 avg_b = b->counter ? ((float)b->total.int_total)/b->counter : 0;
                 break;
             case STAT_DT_FLOAT:
+            case STAT_DT_LOGDB:
                 avg_a = a->counter ? ((float)a->total.float_total) / a->counter : 0;
                 avg_b = b->counter ? ((float)b->total.float_total) / b->counter : 0;
                 break;
@@ -1268,6 +1312,7 @@ stats_tree_sort_compare (const stat_node *a, const stat_node *b, int sort_column
                 result = a->minvalue.int_min - b->minvalue.int_min;
                 break;
             case STAT_DT_FLOAT:
+            case STAT_DT_LOGDB:
                 result = (a->minvalue.float_min>b->minvalue.int_min) ? 1 : ((a->minvalue.float_min<b->minvalue.int_min) ? -1 : 0);
                 break;
             }
@@ -1280,6 +1325,7 @@ stats_tree_sort_compare (const stat_node *a, const stat_node *b, int sort_column
                 result = a->maxvalue.int_max - b->maxvalue.int_max;
                 break;
             case STAT_DT_FLOAT:
+            case STAT_DT_LOGDB:
                 result = (a->maxvalue.float_max>b->maxvalue.float_max) ? 1 : ((a->maxvalue.float_max<b->maxvalue.float_max) ? -1 : 0);
                 break;
             }

@@ -693,6 +693,13 @@
      </property>
      <addaction name="actionTelephonyMTP3Placeholder"/>
     </widget>
+    <widget class="QMenu" name="menuOran">
+     <property name="title">
+      <string>&amp;O-RAN</string>
+     </property>
+     <addaction name="actionTelephonyORANStatistics"/>
+     <addaction name="actionTelephonyORANPowerStatistics"/>
+    </widget>
     <widget class="QMenu" name="menuOsmux">
      <property name="title">
       <string>Osmux</string>
@@ -706,6 +713,7 @@
     <addaction name="actionTelephonyISUPMessages"/>
     <addaction name="menuLTE"/>
     <addaction name="menuMTP3"/>
+    <addaction name="menuOran"/>
     <addaction name="menuOsmux"/>
     <addaction name="menuRTP"/>
     <addaction name="menuRTSP"/>
@@ -2072,6 +2080,22 @@
    </property>
    <property name="toolTip">
     <string>ISUP message statistics</string>
+   </property>
+  </action>
+  <action name="actionTelephonyORANStatistics">
+   <property name="text">
+    <string>FH CUS &amp;Statistics</string>
+   </property>
+   <property name="toolTip">
+    <string>O-RAN statistics</string>
+   </property>
+  </action>
+  <action name="actionTelephonyORANPowerStatistics">
+   <property name="text">
+    <string>FH CUS &amp;Power Statistics</string>
+   </property>
+   <property name="toolTip">
+    <string>O-RAN Power statistics</string>
    </property>
   </action>
   <action name="actionTelephonyOsmuxPacketCounter">

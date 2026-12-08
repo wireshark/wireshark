@@ -254,6 +254,9 @@ topic_action_url(topic_action_e action)
     case(HELP_STATS_LTE_RLC_TRAFFIC_DIALOG):
         url = user_guide_url("ChTelLTE.html#ChTelLTERLCTraffic");
         break;
+    case(HELP_STATS_ORAN_DIALOG):
+        url = user_guide_url("ChTelOran.html");
+        break;
     case(HELP_STATS_TCP_STREAM_GRAPHS_DIALOG):
         url = user_guide_url("ChStatTCPStreamGraphs.html");
         break;

@@ -99,6 +99,7 @@ typedef enum {
     HELP_STATS_LTE_RLC_TRAFFIC_DIALOG,              /**< Help for the LTE RLC Traffic Statistics dialog */
     HELP_STATS_TCP_STREAM_GRAPHS_DIALOG,            /**< Help for the TCP Stream Graphs dialog */
     HELP_STATS_WLAN_TRAFFIC_DIALOG,                 /**< Help for the WLAN Traffic Statistics dialog */
+    HELP_STATS_ORAN_DIALOG,                         /**< Help for the O-RAN Statistics dialog */
     HELP_CAPTURE_INTERFACE_OPTIONS_DIALOG,          /**< Help for the per-interface capture options dialog */
     HELP_PREFERENCES_DIALOG,                        /**< Help for the Preferences dialog */
     HELP_CAPTURE_INFO_DIALOG,                       /**< Help for the Capture Information dialog */
