@@ -877,7 +877,9 @@ static void after_untag(void *tvbparse_data, const void *wanted_data _U_, tvbpar
         tvbuff_t *crypt_tvb = NULL;
         tvbuff_t *plain_tvb = NULL;
 
-        if (encrypted_frame != NULL) {
+        /* Without keys there is nothing to look up (and no need to walk
+         * all the siblings of the encrypted element). */
+        if (encrypted_frame != NULL && wmem_map_size(top_frame->decryption_keys) != 0) {
             key_info_frame = xml_get_tag(encrypted_frame, "KeyInfo");
         }
         if (key_info_frame != NULL) {
