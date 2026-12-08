@@ -157,6 +157,13 @@ display_xip_serval_ext(tvbuff_t *tvb, packet_info *pinfo, proto_item *ti,
 	 */
 	switch (type) {
 	case XIP_SERVAL_EXT_TYPE_CONTROL:
+		/* The control extension has a fixed layout. */
+		if (length != XIP_SERVAL_CEXT_LEN) {
+			expert_add_info_format(pinfo, ti, &ei_xip_serval_bad_ext,
+				"Invalid Serval control extension length: %u (expected %u)",
+				length, XIP_SERVAL_CEXT_LEN);
+			return 0;
+		}
 		return display_xip_serval_control_ext(tvb, xip_serval_tree,
 			offset, type, length);
 	default:

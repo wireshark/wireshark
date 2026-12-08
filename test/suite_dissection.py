@@ -183563,14 +183563,15 @@ class TestDissectXipServal:
 
     def test_xip_serval_protocols(self, cmd_tshark, capture_file, test_env):
         '''25 frames, all with a verified Serval checksum, without
-        malformed packets or error expert infos in one and two passes.
-        Four of them are TCP, two UDP: Serval hands the TCP and UDP
-        headers on.'''
+        malformed packets or error expert infos in one and two passes,
+        except the control extensions with a length of 0 and 255 in
+        frames 22 and 23. Four frames are TCP, two UDP: Serval hands the
+        TCP and UDP headers on.'''
         for passes in ((), ('-2',)):
             bad = self.fields(cmd_tshark, capture_file, test_env,
                     '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
                     '-Tfields', '-eframe.number', passes=passes)
-            assert bad == []
+            assert bad == ['22', '23']
             rows = self.fields(cmd_tshark, capture_file, test_env,
                     '-Tfields', '-e_ws.col.protocol', passes=passes)
             assert len(rows) == 25
