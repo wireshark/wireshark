@@ -167678,6 +167678,45 @@ class TestDissectZmtp:
             ['49', 'zmtp', 'NULL', '', '', ''],
         ]
 
+    def test_zmtp_limits(self, cmd_tshark, capture_file, test_env):
+        '''The capture zmtp_limits.pcap.gz has a READY command (frame 6) with
+        three metadata entries that declare a value length of 0xFFFFFFFF:
+        the first one gets the metadata_length_bad expert info and the
+        entries are not read further (fixed in "ZMTP: Stop at a metadata
+        value length beyond the PDU"); the READY of frame 7 and the data
+        frame 8 are decoded. On port 5556 each segment of 100 bytes starts
+        with an unknown flags value (0x10, then 0x41): each is its own
+        PDU with the unknown_flags_value expert info instead of waiting for
+        more data (fixed in "ZMTP: Do not wait for more data on unknown
+        flags"). One and two passes show the same.'''
+        cap = capture_file('zmtp_limits.pcap.gz')
+        results = []
+        for passes in ((), ('-2',)):
+            def fields(flt, *names, passes=passes):
+                stdout = subprocess.check_output((cmd_tshark, *passes, '-o', 'zmtp.tcp.port:5555-5556',
+                        '-r', cap, '-Y', flt, '-Tfields', '-eframe.number',
+                        *('-e' + n for n in names)),
+                    encoding='utf-8', env=test_env, timeout=120)
+                return [l.split('\t') for l in stdout.splitlines()]
+            assert [r[0] for r in fields('zmtp.metadata_length_bad')] == ['6']
+            rows = fields('frame.number in {6, 7, 8}', 'zmtp.metadata.key', 'zmtp.metadata.value',
+                          '_ws.col.info')
+            assert rows[0][1] == 'A' * 255
+            assert rows[0][2] == ''
+            assert rows[0][3].startswith('Command (READY)')
+            assert rows[1] == ['7', 'Socket-Type,Identity', 'REQ,id1', ('Command (READY)  '
+                               'Socket-Type=REQ Identity=id1  ')]
+            assert rows[2][3] == 'Data (7 bytes) '
+            rows = fields('zmtp.unknown_flags_value', '_ws.col.protocol', 'zmtp.flags',
+                          '_ws.col.info')
+            assert rows == [['12', 'zmtp', '0x10', 'Unknown(16) '],
+                            ['13', 'zmtp', '0x41', 'Unknown(65) '],
+                            ['14', 'zmtp', '0x41', 'Unknown(65) '],
+                            ['15', 'zmtp', '0x41', 'Unknown(65) '],
+                            ['16', 'zmtp', '0x41', 'Unknown(65) ']]
+            results.append(fields('zmtp', '_ws.col.info'))
+        assert results[0] == results[1]
+
 
 class TestDissectZrtp:
     def test_zrtp_protocols(self, cmd_tshark, capture_file, test_env):
