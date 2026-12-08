@@ -13,6 +13,7 @@
 #include <epan/expert.h>
 #include <epan/packet.h>
 #include <epan/proto_data.h>
+#include <epan/exceptions.h>
 #include <wsutil/array.h>
 #include "dissectors.h"
 #include "packet-ieee802154.h"
@@ -49,7 +50,7 @@ static unsigned dissect_zbee_tlv_potential_parents(tvbuff_t *tvb, packet_info *p
 
 //Local TLV Dissector Routines
 static unsigned dissect_zbee_tlv_selected_key_negotiation_method(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
-static unsigned dissect_zbee_tlv_public_point(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, uint8_t length);
+static unsigned dissect_zbee_tlv_public_point(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned length);
 static unsigned dissect_zbee_tlv_eui64(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
 static unsigned dissect_zbee_tlv_clear_all_bindigs_eui64(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
 static unsigned dissect_zbee_tlv_requested_auth_token_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
@@ -74,7 +75,7 @@ static unsigned dissect_zbee_tlv_nwk_channel_list(tvbuff_t *tvb, packet_info *pi
 static unsigned dissect_zbee_tlv_link_key(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
 static unsigned dissect_zbee_tlv_nwk_status_map(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset);
 static unsigned dissect_zbee_tlv_status_code(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
-static unsigned dissect_zbee_tlv_tunneling_npdu_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, uint8_t length);
+static unsigned dissect_zbee_tlv_tunneling_npdu_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned length);
 static unsigned dissect_zbee_tlv_key_neg_method(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
 static unsigned dissect_zbee_tlv_mac_tag(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, uint8_t mac_tag_size);
 static unsigned dissect_zbee_tlv_nwk_key_seq_num(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
@@ -524,12 +525,13 @@ static const value_string zbee_active_lk_types[] = {
 };
 
 static unsigned
-dissect_aps_relay_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, void *data)
+dissect_aps_relay_local_tlv (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, void *data)
 {
   tvbuff_t    *relay_tvb;
   proto_item  *relayed_frame_root;
   proto_tree  *relayed_frame_tree;
-  uint8_t     length;
+  uint32_t     length;
+  unsigned     relay_len;
   zbee_nwk_hints_t *nwk_hints;
 
   zigbee_aps_handle = find_dissector("zbee_aps");
@@ -541,6 +543,12 @@ dissect_aps_relay_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *
   proto_tree_add_item(tree, hf_zbee_tlv_relay_msg_length, tvb, offset, 1, ENC_NA);
   offset += 1;
 
+  if (length < 8) {
+      /* Too short for the joiner IEEE address. */
+      proto_tree_add_expert(tree, pinfo, &ei_zbee_tlv_bad_length, tvb, offset, length);
+      return offset + length;
+  }
+
   proto_tree_add_item(tree, hf_zbee_tlv_relay_msg_joiner_ieee, tvb, offset, 8, ENC_LITTLE_ENDIAN);
   nwk_hints = (zbee_nwk_hints_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_zbee_nwk, 0);
   if (nwk_hints) {
@@ -548,16 +556,17 @@ dissect_aps_relay_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *
   }
   offset += 8;
 
-  /* The remainder is a relayed APS frame. */
-  relay_tvb = tvb_new_subset_remaining(tvb, offset);
-  relayed_frame_tree = proto_tree_add_subtree_format(tree, tvb, offset, length - 8, ett_zbee_aps_relay, &relayed_frame_root,
+  /* The remainder of the TLV is a relayed APS frame. */
+  relay_len = length - 8;
+  relay_tvb = tvb_new_subset_length(tvb, offset, relay_len);
+  relayed_frame_tree = proto_tree_add_subtree_format(tree, tvb, offset, relay_len, ett_zbee_aps_relay, &relayed_frame_root,
           "Relayed APS Frame");
   call_dissector_with_data(zigbee_aps_handle, relay_tvb, pinfo, relayed_frame_tree, data);
 
   /* Add column info */
   col_append_str(pinfo->cinfo, COL_INFO, ", Relay");
 
-  return tvb_captured_length(tvb);
+  return offset + relay_len;
 }
 
 /**
@@ -678,7 +687,7 @@ dissect_zbee_tlv_concentrator_info(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
  *@return offset after command dissection.
  */
 static unsigned
-dissect_zbee_tlv_source_route_solicit(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int length, unsigned offset)
+dissect_zbee_tlv_source_route_solicit(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned length, unsigned offset)
 {
     uint8_t i;
     uint8_t addr_count = length / 2U;
@@ -693,24 +702,36 @@ dissect_zbee_tlv_source_route_solicit(tvbuff_t *tvb, packet_info *pinfo _U_, pro
 }
 
 static unsigned
-dissect_nwk_route_req_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
+dissect_nwk_route_req_local_tlv (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
+    unsigned tmp_offset;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_route_req, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
+    tmp_offset = offset;
     switch (type) {
         case ZBEE_TLV_TYPE_EXTENDED_ROUTE_INFO:
+            if (length < 3) {
+                proto_tree_add_expert(tree, pinfo, &ei_zbee_tlv_bad_length, tvb, offset, length);
+                offset += length;
+                break;
+            }
             offset = dissect_zbee_tlv_route_req_extended_route_info(tvb, pinfo, tree, offset);
             break;
 
         case ZBEE_TLV_TYPE_CONCENTRATOR_INFO:
+            if (length < 2) {
+                proto_tree_add_expert(tree, pinfo, &ei_zbee_tlv_bad_length, tvb, offset, length);
+                offset += length;
+                break;
+            }
             offset = dissect_zbee_tlv_concentrator_info(tvb, pinfo, tree, offset);
             break;
 
@@ -722,6 +743,13 @@ dissect_nwk_route_req_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tr
             proto_tree_add_item(tree, hf_zbee_tlv_value, tvb, offset, length, ENC_NA);
             offset += length;
             break;
+    }
+
+    /* check extra bytes */
+    if ((offset - tmp_offset) < length)
+    {
+        proto_tree_add_item(tree, hf_zbee_tlv_value, tvb, offset, length - (offset - tmp_offset), ENC_NA);
+        offset = tmp_offset + length;
     }
 
     return offset;
@@ -746,20 +774,27 @@ dissect_zbee_tlv_extended_route_info(tvbuff_t *tvb, packet_info *pinfo _U_, prot
 }
 
 static unsigned
-dissect_nwk_route_reply_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
+dissect_nwk_route_reply_local_tlv (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
+    unsigned tmp_offset;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_route_reply, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
+    tmp_offset = offset;
     switch (type) {
         case ZBEE_TLV_TYPE_EXTENDED_ROUTE_INFO:
+            if (length < 2) {
+                proto_tree_add_expert(tree, pinfo, &ei_zbee_tlv_bad_length, tvb, offset, length);
+                offset += length;
+                break;
+            }
             offset = dissect_zbee_tlv_extended_route_info(tvb, pinfo, tree, offset);
             break;
 
@@ -769,24 +804,38 @@ dissect_nwk_route_reply_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_
             break;
     }
 
+    /* check extra bytes */
+    if ((offset - tmp_offset) < length)
+    {
+        proto_tree_add_item(tree, hf_zbee_tlv_value, tvb, offset, length - (offset - tmp_offset), ENC_NA);
+        offset = tmp_offset + length;
+    }
+
     return offset;
 }
 
 static unsigned
-dissect_nwk_status_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
+dissect_nwk_status_local_tlv (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
+    unsigned tmp_offset;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_network_status, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
+    tmp_offset = offset;
     switch (type) {
         case ZBEE_TLV_TYPE_EXTENDED_ROUTE_INFO:
+            if (length < 2) {
+                proto_tree_add_expert(tree, pinfo, &ei_zbee_tlv_bad_length, tvb, offset, length);
+                offset += length;
+                break;
+            }
             offset = dissect_zbee_tlv_extended_route_info(tvb, pinfo, tree, offset);
             break;
 
@@ -794,6 +843,13 @@ dissect_nwk_status_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree 
             proto_tree_add_item(tree, hf_zbee_tlv_value, tvb, offset, length, ENC_NA);
             offset += length;
             break;
+    }
+
+    /* check extra bytes */
+    if ((offset - tmp_offset) < length)
+    {
+        proto_tree_add_item(tree, hf_zbee_tlv_value, tvb, offset, length - (offset - tmp_offset), ENC_NA);
+        offset = tmp_offset + length;
     }
 
     return offset;
@@ -836,12 +892,12 @@ static unsigned
 dissect_zdp_req_security_decommission_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_req_security_decommission, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -872,12 +928,12 @@ static unsigned
 dissect_zdp_req_security_get_auth_level_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_req_security_get_auth_level, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -907,12 +963,12 @@ static unsigned
 dissect_zdp_req_security_get_auth_token_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_req_security_get_auth_token, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -943,12 +999,12 @@ static unsigned
 dissect_zdp_req_clear_all_bindings_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_clear_all_bindings_req, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -979,12 +1035,12 @@ static unsigned
 dissect_zdp_req_beacon_survey_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_req_beacon_survey, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -1030,12 +1086,12 @@ static unsigned
 dissect_zdp_rsp_beacon_survey_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_rsp_beacon_survey, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -1104,12 +1160,12 @@ static unsigned
 dissect_zdp_req_security_challenge_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_req_challenge, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -1145,12 +1201,12 @@ static unsigned
 dissect_zdp_rsp_security_challenge_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_rsp_challenge, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -1197,12 +1253,12 @@ static unsigned
 dissect_zdp_rsp_security_set_configuration_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
   uint8_t type;
-  uint8_t length;
+  uint32_t length;
 
   proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_rsp_set_configuration, tvb, offset, 1, ENC_NA, &type);
   offset += 1;
 
-  proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+  proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
   offset += 1;
 
   length += 1;
@@ -1247,12 +1303,12 @@ static unsigned
 dissect_zdp_security_start_key_neg_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_key_negotiation_req_rsp, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1; /* actual length */
@@ -1285,11 +1341,11 @@ static unsigned
 dissect_zdp_security_key_upd_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_key_update_req_rsp, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1; /* actual length */
@@ -1321,12 +1377,12 @@ static unsigned
 dissect_zdp_rsp_security_get_auth_level_local_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_local_type_get_auth_level_rsp, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -1892,7 +1948,7 @@ dissect_zbee_tlv_status_code(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *
  */
 static unsigned
 dissect_zbee_tlv_tunneling_npdu_msg(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset,
-                                               uint8_t      length)
+                                               unsigned     length)
 {
     uint32_t npdu_len = 0;
 
@@ -2005,13 +2061,13 @@ static unsigned
 dissect_zbd_msg_status_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     type = tvb_get_uint8(tvb, offset);
     proto_tree_add_item(tree, hf_zbee_tlv_zbd_comm_tlv, tvb, offset, 1, ENC_NA);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -2088,12 +2144,12 @@ static unsigned
 dissect_zbd_msg_tunneling_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t opcode = tvb_get_uint8(tvb, offset);
-    uint8_t length;
+    uint32_t length;
 
     proto_tree_add_item(tree, hf_zbee_tlv_zbd_tunneling_npdu_msg_tlv, tvb, offset, 1, ENC_NA);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -2128,14 +2184,14 @@ static unsigned
 dissect_zbd_msg_manage_joiners_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     type = tvb_get_uint8(tvb, offset);
 
     proto_tree_add_item(tree, hf_zbee_tlv_zbd_comm_mj_cmd_tlv, tvb, offset, 1, ENC_NA);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -2176,13 +2232,13 @@ static unsigned
 dissect_zbd_msg_join_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     type = tvb_get_uint8(tvb, offset);
     proto_tree_add_item(tree, hf_zbee_tlv_zbd_comm_tlv, tvb, offset, 1, ENC_NA);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -2255,13 +2311,13 @@ static unsigned
 dissect_zbd_msg_formation_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     type = tvb_get_uint8(tvb, offset);
     proto_tree_add_item(tree, hf_zbee_tlv_zbd_comm_tlv, tvb, offset, 1, ENC_NA);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -2330,13 +2386,13 @@ static unsigned
 dissect_zbd_msg_secur_local_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
 
     type = tvb_get_uint8(tvb, offset);
     proto_tree_add_item(tree, hf_zbee_tlv_zbd_secur_tlv, tvb, offset, 1, ENC_NA);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -2747,9 +2803,15 @@ dissect_zbee_tlv_selected_key_negotiation_method(tvbuff_t *tvb, packet_info *pin
  *@return offset after command dissection.
  */
 static unsigned
-dissect_zbee_tlv_public_point(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, uint8_t length)
+dissect_zbee_tlv_public_point(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned length)
 {
-    uint8_t public_point_length = length - 8;
+    unsigned public_point_length;
+
+    if (length < 8) {
+        proto_tree_add_expert(tree, pinfo, &ei_zbee_tlv_bad_length, tvb, offset, length);
+        return offset + length;
+    }
+    public_point_length = length - 8;
 
     proto_tree_add_item(tree, hf_zbee_tlv_device_eui64, tvb, offset, 8, ENC_LITTLE_ENDIAN);
     offset += 8;
@@ -2869,16 +2931,16 @@ dissect_zbee_tlv_device_auth_level(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
  */
 static unsigned
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_global_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
+dissect_global_tlv (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset)
 {
     uint8_t type;
-    uint8_t length;
+    uint32_t length;
     unsigned   tmp_offset;
 
     proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_global_type, tvb, offset, 1, ENC_NA, &type);
     offset += 1;
 
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+    proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
     offset += 1;
 
     length += 1;
@@ -2917,12 +2979,14 @@ dissect_global_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, uns
             break;
 
         case ZBEE_TLV_TYPE_JOINER_ENCAPSULATION_GLOBAL:
-            offset = dissect_zbee_tlvs(tvb, pinfo, tree, offset, NULL, ZBEE_TLV_SRC_TYPE_DEFAULT, 0);
-            break;
-
         case ZBEE_TLV_TYPE_BEACON_APPENDIX_ENCAPSULATION_GLOBAL:
-            offset = dissect_zbee_tlvs(tvb, pinfo, tree, offset, NULL, ZBEE_TLV_SRC_TYPE_DEFAULT, 0);
+        {
+            /* The encapsulated TLVs are limited to the length of this TLV. */
+            tvbuff_t *encap_tvb = tvb_new_subset_length(tvb, offset, length);
+            dissect_zbee_tlvs(encap_tvb, pinfo, tree, 0, NULL, ZBEE_TLV_SRC_TYPE_DEFAULT, 0);
+            offset += length;
             break;
+        }
 
         case ZBEE_TLV_TYPE_CONFIGURATION_MODE_PARAMETERS:
             offset = dissect_zbee_tlv_configuration_parameters(tvb, pinfo, tree, offset);
@@ -2960,12 +3024,12 @@ dissect_global_tlv (tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, uns
 static unsigned
 dissect_unknown_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset)
 {
-  uint8_t      length;
+  uint32_t     length;
 
   proto_tree_add_item(tree, hf_zbee_tlv_type, tvb, offset, 1, ENC_NA);
   offset += 1;
 
-  proto_tree_add_item_ret_uint8(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
+  proto_tree_add_item_ret_uint(tree, hf_zbee_tlv_length, tvb, offset, 1, ENC_NA, &length);
   offset += 1;
 
   length += 1; /* length of tlv_val == tlv_len + 1 */
@@ -3039,12 +3103,34 @@ dissect_zbee_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsign
 
 #define ZBEE_TLV_MAX_RECURSION_DEPTH 5 // Arbitrarily chosen
 
-unsigned
+static void
 // NOLINTNEXTLINE(misc-no-recursion)
-dissect_zbee_tlvs(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, void *data, uint8_t source_type, unsigned cmd_id)
+dissect_zbee_tlvs_loop(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset_p, void *data, uint8_t source_type, unsigned cmd_id, unsigned recursion_depth)
 {
     proto_tree  *subtree;
-    uint8_t      length;
+    uint32_t     length;
+
+    p_set_proto_depth(pinfo, proto_zbee_tlv, recursion_depth);
+
+    /* Restore the nesting counter also when a TLV throws an exception, a
+     * caller may catch it and go on with the same frame. */
+    TRY {
+        while (tvb_bytes_exist(tvb, *offset_p, ZBEE_TLV_HEADER_LENGTH)) {
+            length = tvb_get_uint8(tvb, *offset_p + 1) + 1;
+            subtree = proto_tree_add_subtree(tree, tvb, *offset_p, ZBEE_TLV_HEADER_LENGTH + length, ett_zbee_tlv, NULL, "TLV");
+            *offset_p = dissect_zbee_tlv(tvb, pinfo, subtree, *offset_p, data, source_type, cmd_id);
+        }
+    }
+    FINALLY {
+        p_set_proto_depth(pinfo, proto_zbee_tlv, recursion_depth - 1);
+    }
+    ENDTRY;
+}
+
+unsigned
+// NOLINTNEXTLINE(misc-no-recursion)
+dissect_zbee_tlvs(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, void *data, uint8_t source_type, unsigned cmd_id)
+{
     unsigned     recursion_depth = p_get_proto_depth(pinfo, proto_zbee_tlv);
 
     if (++recursion_depth >= ZBEE_TLV_MAX_RECURSION_DEPTH) {
@@ -3052,16 +3138,7 @@ dissect_zbee_tlvs(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsig
         return offset;
     }
 
-    p_set_proto_depth(pinfo, proto_zbee_tlv, recursion_depth);
-
-    while (tvb_bytes_exist(tvb, offset, ZBEE_TLV_HEADER_LENGTH)) {
-        length = tvb_get_uint8(tvb, offset + 1) + 1;
-        subtree = proto_tree_add_subtree(tree, tvb, offset, ZBEE_TLV_HEADER_LENGTH + length, ett_zbee_tlv, NULL, "TLV");
-        offset = dissect_zbee_tlv(tvb, pinfo, subtree, offset, data, source_type, cmd_id);
-    }
-
-    recursion_depth = p_get_proto_depth(pinfo, proto_zbee_tlv);
-    p_set_proto_depth(pinfo, proto_zbee_tlv, recursion_depth - 1);
+    dissect_zbee_tlvs_loop(tvb, pinfo, tree, &offset, data, source_type, cmd_id, recursion_depth);
 
     return offset;
 } /* dissect_zbee_tlvs */
