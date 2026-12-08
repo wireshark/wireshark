@@ -346,7 +346,6 @@ dissect_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         }
         dissect_802_3(etype, is_802_2, tvb, offset + 2, pinfo,
             tree, frame_tree, hf_dsa_len, hf_dsa_trailer, &ei_dsa_len, 0);
-        offset += 2;
     } else {
         proto_tree_add_item(frame_tree, hf_dsa_type, tvb, offset, 2, ENC_BIG_ENDIAN);
         ethertype_data.etype = etype;
@@ -355,7 +354,6 @@ dissect_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         ethertype_data.trailer_id = hf_dsa_trailer;
         ethertype_data.fcs_len = 0;
         call_dissector_with_data(ethertype_handle, tvb, pinfo, tree, &ethertype_data);
-        offset += 2;
     }
 
 out:
