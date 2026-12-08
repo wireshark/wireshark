@@ -164713,6 +164713,41 @@ class TestDissectZbeeDirect:
             '111\t\t\t0x00012c\t0x00\t',
         ]
 
+    def test_zbee_direct_decrypt_source_address(self, cmd_tshark, features, capture_file, test_env):
+        '''zbee_direct_btle_addr.pcapng.gz: real AES-CCM* with a made-up
+        network key learnt from a Transport-Key frame. Commissioning
+        Status notifications over the Bluetooth LE link layer without a
+        connection setup (frames 5, 6) have no source address: the nonce
+        is not built from uninitialized memory ("ZigBee Direct: Require a
+        6 byte source address for the key search"), the frames are not
+        decrypted and show "Decryption failure". The same notifications
+        after an HCI Connection Complete event (14, 15) decrypt and show
+        the Device Type TLV. One pass equals -2.'''
+        if not features.have_gcrypt_1_10:
+            pytest.skip('Requires libgcrypt.')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_direct_btle_addr.pcapng.gz'),
+                    '-Y', 'zbd', '-Tfields', '-eframe.number', '-e_ws.col.info',
+                    '-ezbd.error.decryption'),
+                    encoding='utf-8', env=test_env, timeout=120)
+            outputs.append(stdout.splitlines())
+            lines = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_direct_btle_addr.pcapng.gz'),
+                    '-Y', 'frame.number in {5, 6, 14, 15}', '-V'),
+                    encoding='utf-8', env=test_env, timeout=120).splitlines()
+            assert [l.strip() for l in lines].count('Device type: ZigBee Router (0x01)') == 2
+        assert outputs[0] == outputs[1]
+        assert outputs[0] == [
+            '4\tDump info: encryption ON\t',
+            '5\tCOMM STATUS Notification\t1',
+            '6\tCOMM STATUS Notification\t1',
+            '13\tDump info: encryption ON\t',
+            '14\tCOMM STATUS Notification\t',
+            '15\tCOMM STATUS Notification\t',
+        ]
+
 
 class TestDissectZbeeNwk:
     '''ZigBee NWK (data, commands, interpan, beacons, ZigBee IEs) over
