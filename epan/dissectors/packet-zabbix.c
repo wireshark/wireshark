@@ -20,6 +20,7 @@
 #include <epan/expert.h>
 #include <epan/packet.h>
 #include <epan/prefs.h>
+#include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 #include <wsutil/inet_addr.h>
@@ -293,6 +294,15 @@ dissect_zabbix_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *da
     }
 
     zabbix_info = zabbix_find_conversation_and_get_conv_data(pinfo);
+    /* The operation flags only grow along the conversation. Later passes start
+     * from the flags this frame ended with on the first pass, not from the
+     * state left by all the frames. */
+    if (PINFO_FD_VISITED(pinfo)) {
+        uint32_t *saved_flags = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_zabbix, 0);
+        if (saved_flags) {
+            zabbix_info->oper_flags = *saved_flags;
+        }
+    }
 
     is_compressed = (flags & ZABBIX_FLAG_COMPRESSED) > 0;
     is_large_packet = (flags & ZABBIX_FLAG_LARGEPACKET) > 0;
@@ -1103,6 +1113,15 @@ final_outputs:
     col_append_fstr(pinfo->cinfo, COL_INFO, ", Len=%u (", (unsigned)length);
     col_append_ports(pinfo->cinfo, COL_INFO, PT_TCP, pinfo->srcport, pinfo->destport);
     col_append_str(pinfo->cinfo, COL_INFO, ")");
+
+    if (!PINFO_FD_VISITED(pinfo)) {
+        uint32_t *saved_flags = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_zabbix, 0);
+        if (!saved_flags) {
+            saved_flags = wmem_new(wmem_file_scope(), uint32_t);
+            p_add_proto_data(wmem_file_scope(), pinfo, proto_zabbix, 0, saved_flags);
+        }
+        *saved_flags = zabbix_info->oper_flags;
+    }
 
     return tvb_reported_length(tvb);
 }
