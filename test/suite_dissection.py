@@ -185062,6 +185062,34 @@ class TestDissectXnap:
                                   '-Tfields', '-e_ws.expert.message', '-E', 'aggregator=|')
             assert stdout.strip().count('Dissector for OID not implemented') == 1
 
+    def test_xnap_ie_nesting_and_node_type_per_frame(self, cmd_tshark, capture_file, test_env):
+        '''xnap_nesting.pcap.gz, six frames on one SCTP association. Frame 1 is
+        a Cause that carries id-Cause again 12 levels deep and frame 2 a
+        chain of DAPSRequestInfo extensions 12 levels deep (the limit is 8):
+        the expert info xnap.ie_too_deep and no dissector bug assertion
+        (WIRESHARK_ABORT_ON_DISSECTOR_BUG=1, exit status 0, also for the
+        first pass of -2 that has no tree). Frame 3, a plain HandoverCancel
+        after them, has no expert info. Frame 4 holds a transparent container
+        before the Xn Setup (frame 5, gNB) and is not NR RRC in one pass and
+        in -2; frame 6 with the same container after the Setup is NR RRC in
+        both (the node type is kept per frame).'''
+        cap = capture_file('xnap_nesting.pcap.gz')
+        env = dict(test_env, WIRESHARK_ABORT_ON_DISSECTOR_BUG='1')
+
+        def frames(display_filter, *passes):
+            stdout = self._tshark(cmd_tshark, env, cap, *passes, '-Y', display_filter,
+                                  '-Tfields', '-eframe.number')
+            return stdout.split()
+        outputs = []
+        for passes in ((), ('-2',)):
+            assert frames('xnap.ie_too_deep', *passes) == ['1', '2']
+            assert frames('_ws.expert.severity >= 0x00800000', *passes) == ['1', '2']
+            assert frames('nr-rrc', *passes) == ['6']
+            assert frames('xnap.id == 7 && frame.number == 3', *passes) == ['3']
+            outputs.append(self._tshark(cmd_tshark, env, cap, *passes, '-Tfields', '-eframe.number',
+                                        '-e_ws.col.info', '-e_ws.expert.message'))
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectXot:
     '''X.25 over TCP (XOT, TCP 1998) from the synthetic capture
