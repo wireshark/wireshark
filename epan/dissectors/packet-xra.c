@@ -153,6 +153,7 @@ static int hf_docsis_segment_hcs_status;
 static int hf_docsis_segment_data;
 
 static expert_field ei_docsis_segment_hcs_bad;
+static expert_field ei_xra_tlv_length;
 
 static int dissect_xra(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* data _U_);
 static int dissect_xra_tlv(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* data _U_, uint16_t tlvLength, unsigned* segmentHeaderPresent);
@@ -600,6 +601,10 @@ dissect_xra_tlv(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
         col_append_fstr(pinfo->cinfo, COL_INFO, ": (Symbol ID: %u):", symbol_id);
         break;
       case XRA_MER:
+        if (length < 1) {
+          expert_add_info(pinfo, xra_tlv_tree, &ei_xra_tlv_length);
+          break;
+        }
         mer = tvb_get_uint8(tvb, tlv_index)/4.0;
         proto_tree_add_double_format_value(xra_tlv_tree, hf_xra_tlv_mer, tvb, tlv_index, length, mer, "%.2f dB", mer);
         break;
@@ -639,6 +644,10 @@ dissect_xra_tlv(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* da
         proto_tree_add_item (xra_tlv_tree, hf_xra_tlv_ranging_timing_adjust, tvb, tlv_index, length, ENC_BIG_ENDIAN);
         break;
       case XRA_ESTIMATED_POWER_LEVEL:
+        if (length < 2) {
+          expert_add_info(pinfo, xra_tlv_tree, &ei_xra_tlv_length);
+          break;
+        }
         power_level = ((int16_t) (256*tvb_get_uint8(tvb, tlv_index) + tvb_get_uint8(tvb, tlv_index+1)) )/10.0;
         proto_tree_add_double_format_value(xra_tlv_tree, hf_xra_tlv_power_level, tvb, tlv_index, length, power_level, "%.1f dBmV", power_level);
         break;
@@ -710,7 +719,7 @@ dissect_message_channel_mb(tvbuff_t * tvb, packet_info * pinfo, proto_tree* tree
     proto_tree_add_item_ret_uint (tree, hf_plc_mb_mc_psp, tvb, 1, 2, false, &packet_start_pointer);
 
     unsigned docsis_start = 3 + packet_start_pointer;
-    while (docsis_start + 6 < remaining_length) {
+    while (docsis_start + 6 <= remaining_length) {
       /* DOCSIS header in packet */
       uint8_t fc = tvb_get_uint8(tvb,docsis_start + 0);
       if (fc == 0xFF) {
@@ -1326,6 +1335,7 @@ proto_register_xra (void)
   };
 
   static ei_register_info ei[] = {
+      { &ei_xra_tlv_length, { "xra.tlv.length_bad", PI_MALFORMED, PI_ERROR, "TLV length too short for its type", EXPFILL }},
       { &ei_docsis_segment_hcs_bad, { "docsis_segment.hcs_bad", PI_CHECKSUM, PI_ERROR, "Bad Checksum", EXPFILL }},
   };
 
