@@ -184017,8 +184017,8 @@ class TestDissectXmpp:
         lines = self._fields(cmd_tshark, capture_file, test_env,
                              'xmpp.packet_unknown', 'frame.number',
                              '_ws.expert.message')
-        assert lines == ['73\tUnknown packet: bogus',
-                         '74\tUnknown packet: <NULL>']
+        # text between stanzas (frame 74) is not an unknown stanza
+        assert lines == ['73\tUnknown packet: bogus']
         lines = self._fields(cmd_tshark, capture_file, test_env,
                              'xmpp.field.unexpected_value', 'frame.number')
         assert lines[:3] == ['27', '61', '71']

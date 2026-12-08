@@ -389,6 +389,7 @@ dissect_xmpp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     proto_item *outin_item;
 
     xmpp_element_t *packet = NULL;
+    tvbuff_t       *xml_tvb;
     bool            first_child_shown = false;
 
     int proto_xml = dissector_handle_get_protocol_index(xml_handle);
@@ -467,6 +468,11 @@ dissect_xmpp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     if(!xml_frame)
         return tvb_captured_length(tvb);
 
+    /* The offsets of the XML frames refer to the text decoded by the XML
+     * dissector when it provides it, which differs from the original bytes
+     * for other encodings and invalid UTF-8. */
+    xml_tvb = xml_dissector_frame->value ? xml_dissector_frame->value : tvb;
+
     conversation = find_or_create_conversation(pinfo);
     xmpp_info = (xmpp_conv_info_t *)conversation_get_proto_data(conversation, proto_xmpp);
 
@@ -491,7 +497,13 @@ dissect_xmpp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
 
     while(xml_frame)
     {
-        packet = xmpp_xml_frame_to_element_t(pinfo, xml_frame, NULL, tvb);
+        if (xml_frame->type == XML_FRAME_CDATA) {
+            /* text between stanzas is not a stanza */
+            xml_frame = xml_frame->next_sibling;
+            continue;
+        }
+
+        packet = xmpp_xml_frame_to_element_t(pinfo, xml_frame, NULL, xml_tvb);
         DISSECTOR_ASSERT(packet);
         CLEANUP_PUSH(cleanup_xmpp, packet);
 
@@ -513,31 +525,31 @@ dissect_xmpp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         proto_item_set_hidden(outin_item);
 
         if (strcmp(packet->name, "iq") == 0) {
-            xmpp_iq(xmpp_tree, tvb, pinfo, packet);
+            xmpp_iq(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "presence") == 0) {
-            xmpp_presence(xmpp_tree, tvb, pinfo, packet);
+            xmpp_presence(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "message") == 0) {
-            xmpp_message(xmpp_tree, tvb, pinfo, packet);
+            xmpp_message(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "auth") == 0) {
-            xmpp_auth(xmpp_tree, tvb, pinfo, packet);
+            xmpp_auth(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "challenge") == 0) {
-            xmpp_challenge_response_success(xmpp_tree, tvb, pinfo, packet, &ei_xmpp_challenge, ett_xmpp_challenge, "CHALLENGE");
+            xmpp_challenge_response_success(xmpp_tree, xml_tvb, pinfo, packet, &ei_xmpp_challenge, ett_xmpp_challenge, "CHALLENGE");
         } else if (strcmp(packet->name, "response") == 0) {
-            xmpp_challenge_response_success(xmpp_tree, tvb, pinfo, packet, &ei_xmpp_response, ett_xmpp_response, "RESPONSE");
+            xmpp_challenge_response_success(xmpp_tree, xml_tvb, pinfo, packet, &ei_xmpp_response, ett_xmpp_response, "RESPONSE");
         } else if (strcmp(packet->name, "success") == 0) {
-            xmpp_challenge_response_success(xmpp_tree, tvb, pinfo, packet, &ei_xmpp_success, ett_xmpp_success, "SUCCESS");
+            xmpp_challenge_response_success(xmpp_tree, xml_tvb, pinfo, packet, &ei_xmpp_success, ett_xmpp_success, "SUCCESS");
         } else if (strcmp(packet->name, "failure") == 0) {
-            xmpp_failure(xmpp_tree, tvb, pinfo, packet);
+            xmpp_failure(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "xml") == 0) {
-            xmpp_xml_header(xmpp_tree, tvb, pinfo, packet);
+            xmpp_xml_header(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "stream") == 0) {
-            xmpp_stream(xmpp_tree, tvb, pinfo, packet);
+            xmpp_stream(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "features") == 0) {
-            xmpp_features(xmpp_tree, tvb, pinfo, packet);
+            xmpp_features(xmpp_tree, xml_tvb, pinfo, packet);
         } else if (strcmp(packet->name, "starttls") == 0) {
-            xmpp_starttls(xmpp_tree, tvb, pinfo, packet, xmpp_info);
+            xmpp_starttls(xmpp_tree, xml_tvb, pinfo, packet, xmpp_info);
         } else if (strcmp(packet->name, "proceed") == 0) {
-            xmpp_proceed(xmpp_tree, tvb, pinfo, packet, xmpp_info);
+            xmpp_proceed(xmpp_tree, xml_tvb, pinfo, packet, xmpp_info);
         } else {
             if (!first_child_shown) {
                 xmpp_proto_tree_show_first_child(xmpp_tree);
