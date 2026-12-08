@@ -18,6 +18,7 @@
 #include <wireshark.h>
 #include <epan/packet.h>
 #include <epan/expert.h>
+#include <epan/exceptions.h>
 #include <epan/proto_data.h>
 #include <epan/to_str.h>
 #include <epan/tfs.h>
@@ -9551,7 +9552,6 @@ static void
 dissect_zcl_part_multiack(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
 {
     unsigned   tvb_len = tvb_reported_length(tvb);
-    unsigned   i = 0;
     uint8_t options;
 
     static int * const ack_opts[] = {
@@ -9579,7 +9579,7 @@ dissect_zcl_part_multiack(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
     }
 
     /* Dissect the nack id list */
-    while ( *offset < tvb_len && i < ZBEE_ZCL_PART_NUM_NACK_ID_ETT )
+    while ( *offset < tvb_len )
     {
         if ((options & ZBEE_ZCL_PART_ACK_OPT_NACK_LEN) ==  0)
         {
@@ -9592,8 +9592,6 @@ dissect_zcl_part_multiack(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
             proto_tree_add_item(tree, hf_zbee_zcl_part_nack_id, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
             *offset += 2;
         }
-
-        i++;
     }
 } /*dissect_zcl_part_multiack*/
 
@@ -11550,10 +11548,10 @@ dissect_zcl_pwr_prof_enphsschednotif(tvbuff_t *tvb, proto_tree *tree, unsigned *
     *offset += 1;
 
     /* Scheduled Energy Phases decoding */
-    for (i=0 ; (i<num_of_sched_phases && i < ZBEE_ZCL_PWR_PROF_NUM_EN_PHS_ETT); i++) {
-        /* Create subtree */
+    for (i=0 ; i<num_of_sched_phases; i++) {
+        /* Create subtree; phases past the last ett share the last one */
         sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 1,
-                        ett_zbee_zcl_pwr_prof_enphases[i], NULL, "Energy Phase #%u", i);
+                        ett_zbee_zcl_pwr_prof_enphases[MIN(i, ZBEE_ZCL_PWR_PROF_NUM_EN_PHS_ETT - 1)], NULL, "Energy Phase #%u", i);
 
         dissect_zcl_sched_energy_phase(tvb, sub_tree, offset);
     }
@@ -11637,10 +11635,10 @@ dissect_zcl_pwr_prof_pwrprofnotif(tvbuff_t *tvb, proto_tree *tree, unsigned *off
         *offset += 1;
 
         /* Energy Phases decoding */
-        for ( i=0 ; (i<num_of_transferred_phases && i < ZBEE_ZCL_PWR_PROF_NUM_EN_PHS_ETT); i++) {
-            /* Create subtree */
+        for ( i=0 ; i<num_of_transferred_phases; i++) {
+            /* Create subtree; phases past the last ett share the last one */
             sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 1,
-                        ett_zbee_zcl_pwr_prof_enphases[i], NULL, "Energy Phase #%u", i);
+                        ett_zbee_zcl_pwr_prof_enphases[MIN(i, ZBEE_ZCL_PWR_PROF_NUM_EN_PHS_ETT - 1)], NULL, "Energy Phase #%u", i);
 
             dissect_zcl_energy_phase(tvb, sub_tree, offset);
         }
@@ -12613,10 +12611,11 @@ dissect_zcl_appl_ctrl_wr_funcs(tvbuff_t *tvb, packet_info* pinfo, proto_tree *tr
   unsigned i = 0;
 
   tvb_len = tvb_reported_length(tvb);
-  while ( *offset < tvb_len && i < ZBEE_ZCL_APPL_CTRL_NUM_FUNC_ETT ) {
-    /* Create subtree for attribute status field */
+  while ( *offset < tvb_len ) {
+    /* Create subtree for attribute status field; functions past the
+     * last ett share the last one */
     sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 0,
-            ett_zbee_zcl_appl_ctrl_func[i], NULL, "Function #%d", i);
+            ett_zbee_zcl_appl_ctrl_func[MIN(i, ZBEE_ZCL_APPL_CTRL_NUM_FUNC_ETT - 1)], NULL, "Function #%u", i);
     i++;
 
     /* Dissect the attribute identifier */
@@ -13804,6 +13803,19 @@ void proto_reg_handoff_zbee_zcl_gp(void);
 static dissector_handle_t zgp_handle;
 
 
+/* Calls the GP dissector and makes COL_INFO writable again even if it throws. */
+static void
+dissect_zbee_zcl_gp_call(tvbuff_t *gtvb, packet_info *pinfo, proto_tree *tree, bool writable)
+{
+    TRY {
+        call_dissector_only(zgp_handle, gtvb, pinfo, tree, NULL);
+    }
+    FINALLY {
+        col_set_writable(pinfo->cinfo, COL_INFO, writable);
+    }
+    ENDTRY;
+}
+
 /**
  *      dissect_zbee_zcl_gp_payload
  *
@@ -13837,8 +13849,7 @@ dissect_zbee_zcl_gp_payload(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         tvb_composite_finalize(gtvb);
         /* prevent overwriting COL_INFO */
         col_set_writable(pinfo->cinfo, COL_INFO, false);
-        call_dissector_only(zgp_handle, gtvb, pinfo, tree, NULL);
-        col_set_writable(pinfo->cinfo, COL_INFO, writable);
+        dissect_zbee_zcl_gp_call(gtvb, pinfo, tree, writable);
         offset += payload_size;
     }
     return offset;
@@ -15975,6 +15986,7 @@ static int hf_zbee_zcl_touchlink_panid;
 static int hf_zbee_zcl_touchlink_sub_devices;
 static int hf_zbee_zcl_touchlink_total_groups;
 static int hf_zbee_zcl_touchlink_total_endpoints;
+static int hf_zbee_zcl_touchlink_endpoint_count;
 static int hf_zbee_zcl_touchlink_endpoint;
 static int hf_zbee_zcl_touchlink_profile_id;
 static int hf_zbee_zcl_touchlink_device_id;
@@ -16273,7 +16285,8 @@ dissect_zcl_touchlink_network_join_request(tvbuff_t *tvb, packet_info *pinfo, pr
                 ws_debug("touchlink: can't open aes128 cipher handle");
                 return;
             }
-            if ((err = gcry_cipher_setkey(hd1, key, 16))) {
+            err = gcry_cipher_setkey(hd1, key, 16);
+            if (err) {
                 gcry_cipher_close(hd1);
                 ws_debug("touchlink: can't set aes128 cipher key");
                 ws_debug("libgcrypt: %d %s %s", gcry_err_code(err), gcry_strsource(err), gcry_strerror(err));
@@ -16297,7 +16310,8 @@ dissect_zcl_touchlink_network_join_request(tvbuff_t *tvb, packet_info *pinfo, pr
                 ws_debug("touchlink: can't open aes128 cipher handle");
                 return;
             }
-            if ((err = gcry_cipher_setkey(hd2, transport_key, 16))) {
+            err = gcry_cipher_setkey(hd2, transport_key, 16);
+            if (err) {
                 gcry_cipher_close(hd2);
                 ws_debug("touchlink: can't set aes128 cipher key");
                 ws_debug("libgcrypt: %d %s %s", gcry_err_code(err), gcry_strsource(err), gcry_strerror(err));
@@ -16346,7 +16360,8 @@ dissect_zcl_touchlink_network_join_request(tvbuff_t *tvb, packet_info *pinfo, pr
             ws_debug("touchlink: can't open aes128 cipher handle");
             return;
         }
-        if ((err = gcry_cipher_setkey(hd, expanded_input, 16))) {
+        err = gcry_cipher_setkey(hd, expanded_input, 16);
+        if (err) {
             gcry_cipher_close(hd);
             ws_debug("touchlink: can't set aes128 cipher key");
             ws_debug("libgcrypt: %d %s %s", gcry_err_code(err), gcry_strsource(err), gcry_strerror(err));
@@ -16663,7 +16678,7 @@ dissect_zcl_touchlink_endpoint_list_response(tvbuff_t *tvb, proto_tree *tree, un
     *offset += 1;
     proto_tree_add_item(tree, hf_zbee_zcl_touchlink_start_index, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
     *offset += 1;
-    proto_tree_add_item_ret_uint8(tree, hf_zbee_zcl_touchlink_group_count, tvb, *offset, 1, ENC_LITTLE_ENDIAN, &count);
+    proto_tree_add_item_ret_uint8(tree, hf_zbee_zcl_touchlink_endpoint_count, tvb, *offset, 1, ENC_LITTLE_ENDIAN, &count);
     *offset += 1;
 
     list_tree = proto_tree_add_subtree(tree, tvb, *offset, count * 8, ett_zbee_zcl_touchlink_endpoints, NULL, "Endpoint Information Records");
@@ -16997,6 +17012,10 @@ proto_register_zbee_zcl_touchlink(void)
 
         { &hf_zbee_zcl_touchlink_version,
             { "Version", "zbee_zcl_general.touchlink.version", FT_UINT8, BASE_HEX, NULL,
+            0x00, NULL, HFILL } },
+
+        { &hf_zbee_zcl_touchlink_endpoint_count,
+            { "Endpoint Count", "zbee_zcl_general.touchlink.endpoint_count", FT_UINT8, BASE_DEC, NULL,
             0x00, NULL, HFILL } },
 
         { &hf_zbee_zcl_touchlink_group_count,
