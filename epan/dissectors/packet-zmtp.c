@@ -24,6 +24,7 @@
 #include <epan/exceptions.h>
 #include <epan/prefs.h>
 #include <epan/proto_data.h>
+#include <epan/show_exception.h>
 #include <epan/uat.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
@@ -248,7 +249,8 @@ get_zmtp_message_len(packet_info *pinfo _U_, tvbuff_t *tvb, int offset, void *da
             return (unsigned)length + 9;
     }
 
-    return 0;
+    /* Unknown flags: take the rest of the segment, the dissector shows an expert info */
+    return (unsigned)tvb_reported_length_remaining(tvb, offset);
 }
 
 /* Dissect the payload of a data message */
@@ -296,13 +298,16 @@ static void dissect_zmtp_data(tvbuff_t *tvb, int offset, packet_info *pinfo, pro
     if (protocol) {
         dissector_handle_t protocol_handle = find_dissector(protocol);
         if (protocol_handle) {
+            unsigned saved_depth = pinfo->dissection_depth;
             TRY {
                 col_set_writable(pinfo->cinfo, COL_INFO, false);
                 call_dissector_only(protocol_handle, data_tvb, pinfo, tree, NULL);
                 col_set_writable(pinfo->cinfo, COL_INFO, true);
             }
-            CATCH_ALL {
+            CATCH_NONFATAL_ERRORS {
                 col_set_writable(pinfo->cinfo, COL_INFO, true);
+                pinfo->dissection_depth = saved_depth;
+                show_exception(data_tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
             }
             ENDTRY
 

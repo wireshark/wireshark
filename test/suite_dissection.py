@@ -166953,9 +166953,10 @@ class TestDissectZmtp:
             '-o', 'uat:zmtp_tcp_protocols:"5561",""')
 
     def test_zmtp_protocols(self, cmd_tshark, capture_file, test_env):
-        '''Every frame but the first part of a split message is ZMTP; none
-        is malformed and the only expert info is the unsupported CURVE
-        version, in one and two passes.'''
+        '''Every frame but the first part of a split message is ZMTP; the
+        only expert infos are the unsupported CURVE version and the
+        3-byte message that the DNS dissector, chosen by port, reports
+        as malformed (frame 45), in one and two passes.'''
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes, *self.OPTS,
                     '-r', capture_file('zmtp_coverage.pcap.gz'),
@@ -166972,7 +166973,7 @@ class TestDissectZmtp:
                     '-Y', '_ws.malformed || _ws.expert',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
-            assert stdout.split() == ['36']
+            assert stdout.split() == ['36', '45']
 
     def test_zmtp_greeting_and_commands(self, cmd_tshark, capture_file, test_env):
         '''Greetings (NULL, PLAIN and CURVE, client and server), commands in
