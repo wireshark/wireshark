@@ -24,6 +24,7 @@
 #include <epan/tfs.h>
 #include <epan/expert.h>
 #include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include "packet-tcp.h"
 #include <ws_version.h>
 
@@ -700,7 +701,23 @@ dissect_xgt_instruction(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uns
 
         /* For responses, retrieve variable name from conversation map */
         if (!is_request && conv_info) {
-            var_name = (char *)wmem_map_lookup(conv_info->invoke_id_map, (void *)(uintptr_t)invoke_id);
+            /* The map changes while the file is read: the name is kept per
+             * PDU (one frame-wide map, keyed by where the PDU starts) from
+             * the first pass, later passes reuse it. */
+            wmem_map_t *frame_names = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_xgt, 0);
+            void *pdu_key = GUINT_TO_POINTER((unsigned)tvb_raw_offset(tvb));
+            if (!PINFO_FD_VISITED(pinfo)) {
+                var_name = (char *)wmem_map_lookup(conv_info->invoke_id_map, (void *)(uintptr_t)invoke_id);
+                if (var_name != NULL) {
+                    if (frame_names == NULL) {
+                        frame_names = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+                        p_add_proto_data(wmem_file_scope(), pinfo, proto_xgt, 0, frame_names);
+                    }
+                    wmem_map_insert(frame_names, pdu_key, var_name);
+                }
+            } else if (frame_names != NULL) {
+                var_name = (char *)wmem_map_lookup(frame_names, pdu_key);
+            }
         }
 
         offset = dissect_xgt_block(tvb, pinfo, inst_tree, offset, is_request, is_write, data_type, var_name);
@@ -750,9 +767,9 @@ dissect_xgt_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data 
     ti = proto_tree_add_item(tree, proto_xgt, tvb, 0, -1, ENC_NA);
     xgt_tree = proto_item_add_subtree(ti, ett_xgt);
 
-    /* Extract invoke_id from header (offset 16) for conversation tracking */
-    if (tvb_captured_length(tvb) >= 18) {
-        invoke_id = tvb_get_letohs(tvb, 16);
+    /* Extract invoke_id from header (offset 14) for conversation tracking */
+    if (tvb_captured_length(tvb) >= 16) {
+        invoke_id = tvb_get_letohs(tvb, 14);
     }
 
     /* Dissect header */
