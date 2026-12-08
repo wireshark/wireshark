@@ -79,6 +79,7 @@ static int ett_zmtp_curvezmq_version;
 /* Expert info */
 static expert_field ei_zmtp_unknown_flags_value;
 static expert_field ei_zmtp_unsupported_version;
+static expert_field ei_zmtp_metadata_length;
 
 static dissector_handle_t zmtp_handle;
 
@@ -340,6 +341,10 @@ static void dissect_zmtp_metadata(tvbuff_t *tvb, int offset, packet_info *pinfo,
         /* Data */
         length = tvb_get_ntohl(tvb, offset);
         offset += 4;
+        if (length > (unsigned)tvb_reported_length_remaining(tvb, offset)) {
+            expert_add_info(pinfo, tree, &ei_zmtp_metadata_length);
+            break;
+        }
         if (length) {
             const unsigned char *value;
             proto_tree_add_item_ret_string(tree, hf_zmtp_metadata_value, tvb, offset, length, ENC_ASCII, pinfo->pool, &value);
@@ -835,6 +840,7 @@ proto_register_zmtp(void)
 
     static ei_register_info ei[] = {
         { &ei_zmtp_unknown_flags_value, { "zmtp.unknown_flags_value", PI_UNDECODED, PI_WARN, "Unsupported Flags value", EXPFILL }},
+        { &ei_zmtp_metadata_length, { "zmtp.metadata_length_bad", PI_MALFORMED, PI_ERROR, "Metadata value length extends beyond the PDU", EXPFILL }},
         { &ei_zmtp_unsupported_version, { "zmtp.unsupported_version", PI_PROTOCOL, PI_WARN, "Unsupported Version", EXPFILL }},
     };
 
