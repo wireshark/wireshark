@@ -37,7 +37,7 @@ static unsigned dissect_zbd_local_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_t
 static unsigned dissect_unknown_tlv(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
 
 //Global TLV Dissector Routines
-static unsigned dissect_zbee_tlv_manufacturer_specific(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, uint8_t length);
+static unsigned dissect_zbee_tlv_manufacturer_specific(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned length);
 static unsigned dissect_zbee_tlv_supported_key_negotiation_methods(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
 static unsigned dissect_zbee_tlv_configuration_parameters(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
 static unsigned dissect_zbee_tlv_dev_cap_ext(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset);
@@ -251,6 +251,7 @@ static int ett_zbee_tlv_network_status_map;
 static int ett_zbee_tlv_lk_features_capabilities;
 
 static expert_field ei_zbee_tlv_max_recursion_depth_reached;
+static expert_field ei_zbee_tlv_bad_length;
 
 /* Cached protocol identifier */
 static int proto_zbee_nwk;
@@ -2440,13 +2441,21 @@ dissect_zbd_local_tlv(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsig
  *@return offset after command dissection.
  */
 static unsigned
-dissect_zbee_tlv_manufacturer_specific(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, unsigned offset, uint8_t length)
+dissect_zbee_tlv_manufacturer_specific(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned offset, unsigned length)
 {
+    if (length < 2) {
+        /* Too short for the manufacturer ID. */
+        proto_tree_add_expert(tree, pinfo, &ei_zbee_tlv_bad_length, tvb, offset, length);
+        return offset + length;
+    }
+
     proto_tree_add_item(tree, hf_zbee_tlv_manufacturer_specific, tvb, offset, 2, ENC_LITTLE_ENDIAN);
     offset += 2;
 
-    proto_tree_add_item(tree, hf_zbee_tlv_value, tvb, offset, length - 2, ENC_NA);
-    offset += length - 2;
+    if (length > 2) {
+        proto_tree_add_item(tree, hf_zbee_tlv_value, tvb, offset, length - 2, ENC_NA);
+        offset += length - 2;
+    }
 
     return offset;
 } /* dissect_zbee_tlv_manufacturer_specific */
@@ -3586,7 +3595,9 @@ void proto_register_zbee_tlv(void)
 
     static ei_register_info ei[] = {
         { &ei_zbee_tlv_max_recursion_depth_reached, { "zbee_tlv.max_recursion_depth_reached",
-            PI_PROTOCOL, PI_WARN, "Maximum allowed recursion depth reached - stop decoding", EXPFILL }}
+            PI_PROTOCOL, PI_WARN, "Maximum allowed recursion depth reached - stop decoding", EXPFILL }},
+        { &ei_zbee_tlv_bad_length, { "zbee_tlv.bad_length",
+            PI_MALFORMED, PI_ERROR, "TLV length too short for its type", EXPFILL }}
     };
 
     proto_zbee_tlv = proto_register_protocol("Zigbee TLV", "ZB TLV", "zbee_tlv");
