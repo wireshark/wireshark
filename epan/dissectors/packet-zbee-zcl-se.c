@@ -9465,8 +9465,7 @@ dissect_zcl_pp_change_debt(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
     *offset += 4;
 
     /* Debt Label */
-    label_length = (unsigned)tvb_get_uint8(tvb, *offset) + 1;
-    proto_tree_add_item(tree, hf_zbee_zcl_pp_change_debt_label, tvb, *offset, label_length, ENC_NA);
+    proto_tree_add_item_ret_length(tree, hf_zbee_zcl_pp_change_debt_label, tvb, *offset, 1, ENC_NA|ENC_ZIGBEE, &label_length);
     *offset += label_length;
 
     /* Debt Amount */
@@ -9876,9 +9875,9 @@ dissect_zcl_pp_publish_top_up_log(tvbuff_t *tvb, proto_tree *tree, unsigned *off
     *offset += 1;
 
     /* Top Up Payload */
-    while (tvb_reported_length_remaining(tvb, *offset) > 0 && i < ZBEE_ZCL_SE_PP_NUM_PUBLISH_TOP_UP_LOG_ETT) {
-        /* Add subtree */
-        sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 0, ett_zbee_zcl_pp_publish_top_up_entry[i], NULL, "TopUp Log %d", i + 1);
+    while (tvb_reported_length_remaining(tvb, *offset) > 0) {
+        /* Add subtree; entries past the last ett share the last one */
+        sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 0, ett_zbee_zcl_pp_publish_top_up_entry[MIN(i, ZBEE_ZCL_SE_PP_NUM_PUBLISH_TOP_UP_LOG_ETT - 1)], NULL, "TopUp Log %d", i + 1);
         i++;
 
         /* Top Up Code */
@@ -9920,9 +9919,9 @@ dissect_zcl_pp_publish_debt_log(tvbuff_t *tvb, proto_tree *tree, unsigned *offse
     *offset += 1;
 
     /* Debt Payload */
-    while (tvb_reported_length_remaining(tvb, *offset) > 0 && i < ZBEE_ZCL_SE_PP_NUM_PUBLISH_DEBT_LOG_ETT) {
-        /* Add subtree */
-        sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 4 + 4 + 1 + 4, ett_zbee_zcl_pp_publish_debt_log_entry[i], NULL, "Debt Log %d", i + 1);
+    while (tvb_reported_length_remaining(tvb, *offset) > 0) {
+        /* Add subtree; entries past the last ett share the last one */
+        sub_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 4 + 4 + 1 + 4, ett_zbee_zcl_pp_publish_debt_log_entry[MIN(i, ZBEE_ZCL_SE_PP_NUM_PUBLISH_DEBT_LOG_ETT - 1)], NULL, "Debt Log %d", i + 1);
         i++;
 
         /* Collection Time */
@@ -9981,7 +9980,7 @@ proto_register_zbee_zcl_pp(void)
             0x00, NULL, HFILL } },
 
         { &hf_zbee_zcl_pp_change_debt_label,
-            { "Debt Label", "zbee_zcl_se.pp.change_debt.debt_label", FT_BYTES, BASE_NONE, NULL,
+            { "Debt Label", "zbee_zcl_se.pp.change_debt.debt_label", FT_UINT_BYTES, SEP_COLON, NULL,
             0x00, NULL, HFILL } },
 
         { &hf_zbee_zcl_pp_change_debt_amount,
@@ -11702,7 +11701,7 @@ proto_register_zbee_zcl_calendar(void)
             0x00, NULL, HFILL } },
 
         { &hf_zbee_zcl_calendar_date_year,
-            { "Year", "zbee_zcl_se.calendar.date.year", FT_UINT8, BASE_DEC, NULL,
+            { "Year", "zbee_zcl_se.calendar.date.year", FT_UINT16, BASE_DEC, NULL,
             0x00, NULL, HFILL } },
 
         { &hf_zbee_zcl_calendar_date_month,
@@ -14100,9 +14099,9 @@ dissect_zcl_events_publish_event_log(tvbuff_t *tvb, proto_tree *tree, unsigned *
     proto_tree_add_item(tree, hf_zbee_zcl_events_publish_event_log_number_of_events_log_payload_control, tvb, *offset, 1, ENC_NA);
     *offset += 1;
 
-    for (int i = 0; tvb_reported_length_remaining(tvb, *offset) > 0 && i < ZBEE_ZCL_SE_EVENTS_NUM_PUBLISH_EVENT_LOG_ETT; i++) {
-        /* Add subtree */
-        event_log_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 0, ett_zbee_zcl_events_publish_event_log_entry[i], NULL, "Event Log %d", i + 1);
+    for (int i = 0; tvb_reported_length_remaining(tvb, *offset) > 0; i++) {
+        /* Add subtree; entries past the last ett share the last one */
+        event_log_tree = proto_tree_add_subtree_format(tree, tvb, *offset, 0, ett_zbee_zcl_events_publish_event_log_entry[MIN(i, ZBEE_ZCL_SE_EVENTS_NUM_PUBLISH_EVENT_LOG_ETT - 1)], NULL, "Event Log %d", i + 1);
 
         if (gPREF_zbee_se_protocol_version >= ZBEE_SE_VERSION_1_2) {
             /* Log ID - Introduced from ZCL version 1.2 */
@@ -15176,8 +15175,8 @@ dissect_zbee_zcl_ke(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
         proto_tree_add_uint(tree, hf_zbee_zcl_ke_srv_rx_cmd_id, tvb, offset, 1, cmd_id);
 
         /* Check is this command has a payload, than add the payload tree */
-        rem_len = tvb_reported_length_remaining(tvb, offset);
         offset += 1; /* delay from last add_item */
+        rem_len = tvb_reported_length_remaining(tvb, offset);
         if (rem_len > 0) {
 
             /* Call the appropriate command dissector */
