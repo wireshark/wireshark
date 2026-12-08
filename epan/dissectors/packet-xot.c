@@ -111,6 +111,9 @@ static unsigned get_xot_pdu_len(packet_info *pinfo _U_, tvbuff_t *tvb,
    return XOT_HEADER_LENGTH + plen;
 }
 
+/* Hand a sequence of M-bit data packets on once it is this large. */
+#define XOT_MAX_MBIT_SEQUENCE 65536
+
 static unsigned get_xot_pdu_len_mult(packet_info *pinfo _U_, tvbuff_t *tvb,
                                   int offset, void *data _U_)
 {
@@ -125,6 +128,15 @@ static unsigned get_xot_pdu_len_mult(packet_info *pinfo _U_, tvbuff_t *tvb,
       uint8_t pkt_type;
       bool m_bit_set;
       int offset_x25 = offset + XOT_HEADER_LENGTH;
+
+      /*
+       * Every new segment scans the whole sequence again, so bound it:
+       * pass what we have to X.25 instead of waiting for more.
+       */
+      if (offset > offset_before &&
+          (unsigned)(offset - offset_before) >= XOT_MAX_MBIT_SEQUENCE) {
+         return offset - offset_before;
+      }
 
       /* Minimum where next starts */
       offset_next = offset_x25 + X25_MIN_HEADER_LENGTH;
