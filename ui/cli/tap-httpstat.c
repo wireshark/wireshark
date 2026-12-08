@@ -75,16 +75,22 @@ http_init_hash(httpstat_t *sp)
 }
 
 static void
-http_draw_hash_requests(char *key _U_, http_request_methode_t *data, char *format)
+http_draw_hash_requests(void *key _U_, void *value, void *user_data)
 {
+	const http_request_methode_t *data = (const http_request_methode_t *)value;
+	const char *format = (const char *)user_data;
+
 	if (data->packets == 0)
 		return;
 	printf(format, data->response, data->packets);
 }
 
 static void
-http_draw_hash_responses(int * key _U_, http_response_code_t *data, char *format)
+http_draw_hash_responses(void *key _U_, void *value, void *user_data)
 {
+	const http_response_code_t *data = (const http_response_code_t *)value;
+	const char *format = (const char *)user_data;
+
 	if ((data == NULL) || (data->packets == 0))
 		return;
 	/* "     %3d %-35s %9d packets", */
@@ -102,13 +108,17 @@ http_free_hash(void *key, void *value, void *user_data _U_)
 }
 */
 static void
-http_reset_hash_responses(char *key _U_, http_response_code_t *data, void *ptr _U_)
+http_reset_hash_responses(void *key _U_, void *value, void *user_data _U_)
 {
+	http_response_code_t *data = (http_response_code_t *)value;
+
 	data->packets = 0;
 }
 static void
-http_reset_hash_requests(char *key _U_, http_request_methode_t *data, void *ptr _U_)
+http_reset_hash_requests(void *key _U_, void *value, void *user_data _U_)
 {
+	http_request_methode_t *data = (http_request_methode_t *)value;
+
 	data->packets = 0;
 }
 
@@ -117,8 +127,8 @@ httpstat_reset(void *psp)
 {
 	httpstat_t *sp = (httpstat_t *)psp;
 
-	g_hash_table_foreach(sp->hash_responses, (GHFunc)http_reset_hash_responses, NULL);
-	g_hash_table_foreach(sp->hash_requests, (GHFunc)http_reset_hash_requests, NULL);
+	g_hash_table_foreach(sp->hash_responses, http_reset_hash_responses, NULL);
+	g_hash_table_foreach(sp->hash_requests, http_reset_hash_requests, NULL);
 
 }
 
@@ -213,10 +223,10 @@ httpstat_draw(void *psp)
 		printf("HTTP Statistics with filter %s\n", sp->filter);
 
 	printf("* HTTP Response Status Codes                Packets\n");
-	g_hash_table_foreach(sp->hash_responses, (GHFunc)http_draw_hash_responses,
+	g_hash_table_foreach(sp->hash_responses, http_draw_hash_responses,
 			     (void *)"  %3d %-35s %9d\n");
 	printf("* HTTP Request Methods                      Packets\n");
-	g_hash_table_foreach(sp->hash_requests,  (GHFunc)http_draw_hash_requests,
+	g_hash_table_foreach(sp->hash_requests,  http_draw_hash_requests,
 			     (void *)"  %-39s %9d \n");
 	printf("===================================================================\n");
 }

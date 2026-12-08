@@ -183,8 +183,10 @@ expert_stat_draw(void *phs _U_)
 }
 
 static void
-expert_tapdata_free(expert_tapdata_t* hs)
+expert_tapdata_free(void *tapdata)
 {
+    expert_tapdata_t *hs = (expert_tapdata_t *)tapdata;
+
     for (int n = 0; n < max_level; n++) {
         g_array_free(hs->ei_array[n], true);
     }
@@ -262,7 +264,7 @@ static bool expert_stat_init(const char *opt_arg, void *userdata _U_)
                                          expert_stat_reset,
                                          expert_stat_packet,
                                          expert_stat_draw,
-                                         (tap_finish_cb)expert_tapdata_free);
+                                         expert_tapdata_free);
     if (error_string) {
         cmdarg_err("Expert tap error (%s)!\n", error_string->str);
         g_string_free(error_string, TRUE);

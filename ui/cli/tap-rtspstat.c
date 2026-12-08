@@ -77,16 +77,22 @@ rtsp_init_hash( rtspstat_t *sp)
 	sp->hash_requests = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 }
 static void
-rtsp_draw_hash_requests( char *key _U_ , rtsp_request_methode_t *data, char * format)
+rtsp_draw_hash_requests(void *key _U_, void *value, void *user_data)
 {
+	const rtsp_request_methode_t *data = (const rtsp_request_methode_t *)value;
+	const char *format = (const char *)user_data;
+
 	if ((data == NULL) || (data->packets == 0))
 		return;
 	printf( format, data->response, data->packets);
 }
 
 static void
-rtsp_draw_hash_responses( void ** key _U_ , rtsp_response_code_t *data, char * format)
+rtsp_draw_hash_responses(void *key _U_, void *value, void *user_data)
 {
+	const rtsp_response_code_t *data = (const rtsp_response_code_t *)value;
+	const char *format = (const char *)user_data;
+
 	if ((data == NULL) || (data->packets == 0))
 		return;
 	/* "     RTSP %3d %-35s %9d packets", */
@@ -105,13 +111,17 @@ rtsp_free_hash( void *key, void *value, void *user_data _U_ )
 }
 */
 static void
-rtsp_reset_hash_responses(char *key _U_ , rtsp_response_code_t *data, void *ptr _U_ )
+rtsp_reset_hash_responses(void *key _U_, void *value, void *user_data _U_)
 {
+	rtsp_response_code_t *data = (rtsp_response_code_t *)value;
+
 	data->packets = 0;
 }
 static void
-rtsp_reset_hash_requests(char *key _U_ , rtsp_request_methode_t *data, void *ptr _U_ )
+rtsp_reset_hash_requests(void *key _U_, void *value, void *user_data _U_)
 {
+	rtsp_request_methode_t *data = (rtsp_request_methode_t *)value;
+
 	data->packets = 0;
 }
 
@@ -120,8 +130,8 @@ rtspstat_reset(void *psp)
 {
 	rtspstat_t *sp = (rtspstat_t *)psp;
 
-	g_hash_table_foreach( sp->hash_responses, (GHFunc)rtsp_reset_hash_responses, NULL);
-	g_hash_table_foreach( sp->hash_requests, (GHFunc)rtsp_reset_hash_requests, NULL);
+	g_hash_table_foreach( sp->hash_responses, rtsp_reset_hash_responses, NULL);
+	g_hash_table_foreach( sp->hash_requests, rtsp_reset_hash_requests, NULL);
 
 }
 
@@ -217,10 +227,10 @@ rtspstat_draw(void *psp  )
 		printf("RTSP Statistics with filter %s\n", sp->filter);
 
 	printf("* RTSP Response Status Codes                Packets\n");
-	g_hash_table_foreach( sp->hash_responses, (GHFunc)rtsp_draw_hash_responses,
+	g_hash_table_foreach( sp->hash_responses, rtsp_draw_hash_responses,
 		(void *)"  %3d %-35s %9d\n");
 	printf("* RTSP Request Methods                      Packets\n");
-	g_hash_table_foreach( sp->hash_requests,  (GHFunc)rtsp_draw_hash_requests,
+	g_hash_table_foreach( sp->hash_requests,  rtsp_draw_hash_requests,
 		(void *)"  %-39s %9d\n");
 	printf("===================================================================\n");
 }

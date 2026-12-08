@@ -93,8 +93,9 @@ static const char * follow_str_type(cli_follow_info_t* cli_follow_info)
 }
 
 static void
-follow_free(follow_info_t *follow_info)
+follow_free(void *tapdata)
 {
+  follow_info_t *follow_info = (follow_info_t *)tapdata;
   cli_follow_info_t* cli_follow_info = (cli_follow_info_t*)follow_info->gui_data;
 
   g_free(cli_follow_info);
@@ -645,7 +646,7 @@ static bool follow_stream(const char *opt_argp, void *userdata)
   }
 
   errp = register_tap_listener(get_follow_tap_string(follower), follow_info, follow_info->filter_out_filter, 0,
-                               NULL, get_follow_tap_handler(follower), follow_draw, (tap_finish_cb)follow_free);
+                               NULL, get_follow_tap_handler(follower), follow_draw, follow_free);
 
   if (errp != NULL)
   {

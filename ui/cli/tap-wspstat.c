@@ -50,13 +50,18 @@ typedef struct _wsp_stats_t {
 } wspstat_t;
 
 static void
-wsp_reset_hash(char *key _U_ , wsp_status_code_t *data, void *ptr _U_)
+wsp_reset_hash(void *key _U_, void *value, void *user_data _U_)
 {
+	wsp_status_code_t *data = (wsp_status_code_t *)value;
+
 	data->packets = 0;
 }
 static void
-wsp_print_statuscode(void *key, wsp_status_code_t *data, char *format)
+wsp_print_statuscode(void *key, void *value, void *user_data)
 {
+	const wsp_status_code_t *data = (const wsp_status_code_t *)value;
+	const char *format = (const char *)user_data;
+
 	if (data && (data->packets != 0))
 		printf(format, GPOINTER_TO_INT(key), data->packets , data->name);
 }
@@ -70,7 +75,7 @@ wspstat_reset(void *psp)
 	{
 		sp->pdu_stats[i].packets = 0;
 	}
-	g_hash_table_foreach( sp->hash, (GHFunc)wsp_reset_hash, NULL);
+	g_hash_table_foreach( sp->hash, wsp_reset_hash, NULL);
 }
 
 static int
@@ -180,7 +185,7 @@ wspstat_draw(void *psp)
 		}
 	printf("\nStatus code in reply packets\n");
 	printf(		"Status Code    Packets  Description\n");
-	g_hash_table_foreach( sp->hash, (GHFunc) wsp_print_statuscode,
+	g_hash_table_foreach( sp->hash, wsp_print_statuscode,
 			(void *)"       0x%02X  %9d  %s\n" ) ;
 	printf("===================================================================\n");
 }

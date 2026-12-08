@@ -278,10 +278,10 @@ oran_stat_packet(void *phs, packet_info *pinfo _U_, epan_dissect_t *edt _U_,
     return TAP_PACKET_REDRAW;
 }
 
-static int compare_flows(void *a, void *b)
+static int compare_flows(const void *a, const void *b)
 {
-    oran_row_data *flow_a = (oran_row_data*)a;
-    oran_row_data *flow_b = (oran_row_data*)b;
+    const oran_row_data *flow_a = (const oran_row_data*)a;
+    const oran_row_data *flow_b = (const oran_row_data*)b;
 
     /* Sort first by eAxC */
     if (flow_a->base_info.eaxc < flow_b->base_info.eaxc) {
@@ -332,7 +332,7 @@ oran_stat_draw(void *phs)
     GList *tmp = NULL;
 
     /* Sort rows by eAxC (ascending), Plane (control first), direction (DL first) */
-    hs->flow_list = g_list_sort(hs->flow_list, (GCompareFunc)compare_flows);
+    hs->flow_list = g_list_sort(hs->flow_list, compare_flows);
 
     /* Show column titles */
     for (i=0; i < NUM_FLOW_COLUMNS; i++) {

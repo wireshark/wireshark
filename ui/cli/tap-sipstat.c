@@ -94,16 +94,22 @@ sip_init_hash(sipstat_t *sp)
 }
 
 static void
-sip_draw_hash_requests( char *key _U_, sip_request_method_t *data, char *format)
+sip_draw_hash_requests(void *key _U_, void *value, void *user_data)
 {
+	const sip_request_method_t *data = (const sip_request_method_t *)value;
+	const char *format = (const char *)user_data;
+
 	if (data->packets == 0)
 		return;
 	printf( format, data->response, data->packets);
 }
 
 static void
-sip_draw_hash_responses( int *key _U_ , sip_response_code_t *data, char *format)
+sip_draw_hash_responses(void *key _U_, void *value, void *user_data)
 {
+	const sip_response_code_t *data = (const sip_response_code_t *)value;
+	const char *format = (const char *)user_data;
+
 	if ((data == NULL) || (data->packets == 0))
 		return;
 	printf(format,  data->response_code, data->name, data->packets );
@@ -120,13 +126,17 @@ sip_free_hash( void *key, void *value, void *user_data _U_ )
 */
 
 static void
-sip_reset_hash_responses(char *key _U_ , sip_response_code_t *data, void *ptr _U_ )
+sip_reset_hash_responses(void *key _U_, void *value, void *user_data _U_)
 {
+	sip_response_code_t *data = (sip_response_code_t *)value;
+
 	data->packets = 0;
 }
 static void
-sip_reset_hash_requests(char *key _U_ , sip_request_method_t *data, void *ptr _U_ )
+sip_reset_hash_requests(void *key _U_, void *value, void *user_data _U_)
 {
+	sip_request_method_t *data = (sip_request_method_t *)value;
+
 	data->packets = 0;
 }
 
@@ -143,8 +153,8 @@ sipstat_reset(void *psp)
 		sp->no_of_completed_calls = 0;
 		sp->total_setup_time = 0;
 
-		g_hash_table_foreach( sp->hash_responses, (GHFunc)sip_reset_hash_responses, NULL);
-		g_hash_table_foreach( sp->hash_requests, (GHFunc)sip_reset_hash_requests, NULL);
+		g_hash_table_foreach( sp->hash_responses, sip_reset_hash_responses, NULL);
+		g_hash_table_foreach( sp->hash_requests, sip_reset_hash_requests, NULL);
 	}
 }
 
@@ -300,10 +310,10 @@ sipstat_draw(void *psp  )
 	printf("\nNumber of SIP messages: %u", sp->packets);
 	printf("\nNumber of resent SIP messages: %u\n", sp->resent_packets);
 	printf(	"\n* SIP Status Codes in reply packets\n");
-	g_hash_table_foreach(sp->hash_responses, (GHFunc)sip_draw_hash_responses,
+	g_hash_table_foreach(sp->hash_responses, sip_draw_hash_responses,
 		(void *)"  SIP %3d %-15s : %5d Packets\n");
 	printf("\n* List of SIP Request methods\n");
-	g_hash_table_foreach(sp->hash_requests,  (GHFunc)sip_draw_hash_requests,
+	g_hash_table_foreach(sp->hash_requests,  sip_draw_hash_requests,
 		(void *)"  %-15s : %5d Packets\n");
 	printf(	"\n* Average setup time %u ms\n Min %u ms\n Max %u ms\n", sp->average_setup_time, sp->min_setup_time, sp->max_setup_time);
 	printf("===================================================================\n");
