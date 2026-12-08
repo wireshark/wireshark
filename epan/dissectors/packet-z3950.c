@@ -12975,6 +12975,18 @@ dissect_marc_record(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void * 
         proto_item *field_item;
         proto_tree *field_tree;
 
+        /* A control field holds at least its terminator, a data field
+         * two indicators, one subfield and its terminator. Stop at a
+         * field that is too short or reaches past the record. */
+        if (marc_directory[dir_index].length < (marc_directory[dir_index].tag < 10 ? 1U : 5U) ||
+            offset > len ||
+            marc_directory[dir_index].length > len - offset) {
+            expert_add_info_format(pinfo, fields_item, &ei_marc_invalid_length,
+                "MARC field %u length %u is invalid",
+                dir_index, marc_directory[dir_index].length);
+            return len;
+        }
+
         field_item = proto_tree_add_item(fields_tree, hf_marc_field,
                          tvb, offset, marc_directory[dir_index].length, ENC_NA);
         field_tree = proto_item_add_subtree(field_item, ett_marc_field);
