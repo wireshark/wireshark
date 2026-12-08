@@ -184218,6 +184218,30 @@ class TestDissectXgt:
                         '90\t205\t12\t', '93\t205\t\t12',
                         '95\t205\t12\t', '97\t205\t\t12']
 
+    def test_xgt_invoke_ids(self, cmd_tshark, capture_file, test_env):
+        '''The capture xgt_invoke_ids.pcap.gz holds continuous block reads
+        of %DB100 (invoke ID 1) and %MB200 (invoke ID 2), two requests
+        of the same length, answered in the other order, then invoke ID 1
+        again for %DB300. The invoke ID is read from offset 14 of the
+        header, so each response labels its words with the address of its
+        own request (D50, M100, D150), also in a second pass, which no
+        longer takes the name of the last request that used the ID (fixed
+        in "XGT: Use the invoke ID of the header and keep response names
+        per frame").'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('xgt_invoke_ids.pcap.gz'), '-V', '-Y', 'xgt',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            labels = []
+            frame = None
+            for line in stdout.splitlines():
+                if line.startswith('Frame '):
+                    frame = int(line.split(':')[0].split()[1])
+                if '(UINT16):' in line:
+                    labels.append((frame, line.strip()))
+            assert labels == [(3, 'M100 (UINT16): 8738'), (4, 'D50 (UINT16): 4369'),
+                              (6, 'D150 (UINT16): 13107')]
+
 
 class TestDissectXip:
     '''XIP (eXpressive Internet Protocol, ethertype 0xC0DE) from the
