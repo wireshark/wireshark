@@ -109,6 +109,7 @@ static int hf_zbee_zcl_ias_ace_seconds_remaining;
 static int hf_zbee_zcl_ias_ace_alarm_status;
 static int hf_zbee_zcl_ias_ace_number_of_zones;
 static int hf_zbee_zcl_ias_ace_zone_status_complete;
+static int hf_zbee_zcl_ias_ace_arm_code;
 
 /* Initialize the subtree pointers */
 static int ett_zbee_zcl_ias_ace;
@@ -341,7 +342,22 @@ static void
 dissect_zcl_ias_ace_arm(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
 {
     /* Retrieve "Arm Mode" field */
+    unsigned length;
+
     proto_tree_add_item(tree, hf_zbee_zcl_ias_ace_arm_mode, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
+    *offset += 1;
+
+    /* "Arm/Disarm Code" and "Zone ID" were added in ZCL revision 6;
+     * older devices do not send them. */
+    if (tvb_reported_length_remaining(tvb, *offset) <= 0)
+        return;
+
+    /* Retrieve "Arm/Disarm Code" field */
+    proto_tree_add_item_ret_length(tree, hf_zbee_zcl_ias_ace_arm_code, tvb, *offset, 1, ENC_NA | ENC_ZIGBEE, &length);
+    *offset += length;
+
+    /* Retrieve "Zone ID" field */
+    proto_tree_add_item(tree, hf_zbee_zcl_ias_ace_zone_id, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
     *offset += 1;
 
 } /*dissect_zcl_ias_ace_arm*/
@@ -360,6 +376,7 @@ dissect_zcl_ias_ace_bypass(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
     proto_item *zone_id_list = NULL;
     proto_tree *sub_tree = NULL;
     uint8_t num, i;
+    unsigned length;
 
     /* Retrieve "Number of Zones" field */
     num = tvb_get_uint8(tvb, *offset);
@@ -373,6 +390,12 @@ dissect_zcl_ias_ace_bypass(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
     for(i = 0; i < num; i++){
         proto_tree_add_item(sub_tree, hf_zbee_zcl_ias_ace_zone_id, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
         *offset += 1;
+    }
+
+    /* Retrieve "Arm/Disarm Code" field (ZCL revision 6 and later) */
+    if (tvb_reported_length_remaining(tvb, *offset) > 0) {
+        proto_tree_add_item_ret_length(tree, hf_zbee_zcl_ias_ace_arm_code, tvb, *offset, 1, ENC_NA | ENC_ZIGBEE, &length);
+        *offset += length;
     }
 } /*dissect_zcl_ias_ace_bypass*/
 
@@ -530,7 +553,7 @@ dissect_zcl_ias_ace_set_bypassed_zone_list(tvbuff_t *tvb, proto_tree *tree, unsi
 
     if (length > 0) {
         proto_tree *subtree;
-        subtree = proto_item_add_subtree(tree, ett_zbee_zcl_ias_ace_bypassed_zone_list);
+        subtree = proto_tree_add_subtree(tree, tvb, *offset, -1, ett_zbee_zcl_ias_ace_bypassed_zone_list, NULL, "Zone ID List");
 
         for (size_t i = 0; i < length; i++) {
             /* Retrieve "Zone ID n" field */
@@ -559,7 +582,7 @@ dissect_zcl_ias_ace_bypassed_res(tvbuff_t *tvb, proto_tree *tree, unsigned *offs
 
     if (length > 0) {
         proto_tree *subtree;
-        subtree = proto_item_add_subtree(tree, ett_zbee_zcl_ias_ace_bypassed_resp_list);
+        subtree = proto_tree_add_subtree(tree, tvb, *offset, -1, ett_zbee_zcl_ias_ace_bypassed_resp_list, NULL, "Zone ID List");
 
         for (size_t i = 0; i < length; i++) {
             /* Retrieve "Bypass Result for Zone ID n" field */
@@ -595,12 +618,14 @@ dissect_zcl_ias_ace_get_zone_status_res(tvbuff_t *tvb, proto_tree *tree, unsigne
 
     if (length > 0) {
         proto_tree *subtree;
-        subtree = proto_item_add_subtree(tree, ett_zbee_zcl_ias_ace_get_zone_status_resp_list);
+        subtree = proto_tree_add_subtree(tree, tvb, *offset, -1, ett_zbee_zcl_ias_ace_get_zone_status_resp_list, NULL, "Zone ID List");
 
         for (size_t i = 0; i < length; i++) {
-            /* Retrieve "Bypass Result for Zone ID n" field */
+            /* Retrieve "Zone ID" and "Zone Status" fields */
             proto_tree_add_item(subtree, hf_zbee_zcl_ias_ace_zone_id, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
             *offset += 1;
+            proto_tree_add_item(subtree, hf_zbee_zcl_ias_ace_zone_status, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
+            *offset += 2;
         }
     }
 } /*dissect_zcl_ias_ace_get_zone_status_res */
@@ -652,6 +677,8 @@ dissect_zcl_ias_ace_get_zone_id_map_res(tvbuff_t *tvb, proto_tree *tree, unsigne
 static void
 dissect_zcl_ias_ace_get_zone_info_res(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
 {
+   unsigned length;
+
    /* Retrieve "Zone ID" field */
    proto_tree_add_item(tree, hf_zbee_zcl_ias_ace_zone_id, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
    *offset += 1;
@@ -661,8 +688,14 @@ dissect_zcl_ias_ace_get_zone_info_res(tvbuff_t *tvb, proto_tree *tree, unsigned 
    *offset += 2;
 
    /* Retrieve "IEEE Address" field */
-   proto_tree_add_item(tree, hf_zbee_zcl_ias_ace_ieee_add, tvb, *offset, 8, ENC_NA);
+   proto_tree_add_item(tree, hf_zbee_zcl_ias_ace_ieee_add, tvb, *offset, 8, ENC_LITTLE_ENDIAN);
    *offset += 8;
+
+   /* Retrieve "Zone Label" field (ZCL revision 6 and later) */
+   if (tvb_reported_length_remaining(tvb, *offset) > 0) {
+       proto_tree_add_item_ret_length(tree, hf_zbee_zcl_ias_ace_zone_label, tvb, *offset, 1, ENC_NA | ENC_ZIGBEE, &length);
+       *offset += length;
+   }
 
 } /*dissect_zcl_ias_ace_get_zone_info_res*/
 
@@ -706,7 +739,7 @@ proto_register_zbee_zcl_ias_ace(void)
             0x0, NULL, HFILL } },
 
         { &hf_zbee_zcl_ias_ace_ieee_add,
-            { "IEEE Address", "zbee_zcl_sas.ias_ace.ieee_add", FT_BYTES, BASE_NONE, NULL,
+            { "IEEE Address", "zbee_zcl_sas.ias_ace.ieee_add", FT_EUI64, BASE_NONE, NULL,
             0x0, NULL, HFILL } },
 
         { &hf_zbee_zcl_ias_ace_srv_rx_cmd_id,
@@ -738,7 +771,7 @@ proto_register_zbee_zcl_ias_ace(void)
             0x0, NULL, HFILL } },
 
         { &hf_zbee_zcl_ias_ace_zone_audible_notif,
-          { "Audible Notification", "zbee_zcl_sas.ias_ace.cmd.zone_audible_notif", FT_UINT16, BASE_HEX, VALS(audible_notif_values),
+          { "Audible Notification", "zbee_zcl_sas.ias_ace.cmd.zone_audible_notif", FT_UINT8, BASE_HEX, VALS(audible_notif_values),
             0x0, NULL, HFILL } },
 
         { &hf_zbee_zcl_ias_ace_zone_label,
@@ -759,6 +792,10 @@ proto_register_zbee_zcl_ias_ace(void)
 
         { &hf_zbee_zcl_ias_ace_number_of_zones,
           { "Number of Zones", "zbee_zcl_sas.ias_ace.cmd.number_of_zones", FT_UINT8, BASE_DEC, NULL,
+            0x0, NULL, HFILL } },
+
+        { &hf_zbee_zcl_ias_ace_arm_code,
+          { "Arm/Disarm Code", "zbee_zcl_sas.ias_ace.cmd.arm_code", FT_UINT_STRING, BASE_NONE, NULL,
             0x0, NULL, HFILL } },
 
         { &hf_zbee_zcl_ias_ace_zone_status_complete,
@@ -839,6 +876,15 @@ void proto_reg_handoff_zbee_zcl_ias_wd(void);
 static void dissect_zcl_ias_wd_start_warning            (tvbuff_t *tvb, proto_tree *tree, unsigned *offset);
 static void dissect_zcl_ias_wd_squawk                   (tvbuff_t *tvb, proto_tree *tree, unsigned *offset);
 
+/* Strobe Level Values */
+static const value_string strobe_level_values[] = {
+  { 0, "Low" },
+  { 1, "Medium" },
+  { 2, "High" },
+  { 3, "Very High" },
+  { 0, NULL }
+};
+
 /* Private functions prototype */
 
 /*************************/
@@ -853,6 +899,8 @@ static int hf_zbee_zcl_ias_wd_strobe_2bit;
 static int hf_zbee_zcl_ias_wd_squawk_mode;
 static int hf_zbee_zcl_ias_wd_strobe_1bit;
 static int hf_zbee_zcl_ias_wd_warning_duration;
+static int hf_zbee_zcl_ias_wd_strobe_duty_cycle;
+static int hf_zbee_zcl_ias_wd_strobe_level;
 static int hf_zbee_zcl_ias_wd_squawk_level;
 static int hf_zbee_zcl_ias_wd_srv_rx_cmd_id;
 
@@ -997,6 +1045,17 @@ dissect_zcl_ias_wd_start_warning(tvbuff_t *tvb, proto_tree *tree, unsigned *offs
     proto_tree_add_item(tree, hf_zbee_zcl_ias_wd_warning_duration, tvb, *offset, 2, ENC_LITTLE_ENDIAN);
     *offset += 2;
 
+    /* Strobe Duty Cycle and Strobe Level are only present in ZCL revision 6 and later */
+    if (tvb_reported_length_remaining(tvb, *offset) >= 2) {
+        /* Retrieve "Strobe Duty Cycle" field */
+        proto_tree_add_item(tree, hf_zbee_zcl_ias_wd_strobe_duty_cycle, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
+        *offset += 1;
+
+        /* Retrieve "Strobe Level" field */
+        proto_tree_add_item(tree, hf_zbee_zcl_ias_wd_strobe_level, tvb, *offset, 1, ENC_LITTLE_ENDIAN);
+        *offset += 1;
+    }
+
 } /*dissect_zcl_ias_wd_start_warning*/
 
 
@@ -1079,6 +1138,14 @@ proto_register_zbee_zcl_ias_wd(void)
 
         { &hf_zbee_zcl_ias_wd_warning_duration,
             { "Warning Duration", "zbee_zcl_sas.ias_wd.warning_duration", FT_UINT16, BASE_HEX, NULL,
+            0x0, NULL, HFILL } },
+
+        { &hf_zbee_zcl_ias_wd_strobe_duty_cycle,
+            { "Strobe Duty Cycle", "zbee_zcl_sas.ias_wd.strobe_duty_cycle", FT_UINT8, BASE_DEC, NULL,
+            0x0, "Duty cycle in units of 10 percent", HFILL } },
+
+        { &hf_zbee_zcl_ias_wd_strobe_level,
+            { "Strobe Level", "zbee_zcl_sas.ias_wd.strobe_level", FT_UINT8, BASE_DEC, VALS(strobe_level_values),
             0x0, NULL, HFILL } },
 
         { &hf_zbee_zcl_ias_wd_squawk_level,
