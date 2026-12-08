@@ -1019,6 +1019,8 @@ typedef struct _xcp_message {
     wmem_array_t *                  current_daqs;
 
     unsigned int                    endianess;
+    uint32_t                        addr_granularity;
+    struct _xcp_odt                *dto_odt;
 } xcp_message_t;
 
 #define INIT_XCP_MESSAGE_T(X) \
@@ -1033,7 +1035,9 @@ typedef struct _xcp_message {
     (X)->current_daq_list_number = 0xffffffff; \
     (X)->number_of_daqs = 0; \
     (X)->current_daqs = NULL; \
-    (X)->endianess = ENC_LITTLE_ENDIAN;
+    (X)->endianess = ENC_LITTLE_ENDIAN; \
+    (X)->addr_granularity = 0; \
+    (X)->dto_odt = NULL;
 
 typedef struct _xcp_stream {
     xcp_message_t                  *last_m2s;
@@ -1973,12 +1977,16 @@ dissect_xcp_m2s(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t of
         break;
 
     case XCP_CMD_UNLOCK: {
-        proto_tree_add_item(xcp_tree, hf_xcp_unlock_length_of_key, tvb, offset, 1, ENC_NA);
+        uint32_t key_length;
+        proto_tree_add_item_ret_uint(xcp_tree, hf_xcp_unlock_length_of_key, tvb, offset, 1, ENC_NA, &key_length);
         offset += 1;
 
-        uint32_t key_length = max_length - (offset - offset_orig);
-        proto_tree_add_item(xcp_tree, hf_xcp_unlock_key, tvb, offset, key_length, ENC_NA);
-        offset += key_length;
+        /* max_length is -1 for XCP over CAN, so use the length in the packet. */
+        key_length = MIN(key_length, tvb_captured_length_remaining(tvb, offset));
+        if (key_length > 0) {
+            proto_tree_add_item(xcp_tree, hf_xcp_unlock_key, tvb, offset, key_length, ENC_NA);
+            offset += key_length;
+        }
     }
         break;
 
@@ -2822,6 +2830,14 @@ dissect_xcp_s2m(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t of
     proto_tree_add_item_ret_uint(xcp_tree, hf_xcp_pid_s2m, tvb, offset, 1, ENC_NA, &pid);
     offset += 1;
 
+    /* The PID to ODT map changes during the capture: remember on the first
+     * pass which ODT this packet belongs to, later passes reuse it. */
+    if (!PINFO_FD_VISITED(pinfo) && pid != XCP_PID_RES &&
+            stream->pid_map != NULL && wmem_map_contains(stream->pid_map, GUINT_TO_POINTER(pid))) {
+        message->dto_odt = (xcp_odt_t *)wmem_map_lookup(stream->pid_map, GUINT_TO_POINTER(pid));
+    }
+    bool dto_odt_found = message->dto_odt != NULL;
+
     if (pid == XCP_PID_RES) {
 
         if (message != NULL && message->peer_message != NULL && message->peer_message->cmd != XCP_MESSAGE_CMD_UNKNOWN) {
@@ -3022,12 +3038,16 @@ dissect_xcp_s2m(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t of
             break;
 
         case XCP_CMD_GET_SEED: {
-            proto_tree_add_item(xcp_tree, hf_xcp_get_seed_length_of_seed, tvb, offset, 1, ENC_NA);
+            uint32_t seed_length;
+            proto_tree_add_item_ret_uint(xcp_tree, hf_xcp_get_seed_length_of_seed, tvb, offset, 1, ENC_NA, &seed_length);
             offset += 1;
 
-            uint32_t seed_length = max_length - (offset - offset_orig);
-            proto_tree_add_item(xcp_tree, hf_xcp_get_seed_seed, tvb, offset, seed_length, ENC_NA);
-            offset += seed_length;
+            /* max_length is -1 for XCP over CAN, so use the length in the packet. */
+            seed_length = MIN(seed_length, tvb_captured_length_remaining(tvb, offset));
+            if (seed_length > 0) {
+                proto_tree_add_item(xcp_tree, hf_xcp_get_seed_seed, tvb, offset, seed_length, ENC_NA);
+                offset += seed_length;
+            }
         }
             break;
 
@@ -3543,8 +3563,8 @@ dissect_xcp_s2m(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t of
             proto_tree_add_expert_remaining(xcp_tree, pinfo, &ei_xcp_not_implemented, tvb, offset);
             col_append_str(pinfo->cinfo, COL_INFO, "   *** NOT IMPLEMENTED YET ***");
         }
-    } else if (stream->pid_map != NULL && wmem_map_contains(stream->pid_map, GUINT_TO_POINTER(pid))) {
-        xcp_odt_t *odt = (xcp_odt_t *)wmem_map_lookup(stream->pid_map, GUINT_TO_POINTER(pid));
+    } else if (dto_odt_found) {
+        xcp_odt_t *odt = message->dto_odt;
 
         if (odt != NULL && odt->current_odt_entries != NULL && odt->number_of_odt_entries <= wmem_array_get_count(odt->current_odt_entries)) {
             col_append_str(pinfo->cinfo, COL_INFO, "XCP S->M: DAQ:");
@@ -3647,15 +3667,26 @@ dissect_xcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, xcp_stream_t *s
     col_clear(pinfo->cinfo, COL_INFO);
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "XCP");
 
-    message_info = (xcp_message_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_xcp, 0);
+    /* A frame can hold several PDUs: one frame-wide map, keyed by where the
+     * PDU starts in the data source, holds the message of each of them. */
+    wmem_map_t *frame_messages = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_xcp, 0);
+    if (!frame_messages) {
+        frame_messages = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_xcp, 0, frame_messages);
+    }
+    void *message_key = GUINT_TO_POINTER((unsigned)tvb_raw_offset(tvb));
+    message_info = (xcp_message_t *)wmem_map_lookup(frame_messages, message_key);
     if (!message_info) {
         message_info = wmem_new0(wmem_file_scope(), xcp_message_t);
         INIT_XCP_MESSAGE_T(message_info);
         message_info->endianess = stream->endianess;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_xcp, 0, message_info);
+        message_info->addr_granularity = stream->addr_granularity;
+        wmem_map_insert(frame_messages, message_key, message_info);
     }
-    /* The byte order is stream state; later passes use what the first pass saw. */
+    /* The byte order and the address granularity are stream state; later
+     * passes use what the first pass saw. */
     stream->endianess = message_info->endianess;
+    stream->addr_granularity = message_info->addr_granularity;
 
     ti_root = proto_tree_add_item(tree, proto_xcp, tvb, 0, -1, ENC_NA);
     xcp_tree = proto_item_add_subtree(ti_root, ett_xcp);
