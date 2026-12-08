@@ -360,6 +360,8 @@ expert_field ei_xmpp_field_unexpected_value;
 expert_field ei_xmpp_unknown_attribute;
 expert_field ei_xmpp_required_attribute;
 
+#define XMPP_MAX_DESEGMENT (256U * 1024U)
+
 static dissector_handle_t xmpp_handle;
 
 static dissector_handle_t xml_handle;
@@ -412,7 +414,11 @@ dissect_xmpp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
                 last_char = tvb_get_uint8(tvb, indx);
             }
 
-            if ((indx >= 0) && (last_char != '>'))
+            /* Stop asking for more segments once this much has been
+             * collected, because every segment makes TCP rebuild the
+             * whole buffer. What is there is dissected as it is. */
+            if ((indx >= 0) && (last_char != '>') &&
+                tvb_reported_length(tvb) < XMPP_MAX_DESEGMENT)
             {
                 pinfo->desegment_len = DESEGMENT_ONE_MORE_SEGMENT;
                 return tvb_captured_length(tvb);
