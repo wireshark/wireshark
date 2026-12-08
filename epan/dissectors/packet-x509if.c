@@ -1130,15 +1130,19 @@ unsigned
 dissect_x509if_Refinement(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // Refinement -> Refinement/and -> Refinement
   increment_dissection_depth_by_n(actx->pinfo, 2);
-  /* Stop before the dissection depth limit, which asserts. */
+  /* Stop before the dissection depth limit, which asserts. Skip the
+   * rest instead of throwing so that the generated code restores the
+   * depth. */
   if (actx->pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
-    expert_add_info(actx->pinfo, tree, &ei_x509if_nested_too_deep);
-    THROW(ReportedBoundsError);
-  }
-
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_x509if_nested_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
   offset = dissect_ber_choice(actx, tree, tvb, offset,
                                  Refinement_choice, hf_index, ett_x509if_Refinement,
                                  NULL);
+
+  }
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 2);
   return offset;
@@ -1587,15 +1591,19 @@ unsigned
 dissect_x509if_ContextCombination(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // ContextCombination -> ContextCombination/and -> ContextCombination
   increment_dissection_depth_by_n(actx->pinfo, 2);
-  /* Stop before the dissection depth limit, which asserts. */
+  /* Stop before the dissection depth limit, which asserts. Skip the
+   * rest instead of throwing so that the generated code restores the
+   * depth. */
   if (actx->pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
-    expert_add_info(actx->pinfo, tree, &ei_x509if_nested_too_deep);
-    THROW(ReportedBoundsError);
-  }
-
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_x509if_nested_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
   offset = dissect_ber_choice(actx, tree, tvb, offset,
                                  ContextCombination_choice, hf_index, ett_x509if_ContextCombination,
                                  NULL);
+
+  }
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 2);
   return offset;
@@ -1718,15 +1726,19 @@ unsigned
 dissect_x509if_AttributeCombination(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   // AttributeCombination -> AttributeCombination/and -> AttributeCombination
   increment_dissection_depth_by_n(actx->pinfo, 2);
-  /* Stop before the dissection depth limit, which asserts. */
+  /* Stop before the dissection depth limit, which asserts. Skip the
+   * rest instead of throwing so that the generated code restores the
+   * depth. */
   if (actx->pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
-    expert_add_info(actx->pinfo, tree, &ei_x509if_nested_too_deep);
-    THROW(ReportedBoundsError);
-  }
-
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_x509if_nested_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
   offset = dissect_ber_choice(actx, tree, tvb, offset,
                                  AttributeCombination_choice, hf_index, ett_x509if_AttributeCombination,
                                  NULL);
+
+  }
+
 
   decrement_dissection_depth_by_n(actx->pinfo, 2);
   return offset;

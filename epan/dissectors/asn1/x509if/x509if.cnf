@@ -327,25 +327,37 @@ DistinguishedName B "2.16.840.1.101.2.2.1.188" "id-at-primaryMember"
 #.FN_BODY AttributeTypeAndDistinguishedValue/valuesWithContext/_item/distingAttrValue
   offset=call_ber_oid_callback(actx->external.direct_reference, tvb, offset, actx->pinfo, tree, NULL);
 
-#.FN_HDR Refinement
-  /* Stop before the dissection depth limit, which asserts. */
+#.FN_BODY Refinement
+  /* Stop before the dissection depth limit, which asserts. Skip the
+   * rest instead of throwing so that the generated code restores the
+   * depth. */
   if (actx->pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
-    expert_add_info(actx->pinfo, tree, &ei_x509if_nested_too_deep);
-    THROW(ReportedBoundsError);
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_x509if_nested_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
+%(DEFAULT_BODY)s
   }
 
-#.FN_HDR ContextCombination
-  /* Stop before the dissection depth limit, which asserts. */
+#.FN_BODY ContextCombination
+  /* Stop before the dissection depth limit, which asserts. Skip the
+   * rest instead of throwing so that the generated code restores the
+   * depth. */
   if (actx->pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
-    expert_add_info(actx->pinfo, tree, &ei_x509if_nested_too_deep);
-    THROW(ReportedBoundsError);
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_x509if_nested_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
+%(DEFAULT_BODY)s
   }
 
-#.FN_HDR AttributeCombination
-  /* Stop before the dissection depth limit, which asserts. */
+#.FN_BODY AttributeCombination
+  /* Stop before the dissection depth limit, which asserts. Skip the
+   * rest instead of throwing so that the generated code restores the
+   * depth. */
   if (actx->pinfo->dissection_depth + 16 >= prefs.gui_max_tree_depth) {
-    expert_add_info(actx->pinfo, tree, &ei_x509if_nested_too_deep);
-    THROW(ReportedBoundsError);
+    proto_tree_add_expert_remaining(tree, actx->pinfo, &ei_x509if_nested_too_deep, tvb, offset);
+    offset = tvb_reported_length(tvb);
+  } else {
+%(DEFAULT_BODY)s
   }
 
 #.FN_BODY RelativeDistinguishedName
