@@ -165119,6 +165119,30 @@ class TestDissectZbeeNwkGp:
         assert outputs[0][0] == '21\tData, GPD Src ID: 0x11223344\t10'
         assert outputs[0][-1] == '126\tData, Endpoint: 1\t10'
 
+    def test_zbee_nwk_gp_key_learnt_later(self, cmd_tshark, features, capture_file, test_env):
+        '''zbee_nwk_gp_keys.pcapng.gz: frame 1 is encrypted with a GPD
+        key that frame 2 (Commissioning) carries in the clear; frame 3 is
+        encrypted with it again. Real AES-CCM, made-up key. A key is
+        used from the frame that taught it on: frame 1 stays an
+        undecrypted data frame with one pass and with -2 (it was
+        decrypted on the second pass, as Move Up), frame 3 is decrypted
+        as Move Up. Frame 4 has the reserved Application ID 3 with
+        security level 3: it has no MIC size, so it is not decrypted
+        (any key used to "decrypt" it) and stays data.'''
+        if not features.have_gcrypt_1_10:
+            pytest.skip('Requires libgcrypt.')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('zbee_nwk_gp_keys.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.info', '-edata.len',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout.splitlines() == [
+                '1\tData, GPD Src ID: 0x11223344\t2',
+                '2\tCommissioning\t',
+                '3\tMove Up\t',
+                '4\tData\t12',
+            ]
+
 
 class TestDissectZbeeSecurity:
     '''ZigBee security (packet-zbee-security.c) from the synthetic capture
