@@ -166539,6 +166539,40 @@ class TestDissectZbeeZclSe:
                 '-E', 'aggregator=,')
         assert lines == ['1,2,3']
 
+    def test_zbee_zcl_se_fixes(self, cmd_tshark, capture_file, test_env):
+        '''zbee_zcl_se_fixes.pcapng.gz: the calendar year is a 16 bit field
+        (2022 and 1999, frame 1) that a display filter can compare with
+        2022, the Change Debt label is a length-prefixed string (frame 2),
+        Publish Top Up Log and Publish Debt Log decode all 31 entries
+        (30 ett subtrees, frames 3 and 4), Publish Event Log all 101
+        (100 ett subtrees, frame 5), and Key Establishment Initiate and
+        Terminate to the server without payload are not malformed (frames
+        6 and 7). One pass and -2.'''
+        cap = capture_file('zbee_zcl_se_fixes.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Y', 'zbee_zcl_se.calendar.date.year == 2022',
+                    '-Tfields', '-eframe.number', '-ezbee_zcl_se.calendar.date.year',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['1\t2022,1999']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Tfields', '-eframe.number',
+                    '-ezbee_zcl_se.pp.change_debt.debt_label',
+                    '-e_ws.malformed', '-e_ws.expert',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows] == ['1', '2', '3', '4', '5', '6', '7']
+            assert rows[1][1] == '44:65:62:74:31'
+            assert all(r[2:] == ['', ''] for r in rows)
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-V',
+                ), encoding='utf-8', env=test_env)
+            lines = [line.strip() for line in stdout.splitlines()]
+            assert 'TopUp Log 31' in lines
+            assert 'Debt Log 31' in lines
+            assert 'Event Log 101, Event ID: 0x1064' in lines
+            assert len([x for x in lines if x.startswith('Event Log ')]) == 101
+
 
 class TestDissectZbeeZdpBinding:
     CAP = 'zbee_zdp_binding_coverage.pcap.gz'
