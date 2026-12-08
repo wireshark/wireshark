@@ -672,25 +672,24 @@ dissect_zbee_nwk_full(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void 
                         if (map_rec) nwk_hints->map_rec = map_rec;
                     }
                 } /* (!pinfo->fd->visited) */
-                else {
-                    if (nwk_hints && nwk_hints->map_rec ) {
-                        /* Display inferred source address info */
-                        ti = proto_tree_add_eui64(nwk_tree, hf_zbee_nwk_src64, tvb, offset, 0,
-                                                  nwk_hints->map_rec->addr64);
-                        proto_item_set_generated(ti);
-                        ti = proto_tree_add_eui64(nwk_tree, hf_zbee_nwk_addr64, tvb, offset, 0, nwk_hints->map_rec->addr64);
-                        proto_item_set_generated(ti);
-                        proto_item_set_hidden(ti);
 
-                        if ( nwk_hints->map_rec->start_fnum ) {
-                            ti = proto_tree_add_uint(nwk_tree, hf_zbee_nwk_src64_origin, tvb, 0, 0,
-                                                     nwk_hints->map_rec->start_fnum);
-                        }
-                        else {
-                            ti = proto_tree_add_uint_format_value(nwk_tree, hf_zbee_nwk_src64_origin, tvb, 0, 0, 0, "Pre-configured");
-                        }
-                        proto_item_set_generated(ti);
+                /* Display inferred source address info on every pass */
+                if (nwk_hints && nwk_hints->map_rec ) {
+                    ti = proto_tree_add_eui64(nwk_tree, hf_zbee_nwk_src64, tvb, offset, 0,
+                                              nwk_hints->map_rec->addr64);
+                    proto_item_set_generated(ti);
+                    ti = proto_tree_add_eui64(nwk_tree, hf_zbee_nwk_addr64, tvb, offset, 0, nwk_hints->map_rec->addr64);
+                    proto_item_set_generated(ti);
+                    proto_item_set_hidden(ti);
+
+                    if ( nwk_hints->map_rec->start_fnum ) {
+                        ti = proto_tree_add_uint(nwk_tree, hf_zbee_nwk_src64_origin, tvb, 0, 0,
+                                                 nwk_hints->map_rec->start_fnum);
                     }
+                    else {
+                        ti = proto_tree_add_uint_format_value(nwk_tree, hf_zbee_nwk_src64_origin, tvb, 0, 0, 0, "Pre-configured");
+                    }
+                    proto_item_set_generated(ti);
                 }
             }
 
