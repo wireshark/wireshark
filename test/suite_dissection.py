@@ -166193,6 +166193,20 @@ class TestDissectZbeeZclMisc:
         assert len(names) == 54
         assert {'Attribute: AbsMaxCoolSetpointLimit (0x0006)', 'Attribute: AbsMaxHeatSetpointLimit (0x0004)', 'Attribute: AbsMinCoolSetpointLimit (0x0005)', 'Attribute: AbsMinHeatSetpointLimit (0x0003)'} <= names
 
+    def test_zbee_zcl_misc_fixes(self, cmd_tshark, capture_file, test_env):
+        '''zbee-zcl-misc_fixes.pcapng.gz: the Amount of a thermostat
+        Setpoint Raise/Lower is in steps of 0.1 degrees Celsius: the
+        amounts 15, -25 and 0 are 1.5, -2.5 and 0 (they were divided by
+        100). One pass and -2.'''
+        cap = capture_file('zbee-zcl-misc_fixes.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Tfields', '-eframe.number',
+                    '-ezbee_zcl_hvac.thermostat.amount', '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert [line.split('\t') for line in stdout.splitlines()] == [
+                ['1', '1.5', ''], ['2', '-2.5', ''], ['3', '0', '']]
+
 
 class TestDissectZbeeZclProtoIface:
     '''ZigBee ZCL Generic Tunnel cluster (0x0600) from the synthetic capture
