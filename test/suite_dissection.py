@@ -165553,6 +165553,44 @@ class TestDissectZbeeZcl:
             '496\t\t\t0x00,0x01,0x02,0x03',
         ]
 
+    def test_zbee_zcl_fixes(self, cmd_tshark, capture_file, test_env):
+        '''zbee-zcl_fixes.pcapng.gz: frame 1 is one SCoP segment with two ZCL
+        PDUs, a truncated 15 level array (malformed) and then a two level
+        array, which still decodes without the nesting limit expert info
+        (the nesting counter is reset for each ZCL PDU). The 64-bit signed
+        integer is shown as -2 (frame 2) and 5000000000 (frame 3).
+        Read and Write Attributes Structured put the attribute id and the
+        indexes into the Selector subtree (frames 4 and 5).
+        One pass and -2 give the same result.'''
+        cap = capture_file('zbee-zcl_fixes.pcapng.gz')
+        outputs = []
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Y', 'frame.number == 1',
+                    '-Tfields', '-ezbee_zcl.attr.array.elements_num', '-ezbee_zcl.too_deep',
+                ), encoding='utf-8', env=test_env)
+            elements, _, too_deep = stdout.rstrip('\n').partition('\t')
+            assert elements.split(',') == ['1'] * 16 + ['2']
+            assert too_deep == ''
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-V', '-O', 'zbee_zcl',
+                ), encoding='utf-8', env=test_env)
+            outputs.append(stdout)
+            lines = [line.strip() for line in stdout.splitlines()]
+            assert 'Attribute Field, Int: -2' in lines
+            assert 'Int64: -2' in lines
+            assert 'Attribute Field, Int: 5000000000' in lines
+            start = lines.index('Command: Read Attributes Structured (0x0e)')
+            assert lines[start + 1:start + 9] == [
+                'Selector', 'Attribute: 0x0001', 'Indicator: 2', 'Indicator: 7',
+                'Indicator: 8', 'Selector', 'Attribute: 0x0002', 'Indicator: 0']
+            start = lines.index('Command: Write Attributes Structured (0x0f)')
+            assert lines[start + 1:start + 8] == [
+                'Attribute Record, Uint8: 5', 'Selector', 'Attribute: 0x0001',
+                'Indicator: 1', 'Indicator: 3',
+                'Data Type: 8-Bit Unsigned Integer (0x20)', 'Uint8: 5 (0x05)']
+        assert outputs[0] == outputs[1]
+
 
 class TestDissectZbeeZclClosures:
     CAP = 'zbee-zcl-closures_coverage.pcap.gz'
