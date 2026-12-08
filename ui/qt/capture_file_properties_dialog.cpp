@@ -356,7 +356,7 @@ QString CaptureFilePropertiesDialog::summaryToHtml()
             // capture HW
             out << table_row_begin
                 << table_vheader_tmpl.arg(tr("Hardware"))
-                << table_data_tmpl.arg(capture_hardware)
+                << table_data_tmpl.arg(capture_hardware.toHtmlEscaped())
                 << table_row_end;
 
             QString capture_os(unknown);
@@ -367,7 +367,7 @@ QString CaptureFilePropertiesDialog::summaryToHtml()
             }
             out << table_row_begin
                 << table_vheader_tmpl.arg(tr("OS"))
-                << table_data_tmpl.arg(capture_os)
+                << table_data_tmpl.arg(capture_os.toHtmlEscaped())
                 << table_row_end;
 
             QString capture_app(unknown);
@@ -378,7 +378,7 @@ QString CaptureFilePropertiesDialog::summaryToHtml()
             }
             out << table_row_begin
                 << table_vheader_tmpl.arg(tr("Application"))
-                << table_data_tmpl.arg(capture_app)
+                << table_data_tmpl.arg(capture_app.toHtmlEscaped())
                 << table_row_end;
         }
 
@@ -435,10 +435,10 @@ QString CaptureFilePropertiesDialog::summaryToHtml()
             QString interface_snaplen = tr("%1 bytes").arg(iface.snap);
 
             out << table_row_begin
-                << table_data_tmpl.arg(interface_name)
-                << table_data_tmpl.arg(interface_description)
+                << table_data_tmpl.arg(interface_name.toHtmlEscaped())
+                << table_data_tmpl.arg(interface_description.toHtmlEscaped())
                 << table_data_tmpl.arg(interface_drops)
-                << table_data_tmpl.arg(interface_cfilter)
+                << table_data_tmpl.arg(interface_cfilter.toHtmlEscaped())
                 << table_data_tmpl.arg(wtap_encap_description(iface.encap_type))
                 << table_data_tmpl.arg(interface_snaplen)
                 << table_row_end;
