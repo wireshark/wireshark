@@ -8342,19 +8342,6 @@ dissect_nds_request(tvbuff_t *tvb, packet_info *pinfo,
         request_value->nds_frag_num = nds_frag;
     }
 
-    /* If we have to handle a request condition, or have to
-       add to the Info column, we need to construct a protocol
-       tree.  If we already have a proto_tree, then wonderful.
-       If we don't, we need to build one. */
-    if (run_req_cond && !ncp_tree) {
-        proto_item *ti;
-
-        temp_tree = proto_tree_create_root(pinfo);
-        proto_tree_set_visible(temp_tree, false);
-        ti = proto_tree_add_item(temp_tree, proto_ncp, tvb, 0, -1, ENC_NA);
-        ncp_tree = proto_item_add_subtree(ti, ett_ncp);
-    }
-
     /* Get NDS Verb */
     if (nds_frag == 0xffffffff) {
         /* First fragment or only fragment. */
@@ -8395,6 +8382,21 @@ dissect_nds_request(tvbuff_t *tvb, packet_info *pinfo,
     } else {
         if (ncp_rec)
             col_add_fstr(pinfo->cinfo, COL_INFO, "C Continue NDS Fragment 0x%08x", nds_frag);
+    }
+
+    /* If we have to handle a request condition, or have to
+       add to the Info column, we need to construct a protocol
+       tree.  If we already have a proto_tree, then wonderful.
+       If we don't, we need to build one. Build it only here, just
+       before the cleanup is pushed, so that an exception thrown
+       above cannot leak it. */
+    if (run_req_cond && !ncp_tree) {
+        proto_item *ti;
+
+        temp_tree = proto_tree_create_root(pinfo);
+        proto_tree_set_visible(temp_tree, false);
+        ti = proto_tree_add_item(temp_tree, proto_ncp, tvb, 0, -1, ENC_NA);
+        ncp_tree = proto_item_add_subtree(ti, ett_ncp);
     }
 
     if (ncp_tree) {
