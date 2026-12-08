@@ -70,7 +70,7 @@ static void dissect_xcsl_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree
 
     unsigned     offset = 0;
     unsigned     length_remaining;
-    uint8_t      idx;
+    unsigned     idx;
     bool         request;
     uint8_t      par;
     char        *str;

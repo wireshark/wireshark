@@ -183198,12 +183198,12 @@ class TestDissectXcsl:
             '24\txcsl-1.0\t1010\t\tdial\t+31356871234',
         ]
 
-    def test_xcsl_item_counter_wraps(self, cmd_tshark, capture_file, test_env):
-        '''The item counter is 8 bits wide: after 256 items the next one
-        is decoded as the version again (an observation, not an error).'''
+    def test_xcsl_item_counter_does_not_wrap(self, cmd_tshark, capture_file, test_env):
+        '''The item counter is not limited to 8 bits: after 256 items the
+        next one is not decoded as the version again.'''
         lines = self.fields(cmd_tshark, capture_file, test_env,
                             'frame.number == 27', 'xcsl.protocol_version')
-        assert lines == ['xcsl-1.0,p253']
+        assert lines == ['xcsl-1.0']
 
 
 class TestDissectXdlc:
