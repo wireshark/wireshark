@@ -166360,6 +166360,41 @@ class TestDissectZbeeZclSas:
         assert len(names) == 1
         assert {'Attribute: Maximum Duration (0x0000)'} <= names
 
+    def test_zbee_zcl_sas_fixes(self, cmd_tshark, capture_file, test_env):
+        '''zbee-zcl-sas_fixes.pcapng.gz: IAS ACE Get Zone Status Response
+        records have a Zone Status after the Zone ID (frame 1); Arm shows
+        the Arm/Disarm Code and the Zone ID when they are there and is
+        valid without them (frames 2 and 3); Bypass shows an Arm/Disarm
+        Code after the zone list, or none (4 and 5); Get Zone Information
+        Response shows the EUI-64 and the Zone Label, which is optional
+        (6 and 7); IAS WD Start Warning shows Strobe Duty Cycle and
+        Strobe Level when the 2 bytes are present and is valid without
+        them (8 and 9). Nothing is malformed. One pass and -2.'''
+        cap = capture_file('zbee-zcl-sas_fixes.pcapng.gz')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', cap, '-Tfields', '-eframe.number',
+                    '-ezbee_zcl_sas.ias_ace.zone_id',
+                    '-ezbee_zcl_sas.ias_ace.cmd.zone_status',
+                    '-ezbee_zcl_sas.ias_ace.cmd.arm_code',
+                    '-ezbee_zcl_sas.ias_ace.cmd.zone_label',
+                    '-ezbee_zcl_sas.ias_ace.ieee_add',
+                    '-ezbee_zcl_sas.ias_wd.strobe_duty_cycle',
+                    '-ezbee_zcl_sas.ias_wd.strobe_level',
+                    '-e_ws.malformed',
+                ), encoding='utf-8', env=test_env)
+            assert [line.split('\t') for line in stdout.splitlines()] == [
+                ['1', '0x01,0x02', '0x0021,0x0004', '', '', '', '', '', ''],
+                ['2', '0x03', '', '1234', '', '', '', '', ''],
+                ['3', '', '', '', '', '', '', '', ''],
+                ['4', '0x01,0x02', '', '4321', '', '', '', '', ''],
+                ['5', '0x05', '', '', '', '', '', '', ''],
+                ['6', '0x01', '', '', 'Front door', '77:66:55:44:33:22:11:00', '', '', ''],
+                ['7', '0x02', '', '', '', '77:66:55:44:33:22:11:00', '', '', ''],
+                ['8', '', '', '', '', '', '5', '2', ''],
+                ['9', '', '', '', '', '', '', '', ''],
+            ]
+
 
 class TestDissectZbeeZclSe:
     '''ZigBee Smart Energy clusters (Price, DRLC, Metering, Messaging,
