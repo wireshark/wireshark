@@ -309,6 +309,7 @@ static int * const receipt_info_fields[] = {
 
 static expert_field ei_invalid_apdu_len;
 static expert_field ei_zvt_tlv_too_deep;
+static expert_field ei_zvt_tlv_len_invalid;
 
 #define ZVT_MAX_SUBSEQ_DEPTH 8
 
@@ -710,6 +711,13 @@ dissect_zvt_tlv_seq(tvbuff_t *tvb, int offset, uint16_t seq_max_len,
         if (data_len_bytes <= 0)
             break;
         offset += data_len_bytes;
+
+        /* the object must fit into the sequence that contains it, otherwise
+           nested sequences overlap and are dissected again and again */
+        if ((unsigned)(offset - offset_start) + data_len > seq_max_len) {
+            expert_add_info(pinfo, dat_obj_it, &ei_zvt_tlv_len_invalid);
+            break;
+        }
 
         /* set the sequence length now that we know it
            this way, we don't have to put the whole switch statement
@@ -1506,7 +1514,10 @@ proto_register_zvt(void)
                 EXPFILL }},
         { &ei_zvt_tlv_too_deep,
             { "zvt.tlv.too_deep", PI_MALFORMED, PI_ERROR,
-                "TLV subsequences nested too deeply", EXPFILL }}
+                "TLV subsequences nested too deeply", EXPFILL }},
+        { &ei_zvt_tlv_len_invalid,
+            { "zvt.tlv.len_invalid", PI_MALFORMED, PI_ERROR,
+                "TLV length exceeds the enclosing sequence", EXPFILL }}
     };
 
     apdu_table = g_hash_table_new(g_direct_hash, g_direct_equal);
