@@ -232,7 +232,7 @@ void proto_register_ain(void) {
     FT_UINT8, BASE_DEC, VALS(ain_nature_of_carrier_vals), 0xf0,
     NULL, HFILL } },
     { &hf_ain_nr_digits,
-    { "Number of Digits",  "ain.nature_of_carrier",
+    { "Number of Digits",  "ain.nr_digits",
     FT_UINT8, BASE_DEC, NULL, 0x0f,
     NULL, HFILL } },
     { &hf_ain_carrier_bcd_digits,
