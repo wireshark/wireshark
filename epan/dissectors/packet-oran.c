@@ -2384,19 +2384,19 @@ write_channel_section_info(proto_item *section_heading, packet_info *pinfo,
 
 /* Add a reserved field, and warn if value isn't 0 */
 /* TODO: maybe add a pref not to output expert warning if becomes too annoying? */
-static void add_reserved_field(proto_tree *tree, int hf, tvbuff_t *tvb, int offset, int len)
+static void add_reserved_field(proto_tree *tree, packet_info *pinfo, int hf, tvbuff_t *tvb, int offset, int len)
 {
     uint32_t reserved;
     proto_item *res_ti = proto_tree_add_item_ret_uint(tree, hf, tvb, offset, len, ENC_NA, &reserved);
     if (reserved != 0) {
-        expert_add_info_format(NULL, res_ti, &ei_oran_reserved_not_zero,
+        expert_add_info_format(pinfo, res_ti, &ei_oran_reserved_not_zero,
                                "reserved field saw value of 0x%x", reserved);
     }
 }
 
 /* 5.1.3.2.7 (real time control data / IQ data transfer message series identifier) */
 static void
-addPcOrRtcid(tvbuff_t *tvb, proto_tree *tree, unsigned *offset, int hf, uint16_t *eAxC, oran_tap_info *tap_info)
+addPcOrRtcid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, unsigned *offset, int hf, uint16_t *eAxC, oran_tap_info *tap_info)
 {
     /* Subtree */
     proto_item *oran_pcid_ti = proto_tree_add_item(tree, hf,
@@ -2409,7 +2409,7 @@ addPcOrRtcid(tvbuff_t *tvb, proto_tree *tree, unsigned *offset, int hf, uint16_t
     /* All parts of eAxC should be above 0, and should total 16 bits (breakdown controlled by preferences) */
     if (!((pref_du_port_id_bits > 0) && (pref_bandsector_id_bits > 0) && (pref_cc_id_bits > 0) && (pref_ru_port_id_bits > 0) &&
          ((pref_du_port_id_bits + pref_bandsector_id_bits + pref_cc_id_bits + pref_ru_port_id_bits) == 16))) {
-        expert_add_info(NULL, tree, &ei_oran_invalid_eaxc_bit_width);
+        expert_add_info(pinfo, tree, &ei_oran_invalid_eaxc_bit_width);
         *eAxC = 0;
         *offset += 2;
         return;
@@ -2456,7 +2456,7 @@ static uint32_t make_reassembly_id(uint32_t seqid, uint16_t eAxC, int direction)
 /* 5.1.3.2.8  ecpriSeqid (message identifier) */
 /* Return out info that may be used for sequence number analysis and reassembly */
 static int
-addSeqid(tvbuff_t *tvb, proto_tree *oran_tree, int offset, int plane, uint32_t *seq_id, proto_item **seq_id_ti,
+addSeqid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *oran_tree, int offset, int plane, uint32_t *seq_id, proto_item **seq_id_ti,
          uint32_t *subseqid, uint32_t *e)
 {
     /* Subtree */
@@ -2476,7 +2476,7 @@ addSeqid(tvbuff_t *tvb, proto_tree *oran_tree, int offset, int plane, uint32_t *
     /* radio-transport fragmentation not allowed for C-Plane messages */
     if (plane == ORAN_C_PLANE) {
         if (*e !=1 || *subseqid != 0) {
-            expert_add_info(NULL, seqIdItem, &ei_oran_radio_fragmentation_c_plane);
+            expert_add_info(pinfo, seqIdItem, &ei_oran_radio_fragmentation_c_plane);
         }
     }
 
@@ -2638,7 +2638,7 @@ static int dissect_bfwCompParam(tvbuff_t *tvb, proto_tree *tree, packet_info *pi
     switch (*bfw_comp_method) {
         case COMP_BLOCK_FP:     /* block floating point */
             /* 4 reserved bits +  exponent */
-            add_reserved_field(bfwcompparam_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+            add_reserved_field(bfwcompparam_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
             proto_tree_add_item_ret_uint(bfwcompparam_tree, hf_oran_exponent,
                                          tvb, offset, 1, ENC_BIG_ENDIAN, exponent);
             proto_item_append_text(bfwcompparam_ti, " exponent=%u", *exponent);
@@ -2672,7 +2672,7 @@ static int dissect_bfwCompParam(tvbuff_t *tvb, proto_tree *tree, packet_info *pi
             /* activeBeamspaceCoefficientMask */
             offset = dissect_active_beamspace_coefficient_mask(tvb, bfwcompparam_tree, offset, num_trx_entries, trx_entries);
             /* reserved (4 bits) + exponent (4 bits) */
-            add_reserved_field(bfwcompparam_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+            add_reserved_field(bfwcompparam_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
             proto_tree_add_item_ret_uint(bfwcompparam_tree, hf_oran_exponent, tvb, offset, 1, ENC_BIG_ENDIAN, exponent);
             offset += 1;
             *bfw_comp_method = COMP_BLOCK_FP;
@@ -2999,7 +2999,7 @@ static int dissect_ciCompParam(tvbuff_t *tvb, proto_tree *tree, packet_info *pin
     /* Contents differ by compression method */
     switch (comp_meth) {
         case COMP_BLOCK_FP:
-            add_reserved_field(cicompparam_tree, hf_oran_reserved_4bits, tvb, bit_offset/8, 1);
+            add_reserved_field(cicompparam_tree, pinfo, hf_oran_reserved_4bits, tvb, bit_offset/8, 1);
             proto_tree_add_item_ret_uint(cicompparam_tree, hf_oran_exponent,
                                          tvb, bit_offset/8, 1, ENC_BIG_ENDIAN, &ci_exponent);
             *exponent = ci_exponent;
@@ -3211,7 +3211,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
         }
         else {
             /* reserved (1 bit) */
-            add_reserved_field(c_section_tree, hf_oran_reserved_bit5, tvb, offset, 1);
+            add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_bit5, tvb, offset, 1);
         }
 
         /* startPrbx and numPrbx */
@@ -3322,7 +3322,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
         switch (sectionType) {
             case SEC_C_UNUSED_RB:    /* Section Type 0 - Table 7.4.2-1 */
                 /* reserved (15 bits) */
-                add_reserved_field(c_section_tree, hf_oran_reserved_15bits, tvb, offset, 2);
+                add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_15bits, tvb, offset, 2);
                 offset += 2;
                 break;
 
@@ -3349,7 +3349,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 offset += 3;
 
                 /* reserved (8 bits) */
-                add_reserved_field(c_section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
 
                 /* beamId might get invalidated by e.g., ext-6, ext-11, so unused value will still be shown here.. */
@@ -3456,7 +3456,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             }
             case SEC_C_REQUEST_RRM_MEAS:   /* Section Type 11 - Request RRM Measurements */
                 /* Reserved (15 bits) */
-                add_reserved_field(c_section_tree, hf_oran_reserved_15bits, tvb, offset, 2);
+                add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_15bits, tvb, offset, 2);
                 offset += 2;
                 break;
 
@@ -3474,7 +3474,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
         proto_tree_add_item(c_section_tree, hf_oran_regularizationFactor, tvb, offset, 2, ENC_BIG_ENDIAN);
         offset += 2;
         /* reserved (4 bits) */
-        add_reserved_field(c_section_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+        add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
         /* rb ("Value=0 shall be set") */
         rb_ti = proto_tree_add_item_ret_uint(c_section_tree, hf_oran_rb, tvb, offset, 1, ENC_NA, &rb);
         if (rb != 0) {
@@ -3606,17 +3606,17 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
         /* srsTxComb (3 bits) */
         proto_tree_add_item(c_section_tree, hf_oran_srsTxComb, tvb, offset, 1, ENC_BIG_ENDIAN);
         /* reserved (1 bit) */
-        add_reserved_field(c_section_tree, hf_oran_reserved_bit3, tvb, offset, 1);
+        add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_bit3, tvb, offset, 1);
         /* srsSymId (4 bits) */
         proto_tree_add_item(c_section_tree, hf_oran_srsSymId, tvb, offset, 1, ENC_BIG_ENDIAN);
         offset += 1;
         /* reserved (16 bits) */
-        add_reserved_field(c_section_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+        add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
         offset += 2;
 
         /* ef (1 bit) */
         /* reserved (1 bit) */
-        add_reserved_field(c_section_tree, hf_oran_reserved_bit1, tvb, offset, 1);
+        add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_bit1, tvb, offset, 1);
         /* srsNumUe (6 bits) */
         uint8_t srs_num_ue;
         proto_tree_add_item_ret_uint8(c_section_tree, hf_oran_srsNumUe, tvb, offset, 1, ENC_BIG_ENDIAN, &srs_num_ue);
@@ -3629,7 +3629,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             /* Reserved-struct (3 bits) */
             /* srsUeIdApIdReset (1 bit) */
             /* reserved (4 bits) */
-            add_reserved_field(c_section_tree, hf_oran_reserved_last_4bits, tvb, offset, 1);
+            add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_last_4bits, tvb, offset, 1);
             offset += 1;
             /* srsNumAp (4 bits) */
             uint8_t num_ap = tvb_get_uint8(tvb, offset) >> 4;
@@ -3646,21 +3646,21 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             /* srsFreqHopType (2 bits) */
             offset += 1;
             /* reserved (1 bit) */
-            add_reserved_field(c_section_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+            add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
             /* srsNumFreqHops (7 bits) */
             offset += 1;
             /* reserved (1 bit) */
-            add_reserved_field(c_section_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+            add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
             /* srsFreqHopIndex (7 bits) */
             offset += 1;
             /* reserved (2 bits) */
-            add_reserved_field(c_section_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+            add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
             /* srsUsage (6 bits) */
             offset += 1;
             /* reserved (8 bits) */
             offset += 1;
             /* reserved (1 bit) */
-            add_reserved_field(c_section_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+            add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
             /* srsPriorityRpt (5 bits) */
             /* srsStartPrbCiRpt (9 bits) */
             offset += 1;
@@ -3670,7 +3670,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             offset += 1;
             /* srsGrpSizeCiRpt (8 bits) */
             /* reserved (8 bits) */
-            add_reserved_field(c_section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+            add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
             offset += 1;
             /* srsRrmMeasTrigger (2 bytes) */
             offset += 2;
@@ -3679,16 +3679,16 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             for (uint8_t port = 0; port < num_ap; port++) {
                 /* TODO: create port entry subtree */
                 /* reserved (1 bit) */
-                add_reserved_field(c_section_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                 /* srsUeIdApId (15 bits) */
                 offset += 2;
                 /* reserved (1 bit) */
-                add_reserved_field(c_section_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                 /* srsRECO (3 bits) */
                 /* srsCR (4 bits) */
                 offset += 1;
                 /* reserved (8 bits) */
-                add_reserved_field(c_section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(c_section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
             }
         }
@@ -3938,7 +3938,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 proto_tree *bfa_tree = proto_item_add_subtree(bfa_ti, ett_oran_bfacomphdr);
 
                 /* reserved (2 bits) */
-                add_reserved_field(bfa_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                add_reserved_field(bfa_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                 /* bfAzPtWidth (3 bits) */
                 proto_tree_add_item_ret_uint(bfa_tree, hf_oran_bfAzPtWidth, tvb, offset, 1, ENC_BIG_ENDIAN, &bfAzPtWidth);
                 /* bfZePtWidth (3 bits) */
@@ -3946,7 +3946,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 offset += 1;
 
                 /* reserved (2 bits) */
-                add_reserved_field(bfa_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                add_reserved_field(bfa_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                 /* bfAz3ddWidth (3 bits) */
                 proto_tree_add_item_ret_uint(bfa_tree, hf_oran_bfAz3ddWidth, tvb, offset, 1, ENC_BIG_ENDIAN, &bfAz3ddWidth);
                 /* bfZe3ddWidth (3 bits) */
@@ -4020,26 +4020,26 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 /* crsShift (1 bit) */
                 proto_tree_add_item(extension_tree, hf_oran_crs_shift, tvb, offset, 1, ENC_BIG_ENDIAN);
                 /* reserved (3 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_bits123, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_bits123, tvb, offset, 1);
                 /* crsSymNum (4 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_crs_symnum, tvb, offset, 1, ENC_BIG_ENDIAN);
                 offset += 1;
                 /* reserved (24 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_24bits, tvb, offset, 3);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_24bits, tvb, offset, 3);
                 offset += 3;
 
                 /* reserved (1 bit) */
-                add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                 /* beamIdAP1 (15 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_beamid_ap1, tvb, offset, 2, ENC_BIG_ENDIAN);
                 offset += 2;
                 /* reserved (1 bit) */
-                add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                 /* beamIdAP2 (15 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_beamid_ap2, tvb, offset, 2, ENC_BIG_ENDIAN);
                 offset += 2;
                 /* reserved (1 bit) */
-                add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                 /* beamIdAP3 (15 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_beamid_ap3, tvb, offset, 2, ENC_BIG_ENDIAN);
                 offset += 2;
@@ -4389,7 +4389,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 proto_tree_add_item(extension_tree, hf_oran_technology, tvb, offset, 1, ENC_BIG_ENDIAN);
                 offset += 1;
                 /* Reserved (1 byte) */
-                add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
                 break;
 
@@ -4416,7 +4416,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     case 0x0: /* common beam */
                     case 0x1: /* beam matrix indication */
                         /* Reserved byte */
-                        add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                        add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                         offset++;
 
                         /* Explain how entries are allocated */
@@ -4449,7 +4449,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                             proto_tree *port_tree = proto_item_add_subtree(port_ti, ett_oran_se10_port);
 
                             /* 1 reserved bit */
-                            add_reserved_field(port_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                            add_reserved_field(port_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
 
                             /* port beam ID (or UEID) (15 bits) */
                             uint32_t id;
@@ -4493,7 +4493,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                                 proto_tree *port_tree = proto_item_add_subtree(port_ti, ett_oran_se10_port);
 
                                 /* 1 reserved bit */
-                                add_reserved_field(port_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                                add_reserved_field(port_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
 
                                 /* port beam ID (or UEID) */
                                 uint32_t id;
@@ -4529,7 +4529,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
                     default:
                         /* Warning for unsupported/reserved value */
-                        expert_add_info(NULL, bgt_ti, &ei_oran_se10_unknown_beamgrouptype);
+                        expert_add_info(pinfo, bgt_ti, &ei_oran_se10_unknown_beamgrouptype);
                         break;
                 }
                 break;
@@ -4721,7 +4721,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                         }
                         else {
                             /* TODO: lookup needs to find beam if it was defined in this frame!! */
-                            expert_add_info_format(NULL, beamid_ti, &ei_oran_beamid_bfws_not_found,
+                            expert_add_info_format(pinfo, beamid_ti, &ei_oran_beamid_bfws_not_found,
                                                    "ext11 for beamId %u and disableBFWs set, but can't find definition", beam_id);
                         }
                     }
@@ -4749,7 +4749,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
                 /* rb must be zero if this SE is present */
                 if (rb != 0) {
-                    expert_add_info(NULL, rb_ti, &ei_oran_se12_rb_set);
+                    expert_add_info(pinfo, rb_ti, &ei_oran_se12_rb_set);
                 }
 
                 ext11_settings.ext12_set = true;
@@ -4836,7 +4836,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     proto_tree *allocation_tree = proto_item_add_subtree(allocation_ti, ett_oran_prb_allocation);
 
                     /* Reserved (2 bits) */
-                    add_reserved_field(allocation_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(allocation_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
 
                     /* nextSymbolId (4 bits) */
                     uint32_t next_symbol_id;
@@ -4877,7 +4877,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 if (!seen_se10) {
                     proto_tree_add_item(extension_tree, hf_oran_nullLayerInd, tvb, offset, 1, ENC_BIG_ENDIAN);
                     offset += 1;
-                    add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                     offset += 1;
                 }
                 else {
@@ -4940,13 +4940,13 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 proto_tree_add_item(extension_tree, hf_oran_transmissionWindowOffset, tvb, offset, 2, ENC_BIG_ENDIAN);
                 offset += 2;
                 /* reserved (2 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                 /* transmissionWindowSize (14 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_transmissionWindowSize, tvb, offset, 2, ENC_BIG_ENDIAN);
                 offset += 2;
 
                 /* reserved (6 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_6bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_6bits, tvb, offset, 1);
                 /* toT (2 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_toT, tvb, offset, 1, ENC_BIG_ENDIAN);
                 offset += 1;
@@ -5008,19 +5008,19 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                         proto_tree *port_tree = proto_item_add_subtree(port_ti, ett_oran_ext19_port);
 
                         /* Reserved (4 bits) */
-                        add_reserved_field(port_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                        add_reserved_field(port_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                         /* portReMask (12 bits) */
                         proto_tree_add_item(port_tree, hf_oran_portReMask, tvb, offset, 2, ENC_BIG_ENDIAN);
                         offset += 2;
 
                         /* Reserved (2 bits) */
-                        add_reserved_field(port_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                        add_reserved_field(port_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                         /* portSymbolMask (14 bits) */
                         proto_tree_add_item(port_tree, hf_oran_portSymbolMask, tvb, offset, 2, ENC_BIG_ENDIAN);
                         offset += 2;
 
                         /* Reserved (1 bit) */
-                        add_reserved_field(port_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                        add_reserved_field(port_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                         /* beamID (15 bits) */
                         uint16_t beamId;
                         proto_tree_add_item_ret_uint16(port_tree, hf_oran_beamId, tvb, offset, 2, ENC_BIG_ENDIAN, &beamId);
@@ -5137,7 +5137,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     /* rb (1 bit) */
                     proto_item *se20_rb_ti = proto_tree_add_item(pattern_tree, hf_oran_rb, tvb, offset, 1, ENC_BIG_ENDIAN);
                     /* reserved (1 bit) */
-                    add_reserved_field(pattern_tree, hf_oran_reserved_bit5, tvb, offset, 1);
+                    add_reserved_field(pattern_tree, pinfo, hf_oran_reserved_bit5, tvb, offset, 1);
                     /* multiSDScope (1 bit) */
                     proto_tree_add_item(pattern_tree, hf_oran_multiSDScope, tvb, offset, 1, ENC_BIG_ENDIAN);
                     /* rbgIncl (1 bit) */
@@ -5147,7 +5147,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
                     if (rbgIncl) {
                         /* reserved (1 bit) */
-                        add_reserved_field(pattern_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                        add_reserved_field(pattern_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                         /* rbgSize(3 bits) */
                         proto_tree_add_item(pattern_tree, hf_oran_rbgSize, tvb, offset, 1, ENC_BIG_ENDIAN);
                         /* rbgMask (28 bits) */
@@ -5191,7 +5191,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 }
 
                 /* reserved (6 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_6bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_6bits, tvb, offset, 1);
 
                 /* prgSize (2 bits). Interpretation depends upon section type (5 or 6), but also mplane parameters? */
                 if (sectionType == SEC_C_UE_SCHED) {             /* Section Type 5 */
@@ -5241,14 +5241,14 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 uint32_t num_sym_prb_pattern;
                 proto_tree_add_item_ret_uint(extension_tree, hf_oran_num_sym_prb_pattern, tvb, offset, 1, ENC_BIG_ENDIAN, &num_sym_prb_pattern);
                 /* reserved (3 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_bits456, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_bits456, tvb, offset, 1);
                 /* prbMode (1 bit) */
                 bool prb_mode;
                 proto_tree_add_item_ret_boolean(extension_tree, hf_oran_prb_mode, tvb, offset, 1, ENC_BIG_ENDIAN, &prb_mode);
                 offset += 1;
 
                 /* reserved (8 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
 
                 /* Dissect each SymPrbPattern */
@@ -5264,7 +5264,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     /* Orange part */
 
                     /* Reserved (2 bits) */
-                    add_reserved_field(pattern_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(pattern_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* symMask (14 bits) */
                     proto_tree_add_item(pattern_tree, hf_oran_sym_mask, tvb, offset, 2, ENC_BIG_ENDIAN);
                     offset += 2;
@@ -5277,10 +5277,10 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                         proto_tree_add_item(pattern_tree, hf_oran_prb_pattern, tvb, offset, 1, ENC_BIG_ENDIAN);
                         offset += 1;
                         /* reserved (8 bits) */
-                        add_reserved_field(pattern_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                        add_reserved_field(pattern_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                         offset += 1;
                         /* reserved (4 bits) */
-                        add_reserved_field(pattern_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                        add_reserved_field(pattern_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                     }
                     else {               /* PRB-BLOCK */
                         /* prbBlkOffset (8 bits) */
@@ -5294,7 +5294,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     for (unsigned c=0; c < numMcScaleOffset; c++) {
                         if (c > 0) {
                             /* reserved (4 bits) */
-                            add_reserved_field(pattern_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                            add_reserved_field(pattern_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                         }
 
                         static int * const  remask_flags_even[] = {
@@ -5362,7 +5362,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 /* antDmrsSnr (1 bit) */
                 proto_tree_add_item(extension_tree, hf_oran_ant_dmrs_snr, tvb, offset, 1, ENC_BIG_ENDIAN);
                 /* reserved (1 bit) */
-                add_reserved_field(extension_tree, hf_oran_reserved_bit2, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_bit2, tvb, offset, 1);
                 /* userGroupSize (5 bits) */
                 uint32_t user_group_size;
                 proto_item *ugs_ti = proto_tree_add_item_ret_uint(extension_tree, hf_oran_user_group_size, tvb, offset, 1, ENC_BIG_ENDIAN, &user_group_size);
@@ -5480,7 +5480,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                             }
                             else {                        /* type 3 */
                                 /* reserved (1 bit) */
-                                add_reserved_field(entry_tree, hf_oran_reserved_bit1, tvb, offset, 1);
+                                add_reserved_field(entry_tree, pinfo, hf_oran_reserved_bit1, tvb, offset, 1);
                                 /* lowPaprType (2 bits) */
                                 proto_tree_add_item(entry_tree, hf_oran_low_papr_type, tvb, offset, 1, ENC_BIG_ENDIAN);
                                 /* hoppingMode (2 bits) */
@@ -5494,7 +5494,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                             proto_tree_add_item(entry_tree, hf_oran_last_prb, tvb, offset, 2, ENC_BIG_ENDIAN);
                             offset += 2;
                             /* Reserved (16 bits) */
-                            add_reserved_field(entry_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                            add_reserved_field(entry_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                             offset += 2;
 
                             /* Could now see entry types 0 or 1 - they have these values to inherit */
@@ -5573,10 +5573,10 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
             case 26:  /* SE 26: Frequency offset feedback */
                 /* Reserved (8 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
                 /* Reserved (1 bit) */
-                add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                 /* numFoFb (7 bits) */
                 unsigned num_fo_fb;
                 proto_tree_add_item_ret_uint(extension_tree, hf_oran_num_fo_fb, tvb, offset, 1, ENC_BIG_ENDIAN, &num_fo_fb);
@@ -5607,7 +5607,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 unsigned beam_type;
                 proto_tree_add_item_ret_uint(extension_tree, hf_oran_beam_type, tvb, offset, 1, ENC_BIG_ENDIAN, &beam_type);
                 /* reserved (6 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_last_6bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_last_6bits, tvb, offset, 1);
                 offset += 1;
 
                 /* numElements */
@@ -5625,14 +5625,14 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     case 0:
                         for (unsigned n=0; n < num_elements; n++) {
                             /* reserved (1 bit) + beamId */
-                            add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                            add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                             proto_tree_add_item(extension_tree, hf_oran_beamId, tvb, offset, 2, ENC_BIG_ENDIAN);
                             offset += 2;
                         }
                         break;
                     case 1:
                         /* reserved (1 bit) + beamId */
-                        add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                        add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                         proto_tree_add_item(extension_tree, hf_oran_beamId, tvb, offset, 2, ENC_BIG_ENDIAN);
                         offset += 2;
                         break;
@@ -5646,7 +5646,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             case 28: /* SE 28: O-DU controlled frequency resolution for SINR reporting */
             {
                 /* reserved (3 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_3bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_3bits, tvb, offset, 1);
                 /* numUeSinrRpt (5 bits) */
                 uint32_t num_ue_sinr_rpt;
                 proto_tree_add_item_ret_uint(extension_tree, hf_oran_num_ue_sinr_rpt, tvb, offset, 1, ENC_BIG_ENDIAN, &num_ue_sinr_rpt);
@@ -5654,7 +5654,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
                 for (uint32_t n=0; n < num_ue_sinr_rpt; n++) {
                     /* reserved (1 bit) */
-                    add_reserved_field(extension_tree, (n % 2) ? hf_oran_reserved_bit4 : hf_oran_reserved_1bit,
+                    add_reserved_field(extension_tree, pinfo, (n % 2) ? hf_oran_reserved_bit4 : hf_oran_reserved_1bit,
                                        tvb, offset, 1);
 
                     /* numSinrPerPrb (3 bits).  Taken from alternate nibbles within byte.  */
@@ -5674,7 +5674,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
             case 29: /* SE 29: Cyclic delay adjustment */
                 /* reserved (4 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                 /* cdScgSize (4 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_cd_scg_size, tvb, offset, 1, ENC_BIG_ENDIAN);
                 offset += 1;
@@ -5694,19 +5694,19 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 /* ueids[], number_of_ueids may have been rewritten by SE10 */
 
                 /* reserved (4 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                 /* numRepUe (4 bits) */
                 uint8_t num_rep_ue;
                 proto_tree_add_item_ret_uint8(extension_tree, hf_oran_num_rep_ue, tvb, offset, 1, ENC_BIG_ENDIAN, &num_rep_ue);
                 offset ++;
                 /* reserved (8 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
 
                 if (num_rep_ue == 1) {
                     /* SE10 *not* present.  N.B. this should tally with number_of_ueids being set to only 1? */
                     /* reserved (1 bit) */
-                    add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                     /* isLastRep (1 bit). Value meaningless here? */
                     proto_tree_add_item(extension_tree, hf_oran_is_last_rep, tvb, offset, 1, ENC_BIG_ENDIAN);
                     /* repIndex (6 bits) */
@@ -5714,7 +5714,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 1;
 
                     /* reserved (2 bits) */
-                    add_reserved_field(extension_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* numReps (6 bits) */
                     uint8_t num_reps;
                     proto_tree_add_item_ret_uint8(extension_tree, hf_oran_num_reps, tvb, offset, 1, ENC_BIG_ENDIAN, &num_reps);
@@ -5722,7 +5722,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 1;
 
                     /* reserved (2 bits) */
-                    add_reserved_field(extension_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
 
                 }
@@ -5732,7 +5732,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     /* TODO: should is_last_rep (also) cause loop exit? */
                     for (uint8_t ue_idx=0; (ue_idx < num_rep_ue) && !is_last_rep; ue_idx++) {
                         /* reserved (1 bit) */
-                        add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                        add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                         /* isLastRep (1 bit) */
                         proto_tree_add_item_ret_boolean(extension_tree, hf_oran_is_last_rep, tvb, offset, 1, ENC_BIG_ENDIAN, &is_last_rep);
                         /* repIndex (6 bits) */
@@ -5740,7 +5740,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                         offset += 1;
 
                         /* reserved (2 bits) */
-                        add_reserved_field(extension_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                        add_reserved_field(extension_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                         /* numReps (6 bits) */
                         uint8_t num_reps;
                         proto_item *num_reps_ti = proto_tree_add_item_ret_uint8(extension_tree, hf_oran_num_reps, tvb, offset, 1, ENC_BIG_ENDIAN, &num_reps);
@@ -5752,7 +5752,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
                         for (uint8_t rep=0; rep < num_reps; rep++) {
                             /* reserved (1 bit) */
-                            add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                            add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                             /* repUeId (15 bits) */
                             /* TODO: should be fetching and comparing with ueids[] from SE10? */
                             uint16_t ueid;
@@ -5779,13 +5779,13 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 /* TODO: show ueid (from ST5 or SE10) as generated field?  Maybe add a subtree for each entry? */
                 for (uint32_t u=0; u < number_of_ueids; u++) {
                     /* reserved (4 bits) */
-                    add_reserved_field(extension_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                     /* mcsTable (4 bits) */
                     proto_tree_add_item(extension_tree, hf_oran_mcs_table, tvb, offset, 1, ENC_BIG_ENDIAN);
                     offset += 1;
 
                     /* reserved (2 bits) */
-                    add_reserved_field(extension_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* mcsIndex (6 bits) */
                     proto_tree_add_item(extension_tree, hf_oran_mcs_index, tvb, offset, 1, ENC_BIG_ENDIAN);
                     offset += 1;
@@ -5796,20 +5796,20 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             case 32: /* SE 32: Rank and TPMI measurement request */
             {
                 /* reserved (3 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_3bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_3bits, tvb, offset, 1);
                 /* numMeasReq (5 bits) */
                 uint8_t num_meas_req;
                 proto_tree_add_item_ret_uint8(extension_tree, hf_oran_num_meas_req, tvb, offset, 1, ENC_BIG_ENDIAN, &num_meas_req);
                 offset += 1;
 
                 /* reserved (8 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
 
                 /* Show each measurement request */
                 for (unsigned r=0; r < num_meas_req; r++) {
                     /* Reserved (1 bit) */
-                    add_reserved_field(extension_tree, hf_oran_reserved_1bit, tvb, offset, 1);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_1bit, tvb, offset, 1);
                     /* ueId (14 bits) */
                     proto_tree_add_item(extension_tree, hf_oran_ueId, tvb, offset, 2, ENC_BIG_ENDIAN);
                     offset += 2;
@@ -5833,7 +5833,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 2;
 
                     /* reserved (2 bytes) */
-                    add_reserved_field(extension_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(extension_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
                 }
                 break;
@@ -5841,12 +5841,12 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
             case 33: /* Dynamic channel type selection for SRS-BF-DL */
                 /* Reserved (6 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_6bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_6bits, tvb, offset, 1);
                 /* chanTypeSel (2 bits) */
                 proto_tree_add_item(extension_tree, hf_oran_chan_type_sel, tvb, offset, 1, ENC_BIG_ENDIAN);
                 offset += 1;
                 /* Reserved (8 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                 offset += 1;
                 break;
 
@@ -5856,14 +5856,14 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 bool port_list_en;
                 proto_tree_add_item_ret_boolean(extension_tree, hf_oran_port_list_en, tvb, offset, 1, ENC_BIG_ENDIAN, &port_list_en);
                 /* reserved (4 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_bits1234, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_bits1234, tvb, offset, 1);
                 /* tpmiMode (3 bits) */
                 uint8_t tpmi_mode;
                 proto_tree_add_item_ret_uint8(extension_tree, hf_oran_tpmi_mode, tvb, offset, 1, ENC_BIG_ENDIAN, &tpmi_mode);
                 offset += 1;
 
                 /* reserved (2 bits) */
-                add_reserved_field(extension_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                add_reserved_field(extension_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                 /* numUeid (6 bits) */
                 uint8_t num_ueid;
                 proto_tree_add_item_ret_uint8(extension_tree, hf_oran_num_ueid_se34, tvb, offset, 1, ENC_BIG_ENDIAN, &num_ueid);
@@ -5933,11 +5933,11 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                /* ueIdReset (1 bit) */
                proto_tree_add_item(extension_tree, hf_oran_ueid_reset, tvb, offset, 1, ENC_BIG_ENDIAN);
                /* reserved (3 bits) */
-               add_reserved_field(extension_tree, hf_oran_reserved_bits123, tvb, offset, 1);
+               add_reserved_field(extension_tree, pinfo, hf_oran_reserved_bits123, tvb, offset, 1);
                /* p2aMappingType (4 bits) */
                offset += 1;
                /* reserved (8 bits) */
-               add_reserved_field(extension_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+               add_reserved_field(extension_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                offset += 1;
 
                /* TODO: p2aMapping.. */
@@ -6034,7 +6034,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             }
             else {
                 /* All other meas ids have a reserved byte */
-                add_reserved_field(mr_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                add_reserved_field(mr_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
             }
             offset += 1;
 
@@ -6069,7 +6069,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 2;
 
                     /* Reserved (16 bits) */
-                    add_reserved_field(mr_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(mr_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
                     break;
                 }
@@ -6115,7 +6115,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 case 4:
                 case 5:
                     /* reserved (2 bits) */
-                    add_reserved_field(mr_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(mr_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* symbolMask (14 bits) */
                     offset = dissect_symbolmask(tvb, mr_tree, offset, NULL, NULL);
 
@@ -6180,7 +6180,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 2;
 
                     /* Reserved (16 bits) */
-                    add_reserved_field(mr_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(mr_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
 
                     /* ueZeAoa (16 bits) */
@@ -6199,7 +6199,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 2;
 
                     /* Reserved (16 bits) */
-                    add_reserved_field(mr_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(mr_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
 
                     /* uePosToaOffset (16 bits) */
@@ -6220,7 +6220,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 2;
 
                     /* Reserved (16 bits) */
-                    add_reserved_field(mr_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(mr_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
                     break;
                 }
@@ -6243,7 +6243,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     offset += 2;
 
                     /* Reserved (16 bits) */
-                    add_reserved_field(mr_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(mr_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
                     break;
                 }
@@ -6252,7 +6252,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     /* TODO: UE post-equalization MU interference measurement */
 
                     /* reserved (16 bits) */
-                    add_reserved_field(mr_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(mr_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
 
                     /* TODO: muInterferenceLevel (all layers * all PRB blocks) */
@@ -6402,18 +6402,18 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             switch (meas_type_id) {
                 case 5:                           /* command for IpN for unallocated PRBs */
                     /* reserved (1 byte) */
-                    add_reserved_field(mc_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                    add_reserved_field(mc_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                     offset += 1;
                     /* measCmdSize.  Presumably number of words so in future could skip unrecognised command types.. */
                     meas_command_ti = proto_tree_add_item_ret_uint(mc_tree, hf_oran_meas_cmd_size, tvb, offset, 2, ENC_BIG_ENDIAN, &meas_command_size);
                     proto_item_append_text(meas_command_ti, " (%u bytes)", meas_command_size*4);
                     offset += 2;
                     /* reserved (2 bits) */
-                    add_reserved_field(mc_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(mc_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* symbolMask (14 bits) */
                     offset = dissect_symbolmask(tvb, mc_tree, offset, NULL, NULL);
                     /* reserved (16 bits) */
-                    add_reserved_field(mc_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(mc_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
                     break;
 
@@ -6554,7 +6554,7 @@ static int dissect_udcompparam(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
         case COMP_BLOCK_FP:                    /* 1 */
         case BFP_AND_SELECTIVE_RE_WITH_MASKS:  /* 7 */
             /* reserved (4 bits) */
-            add_reserved_field(udcompparam_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+            add_reserved_field(udcompparam_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
             /* exponent (4 bits) */
             proto_tree_add_item_ret_uint(udcompparam_tree, hf_oran_exponent,
                                          tvb, offset, 1, ENC_BIG_ENDIAN, &param_exponent);
@@ -6634,7 +6634,7 @@ static int dissect_udcompparam(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree
             proto_item_append_text(sresmask_ti, "   (%u REs)", res);
 
             /* reserved (4 bits) */
-            add_reserved_field(udcompparam_tree, hf_oran_reserved_last_4bits, tvb, offset, 1);
+            add_reserved_field(udcompparam_tree, pinfo, hf_oran_reserved_last_4bits, tvb, offset, 1);
             *sReSMask = (uint16_t)param_sresmask;
 
             proto_item_append_text(udcompparam_ti, " (%u REs)", res);
@@ -6789,7 +6789,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
 
     /* ecpriRtcid (eAxC ID) */
     uint16_t eAxC;
-    addPcOrRtcid(tvb, oran_tree, &offset, hf_oran_ecpri_rtcid, &eAxC, tap_info);
+    addPcOrRtcid(tvb, pinfo, oran_tree, &offset, hf_oran_ecpri_rtcid, &eAxC, tap_info);
     tap_info->eaxc = eAxC;
 
     /* Look up any existing conversation state for eAxC+plane */
@@ -6798,7 +6798,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     /* Message identifier */
     uint32_t seq_id, sub_seq_id, e;
     proto_item *seq_id_ti;
-    offset = addSeqid(tvb, oran_tree, offset, ORAN_C_PLANE, &seq_id, &seq_id_ti, &sub_seq_id, &e);
+    offset = addSeqid(tvb, pinfo, oran_tree, offset, ORAN_C_PLANE, &seq_id, &seq_id_ti, &sub_seq_id, &e);
 
     /* Section common subtree */
     int section_tree_offset = offset;
@@ -6883,7 +6883,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     }
     else if (sectionType == SEC_C_RRM_MEAS_REPORTS || sectionType == SEC_C_RRM_MEAS_REPORTS_NON_TIMING || sectionType == SEC_C_REQUEST_RRM_MEAS) {
         /* reserved (4 bits) */
-        add_reserved_field(section_tree, hf_oran_reserved_last_4bits, tvb, offset, 1);
+        add_reserved_field(section_tree, pinfo, hf_oran_reserved_last_4bits, tvb, offset, 1);
     }
     else if (sectionType != SEC_C_LAA) {
         /* filterIndex (most common case) */
@@ -6926,7 +6926,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     }
     else {
         /* reserved (6 bits) */
-        add_reserved_field(section_tree, hf_oran_reserved_last_6bits, tvb, offset, 1);
+        add_reserved_field(section_tree, pinfo, hf_oran_reserved_last_6bits, tvb, offset, 1);
     }
     offset++;
 
@@ -6944,13 +6944,13 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     if (sectionType == SEC_C_SLOT_CONTROL) {          /* Section Type 4 */
         /* Slot Control has these fields instead */
         /* reserved (4 bits) */
-        add_reserved_field(section_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+        add_reserved_field(section_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
         /* cmdScope (4 bits) */
         proto_tree_add_item_ret_uint(section_tree, hf_oran_cmd_scope, tvb, offset, 1, ENC_NA, &cmd_scope);
     }
     else if (sectionType == SEC_C_ACK_NACK_FEEDBACK) {    /* Section Type 8 */
         /* reserved (7 bits) */
-        add_reserved_field(section_tree, hf_oran_reserved_7bits, tvb, offset, 1);
+        add_reserved_field(section_tree, pinfo, hf_oran_reserved_7bits, tvb, offset, 1);
         /* ready (1 bit) */
         /* TODO: when set, ready in slotId+1.. */
         proto_tree_add_item_ret_boolean(section_tree, hf_oran_ready, tvb, offset, 1, ENC_NA, &st8_ready);
@@ -6964,7 +6964,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
         proto_tree_add_item_ret_uint(section_tree, hf_oran_numberOfSections, tvb, offset, 1, ENC_NA, &nSections);
     }
     else {
-        add_reserved_field(section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+        add_reserved_field(section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
     }
     offset++;
 
@@ -7010,7 +7010,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
             proto_tree_add_item(section_tree, hf_oran_cpLength, tvb, offset, 2, ENC_BIG_ENDIAN);
             offset += 2;
             /* reserved (8 bits) */
-            add_reserved_field(section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+            add_reserved_field(section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
             offset += 1;
             break;
 
@@ -7021,7 +7021,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                                        true, direction==1 || pref_override_ul_compression, /* ignore for DL or if using mplane for UL settings */
                                        &bit_width, &comp_meth, &comp_meth_ti, tap_info);
             /* reserved (8 bits) */
-            add_reserved_field(section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+            add_reserved_field(section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
             offset += 1;
             break;
 
@@ -7062,7 +7062,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
             break;
 
         case SEC_C_LAA:                   /* Section Type 7 */
-            add_reserved_field(section_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+            add_reserved_field(section_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
             offset += 2;
             break;
 
@@ -7177,7 +7177,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
             proto_tree_add_item(section_tree, hf_oran_oru_control_sinr_slot_mask_id, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
             /* reserved (8 bits) */
-            add_reserved_field(section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+            add_reserved_field(section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
             offset += 1;
             break;
         }
@@ -7188,7 +7188,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
         case SEC_C_RRM_MEAS_REPORTS_NON_TIMING:    /* Section Type 13 */
         case SEC_C_CO_SCHEDULING_INFO:             /* Section Type 14 */
             /* reserved (16 bits) */
-            add_reserved_field(section_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+            add_reserved_field(section_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
             offset += 2;
             break;
     };
@@ -7241,7 +7241,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
         offset += 1;
 
         /* reserved (1 byte) */
-        add_reserved_field(section_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+        add_reserved_field(section_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
         offset += 1;
 
         /* Loop over commands.  Each has 8-byte common header, followed by cmd-specific payload */
@@ -7285,7 +7285,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
             }
 
             /* reserved (16 bits) */
-            add_reserved_field(hdr_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+            add_reserved_field(hdr_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
             offset += 2;
 
             /* Set common header summary */
@@ -7336,7 +7336,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                     PROTO_ITEM_SET_HIDDEN(bf_ti);
 
                     /* reserved (2 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* symbolMask (14 bits) */
                     uint32_t symbol_mask;
                     proto_item *symbol_mask_ti;
@@ -7448,13 +7448,13 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                 }
                 case 2:  /* TDD_CONFIG_PATTERN */
                     /* reserved (2 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* dirPattern (14 bits) */
                     proto_tree_add_item(command_tree, hf_oran_dir_pattern, tvb, offset, 2, ENC_BIG_ENDIAN);
                     offset += 2;
 
                     /* reserved (2 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* guardPattern (14 bits) */
                     proto_tree_add_item(command_tree, hf_oran_guard_pattern, tvb, offset, 2, ENC_BIG_ENDIAN);
                     offset += 2;
@@ -7469,7 +7469,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                     }
 
                     /* reserved (2 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* log2MaskBits (4 bits) */
                     unsigned log2maskbits;
                     proto_tree_add_item_ret_uint(command_tree, hf_oran_log2maskbits, tvb, offset, 1, ENC_BIG_ENDIAN, &log2maskbits);
@@ -7479,7 +7479,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                     offset += 1;
 
                     /* reserved (4 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                     /* numSlotsExt (20 bits) */
                     uint32_t num_slots_ext;
                     proto_item *num_slots_ext_ti = proto_tree_add_item_ret_uint(command_tree, hf_oran_num_slots_ext, tvb, offset, 3, ENC_BIG_ENDIAN, &num_slots_ext);
@@ -7504,7 +7504,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                     offset += 3;
 
                     /* reserved (2 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
 
                     /* symbolMask (14 bits) */
                     uint32_t symbol_mask;
@@ -7550,20 +7550,20 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
 
                 case 4:  /* ASM (advanced sleep mode) */
                     /* reserved (2+4=6 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_6bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_6bits, tvb, offset, 1);
                     /* sleepMode (2 bits) */
                     uint32_t sleep_mode;
                     proto_tree_add_item_ret_uint(command_tree, hf_oran_sleepmode_asm, tvb, offset, 1, ENC_BIG_ENDIAN, &sleep_mode);
                     offset += 1;
 
                     /* reserved (4 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
                     /* numSlotsExt (20 bits) */
                     proto_tree_add_item(command_tree, hf_oran_num_slots_ext, tvb, offset, 3, ENC_BIG_ENDIAN);
                     offset += 3;
 
                     /* reserved (2 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_2bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_2bits, tvb, offset, 1);
                     /* symbolMask (14 bits) */
                     uint32_t symbol_mask;
                     proto_item *sm_ti;
@@ -7583,7 +7583,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                     }
 
                     /* reserved (2 bytes) */
-                    add_reserved_field(command_tree, hf_oran_reserved_16bits, tvb, offset, 2);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_16bits, tvb, offset, 2);
                     offset += 2;
                     break;
 
@@ -7595,7 +7595,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                     proto_tree_add_item(command_tree, hf_oran_array_carrier_max_pwr_reduction, tvb, offset, 2, ENC_BIG_ENDIAN);
                     offset += 2;
                     /* reserved (8 bits) */
-                    add_reserved_field(command_tree, hf_oran_reserved_8bits, tvb, offset, 1);
+                    add_reserved_field(command_tree, pinfo, hf_oran_reserved_8bits, tvb, offset, 1);
                     offset += 1;
                     break;
 
@@ -7678,7 +7678,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                 /* lbtMode  (2 bits) */
                 proto_tree_add_bits_item(section_tree, hf_oran_lbtMode, tvb, offset*8+2, 2, ENC_BIG_ENDIAN);
                 /* reserved (1 bit) */
-                add_reserved_field(section_tree, hf_oran_reserved_bit4, tvb, offset, 1);
+                add_reserved_field(section_tree, pinfo, hf_oran_reserved_bit4, tvb, offset, 1);
                 /* lbtDeferFactor (3 bits) */
                 proto_tree_add_item(section_tree, hf_oran_lbtDeferFactor, tvb, offset, 1, ENC_BIG_ENDIAN);
                 offset += 1;
@@ -7734,7 +7734,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                 /* lbtDrsRes (1 bit) */
                 proto_tree_add_item(section_tree, hf_oran_lbtDrsRes, tvb, offset, 1, ENC_BIG_ENDIAN);
                 /* reserved (7 bits) */
-                add_reserved_field(section_tree, hf_oran_reserved_last_7bits, tvb, offset, 1);
+                add_reserved_field(section_tree, pinfo, hf_oran_reserved_last_7bits, tvb, offset, 1);
                 break;
             case 4:
                 /* LBT_Buffer_Error */
@@ -7744,7 +7744,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                 /* lbtBufErr (1 bit) */
                 proto_tree_add_item(section_tree, hf_oran_lbtBufErr, tvb, offset, 1, ENC_BIG_ENDIAN);
                 /* reserved (7 bits) */
-                add_reserved_field(section_tree, hf_oran_reserved_last_7bits, tvb, offset, 1);
+                add_reserved_field(section_tree, pinfo, hf_oran_reserved_last_7bits, tvb, offset, 1);
                 break;
             case 5:
                 /* LBT_CWCONFIG_REQ */
@@ -7772,7 +7772,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                 /* lbtCWR_Rst (1 bit) */
                 proto_tree_add_item(section_tree, hf_oran_lbtCWR_Rst, tvb, offset, 1, ENC_BIG_ENDIAN);
                 /* reserved (7 bits) */
-                add_reserved_field(section_tree, hf_oran_reserved_last_7bits, tvb, offset, 1);
+                add_reserved_field(section_tree, pinfo, hf_oran_reserved_last_7bits, tvb, offset, 1);
                 break;
 
             default:
@@ -8135,7 +8135,7 @@ static int dissect_oran_u_section_header(tvbuff_t *tvb, packet_info *pinfo, unsi
                     /* There was a sectionId, but timing header didn't exactly match, so neither index may be used.. */
                     index_to_use = 2;         /* invalid value */
                     /* Expert info */
-                    expert_add_info_format(NULL, sectionId_ti,
+                    expert_add_info_format(pinfo, sectionId_ti,
                                            &ei_oran_cplane_entry_not_found,
                                            "C-plane entry for %s sectionId %u at timing header %u-%u-%u-%u"
                                            " timing didn't match C-plane",
@@ -8186,7 +8186,7 @@ static int dissect_oran_u_section_header(tvbuff_t *tvb, packet_info *pinfo, unsi
             }
             else {
                 /* No section entry at all */
-                expert_add_info_format(NULL, sectionId_ti,
+                expert_add_info_format(pinfo, sectionId_ti,
                                        &ei_oran_cplane_entry_not_found,
                                        "C-plane entry for %s sectionId %u not found",
                                        (direction) ? "DL" : "UL", *sectionIdPtr);
@@ -8200,7 +8200,7 @@ static int dissect_oran_u_section_header(tvbuff_t *tvb, packet_info *pinfo, unsi
     uint8_t syminc;
     proto_item *syminc_ti = proto_tree_add_item_ret_uint8(section_tree, hf_oran_symInc, tvb, offset, 1, ENC_NA, &syminc);
     if (syminc) {
-        expert_add_info(NULL, syminc_ti, &ei_oran_syminc_set_for_uplane);
+        expert_add_info(pinfo, syminc_ti, &ei_oran_syminc_set_for_uplane);
     }
     /* startPrbu */
     proto_tree_add_item_ret_uint(section_tree, hf_oran_startPrbu, tvb, offset, 2, ENC_BIG_ENDIAN, startPrbuPtr);
@@ -8376,7 +8376,7 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
             };
 
             /* reserved (4 bits) */
-            add_reserved_field(section_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+            add_reserved_field(section_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
             /* sReSMask1 (12 bits) */
             proto_item *sresmask_ti;
             sresmask_ti = proto_tree_add_bitmask_ret_uint64(section_tree, tvb, offset,
@@ -8397,7 +8397,7 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
 
 
             /* reserved (4 bits) */
-            add_reserved_field(section_tree, hf_oran_reserved_4bits, tvb, offset, 1);
+            add_reserved_field(section_tree, pinfo, hf_oran_reserved_4bits, tvb, offset, 1);
             /* sReSMask2 (12 bits) */
             sresmask_ti = proto_tree_add_bitmask_ret_uint64(section_tree, tvb, offset,
                                                             hf_oran_sReSMask2,
@@ -8650,7 +8650,7 @@ dissect_oran_u(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     /* Transport header */
     /* Real-time control data / IQ data transfer message series identifier */
     uint16_t eAxC;
-    addPcOrRtcid(tvb, oran_tree, &offset, hf_oran_ecpri_pcid, &eAxC, tap_info);
+    addPcOrRtcid(tvb, pinfo, oran_tree, &offset, hf_oran_ecpri_pcid, &eAxC, tap_info);
     tap_info->eaxc = eAxC;
 
     /* Update/report status of conversation */
@@ -8661,7 +8661,7 @@ dissect_oran_u(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     /* Message identifier */
     proto_item *seqIdItem;
     uint32_t seqId, subSeqId, e;
-    offset = addSeqid(tvb, oran_tree, offset, ORAN_U_PLANE, &seqId, &seqIdItem, &subSeqId, &e);
+    offset = addSeqid(tvb, pinfo, oran_tree, offset, ORAN_U_PLANE, &seqId, &seqIdItem, &subSeqId, &e);
 
     uint32_t frameId  = 0, subframeId = 0, slotId = 0, symbolId = 0, direction = 0;
 
