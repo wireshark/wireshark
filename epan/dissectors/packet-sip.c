@@ -63,6 +63,7 @@
 #define DEFAULT_SIP_PORT_RANGE "5060"
 
 void proto_register_sip(void);
+void proto_register_simple_message_summary(void);
 
 static int sip_tap = -1;
 static int sip_follow_tap = -1;
@@ -1087,6 +1088,7 @@ UAT_CSTRING_CB_DEF(sip_authorization_users, password, authorization_user_t)
 
 /* Forward declaration we need below */
 void proto_reg_handoff_sip(void);
+void proto_reg_handoff_simple_message_summary(void);
 static int dissect_sip_common(tvbuff_t *tvb, unsigned offset, unsigned remaining_length, packet_info *pinfo,
     proto_tree *tree, bool is_heur, bool use_reassembly);
 static line_type_t sip_parse_line(tvbuff_t *tvb, unsigned offset, unsigned linelen,
@@ -7918,6 +7920,319 @@ proto_reg_handoff_sip(void)
     ssl_dissector_add(sip_tls_port, sip_tcp_handle);
     saved_sip_tls_port = sip_tls_port;
 
+}
+
+static int proto_simple_message_summary;
+static int hf_msg_summary_messages_waiting;
+static int hf_msg_summary_message_account;
+static int hf_msg_summary_summary_line;
+static int hf_msg_summary_message_context_class;
+static int hf_msg_summary_new_messages;
+static int hf_msg_summary_old_messages;
+static int hf_msg_summary_new_urgent_messages;
+static int hf_msg_summary_old_urgent_messages;
+static int hf_msg_summary_opt_msg_header;
+static int ett_msg_summary;
+static int ett_msg_summary_line;
+static expert_field ei_msg_summary_malformed;
+
+static bool
+msg_summary_get_uint(tvbuff_t *tvb, unsigned offset, unsigned length,
+                     unsigned *num_start, unsigned *num_end, uint32_t *value)
+{
+    unsigned endoff;
+
+    if (length == 0)
+        return false;
+
+    if (!tvb_get_string_uint(tvb, offset, length, ENC_STR_DEC, value, &endoff) &&
+            *value != UINT32_MAX) {
+        return false;
+    }
+
+    *num_start = tvb_skip_wsp(tvb, offset, endoff - offset);
+    *num_end = endoff;
+    return true;
+}
+
+static bool
+msg_summary_is_context_class(const char *class_name)
+{
+    size_t name_len = strlen(class_name);
+    size_t suffix_len = strlen("-message");
+
+    if (!g_ascii_strcasecmp(class_name, "none"))
+        return true;
+
+    return name_len > suffix_len &&
+        !g_ascii_strcasecmp(class_name + name_len - suffix_len, "-message");
+}
+
+static void
+dissect_simple_message_summary_line(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                                    unsigned offset, unsigned linelen,
+                                    bool *messages_waiting_set, bool *messages_waiting)
+{
+    proto_item *line_item;
+    proto_tree *line_tree;
+    char *line_str;
+    char *header_name;
+    unsigned colon_offset, name_offset, name_end, name_len;
+    unsigned value_offset, value_end;
+
+    if (linelen == 0) {
+        return;
+    }
+
+    line_str = (char *)tvb_get_string_enc(pinfo->pool, tvb, offset, linelen, ENC_UTF_8|ENC_NA);
+
+    if (!tvb_find_uint8_length(tvb, offset, linelen, ':', &colon_offset) ||
+            colon_offset == offset) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+            tvb, offset, linelen, "Malformed message summary line (no colon): %s", line_str);
+        return;
+    }
+
+    name_offset = tvb_skip_wsp(tvb, offset, colon_offset - offset);
+    name_end = tvb_skip_wsp_return(tvb, colon_offset - 1);
+    name_len = name_end - name_offset;
+    if (name_len == 0) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+            tvb, offset, linelen, "Malformed message summary line (no name): %s", line_str);
+        return;
+    }
+
+    /* value_end is one past the last byte of the value */
+    value_offset = tvb_skip_wsp(tvb, colon_offset + 1, offset + linelen - (colon_offset + 1));
+    value_end = tvb_skip_wsp_return(tvb, offset + linelen - 1);
+
+    header_name = (char *)tvb_get_string_enc(pinfo->pool, tvb, name_offset, name_len, ENC_ASCII|ENC_NA);
+
+    if (!g_ascii_strcasecmp(header_name, "Messages-Waiting")) {
+        char *value_str;
+        bool waiting;
+
+        if (value_end <= value_offset) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+                tvb, offset, linelen, "Malformed Messages-Waiting line (no value): %s", line_str);
+            return;
+        }
+        value_str = (char *)tvb_get_string_enc(pinfo->pool, tvb, value_offset,
+            value_end - value_offset, ENC_ASCII|ENC_NA);
+        if (!g_ascii_strcasecmp(value_str, "yes")) {
+            waiting = true;
+        } else if (!g_ascii_strcasecmp(value_str, "no")) {
+            waiting = false;
+        } else {
+            proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+                tvb, offset, linelen,
+                "Invalid Messages-Waiting value \"%s\" (must be \"yes\" or \"no\")", value_str);
+            return;
+        }
+        proto_tree_add_boolean(tree, hf_msg_summary_messages_waiting, tvb, offset, linelen, waiting);
+        *messages_waiting_set = true;
+        *messages_waiting = waiting;
+        return;
+    }
+
+    if (!g_ascii_strcasecmp(header_name, "Message-Account")) {
+        char *account;
+
+        if (value_end <= value_offset) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+                tvb, offset, linelen, "Malformed Message-Account line (no value): %s", line_str);
+            return;
+        }
+        account = (char *)tvb_get_string_enc(pinfo->pool, tvb, value_offset,
+            value_end - value_offset, ENC_UTF_8);
+        proto_tree_add_string(tree, hf_msg_summary_message_account, tvb, offset, linelen, account);
+        return;
+    }
+
+    if (msg_summary_is_context_class(header_name)) {
+        unsigned slash_offset, urgent_slash_offset;
+        unsigned paren_offset = 0, rparen_offset = 0, delimiter;
+        unsigned new_start, old_start, new_urgent_start = 0, old_urgent_start = 0;
+        unsigned new_end, old_end, new_urgent_end = 0, old_urgent_end = 0;
+        uint32_t new_msgs, old_msgs, new_urgent_msgs = 0, old_urgent_msgs = 0;
+        bool have_urgent;
+
+        if (value_end <= value_offset ||
+                !tvb_find_uint8_length(tvb, value_offset, value_end - value_offset,
+                    '/', &slash_offset) ||
+                !msg_summary_get_uint(tvb, value_offset, slash_offset - value_offset,
+                    &new_start, &new_end, &new_msgs) ||
+                tvb_skip_wsp(tvb, new_end, slash_offset - new_end) != slash_offset) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+                tvb, offset, linelen, "Malformed message summary line: %s", line_str);
+            return;
+        }
+
+        have_urgent = tvb_find_uint8_length(tvb, slash_offset + 1, value_end - (slash_offset + 1),
+            '(', &paren_offset);
+        delimiter = have_urgent ? paren_offset : value_end;
+        if (!msg_summary_get_uint(tvb, slash_offset + 1, delimiter - (slash_offset + 1),
+                &old_start, &old_end, &old_msgs) ||
+                tvb_skip_wsp(tvb, old_end, delimiter - old_end) != delimiter) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+                tvb, offset, linelen, "Malformed message summary line: %s", line_str);
+            return;
+        }
+
+        if (have_urgent) {
+            if (!tvb_find_uint8_length(tvb, paren_offset + 1, value_end - (paren_offset + 1),
+                    ')', &rparen_offset) ||
+                    !tvb_find_uint8_length(tvb, paren_offset + 1,
+                        rparen_offset - (paren_offset + 1), '/', &urgent_slash_offset) ||
+                    !msg_summary_get_uint(tvb, paren_offset + 1,
+                        urgent_slash_offset - (paren_offset + 1),
+                        &new_urgent_start, &new_urgent_end, &new_urgent_msgs) ||
+                    tvb_skip_wsp(tvb, new_urgent_end,
+                        urgent_slash_offset - new_urgent_end) != urgent_slash_offset ||
+                    !msg_summary_get_uint(tvb, urgent_slash_offset + 1,
+                        rparen_offset - (urgent_slash_offset + 1),
+                        &old_urgent_start, &old_urgent_end, &old_urgent_msgs) ||
+                    tvb_skip_wsp(tvb, old_urgent_end,
+                        rparen_offset - old_urgent_end) != rparen_offset ||
+                    tvb_skip_wsp(tvb, rparen_offset + 1,
+                        value_end - (rparen_offset + 1)) != value_end) {
+                proto_tree_add_expert_format(tree, pinfo, &ei_msg_summary_malformed,
+                    tvb, offset, linelen, "Malformed message summary line: %s", line_str);
+                return;
+            }
+        }
+
+        line_item = proto_tree_add_item(tree, hf_msg_summary_summary_line, tvb, offset,
+            linelen, ENC_UTF_8);
+        line_tree = proto_item_add_subtree(line_item, ett_msg_summary_line);
+
+        proto_tree_add_item(line_tree, hf_msg_summary_message_context_class, tvb,
+            name_offset, name_len, ENC_UTF_8);
+        proto_tree_add_uint(line_tree, hf_msg_summary_new_messages, tvb, new_start,
+            new_end - new_start, new_msgs);
+        proto_tree_add_uint(line_tree, hf_msg_summary_old_messages, tvb, old_start,
+            old_end - old_start, old_msgs);
+        if (have_urgent) {
+            proto_tree_add_uint(line_tree, hf_msg_summary_new_urgent_messages, tvb,
+                new_urgent_start, new_urgent_end - new_urgent_start, new_urgent_msgs);
+            proto_tree_add_uint(line_tree, hf_msg_summary_old_urgent_messages, tvb,
+                old_urgent_start, old_urgent_end - old_urgent_start, old_urgent_msgs);
+        }
+        return;
+    }
+
+    proto_tree_add_item(tree, hf_msg_summary_opt_msg_header, tvb, offset, linelen,
+        ENC_UTF_8);
+}
+
+static int
+dissect_simple_message_summary(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                               void *data _U_)
+{
+    proto_item *summary_item;
+    proto_tree *summary_tree;
+    unsigned offset = 0;
+    unsigned linelen, next_offset;
+    bool messages_waiting_set = false;
+    bool messages_waiting = false;
+
+    summary_item = proto_tree_add_item(tree, proto_simple_message_summary, tvb, 0, -1,
+        ENC_NA|ENC_NA);
+    summary_tree = proto_item_add_subtree(summary_item, ett_msg_summary);
+
+    while (offset < tvb_captured_length(tvb)) {
+        tvb_find_line_end_remaining(tvb, offset, &linelen, &next_offset);
+        dissect_simple_message_summary_line(tvb, pinfo, summary_tree, offset, linelen,
+            &messages_waiting_set, &messages_waiting);
+        offset = next_offset;
+    }
+
+    if (messages_waiting_set)
+        proto_item_append_text(summary_item, ", Messages-Waiting: %s",
+            messages_waiting ? "yes" : "no");
+
+    return tvb_captured_length(tvb);
+}
+
+void
+proto_register_simple_message_summary(void)
+{
+    static hf_register_info hf[] = {
+        { &hf_msg_summary_messages_waiting,
+          { "Messages-Waiting", "simple-message-summary.messages_waiting",
+            FT_BOOLEAN, BASE_NONE, TFS(&tfs_yes_no), 0x0,
+            "Whether messages are waiting", HFILL }
+        },
+        { &hf_msg_summary_message_account,
+          { "Message-Account", "simple-message-summary.message_account",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            "Account the message summary information applies to", HFILL }
+        },
+        { &hf_msg_summary_summary_line,
+          { "Message Summary Line", "simple-message-summary.summary_line",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_msg_summary_message_context_class,
+          { "Message Context Class", "simple-message-summary.message_context_class",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_msg_summary_new_messages,
+          { "New Messages", "simple-message-summary.new_messages",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_msg_summary_old_messages,
+          { "Old Messages", "simple-message-summary.old_messages",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_msg_summary_new_urgent_messages,
+          { "New Urgent Messages", "simple-message-summary.new_urgent_messages",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_msg_summary_old_urgent_messages,
+          { "Old Urgent Messages", "simple-message-summary.old_urgent_messages",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_msg_summary_opt_msg_header,
+          { "Optional Message Header", "simple-message-summary.opt_msg_header",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+    };
+    static int *ett[] = {
+        &ett_msg_summary,
+        &ett_msg_summary_line,
+    };
+    static ei_register_info ei[] = {
+        { &ei_msg_summary_malformed, { "simple-message-summary.malformed", PI_MALFORMED,
+            PI_WARN, "Malformed message summary body line", EXPFILL }},
+    };
+    expert_module_t *expert_simple_message_summary;
+
+    proto_simple_message_summary = proto_register_protocol(
+        "simple-message-summary",
+        "simple-message-summary", "simple-message-summary");
+
+    proto_register_field_array(proto_simple_message_summary, hf, array_length(hf));
+    proto_register_subtree_array(ett, array_length(ett));
+    expert_simple_message_summary = expert_register_protocol(proto_simple_message_summary);
+    expert_register_field_array(expert_simple_message_summary, ei, array_length(ei));
+}
+
+void
+proto_reg_handoff_simple_message_summary(void)
+{
+    dissector_handle_t simple_message_summary_handle;
+
+    simple_message_summary_handle = create_dissector_handle(dissect_simple_message_summary,
+        proto_simple_message_summary);
+    dissector_add_string("media_type", "application/simple-message-summary",
+        simple_message_summary_handle);
 }
 
 /*
