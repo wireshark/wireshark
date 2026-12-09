@@ -300,6 +300,31 @@ struct _close_cb_data {
     TextWindow wslua_tw;
 };
 
+/*
+ * Registry reference to a table mapping each open TextWindow, as light
+ * userdata, to its userdata. This keeps the userdata of an open TextWindow
+ * from being collected, so the TextWindow is owned by its userdata alone and
+ * freed by TextWindow__gc.
+ */
+static int text_windows_table_ref = LUA_NOREF;
+
+/* After this the userdata may be collected, which frees the TextWindow. */
+static void text_window_closed(TextWindow tw) {
+    struct _close_cb_data* cbd = (struct _close_cb_data *)tw->close_cb_data;
+    lua_State* L = cbd->L;
+
+    tw->closed = true;
+    tw->ws_tw = NULL;
+    luaL_unref(L, LUA_REGISTRYINDEX, cbd->func_ref);
+    cbd->func_ref = LUA_NOREF;
+
+    lua_rawgeti(L, LUA_REGISTRYINDEX, text_windows_table_ref);
+    lua_pushlightuserdata(L, tw);
+    lua_pushnil(L);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
+}
+
 
 static int text_win_close_cb_error_handler(lua_State* L) {
     const char* error =  lua_tostring(L,1);
@@ -316,13 +341,13 @@ static void text_win_close_cb(void* data) {
     lua_State* L = cbd->L;
     int status;
 
-    if (cbd->L) { /* close function is set */
+    if (cbd->func_ref != LUA_NOREF) { /* close function is set */
+        int base = lua_gettop(L);
 
-        lua_settop(L,0);
         lua_pushcfunction(L,text_win_close_cb_error_handler);
         lua_rawgeti(L, LUA_REGISTRYINDEX, cbd->func_ref);
 
-        status = lua_pcall(L, 0, 0, 1);
+        status = lua_pcall(L, 0, 0, base + 1);
         if (status != LUA_OK && !wslua_debugger_after_pcall_failure(L)) {
             switch (status) {
             case LUA_ERRRUN:
@@ -338,16 +363,31 @@ static void text_win_close_cb(void* data) {
                 break;
             }
         }
+        lua_settop(L, base);
     }
 
-    if (cbd->wslua_tw->expired) {
-        g_free(cbd->wslua_tw->title);
-        g_free(cbd->wslua_tw);
-        g_free(cbd);
-    } else {
-        cbd->wslua_tw->expired = true;
+    text_window_closed(cbd->wslua_tw);
+}
+
+/* Closes the window, which calls text_win_close_cb() on L. */
+static void close_text_window(lua_State* L, TextWindow tw) {
+    struct _close_cb_data* cbd = (struct _close_cb_data *)tw->close_cb_data;
+    lua_State* main_L = cbd->L;
+    const funnel_ops_t* ops = funnel_get_funnel_ops();
+
+    if (ops && ops->destroy_text_window) {
+        cbd->L = L;
+        ops->destroy_text_window(tw->ws_tw);
+        cbd->L = main_L;
     }
 
+    if (!tw->closed) {
+        /* The window must not call text_win_close_cb() after the TextWindow is freed. */
+        if (ops && ops->set_close_cb) {
+            ops->set_close_cb(tw->ws_tw, NULL, NULL);
+        }
+        text_window_closed(tw);
+    }
 }
 
 WSLUA_FUNCTION wslua_new_dialog(lua_State* L) { /*
@@ -697,7 +737,13 @@ int ProgDlg_register(lua_State* L) {
 
 
 
-WSLUA_CLASS_DEFINE(TextWindow,FAIL_ON_NULL_OR_EXPIRED("TextWindow")); /*
+#define FAIL_ON_NULL_OR_CLOSED if (!*p) { \
+        luaL_argerror(L,idx,"null TextWindow"); \
+    } else if ((*p)->closed) { \
+        luaL_argerror(L,idx,"closed TextWindow"); \
+    }
+
+WSLUA_CLASS_DEFINE(TextWindow,FAIL_ON_NULL_OR_CLOSED); /*
 
     Creates and manages a text window.
     The text can be read-only or editable, and buttons can be added below the text.
@@ -706,9 +752,8 @@ WSLUA_CLASS_DEFINE(TextWindow,FAIL_ON_NULL_OR_EXPIRED("TextWindow")); /*
     image::images/wslua-textwindow.png[{medium-screenshot-attrs}]
 */
 
-/* XXX: button and close callback data is being leaked */
-/* XXX: lua callback function and TextWindow are not garbage collected because
-   they stay in LUA_REGISTRYINDEX forever */
+/* XXX: the button callbacks and the TextWindow they refer to stay in
+   LUA_REGISTRYINDEX forever */
 
 WSLUA_CONSTRUCTOR TextWindow_new(lua_State* L) { /*
     Creates a new `TextWindow` text window and displays it.
@@ -745,7 +790,7 @@ WSLUA_CONSTRUCTOR TextWindow_new(lua_State* L) { /*
 
     const char* title;
     TextWindow tw = NULL;
-    struct _close_cb_data* default_cbd;
+    struct _close_cb_data* cbd;
     const funnel_ops_t* ops = funnel_get_funnel_ops();
 
     if (!ops || !ops->new_text_window || !ops->set_close_cb) {
@@ -755,21 +800,31 @@ WSLUA_CONSTRUCTOR TextWindow_new(lua_State* L) { /*
 
     title = luaL_optstring(L,WSLUA_OPTARG_TextWindow_new_TITLE, "Untitled Window");
     tw = g_new(struct _wslua_tw, 1);
-    tw->expired = false;
+    tw->closed = false;
     tw->ws_tw = ops->new_text_window(ops->ops_id, title);
     tw->title = g_strdup(title);
 
-    default_cbd = g_new(struct _close_cb_data, 1);
+    cbd = g_new(struct _close_cb_data, 1);
 
-    default_cbd->L = NULL;
-    default_cbd->func_ref = 0;
-    default_cbd->wslua_tw = tw;
+    /* Unless the window is closed by close_text_window(), the GUI calls
+     * text_win_close_cb() from its event loop, when no Lua code runs. */
+    lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD);
+    cbd->L = lua_tothread(L, -1);
+    lua_pop(L, 1);
+    cbd->func_ref = LUA_NOREF;
+    cbd->wslua_tw = tw;
 
-    tw->close_cb_data = (void *)default_cbd;
+    tw->close_cb_data = (void *)cbd;
 
-    ops->set_close_cb(tw->ws_tw,text_win_close_cb,default_cbd);
+    ops->set_close_cb(tw->ws_tw,text_win_close_cb,cbd);
 
     pushTextWindow(L,tw);
+
+    lua_rawgeti(L, LUA_REGISTRYINDEX, text_windows_table_ref);
+    lua_pushlightuserdata(L, tw);
+    lua_pushvalue(L, -3);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
 
     WSLUA_RETURN(1); /* The newly created `TextWindow` object. */
 }
@@ -778,13 +833,7 @@ WSLUA_METHOD TextWindow_set_atclose(lua_State* L) { /* Set the function that wil
 #define WSLUA_ARG_TextWindow_set_atclose_ACTION 2 /* A Lua function to be executed when the user closes the text window. */
 
     TextWindow tw = checkTextWindow(L,1);
-    struct _close_cb_data* cbd;
-    const funnel_ops_t* ops = funnel_get_funnel_ops();
-
-    if (!ops || !ops->set_close_cb) {
-        WSLUA_ERROR(TextWindow_set_atclose,"GUI not available");
-        return 0;
-    }
+    struct _close_cb_data* cbd = (struct _close_cb_data *)tw->close_cb_data;
 
     lua_settop(L,2);
 
@@ -793,16 +842,8 @@ WSLUA_METHOD TextWindow_set_atclose(lua_State* L) { /* Set the function that wil
         return 0;
     }
 
-    cbd = g_new(struct _close_cb_data, 1);
-
-    cbd->L = L;
+    luaL_unref(L, LUA_REGISTRYINDEX, cbd->func_ref);
     cbd->func_ref = luaL_ref(L, LUA_REGISTRYINDEX);
-    cbd->wslua_tw = tw;
-
-    g_free(tw->close_cb_data);
-    tw->close_cb_data = (void *)cbd;
-
-    ops->set_close_cb(tw->ws_tw,text_win_close_cb,cbd);
 
     /* XXX: this is a bad way to do this - should copy the object on to the stack first */
     WSLUA_RETURN(1); /* The `TextWindow` object. */
@@ -900,30 +941,22 @@ WSLUA_METHOD TextWindow_close(lua_State* L) { /* Close the window. */
         return 0;
     }
 
-    ops->destroy_text_window(tw->ws_tw);
-    tw->ws_tw = NULL;
+    close_text_window(L, tw);
 
     return 0;
 }
 
 /* Gets registered as metamethod automatically by WSLUA_REGISTER_CLASS/META */
 static int TextWindow__gc(lua_State* L) {
+    /* The window is closed, or its GUI is gone, see text_windows_table_ref. */
     TextWindow tw = toTextWindow(L,1);
-    const funnel_ops_t* ops = funnel_get_funnel_ops();
 
     if (!tw)
         return 0;
 
-    if (!tw->expired) {
-        tw->expired = true;
-        if (ops && ops->destroy_text_window) {
-            ops->destroy_text_window(tw->ws_tw);
-        }
-    } else {
-        g_free(tw->close_cb_data);
-        g_free(tw->title);
-        g_free(tw);
-    }
+    g_free(tw->close_cb_data);
+    g_free(tw->title);
+    g_free(tw);
 
     return 0;
 }
@@ -1057,7 +1090,7 @@ static int TextWindow__tostring(lua_State* L) {
 
     lua_pushfstring(L, "TextWindow: title=\"%s\" state=%s",
                     tw->title ? tw->title : "",
-                    tw->expired ? "closed" : "open");
+                    tw->closed ? "closed" : "open");
 
     return 1;
 }
@@ -1071,7 +1104,35 @@ int TextWindow_register(lua_State* L) {
 
     WSLUA_REGISTER_CLASS(TextWindow);
 
+    lua_newtable(L);
+    text_windows_table_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+
     return 0;
+}
+
+void wslua_close_text_windows(lua_State* L) {
+    lua_Integer i, n = 0;
+
+    /* Closing a TextWindow runs its close callback, which may open or close
+     * others, so close them from a list of the windows open now. */
+    lua_newtable(L);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, text_windows_table_ref);
+    lua_pushnil(L);
+    while (lua_next(L, -2)) {
+        lua_rawseti(L, -4, ++n);
+    }
+    lua_pop(L, 1);
+
+    for (i = 1; i <= n; i++) {
+        TextWindow tw;
+        lua_rawgeti(L, -1, i);
+        tw = toTextWindow(L, -1);
+        if (!tw->closed) {
+            close_text_window(L, tw);
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
 }
 
 

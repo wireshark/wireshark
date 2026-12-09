@@ -158,11 +158,11 @@ struct _wslua_tvbrange {
 };
 
 /**
- * @brief Wraps a funnel text window for use in the Lua scripting environment, tracking expiry and close callback state.
+ * @brief Wraps a funnel text window for use in the Lua scripting environment, tracking whether it is closed and its close callback state.
  */
 struct _wslua_tw {
-    funnel_text_window_t* ws_tw;        /**< The underlying funnel text window exposed to Lua. */
-    bool                  expired;      /**< True if the text window has been closed and is no longer valid. */
+    funnel_text_window_t* ws_tw;        /**< The underlying funnel text window exposed to Lua, or NULL once it is closed. */
+    bool                  closed;       /**< True if the text window has been closed and is no longer valid. */
     void*                 close_cb_data; /**< User-supplied data passed to the close callback when the window is closed. */
     char*                 title;        /**< Title string of the text window. */
 };
@@ -1634,6 +1634,13 @@ extern int wslua_deregister_filehandlers(lua_State* L);
  * by Wireshark's Lua scripting interface.
  */
 extern void wslua_deregister_menus(void);
+
+/**
+ * @brief Closes all open TextWindows, running their close callbacks.
+ *
+ * @param L The Lua state.
+ */
+extern void wslua_close_text_windows(lua_State* L);
 
 /**
  * @brief Initialize Wireshark Lua file types.

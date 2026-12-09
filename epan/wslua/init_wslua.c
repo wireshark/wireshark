@@ -2197,6 +2197,7 @@ bool wslua_reload_plugins (register_cb cb, void *client_data, const char* app_en
 
     if (ops && ops->close_dialogs)
         ops->close_dialogs();
+    wslua_close_text_windows(L);
 
     wslua_deregister_heur_dissectors(L);
     wslua_deregister_protocols(L);
