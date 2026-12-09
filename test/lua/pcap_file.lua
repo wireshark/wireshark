@@ -138,8 +138,18 @@ end
 -- or nil/false if there's an error or end-of-file is reached.
 -- The offset position is used later: wireshark remembers it and gives
 -- it to seek_read() at various random times
+-- The File passed to the previous call of read(), which must have expired
+local previous_file
+
 local function read(file, capture, frame)
     dprint2("read() called")
+
+    if previous_file then
+        if pcall(previous_file.seek, previous_file) then
+            error("read: File from the previous call has not expired")
+        end
+    end
+    previous_file = file
 
     -- call our common reader function
     local position = file:seek()
@@ -156,6 +166,11 @@ local function read(file, capture, frame)
     end
 
     dprint2("read: succeess")
+
+    -- the objects passed in may be collected before read() returns
+    capture = nil
+    frame = nil
+    collectgarbage()
 
     -- return the position we got to (or nil if we hit EOF/error)
     return position

@@ -29,7 +29,7 @@
  */
 
 
-WSLUA_CLASS_DEFINE(File,FAIL_ON_NULL_OR_EXPIRED("File"));
+WSLUA_CLASS_DEFINE_INLINE(File,FAIL_ON_FILEHANDLER_EXPIRED("File"));
 /*
     A `File` object, passed into Lua as an argument by FileHandler callback
     functions (e.g., `read_open`, `read`, `write`, etc.).  This behaves similarly to the
@@ -84,20 +84,20 @@ WSLUA_CLASS_DEFINE(File,FAIL_ON_NULL_OR_EXPIRED("File"));
    can be a wtap_dumper struct during write operations. A wtap_dumper struct
    has a WFILE_T member, but we can't only store its pointer here because
    dump operations need the whole thing to write out with. Ugh. */
-File* push_File(lua_State* L, FILE_T ft) {
-    File f = (File) g_malloc(sizeof(struct _wslua_file));
-    f->file = ft;
-    f->wdh = NULL;
-    f->expired = false;
-    return pushFile(L,f);
+void push_File(lua_State* L, FILE_T ft) {
+    struct _wslua_file f;
+    f.file = ft;
+    f.wdh = NULL;
+    f.generation = wslua_filehandler_generation;
+    pushFile(L,&f);
 }
 
-File* push_Wdh(lua_State* L, wtap_dumper *wdh) {
-    File f = (File) g_malloc(sizeof(struct _wslua_file));
-    f->file = (FILE_T)wdh->fh;
-    f->wdh = wdh;
-    f->expired = false;
-    return pushFile(L,f);
+void push_Wdh(lua_State* L, wtap_dumper *wdh) {
+    struct _wslua_file f;
+    f.file = (FILE_T)wdh->fh;
+    f.wdh = wdh;
+    f.generation = wslua_filehandler_generation;
+    pushFile(L,&f);
 }
 
 static bool file_is_reader(File f) {
@@ -276,7 +276,8 @@ static int pushresult (lua_State *L, int i, const char *filename) {
 
 WSLUA_METHOD File_read(lua_State* L) {
     /* Reads from the File, similar to Lua's `file:read()`.  See Lua 5.x ref manual for `file:read()`. */
-    File f = shiftFile(L,1);
+    struct _wslua_file f_buf;
+    File f = shiftFile(L,1,&f_buf);
     int nargs = lua_gettop(L);
     int success;
     int n = 1;
@@ -287,7 +288,7 @@ WSLUA_METHOD File_read(lua_State* L) {
     }
 
     /* shiftFile() doesn't verify things like expired */
-    if (f->expired) {
+    if (WSLUA_FILEHANDLER_EXPIRED(f)) {
         ws_warning("Error in File read: Lua File has expired");
         return 0;
     }
@@ -397,7 +398,7 @@ static int File_lines_iterator(lua_State* L) {
     File f = toFile(L, lua_upvalueindex(1));
     int success;
 
-    if (!f || f->expired)
+    if (!f || WSLUA_FILEHANDLER_EXPIRED(f))
         return luaL_error(L, "expired File in lines iterator");
 
     if (f->file == NULL)
@@ -478,20 +479,13 @@ WSLUA_METAMETHOD File__tostring(lua_State* L) {
     }
 
     const char *mode = f->wdh ? "writer" : "reader";
-    if (f->expired) {
+    if (WSLUA_FILEHANDLER_EXPIRED(f)) {
         lua_pushfstring(L, "File: mode=%s (expired)", mode);
     } else {
         lua_pushfstring(L, "File: mode=%s", mode);
     }
 
     WSLUA_RETURN(1); /* A short label identifying the file. */
-}
-
-/* We free the struct we malloc'ed, but not the FILE_T/dumper in it of course */
-static int File__gc(lua_State* L) {
-    File f = toFile(L,1);
-    g_free(f);
-    return 0;
 }
 
 /* WSLUA_ATTRIBUTE File_compressed RO Whether the File is compressed or not.
@@ -528,7 +522,7 @@ WSLUA_META File_meta[] = {
 };
 
 int File_register(lua_State* L) {
-    WSLUA_REGISTER_CLASS_WITH_ATTRS(File);
+    WSLUA_REGISTER_CLASS_WITH_ATTRS_NOGC(File);
     return 0;
 }
 

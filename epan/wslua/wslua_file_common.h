@@ -117,45 +117,40 @@ extern void remove_wdh_priv(lua_State* L, wtap_dumper *wdh);
  * @param L The Lua state.
  * @param wth The wtap structure.
  * @param first_time Indicates if this is the first time the function is called.
- * @return A pointer to the pushed CaptureInfo object or NULL on error.
  */
-extern CaptureInfo* push_CaptureInfo(lua_State* L, wtap *wth, const bool first_time);
+extern void push_CaptureInfo(lua_State* L, wtap *wth, const bool first_time);
 
 /**
  * @brief Pushes a CaptureInfoConst object onto the Lua stack.
  *
  * @param L The Lua state.
  * @param wdh The wtap_dumper pointer.
- * @return A pointer to the pushed CaptureInfoConst object, or NULL if an error occurs.
  */
-extern CaptureInfoConst* push_CaptureInfoConst(lua_State* L, wtap_dumper *wdh);
+extern void push_CaptureInfoConst(lua_State* L, wtap_dumper *wdh);
 
 /**
  * @brief Pushes a File object onto the Lua stack.
  *
  * @param L The Lua state.
  * @param ft The FILE_T to wrap.
- * @return A pointer to the pushed File object.
  */
-extern File* push_File(lua_State* L, FILE_T ft);
+extern void push_File(lua_State* L, FILE_T ft);
 
 /**
  * @brief Pushes a wtap_dumper object to Lua.
  *
  * @param L The Lua state.
  * @param wdh The wtap_dumper object to push.
- * @return File* A pointer to the pushed File object.
  */
-extern File* push_Wdh(lua_State* L, wtap_dumper *wdh);
+extern void push_Wdh(lua_State* L, wtap_dumper *wdh);
 
 /**
  * @brief Pushes a FrameInfo object onto the Lua stack.
  *
  * @param L The Lua state to push the FrameInfo onto.
  * @param rec The wtap_rec structure containing frame information.
- * @return A pointer to the pushed FrameInfo object.
  */
-extern FrameInfo* push_FrameInfo(lua_State* L, wtap_rec *rec);
+extern void push_FrameInfo(lua_State* L, wtap_rec *rec);
 
 /**
  * @brief Pushes a FrameInfoConst object onto the Lua stack.
@@ -163,9 +158,8 @@ extern FrameInfo* push_FrameInfo(lua_State* L, wtap_rec *rec);
  * @param L The Lua state to operate on.
  * @param rec A pointer to the wtap_rec structure representing the frame record.
  * @param pd A pointer to the packet data.
- * @return A pointer to the pushed FrameInfoConst object.
  */
-extern FrameInfoConst* push_FrameInfoConst(lua_State* L, const wtap_rec *rec, const uint8_t *pd);
+extern void push_FrameInfoConst(lua_State* L, const wtap_rec *rec, const uint8_t *pd);
 
 
 /*

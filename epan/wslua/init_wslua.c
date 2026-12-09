@@ -169,6 +169,8 @@ void wslua_expire_packet_objects(void)
 
 uint64_t wslua_file_generation;
 
+uint64_t wslua_filehandler_generation;
+
 uint64_t wslua_state_generation;
 
 /* The pinfo->pool on which lua_pinfo_end() is currently registered, so that

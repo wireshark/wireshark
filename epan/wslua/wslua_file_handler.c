@@ -165,16 +165,14 @@ wslua_filehandler_open(wtap *wth, int *err, char **err_info)
     FileHandler fh = (FileHandler)(wth->wslua_data);
     wtap_open_return_val retval = WTAP_OPEN_NOT_MINE;
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfo *fc = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(read_open,WTAP_OPEN_ERROR,err,err_info);
 
     create_wth_priv(L, wth);
 
-    fp = push_File(L, wth->fh);
-    fc = push_CaptureInfo(L, wth, true);
+    push_File(L, wth->fh);
+    push_CaptureInfo(L, wth, true);
 
     errno = WTAP_ERR_CANT_OPEN;
     status = lua_pcall(L, 2, 1, 1);
@@ -188,8 +186,7 @@ wslua_filehandler_open(wtap *wth, int *err, char **err_info)
 
     END_FILEHANDLER_ROUTINE();
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
+    wslua_filehandler_generation++;
 
     if (retval == WTAP_OPEN_MINE) {
         /* this is our file type - set the routines and settings into wtap */
@@ -249,9 +246,6 @@ wslua_filehandler_read_packet(wtap *wth, FILE_T wth_fh, wtap_rec *rec,
     FileHandler fh = (FileHandler)(wth->wslua_data);
     int retval = -1;
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfo *fc = NULL;
-    FrameInfo *fi = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(read,false,err,err_info);
@@ -266,9 +260,9 @@ wslua_filehandler_read_packet(wtap *wth, FILE_T wth_fh, wtap_rec *rec,
 
     wtap_setup_packet_rec(rec, wth->file_encap);
 
-    fp = push_File(L, wth_fh);
-    fc = push_CaptureInfo(L, wth, false);
-    fi = push_FrameInfo(L, rec);
+    push_File(L, wth_fh);
+    push_CaptureInfo(L, wth, false);
+    push_FrameInfo(L, rec);
 
     status = lua_pcall(L, 3, 1, 1);
     if (status == LUA_OK) {
@@ -293,9 +287,7 @@ wslua_filehandler_read_packet(wtap *wth, FILE_T wth_fh, wtap_rec *rec,
 
     END_FILEHANDLER_ROUTINE();
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
-    (*fi)->expired = true;
+    wslua_filehandler_generation++;
     lua_settop(L,0);
 
     return (retval == 1);
@@ -321,9 +313,6 @@ wslua_filehandler_seek_read_packet(wtap *wth, int64_t seek_off, wtap_rec *rec,
     FileHandler fh = (FileHandler)(wth->wslua_data);
     int retval = -1;
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfo *fc = NULL;
-    FrameInfo *fi = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(seek_read,false,err,err_info);
@@ -338,9 +327,9 @@ wslua_filehandler_seek_read_packet(wtap *wth, int64_t seek_off, wtap_rec *rec,
 
     wtap_setup_packet_rec(rec, wth->file_encap);
 
-    fp = push_File(L, wth->random_fh);
-    fc = push_CaptureInfo(L, wth, false);
-    fi = push_FrameInfo(L, rec);
+    push_File(L, wth->random_fh);
+    push_CaptureInfo(L, wth, false);
+    push_FrameInfo(L, rec);
     lua_pushinteger(L, (lua_Integer)seek_off);
 
     status = lua_pcall(L, 4, 1, 1);
@@ -362,9 +351,7 @@ wslua_filehandler_seek_read_packet(wtap *wth, int64_t seek_off, wtap_rec *rec,
 
     END_FILEHANDLER_ROUTINE();
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
-    (*fi)->expired = true;
+    wslua_filehandler_generation++;
     lua_settop(L,0);
 
     return (retval == 1);
@@ -414,14 +401,12 @@ wslua_filehandler_close(wtap *wth)
 {
     FileHandler fh = (FileHandler)(wth->wslua_data);
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfo *fc = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(read_close,,NULL,NULL);
 
-    fp = push_File(L, wth->fh);
-    fc = push_CaptureInfo(L, wth, false);
+    push_File(L, wth->fh);
+    push_CaptureInfo(L, wth, false);
 
     status = lua_pcall(L, 2, 1, 1);
     if (status != LUA_OK && !wslua_debugger_after_pcall_failure(L)) {
@@ -434,8 +419,7 @@ wslua_filehandler_close(wtap *wth)
 
     remove_wth_priv(L, wth);
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
+    wslua_filehandler_generation++;
     lua_settop(L,0);
 
     return;
@@ -448,14 +432,12 @@ wslua_filehandler_sequential_close(wtap *wth)
 {
     FileHandler fh = (FileHandler)(wth->wslua_data);
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfo *fc = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(seq_read_close,,NULL,NULL);
 
-    fp = push_File(L, wth->fh);
-    fc = push_CaptureInfo(L, wth, false);
+    push_File(L, wth->fh);
+    push_CaptureInfo(L, wth, false);
 
     status = lua_pcall(L, 2, 1, 1);
     if (status != LUA_OK && !wslua_debugger_after_pcall_failure(L)) {
@@ -466,8 +448,7 @@ wslua_filehandler_sequential_close(wtap *wth)
 
     END_FILEHANDLER_ROUTINE();
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
+    wslua_filehandler_generation++;
     lua_settop(L,0);
 
     return;
@@ -537,16 +518,14 @@ wslua_filehandler_dump_open(wtap_dumper *wdh, int *err, char **err_info)
     FileHandler fh = (FileHandler)(wdh->wslua_data);
     bool retval = false;
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfoConst *fc = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(write_open,0,err,err_info);
 
     create_wdh_priv(L, wdh);
 
-    fp = push_Wdh(L, wdh);
-    fc = push_CaptureInfoConst(L,wdh);
+    push_Wdh(L, wdh);
+    push_CaptureInfoConst(L,wdh);
 
     /* Reset err */
     if (err) {
@@ -564,8 +543,7 @@ wslua_filehandler_dump_open(wtap_dumper *wdh, int *err, char **err_info)
 
     END_FILEHANDLER_ROUTINE();
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
+    wslua_filehandler_generation++;
 
     if (retval == true) {
         /* this is our file type - set the routines and settings into wtap */
@@ -602,9 +580,6 @@ wslua_filehandler_dump(wtap_dumper *wdh, const wtap_rec *rec,
     FileHandler fh = (FileHandler)(wdh->wslua_data);
     int retval = -1;
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfoConst *fc = NULL;
-    FrameInfoConst *fi = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(write,false,err,err_info);
@@ -614,9 +589,9 @@ wslua_filehandler_dump(wtap_dumper *wdh, const wtap_rec *rec,
         *err = errno = 0;
     }
 
-    fp = push_Wdh(L, wdh);
-    fc = push_CaptureInfoConst(L,wdh);
-    fi = push_FrameInfoConst(L, rec, ws_buffer_start_ptr(&rec->data));
+    push_Wdh(L, wdh);
+    push_CaptureInfoConst(L,wdh);
+    push_FrameInfoConst(L, rec, ws_buffer_start_ptr(&rec->data));
 
     errno = WTAP_ERR_CANT_WRITE;
     status = lua_pcall(L, 3, 1, 1);
@@ -630,9 +605,7 @@ wslua_filehandler_dump(wtap_dumper *wdh, const wtap_rec *rec,
 
     END_FILEHANDLER_ROUTINE();
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
-    (*fi)->expired = true;
+    wslua_filehandler_generation++;
 
     return (retval == 1);
 }
@@ -646,8 +619,6 @@ wslua_filehandler_dump_finish(wtap_dumper *wdh, int *err, char **err_info)
     FileHandler fh = (FileHandler)(wdh->wslua_data);
     int retval = -1;
     lua_State* L = NULL;
-    File *fp = NULL;
-    CaptureInfoConst *fc = NULL;
     int status;
 
     INIT_FILEHANDLER_ROUTINE(write_close,false,err,err_info);
@@ -657,8 +628,8 @@ wslua_filehandler_dump_finish(wtap_dumper *wdh, int *err, char **err_info)
         *err = errno = 0;
     }
 
-    fp = push_Wdh(L, wdh);
-    fc = push_CaptureInfoConst(L,wdh);
+    push_Wdh(L, wdh);
+    push_CaptureInfoConst(L,wdh);
 
     errno = WTAP_ERR_CANT_CLOSE;
     status = lua_pcall(L, 2, 1, 1);
@@ -674,8 +645,7 @@ wslua_filehandler_dump_finish(wtap_dumper *wdh, int *err, char **err_info)
 
     remove_wdh_priv(L, wdh);
 
-    (*fp)->expired = true;
-    (*fc)->expired = true;
+    wslua_filehandler_generation++;
 
     return (retval == 1);
 }

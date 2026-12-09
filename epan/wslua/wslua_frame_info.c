@@ -22,7 +22,7 @@
 /* WSLUA_CONTINUE_MODULE File */
 
 
-WSLUA_CLASS_DEFINE(FrameInfo,FAIL_ON_NULL_OR_EXPIRED("FrameInfo"));
+WSLUA_CLASS_DEFINE_INLINE(FrameInfo,FAIL_ON_FILEHANDLER_EXPIRED("FrameInfo"));
 /*
     A FrameInfo object, passed into Lua as an argument by FileHandler callback
     functions (e.g., `read`, `seek_read`, etc.).
@@ -40,11 +40,11 @@ WSLUA_CLASS_DEFINE(FrameInfo,FAIL_ON_NULL_OR_EXPIRED("FrameInfo"));
     frame information to the file.
  */
 
-FrameInfo* push_FrameInfo(lua_State* L, wtap_rec *rec) {
-    FrameInfo f = (FrameInfo) g_malloc0(sizeof(struct _wslua_rec));
-    f->rec = rec;
-    f->expired = false;
-    return pushFrameInfo(L,f);
+void push_FrameInfo(lua_State* L, wtap_rec *rec) {
+    struct _wslua_rec f;
+    f.rec = rec;
+    f.generation = wslua_filehandler_generation;
+    pushFrameInfo(L,&f);
 }
 
 WSLUA_METAMETHOD FrameInfo__tostring(lua_State* L) {
@@ -58,7 +58,7 @@ WSLUA_METAMETHOD FrameInfo__tostring(lua_State* L) {
        in the debugger. */
     FrameInfo fi = toFrameInfo(L,1);
 
-    if (!fi || !fi->rec || fi->expired) {
+    if (!fi || !fi->rec || WSLUA_FILEHANDLER_EXPIRED(fi)) {
         lua_pushstring(L, "FrameInfo: (expired)");
         WSLUA_RETURN(1);
     }
@@ -120,13 +120,6 @@ WSLUA_METHOD FrameInfo_read_data(lua_State* L) {
     lua_pushboolean(L, true);
 
     WSLUA_RETURN(1); /* True if succeeded, else returns false along with the error number and string error description. */
-}
-
-/* free the struct we created, but not the rec/buf it points to */
-static int FrameInfo__gc(lua_State* L) {
-    FrameInfo fi = toFrameInfo(L,1);
-    g_free(fi);
-    return 0;
 }
 
 /* WSLUA_ATTRIBUTE FrameInfo_comment RW Table of comments in this frame. */
@@ -327,23 +320,23 @@ WSLUA_META FrameInfo_meta[] = {
 };
 
 int FrameInfo_register(lua_State* L) {
-    WSLUA_REGISTER_CLASS_WITH_ATTRS(FrameInfo);
+    WSLUA_REGISTER_CLASS_WITH_ATTRS_NOGC(FrameInfo);
     return 0;
 }
 
-WSLUA_CLASS_DEFINE(FrameInfoConst,FAIL_ON_NULL_OR_EXPIRED("FrameInfo"));
+WSLUA_CLASS_DEFINE_INLINE(FrameInfoConst,FAIL_ON_FILEHANDLER_EXPIRED("FrameInfo"));
 /*
     A constant FrameInfo object, passed into Lua as an argument by the FileHandler write
     callback function.  This has similar attributes/properties as FrameInfo, but the fields can
     only be read from, not written to.
  */
 
-FrameInfoConst* push_FrameInfoConst(lua_State* L, const wtap_rec *rec, const uint8_t *pd) {
-    FrameInfoConst f = (FrameInfoConst) g_malloc(sizeof(struct _wslua_const_rec));
-    f->rec = rec;
-    f->pd = pd;
-    f->expired = false;
-    return pushFrameInfoConst(L,f);
+void push_FrameInfoConst(lua_State* L, const wtap_rec *rec, const uint8_t *pd) {
+    struct _wslua_const_rec f;
+    f.rec = rec;
+    f.pd = pd;
+    f.generation = wslua_filehandler_generation;
+    pushFrameInfoConst(L,&f);
 }
 
 WSLUA_METAMETHOD FrameInfoConst__tostring(lua_State* L) {
@@ -355,7 +348,7 @@ WSLUA_METAMETHOD FrameInfoConst__tostring(lua_State* L) {
        leaked block pointer of the previous form. */
     FrameInfoConst fi = toFrameInfoConst(L,1);
 
-    if (!fi || !fi->rec || fi->expired) {
+    if (!fi || !fi->rec || WSLUA_FILEHANDLER_EXPIRED(fi)) {
         lua_pushstring(L, "FrameInfoConst: (expired)");
         WSLUA_RETURN(1);
     }
@@ -397,13 +390,6 @@ WSLUA_METHOD FrameInfoConst_write_data(lua_State* L) {
     lua_pushboolean(L, true);
 
     WSLUA_RETURN(1); /* True if succeeded, else returns false along with the error number and string error description. */
-}
-
-/* free the struct we created, but not the wtap_rec it points to */
-static int FrameInfoConst__gc(lua_State* L) {
-    FrameInfoConst fi = toFrameInfoConst(L,1);
-    g_free(fi);
-    return 0;
 }
 
 /* WSLUA_ATTRIBUTE FrameInfoConst_comment RO The first string comment for the packet, if any;
@@ -500,7 +486,7 @@ WSLUA_META FrameInfoConst_meta[] = {
 };
 
 int FrameInfoConst_register(lua_State* L) {
-    WSLUA_REGISTER_CLASS_WITH_ATTRS(FrameInfoConst);
+    WSLUA_REGISTER_CLASS_WITH_ATTRS_NOGC(FrameInfoConst);
     return 0;
 }
 

@@ -22,7 +22,7 @@
 /* WSLUA_CONTINUE_MODULE File */
 
 
-WSLUA_CLASS_DEFINE(CaptureInfo,FAIL_ON_NULL_OR_EXPIRED("CaptureInfo"));
+WSLUA_CLASS_DEFINE_INLINE(CaptureInfo,FAIL_ON_FILEHANDLER_EXPIRED("CaptureInfo"));
 /*
     A `CaptureInfo` object, passed into Lua as an argument by `FileHandler` callback
     function `read_open()`, `read()`, `seek_read()`, `seq_read_close()`, and `read_close()`.
@@ -35,18 +35,17 @@ WSLUA_CLASS_DEFINE(CaptureInfo,FAIL_ON_NULL_OR_EXPIRED("CaptureInfo"));
     should be written to by your Lua code to tell Wireshark about the capture.
  */
 
-CaptureInfo* push_CaptureInfo(lua_State* L, wtap *wth, const bool first_time) {
-    CaptureInfo f;
+void push_CaptureInfo(lua_State* L, wtap *wth, const bool first_time) {
+    struct _wslua_captureinfo f;
 
     if (!wth) {
         luaL_error(L, "Internal error: wth is NULL!");
-        return NULL;
+        return;
     }
 
-    f = (CaptureInfo) g_malloc0(sizeof(struct _wslua_captureinfo));
-    f->wth = wth;
-    f->wdh = NULL;
-    f->expired = false;
+    f.wth = wth;
+    f.wdh = NULL;
+    f.generation = wslua_filehandler_generation;
 
     if (first_time) {
         /* XXX: need to do this? */
@@ -55,7 +54,7 @@ CaptureInfo* push_CaptureInfo(lua_State* L, wtap *wth, const bool first_time) {
         wth->snapshot_length = 0;
     }
 
-    return pushCaptureInfo(L,f);
+    pushCaptureInfo(L,&f);
 }
 
 WSLUA_METAMETHOD CaptureInfo__tostring(lua_State* L) {
@@ -67,7 +66,7 @@ WSLUA_METAMETHOD CaptureInfo__tostring(lua_State* L) {
        FileHandler. */
     CaptureInfo fi = toCaptureInfo(L,1);
 
-    if (!fi || !fi->wth || fi->expired) {
+    if (!fi || !fi->wth || WSLUA_FILEHANDLER_EXPIRED(fi)) {
         lua_pushstring(L, "CaptureInfo: (expired)");
         WSLUA_RETURN(1);
     }
@@ -83,12 +82,6 @@ WSLUA_METAMETHOD CaptureInfo__tostring(lua_State* L) {
     WSLUA_RETURN(1); /* A short label identifying the capture. */
 }
 
-
-static int CaptureInfo__gc(lua_State* L) {
-    CaptureInfo fc = toCaptureInfo(L,1);
-    g_free(fc);
-    return 0;
-}
 
 /* WSLUA_ATTRIBUTE CaptureInfo_encap RW The packet encapsulation type for the whole file.
 
@@ -300,12 +293,12 @@ WSLUA_META CaptureInfo_meta[] = {
 };
 
 int CaptureInfo_register(lua_State* L) {
-    WSLUA_REGISTER_META_WITH_ATTRS(CaptureInfo);
+    WSLUA_REGISTER_META_WITH_ATTRS_NOGC(CaptureInfo);
     return 0;
 }
 
 
-WSLUA_CLASS_DEFINE(CaptureInfoConst,FAIL_ON_NULL_OR_EXPIRED("CaptureInfoConst"));
+WSLUA_CLASS_DEFINE_INLINE(CaptureInfoConst,FAIL_ON_FILEHANDLER_EXPIRED("CaptureInfoConst"));
 /*
     A `CaptureInfoConst` object, passed into Lua as an argument to the `FileHandler` callback
     function `write_open()`.
@@ -319,19 +312,18 @@ WSLUA_CLASS_DEFINE(CaptureInfoConst,FAIL_ON_NULL_OR_EXPIRED("CaptureInfoConst"))
     should be read from by your Lua code to get data about the capture that needs to be written.
  */
 
-CaptureInfoConst* push_CaptureInfoConst(lua_State* L, wtap_dumper *wdh) {
-    CaptureInfoConst f;
+void push_CaptureInfoConst(lua_State* L, wtap_dumper *wdh) {
+    struct _wslua_captureinfo f;
 
     if (!wdh) {
         luaL_error(L, "Internal error: wdh is NULL!");
-        return NULL;
+        return;
     }
 
-    f = (CaptureInfoConst) g_malloc0(sizeof(struct _wslua_captureinfo));
-    f->wth = NULL;
-    f->wdh = wdh;
-    f->expired = false;
-    return pushCaptureInfoConst(L,f);
+    f.wth = NULL;
+    f.wdh = wdh;
+    f.generation = wslua_filehandler_generation;
+    pushCaptureInfoConst(L,&f);
 }
 
 WSLUA_METAMETHOD CaptureInfoConst__tostring(lua_State* L) {
@@ -342,7 +334,7 @@ WSLUA_METAMETHOD CaptureInfoConst__tostring(lua_State* L) {
        names are preferred over raw enum ids for debugger use. */
     CaptureInfoConst fi = toCaptureInfoConst(L,1);
 
-    if (!fi || !fi->wdh || fi->expired) {
+    if (!fi || !fi->wdh || WSLUA_FILEHANDLER_EXPIRED(fi)) {
         lua_pushstring(L, "CaptureInfoConst: (expired)");
         WSLUA_RETURN(1);
     }
@@ -491,12 +483,6 @@ static int CaptureInfoConst_set_private_table(lua_State* L) {
     return set_wdh_priv_table_ref(L, fi->wdh);
 }
 
-static int CaptureInfoConst__gc(lua_State* L) {
-    CaptureInfoConst fi = toCaptureInfoConst(L,1);
-    g_free(fi);
-    return 0;
-}
-
 WSLUA_ATTRIBUTES CaptureInfoConst_attributes[] = {
     WSLUA_ATTRIBUTE_ROREG(CaptureInfoConst,encap),
     WSLUA_ATTRIBUTE_ROREG(CaptureInfoConst,type),
@@ -516,7 +502,7 @@ WSLUA_META CaptureInfoConst_meta[] = {
 };
 
 int CaptureInfoConst_register(lua_State* L) {
-    WSLUA_REGISTER_META_WITH_ATTRS(CaptureInfoConst);
+    WSLUA_REGISTER_META_WITH_ATTRS_NOGC(CaptureInfoConst);
     return 0;
 }
 
