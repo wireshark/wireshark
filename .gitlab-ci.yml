@@ -176,7 +176,7 @@ workflow:
     - printf "\e[0Ksection_start:%s:cmake_section[collapsed=true]\r\e[0KRunning CMake" "$( date +%s)"
     - CFLAGS=-Wl,-rpath=$(pwd)/run CXXFLAGS=-Wl,-rpath=$(pwd)/run cmake --preset=ninja_ccache $CMAKE_ARGS ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - ninja install
   after_script:
     # The cache should be large enough to be useful but it shouldn't take
@@ -302,7 +302,7 @@ workflow:
       -DTEST_EXTRA_ARGS="--enable-stratoshark"
       ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - ninja test-programs
     - !reference [.changed-since, script]
     - pytest --enable-stratoshark --disable-capture --junitxml=../macos_tests.xml $CHANGED_SINCE
@@ -658,7 +658,7 @@ Windows x64 Package:
       -DFALCO_PLUGINS="cloudtrail.dll;gcpaudit.dll;k8saudit.dll"
       -DFALCO_PLUGIN_DLLS="libunwind.dll"
       -DENABLE_SIGNED_NSIS=on ..
-    - cmake --build . --config RelWithDebInfo
+    - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo
     - cmake --build . --config RelWithDebInfo --target test-programs
     - cmake --build . --config RelWithDebInfo --target wireshark_nsis_prep
     - cmake --build . --config RelWithDebInfo --target wireshark_wix_prep
@@ -726,7 +726,7 @@ Windows Arm64 Package:
       -DFALCO_PLUGINS="cloudtrail.dll;gcpaudit.dll;k8saudit.dll"
       -DFALCO_PLUGIN_DLLS="libunwind.dll"
       -DENABLE_SIGNED_NSIS=on ..
-    - cmake --build . --config RelWithDebInfo
+    - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo
     - cmake --build . --config RelWithDebInfo --target test-programs
     - cmake --build . --config RelWithDebInfo --target wireshark_nsis_prep
     - cmake --build . --config RelWithDebInfo --target stratoshark_nsis_prep
@@ -822,7 +822,7 @@ macOS Universal Package:
       -DTEST_EXTRA_ARGS="--enable-stratoshark;--enable-release"
       ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - for exe in $( find run/{Wire,Strato}shark.app/Contents/MacOS -type f ) ; do
         lipo "$exe" -verify_arch arm64 x86_64 ;
       done
@@ -1112,7 +1112,7 @@ Ubuntu GCC Build:
       -DBUILD_sshdig=ON
       ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - script --command ninja --flush --quiet --return ../gcc_report.txt
+    - ../tools/ninja-wrapper.py | tee ../gcc_report.txt
     - ansi2html < ../gcc_report.txt > ../gcc_report.html
     - ninja test-programs
     - chown -R user .
@@ -1191,7 +1191,7 @@ Clang + Code Checks:
     - git diff --exit-code ${CI_COMMIT_SHA} ..
     - printf "\e[0Ksection_end:%s:public_header_section\r\e[0K" "$( date +%s)"
     - mkdir ../html
-    - script --command ninja --flush --quiet --return ../tmp_clang_report.txt
+    - ../tools/ninja-wrapper.py | tee ../tmp_clang_report.txt
     - ansi2txt < ../tmp_clang_report.txt > ../clang_report.txt
     - ansi2html < ../tmp_clang_report.txt > ../html/clang_report.html
     - ./run/tshark -v 2> >(tee ../checkhf_conflict.txt)
@@ -1239,7 +1239,7 @@ No options:
       -DENABLE_BCG729=OFF -DENABLE_OPUS=OFF -DENABLE_PCAP=OFF -DENABLE_PLUGIN_IFDEMO=ON
       -DENABLE_PLUGINS=OFF -DENABLE_SBC=OFF -DENABLE_SMI=OFF -DENABLE_SNAPPY=OFF -DENABLE_SPANDSP=OFF
       -DENABLE_ZLIB=OFF -DENABLE_ZLIBNG=OFF -DENABLE_ZSTD=OFF -DBUILD_mmdbresolve=OFF ..
-    - ninja
+    - ../tools/ninja-wrapper.py
 
 Clang ASAN Build:
   extends: .build-ubuntu
@@ -1259,7 +1259,7 @@ Clang ASAN Build:
     - printf "\e[0Ksection_start:%s:cmake_section[collapsed=true]\r\e[0KRunning CMake" "$( date +%s)"
     - cmake --preset=ninja_ccache -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_WERROR=ON -DBUILD_stratoshark=ON ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - ninja test-programs
     - chown -R user .
     - if [ -f run/dumpcap ]; then setcap cap_net_raw,cap_net_admin+eip run/dumpcap; fi
@@ -1294,7 +1294,7 @@ Windows Build:
       -DFALCO_PLUGINS="cloudtrail.dll;gcpaudit.dll;k8saudit.dll"
       -DFALCO_PLUGIN_DLLS="libunwind.dll"
       ..
-    - cmake --build . --config Debug
+    - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config Debug
     - cmake --build . --config Debug --target test-programs
     - C:\Windows\py.exe -m pip install --quiet jsonschema
     - !reference [.changed-since-windows, script]
@@ -1580,7 +1580,7 @@ Code Lines and Data:
     - printf "\e[0Ksection_start:%s:cmake_section[collapsed=true]\r\e[0KRunning CMake" "$( date +%s)"
     - cmake -G Ninja ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - cd ..
     - echo -n "cloc version:\ "
     - cloc --version
@@ -1670,7 +1670,7 @@ ASan Menagerie Fuzz:
     - printf "\e[0Ksection_start:%s:cmake_section[collapsed=true]\r\e[0KRunning CMake" "$( date +%s)"
     - cmake --preset=ninja_ccache -DBUILD_wireshark=OFF -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX -DENABLE_WERROR=Off ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - ninja install
     - cd ..
     - FUZZ_PASSED=true
@@ -1691,7 +1691,7 @@ ASan randpkt Fuzz:
     - printf "\e[0Ksection_start:%s:cmake_section[collapsed=true]\r\e[0KRunning CMake" "$( date +%s)"
     - cmake --preset=ninja_ccache -DBUILD_wireshark=OFF -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX -DENABLE_WERROR=Off ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - ninja install
     - cd ..
     - FUZZ_PASSED=true
@@ -1717,7 +1717,7 @@ Valgrind Menagerie Fuzz:
     - printf "\e[0Ksection_start:%s:cmake_section[collapsed=true]\r\e[0KRunning CMake" "$( date +%s)"
     - cmake --preset=ninja_ccache -DBUILD_wireshark=OFF -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=OFF -DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX -DENABLE_WERROR=Off ..
     - printf "\e[0Ksection_end:%s:cmake_section\r\e[0K" "$( date +%s)"
-    - ninja
+    - ../tools/ninja-wrapper.py
     - ninja install
     - cd ..
     - FUZZ_PASSED=true
