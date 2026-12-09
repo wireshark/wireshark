@@ -2862,6 +2862,12 @@ gob_decoder_init(gob_decoder_t *decoder, tvbuff_t *tvb, wmem_allocator_t *alloca
     decoder->type_definitions = NULL;
     decoder->type_definition_identifiers = NULL;
     decoder->allocator = NULL;
+    decoder->block_offset = 0;
+    decoder->block_length = 0;
+    decoder->encoded_data_length = 0;
+    decoder->encoded_data_length_length = 0;
+    decoder->data_offset = 0;
+    decoder->data_length = 0;
 
     // A gob message is composed of a list of type definitions followed by the
     // actual data. Each type definition and the actual data are expressed with
