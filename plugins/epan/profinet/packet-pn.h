@@ -22,6 +22,11 @@
 #define FRAME_ID_DCP_IDENT_REQ  0xfefe
 #define FRAME_ID_DCP_IDENT_RES  0xfeff
 
+#define PNDCP_SERVICE_ID_GET        0x03
+#define PNDCP_SERVICE_ID_SET        0x04
+#define PNDCP_SERVICE_ID_IDENTIFY   0x05
+#define PNDCP_SERVICE_ID_HELLO      0x06
+
 
 /* ---- Structures for pnio_rtc1 ---- */
 extern int       proto_pn_dcp;
@@ -218,6 +223,12 @@ extern wmem_list_frame_t *pn_obj_index_find(pnObjIndex *idx, wmem_list_t *list,
  */
 extern unsigned dissect_pn_uint8(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
                   proto_tree *tree, int hfindex, uint8_t *pdata);
+
+extern int dissect_pn_dcp_selector(tvbuff_t *tvb, int offset, packet_info *pinfo,
+                  proto_tree *tree, proto_item *block_item, bool append_col);
+extern int dissect_pn_dcp_block(tvbuff_t *tvb, int offset, packet_info *pinfo,
+                  proto_tree *tree, proto_item *dcp_item,
+                  uint8_t service_id, bool is_response);
 
 /**
  * @brief Dissects a 16-bit unsigned integer from the packet buffer and adds it as a proto item.

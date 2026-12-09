@@ -150,11 +150,6 @@ static expert_field ei_pn_dcp_block_parse_error;
 static expert_field ei_pn_dcp_block_error_unknown;
 static expert_field ei_pn_dcp_ip_conflict;
 
-#define PNDCP_SERVICE_ID_GET        0x03
-#define PNDCP_SERVICE_ID_SET        0x04
-#define PNDCP_SERVICE_ID_IDENTIFY   0x05
-#define PNDCP_SERVICE_ID_HELLO      0x06
-
 static const value_string pn_dcp_service_id[] = {
     { 0x00,                     "reserved" },
     { 0x01,                     "Manufacturer specific" },
@@ -423,10 +418,9 @@ static const value_string pn_dcp_suboption_manuf[] = {
 
 
 
-/* dissect the option field */
 static int
 dissect_PNDCP_Option(tvbuff_t *tvb, int offset, packet_info *pinfo,
-                             proto_tree *tree, proto_item *block_item, int hfindex, bool append_col)
+                     proto_tree *tree, proto_item *block_item, int hfindex, bool append_col)
 {
     uint8_t option;
     uint8_t suboption;
@@ -467,15 +461,25 @@ dissect_PNDCP_Option(tvbuff_t *tvb, int offset, packet_info *pinfo,
         val_str = pn_dcp_suboption_manuf;
     }
 
-    proto_item_append_text(block_item, ", Status from %s - %s",
-        rval_to_str_const(option, pn_dcp_option, "Unknown"),
-        val_to_str_const(suboption, val_str, "Unknown"));
+    if (block_item != NULL) {
+        proto_item_append_text(block_item, ", Status from %s - %s",
+            rval_to_str_const(option, pn_dcp_option, "Unknown"),
+            val_to_str_const(suboption, val_str, "Unknown"));
+    }
 
     if (append_col) {
         col_append_fstr(pinfo->cinfo, COL_INFO, ", %s", val_to_str_const(suboption, val_str, "Unknown"));
     }
 
     return offset;
+}
+
+int
+dissect_pn_dcp_selector(tvbuff_t *tvb, int offset, packet_info *pinfo,
+                        proto_tree *tree, proto_item *block_item, bool append_col)
+{
+    return dissect_PNDCP_Option(tvb, offset, pinfo, tree, block_item,
+                                hf_pn_dcp_option, append_col);
 }
 
 
@@ -894,7 +898,7 @@ dissect_PNDCP_Suboption_Device(tvbuff_t *tvb, int offset, packet_info *pinfo,
         }
         proto_item_append_text(block_item, ", %u options", block_length/2);
         for( ; block_length >= 2; block_length -= 2) {
-            offset = dissect_PNDCP_Option(tvb, offset, pinfo, tree, NULL /*block_item*/, hf_pn_dcp_option,
+            offset = dissect_PNDCP_Option(tvb, offset, pinfo, tree, NULL, hf_pn_dcp_option,
                 false /* append_col */);
         }
         break;
@@ -1583,11 +1587,10 @@ dissect_PNDCP_Suboption_Manuf(tvbuff_t *tvb, int offset, packet_info *pinfo,
 }
 
 
-/* dissect one DCP block */
-static int
-dissect_PNDCP_Block(tvbuff_t *tvb, int offset, packet_info *pinfo,
-                    proto_tree *tree, proto_item *dcp_item,
-                    uint8_t service_id, bool is_response)
+int
+dissect_pn_dcp_block(tvbuff_t *tvb, int offset, packet_info *pinfo,
+                     proto_tree *tree, proto_item *dcp_item,
+                     uint8_t service_id, bool is_response)
 {
     uint8_t     option;
     proto_item *block_item;
@@ -1742,10 +1745,10 @@ dissect_PNDCP_PDU(tvbuff_t *tvb,
 
         if (service_id == PNDCP_SERVICE_ID_GET && service_type == PNDCP_SERVICE_TYPE_REQUEST) {
             /* Selectors */
-            offset = dissect_PNDCP_Option(tvb, offset, pinfo,
-                                 tree, dcp_item, hf_pn_dcp_option, true /* append_col */);
+            offset = dissect_pn_dcp_selector(tvb, offset, pinfo,
+                                 tree, dcp_item, true /* append_col */);
         } else {
-            offset = dissect_PNDCP_Block(tvb, offset, pinfo, tree, dcp_item, service_id, is_response);
+            offset = dissect_pn_dcp_block(tvb, offset, pinfo, tree, dcp_item, service_id, is_response);
         }
         /* prevent an infinite loop */
         if (offset <= ori_offset || data_length < (offset - ori_offset)) {

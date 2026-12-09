@@ -2043,7 +2043,9 @@ pn_append_info(packet_info *pinfo, proto_item *dcp_item, const char *text)
 {
     col_append_str(pinfo->cinfo, COL_INFO, text);
 
-    proto_item_append_text(dcp_item, "%s", text);
+    if (dcp_item != NULL) {
+        proto_item_append_text(dcp_item, "%s", text);
+    }
 }
 
 void pn_init_append_aruuid_frame_setup_list(e_guid_t aruuid, uint32_t setup) {
