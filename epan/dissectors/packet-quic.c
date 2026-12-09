@@ -1288,9 +1288,19 @@ quic_connection_find(packet_info *pinfo, uint8_t long_packet_type,
     quic_info_data_t *conn = NULL;
 
     if (long_packet_type == QUIC_LPT_0RTT && dcid->len > 0) {
-        // The 0-RTT packet always matches the SCID/DCID of the Client Initial
+        // A 0-RTT packet carries the DCID of the first Client Initial until the
+        // client has received the server's first Initial; after that it must use
+        // the SCID the server chose (RFC 9000, Section 7.2).
         conn = (quic_info_data_t *) wmem_map_lookup(quic_initial_connections, dcid);
         *from_server = false;
+        if (!conn) {
+            conn = quic_connection_find_dcid(pinfo, dcid, from_server);
+            if (conn && *from_server) {
+                // 0-RTT is only ever sent by the client.
+                conn = NULL;
+                *from_server = false;
+            }
+        }
     } else {
         // Find a connection for Handshake, Version Negotiation and Server Initial packets by
         // matching their DCID against the SCIDs of the original Initial packets

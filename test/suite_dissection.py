@@ -3692,6 +3692,20 @@ class TestDissectQuic:
             assert rows[0][0].split(',')[0] == '0x000000000000001a'
             assert all(r[0] and not r[1] for r in rows)
 
+    def test_quic_zero_rtt_server_chosen_cid(self, cmd_tshark, capture_file, test_env):
+        '''quic_0rtt_server_cid.pcapng.gz (generated with a Python script, the
+        TLS secrets are in the capture): a 0-RTT packet sent after the server
+        Initial, to the Connection ID the server chose (RFC 9000, Section
+        7.2), is decrypted in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('quic_0rtt_server_cid.pcapng.gz'),
+                    '-Y', 'quic.long.packet_type == 1',
+                    '-Tfields', '-eudp.srcport', '-equic.decryption_failed',
+                    '-ehttp3.headers.method',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['50001\t\tGET']
+
     def test_quic_limits_and_passes(self, cmd_tshark, capture_file, test_env):
         '''quic_limits.pcap.gz: eight client ports, one scenario each, with
         Initials protected by the public Initial keys. CRYPTO frames with a
