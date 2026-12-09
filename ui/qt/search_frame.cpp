@@ -345,9 +345,6 @@ bool SearchFrame::regexCompile()
     if (!sf_ui_->caseCheckBox->isChecked()) {
         flags |= WS_REGEX_CASELESS;
     }
-    if (sf_ui_->dirCheckBox->isChecked()) {
-        flags |= WS_REGEX_ANCHORED;
-    }
 
     if (regex_) {
         ws_regex_free(regex_);

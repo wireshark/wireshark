@@ -4495,26 +4495,26 @@ match_regex_reverse(capture_file *cf, frame_data *fdata,
         return MR_ERROR;
     }
 
-    size_t offset = fdata->cap_len - 1;
-    if (cf->search_pos) {
-        /* we want to start searching one byte before the previous match */
-        offset = cf->search_pos - 1;
+    size_t limit = fdata->cap_len;
+    if (cf->search_len || cf->search_pos) {
+        /* we want the last match that starts before the previous match */
+        limit = cf->search_pos;
     }
-    for (; offset > 0; offset--) {
-        if (ws_regex_matches_pos(cf->regex,
-                                    (const char *)ws_buffer_start_ptr(&rec->data),
-                                    fdata->cap_len, offset,
-                                    result_pos)) {
-            //TODO: A chosen regex can match the empty string (zero length)
-            // which doesn't make a lot of sense for searching the packet bytes.
-            // Should we search with the PCRE2_NOTEMPTY option?
-            //TODO: Fix cast.
-            /* Save position and length for highlighting the field. */
-            cf->search_pos = (uint32_t)(result_pos[0]);
-            cf->search_len = (uint32_t)(result_pos[1] - result_pos[0]);
-            result = MR_MATCHED;
-            break;
-        }
+    size_t offset = 0;
+    while (ws_regex_matches_pos(cf->regex,
+                                (const char *)ws_buffer_start_ptr(&rec->data),
+                                fdata->cap_len, offset,
+                                result_pos) &&
+           result_pos[0] < limit) {
+        //TODO: A chosen regex can match the empty string (zero length)
+        // which doesn't make a lot of sense for searching the packet bytes.
+        // Should we search with the PCRE2_NOTEMPTY option?
+        //TODO: Fix cast.
+        /* Save position and length for highlighting the field. */
+        cf->search_pos = (uint32_t)(result_pos[0]);
+        cf->search_len = (uint32_t)(result_pos[1] - result_pos[0]);
+        result = MR_MATCHED;
+        offset = result_pos[0] + 1;
     }
     return result;
 }
