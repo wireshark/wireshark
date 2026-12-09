@@ -214,20 +214,47 @@ static void lua_tap_draw(void *tapdata) {
     }
 }
 
-/* TODO: we should probably use a Lua table here */
-static GPtrArray *listeners;
+/*
+ * Registry reference to a table mapping each registered Listener, as light
+ * userdata, to its userdata. This keeps the userdata of a registered Listener
+ * from being collected, so the Listener is owned by its userdata alone and
+ * freed by Listener__gc.
+ */
+static int listeners_table_ref = LUA_NOREF;
 
-static void deregister_Listener (lua_State* L _U_, Listener tap) {
+static bool is_registered_Listener(lua_State* L, Listener tap) {
+    bool registered;
+
+    lua_rawgeti(L, LUA_REGISTRYINDEX, listeners_table_ref);
+    lua_pushlightuserdata(L, tap);
+    registered = lua_rawget(L, -2) != LUA_TNIL;
+    lua_pop(L, 2);
+
+    return registered;
+}
+
+/* Called by the tap system when the tap is removed, also by tap_cleanup() at exit. */
+static void lua_tap_finish(void *tapdata) {
+    Listener tap = (Listener)tapdata;
+
     if (tap->all_fields) {
         epan_set_always_visible(false);
         tap->all_fields = false;
     }
 
-    remove_tap_listener(tap);
+    luaL_unref(tap->L, LUA_REGISTRYINDEX, tap->packet_ref);
+    luaL_unref(tap->L, LUA_REGISTRYINDEX, tap->draw_ref);
+    luaL_unref(tap->L, LUA_REGISTRYINDEX, tap->reset_ref);
+    tap->packet_ref = LUA_NOREF;
+    tap->draw_ref = LUA_NOREF;
+    tap->reset_ref = LUA_NOREF;
 
-    g_free(tap->filter);
-    g_free(tap->name);
-    g_free(tap);
+    /* After this the userdata may be collected, which frees the Listener. */
+    lua_rawgeti(tap->L, LUA_REGISTRYINDEX, listeners_table_ref);
+    lua_pushlightuserdata(tap->L, tap);
+    lua_pushnil(tap->L);
+    lua_rawset(tap->L, -3);
+    lua_pop(tap->L, 1);
 }
 
 WSLUA_CONSTRUCTOR Listener_new(lua_State* L) {
@@ -275,6 +302,9 @@ WSLUA_CONSTRUCTOR Listener_new(lua_State* L) {
     tap->reset_ref = LUA_NOREF;
     tap->all_fields = all_fields;
 
+    /* If registering the tap fails, Listener__gc frees the Listener. */
+    pushListener(L,tap);
+
     /*
      * XXX - do all Lua taps require the protocol tree?  If not, it might
      * be useful to have a way to indicate whether any do.
@@ -282,12 +312,9 @@ WSLUA_CONSTRUCTOR Listener_new(lua_State* L) {
      * XXX - do any Lua taps require the columns?  If so, we either need
      * to request them for this tap, or do so if any Lua taps require them.
      */
-    error = register_tap_listener(tap_type, tap, tap->filter, tap_flags, lua_tap_reset, lua_tap_packet, lua_tap_draw, NULL);
+    error = register_tap_listener(tap_type, tap, tap->filter, tap_flags, lua_tap_reset, lua_tap_packet, lua_tap_draw, lua_tap_finish);
 
     if (error) {
-        g_free(tap->filter);
-        g_free(tap->name);
-        g_free(tap);
         /* WSLUA_ERROR(new_tap,"tap registration error"); */
         lua_pushfstring(L,"Error while registering tap:\n%s",error->str);
         g_string_free(error,TRUE);
@@ -298,9 +325,12 @@ WSLUA_CONSTRUCTOR Listener_new(lua_State* L) {
         epan_set_always_visible(true);
     }
 
-    g_ptr_array_add(listeners, tap);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, listeners_table_ref);
+    lua_pushlightuserdata(L, tap);
+    lua_pushvalue(L, -3);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
 
-    pushListener(L,tap);
     WSLUA_RETURN(1); /* The newly created Listener listener object */
 }
 
@@ -348,8 +378,8 @@ WSLUA_METHOD Listener_remove(lua_State* L) {
     /* Removes a tap `Listener`. */
     Listener tap = checkListener(L,1);
 
-    if (listeners && g_ptr_array_remove(listeners, tap)) {
-        deregister_Listener(L, tap);
+    if (is_registered_Listener(L, tap)) {
+        remove_tap_listener(tap);
     }
 
     return 0;
@@ -419,8 +449,14 @@ WSLUA_ATTRIBUTE_FUNC_SETTER(Listener,draw);
 WSLUA_ATTRIBUTE_FUNC_SETTER(Listener,reset);
 
 
-static int Listener__gc(lua_State* L _U_) {
-    /* do NOT free Listener here, only in deregister_Listener */
+static int Listener__gc(lua_State* L) {
+    Listener tap = toListener(L, 1);
+
+    /* The tap is no longer registered, see listeners_table_ref. */
+    g_free(tap->filter);
+    g_free(tap->name);
+    g_free(tap);
+
     return 0;
 }
 
@@ -450,22 +486,22 @@ WSLUA_META Listener_meta[] = {
 int Listener_register(lua_State* L) {
     wslua_set_tap_enums(L);
 
-    listeners = g_ptr_array_new();
+    lua_newtable(L);
+    listeners_table_ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
     WSLUA_REGISTER_CLASS_WITH_ATTRS(Listener);
     return 0;
 }
 
-static void deregister_tap_listener (void *data, void *userdata) {
-    lua_State *L = (lua_State *) userdata;
-    Listener tap = (Listener) data;
-    deregister_Listener(L, tap);
-}
-
 int wslua_deregister_listeners(lua_State* L) {
-    g_ptr_array_foreach(listeners, deregister_tap_listener, L);
-    g_ptr_array_free(listeners, true);
-    listeners = NULL;
+    lua_rawgeti(L, LUA_REGISTRYINDEX, listeners_table_ref);
+    lua_pushnil(L);
+    while (lua_next(L, -2)) {
+        /* lua_tap_finish() clears this field, which lua_next() allows. */
+        remove_tap_listener(lua_touserdata(L, -2));
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
 
     return 0;
 }

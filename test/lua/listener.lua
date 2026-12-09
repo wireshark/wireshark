@@ -21,7 +21,7 @@ local taptests = {
         [ETH]=5*n_frames,
         [IP]=5*3,
         [DHCP]=5*2,
-        [OTHER]=19,
+        [OTHER]=21,
         [PDISS]=n_frames,
 }
 testlib.init(taptests)
@@ -118,6 +118,18 @@ testlib.test(OTHER,"typeof-15", typeof(tmptap) == "Listener")
 testlib.test(OTHER,"Listener.new-limit-display-filter-default-16",pcall(makeAndRemoveListener, "frame", nil, false))
 testlib.test(OTHER,"Listener.new-limit-display-filter-false-17",pcall(makeAndRemoveListener, "frame", nil, false, false))
 testlib.test(OTHER,"Listener.new-limit-display-filter-true-18",pcall(makeAndRemoveListener, "frame", nil, false, true))
+
+testlib.test(OTHER,"Listener.tostring-removed-19",pcall(tostring,tmptap))
+
+-- a Listener stays registered when the script keeps no reference to it
+local unreferenced_tap_packets = 0
+do
+    local unreferenced_tap = Listener.new()
+    function unreferenced_tap.packet()
+        unreferenced_tap_packets = unreferenced_tap_packets + 1
+    end
+end
+collectgarbage()
 
 -- declare some field extractors
 local f_eth_src     = Field.new("eth.src")
@@ -227,6 +239,7 @@ function tap_frame.reset()
 end
 
 function tap_frame.draw()
+    testlib.test(OTHER,"Listener.unreferenced-20", unreferenced_tap_packets == n_frames)
     testlib.test(OTHER,"all_field_infos", checkAllFieldInfos())
     testlib.getResults()
 end
