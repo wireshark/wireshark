@@ -15,8 +15,9 @@
 #include <epan/tfs.h>
 #include "packet-tcp.h"
 
-#define ELASTICSEARCH_DISCOVERY_PORT 54328 /* Not IANA registered */
 #define ELASTICSEARCH_BINARY_PORT 9300 /* Not IANA registered */
+/* MulticastZenPing.INTERNAL_HEADER, {1, 9, 8, 4} in Elasticsearch 0.90 to 2.x */
+#define ELASTICSEARCH_ZEN_PING_HEADER 0x01090804
 
 #define ELASTICSEARCH_HEADER_SIZE_VERSION 7060099 /* First version to support variable header size */
 #define ELASTICSEARCH_THREAD_CONTEXT_VERSION 5000099 /* First version to include the thread context */
@@ -282,6 +283,11 @@ static int dissect_elasticsearch_zen_ping(tvbuff_t *tvb, packet_info *pinfo, pro
     proto_tree *discovery_node_tree;
     proto_item *discovery_node_item;
 
+    /* Leave datagrams without the Zen ping header to other dissectors,
+     * e.g. after Decode As on a port that is also used for other traffic. */
+    if (tvb_captured_length(tvb) < 4 || tvb_get_ntohl(tvb, 0) != ELASTICSEARCH_ZEN_PING_HEADER) {
+        return 0;
+    }
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "Elasticsearch");
     col_clear(pinfo->cinfo, COL_INFO);
@@ -836,7 +842,9 @@ void proto_register_elasticsearch(void) {
 
 void proto_reg_handoff_elasticsearch(void) {
 
-    dissector_add_uint_with_preference("udp.port", ELASTICSEARCH_DISCOVERY_PORT, elasticsearch_zen_handle);
+    /* Zen pings were multicast to UDP port 54328 (not IANA registered),
+     * which is in the ephemeral range, so use Decode As for them. */
+    dissector_add_for_decode_as_with_preference("udp.port", elasticsearch_zen_handle);
     dissector_add_uint_with_preference("tcp.port", ELASTICSEARCH_BINARY_PORT, elasticsearch_handle_binary);
 
 }

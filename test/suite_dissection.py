@@ -58967,11 +58967,15 @@ class TestDissectEiss:
 
 
 class TestDissectElasticsearch:
+    '''Zen pings have no default UDP port; the tests decode port 54328
+    as Elasticsearch.'''
+    zen_ping_decode_as = ('-d', 'udp.port==54328,elasticsearch')
+
     def test_elasticsearch_protocols(self, cmd_tshark, capture_file, test_env):
         '''Zen pings over UDP and binary messages over TCP; no malformed
         packets and no warnings or errors in one and two passes except
         the warning for the frame that is not an Elasticsearch header.'''
-        stdout = subprocess.check_output((cmd_tshark,
+        stdout = subprocess.check_output((cmd_tshark, *self.zen_ping_decode_as,
                 '-r', capture_file('elasticsearch_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
@@ -58981,6 +58985,7 @@ class TestDissectElasticsearch:
         assert protocols.count('TCP') == 3
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
+                    *self.zen_ping_decode_as,
                     '-r', capture_file('elasticsearch_coverage.pcap.gz'),
                     '-Y', '_ws.malformed || _ws.expert.severity >= warning',
                     '-Tfields', '-eframe.number', '-e_ws.expert.message',
@@ -58992,7 +58997,7 @@ class TestDissectElasticsearch:
     def test_elasticsearch_zen_ping(self, cmd_tshark, capture_file, test_env):
         '''The discovery node of every Zen ping with IPv4, IPv6 (with a
         scope ID) and host name transport addresses.'''
-        stdout = subprocess.check_output((cmd_tshark,
+        stdout = subprocess.check_output((cmd_tshark, *self.zen_ping_decode_as,
                 '-r', capture_file('elasticsearch_coverage.pcap.gz'),
                 '-Y', 'udp',
                 '-Tfields', '-e_ws.col.info', '-eelasticsearch.node_id',
@@ -59009,6 +59014,16 @@ class TestDissectElasticsearch:
             'Zen Ping: cluster=c, name=n4, version=7.10.2\tnodeid-n4\tn4.example\t192.0.2.31\t\t\t\t9300\t0',
             'Zen Ping: cluster=c, name=n5, version=1.7.0\tnodeid-n5\tn5.example\t\t\t\tnode1.example\t9302\t130',
         ]
+
+    def test_elasticsearch_zen_ping_no_default_port(self, cmd_tshark, capture_file, test_env):
+        '''Without Decode As, the Zen pings to port 54328 are not
+        dissected as Elasticsearch.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('elasticsearch_coverage.pcap.gz'),
+                '-Y', 'udp',
+                '-Tfields', '-e_ws.col.protocol',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['UDP'] * 5
 
     def test_elasticsearch_binary(self, cmd_tshark, capture_file, test_env):
         '''Requests and responses of every version range: thread context
@@ -59065,6 +59080,24 @@ class TestDissectElasticsearch:
                 '-e_ws.malformed',
             ), encoding='utf-8', env=test_env)
         assert stdout.splitlines() == ['\tafter/negative\t1\t']
+
+    def test_elasticsearch_quic_on_zen_ping_port(self, cmd_tshark, capture_file, test_env):
+        '''quic_on_port_54328.pcapng.gz (generated with a Python script, the
+        TLS secrets are in the capture): HTTP/3 from client port 54328 is
+        QUIC, not a Zen ping, in one and two passes, also when port 54328
+        is decoded as Elasticsearch (datagrams without the Zen ping header
+        are rejected).'''
+        for passes in ((), ('-2',), self.zen_ping_decode_as,
+                       ('-2', *self.zen_ping_decode_as)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('quic_on_port_54328.pcapng.gz'),
+                    '-Tfields', '-e_ws.col.protocol', '-ehttp3.headers.method',
+                    '-ehttp3.headers.status',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                'QUIC\t\t', 'QUIC\t\t', 'QUIC\t\t',
+                'HTTP3\t\t', 'HTTP3\tGET\t', 'HTTP3\t\t200',
+            ]
 
 
 class TestDissectElcom:
