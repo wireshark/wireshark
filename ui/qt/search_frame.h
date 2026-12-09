@@ -210,6 +210,7 @@ private:
     capture_file    *cap_file_; /**< Capture file currently being searched. */
     ws_regex_t      *regex_;    /**< Compiled regular expression, or @c nullptr if not in regex mode. */
     QString          regex_error_; /**< Human-readable error from the last failed regex compilation. */
+    bool             searching_;   /**< A search is running. */
     QString          in_packet_last_pattern_; /**< Last in-packet search pattern (Enter navigation). */
     QString          full_search_type_tooltip_; /**< Tooltip for all search types. */
     QString          in_packet_string_tooltip_; /**< In-packet string search tooltip. */

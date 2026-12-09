@@ -27,6 +27,7 @@
 #include <QKeyEvent>
 #include <QCheckBox>
 #include <QApplication>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QCompleter>
 #include "in_packet_search.h"
@@ -57,6 +58,7 @@ SearchFrame::SearchFrame(QWidget *parent) :
     sf_ui_(new Ui::SearchFrame),
     cap_file_(nullptr),
     regex_(nullptr),
+    searching_(false),
     packet_selected_(false),
     selected_frame_(-1),
     last_searched_frame_(-1),
@@ -720,10 +722,17 @@ void SearchFrame::executeSearch()
         return;
     }
 
+    // The search handles events while it runs. Don't start another one.
+    if (searching_) {
+        return;
+    }
+    QScopedValueRollback<bool> searching(searching_, true);
+
     uint8_t *bytes = nullptr;
     size_t nbytes = 0;
     char *string = nullptr;
     dfilter_t *dfp = nullptr;
+    ws_regex_t *regex = nullptr;
     bool found_packet = false;
     QString err_string;
 
@@ -767,7 +776,17 @@ void SearchFrame::executeSearch()
         }
         cap_file_->string = true;
         cap_file_->case_type = sf_ui_->caseCheckBox->isChecked() ? false : true;
-        cap_file_->regex = (search_type == regex_search_ ? regex_ : nullptr);
+        if (search_type == regex_search_) {
+            // Take the regex, as regex_ is compiled again when the
+            // widgets are updated during the search.
+            if (!regexCompile()) {
+                err_string = regex_error_;
+                goto search_done;
+            }
+            regex = regex_;
+            regex_ = nullptr;
+            cap_file_->regex = regex;
+        }
         switch (sf_ui_->charEncodingComboBox->currentIndex()) {
         case narrow_and_wide_chars_:
             cap_file_->scs_type = SCS_NARROW_AND_WIDE;
@@ -819,10 +838,6 @@ void SearchFrame::executeSearch()
             goto search_done;
         }
     } else if (cap_file_->string) {
-        if (search_type == regex_search_ && !cap_file_->regex) {
-            err_string = regex_error_;
-            goto search_done;
-        }
         if (cap_file_->summary_data) {
             /* String in the Info column of the summary line */
             found_packet = cf_find_packet_summary_line(cap_file_, string, cap_file_->dir);
@@ -863,6 +878,10 @@ void SearchFrame::executeSearch()
     mainApp->popStatus(MainApplication::FileStatus);
     if (!err_string.isEmpty()) {
         mainApp->pushStatus(MainApplication::FilterSyntax, err_string);
+    }
+    if (regex) {
+        cap_file_->regex = nullptr;
+        ws_regex_free(regex);
     }
 }
 
