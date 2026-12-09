@@ -347,7 +347,6 @@ TvbPtrAPIs = [
 
 # List of possible shadow variables (Majority coming from macOS)
 ShadowVariables = {
-    'index',
     'time',
     'strlen',
     'system'
