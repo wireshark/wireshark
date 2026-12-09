@@ -1428,7 +1428,7 @@ class EthCtx:
                 attr['NAME'] += self.field[f]['idx']
             attr.update(self.conform.use_item('EFIELD_ATTR', nm))
             use_vals_ext = self.eth_type[ethtype].get('vals_ext')
-            if use_vals_ext:
+            if use_vals_ext and '|BASE_EXT_STRING' not in attr['DISPLAY']:
                 attr['DISPLAY'] += '|BASE_EXT_STRING'
             self.eth_hf[nm] = {'fullname' : fullname, 'pdu' : self.field[f]['pdu'],
                                'ethtype' : ethtype, 'modified' : self.field[f]['modified'],
