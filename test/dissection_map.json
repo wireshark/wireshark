@@ -230,7 +230,10 @@
    "epan/dissectors/packet-rtp.c"
   ],
   "TestDissectAprs": [
-   "epan/dissectors/packet-aprs.c"
+   "epan/dissectors/packet-aprs.c",
+   "epan/dissectors/packet-ax25-nol3.c",
+   "epan/dissectors/packet-ax25.c",
+   "epan/dissectors/packet-tnc2.c"
   ],
   "TestDissectArDrone": [
    "epan/dissectors/packet-ar_drone.c"
@@ -6854,6 +6857,12 @@
   ],
   "TestDissectTn5250": [
    "epan/dissectors/packet-tn5250.c"
+  ],
+  "TestDissectTnc2": [
+   "epan/dissectors/packet-aprs.c",
+   "epan/dissectors/packet-ax25-nol3.c",
+   "epan/dissectors/packet-ax25.c",
+   "epan/dissectors/packet-tnc2.c"
   ],
   "TestDissectTnef": [
    "epan/dissectors/packet-tnef.c",

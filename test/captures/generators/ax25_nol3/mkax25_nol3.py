@@ -59,11 +59,21 @@ def main(outdir):
     P.append(ax25(b'X'))
     P.append(ax25(b'Spot: DX de K1ABC 14025.0\r'))
     # 13-16: APRS data type indicators; only a UI frame goes to APRS
-    # (with ax25_nol3.showaprs), an I frame with the same text stays text
+    # (with the aprs_ax25_nol3 heuristic), an I frame with the same text
+    # stays text
     P.append(ax25(b'>Status text', dst='APRS'))
     P.append(ax25(b'>Status text in an I frame', ctl=0x00, dst='APRS'))
     P.append(ax25(b'!4903.50N/07201.75W-Test', dst='APRS', resp=True))
     P.append(ax25(b'Hello, not an APRS indicator', dst='APRS'))
+    # 17-19: '<' is APRS Station Capabilities only when IGATE, MSG_CNT=
+    # or LOC_CNT= follows: an FBB BBS beacon and "IGATE" followed by a
+    # space stay text, a capabilities list (with a trailing CR) is APRS
+    P.append(ax25(b'<<< NODEAXIP / MAP N0CALL-4 N0CALL.EXAMPLE.ORG UDP 10093 B >>> \r'
+                  b'            <<< *F6FBB* BBS - N0CALL EXAMPLE >>> \r\r\r', dst='FBB'))
+    P.append(ax25(b'<IGATE,MSG_CNT=43,LOC_CNT=14\r', dst='APRS'))
+    P.append(ax25(b'<IGATE MSG_CNT=43', dst='APRS'))
+    # 20: IGATE alone, with nothing after it, is APRS
+    P.append(ax25(b'<IGATE', dst='APRS'))
 
     # Malformed capture: paths that throw when a preference is on
     M.append(ax25(b''))                    # empty info field (either preference reads octet 0)

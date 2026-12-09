@@ -9,7 +9,8 @@
 """APRS (packet-aprs.c).
 
 APRS is carried in AX.25 UI frames with PID 0xF0 (no layer 3); the
-ax25_nol3 dissector hands them to APRS only with -o ax25_nol3.showaprs:TRUE.
+APRS heuristic of the ax25_nol3 dissector takes them only once enabled, with
+--enable-heuristic aprs_ax25_nol3.
 All callsigns are made up (N0CALL, TEST, ...); Mic-E frames carry the
 latitude in the AX.25 destination address.
 
@@ -26,7 +27,8 @@ Writes:
   aprs-coverage-kiss.pcap       (AX.25 KISS, linktype 202) APRS through KISS
   aprs-coverage-epdu.pcap       (Exported PDU, linktype 252) APRS called by
                                 name: no AX.25 destination address, and data
-                                type indicators ax25_nol3 never passes on
+                                type indicators the APRS heuristic of
+                                ax25_nol3 never accepts
 
 Every packet is built here (aprs_fuzz.pcap is random bytes); nothing comes
 from a real network.

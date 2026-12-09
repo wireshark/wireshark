@@ -32,10 +32,21 @@
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/to_str.h>
+#include <epan/expert.h>
+#include <epan/proto_data.h>
+#include "packet-ax25.h"
+#include "packet-xdlc.h"
 
 #define STRLEN	100
 
 void proto_register_aprs(void);
+void proto_reg_handoff_aprs(void);
+
+static dissector_handle_t tnc2_handle;
+
+/* Dissectors of user-defined packets ('{'), from C or from Lua */
+static heur_dissector_list_t user_defined_heur_list;
+static int proto_ax25;
 
 static int proto_aprs;
 
@@ -159,6 +170,8 @@ static int ett_aprs_ct;
 static int ett_aprs_weather;
 static int ett_aprs_storm;
 static int ett_aprs_mic_e;
+
+static expert_field ei_aprs_third_party_nested;
 
 
 static const value_string ctype_vals[] = {
@@ -964,22 +977,24 @@ aprs_item( wmem_allocator_t *scope, proto_tree *aprs_tree, tvbuff_t *tvb, unsign
 	return offset + data_len;
 }
 
+/*
+ * Third-party traffic: a frame in TNC-2 monitor format, decoded by the
+ * TNC-2 dissector unless this is already inside third-party traffic.
+ * The frame it carries is a protocol stack of its own, so TNC-2 goes on
+ * the top level of the tree, after the layers that carried it.
+ */
 static int
-aprs_3rd_party( proto_tree *aprs_tree, tvbuff_t *tvb, unsigned offset, int data_len )
+aprs_3rd_party( proto_tree *aprs_tree, tvbuff_t *tvb, packet_info *pinfo, unsigned offset )
 {
-	/* If the type of the hf[] entry pointed to by hfindex is FT_BYTES or FT_STRING */
-	/*  then  data_len == -1 is allowed and means "remainder of the tvbuff"         */
-	if ( data_len == -1 )
-		{
-		data_len = tvb_reported_length_remaining( tvb, offset );
-#if 0 /* fcn'al change: defer */
-		if ( data_len <= 0 )
-			return offset;  /* there's no data */
-#endif
-		}
-	proto_tree_add_item( aprs_tree, hf_aprs_third_party, tvb, offset, data_len, ENC_NA );
-	/* tnc-2 */
-	/* aea */
+	proto_item *ti;
+	int	    data_len = tvb_reported_length_remaining( tvb, offset );
+
+	ti = proto_tree_add_item( aprs_tree, hf_aprs_third_party, tvb, offset, data_len, ENC_NA );
+	if ( p_get_proto_data( pinfo->pool, pinfo, proto_ax25, AX25_PROTO_DATA_THIRD_PARTY ) )
+		expert_add_info( pinfo, ti, &ei_aprs_third_party_nested );
+	else
+		call_dissector( tnc2_handle, tvb_new_subset_remaining( tvb, offset ), pinfo,
+		    proto_tree_get_root( aprs_tree ) );
 	return offset + data_len;
 }
 
@@ -1017,6 +1032,25 @@ aprs_default_bytes( proto_tree *aprs_tree, tvbuff_t *tvb, unsigned offset, int d
 		}
 	proto_tree_add_item( aprs_tree, hfindex, tvb, offset, data_len, ENC_NA );
 	return offset + data_len;
+}
+
+/*
+ * User-defined packet: "{", a user ID, a packet type and data (APRS101,
+ * chapter 18). The packet without the "{" goes to the heuristic dissectors
+ * of the aprs.user_defined table, which add their protocol on the top level
+ * of the tree, after APRS.
+ */
+static int
+aprs_user_defined( proto_tree *aprs_tree, tvbuff_t *tvb, packet_info *pinfo, unsigned offset )
+{
+	heur_dtbl_entry_t *hdtbl_entry;
+	unsigned	   end_offset;
+
+	end_offset = aprs_default_bytes( aprs_tree, tvb, offset, -1, hf_aprs_user_defined );
+	if ( tvb_reported_length_remaining( tvb, offset ) > 0 )
+		dissector_try_heuristic( user_defined_heur_list, tvb_new_subset_remaining( tvb, offset ),
+		    pinfo, proto_tree_get_root( aprs_tree ), &hdtbl_entry, NULL );
+	return end_offset;
 }
 
 static int
@@ -1177,7 +1211,9 @@ dissect_aprs( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *
 	col_add_str( pinfo->cinfo, COL_INFO, wmem_strbuf_get_str(sb) );
 
 	/* create display subtree for the protocol */
-	ti = proto_tree_add_protocol_format( parent_tree , proto_aprs, tvb, 0, -1, "%s", wmem_strbuf_get_str(sb) );
+	/* On the top level of the tree, after AX.25 No Layer 3: name the protocol */
+	ti = proto_tree_add_protocol_format( parent_tree , proto_aprs, tvb, 0, -1,
+	    "Automatic Position Reporting System, %s", wmem_strbuf_get_str(sb) );
 	aprs_tree = proto_item_add_subtree( ti, ett_aprs );
 
 	proto_tree_add_item( aprs_tree, hf_aprs_dti, tvb, offset, 1, ENC_ASCII );
@@ -1221,10 +1257,10 @@ dissect_aprs( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *
 			offset = aprs_default_bytes( aprs_tree, tvb, offset, -1, hf_aprs_invalid_test );
 			break;
 		case '{'	: /* User-Defined APRS packet format */
-			offset = aprs_default_bytes( aprs_tree, tvb, offset, -1, hf_aprs_user_defined );
+			offset = aprs_user_defined( aprs_tree, tvb, pinfo, offset );
 			break;
 		case '}'	: /* Third-party traffic */
-			offset = aprs_3rd_party( aprs_tree, tvb, offset, -1 );
+			offset = aprs_3rd_party( aprs_tree, tvb, pinfo, offset );
 			break;
 		case ':'	: /* Message */
 			offset = aprs_default_string( aprs_tree, tvb, offset, -1, hf_aprs_message );
@@ -1313,6 +1349,98 @@ dissect_aprs( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *
 		default	: break;
 		}
 	return offset;
+}
+
+/* dti: the APRS Data Type Identifier, the first octet of the information field */
+static bool
+is_aprs_dti( uint8_t dti )
+{
+	bool b = false;
+
+	switch ( dti )
+		{
+		case 0x1c	:
+		case 0x1d	:
+		case '!'	:
+		case '#'	:
+		case '$'	:
+		case '%'	:
+		case '&'	:
+		case ')'	:
+		case '*'	:
+		case '+'	:
+		case ','	:
+		case '.'	:
+		case '/'	:
+		case ':'	:
+		case ';'	:
+		case '<'	:
+		case '='	:
+		case '>'	:
+		case '?'	:
+		case '@'	:
+		case 'T'	:
+		case '['	:
+		case '\''	:
+		case '_'	:
+		case '`'	:
+		case '{'	:
+		case '}'	: b = true; break;
+		default		: break;
+		}
+	return b;
+}
+
+/*
+ * The '<' data type indicator is shared with other text: the beacons
+ * of FBB BBSes, for one, start with "<<<".
+ * APRS101 (chapter 15) defines three Station Capabilities, IGATE,
+ * MSG_CNT=n and LOC_CNT=n, as in "<IGATE,MSG_CNT=43,LOC_CNT=14", so take
+ * '<' as APRS only when one of them comes first. An empty list is still
+ * taken as APRS.
+ */
+static bool
+is_aprs_capabilities( tvbuff_t *tvb, int offset )
+{
+	uint8_t c;
+
+	if ( tvb_captured_length_remaining( tvb, offset ) <= 0 )
+		return true;
+	if ( tvb_strneql( tvb, offset, "MSG_CNT=", 8 ) == 0 ||
+	     tvb_strneql( tvb, offset, "LOC_CNT=", 8 ) == 0 )
+		return true;
+	if ( tvb_strneql( tvb, offset, "IGATE", 5 ) != 0 )
+		return false;
+	/* IGATE has no value: it ends the field or is followed by a comma */
+	if ( tvb_captured_length_remaining( tvb, offset + 5 ) <= 0 )
+		return true;
+	c = tvb_get_uint8( tvb, offset + 5 );
+	return c == ',' || c == '\r' || c == '\n';
+}
+
+/*
+ * APRS over AX.25 no Layer 3: a UI frame (APRS101, chapter 3) whose
+ * information field starts with an APRS Data Type Identifier.
+ */
+static bool
+dissect_aprs_heur( tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data )
+{
+	/* The AX.25 control field: one octet, or two (low octet first) for a
+	 * modulo 128 I frame. Only the low octet tells U frames apart. */
+	int	control = GPOINTER_TO_INT( data );
+	uint8_t	dti;
+
+	if ( ( control & XDLC_S_U_MASK ) != XDLC_U ||
+	     ( control & XDLC_U_MODIFIER_MASK ) != XDLC_UI )
+		return false;
+	if ( tvb_captured_length( tvb ) < 1 )
+		return false;
+	dti = tvb_get_uint8( tvb, 0 );
+	if ( ! is_aprs_dti( dti ) || ( dti == '<' && ! is_aprs_capabilities( tvb, 1 ) ) )
+		return false;
+
+	dissect_aprs( tvb, pinfo, tree, NULL );
+	return true;
 }
 
 void
@@ -1780,6 +1908,15 @@ proto_register_aprs( void )
 		}
 	};
 
+	static ei_register_info ei[] = {
+		{ &ei_aprs_third_party_nested,
+			{ "aprs.third_party.nested", PI_UNDECODED, PI_WARN,
+			"Nested third-party traffic is not decoded", EXPFILL }
+		},
+	};
+
+	expert_module_t *expert_aprs;
+
 	static int *ett[] = {
 		&ett_aprs,
 		&ett_aprs_msg,
@@ -1795,6 +1932,13 @@ proto_register_aprs( void )
 
 	proto_register_field_array( proto_aprs, hf, array_length(hf ) );
 	proto_register_subtree_array( ett, array_length( ett ) );
+	expert_aprs = expert_register_protocol( proto_aprs );
+	expert_register_field_array( expert_aprs, ei, array_length( ei ) );
+
+	/* Heuristic dissectors of user-defined packets can register in this
+	 * list, from C or from Lua with Proto:register_heuristic("aprs.user_defined", func). */
+	user_defined_heur_list = register_heur_dissector_list_with_description( "aprs.user_defined",
+	    "APRS user-defined packet", proto_aprs );
 
 	aprs_module = prefs_register_protocol( proto_aprs, NULL);
 
@@ -1803,6 +1947,17 @@ proto_register_aprs( void )
 		"Attempt to display common APRS protocol violations correctly",
 		&gPREF_APRS_LAX );
 
+}
+
+void
+proto_reg_handoff_aprs( void )
+{
+	tnc2_handle = find_dissector_add_dependency( "tnc2", proto_aprs );
+	proto_ax25 = proto_get_id_by_filter_name( "ax25" );
+
+	/* Off by default, as the ax25_nol3.showaprs preference it replaces */
+	heur_dissector_add( "ax25_nol3", dissect_aprs_heur, "APRS over AX.25 no Layer 3",
+	    "aprs_ax25_nol3", proto_aprs, HEURISTIC_DISABLE );
 }
 
 /*

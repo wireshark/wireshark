@@ -4979,9 +4979,12 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 	unsigned trailer = 0;
 	conversation_element_t *link_key;
 	ax25_frame_t frame;
-	ax25_pkt_t *pkt;
+	ax25_pkt_t *pkt = NULL;
 	bool is_extended;
 	uint32_t ana_errors;
+	bool third_party;
+	address dst_addr;
+	address src_addr;
 
 
 	col_set_str( pinfo->cinfo, COL_PROTOCOL, "AX.25" );
@@ -5002,6 +5005,8 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 		trailer = GPOINTER_TO_UINT( port_data );
 		p_remove_proto_data( pinfo->pool, pinfo, proto_ax25, AX25_PROTO_DATA_TRAILER );
 		}
+	/* Rebuilt from third-party traffic (see packet-ax25.h) */
+	third_party = p_get_proto_data( pinfo->pool, pinfo, proto_ax25, AX25_PROTO_DATA_THIRD_PARTY ) != NULL;
 	if ( !ax25_pref_ignore_interface && ( pinfo->rec->presence_flags & WTAP_HAS_INTERFACE_ID ) )
 		iface = pinfo->rec->rec_header.packet_header.interface_id;
 
@@ -5015,8 +5020,12 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 	ax25_tree = proto_item_add_subtree( ti, ett_ax25 );
 
 	proto_tree_add_item( ax25_tree, hf_ax25_dst, tvb, offset, AX25_ADDR_LEN, ENC_NA);
-	set_address_tvb(&pinfo->dl_dst, AT_AX25, AX25_ADDR_LEN, tvb, offset);
-	copy_address_shallow(&pinfo->dst, &pinfo->dl_dst);
+	set_address_tvb(&dst_addr, AT_AX25, AX25_ADDR_LEN, tvb, offset);
+	if ( !third_party )
+		{
+		copy_address_shallow(&pinfo->dl_dst, &dst_addr);
+		copy_address_shallow(&pinfo->dst, &dst_addr);
+		}
 	dst_ssid = tvb_get_uint8(tvb, offset+6);
 	dst_masked = (uint8_t *)wmem_alloc( pinfo->pool, AX25_ADDR_LEN );
 	ax25_mask_address( tvb, offset, dst_masked );
@@ -5025,8 +5034,12 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 	offset += AX25_ADDR_LEN;
 
 	proto_tree_add_item( ax25_tree, hf_ax25_src, tvb, offset, AX25_ADDR_LEN, ENC_NA);
-	set_address_tvb(&pinfo->dl_src, AT_AX25, AX25_ADDR_LEN, tvb, offset);
-	copy_address_shallow(&pinfo->src, &pinfo->dl_src);
+	set_address_tvb(&src_addr, AT_AX25, AX25_ADDR_LEN, tvb, offset);
+	if ( !third_party )
+		{
+		copy_address_shallow(&pinfo->dl_src, &src_addr);
+		copy_address_shallow(&pinfo->src, &src_addr);
+		}
 	src_ssid = tvb_get_uint8(tvb, offset+6);
 	src_masked = (uint8_t *)wmem_alloc( pinfo->pool, AX25_ADDR_LEN );
 	ax25_mask_address( tvb, offset, src_masked );
@@ -5035,8 +5048,8 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 	offset += AX25_ADDR_LEN;
 
 	proto_item_append_text( ti, ", Src: %s, Dst: %s",
-		address_to_str(pinfo->pool, &pinfo->src),
-		address_to_str(pinfo->pool, &pinfo->dst));
+		address_to_str(pinfo->pool, &src_addr),
+		address_to_str(pinfo->pool, &dst_addr));
 
 	/* handle the vias, if any */
 	via_index = 0;
@@ -5119,31 +5132,35 @@ dissect_ax25( tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* 
 		}
 	proto_item_append_text( ti, ", Ver: %s", ax25_version );
 
-	/* Link tracking. */
-	if ( memcmp( src_masked, dst_masked, AX25_ADDR_LEN ) <= 0 )
+	/* Link tracking, for received frames only: a frame rebuilt from
+	 * third-party traffic was never on this link, and leaves pkt NULL. */
+	if ( !third_party )
 		{
-		addr_lo = src_masked;
-		addr_hi = dst_masked;
-		frame.dir = AX25_DIR_LO_HI;
-		}
-	else
-		{
-		addr_lo = dst_masked;
-		addr_hi = src_masked;
-		frame.dir = AX25_DIR_HI_LO;
-		}
-	link_key = ax25_link_key( pinfo, addr_lo, addr_hi, port, iface );
+		if ( memcmp( src_masked, dst_masked, AX25_ADDR_LEN ) <= 0 )
+			{
+			addr_lo = src_masked;
+			addr_hi = dst_masked;
+			frame.dir = AX25_DIR_LO_HI;
+			}
+		else
+			{
+			addr_lo = dst_masked;
+			addr_hi = src_masked;
+			frame.dir = AX25_DIR_HI_LO;
+			}
+		link_key = ax25_link_key( pinfo, addr_lo, addr_hi, port, iface );
 
-	if ( !PINFO_FD_VISITED( pinfo ) )
-		{
-		pkt = ax25_first_pass( pinfo, link_key, &frame );
-		p_add_proto_data( wmem_file_scope(), pinfo, proto_ax25, pinfo->curr_layer_num, pkt );
-		}
-	else
-		pkt = (ax25_pkt_t *)p_get_proto_data( wmem_file_scope(), pinfo, proto_ax25, pinfo->curr_layer_num );
+		if ( !PINFO_FD_VISITED( pinfo ) )
+			{
+			pkt = ax25_first_pass( pinfo, link_key, &frame );
+			p_add_proto_data( wmem_file_scope(), pinfo, proto_ax25, pinfo->curr_layer_num, pkt );
+			}
+		else
+			pkt = (ax25_pkt_t *)p_get_proto_data( wmem_file_scope(), pinfo, proto_ax25, pinfo->curr_layer_num );
 
-	/* Let L3 dissectors find this link with find_conversation_pinfo() */
-	pinfo->conv_elements = link_key;
+		/* Let L3 dissectors find this link with find_conversation_pinfo() */
+		pinfo->conv_elements = link_key;
+		}
 
 	gi = proto_tree_add_uint( ax25_tree, hf_ax25_version, tvb, 0, 0, frame.version );
 	proto_item_set_generated( gi );

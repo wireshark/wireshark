@@ -51,4 +51,15 @@
  */
 #define AX25_PROTO_DATA_TRAILER	0x80000003U
 
+/*
+ * Same mechanism: any non-NULL value when the frame handed to the AX.25
+ * dissector was rebuilt from third-party traffic (an APRS "}" packet),
+ * not received. The AX.25 dissector then leaves the frame out of link
+ * tracking, and leaves pinfo's link and network layer addresses as the
+ * encapsulating dissector set them. Unlike the port, the key isn't
+ * consumed: it stays for the rest of the packet, so that a dissector
+ * further down can tell it is inside third-party traffic.
+ */
+#define AX25_PROTO_DATA_THIRD_PARTY	0x80000004U
+
 #endif /* __PACKET_AX25_H__ */

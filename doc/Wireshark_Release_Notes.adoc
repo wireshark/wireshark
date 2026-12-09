@@ -139,6 +139,15 @@ The following features are either new or have been significantly updated since v
   standard output (wsbuglink:21725[]), and those messages can be suppressed
   entirely with a `-q` option, similar to the other CLI tools.
 
+* APRS over AX.25 is now a heuristic dissector, `aprs_ax25_nol3`, off by
+  default as before: enable it under APRS in menu:Analyze[Enabled Protocols],
+  or with `--enable-heuristic aprs_ax25_nol3`. APRS has its own entry in the
+  packet details, after AX.25 No Layer 3. The `ax25_nol3.showaprs` preference
+  is deprecated and will be removed; setting it still enables the heuristic,
+  with a warning. APRS user-defined packets (`{`) now go to the heuristic
+  dissectors of the new `aprs.user_defined` table, which C and Lua
+  dissectors can register in.
+
 === Removed Features and Support
 
 The AX.25 `ax25.extended` preference has been removed: the modulo is now
@@ -167,6 +176,7 @@ ETSI TS 102 232-1 LI-PS-PDU (LI-PS-PDU)
 Fortinet Single Sign On - Collector Agent to FortiGate (FSSO FortiGate)
 IEEE 1609.3 WAVE Service Advertisement (WSA)
 Network MIDI 2.0
+TNC-2 Monitor Format (TNC2)
 UrBackup
 --
 

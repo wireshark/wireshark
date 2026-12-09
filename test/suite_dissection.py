@@ -11382,12 +11382,12 @@ class TestDissectAppleMidi:
                               'Pitch Bend Change (c=3, pb=8192)']
 
 
-APRS_OPTS = ('-o', 'ax25_nol3.showaprs:TRUE')  # APRS decoding is off by default
+APRS_OPTS = ('--enable-heuristic', 'aprs_ax25_nol3')  # APRS decoding is off by default
 
 
 class TestDissectAprs:
     # APRS decoding is off by default
-    APRS_OPTS = ('-o', 'ax25_nol3.showaprs:TRUE')
+    APRS_OPTS = ('--enable-heuristic', 'aprs_ax25_nol3')
 
     def run_fields(self, cmd_tshark, capture_file, test_env, *args, decimals=()):
         stdout = subprocess.check_output((cmd_tshark, *self.APRS_OPTS,
@@ -11405,7 +11405,8 @@ class TestDissectAprs:
         '''Every data type indicator, position format, extension, Mic-E
         destination character, weather field, item, object and message
         decodes without malformed packets, in one and two passes and with
-        the lax preference.'''
+        the lax preference, but for the empty third-party traffic (frame
+        139), which isn't a TNC-2 frame.'''
         protocols = [f[0] for f in self.run_fields(cmd_tshark, capture_file, test_env,
                                                    '-e_ws.col.protocol')]
         assert protocols.count('APRS') == 165
@@ -11414,9 +11415,9 @@ class TestDissectAprs:
             stdout = subprocess.check_output((cmd_tshark, *self.APRS_OPTS, *opts,
                     '-r', capture_file('aprs_coverage.pcap.gz'),
                     '-Y', '_ws.malformed || _ws.expert.severity == error',
-                    '-Tfields', '-eframe.number',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
                 ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            assert stdout.splitlines() == ['139\tNot a TNC-2 frame: callsign expected']
         # Without the ax25_nol3 preference nothing is APRS
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('aprs_coverage.pcap.gz'),
@@ -16209,10 +16210,10 @@ class TestDissectAx25Nol3:
     def test_ax25_nol3_protocols(self, cmd_tshark, capture_file, test_env):
         '''Text, DX cluster spots and APRS-looking frames decode without
         malformed packets, in one and two passes, with each combination
-        of the DX cluster and APRS preferences.'''
+        of the DX cluster preference and the APRS heuristic.'''
         protocols = [f[0] for f in self.run_fields(cmd_tshark, capture_file, test_env,
                                                    '-e_ws.col.protocol', '-e_ws.col.info')]
-        assert protocols == ['AX.25-NoL3'] * 16
+        assert protocols == ['AX.25-NoL3'] * 20
         for prefs in ((), AX25_NOL3_DX_OPTS, APRS_OPTS, (*AX25_NOL3_DX_OPTS, *APRS_OPTS)):
             for passes in ((), ('-2',)):
                 stdout = subprocess.check_output((cmd_tshark, *prefs, *passes,
@@ -16228,7 +16229,7 @@ class TestDissectAx25Nol3:
         shows the first 15 octets.'''
         frames = self.run_fields(cmd_tshark, capture_file, test_env, *AX25_NOL3_DX_OPTS,
                                  '-e_ws.col.protocol', '-e_ws.col.info', '-eax25_nol3.dx')
-        assert [f[0] for f in frames] == ['AX.25-NoL3'] * 3 + ['DX'] * 5 + ['AX.25-NoL3'] * 8
+        assert [f[0] for f in frames] == ['AX.25-NoL3'] * 3 + ['DX'] * 5 + ['AX.25-NoL3'] * 12
         assert frames[4] == ['DX', 'DX de G4AAA:   ',
                              'DX de G4AAA:      7074.0  JA1BBB       FT8 -12 dB         0815Z FN42\\r']
         assert frames[5][1] == 'DX de VK2CC:   '      # an I frame
@@ -16236,19 +16237,76 @@ class TestDissectAx25Nol3:
         assert all(f[1] == 'Text' and f[2] == '' for f in frames[8:])
 
     def test_ax25_nol3_aprs_and_dx(self, cmd_tshark, capture_file, test_env):
-        '''With both preferences, only UI frames with an APRS data type
+        '''With DX cluster and APRS on, only UI frames with an APRS data type
         indicator go to APRS (an I frame with the same text stays text),
         and DX reports are still found.'''
         frames = self.run_fields(cmd_tshark, capture_file, test_env,
                                  *AX25_NOL3_DX_OPTS, *APRS_OPTS, '-e_ws.col.protocol')
         assert [f[0] for f in frames] == ['AX.25-NoL3'] * 3 + ['DX'] * 5 + ['AX.25-NoL3'] * 4 + \
-            ['APRS', 'AX.25-NoL3', 'APRS', 'AX.25-NoL3']
-        # Without the DX preference the DX reports are text
+            ['APRS', 'AX.25-NoL3', 'APRS', 'AX.25-NoL3', 'AX.25-NoL3', 'APRS', 'AX.25-NoL3', 'APRS']
+        # Without DX cluster the DX reports are text
         frames = self.run_fields(cmd_tshark, capture_file, test_env, *APRS_OPTS,
                                  '-e_ws.col.protocol', '-eax25_nol3.dx')
         assert [f[0] for f in frames] == ['AX.25-NoL3'] * 12 + \
-            ['APRS', 'AX.25-NoL3', 'APRS', 'AX.25-NoL3']
+            ['APRS', 'AX.25-NoL3', 'APRS', 'AX.25-NoL3', 'AX.25-NoL3', 'APRS', 'AX.25-NoL3', 'APRS']
         assert all(f[1] == '' for f in frames)
+
+    def test_ax25_nol3_aprs_capabilities(self, cmd_tshark, capture_file, test_env):
+        '''A '<' goes to APRS as Station Capabilities only when one of the
+        capabilities of APRS101 (IGATE, MSG_CNT=, LOC_CNT=) follows it: an
+        FBB BBS beacon ("<<< ... >>>") and "IGATE" followed by a space stay
+        text.'''
+        frames = self.run_fields(cmd_tshark, capture_file, test_env, *APRS_OPTS,
+                                 '-Y', 'frame.number >= 17 && frame.number <= 19',
+                                 '-e_ws.col.protocol', '-e_ws.col.info', '-eaprs.station')
+        assert frames == [['AX.25-NoL3', 'Text', ''],
+                          ['APRS', 'Station Capabilities', 'IGATE,MSG_CNT=43,LOC_CNT=14\\r'],
+                          ['AX.25-NoL3', 'Text', '']]
+
+    def test_ax25_nol3_aprs_igate(self, cmd_tshark, capture_file, test_env):
+        '''"<IGATE" with nothing after it is APRS Station Capabilities.'''
+        frames = self.run_fields(cmd_tshark, capture_file, test_env, *APRS_OPTS,
+                                 '-Y', 'frame.number == 20',
+                                 '-e_ws.col.protocol', '-e_ws.col.info', '-eaprs.station')
+        assert frames == [['APRS', 'Station Capabilities', 'IGATE']]
+
+    def test_ax25_nol3_aprs_tree(self, cmd_tshark, capture_file, test_env):
+        '''APRS is an entry of its own after AX.25 No Layer 3, which then
+        has no "(...)" suffix; text and DX cluster stay inside it, and
+        keep theirs.'''
+        import xml.etree.ElementTree as ET
+        stdout = subprocess.check_output((cmd_tshark, *AX25_NOL3_DX_OPTS, *APRS_OPTS,
+                '-Tpdml', '-r', capture_file('ax25_nol3_coverage.pcap.gz'),
+                '-Y', 'frame.number in {1, 4, 13}',
+            ), encoding='utf-8', env=test_env)
+        packets = [[(proto.get('name'), proto.get('showname')) for proto in packet.findall('proto')
+                    if proto.get('name') not in ('geninfo', 'frame', 'ax25')]
+                   for packet in ET.fromstring(stdout).findall('packet')]
+        assert [[p[0] for p in packet] for packet in packets] == \
+            [['ax25_nol3'], ['ax25_nol3'], ['ax25_nol3', 'aprs']]
+        assert [packet[0][1] for packet in packets] == \
+            ['AX.25 No Layer 3 - (Text)', 'AX.25 No Layer 3 - (DX cluster)', 'AX.25 No Layer 3']
+        assert packets[2][1][1].startswith('Automatic Position Reporting System, ')
+
+    def test_ax25_nol3_showaprs(self, cmd_tshark, capture_file, test_env):
+        '''The deprecated ax25_nol3.showaprs preference turns the APRS
+        heuristic on, with a warning; --disable-heuristic still wins.'''
+        def protocols(*opts):
+            proc = subprocess.run((cmd_tshark, *opts,
+                    '-r', capture_file('ax25_nol3_coverage.pcap.gz'),
+                    '-Tfields', '-e_ws.col.protocol',
+                ), encoding='utf-8', env=test_env, capture_output=True, check=True)
+            return proc.stdout.splitlines(), proc.stderr
+        with_heuristic, stderr = protocols(*APRS_OPTS)
+        assert 'deprecated' not in stderr
+        with_pref, stderr = protocols('-o', 'ax25_nol3.showaprs:TRUE')
+        assert with_pref == with_heuristic and 'APRS' in with_pref
+        assert 'ax25_nol3.showaprs preference is deprecated' in stderr
+        overridden, stderr = protocols('-o', 'ax25_nol3.showaprs:TRUE',
+                                       '--disable-heuristic', 'aprs_ax25_nol3')
+        assert 'APRS' not in overridden
+        off, stderr = protocols('-o', 'ax25_nol3.showaprs:FALSE')
+        assert 'APRS' not in off and 'deprecated' not in stderr
 
 
 class TestDissectAx4000:
@@ -168104,6 +168162,119 @@ class TestDissectDhcpOpt109:
                 '-e', 'dhcp.option.dhcp4o6_s46_saddr',
             ), encoding='utf-8', env=test_env)
         assert stdout.strip() == '2001:db8::1'
+
+
+TNC2_OPTS = ('--enable-heuristic', 'aprs_ax25_nol3')  # APRS, and so "}", is off by default
+
+
+class TestDissectTnc2:
+    '''APRS third-party traffic ("}"): a frame in TNC-2 monitor format,
+    rebuilt as an AX.25 UI command frame for the AX.25 dissector.'''
+
+    def run_fields(self, cmd_tshark, capture_file, test_env, *args, opts=TNC2_OPTS):
+        stdout = subprocess.check_output((cmd_tshark, *opts,
+                '-r', capture_file('tnc2_coverage.pcap.gz'),
+                '-Tfields', '-eframe.number', *args,
+            ), encoding='utf-8', env=test_env)
+        return {int(line.split('\t')[0]): line.split('\t')[1:]
+                for line in stdout.splitlines()}
+
+    def matching(self, cmd_tshark, capture_file, test_env, dfilter, opts=TNC2_OPTS):
+        '''Frame numbers matching a display filter.'''
+        return sorted(self.run_fields(cmd_tshark, capture_file, test_env,
+                                      '-Y', dfilter, opts=opts))
+
+    def test_tnc2_protocols(self, cmd_tshark, capture_file, test_env):
+        '''Only "}" in an APRS frame reaches TNC-2, and only APRS decoding
+        does; malformed are only the headers that aren't TNC-2, in one and
+        two passes. (An empty payload rebuilds an empty UI frame: text.)'''
+        assert self.matching(cmd_tshark, capture_file, test_env, 'tnc2', opts=()) == []
+        assert self.matching(cmd_tshark, capture_file, test_env, 'tnc2') == \
+            [1, 2] + list(range(4, 17))
+        for passes in ((), ('-2',)):
+            assert self.matching(cmd_tshark, capture_file, test_env, '_ws.malformed',
+                                 opts=(*TNC2_OPTS, *passes)) == [8, 10, 11, 12, 13, 16]
+
+    def test_tnc2_addresses(self, cmd_tshark, capture_file, test_env):
+        '''tnc2.src, tnc2.dst, tnc2.via and the Source and Destination
+        columns keep the addresses as written; the rebuilt frame has the
+        AX.25 ones.'''
+        frames = self.run_fields(cmd_tshark, capture_file, test_env,
+                                 '-e_ws.col.def_src', '-e_ws.col.def_dst',
+                                 '-etnc2.src', '-etnc2.dst', '-etnc2.via',
+                                 '-eax25.src', '-eax25.dst')
+        assert frames[1] == ['N0CALL', 'APRS', 'N0CALL', 'APRS', 'TCPIP,N0IGAT*',
+                             'N0IGAT,N0CALL', 'APRS,APRS']
+        assert frames[2] == ['N0CALL-9', 'APDR15', 'N0CALL-9', 'APDR15', 'WIDE1-1*,WIDE2-1',
+                             'N0IGAT,N0CALL-9', 'APRS,APDR15']
+        assert frames[4] == ['N0CALL-15', 'APRS-10', 'N0CALL-15', 'APRS-10', 'WIDE1*,WIDE2*,N0DIG',
+                             'N0IGAT,N0CALL-15', 'APRS,APRS-10']
+        assert frames[5] == ['N0CALL-AB', 'APRS', 'N0CALL-AB', 'APRS', '',
+                             'N0IGAT,N0CALL-1', 'APRS,APRS']
+        assert frames[6] == ['n0call', 'aprs', 'n0call', 'aprs', '',
+                             'N0IGAT,N0CALL', 'APRS,APRS']
+        # Not TNC-2: the frame that carried it
+        assert frames[8] == ['N0IGAT', 'APRS', '', '', '', 'N0IGAT', 'APRS']
+
+    def test_tnc2_rebuilt_frame(self, cmd_tshark, capture_file, test_env):
+        '''The rebuilt frame is a UI command frame with PID 0xF0, H bits
+        set up to the last "*" (AX.25 2.2, sections 3.12 and 6.1.2), shown
+        as a data source of its own.'''
+        stdout = subprocess.check_output((cmd_tshark, *TNC2_OPTS, '-x',
+                '-r', capture_file('tnc2_coverage.pcap.gz'), '-Y', 'frame.number == 1',
+            ), encoding='utf-8', env=test_env)
+        dump = stdout.split('Third-party AX.25 frame (49 bytes):\n')[1]
+        octets = bytes.fromhex(''.join(line[6:53] for line in dump.splitlines() if line))
+        assert octets == bytes.fromhex(
+            '82a0a4a64040e0'        # APRS, C bit set
+            '9c608682989860'        # N0CALL, C bit clear
+            'a886a092a040e0'        # TCPIP, H bit set
+            '9c60928e82a8e1'        # N0IGAT, H bit set, last address
+            '03f0') + b'>Third-party status'
+        frames = self.run_fields(cmd_tshark, capture_file, test_env,
+                                 '-eax25.via', '-eax25.cr', '-eax25.ctl', '-eax25.pid')
+        assert frames[1] == ['TCPIP*,N0IGAT*', '0,0', '0x03,0x03', '0xf0,0xf0']
+        assert frames[2][0] == 'WIDE1-1*,WIDE2-1'
+        assert frames[4][0] == 'WIDE1*,WIDE2*,N0DIG'
+        assert frames[7][0] == ','.join('D%d*' % i for i in range(1, 9))
+
+    def test_tnc2_expert_infos(self, cmd_tshark, capture_file, test_env):
+        '''Lower case and an SSID of letters are reported, nested
+        third-party traffic is not decoded, and a header that isn't TNC-2
+        says why.'''
+        frames = self.run_fields(cmd_tshark, capture_file, test_env,
+                                 '-Y', 'tnc2.callsign.lowercase || tnc2.ssid.alias || '
+                                       'tnc2.malformed || aprs.third_party.nested',
+                                 '-e_ws.expert.message')
+        assert frames == {
+            5: ['SSID "AB" isn\'t an AX.25 SSID, taken as 1'],
+            6: ['Callsign has lower case letters, taken as N0CALL,'
+                'Callsign has lower case letters, taken as APRS'],
+            8: ['Not a TNC-2 frame: more than 8 repeaters'],
+            9: ['Nested third-party traffic is not decoded'],
+            10: ['Not a TNC-2 frame: callsign longer than 6 characters'],
+            11: ['Not a TNC-2 frame: "," or ":" expected after the destination'],
+            12: ['Not a TNC-2 frame: control character in the payload'],
+            13: ['Not a TNC-2 frame: SSID neither 0 to 15 nor 1 or 2 letters'],
+            16: ['Not a TNC-2 frame: callsign expected'],
+        }
+
+    def test_tnc2_top_level(self, cmd_tshark, capture_file, test_env):
+        '''TNC-2 and the frame it carries go on the top level of the tree,
+        after the layers that carried them, not inside the APRS item; so
+        does APRS, after AX.25 No Layer 3.'''
+        import xml.etree.ElementTree as ET
+        stdout = subprocess.check_output((cmd_tshark, *TNC2_OPTS, '-Tpdml',
+                '-r', capture_file('tnc2_coverage.pcap.gz'), '-Y', 'frame.number == 1',
+            ), encoding='utf-8', env=test_env)
+        packet = ET.fromstring(stdout).find('packet')
+        assert [proto.get('name') for proto in packet.findall('proto')] == \
+            ['geninfo', 'frame', 'ax25', 'ax25_nol3', 'aprs', 'tnc2', 'ax25', 'ax25_nol3', 'aprs']
+
+    def test_tnc2_link_tracking(self, cmd_tshark, capture_file, test_env):
+        '''A rebuilt frame takes no part in link tracking: frame 3, heard
+        directly, isn't a digipeated copy of the frame in frame 2.'''
+        assert self.matching(cmd_tshark, capture_file, test_env, 'ax25.link.dup_of') == []
 
 
 class TestDissectTnef:
