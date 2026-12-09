@@ -314,6 +314,7 @@ static int hf_gvcp_readmemcmd_address;
 static int hf_gvcp_readmemcmd_bootstrap_register;
 static int hf_gvcp_readmemcmd_count;
 static int hf_gvcp_writememcmd_data;
+static int hf_gvcp_writememcmd_address;
 static int hf_gvcp_writememcmd_data_index;
 static int hf_gvcp_forceip_mac_address;
 static int hf_gvcp_forceip_static_IP;
@@ -1932,6 +1933,9 @@ static void dissect_writemem_cmd(proto_tree *gvcp_telegram_tree, tvbuff_t *tvb, 
 			else
 			{
 				/* Generic, unknown value */
+				proto_item *item = NULL;
+				item = proto_tree_add_item(gvcp_telegram_tree, hf_gvcp_custom_memory_addr, tvb, startoffset, 4, ENC_BIG_ENDIAN);
+				proto_item_append_text(item, " [Unknown Register]");
 				proto_tree_add_item(gvcp_telegram_tree, hf_gvcp_writememcmd_data, tvb, offset, byte_count, ENC_NA);
 			}
 		}
@@ -2967,6 +2971,11 @@ void proto_register_gvcp(void)
 		{ &hf_gvcp_writememcmd_data_index,
 		{ "Data Index", "gvcp.cmd.writemem.dataindex",
 		FT_UINT16, BASE_HEX_DEC, NULL, 0x0,
+		NULL, HFILL }},
+
+		{ &hf_gvcp_writememcmd_address,
+		{ "Register Address", "gvcp.cmd.writemem.address",
+		FT_UINT32, BASE_HEX_DEC, NULL, 0x0,
 		NULL, HFILL }},
 
 		/* Resend request */
