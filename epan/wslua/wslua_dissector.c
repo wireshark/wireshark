@@ -315,14 +315,14 @@ WSLUA_CONSTRUCTOR DissectorTable_new (lua_State *L) {
     dt->name = name;
     dt->ui_name = ui_name;
     dt->created = true;
-    dt->expired = false;
 
+    pushDissectorTable(L, dt);
     lua_rawgeti(L, LUA_REGISTRYINDEX, dissectortable_table_ref);
     lua_pushstring(L, name);
-    pushDissectorTable(L, dt);
+    lua_pushvalue(L, -3);
     lua_settable(L, -3);
+    lua_pop(L, 1);
 
-    pushDissectorTable(L, dt);
     WSLUA_RETURN(1); /* The newly created DissectorTable. */
 }
 
@@ -367,22 +367,17 @@ WSLUA_CONSTRUCTOR DissectorTable_heuristic_new(lua_State *L) {
     dt->name = name;
     dt->ui_name = ui_name;
     dt->created = true;
-    dt->expired = false;
 
     lua_rawgeti(L, LUA_REGISTRYINDEX, dissectortable_table_ref);
     lua_pushstring(L, name);
     pushDissectorTable(L, dt);
     lua_settable(L, -3);
+    lua_pop(L, 1);
 
-#if 0
-    /* Return nil because this is not a regular DissectorTable that could
+    /* Return nothing because this is not a regular DissectorTable that could
      * be used with _try, _set, _add, etc., and so we need to build checks
      * into the functions similar to File and CaptureInfo so that it
-     * doesn't get used as one. However, not returning it means that it
-     * doesn't get properly garbage collected. */
-    pushDissectorTable(L, dt);
-    WSLUA_RETURN(1); /* The newly created DissectorTable. */
-#endif
+     * doesn't get used as one. */
     return 0;
 }
 
@@ -487,7 +482,6 @@ WSLUA_CONSTRUCTOR DissectorTable_get (lua_State *L) {
         dt->name = g_strdup(name);
         dt->ui_name = NULL;
         dt->created = false;
-        dt->expired = false;
 
         pushDissectorTable(L, dt);
     } else {
@@ -1059,16 +1053,12 @@ WSLUA_METAMETHOD DissectorTable__tostring(lua_State* L) {
 
 /* Gets registered as metamethod automatically by WSLUA_REGISTER_CLASS/META */
 static int DissectorTable__gc(lua_State* L) {
+    /* dissectortable_table_ref keeps a created DissectorTable until the Lua state is closed. */
     DissectorTable dt = toDissectorTable(L,1);
 
-    if (dt->created && !dt->expired) {
-        /* Created DissectorTable will pass GC two times */
-        dt->expired = true;
-    } else {
-        g_free((char *)dt->name);
-        g_free((char *)dt->ui_name);
-        g_free(dt);
-    }
+    g_free((char *)dt->name);
+    g_free((char *)dt->ui_name);
+    g_free(dt);
 
     return 0;
 }

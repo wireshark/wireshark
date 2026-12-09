@@ -255,7 +255,6 @@ typedef struct _wslua_proto_t {
     GArray*           etta;                  /**< Array of ett index pointers for bulk subtree registration. */
     GArray*           eia;                   /**< Array of ei_register_info entries for bulk expert info registration. */
     bool              is_postdissector;      /**< True if this protocol is registered as a post-dissector. */
-    bool              expired;              /**< True if this protocol object has been deregistered and is no longer valid. */
 } wslua_proto_t;
 
 /**
@@ -276,7 +275,6 @@ struct _wslua_distbl_t {
     const char*            name;      /**< Internal name used to look up and register the dissector table. */
     const char*            ui_name;   /**< Human-readable name shown in the Decode As and heuristics dialogs. */
     bool                   created;   /**< True if this table was created by Lua and should be deregistered on cleanup. */
-    bool                   expired;   /**< True if this table has been deregistered and is no longer valid. */
 };
 
 /**

@@ -124,7 +124,6 @@ WSLUA_CONSTRUCTOR Proto_new(lua_State* L) { /* Creates a new <<lua_class_Proto,`
     proto->hfid = proto_register_protocol(proto->desc,hiname,loname);
     proto->ett = -1;
     proto->is_postdissector = false;
-    proto->expired = false;
 
     lua_newtable (L);
     proto->fields = luaL_ref(L, LUA_REGISTRYINDEX);
@@ -143,14 +142,13 @@ WSLUA_CONSTRUCTOR Proto_new(lua_State* L) { /* Creates a new <<lua_class_Proto,`
     proto->prefs_module = NULL;
     proto->handle = NULL;
 
+    pushProto(L,proto);
+
     lua_rawgeti(L, LUA_REGISTRYINDEX, protocols_table_ref);
-
     lua_pushstring(L,loname);
-    pushProto(L,proto);
-
+    lua_pushvalue(L, -3);
     lua_settable(L, -3);
-
-    pushProto(L,proto);
+    lua_pop(L, 1);
 
     WSLUA_RETURN(1); /* The newly created <<lua_class_Proto,`Proto`>> object. */
 }
@@ -692,14 +690,10 @@ static int Proto_set_experts(lua_State* L) {
 
 /* Gets registered as metamethod automatically by WSLUA_REGISTER_CLASS/META */
 static int Proto__gc(lua_State* L) {
-    /* Proto is registered twice, once in protocols_table_ref and once returned from Proto_new.
-     * It will not be freed unless deregistered.
-     */
+    /* protocols_table_ref keeps the Proto until the Lua state is closed. */
     Proto proto = toProto(L,1);
 
-    if (!proto->expired) {
-        proto->expired = true;
-    } else if (proto->hfid == -2) {
+    if (proto->hfid == -2) {
         /* Only free deregistered Proto */
         g_free(proto);
     }
