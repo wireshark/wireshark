@@ -9,7 +9,7 @@ local OTHER = "other"
 local n_frames = 1
 testlib.init({
     [FRAME] = n_frames,
-    [PER_FRAME] = n_frames*43,
+    [PER_FRAME] = n_frames*44,
     [OTHER] = 16,
 })
 
@@ -90,6 +90,19 @@ testlib.test(OTHER,"Field.type-5", f_dhcp_opt.type == ftypes.UINT8)
 
 -- make sure can't create a FieldInfo outside tap
 testlib.test(OTHER,"Field__call-1",not pcall(makeFieldInfo,f_eth_src))
+
+-- a requested field stays requested after a garbage collection
+request_fields("udp.length")
+collectgarbage()
+
+local function hasFieldInfo(name)
+    for _, fi in ipairs({ all_field_infos() }) do
+        if fi.name == name then
+            return true
+        end
+    end
+    return false
+end
 
 local tap = Listener.new()
 
@@ -172,6 +185,8 @@ function tap.packet(pinfo,tvb)
 
     testlib.test(PER_FRAME,"FieldInfo.len-1", fi_eth_src.len == 6)
     testlib.test(PER_FRAME,"FieldInfo.len-2",not pcall(setFieldInfo,fi_eth_src,"len",6))
+
+    testlib.test(PER_FRAME,"request_fields-1", hasFieldInfo("udp.length"))
 
     testlib.pass(FRAME)
 end

@@ -484,6 +484,11 @@ WSLUA_CLASS_DEFINE(Field,FAIL_ON_NULL("Field"));
 static GPtrArray* wanted_fields;
 static dfilter_t* wslua_dfilter;
 
+/* Registry reference to a table keeping the Fields requested with
+ * request_fields() and request_protocol_fields() from being collected,
+ * which would remove them from wanted_fields. */
+static int requested_fields_ref = LUA_NOREF;
+
 /* We use a fake dfilter for Lua field extractors, so that
  * epan_dissect_run() will populate the fields.  This won't happen
  * if the passed-in edt->tree is NULL, which it will be if the
@@ -620,6 +625,18 @@ WSLUA_CONSTRUCTOR Field_list(lua_State *L) {
     WSLUA_RETURN(1); /* The array table of field filter names */
 }
 
+/* Adds a Field for the named field to wanted_fields, kept by the requested fields table. */
+static void request_field(lua_State *L, const char *name) {
+    Field f = (Field)g_new0(struct _wslua_header_field_info, 1);
+    f->name = g_strdup(name);
+    g_ptr_array_add(wanted_fields, f);
+
+    lua_rawgeti(L, LUA_REGISTRYINDEX, requested_fields_ref);
+    pushField(L, f);
+    lua_rawseti(L, -2, (lua_Integer)lua_rawlen(L, -2) + 1);
+    lua_pop(L, 1);
+}
+
 WSLUA_FUNCTION wslua_request_fields(lua_State *L) {
     /*
        Request one or multiple fields by their filter names.
@@ -665,14 +682,7 @@ WSLUA_FUNCTION wslua_request_fields(lua_State *L) {
 
         /* Check if field exists in protocol registry or is a Lua-created field */
         if (proto_registrar_get_byname(name) || wslua_is_field_available(L, name)) {
-            /* Create and register the field request */
-            Field f = (Field)g_new0(struct _wslua_header_field_info, 1);
-            f->name = g_strdup(name);
-            g_ptr_array_add(wanted_fields, f);
-
-            /* Ensure that the memory is managed by Lua */
-            pushField(L, f);
-            lua_pop(L, 1);
+            request_field(L, name);
         }
 
         return 0;
@@ -705,14 +715,8 @@ WSLUA_FUNCTION wslua_request_fields(lua_State *L) {
             continue;
         }
 
-        /* Create and register the field request */
-        Field f = (Field)g_new0(struct _wslua_header_field_info, 1);
-        f->name = g_strdup(name);
-        g_ptr_array_add(wanted_fields, f);
-
-        /* Ensure that the memory is managed by Lua */
-        pushField(L, f);
-        lua_pop(L, 2);  /* Remove the Field and the field name from the stack */
+        request_field(L, name);
+        lua_pop(L, 1);  /* Remove the field name from the stack */
     }
 
     return 0;
@@ -736,14 +740,8 @@ static bool wslua_add_protocol_fields(lua_State *L, const char *proto_name) {
             continue; /* Skip duplicate names */
         }
 
-        /* Create and register a field request for each protocol field */
-        Field f = (Field)g_new0(struct _wslua_header_field_info, 1);
-        f->name = g_strdup(hfinfo->abbrev);
-        g_ptr_array_add(wanted_fields, f);
-
-        /* Ensure that the memory is managed by Lua */
-        pushField(L, f);
-        lua_pop(L, 1);
+        /* Request each protocol field */
+        request_field(L, hfinfo->abbrev);
     }
 
     return true;
@@ -983,6 +981,9 @@ int Field_register(lua_State* L) {
         g_ptr_array_unref(wanted_fields);
     }
     wanted_fields = g_ptr_array_new();
+
+    lua_newtable(L);
+    requested_fields_ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
     WSLUA_REGISTER_CLASS_WITH_ATTRS(Field);
 
