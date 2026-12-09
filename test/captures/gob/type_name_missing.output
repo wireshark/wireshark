@@ -1,0 +1,9 @@
+{
+  "_ws.expert": {
+    "gob.type_name_not_present": "",
+    "_ws.expert.message": "Type name not present",
+    "_ws.expert.severity": "8388608",
+    "_ws.expert.group": "117440512"
+  },
+  "_ws.malformed": "Malformed Packet"
+}
