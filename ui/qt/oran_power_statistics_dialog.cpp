@@ -15,6 +15,7 @@
 
 #include <QFormLayout>
 #include <QTreeWidgetItem>
+#include <QMessageBox>
 
 #include <ui/qt/utils/color_utils.h>
 #include <ui/qt/utils/theme_manager.h>
@@ -578,14 +579,21 @@ void OranPowerStatisticsDialog::captureFileClosing()
 void OranPowerStatisticsDialog::filterUpdated(QString filter)
 {
     if ( filter.compare(displayFilter_) ) {
-        ws_debug("Comparison does not match.");
+        ws_debug("Comparison does not match: re-compile filter.");
         displayFilter_ = filter;
         if ( df_ ) { dfilter_free(df_); df_ = NULL; }
         if ( displayFilter_.length() > 0 ) {
-            dfilter_compile(displayFilter_.toLatin1().data(),&df_,&err_);
+            df_error_t *df_err = NULL;
+            if ( !dfilter_compile(displayFilter_.toLatin1().data(),&df_,&df_err) ) {
+            /* Not valid. Tell the user */
+                QMessageBox::warning(this, tr("Invalid Read Filter"),
+                                     tr("The filter expression \"%1\" isn't a valid read filter.\n(%2).").arg(displayFilter_, df_err->msg),
+                                     QMessageBox::Ok);
+                df_error_free(&df_err);
+            }
         }
     } else {
-        ws_debug("Comparison matches.");
+        ws_debug("Filter comparison matches.");
     }
 }
 

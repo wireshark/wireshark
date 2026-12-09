@@ -51,7 +51,6 @@ private:
     /** The active display filter string. */
     QString     displayFilter_;
     dfilter_t *df_;
-    df_error_t *err_;
 
     /** text item into which some statistics are added */
     QLabel *textbox_;

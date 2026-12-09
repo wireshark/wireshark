@@ -490,10 +490,10 @@ stats_tree_presentation(void (*registry_iterator)(void *,void *,void *),
 
 /* creates a stat_tree node
 *    name: the name of the stats_tree node
-*    parent_name: the name of the ALREADY REGISTERED parent
+*    parent_id: the ID of the ALREADY REGISTERED parent
+*    datatype: datatype of the node.
 *    with_hash: whether or not it should keep a hash with its children names
-*    as_named_node: whether or not it has to be registered in the root namespace
-*    XXX/dac: Comments do not match arguments.
+*    as_parent_node: whether or not it has to be registered in the root namespace
 */
 static stat_node*
 new_stat_node(stats_tree *st, const char *name, int parent_id, stat_node_datatype datatype,
@@ -734,11 +734,7 @@ stats_tree_manip_node_int(manip_node_mode mode, stats_tree *st, const char *name
             node->st_flags &= ~value;
             break;
     }
-
-    if (node)
-        return node->id;
-    else
-        return -1;
+    return node->id;
 }
 
 /*
@@ -747,7 +743,6 @@ stats_tree_manip_node_int(manip_node_mode mode, stats_tree *st, const char *name
 * using parent_name as parent node.
 * with_hash=true to indicate that the created node will have a parent
 * Common code for STAT_DT_FLOAT and STAT_DT_LOG.
-* XXX/DAC: Should this check for datatype mismatch with node->datatype?
 */
 static inline int
 stats_tree_manip_node_float_log(manip_node_mode mode, stats_tree *st, const char *name,
@@ -815,6 +810,8 @@ stats_tree_manip_node_float(manip_node_mode mode, stats_tree *st, const char *na
 * if the node does not exist yet it's created (with counter=1)
 * using parent_name as parent node.
 * with_hash=true to indicate that the created node will have a parent
+* Argument is the log of the measurement (actuall in dB), average is computed on the measurement
+* (converted back to dB in stats_tree_get_values_from_node())
 */
 int
 stats_tree_manip_node_logdB(manip_node_mode mode, stats_tree *st, const char *name,

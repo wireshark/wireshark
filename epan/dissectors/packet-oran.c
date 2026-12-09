@@ -12617,58 +12617,55 @@ static tap_packet_status oran_stats_tree(stats_tree* st, packet_info* pinfo, epa
         if ( !pi->userplane ) stats_item = lookup_stats(pinfo, pi->eaxc, false, !pi->uplink);
         if ( stats_item == NULL ) {
             stats_item = oran_stats_new_item();
-            g_strlcpy(stats_item->eaxc_str,eaxc_string,STATS_STATE_NAME_LEN);
+            (void) g_strlcpy(stats_item->eaxc_str,eaxc_string,STATS_STATE_NAME_LEN);
             stats_item->node = stats_tree_create_pivot(st, stats_item->eaxc_str, stats_tree_root_node);
-            g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
+            (void) g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
             stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
             store_stats(pinfo, pi->eaxc, false, pi->uplink, stats_item);
         }
     }
-    if ( stats_item != NULL ) {
-        tick_stat_node(st, stats_item->eaxc_str, stats_tree_root_node, false);
-        if ( pi->userplane ) {
-            if ( stats_item->nodeDir[pi->uplink] == -1 ) {
-                stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
-                g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
-            }
-            if ( stats_item->nodeDir[pi->uplink] == -1 ) {
-                ws_warning("Failed to make node dir");
-            } else {
-                if ( stats_item->data[pi->uplink] == -1 ) {
-                   stats_item->data[pi->uplink] = stats_tree_create_pivot(st,"data", stats_item->nodeDir[pi->uplink]);
-                }
-                tick_stat_node(st, "data", stats_item->nodeDir[pi->uplink],false);
-                tick_stat_node(st,st_direction[pi->uplink],stats_item->node,false);
-                if ( pref_showIQSampleValues ) {
-                    if ( pi->power_dBFS != -INFINITY ) {
-                        avg_stat_node_add_value_logdB(st, "Power (dBFS)", stats_item->data[pi->uplink], false, pi->power_dBFS);
-                    }
-                    if ( pi->papr != -INFINITY ) {
-                        avg_stat_node_add_value_logdB(st, "PAPR (dB)", stats_item->data[pi->uplink], false, pi->papr);
-                    }
-                }
-                avg_stat_node_add_value_int(st, "Num PRBs", stats_item->data[pi->uplink], false, pi->num_prbs);
-                avg_stat_node_add_value_int(st, "PDU Size", stats_item->data[pi->uplink], false, pi->pdu_size);
-                avg_stat_node_add_value_int(st, "Num Section IDs", stats_item->data[pi->uplink], false, pi->num_section_ids);
-            }
+    tick_stat_node(st, stats_item->eaxc_str, stats_tree_root_node, false);
+    if ( pi->userplane ) {
+        if ( stats_item->nodeDir[pi->uplink] == -1 ) {
+            stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
+            (void) g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
+        }
+        if ( stats_item->nodeDir[pi->uplink] == -1 ) {
+            ws_warning("Failed to make node dir");
         } else {
-            if ( stats_item->nodeDir[pi->uplink] == -1 ) {
-                stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
-                g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
+            if ( stats_item->data[pi->uplink] == -1 ) {
+                stats_item->data[pi->uplink] = stats_tree_create_pivot(st,"data", stats_item->nodeDir[pi->uplink]);
             }
-            if ( stats_item->control[pi->uplink] == -1 ) {
-                stats_item->control[pi->uplink] = stats_tree_create_pivot(st,"control", stats_item->nodeDir[pi->uplink]);
+            tick_stat_node(st, "data", stats_item->nodeDir[pi->uplink],false);
+            tick_stat_node(st,st_direction[pi->uplink],stats_item->node,false);
+            if ( pref_showIQSampleValues ) {
+                if ( pi->power_dBFS != -INFINITY ) {
+                    avg_stat_node_add_value_logdB(st, "Power (dBFS)", stats_item->data[pi->uplink], false, pi->power_dBFS);
+                }
+                if ( pi->papr != -INFINITY ) {
+                    avg_stat_node_add_value_logdB(st, "PAPR (dB)", stats_item->data[pi->uplink], false, pi->papr);
+                }
             }
-            if ( stats_item->control[pi->uplink] != -1 ) {
-                tick_stat_node(st, "control", stats_item->nodeDir[pi->uplink], true);
-                tick_stat_node(st,st_direction[pi->uplink],stats_item->node,false);
-                avg_stat_node_add_value_int(st, "PDU Size", stats_item->control[pi->uplink], false, pi->pdu_size);
-                avg_stat_node_add_value_int(st, "Num Beams", stats_item->control[pi->uplink], false, pi->num_beams);
-                avg_stat_node_add_value_int(st, "Num Section IDs", stats_item->control[pi->uplink], false, pi->num_section_ids);
-            }
+            avg_stat_node_add_value_int(st, "Num PRBs", stats_item->data[pi->uplink], false, pi->num_prbs);
+            avg_stat_node_add_value_int(st, "PDU Size", stats_item->data[pi->uplink], false, pi->pdu_size);
+            avg_stat_node_add_value_int(st, "Num Section IDs", stats_item->data[pi->uplink], false, pi->num_section_ids);
+        }
+    } else {
+        if ( stats_item->nodeDir[pi->uplink] == -1 ) {
+            stats_item->nodeDir[pi->uplink] = stats_tree_create_pivot(st, st_direction[pi->uplink], stats_item->node);
+            (void) g_strlcpy(stats_item->direction[pi->uplink],st_direction[pi->uplink],STATS_STATE_NAME_LEN);
+        }
+        if ( stats_item->control[pi->uplink] == -1 ) {
+            stats_item->control[pi->uplink] = stats_tree_create_pivot(st,"control", stats_item->nodeDir[pi->uplink]);
+        }
+        if ( stats_item->control[pi->uplink] != -1 ) {
+            tick_stat_node(st, "control", stats_item->nodeDir[pi->uplink], true);
+            tick_stat_node(st,st_direction[pi->uplink],stats_item->node,false);
+            avg_stat_node_add_value_int(st, "PDU Size", stats_item->control[pi->uplink], false, pi->pdu_size);
+            avg_stat_node_add_value_int(st, "Num Beams", stats_item->control[pi->uplink], false, pi->num_beams);
+            avg_stat_node_add_value_int(st, "Num Section IDs", stats_item->control[pi->uplink], false, pi->num_section_ids);
         }
     }
-
     return TAP_PACKET_REDRAW;
 }
 
