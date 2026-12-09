@@ -183,7 +183,7 @@ class HFEntriesParser:
                     start += found + 1
 
                 # Eliminate quotes and space/newlines between 1st and 2nd
-                name = name[0:positions[0]-1] + name[positions[1]+1:]
+                name = name[0:positions[0]] + name[positions[1]+1:]
 
             # Blurb might be extended across several lines, each with double quotes
             if blurb.find('\\"') == -1:
@@ -197,7 +197,7 @@ class HFEntriesParser:
                         start += found + 1
 
                     # Eliminate quotes and space/newlines between 2nd and 3rd
-                    blurb = blurb[0:positions[1]-1] + blurb[positions[2]+1:]
+                    blurb = blurb[0:positions[1]] + blurb[positions[2]+1:]
 
             self.items.append((hf, name, abbrev, ft, display, convert, bitmask, blurb))
 
