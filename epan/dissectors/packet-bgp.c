@@ -9303,10 +9303,11 @@ dissect_bgp_open(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo)
 {
     uint16_t        optlen;    /* Option Length */
     int             ptype;     /* parameter type        */
-    int             plen;      /* parameter length      */
+    uint32_t        plen;      /* parameter length      */
     int             cend;      /* capabilities end      */
     int             oend;      /* options end           */
     int             offset;    /* tvb offset counter    */
+    bool            is_extended = false; /* RFC9072 flag   */
     uint32_t        as_num;    /* AS Number             */
     proto_item      *ti;       /* tree item             */
     proto_tree      *opt_tree;  /* subtree for options   */
@@ -9338,7 +9339,7 @@ dissect_bgp_open(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo)
         ptype = tvb_get_uint8(tvb, offset);
         if (ptype == BGP_OPTION_EXTENDED_LEN) {  /* Extended Length covered by RFC9072 */
             optlen = tvb_get_uint16(tvb, offset+1, ENC_BIG_ENDIAN);
-
+            is_extended = true;
             ti =  proto_tree_add_item(tree, hf_bgp_open_opt_extension, tvb, offset, 3, ENC_NA);
             opt_extension_tree = proto_item_add_subtree(ti, ett_bgp_options_ext);
             proto_tree_add_item(opt_extension_tree, hf_bgp_open_opt_extension_mark, tvb, offset, 1, ENC_NA);
@@ -9368,10 +9369,15 @@ dissect_bgp_open(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo)
             offset += 1;
 
             /* ... and length */
-            proto_tree_add_item(par_tree, hf_bgp_open_opt_param_len, tvb, offset, 1, ENC_BIG_ENDIAN);
-            plen = tvb_get_uint8(tvb, offset);
-            proto_item_set_len(ti, plen+2);
-            offset += 1;
+            if (is_extended) {
+                proto_tree_add_item_ret_uint(par_tree, hf_bgp_open_opt_param_len, tvb, offset, 2, ENC_BIG_ENDIAN, &plen);
+                proto_item_set_len(ti, plen + 3);
+                offset += 2;
+            } else {
+                proto_tree_add_item_ret_uint(par_tree, hf_bgp_open_opt_param_len, tvb, offset, 1, ENC_BIG_ENDIAN, &plen);
+                proto_item_set_len(ti, plen + 2);
+                offset += 1;
+            }
 
             /* check the type */
             switch (ptype) {
@@ -13133,7 +13139,7 @@ proto_register_bgp(void)
         { "Parameter Type", "bgp.open.opt.param.type", FT_UINT8, BASE_DEC,
           VALS(bgp_open_opt_vals), 0x0, "Unambiguously identifies individual parameters", HFILL }},
       { &hf_bgp_open_opt_param_len,
-        { "Parameter Length", "bgp.open.opt.param.len", FT_UINT8, BASE_DEC,
+        { "Parameter Length", "bgp.open.opt.param.len", FT_UINT16, BASE_DEC,
           NULL, 0x0, "Length of the Parameter Value", HFILL }},
       { &hf_bgp_open_opt_param_auth,
         { "Authentication Data", "bgp.open.opt.param.auth", FT_BYTES, BASE_NONE,
