@@ -28,6 +28,8 @@
 #include <QMap>
 #include <QPushButton>
 
+class TextFinder;
+
 namespace Ui {
 class FollowStreamDialog;
 }
@@ -165,16 +167,6 @@ private slots:
     void cbDirectionsCurrentIndexChanged(int idx);
 
     /**
-     * @brief Slot triggered when the Find button is clicked.
-     */
-    void bFindClicked();
-
-    /**
-     * @brief Slot triggered when the Return key is pressed in the Find line edit.
-     */
-    void leFindReturnPressed();
-
-    /**
      * @brief Slot triggered when the Help button is clicked.
      */
     void helpButton();
@@ -195,11 +187,6 @@ private slots:
      */
     void useRegexFind(bool use_regex);
 
-    /**
-     * @brief Executes a text search within the stream display.
-     * @param go_back True to search backward, false to search forward.
-     */
-    void findText(bool go_back = true);
 
     /**
      * @brief Slot triggered to save the stream contents to a file.
@@ -382,6 +369,9 @@ private:
 
     /** Flag indicating if the find operation uses regular expressions. */
     bool                    use_regex_find_;
+
+    /** Finds text in the stream content. */
+    TextFinder              *text_finder_;
 
     /** Flag indicating if the dialog is in the process of closing/terminating. */
     bool                    terminating_;

@@ -14,6 +14,7 @@
 #include "main_application.h"
 #include <ui/qt/utils/font_manager.h>
 #include <ui/qt/utils/qt_ui_utils.h>
+#include "ui/qt/widgets/text_finder.h"
 #include "ui/qt/widgets/wireshark_file_dialog.h"
 #include "ui/recent.h"
 
@@ -44,7 +45,8 @@ Q_DECLARE_METATYPE(bytes_decode_type)
 ShowPacketBytesDialog::ShowPacketBytesDialog(QWidget &parent, CaptureFile &cf) :
     WiresharkDialog(parent, cf),
     ui(new Ui::ShowPacketBytesDialog),
-    use_regex_find_(false)
+    use_regex_find_(false),
+    text_finder_(nullptr)
 {
     ui->setupUi(this);
     loadGeometry(parent.width() * 2 / 3, parent.height() * 3 / 4);
@@ -69,6 +71,8 @@ ShowPacketBytesDialog::ShowPacketBytesDialog(QWidget &parent, CaptureFile &cf) :
 
     connect(ui->tePacketBytes, SIGNAL(showSelected(int,int)), this, SLOT(showSelected(int,int)));
     connect(ui->leFind, SIGNAL(useRegexFind(bool)), this, SLOT(useRegexFind(bool)));
+
+    text_finder_ = new TextFinder(ui->tePacketBytes, ui->leFind, ui->caseCheckBox);
 
     ui->cbDecodeAs->blockSignals(true);
     ui->cbDecodeAs->addItem(tr("None"), DecodeAsNone);
@@ -261,42 +265,7 @@ void ShowPacketBytesDialog::useRegexFind(bool use_regex)
         ui->lFind->setText(tr("Regex Find:"));
     else
         ui->lFind->setText(tr("Find:"));
-}
-
-// This only calls itself with go_back false, so never recurses more than once.
-// NOLINTNEXTLINE(misc-no-recursion)
-void ShowPacketBytesDialog::findText(bool go_back)
-{
-    if (ui->leFind->text().isEmpty()) return;
-
-    bool found;
-
-    QTextDocument::FindFlags options;
-    if (ui->caseCheckBox->isChecked()) {
-        options |= QTextDocument::FindCaseSensitively;
-    }
-    if (use_regex_find_) {
-        // https://bugreports.qt.io/browse/QTBUG-88721
-        // QPlainTextEdit::find() searches case-insensitively unless
-        // QTextDocument::FindCaseSensitively is explicitly given.
-        // This *does* apply to QRegularExpression (overriding
-        // CaseInsensitiveOption), but not QRegExp.
-        //
-        // QRegularExpression and QRegExp do not support Perl's /i, but
-        // the former at least does support the mode modifiers (?i) and
-        // (?-i), which can override QTextDocument::FindCaseSensitively.
-        QRegularExpression regex(ui->leFind->text(), QRegularExpression::UseUnicodePropertiesOption);
-        found = ui->tePacketBytes->find(regex, std::move(options));
-    } else {
-        found = ui->tePacketBytes->find(ui->leFind->text(), std::move(options));
-    }
-
-    if (found) {
-        ui->tePacketBytes->setFocus();
-    } else if (go_back) {
-        ui->tePacketBytes->moveCursor(QTextCursor::Start);
-        findText(false);
-    }
+    text_finder_->setUseRegex(use_regex_find_);
 }
 
 void ShowPacketBytesDialog::printBytes()
@@ -436,12 +405,7 @@ void ShowPacketBytesDialog::helpButton()
 
 void ShowPacketBytesDialog::on_bFind_clicked()
 {
-    findText();
-}
-
-void ShowPacketBytesDialog::on_leFind_returnPressed()
-{
-    findText();
+    text_finder_->findNext();
 }
 
 // Not sure why we have to do this manually.
@@ -454,6 +418,7 @@ void ShowPacketBytesDialog::on_buttonBox_rejected()
 // they may not work consistently depending on focus):
 // / (slash), Ctrl-F - Focus and highlight the search box
 // Ctrl-G, Ctrl-N, F3 - Find next
+// Shift with the above - Find previous
 // Should we make it so that typing any text starts searching?
 bool ShowPacketBytesDialog::eventFilter(QObject *, QEvent *event)
 {
@@ -467,7 +432,10 @@ bool ShowPacketBytesDialog::eventFilter(QObject *, QEvent *event)
         if (keyEvent->matches(QKeySequence::Find)) {
             return true;
         } else if (keyEvent->matches(QKeySequence::FindNext)) {
-            findText();
+            text_finder_->findNext();
+            return true;
+        } else if (keyEvent->matches(QKeySequence::FindPrevious)) {
+            text_finder_->findPrevious();
             return true;
         }
     }
@@ -477,12 +445,7 @@ bool ShowPacketBytesDialog::eventFilter(QObject *, QEvent *event)
 
 void ShowPacketBytesDialog::keyPressEvent(QKeyEvent *event)
 {
-    if (ui->leFind->hasFocus()) {
-        if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return) {
-            findText();
-            return;
-        }
-    } else {
+    if (!ui->leFind->hasFocus()) {
         if (event->key() == Qt::Key_Slash || event->matches(QKeySequence::Find)) {
             ui->leFind->setFocus();
             ui->leFind->selectAll();
@@ -491,7 +454,11 @@ void ShowPacketBytesDialog::keyPressEvent(QKeyEvent *event)
     }
 
     if (event->key() == Qt::Key_F3 || (event->key() == Qt::Key_N && event->modifiers() & Qt::ControlModifier)) {
-        findText();
+        if (event->modifiers() & Qt::ShiftModifier) {
+            text_finder_->findPrevious();
+        } else {
+            text_finder_->findNext();
+        }
         return;
     }
 

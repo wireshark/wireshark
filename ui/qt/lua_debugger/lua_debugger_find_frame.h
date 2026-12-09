@@ -22,6 +22,7 @@
 class QEvent;
 class QKeyEvent;
 class QPlainTextEdit;
+class TextFinder;
 
 namespace Ui
 {
@@ -60,14 +61,6 @@ public:
 
 protected:
     /**
-     * @brief Intercepts events on watched objects to handle editor-side keyboard shortcuts.
-     * @param watched The object whose events are being monitored.
-     * @param event   The event to inspect.
-     * @return True if the event was consumed, false to allow normal processing.
-     */
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
-    /**
      * @brief Handles key presses within the bar (e.g. Enter to find next, Escape to close).
      * @param event The key press event.
      */
@@ -79,6 +72,15 @@ private:
 
     /** @brief Weak reference to the target editor; cleared automatically if the editor is destroyed. */
     QPointer<QPlainTextEdit> editor_;
+
+    /** @brief Finds text in the editor while the bar is shown. */
+    TextFinder *text_finder_;
+
+    /**
+     * @brief Searches the editor while the bar is shown, and removes the
+     *        match highlights while it is hidden.
+     */
+    void updateFinderTarget();
 
     /**
      * @brief Moves keyboard focus to the find input field.

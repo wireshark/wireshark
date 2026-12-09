@@ -33,6 +33,7 @@
 
 #include "progress_frame.h"
 
+#include "ui/qt/widgets/text_finder.h"
 #include "ui/qt/widgets/wireshark_file_dialog.h"
 
 #include <QElapsedTimer>
@@ -77,6 +78,7 @@ FollowStreamDialog::FollowStreamDialog(QWidget &parent, CaptureFile &cf, int pro
     last_from_server_(0),
     turns_(0),
     use_regex_find_(false),
+    text_finder_(nullptr),
     terminating_(false),
     previous_sub_stream_num_(0)
 {
@@ -102,6 +104,8 @@ FollowStreamDialog::FollowStreamDialog(QWidget &parent, CaptureFile &cf, int pro
     ui->teStreamContent->installEventFilter(this);
 
     connect(ui->leFind, &FindLineEdit::useRegexFind, this, &FollowStreamDialog::useRegexFind);
+
+    text_finder_ = new TextFinder(ui->teStreamContent, ui->leFind, ui->caseCheckBox);
 
     QComboBox *cbcs = ui->cbCharset;
     cbcs->blockSignals(true);
@@ -160,8 +164,7 @@ FollowStreamDialog::FollowStreamDialog(QWidget &parent, CaptureFile &cf, int pro
     connect(ui->teStreamContent, &FollowStreamText::mouseClickedOnPacket,
             this, &FollowStreamDialog::goToPacketForTextPos);
 
-    connect(ui->bFind, &QPushButton::clicked, this, &FollowStreamDialog::bFindClicked);
-    connect(ui->leFind, &FindLineEdit::returnPressed, this, &FollowStreamDialog::leFindReturnPressed);
+    connect(ui->bFind, &QPushButton::clicked, text_finder_, &TextFinder::findNext);
 
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &FollowStreamDialog::buttonBoxRejected);
 
@@ -293,42 +296,7 @@ void FollowStreamDialog::useRegexFind(bool use_regex)
         ui->lFind->setText(tr("Regex Find:"));
     else
         ui->lFind->setText(tr("Find:"));
-}
-
-// This only calls itself with go_back false, so never recurses more than once.
-// NOLINTNEXTLINE(misc-no-recursion)
-void FollowStreamDialog::findText(bool go_back)
-{
-    if (ui->leFind->text().isEmpty()) return;
-
-    bool found;
-
-    QTextDocument::FindFlags options;
-    if (ui->caseCheckBox->isChecked()) {
-        options |= QTextDocument::FindCaseSensitively;
-    }
-    if (use_regex_find_) {
-        // https://bugreports.qt.io/browse/QTBUG-88721
-        // QPlainTextEdit::find() searches case-insensitively unless
-        // QTextDocument::FindCaseSensitively is explicitly given.
-        // This *does* apply to QRegularExpression (overriding
-        // CaseInsensitiveOption), but not QRegExp.
-        //
-        // QRegularExpression and QRegExp do not support Perl's /i, but
-        // the former at least does support the mode modifiers (?i) and
-        // (?-i), which can override QTextDocument::FindCaseSensitively.
-        QRegularExpression regex(ui->leFind->text(), QRegularExpression::UseUnicodePropertiesOption);
-        found = ui->teStreamContent->find(regex, options);
-    } else {
-        found = ui->teStreamContent->find(ui->leFind->text(), options);
-    }
-
-    if (found) {
-        ui->teStreamContent->setFocus();
-    } else if (go_back) {
-        ui->teStreamContent->moveCursor(QTextCursor::Start);
-        findText(false);
-    }
+    text_finder_->setUseRegex(use_regex_find_);
 }
 
 void FollowStreamDialog::saveAs()
@@ -429,16 +397,6 @@ void FollowStreamDialog::deltaComboBoxCurrentIndexChanged(int idx)
     recent.gui_follow_delta = static_cast<follow_delta_type>(ui->deltaComboBox->currentIndex());
 
     readStream();
-}
-
-void FollowStreamDialog::bFindClicked()
-{
-    findText();
-}
-
-void FollowStreamDialog::leFindReturnPressed()
-{
-    findText();
 }
 
 void FollowStreamDialog::streamNumberSpinBoxValueChanged(int stream_num)
@@ -638,6 +596,7 @@ void FollowStreamDialog::addText(QString text, bool is_from_server, uint32_t pac
 // they may not work consistently depending on focus):
 // / (slash), Ctrl-F - Focus and highlight the search box
 // Ctrl-G, Ctrl-N, F3 - Find next
+// Shift with the above - Find previous
 // Should we make it so that typing any text starts searching?
 bool FollowStreamDialog::eventFilter(QObject *, QEvent *event)
 {
@@ -651,7 +610,10 @@ bool FollowStreamDialog::eventFilter(QObject *, QEvent *event)
         if (keyEvent->matches(QKeySequence::Find)) {
             return true;
         } else if (keyEvent->matches(QKeySequence::FindNext)) {
-            findText();
+            text_finder_->findNext();
+            return true;
+        } else if (keyEvent->matches(QKeySequence::FindPrevious)) {
+            text_finder_->findPrevious();
             return true;
         }
     }
@@ -661,12 +623,7 @@ bool FollowStreamDialog::eventFilter(QObject *, QEvent *event)
 
 void FollowStreamDialog::keyPressEvent(QKeyEvent *event)
 {
-    if (ui->leFind->hasFocus()) {
-        if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return) {
-            findText();
-            return;
-        }
-    } else {
+    if (!ui->leFind->hasFocus()) {
         if (event->key() == Qt::Key_Slash || event->matches(QKeySequence::Find)) {
             ui->leFind->setFocus();
             ui->leFind->selectAll();
@@ -675,7 +632,11 @@ void FollowStreamDialog::keyPressEvent(QKeyEvent *event)
     }
 
     if (event->key() == Qt::Key_F3 || (event->key() == Qt::Key_N && event->modifiers() & Qt::ControlModifier)) {
-        findText();
+        if (event->modifiers() & Qt::ShiftModifier) {
+            text_finder_->findPrevious();
+        } else {
+            text_finder_->findNext();
+        }
         return;
     }
 

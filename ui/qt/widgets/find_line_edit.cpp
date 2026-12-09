@@ -11,9 +11,16 @@
 #include <ui/qt/utils/theme_manager.h>
 
 #include <QAction>
-#include <QKeyEvent>
+#include <QContextMenuEvent>
 #include <QMenu>
 #include <QRegularExpression>
+
+FindLineEdit::FindLineEdit(QWidget *parent) :
+    QLineEdit(parent),
+    use_regex_(false)
+{
+    connect(this, &QLineEdit::textChanged, this, &FindLineEdit::validateText);
+}
 
 void FindLineEdit::contextMenuEvent(QContextMenuEvent *event)
 {
@@ -34,15 +41,6 @@ void FindLineEdit::contextMenuEvent(QContextMenuEvent *event)
     connect(action, &QAction::triggered, this, &FindLineEdit::setUseRegex);
 
     menu->popup(event->globalPos());
-}
-
-void FindLineEdit::keyPressEvent(QKeyEvent *event)
-{
-    QLineEdit::keyPressEvent(event);
-
-    if (use_regex_) {
-        validateText();
-    }
 }
 
 void FindLineEdit::validateText()

@@ -16214,6 +16214,16 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
 </context>
 <context>
+    <name>TextMatchCount</name>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation>
+            <numerusform>%n match</numerusform>
+            <numerusform>%n matches</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ThemeColorEditor</name>
     <message>
         <source>Filter colors</source>

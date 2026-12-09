@@ -24,6 +24,8 @@
 #include <QPushButton>
 #include <QTextEdit>
 
+class TextFinder;
+
 namespace Ui {
 class ShowPacketBytesDialog;
 class ShowPacketBytesTextEdit;
@@ -79,7 +81,7 @@ protected:
 
     /**
      * @brief Handles key press events; maps Ctrl+F to the find field and
-     *        Enter/Return to findText().
+     *        F3 to the next or, with Shift, the previous match.
      * @param event The key event to process.
      */
     void keyPressEvent(QKeyEvent *event) override;
@@ -112,13 +114,7 @@ private slots:
     void on_cbShowAs_currentIndexChanged(int idx);
 
     /**
-     * @brief Triggers a forward text search when Enter is pressed in the find field.
-     */
-    void on_leFind_returnPressed();
-
-    /**
-     * @brief Executes a text search in the current direction when the Find button
-     *        is clicked.
+     * @brief Finds the next match when the Find button is clicked.
      */
     void on_bFind_clicked();
 
@@ -141,12 +137,6 @@ private slots:
      */
     void useRegexFind(bool use_regex);
 
-    /**
-     * @brief Searches the display widget for the current find expression.
-     * @param go_back @c true to wrap around to the end when the search reaches
-     *                the bottom; @c false to stop at the last match.
-     */
-    void findText(bool go_back = true);
 
     /** @brief Opens the context-sensitive help page for this dialog. */
     void helpButton();
@@ -239,6 +229,7 @@ private:
     QPushButton *copy_button_;   /**< "Copy" button in the button box. */
     QPushButton *save_as_button_;/**< "Save As" button in the button box. */
     bool        use_regex_find_; /**< @c true when regex mode is active for the find operation. */
+    TextFinder  *text_finder_;   /**< Finds text in the display widget. */
     int         start_;          /**< Current start byte offset within field_bytes_. */
     int         end_;            /**< Current end byte offset within field_bytes_ (inclusive). */
     QImage      image_;          /**< Decoded image, valid when the display mode is set to image. */

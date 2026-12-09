@@ -25,10 +25,33 @@
 #include <QTimer>
 
 #include <ui/qt/utils/font_manager.h>
+#include <ui/qt/widgets/text_finder.h>
 
-LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent) : AccordionFrame(parent), ui_(new Ui::LuaDebuggerFindFrame)
+#include "lua_debugger_code_editor.h"
+
+LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent)
+    : AccordionFrame(parent), ui_(new Ui::LuaDebuggerFindFrame), text_finder_(nullptr)
 {
     ui_->setupUi(this);
+    /* Enter and Shift+Enter in the find field go to the next and previous match. */
+    text_finder_ = new TextFinder(nullptr, ui_->findLineEdit);
+    text_finder_->setSelectionsFunction(
+        [](QAbstractScrollArea *editor, const QList<QTextEdit::ExtraSelection> &selections)
+        {
+            if (auto *code_view = qobject_cast<LuaDebuggerCodeView *>(editor))
+            {
+                code_view->setFindSelections(selections);
+            }
+        });
+    connect(text_finder_, &TextFinder::matchSelected, this,
+            [this]()
+            {
+                if (editor_)
+                {
+                    editor_->centerCursor();
+                }
+            });
+    connect(this, &AccordionFrame::visibilityChanged, this, &LuaDebuggerFindFrame::updateFinderTarget);
     /* Share one stretch column so both line edits align left and right edges. */
     ui_->findReplaceGrid->setColumnStretch(0, 0);
     ui_->findReplaceGrid->setColumnStretch(1, 1);
@@ -40,9 +63,7 @@ LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent) : AccordionFrame(par
             &QWidget::setFont);
     updateStyleSheet();
 
-    /* No manual button connects (connectSlotsByName). Enter: filter Return — returnPressed can double-fire. */
-    ui_->findLineEdit->installEventFilter(this);
-
+    /* No manual button connects (connectSlotsByName). */
     ui_->findNextButton->setDefault(false);
     ui_->findNextButton->setAutoDefault(false);
     ui_->findPreviousButton->setDefault(false);
@@ -55,25 +76,17 @@ LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent) : AccordionFrame(par
     ui_->closeButton->setAutoDefault(false);
 }
 
-bool LuaDebuggerFindFrame::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == ui_->findLineEdit && event->type() == QEvent::KeyPress)
-    {
-        auto *ke = static_cast<QKeyEvent *>(event);
-        if (ke->modifiers() == Qt::NoModifier && (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter))
-        {
-            on_findNextButton_clicked();
-            return true;
-        }
-    }
-    return AccordionFrame::eventFilter(watched, event);
-}
-
 LuaDebuggerFindFrame::~LuaDebuggerFindFrame() { delete ui_; }
 
 void LuaDebuggerFindFrame::setTargetEditor(QPlainTextEdit *editor)
 {
     editor_ = editor;
+    updateFinderTarget();
+}
+
+void LuaDebuggerFindFrame::updateFinderTarget()
+{
+    text_finder_->setTextEdit(isVisible() ? editor_.data() : nullptr);
 }
 
 void LuaDebuggerFindFrame::focusFindField()
@@ -147,41 +160,13 @@ bool LuaDebuggerFindFrame::selectionMatchesFind() const
 
 void LuaDebuggerFindFrame::findNext(bool backward)
 {
-    if (!editor_)
-    {
-        return;
-    }
-    const QString findText = ui_->findLineEdit->text();
-    if (findText.isEmpty())
-    {
-        return;
-    }
-
-    QTextDocument::FindFlags flags = QTextDocument::FindCaseSensitively;
     if (backward)
     {
-        flags |= QTextDocument::FindBackward;
-    }
-
-    if (editor_->find(findText, flags))
-    {
-        editor_->centerCursor();
-        return;
-    }
-
-    QTextCursor c = editor_->textCursor();
-    if (backward)
-    {
-        c.movePosition(QTextCursor::End);
+        text_finder_->findPrevious();
     }
     else
     {
-        c.movePosition(QTextCursor::Start);
-    }
-    editor_->setTextCursor(c);
-    if (editor_->find(findText, flags))
-    {
-        editor_->centerCursor();
+        text_finder_->findNext();
     }
 }
 
@@ -247,6 +232,7 @@ void LuaDebuggerFindFrame::replaceAll()
         cursor.insertText(replaceText);
     }
     edit.endEditBlock();
+    text_finder_->refresh();
 }
 
 void LuaDebuggerFindFrame::on_replaceAllButton_clicked()

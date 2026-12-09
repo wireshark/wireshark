@@ -152,6 +152,12 @@ class LuaDebuggerCodeView : public QPlainTextEdit
     /** @brief Refresh breakpoint markers in the gutter area. */
     void updateBreakpointMarkers();
 
+    /**
+     * @brief Sets the highlights of the find bar's matches.
+     * @param selections The matches to highlight.
+     */
+    void setFindSelections(const QList<QTextEdit::ExtraSelection> &selections);
+
     /** @brief Re-apply theme colors from the active theme and color scheme. */
     void applyTheme();
 
@@ -248,6 +254,8 @@ class LuaDebuggerCodeView : public QPlainTextEdit
     QSyntaxHighlighter *syntaxHighlighter;
     /** 1-based line where the debugger is paused, or -1 if none. */
     qint32 pausedExecutionLine_ = -1;
+    /** Highlights of the find bar's matches. */
+    QList<QTextEdit::ExtraSelection> findSelections_;
 
     /** Block count after the previous edit, to derive the line delta. */
     qint32 previousBlockCount_ = 0;

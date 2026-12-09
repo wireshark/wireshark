@@ -28,7 +28,7 @@ public:
      * @brief Constructs a new FindLineEdit.
      * @param parent The parent widget, defaults to 0.
      */
-    explicit FindLineEdit(QWidget *parent = 0) : QLineEdit(parent), use_regex_(false) { }
+    explicit FindLineEdit(QWidget *parent = 0);
 
     /**
      * @brief Destroys the FindLineEdit.
@@ -59,12 +59,6 @@ private:
      * @param event The context menu event.
      */
     void contextMenuEvent(QContextMenuEvent *event) override;
-
-    /**
-     * @brief Handles key press events within the line edit.
-     * @param event The key event.
-     */
-    void keyPressEvent(QKeyEvent *event) override;
 
     /**
      * @brief Validates the current input text, particularly for regex correctness.

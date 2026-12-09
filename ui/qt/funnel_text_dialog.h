@@ -13,7 +13,11 @@
 #include "epan/funnel.h"
 #include "geometry_state_dialog.h"
 
+#include <ui/qt/utils/text_match_count.h>
+
 #include <QDialog>
+
+class MatchCountLabel;
 
 namespace Ui {
 class FunnelTextDialog;
@@ -100,6 +104,8 @@ private slots:
      *  @param pattern The current search pattern. */
     void on_findLineEdit_textChanged(const QString &pattern);
 
+    /** @brief Clear the match count when the text is edited. */
+    void textContentsChanged();
 
 private:
     Ui::FunnelTextDialog *ui;
@@ -107,6 +113,12 @@ private:
     struct _funnel_text_window_t funnel_text_window_; /**< The funnel text window handle. */
     text_win_close_cb_t close_cb_;                    /**< Callback invoked when the dialog closes. */
     void *close_cb_data_;                             /**< User data for the close callback. */
+    MatchCountLabel *match_count_label_;              /**< Match count in the find bar. */
+    TextMatchCount match_count_;                      /**< Matches of the find bar pattern. */
+    bool highlighting_;                               /**< The matches are being highlighted. */
+
+    /** @brief Highlight and count the find bar pattern in new text. */
+    void refreshHighlight();
 };
 
 extern "C" {

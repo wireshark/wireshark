@@ -291,7 +291,14 @@ void LuaDebuggerCodeView::rebuildLineHighlights()
         }
     }
 
+    extraSelections.append(findSelections_);
     setExtraSelections(extraSelections);
+}
+
+void LuaDebuggerCodeView::setFindSelections(const QList<QTextEdit::ExtraSelection> &selections)
+{
+    findSelections_ = selections;
+    rebuildLineHighlights();
 }
 
 void LuaDebuggerCodeView::onContentsChange(int position)

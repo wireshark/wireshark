@@ -20,6 +20,7 @@
 #include <ui/qt/utils/font_manager.h>
 #include <ui/qt/utils/theme_manager.h>
 #include <ui/qt/utils/themes/color_math.h>
+#include <ui/qt/widgets/match_count_label.h>
 
 // To do:
 // - Add "Find next" to highlighting.
@@ -32,9 +33,12 @@ FunnelTextDialog::FunnelTextDialog(QWidget *parent, const QString &title) :
     GeometryStateDialog(parent),
     ui(new Ui::FunnelTextDialog),
     close_cb_(NULL),
-    close_cb_data_(NULL)
+    close_cb_data_(NULL),
+    match_count_label_(nullptr),
+    highlighting_(false)
 {
     ui->setupUi(this);
+    match_count_label_ = new MatchCountLabel(ui->findLineEdit);
     if (!title.isEmpty()) {
         loadGeometry(0, 0, QStringLiteral("Funnel %1").arg(title));
     }
@@ -45,6 +49,8 @@ FunnelTextDialog::FunnelTextDialog(QWidget *parent, const QString &title) :
     ui->textEdit->setFont(FontManager::monospaceFont());
     ui->textEdit->setReadOnly(true);
     ui->textEdit->setAcceptRichText(false);
+    connect(ui->textEdit->document(), &QTextDocument::contentsChanged,
+            this, &FunnelTextDialog::textContentsChanged);
 }
 
 FunnelTextDialog::~FunnelTextDialog()
@@ -86,23 +92,42 @@ struct _funnel_text_window_t *FunnelTextDialog::textWindowNew(QWidget *parent, c
 void FunnelTextDialog::setText(const QString text)
 {
     ui->textEdit->setText(text);
+    refreshHighlight();
 }
 
 void FunnelTextDialog::appendText(const QString text)
 {
     ui->textEdit->moveCursor(QTextCursor::End);
     ui->textEdit->insertPlainText(text);
+    refreshHighlight();
 }
 
 void FunnelTextDialog::prependText(const QString text)
 {
     ui->textEdit->moveCursor(QTextCursor::Start);
     ui->textEdit->insertPlainText(text);
+    refreshHighlight();
 }
 
 void FunnelTextDialog::clearText()
 {
     ui->textEdit->clear();
+    refreshHighlight();
+}
+
+void FunnelTextDialog::refreshHighlight()
+{
+    if (!ui->findLineEdit->text().isEmpty()) {
+        on_findLineEdit_textChanged(ui->findLineEdit->text());
+    }
+}
+
+void FunnelTextDialog::textContentsChanged()
+{
+    if (!highlighting_) {
+        match_count_.clear();
+        match_count_label_->setCountText(QString());
+    }
 }
 
 const char *FunnelTextDialog::getText()
@@ -152,8 +177,10 @@ void FunnelTextDialog::on_findLineEdit_textChanged(const QString &pattern)
     highlight_fmt.setForeground(ColorMath::contrastingText(highlight_bg));
     QTextCursor csr(ui->textEdit->document());
     int position = csr.position();
+    QVector<int> positions;
 
     setUpdatesEnabled(false);
+    highlighting_ = true;
 
     // Reset highlighting
     csr.movePosition(QTextCursor::Start);
@@ -165,6 +192,10 @@ void FunnelTextDialog::on_findLineEdit_textChanged(const QString &pattern)
         QRegularExpressionMatchIterator iter = re.globalMatch(ui->textEdit->toPlainText());
         while (iter.hasNext()) {
             QRegularExpressionMatch match = iter.next();
+            if (match.capturedLength() == 0) {
+                continue;
+            }
+            positions.append(static_cast<int>(match.capturedStart()));
             csr.setPosition(static_cast<int>(match.capturedStart()), QTextCursor::MoveAnchor);
             csr.setPosition(static_cast<int>(match.capturedEnd()), QTextCursor::KeepAnchor);
             csr.setCharFormat(highlight_fmt);
@@ -173,7 +204,15 @@ void FunnelTextDialog::on_findLineEdit_textChanged(const QString &pattern)
 
     // Restore cursor and anchor
     csr.setPosition(position, QTextCursor::MoveAnchor);
+    highlighting_ = false;
     setUpdatesEnabled(true);
+
+    if (!pattern.isEmpty() && re.isValid()) {
+        match_count_.setPositions(positions);
+    } else {
+        match_count_.clear();
+    }
+    match_count_label_->setCountText(match_count_.text(QTextCursor()));
 }
 
 void text_window_set_text(funnel_text_window_t *ftw, const char* text)

@@ -73,6 +73,7 @@ set(WIRESHARK_WIDGET_HEADERS
 	widgets/shark_swim_widget.h
 	widgets/splash_overlay.h
 	widgets/syntax_line_edit.h
+	widgets/text_finder.h
 	widgets/tabnav_tree_view.h
 	widgets/theme_code_view.h
 	widgets/theme_color_editor.h
@@ -121,6 +122,7 @@ set(WIRESHARK_UTILS_HEADERS
 	utils/software_update.h
 	utils/software_update_backend.h
 	utils/stat_table_exporter.h
+	utils/text_match_count.h
 	utils/theme_manager.h
 	utils/zoom_scaling.h
 	utils/theme_styler.h
@@ -447,6 +449,7 @@ set(WIRESHARK_WIDGET_SRCS
 	widgets/shark_swim_widget.cpp
 	widgets/splash_overlay.cpp
 	widgets/syntax_line_edit.cpp
+	widgets/text_finder.cpp
 	widgets/tabnav_tree_view.cpp
 	widgets/theme_code_view.cpp
 	widgets/theme_color_editor.cpp
@@ -527,6 +530,7 @@ set(WIRESHARK_UTILS_SRCS
 	utils/software_update.cpp
 	${WIRESHARK_SOFTWARE_UPDATE_PLATFORM_SRC}
 	utils/stat_table_exporter.cpp
+	utils/text_match_count.cpp
 	utils/theme_manager.cpp
 	utils/zoom_scaling.cpp
 	utils/zoom_scaling_widgets.cpp

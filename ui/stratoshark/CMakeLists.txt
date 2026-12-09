@@ -71,6 +71,7 @@ set(WIRESHARK_WIDGET_HEADERS
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/shark_swim_widget.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/splash_overlay.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/syntax_line_edit.h
+	${CMAKE_SOURCE_DIR}/ui/qt/widgets/text_finder.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/tabnav_tree_view.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/theme_code_view.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/theme_color_editor.h
@@ -120,6 +121,7 @@ set(WIRESHARK_UTILS_HEADERS
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/software_update.h
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/software_update_backend.h
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/stat_table_exporter.h
+	${CMAKE_SOURCE_DIR}/ui/qt/utils/text_match_count.h
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/theme_manager.h
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/zoom_scaling.h
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/theme_styler.h
@@ -417,6 +419,7 @@ set(WIRESHARK_WIDGET_SRCS
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/shark_swim_widget.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/splash_overlay.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/syntax_line_edit.cpp
+	${CMAKE_SOURCE_DIR}/ui/qt/widgets/text_finder.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/tabnav_tree_view.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/theme_code_view.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/theme_color_editor.cpp
@@ -498,6 +501,7 @@ set(WIRESHARK_UTILS_SRCS
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/software_update.cpp
 	${WIRESHARK_SOFTWARE_UPDATE_PLATFORM_SRC}
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/stat_table_exporter.cpp
+	${CMAKE_SOURCE_DIR}/ui/qt/utils/text_match_count.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/theme_manager.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/zoom_scaling.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/utils/zoom_scaling_widgets.cpp
