@@ -162,11 +162,12 @@ def rterr_err(rc, fields, ni_version=39, tail=b'', text_len=None):
 
 
 def snc_frame(ftype, token=b'', data=b'', ext=None, hl=None, version=2, mech=2,
-              flags=0x0001, qop=0x48, tok_len=None, data_len=None, eye=b'SNCFRAME'):
+              flags=0x0001, qop=0x48, tok_len=None, data_len=None,
+              eye=b'SNCFRAME', ext_flags=0x01020304):
     '''SNC frame: 24 byte header, optional extension (flags, field), token, data.'''
     e = b''
     if ext is not None:
-        e = struct.pack('!IH', 0x01020304, len(ext[0]) if ext[1] is None else ext[1]) + ext[0]
+        e = struct.pack('!IH', ext_flags, len(ext[0]) if ext[1] is None else ext[1]) + ext[0]
     if hl is None:
         hl = 24 + len(e)
     return (eye + bytes([ftype, version]) + struct.pack('!H', hl) +

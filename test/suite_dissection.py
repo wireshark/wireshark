@@ -12,6 +12,7 @@ import os.path
 import struct
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 import pytest
 from change_select import TSHARK
@@ -146169,6 +146170,73 @@ class TestDissectSaprouter:
 
 
 class TestDissectSapsnc:
+    def test_sapsnc_gss_handoff(self, cmd_tshark, capture_file, test_env):
+        '''X.509 tokens have named fields below SNC Token; RFC 2743 tokens
+        reach GSS-API. Both paths preserve the enclosing SNC protocol.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapsnc_gss.pcapng.gz'),
+                    '-Tfields', '-eframe.number', '-e_ws.col.protocol',
+                    '-egss-api.OID', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert [line.split('\t') for line in stdout.splitlines()] == [
+                ['1', 'SAPSNC', '', ''],
+                ['2', 'SAPSNC', '', ''],
+                ['3', 'SAPSNC', '1.3.6.1.4.1.55555.1', ''],
+                ['4', 'SAPSNC', '', ''],
+            ]
+            fields = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapsnc_gss.pcapng.gz'), '-Tfields',
+                    '-esapsnc.gss.oid', '-esapsnc.gss.message',
+                    '-esapsnc.gss.parameters', '-esapsnc.gss.random',
+                    '-esapsnc.gss.cipher_suite',
+                    '-esapsnc.gss.record_sequence', '-esapsnc.gss.record_flags',
+                    '-esapsnc.gss.record_body',
+                ), encoding='utf-8', env=test_env)
+            assert [line.split('\t') for line in fields.splitlines()] == [
+                ['1.3.36.3.1.37.1', '0xa1', '616263', '00010203', '', '', '', ''],
+                ['1.3.36.3.1.37.1', '', '', '', '', '0', '0x0101', 'abcd'],
+                ['', '', '', '', '', '', '', ''],
+                ['1.3.36.3.1.37.1', '0xa2', '0101000a00004000',
+                 bytes(range(32)).hex(), '0x000a', '', '', ''],
+            ]
+            pdml = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapsnc_gss.pcapng.gz'), '-T', 'pdml',
+                ), encoding='utf-8', env=test_env)
+            packets = ET.fromstring(pdml).findall('packet')
+            for packet in (packets[0], packets[1], packets[3]):
+                token = packet.find(".//field[@name='sapsnc.frame.token']")
+                assert token.find("field[@name='sapsnc.gss.sequence']") is not None
+            server_suite = packets[3].find(".//field[@name='sapsnc.gss.cipher_suite']")
+            assert server_suite is not None
+            assert server_suite.attrib['showname'].endswith('SNC_ECDHE_P384_AES256_SHA512 (0x000a)')
+
+    def test_sapsnc_extension(self, cmd_tshark, capture_file, test_env):
+        '''Slot 0 exposes the exported name and its ASN.1 mechanism OID.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('sapsnc_gss.pcapng.gz'), '-Y', 'frame.number == 1',
+                '-Tfields', '-esapsnc.frame.ext_slot', '-esapsnc.frame.ext_slot_length',
+                '-esapsnc.frame.ext_mech_id', '-esapsnc.frame.ext_name_token_id',
+                '-esapsnc.frame.ext_oid', '-esapsnc.frame.ext_name_length',
+                '-esapsnc.frame.ext_name',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.strip().split('\t') == [
+            '0', '20', '0x0003', '0x0401', '1.3.36.3.1.37.1', '2', '3000',
+        ]
+
+    def test_sapsnc_invalid_extension(self, cmd_tshark, capture_file, test_env):
+        '''An overlong extension or slot is flagged without reading the token.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('sapsnc_coverage_malformed.pcapng.gz'),
+                    '-Y', 'sapsnc.frame.extension_invalid',
+                    '-Tfields', '-eframe.number', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            assert [line.split('\t') for line in stdout.splitlines()] == [
+                ['9', 'Invalid SNC extension'],
+                ['10', 'Invalid SNC extension'],
+            ]
+
     def test_sapsnc_protocols(self, cmd_tshark, capture_file, test_env):
         '''SNC frames in SAP Router control and routed messages and in
         Exported PDUs; none is malformed or has an expert info, in one and
