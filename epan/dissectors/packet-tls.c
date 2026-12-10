@@ -5487,6 +5487,7 @@ proto_reg_handoff_tls(void)
 
     tls_proto_tcp = proto_get_id_by_filter_name("tcp");
     heur_dissector_add("tcp", dissect_ssl_heur, "SSL/TLS over TCP", "tls_tcp", proto_tls, HEURISTIC_ENABLE);
+    heur_dissector_add("cotp", dissect_ssl_heur, "TLS over COTP", "tls_cotp", proto_tls, HEURISTIC_ENABLE);
     dissector_add_string("http.upgrade", "tls", tls_handle);
     dissector_add_string("http.upgrade", "TLS/1.0", tls_handle);
     dissector_add_string("http.upgrade", "TLS/1.1", tls_handle);
