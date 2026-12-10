@@ -187424,6 +187424,20 @@ class TestDissectRiff:
             + ['%d\t\tAVI \tLIST,LIST,idx1' % n for n in range(5, 9)]
             + ['9\t\tWEBP\tVP8L,EXIF'])
 
+    def test_riff_pad_byte(self, cmd_tshark, capture_file, test_env):
+        '''riff_webp_pad_byte.pcapng.gz (generated with a Python script, the
+        TLS secrets are in the capture): an HTTP/2 response carries a WebP
+        whose only chunk, VP8L, has the odd size 1189 and is followed by its
+        pad byte. The pad byte is skipped, so there is no malformed packet,
+        in one and two passes.'''
+        for passes in ((), ('-2',)):
+            lines = self._tshark(cmd_tshark, capture_file, test_env,
+                    'riff_webp_pad_byte.pcapng.gz', *passes, '-Y', 'riff',
+                    '-Tfields', '-eframe.number', '-e_ws.malformed',
+                    '-eriff.file.type', '-eriff.file.size', '-eriff.chunk.id',
+                    '-eriff.chunk.size')
+            assert lines == ['7\t\tWEBP\t1202\tVP8L\t1189']
+
 
 class TestDissectFileRtpdump:
     '''rtpdump files (RTP packets saved by rtpdump or Wireshark): read with

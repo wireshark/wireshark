@@ -100,6 +100,11 @@ dissect_riff(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void *data
                 proto_tree_add_item(chunk_tree, hf_riff_chunk_data, tvb, offset, chunk_size, ENC_NA);
             }
             offset += chunk_size;
+            /* A chunk of odd size is followed by a pad byte that is not
+             * counted in the size. */
+            if (chunk_size & 1) {
+                offset += 1;
+            }
         }
     }
 
