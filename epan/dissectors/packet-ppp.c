@@ -5845,16 +5845,13 @@ dissect_mp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
     }
     if (tvb_reported_length_remaining(tvb, hdrlen) > 0) {
         pinfo->fragmented = true;
-        frag_mp = NULL;
-        if (!pinfo->fd->visited) {
-            frag_mp = fragment_add_seq_single_aging(&mp_reassembly_table,
-                tvb, hdrlen, pinfo, seqnum ^ (cls << 24), NULL,
-                tvb_captured_length_remaining(tvb, hdrlen),
-                flags & MP_FRAG_FIRST, flags & MP_FRAG_LAST,
-                mp_max_fragments, mp_fragment_aging);
-        } else {
-            frag_mp = fragment_get_reassembled_id(&mp_reassembly_table, pinfo, seqnum ^ (cls << 24));
-        }
+        /* On later passes this looks up the reassembly that this call
+         * added the fragment to on the first pass. */
+        frag_mp = fragment_add_seq_single_aging(&mp_reassembly_table,
+            tvb, hdrlen, pinfo, seqnum ^ (cls << 24), NULL,
+            tvb_captured_length_remaining(tvb, hdrlen),
+            flags & MP_FRAG_FIRST, flags & MP_FRAG_LAST,
+            mp_max_fragments, mp_fragment_aging);
         next_tvb = process_reassembled_data(tvb, hdrlen, pinfo,
             "Reassembled PPP MP payload", frag_mp, &mp_frag_items,
             NULL, mp_tree);
