@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<vendor vendor-id="Huawei"                    code="2011"      name="Huawei">
+<vendor vendor-id="Huawei" code="2011" name="Huawei">
   <avp name="P2PSMS-Information" code="20400" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
     <grouped>
       <gavp name="SMSC-Address-Huawei"/>
       <gavp name="SM-Id"/>
       <gavp name="SM-Length"/>
+      <gavp name="MO-MSC-Address"/>
+      <gavp name="MT-MSC-Address"/>
+      <gavp name="Source-Addr"/>
+      <gavp name="Dest-Addr"/>
+      <gavp name="Fee-Flag"/>
+      <gavp name="Fee-Type"/>
+      <gavp name="Fee-Single"/>
+      <gavp name="Fee-Fixed"/>
+      <gavp name="Message-Pid"/>
+      <gavp name="Status-Report-Requested"/>
+      <gavp name="Send-Result"/>
+      <gavp name="Notify-Mode"/>
+      <gavp name="ORG-IMSI"/>
+      <gavp name="DEST-IMSI"/>
     </grouped>
   </avp>
   <avp name="SMSC-Address-Huawei" code="20401" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
@@ -46,6 +60,15 @@
     <enum name="Charge by month with limited number of SMs (with authentication and fee deduction)" code="5"/>
     <enum name="Charge by month with limited number of SMs (with authentication but no fee deduction)" code="6"/>
   </avp>
+  <avp name="Fee-Single" code="20412" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
+    <type type-name="Unsigned32"/>
+  </avp>
+  <avp name="Fee-Fixed" code="20413" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
+    <type type-name="Unsigned32"/>
+  </avp>
+  <avp name="Message-Pid" code="20414" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
+    <type type-name="Unsigned32"/>
+  </avp>
   <avp name="Status-Report-Requested" code="20415" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
     <type type-name="Enumerated"/>
     <enum name="No" code="0"/>
@@ -67,12 +90,18 @@
     <enum name="MT account state is abnormal" code="14"/>
     <enum name="MO balance is not enough" code="15"/>
     <enum name="MT balance is not enough" code="16"/>
-</avp>
+  </avp>
   <avp name="Notify-Mode" code="20431" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
     <type type-name="Enumerated"/>
     <enum name="Send the report regardless of whether the message sending succeeds or fails" code="1"/>
     <enum name="Send the report when the message sending fails" code="2"/>
     <enum name="Send the report when the message succeeds" code="3"/>
     <enum name="Never send the report" code="4"/>
+  </avp>
+  <avp name="ORG-IMSI" code="20434" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
+    <type type-name="UTF8String"/>
+  </avp>
+  <avp name="DEST-IMSI" code="20435" mandatory="mustnot" may-encrypt="no" protected="mustnot" vendor-bit="must" vendor-id="Huawei">
+    <type type-name="UTF8String"/>
   </avp>
 </vendor>
