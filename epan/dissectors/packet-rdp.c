@@ -1403,13 +1403,46 @@ rdp_udp_conversation_equal_matched(const void *k1, const void *k2)
  */
 #define INFO_UNICODE  0x00000010
 
+/*
+ * RDP keeps its state on the conversation of the transport (the TCP
+ * connection, or UDP for the multitransport.) X.224 (COTP) makes its
+ * transport connection the conversation of the packet for the protocols
+ * atop it, but the fast-path PDUs, RDSTLS, and CredSSP are not carried in
+ * X.224, so ignore that. (Class 0, which RDP uses, has one transport
+ * connection per TCP connection.)
+ */
+conversation_t *
+rdp_find_transport_conversation(const packet_info *pinfo, bool create)
+{
+  packet_info *pinfo_rw = (packet_info *)pinfo;
+  conversation_element_t *conv_elements = pinfo->conv_elements;
+  conversation_t *conversation;
+
+  /* find_or_create_conversation() and find_conversation_pinfo()
+   * use the conv_elements conversation if it exists. This is a hack
+   * to temporarily ignore the X.244/COTP conversation if it exists,
+   * since there isn't a conversation API call to do so. */
+  if (conv_elements && conv_elements[0].type == CE_UINT &&
+      conv_elements[1].type == CE_CONVERSATION_TYPE &&
+      conv_elements[1].conversation_type_val == CONVERSATION_COTP) {
+    pinfo_rw->conv_elements = NULL;
+  }
+  if (create) {
+    conversation = find_or_create_conversation(pinfo);
+  } else {
+    conversation = find_conversation_pinfo(pinfo, 0);
+  }
+  pinfo_rw->conv_elements = conv_elements;
+  return conversation;
+}
+
 static rdp_conv_info_t *
 rdp_get_conversation_data(packet_info *pinfo)
 {
   conversation_t  *conversation;
   rdp_conv_info_t *rdp_info;
 
-  conversation = find_or_create_conversation(pinfo);
+  conversation = rdp_find_transport_conversation(pinfo, true);
 
   rdp_info = (rdp_conv_info_t *)conversation_get_proto_data(conversation, proto_rdp);
 
@@ -1739,7 +1772,7 @@ static rdp_channel_def_t* find_channel(packet_info *pinfo, uint16_t channelId) {
 	rdp_conv_info_t *rdp_info;
 	uint8_t i;
 
-	conversation = find_or_create_conversation(pinfo);
+	conversation = rdp_find_transport_conversation(pinfo, true);
 	if (!conversation)
 		return NULL;
 
@@ -1761,7 +1794,7 @@ rdp_isServerAddressTarget(packet_info *pinfo)
 	conversation_t *conv;
 	rdp_conv_info_t *rdp_info;
 
-	conv = find_conversation_pinfo(pinfo, 0);
+	conv = rdp_find_transport_conversation(pinfo, false);
 	if (!conv)
 		return false;
 
@@ -2389,7 +2422,7 @@ rdp_find_tcp_conversation_from_udp(conversation_t *udp)
 conversation_t *
 rdp_find_main_conversation(const packet_info *pinfo)
 {
-	conversation_t *conversation = find_or_create_conversation(pinfo);
+	conversation_t *conversation = rdp_find_transport_conversation(pinfo, true);
 
 	if (pinfo->ptype == PT_UDP) {
 		conversation = rdp_find_tcp_conversation_from_udp(conversation);
@@ -2461,7 +2494,7 @@ dissect_rdp_MessageChannelData(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 				transport_link = wmem_new0(wmem_file_scope(), rdp_transports_link_t);
 
 				memcpy(&transport_link->key, &transport_key, sizeof(transport_key));
-				transport_link->tcp_conversation = find_or_create_conversation(pinfo);
+				transport_link->tcp_conversation = rdp_find_transport_conversation(pinfo, true);
 
 				wmem_map_insert(rdp_transport_links, &transport_link->key , transport_link);
 			}
@@ -2660,7 +2693,7 @@ dissect_rdp_SendData(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
   pi   = proto_tree_add_item(tree, hf_rdp_SendData, tvb, offset, -1, ENC_NA);
   tree = proto_item_add_subtree(pi, ett_rdp_SendData);
 
-  conversation = find_or_create_conversation(pinfo);
+  conversation = rdp_find_transport_conversation(pinfo, true);
   rdp_info = (rdp_conv_info_t *)conversation_get_proto_data(conversation, proto_rdp);
 
   if (rdp_info &&

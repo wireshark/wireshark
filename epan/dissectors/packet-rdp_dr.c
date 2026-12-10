@@ -377,7 +377,7 @@ rdpdr_get_conversation_data(packet_info *pinfo)
 	conversation_t *conversation, *conversation_tcp;
 	rdpdr_conv_info_t *info;
 
-	conversation = find_or_create_conversation(pinfo);
+	conversation = rdp_find_transport_conversation(pinfo, true);
 
 	info = (rdpdr_conv_info_t *)conversation_get_proto_data(conversation, proto_rdpdr);
 	if (!info) {

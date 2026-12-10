@@ -86,5 +86,9 @@ conversation_t *rdp_find_tcp_conversation_from_udp(conversation_t *udp);
 
 conversation_t *rdp_find_main_conversation(const packet_info *pinfo);
 
+/* The conversation of the transport (TCP or UDP) that RDP keeps its state
+ * on, and not that of the X.224 (COTP) connection set by COTP. */
+conversation_t *rdp_find_transport_conversation(const packet_info *pinfo, bool create);
+
 
 #endif /* __PACKET_RDP_H__ */

@@ -240,7 +240,7 @@ rdp_isServerAddressTarget(packet_info *pinfo)
 	rdp_conv_info_t *rdp_info;
 	rdpudp_conv_info_t *rdpudp_info;
 
-	conv = find_conversation_pinfo(pinfo, 0);
+	conv = rdp_find_transport_conversation(pinfo, false);
 	if (!conv)
 		return false;
 

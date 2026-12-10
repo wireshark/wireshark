@@ -22,6 +22,7 @@
 #include <epan/proto_data.h>
 
 #include "packet-rdpudp.h"
+#include "packet-rdp.h"
 
 void proto_register_rdp_cliprdr(void);
 void proto_reg_handoff_rdp_cliprdr(void);
@@ -168,7 +169,7 @@ cliprdr_get_conversation_data(packet_info *pinfo)
 	conversation_t  *conversation;
 	cliprdr_conv_info_t *info;
 
-	conversation = find_or_create_conversation(pinfo);
+	conversation = rdp_find_transport_conversation(pinfo, true);
 
 	info = (cliprdr_conv_info_t *)conversation_get_proto_data(conversation, proto_rdp_cliprdr);
 	if (info == NULL) {
