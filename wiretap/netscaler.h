@@ -1,7 +1,7 @@
 /** @file
  *
  * Wiretap Library
- * Copyright (c) 2006 by Ravi Kondamuru <Ravi.Kondamuru@citrix.com>
+ * Copyright (c) 2006-2026 by Ravi Kondamuru <Ravi.Kondamuru@citrix.com>
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -92,6 +92,7 @@
 #define NSPR_PDPKTRACEFULLTXB_V35   0xAD   /* In transmit buffer */
 #define NSPR_PDPKTRACEFULLRX_V35    0xAE    /* Received packets before NIC pipelining */
 #define NSPR_PDPKTRACEFULLNEWRX_V35 0xAF    /* Received packets after NIC pipelining */
+#define NSPR_PDPKTRACEPOLICY_V35    0x9C    /* Policy-trace record (synthetic, non-packet) */
 
 
 /* Record types */

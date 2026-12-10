@@ -1,6 +1,6 @@
 /* packet-nstrace.c
  * Routines for nstrace dissection
- * Copyright 2006, Ravi Kondamuru <Ravi.Kondamuru@citrix.com>
+ * Copyright 2006-2026, Ravi Kondamuru <Ravi.Kondamuru@citrix.com>
  *
  * Wireshark - Network traffic analyzer
  * By Gerald Combs <gerald@wireshark.org>
@@ -974,6 +974,56 @@ static void add35records(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, pr
 					offset<=nsheaderlen);
 }
 
+/*
+ * NetScaler policy-trace record (record type 0x9C). It is a per-transaction
+ * summary written at flow end, not a captured packet, so the wiretap reader
+ * delivers it as a file-type-specific event through the "wtap_fts_rec" table.
+ * The record body is decoded by an optional external dissector, looked up by
+ * name; without one, the record is shown as data.
+ */
+#define NSPOL_DISSECTOR_NAME "nspolicytrace"
+
+static dissector_handle_t nspol_fts_handle;
+
+static int
+dissect_ns_policytrace_fts(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+{
+	dissector_handle_t policytrace_handle;
+
+	/* Leave any other file-type-specific record to the default handling. */
+	if (pinfo->rec == NULL ||
+	    pinfo->rec->rec_type != REC_TYPE_FT_SPECIFIC_EVENT ||
+	    pinfo->rec->rec_header.ft_specific_header.record_type != NSPR_PDPKTRACEPOLICY_V35)
+		return 0;
+
+	policytrace_handle = find_dissector(NSPOL_DISSECTOR_NAME);
+	if (policytrace_handle != NULL)
+		return call_dissector(policytrace_handle, tvb, pinfo, tree);
+
+	/* No external dissector: show the raw record. */
+	return call_data_dissector(tvb, pinfo, tree);
+}
+
+static void
+register_ns_policytrace(void)
+{
+	nspol_fts_handle = create_dissector_handle(dissect_ns_policytrace_fts, proto_nstrace);
+}
+
+static void
+handoff_ns_policytrace(void)
+{
+	int fts;
+
+	/* The 0x9C record can appear in nstrace 3.0 / 3.5 captures (the v30 reader). */
+	fts = wtap_name_to_file_type_subtype("nstrace30");
+	if (fts != -1)
+		dissector_add_uint("wtap_fts_rec", fts, nspol_fts_handle);
+	fts = wtap_name_to_file_type_subtype("nstrace35");
+	if (fts != -1)
+		dissector_add_uint("wtap_fts_rec", fts, nspol_fts_handle);
+}
+
 void
 proto_register_ns(void)
 {
@@ -1894,6 +1944,8 @@ proto_register_ns(void)
 
 	expert_nstrace = expert_register_protocol(proto_nstrace);
 	expert_register_field_array(expert_nstrace, ei, array_length(ei));
+
+	register_ns_policytrace();
 }
 
 
@@ -1906,6 +1958,8 @@ void proto_reg_handoff_ns(void)
 	dissector_add_uint("wtap_encap", WTAP_ENCAP_NSTRACE_2_0, nstrace_handle);
 	dissector_add_uint("wtap_encap", WTAP_ENCAP_NSTRACE_3_0, nstrace_handle);
 	dissector_add_uint("wtap_encap", WTAP_ENCAP_NSTRACE_3_5, nstrace_handle);
+
+	handoff_ns_policytrace();
 }
 
 /*
