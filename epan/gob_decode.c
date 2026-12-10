@@ -2232,6 +2232,13 @@ decode_data_from_type_definition(gob_decoder_t *decoder, int64_t type_id,
 
         failure = false;
 
+        if (*root == NULL) {
+            // This is a new type. Create root for data representation.
+            // A struct can end before any field is set.
+            *root = gob_data_struct(decoder->allocator, container_type_id);
+            (*root)->offset = offset;
+        }
+
         while (true) {
             if (type_index == last_type_index) {
                 // We processed the last field in structure. No more fields to
@@ -2289,13 +2296,6 @@ decode_data_from_type_definition(gob_decoder_t *decoder, int64_t type_id,
                         break;
                     }
 
-                    if (*root == NULL) {
-                        // This is a new type. Create root for data representation.
-                        *root = gob_data_struct(decoder->allocator,
-                                                container_type_id);
-                        (*root)->offset = offset;
-                    }
-
                     gob_data_struct_set(*root, i, data);
                 }
             }
@@ -2344,13 +2344,6 @@ decode_data_from_type_definition(gob_decoder_t *decoder, int64_t type_id,
             if (data == NULL) {
                 failure = true;
                 break;
-            }
-
-            if (*root == NULL) {
-                // This is a new type. Create root for data representation.
-                *root = gob_data_struct(decoder->allocator,
-                                        type_encoding->trailing_id);
-                (*root)->offset = offset;
             }
 
             gob_data_struct_set(*root, type_index, data);

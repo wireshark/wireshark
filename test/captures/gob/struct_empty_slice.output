@@ -1,0 +1,40 @@
+{
+  "Type specification": {
+    "WithSlice": {
+      "gob.type.length": "30",
+      "gob.type.id": "-65",
+      "gob.container_type": "3",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "0",
+      "gob.type.name": "WithSlice",
+      "gob.trailing_type_id": "65",
+      "gob.struct.container_type": "1",
+      "gob.struct.field.count": "1",
+      "Fields": {
+        "Field #1": {
+          "gob.struct.type.offset": "0",
+          "gob.struct.field.name": "L",
+          "gob.struct.field.trailing_type": "[]string"
+        },
+        "gob.struct.type.offset": "0"
+      },
+      "gob.struct.type.offset": "0"
+    },
+    "[]string": {
+      "gob.type.length": "22",
+      "gob.type.id": "-66",
+      "gob.container_type": "2",
+      "gob.commonType": "1",
+      "gob.base_type.offset": "0",
+      "gob.type.name": "[]string",
+      "gob.trailing_type_id": "66",
+      "gob.array.offset": "0",
+      "gob.slice.elem.type": "string"
+    }
+  },
+  "Data item": {
+    "gob.data.length": "3",
+    "gob.type": "65",
+    "Fields": ""
+  }
+}
