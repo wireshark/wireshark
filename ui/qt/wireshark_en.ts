@@ -831,9 +831,9 @@ Off = logpoint only (matches the historical &quot;logpoints never pause&quot; co
     </message>
     <message numerus="yes">
         <source>%n interface(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n interface</numerusform>
+            <numerusform>%n interfaces</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -8706,9 +8706,9 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message numerus="yes">
         <source>Watch expression is too long (maximum %Ln characters).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Watch expression is too long (maximum %Ln character).</numerusform>
+            <numerusform>Watch expression is too long (maximum %Ln characters).</numerusform>
         </translation>
     </message>
 </context>
@@ -9922,9 +9922,9 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message numerus="yes">
         <source>At most %Ln rows can be pinned.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>At most %Ln row can be pinned.</numerusform>
+            <numerusform>At most %Ln rows can be pinned.</numerusform>
         </translation>
     </message>
 </context>
