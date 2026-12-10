@@ -37,6 +37,7 @@
 #include <epan/expert.h>
 #include <epan/conversation.h>
 #include <epan/tfs.h>
+#include <epan/exceptions.h>
 #include <wsutil/array.h>
 
 #include "packet-pn.h"
@@ -478,6 +479,18 @@ int
 dissect_pn_dcp_selector(tvbuff_t *tvb, int offset, packet_info *pinfo,
                         proto_tree *tree, proto_item *block_item, bool append_col)
 {
+    int remaining = tvb_reported_length_remaining(tvb, offset);
+
+    if (remaining < 2) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_dcp_block_parse_error,
+                                     tvb, offset, MAX(remaining, 0),
+                                     "DCP selector is truncated");
+        if (remaining > 0) {
+            dissect_pn_undecoded(tvb, offset, pinfo, tree, remaining);
+        }
+        return offset + MAX(remaining, 0);
+    }
+
     return dissect_PNDCP_Option(tvb, offset, pinfo, tree, block_item,
                                 hf_pn_dcp_option, append_col);
 }
@@ -1587,10 +1600,10 @@ dissect_PNDCP_Suboption_Manuf(tvbuff_t *tvb, int offset, packet_info *pinfo,
 }
 
 
-int
-dissect_pn_dcp_block(tvbuff_t *tvb, int offset, packet_info *pinfo,
-                     proto_tree *tree, proto_item *dcp_item,
-                     uint8_t service_id, bool is_response)
+static int
+dissect_PNDCP_Block_body(tvbuff_t *tvb, int offset, packet_info *pinfo,
+                         proto_tree *tree, proto_item *dcp_item,
+                         uint8_t service_id, bool is_response)
 {
     uint8_t     option;
     proto_item *block_item;
@@ -1646,12 +1659,81 @@ dissect_pn_dcp_block(tvbuff_t *tvb, int offset, packet_info *pinfo,
 
     proto_item_set_len(block_item, offset-ori_offset);
 
-    if (((offset-ori_offset) & 1) && (tvb_reported_length_remaining(tvb, offset) > 0)) {
-        /* we have an odd number of bytes in this block, add a padding byte */
-        offset = dissect_pn_padding(tvb, offset, pinfo, tree, 1);
+    return offset;
+}
+
+int
+dissect_pn_dcp_block(tvbuff_t *tvb, int offset, packet_info *pinfo,
+                     proto_tree *tree, proto_item *dcp_item,
+                     uint8_t service_id, bool is_response)
+{
+    int      remaining = tvb_reported_length_remaining(tvb, offset);
+    int      block_size;
+    volatile int consumed = 0;
+    volatile bool bounds_error = false;
+    bool     add_padding = false;
+    uint16_t block_length;
+    tvbuff_t *block_tvb;
+
+    if (remaining < 4) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_dcp_block_parse_error,
+                                     tvb, offset, MAX(remaining, 0),
+                                     "DCP block header is truncated");
+        if (remaining > 0) {
+            dissect_pn_undecoded(tvb, offset, pinfo, tree, remaining);
+        }
+        return offset + MAX(remaining, 0);
     }
 
-    return offset;
+    block_length = tvb_get_ntohs(tvb, offset + 2);
+    block_size = 4 + block_length;
+    if (block_size > remaining) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_dcp_block_parse_error,
+                                     tvb, offset, remaining,
+                                     "DCP block length %u exceeds the remaining %d bytes",
+                                     block_length, remaining - 4);
+        dissect_pn_undecoded(tvb, offset, pinfo, tree, remaining);
+        return offset + remaining;
+    }
+
+    block_tvb = tvb_new_subset_length(tvb, offset, block_size);
+    TRY {
+        consumed = dissect_PNDCP_Block_body(block_tvb, 0, pinfo, tree,
+                                           dcp_item, service_id, is_response);
+    }
+    CATCH_BOUNDS_ERRORS {
+        bounds_error = true;
+    }
+    ENDTRY;
+
+    if (bounds_error) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_dcp_block_parse_error,
+                                     block_tvb, 0, -1,
+                                     "DCP block is malformed or truncated");
+        consumed = block_size;
+    }
+    else if (consumed <= 0) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_dcp_block_parse_error,
+                                     block_tvb, 0, -1,
+                                     "DCP block parser made no progress");
+        consumed = block_size;
+    }
+    else if (consumed < block_size) {
+        dissect_pn_undecoded(block_tvb, consumed, pinfo, tree,
+                             block_size - consumed);
+        consumed = block_size;
+    }
+    else if (consumed > block_size) {
+        ws_assert_not_reached();
+    }
+
+    add_padding = (block_size & 1) != 0;
+    if (add_padding && remaining > block_size) {
+        dissect_pn_padding(tvb, offset + block_size, pinfo, tree, 1);
+        consumed++;
+    }
+
+    return offset + consumed;
 }
 
 
@@ -1742,13 +1824,24 @@ dissect_PNDCP_PDU(tvbuff_t *tvb,
     /* dissect a number of blocks (depending on the remaining length) */
     while(data_length) {
         int ori_offset = offset;
+        int remaining = tvb_reported_length_remaining(tvb, offset);
+        tvbuff_t *dcp_data_tvb;
+
+        if (remaining <= 0) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_pn_dcp_block_parse_error,
+                            tvb, ori_offset, 0,
+                            "DCP data length exceeds the captured packet");
+            break;
+        }
+
+        dcp_data_tvb = tvb_new_subset_length(tvb, offset, MIN(data_length, remaining));
 
         if (service_id == PNDCP_SERVICE_ID_GET && service_type == PNDCP_SERVICE_TYPE_REQUEST) {
             /* Selectors */
-            offset = dissect_pn_dcp_selector(tvb, offset, pinfo,
+            offset += dissect_pn_dcp_selector(dcp_data_tvb, 0, pinfo,
                                  tree, dcp_item, true /* append_col */);
         } else {
-            offset = dissect_pn_dcp_block(tvb, offset, pinfo, tree, dcp_item, service_id, is_response);
+            offset += dissect_pn_dcp_block(dcp_data_tvb, 0, pinfo, tree, dcp_item, service_id, is_response);
         }
         /* prevent an infinite loop */
         if (offset <= ori_offset || data_length < (offset - ori_offset)) {
