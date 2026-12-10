@@ -713,6 +713,163 @@ gen_notzero_slice(dfwork_t *dfw, stnode_t *st_node)
 	return val1;
 }
 
+/*
+ * Rough relative cost of evaluating a node, used to put the cheaper
+ * operands of "and" and "or" first.  Only the order matters: a bare
+ * field test is one hash lookup, reading a field adds a lookup and a
+ * copy, and contains, matches and functions do the most work.
+ */
+#define COST_EXISTS	1
+#define COST_FIELD	4
+#define COST_COMPARE	1
+#define COST_CONTAINS	8
+#define COST_MATCHES	16
+#define COST_FUNCTION	8
+#define COST_ARITH	2
+#define COST_SLICE	2
+
+/* Below this a test is "light".  Only heavy tests are moved behind light
+ * ones: between light tests the cost estimate says less than how often
+ * each one is true, which the writer of the filter may know. */
+#define COST_HEAVY	10
+
+static unsigned
+entity_cost(stnode_t *node)
+{
+	stnode_op_t	op;
+	stnode_t	*arg1, *arg2;
+	unsigned	cost;
+
+	if (node == NULL)
+		return 0;
+
+	switch (stnode_type_id(node)) {
+		case STTYPE_FIELD:
+		case STTYPE_REFERENCE:
+			return COST_FIELD;
+		case STTYPE_SLICE:
+			return COST_SLICE + entity_cost(sttype_slice_entity(node));
+		case STTYPE_FUNCTION:
+			cost = COST_FUNCTION;
+			for (GSList *l = sttype_function_params(node); l != NULL; l = l->next)
+				cost += entity_cost(l->data);
+			return cost;
+		case STTYPE_ARITHMETIC:
+			sttype_oper_get(node, &op, &arg1, &arg2);
+			return COST_ARITH + entity_cost(arg1) + entity_cost(arg2);
+		default:
+			return 0;
+	}
+}
+
+static unsigned
+test_cost(stnode_t *node)
+{
+	stnode_op_t	op;
+	stnode_t	*arg1, *arg2;
+	unsigned	cost;
+
+	switch (stnode_type_id(node)) {
+		case STTYPE_FIELD:
+			return COST_EXISTS;
+		case STTYPE_TEST:
+			break;
+		default:
+			/* Tested as "not all zero". */
+			return entity_cost(node) + COST_COMPARE;
+	}
+
+	sttype_oper_get(node, &op, &arg1, &arg2);
+	switch (op) {
+		case STNODE_OP_NOT:
+			return test_cost(arg1);
+		case STNODE_OP_AND:
+		case STNODE_OP_OR:
+		case STNODE_OP_XOR:
+			return test_cost(arg1) + test_cost(arg2);
+		case STNODE_OP_CONTAINS:
+			return entity_cost(arg1) + entity_cost(arg2) + COST_CONTAINS;
+		case STNODE_OP_MATCHES:
+			return entity_cost(arg1) + entity_cost(arg2) + COST_MATCHES;
+		case STNODE_OP_IN:
+		case STNODE_OP_NOT_IN:
+			cost = entity_cost(arg1) + COST_COMPARE;
+			/* The set is a list of (lower, upper or NULL) pairs. */
+			for (GSList *l = stnode_data(arg2); l != NULL; l = l->next)
+				cost += l->data != NULL ? entity_cost(l->data) + COST_COMPARE : 0;
+			return cost;
+		default:
+			return entity_cost(arg1) + entity_cost(arg2) + COST_COMPARE;
+	}
+}
+
+/* Collect the operands of a chain of one logical operator, so that
+ * "a and b and c" gives a, b, c whatever way it was grouped. */
+static void
+collect_operands(stnode_t *node, stnode_op_t chain_op, GPtrArray *operands)
+{
+	stnode_op_t	op;
+	stnode_t	*arg1, *arg2;
+
+	if (stnode_type_id(node) == STTYPE_TEST) {
+		sttype_oper_get(node, &op, &arg1, &arg2);
+		if (op == chain_op) {
+			collect_operands(arg1, chain_op, operands);
+			collect_operands(arg2, chain_op, operands);
+			return;
+		}
+	}
+	g_ptr_array_add(operands, node);
+}
+
+/*
+ * Generate a chain of "and" or "or".  Every operand is free of side
+ * effects, so with DF_OPTIMIZE the heavy ones are moved after the light
+ * ones; otherwise the written order is kept.
+ */
+static void
+gen_logical(dfwork_t *dfw, stnode_t *st_node, stnode_op_t st_op)
+{
+	GPtrArray	*operands = g_ptr_array_new();
+	GPtrArray	*heavy;
+	GSList		*jumps = NULL;
+	dfvm_insn_t	*insn;
+	dfvm_value_t	*jmp;
+	dfvm_opcode_t	branch_op;
+	unsigned	n = 0;
+
+	branch_op = st_op == STNODE_OP_AND ? DFVM_IF_FALSE_GOTO : DFVM_IF_TRUE_GOTO;
+	collect_operands(st_node, st_op, operands);
+
+	if (dfw->flags & DF_OPTIMIZE) {
+		/* Stable partition: light operands first, then heavy ones. */
+		heavy = g_ptr_array_new();
+		for (unsigned i = 0; i < operands->len; i++) {
+			if (test_cost(operands->pdata[i]) >= COST_HEAVY)
+				g_ptr_array_add(heavy, operands->pdata[i]);
+			else
+				operands->pdata[n++] = operands->pdata[i];
+		}
+		for (unsigned i = 0; i < heavy->len; i++)
+			operands->pdata[n++] = heavy->pdata[i];
+		g_ptr_array_free(heavy, true);
+	}
+
+	for (unsigned i = 0; i < operands->len; i++) {
+		gencode(dfw, operands->pdata[i]);
+		if (i + 1 < operands->len) {
+			insn = dfvm_insn_new(branch_op);
+			jmp = dfvm_value_new(INSN_NUMBER);
+			insn->arg1 = dfvm_value_ref(jmp);
+			dfw_append_insn(dfw, insn);
+			jumps = g_slist_prepend(jumps, jmp);
+		}
+	}
+	g_slist_foreach(jumps, fixup_jumps, dfw);
+	g_slist_free(jumps);
+	g_ptr_array_free(operands, true);
+}
+
 static void
 gen_test(dfwork_t *dfw, stnode_t *st_node)
 {
@@ -720,7 +877,6 @@ gen_test(dfwork_t *dfw, stnode_t *st_node)
 	stmatch_t	st_how;
 	stnode_t	*st_arg1, *st_arg2;
 	dfvm_insn_t	*insn;
-	dfvm_value_t	*jmp;
 	dfvm_value_t	*slot;
 
 
@@ -735,27 +891,8 @@ gen_test(dfwork_t *dfw, stnode_t *st_node)
 			break;
 
 		case STNODE_OP_AND:
-			gencode(dfw, st_arg1);
-
-			insn = dfvm_insn_new(DFVM_IF_FALSE_GOTO);
-			jmp = dfvm_value_new(INSN_NUMBER);
-			insn->arg1 = dfvm_value_ref(jmp);
-			dfw_append_insn(dfw, insn);
-
-			gencode(dfw, st_arg2);
-			jmp->value.numeric = dfw->next_insn_id;
-			break;
-
 		case STNODE_OP_OR:
-			gencode(dfw, st_arg1);
-
-			insn = dfvm_insn_new(DFVM_IF_TRUE_GOTO);
-			jmp = dfvm_value_new(INSN_NUMBER);
-			insn->arg1 = dfvm_value_ref(jmp);
-			dfw_append_insn(dfw, insn);
-
-			gencode(dfw, st_arg2);
-			jmp->value.numeric = dfw->next_insn_id;
+			gen_logical(dfw, st_node, st_op);
 			break;
 
 		case STNODE_OP_XOR:

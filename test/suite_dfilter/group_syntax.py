@@ -575,6 +575,42 @@ class TestDfilterXor:
         dfilter = ' xor '.join(['frame'] * 100)
         checkDFilterSucceed(dfilter)
 
+class TestDfilterCostOrder:
+    # Heavy operands of "and" and "or" are evaluated after light ones.
+    trace_file = "ipoipoip.pcap"
+
+    def test_order_and(self, checkDFilterSucceed):
+        dfilter = 'frame contains "x" and tcp'
+        checkDFilterSucceed(dfilter, " 0000 CHECK_EXISTS     tcp\n")
+
+    def test_order_set(self, checkDFilterSucceed):
+        dfilter = 'tcp.port in {1, 2, 3, 4, 5, 6} and udp'
+        checkDFilterSucceed(dfilter, " 0000 CHECK_EXISTS     udp\n")
+
+    def test_order_light(self, checkDFilterSucceed):
+        dfilter = 'tcp.port == 80 and tcp'
+        checkDFilterSucceed(dfilter, " 0000 READ_TREE        tcp.port")
+
+    def test_order_or(self, checkDFilterSucceed):
+        dfilter = 'frame matches "x" or (udp or tcp.port == 80)'
+        checkDFilterSucceed(dfilter, " 0000 CHECK_EXISTS     udp\n")
+
+    def test_order_ties(self, checkDFilterSucceed):
+        dfilter = 'udp and tcp'
+        checkDFilterSucceed(dfilter, " 0000 CHECK_EXISTS     udp\n")
+
+    def test_order_and_count(self, checkDFilterCount):
+        dfilter = 'frame matches "." and udp'
+        checkDFilterCount(dfilter, 1)
+
+    def test_order_or_count(self, checkDFilterCount):
+        dfilter = 'tcp.port in {1..65535} or udp'
+        checkDFilterCount(dfilter, 2)
+
+    def test_order_not_count(self, checkDFilterCount):
+        dfilter = 'not (frame.len > 0 and ip) or udp'
+        checkDFilterCount(dfilter, 1)
+
 class TestDfilterDepth:
     # Long chains of left-associative operators build deep syntax trees
     # without nesting (which the parser's stack limits), and the functions
