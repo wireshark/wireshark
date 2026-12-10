@@ -791,6 +791,8 @@ static expert_field ei_oran_se5_re_mask_bits_not_covered;
 static expert_field ei_oran_se5_re_mask_bit_repeated;
 static expert_field ei_oran_se5_re_mask_bit_not_in_re_mask;
 static expert_field ei_oran_se5_re_zero_re_mask;
+static expert_field ei_oran_beamid_bfws_redefined;
+
 
 
 /* These are the message types handled by this dissector.  Others have handling in packet-ecpri.c */
@@ -2821,6 +2823,7 @@ static uint32_t dissect_bfw_bundle(tvbuff_t *tvb, proto_tree *tree, packet_info 
                                   bundle_t *bundle,
                                   uint32_t symbol_count,
                                   section_details_t *section_details,
+                                  wmem_tree_t *defined_beamids,
                                   oran_tap_info *tap_info)
 {
     oran_bfws_t *tap_bfws_info = wmem_new0(pinfo->pool, oran_bfws_t);
@@ -2962,6 +2965,17 @@ static uint32_t dissect_bfw_bundle(tvbuff_t *tvb, proto_tree *tree, packet_info 
             tap_bfws_info->q[tap_bfws_info->q_count++] = value;
         }
     }
+
+    /* Check for prior definition of this beamId in this frame */
+    if (wmem_tree_contains32(defined_beamids, beam_id)) {
+        expert_add_info_format(pinfo, tree, &ei_oran_beamid_bfws_redefined,
+                               "Have previously defined BFWs for beamId %u in this frame",
+                               beam_id);
+    }
+    else {
+        wmem_tree_insert32(defined_beamids, beam_id, NULL);
+    }
+
 
     if (!non_zero_weights_seen) {
         proto_tree_add_item(bundle_tree, hf_oran_bundle_weights_all_zero, tvb,
@@ -3125,7 +3139,8 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                                   uint32_t sectionType, oran_tap_info *tap_info, proto_item *protocol_item,
                                   uint32_t subframeId, uint32_t frameId, uint32_t slotId, uint32_t startSymbolId,
                                   uint8_t ci_iq_width, uint8_t ci_comp_meth, unsigned ci_comp_opt,
-                                  unsigned num_sinr_per_prb)
+                                  unsigned num_sinr_per_prb,
+                                  wmem_tree_t *defined_beamids)
 {
     unsigned offset = 0;
     proto_tree *c_section_tree = NULL;
@@ -3879,8 +3894,8 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                     bit_offset += bfwcomphdr_iq_width;
                     proto_item_append_text(bfw_ti, "I=%f ", value);
                     if (tap_bfws_info->i_count < array_length(tap_bfws_info->i)) {
-            tap_bfws_info->i[tap_bfws_info->i_count++] = value;
-        }
+                        tap_bfws_info->i[tap_bfws_info->i_count++] = value;
+                    }
 
                     /* Leave a gap between I and Q values */
                     proto_item_append_text(bfw_ti, "  ");
@@ -3902,8 +3917,8 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
 
                     proto_item_append_text(bfw_ti, ")");
                     if (tap_bfws_info->q_count < array_length(tap_bfws_info->q)) {
-            tap_bfws_info->q[tap_bfws_info->q_count++] = value;
-        }
+                        tap_bfws_info->q[tap_bfws_info->q_count++] = value;
+                    }
 
                     proto_item_set_len(bfw_ti, (bit_offset+7)/8  - bfw_offset);
                 }
@@ -3913,6 +3928,16 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 tap_bfws_info->start_prb = startPrbc;
                 tap_bfws_info->end_prb = numPrbc;
                 tap_queue_packet(oran_bfws_tap, pinfo, tap_bfws_info);
+
+                /* Check for prior definition of this beamId in this frame */
+                if (wmem_tree_contains32(defined_beamids, section_beamId)) {
+                    expert_add_info_format(pinfo, extension_tree, &ei_oran_beamid_bfws_redefined,
+                                           "Have previously defined BFWs for beamId %u in this frame",
+                                           section_beamId);
+                }
+                else {
+                    wmem_tree_insert32(defined_beamids, section_beamId, NULL);
+                }
 
                 /* Need to round to next byte */
                 offset = (bit_offset+7)/8;
@@ -4617,6 +4642,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                                                     &ext11_settings.bundles[b],
                                                     symbol_count,
                                                     (link_planes_together && data_section) ? &data_section->details[index_to_use] : NULL,
+                                                    defined_beamids,
                                                     tap_info);
                         if (!offset) {
                             break;
@@ -6782,6 +6808,9 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
 
     tap_info->userplane = false;
 
+    /* BeamIds with defined BFWs seen in this frame */
+    wmem_tree_t *defined_beamids = wmem_tree_new(wmem_epan_scope());
+
     /* Create display subtree for the protocol */
     proto_item *protocol_item = proto_tree_add_item(tree, proto_oran, tvb, 0, -1, ENC_NA);
     proto_item_append_text(protocol_item, "-C");
@@ -7788,6 +7817,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     }
 
 
+    /*************************************************************/
     /* Dissect each C section */
     for (uint32_t i = 0; i < nSections; ++i) {
         tvbuff_t *section_tvb = tvb_new_subset_remaining(tvb, offset);
@@ -7795,8 +7825,10 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                                          protocol_item,
                                          subframeId, frameId, slotId, startSymbolId,
                                          bit_width, ci_comp_method, ci_comp_opt,
-                                         num_sinr_per_prb);
+                                         num_sinr_per_prb, defined_beamids);
     }
+
+    wmem_tree_destroy(defined_beamids, false, false);
 
     /* Expert error if we are short of tvb by > 3 bytes */
     if ((tvb_reported_length(tvb) > 60) && (tvb_reported_length_remaining(tvb, offset) > 3)) {
@@ -7810,7 +7842,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
         wmem_list_frame_t *list_frame;
 
         /* Some frames may answer > 1 section, so fashion a set using wmem_tree.. */
-        wmem_tree_t *frames_set = wmem_tree_new(NULL);
+        wmem_tree_t *frames_set = wmem_tree_new(wmem_epan_scope());
 
         unsigned first_gap = 0;
         unsigned first_symbol = 0;
@@ -12414,7 +12446,9 @@ proto_register_oran(void)
         { &ei_oran_se5_re_mask_bits_not_covered, { "oran_fh_cus.se5_re_mask_bits_not_covered", PI_MALFORMED, PI_WARN, "section reMask bits not covered by SE5 sets", EXPFILL }},
         { &ei_oran_se5_re_mask_bit_repeated, { "oran_fh_cus.se5_re_mask_bits_repeated", PI_MALFORMED, PI_WARN, "SE5 sets repeat bits", EXPFILL }},
         { &ei_oran_se5_re_mask_bit_not_in_re_mask, { "oran_fh_cus.se5_re_mask_bit_not_in_re_mask", PI_MALFORMED, PI_WARN, "SE5 set has bit not in section reMask", EXPFILL }},
-        { &ei_oran_se5_re_zero_re_mask, { "oran_fh_cus.se5_re_mask_zero", PI_MALFORMED, PI_WARN, "SE5 set has zero reMask", EXPFILL }}
+        { &ei_oran_se5_re_zero_re_mask, { "oran_fh_cus.se5_re_mask_zero", PI_MALFORMED, PI_WARN, "SE5 set has zero reMask", EXPFILL }},
+        /* TODO: if compare weights (e.g. through hashing), could distinguish between reconfiguring with identical (warn) or different (error)) BFWs? */
+        { &ei_oran_beamid_bfws_redefined, { "oran_fh_cus.beamid_bfws_redefined", PI_MALFORMED, PI_WARN, "BeamId redefined in same frame", EXPFILL }}
     };
 
 
