@@ -22,6 +22,7 @@
 #include <epan/proto_data.h>
 #include <epan/tfs.h>
 #include <epan/iana-info.h>
+#include <epan/exceptions.h>
 #include <wsutil/array.h>
 
 #include <wsutil/str_util.h>
@@ -40,6 +41,8 @@ static int  proto_cotp;
 static int ett_cotp;
 static int ett_cotp_segments;
 static int ett_cotp_segment;
+static int ett_cotp_tsdu_segments;
+static int ett_cotp_tsdu_segment;
 
 static int hf_cotp_li;
 static int hf_cotp_type;
@@ -108,6 +111,18 @@ static int hf_cotp_segment_count;
 static int hf_cotp_reassembled_in;
 static int hf_cotp_reassembled_length;
 
+static int hf_cotp_tsdu_segments;
+static int hf_cotp_tsdu_segment;
+static int hf_cotp_tsdu_segment_overlap;
+static int hf_cotp_tsdu_segment_overlap_conflict;
+static int hf_cotp_tsdu_segment_multiple_tails;
+static int hf_cotp_tsdu_segment_too_long_segment;
+static int hf_cotp_tsdu_segment_error;
+static int hf_cotp_tsdu_segment_count;
+static int hf_cotp_tsdu_reassembled_in;
+static int hf_cotp_tsdu_reassembled_length;
+static int hf_cotp_tsdu_segment_data;
+
 static expert_field ei_cotp_disconnect_confirm;
 static expert_field ei_cotp_multiple_tpdus;
 static expert_field ei_cotp_reject;
@@ -140,6 +155,25 @@ static const fragment_items cotp_frag_items = {
   /* Reassembled data field */
   NULL,
   "segments"
+};
+
+/* For the PDUs of the protocol atop COTP that span TSDUs */
+static const fragment_items cotp_tsdu_frag_items = {
+  &ett_cotp_tsdu_segment,
+  &ett_cotp_tsdu_segments,
+  &hf_cotp_tsdu_segments,
+  &hf_cotp_tsdu_segment,
+  &hf_cotp_tsdu_segment_overlap,
+  &hf_cotp_tsdu_segment_overlap_conflict,
+  &hf_cotp_tsdu_segment_multiple_tails,
+  &hf_cotp_tsdu_segment_too_long_segment,
+  &hf_cotp_tsdu_segment_error,
+  &hf_cotp_tsdu_segment_count,
+  &hf_cotp_tsdu_reassembled_in,
+  &hf_cotp_tsdu_reassembled_length,
+  /* Reassembled data field */
+  NULL,
+  "TSDU segments"
 };
 
 //static dissector_handle_t rdp_cr_handle;
@@ -339,6 +373,7 @@ static heur_dissector_list_t cltp_heur_subdissector_list;
 /*
  * Reassembly of COTP.
  */
+static reassembly_table cotp_tsdu_reassembly_table;
 static reassembly_table cotp_reassembly_table;
 
 #define TSAP_DISPLAY_AUTO   0
@@ -366,11 +401,47 @@ typedef struct _cotp_flow_info_t {
   bool ref_set; // False if didn't get the CC/CR TPDU
 } cotp_flow_info_t;
 
+/* A transport connection, as seen by the protocols atop COTP. Each has a
+ * CONVERSATION_COTP conversation identified by its ID, which is set as
+ * the conversation of the packet (pinfo->conv_elements) while dissecting
+ * the user data, so that find_or_create_conversation() and
+ * conversation_set_dissector() in a subdissector refer to the transport
+ * connection and not to the conversation below COTP (e.g. the TCP
+ * connection for RFC 1006, where setting a dissector on it would replace
+ * TPKT and COTP.) */
+typedef struct _cotp_conn_t {
+  uint32_t id;
+  /* Reassembly of the PDUs of the protocol atop COTP that span TSDUs,
+   * by direction. */
+  streaming_reassembly_info_t *tsdu_stream[2];
+} cotp_conn_t;
+
+/* One end of a connection that uses references (classes 2-4.) It is the
+ * data of a CONVERSATION_COTP conversation from the address of the end
+ * with its reference as the port, to the address of its peer with no
+ * port, as the TPDUs sent to an end carry its reference as the dst-ref,
+ * but only the CR, CC, DR, and DC carry both. */
+typedef struct _cotp_conn_end_t {
+  cotp_conn_t *conn;
+  unsigned dir; /* 0 for the end that sent the CR, 1 for the other */
+} cotp_conn_end_t;
+
 typedef struct _cotp_conv_info_t {
   cotp_flow_info_t flow[2];
   cotp_flow_info_t *fwd;
   cotp_flow_info_t *rev;
+  cotp_conn_t *conn; /* Class 0 and 1, one per lower conversation */
 } cotp_conv_info_t;
+
+/* Saved conversation elements of the packet, restored after dissecting
+ * the user data of a TPDU (including if an exception is thrown.) */
+typedef struct _cotp_saved_conv_t {
+  packet_info *pinfo;
+  bool use_conv_addr_port_endpoints;
+  conversation_element_t *conv_elements;
+} cotp_saved_conv_t;
+
+static uint32_t cotp_next_conn_id;
 
 static cotp_conv_info_t *get_cotp_conv_info(packet_info *pinfo)
 {
@@ -410,6 +481,197 @@ typedef struct _cotp_dt_ref_t {
   uint16_t ref;
   bool     ref_set;
 } cotp_dt_ref_t;
+
+static cotp_conn_t *cotp_conn_new(packet_info *pinfo)
+{
+  cotp_conn_t *conn = wmem_new0(wmem_file_scope(), cotp_conn_t);
+  conn->id = cotp_next_conn_id++;
+  conversation_new_by_id(pinfo->num, CONVERSATION_COTP, conn->id);
+  return conn;
+}
+
+static cotp_conn_end_t *cotp_find_conn_end(packet_info *pinfo,
+                                           const address *addr, uint16_t ref,
+                                           const address *peer)
+{
+  conversation_t *conv;
+
+  conv = find_conversation(pinfo->num, addr, peer, CONVERSATION_COTP, ref, 0,
+                           NO_PORT_B);
+  return conv ? (cotp_conn_end_t *)conversation_get_proto_data(conv, proto_cotp) : NULL;
+}
+
+static cotp_conn_end_t *cotp_add_conn_end(packet_info *pinfo,
+                                          const address *addr, uint16_t ref,
+                                          const address *peer,
+                                          cotp_conn_t *conn, unsigned dir)
+{
+  conversation_t *conv;
+  cotp_conn_end_t *end;
+
+  conv = conversation_new(pinfo->num, addr, peer, CONVERSATION_COTP, ref, 0,
+                          NO_PORT2);
+  end = wmem_new(wmem_file_scope(), cotp_conn_end_t);
+  end->conn = conn;
+  end->dir = dir;
+  conversation_add_proto_data(conv, proto_cotp, end);
+  return end;
+}
+
+/*
+ * Get the transport connection of a TPDU, and the direction (0 for the
+ * TPDUs from the end that sent the CR) in *dir. Connections and their ends
+ * are only created on the first pass; this returns NULL if there's none.
+ *
+ * Class 0 and 1 don't have a dst-ref in the DT and use one connection per
+ * conversation of the layer below (e.g., the TCP connection for RFC 1006.)
+ *
+ * Classes 2-4 use the references. The CR starts a new connection, the CC
+ * links its sender's end to it, and other TPDUs find the end they are sent
+ * to by their dst-ref; if no CR or CC was seen, the first TPDU sent to an
+ * end makes a connection for that end only.
+ *
+ * XXX - Classes 2-4 multiplexed over the same TCP connection are keyed by
+ * the addresses (without the TCP ports) and references.
+ * XXX - A CR that proposes class 2-4 and a CC that selects class 0 or 1
+ * are on different connections.
+ * XXX - When there's no CR or CC, the two directions are not linked;
+ * a DR or DC (which carry both references) could do that.
+ */
+static cotp_conn_t *cotp_get_conn(packet_info *pinfo, uint8_t tpdu,
+                                  bool class_01, uint16_t src_ref,
+                                  uint16_t dst_ref, unsigned *dir)
+{
+  cotp_conn_end_t *end, *peer_end;
+  cotp_conn_t *conn;
+  bool visited = PINFO_FD_VISITED(pinfo);
+
+  *dir = 0;
+  if (class_01) {
+    cotp_conv_info_t *conv_info = get_cotp_conv_info(pinfo);
+    if (!conv_info->conn && !visited) {
+      conv_info->conn = cotp_conn_new(pinfo);
+    }
+    /* The flow with index 0 is the one of the first TPDU seen. */
+    *dir = (conv_info->fwd == &conv_info->flow[0]) ? 0 : 1;
+    return conv_info->conn;
+  }
+
+  switch (tpdu) {
+
+  case CR_TPDU:
+    /* The TPDUs sent back to the sender of the CR carry its src-ref. */
+    if (!visited) {
+      end = cotp_add_conn_end(pinfo, &pinfo->src, src_ref, &pinfo->dst,
+                              cotp_conn_new(pinfo), 0);
+    } else {
+      end = cotp_find_conn_end(pinfo, &pinfo->src, src_ref, &pinfo->dst);
+    }
+    if (!end)
+      return NULL;
+    *dir = end->dir;
+    return end->conn;
+
+  case CC_TPDU:
+    if (!visited) {
+      peer_end = cotp_find_conn_end(pinfo, &pinfo->dst, dst_ref, &pinfo->src);
+      if (!peer_end) {
+        /* We didn't see the CR. */
+        peer_end = cotp_add_conn_end(pinfo, &pinfo->dst, dst_ref, &pinfo->src,
+                                     cotp_conn_new(pinfo), 0);
+      }
+      end = cotp_add_conn_end(pinfo, &pinfo->src, src_ref, &pinfo->dst,
+                              peer_end->conn, !peer_end->dir);
+    } else {
+      end = cotp_find_conn_end(pinfo, &pinfo->src, src_ref, &pinfo->dst);
+    }
+    if (!end)
+      return NULL;
+    *dir = end->dir;
+    return end->conn;
+
+  default:
+    end = cotp_find_conn_end(pinfo, &pinfo->dst, dst_ref, &pinfo->src);
+    if (!end && !visited) {
+      conn = cotp_conn_new(pinfo);
+      /* We don't know which end sent the CR; say it was the sender. */
+      end = cotp_add_conn_end(pinfo, &pinfo->dst, dst_ref, &pinfo->src,
+                              conn, 1);
+    }
+    if (!end)
+      return NULL;
+    /* The direction is that of the TPDUs sent by the other end. */
+    *dir = !end->dir;
+    return end->conn;
+  }
+}
+
+static void cotp_restore_conv(void *data)
+{
+  cotp_saved_conv_t *saved = (cotp_saved_conv_t *)data;
+
+  saved->pinfo->use_conv_addr_port_endpoints = saved->use_conv_addr_port_endpoints;
+  saved->pinfo->conv_elements = saved->conv_elements;
+}
+
+/* Make the transport connection the conversation of the packet. */
+static void cotp_set_conv(packet_info *pinfo, cotp_conn_t *conn)
+{
+  if (conn) {
+    pinfo->use_conv_addr_port_endpoints = false;
+    conversation_set_elements_by_id(pinfo, CONVERSATION_COTP, conn->id);
+  }
+}
+
+/* Call the dissector set for the transport connection, if any, or else the
+ * heuristic dissectors, or else the data dissector, on user data that isn't
+ * part of the stream of TSDUs (e.g., in a CR, CC, or ED.) */
+static bool cotp_call_user_data(tvbuff_t *tvb, packet_info *pinfo,
+                                proto_tree *tree, cotp_conn_t *conn,
+                                heur_dissector_list_t heur_list)
+{
+  heur_dtbl_entry_t *hdtbl_entry;
+
+  if (conn && try_conversation_dissector_by_id(CONVERSATION_COTP, conn->id,
+                                               tvb, pinfo, tree, NULL)) {
+    return true;
+  }
+  if (dissector_try_heuristic(heur_list, tvb, pinfo, tree, &hdtbl_entry, NULL)) {
+    return true;
+  }
+  call_data_dissector(tvb, pinfo, tree);
+  return false;
+}
+
+/* Call the dissectors on a (reassembled, if reassembling) TSDU. If a
+ * dissector was set for the transport connection, reassemble its PDUs
+ * that span TSDUs, as with TCP, when reassembling TSDUs. */
+static bool cotp_call_tsdu(tvbuff_t *tvb, packet_info *pinfo,
+                           proto_tree *tree, proto_tree *cotp_tree,
+                           cotp_conn_t *conn, unsigned dir)
+{
+  conversation_t *conv;
+  dissector_handle_t handle = NULL;
+
+  if (conn && cotp_reassemble) {
+    conv = find_conversation_by_id(pinfo->num, CONVERSATION_COTP, conn->id);
+    if (conv) {
+      handle = conversation_get_dissector(conv, pinfo->num);
+    }
+  }
+  if (handle) {
+    if (!conn->tsdu_stream[dir]) {
+      conn->tsdu_stream[dir] = streaming_reassembly_info_new();
+    }
+    reassemble_streaming_data_and_call_subdissector(tvb, pinfo, 0,
+        tvb_captured_length(tvb), cotp_tree, tree, cotp_tsdu_reassembly_table,
+        conn->tsdu_stream[dir], get_virtual_frame_num64(tvb, pinfo, 0),
+        handle, tree, NULL, "COTP TSDU", &cotp_tsdu_frag_items,
+        hf_cotp_tsdu_segment_data);
+    return true;
+  }
+  return cotp_call_user_data(tvb, pinfo, tree, conn, cotp_heur_subdissector_list);
+}
 
 /* The dst-ref of a class 0/1 DT comes from the conversation state, which the
  * CR and CC TPDUs update on the first pass only. Keep what the first pass saw
@@ -887,6 +1149,8 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
   fragment_head     *fd_head;
   unsigned           tpdu_len;
   heur_dtbl_entry_t *hdtbl_entry;
+  cotp_conn_t       *conn;
+  unsigned           dir;
 
   /* DT TPDUs have user data, so they run to the end of the containing PDU */
   tpdu_len = tvb_reported_length_remaining(tvb, offset);
@@ -1175,12 +1439,14 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
      * - Reassembly option is checked and this packet is the last fragment
      */
     if (!cotp_reassemble || !fragment) {
-      if (dissector_try_heuristic(cotp_heur_subdissector_list, next_tvb, pinfo,
-                                  tree, &hdtbl_entry, NULL)) {
+      conn = cotp_get_conn(pinfo, tpdu, !is_class_234, 0, (uint16_t)dst_ref, &dir);
+      cotp_saved_conv_t saved_conv = { pinfo, pinfo->use_conv_addr_port_endpoints, pinfo->conv_elements };
+      CLEANUP_PUSH(cotp_restore_conv, &saved_conv);
+      cotp_set_conv(pinfo, conn);
+      if (cotp_call_tsdu(next_tvb, pinfo, tree, cotp_tree, conn, dir)) {
         *subdissector_found = true;
-      } else {
-        call_data_dissector(next_tvb, pinfo, tree);
       }
+      CLEANUP_CALL_AND_POP;
     }
   }
 
@@ -1204,6 +1470,8 @@ static int ositp_decode_ED(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
   tvbuff_t   *next_tvb;
   unsigned    tpdu_len;
   heur_dtbl_entry_t *hdtbl_entry;
+  cotp_conn_t *conn;
+  unsigned    dir;
 
   /* ED TPDUs have user data, so they run to the end of the containing PDU */
   tpdu_len = tvb_reported_length_remaining(tvb, offset);
@@ -1398,12 +1666,14 @@ static int ositp_decode_ED(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
     /*
      * ED TPDUs are never fragmented
      */
-    if (dissector_try_heuristic(cotp_heur_subdissector_list, next_tvb, pinfo,
-                                tree, &hdtbl_entry, NULL)) {
+    conn = cotp_get_conn(pinfo, tpdu, false, 0, dst_ref, &dir);
+    cotp_saved_conv_t saved_conv = { pinfo, pinfo->use_conv_addr_port_endpoints, pinfo->conv_elements };
+    CLEANUP_PUSH(cotp_restore_conv, &saved_conv);
+    cotp_set_conv(pinfo, conn);
+    if (cotp_call_user_data(next_tvb, pinfo, tree, conn, cotp_heur_subdissector_list)) {
       *subdissector_found = true;
-    } else {
-      call_data_dissector(next_tvb, pinfo, tree);
     }
+    CLEANUP_CALL_AND_POP;
   }
 
   offset += tvb_captured_length_remaining(tvb, offset);
@@ -1513,6 +1783,8 @@ static int ositp_decode_CR_CC(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpd
   tvbuff_t *next_tvb;
   unsigned   tpdu_len;
   heur_dtbl_entry_t *hdtbl_entry;
+  cotp_conn_t *conn;
+  unsigned dir;
   static int * const class_options[] = {
      &hf_cotp_class,
      &hf_cotp_opts_extended_formats,
@@ -1579,6 +1851,12 @@ static int ositp_decode_CR_CC(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpd
   offset += 1;
   li -= 1;
 
+  conn = cotp_get_conn(pinfo, tpdu, ((class_option & 0xF0) >> 4) <= 1,
+                       src_ref, dst_ref, &dir);
+  cotp_saved_conv_t saved_conv = { pinfo, pinfo->use_conv_addr_port_endpoints, pinfo->conv_elements };
+  CLEANUP_PUSH(cotp_restore_conv, &saved_conv);
+  cotp_set_conv(pinfo, conn);
+
   if (li > 0) {
     /* There's more data left, so we have the variable part.
 
@@ -1610,11 +1888,9 @@ static int ositp_decode_CR_CC(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpd
   if (tvb_captured_length_remaining(tvb, offset)) {
     next_tvb = tvb_new_subset_remaining(tvb, offset);
     if (!uses_inactive_subset){
-      if (dissector_try_heuristic(cotp_heur_subdissector_list, next_tvb, pinfo,
-                                  tree, &hdtbl_entry, NULL)) {
+      if (cotp_call_user_data(next_tvb, pinfo, tree, conn,
+                              cotp_heur_subdissector_list)) {
         *subdissector_found = true;
-      } else {
-        call_data_dissector(next_tvb, pinfo, tree);
       }
     }
     else
@@ -1622,6 +1898,8 @@ static int ositp_decode_CR_CC(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpd
     offset += tvb_captured_length_remaining(tvb, offset);
     /* we dissected all of the containing PDU */
   }
+
+  CLEANUP_CALL_AND_POP;
 
   return offset;
 
@@ -2324,6 +2602,11 @@ dissect_cltp_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree,
   return true;
 }
 
+static void cotp_init(void)
+{
+  cotp_next_conn_id = 0;
+}
+
 void proto_register_cotp(void)
 {
   static hf_register_info hf[] = {
@@ -2464,13 +2747,26 @@ void proto_register_cotp(void)
       { &hf_cotp_inactivity_timer, { "Inactivity timer (ms)", "cotp.inactivity_timer", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
       { &hf_cotp_cause, { "Cause", "cotp.cause", FT_UINT8, BASE_DEC, VALS(cotp_cause_vals), 0x0, NULL, HFILL }},
       { &hf_cotp_segment_data, { "COTP segment data", "cotp.segment_data", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment_data, { "COTP TSDU segment data", "cotp.tsdu.segment_data", FT_BYTES, BASE_NONE, NULL, 0x0, "The part of a TSDU that belongs to a PDU spanning TSDUs", HFILL }},
+      { &hf_cotp_tsdu_segments, { "COTP TSDU segments", "cotp.tsdu.segments", FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment, { "COTP TSDU segment", "cotp.tsdu.segment", FT_FRAMENUM, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment_overlap, { "TSDU segment overlap", "cotp.tsdu.segment.overlap", FT_BOOLEAN, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment_overlap_conflict, { "Conflicting data in TSDU segment overlap", "cotp.tsdu.segment.overlap.conflict", FT_BOOLEAN, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment_multiple_tails, { "Multiple tail TSDU segments found", "cotp.tsdu.segment.multipletails", FT_BOOLEAN, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment_too_long_segment, { "TSDU segment too long", "cotp.tsdu.segment.toolongsegment", FT_BOOLEAN, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment_error, { "TSDU reassembly error", "cotp.tsdu.segment.error", FT_FRAMENUM, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_segment_count, { "TSDU segment count", "cotp.tsdu.segment.count", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_reassembled_in, { "Reassembled across TSDUs in frame", "cotp.tsdu.reassembled_in", FT_FRAMENUM, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+      { &hf_cotp_tsdu_reassembled_length, { "Reassembled length across TSDUs", "cotp.tsdu.reassembled.length", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
       { &hf_cotp_credit_cdt, { "Credit", "cotp.credit", FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL }},
       { &hf_cotp_reject_cause, { "Reject cause", "cotp.reject_cause", FT_UINT8, BASE_DEC, VALS(cotp_reject_vals), 0x0, NULL, HFILL }},
   };
   static int *ett[] = {
     &ett_cotp,
     &ett_cotp_segment,
-    &ett_cotp_segments
+    &ett_cotp_segments,
+    &ett_cotp_tsdu_segment,
+    &ett_cotp_tsdu_segments
   };
   static ei_register_info ei[] = {
       { &ei_cotp_disconnect_request, { "cotp.disconnect_request", PI_SEQUENCE, PI_CHAT, "Disconnect Request(DR)", EXPFILL }},
@@ -2539,6 +2835,9 @@ void proto_register_cotp(void)
    */
   reassembly_table_register(&cotp_reassembly_table,
                         &addresses_ports_reassembly_table_functions);
+  reassembly_table_register(&cotp_tsdu_reassembly_table,
+                        &addresses_ports_reassembly_table_functions);
+  register_init_routine(cotp_init);
 }
 
 void proto_register_cltp(void)
