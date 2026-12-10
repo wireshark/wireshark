@@ -70,6 +70,7 @@ static const wslua_conv_types_t convtype_enums[] = {
     {"convtypes.PROXY", CONVERSATION_PROXY},
     {"convtypes.DNP3", CONVERSATION_DNP3},
     {"convtypes.AX25", CONVERSATION_AX25},
+    {"convtypes.COTP", CONVERSATION_COTP},
     {NULL, CONVERSATION_NONE}
 };
 

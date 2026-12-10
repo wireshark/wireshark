@@ -169,6 +169,7 @@ typedef enum {
     CONVERSATION_SYNCHROPHASOR,  /**< Synchrophasor conversation */
     CONVERSATION_UDX,            /**< UDX stream */
     CONVERSATION_AX25,           /**< AX.25 link (address pair, KISS port, interface) */
+    CONVERSATION_COTP,           /**< OSI Connection-Oriented Transport Protocol connection */
 } conversation_type;
 
 /*
