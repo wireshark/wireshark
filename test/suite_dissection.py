@@ -3706,6 +3706,22 @@ class TestDissectQuic:
                 ), encoding='utf-8', env=test_env)
             assert stdout.splitlines() == ['50001\t\tGET']
 
+    def test_quic_packet_number_after_reordering(self, cmd_tshark, capture_file, test_env):
+        '''quic_pn_reorder.pcapng.gz (generated with a Python script, the TLS
+        secrets are in the capture): the server sends 1-RTT packets 4-13,
+        304-313, then 14-23 late, then 314-323 with 1 byte packet numbers.
+        These are expanded against the largest packet number, 313, not the
+        last one decrypted, 23 (RFC 9000, Appendix A.3), so all of them are
+        decrypted, in one and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('quic_pn_reorder.pcapng.gz'),
+                    '-Y', 'udp.srcport == 443 && quic.header_form == 0 && frame.number >= 8',
+                    '-Tfields', '-equic.packet_number', '-equic.decryption_failed',
+                ), encoding='utf-8', env=test_env)
+            pkns = [*range(4, 14), *range(304, 314), *range(14, 24), *range(314, 324)]
+            assert stdout.splitlines() == ['%d\t' % pkn for pkn in pkns]
+
     def test_quic_limits_and_passes(self, cmd_tshark, capture_file, test_env):
         '''quic_limits.pcap.gz: eight client ports, one scenario each, with
         Initials protected by the public Initial keys. CRYPTO frames with a
