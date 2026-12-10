@@ -74801,6 +74801,21 @@ class TestDissectGtp:
         rows = self._fields(cmd_tshark, capture_file, test_env, 'gtp.ext_hdr.udp_port', 'gtp.ext_hdr.udp_port')
         assert rows[0] == ['2152']
 
+    def test_gtp_qos_ext2_bit_rates(self, cmd_tshark, capture_file, test_env):
+        '''QoS profiles of 19 and 21 octets with the extended-2 bit rates 0xb0 (3000 Mbps)
+        and 0xf0 (9400 Mbps) in the downlink and uplink fields (reproducer: 10 Mbps steps
+        above 1500 Mbps, and the downlink values in the uplink fields).'''
+        for passes in ((), ('-2',)):
+            rows = self._fields(cmd_tshark, capture_file, test_env, 'frame.number in {148, 149, 154, 155}',
+                                'frame.number', 'gtp.qos_max_dl', 'gtp.qos_guar_dl',
+                                'gtp.qos_max_ul', 'gtp.qos_guar_ul', opts=passes)
+            assert rows == [
+                ['148', '64,118,3000', '552,118,3000', '42,118', '48,118'],
+                ['149', '64,236,9400', '552,236,9400', '42,236', '48,236'],
+                ['154', '64,118,3000', '552,118,3000', '42,118,3000', '48,118,3000'],
+                ['155', '64,236,9400', '552,236,9400', '42,236,9400', '48,236,9400'],
+            ]
+
     def test_gtp_radius_qos(self, cmd_tshark, capture_file, test_env):
         '''The 3GPP QoS profile and selection mode RADIUS attributes are decoded by GTP.'''
         rows = self._fields(cmd_tshark, capture_file, test_env, 'gtp.qos_version', 'frame.number', 'gtp.qos_version')

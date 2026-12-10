@@ -6255,8 +6255,7 @@ decode_qos_umts(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto_tree
 
         if(length > 18) {
             /* Octet 19 Maximum bit rate for downlink (extended-2)
-             * This field is an extension of the Maximum bit rate for uplink in octet 8. The coding is identical to that of the Maximum bit
-             * rate for downlink (extended).
+             * This field is an extension of the Maximum bit rate for downlink in octets 9 and 15.
              */
             if (max_dl_ext2 == 0)
                 proto_tree_add_expert_format(ext_tree_qos, pinfo, &ei_gtp_max_bit_rate_value, tvb, offset + (17 - 1) * utf8_type + 1, utf8_type,
@@ -6264,81 +6263,80 @@ decode_qos_umts(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto_tree
 
             if ((max_dl_ext2 > 0) && (max_dl_ext2 <= 0x3d)) {
                 md = 256 + max_dl_ext2 * 4;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (15 - 1) * utf8_type + 1, utf8_type, md,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_dl, tvb, offset + (17 - 1) * utf8_type + 1, utf8_type, md,
                                            "Ext2 Maximum bit rate for downlink: %u Mbps", md);
             }
             if ((max_dl_ext2 > 0x3d) && (max_dl_ext2 <= 0xa1)) {
                 md = 500 + (max_dl_ext2-0x3d) * 10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (15 - 1) * utf8_type + 1, utf8_type, md,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_dl, tvb, offset + (17 - 1) * utf8_type + 1, utf8_type, md,
                                            "Ext2 Maximum bit rate for downlink: %u Mbps", md);
             }
             if ((max_dl_ext2 > 0xa1) && (max_dl_ext2 <= 0xf6)) {
-                md = 1500 + (max_dl_ext2-0xa1)*10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (15 - 1) * utf8_type + 1, utf8_type, md,
+                md = 1500 + (max_dl_ext2-0xa1) * 100;
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_dl, tvb, offset + (17 - 1) * utf8_type + 1, utf8_type, md,
                                            "Ext2 Maximum bit rate for downlink: %u Mbps", md);
             }
             /* Octet 20 Guaranteed bit rate for downlink (extended-2) */
             if (guar_dl_ext2 == 0)
-                proto_tree_add_expert_format(ext_tree_qos, pinfo, &ei_gtp_max_bit_rate_value, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type,
+                proto_tree_add_expert_format(ext_tree_qos, pinfo, &ei_gtp_guaranteed_bit_rate_value, tvb, offset + (18 - 1) * utf8_type + 1, utf8_type,
                                            "Ext2 Guaranteed bit rate for downlink: Use the value in octet 13 and octet 16.");
             if ((guar_dl_ext2 > 0) && (guar_dl_ext2 <= 0x3d)) {
                 gd = 256 + guar_dl_ext2 * 4;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type, gd,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_dl, tvb, offset + (18 - 1) * utf8_type + 1, utf8_type, gd,
                                            "Ext2 Guaranteed bit rate for downlink: %u Mbps", gd);
             }
             if ((guar_dl_ext2 > 0x3d) && (guar_dl_ext2 <= 0xa1)) {
                 gd = 500 + (guar_dl_ext2-0x3d) * 10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type, gd,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_dl, tvb, offset + (18 - 1) * utf8_type + 1, utf8_type, gd,
                                            "Ext2 Guaranteed bit rate for downlink: %u Mbps", gd);
             }
-            if ((guar_dl_ext2 > 0xba) && (guar_dl_ext2 <= 0xfa)) {
-                gd = 1500 + (guar_dl_ext2-0xa1) * 10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type, gd,
+            if ((guar_dl_ext2 > 0xa1) && (guar_dl_ext2 <= 0xf6)) {
+                gd = 1500 + (guar_dl_ext2-0xa1) * 100;
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_dl, tvb, offset + (18 - 1) * utf8_type + 1, utf8_type, gd,
                                            "Ext2 Guaranteed bit rate for downlink: %u Mbps", gd);
             }
         }
 
         if(length > 20) {
             /* Maximum bit rate for uplink (extended-2), octet 21
-             * This field is an extension of the Maximum bit rate for uplink in octet 8. The coding is identical to that of the Maximum bit
-             * rate for downlink (extended).
+             * This field is an extension of the Maximum bit rate for uplink in octets 8 and 17.
              */
             if (max_ul_ext2 == 0)
-                proto_tree_add_expert_format(ext_tree_qos, pinfo, &ei_gtp_max_bit_rate_value, tvb, offset + (17 - 1) * utf8_type + 1, utf8_type,
+                proto_tree_add_expert_format(ext_tree_qos, pinfo, &ei_gtp_max_bit_rate_value, tvb, offset + (19 - 1) * utf8_type + 1, utf8_type,
                                            "Ext2 Maximum bit rate for uplink: Use the value in octet 8 and octet 17.");
 
             if ((max_ul_ext2 > 0) && (max_ul_ext2 <= 0x3d)) {
                 md = 256 + max_ul_ext2 * 4;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (15 - 1) * utf8_type + 1, utf8_type, md,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (19 - 1) * utf8_type + 1, utf8_type, md,
                                            "Ext2 Maximum bit rate for uplink: %u Mbps", md);
             }
             if ((max_ul_ext2 > 0x3d) && (max_ul_ext2 <= 0xa1)) {
                 md = 500 + (max_ul_ext2-0x3d) * 10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (15 - 1) * utf8_type + 1, utf8_type, md,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (19 - 1) * utf8_type + 1, utf8_type, md,
                                            "Ext2 Maximum bit rate for uplink: %u Mbps", md);
             }
             if ((max_ul_ext2 > 0xa1) && (max_ul_ext2 <= 0xf6)) {
-                md = 1500 + (max_ul_ext2-0xa1)*10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (15 - 1) * utf8_type + 1, utf8_type, md,
+                md = 1500 + (max_ul_ext2-0xa1) * 100;
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_max_ul, tvb, offset + (19 - 1) * utf8_type + 1, utf8_type, md,
                                            "Ext2 Maximum bit rate for uplink: %u Mbps", md);
             }
             /* Guaranteed bit rate for uplink (extended-2), octet 22 */
             if (guar_ul_ext2 == 0)
-                proto_tree_add_expert_format(ext_tree_qos, pinfo, &ei_gtp_max_bit_rate_value, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type,
-                                           "Ext2 Guaranteed bit rate for uplink: Use the value in octet 13 and octet 16.");
+                proto_tree_add_expert_format(ext_tree_qos, pinfo, &ei_gtp_guaranteed_bit_rate_value, tvb, offset + (20 - 1) * utf8_type + 1, utf8_type,
+                                           "Ext2 Guaranteed bit rate for uplink: Use the value in octet 12 and octet 18.");
             if ((guar_ul_ext2 > 0) && (guar_ul_ext2 <= 0x3d)) {
                 gd = 256 + guar_ul_ext2 * 4;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type, gd,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (20 - 1) * utf8_type + 1, utf8_type, gd,
                                            "Ext2 Guaranteed bit rate for uplink: %u Mbps", gd);
             }
             if ((guar_ul_ext2 > 0x3d) && (guar_ul_ext2 <= 0xa1)) {
                 gd = 500 + (guar_ul_ext2-0x3d) * 10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type, gd,
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (20 - 1) * utf8_type + 1, utf8_type, gd,
                                            "Ext2 Guaranteed bit rate for uplink: %u Mbps", gd);
             }
-            if ((guar_ul_ext2 > 0xba) && (guar_ul_ext2 <= 0xfa)) {
-                gd = 1500 + (guar_ul_ext2-0xa1) * 10;
-                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (16 - 1) * utf8_type + 1, utf8_type, gd,
+            if ((guar_ul_ext2 > 0xa1) && (guar_ul_ext2 <= 0xf6)) {
+                gd = 1500 + (guar_ul_ext2-0xa1) * 100;
+                proto_tree_add_uint_format(ext_tree_qos, hf_gtp_qos_guar_ul, tvb, offset + (20 - 1) * utf8_type + 1, utf8_type, gd,
                                            "Ext2 Guaranteed bit rate for uplink: %u Mbps", gd);
             }
         }
