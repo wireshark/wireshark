@@ -22,9 +22,17 @@
 
 #include <config.h>
 
+#ifdef HAVE_LZ4
+#include <lz4.h>
+#endif
+
 #include <epan/packet.h>
+#include <epan/credentials.h>
+#include <epan/conversation.h>
+#include <epan/proto_data.h>
 #include <epan/prefs.h>
 #include <epan/expert.h>
+#include <epan/tap.h>
 #include <wsutil/wmem/wmem.h>
 #include <epan/wmem_scopes.h>
 
@@ -43,6 +51,8 @@
 
 /* Header Length */
 #define SAPHDB_HEADER_LEN 32
+#define SAPHDB_SEGMENT_HEADER_LEN 24
+#define SAPHDB_MAX_DECOMPRESSED_VARPART (64 * 1024 * 1024)
 
 /* SAP HDB Packet Options values */
 static const value_string saphdb_message_header_packetoptions_vals[] = {
@@ -71,6 +81,8 @@ static const value_string saphdb_segment_messagetype_vals[] = {
 	{ 5, "XA_START" },
 	{ 6, "XA_JOIN" },
 	{ 7, "XA_COMMIT" },
+	{ 8, "XA_ROLLBACK" },
+	{ 9, "EXECUTENEXTITAB" },
 	{ 13, "EXECUTE" },
 	{ 16, "READLOB" },
 	{ 17, "WRITELOB" },
@@ -87,6 +99,7 @@ static const value_string saphdb_segment_messagetype_vals[] = {
 	{ 73, "FETCHRELATIVE" },
 	{ 74, "FETCHFIRST" },
 	{ 75, "FETCHLAST" },
+	{ 76, "FETCHLASTWITHROWNO" },
 	{ 77, "DISCONNECT" },
 	{ 78, "EXECUTEITAB" },
 	{ 79, "FETCHNEXTITAB" },
@@ -100,6 +113,11 @@ static const value_string saphdb_segment_messagetype_vals[] = {
 	{ 87, "XOPEN_XAROLLBACK" },
 	{ 88, "XOPEN_XARECOVER" },
 	{ 89, "XOPEN_XAFORGET" },
+	{ 90, "PREPAREANDEXECUTE" },
+	{ 91, "INSERTNEXTPARAMETER" },
+	{ 92, "CLEANPOOLEDCONNECTION" },
+	{ 93, "CLIENTREATTACH" },
+	{ 94, "CLIENTPING" },
 	/* NULL */
 	{ 0x00, NULL }
 };
@@ -134,6 +152,9 @@ static const value_string saphdb_segment_functioncode_vals[] = {
 	{ 25, "XOPEN_XACONTROL" },
 	{ 26, "XOPEN_XAPREPARE" },
 	{ 27, "XOPEN_XARECOVER" },
+	{ 28, "PARAMETERSTREAMING" },
+	{ 29, "REQUESTINGREATTACH" },
+	{ 30, "CLIENTPINGREQUESTED" },
 	/* NULL */
 	{ 0x00, NULL }
 };
@@ -145,6 +166,7 @@ static const value_string saphdb_part_partkind_vals[] = {
 	{ 3, "COMMAND" },
 	{ 5, "RESULTSET" },
 	{ 6, "ERROR" },
+	{ 9, "COLUMNRESULT" },
 	{ 10, "STATEMENTID" },
 	{ 11, "TRANSACTIONID" },
 	{ 12, "ROWSAFFECTED" },
@@ -153,6 +175,7 @@ static const value_string saphdb_part_partkind_vals[] = {
 	{ 16, "TABLELOCATION" },
 	{ 17, "READLOBREQUEST" },
 	{ 18, "READLOBREPLY" },
+	{ 24, "ITABPARAMETER" },
 	{ 25, "ABAPISTREAM" },
 	{ 26, "ABAPOSTREAM" },
 	{ 27, "COMMANDINFO" },
@@ -195,7 +218,16 @@ static const value_string saphdb_part_partkind_vals[] = {
 	{ 70, "XATRANSACTIONINFO" },
 	{ 71, "SESSIONVARIABLE" },
 	{ 72, "WORKLOADREPLAYCONTEXT" },
-	{ 73, "SQLREPLYOTIONS" },
+	{ 73, "SQLREPLYOPTIONS" },
+	{ 74, "SQLPRINTOPTIONS" },
+	{ 75, "DROPSTATEMENTID" },
+	{ 76, "TABLEPARAMETER" },
+	{ 77, "INCOMPLETEPARAMETER" },
+	{ 78, "CLIENTROUTINGINFO" },
+	{ 79, "TABLEPARAMETERLOBREPLY / CLEANPOOLEDCONNOPTIONS" },
+	{ 80, "SESSIONCOOKIE" },
+	{ 81, "SESSIONREATTACH" },
+	{ 82, "CLIENTPING" },
 	/* NULL */
 	{ 0x00, NULL }
 };
@@ -272,10 +304,15 @@ static const value_string saphdb_part_type_vals[] = {
 	{ 74, "GEOMETRY" },
 	{ 75, "POINT" },
 	{ 76, "FIXED16" },
-	{ 77, "BLOB_HYBRID" },
-	{ 78, "CLOB_HYBRID" },
-	{ 79, "NCLOB_HYBRID" },
+	{ 77, "ABAP_ITAB" },
+	{ 78, "RECORD_ROW_STORE" },
+	{ 79, "RECORD_COLUMN_STORE" },
 	{ 80, "POINTZ" },
+	{ 81, "FIXED8" },
+	{ 82, "FIXED12" },
+	{ 90, "CIPHERTEXT" },
+	{ 127, "TABLEROWS" },
+	{ 176, "SECONDTIME_NULL" },
 	/* NULL */
 	{ 0x00, NULL }
 };
@@ -324,7 +361,7 @@ static const option_part_definition saphdb_part_connect_options_vals[] = {
 	{ 23, "Data Format Version 2", 3 },
 	{ 24, "ITAB Parameter", 28 },
 	{ 25, "Describe Table Output Parameter", 28 },
-	{ 26, "Columnar Result Set", 0 },   /* This is BITVECTOR type ??? */
+	{ 26, "Columnar Result Set", 33 },
 	{ 27, "Scrollable Result Set", 3 },
 	{ 28, "Client Info NULL Value Supported", 28 },
 	{ 29, "Associated Connection ID", 3 },
@@ -355,7 +392,67 @@ static const option_part_definition saphdb_part_connect_options_vals[] = {
 	{ 54, "Topology Network Group", 28 },
 	{ 55, "IP Address", 29 },
 	{ 56, "LRR Ping Time", 3 },
+	{ 57, "Redirection Type", 3 },
+	{ 58, "Redirected Host", 29 },
+	{ 59, "Redirected Port", 3 },
+	{ 60, "End Point Host", 29 },
+	{ 61, "End Point Port", 3 },
+	{ 62, "End Point List", 29 },
+	{ 63, "Client Local Port", 0 },
+	{ 64, "Connection Diagnostic Metric Flag Set 1", 0 },
+	{ 65, "Cloud Version String", 0 },
+	{ 66, "Client Packet Size Limit", 0 },
+	{ 67, "Default Schema", 0 },
 	/* NULL */
+	{ 0x00, NULL, 0x00 }
+};
+
+static const option_part_definition saphdb_part_sql_print_options_vals[] = {
+	{ 1, "Print Line", 29 },
+	{ 0x00, NULL, 0x00 }
+};
+
+static const option_part_definition saphdb_part_sql_reply_options_vals[] = {
+	{ 1, "SQL Statement Type", 3 },
+	{ 2, "Column Encryption Key Name", 29 },
+	{ 3, "Column Encryption Key ID", 33 },
+	{ 4, "Encryption Algorithm Name", 29 },
+	{ 5, "Client Key Pair Name", 29 },
+	{ 6, "Client Key Pair ID", 33 },
+	{ 7, "Encoded Public Key Value", 33 },
+	{ 8, "Pre Column Encryption Key ID", 33 },
+	{ 9, "New Column Encryption Key ID", 33 },
+	{ 10, "Table Name", 29 },
+	{ 11, "Column Name", 29 },
+	{ 12, "Hidden Column Name", 29 },
+	{ 13, "Second Hidden Column Name", 29 },
+	{ 14, "Encryption Type", 3 },
+	{ 15, "Primary Key", 29 },
+	{ 16, "Schema Name", 29 },
+	{ 17, "Encrypted Server Token", 33 },
+	{ 0x00, NULL, 0x00 }
+};
+
+static const option_part_definition saphdb_part_client_routing_info_vals[] = {
+	{ 1, "Description Type", 3 },
+	{ 2, "Description", 29 },
+	{ 3, "Flag", 28 },
+	{ 0x00, NULL, 0x00 }
+};
+
+static const option_part_definition saphdb_part_session_cookie_vals[] = {
+	{ 1, "Session Cookie", 29 },
+	{ 0x00, NULL, 0x00 }
+};
+
+static const option_part_definition saphdb_part_session_reattach_vals[] = {
+	{ 1, "Reattach Type", 3 },
+	{ 2, "Reattach Token", 33 },
+	{ 3, "Session ID", 4 },
+	{ 4, "Server Reattach Status", 3 },
+	{ 5, "Client Reattach Status", 28 },
+	{ 6, "Reattach Failure Reason", 29 },
+	{ 7, "New Client Local Port", 3 },
 	{ 0x00, NULL, 0x00 }
 };
 
@@ -379,6 +476,7 @@ static const option_part_definition saphdb_part_transaction_flags_vals[] = {
 	{ 4, "Write Transaction Started", 28 },
 	{ 5, "No Write Transaction Started", 28 },
 	{ 6, "Session Closing Transaction Error", 28 },
+	{ 7, "Read Only Mode", 28 },
 	/* NULL */
 	{ 0x00, NULL, 0x00}
 };
@@ -505,6 +603,45 @@ static int hf_saphdb_part_bufferlength;
 static int hf_saphdb_part_buffersize;
 /* SAP HDB Part Buffer items */
 static int hf_saphdb_part_buffer;
+static int hf_saphdb_part_statement_id;
+static int hf_saphdb_part_rows_affected;
+static int hf_saphdb_part_resultset_id;
+static int hf_saphdb_part_table_location_volume;
+static int hf_saphdb_part_table_location_site;
+static int hf_saphdb_part_fetch_size;
+static int hf_saphdb_part_lob_locator_id;
+static int hf_saphdb_part_table_lob_prefix;
+static int hf_saphdb_part_table_parameter_index;
+static int hf_saphdb_part_lob_offset;
+static int hf_saphdb_part_lob_chunk_size;
+static int hf_saphdb_part_lob_options;
+static int hf_saphdb_part_lob_data_length;
+static int hf_saphdb_part_lob_position;
+static int hf_saphdb_part_lob_data;
+static int hf_saphdb_part_find_offset;
+static int hf_saphdb_part_find_pattern_length;
+static int hf_saphdb_part_find_pattern;
+static int hf_saphdb_part_clientinfo_key;
+static int hf_saphdb_part_clientinfo_value;
+static int hf_saphdb_part_metadata_options;
+static int hf_saphdb_part_metadata_type;
+static int hf_saphdb_part_metadata_mode;
+static int hf_saphdb_part_metadata_precision;
+static int hf_saphdb_part_metadata_scale;
+static int hf_saphdb_part_metadata_name_offset;
+static int hf_saphdb_part_metadata_names;
+static int hf_saphdb_part_row;
+static int hf_saphdb_part_row_type;
+static int hf_saphdb_part_row_null;
+static int hf_saphdb_part_row_integer;
+static int hf_saphdb_part_row_boolean;
+static int hf_saphdb_part_row_float;
+static int hf_saphdb_part_row_double;
+static int hf_saphdb_part_row_bytes;
+static int hf_saphdb_part_row_decimal;
+static int hf_saphdb_part_row_time;
+static int hf_saphdb_part_row_date;
+static int hf_saphdb_part_row_timestamp;
 
 /* SAP HDB Part Buffer Option Part Data items */
 static int hf_saphdb_part_option_argcount;
@@ -519,6 +656,7 @@ static int hf_saphdb_part_option_value_int;
 static int hf_saphdb_part_option_value_bigint;
 static int hf_saphdb_part_option_value_string;
 static int hf_saphdb_part_option_value_double;
+static int hf_saphdb_part_session_cookie;
 
 /* SAP HDB Part Buffer COMMAND items */
 static int hf_saphdb_part_command;
@@ -535,6 +673,11 @@ static int hf_saphdb_part_error_text;
 static int hf_saphdb_part_authentication_field_count;
 static int hf_saphdb_part_authentication_field_length;
 static int hf_saphdb_part_authentication_field_value;
+static int hf_saphdb_part_authentication_jwt;
+static int hf_saphdb_part_authentication_saml;
+static int hf_saphdb_part_authentication_saplogon_ticket;
+static int hf_saphdb_part_authentication_session_cookie;
+static int hf_saphdb_part_authentication_issued_cookie;
 
 /* SAP HDB Part Buffer CLIENTID items */
 static int hf_saphdb_part_clientid;
@@ -548,7 +691,8 @@ static range_t *global_saphdb_port_range;
 
 
 /* Expert info */
-static expert_field ei_saphdb_compressed_unknown;
+static expert_field ei_saphdb_compressed_failed;
+static expert_field ei_saphdb_compression_unavailable;
 static expert_field ei_saphdb_option_part_unknown;
 static expert_field ei_saphdb_segments_incorrect_order;
 static expert_field ei_saphdb_segments_number_incorrect;
@@ -567,42 +711,74 @@ static bool global_saphdb_highlight_items = true;
 static dissector_handle_t saphdb_handle;
 static dissector_handle_t saphdb_handle_tls;
 static dissector_handle_t gssapi_handle;
+static int credentials_tap;
+
+typedef struct {
+	uint16_t count;
+	uint8_t *types;
+	uint8_t *modes;
+	int16_t *scales;
+} saphdb_field_metadata;
+
+typedef struct {
+	saphdb_field_metadata *result_fields;
+	saphdb_field_metadata *parameter_fields;
+	saphdb_field_metadata *output_fields;
+	wmem_map_t *resultsets;
+	wmem_map_t *statements;
+	uint64_t statement_id;
+	int pending_message_type;
+} saphdb_conversation_state;
+
+static saphdb_conversation_state *
+saphdb_get_state(packet_info *pinfo)
+{
+	conversation_t *conversation = find_or_create_conversation(pinfo);
+	saphdb_conversation_state *state = (saphdb_conversation_state *)conversation_get_proto_data(conversation, proto_saphdb);
+	if (!state) {
+		state = wmem_new0(wmem_file_scope(), saphdb_conversation_state);
+		state->resultsets = wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
+		state->statements = wmem_map_new(wmem_file_scope(), g_int64_hash, g_int64_equal);
+		conversation_add_proto_data(conversation, proto_saphdb, state);
+	}
+	return state;
+}
+
+static void
+saphdb_store_metadata(wmem_map_t *map, uint64_t id, saphdb_field_metadata *metadata)
+{
+	uint64_t *key = wmem_new(wmem_file_scope(), uint64_t);
+	*key = id;
+	wmem_map_insert(map, key, metadata);
+}
 
 
 void proto_reg_handoff_saphdb(void);
 void proto_register_saphdb(void);
 
 
-/* Option Part Value to Option Part Identifier */
-static const char *
-opv_to_opi(const int8_t value, const option_part_definition *opd, const char *unknown_str)
+static const option_part_definition *
+saphdb_find_option(int8_t value, const option_part_definition *definition)
 {
-	int i = 0;
-	if (opd) {
-        while (opd[i].identifier_strptr) {
-            if (opd[i].value == value) {
-                return opd[i].identifier_strptr;
-            }
-            i++;
-        }
+	if (definition) {
+		for (int i = 0; definition[i].identifier_strptr; i++) {
+			if (definition[i].value == value)
+				return &definition[i];
+		}
 	}
-	return unknown_str;
+	return NULL;
 }
 
-/* Option Part Value to Option Part Type */
-static int8_t
-opv_to_opt(const int8_t value, const option_part_definition *opd)
+static void
+saphdb_queue_credential(packet_info *pinfo, int field_id, const char *method)
 {
-	int i = 0;
-	if (opd) {
-        while (opd[i].identifier_strptr) {
-            if (opd[i].value == value) {
-                return opd[i].type;
-            }
-            i++;
-        }
-	}
-	return 0;
+	tap_credential_t *credential = wmem_new0(pinfo->pool, tap_credential_t);
+	credential->num = pinfo->num;
+	credential->password_hf_id = field_id;
+	credential->proto = "SAPHDB";
+	credential->username = wmem_strdup(pinfo->pool, CREDENTIALS_PLACEHOLDER);
+	credential->info = wmem_strdup(pinfo->pool, method);
+	tap_queue_packet(credentials_tap, pinfo, credential);
 }
 
 static int
@@ -611,23 +787,25 @@ dissect_saphdb_part_options_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 	uint32_t parsed_length = 0;
 
 	while (argcount > 0 && tvb_reported_length_remaining(tvb, offset + parsed_length) > 2) {
-		int8_t option_key = 0, option_type = 0;
-		int16_t option_length = 0;
+		int8_t option_key = 0;
+		int32_t option_type = 0, option_length = 0;
 		int8_t option_value_byte = 0;
 		proto_item *option_type_item = NULL;
+		const option_part_definition *option;
 
 		option_key = tvb_get_int8(tvb, offset + parsed_length);
+		option = saphdb_find_option(option_key, definition);
 		proto_tree_add_int_format(tree, hf_saphdb_part_option_name, tvb, offset + parsed_length, 1, option_key,
-				"Option Name: %s (%d)", opv_to_opi(option_key, definition, "Unknown"), option_key);
+				"Option Name: %s (%d)", option ? option->identifier_strptr : "Unknown", option_key);
 		parsed_length += 1;
 
-		option_type = tvb_get_int8(tvb, offset + parsed_length);
-		option_type_item = proto_tree_add_item(tree, hf_saphdb_part_option_type, tvb, offset + parsed_length, 1, ENC_NA);
+		option_type_item = proto_tree_add_item_ret_int(tree, hf_saphdb_part_option_type,
+			tvb, offset + parsed_length, 1, ENC_NA, &option_type);
 		parsed_length += 1;
 
-		if (option_type != opv_to_opt(option_key, definition)) {
+		if (option && option->type != 0 && option_type != option->type) {
 			if (global_saphdb_highlight_items){
-				expert_add_info_format(pinfo, option_type_item, &ei_saphdb_option_part_unknown, "Option Type for key %d in part kind %d doesn't match! (expected %d, obtained %d)", option_key, partkind, opv_to_opt(option_key, definition), option_type);
+				expert_add_info_format(pinfo, option_type_item, &ei_saphdb_option_part_unknown, "Option Type for key %d in part kind %d doesn't match! (expected %d, obtained %d)", option_key, partkind, option->type, option_type);
 			}
 		}
 
@@ -660,14 +838,25 @@ dissect_saphdb_part_options_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 			case 29:     // STRING
 			case 30:     // NSTRING
 			case 33:     // BSTRING
-				option_length = tvb_get_int16(tvb, offset + parsed_length, ENC_LITTLE_ENDIAN);
-				proto_tree_add_item(tree, hf_saphdb_part_option_length, tvb, offset + parsed_length, 2, ENC_LITTLE_ENDIAN);
+				proto_tree_add_item_ret_int(tree, hf_saphdb_part_option_length,
+					tvb, offset + parsed_length, 2, ENC_LITTLE_ENDIAN, &option_length);
 				parsed_length += 2;
+				if (option_length < 0 || tvb_reported_length_remaining(tvb, offset + parsed_length) < (uint32_t)option_length) {
+					expert_add_info_format(pinfo, option_type_item, &ei_saphdb_buffer_length,
+						"Option value in part %u is truncated", partkind);
+					return parsed_length;
+				}
 
-				if ((option_length > 0) && tvb_reported_length_remaining(tvb, offset + parsed_length) >= (unsigned)option_length) {
+				if (option_length > 0) {
 					if (option_type == 29) {
 						/* TODO: This need to be CESU-8 decoded */
 						proto_tree_add_item(tree, hf_saphdb_part_option_value_string, tvb, offset + parsed_length, option_length, ENC_UTF_8);
+						if (partkind == 80 && option_key == 1) {
+							proto_tree_add_item(tree, hf_saphdb_part_session_cookie, tvb,
+							                    offset + parsed_length, option_length, ENC_NA);
+							saphdb_queue_credential(pinfo, hf_saphdb_part_session_cookie,
+							                       "Session Cookie part");
+						}
 						parsed_length += option_length;
 					} else if (option_type == 30) {
 						proto_tree_add_item(tree, hf_saphdb_part_option_value_string, tvb, offset + parsed_length, option_length, ENC_UTF_8);
@@ -698,11 +887,11 @@ dissect_saphdb_part_multi_line_options_data(tvbuff_t *tvb, packet_info *pinfo, p
 
 	/* In Multi-line Option Part, the part's argcount is the number of rows. For each row we need to parse the options. */
 	while (rowcount > 0 && tvb_reported_length_remaining(tvb, offset + parsed_length) > 2) {
-		int16_t argcount = 0;
+		int32_t argcount = 0;
 
 		/* First we read the amount of arguments in this row */
-		argcount = tvb_get_int16(tvb, offset + parsed_length, ENC_LITTLE_ENDIAN);
-		proto_tree_add_item(tree, hf_saphdb_part_option_argcount, tvb, offset + parsed_length, 2, ENC_LITTLE_ENDIAN);
+		proto_tree_add_item_ret_int(tree, hf_saphdb_part_option_argcount,
+			tvb, offset + parsed_length, 2, ENC_LITTLE_ENDIAN, &argcount);
 		parsed_length += 2;
 
 		/* Now parse the options in the row if there are*/
@@ -718,14 +907,53 @@ dissect_saphdb_part_multi_line_options_data(tvbuff_t *tvb, packet_info *pinfo, p
 }
 
 static uint32_t
-dissect_saphdb_gss_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset, uint32_t length)
+dissect_saphdb_authentication_field_length(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                                            uint32_t offset, uint32_t remaining, uint32_t *field_length)
 {
-	uint8_t field_short_length, commtype = 0;
-	uint16_t field_count = 0, field_length;
-	uint32_t parsed_length = 0;
+	uint8_t indicator;
+	int encoding;
+
+	if (remaining < 1) {
+		expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length,
+		                       "Authentication field length is truncated");
+		return 0;
+	}
+	indicator = tvb_get_uint8(tvb, offset);
+	if (indicator == 246 || indicator == 255) {
+		if (remaining < 3) {
+			expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length,
+			                       "Authentication extended field length is truncated (actual=%u)", remaining);
+			return 0;
+		}
+		encoding = indicator == 255 ? ENC_BIG_ENDIAN : ENC_LITTLE_ENDIAN;
+		*field_length = tvb_get_uint16(tvb, offset + 1, encoding);
+		proto_tree_add_item(tree, hf_saphdb_part_authentication_field_length, tvb, offset + 1, 2, encoding);
+		return 3;
+	}
+	if (indicator == 247) {
+		if (remaining < 5) {
+			expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length,
+			                       "Authentication extended field length is truncated (actual=%u)", remaining);
+			return 0;
+		}
+		*field_length = tvb_get_uint32(tvb, offset + 1, ENC_LITTLE_ENDIAN);
+		proto_tree_add_item(tree, hf_saphdb_part_authentication_field_length, tvb, offset + 1, 4, ENC_LITTLE_ENDIAN);
+		return 5;
+	}
+	*field_length = indicator;
+	proto_tree_add_item(tree, hf_saphdb_part_authentication_field_length, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+	return 1;
+}
+
+static uint32_t
+dissect_saphdb_nested_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset, uint32_t length, bool decode_gss_token, bool connect_reply)
+{
+	uint8_t commtype = 0;
+	uint16_t field_count = 0;
+	uint32_t field_length, prefix_length, parsed_length = 0;
 
 	if (length < 2) {
-		expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "GSS authentication field count is truncated (actual=%u)", length);
+		expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "Nested authentication field count is truncated (actual=%u)", length);
 		return 0;
 	}
 
@@ -735,33 +963,19 @@ dissect_saphdb_gss_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, prot
 	parsed_length += 2;
 
 	for (uint16_t field = 0; field < field_count && parsed_length < length; field++) {
+		bool complete_field;
 
-		/* Parse the field length. If the first byte is 0xFF, the length is contained in the next 2 bytes */
-		if (length - parsed_length < 1) {
-			expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "GSS authentication field length is truncated (actual=%u)", length - parsed_length);
+		prefix_length = dissect_saphdb_authentication_field_length(
+			tvb, pinfo, tree, offset, length - parsed_length, &field_length);
+		if (prefix_length == 0)
 			break;
-		}
-		field_short_length = tvb_get_uint8(tvb, offset);
-		if (field_short_length == 0xff) {
-			if (length - parsed_length < 3) {
-				expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "GSS authentication extended field length is truncated (actual=%u)", length - parsed_length);
-				break;
-			}
-			offset += 1;
-			parsed_length += 1;
-			proto_tree_add_item_ret_uint16(tree, hf_saphdb_part_authentication_field_length, tvb, offset, 2, ENC_BIG_ENDIAN, &field_length);
-			offset += 2;
-			parsed_length += 2;
-		} else {
-			proto_tree_add_item(tree, hf_saphdb_part_authentication_field_length, tvb, offset, 1, ENC_LITTLE_ENDIAN);
-			offset += 1;
-			parsed_length += 1;
-			field_length = field_short_length;
-		}
+		offset += prefix_length;
+		parsed_length += prefix_length;
 
-		if (field_length > length - parsed_length) {
-			expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "Invalid GSS authentication field length (expected=%u, actual=%u)", field_length, length - parsed_length);
-			field_length = (uint16_t)(length - parsed_length);
+		complete_field = field_length <= length - parsed_length;
+		if (!complete_field) {
+			expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "Invalid nested authentication field length (expected=%u, actual=%u)", field_length, length - parsed_length);
+			field_length = length - parsed_length;
 		}
 
 		/* We try then to see if we're dealing with the commtype field (second field and with length 1)
@@ -772,10 +986,15 @@ dissect_saphdb_gss_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, prot
 			commtype = tvb_get_uint8(tvb, offset);
 		}
 
-		/* If this is the last value of a three field packet, and is one of the commtypes that carries an
-		 * SPNEGO structure, we call the GSSAPI dissector. The Kerberos data is extracted in a new TVB.
+		/* If this is the last value of a three field packet, and is one of the commtypes that carries a
+		 * GSS token, we call the GSSAPI dissector. The token is extracted in a new TVB.
 		 */
-		if (((commtype == 3) || (commtype == 6)) && (field_count == 3) && (field == 2)) {
+		if (decode_gss_token && connect_reply && commtype == 7 && field_count == 3 && field == 2 && field_length > 0 && complete_field) {
+			proto_tree_add_item(tree, hf_saphdb_part_authentication_issued_cookie,
+			                    tvb, offset, field_length, ENC_NA);
+			saphdb_queue_credential(pinfo, hf_saphdb_part_authentication_issued_cookie,
+			                       "GSS issued session cookie");
+		} else if (decode_gss_token && ((commtype == 3) || (commtype == 6)) && (field_count == 3) && (field == 2)) {
 			tvbuff_t *kerberos_tvb;
 			kerberos_tvb = tvb_new_subset_length(tvb, offset, field_length);
 			add_new_data_source(pinfo, kerberos_tvb, "Kerberos Data");
@@ -796,16 +1015,23 @@ dissect_saphdb_gss_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, prot
 
 
 static int
-dissect_saphdb_part_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset, uint32_t length)
+dissect_saphdb_part_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset, uint32_t length, bool auth_request, bool connect_reply)
 {
-	uint8_t field_short_length;
-	uint16_t field_count = 0, field_length;
-	uint32_t parsed_length = 0;
+	uint16_t field_count = 0;
+	uint32_t field_length, prefix_length, parsed_length = 0;
 
-	proto_item *gss_item = NULL;
-	proto_tree *gss_tree = NULL;
+	proto_item *auth_item = NULL;
+	proto_tree *auth_tree = NULL;
 
 	bool is_gss = false;
+	bool is_ldap = false;
+	bool is_spnego = false;
+	bool is_x509 = false;
+	bool is_x509_internal = false;
+	bool is_saplogon = false;
+	bool may_issue_cookie = false;
+	int request_credential_field = 0;
+	const char *request_credential_info = NULL;
 
 	if (length < 2) {
 		expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "Authentication field count is truncated (actual=%u)", length);
@@ -818,49 +1044,92 @@ dissect_saphdb_part_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, pro
 	parsed_length += 2;
 
 	for (uint16_t field = 0; field < field_count && parsed_length < length; field++) {
+		bool complete_field;
 
-		/* Parse the field length. If the first byte is 0xFF, the length is contained in the next 2 bytes */
-		if (length - parsed_length < 1) {
-			expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "Authentication field length is truncated (actual=%u)", length - parsed_length);
+		prefix_length = dissect_saphdb_authentication_field_length(
+			tvb, pinfo, tree, offset, length - parsed_length, &field_length);
+		if (prefix_length == 0)
 			break;
-		}
-		field_short_length = tvb_get_uint8(tvb, offset);
-		if (field_short_length == 0xff) {
-			if (length - parsed_length < 3) {
-				expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "Authentication extended field length is truncated (actual=%u)", length - parsed_length);
-				break;
-			}
-			offset += 1;
-			parsed_length += 1;
-			proto_tree_add_item_ret_uint16(tree, hf_saphdb_part_authentication_field_length, tvb, offset, 2, ENC_BIG_ENDIAN, &field_length);
-			offset += 2;
-			parsed_length += 2;
-		} else {
-			proto_tree_add_item(tree, hf_saphdb_part_authentication_field_length, tvb, offset, 1, ENC_LITTLE_ENDIAN);
-			offset += 1;
-			parsed_length += 1;
-			field_length = field_short_length;
-		}
+		offset += prefix_length;
+		parsed_length += prefix_length;
 
-		if (field_length > length - parsed_length) {
+		complete_field = field_length <= length - parsed_length;
+		if (!complete_field) {
 			expert_add_info_format(pinfo, tree, &ei_saphdb_authentication_field_length, "Invalid authentication field length (expected=%u, actual=%u)", field_length, length - parsed_length);
-			field_length = (uint16_t)(length - parsed_length);
+			field_length = length - parsed_length;
 		}
-
-		/* Add the field value */
-		gss_item = proto_tree_add_item(tree, hf_saphdb_part_authentication_field_value, tvb, offset, field_length, ENC_NA);
 
 		/* Check if this is a GSS field so we can parse the remaining fields */
 		if ((((field_count == 2) && (field == 0)) || ((field_count == 3) && (field == 1))) &&
 			(field_length == 3) && (tvb_strneql(tvb, offset, "GSS", 3) != -1)) {
 			is_gss = true;
 		}
+		if (((field_count == 2 && field == 0) || (field_count == 3 && field == 1))) {
+			if (field_length == 4 && tvb_strneql(tvb, offset, "LDAP", 4) != -1)
+				is_ldap = true;
+			else if (field_length == 4 && tvb_strneql(tvb, offset, "X509", 4) != -1)
+				is_x509 = true;
+			else if (field_length == 6 && tvb_strneql(tvb, offset, "SPNEGO", 6) != -1) {
+				is_spnego = true;
+				may_issue_cookie = true;
+			} else if (field_length == 12 && tvb_strneql(tvb, offset, "X509Internal", 12) != -1) {
+				is_x509_internal = true;
+				may_issue_cookie = true;
+			} else if (field_length == 8 && tvb_strneql(tvb, offset, "SAPLogon", 8) != -1) {
+				is_saplogon = true;
+				may_issue_cookie = true;
+				request_credential_field = hf_saphdb_part_authentication_saplogon_ticket;
+				request_credential_info = "SAPLogon ticket";
+			} else if (field_length == 3 && tvb_strneql(tvb, offset, "JWT", 3) != -1) {
+				may_issue_cookie = true;
+				request_credential_field = hf_saphdb_part_authentication_jwt;
+				request_credential_info = "JWT";
+			} else if (field_length == 4 && tvb_strneql(tvb, offset, "SAML", 4) != -1) {
+				may_issue_cookie = true;
+				request_credential_field = hf_saphdb_part_authentication_saml;
+				request_credential_info = "SAML bearer assertion";
+			} else if (field_length == 13 && tvb_strneql(tvb, offset, "SessionCookie", 13) != -1) {
+				may_issue_cookie = true;
+				request_credential_field = hf_saphdb_part_authentication_session_cookie;
+				request_credential_info = "SessionCookie authentication";
+			}
+		}
+
+		int credential_field = 0;
+		const char *credential_info = NULL;
+		if (field == field_count - 1 && field_length > 0 && complete_field) {
+			if (auth_request && field_count == 3) {
+				credential_field = request_credential_field;
+				credential_info = request_credential_info;
+			} else if (connect_reply && field_count == 2 && may_issue_cookie && !is_gss) {
+				credential_field = hf_saphdb_part_authentication_issued_cookie;
+				credential_info = "Issued session cookie";
+			}
+		}
+		auth_item = proto_tree_add_item(tree, credential_field ? credential_field : hf_saphdb_part_authentication_field_value,
+		                           tvb, offset, field_length, ENC_NA);
+		if (credential_field)
+			saphdb_queue_credential(pinfo, credential_field, credential_info);
 
 		/* If the method is GSS, and this is the last value, we add a new tree and parse the value */
 		if (is_gss && field == field_count - 1) {
-			proto_item_append_text(gss_item, ": GSS Token");
-			gss_tree = proto_item_add_subtree(gss_item, ett_saphdb);
-			dissect_saphdb_gss_authentication_fields(tvb, pinfo, gss_tree, offset, field_length);
+			proto_item_append_text(auth_item, ": GSS Token");
+			auth_tree = proto_item_add_subtree(auth_item, ett_saphdb);
+			dissect_saphdb_nested_authentication_fields(tvb, pinfo, auth_tree, offset, field_length, true, connect_reply);
+		} else if (field == field_count - 1 && field_length >= 2 &&
+			(is_ldap || (is_x509 && field_count == 3 && tvb_get_uint16(tvb, offset, ENC_LITTLE_ENDIAN) == 3))) {
+			proto_item_append_text(auth_item, is_ldap ? ": LDAP Parameters" : ": X509 Certificate Proof");
+			auth_tree = proto_item_add_subtree(auth_item, ett_saphdb);
+			dissect_saphdb_nested_authentication_fields(tvb, pinfo, auth_tree, offset, field_length, false, false);
+		} else if (field == field_count - 1 && is_spnego && field_length > 0) {
+			tvbuff_t *spnego_tvb = tvb_new_subset_length(tvb, offset, field_length);
+			proto_item_append_text(auth_item, ": SPNEGO Token");
+			add_new_data_source(pinfo, spnego_tvb, "SPNEGO Token");
+			call_dissector(gssapi_handle, spnego_tvb, pinfo, tree);
+		} else if (field == field_count - 1 && is_x509_internal) {
+			proto_item_append_text(auth_item, ": X509Internal Certificate Chain");
+		} else if (field == field_count - 1 && is_saplogon) {
+			proto_item_append_text(auth_item, ": SAPLogon Ticket");
 		}
 
 		offset += field_length; parsed_length += field_length;
@@ -871,12 +1140,630 @@ dissect_saphdb_part_authentication_fields(tvbuff_t *tvb, packet_info *pinfo, pro
 }
 
 
+static proto_item *
+dissect_saphdb_li_bytes(tvbuff_t *tvb, proto_tree *tree, uint32_t *offset,
+                        uint32_t end, int hf)
+{
+	uint32_t size, prefix = 1;
+	uint8_t indicator;
+	proto_item *item;
+
+	if (*offset >= end)
+		return NULL;
+	indicator = tvb_get_uint8(tvb, *offset);
+	if (indicator == 255) {
+		item = proto_tree_add_item(tree, hf, tvb, *offset, 1, ENC_NA);
+		*offset += 1;
+		return item;
+	}
+	if (indicator <= 245) {
+		size = indicator;
+	} else if (indicator == 246 && end - *offset >= 3) {
+		prefix = 3;
+		size = tvb_get_uint16(tvb, *offset + 1, ENC_LITTLE_ENDIAN);
+	} else if (indicator == 247 && end - *offset >= 5) {
+		prefix = 5;
+		size = tvb_get_uint32(tvb, *offset + 1, ENC_LITTLE_ENDIAN);
+	} else {
+		return NULL;
+	}
+	if (size > end - *offset - prefix)
+		return NULL;
+	item = proto_tree_add_item(tree, hf, tvb, *offset + prefix, size, ENC_NA);
+	*offset += prefix + size;
+	return item;
+}
+
+static void
+saphdb_report_part_truncated(packet_info *pinfo, proto_tree *tree, uint8_t partkind)
+{
+	expert_add_info_format(pinfo, tree, &ei_saphdb_buffer_length,
+		"Part %u payload is truncated", partkind);
+}
+
+static void
+saphdb_report_row_truncated(packet_info *pinfo, proto_tree *tree)
+{
+	expert_add_info_format(pinfo, tree, &ei_saphdb_buffer_length,
+		"Typed row payload is truncated or inconsistent with metadata");
+}
+
+static void
+dissect_saphdb_part_fixed_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                               uint32_t offset, uint32_t length, int16_t argcount, uint8_t partkind)
+{
+	uint32_t pos = offset, end = offset + length;
+	uint32_t record_size = 0;
+	saphdb_conversation_state *state = NULL;
+	saphdb_field_metadata *metadata = NULL;
+	int i;
+
+	if (argcount < 0)
+		return;
+	switch (partkind) {
+	case 10: case 13: case 30: case 50: case 75:
+		record_size = 8;
+		break;
+	case 12: case 16: case 45:
+		record_size = 4;
+		break;
+	case 17:
+		record_size = 24;
+		break;
+	case 49:
+		record_size = 280;
+		break;
+	case 47:
+		record_size = 16;
+		break;
+	case 48:
+		record_size = 24;
+		break;
+	default:
+		break;
+	}
+	if (record_size && (uint32_t)argcount > length / record_size) {
+		expert_add_info_format(pinfo, tree, &ei_saphdb_buffer_length,
+			"Part %u has %d arguments but only %u payload bytes", partkind, argcount, length);
+		return;
+	}
+	if (!pinfo->fd->visited && (partkind == 10 || partkind == 13 || partkind == 47 || partkind == 48))
+		state = saphdb_get_state(pinfo);
+	if (state && (partkind == 47 || partkind == 48) && argcount <= 1024) {
+		metadata = wmem_new0(wmem_file_scope(), saphdb_field_metadata);
+		metadata->count = (uint16_t)argcount;
+		metadata->types = (uint8_t *)wmem_alloc(wmem_file_scope(), argcount);
+		metadata->modes = (uint8_t *)wmem_alloc(wmem_file_scope(), argcount);
+		metadata->scales = wmem_alloc_array(wmem_file_scope(), int16_t, argcount);
+	}
+	for (i = 0; i < argcount && pos < end; i++) {
+		uint32_t data_length;
+		switch (partkind) {
+		case 10: case 75: {
+			uint64_t id;
+			proto_tree_add_item_ret_uint64(tree, hf_saphdb_part_statement_id,
+				tvb, pos, 8, ENC_LITTLE_ENDIAN, &id);
+			if (state) {
+				state->statement_id = id;
+				state->parameter_fields = (saphdb_field_metadata *)wmem_map_lookup(state->statements, &state->statement_id);
+			}
+			pos += 8;
+			break;
+		}
+		case 12:
+			proto_tree_add_item(tree, hf_saphdb_part_rows_affected, tvb, pos, 4, ENC_LITTLE_ENDIAN);
+			pos += 4;
+			break;
+		case 13: {
+			uint64_t id;
+			proto_tree_add_item_ret_uint64(tree, hf_saphdb_part_resultset_id,
+				tvb, pos, 8, ENC_LITTLE_ENDIAN, &id);
+			if (state) {
+				saphdb_field_metadata *saved = (saphdb_field_metadata *)wmem_map_lookup(state->resultsets, &id);
+				if (saved)
+					state->result_fields = saved;
+				else if (state->result_fields)
+					saphdb_store_metadata(state->resultsets, id, state->result_fields);
+			}
+			pos += 8;
+			break;
+		}
+		case 16:
+			proto_tree_add_item(tree, hf_saphdb_part_table_location_volume,
+			                    tvb, pos, 3, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item(tree, hf_saphdb_part_table_location_site,
+			                    tvb, pos + 3, 1, ENC_NA);
+			pos += 4;
+			break;
+		case 45:
+			proto_tree_add_item(tree, hf_saphdb_part_fetch_size, tvb, pos, 4, ENC_LITTLE_ENDIAN);
+			pos += 4;
+			break;
+		case 17:
+			proto_tree_add_item(tree, hf_saphdb_part_lob_locator_id, tvb, pos, 8, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item(tree, hf_saphdb_part_lob_offset, tvb, pos + 8, 8, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item(tree, hf_saphdb_part_lob_chunk_size, tvb, pos + 16, 4, ENC_LITTLE_ENDIAN);
+			pos += 24;
+			break;
+		case 30:
+			proto_tree_add_item(tree, hf_saphdb_part_lob_locator_id, tvb, pos, 8, ENC_LITTLE_ENDIAN);
+			pos += 8;
+			break;
+		case 49:
+			data_length = tvb_get_uint32(tvb, pos + 16, ENC_LITTLE_ENDIAN);
+			if (data_length > 256) {
+				expert_add_info_format(pinfo, tree, &ei_saphdb_buffer_length,
+				                       "Part 49 pattern length %u exceeds 256", data_length);
+				return;
+			}
+			proto_tree_add_item(tree, hf_saphdb_part_lob_locator_id, tvb, pos, 8, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item(tree, hf_saphdb_part_find_offset, tvb, pos + 8, 8, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item(tree, hf_saphdb_part_find_pattern_length, tvb, pos + 16, 4, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item(tree, hf_saphdb_part_find_pattern, tvb, pos + 20, data_length, ENC_NA);
+			pos += 280;
+			break;
+		case 50:
+			proto_tree_add_item(tree, hf_saphdb_part_find_offset, tvb, pos, 8, ENC_LITTLE_ENDIAN);
+			pos += 8;
+			break;
+		case 18: case 28:
+			if (end - pos < (partkind == 18 ? 16U : 21U)) {
+				saphdb_report_part_truncated(pinfo, tree, partkind);
+				return;
+			}
+			proto_tree_add_item(tree, hf_saphdb_part_lob_locator_id, tvb, pos, 8, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item(tree, hf_saphdb_part_lob_options, tvb, pos + 8, 1, ENC_NA);
+			if (partkind == 18) {
+				data_length = tvb_get_uint32(tvb, pos + 9, ENC_LITTLE_ENDIAN);
+				proto_tree_add_item(tree, hf_saphdb_part_lob_data_length, tvb, pos + 9, 4, ENC_LITTLE_ENDIAN);
+				pos += 16;
+			} else {
+				proto_tree_add_item(tree, hf_saphdb_part_lob_offset, tvb, pos + 9, 8, ENC_LITTLE_ENDIAN);
+				data_length = tvb_get_uint32(tvb, pos + 17, ENC_LITTLE_ENDIAN);
+				proto_tree_add_item(tree, hf_saphdb_part_lob_data_length, tvb, pos + 17, 4, ENC_LITTLE_ENDIAN);
+				pos += 21;
+			}
+			if (data_length > end - pos) {
+				saphdb_report_part_truncated(pinfo, tree, partkind);
+				return;
+			}
+			proto_tree_add_item(tree, hf_saphdb_part_lob_data, tvb, pos, data_length, ENC_NA);
+			pos += data_length;
+			break;
+		case 57:
+			if (!dissect_saphdb_li_bytes(tvb, tree, &pos, end, hf_saphdb_part_clientinfo_key) ||
+			    !dissect_saphdb_li_bytes(tvb, tree, &pos, end, hf_saphdb_part_clientinfo_value)) {
+				saphdb_report_part_truncated(pinfo, tree, partkind);
+				return;
+			}
+			break;
+		case 47:
+		case 48: {
+			uint8_t type_code, mode = 0;
+			int32_t scale;
+			proto_tree_add_item(tree, hf_saphdb_part_metadata_options, tvb, pos, 1, ENC_NA);
+			proto_tree_add_item_ret_uint8(tree, hf_saphdb_part_metadata_type,
+				tvb, pos + 1, 1, ENC_NA, &type_code);
+			if (metadata)
+				metadata->types[i] = type_code;
+			if (partkind == 47) {
+				proto_tree_add_item_ret_uint8(tree, hf_saphdb_part_metadata_mode,
+					tvb, pos + 2, 1, ENC_NA, &mode);
+				proto_tree_add_item(tree, hf_saphdb_part_metadata_name_offset, tvb, pos + 4, 4, ENC_LITTLE_ENDIAN);
+				proto_tree_add_item(tree, hf_saphdb_part_metadata_precision, tvb, pos + 8, 2, ENC_LITTLE_ENDIAN);
+				proto_tree_add_item_ret_int(tree, hf_saphdb_part_metadata_scale,
+					tvb, pos + 10, 2, ENC_LITTLE_ENDIAN, &scale);
+			} else {
+				proto_tree_add_item_ret_int(tree, hf_saphdb_part_metadata_scale,
+					tvb, pos + 2, 2, ENC_LITTLE_ENDIAN, &scale);
+				proto_tree_add_item(tree, hf_saphdb_part_metadata_precision, tvb, pos + 4, 2, ENC_LITTLE_ENDIAN);
+				for (uint32_t name = 8; name < 24; name += 4)
+					proto_tree_add_item(tree, hf_saphdb_part_metadata_name_offset, tvb, pos + name, 4, ENC_LITTLE_ENDIAN);
+			}
+			if (metadata) {
+				metadata->scales[i] = (int16_t)scale;
+				if (partkind == 47)
+					metadata->modes[i] = mode;
+			}
+			pos += record_size;
+			break;
+		}
+		default:
+			return;
+		}
+	}
+	if ((partkind == 47 || partkind == 48) && pos < end)
+		proto_tree_add_item(tree, hf_saphdb_part_metadata_names, tvb, pos, end - pos, ENC_NA);
+	if (state && metadata) {
+		if (partkind == 47) {
+			saphdb_field_metadata *input = wmem_new0(wmem_file_scope(), saphdb_field_metadata);
+			saphdb_field_metadata *output = wmem_new0(wmem_file_scope(), saphdb_field_metadata);
+			input->types = (uint8_t *)wmem_alloc(wmem_file_scope(), metadata->count);
+			output->types = (uint8_t *)wmem_alloc(wmem_file_scope(), metadata->count);
+			input->scales = wmem_alloc_array(wmem_file_scope(), int16_t, metadata->count);
+			output->scales = wmem_alloc_array(wmem_file_scope(), int16_t, metadata->count);
+			for (i = 0; i < metadata->count; i++) {
+				if (metadata->modes[i] & 3) {
+					input->types[input->count] = metadata->types[i];
+					input->scales[input->count++] = metadata->scales[i];
+				}
+				if (metadata->modes[i] & 6) {
+					output->types[output->count] = metadata->types[i];
+					output->scales[output->count++] = metadata->scales[i];
+				}
+			}
+			state->parameter_fields = input;
+			state->output_fields = output;
+			if (state->statement_id)
+				saphdb_store_metadata(state->statements, state->statement_id, input);
+		} else {
+			state->result_fields = metadata;
+		}
+	}
+	return;
+}
+
+static bool
+saphdb_is_li_type(uint8_t type)
+{
+	switch (type) {
+	case 8: case 9: case 10: case 11: case 12: case 13:
+	case 29: case 30: case 33: case 52: case 55: case 90:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool
+saphdb_is_lob_type(uint8_t type)
+{
+	switch (type) {
+	case 25: case 26: case 27: case 31: case 32: case 51: case 53:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool
+saphdb_format_fixed(tvbuff_t *tvb, uint32_t offset, unsigned size, int scale, char *out, size_t out_size)
+{
+	uint8_t magnitude[16], digits[40] = { 0 };
+	bool negative;
+	int highest = 39;
+	size_t used = 0;
+
+	if (size > sizeof(magnitude) || scale < -38 || scale > 38 || out_size < 82)
+		return false;
+	tvb_memcpy(tvb, magnitude, offset, size);
+	negative = (magnitude[size - 1] & 0x80) != 0;
+	if (negative) {
+		unsigned carry = 1;
+		for (unsigned i = 0; i < size; i++) {
+			unsigned value = (unsigned)(uint8_t)~magnitude[i] + carry;
+			magnitude[i] = (uint8_t)value;
+			carry = value >> 8;
+		}
+	}
+	for (int i = (int)size - 1; i >= 0; i--) {
+		unsigned carry = magnitude[i];
+		for (unsigned j = 0; j < sizeof(digits); j++) {
+			unsigned value = digits[j] * 256U + carry;
+			digits[j] = (uint8_t)(value % 10);
+			carry = value / 10;
+		}
+	}
+	while (highest > 0 && digits[highest] == 0)
+		highest--;
+	if (negative && digits[highest] != 0)
+		out[used++] = '-';
+	if (scale > highest) {
+		out[used++] = '0';
+		out[used++] = '.';
+		for (int i = 0; i < scale - highest - 1; i++)
+			out[used++] = '0';
+	}
+	for (int i = highest; i >= 0; i--) {
+		if (scale > 0 && i == scale - 1 && scale <= highest)
+			out[used++] = '.';
+		out[used++] = (char)('0' + digits[i]);
+	}
+	for (int i = 0; i < -scale; i++)
+		out[used++] = '0';
+	out[used] = '\0';
+	return true;
+}
+
+static char *
+saphdb_format_daydate(wmem_allocator_t *allocator, int32_t daydate)
+{
+	int64_t julian = (int64_t)daydate + 1721423;
+	int64_t factor, era, day_group, month_group;
+	int year, month, day;
+
+	if (julian < 1721424)
+		return NULL;
+	if (julian < 2299161)
+		factor = julian + 1401;
+	else
+		factor = julian + 1401 + (((4 * julian + 274277) / 146097) * 3) / 4 - 38;
+	era = 4 * factor + 3;
+	day_group = (era % 1461) / 4;
+	month_group = 5 * day_group + 2;
+	day = (int)((month_group % 153) / 5 + 1);
+	month = (int)((month_group / 153 + 2) % 12 + 1);
+	year = (int)(era / 1461 - 4716 + (14 - month) / 12);
+	if (year < 1 || year > 9999)
+		return NULL;
+	return wmem_strdup_printf(allocator, "%04d-%02d-%02d", year, month, day);
+}
+
+static void
+dissect_saphdb_typed_rows(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                          uint32_t offset, uint32_t length, int16_t argcount,
+                          uint8_t partkind)
+{
+	saphdb_conversation_state *state = saphdb_get_state(pinfo);
+	saphdb_field_metadata *metadata;
+	uint32_t pos = offset, end = offset + length;
+	int key = partkind == 32 ? 1 : partkind == 41 ? 2 : 0;
+
+	if (pinfo->fd->visited) {
+		metadata = (saphdb_field_metadata *)p_get_proto_data(wmem_file_scope(), pinfo, proto_saphdb, key);
+	} else {
+		metadata = partkind == 32 ? state->parameter_fields :
+		           partkind == 41 ? state->output_fields : state->result_fields;
+		if (metadata)
+			p_add_proto_data(wmem_file_scope(), pinfo, proto_saphdb, key, metadata);
+	}
+	if (!metadata || !metadata->count || argcount < 0)
+		return;
+	for (int row = 0; row < argcount; row++) {
+		uint32_t row_start = pos;
+		uint32_t *lob_sizes = NULL;
+		proto_item *row_item;
+		proto_tree *row_tree;
+		if (pos >= end) {
+			saphdb_report_row_truncated(pinfo, tree);
+			return;
+		}
+		row_item = proto_tree_add_none_format(tree, hf_saphdb_part_row, tvb, pos, 0, "Row %d", row + 1);
+		row_tree = proto_item_add_subtree(row_item, ett_saphdb);
+		if (partkind == 32)
+			lob_sizes = wmem_alloc0_array(pinfo->pool, uint32_t, metadata->count);
+		for (uint16_t col = 0; col < metadata->count; col++) {
+			uint8_t type = metadata->types[col];
+			uint32_t size;
+			if (pos >= end) {
+				saphdb_report_row_truncated(pinfo, tree);
+				return;
+			}
+			if (partkind == 32) {
+				uint8_t encoded_type;
+				uint8_t expected_type = (type == 31 || type == 51 || type == 53) ? 26 : type;
+				proto_tree_add_item_ret_uint8(row_tree, hf_saphdb_part_row_type,
+					tvb, pos, 1, ENC_NA, &encoded_type);
+				pos++;
+				if (encoded_type == (uint8_t)(type == 64 ? 176 : type | 0x80)) {
+					proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos - 1, 1, true);
+					continue;
+				}
+				if (encoded_type != expected_type) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+			} else {
+				proto_tree_add_uint(row_tree, hf_saphdb_part_row_type, tvb, pos, 0, type);
+			}
+			if (type >= 1 && type <= 4) {
+				size = 1U << (type - 1);
+				if (partkind != 32) {
+					if (tvb_get_uint8(tvb, pos++) == 0) {
+						proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos - 1, 1, true);
+						continue;
+					}
+				}
+				if (size > end - pos) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+				int64_t value = size == 1 ? tvb_get_uint8(tvb, pos) :
+				                size == 2 ? tvb_get_int16(tvb, pos, ENC_LITTLE_ENDIAN) :
+				                size == 4 ? tvb_get_int32(tvb, pos, ENC_LITTLE_ENDIAN) :
+				                            tvb_get_int64(tvb, pos, ENC_LITTLE_ENDIAN);
+				proto_tree_add_int64(row_tree, hf_saphdb_part_row_integer, tvb, pos, size, value);
+				pos += size;
+			} else if (type == 28) {
+				uint8_t value = tvb_get_uint8(tvb, pos);
+				if (value == 1)
+					proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos, 1, true);
+				else
+					proto_tree_add_boolean(row_tree, hf_saphdb_part_row_boolean, tvb, pos, 1, value != 0);
+				pos++;
+			} else if (type == 6 || type == 7) {
+				static const uint8_t null_float[8] = { 0xff, 0xff, 0xff, 0xff,
+				                                         0xff, 0xff, 0xff, 0xff };
+				size = type == 6 ? 4 : 8;
+				if (size > end - pos) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+				if (tvb_memeql(tvb, pos, null_float, size) == 0)
+					proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos, size, true);
+				else
+					proto_tree_add_item(row_tree, type == 6 ? hf_saphdb_part_row_float : hf_saphdb_part_row_double,
+					                    tvb, pos, size, ENC_LITTLE_ENDIAN);
+				pos += size;
+			} else if (type == 76 || type == 81 || type == 82) {
+				char decimal[82];
+				size = type == 76 ? 16 : type == 81 ? 8 : 12;
+				if (partkind != 32) {
+					if (tvb_get_uint8(tvb, pos++) == 0) {
+						proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos - 1, 1, true);
+						continue;
+					}
+				}
+				if (size > end - pos) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+				if (saphdb_format_fixed(tvb, pos, size, metadata->scales[col], decimal, sizeof(decimal)))
+					proto_tree_add_string(row_tree, hf_saphdb_part_row_decimal, tvb, pos, size, decimal);
+				else
+					proto_tree_add_item(row_tree, hf_saphdb_part_row_bytes, tvb, pos, size, ENC_NA);
+				pos += size;
+			} else if (type == 64) {
+				int32_t secondtime;
+				if (end - pos < 4) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+				secondtime = tvb_get_int32(tvb, pos, ENC_LITTLE_ENDIAN);
+				if (secondtime == 86402)
+					proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos, 4, true);
+				else if (secondtime >= 1 && secondtime <= 86400) {
+					int seconds = secondtime - 1;
+					proto_tree_add_string(row_tree, hf_saphdb_part_row_time, tvb, pos, 4,
+						wmem_strdup_printf(pinfo->pool, "%02d:%02d:%02d",
+							seconds / 3600, (seconds / 60) % 60, seconds % 60));
+				} else {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+				pos += 4;
+			} else if (type == 61 || type == 62 || type == 63) {
+				char *formatted;
+				int64_t value, day, ticks;
+				size = type == 63 ? 4 : 8;
+				if (size > end - pos) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+				value = type == 63 ? tvb_get_int32(tvb, pos, ENC_LITTLE_ENDIAN) :
+				        tvb_get_int64(tvb, pos, ENC_LITTLE_ENDIAN);
+				if ((type == 61 && value == INT64_C(3155380704000000001)) ||
+				    (type == 62 && value == INT64_C(315538070401)) ||
+				    (type == 63 && value == 3652062)) {
+					proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos, size, true);
+				} else if (type == 63) {
+					formatted = saphdb_format_daydate(pinfo->pool, (int32_t)value);
+					if (formatted)
+						proto_tree_add_string(row_tree, hf_saphdb_part_row_date, tvb, pos, size, formatted);
+					else
+						proto_tree_add_item(row_tree, hf_saphdb_part_row_bytes, tvb, pos, size, ENC_NA);
+				} else if (value > 0) {
+					int seconds;
+					if (type == 61) {
+						day = (value - 1) / INT64_C(864000000000);
+						ticks = (value - 1) % INT64_C(864000000000);
+						seconds = (int)(ticks / 10000000);
+					} else {
+						day = (value - 1) / 86400;
+						seconds = (int)((value - 1) % 86400);
+						ticks = 0;
+					}
+				formatted = saphdb_format_daydate(pinfo->pool, (int32_t)(day + 1));
+				if (formatted) {
+					wmem_strbuf_t *timestamp = wmem_strbuf_new(pinfo->pool, formatted);
+						if (type == 61)
+						wmem_strbuf_append_printf(timestamp, " %02d:%02d:%02d.%07d",
+							seconds / 3600, (seconds / 60) % 60, seconds % 60,
+							(int)(ticks % 10000000));
+						else
+						wmem_strbuf_append_printf(timestamp, " %02d:%02d:%02d",
+							seconds / 3600, (seconds / 60) % 60, seconds % 60);
+						proto_tree_add_string(row_tree, hf_saphdb_part_row_timestamp,
+						                      tvb, pos, size, wmem_strbuf_finalize(timestamp));
+					} else {
+						proto_tree_add_item(row_tree, hf_saphdb_part_row_bytes, tvb, pos, size, ENC_NA);
+					}
+				} else {
+					proto_tree_add_item(row_tree, hf_saphdb_part_row_bytes, tvb, pos, size, ENC_NA);
+				}
+				pos += size;
+			} else if (saphdb_is_li_type(type)) {
+				if (!dissect_saphdb_li_bytes(tvb, row_tree, &pos,
+					end, hf_saphdb_part_row_bytes)) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+			} else if (saphdb_is_lob_type(type)) {
+				if (partkind == 32) {
+					if (end - pos < 9) {
+						saphdb_report_row_truncated(pinfo, tree);
+						return;
+					}
+					proto_tree_add_item(row_tree, hf_saphdb_part_lob_options, tvb, pos, 1, ENC_NA);
+					lob_sizes[col] = tvb_get_uint32(tvb, pos + 1, ENC_LITTLE_ENDIAN);
+					proto_tree_add_item(row_tree, hf_saphdb_part_lob_data_length, tvb, pos + 1, 4, ENC_LITTLE_ENDIAN);
+					proto_tree_add_item(row_tree, hf_saphdb_part_lob_position, tvb, pos + 5, 4, ENC_LITTLE_ENDIAN);
+					pos += 9;
+				} else {
+					uint8_t lob_options;
+					if (end - pos < 2) {
+						saphdb_report_row_truncated(pinfo, tree);
+						return;
+					}
+					proto_tree_add_item_ret_uint8(row_tree, hf_saphdb_part_lob_options,
+						tvb, pos + 1, 1, ENC_NA, &lob_options);
+					if (lob_options & 1) {
+						proto_tree_add_boolean(row_tree, hf_saphdb_part_row_null, tvb, pos + 1, 1, true);
+						pos += 2;
+						continue;
+					}
+					if (end - pos < 32) {
+						saphdb_report_row_truncated(pinfo, tree);
+						return;
+					}
+					proto_tree_add_item(row_tree, hf_saphdb_part_lob_locator_id, tvb, pos + 20, 8, ENC_LITTLE_ENDIAN);
+					size = tvb_get_uint32(tvb, pos + 28, ENC_LITTLE_ENDIAN);
+					proto_tree_add_item(row_tree, hf_saphdb_part_lob_data_length, tvb, pos + 28, 4, ENC_LITTLE_ENDIAN);
+					pos += 32;
+					if (size > end - pos) {
+						saphdb_report_row_truncated(pinfo, tree);
+						return;
+					}
+					proto_tree_add_item(row_tree, hf_saphdb_part_lob_data, tvb, pos, size, ENC_NA);
+					pos += size;
+				}
+			} else {
+				/* Without a known wire size, leave the remaining bytes visible as raw part data. */
+				return;
+			}
+		}
+		if (lob_sizes) {
+			for (uint16_t col = 0; col < metadata->count; col++) {
+				if (lob_sizes[col] > end - pos) {
+					saphdb_report_row_truncated(pinfo, tree);
+					return;
+				}
+				if (lob_sizes[col]) {
+						proto_tree_add_item(row_tree, hf_saphdb_part_lob_data, tvb, pos, lob_sizes[col], ENC_NA);
+						pos += lob_sizes[col];
+					}
+			}
+		}
+		proto_item_set_len(row_item, pos - row_start);
+	}
+	if (pos != end)
+		expert_add_info_format(pinfo, tree, &ei_saphdb_buffer_length,
+			"Typed rows leave %u unconsumed bytes", end - pos);
+}
+
 static int
-dissect_saphdb_part_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset, uint32_t length, int16_t argcount, uint8_t partkind, proto_item *partkind_item)
+dissect_saphdb_part_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, uint32_t offset, uint32_t length, int16_t argcount, uint8_t partkind, proto_item *partkind_item, bool auth_request, bool connect_reply)
 {
 	int32_t error_text_length = 0;
 
 	switch (partkind) {
+		case 5: case 32: case 41:
+			dissect_saphdb_typed_rows(tvb, pinfo, tree, offset, length, argcount, partkind);
+			break;
+		case 10: case 12: case 13: case 16: case 17: case 18: case 28: case 30: case 75:
+		case 45: case 47: case 48: case 49: case 50: case 57:
+			dissect_saphdb_part_fixed_data(tvb, pinfo, tree, offset, length, argcount, partkind);
+			break;
 		case 3:   // COMMAND
 			if ((length > 0) && ((uint32_t)tvb_reported_length_remaining(tvb, offset) >= length)) {
 				proto_tree_add_item(tree, hf_saphdb_part_command, tvb, offset, length, ENC_ASCII);
@@ -913,7 +1800,8 @@ dissect_saphdb_part_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 			break;
 
 		case 33:  // AUTHENTICATION
-			dissect_saphdb_part_authentication_fields(tvb, pinfo, tree, offset, length);
+			dissect_saphdb_part_authentication_fields(tvb, pinfo, tree, offset, length,
+			                                          auth_request, connect_reply);
 			break;
 
 		case 35:   // CLIENTID
@@ -922,10 +1810,27 @@ dissect_saphdb_part_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 				length = 0;
 			}
 			break;
+		case 76:  // TABLEPARAMETER
+			if (length >= 4)
+				proto_tree_add_item(tree, hf_saphdb_part_table_parameter_index, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+			else
+				saphdb_report_part_truncated(pinfo, tree, partkind);
+			break;
 
 		// Multi-line Option Parts
 		case 15:  // TOPOLOGYINFORMATION
 			dissect_saphdb_part_multi_line_options_data(tvb, pinfo, tree, offset, argcount, partkind, saphdb_part_topology_info_vals);
+			break;
+		case 74:  // SQLPRINTOPTIONS
+			dissect_saphdb_part_multi_line_options_data(tvb, pinfo, tree, offset, argcount, partkind, saphdb_part_sql_print_options_vals);
+			break;
+		case 73:  // SQLREPLYOPTIONS
+			dissect_saphdb_part_multi_line_options_data(
+				tvb_new_subset_length(tvb, offset, length), pinfo, tree, 0,
+				argcount, partkind, saphdb_part_sql_reply_options_vals);
+			break;
+		case 78:  // CLIENTROUTINGINFO
+			dissect_saphdb_part_multi_line_options_data(tvb, pinfo, tree, offset, argcount, partkind, saphdb_part_client_routing_info_vals);
 			break;
 
 		// Option Parts
@@ -959,6 +1864,22 @@ dissect_saphdb_part_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 		case 68:  // LOBFLAGS
 			dissect_saphdb_part_options_data(tvb, pinfo, tree, offset, argcount, partkind, saphdb_part_lob_flags_vals);
 			break;
+		case 79:  // Table Parameter LOB Reply; connection options also use this part kind.
+			if (argcount > 0 && length == 4 + (uint32_t)argcount * 8 &&
+			    tvb_get_letohl(tvb, offset) == 0) {
+				proto_tree_add_item(tree, hf_saphdb_part_table_lob_prefix, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+				for (int i = 0; i < argcount; i++) {
+					proto_tree_add_item(tree, hf_saphdb_part_lob_locator_id, tvb,
+					                    offset + 4 + (uint32_t)i * 8, 8, ENC_LITTLE_ENDIAN);
+				}
+			}
+			break;
+		case 80:  // SESSIONCOOKIE
+			dissect_saphdb_part_options_data(tvb, pinfo, tree, offset, argcount, partkind, saphdb_part_session_cookie_vals);
+			break;
+		case 81:  // SESSIONREATTACH
+			dissect_saphdb_part_options_data(tvb, pinfo, tree, offset, argcount, partkind, saphdb_part_session_reattach_vals);
+			break;
 
 		default:
 			if (global_saphdb_highlight_items){
@@ -972,11 +1893,11 @@ dissect_saphdb_part_buffer(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 
 
 static int
-dissect_saphdb_part(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_, uint32_t offset, int16_t number_of_parts, uint16_t part_number)
+dissect_saphdb_part(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_, uint32_t offset, int16_t number_of_parts, uint16_t part_number, bool auth_request, bool connect_reply)
 {
-	int8_t partkind = 0;
-	int16_t argcount = 0;
+	int32_t partkind = 0, argcount = 0;
 	int32_t bufferlength = 0;
+	int32_t data_length = 0;
 	uint32_t length = 0;
 	proto_item *part_item = NULL, *partkind_item = NULL, *part_buffer_length_item = NULL, *part_buffer_item = NULL;
 	proto_tree *part_tree = NULL, *part_buffer_tree = NULL;
@@ -987,16 +1908,16 @@ dissect_saphdb_part(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
 	proto_item_append_text(part_item, " (%d/%d)", part_number, number_of_parts);
 
 	/* Add the Part fields */
-	partkind = tvb_get_int8(tvb, offset);
+	partkind_item = proto_tree_add_item_ret_int(part_tree, hf_saphdb_part_partkind,
+		tvb, offset, 1, ENC_LITTLE_ENDIAN, &partkind);
 	proto_item_append_text(part_item, ", %s", val_to_str_const(partkind, saphdb_part_partkind_vals, "Unknown"));
-	partkind_item = proto_tree_add_item(part_tree, hf_saphdb_part_partkind, tvb, offset, 1, ENC_LITTLE_ENDIAN);
 	offset += 1;
 	length += 1;
 	proto_tree_add_item(part_tree, hf_saphdb_part_partattributes, tvb, offset, 1, ENC_LITTLE_ENDIAN);
 	offset += 1;
 	length += 1;
-	argcount = tvb_get_int16(tvb, offset, ENC_LITTLE_ENDIAN);
-	proto_tree_add_item(part_tree, hf_saphdb_part_argumentcount, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item_ret_int(part_tree, hf_saphdb_part_argumentcount,
+		tvb, offset, 2, ENC_LITTLE_ENDIAN, &argcount);
 	offset += 2;
 	length += 2;
 	proto_tree_add_item(part_tree, hf_saphdb_part_bigargumentcount, tvb, offset, 4, ENC_LITTLE_ENDIAN);
@@ -1013,21 +1934,29 @@ dissect_saphdb_part(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
 	if (bufferlength < 0) {
 		expert_add_info_format(pinfo, part_buffer_length_item, &ei_saphdb_buffer_length, "Part Buffer length %d is invalid", bufferlength);
 	}
+	data_length = bufferlength;
 
 	/* Align the buffer length to 8 */
 	bufferlength = WS_ROUNDUP_8(bufferlength);
 
 	/* Adjust the length */
+	if (data_length > 0 && (uint32_t)data_length > tvb_reported_length_remaining(tvb, offset)) {
+		expert_add_info_format(pinfo, part_buffer_length_item, &ei_saphdb_buffer_length,
+			"Part Buffer length %d exceeds remaining packet data", data_length);
+	}
 	if (bufferlength < 0 || tvb_reported_length_remaining(tvb, offset) < (unsigned)bufferlength) {
 		bufferlength = tvb_reported_length_remaining(tvb, offset);
 	}
+	if (data_length < 0 || data_length > bufferlength)
+		data_length = bufferlength;
 
     /* Add the part buffer tree and dissect it */
 	if (argcount > 0) {
 		part_buffer_item = proto_tree_add_item(part_tree, hf_saphdb_part_buffer, tvb, offset, bufferlength, ENC_NA);
 		part_buffer_tree = proto_item_add_subtree(part_buffer_item, ett_saphdb);
 
-		dissect_saphdb_part_buffer(tvb, pinfo, part_buffer_tree, offset, bufferlength, argcount, partkind, partkind_item);
+		dissect_saphdb_part_buffer(tvb, pinfo, part_buffer_tree, offset, data_length, argcount,
+		                           partkind, partkind_item, auth_request, connect_reply);
 		length += bufferlength;
 	}
 
@@ -1039,11 +1968,14 @@ dissect_saphdb_part(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *d
 
 
 static int
-dissect_saphdb_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_, uint32_t offset, int16_t number_of_segments, uint16_t nosegment, bool compressed)
+dissect_saphdb_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_, uint32_t offset, int16_t number_of_segments, uint16_t nosegment)
 {
-	int8_t segmentkind = 0, message_type = 0;
-	int16_t number_of_parts = 0, segment_number = 0, function_code = 0;
+	saphdb_conversation_state *state = saphdb_get_state(pinfo);
+	int32_t segmentkind = 0, message_type = 0;
+	int32_t number_of_parts = 0, segment_number = 0, function_code = 0;
 	uint32_t length = 0, part_length = 0;
+	uint32_t shortfall = 0;
+	uint16_t parsed_parts = 0;
 	int32_t segmentlength = 0;
 	proto_item *segment_item = NULL, *segmentlength_item = NULL, *number_of_parts_item = NULL, *segment_number_item = NULL, *segment_buffer_item = NULL;
 	proto_tree *segment_tree = NULL, *segment_buffer_tree = NULL;
@@ -1054,23 +1986,23 @@ dissect_saphdb_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 	proto_item_append_text(segment_item, " (%d/%d)", nosegment, number_of_segments);
 
 	/* Add the Segment fields */
-	segmentlength = tvb_get_int32(tvb, offset, ENC_LITTLE_ENDIAN);
-	segmentlength_item = proto_tree_add_item(segment_tree, hf_saphdb_segment_segmentlength, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	segmentlength_item = proto_tree_add_item_ret_int(segment_tree, hf_saphdb_segment_segmentlength,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN, &segmentlength);
 	offset += 4;
 	length += 4;
 	proto_tree_add_item(segment_tree, hf_saphdb_segment_segmentofs, tvb, offset, 4, ENC_LITTLE_ENDIAN);
 	offset += 4;
 	length += 4;
-	number_of_parts = tvb_get_int16(tvb, offset, ENC_LITTLE_ENDIAN);
-	number_of_parts_item = proto_tree_add_item(segment_tree, hf_saphdb_segment_noofparts, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+	number_of_parts_item = proto_tree_add_item_ret_int(segment_tree, hf_saphdb_segment_noofparts,
+		tvb, offset, 2, ENC_LITTLE_ENDIAN, &number_of_parts);
 	offset += 2;
 	length += 2;
-	segment_number = tvb_get_int16(tvb, offset, ENC_LITTLE_ENDIAN);
-	segment_number_item = proto_tree_add_item(segment_tree, hf_saphdb_segment_segmentno, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+	segment_number_item = proto_tree_add_item_ret_int(segment_tree, hf_saphdb_segment_segmentno,
+		tvb, offset, 2, ENC_LITTLE_ENDIAN, &segment_number);
 	offset += 2;
 	length += 2;
-	segmentkind = tvb_get_int8(tvb, offset);
-	proto_tree_add_item(segment_tree, hf_saphdb_segment_segmentkind, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item_ret_int(segment_tree, hf_saphdb_segment_segmentkind,
+		tvb, offset, 1, ENC_LITTLE_ENDIAN, &segmentkind);
 	offset += 1;
 	length += 1;
 
@@ -1091,10 +2023,10 @@ dissect_saphdb_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 	/* Add additional fields according to the segment kind*/
 	switch (segmentkind) {
 		case 1: /* Request */
-			message_type = tvb_get_int8(tvb, offset);
+			proto_tree_add_item_ret_int(segment_tree, hf_saphdb_segment_messagetype,
+				tvb, offset, 1, ENC_LITTLE_ENDIAN, &message_type);
 			col_append_fstr(pinfo->cinfo, COL_INFO, "%s)", val_to_str_const(message_type, saphdb_segment_messagetype_vals, "Unknown"));
 			proto_item_append_text(segment_item, ", %s", val_to_str_const(message_type, saphdb_segment_messagetype_vals, "Unknown"));
-			proto_tree_add_item(segment_tree, hf_saphdb_segment_messagetype, tvb, offset, 1, ENC_LITTLE_ENDIAN);
 			offset += 1;
 			length += 1;
 
@@ -1114,10 +2046,10 @@ dissect_saphdb_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 			offset += 1;
 			length += 1;
 
-			function_code = tvb_get_int16(tvb, offset, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item_ret_int(segment_tree, hf_saphdb_segment_functioncode,
+				tvb, offset, 2, ENC_LITTLE_ENDIAN, &function_code);
 			col_append_fstr(pinfo->cinfo, COL_INFO, "%s)", val_to_str_const(function_code, saphdb_segment_functioncode_vals, "Unknown"));
 			proto_item_append_text(segment_item, ", %s", val_to_str_const(function_code, saphdb_segment_functioncode_vals, "Unknown"));
-			proto_tree_add_item(segment_tree, hf_saphdb_segment_functioncode, tvb, offset, 2, ENC_LITTLE_ENDIAN);
 			offset += 2;
 			length += 2;
 
@@ -1134,36 +2066,74 @@ dissect_saphdb_segment(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 			break;
 	}
 
-	/* If the packet is compressed, compression will apply from here on. As we don't support compression yet, we stop dissecting here. */
-	if (compressed) {
-		return length;
-	}
-
 	/* Add the Segment Buffer subtree */
 	if (((uint32_t)segmentlength > length) && (number_of_parts > 0)) {
 		uint32_t segment_buffer_length = segmentlength - length;
 		uint32_t segment_buffer_consumed = 0;
 		if ((uint32_t)tvb_reported_length_remaining(tvb, offset) < segment_buffer_length) {
+			shortfall = segment_buffer_length - tvb_reported_length_remaining(tvb, offset);
 			segment_buffer_length = tvb_reported_length_remaining(tvb, offset);
-			expert_add_info_format(pinfo, segmentlength_item, &ei_saphdb_segment_length, "Segment length %d exceeds remaining packet data", segmentlength);
 		}
 		segment_buffer_item = proto_tree_add_item(segment_tree, hf_saphdb_segment_buffer, tvb, offset, segment_buffer_length, ENC_NA);
 		segment_buffer_tree = proto_item_add_subtree(segment_buffer_item, ett_saphdb);
 
 		/* Iterate over the parts and dissect them */
 		for (uint16_t part_number = 1; part_number <= number_of_parts && segment_buffer_consumed + 16 <= segment_buffer_length && tvb_reported_length_remaining(tvb, offset) >= 16; part_number++) {
-			part_length = dissect_saphdb_part(tvb, pinfo, segment_buffer_tree, NULL, offset, number_of_parts, part_number);
+			part_length = dissect_saphdb_part(tvb, pinfo, segment_buffer_tree, NULL, offset,
+			                                  number_of_parts, part_number,
+			                                  segmentkind == 1 && message_type == 65,
+			                                  segmentkind == 2 && function_code == 14 &&
+			                                  state->pending_message_type == 66);
 			offset += part_length;
 			length += part_length;
 			segment_buffer_consumed += part_length;
+			parsed_parts++;
+		}
+		/* HANA can omit the final alignment bytes while retaining the rounded segment length. */
+		if (shortfall > 0 && (shortfall > 7 || parsed_parts != number_of_parts ||
+			(segmentlength & 7) != 0)) {
+			expert_add_info_format(pinfo, segmentlength_item, &ei_saphdb_segment_length,
+				"Segment length %d exceeds remaining packet data", segmentlength);
 		}
 
 	}
 
 	/* Adjust the item tree length */
 	proto_item_set_len(segment_tree, length);
+	if (segmentkind == 1)
+		state->pending_message_type = message_type;
+	else if (segmentkind == 2 || segmentkind == 5)
+		state->pending_message_type = 0;
 
 	return length;
+}
+
+
+static void
+dissect_saphdb_segments(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+			uint32_t offset, uint32_t length, int16_t number_of_segments)
+{
+	uint32_t remaining = length;
+
+	for (uint16_t segment_number = 1; segment_number <= number_of_segments; segment_number++) {
+		int segment_length;
+
+		if (remaining < SAPHDB_SEGMENT_HEADER_LEN ||
+		    tvb_reported_length_remaining(tvb, offset) < SAPHDB_SEGMENT_HEADER_LEN) {
+			expert_add_info_format(pinfo, tree, &ei_saphdb_segment_length,
+				"HDB segment %u header is truncated", segment_number);
+			return;
+		}
+		segment_length = dissect_saphdb_segment(tvb, pinfo, tree, NULL, offset,
+							number_of_segments, segment_number);
+		if (segment_length <= 0 || (uint32_t)segment_length > remaining) {
+			expert_add_info_format(pinfo, tree, &ei_saphdb_segment_length,
+				"HDB segment %u length exceeds the variable part", segment_number);
+			return;
+		}
+		offset += segment_length;
+		remaining -= segment_length;
+	}
 }
 
 
@@ -1218,8 +2188,8 @@ dissect_saphdb_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 		} else if (tvb_reported_length(tvb) >= SAPHDB_HEADER_LEN) {
 
 			bool compressed = false;
-			int16_t number_of_segments = 0;
-			uint32_t varpartlength = 0;
+			int32_t number_of_segments = 0, packet_options = 0;
+			uint32_t varpartlength = 0, compressionvarpartlength = 0;
 			proto_item *message_header_item = NULL, *varpartlength_item = NULL, *number_of_segments_item = NULL, *message_buffer_item = NULL, *compressed_buffer_item = NULL;
 			proto_tree *message_header_tree = NULL, *message_buffer_tree = NULL;
 
@@ -1236,15 +2206,18 @@ dissect_saphdb_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 			offset += 4;
 			proto_tree_add_item(message_header_tree, hf_saphdb_message_header_varpartsize, tvb, offset, 4, ENC_LITTLE_ENDIAN);
 			offset += 4;
-			number_of_segments = tvb_get_int16(tvb, offset, ENC_LITTLE_ENDIAN);
-			number_of_segments_item = proto_tree_add_item(message_header_tree, hf_saphdb_message_header_noofsegm, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+			number_of_segments_item = proto_tree_add_item_ret_int(message_header_tree,
+				hf_saphdb_message_header_noofsegm, tvb, offset, 2,
+				ENC_LITTLE_ENDIAN, &number_of_segments);
 			offset += 2;
-			compressed = tvb_get_int8(tvb, offset) == 2;
-			proto_tree_add_item(message_header_tree, hf_saphdb_message_header_packetoptions, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item_ret_int(message_header_tree, hf_saphdb_message_header_packetoptions,
+				tvb, offset, 1, ENC_LITTLE_ENDIAN, &packet_options);
+			compressed = (packet_options & 2) != 0;
 			offset += 1;
 			proto_tree_add_item(message_header_tree, hf_saphdb_message_header_reserved, tvb, offset, 1, ENC_NA);
 			offset += 1;
-			proto_tree_add_item(message_header_tree, hf_saphdb_message_header_compressionvarpartlength, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+			proto_tree_add_item_ret_uint(message_header_tree, hf_saphdb_message_header_compressionvarpartlength,
+				tvb, offset, 4, ENC_LITTLE_ENDIAN, &compressionvarpartlength);
 			offset += 4;
 			proto_tree_add_item(message_header_tree, hf_saphdb_message_header_reserved, tvb, offset, 4, ENC_NA);
 			offset += 4;
@@ -1260,26 +2233,50 @@ dissect_saphdb_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 				message_buffer_item = proto_tree_add_item(saphdb_tree, hf_saphdb_message_buffer, tvb, offset, varpartlength, ENC_NA);
 				message_buffer_tree = proto_item_add_subtree(message_buffer_item, ett_saphdb);
 
-				/* If the packet is compressed, the message header and the first segment header is sent uncompressed. We dissect the
-				 * first segment only and add a new item with the compressed buffer. Adding an expert warning as well. */
+				/* The message and first segment headers remain plain; the remaining variable part is one LZ4 block. */
 				if (compressed) {
-					int segment_length = dissect_saphdb_segment(tvb, pinfo, message_buffer_tree, NULL, offset, number_of_segments, 1, compressed);
-					offset += segment_length;
-					/* The compressed buffer is what is left of the variable part after the first segment header */
-					if (segment_length >= 0 && (uint32_t)segment_length < varpartlength) {
-						compressed_buffer_item = proto_tree_add_item(message_buffer_tree, hf_saphdb_compressed_buffer, tvb, offset, varpartlength - segment_length, ENC_NA);
-						if (global_saphdb_highlight_items){
-							expert_add_info(pinfo, compressed_buffer_item, &ei_saphdb_compressed_unknown);
+					if (varpartlength < SAPHDB_SEGMENT_HEADER_LEN) {
+						expert_add_info_format(pinfo, message_buffer_item, &ei_saphdb_compressed_failed,
+							"Compressed HDB packet has no segment header");
+					} else {
+						uint32_t compressed_length = varpartlength - SAPHDB_SEGMENT_HEADER_LEN;
+						compressed_buffer_item = proto_tree_add_item(message_buffer_tree, hf_saphdb_compressed_buffer,
+							tvb, offset + SAPHDB_SEGMENT_HEADER_LEN, compressed_length, ENC_NA);
+						if (compressionvarpartlength < SAPHDB_SEGMENT_HEADER_LEN ||
+							compressionvarpartlength > SAPHDB_MAX_DECOMPRESSED_VARPART ||
+							compressed_length > SAPHDB_MAX_DECOMPRESSED_VARPART) {
+							expert_add_info_format(pinfo, compressed_buffer_item, &ei_saphdb_compressed_failed,
+								"Invalid HDB decompressed variable part length %u", compressionvarpartlength);
+						} else {
+#ifdef HAVE_LZ4
+							uint8_t *plain = (uint8_t *)wmem_alloc(pinfo->pool, compressionvarpartlength);
+							int decoded_length;
+							tvbuff_t *plain_tvb;
+							tvb_memcpy(tvb, plain, offset, SAPHDB_SEGMENT_HEADER_LEN);
+							decoded_length = LZ4_decompress_safe(
+								(const char *)tvb_get_ptr(tvb, offset + SAPHDB_SEGMENT_HEADER_LEN, compressed_length),
+								(char *)plain + SAPHDB_SEGMENT_HEADER_LEN, (int)compressed_length,
+								(int)(compressionvarpartlength - SAPHDB_SEGMENT_HEADER_LEN));
+							if (decoded_length != (int)(compressionvarpartlength - SAPHDB_SEGMENT_HEADER_LEN)) {
+								wmem_free(pinfo->pool, plain);
+								expert_add_info_format(pinfo, compressed_buffer_item, &ei_saphdb_compressed_failed,
+									"HDB LZ4 decompression failed or returned an unexpected length");
+							} else {
+								plain_tvb = tvb_new_child_real_data(tvb, plain, compressionvarpartlength,
+									compressionvarpartlength);
+								add_new_data_source(pinfo, plain_tvb, "LZ4 Decompressed HDB Variable Part");
+								dissect_saphdb_segments(plain_tvb, pinfo, message_buffer_tree,
+									0, compressionvarpartlength, number_of_segments);
+							}
+#else
+							expert_add_info(pinfo, compressed_buffer_item, &ei_saphdb_compression_unavailable);
+#endif
 						}
 					}
 
 				} else {
-					uint32_t message_buffer_end = offset + varpartlength;
-
-					/* Iterate over the segments and dissect them */
-					for (uint16_t segment_number = 1; segment_number <= number_of_segments && offset < message_buffer_end && message_buffer_end - offset >= 13 && tvb_reported_length_remaining(tvb, offset) >= 13; segment_number++) {
-						offset += dissect_saphdb_segment(tvb, pinfo, message_buffer_tree, NULL, offset, number_of_segments, segment_number, compressed);
-					}
+					dissect_saphdb_segments(tvb, pinfo, message_buffer_tree,
+						offset, varpartlength, number_of_segments);
 				}
 
 			} else {
@@ -1419,6 +2416,84 @@ proto_register_saphdb(void)
 		/* Part Buffer items */
 		{ &hf_saphdb_part_buffer,
 			{ "Part Buffer", "saphdb.segment.part.buffer", FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_statement_id,
+			{ "Statement ID", "saphdb.segment.part.statement_id", FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_rows_affected,
+			{ "Rows Affected", "saphdb.segment.part.rows_affected", FT_INT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_resultset_id,
+			{ "Resultset ID", "saphdb.segment.part.resultset_id", FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_table_location_volume,
+			{ "Table Location Volume ID", "saphdb.segment.part.table_location.volume_id", FT_UINT24, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_table_location_site,
+			{ "Table Location Site ID", "saphdb.segment.part.table_location.site_id", FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_fetch_size,
+			{ "Fetch Size", "saphdb.segment.part.fetch_size", FT_INT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_lob_locator_id,
+			{ "LOB Locator ID", "saphdb.segment.part.lob.locator_id", FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_table_lob_prefix,
+			{ "Table Parameter LOB Reply Prefix", "saphdb.segment.part.table_lob.prefix", FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_table_parameter_index,
+			{ "Table Parameter Index", "saphdb.segment.part.table_parameter.index", FT_INT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_lob_offset,
+			{ "LOB Offset", "saphdb.segment.part.lob.offset", FT_INT64, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_lob_chunk_size,
+			{ "LOB Chunk Size", "saphdb.segment.part.lob.chunk_size", FT_INT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_lob_options,
+			{ "LOB Options", "saphdb.segment.part.lob.options", FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_lob_data_length,
+			{ "LOB Data Length", "saphdb.segment.part.lob.data_length", FT_INT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_lob_data,
+			{ "LOB Data", "saphdb.segment.part.lob.data", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_find_offset,
+			{ "Find LOB Offset", "saphdb.segment.part.find_lob.offset", FT_INT64, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_find_pattern_length,
+			{ "Find LOB Pattern Length", "saphdb.segment.part.find_lob.pattern_length", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_find_pattern,
+			{ "Find LOB Pattern", "saphdb.segment.part.find_lob.pattern", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_lob_position,
+			{ "LOB Position", "saphdb.segment.part.lob.position", FT_INT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_clientinfo_key,
+			{ "ClientInfo Key (CESU-8)", "saphdb.segment.part.clientinfo.key", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_clientinfo_value,
+			{ "ClientInfo Value (CESU-8)", "saphdb.segment.part.clientinfo.value", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_metadata_options,
+			{ "Metadata Options", "saphdb.segment.part.metadata.options", FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_metadata_type,
+			{ "Metadata Type", "saphdb.segment.part.metadata.type", FT_UINT8, BASE_DEC, VALS(saphdb_part_type_vals), 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_metadata_mode,
+			{ "Parameter Mode", "saphdb.segment.part.metadata.mode", FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_metadata_precision,
+			{ "Metadata Precision", "saphdb.segment.part.metadata.precision", FT_INT16, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_metadata_scale,
+			{ "Metadata Scale", "saphdb.segment.part.metadata.scale", FT_INT16, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_metadata_name_offset,
+			{ "Metadata Name Offset", "saphdb.segment.part.metadata.name_offset", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_metadata_names,
+			{ "Metadata Names (CESU-8)", "saphdb.segment.part.metadata.names", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row,
+			{ "Row", "saphdb.segment.part.row", FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_type,
+			{ "Row Type", "saphdb.segment.part.row.type", FT_UINT8, BASE_DEC, VALS(saphdb_part_type_vals), 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_null,
+			{ "Row Null", "saphdb.segment.part.row.null", FT_BOOLEAN, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_integer,
+			{ "Row Integer", "saphdb.segment.part.row.integer", FT_INT64, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_boolean,
+			{ "Row Boolean", "saphdb.segment.part.row.boolean", FT_BOOLEAN, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_float,
+			{ "Row Float", "saphdb.segment.part.row.float", FT_FLOAT, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_double,
+			{ "Row Double", "saphdb.segment.part.row.double", FT_DOUBLE, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_bytes,
+				{ "Row Bytes", "saphdb.segment.part.row.bytes", FT_BYTES, BASE_NONE, NULL, 0x0, "CESU-8 for unencrypted text", HFILL }},
+		{ &hf_saphdb_part_row_decimal,
+			{ "Row Fixed Decimal", "saphdb.segment.part.row.decimal", FT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_time,
+			{ "Row Time", "saphdb.segment.part.row.time", FT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_date,
+			{ "Row Date", "saphdb.segment.part.row.date", FT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_row_timestamp,
+			{ "Row Timestamp", "saphdb.segment.part.row.timestamp", FT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL }},
 
 		/* Part Buffer Option Part Data items */
 		{ &hf_saphdb_part_option_argcount,
@@ -1445,6 +2520,8 @@ proto_register_saphdb(void)
 			{ "Option Value", "saphdb.segment.part.option.value.string", FT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL }},
 		{ &hf_saphdb_part_option_value_double,
 			{ "Option Value", "saphdb.segment.part.option.value.double", FT_DOUBLE, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_session_cookie,
+			{ "Session Cookie", "saphdb.segment.part.session_cookie", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
 
 		/* SAP HDB Part Buffer COMMAND items */
 		{ &hf_saphdb_part_command,
@@ -1468,9 +2545,19 @@ proto_register_saphdb(void)
 		{ &hf_saphdb_part_authentication_field_count,
 			{ "Field Count", "saphdb.segment.part.authentication.fieldcount", FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL }},
 		{ &hf_saphdb_part_authentication_field_length,
-			{ "Field Length", "saphdb.segment.part.authentication.fieldlength", FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+		{ "Field Length", "saphdb.segment.part.authentication.fieldlength", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
 		{ &hf_saphdb_part_authentication_field_value,
 			{ "Field Value", "saphdb.segment.part.authentication.fieldvalue", FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_authentication_jwt,
+			{ "JWT", "saphdb.segment.part.authentication.jwt", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_authentication_saml,
+			{ "SAML Bearer Assertion", "saphdb.segment.part.authentication.saml", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_authentication_saplogon_ticket,
+			{ "SAPLogon Ticket", "saphdb.segment.part.authentication.saplogon_ticket", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_authentication_session_cookie,
+			{ "SessionCookie Authentication Value", "saphdb.segment.part.authentication.session_cookie", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
+		{ &hf_saphdb_part_authentication_issued_cookie,
+			{ "Issued Session Cookie", "saphdb.segment.part.authentication.issued_cookie", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
 
 		/* SAP HDB Part Buffer CLIENTID items */
 		{ &hf_saphdb_part_clientid,
@@ -1485,7 +2572,8 @@ proto_register_saphdb(void)
 
 	/* Register the expert info */
 	static ei_register_info ei[] = {
-		{ &ei_saphdb_compressed_unknown, { "saphdb.compressed", PI_UNDECODED, PI_WARN, "Packet is compressed and decompression is not supported", EXPFILL }},
+		{ &ei_saphdb_compressed_failed, { "saphdb.compressed", PI_MALFORMED, PI_ERROR, "HDB LZ4 decompression failed", EXPFILL }},
+		{ &ei_saphdb_compression_unavailable, { "saphdb.compressed.unavailable", PI_UNDECODED, PI_WARN, "HDB LZ4 decompression is unavailable in this build", EXPFILL }},
 		{ &ei_saphdb_option_part_unknown, { "saphdb.segment.part.option.unknown", PI_UNDECODED, PI_WARN, "The Option Part has a unknown type that is not dissected", EXPFILL }},
 		{ &ei_saphdb_segments_incorrect_order, { "saphdb.segment.segmentno.invalid", PI_MALFORMED, PI_ERROR, "The segments are in incorrect order or are invalid", EXPFILL }},
 		{ &ei_saphdb_segments_number_incorrect, { "saphdb.noofsegm.invalid", PI_MALFORMED, PI_ERROR, "The number of segments is incorrect", EXPFILL }},
@@ -1509,6 +2597,7 @@ proto_register_saphdb(void)
 
 	proto_register_field_array(proto_saphdb, hf, array_length(hf));
 	proto_register_subtree_array(ett, array_length(ett));
+	credentials_tap = register_tap("credentials");
 
 	/* Register the preferences */
 	saphdb_module = prefs_register_protocol(proto_saphdb, proto_reg_handoff_saphdb);

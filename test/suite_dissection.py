@@ -145425,11 +145425,11 @@ class TestDissectSapenqueue:
 
 
 class TestDissectSaphdb:
-    def test_saphdb_protocols(self, cmd_tshark, capture_file, test_env):
+    def test_saphdb_protocols(self, cmd_tshark, capture_file, features, test_env):
         '''SAP HANA SQL command network protocol on TCP 30015 and 30013:
         84 SAPHDB frames, the handshakes and the segments of two reassembled
-        messages; none is malformed or has an error expert info, in one and
-        two passes.'''
+        messages. Only the two intentionally invalid compressed blocks have
+        error expert info, in one and two passes.'''
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('saphdb_coverage.pcap.gz'),
@@ -145444,7 +145444,7 @@ class TestDissectSaphdb:
                     '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
-            assert count_output(stdout) == 0
+            assert stdout.splitlines() == (['87', '88'] if features.have_lz4 else [])
 
     def test_saphdb_initialization(self, cmd_tshark, capture_file, test_env):
         stdout = subprocess.check_output((cmd_tshark,
@@ -145514,10 +145514,111 @@ class TestDissectSaphdb:
         assert stdout.splitlines() == [
             '78\t0\t42S02\twarning text', '79\t1\t42S02\tinvalid table name: TAB1', '80\t2\t42S02\t']
 
+    def test_saphdb_authentication_methods(self, cmd_tshark, capture_file, test_env):
+        '''LDAP, X509, SPNEGO and X509Internal method fields, including
+        little-endian client length indicators in an X509 proof.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('saphdb_auth_methods.pcap.gz'),
+                '-d', 'tcp.port==30015,saphdb',
+                '-Tfields', '-eframe.number',
+                '-esaphdb.segment.part.authentication.fieldcount',
+                '-esaphdb.segment.part.authentication.fieldlength',
+                '-e_ws.malformed',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == [
+            '1\t3,2\t4,4,76,64,8\t',
+            '2\t3,3\t4,4,12,4,0,3\t',
+            '3\t3\t4,6,6\t',
+            '4\t3\t4,12,6\t',
+            '5\t3,3\t0,4,565,300,0,256\t',
+        ]
+
+    def test_saphdb_credentials_tap(self, cmd_tshark, capture_file, test_env):
+        capture = capture_file('saphdb_credentials.pcap.gz')
+        args = (cmd_tshark, '-r', capture, '-d', 'tcp.port==30015,saphdb')
+        stdout = subprocess.check_output((*args, '-q', '-z', 'credentials'),
+                                         encoding='utf-8', env=test_env)
+        entries = [(int(fields[0]), fields[3].strip())
+                   for line in stdout.splitlines() if (fields := line.split(None, 3))
+                   and len(fields) == 4 and fields[0].isdigit()]
+        assert entries == [
+            (1, 'JWT'), (3, 'Issued session cookie'),
+            (4, 'SAML bearer assertion'), (6, 'Issued session cookie'),
+            (7, 'SAPLogon ticket'), (9, 'Issued session cookie'),
+            (10, 'SessionCookie authentication'), (11, 'Session Cookie part'),
+            (12, 'Issued session cookie'), (21, 'Issued session cookie'),
+            (24, 'Issued session cookie'), (27, 'GSS issued session cookie'),
+        ]
+        stdout = subprocess.check_output((*args, '-Tfields', '-eframe.number',
+                '-esaphdb.segment.part.authentication.jwt',
+                '-esaphdb.segment.part.authentication.saml',
+                '-esaphdb.segment.part.authentication.saplogon_ticket',
+                '-esaphdb.segment.part.authentication.session_cookie',
+                '-esaphdb.segment.part.authentication.issued_cookie',
+                '-esaphdb.segment.part.session_cookie', '-e_ws.malformed'),
+                encoding='utf-8', env=test_env)
+        rows = {int(fields[0]): fields[1:] for line in stdout.splitlines()
+                if (fields := line.split('\t'))}
+        assert rows[1][0] == b'jwt-token'.hex()
+        assert rows[4][1] == b'saml-token'.hex()
+        assert rows[7][2] == b'logon-ticket'.hex()
+        assert rows[10][3] == b'cookie-value'.hex()
+        assert rows[11][5] == b'part-cookie'.hex()
+        assert rows[27][4] == b'gss-cookie'.hex()
+        assert all(not row[6] for row in rows.values())
+
+    def test_saphdb_temporal_rows(self, cmd_tshark, capture_file, test_env):
+        '''DAYDATE, LONGDATE and SECONDDATE values and null sentinels.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('saphdb_temporal.pcap.gz'),
+                '-Tfields', '-esaphdb.segment.part.row.date',
+                '-esaphdb.segment.part.row.timestamp',
+                '-esaphdb.segment.part.row.null', '-e_ws.malformed',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == [
+            '2020-02-29\t2020-02-29 12:34:56.0000000,2020-02-29 12:34:56\tTrue,True,True\t',
+        ]
+
+    def test_saphdb_table_location(self, cmd_tshark, capture_file, test_env):
+        '''Part 16 packs a site byte after a 24-bit little-endian volume ID.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('saphdb_table_location.pcap.gz'),
+                '-Tfields', '-esaphdb.segment.part.table_location.site_id',
+                '-esaphdb.segment.part.table_location.volume_id', '-e_ws.malformed',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == ['4,8\t197121,460293\t']
+
+    def test_saphdb_find_lob(self, cmd_tshark, capture_file, test_env):
+        '''FindLOB request and reply fields, overlong pattern and short record.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('saphdb_find_lob.pcap.gz'),
+                '-Tfields', '-eframe.number',
+                '-esaphdb.segment.part.find_lob.offset',
+                '-esaphdb.segment.part.find_lob.pattern_length',
+                '-esaphdb.segment.part.find_lob.pattern', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == [
+            '1\t0\t3\t616263\t',
+            '2\t19997\t\t\t',
+            '3\t\t\t\tPart 49 pattern length 257 exceeds 256',
+            '4\t\t\t\tPart 49 has 1 arguments but only 279 payload bytes',
+        ]
+
+    def test_saphdb_final_padding(self, cmd_tshark, capture_file, test_env):
+        '''A rounded segment length may include omitted final padding. A short
+        part payload still raises an expert error.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('saphdb_final_padding.pcap.gz'),
+                '-Tfields', '-esaphdb.segment.length',
+                '-esaphdb.segment.part.bufferlength', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == [
+            '64\t20\t',
+            '64\t20\tPart Buffer length 20 exceeds remaining packet data',
+        ]
+
     def test_saphdb_reassembly_and_compression(self, cmd_tshark, capture_file, test_env):
-        '''A message from three TCP segments, and compressed messages: the
-        compressed buffer is the rest of the variable part after the first
-        segment header (it ran past the end of the packet before the fix).'''
+        '''A message from three TCP segments, and malformed LZ4 blocks.'''
         stdout = subprocess.check_output((cmd_tshark, '-2',
                 '-r', capture_file('saphdb_coverage.pcap.gz'),
                 '-Y', 'frame.number in {84, 85}',
@@ -145534,7 +145635,29 @@ class TestDissectSaphdb:
             lines = [l.split('\t') for l in stdout.splitlines()]
             assert [l[0] for l in lines] == ['87', '88']
             assert all(l[1] == '1' and l[2] == '2' for l in lines)
-            assert all(l[3] == 'Packet is compressed and decompression is not supported' for l in lines)
+            assert all(l[3] == 'HDB LZ4 decompression failed or returned an unexpected length' for l in lines)
+
+    def test_saphdb_lz4_compression(self, cmd_tshark, capture_file, features, test_env):
+        '''Decode compressed command, result rows and two segments; reject a bad size.'''
+        if not features.have_lz4:
+            pytest.skip('TShark was built without LZ4')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('saphdb_compression.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-esaphdb.packetoptions',
+                    '-esaphdb.segment.messagetype',
+                    '-esaphdb.segment.part.partkind',
+                    '-esaphdb.segment.part.row.integer', '-e_ws.expert.message',
+                ), encoding='utf-8', env=test_env)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [row[0:2] for row in rows] == [['1', '2'], ['2', '2'],
+                                                 ['3', '2'], ['4', '2']]
+            assert rows[0][2:4] == ['2', '3']
+            assert rows[1][3] == '48,5'
+            assert rows[1][4].split(',') == ['42'] * 128
+            assert rows[0][5] == rows[1][5] == ''
+            assert rows[2][5] == 'HDB LZ4 decompression failed or returned an unexpected length'
+            assert rows[3][3] == '12,12' and rows[3][5] == ''
 
 
 class TestDissectSapigs:
