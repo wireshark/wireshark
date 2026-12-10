@@ -4387,9 +4387,8 @@ dissect_pcep_obj_tree(proto_tree *pcep_tree, packet_info *pinfo, tvbuff_t *tvb, 
 
         proto_tree_add_bitmask(pcep_object_tree, tvb, offset+1, hf_pcep_hdr_obj_flags, ett_pcep_hdr, pcep_hdr_obj_flags, ENC_NA);
 
-        proto_tree_add_item(pcep_object_tree, hf_pcep_object_length, tvb, offset+2, 2, ENC_BIG_ENDIAN);
+        proto_tree_add_item_ret_uint16(pcep_object_tree, hf_pcep_object_length, tvb, offset+2, 2, ENC_BIG_ENDIAN, &obj_length);
 
-        obj_length = tvb_get_ntohs(tvb, offset+2);
         proto_item_set_len(pcep_object_item, obj_length);
         if (obj_length < 4) {
             expert_add_info_format(pinfo, pcep_object_tree, &ei_pcep_object_length,

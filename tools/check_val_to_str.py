@@ -27,6 +27,7 @@ from check_common import (
     isDissectorFile,
     isGeneratedFile,
     removeComments,
+    GetLineNumberFromString
 )
 
 # Try to exit soon after Ctrl-C is pressed.
@@ -55,6 +56,7 @@ def checkFile(filename, generated):
 
     with open(filename, 'r', encoding="utf8") as f:
         contents = f.read()
+        original_contents = str(contents)
 
         # Remove comments so as not to trip up RE.
         contents = removeComments(contents)
@@ -79,15 +81,18 @@ def checkFile(filename, generated):
                 count = format_string.count('%')
                 if count == 0:
                     result.warn(f'    {m.group(0)} - should have suitable format specifier in unknown string (or use _const()?)' +
-                                '(GENERATED)' if generated else '')
+                                ('(GENERATED)' if generated else ''),
+                                line_number=GetLineNumberFromString(m.group(0), original_contents))
                 elif count > 1:
                     result.warn('     {m.group(0)} - has more than one specifier?' +
-                                '(GENERATED)' if generated else '')
+                                ('(GENERATED)' if generated else ''),
+                                line_number=GetLineNumberFromString(m.group(0), original_contents))
                 # TODO: check allowed specifiers (d, u, x, ?) and modifiers (0-9*) in re ?
                 if '%s' in format_string:
                     # This is an error as this likely causes a crash
                     result.error(f'    {m.group(0)} - inappropriate format specifier in unknown string' +
-                                 '(GENERATED)' if generated else '')
+                                 ('(GENERATED)' if generated else ''),
+                                 line_number=GetLineNumberFromString(m.group(0), original_contents))
 
     result.should_exit = should_exit
     return result

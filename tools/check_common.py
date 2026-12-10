@@ -206,6 +206,13 @@ class HFEntriesParser:
 def GetLineNumberFromMatch(contents, m):
     return contents[0:m.start()].count('\n')+1
 
+# Count number of lines in file prior to first match of given string
+def GetLineNumberFromString(string, contents):
+    idx = contents.find(string)
+    if idx != -1:
+        return contents[0:idx+1].count('\n') + 1
+    else:
+        return 0
 
 class OutputType(Enum):
     NOTE = 1

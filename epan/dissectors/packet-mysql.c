@@ -3145,8 +3145,7 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 				tvb_ensure_bytes_exist(tvb, offset, null_bitmap_length);
 				proto_tree_add_item(req_tree, hf_mysql_null_bitmap, tvb, offset, null_bitmap_length, ENC_NA);
 				offset += null_bitmap_length;
-				proto_tree_add_item(req_tree, hf_mysql_new_parameter_bound_flag, tvb, offset, 1, ENC_NA);
-				stmt_bound = tvb_get_uint8(tvb, offset);
+				proto_tree_add_item_ret_uint8(req_tree, hf_mysql_new_parameter_bound_flag, tvb, offset, 1, ENC_NA, &stmt_bound);
 				offset += 1;
 				if (stmt_bound == 1) {
 					if (conn_data->clnt_caps_ext & MYSQL_CAPS_QA) {

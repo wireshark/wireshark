@@ -91,12 +91,10 @@ dissect_r09(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
 
     if (tl == 0) {
         /* Infobyte 3 */
-        proto_tree_add_item(r09_tree, hf_r09_mp8, tvb, 2, 1, ENC_BIG_ENDIAN);
-        mp = tvb_get_uint8(tvb, 2);
+        proto_tree_add_item_ret_uint16(r09_tree, hf_r09_mp8, tvb, 2, 1, ENC_BIG_ENDIAN, &mp);
     } else {
         /* Infobyte 3, Zusatzbyte 1 */
-        proto_tree_add_item(r09_tree, hf_r09_mp16, tvb, 2, 2, ENC_BIG_ENDIAN);
-        mp = tvb_get_uint16(tvb, 2, ENC_BIG_ENDIAN);
+        proto_tree_add_item_ret_uint16(r09_tree, hf_r09_mp16, tvb, 2, 2, ENC_BIG_ENDIAN, &mp);
     }
     col_append_fstr(pinfo->cinfo, COL_INFO, " MP=%u", mp);
 

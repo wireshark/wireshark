@@ -15,14 +15,14 @@ from pathlib import Path
 from typing import ClassVar
 
 from check_common import (
-     HFEntriesParser,
-     Result,
-     findDissectorFilesInFolder,
-     getFilesFromCommits,
-     getFilesFromOpen,
-     isGeneratedFile,
-     removeComments,
-     GetLineNumberFromMatch
+    GetLineNumberFromMatch,
+    HFEntriesParser,
+    Result,
+    findDissectorFilesInFolder,
+    getFilesFromCommits,
+    getFilesFromOpen,
+    isGeneratedFile,
+    removeComments,
 )
 
 # This utility scans the dissector code for various issues.

@@ -9737,9 +9737,9 @@ static void rtps_util_dissect_type_lookup_reply(proto_tree* tree,
   offset = rtps_util_add_xcdr2_delimited_header(type_lookup_reply_data_tree, tvb, offset);
 
   /* reply header - reply type GET_TYPES or GET_TYPE_DEPENDENCIES */
-  const uint32_t reply_discriminator = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN);
-  proto_tree_add_item(type_lookup_reply_data_tree,
-    hf_rtps_type_lookup_reply_discriminator, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+  uint32_t reply_discriminator;
+  proto_tree_add_item_ret_uint(type_lookup_reply_data_tree,
+    hf_rtps_type_lookup_reply_discriminator, tvb, offset, 4, ENC_LITTLE_ENDIAN, &reply_discriminator);
   offset += 4;
 
   if (reply_discriminator == GET_TYPE_DEPENDENCIES)

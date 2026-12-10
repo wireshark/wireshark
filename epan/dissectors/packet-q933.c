@@ -965,8 +965,7 @@ dissect_q933_cause_ie(tvbuff_t *tvb, int offset, int len,
 	case Q933_CAUSE_CALL_REJECTED:
 		if (len == 0)
 			return;
-		rejection_reason = (tvb_get_uint8(tvb, offset) & 0x7C) >> 2;
-		proto_tree_add_item(tree, hf_q933_rejection_reason, tvb, offset, 1, ENC_BIG_ENDIAN);
+		proto_tree_add_item_ret_uint8(tree, hf_q933_rejection_reason, tvb, offset, 1, ENC_BIG_ENDIAN, &rejection_reason);
 		proto_tree_add_item(tree, hf_q933_condition, tvb, offset, 1, ENC_BIG_ENDIAN);
 		offset += 1;
 		len -= 1;
