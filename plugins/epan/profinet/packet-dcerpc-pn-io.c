@@ -18142,6 +18142,100 @@ dissect_CIMControlBlockRsp_block(tvbuff_t *tvb, int offset,
     return offset;
 }
 
+static int
+dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
+    packet_info *pinfo, proto_tree *tree, proto_item *item, uint8_t *drep _U_,
+    uint8_t u8BlockVersionHigh, uint8_t u8BlockVersionLow,
+    uint16_t u16BlockType, uint16_t u16BodyLength)
+{
+    proto_item *rdcp_item;
+    proto_tree *rdcp_tree;
+    int         operation;
+    int         direction;
+    int         body_end = offset + u16BodyLength;
+    uint16_t    padding;
+    uint16_t    payload_length;
+
+    switch (u16BlockType) {
+    case 0x0510:
+        operation = 0;
+        direction = 0;
+        rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
+                                        offset, u16BodyLength, ENC_NA);
+        rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_get_req);
+        break;
+    case 0x0511:
+        operation = 0;
+        direction = 1;
+        rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
+                                        offset, u16BodyLength, ENC_NA);
+        rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_get_rsp);
+        break;
+    case 0x0512:
+        operation = 1;
+        direction = 0;
+        rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
+                                        offset, u16BodyLength, ENC_NA);
+        rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_set_req);
+        break;
+    case 0x0513:
+        operation = 1;
+        direction = 1;
+        rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
+                                        offset, u16BodyLength, ENC_NA);
+        rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_set_rsp);
+        break;
+    default:
+        expert_add_info_format(pinfo, item, &ei_pn_io_rdcp_block_type,
+            "Unexpected CIMDCPService block type 0x%04x", u16BlockType);
+        return dissect_pn_undecoded(tvb, offset, pinfo, tree, u16BodyLength);
+    }
+
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_operation, tvb, offset, 0, operation);
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_direction, tvb, offset, 0, direction);
+
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_block_type, tvb, offset - 6, 2,
+                        u16BlockType);
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_block_length, tvb, offset - 4, 2,
+                        u16BodyLength + 2);
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_version_high, tvb, offset - 2, 1,
+                        u8BlockVersionHigh);
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_version_low, tvb, offset - 1, 1,
+                        u8BlockVersionLow);
+
+    if (u8BlockVersionHigh != 2 || u8BlockVersionLow != 0) {
+        expert_add_info_format(pinfo, rdcp_item, &ei_pn_io_rdcp_version,
+            "CIMDCPService block version %u.%u is not 2.0",
+            u8BlockVersionHigh, u8BlockVersionLow);
+    }
+
+    if (u16BodyLength < 2) {
+        expert_add_info_format(pinfo, rdcp_item, &ei_pn_io_rdcp_block_length,
+            "CIMDCPService block is missing its two padding bytes");
+        return dissect_pn_undecoded(tvb, offset, pinfo, rdcp_tree, u16BodyLength);
+    }
+
+    padding = tvb_get_ntohs(tvb, offset);
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_padding, tvb, offset, 2, padding);
+    offset += 2;
+
+    if (padding != 0) {
+        expert_add_info_format(pinfo, rdcp_item, &ei_pn_io_rdcp_padding,
+            "CIMDCPService padding is 0x%04x instead of 0x0000", padding);
+    }
+
+    payload_length = body_end - offset;
+    proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_payload_length, tvb,
+                        offset, 0, payload_length);
+
+    if (u8BlockVersionHigh == 2 && u8BlockVersionLow == 0 && payload_length > 0) {
+        dissect_pn_user_data(tvb, offset, pinfo, rdcp_tree, payload_length,
+                             "CIMDCPService Data");
+    }
+
+    return body_end;
+}
+
 /* dissect one PN-IO block (depending on the block type) */
 static unsigned
 // NOLINTNEXTLINE(misc-no-recursion)
@@ -18623,6 +18717,14 @@ dissect_block(tvbuff_t *tvb, unsigned offset,
         break;
     case(0x0500):
         dissect_RecordDataReadQuery_block(btvb, offset, pinfo, sub_tree, sub_item, drep, u8BlockVersionHigh, u8BlockVersionLow, *u16Index, u16BodyLength);
+        break;
+    case(0x0510):
+    case(0x0511):
+    case(0x0512):
+    case(0x0513):
+        dissect_CIMDCPService_block(btvb, offset, pinfo, sub_tree, sub_item, drep,
+                                    u8BlockVersionHigh, u8BlockVersionLow,
+                                    u16BlockType, u16BodyLength);
         break;
     case(0x0600):
         dissect_FSHello_block(btvb, offset, pinfo, sub_tree, sub_item, drep, u8BlockVersionHigh, u8BlockVersionLow);
