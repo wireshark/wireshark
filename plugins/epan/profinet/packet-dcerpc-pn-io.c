@@ -309,6 +309,18 @@ static int hf_pn_io_block_length;
 static int hf_pn_io_block_version_high;
 static int hf_pn_io_block_version_low;
 
+static int hf_pn_io_rdcp_block;
+static int hf_pn_io_rdcp_block_type;
+static int hf_pn_io_rdcp_block_length;
+static int hf_pn_io_rdcp_version_high;
+static int hf_pn_io_rdcp_version_low;
+static int hf_pn_io_rdcp_padding;
+static int hf_pn_io_rdcp_operation;
+static int hf_pn_io_rdcp_direction;
+static int hf_pn_io_rdcp_payload_length;
+static int hf_pn_io_rdcp_selector_count;
+static int hf_pn_io_rdcp_block_count;
+
 static int hf_pn_io_sessionkey;
 static int hf_pn_io_control_alarm_sequence_number;
 static int hf_pn_io_control_command;
@@ -1297,6 +1309,12 @@ static int ett_pn_io_sxp_capability;
 static int ett_pn_io_sxp_ch_entry;
 static int ett_pn_io_sxp_ch_flags;
 
+static int ett_pn_io_rdcp;
+static int ett_pn_io_rdcp_get_req;
+static int ett_pn_io_rdcp_get_rsp;
+static int ett_pn_io_rdcp_set_req;
+static int ett_pn_io_rdcp_set_rsp;
+
 #define PD_SUB_FRAME_BLOCK_FIOCR_PROPERTIES_LENGTH 4
 #define PD_SUB_FRAME_BLOCK_FRAME_ID_LENGTH 2
 #define PD_SUB_FRAME_BLOCK_SUB_FRAME_DATA_LENGTH 4
@@ -1313,6 +1331,12 @@ static expert_field ei_pn_io_iocr_type;
 static expert_field ei_pn_io_frame_id;
 static expert_field ei_pn_io_nr_of_tx_port_groups;
 static expert_field ei_pn_io_max_recursion_depth_reached;
+static expert_field ei_pn_io_rdcp_malformed;
+static expert_field ei_pn_io_rdcp_block_length;
+static expert_field ei_pn_io_rdcp_version;
+static expert_field ei_pn_io_rdcp_padding;
+static expert_field ei_pn_io_rdcp_selector_length;
+static expert_field ei_pn_io_rdcp_block_type;
 
 static e_guid_t uuid_pn_io_device = { 0xDEA00001, 0x6C97, 0x11D1, { 0x82, 0x71, 0x00, 0xA0, 0x24, 0x42, 0xDF, 0x7D } };
 static uint16_t ver_pn_io_device = 1;
@@ -1528,6 +1552,10 @@ static const value_string pn_io_block_type[] = {
     { 0x0504, "UNIRemoveStreamRsp"},
     { 0x0505, "UNIRenewStreamReq"},
     { 0x0506, "UNIRenewStreamRsp"},
+    { 0x0510, "CIMDCPServiceGetReq"},
+    { 0x0511, "CIMDCPServiceGetRsp"},
+    { 0x0512, "CIMDCPServiceSetReq"},
+    { 0x0513, "CIMDCPServiceSetRsp"},
     { 0x0600, "FSHelloBlock"},
     { 0x0601, "FSParameterBlock"},
     { 0x0602, "FastStartUpBlock"},
@@ -1591,6 +1619,18 @@ static const value_string pn_io_block_type[] = {
     { 0xB060, "EDD Trace Unit (EDD)" },
     { 0xB061, "EDD Trace Unit (EDD)" },
     { 0xB070, "OHA Info (OHA)" },
+    { 0, NULL }
+};
+
+static const value_string pn_io_rdcp_operation_vals[] = {
+    { 0x00, "Get" },
+    { 0x01, "Set" },
+    { 0, NULL }
+};
+
+static const value_string pn_io_rdcp_direction_vals[] = {
+    { 0x00, "Request" },
+    { 0x01, "Response" },
     { 0, NULL }
 };
 
@@ -21299,6 +21339,61 @@ proto_register_pn_io (void)
         FT_UINT8, BASE_DEC, NULL, 0x0,
         NULL, HFILL }
     },
+    { &hf_pn_io_rdcp_block,
+      { "CIMDCPService", "pn_io.rdcp",
+        FT_NONE, BASE_NONE, NULL, 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_block_type,
+      { "RDCP BlockType", "pn_io.rdcp.block_type",
+        FT_UINT16, BASE_HEX, VALS(pn_io_block_type), 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_block_length,
+      { "RDCP BlockLength", "pn_io.rdcp.block_length",
+        FT_UINT16, BASE_DEC_HEX, NULL, 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_version_high,
+      { "RDCP VersionHigh", "pn_io.rdcp.version_high",
+        FT_UINT8, BASE_DEC, NULL, 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_version_low,
+      { "RDCP VersionLow", "pn_io.rdcp.version_low",
+        FT_UINT8, BASE_DEC, NULL, 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_padding,
+      { "RDCP Padding", "pn_io.rdcp.padding",
+        FT_UINT16, BASE_HEX, NULL, 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_operation,
+      { "RDCP Operation", "pn_io.rdcp.operation",
+        FT_UINT8, BASE_DEC, VALS(pn_io_rdcp_operation_vals), 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_direction,
+      { "RDCP Direction", "pn_io.rdcp.direction",
+        FT_UINT8, BASE_DEC, VALS(pn_io_rdcp_direction_vals), 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_payload_length,
+      { "RDCP Payload Length", "pn_io.rdcp.payload_length",
+        FT_UINT16, BASE_DEC_HEX, NULL, 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_selector_count,
+      { "RDCP Selector Count", "pn_io.rdcp.selector_count",
+        FT_UINT16, BASE_DEC, NULL, 0x0,
+        NULL, HFILL }
+    },
+    { &hf_pn_io_rdcp_block_count,
+      { "RDCP DCP Block Count", "pn_io.rdcp.block_count",
+        FT_UINT16, BASE_DEC, NULL, 0x0,
+        NULL, HFILL }
+    },
     { &hf_pn_io_sessionkey,
       { "SessionKey", "pn_io.session_key",
         FT_UINT16, BASE_DEC, NULL, 0x0,
@@ -25224,7 +25319,12 @@ proto_register_pn_io (void)
         &ett_pn_io_sxp_usage_flags,
         &ett_pn_io_sxp_capability,
         &ett_pn_io_sxp_ch_entry,
-        &ett_pn_io_sxp_ch_flags
+        &ett_pn_io_sxp_ch_flags,
+        &ett_pn_io_rdcp,
+        &ett_pn_io_rdcp_get_req,
+        &ett_pn_io_rdcp_get_rsp,
+        &ett_pn_io_rdcp_set_req,
+        &ett_pn_io_rdcp_set_rsp
     };
 
     static ei_register_info ei[] = {
@@ -25237,7 +25337,13 @@ proto_register_pn_io (void)
         { &ei_pn_io_iocr_type, { "pn_io.iocr_type.unknown", PI_UNDECODED, PI_WARN, "IOCRType undecoded!", EXPFILL }},
         { &ei_pn_io_localalarmref, { "pn_io.localalarmref.changed", PI_UNDECODED, PI_WARN, "AlarmCRBlockReq: local alarm ref changed", EXPFILL }},
         { &ei_pn_io_nr_of_tx_port_groups, { "pn_io.nr_of_tx_port_groups.not_allowed", PI_PROTOCOL, PI_WARN, "Not allowed value of NumberOfTxPortGroups", EXPFILL }},
-        { &ei_pn_io_max_recursion_depth_reached, { "pn_io.max_recursion_depth_reached", PI_PROTOCOL, PI_WARN, "Maximum allowed recursion depth reached - stopping dissection", EXPFILL }}
+        { &ei_pn_io_max_recursion_depth_reached, { "pn_io.max_recursion_depth_reached", PI_PROTOCOL, PI_WARN, "Maximum allowed recursion depth reached - stopping dissection", EXPFILL }},
+        { &ei_pn_io_rdcp_malformed, { "pn_io.rdcp.malformed", PI_MALFORMED, PI_ERROR, "Malformed CIMDCPService block", EXPFILL }},
+        { &ei_pn_io_rdcp_block_length, { "pn_io.rdcp.block_length_invalid", PI_MALFORMED, PI_ERROR, "Invalid CIMDCPService block length", EXPFILL }},
+        { &ei_pn_io_rdcp_version, { "pn_io.rdcp.version_invalid", PI_PROTOCOL, PI_WARN, "Unsupported CIMDCPService block version", EXPFILL }},
+        { &ei_pn_io_rdcp_padding, { "pn_io.rdcp.padding_invalid", PI_PROTOCOL, PI_WARN, "Non-zero CIMDCPService padding", EXPFILL }},
+        { &ei_pn_io_rdcp_selector_length, { "pn_io.rdcp.selector_length_invalid", PI_MALFORMED, PI_ERROR, "Invalid RDCP Get selector length", EXPFILL }},
+        { &ei_pn_io_rdcp_block_type, { "pn_io.rdcp.block_type_invalid", PI_PROTOCOL, PI_WARN, "Unexpected CIMDCPService block type", EXPFILL }}
     };
 
     module_t *pnio_module;
