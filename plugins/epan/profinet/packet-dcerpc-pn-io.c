@@ -18228,7 +18228,40 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
     proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_payload_length, tvb,
                         offset, 0, payload_length);
 
-    if (u8BlockVersionHigh == 2 && u8BlockVersionLow == 0 && payload_length > 0) {
+    if (u8BlockVersionHigh != 2 || u8BlockVersionLow != 0) {
+        return dissect_pn_undecoded(tvb, offset, pinfo, rdcp_tree, payload_length);
+    }
+
+    if (u16BlockType == 0x0510) {
+        uint16_t selector_count;
+
+        if ((payload_length & 1) != 0) {
+            expert_add_info_format(pinfo, rdcp_item, &ei_pn_io_rdcp_selector_length,
+                "RDCP Get request contains %u selector bytes", payload_length);
+            return dissect_pn_undecoded(tvb, offset, pinfo, rdcp_tree,
+                                       payload_length);
+        }
+
+        selector_count = payload_length / 2;
+        proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_selector_count, tvb,
+                            offset, 0, selector_count);
+        if (selector_count == 0) {
+            expert_add_info(pinfo, rdcp_item, &ei_pn_io_rdcp_selector_length);
+            return body_end;
+        }
+
+        while (offset < body_end) {
+            int previous_offset = offset;
+
+            offset = dissect_pn_dcp_selector(tvb, offset, pinfo, rdcp_tree,
+                                              rdcp_item, true);
+            if (offset <= previous_offset || offset > body_end) {
+                expert_add_info(pinfo, rdcp_item, &ei_pn_io_rdcp_malformed);
+                offset = body_end;
+            }
+        }
+    }
+    else if (payload_length > 0) {
         dissect_pn_user_data(tvb, offset, pinfo, rdcp_tree, payload_length,
                              "CIMDCPService Data");
     }
