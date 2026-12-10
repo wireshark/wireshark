@@ -16,6 +16,7 @@
 
 #include <epan/prefs.h>
 
+#include <QHash>
 #include <QSortFilterProxyModel>
 #include <QTreeView>
 
@@ -271,7 +272,8 @@ public:
     /**
      * @brief Set the text filter applied to preference names and values.
      *
-     * Rows whose name or value do not contain @p filter (case-insensitive)
+     * @p filter is split into words. Rows whose name, description or type
+     * do not contain every word (case-insensitive, except for the type)
      * are hidden. An empty string shows all rows.
      *
      * @param filter The filter string to apply.
@@ -353,6 +355,7 @@ protected:
 
 private:
     QString filter_;             /**< Current text filter string. */
+    QStringList filter_words_;   /**< The words of filter_. */
     bool show_changed_values_;   /**< When true, only show non-default preferences. */
     const QChar passwordChar_;   /**< Masking character used to obscure password values. */
 };
@@ -383,8 +386,26 @@ public:
      */
     enum ModulePrefsRoles {
         ModuleName = Qt::UserRole + 1, /**< Internal (short) module name string. */
-        ModuleHelp = Qt::UserRole + 2  /**< Module help text string. */
+        ModuleHelp = Qt::UserRole + 2, /**< Module help text string. */
+        SearchMatchCount = Qt::UserRole + 3, /**< Number of matching settings on the page, while searching. */
+        SearchDimmed = Qt::UserRole + 4 /**< true for a group shown only because pages under it match. */
     };
+
+    /**
+     * @brief Show only the pages that match a search, and their groups.
+     *
+     * @param active false to show all pages again.
+     * @param matches The matching pages, by module name, with the
+     * number of matching settings on each. A page whose name matches
+     * may have a count of 0.
+     */
+    void setSearchMatches(bool active, const QHash<QString, int> &matches);
+
+    /**
+     * @brief Returns whether a search restricts the pages shown.
+     * @return true while a search is active.
+     */
+    bool isSearchActive() const { return search_active_; }
 
     /**
      * @brief Return data for @p index under @p role.
@@ -433,6 +454,9 @@ private:
     /** Cached translated display name of the "Advanced" preferences entry,
      *  used by lessThan() to guarantee it sorts first. */
     QString advancedPrefName_;
+
+    bool search_active_ = false;           /**< Whether only matching pages are shown. */
+    QHash<QString, int> search_matches_;   /**< Matching pages and their match counts, by module name. */
 };
 
 /**

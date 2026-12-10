@@ -316,6 +316,7 @@ set(WIRESHARK_QT_HEADERS
 	preference_editor_frame.h
 	preferences_dialog.h
 	preferences_page_buttons.h
+	preferences_search.h
 	print_dialog.h
 	profile_dialog.h
 	progress_frame.h
@@ -707,6 +708,7 @@ set(WIRESHARK_QT_SRC
 	marker_dialog.cpp
 	preference_editor_frame.cpp
 	preferences_dialog.cpp
+	preferences_search.cpp
 	print_dialog.cpp
 	profile_dialog.cpp
 	progress_frame.cpp

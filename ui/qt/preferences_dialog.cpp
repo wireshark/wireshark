@@ -48,6 +48,9 @@
 #include <QResizeEvent>
 #include <QScreen>
 #include <QScrollBar>
+#include <QShortcut>
+#include <QGroupBox>
+#include <QTimer>
 #include <QUrl>
 #include <QWindow>
 
@@ -235,7 +238,8 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     nav_scrim_->installEventFilter(this);
     pd_ui_->pageScrollArea->installEventFilter(this);
     pd_ui_->prefsView->installEventFilter(this);
-    setTabOrder(pd_ui_->pagesButton, pd_ui_->prefsView);
+    setTabOrder(pd_ui_->pagesButton, pd_ui_->searchLineEdit);
+    setTabOrder(pd_ui_->searchLineEdit, pd_ui_->prefsView);
 
     connect(pd_ui_->pagesButton, &QPushButton::toggled, this, &PreferencesDialog::setDrawerOpen);
     // A click on an item picks it; clicks on the branch arrows do not emit
@@ -249,6 +253,27 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     connect(pd_ui_->stackedWidget, &QStackedWidget::currentChanged, this, &PreferencesDialog::updatePageButtons);
     updatePageButtons();
 
+    connect(pd_ui_->searchLineEdit, &SearchLineEdit::searchTextChanged, this, &PreferencesDialog::applyPrefsSearch);
+    QShortcut *find_shortcut = new QShortcut(QKeySequence::Find, this);
+    connect(find_shortcut, &QShortcut::activated, this, [this]() {
+        pd_ui_->searchLineEdit->setFocus(Qt::ShortcutFocusReason);
+        pd_ui_->searchLineEdit->selectAll();
+    });
+    connect(pd_ui_->stackedWidget, &QStackedWidget::currentChanged, this, [this]() {
+        if (modulePrefsModel_.isSearchActive()) {
+            updateSearchTargets();
+        }
+        if (advanced_needs_expand_ && pd_ui_->stackedWidget->currentWidget() == pd_ui_->advancedFrame) {
+            pd_ui_->advancedView->expandAll();
+            advanced_needs_expand_ = false;
+        }
+    });
+    search_highlighter_ = new PreferencesSearchHighlighter(pd_ui_->pageScrollArea->viewport());
+    search_highlighter_->hide();
+    pd_ui_->searchRow->hide();
+    no_match_page_ = new QWidget();
+    pd_ui_->stackedWidget->addWidget(no_match_page_);
+
     pd_ui_->advancedView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(pd_ui_->advancedView, &QTreeView::customContextMenuRequested, this, &PreferencesDialog::handleCopyMenu);
 
@@ -260,9 +285,9 @@ PreferencesDialog::~PreferencesDialog()
     // Child widgets are destroyed after this destructor; focus moving
     // among them must not reach applicationFocusChanged(), which uses pd_ui_.
     disconnect(qApp, &QApplication::focusChanged, this, &PreferencesDialog::applicationFocusChanged);
-    // Nor may pages leaving the stack reach updatePageButtons() or the
-    // cleanup of their buttons, which use page_buttons_.
-    disconnect(pd_ui_->stackedWidget, &QStackedWidget::currentChanged, this, &PreferencesDialog::updatePageButtons);
+    // Nor may pages leaving the stack reach the handlers of page changes,
+    // or the cleanup of their buttons, which use page_buttons_.
+    disconnect(pd_ui_->stackedWidget, &QStackedWidget::currentChanged, this, nullptr);
     for (QWidget *page : page_buttons_.keys()) {
         disconnect(page, &QObject::destroyed, this, nullptr);
     }
@@ -277,14 +302,24 @@ void PreferencesDialog::setPane(const QString module_name)
 
 void PreferencesDialog::keyPressEvent(QKeyEvent *event)
 {
+    if (pd_ui_->searchLineEdit->hasFocus()) {
+        if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return) {
+            // Enter closes the drawer, like in the tree, and searches now.
+            pd_ui_->pagesButton->setChecked(false);
+            pd_ui_->searchLineEdit->flushSearch();
+            return;
+        }
+        if (event->key() == Qt::Key_Down && modulePrefsModel_.isSearchActive()) {
+            pd_ui_->pagesButton->setChecked(compact_navigation_);
+            pd_ui_->prefsView->setFocus(Qt::TabFocusReason);
+            return;
+        }
+    }
+
     if (pd_ui_->pagesButton->isChecked() && event->matches(QKeySequence::Cancel)) {
         // Escape closes the drawer, not the dialog.
         pd_ui_->pagesButton->setChecked(false);
         return;
-    }
-
-    if (pd_ui_->advancedSearchLineEdit->hasFocus() && (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return)) {
-        return; // Don't close window on enter/return.
     }
 
     GeometryStateDialog::keyPressEvent(event);
@@ -435,6 +470,20 @@ void PreferencesDialog::setCompactNavigation(bool compact)
     pd_ui_->pagesButton->setChecked(false);
     compact_navigation_ = compact;
 
+    // The search field goes along with the tree: beside the Pages
+    // button in compact mode, above the tree otherwise.
+    QLineEdit *search = pd_ui_->searchLineEdit;
+    const bool search_had_focus = search->hasFocus();
+    if (compact) {
+        pd_ui_->navRowLayout->insertWidget(1, search, 1);
+    } else {
+        pd_ui_->treeContainerLayout->insertWidget(0, search);
+    }
+    search->show();
+    if (search_had_focus) {
+        search->setFocus(Qt::OtherFocusReason);
+    }
+
     if (compact) {
         const bool tree_had_focus = tree->hasFocus();
         // Keep the tree as a hidden child of the page area; the drawer
@@ -507,7 +556,10 @@ void PreferencesDialog::setDrawerOpen(bool open)
     tree->show();
     tree->raise();
     tree->scrollTo(tree->currentIndex());
-    tree->setFocus(Qt::PopupFocusReason);
+    // Typing in the search field opens the drawer; keep typing there.
+    if (!pd_ui_->searchLineEdit->hasFocus()) {
+        tree->setFocus(Qt::PopupFocusReason);
+    }
 }
 
 void PreferencesDialog::layoutDrawer()
@@ -547,7 +599,8 @@ void PreferencesDialog::applicationFocusChanged(QWidget *, QWidget *now)
     if (!pd_ui_->pagesButton->isChecked() || !now || now->window() != this) {
         return;
     }
-    if (now == pd_ui_->prefsView || now == pd_ui_->pagesButton || pd_ui_->prefsView->isAncestorOf(now)) {
+    if (now == pd_ui_->prefsView || now == pd_ui_->pagesButton || now == pd_ui_->searchLineEdit
+            || pd_ui_->prefsView->isAncestorOf(now)) {
         return;
     }
     // Focus moved on (Tab, click on a dialog button): leave it there.
@@ -738,12 +791,180 @@ void PreferencesDialog::copyRowActionTriggered()
     clipBoard->setText(clipdata);
 }
 
-void PreferencesDialog::on_advancedSearchLineEdit_searchTextChanged(const QString &text)
+void PreferencesDialog::applyPrefsSearch()
 {
+    const QString text = pd_ui_->searchLineEdit->text().trimmed();
+    prefs_search_.setText(text);
+    const bool active = prefs_search_.isActive();
+    PrefModuleTreeView *tree = pd_ui_->prefsView;
+    const QString advanced_name = PrefsModel::typeToString(PrefsModel::Advanced);
+
+    QHash<QString, int> matches;
+    int settings_count = 0;
+    if (active) {
+        if (!builtin_pages_indexed_) {
+            builtin_pages_indexed_ = true;
+            for (auto it = prefs_pane_to_item_.cbegin(); it != prefs_pane_to_item_.cend(); ++it) {
+                if (!it.value() || it.key() == advanced_name) {
+                    continue;
+                }
+                QStringList items;
+                for (const PreferencesSearchTarget &target : PreferencesSearch::pageTargets(it.value())) {
+                    items << QStringLiteral("%1 %2").arg(target.text, target.tooltip);
+                }
+                prefs_search_.addPage(it.key(), items);
+            }
+        }
+        matches = prefs_search_.matchPages();
+        for (int count : matches) {
+            settings_count += count;
+        }
+    }
+
+    // The Advanced page lists every preference; filter it with the same
+    // text. Expanding its tree takes a while, so wait until it is shown.
     advancedPrefsModel_.setFilter(text);
-    /* If items are filtered out, then filtered back in, the tree remains collapsed
-       Force an expansion */
-    pd_ui_->advancedView->expandAll();
+    advanced_needs_expand_ = true;
+    if (pd_ui_->stackedWidget->currentWidget() == pd_ui_->advancedFrame) {
+        pd_ui_->advancedView->expandAll();
+        advanced_needs_expand_ = false;
+    }
+    if (active) {
+        const int advanced_count = advancedPrefsCount(QModelIndex());
+        if (advanced_count > 0 || prefs_search_.pageWords(advanced_name).isEmpty()) {
+            matches.insert(advanced_name, advanced_count);
+        }
+    }
+
+    modulePrefsModel_.setSearchMatches(active, matches);
+
+    if (active) {
+        tree->expandAll();
+        const QModelIndex current = tree->currentIndex();
+        const QString current_name = current.isValid()
+                ? modulePrefsModel_.data(current, ModulePrefsModel::ModuleName).toString() : QString();
+        if (matches.isEmpty()) {
+            pd_ui_->stackedWidget->setCurrentWidget(no_match_page_);
+        } else if (!matches.contains(current_name)) {
+            const QModelIndex first = firstSearchMatch(QModelIndex());
+            if (first.isValid()) {
+                tree->setCurrentIndex(first);
+            }
+        }
+
+        QString summary;
+        if (matches.isEmpty()) {
+            summary = tr("No preferences match. Check the spelling or try fewer words.");
+        } else if (settings_count > 0) {
+            summary = QStringLiteral("%1 · %2").arg(tr("%Ln page(s)", "", static_cast<int>(matches.size())),
+                                        tr("%Ln setting(s)", "", settings_count));
+        } else {
+            summary = tr("%Ln page(s)", "", static_cast<int>(matches.size()));
+        }
+        pd_ui_->searchSummaryLabel->setText(summary);
+
+        if (compact_navigation_ && pd_ui_->searchLineEdit->hasFocus()) {
+            pd_ui_->pagesButton->setChecked(true);
+        }
+    } else {
+        pd_ui_->pagesButton->setChecked(false);
+        tree->collapseAll();
+        tree->setExpanded(modulePrefsModel_.index(APPEARANCE_ITEM, 0), true);
+        if (!tree->currentIndex().isValid()) {
+            // Nothing matched, so no page is selected.
+            tree->setCurrentIndex(modulePrefsModel_.index(APPEARANCE_ITEM, 0));
+        }
+        tree->scrollTo(tree->currentIndex());
+    }
+
+    pd_ui_->searchRow->setVisible(active);
+    updateSearchTargets();
+}
+
+// NOLINTNEXTLINE(misc-no-recursion)
+QModelIndex PreferencesDialog::firstSearchMatch(const QModelIndex &parent) const
+{
+    for (int row = 0; row < modulePrefsModel_.rowCount(parent); row++) {
+        const QModelIndex index = modulePrefsModel_.index(row, ModulePrefsModel::colName, parent);
+        if (!index.data(ModulePrefsModel::SearchDimmed).toBool() && (index.flags() & Qt::ItemIsEnabled)) {
+            return index;
+        }
+        // We recurse here, but our depth is limited
+        const QModelIndex child = firstSearchMatch(index);
+        if (child.isValid()) {
+            return child;
+        }
+    }
+    return QModelIndex();
+}
+
+// NOLINTNEXTLINE(misc-no-recursion)
+int PreferencesDialog::advancedPrefsCount(const QModelIndex &parent) const
+{
+    int count = 0;
+    for (int row = 0; row < advancedPrefsModel_.rowCount(parent); row++) {
+        const QModelIndex index = advancedPrefsModel_.index(row, AdvancedPrefsModel::colName, parent);
+        const PrefsItem *item = static_cast<PrefsItem *>(advancedPrefsModel_.mapToSource(index).internalPointer());
+        if (item && item->getPref()) {
+            count++;
+        }
+        // We recurse here, but our depth is limited
+        count += advancedPrefsCount(index);
+    }
+    return count;
+}
+
+void PreferencesDialog::updateSearchTargets()
+{
+    search_targets_.clear();
+
+    QWidget *page = pd_ui_->stackedWidget->currentWidget();
+    const QModelIndex current = pd_ui_->prefsView->currentIndex();
+    if (modulePrefsModel_.isSearchActive() && page && page != pd_ui_->advancedFrame && current.isValid()) {
+        QStringList words = prefs_search_.pageWords(modulePrefsModel_.data(current, ModulePrefsModel::ModuleName).toString());
+        // A page that matches by its name marks the settings whose own
+        // text has all words; the descriptions can say anything.
+        const bool by_name = words.isEmpty();
+        if (by_name) {
+            words = prefs_search_.words();
+        }
+        for (const PreferencesSearchTarget &target : PreferencesSearch::pageTargets(page)) {
+            if (by_name && !target.widgets.isEmpty() && qobject_cast<QGroupBox *>(target.widgets.first())) {
+                // The heading of the page, which covers all its settings.
+                continue;
+            }
+            const QString text = by_name ? target.text : QStringLiteral("%1 %2").arg(target.text, target.tooltip);
+            if (PreferencesSearch::containsAll(text, words)) {
+                search_targets_ << target;
+            }
+        }
+    }
+
+    search_highlighter_->setTargets(search_targets_);
+    scrollToSearchMatch();
+    // A page that was just added to the stack is laid out later.
+    QTimer::singleShot(0, this, &PreferencesDialog::scrollToSearchMatch);
+}
+
+void PreferencesDialog::scrollToSearchMatch()
+{
+    if (search_targets_.isEmpty()) {
+        return;
+    }
+
+    for (const QPointer<QWidget> &widget : search_targets_.first().widgets) {
+        if (!widget) {
+            continue;
+        }
+        // A module page scrolls inside the page area, which scrolls as well.
+        for (QWidget *parent = widget->parentWidget(); parent && parent != this; parent = parent->parentWidget()) {
+            if (QScrollArea *scroll_area = qobject_cast<QScrollArea *>(parent)) {
+                scroll_area->ensureWidgetVisible(widget);
+            }
+        }
+        break;
+    }
+    search_highlighter_->update();
 }
 
 void PreferencesDialog::on_showChangedValuesCheckBox_toggled(bool checked)

@@ -705,12 +705,20 @@ bool AdvancedPrefsModel::filterAcceptItem(PrefsItem& item) const
     }
 
     // Do not match module title, description or type name when having show_changed_only.
-    if (!(filter_.isEmpty() || (show_changed_values_ && !item.getPref())) &&
-        (name.contains(filter_, Qt::CaseInsensitive) ||
-         tooltip.contains(filter_, Qt::CaseInsensitive) ||
-         item.getPrefTypeName().contains(filter_, Qt::CaseSensitive)))
-    {
-        return true;
+    if (!(filter_.isEmpty() || (show_changed_values_ && !item.getPref()))) {
+        const QString type_name = item.getPrefTypeName();
+        bool all_words = true;
+        for (const QString &word : filter_words_) {
+            if (!name.contains(word, Qt::CaseInsensitive) &&
+                !tooltip.contains(word, Qt::CaseInsensitive) &&
+                !type_name.contains(word, Qt::CaseSensitive)) {
+                all_words = false;
+                break;
+            }
+        }
+        if (all_words) {
+            return true;
+        }
     }
 
     PrefsItem *child_item;
@@ -748,6 +756,7 @@ void AdvancedPrefsModel::setFilter(const QString& filter)
     beginFilterChange();
 #endif
     filter_ = filter;
+    filter_words_ = filter.split(' ', Qt::SkipEmptyParts);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     endFilterChange(QSortFilterProxyModel::Direction::Rows);
 #else
@@ -804,6 +813,13 @@ QVariant ModulePrefsModel::data(const QModelIndex &dataindex, int role) const
         return item->getModuleName();
     case ModuleHelp:
         return item->getModuleHelp();
+    case SearchMatchCount:
+        if (search_active_) {
+            return search_matches_.value(item->getModuleName(), 0);
+        }
+        break;
+    case SearchDimmed:
+        return search_active_ && !search_matches_.contains(item->getModuleName());
     default:
         break;
     }
@@ -884,5 +900,28 @@ bool ModulePrefsModel::filterAcceptsRow(int sourceRow, const QModelIndex &source
         }
     }
 
+    if (search_active_) {
+        // Groups of matching pages are accepted by recursive filtering.
+        return search_matches_.contains(item->getModuleName());
+    }
+
     return true;
+}
+
+void ModulePrefsModel::setSearchMatches(bool active, const QHash<QString, int> &matches)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    beginFilterChange();
+#endif
+    search_active_ = active;
+    search_matches_ = active ? matches : QHash<QString, int>();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else
+    invalidateFilter();
+#endif
+    // Recursive filtering would also show the submodules of a module that
+    // does not use the GUI, so use it only while searching. The search
+    // leaves those submodules out. This filters again if it changes.
+    setRecursiveFilteringEnabled(active);
 }

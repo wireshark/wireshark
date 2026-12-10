@@ -286,6 +286,7 @@ set(WIRESHARK_QT_HEADERS
 	${CMAKE_SOURCE_DIR}/ui/qt/plot_dialog.h
 	${CMAKE_SOURCE_DIR}/ui/qt/preference_editor_frame.h
 	${CMAKE_SOURCE_DIR}/ui/qt/preferences_dialog.h
+	${CMAKE_SOURCE_DIR}/ui/qt/preferences_search.h
 	${CMAKE_SOURCE_DIR}/ui/qt/print_dialog.h
 	${CMAKE_SOURCE_DIR}/ui/qt/profile_dialog.h
 	${CMAKE_SOURCE_DIR}/ui/qt/progress_frame.h
@@ -651,6 +652,7 @@ set(WIRESHARK_QT_SRC
 	${CMAKE_SOURCE_DIR}/ui/qt/plot_action.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/preference_editor_frame.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/preferences_dialog.cpp
+	${CMAKE_SOURCE_DIR}/ui/qt/preferences_search.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/print_dialog.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/profile_dialog.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/progress_frame.cpp

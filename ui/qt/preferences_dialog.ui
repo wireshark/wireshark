@@ -31,6 +31,19 @@
         <number>0</number>
        </property>
        <item>
+        <widget class="SearchLineEdit" name="searchLineEdit">
+         <property name="toolTip">
+          <string>Search page names, settings and their descriptions</string>
+         </property>
+         <property name="accessibleName">
+          <string>Search preferences</string>
+         </property>
+         <property name="placeholderText">
+          <string>Search preferences</string>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="PrefModuleTreeView" name="prefsView">
          <property name="sizePolicy">
           <sizepolicy hsizetype="Preferred" vsizetype="MinimumExpanding">
@@ -122,6 +135,34 @@
         </widget>
        </item>
        <item>
+        <widget class="QWidget" name="searchRow">
+         <layout class="QHBoxLayout" name="searchRowLayout">
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="searchSummaryLabel">
+            <property name="accessibleName">
+             <string>Search results</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <widget class="QScrollArea" name="pageScrollArea">
          <property name="frameShape">
           <enum>QFrame::NoFrame</enum>
@@ -159,21 +200,23 @@
               </property>
               <layout class="QVBoxLayout" name="advancedLayout">
                <item>
+                <widget class="QTreeView" name="advancedView">
+                 <property name="indentation">
+                  <number>0</number>
+                 </property>
+                 <property name="uniformRowHeights">
+                  <bool>true</bool>
+                 </property>
+                 <property name="selectionMode">
+                  <enum>QAbstractItemView::ContiguousSelection</enum>
+                 </property>
+                 <property name="selectionBehavior">
+                  <enum>QAbstractItemView::SelectRows</enum>
+                 </property>
+                </widget>
+               </item>
+               <item>
                 <layout class="QHBoxLayout" name="horizontalLayout_2">
-                 <item>
-                  <widget class="QLabel" name="label">
-                   <property name="text">
-                    <string>Search:</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <widget class="SearchLineEdit" name="advancedSearchLineEdit">
-                   <property name="placeholderText">
-                    <string>Search preferences</string>
-                   </property>
-                  </widget>
-                 </item>
                  <item>
                   <widget class="QCheckBox" name="showChangedValuesCheckBox">
                    <property name="toolTip">
@@ -198,22 +241,6 @@
                   </spacer>
                  </item>
                 </layout>
-               </item>
-               <item>
-                <widget class="QTreeView" name="advancedView">
-                 <property name="indentation">
-                  <number>0</number>
-                 </property>
-                 <property name="uniformRowHeights">
-                  <bool>true</bool>
-                 </property>
-                 <property name="selectionMode">
-                  <enum>QAbstractItemView::ContiguousSelection</enum>
-                 </property>
-                 <property name="selectionBehavior">
-                  <enum>QAbstractItemView::SelectRows</enum>
-                 </property>
-                </widget>
                </item>
               </layout>
              </widget>

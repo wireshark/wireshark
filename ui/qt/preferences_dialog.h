@@ -18,6 +18,7 @@
 #include <ui/qt/models/pref_delegate.h>
 
 #include "geometry_state_dialog.h"
+#include "preferences_search.h"
 
 #include <QPointer>
 
@@ -148,6 +149,39 @@ private:
      */
     void updatePageButtons();
 
+    /**
+     * @brief Searches the pages for the text in the search field.
+     *
+     * Shows only the matching pages in the tree, opens the first of
+     * them if the current page has no match, filters the Advanced page
+     * with the same text and marks the matches on the current page.
+     */
+    void applyPrefsSearch();
+
+    /**
+     * @brief Finds and marks the matches on the current page.
+     */
+    void updateSearchTargets();
+
+    /**
+     * @brief Scrolls the first match into view.
+     */
+    void scrollToSearchMatch();
+
+    /**
+     * @brief Returns the first page in the tree that matches the search.
+     * @param parent The tree index to search under.
+     * @return The page, or an invalid index if none matches.
+     */
+    QModelIndex firstSearchMatch(const QModelIndex &parent) const;
+
+    /**
+     * @brief Counts the preferences that the Advanced page shows.
+     * @param parent The Advanced model index to count under.
+     * @return The number of preferences.
+     */
+    int advancedPrefsCount(const QModelIndex &parent) const;
+
     Ui::PreferencesDialog *pd_ui_; /**< Pointer to the user interface form elements. */
 
     QHash<QString, QWidget*> prefs_pane_to_item_; /**< Hash mapping preference pane names to their corresponding widgets. */
@@ -164,6 +198,12 @@ private:
     bool geometry_restored_ = false; /**< Whether loadGeometry() applied a saved geometry. */
     QWidget *nav_scrim_ = nullptr; /**< Dims the page while the page tree is shown over it. */
 
+    PreferencesSearch prefs_search_; /**< The search of all pages. */
+    bool builtin_pages_indexed_ = false; /**< Whether the pages that are not modules are in prefs_search_. */
+    bool advanced_needs_expand_ = false; /**< Whether the Advanced tree must be expanded when it is shown. */
+    PreferencesSearchHighlighter *search_highlighter_ = nullptr; /**< Marks the matches on the page. */
+    QList<PreferencesSearchTarget> search_targets_; /**< The matches on the current page. */
+    QWidget *no_match_page_ = nullptr; /**< The empty page shown when nothing matches. */
 private slots:
     /**
      * @brief Shows or hides the page tree over the page area in compact mode.
@@ -199,12 +239,6 @@ private slots:
      * @brief Slot triggered to copy the selected row.
      */
     void copyRowActionTriggered();
-
-    /**
-     * @brief Handles text editing in the advanced search line edit.
-     * @param search_re The search regular expression string.
-     */
-    void on_advancedSearchLineEdit_searchTextChanged(const QString &search_re);
 
     /**
      * @brief Handles toggling of the show changed values checkbox.
