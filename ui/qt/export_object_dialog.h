@@ -134,18 +134,45 @@ private slots:
 
 private:
     /**
+     * @brief Gets the file name suffix for previewing a MIME type.
+     * @param mime_type The MIME type string to check.
+     * @return The suffix, or an empty string if not previewable.
+     */
+    static QString previewSuffix(const QString &mime_type);
+
+    /**
      * @brief Determines if a specific MIME type can be previewed.
      * @param mime_type The MIME type string to check.
      * @return True if previewable, false otherwise.
      */
-    bool mimeTypeIsPreviewable(QString mime_type);
+    static bool mimeTypeIsPreviewable(const QString &mime_type);
 
     /**
-     * @brief Saves a specific entry to a file.
-     * @param proxyIndex The proxy model index of the entry.
-     * @param tempFile Optional pointer to store the temporary file path.
+     * @brief Finds the MIME type of an object from its content.
+     * @param entry The object.
+     * @return The MIME type name.
      */
-    void saveEntry(const QModelIndex &proxyIndex, QString *tempFile = nullptr);
+    static QString contentMimeType(const export_object_entry_t *entry);
+
+    /**
+     * @brief Gets the object for a proxy model index.
+     * @param proxyIndex The proxy model index of the entry.
+     * @return The object, or nullptr if the index isn't valid.
+     */
+    export_object_entry_t *entryForIndex(const QModelIndex &proxyIndex);
+
+    /**
+     * @brief Enables the Preview button if the content of the current
+     * object can be previewed, and otherwise says why in its tool tip.
+     * @param current The proxy model index of the current entry.
+     */
+    void updatePreviewButton(const QModelIndex &current);
+
+    /**
+     * @brief Saves a specific entry to a file chosen by the user.
+     * @param proxyIndex The proxy model index of the entry.
+     */
+    void saveEntry(const QModelIndex &proxyIndex);
 
     /**
      * @brief Saves multiple entries to a directory.
@@ -154,10 +181,10 @@ private:
     void saveEntries(const QModelIndexList &proxyIndices);
 
     /**
-     * @brief Saves the currently selected entry.
-     * @param tempFile Optional pointer to store the temporary file path.
+     * @brief Writes the current entry to a temporary file, if its content
+     * is of a type that can be previewed, and opens it.
      */
-    void saveCurrentEntry(QString *tempFile = Q_NULLPTR);
+    void previewCurrentEntry();
 
     /**
      * @brief Saves all currently selected entries.
