@@ -79708,7 +79708,7 @@ class TestDissectHislip:
         info = dict(l.split('\t') for l in stdout.splitlines())
         assert info['4'] == 'Initialize hislip0'
         assert info['5'] == ('InitializeResponse [Overlap Mode: Prefer Synchronized, '
-                             'Encryption: Optional, Initial Encryption: Not Required]')
+                             'Encryption: Optional, Initial Encryption: Not required]')
         assert info['8'] == ('InitializeResponse [Overlap Mode: Prefer Overlap, '
                              'Encryption: Mandatory, Initial Encryption: Required]')
         assert info['12'] == 'Data ' + 'x' * 60

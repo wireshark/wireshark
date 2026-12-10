@@ -317,13 +317,6 @@ static const value_string encryption_mode[] =
         { 0, NULL }
 };
 
-static const value_string initial_encryption_mode[] =
-{
-        { 0, "Not Required" },
-        { 1, "Required" },
-        { 0, NULL }
-};
-
 static const value_string tls_handshake_result_code[] =
 {
         { 0, "Busy" },
@@ -600,7 +593,7 @@ decode_controlcode(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, hislipin
     {
         const char* ov = val_to_str_const(data->controlcode & 1, overlap, "Unknown");
         const char* enc = val_to_str_const((data->controlcode >> 1) & 1, encryption_mode, "Unknown");
-        const char* ienc = val_to_str_const((data->controlcode >> 2) & 1, initial_encryption_mode, "Unknown");
+        const char* ienc = tfs_get_string((data->controlcode >> 2) & 1, &tfs_required_not_required);
 
         item = proto_tree_add_item(tree, hf_hislip_controlcode, tvb, data->offset, 1, ENC_BIG_ENDIAN);
         subtree = proto_item_add_subtree(item, ett_hislip_intializeresponse_controlcode);
@@ -1366,7 +1359,7 @@ proto_register_hislip(void)
         { "Encryption Mode", "hislip.controlcode.encryption_mode", FT_UINT8, BASE_HEX, VALS(encryption_mode), 0x02,
         "HiSLIP encryption", HFILL }},
         { &hf_hislip_controlcode_initial_encryption_mode,
-        { "Initial Encryption", "hislip.controlcode.initial_encryption_mode", FT_UINT8, BASE_HEX, VALS(initial_encryption_mode), 0x04,
+        { "Initial Encryption", "hislip.controlcode.initial_encryption_mode", FT_BOOLEAN, 8, TFS(&tfs_required_not_required), 0x04,
         "HiSLIP secure connection", HFILL }},
         { &hf_hislip_controlcode_reserved,
         { "Reserved for IVI", "hislip.controlcode.reserved", FT_UINT8, BASE_HEX, NULL, 0x38,
