@@ -637,10 +637,6 @@ gob_data_unsigned_integer_value(const gob_data_t *data) {
 // Real
 gob_data_t *
 gob_data_float(wmem_allocator_t *allocator, double value) {
-    if (isnan(value) || isinf(value)) {
-        return NULL;
-    }
-
     gob_data_float_t *f = wmem_new0(allocator, gob_data_float_t);
 
     if (!f) {
@@ -649,7 +645,20 @@ gob_data_float(wmem_allocator_t *allocator, double value) {
 
     gob_data_init(&f->data, GOB_TYPE_FLOAT, GOB_TYPE_FLOAT);
 
-    f->value = value;
+    if (isnan(value)) {
+        f->value = NAN;
+    }
+    else if (isinf(value)) {
+        if (signbit(value)) {
+            f->value = -HUGE_VAL;
+        }
+        else {
+            f->value = HUGE_VAL;
+        }
+    }
+    else {
+        f->value = value;
+    }
 
     return &f->data;
 }
@@ -665,10 +674,6 @@ gob_data_float_value(const gob_data_t *data) {
 // Complex
 gob_data_t *
 gob_data_complex(wmem_allocator_t *allocator, double real, double imaginary) {
-    if (isnan(real) || isinf(real) || isnan(imaginary) || isinf(imaginary)) {
-        return NULL;
-    }
-
     gob_data_complex_t *complex = wmem_new0(allocator, gob_data_complex_t);
 
     if (!complex) {
@@ -677,8 +682,35 @@ gob_data_complex(wmem_allocator_t *allocator, double real, double imaginary) {
 
     gob_data_init(&complex->data, GOB_TYPE_COMPLEX, GOB_TYPE_COMPLEX);
 
-    complex->real = real;
-    complex->imaginary = imaginary;
+    if (isnan(real)) {
+        complex->real = NAN;
+    }
+    else if (isinf(real)) {
+        if (signbit(real)) {
+            complex->real = -HUGE_VAL;
+        }
+        else {
+            complex->real = HUGE_VAL;
+        }
+    }
+    else {
+        complex->real = real;
+    }
+
+    if (isnan(imaginary)) {
+        complex->real = NAN;
+    }
+    else if (isinf(imaginary)) {
+        if (signbit(imaginary)) {
+            complex->imaginary = -HUGE_VAL;
+        }
+        else {
+            complex->imaginary = HUGE_VAL;
+        }
+    }
+    else {
+        complex->imaginary = imaginary;
+    }
 
     return &complex->data;
 }

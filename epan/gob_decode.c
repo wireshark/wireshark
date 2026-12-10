@@ -1394,6 +1394,9 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
             return NULL;
         }
         data = gob_data_boolean(decoder->allocator, ull);
+        if (!data) {
+            return NULL;
+        }
         data->offset = offset;
         data->length = decoder->cursor.offset - offset;
         return data;
@@ -1403,6 +1406,9 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
             return NULL;
         }
         data = gob_data_integer(decoder->allocator, integer);
+        if (!data) {
+            return NULL;
+        }
         data->offset = offset;
         data->length = decoder->cursor.offset - offset;
         return data;
@@ -1412,6 +1418,9 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
             return NULL;
         }
         data = gob_data_unsigned_integer(decoder->allocator, ull);
+        if (!data) {
+            return NULL;
+        }
         data->offset = offset;
         data->length = decoder->cursor.offset - offset;
         return data;
@@ -1425,6 +1434,9 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
 
         memcpy(&f, &flipped, sizeof(uint64_t));
         data = gob_data_float(decoder->allocator, f);
+        if (!data) {
+            return NULL;
+        }
         data ->offset = offset;
         data->length = decoder->cursor.offset - offset;
         return data;
@@ -1438,6 +1450,9 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
             return NULL;
         }
         char *str = wmem_alloc(decoder->allocator, slice_size * 2 + 1);
+        if (!str) {
+            return NULL;
+        }
         for (int i = 0; i < (int)slice_size; i++) {
             uint8_t b = tvb_get_uint8(decoder->cursor.tvb,
                                       (unsigned)decoder->cursor.offset);
@@ -1448,6 +1463,9 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
         str[slice_size * 2] = '\0';
         data = gob_data_byte_slice(decoder->allocator, str);
         wmem_free(decoder->allocator, str);
+        if (!data) {
+            return NULL;
+        }
         data->offset = offset;
         data->length = decoder->cursor.offset - offset;
         return data;
@@ -1467,8 +1485,16 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
                                                      (int)name_length,
                                                      ENC_UTF_8);
 
+        if (!name_str) {
+            return NULL;
+        }
+
         data = gob_data_stringn(decoder->allocator, (const char *)name_str,
                                 name_length);
+
+        if (!data) {
+            return NULL;
+        }
 
         data->offset = offset;
         data->length = decoder->cursor.offset - offset;
@@ -1481,6 +1507,11 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
         }
 
         gob_data_t *complex = gob_data_complex(decoder->allocator, real, imaginary);
+
+        if (!complex) {
+            return NULL;
+        }
+
         complex->offset = offset;
         complex->length = decoder->cursor.offset - offset;
         return complex;
@@ -1490,6 +1521,11 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
                                   (int)type_encoding->name_offset,
                                   (int)type_encoding->name_length,
                                   ENC_UTF_8);
+
+        if (!name) {
+            return NULL;
+        }
+
         child = NULL;
         decode_data_from_type_definition(decoder, type_id,
                                          (const char *)name, &child);
