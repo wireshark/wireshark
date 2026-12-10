@@ -19525,6 +19525,96 @@ dissect_RecordDataRead(tvbuff_t *tvb, int offset,
     return offset;
 }
 
+static unsigned
+dissect_CIMDCPService_record(tvbuff_t *tvb, unsigned offset,
+    packet_info *pinfo, proto_tree *tree, uint8_t *drep,
+    uint32_t record_data_length, bool is_response)
+{
+    int        remaining = tvb_reported_length_remaining(tvb, offset);
+    unsigned   length;
+    unsigned   parsed;
+    uint16_t   block_type;
+    uint16_t   block_index = 0;
+    uint32_t   block_record_length = 0;
+    pnio_ar_t *ar = NULL;
+    tvbuff_t  *record_tvb;
+
+    if (remaining <= 0) {
+        expert_add_info(pinfo, tree, &ei_pn_io_rdcp_block_length);
+        return offset;
+    }
+
+    length = is_response ? record_data_length : (unsigned)remaining;
+    if (length == 0 || length > (unsigned)remaining) {
+        length = (unsigned)remaining;
+        if (is_response) {
+            expert_add_info(pinfo, tree, &ei_pn_io_rdcp_block_length);
+        }
+    }
+
+    if (length < 4) {
+        expert_add_info(pinfo, tree, &ei_pn_io_rdcp_block_length);
+        return dissect_pn_undecoded(tvb, offset, pinfo, tree, length);
+    }
+
+    block_type = tvb_get_ntohs(tvb, offset);
+    if ((is_response && block_type != 0x0511 && block_type != 0x0513) ||
+        (!is_response && block_type != 0x0510 && block_type != 0x0512)) {
+        expert_add_info_format(pinfo, tree, &ei_pn_io_rdcp_block_type,
+            "CIMDCPService %s contains block type 0x%04x",
+            is_response ? "response" : "request", block_type);
+    }
+
+    record_tvb = tvb_new_subset_length(tvb, offset, length);
+    parsed = dissect_block(record_tvb, 0, pinfo, tree, drep, &block_index,
+                           &block_record_length, &ar);
+
+    if (parsed == 0) {
+        expert_add_info(pinfo, tree, &ei_pn_io_rdcp_malformed);
+        parsed = length;
+    }
+
+    if (parsed < length) {
+        expert_add_info_format(pinfo, tree, &ei_pn_io_rdcp_block_type,
+            "CIMDCPService contains %u trailing bytes", length - parsed);
+        dissect_pn_undecoded(record_tvb, parsed, pinfo, tree, length - parsed);
+        parsed = length;
+    }
+
+    if (ar != NULL) {
+        pnio_ar_info(record_tvb, pinfo, tree, ar);
+    }
+
+    return offset + parsed;
+}
+
+static unsigned
+dissect_IPNIO_Read_rqst(tvbuff_t *tvb, unsigned offset,
+    packet_info *pinfo, proto_tree *tree, dcerpc_info *di, uint8_t *drep)
+{
+    uint16_t   u16Index = 0;
+    uint32_t   u32RecDataLen = 0;
+    pnio_ar_t *ar = NULL;
+
+    offset = dissect_IPNIO_rqst_header(tvb, offset, pinfo, tree, di, drep);
+    offset = dissect_block(tvb, offset, pinfo, tree, drep, &u16Index,
+                           &u32RecDataLen, &ar);
+
+    if (u16Index == 0xF901) {
+        offset = dissect_CIMDCPService_record(tvb, offset, pinfo, tree, drep,
+                                              u32RecDataLen, false);
+    }
+    else {
+        offset = dissect_blocks(tvb, offset, pinfo, tree, drep);
+    }
+
+    if (ar != NULL) {
+        pnio_ar_info(tvb, pinfo, tree, ar);
+    }
+
+    return offset;
+}
+
 
 /* dissect a PN-IO read response */
 static unsigned
@@ -19546,7 +19636,14 @@ dissect_IPNIO_Read_resp(tvbuff_t *tvb, unsigned offset,
 
     /* RecordDataRead */
     if (u32RecDataLen != 0) {
-        offset = dissect_RecordDataRead(tvb, offset, pinfo, tree, drep, u16Index, u32RecDataLen);
+        if (u16Index == 0xF901) {
+            offset = dissect_CIMDCPService_record(tvb, offset, pinfo, tree, drep,
+                                                  u32RecDataLen, true);
+        }
+        else {
+            offset = dissect_RecordDataRead(tvb, offset, pinfo, tree, drep,
+                                            u16Index, u32RecDataLen);
+        }
     }
 
     if (ar != NULL) {
@@ -20721,7 +20818,7 @@ pn_io_ar_conv_data_filter(packet_info *pinfo, void *user_data _U_)
 static const dcerpc_sub_dissector pn_io_dissectors[] = {
     { 0, "Connect",       dissect_IPNIO_rqst,       dissect_IPNIO_resp },
     { 1, "Release",       dissect_IPNIO_rqst,       dissect_IPNIO_resp },
-    { 2, "Read",          dissect_IPNIO_rqst,       dissect_IPNIO_Read_resp },
+    { 2, "Read",          dissect_IPNIO_Read_rqst,  dissect_IPNIO_Read_resp },
     { 3, "Write",         dissect_IPNIO_Write_rqst, dissect_IPNIO_Write_resp },
     { 4, "Control",       dissect_IPNIO_rqst,       dissect_IPNIO_resp },
     { 5, "Read Implicit", dissect_IPNIO_rqst,       dissect_IPNIO_Read_resp },
