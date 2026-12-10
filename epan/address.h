@@ -377,6 +377,12 @@ add_address_to_hash(unsigned hash_val, const address *addr) {
     const uint8_t *hash_data = (const uint8_t *)(addr)->data;
     int idx;
 
+    /* Mix in the length so that, e.g., hashing src then dst
+     * distinguishes addresses whose concatenated bytes are the same. */
+    hash_val += (unsigned)(addr)->len;
+    hash_val += ( hash_val << 10 );
+    hash_val ^= ( hash_val >> 6 );
+
     for (idx = 0; idx < (addr)->len; idx++) {
         hash_val += hash_data[idx];
         hash_val += ( hash_val << 10 );
@@ -398,12 +404,40 @@ add_address_to_hash64(uint64_t hash_val, const address *addr) {
     const uint8_t *hash_data = (const uint8_t *)(addr)->data;
     int idx;
 
+    /* Mix in the length so that, e.g., hashing src then dst
+     * distinguishes addresses whose concatenated bytes are the same. */
+    hash_val += (unsigned)(addr)->len;
+    hash_val += ( hash_val << 10 );
+    hash_val ^= ( hash_val >> 6 );
+
     for (idx = 0; idx < (addr)->len; idx++) {
         hash_val += hash_data[idx];
         hash_val += ( hash_val << 10 );
         hash_val ^= ( hash_val >> 6 );
     }
     return hash_val;
+}
+
+/**
+ * @brief Add an address to a key being hashed with a wmem_strong_hash_state.
+ *
+ * Adds the type, length and data, so that addresses that are equal
+ * according to addresses_equal() add the same bytes, and different
+ * addresses (including several added in sequence) add different bytes.
+ * Prefer this to add_address_to_hash() for keys from packet data, as
+ * the hash is seeded.
+ *
+ * @param state The state, initialized with wmem_strong_hash_init().
+ * @param addr The address to add.
+ */
+static inline void
+add_address_to_strong_hash(wmem_strong_hash_state *state, const address *addr) {
+    const int32_t hdr[2] = { (int32_t)addr->type, (int32_t)addr->len };
+
+    wmem_strong_hash_add(state, hdr, sizeof(hdr));
+    if (addr->len > 0) {
+        wmem_strong_hash_add(state, addr->data, (size_t)addr->len);
+    }
 }
 
 /**

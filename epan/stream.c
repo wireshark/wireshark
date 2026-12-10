@@ -13,6 +13,7 @@
 
 #include "config.h"
 
+#include <assert.h>
 #include <glib.h>
 #include <epan/packet.h>
 #include <epan/reassemble.h>
@@ -189,12 +190,15 @@ typedef struct fragment_key {
     uint32_t offset;
 } fragment_key_t;
 
+/* Hashed as bytes by fragment_hash_func(), so there must be no padding. */
+static_assert(sizeof(fragment_key_t) == sizeof(const stream_t *) + 2 * sizeof(uint32_t),
+              "fragment_key_t must not have padding");
 
 /* hash func */
 static unsigned fragment_hash_func(const void *k)
 {
     const fragment_key_t *key = (const fragment_key_t *)k;
-    return (GPOINTER_TO_UINT(key->stream)) + ((unsigned)key -> framenum) + ((unsigned)key->offset);
+    return wmem_strong_hash((const uint8_t*)key, sizeof(fragment_key_t));
 }
 
 /* compare func */

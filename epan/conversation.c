@@ -439,75 +439,61 @@ conversation_create_from_template(conversation_t *conversation, const address *a
 /*
  * Compute the hash value for two given element lists if the match
  * is to be exact.
- */
-/* https://web.archive.org/web/20070615045827/http://eternallyconfuzzled.com/tuts/algorithms/jsw_tut_hashing.aspx#existing
- * (formerly at http://eternallyconfuzzled.com/tuts/algorithms/jsw_tut_hashing.aspx#existing)
- * One-at-a-Time hash
+ *
+ * The elements come from packet data, so use a seeded hash; otherwise a
+ * capture file could be crafted with many conversations that have the same
+ * hash, making each lookup take time proportional to their number. Add the
+ * type of each element, and the length of variable-length values, so that
+ * different element lists add different bytes.
  */
 static unsigned
 conversation_hash_element_list(const void *v)
 {
     const conversation_element_t *element = (const conversation_element_t*)v;
-    unsigned hash_val = 0;
+    wmem_strong_hash_state state;
 
+    wmem_strong_hash_init(&state);
     for (;;) {
-        // XXX We could use a hash_arbitrary_bytes routine. Abuse add_address_to_hash in the mean time.
-        address tmp_addr;
+        wmem_strong_hash_add_uint32(&state, (uint32_t)element->type);
         switch (element->type) {
         case CE_ADDRESS:
-            hash_val = add_address_to_hash(hash_val, &element->addr_val);
+            add_address_to_strong_hash(&state, &element->addr_val);
             break;
         case CE_PORT:
-            tmp_addr.len = (int) sizeof(element->port_val);
-            tmp_addr.data = &element->port_val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+            wmem_strong_hash_add(&state, &element->port_val, sizeof(element->port_val));
             break;
         case CE_STRING:
-            tmp_addr.len = (int) strlen(element->str_val);
-            tmp_addr.data = element->str_val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+        {
+            size_t len = strlen(element->str_val);
+            wmem_strong_hash_add(&state, &len, sizeof(len));
+            wmem_strong_hash_add(&state, element->str_val, len);
             break;
+        }
         case CE_UINT:
-            tmp_addr.len = (int) sizeof(element->uint_val);
-            tmp_addr.data = &element->uint_val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+            wmem_strong_hash_add(&state, &element->uint_val, sizeof(element->uint_val));
             break;
         case CE_UINT64:
-            tmp_addr.len = (int) sizeof(element->uint64_val);
-            tmp_addr.data = &element->uint64_val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+            wmem_strong_hash_add(&state, &element->uint64_val, sizeof(element->uint64_val));
             break;
         case CE_INT:
-            tmp_addr.len = (int) sizeof(element->int_val);
-            tmp_addr.data = &element->int_val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+            wmem_strong_hash_add(&state, &element->int_val, sizeof(element->int_val));
             break;
         case CE_INT64:
-            tmp_addr.len = (int) sizeof(element->int64_val);
-            tmp_addr.data = &element->int64_val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+            wmem_strong_hash_add(&state, &element->int64_val, sizeof(element->int64_val));
             break;
         case CE_BLOB:
-            tmp_addr.len = (int) element->blob.len;
-            tmp_addr.data = element->blob.val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+            wmem_strong_hash_add(&state, &element->blob.len, sizeof(element->blob.len));
+            wmem_strong_hash_add(&state, element->blob.val, element->blob.len);
             break;
         case CE_CONVERSATION_TYPE:
-            tmp_addr.len = (int) sizeof(element->conversation_type_val);
-            tmp_addr.data = &element->conversation_type_val;
-            hash_val = add_address_to_hash(hash_val, &tmp_addr);
+            wmem_strong_hash_add(&state, &element->conversation_type_val, sizeof(element->conversation_type_val));
             goto done;
-            break;
         }
         element++;
     }
 
 done:
-    hash_val += ( hash_val << 3 );
-    hash_val ^= ( hash_val >> 11 );
-    hash_val += ( hash_val << 15 );
-
-    return hash_val;
+    return wmem_strong_hash_finish(&state);
 }
 
 /*

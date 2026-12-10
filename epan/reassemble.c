@@ -36,26 +36,18 @@ static unsigned
 fragment_addresses_hash(const void *k)
 {
 	const fragment_addresses_key* key = (const fragment_addresses_key*) k;
-	unsigned hash_val;
-/*
-	int i;
-*/
+	wmem_strong_hash_state state;
 
-	hash_val = 0;
+	/*
+	 * Use a seeded hash, so that a capture file cannot be crafted
+	 * with many keys that have the same hash.
+	 */
+	wmem_strong_hash_init(&state);
+	wmem_strong_hash_add_uint32(&state, key->id);
+	add_address_to_strong_hash(&state, &key->src);
+	add_address_to_strong_hash(&state, &key->dst);
 
-/*	More than likely: in most captures src and dst addresses are the
-	same, and would hash the same.
-	We only use id as the hash as an optimization.
-
-	for (i = 0; i < key->src.len; i++)
-		hash_val += key->src.data[i];
-	for (i = 0; i < key->dst.len; i++)
-		hash_val += key->dst.data[i];
-*/
-
-	hash_val += key->id;
-
-	return hash_val;
+	return wmem_strong_hash_finish(&state);
 }
 
 static int
@@ -164,28 +156,16 @@ static unsigned
 fragment_addresses_ports_hash(const void *k)
 {
 	const fragment_addresses_ports_key* key = (const fragment_addresses_ports_key*) k;
-	unsigned hash_val;
-/*
-	int i;
-*/
+	wmem_strong_hash_state state;
 
-	hash_val = 0;
+	wmem_strong_hash_init(&state);
+	wmem_strong_hash_add_uint32(&state, key->id);
+	wmem_strong_hash_add_uint32(&state, key->src_port);
+	wmem_strong_hash_add_uint32(&state, key->dst_port);
+	add_address_to_strong_hash(&state, &key->src_addr);
+	add_address_to_strong_hash(&state, &key->dst_addr);
 
-/*	More than likely: in most captures src and dst addresses and ports
-	are the same, and would hash the same.
-	We only use id as the hash as an optimization.
-
-	for (i = 0; i < key->src.len; i++)
-		hash_val += key->src_addr.data[i];
-	for (i = 0; i < key->dst.len; i++)
-		hash_val += key->dst_addr.data[i];
-	hash_val += key->src_port;
-	hash_val += key->dst_port;
-*/
-
-	hash_val += key->id;
-
-	return hash_val;
+	return wmem_strong_hash_finish(&state);
 }
 
 static int
@@ -306,8 +286,17 @@ static unsigned
 reassembled_hash(const void *k)
 {
 	const reassembled_key* key = (const reassembled_key*) k;
+	wmem_strong_hash_state state;
 
-	return key->frame;
+	/*
+	 * Many reassemblies can complete in one frame, with IDs chosen
+	 * by whoever made the capture file; use a seeded hash.
+	 */
+	wmem_strong_hash_init(&state);
+	wmem_strong_hash_add_uint32(&state, key->frame);
+	wmem_strong_hash_add_uint32(&state, key->id);
+
+	return wmem_strong_hash_finish(&state);
 }
 
 static void
