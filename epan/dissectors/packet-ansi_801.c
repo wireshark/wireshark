@@ -17,6 +17,14 @@
  * Copyright 1998 Gerald Combs
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * ANSI IS-801 (later standardized as TIA/EIA-801 and 3GPP2 C.S0022) is the telecommunications standard
+ * for Position Determination Service in CDMA networks—most notably enabling Assisted GPS (A-GPS)
+ * for Enhanced emergency services location tracking.
+ *
+ * Is It Still in Use?
+ * No, not on public networks. Like IS-637 and IS-683, IS-801 was tied to 2G/3G CDMA infrastructure
+ * and has been retired alongside those networks.
  */
 
 #include "config.h"
@@ -28,6 +36,7 @@
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
 #include <wsutil/array.h>
+#include "dissectors.h"
 
 void proto_register_ansi_801(void);
 void proto_reg_handoff_ansi_801(void);
@@ -2336,6 +2345,11 @@ proto_register_ansi_801(void)
 	ansi_801_handle = register_dissector("ansi_801", dissect_ansi_801, proto_ansi_801);
 }
 
+dissector_group_info_t proto_reg_group_ansi_801(void)
+{
+	dissector_group_info_t group_info = { PROTOCOL_GROUP_MOBILE_2G_CDMA, "ansi_801" };
+	return group_info;
+}
 
 void
 proto_reg_handoff_ansi_801(void)

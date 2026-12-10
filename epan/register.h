@@ -52,6 +52,7 @@ typedef enum {
     PROTOCOL_GROUP_BITTORRENT,   /**< Protocols used by BitTorrent */
     PROTOCOL_GROUP_BLUETOOTH,    /**< Protocols used by bluetooth */
     PROTOCOL_GROUP_ZIGBEE,       /**< Protocols used by Zigbee */
+    PROTOCOL_GROUP_MOBILE_2G_CDMA, /**< Protocols used by 2G/CDMA mobile networks */
     PROTOCOL_GROUP_MAX,
 } protocol_group_t;
 

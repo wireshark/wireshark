@@ -22,6 +22,29 @@
  * Copyright 1998 Gerald Combs
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Commercial 2G CDMA networks (IS-95 / cdmaOne) are virtually completely shut down globally.
+ * Unlike 2G GSM (which is still kept alive in many places, including in Sweden until the end of 2027),
+ * 2G CDMA was phased out much earlier to free up spectrum for 4G and 5G.
+ *
+ * Global Status
+ * • United States (Primary market): The major carriers that built out CDMA shut down their 2G/3G networks
+ *   several years ago—Sprint (T-Mobile) and Verizon turned off their networks in 2022,
+ *   and UScellular completed its shutdown in early 2024.
+ * • Asia: Countries that were once major CDMA strongholds (such as South Korea, Japan, and China)
+ * have decommissioned their 2G CDMA networks. South Korea completed this as early as 2021.
+ * • Sweden and Europe: 2G CDMA was never used here for standard mobile telephony;
+ * Europe adopted GSM (2G) and later UMTS/WCDMA (3G). (A historical exception in Sweden
+ * was the now-defunct Net1 network, which used CDMA2000 technology on the 450 MHz band for mobile broadband).
+ *
+ * Why Does the IS-637 Standard Still Exist?
+ *
+ * Even though the radio networks are switched off, the IS-637 / 3GPP2 C.S0015 SMS format
+ * is still used to some extent "under the hood":
+ * • Legacy 4G Roaming & SMS-over-IMS: Some US carriers continued to encapsulate IS-637 payloads
+ *    inside SIP traffic on their 4G LTE networks to maintain backward compatibility with older SMS backends and numbering plans.
+ * • M2M and Legacy Equipment: Isolated private radio networks or older telemetry modules
+ *   still rely on the protocol during local testing or system migrations.
  */
 
 #include "config.h"
@@ -32,6 +55,7 @@
 #include <epan/tfs.h>
 #include <wsutil/array.h>
 
+#include "dissectors.h"
 #include "packet-gsm_sms.h"
 #include "packet-ansi_a.h"
 
@@ -3379,6 +3403,11 @@ proto_register_ansi_637(void)
             "ANSI IS-637-A Teleservice ID", proto_ansi_637_tele, FT_UINT16, BASE_DEC);
 }
 
+dissector_group_info_t proto_reg_group_ansi_637(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_MOBILE_2G_CDMA, "ansi_637_tele" };
+    return group_info;
+}
 
 void
 proto_reg_handoff_ansi_637(void)

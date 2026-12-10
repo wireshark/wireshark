@@ -23,6 +23,31 @@
  * Copyright 1998 Gerald Combs
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * ANSI A Interface (standardized as ANSI/TIA/EIA-634, later known as 3GPP2 IOS – Interoperability Specification,
+ * A.S0001 / A.S0011–A.S0017) is the telecommunications standard defining the signaling and bearer interfaces
+ * between the Base Station System (BSS) and the Mobile Switching Center (MSC) in CDMA cellular networks.
+ *
+ * A1 Interface (Signaling). Carries call control and mobility management signaling
+ * (such as call setup, handoffs, and registration) between the MSC and the
+ * Base Station Controller (BSC) over SS7/MTP or SIGTRAN.
+ * A2 / A5 Interfaces (Voice/Circuit Data). Carries the actual user voice traffic (PCM)
+ * and circuit-switched data between the MSC and the BSC/Selection Distribution Unit (SDU).
+ * A3 / A7 Interfaces (Soft Handoff). Connects multiple BSCs together so a CDMA phone can communicate
+ * with several cell towers simultaneously during a soft handoff without dropping the call.
+ * A8 / A9 / A10 / A11 Interfaces (Packet Data). Added in CDMA2000 (IOS) to connect the
+ * BSC/PCF (Packet Control Function) to the PDSN (Packet Data Serving Node), enabling mobile internet traffic.
+ *
+ * BSMAP (Base Station Management Application Part). Handles radio resource management,
+ * paging, and handoff coordination between the MSC and BSC.
+ *
+ * DTAP (Direct Transfer Application Part). Transparently passes call control and mobility messages
+ * directly between the MSC and the mobile phone (such as dialing a number or authentication challenges).
+ *
+ * Is It Still in Use?
+ * No, not on public commercial networks. Like the rest of the 2G/3G CDMA stack,
+ * the A-interface/IOS has been retired in favor of 4G S1 (S1-MME / S1-U) and 5G N2/N3 interfaces.
+ * It remains relevant mainly in protocol analyzers (Wireshark), telecom lab simulators, and legacy codebase maintenance.
  */
 
 #include "config.h"
@@ -36,6 +61,7 @@
 
 #include <wsutil/array.h>
 #include <wsutil/str_util.h>
+#include "dissectors.h"
 
 #include "packet-rtp.h"
 #include "packet-bssap.h"
@@ -12846,6 +12872,11 @@ proto_register_ansi_a(void)
     register_stat_tap_table_ui(&bsmap_stat_table);
 }
 
+dissector_group_info_t proto_reg_group_ansi_a(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_MOBILE_2G_CDMA, "ansi_a_bsmap" };
+    return group_info;
+}
 
 void
 proto_reg_handoff_ansi_a(void)

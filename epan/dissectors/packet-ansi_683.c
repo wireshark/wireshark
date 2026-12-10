@@ -14,6 +14,16 @@
  * Copyright 1998 Gerald Combs
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * ANSI IS-683 (also standardized as TIA/EIA-683 and 3GPP2 C.S0016) is the telecommunications specification
+ * for Over-the-Air Service Provisioning (OTASP) and Over-the-Air Parameter Administration (OTAPA) in CDMA networks.
+ * Unlike GSM devices that rely on a physical SIM card to store subscriber identity and network settings,
+ * early CDMA phones stored this data directly in the handset's internal memory (NAM – Number Assignment Module).
+ * IS-683 allowed carriers to remotely activate phones and update their network settings over the
+ *  cellular air interface without requiring a technician to physically plug the phone into a computer.
+ * ANSI IS-683 is virtually obsolete in live commercial networks.
+ * Because IS-683 was specifically designed to provision subscriber credentials and roaming lists (PRLs)
+ * onto CDMA handsets without physical SIM cards, the global shutdown of 2G/3G CDMA networks eliminated its primary purpose.
  */
 
 #include "config.h"
@@ -22,6 +32,7 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/tfs.h>
+#include "dissectors.h"
 
 void proto_register_ansi_683(void);
 void proto_reg_handoff_ansi_683(void);
@@ -3582,6 +3593,11 @@ proto_register_ansi_683(void)
     ansi_683_handle = register_dissector("ansi_683", dissect_ansi_683, proto_ansi_683);
 }
 
+dissector_group_info_t proto_reg_group_ansi_683(void)
+{
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_MOBILE_2G_CDMA, "ansi_683" };
+    return group_info;
+}
 
 void
 proto_reg_handoff_ansi_683(void)
