@@ -37,7 +37,7 @@ def _get_gob_capture_files() -> List[Path]:
     # capture file location ourselves.
     # This needs to be modified if the test or capture files are reorganized.
     gob_capture_dir = Path(__file__).parent.parent / "captures" / "gob"
-    return gob_capture_dir.glob("*.pcap*")
+    return sorted(gob_capture_dir.glob("*.pcap*"))
 
 
 def _get_gob_capture_files_names_only() -> List[str]:
