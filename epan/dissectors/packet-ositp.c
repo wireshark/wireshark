@@ -363,9 +363,7 @@ static const enum_val_t tsap_display_options[] = {
 
 typedef struct _cotp_flow_info_t {
   uint16_t ref; // The dst-ref of this flow
-  uint16_t frag_id;
   bool ref_set; // False if didn't get the CC/CR TPDU
-  bool last_fragment;
 } cotp_flow_info_t;
 
 typedef struct _cotp_conv_info_t {
@@ -404,84 +402,9 @@ static cotp_conv_info_t *get_cotp_conv_info(packet_info *pinfo)
   return conv_info;
 }
 
-static uint16_t get_cotp_frag_id(packet_info *pinfo, cotp_flow_info_t *flow_info, bool fragment)
-{
-  /* When using fragment_add_seq_next and there is a possibility of multiple
-   * TSDUs being completed in the same frame, each TSDU needs a unique ID/
-   * sequence number in order to properly retrieve the reassembly on the
-   * later passes. As COTP Class 0 doesn't provide that, we want to assign
-   * our own. If a TSDU doesn't complete in a frame, we need to keep using
-   * that ID in subsequent frames with TPDUs from the same conversation until
-   * it does. We also need to keep track of that ID in file scoped data so
-   * that we have it on the later, not necessarily sequential, passes.
-   *
-   * Cf. with epan/frame.h and with the streaming_data functions in
-   * epan/reassemble.h for other approaches with this same issue. */
-  uint16_t           frag_id;
-  unsigned           flow_index = 0;
-  bool               flow_first_seen = true;
-  wmem_list_t       *used_flow_list;
-  uint32_t          *prev_dst_ref;
-
-  /* Have we seen this COTP flow before on this frame?
-   * Using a list here is a bit of extra work that guards against
-   * unusual captures with multiple TCP/TPKT streams on the same
-   * frame (e.g., DVB-S2 GSE). */
-  used_flow_list = (wmem_list_t *)p_get_proto_data(pinfo->pool, pinfo, proto_cotp, 0);
-  if (!used_flow_list) {
-    used_flow_list = wmem_list_new(pinfo->pool);
-    p_add_proto_data(pinfo->pool, pinfo, proto_cotp, 0, used_flow_list);
-    wmem_list_append(used_flow_list, flow_info);
-  } else {
-    if (wmem_list_find(used_flow_list, flow_info)) {
-      flow_first_seen = false;
-    } else {
-      flow_index = wmem_list_count(used_flow_list);
-      wmem_list_append(used_flow_list, flow_info);
-    }
-  }
-  if (flow_first_seen) {
-    /* If this is the first time this COTP conversation has been
-     * seen in this frame on this pass, and last TPDU completed a
-     * TSDU, then we can reset the fragment number back to zero.
-     * (We don't really have to do this.) */
-    if (!flow_info->last_fragment) {
-      flow_info->frag_id = 0;
-    }
-
-    /* If this is the first sequential pass through the frame, then
-     * we save the fragment number for this converation. If not, we
-     * restore the conversation fragment number to what it was at
-     * this point in the first pass. */
-    prev_dst_ref = (uint32_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_cotp, flow_index);
-    if (!prev_dst_ref) {
-      /* Nothing was saved on the first pass for this flow (the passes
-       * saw different flows in this frame): keep the current id. */
-      if (!PINFO_FD_VISITED(pinfo)) {
-        prev_dst_ref = wmem_new(wmem_file_scope(), uint32_t);
-        *prev_dst_ref = flow_info->frag_id;
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_cotp, flow_index, prev_dst_ref);
-      }
-    } else {
-      flow_info->frag_id = *prev_dst_ref;
-    }
-  }
-  frag_id = flow_info->frag_id;
-  /* We update the conversation info frag id even on later passes, so
-   * that we only have to store as proto data the first fragment ID
-   * for the conversation. */
-  flow_info->last_fragment = fragment;
-  if (!fragment) {
-    flow_info->frag_id++;
-  }
-  return frag_id;
-}
-
-/* Keys for the proto data of a frame (the keys below COTP_KEY_DT_COUNT are
- * the flow indices used by get_cotp_frag_id()). */
+/* Keys for the proto data of a frame. */
 #define COTP_KEY_DT_COUNT   0x10000U /* pinfo->pool: class 0/1 DTs seen so far in this frame */
 #define COTP_KEY_DT_REF     0x20000U /* file scope: + index of the DT in the frame */
-#define COTP_KEY_EOT_COUNT  0x30000U /* pinfo->pool: map dst-ref -> TSDUs completed in this frame */
 
 typedef struct _cotp_dt_ref_t {
   uint16_t ref;
@@ -517,27 +440,6 @@ static void get_cotp_dt_ref(packet_info *pinfo, cotp_flow_info_t *flow_info,
   }
   *ref = saved->ref;
   *ref_set = saved->ref_set;
-}
-
-/* For classes 2-4 the dst-ref identifies the reassembly. If a frame holds
- * several TSDUs for the same dst-ref, the later ones get the number of TSDUs
- * already completed in this frame in the upper 16 bits so that each one has
- * its own reassembly. */
-static uint32_t get_cotp_frag_id_234(packet_info *pinfo, uint16_t dst_ref, bool fragment)
-{
-  wmem_map_t *eot_count;
-  unsigned    count;
-
-  eot_count = (wmem_map_t *)p_get_proto_data(pinfo->pool, pinfo, proto_cotp, COTP_KEY_EOT_COUNT);
-  if (!eot_count) {
-    eot_count = wmem_map_new(pinfo->pool, g_direct_hash, g_direct_equal);
-    p_add_proto_data(pinfo->pool, pinfo, proto_cotp, COTP_KEY_EOT_COUNT, eot_count);
-  }
-  count = GPOINTER_TO_UINT(wmem_map_lookup(eot_count, GUINT_TO_POINTER((unsigned)dst_ref)));
-  if (!fragment) {
-    wmem_map_insert(eot_count, GUINT_TO_POINTER((unsigned)dst_ref), GUINT_TO_POINTER(count + 1));
-  }
-  return ((uint32_t)(count & 0xFFFF) << 16) | dst_ref;
 }
 
 static char *print_tsap(wmem_allocator_t *scope, tvbuff_t *tvb, int offset, int length)
@@ -1222,16 +1124,14 @@ static int ositp_decode_DT(tvbuff_t *tvb, int offset, uint8_t li, uint8_t tpdu,
      * Note also that TP0 has no sequence number, and relies on
      *      the protocol atop which it runs to guarantee in-order delivery.
      *
-     * Class 2-4 should do something similar to Class 0/1 in obtaining a
-     * unique fragment id, if it's possible for more than one reassembly
-     * for a given dst_ref to complete in the same frame.
+     * The reassembly table is keyed by the addresses and ports (the TCP
+     * ports for RFC 1006, none atop CLNP) as well as the ID, which keeps
+     * apart the connections and their directions over TCP. Classes 2-4 add
+     * the dst-ref, which identifies the connection; classes 0 and 1 have
+     * one connection per TCP connection. The reassembly code tells apart
+     * several TSDUs with the same ID in a frame.
      */
-    uint32_t frag_id;
-    if (is_class_234) {
-        frag_id = get_cotp_frag_id_234(pinfo, (uint16_t)dst_ref, fragment);
-    } else {
-        frag_id = get_cotp_frag_id(pinfo, conv_info->fwd, fragment);
-    }
+    uint32_t frag_id = is_class_234 ? dst_ref : 0;
     fd_head = fragment_add_seq_next(&cotp_reassembly_table, next_tvb, 0, pinfo,
                                     frag_id, NULL, fragment_length, fragment);
     if (fd_head && fd_head->next) {
@@ -2638,7 +2538,7 @@ void proto_register_cotp(void)
    * different connections don't get assembled together.
    */
   reassembly_table_register(&cotp_reassembly_table,
-                        &addresses_reassembly_table_functions);
+                        &addresses_ports_reassembly_table_functions);
 }
 
 void proto_register_cltp(void)
