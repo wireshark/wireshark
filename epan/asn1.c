@@ -17,7 +17,6 @@
 #include <stdlib.h>
 #include <math.h>
 #include <errno.h>
-#include <fenv.h>
 
 #include <epan/packet.h>
 #include <wsutil/pint.h>
@@ -198,13 +197,6 @@ asn1_get_overflow(uint8_t first_octet, int S) {
   }
 }
 
-#ifdef _MSC_VER
-/* MSVC way of turning on floating point exceptions. */
-#pragma float_control(precise, on, push)
-#pragma float_control(except, on)
-#pragma fenv_access(on)
-#endif
-
 double asn1_get_real(const uint8_t *real_ptr, int len, int *err) {
   uint8_t octet;
   const uint8_t *p;
@@ -348,24 +340,14 @@ double asn1_get_real(const uint8_t *real_ptr, int len, int *err) {
       val = S * HUGE_VAL;
       *err = ERANGE;
     } else {
-#ifndef _MSC_VER
-      /* According to the C standard (7.6.1), #pragma STDC FENV_ACCESS ON can
-       * appear at the start of a compound statement (i.e., here), and then
-       * it is restored to its previous state. GCC doesn't support the pragma
-       * and will warn about an unknown pragma. Luckily it doesn't need it
-       * either, but some compilers might. */
-      DIAG_OFF(unknown-pragmas)
-      #pragma STDC FENV_ACCESS ON
-#endif
-      errno = 0;
-      feclearexcept(FE_ALL_EXCEPT);
+      /* S * N is always finite, so ldexp() overflows to +/-HUGE_VAL and
+       * underflows completely to (signed) zero. Check the result rather
+       * than errno or the floating point exception flags: ldexp() may or
+       * may not set errno, and <fenv.h> isn't available everywhere. */
       val = ldexp((double) S * N, exp);
-      if (errno || fetestexcept(FE_OVERFLOW | FE_UNDERFLOW)) {
+      if (isinf(val) || (N != 0 && val == 0)) {
         *err = ERANGE;
       }
-#ifndef _MSC_VER
-      DIAG_ON(unknown-pragmas)
-#endif
     }
   } else if (octet & 0x40) {  /* SpecialRealValue */
     switch (octet & 0x3F) {
@@ -397,10 +379,6 @@ double asn1_get_real(const uint8_t *real_ptr, int len, int *err) {
 
   return val;
 }
-
-#ifdef _MSC_VER
-#pragma float_control(pop)
-#endif
 
 /*
  * Editor modelines  -  https://www.wireshark.org/tools/modelines.html
