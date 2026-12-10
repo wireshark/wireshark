@@ -267,6 +267,7 @@ addresses_ports_reassembly_table_functions = {
 typedef struct _reassembled_key {
 	uint32_t id;
 	uint32_t frame;
+	uint32_t occ;
 } reassembled_key;
 
 static int
@@ -279,7 +280,8 @@ reassembled_equal(const void *k1, const void *k2)
 	 * We assume that the frame numbers are unlikely to be equal,
 	 * so we check them first.
 	 */
-	return key1->frame == key2->frame && key1->id == key2->id;
+	return key1->frame == key2->frame && key1->id == key2->id &&
+	       key1->occ == key2->occ;
 }
 
 static unsigned
@@ -295,6 +297,7 @@ reassembled_hash(const void *k)
 	wmem_strong_hash_init(&state);
 	wmem_strong_hash_add_uint32(&state, key->frame);
 	wmem_strong_hash_add_uint32(&state, key->id);
+	wmem_strong_hash_add_uint32(&state, key->occ);
 
 	return wmem_strong_hash_finish(&state);
 }
@@ -305,9 +308,133 @@ reassembled_key_free(void *ptr)
 	g_slice_free(reassembled_key, (reassembled_key *)ptr);
 }
 
+/*
+ * Occurrence counters.
+ *
+ * Completed reassemblies are found on later passes by the frame number and
+ * the ID passed in. Dissectors that reassemble streams (for example with
+ * fragment_add_seq_next()) often have one ID per stream, so a frame can hold
+ * fragments of more than one reassembly with the same ID: the end of one PDU
+ * and the start of the next, or several PDUs that all complete in the frame.
+ *
+ * To tell those apart, count the calls with each table and ID while a frame
+ * is dissected, and add the count to the key. As long as a dissector makes
+ * the same sequence of calls each time it dissects a frame, the n-th call
+ * on a later pass finds what the n-th call added on the first pass.
+ *
+ * The counts are kept per dissection, in a map allocated in pinfo->pool and
+ * found by the pool; a callback forgets the map when the pool is freed.
+ */
+typedef struct _reassembly_occ_key {
+	const reassembly_table *table;
+	uint32_t id;
+	bool end;
+} reassembly_occ_key;
+
+/*
+ * fragment_end_seq_next() adds no fragment, and dissectors often only call
+ * it on the first pass (e.g., when fragment_get() finds a reassembly in
+ * progress, which it never does on later passes). Count its calls apart from
+ * the calls that add fragments, and mark the key of the entry it adds, so
+ * that whether it is called does not change what the other calls find.
+ */
+#define REASSEMBLY_OCC_END 0x80000000U
+
+static GHashTable *reassembly_occ_pools;	/* wmem_allocator_t * -> wmem_map_t * */
+
+static unsigned
+reassembly_occ_key_hash(const void *k)
+{
+	const reassembly_occ_key *key = (const reassembly_occ_key *)k;
+
+	return g_direct_hash(key->table) ^ key->id ^ (key->end ? REASSEMBLY_OCC_END : 0);
+}
+
+static gboolean
+reassembly_occ_key_equal(const void *k1, const void *k2)
+{
+	const reassembly_occ_key *key1 = (const reassembly_occ_key *)k1;
+	const reassembly_occ_key *key2 = (const reassembly_occ_key *)k2;
+
+	return key1->table == key2->table && key1->id == key2->id &&
+	       key1->end == key2->end;
+}
+
+static bool
+reassembly_occ_pool_cb(wmem_allocator_t *allocator, wmem_cb_event_t event _U_,
+		       void *user_data _U_)
+{
+	if (reassembly_occ_pools) {
+		g_hash_table_remove(reassembly_occ_pools, allocator);
+	}
+	/* Unregister; we register again the next time a map is needed. */
+	return false;
+}
+
+static wmem_map_t *
+reassembly_occ_map(const packet_info *pinfo)
+{
+	wmem_map_t *map;
+
+	if (pinfo->pool == NULL) {
+		return NULL;
+	}
+	if (reassembly_occ_pools == NULL) {
+		reassembly_occ_pools = g_hash_table_new(g_direct_hash, g_direct_equal);
+	}
+	map = (wmem_map_t *)g_hash_table_lookup(reassembly_occ_pools, pinfo->pool);
+	if (map == NULL) {
+		map = wmem_map_new(pinfo->pool, reassembly_occ_key_hash,
+				   reassembly_occ_key_equal);
+		g_hash_table_insert(reassembly_occ_pools, pinfo->pool, map);
+		wmem_register_callback(pinfo->pool, reassembly_occ_pool_cb, NULL);
+	}
+	return map;
+}
+
+/*
+ * Return the number of earlier calls with this table and ID in the current
+ * dissection of the frame; if "advance" is true, count this call.
+ */
+static uint32_t
+reassembly_occ_work(const reassembly_table *table, const packet_info *pinfo,
+		    const uint32_t id, const bool end, const bool advance)
+{
+	wmem_map_t *map;
+	reassembly_occ_key key;
+	reassembly_occ_key *new_key;
+	uint32_t occ;
+
+	map = reassembly_occ_map(pinfo);
+	if (map == NULL) {
+		return 0;
+	}
+	key.table = table;
+	key.id = id;
+	key.end = end;
+	occ = GPOINTER_TO_UINT(wmem_map_lookup(map, &key));
+	if (advance) {
+		if (occ == 0) {
+			new_key = wmem_new(pinfo->pool, reassembly_occ_key);
+			*new_key = key;
+			wmem_map_insert(map, new_key, GUINT_TO_POINTER(1));
+		} else if (occ < REASSEMBLY_OCC_END - 1) {
+			wmem_map_insert(map, &key, GUINT_TO_POINTER(occ + 1));
+		}
+	}
+	return occ;
+}
+
+static uint32_t
+reassembly_occ(const reassembly_table *table, const packet_info *pinfo,
+	       const uint32_t id, const bool advance)
+{
+	return reassembly_occ_work(table, pinfo, id, false, advance);
+}
+
 /* --------------fragment_item functions ----------- */
 static fragment_item*
-new_fragment_item(uint32_t frame, uint32_t offset, uint32_t len)
+new_fragment_item(uint32_t frame, uint32_t offset, uint32_t len, uint32_t occ)
 {
 	fragment_item *fd;
 
@@ -318,6 +445,7 @@ new_fragment_item(uint32_t frame, uint32_t offset, uint32_t len)
 	fd->offset = offset;
 	fd->len = len;
 	fd->tvb_data = NULL;
+	fd->occ = occ;
 
 	return fd;
 }
@@ -662,11 +790,28 @@ fragment_get_reassembled_id(reassembly_table *table, const packet_info *pinfo,
 {
 	fragment_head *fd_head;
 	reassembled_key key;
+	uint32_t occ;
 
-	/* create key to search hash with */
+	/*
+	 * This is a lookup, so it doesn't count as a call. Find what the most
+	 * recent call with this ID in this frame added, or, if there was none
+	 * yet in this dissection of the frame, what the first one did. If
+	 * that has nothing, try the earlier calls.
+	 */
+	occ = reassembly_occ(table, pinfo, id, false);
+	if (occ > 0) {
+		occ--;
+	}
 	key.frame = pinfo->num;
 	key.id = id;
-	fd_head = (fragment_head *)g_hash_table_lookup(table->reassembled_table, &key);
+	for (;;) {
+		key.occ = occ;
+		fd_head = (fragment_head *)g_hash_table_lookup(table->reassembled_table, &key);
+		if (fd_head != NULL || occ == 0) {
+			break;
+		}
+		occ--;
+	}
 
 	return fd_head;
 }
@@ -1077,7 +1222,8 @@ fragment_unhash(reassembly_table *table, void *key)
  */
 static void
 fragment_reassembled(reassembly_table *table, fragment_head *fd_head,
-		     const packet_info *pinfo, const uint32_t id)
+		     const packet_info *pinfo, const uint32_t id,
+		     const uint32_t occ)
 {
 	reassembled_key *new_key;
 	fragment_item *fd;
@@ -1091,6 +1237,7 @@ fragment_reassembled(reassembly_table *table, fragment_head *fd_head,
 		new_key = g_slice_new(reassembled_key);
 		new_key->frame = pinfo->num;
 		new_key->id = id;
+		new_key->occ = occ;
 		reassembled_table_insert(table->reassembled_table, new_key, fd_head);
 	} else {
 		/*
@@ -1100,6 +1247,7 @@ fragment_reassembled(reassembly_table *table, fragment_head *fd_head,
 			new_key = g_slice_new(reassembled_key);
 			new_key->frame = fd->frame;
 			new_key->id = id;
+			new_key->occ = fd->occ;
 			reassembled_table_insert(table->reassembled_table, new_key, fd_head);
 		}
 	}
@@ -1115,7 +1263,8 @@ fragment_reassembled(reassembly_table *table, fragment_head *fd_head,
  */
 static void
 fragment_reassembled_single(reassembly_table *table, fragment_head *fd_head,
-			    const packet_info *pinfo, const uint32_t id)
+		     const packet_info *pinfo, const uint32_t id,
+		     const uint32_t occ)
 {
 	reassembled_key *new_key;
 	fragment_item *fd;
@@ -1129,6 +1278,7 @@ fragment_reassembled_single(reassembly_table *table, fragment_head *fd_head,
 		new_key = g_slice_new(reassembled_key);
 		new_key->frame = pinfo->num;
 		new_key->id = id;
+		new_key->occ = occ;
 		reassembled_table_insert(table->reassembled_table, new_key, fd_head);
 	} else {
 		/*
@@ -1138,6 +1288,7 @@ fragment_reassembled_single(reassembly_table *table, fragment_head *fd_head,
 			new_key = g_slice_new(reassembled_key);
 			new_key->frame = fd->frame;
 			new_key->id = id + fd->offset;
+			new_key->occ = fd->occ;
 			reassembled_table_insert(table->reassembled_table, new_key, fd_head);
 		}
 	}
@@ -1270,7 +1421,8 @@ static bool
 fragment_add_work(fragment_head *fd_head, tvbuff_t *tvb, const int offset,
 		 const packet_info *pinfo, const uint32_t frag_offset,
 		 const uint32_t frag_data_len, const bool more_frags,
-		 const uint32_t frag_frame, const bool allow_overlaps)
+		 const uint32_t frag_frame, const uint32_t occ,
+		 const bool allow_overlaps)
 {
 	fragment_item *fd;
 	fragment_item *fd_i;
@@ -1279,7 +1431,7 @@ fragment_add_work(fragment_head *fd_head, tvbuff_t *tvb, const int offset,
 	uint8_t *data;
 
 	/* create new fd describing this fragment */
-	fd = new_fragment_item(frag_frame, frag_offset, frag_data_len);
+	fd = new_fragment_item(frag_frame, frag_offset, frag_data_len, occ);
 
 	/*
 	 * Are we adding to an already-completed reassembly?
@@ -1791,7 +1943,7 @@ fragment_add_common(reassembly_table *table, tvbuff_t *tvb, const int offset,
 	}
 
 	if (fragment_add_work(fd_head, tvb, offset, pinfo, frag_offset,
-		frag_data_len, more_frags, frag_frame, false)) {
+		frag_data_len, more_frags, frag_frame, 0, false)) {
 		/*
 		 * Reassembly is complete.
 		 */
@@ -1863,6 +2015,7 @@ fragment_add_check_common(reassembly_table *table, tvbuff_t *tvb, const int offs
 	fragment_head *fd_head;
 	void *orig_key;
 	bool late_retransmission = false;
+	const uint32_t occ = reassembly_occ(table, pinfo, id, true);
 
 	/*
 	 * If this isn't the first pass, look for this frame in the table
@@ -1871,6 +2024,7 @@ fragment_add_check_common(reassembly_table *table, tvbuff_t *tvb, const int offs
 	if (pinfo->fd->visited) {
 		reass_key.frame = pinfo->num;
 		reass_key.id = id;
+		reass_key.occ = occ;
 		return (fragment_head *)g_hash_table_lookup(table->reassembled_table, &reass_key);
 	}
 
@@ -1883,12 +2037,16 @@ fragment_add_check_common(reassembly_table *table, tvbuff_t *tvb, const int offs
 		/* Check if there is completed reassembly reachable from fallback frame */
 		reass_key.frame = fallback_frame;
 		reass_key.id = id;
+		/* XXX - If more than one reassembly with this ID had a
+		 * fragment in the fallback frame, this finds the first. */
+		reass_key.occ = 0;
 		fd_head = (fragment_head *)g_hash_table_lookup(table->reassembled_table, &reass_key);
 		if (fd_head != NULL) {
 			/* Found completely reassembled packet, hash it with current frame number */
 			reassembled_key *new_key = g_slice_new(reassembled_key);
 			new_key->frame = pinfo->num;
 			new_key->id = id;
+			new_key->occ = occ;
 			reassembled_table_insert(table->reassembled_table, new_key, fd_head);
 			late_retransmission = true;
 		}
@@ -1920,7 +2078,7 @@ fragment_add_check_common(reassembly_table *table, tvbuff_t *tvb, const int offs
 			/*
 			 * Add this item to the table of reassembled packets.
 			 */
-			fragment_reassembled(table, fd_head, pinfo, id);
+			fragment_reassembled(table, fd_head, pinfo, id, occ);
 			return fd_head;
 		}
 		/*
@@ -1947,7 +2105,7 @@ fragment_add_check_common(reassembly_table *table, tvbuff_t *tvb, const int offs
 	}
 
 	if (fragment_add_work(fd_head, tvb, offset, pinfo, frag_offset,
-		frag_data_len, more_frags, pinfo->num, late_retransmission)) {
+		frag_data_len, more_frags, pinfo->num, occ, late_retransmission)) {
 		/* Nothing left to do if it was a late retransmission */
 		if (late_retransmission) {
 			return fd_head;
@@ -1968,7 +2126,7 @@ fragment_add_check_common(reassembly_table *table, tvbuff_t *tvb, const int offs
 		/*
 		 * Add this item to the table of reassembled packets.
 		 */
-		fragment_reassembled(table, fd_head, pinfo, id);
+		fragment_reassembled(table, fd_head, pinfo, id, occ);
 		return fd_head;
 	} else {
 		/*
@@ -2108,7 +2266,8 @@ fragment_defragment_and_free (fragment_head *fd_head, const packet_info *pinfo)
 static bool
 fragment_add_seq_work(fragment_head *fd_head, tvbuff_t *tvb, const int offset,
 		 const packet_info *pinfo, const uint32_t frag_number,
-		 const uint32_t frag_data_len, const bool more_frags)
+		 const uint32_t frag_data_len, const bool more_frags,
+		 const uint32_t occ)
 {
 	fragment_item *fd;
 	fragment_item *fd_i;
@@ -2134,7 +2293,7 @@ fragment_add_seq_work(fragment_head *fd_head, tvbuff_t *tvb, const int offset,
 
 
 	/* create new fd describing this fragment */
-	fd = new_fragment_item(pinfo->num, frag_number_work, frag_data_len);
+	fd = new_fragment_item(pinfo->num, frag_number_work, frag_data_len, occ);
 
 	/* fd_head->frame is the maximum of the frame numbers of all the
 	 * fragments added to the reassembly. */
@@ -2360,7 +2519,7 @@ fragment_add_seq_common(reassembly_table *table, tvbuff_t *tvb,
 			const uint32_t id, const void *data,
 			uint32_t frag_number, const uint32_t frag_data_len,
 			const bool more_frags, const uint32_t flags,
-			void * *orig_keyp)
+			const uint32_t occ, void * *orig_keyp)
 {
 	fragment_head *fd_head;
 	void *orig_key;
@@ -2457,7 +2616,7 @@ fragment_add_seq_common(reassembly_table *table, tvbuff_t *tvb,
 	}
 
 	if (fragment_add_seq_work(fd_head, tvb, offset, pinfo,
-				  frag_number, frag_data_len, more_frags)) {
+				  frag_number, frag_data_len, more_frags, occ)) {
 		/*
 		 * Reassembly is complete.
 		 */
@@ -2478,7 +2637,7 @@ fragment_add_seq(reassembly_table *table, tvbuff_t *tvb, const int offset,
 {
 	return fragment_add_seq_common(table, tvb, offset, pinfo, id, data,
 				       frag_number, frag_data_len,
-				       more_frags, flags, NULL);
+				       more_frags, flags, 0, NULL);
 }
 
 /*
@@ -2526,6 +2685,7 @@ fragment_add_seq_check_work(reassembly_table *table, tvbuff_t *tvb,
 	reassembled_key reass_key;
 	fragment_head *fd_head;
 	void *orig_key;
+	const uint32_t occ = reassembly_occ(table, pinfo, id, true);
 
 	/*
 	 * Have we already seen this frame?
@@ -2534,13 +2694,14 @@ fragment_add_seq_check_work(reassembly_table *table, tvbuff_t *tvb,
 	if (pinfo->fd->visited) {
 		reass_key.frame = pinfo->num;
 		reass_key.id = id;
+		reass_key.occ = occ;
 		return (fragment_head *)g_hash_table_lookup(table->reassembled_table, &reass_key);
 	}
 
 	fd_head = fragment_add_seq_common(table, tvb, offset, pinfo, id, data,
 					  frag_number, frag_data_len,
 					  more_frags,
-					  flags,
+					  flags, occ,
 					  &orig_key);
 	if (fd_head) {
 		/*
@@ -2557,7 +2718,7 @@ fragment_add_seq_check_work(reassembly_table *table, tvbuff_t *tvb,
 		/*
 		 * Add this item to the table of reassembled packets.
 		 */
-		fragment_reassembled(table, fd_head, pinfo, id);
+		fragment_reassembled(table, fd_head, pinfo, id, occ);
 		return fd_head;
 	} else {
 		/*
@@ -2683,6 +2844,7 @@ fragment_add_seq_single_work(reassembly_table *table, tvbuff_t *tvb,
 	fragment_head *fh, *new_fh;
 	fragment_item *fd, *prev_fd;
 	uint32_t frag_number, tmp_offset;
+	const uint32_t occ = reassembly_occ(table, pinfo, id, true);
 	/* Have we already seen this frame?
 	 * If so, look for it in the table of reassembled packets.
 	 * Note here we store in the reassembly table by the single sequence
@@ -2690,6 +2852,7 @@ fragment_add_seq_single_work(reassembly_table *table, tvbuff_t *tvb,
 	if (pinfo->fd->visited) {
 		reass_key.frame = pinfo->num;
 		reass_key.id = id;
+		reass_key.occ = occ;
 		fh = (fragment_head *)g_hash_table_lookup(table->reassembled_table, &reass_key);
 		return fh;
 	}
@@ -2872,7 +3035,7 @@ fragment_add_seq_single_work(reassembly_table *table, tvbuff_t *tvb,
 	fh = fragment_add_seq_common(table, tvb, offset, pinfo,
 					 id-frag_number, data,
 					 frag_number, frag_data_len,
-					 !last, 0, &orig_key);
+					 !last, 0, occ, &orig_key);
 	if (fh) {
 		/*
 		 * Reassembly is complete.
@@ -2888,7 +3051,7 @@ fragment_add_seq_single_work(reassembly_table *table, tvbuff_t *tvb,
 		/*
 		 * Add this item to the table of reassembled packets.
 		 */
-		fragment_reassembled_single(table, fh, pinfo, id-frag_number);
+		fragment_reassembled_single(table, fh, pinfo, id-frag_number, occ);
 		return fh;
 	} else {
 		/*
@@ -2959,6 +3122,9 @@ fragment_end_seq_next(reassembly_table *table, const packet_info *pinfo,
 	fragment_item *fd;
 	void *orig_key;
 	uint32_t max_offset = 0;
+	/* See REASSEMBLY_OCC_END. */
+	const uint32_t occ = REASSEMBLY_OCC_END |
+		reassembly_occ_work(table, pinfo, id, true, true);
 
 	/*
 	 * Have we already seen this frame?
@@ -2967,6 +3133,7 @@ fragment_end_seq_next(reassembly_table *table, const packet_info *pinfo,
 	if (pinfo->fd->visited) {
 		reass_key.frame = pinfo->num;
 		reass_key.id = id;
+		reass_key.occ = occ;
 		return (fragment_head *)g_hash_table_lookup(table->reassembled_table, &reass_key);
 	}
 
@@ -2992,11 +3159,12 @@ fragment_end_seq_next(reassembly_table *table, const packet_info *pinfo,
 		/*
 		 * Add this item to the table of reassembled packets.
 		 */
-		fragment_reassembled(table, fd_head, pinfo, id);
+		fragment_reassembled(table, fd_head, pinfo, id, occ);
 		if (fd_head->next != NULL) {
 			new_key = g_slice_new(reassembled_key);
 			new_key->frame = pinfo->num;
 			new_key->id = id;
+			new_key->occ = occ;
 			reassembled_table_insert(table->reassembled_table, new_key, fd_head);
 		}
 
@@ -3358,6 +3526,10 @@ reassembly_table_cleanup(void)
 {
 	g_list_foreach(reassembly_table_list, reassembly_table_free, NULL);
 	g_list_free(reassembly_table_list);
+	if (reassembly_occ_pools) {
+		g_hash_table_destroy(reassembly_occ_pools);
+		reassembly_occ_pools = NULL;
+	}
 }
 
 /* One instance of this structure is created for each pdu that spans across

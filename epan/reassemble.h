@@ -68,6 +68,9 @@ typedef struct _fragment_item {
     uint32_t  len;                    /**< Length in bytes of this fragment's payload. */
     uint32_t  flags;                  /**< Bitmask of FD_* flags describing the state and type of this fragment. */
     tvbuff_t* tvb_data;               /**< Tvbuff containing the raw bytes of this fragment. */
+    uint32_t  occ;                    /**< Number of earlier calls with the same table and ID in the same
+                                           frame when this fragment was added; distinguishes fragments of
+                                           different reassemblies with the same ID in one frame. */
 } fragment_item;
 
 
@@ -363,6 +366,20 @@ fragment_add_out_of_order(reassembly_table *table, tvbuff_t *tvb,
  * but other dissectors (e.g., atop UDP or Ethernet) will have to handle
  * that situation themselves.
  *
+ * @note On later passes, the completed reassembly is found by the frame
+ * number, the ID, and how many calls with this table and ID were already
+ * made while dissecting this frame: the n-th such call in a frame returns
+ * what the n-th call added its fragment to on the first pass. This lets a
+ * frame hold fragments of more than one reassembly with the same ID (e.g.,
+ * the end of one PDU and the start of the next, with a single ID for a
+ * stream). Dissectors should therefore call this function (or the other
+ * functions of this family that maintain a table of completed reassemblies)
+ * on every pass, in the same order and with the same IDs, rather than only
+ * on the first pass and fragment_get_reassembled_id() on later passes.
+ * In practice, if the ID is always unique in a frame this does not matter,
+ * but it is usually simpler code to always call this function instead of
+ * checking whether it is the first pass.
+ *
  * @param table The reassembly table to add the fragment to.
  * @param tvb The TVBuffer containing the fragment data.
  * @param offset The offset of the fragment within the TVBuffer.
@@ -390,6 +407,11 @@ fragment_add_check(reassembly_table *table, tvbuff_t *tvb, const int offset,
  * completed reassembly (reachable from fallback_frame), simply links this
  * packet into the list, updating the flags if necessary (however actual data
  * and reassembled in frame won't be modified).
+ *
+ * @note On later passes, call this in the same order as on the first pass;
+ * see fragment_add_check().
+ * If fallback_frame had fragments of more than one reassembly with this ID,
+ * the first of them is used.
  *
  * @param table The reassembly table where the fragment will be added.
  * @param tvb The TVBuffer containing the fragment data.
@@ -507,6 +529,9 @@ fragment_add_seq(reassembly_table *table, tvbuff_t *tvb, const int offset,
  * but other dissectors (e.g., atop UDP or Ethernet) will have to handle
  * that situation themselves.
  *
+ * @note On later passes, call this in the same order as on the first pass;
+ * see fragment_add_check().
+ *
  * @param table The reassembly table to use.
  * @param tvb The TVB containing the fragment data.
  * @param offset The offset of the fragment within the TVB.
@@ -565,6 +590,11 @@ fragment_add_seq_802_11(reassembly_table *table, tvbuff_t *tvb,
  * out of order reassembly preference is enabled), but other dissectors
  * will have to handle out of order fragments themselves, if possible.
  *
+ * @note The ID need not be unique for each reassembly; one ID for a
+ * stream is fine, even if a frame holds the end of one reassembly and the
+ * start of the next, or several complete ones. On later passes, call this
+ * in the same order as on the first pass; see fragment_add_check().
+ *
  * @param table The reassembly table.
  * @param tvb The TV buffer containing the fragment data.
  * @param offset The offset of the fragment within the TV buffer.
@@ -592,6 +622,9 @@ fragment_add_seq_next(reassembly_table *table, tvbuff_t *tvb, const int offset,
  * (RFC 4385), L2TPv2 (RFC 2661), L2TPv3 (RFC 3931), ATM, and Frame Relay.
  * It is guaranteed to reassemble a packet split up to "max_frags" in size,
  * but may manage to reassemble more in certain cases.
+ *
+ * @note On later passes, call this in the same order as on the first pass;
+ * see fragment_add_check().
  *
  * @param table The reassembly table where the fragment should be added.
  * @param tvb The TVBuffer containing the fragment data.
@@ -661,6 +694,13 @@ fragment_start_seq_check(reassembly_table *table, const packet_info *pinfo,
  * that no more fragments have to be added.
  * This is for fragments added with add_seq_next; it doesn't check for gaps,
  * and doesn't set datalen correctly for the fragment_add family.
+ *
+ * @note Calls to this are counted apart from the calls that add fragments
+ * when later passes look up completed reassemblies (see
+ * fragment_add_check()), so calling it only on the first pass does not
+ * change what the other calls find. If it is called on later passes, call
+ * it in the same order as on the first pass; it then returns the
+ * reassembly that it completed on the first pass.
  *
  * @param table The reassembly table where the fragment will be stored.
  * @param pinfo Information about the current packet.
@@ -811,6 +851,19 @@ fragment_get(reassembly_table *table, const packet_info *pinfo,
 /* The same for the reassemble table */
 /**
  * @brief Get the reassembled data for a given ID.
+ *
+ * Returns the completed reassembly that the most recent call with this table
+ * and ID in the current dissection of this frame (made with a function that
+ * maintains a table of completed reassemblies, such as fragment_add_check()
+ * or fragment_add_seq_next()) added its fragment to; if no such call was made
+ * yet in this dissection, the one that the first such call on the first pass
+ * added its fragment to. This does not count as a call.
+ *
+ * @warning If a frame can have fragments of more than one reassembly with
+ * the same ID (e.g., one ID for a stream), do not call this instead of the
+ * add function on later passes: it cannot tell which of them is wanted, and
+ * returns the first one each time. Call the add function on every pass
+ * instead; it returns the completed reassembly on later passes.
  *
  * @param table The reassembly table.
  * @param pinfo Packet information.

@@ -68070,8 +68070,8 @@ class TestDissectGbcs:
         '''General block transfer: three blocks with acknowledges are
         reassembled into the GBZ command of frame 32, a single block is
         dissected at once, a streaming block is not completed, and the
-        message that contains a block of its own message id on the second
-        pass is not dissected without end.'''
+        message that contains a block of its own message id is not
+        dissected without end.'''
         rows = self.gbcs_rows(cmd_tshark, capture_file, test_env,
                 'frame.number >= 28 && frame.number <= 36',
                 'gbcs_message.gbt_header.block_number',
@@ -68090,7 +68090,7 @@ class TestDissectGbcs:
             ['33', '1', '0', 'True', 'False', '0', '', '1', 'Response, ECS02 Set ESME Payment Mode to Credit'],
             ['34', '1', '0', 'False', 'True', '0', '', '', 'GBT block 1'],
             ['35', '1', '0', 'True', 'False', '0', '', '1', 'Response, CS06 Activate Firmware'],
-            ['36', '1,1', '0,0', 'True,False', 'False,False', '0,0', '36', '1', 'GBT block 1'],
+            ['36', '1,1', '0,0', 'True,False', 'False,False', '0,0', '', '1', 'GBT block 1'],
         ]
 
     def test_gbcs_tunnel(self, cmd_tshark, capture_file, test_env):
@@ -83306,12 +83306,12 @@ class TestDissectIdmp:
     def test_idmp_twopass_reassembly(self, cmd_tshark, capture_file, test_env):
         '''The review reproducer (capture idmp_twopass.pcap.gz): the final
         segment of the first PDU shares frame 5 with the first segment of
-        the second PDU, which completes in frame 6. On the second pass the
-        reassembly table gives frame 5 the head of the second PDU and
-        process_reassembled_data() returns NULL; that used to be passed to
-        the BER dissector. It now stops: the first pass reassembles both
-        PDUs, the second pass only the second.'''
-        for passes, frames in (((), '5\t9\n6\t9'), (('-2',), '6\t9')):
+        the second PDU, which completes in frame 6. The reassembly table
+        used to give frame 5 the head of the second PDU on the second pass,
+        and process_reassembled_data() returned NULL; that used to be passed
+        to the BER dissector. Each call now gets its own reassembly, so both
+        passes reassemble both PDUs.'''
+        for passes, frames in (((), '5\t9\n6\t9'), (('-2',), '5\t9\n6\t9')):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('idmp_twopass.pcap.gz'),
                     '-Y', 'idmp.reassembled.length',
