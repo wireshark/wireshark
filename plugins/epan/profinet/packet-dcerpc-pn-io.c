@@ -18153,6 +18153,7 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
     int         operation;
     int         direction;
     int         body_end = offset + u16BodyLength;
+    const char *rdcp_description;
     uint16_t    padding;
     uint16_t    payload_length;
     uint16_t    block_count = 0;
@@ -18162,6 +18163,7 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
     case 0x0510:
         operation = 0;
         direction = 0;
+        rdcp_description = "CIMDCPService Get Request";
         rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
                                         offset, u16BodyLength, ENC_NA);
         rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_get_req);
@@ -18169,6 +18171,7 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
     case 0x0511:
         operation = 0;
         direction = 1;
+        rdcp_description = "CIMDCPService Get Response";
         rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
                                         offset, u16BodyLength, ENC_NA);
         rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_get_rsp);
@@ -18176,6 +18179,7 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
     case 0x0512:
         operation = 1;
         direction = 0;
+        rdcp_description = "CIMDCPService Set Request";
         rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
                                         offset, u16BodyLength, ENC_NA);
         rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_set_req);
@@ -18183,6 +18187,7 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
     case 0x0513:
         operation = 1;
         direction = 1;
+        rdcp_description = "CIMDCPService Set Response";
         rdcp_item = proto_tree_add_item(tree, hf_pn_io_rdcp_block, tvb,
                                         offset, u16BodyLength, ENC_NA);
         rdcp_tree = proto_item_add_subtree(rdcp_item, ett_pn_io_rdcp_set_rsp);
@@ -18195,6 +18200,8 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
 
     proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_operation, tvb, offset, 0, operation);
     proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_direction, tvb, offset, 0, direction);
+    proto_item_set_text(rdcp_item, "%s", rdcp_description);
+    col_append_fstr(pinfo->cinfo, COL_INFO, ", %s", rdcp_description);
 
     proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_block_type, tvb, offset - 6, 2,
                         u16BlockType);
@@ -18243,6 +18250,8 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
 
             proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_selector_count, tvb,
                                 offset, 0, payload_length / 2);
+            proto_item_append_text(rdcp_item, ": %u selectors",
+                                   payload_length / 2);
             if (payload_length == 0) {
                 expert_add_info(pinfo, rdcp_item, &ei_pn_io_rdcp_selector_length);
                 return body_end;
@@ -18288,6 +18297,7 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
 
             proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_block_count, payload_tvb,
                                 0, 0, block_count);
+            proto_item_append_text(rdcp_item, ": %u DCP blocks", block_count);
         }
         else if (payload_length > 0) {
             dissect_pn_user_data(tvb, offset, pinfo, rdcp_tree, payload_length,
