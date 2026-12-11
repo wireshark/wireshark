@@ -18260,7 +18260,8 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
                 }
             }
         }
-        else if ((u16BlockType == 0x0512 || u16BlockType == 0x0513) &&
+        else if ((u16BlockType == 0x0511 || u16BlockType == 0x0512 ||
+                  u16BlockType == 0x0513) &&
                  payload_length > 0) {
             int payload_offset = 0;
 
@@ -18270,13 +18271,17 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
 
                 payload_offset = dissect_pn_dcp_block(
                     payload_tvb, payload_offset, pinfo, rdcp_tree, rdcp_item,
-                    PNDCP_SERVICE_ID_SET, u16BlockType == 0x0513);
+                    u16BlockType == 0x0511 ?
+                        PNDCP_SERVICE_ID_GET : PNDCP_SERVICE_ID_SET,
+                    u16BlockType == 0x0511 || u16BlockType == 0x0513);
                 block_count++;
 
                 if (payload_offset <= start_offset) {
                     expert_add_info_format(pinfo, rdcp_item, &ei_pn_io_rdcp_malformed,
-                        "RDCP Set %s DCP block parser made no progress",
-                        u16BlockType == 0x0513 ? "response" : "request");
+                        "RDCP %s %s DCP block parser made no progress",
+                        u16BlockType == 0x0511 ? "Get" : "Set",
+                        (u16BlockType == 0x0511 || u16BlockType == 0x0513) ?
+                            "response" : "request");
                     break;
                 }
             }
