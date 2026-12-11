@@ -147,6 +147,7 @@ typedef enum _spdu_data_type {
     SPDU_DATA_TYPE_STRING,
     SPDU_DATA_TYPE_STRINGZ,
     SPDU_DATA_TYPE_UINT_STRING,
+    SPDU_DATA_TYPE_DATA,
 } spdu_dt_t;
 
 typedef struct _spdu_signal_value_name_item {
@@ -722,8 +723,9 @@ update_spdu_signal_list(void *r, char **err) {
         g_strcmp0(rec->data_type, "uint_string") != 0 &&
         g_strcmp0(rec->data_type, "utf_string") != 0 &&
         g_strcmp0(rec->data_type, "utf_stringz") != 0 &&
-        g_strcmp0(rec->data_type, "utf_uint_string") != 0) {
-            *err = ws_strdup_printf("Currently the only supported data types are uint, int, float, string, stringz, uint_string, utf_string, utf_stringz, and utf_uint_string (ID: 0x%08x)", rec->id);
+        g_strcmp0(rec->data_type, "utf_uint_string") != 0 &&
+        g_strcmp0(rec->data_type, "data") != 0) {
+            *err = ws_strdup_printf("Currently the only supported data types are uint, int, float, string, stringz, uint_string, utf_string, utf_stringz, utf_uint_string and data (ID: 0x%08x)", rec->id);
         return false;
     }
 
@@ -810,6 +812,14 @@ update_spdu_signal_list(void *r, char **err) {
         if ((g_strcmp0(rec->data_type, "uint_string") == 0 || g_strcmp0(rec->data_type, "utf_uint_string") == 0) &&
             (rec->bitlength_encoded_type != 8) && (rec->bitlength_encoded_type != 16) && (rec->bitlength_encoded_type != 32) && (rec->bitlength_encoded_type != 64)) {
             *err = ws_strdup_printf("Data types uint_string and utf_uint_string only support Bitlength encoded with 8, 16, 32, or 64 bit since that defines the length of the length field (ID: 0x%08x)", rec->id);
+            return false;
+        }
+    }
+
+    /* data */
+    if (g_strcmp0(rec->data_type, "data") == 0) {
+        if (rec->bitlength_base_type != 8) {
+            *err = ws_strdup_printf("Data type data only support 8 bit Bitlength base type (ID: 0x%08x)", rec->id);
             return false;
         }
     }
@@ -995,6 +1005,11 @@ create_hf_entry(hf_register_info *dynamic_hf, unsigned i, uint32_t id, uint32_t 
             dynamic_hf[i].hfinfo.type = FT_UINT_STRING;
             break;
 
+        case SPDU_DATA_TYPE_DATA:
+            dynamic_hf[i].hfinfo.display = BASE_NONE;
+            dynamic_hf[i].hfinfo.type = FT_BYTES;
+            break;
+
         case SPDU_DATA_TYPE_NONE:
             /* do nothing */
             break;
@@ -1002,7 +1017,7 @@ create_hf_entry(hf_register_info *dynamic_hf, unsigned i, uint32_t id, uint32_t 
     }
 
     if (hf_type == HF_TYPE_RAW && vs != NULL) {
-        if (data_type == SPDU_DATA_TYPE_STRING || data_type == SPDU_DATA_TYPE_STRINGZ || data_type == SPDU_DATA_TYPE_UINT_STRING) {
+        if (data_type == SPDU_DATA_TYPE_STRING || data_type == SPDU_DATA_TYPE_STRINGZ || data_type == SPDU_DATA_TYPE_UINT_STRING || data_type == SPDU_DATA_TYPE_DATA) {
             ws_warning("Preference Error: Signal_PDU_signal_list Signal PDU ID: 0x%04x Signal Position: %d. String based types must not define values in Signal_PDU_signal_values!\n", id, pos);
         } else {
             dynamic_hf[i].hfinfo.strings = VALS64(vs);
@@ -1062,7 +1077,7 @@ post_update_spdu_signal_list_read_in_data(spdu_signal_list_uat_t *data, unsigned
                 item->name = wmem_strdup(wmem_epan_scope(), data[i].name);
                 item->pos = data[i].pos;
 
-                item->encoding = ENC_ASCII;
+                item->encoding = ENC_NA;
                 if (g_strcmp0("utf_string", data[i].data_type) == 0 ||
                     g_strcmp0("utf_stringz", data[i].data_type) == 0 ||
                     g_strcmp0("utf_uint_string", data[i].data_type) == 0) {
@@ -1092,6 +1107,8 @@ post_update_spdu_signal_list_read_in_data(spdu_signal_list_uat_t *data, unsigned
                     item->data_type = SPDU_DATA_TYPE_STRINGZ;
                 } else if (g_strcmp0("uint_string", data[i].data_type) == 0 || g_strcmp0("utf_uint_string", data[i].data_type) == 0) {
                     item->data_type = SPDU_DATA_TYPE_UINT_STRING;
+                } else if (g_strcmp0("data", data[i].data_type) == 0) {
+                    item->data_type = SPDU_DATA_TYPE_DATA;
                 } else {
                     item->data_type = SPDU_DATA_TYPE_NONE;
                 }
@@ -2358,6 +2375,10 @@ dissect_spdu_payload_signal(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         string_length = string_length * 8 - (int)item->bitlength_encoded_type;
         break;
 
+    case SPDU_DATA_TYPE_DATA:
+        proto_tree_add_item(tree, hf_id_effective, tvb, offset, signal_length, item->encoding);
+        break;
+
     case SPDU_DATA_TYPE_NONE:
         /* do nothing */
         break;
@@ -2725,7 +2746,7 @@ proto_register_signal_pdu(void) {
         UAT_FLD_DEC(spdu_signal_list, pos,                              "Signal Position",       "Position of signal (16bit dec, starting with 0)"),
         UAT_FLD_CSTRING(spdu_signal_list, name,                         "Signal Name",           "Name of signal (string)"),
         UAT_FLD_CSTRING(spdu_signal_list, filter_string,                "Filter String",         "Unique filter string that will be prepended with signal_pdu. (string)"),
-        UAT_FLD_CSTRING(spdu_signal_list, data_type,                    "Data Type",             "Data type (string), [uint|int|float|string|stringz|uint_string|utf8_string|utf8_stringz|utf8_uint_string]"),
+        UAT_FLD_CSTRING(spdu_signal_list, data_type,                    "Data Type",             "Data type (string), [uint|int|float|string|stringz|uint_string|utf8_string|utf8_stringz|utf8_uint_string|data]"),
         UAT_FLD_BOOL(spdu_signal_list, big_endian,                      "Big Endian?",           "Big Endian encoded [false|true]"),
         UAT_FLD_DEC(spdu_signal_list, bitlength_base_type,              "Bitlength base type",   "Bitlength base type (uint32 dec). The length of the original type or the length of a single character."),
         UAT_FLD_DEC(spdu_signal_list, bitlength_encoded_type,           "Bitlength enc. type",   "Bitlength encoded type (uint32 dec). The shortened length of uints or the total length of string/utf8_string or the length of the uint_string/utf8_uint_string length field."),
