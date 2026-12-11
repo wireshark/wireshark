@@ -286,11 +286,14 @@ void InPacketFindBar::executeFind()
 void InPacketFindBar::advanceSearch(bool backward)
 {
     const QString pattern = ui_->search_edit_->text();
+    bool searched = false;
     if (pattern != last_search_pattern_ || debounce_timer_->isActive()) {
         debounce_timer_->stop();
         performSearch();
+        searched = true;
     }
-    if (search_->matchCount() > 0) {
+    // A new search already selects the first match.
+    if (search_->matchCount() > 0 && !(searched && !backward)) {
         if (backward) {
             search_->findPrevious();
         } else {
@@ -303,7 +306,7 @@ void InPacketFindBar::advanceSearch(bool backward)
 
 void InPacketFindBar::updateFindButtonState()
 {
-    bool can_find = !ui_->search_edit_->text().trimmed().isEmpty();
+    bool can_find = !ui_->search_edit_->text().isEmpty();
     if (can_find && ui_->search_type_combo_->currentIndex() == 1) {
         const bool case_sensitive = ui_->case_checkbox_->isChecked();
         QRegularExpression::PatternOptions opts = QRegularExpression::NoPatternOption;
