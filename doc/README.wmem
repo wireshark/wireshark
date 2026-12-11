@@ -380,6 +380,15 @@ Note that regardless of the value of this variable, it will always be safe to
 call allocator-specific helpers functions. They are required to be safe no-ops
 if the allocator argument is of the wrong type.
 
+The hash functions used by wmem maps (and wmem_strong_hash() and the hash
+functions built on it) are seeded with random values when wmem is initialized,
+so that the same key hashes to different values in different runs. This keeps
+a capture file from being crafted so that many keys have the same hash. To
+reproduce a problem that depends on the hash values (e.g., slow dissection
+found by a fuzzer), set the WIRESHARK_HASH_SEED environment variable to an
+unsigned 32-bit integer; the seeds are then derived from it, and are the same
+in every run.
+
 4.4 Testing
 
 There is a simple test suite for wmem that lives in the file wmem_test.c and

@@ -771,6 +771,13 @@ backend is normally specified by the code. This is mainly useful to developers
 when testing or debugging. See __README.wmem__ in the source distribution for
 details.
 
+WIRESHARK_HASH_SEED::
+Setting this environment variable to an unsigned 32-bit integer makes the
+seeds of the hash functions used for internal tables the same in every run,
+instead of random. This is mainly useful to developers when reproducing
+problems that depend on the hash values. See __README.wmem__ in the source
+distribution for details.
+
 WIRESHARK_RUN_FROM_BUILD_DIRECTORY::
 This environment variable causes the plugins and other data files to be
 loaded from the build directory (where the program was compiled) rather

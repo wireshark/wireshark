@@ -10,6 +10,7 @@
  */
 #include "config.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include <glib.h>
@@ -26,6 +27,7 @@
 
 #include "wsutil/ws_assert.h"
 #include "wsutil/bits_ctz.h"
+#include "wsutil/strtoi.h"
 
 static uint32_t x; /* Used for universal integer hashing (see the HASH macro) */
 
@@ -38,15 +40,35 @@ static uint32_t postseed;
 void
 wmem_init_hashing(void)
 {
+    const char *seed_env;
+    uint32_t seed;
+    GRand *rand = NULL;
+
+    /* The seeds are random, so that a capture file cannot be crafted to
+     * make many keys hash the same. For reproducing problems (e.g., slow
+     * dissection found by a fuzzer), WIRESHARK_HASH_SEED fixes them. */
+    seed_env = getenv("WIRESHARK_HASH_SEED");
+    if (seed_env != NULL) {
+        if (ws_strtou32(seed_env, NULL, &seed)) {
+            rand = g_rand_new_with_seed(seed);
+        } else {
+            g_warning("Invalid WIRESHARK_HASH_SEED \"%s\" (must be an unsigned 32-bit integer); using a random seed", seed_env);
+        }
+    }
+
     /* Get a random odd integer to multiply the hash by. */
-    x = g_random_int();
+    x = rand ? g_rand_int(rand) : g_random_int();
     if ((x % 2) == 0)
         x += 1;
 
 #ifndef HAVE_XXHASH
-    preseed  = g_random_int();
+    preseed  = rand ? g_rand_int(rand) : g_random_int();
 #endif
-    postseed = g_random_int();
+    postseed = rand ? g_rand_int(rand) : g_random_int();
+
+    if (rand) {
+        g_rand_free(rand);
+    }
 }
 
 typedef struct _wmem_map_item_t {
