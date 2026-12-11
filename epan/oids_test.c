@@ -157,7 +157,7 @@ oids_test_2encoded_string_simple(void)
 
     len = oid_string2encoded(NULL, ex1.string, &encoded);
     g_assert_true(len == ex1.encoded_len);
-    g_assert_true(0 == memcmp(encoded, ex1.encoded, len));
+    g_assert_cmpmem(encoded, len, ex1.encoded, ex1.encoded_len);
     wmem_free(NULL, encoded);
 }
 
@@ -169,7 +169,7 @@ oids_test_2encoded_string_short(void)
 
     len = oid_string2encoded(NULL, ex4.string, &encoded);
     g_assert_true(len == ex4.encoded_len);
-    g_assert_true(0 == memcmp(encoded, ex4.encoded, len));
+    g_assert_cmpmem(encoded, len, ex4.encoded, ex4.encoded_len);
     wmem_free(NULL, encoded);
 }
 
@@ -181,7 +181,7 @@ oids_test_2encoded_string_long(void)
 
     len = oid_string2encoded(NULL, ex3.string, &encoded);
     g_assert_true(len == ex3.encoded_len);
-    g_assert_true(0 == memcmp(encoded, ex3.encoded, len));
+    g_assert_cmpmem(encoded, len, ex3.encoded, ex3.encoded_len);
     wmem_free(NULL, encoded);
 }
 
@@ -193,7 +193,7 @@ oids_test_2encoded_string_tooshort(void)
 
     len = oid_string2encoded(NULL, ex5.string, &encoded);
     g_assert_true(len == ex5.encoded_len);
-    g_assert_true(0 == memcmp(encoded, ex5.encoded, len));
+    g_assert_cmpmem(encoded, len, ex5.encoded, ex5.encoded_len);
     wmem_free(NULL, encoded);
 }
 
@@ -205,7 +205,7 @@ oids_test_2encoded_subids_simple(void)
 
     len = oid_subid2encoded(NULL, ex1.subids_len, ex1.subids, &encoded);
     g_assert_true(len == ex1.encoded_len);
-    g_assert_true(0 == memcmp(encoded, ex1.encoded, len));
+    g_assert_cmpmem(encoded, len, ex1.encoded, ex1.encoded_len);
     wmem_free(NULL, encoded);
 }
 
@@ -217,7 +217,7 @@ oids_test_2encoded_subids_bad(void)
 
     len = oid_subid2encoded(NULL, ex5.subids_len, ex5.subids, &encoded);
     g_assert_true(len == ex5.encoded_len);
-    g_assert_true(0 == memcmp(encoded, ex5.encoded, len));
+    g_assert_cmpmem(encoded, len, ex5.encoded, ex5.encoded_len);
     wmem_free(NULL, encoded);
 }
 
