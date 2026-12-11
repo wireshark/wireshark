@@ -1008,7 +1008,7 @@ quic_decrypt_header(tvbuff_t *tvb, unsigned pn_offset, quic_hp_cipher *hp_cipher
     tvb_memcpy(tvb, pkn_bytes, pn_offset, pkn_len);
     uint32_t pkt_pkn = 0;
     for (unsigned i = 0; i < pkn_len; i++) {
-        pkt_pkn |= (pkn_bytes[i] ^ mask[1 + i]) << (8 * (pkn_len - 1 - i));
+        pkt_pkn |= (uint32_t)(pkn_bytes[i] ^ mask[1 + i]) << (8 * (pkn_len - 1 - i));
     }
     *first_byte = packet0;
     *pn = pkt_pkn;
