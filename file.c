@@ -3389,9 +3389,9 @@ match_subtree_text(proto_node *node, void *data)
                 c_char = label_ptr[i];
                 c_char = g_ascii_toupper(c_char);
                 /* If c_match is non-zero, save candidate for retrying full match. */
-                if (c_match > 0 && i_restart == 0 && c_char == string[0])
+                if (c_match > 0 && i_restart == 0 && c_char == (uint8_t)string[0])
                     i_restart = i;
-                if (c_char == string[c_match]) {
+                if (c_char == (uint8_t)string[c_match]) {
                     c_match++;
                     if (c_match == string_len) {
                         mdata->frame_matched = true;
@@ -3482,9 +3482,9 @@ match_subtree_text_reverse(proto_node *node, void *data)
             c_char = label_ptr[i];
             c_char = g_ascii_toupper(c_char);
             /* If c_match is non-zero, save candidate for retrying full match. */
-            if (c_match > 0 && i_restart == 0 && c_char == string[0])
+            if (c_match > 0 && i_restart == 0 && c_char == (uint8_t)string[0])
                 i_restart = i;
-            if (c_char == string[c_match]) {
+            if (c_char == (uint8_t)string[c_match]) {
                 c_match++;
                 if (c_match == string_len) {
                     mdata->frame_matched = true;
@@ -3567,9 +3567,9 @@ match_summary_line(capture_file *cf, frame_data *fdata,
                     c_char = info_column[i];
                     c_char = g_ascii_toupper(c_char);
                     /* If c_match is non-zero, save candidate for retrying full match. */
-                    if (c_match > 0 && i_restart == 0 && c_char == string[0])
+                    if (c_match > 0 && i_restart == 0 && c_char == (uint8_t)string[0])
                         i_restart = i;
-                    if (c_char == string[c_match]) {
+                    if (c_char == (uint8_t)string[c_match]) {
                         c_match++;
                         if (c_match == string_len) {
                             result = MR_MATCHED;
