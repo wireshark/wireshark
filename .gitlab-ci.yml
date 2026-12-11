@@ -104,6 +104,12 @@ workflow:
   - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "daily"'
 .if-2x-daily-schedule:
   - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "2x-daily"'
+# Package jobs. Run on a periodic schedule, but allow manual jobs.
+# CI_PIPELINE_SOURCE is "api" when triggred from `glab ci run`, and "web"
+# when triggered from gitlab.com/wireshark/wireshark/-/pipelines/new
+.if-package-schedule:
+  - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "2x-daily"'
+  - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
 # Fuzz jobs. Care should be taken when changing this since the scheduler
 # often doesn't report errors.
 .if-fuzz-schedule:
@@ -180,7 +186,7 @@ workflow:
 
 .build-rpm:
   extends: .build-linux
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   before_script:
     # Hack to let ninja make full use of the system on Fedora and Rocky.
     - export RPM_BUILD_NCPUS=$(( $( getconf _NPROCESSORS_ONLN ) + 2 ))
@@ -199,7 +205,7 @@ workflow:
 
 .test-rpm:
   extends: .test-linux
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
 
 .build-windows:
   variables:
@@ -334,7 +340,7 @@ Source Package:
   stage: .pre
   rules:
     - !reference [.if-w-w-only-merged]
-    - !reference [.if-2x-daily-schedule]
+    - !reference [.if-package-schedule]
   script:
     - ../tools/make-version.py --set-release --wireshark-version-file=wireshark_version.txt --stratoshark-version-file=stratoshark_version.txt ..
     - printf "\e[0Ksection_start:%s:cmake_section[collapsed=true]\r\e[0KRunning CMake" "$( date +%s)"
@@ -367,7 +373,7 @@ Source Package:
 Linux x86_64 Package:
   extends: .build-ubuntu
   # rules: !reference [.if-w-w-only-merged]
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   script:
     # Wireshark only. Stratoshark should get its own installer.
     - cmake --preset=ninja_ccache $CMAKE_ARGS -DBUILD_stratoshark=OFF -DBUILD_strato=OFF ..
@@ -394,7 +400,7 @@ Plugin Config Test:
   needs:
     - job: 'Linux x86_64 Package'
   # rules: !reference [.if-w-w-only-merged]
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   before_script:
     - ls -l build/wireshark-*-linux-x86_64.sh
     - mkdir -p /opt/wireshark
@@ -425,7 +431,7 @@ Plugin Config Test:
 # Job to generate packages for Debian stable
 Debian Stable APT Package:
   extends: .build-linux
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   image: registry.gitlab.com/wireshark/wireshark-containers/debian-stable-dev
   script:
     - ln --symbolic --no-dereference --force packaging/debian
@@ -447,7 +453,7 @@ Debian Stable APT Package:
 
 Debian Stable APT Test:
   extends: .test-linux
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   image: registry.gitlab.com/wireshark/wireshark-containers/debian-stable-dev
   stage: test
   script:
@@ -540,7 +546,7 @@ Rocky Linux 10 RPM Test:
 
 Ubuntu APT Package:
   extends: .build-ubuntu
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   script:
     # build-ubuntu puts us in `build`.
     - cd ..
@@ -566,7 +572,7 @@ Ubuntu APT Package:
 
 Ubuntu APT Test:
   extends: .test-linux
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   image: registry.gitlab.com/wireshark/wireshark-containers/ubuntu-dev
   stage: test
   script:
@@ -578,7 +584,7 @@ Ubuntu APT Test:
 
 Arch Linux :
   extends: .build-linux
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   image: registry.gitlab.com/wireshark/wireshark-containers/arch-dev
   script:
     - COMMON_PACMAN_ARGS="--sync --refresh --sysupgrade --needed --noconfirm"
@@ -633,7 +639,7 @@ Arch Linux :
 Windows x64 Package:
   extends: .build-windows
   # rules: !reference [.if-w-w-only-merged]
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   tags:
     - wireshark-windows-x64-package
   environment:
@@ -698,7 +704,7 @@ Windows Arm64 Package:
     FALCO_PLUGIN_DIR: "$WIRESHARK_BASE_DIR/wireshark-arm64-libs/falcosecurity-plugins-2026-03-16-2-arm64-ws"
   extends: .build-windows
   # rules: !reference [.if-w-w-only-merged]
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   tags:
     - wireshark-windows-arm64-package
   environment:
@@ -757,7 +763,7 @@ Windows Arm64 Package:
 .Windows MinGW-w64 Package:
   extends: .build-mingw
   # rules: !reference [.if-w-w-only-merged]
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   script:
     - mingw64-cmake --preset=ninja_ccache -DFETCH_lua=Yes ..
     - ninja
@@ -773,7 +779,7 @@ macOS Universal Package:
   extends: .build-macos
   stage: build
   # rules: !reference [.if-w-w-only-merged]
-  rules: !reference [.if-2x-daily-schedule]
+  rules: !reference [.if-package-schedule]
   variables:
     CODE_SIGN_IDENTITY: "Wireshark Foundation"
   tags:
