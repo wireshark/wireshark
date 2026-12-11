@@ -12,6 +12,7 @@
 #include "config.h"
 
 #include <epan/packet.h>
+#include <epan/proto_data.h>
 #include <epan/reassemble.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
@@ -316,13 +317,28 @@ dissect_sndcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U
                                         pinfo, ((uint32_t)(addr_field & 0x0F) << 12) | npdu, NULL, segment, len, more_frags);
     else {
       uint32_t ack_id = 0x10000U | (addr_field & 0x0F);
+      unsigned pdu_idx;
+      bool     add;
 
-      if (!PINFO_FD_VISITED(pinfo) && first) {
-        tvbuff_t *stale = fragment_delete(&npdu_reassembly_table, pinfo, ack_id, NULL);
-        if (stale)
-          tvb_free(stale);
+      /* On later passes, make the same calls to fragment_add_seq_next()
+       * as on the first pass, so that each finds the reassembly that it
+       * added its segment to: record which segments of the frame were
+       * added, by their index in the frame. */
+      pdu_idx = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_sndcp, 0));
+      p_set_proto_data(pinfo->pool, pinfo, proto_sndcp, 0, GUINT_TO_POINTER(pdu_idx + 1));
+      if (!PINFO_FD_VISITED(pinfo)) {
+        if (first) {
+          tvbuff_t *stale = fragment_delete(&npdu_reassembly_table, pinfo, ack_id, NULL);
+          if (stale)
+            tvb_free(stale);
+        }
+        add = first || fragment_get(&npdu_reassembly_table, pinfo, ack_id, NULL);
+        if (add)
+          p_add_proto_data(wmem_file_scope(), pinfo, proto_sndcp, pdu_idx, GUINT_TO_POINTER(1));
+      } else {
+        add = p_get_proto_data(wmem_file_scope(), pinfo, proto_sndcp, pdu_idx) != NULL;
       }
-      if (PINFO_FD_VISITED(pinfo) || first || fragment_get(&npdu_reassembly_table, pinfo, ack_id, NULL))
+      if (add)
         fd_npdu  = fragment_add_seq_next(&npdu_reassembly_table, tvb, offset, pinfo,
                                          ack_id, NULL, len, more_frags);
     }
