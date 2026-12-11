@@ -255,7 +255,8 @@ static void fill_alert_config(SnortConfig_t *snort_config, Alert_t *alert)
   Case-insensitive comparison - need to look at each byte and compare uppercase version */
 static bool content_compare_case_sensitive(const uint8_t* memory, const char* target, unsigned length)
 {
-    return (memcmp(memory, target, length) == 0);
+    /* memory can be NULL for empty content (tvb_get_ptr() with length 0) */
+    return (length == 0 || memcmp(memory, target, length) == 0);
 }
 
 static bool content_compare_case_insensitive(const uint8_t* memory, const char* target, unsigned length)
