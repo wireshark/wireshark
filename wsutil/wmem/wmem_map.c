@@ -10,6 +10,8 @@
  */
 #include "config.h"
 
+#include <string.h>
+
 #include <glib.h>
 
 #ifdef HAVE_XXHASH
@@ -679,6 +681,39 @@ wmem_strong_hash(const uint8_t *buf, const size_t len)
     hash ^= (hash >> 11);
     return (hash + (hash << 15));
 #endif /* HAVE_XXHASH */
+}
+
+void
+wmem_strong_hash_add_slow(wmem_strong_hash_state *state, const void *buf, const size_t len)
+{
+    uint32_t data_hash;
+
+    if (len > WMEM_STRONG_HASH_BUF_LEN / 2) {
+        /* Add the hash of long data instead of the data. (The caller adds
+         * the length of variable-length data first, which tells this apart
+         * from data that happens to have the same bytes as the hash.) */
+        data_hash = wmem_strong_hash((const uint8_t *)buf, len);
+        wmem_strong_hash_add(state, &data_hash, sizeof(data_hash));
+        return;
+    }
+
+    if (len > WMEM_STRONG_HASH_BUF_LEN - state->len) {
+        /* Replace what is buffered by its hash. */
+        data_hash = wmem_strong_hash(state->buf, state->len);
+        memcpy(state->buf, &data_hash, sizeof(data_hash));
+        state->len = sizeof(data_hash);
+    }
+
+    if (len > 0) {
+        memcpy(state->buf + state->len, buf, len);
+        state->len += len;
+    }
+}
+
+uint32_t
+wmem_strong_hash_finish(const wmem_strong_hash_state *state)
+{
+    return wmem_strong_hash(state->buf, state->len);
 }
 
 unsigned

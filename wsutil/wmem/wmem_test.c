@@ -903,6 +903,59 @@ equal_val_map(void * key _U_, void * val, void * user_data)
     return val == user_data;
 }
 
+static uint32_t
+wmem_test_strong_hash_key(const uint8_t *data, size_t data_len, uint32_t id)
+{
+    wmem_strong_hash_state state;
+    unsigned i;
+
+    wmem_strong_hash_init(&state);
+    wmem_strong_hash_add_uint32(&state, id);
+    /* Add enough fields that the buffer has to be hashed and replaced. */
+    for (i = 0; i < 8; i++) {
+        wmem_strong_hash_add_uint32(&state, (uint32_t)data_len);
+        wmem_strong_hash_add(&state, data, data_len);
+    }
+    return wmem_strong_hash_finish(&state);
+}
+
+static void
+wmem_test_strong_hash_state(void)
+{
+    uint8_t  data1[200], data2[200];
+    wmem_strong_hash_state state1, state2;
+    unsigned i;
+
+    for (i = 0; i < sizeof(data1); i++) {
+        data1[i] = data2[i] = (uint8_t)g_test_rand_int();
+    }
+
+    /* Nothing added: the hash of no bytes. */
+    wmem_strong_hash_init(&state1);
+    g_assert_true(wmem_strong_hash_finish(&state1) == wmem_strong_hash(data1, 0));
+
+    /* A key that fits in the buffer is hashed with one call. */
+    wmem_strong_hash_init(&state1);
+    wmem_strong_hash_add(&state1, data1, 10);
+    wmem_strong_hash_add(&state1, data1 + 10, 20);
+    g_assert_true(wmem_strong_hash_finish(&state1) == wmem_strong_hash(data1, 30));
+
+    /* Equal keys hash the same, whether short or long, and the long data
+     * (in other buffers) is hashed by its contents. */
+    for (i = 0; i <= sizeof(data1); i += 25) {
+        g_assert_true(wmem_test_strong_hash_key(data1, i, 7) ==
+                      wmem_test_strong_hash_key(data2, i, 7));
+    }
+
+    wmem_strong_hash_init(&state1);
+    wmem_strong_hash_init(&state2);
+    for (i = 0; i < 40; i++) {
+        wmem_strong_hash_add_uint32(&state1, i);
+        wmem_strong_hash_add_uint32(&state2, i);
+    }
+    g_assert_true(wmem_strong_hash_finish(&state1) == wmem_strong_hash_finish(&state2));
+}
+
 static void
 wmem_test_map(void)
 {
@@ -1481,6 +1534,7 @@ main(int argc, char **argv)
     g_test_add_func("/wmem/datastruct/array",  wmem_test_array);
     g_test_add_func("/wmem/datastruct/list",   wmem_test_list);
     g_test_add_func("/wmem/datastruct/map",    wmem_test_map);
+    g_test_add_func("/wmem/datastruct/strong_hash_state", wmem_test_strong_hash_state);
     g_test_add_func("/wmem/datastruct/queue",  wmem_test_queue);
     g_test_add_func("/wmem/datastruct/stack",  wmem_test_stack);
     g_test_add_func("/wmem/datastruct/strbuf", wmem_test_strbuf);

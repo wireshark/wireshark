@@ -12,6 +12,8 @@
 #ifndef __WMEM_MAP_H__
 #define __WMEM_MAP_H__
 
+#include <string.h>
+
 #include <glib.h>
 
 #include "wmem_core.h"
@@ -312,6 +314,116 @@ wmem_map_destroy(wmem_map_t *map, bool free_keys, bool free_values);
 WS_DLL_PUBLIC
 uint32_t
 wmem_strong_hash(const uint8_t *buf, const size_t len);
+
+/** Number of bytes a wmem_strong_hash_state buffers. */
+#define WMEM_STRONG_HASH_BUF_LEN 128
+
+/**
+ * @brief State for computing wmem_strong_hash() of a key with several fields.
+ *
+ * Hash functions for keys made of several fields (addresses, ports, IDs)
+ * can add each field with wmem_strong_hash_add() and get the hash with
+ * wmem_strong_hash_finish(), instead of mixing the fields with an unseeded
+ * hash, which lets a capture file be crafted with many keys that hash the
+ * same. The fields are buffered, so that a key of up to
+ * WMEM_STRONG_HASH_BUF_LEN bytes is hashed with a single call to
+ * wmem_strong_hash(). Allocate the state on the stack.
+ *
+ * The bytes added must identify the key unambiguously: add fixed-size
+ * fields as they are, but precede variable-length data with its length.
+ */
+typedef struct {
+    size_t  len;                            /**< Number of bytes buffered */
+    uint8_t buf[WMEM_STRONG_HASH_BUF_LEN];  /**< Buffered bytes */
+} wmem_strong_hash_state;
+
+/**
+ * @brief Initialize a wmem_strong_hash_state.
+ *
+ * @param state The state to initialize.
+ */
+static inline void
+wmem_strong_hash_init(wmem_strong_hash_state *state)
+{
+    state->len = 0;
+}
+
+/**
+ * @brief Add bytes that do not fit in the buffer, or long data.
+ *
+ * Called by wmem_strong_hash_add(); don't call this directly.
+ *
+ * @param state The state, initialized with wmem_strong_hash_init().
+ * @param buf The bytes to add (does not have to be aligned).
+ * @param len The number of bytes to add.
+ */
+WS_DLL_PUBLIC
+void
+wmem_strong_hash_add_slow(wmem_strong_hash_state *state, const void *buf, const size_t len);
+
+/**
+ * @brief Add bytes to a key being hashed with a wmem_strong_hash_state.
+ *
+ * @param state The state, initialized with wmem_strong_hash_init().
+ * @param buf The bytes to add (does not have to be aligned).
+ * @param len The number of bytes to add.
+ */
+static inline void
+wmem_strong_hash_add(wmem_strong_hash_state *state, const void *buf, const size_t len)
+{
+    /* Inline the common case: short data that fits in the buffer.
+     *
+     * XXX - In a profile of TShark reading a capture of many short TCP
+     * connections and fragmented UDP datagrams, the strong hashes of
+     * conversation and reassembly keys took about 3% of the time, almost
+     * half of which was the memcpy() here, and a third XXH3 itself.
+     * With _FORTIFY_SOURCE, as in most distribution builds, the memcpy()
+     * is a call to __memcpy_chk() even when the length is a constant,
+     * because the offset into the buffer is not known at compile time;
+     * copying addresses with a constant length (4 or 16 bytes) gains
+     * little. Possible improvements, if this matters:
+     * - Copy with __builtin_memcpy(), which is not checked, but is safe
+     *   after the check below. This makes hashing a key of a 32-bit ID,
+     *   two ports and two IPv4 or IPv6 addresses about 4 ns (25%) faster.
+     * - Define XXH_INLINE_ALL and include xxhash.h in wmem_map.c, so that
+     *   XXH3 is inlined into wmem_strong_hash() instead of called through
+     *   the shared library, which lets it specialize for short lengths.
+     */
+    if (len <= WMEM_STRONG_HASH_BUF_LEN / 2 &&
+        len <= WMEM_STRONG_HASH_BUF_LEN - state->len) {
+        if (len > 0) {
+            memcpy(state->buf + state->len, buf, len);
+            state->len += len;
+        }
+    } else {
+        wmem_strong_hash_add_slow(state, buf, len);
+    }
+}
+
+/**
+ * @brief Add a 32-bit integer to a key being hashed.
+ *
+ * @param state The state, initialized with wmem_strong_hash_init().
+ * @param val The value to add.
+ */
+static inline void
+wmem_strong_hash_add_uint32(wmem_strong_hash_state *state, const uint32_t val)
+{
+    wmem_strong_hash_add(state, &val, sizeof(val));
+}
+
+/**
+ * @brief Get the hash of the bytes added to a wmem_strong_hash_state.
+ *
+ * Like wmem_strong_hash(), the hash value uses a random seed generated on
+ * wmem initialization.
+ *
+ * @param state The state.
+ * @return The hash value.
+ */
+WS_DLL_PUBLIC
+uint32_t
+wmem_strong_hash_finish(const wmem_strong_hash_state *state);
 
  /**
  * @brief Secure hash function for string keys using wmem_strong_hash.
