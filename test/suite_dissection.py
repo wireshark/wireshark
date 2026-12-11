@@ -5881,6 +5881,48 @@ class TestDissectTns:
             ['', '0x00000003', '67747269642d31', '627175616c2d31', '', ''],
         ], rows
 
+    def test_tns_oci_tpc(self, cmd_tshark, capture_file, test_env):
+        '''An OCI client's two-phase commit calls and their replies are
+        read in the native form, on 10g and on 11g.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_oci_tpc.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'tns.data_tpc.format_id || tns.data_tpc.app_value || tns.data_tpc.state',
+            '-T', 'fields',
+            '-e', 'frame.number',
+            '-e', 'tns.data_tpc.switch_op',
+            '-e', 'tns.data_tpc.change_op',
+            '-e', 'tns.data_tpc.format_id',
+            '-e', 'tns.data_tpc.gtrid',
+            '-e', 'tns.data_tpc.bqual',
+            '-e', 'tns.data_tpc.timeout',
+            '-e', 'tns.data_tpc.state',
+            '-e', 'tns.data_tpc.app_value',
+            '-e', 'tns.data_tpc.context',
+            '-e', 'tns.data_tpc.internal_name',
+            '-e', 'tns.data_tpc.external_name',
+            '-e', '_ws.malformed',
+            '-e', '_ws.expert',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        # each context is the 168 bytes 11g returned
+        for row in rows:
+            if row[9]:
+                assert len(row[9]) == 2 * 168, row
+                row[9] = 'ctx'
+        assert rows == [
+            ['5', '0x00000001', '', '1001', '317472', '62716c', '60', '', '0', '', '', '', '', ''],
+            ['6', '', '0x00000003', '1001', '317472', '62716c', '0', '0', '', 'ctx', '', '', '', ''],
+            ['11', '0x00000001', '', '1001', '317472', '62716c', '60', '', '0', '', '', '', '', ''],
+            ['12', '', '', '', '', '', '', '', '0', 'ctx', '', '', '', ''],
+            ['13', '0x00000002', '', '1003', '337472', '62716c', '0', '', '0', 'ctx', '', '', '', ''],
+            ['14', '', '0x00000003', '1001', '317472', '62716c', '0', '0', '', 'ctx', '', '', '', ''],
+            ['15', '', '', '', '', '', '', '1', '', '', '', '', '', ''],
+            ['16', '', '0x00000001', '1001', '317472', '62716c', '0', '2', '', 'ctx', '', '', '', ''],
+            ['17', '0x00000001', '', '1518', '7470636e616d65732d6774726964', '6271', '60', '', '0', '', 'INTNAME_I',
+             'EXTNAME_E', '', ''],
+        ], rows
+
     def test_tns_session_release(self, cmd_tshark, capture_file, test_env):
         '''A DRCP session release carries a tag and a release mode.'''
         stdout = subprocess.check_output((cmd_tshark,
