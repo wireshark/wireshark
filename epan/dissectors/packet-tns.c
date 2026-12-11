@@ -104,6 +104,7 @@ void proto_register_tns(void);
 #define TNS_RCAP_TZ             1
 #define TNS_RCAP_LEN_TZ_FILE    7
 #define TNS_FV_10_2             4   /* older than any python-oracledb names */
+#define TNS_FV_11_1             5
 #define TNS_FV_11_2             6
 #define TNS_FV_12_1             7
 #define TNS_FV_12_2             8
@@ -890,6 +891,7 @@ static const value_string tns_command_types[] = {
 
 static const value_string tns_field_versions[] = {
 	{TNS_FV_10_2,       "10.2"},
+	{TNS_FV_11_1,       "11.1"},
 	{TNS_FV_11_2,       "11.2"},
 	{TNS_FV_12_1,       "12.1"},
 	{TNS_FV_12_2,       "12.2"},
@@ -4656,8 +4658,8 @@ static int dissect_tns_aq_array_call(tvbuff_t *tvb, packet_info *pinfo, proto_tr
 }
 
 /* Decode a name of a transaction switch: its bytes as they are, len of
- * them, or in the native form behind their own length byte, where len
- * gives the most they could take. Returns the new offset. */
+ * them, or behind their own length byte, as the native form and from
+ * 12.1 the thin one write it. Returns the new offset. */
 static int dissect_tns_tpc_name(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int hf,
 		int len, bool counted)
 {
@@ -4725,9 +4727,9 @@ static int dissect_tns_tpc_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 		tns_aq_ptr(tvb, &offset, &form);
 		tns_aq_ptr(tvb, &offset, &form);
 		tns_aq_ptr(tvb, &offset, &form);
-		/* the names came with 11g: a 10g switch has neither them nor
+		/* the names came with 11.1: a 10g switch has neither them nor
 		 * their pointers and lengths */
-		if ( fv == 0 || fv >= TNS_FV_11_2 )
+		if ( fv == 0 || fv >= TNS_FV_11_1 )
 		{
 			int_ptr = tns_aq_ptr(tvb, &offset, &form);
 			int_len = tns_aq_len(tvb, &offset, &form);
@@ -4766,15 +4768,32 @@ static int dissect_tns_tpc_call(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 	}
 	if ( func == TTI_TPC_TXN_SWITCH )
 	{
+		bool counted = form.native;
+
 		start = offset;
 		v = tns_aq_int(tvb, &offset, &form, 4);
 		proto_tree_add_uint(tree, hf_tns_data_tpc_app_value, tvb, start, offset - start, v);
+		/* A thin client sends the names' bytes as they are to 11g. From
+		 * 12.1 the server waits for each behind its length; python-oracledb
+		 * still sends them as they are, and the switch stalls. Both are
+		 * told by the bytes left: as they are, the names take their
+		 * lengths and no more. */
+		if ( !form.native && (fv == 0 || fv >= TNS_FV_12_1) )
+		{
+			int64_t raw = 0;
+
+			if ( int_ptr && int_len > 0 )
+				raw += int_len;
+			if ( ext_ptr && ext_len > 0 )
+				raw += ext_len;
+			counted = tvb_reported_length_remaining(tvb, offset) > raw;
+		}
 		if ( int_ptr && int_len > 0 )
 			offset = dissect_tns_tpc_name(tvb, pinfo, tree, offset, hf_tns_data_tpc_internal_name,
-				int_len, form.native);
+				int_len, counted);
 		if ( ext_ptr && ext_len > 0 )
 			offset = dissect_tns_tpc_name(tvb, pinfo, tree, offset, hf_tns_data_tpc_external_name,
-				ext_len, form.native);
+				ext_len, counted);
 	}
 	return offset;
 }

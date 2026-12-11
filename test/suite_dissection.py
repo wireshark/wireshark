@@ -5881,6 +5881,28 @@ class TestDissectTns:
             ['', '0x00000003', '67747269642d31', '627175616c2d31', '', ''],
         ], rows
 
+    def test_tns_tpc_names(self, cmd_tshark, capture_file, test_env):
+        '''A thin transaction switch carries its names from 11.1, their
+        bytes as they are to 11g; from 12.1 each behind its length, or as
+        they are, as python-oracledb sends them.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_tpc_names.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'tns.data_tpc.format_id',
+            '-T', 'fields',
+            '-e', 'frame.number',
+            '-e', 'tns.data_tpc.gtrid',
+            '-e', 'tns.data_tpc.app_value',
+            '-e', 'tns.data_tpc.internal_name',
+            '-e', 'tns.data_tpc.external_name',
+            '-e', '_ws.malformed',
+            '-e', '_ws.expert',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert rows == [
+            [n, '67747269642d31', '0', 'INTERNAL_1', 'EXTERNAL_1', '', ''] for n in ('2', '4', '6', '8')
+        ], rows
+
     def test_tns_oci_tpc(self, cmd_tshark, capture_file, test_env):
         '''An OCI client's two-phase commit calls and their replies are
         read in the native form, on 10g and on 11g.'''
