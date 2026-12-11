@@ -369,10 +369,13 @@ static oscore_context_t * oscore_find_context(oscore_info_t *info) {
     unsigned i;
 
     for (i = 0; i < num_oscore_contexts; i++) {
+        /* The IDs may be empty, in which case the data pointers can be NULL. */
         if ((info->kid_len == oscore_contexts[i].sender_id->len) &&
-                memcmp(oscore_contexts[i].sender_id->data, info->kid, info->kid_len) == 0 &&
+                (info->kid_len == 0 ||
+                 memcmp(oscore_contexts[i].sender_id->data, info->kid, info->kid_len) == 0) &&
                 (info->kid_context_len == oscore_contexts[i].id_context->len) &&
-                memcmp(oscore_contexts[i].id_context->data, info->kid_context, info->kid_context_len) == 0) {
+                (info->kid_context_len == 0 ||
+                 memcmp(oscore_contexts[i].id_context->data, info->kid_context, info->kid_context_len) == 0)) {
             return &oscore_contexts[i];
         }
     }
@@ -418,11 +421,16 @@ oscore_create_nonce(uint8_t *out,
 
     /* Step 1 */
     DISSECTOR_ASSERT(piv_len <= OSCORE_PIV_MAX_LEN);
-    memcpy(&piv_extended[aead_props->iv_len - piv_len], piv, piv_len);
+    if (piv_len) {
+        memcpy(&piv_extended[aead_props->iv_len - piv_len], piv, piv_len);
+    }
 
     /* Step 2 */
     DISSECTOR_ASSERT(piv_generator->len <= aead_props->iv_len - 6);
-    memcpy(&piv_extended[aead_props->iv_len - OSCORE_PIV_MAX_LEN - piv_generator->len], piv_generator->data, piv_generator->len);
+    /* The ID is often empty, in which case its data pointer can be NULL. */
+    if (piv_generator->len) {
+        memcpy(&piv_extended[aead_props->iv_len - OSCORE_PIV_MAX_LEN - piv_generator->len], piv_generator->data, piv_generator->len);
+    }
 
     /* Step 3 */
     piv_extended[0] = piv_generator->len;
