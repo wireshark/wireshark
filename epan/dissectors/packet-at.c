@@ -2566,6 +2566,11 @@ static int dissect_at(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void*
     /* Copy the frame once (the commands below index into it), plus an
      * upper-cased copy; copying per command is quadratic. */
     copy_len = tvb_reported_length(tvb);
+    /* The reported length comes from the capture file and can be far
+     * larger than the captured data. Check that the bytes exist before
+     * allocating, so a truncated frame throws here instead of after a
+     * huge allocation. */
+    tvb_ensure_bytes_exist64(tvb, 0, copy_len);
     raw_buf = (uint8_t *)wmem_alloc(pinfo->pool, (size_t)copy_len + 1);
     tvb_memcpy(tvb, raw_buf, 0, copy_len);
     raw_buf[copy_len] = '\0';
