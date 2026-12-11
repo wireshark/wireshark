@@ -151951,6 +151951,30 @@ class TestDissectSmbDirect:
         assert self.fields(cmd_tshark, capture_file, test_env, 'iwarp_ddp && !smb_direct',
                            'frame.number') == ['66', '67']
 
+    def test_smb_direct_several_messages_in_frame(self, cmd_tshark, capture_file, test_env):
+        '''smb_direct_multi_message.pcap.gz: three read responses over iWARP,
+        each in two SMB Direct data messages. Frame 9 has the last fragment
+        of the first response and the first fragment of the second, frame 11
+        both fragments of the third. Each response is reassembled, and each
+        fragment is shown as part of its own response, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('smb_direct_multi_message.pcap.gz'),
+                    '-Y', 'frame.number >= 8', '-Tfields', '-eframe.number', '-esmb2.msg_id',
+                    '-esmb_direct.reassembled_in',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[:2] for r in rows] == [['8', ''], ['9', '1'], ['10', '2'], ['11', '3']]
+            if passes:
+                assert [r[2] for r in rows] == ['9', '10', '', '11']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('smb_direct_multi_message.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout == ''
+
 
 class TestDissectSmbLogon:
     '''NETLOGON mailslot protocol (\\MAILSLOT\\NET\\NETLOGON, \\MAILSLOT\\TEMP\\NETLOGON,

@@ -9,7 +9,8 @@
 """Synthetic captures for packet-smb-direct.c (SMB Direct, MS-SMBD).
 
 Usage: mksmb_direct.py <outdir> [-v]
-Writes smb-direct-coverage.pcap (main), smb-direct-coverage-malformed.pcap.
+Writes smb-direct-coverage.pcap (main), smb-direct-multi-message.pcap (several
+messages in one frame), smb-direct-coverage-malformed.pcap.
 Everything is built with struct; addresses are from 192.0.2.0/24.
 """
 import struct
@@ -288,8 +289,14 @@ class Iwarp:
         self.frames.append(tcp(p, self.s, self.c, self.sp, self.cp, self.ss, self.cs)); self.ss += len(p)
 
     def fpdu(self, side, payload):
-        pad = (-(len(payload) + 2)) % 4
-        f = struct.pack('!H', len(payload)) + payload + b'\0' * pad + b'\0\0\0\0'
+        self.fpdus(side, [payload])
+
+    def fpdus(self, side, payloads):
+        """send several FPDUs in one TCP segment"""
+        f = b''
+        for payload in payloads:
+            pad = (-(len(payload) + 2)) % 4
+            f += struct.pack('!H', len(payload)) + payload + b'\0' * pad + b'\0\0\0\0'
         (self.c2s if side == 'c' else self.s2c)(f)
 
 
@@ -342,6 +349,30 @@ if VERBOSE:
     print(len(main), 'frames')
     for n, f in marks:
         print(f, n)
+
+# ===========================================================================
+# several messages in one frame: the TCP segments carry several FPDUs, so
+# that one frame has the last fragment of a message and the first fragment
+# of the next (both reassembled per connection), and another frame both
+# fragments of a message
+multi = []
+w = Iwarp(5, 6, 50003, 20445)
+w.c2s(mpa_req_rep('req'))
+w.s2c(mpa_req_rep('rep'))
+w.fpdu('c', ddp_send(neg_req(), msn=1))
+w.fpdu('s', ddp_send(neg_rep(), msn=1))
+w.fpdu('c', ddp_send(data_msg(read_req(1, 600)), msn=2))
+w.fpdu('c', ddp_send(data_msg(read_req(2, 600)), msn=3))
+w.fpdu('c', ddp_send(data_msg(read_req(3, 600)), msn=4))
+a = split(read_rep(1, b'a' * 600), 400)
+b = split(read_rep(2, b'b' * 600), 400)
+c = split(read_rep(3, b'c' * 600), 400)
+w.fpdus('s', [ddp_send(a[0], msn=2)])
+w.fpdus('s', [ddp_send(a[1], msn=3), ddp_send(b[0], msn=4)])
+w.fpdus('s', [ddp_send(b[1], msn=5)])
+w.fpdus('s', [ddp_send(c[0], msn=6), ddp_send(c[1], msn=7)])
+multi += w.frames
+write_pcap(os.path.join(OUT, 'smb-direct-multi-message.pcap'), multi)
 
 # ===========================================================================
 # malformed: paths only damaged input reaches
