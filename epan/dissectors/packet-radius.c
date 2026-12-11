@@ -1078,7 +1078,7 @@ radius_ipaddr(radius_attr_info_t *a, proto_tree *tree, packet_info *pinfo _U_, t
 
 	proto_tree_add_item(tree, a->hf, tvb, offset, len, ENC_BIG_ENDIAN);
 
-	proto_item_append_text(avp_item, "%s", tvb_ip_to_str(pinfo->pool, tvb, offset));
+	proto_item_append_text(avp_item, "%s", tvb_address_with_resolution_to_str(pinfo->pool, tvb, AT_IPv4, offset));
 }
 
 void
@@ -1092,7 +1092,7 @@ radius_ipv6addr(radius_attr_info_t *a, proto_tree *tree, packet_info *pinfo _U_,
 
 	proto_tree_add_item(tree, a->hf, tvb, offset, len, ENC_NA);
 
-	proto_item_append_text(avp_item, "%s", tvb_ip6_to_str(pinfo->pool, tvb, offset));
+	proto_item_append_text(avp_item, "%s", tvb_address_with_resolution_to_str(pinfo->pool, tvb, AT_IPv6, offset));
 }
 
 void
@@ -1786,10 +1786,32 @@ dissect_attribute_value_pairs(proto_tree *tree, packet_info *pinfo, tvbuff_t *tv
 
 						} else {
 							add_avp_to_tree(avp_tree, avp_item, pinfo, tvb, dictionary_entry, avp_vsa_len, offset, radius_call);
+
+							if (avp_item && !proto_item_is_hidden(avp_item)) {
+								field_info *ie_finfo = PITEM_FINFO(avp_item);
+
+								if (ie_finfo && ie_finfo->rep != NULL) {
+									const char *str = PITEM_FINFO(avp_item)->rep->representation;
+									const char *p = strstr(str, ": ");
+									str = p ? p + 2 : str;
+									proto_item_append_text(avp_item->parent, "=%s", str);
+								}
+							}
 						}
 					}
 				} else {
 					add_avp_to_tree(avp_tree, avp_item, pinfo, tvb, dictionary_entry, avp_vsa_len, offset, radius_call);
+
+					if (avp_item && !proto_item_is_hidden(avp_item)) {
+						field_info *ie_finfo = PITEM_FINFO(avp_item);
+
+						if (ie_finfo && ie_finfo->rep != NULL) {
+							const char *str = PITEM_FINFO(avp_item)->rep->representation;
+							const char *p = strstr(str, ": ");
+							str = p ? p + 2 : str;
+							proto_item_append_text(avp_item->parent, "=%s", str);
+						}
+					}
 				}
 
 				offset += avp_vsa_len;
