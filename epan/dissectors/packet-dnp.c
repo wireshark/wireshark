@@ -4443,18 +4443,13 @@ dissect_dnp3_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* 
       static unsigned al_max_fragments = 60; /* In practice 9 - 2048 (AL) / 249 (AL Fragment) */
       fragment_head *frag_al = NULL;
       pinfo->fragmented = true;
-      if (!pinfo->fd->visited)
-      {
-        frag_al = fragment_add_seq_single(&pdu_data->conversation->reassembly,
-            al_tvb, 0, pinfo, ext_seq, &frag_link,
-            tvb_reported_length(al_tvb), /* As this is a constructed tvb, all of it is ok */
-            tr_fir, tr_fin,
-            al_max_fragments);
-      }
-      else
-      {
-        frag_al = fragment_get_reassembled_id(&pdu_data->conversation->reassembly, pinfo, ext_seq);
-      }
+      /* Call this on every pass; on later passes it returns the reassembly
+       * that this call added its fragment to on the first pass. */
+      frag_al = fragment_add_seq_single(&pdu_data->conversation->reassembly,
+          al_tvb, 0, pinfo, ext_seq, &frag_link,
+          tvb_reported_length(al_tvb), /* As this is a constructed tvb, all of it is ok */
+          tr_fir, tr_fin,
+          al_max_fragments);
 
       if (frag_al)
       {
