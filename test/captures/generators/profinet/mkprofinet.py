@@ -10,7 +10,8 @@
 # Generate the synthetic PROFINET coverage captures (everything of the
 # profinet plugin except the CBA dissectors).
 # Usage: mkprofinet.py <outdir>
-# Writes profinet-coverage.pcap (clean) and profinet-coverage-malformed.pcap.
+# Writes profinet-coverage.pcap (clean) and profinet-coverage-malformed.pcap,
+# and profinet-rsi-amsdu.pcap (RSI fragments of two requests in one frame).
 # Everything is built with struct; nothing comes from a real network.
 import struct
 import sys
@@ -1157,6 +1158,13 @@ MORE = 0x20
 def rsi_fragmented(opnum, data, ptype=5, dst=MAC_F, src=MAC_G, parts=2, dst_sap=0x0001, status=bytes(4),
                    fid=0xfe02, hdr=None):
     """Send `data` in `parts` RSI fragments (request, or response with ptype 6)."""
+    for pdu in rsi_fragment_pdus(opnum, data, ptype, parts, dst_sap, status, hdr):
+        emit(rsi_frame(pdu, fid, dst, src))
+
+
+def rsi_fragment_pdus(opnum, data, ptype=5, parts=2, dst_sap=0x0001, status=bytes(4), hdr=None):
+    """The RSI PDUs of `data` cut in `parts` fragments."""
+    pdus = []
     if hdr is None:
         conn = u32(4096) + u16(0x00ff) + u16(0x0001) + u16(1) + u8(1) + u8(0)    # rsp max, vendor, device, instance, interface
         if opnum in (5, 6) or (opnum in (0, 10) and dst_sap == 0xffff):
@@ -1173,8 +1181,38 @@ def rsi_fragmented(opnum, data, ptype=5, dst=MAC_F, src=MAC_G, parts=2, dst_sap=
         last = i == parts - 1
         flags = 0x01 | (0 if last else MORE)
         h = hdr if i == 0 else b''
-        emit(rsi_frame(rsi_pdu(ptype, fop(opnum, off), h + chunk, dst_sap=dst_sap, flags=flags, seq=i + 1), fid, dst, src))
+        pdus.append(rsi_pdu(ptype, fop(opnum, off), h + chunk, dst_sap=dst_sap, flags=flags, seq=i + 1))
         off += len(chunk)
+    return pdus
+
+
+def amsdu_frame(subframes, da=MAC_F, sa=MAC_G, bssid=MAC_G):
+    """An IEEE 802.11 QoS Data frame (from the DS, no FCS) with an A-MSDU: each
+    subframe is a PN-RT frame of (frame ID, payload) in an LLC/SNAP MSDU."""
+    hdr = bytes([0x88, 0x02]) + be16(0) + da + bssid + sa + be16(0) + bytes([0x80, 0x00])
+    body = b''
+    for i, (fid, payload) in enumerate(subframes):
+        msdu = bytes([0xaa, 0xaa, 0x03, 0, 0, 0]) + be16(0x8892) + be16(fid) + payload
+        sub = da + sa + be16(len(msdu)) + msdu
+        if i < len(subframes) - 1:
+            sub += bytes((-len(sub)) % 4)
+        body += sub
+    return hdr + body
+
+
+def rsi_amsdu_frames():
+    """Fragmented RSI requests sent in A-MSDUs: the second frame holds the
+    last fragment of one request and the first fragment of the next, and
+    the fourth frame both fragments of a third request. Each fragment must
+    be shown as part of its own request, in one and two passes."""
+    read = rsi_fragment_pdus(2, read_req_hdr(0x0001, reclen=0) + bytes(8))
+    write = rsi_fragment_pdus(3, write_req_hdr(0xaff1, zblock(0x0020)) + bytes(8))
+    read2 = rsi_fragment_pdus(2, read_req_hdr(0x0002, reclen=0) + bytes(8))
+    return [amsdu_frame([(0xfe02, read[0])]),
+            amsdu_frame([(0xfe02, read[1]), (0xfe02, write[0])]),
+            amsdu_frame([(0xfe02, write[1])]),
+            # both fragments of a request in one frame
+            amsdu_frame([(0xfe02, read2[0]), (0xfe02, read2[1])])]
 
 
 def rsi_frames():
@@ -2098,5 +2136,6 @@ if __name__ == '__main__':
     gsd_frames()
     write_gsd_files()
     write_pcap('profinet-coverage-gsd.pcap', GSD)
+    write_pcap('profinet-rsi-amsdu.pcap', rsi_amsdu_frames(), linktype=105)
     with open(os.path.join(OUT, 'frame-ranges.txt'), 'w') as f:
         f.write('\n'.join(marks) + '\n')

@@ -190888,6 +190888,29 @@ class TestDissectProfinet:
                            opts=('-o', 'pn_io.pnio_ps_networkpath:' + str(gsd)))
         assert rows == []
 
+    def test_profinet_rsi_segments_in_one_frame(self, cmd_tshark, capture_file, test_env):
+        '''profinet_rsi_amsdu.pcap.gz: RSI requests in two segments, sent in
+        IEEE 802.11 A-MSDUs. Frame 2 has the last segment of a read request
+        and the first segment of a write request, frame 4 both segments of
+        another read request. Each request is reassembled, and each segment
+        is shown as part of its own request, without dissector bugs, in one
+        and two passes.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('profinet_rsi_amsdu.pcap.gz'),
+                    '-Tfields', '-eframe.number', '-epn_rsi.data_payload', '-epn_rsi.reassembled_in',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [r[0] for r in rows if r[1]] == ['2', '3', '4']
+            if passes:
+                assert [r[2] for r in rows] == ['2', '3', '', '4']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('profinet_rsi_amsdu.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout == ''
+
 
 class TestDissectProfinetCba:
     '''PROFINET CBA over DCOM / DCE/RPC and the PN-RT heuristic, from the
