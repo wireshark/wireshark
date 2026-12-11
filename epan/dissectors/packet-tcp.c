@@ -7165,7 +7165,7 @@ dissect_tcpopt_echo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
 static bool tcp_ignore_timestamps;
 
 static int
-dissect_tcpopt_timestamp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_tcpopt_timestamp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     proto_item *ti, *tsval_ti;
     proto_tree *ts_tree;
@@ -7173,6 +7173,11 @@ dissect_tcpopt_timestamp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
     unsigned offset = 0;
     uint32_t ts_val, ts_ecr;
     int len = tvb_reported_length(tvb);
+    struct tcpheader *tcph = (struct tcpheader *)data;
+
+    /* Called through the "tcp.option" table without a TCP header? */
+    if (!tcph)
+        return 0;
 
     ti = proto_tree_add_item(tree, proto_tcp_option_timestamp, tvb, offset, -1, ENC_NA);
     ts_tree = proto_item_add_subtree(ti, ett_tcp_option_timestamp);
@@ -7198,7 +7203,7 @@ dissect_tcpopt_timestamp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
         tcp_info_append_uint(pinfo, "TSecr", ts_ecr);
     }
 
-    if (read_seq_as_syn_cookie) {
+    if (read_seq_as_syn_cookie && ((tcph->th_flags & (TH_SYN|TH_ACK))==(TH_SYN|TH_ACK))) {
       proto_item_append_text(ti, " (syn cookie)");
       proto_item* syncookie_ti = proto_item_add_subtree(tsval_ti, ett_tcp_syncookie_option);
       uint32_t timestamp = tvb_get_bits32(tvb, offset * 8, 26, ENC_NA) << 6;
@@ -9860,7 +9865,7 @@ dissect_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
         if(tcp_relative_seq && tcp_analyze_seq) {
             proto_tree_add_uint_format_value(tcp_tree, hf_tcp_seq, tvb, offset + 4, 4, tcph->th_seq, "%u    (relative sequence number)", tcph->th_seq);
             item = proto_tree_add_uint(tcp_tree, hf_tcp_seq_abs, tvb, offset + 4, 4, tcph->th_rawseq);
-            if (read_seq_as_syn_cookie) {
+            if (read_seq_as_syn_cookie && (tcph->th_flags & (TH_SYN|TH_ACK)) == (TH_SYN|TH_ACK)) {
               proto_item* syncookie_ti = NULL;
               proto_item_append_text(item, " (syn cookie)");
               syncookie_ti = proto_item_add_subtree(item, ett_tcp_syncookie);
