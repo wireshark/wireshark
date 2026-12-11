@@ -492,8 +492,10 @@ rdp8_decompress(zgfx_context_t *zgfx, wmem_allocator_t *allocator, tvbuff_t *tvb
 		if (!rdp8_decompress_segment(zgfx, tvb_new_subset_remaining(tvb, offset)))
 			return NULL;
 
+		/* wmem_alloc() returns NULL for an empty segment */
 		output = wmem_alloc(allocator, zgfx->outputCount);
-		memcpy(output, zgfx->outputSegment, zgfx->outputCount);
+		if (zgfx->outputCount)
+			memcpy(output, zgfx->outputSegment, zgfx->outputCount);
 		return tvb_new_real_data(output, zgfx->outputCount, zgfx->outputCount);
 
 	case ZGFX_SEGMENTED_MULTIPART: {
