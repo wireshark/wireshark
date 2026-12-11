@@ -3521,6 +3521,13 @@ static void ssh_derive_symmetric_key(ssh_bignum *secret, const uint8_t *exchange
 {
     gcry_md_hd_t hd;
 
+    if (we_need == 0) {
+        /* Neither the cipher nor the MAC is known, so no key is needed. */
+        result_key->data = NULL;
+        result_key->length = 0;
+        return;
+    }
+
     unsigned kex_hash_type = ssh_kex_hash_type(global_data->kex);
     int algo = GCRY_MD_SHA256;
     if(kex_hash_type==SSH_KEX_HASH_SHA1){
