@@ -330,11 +330,9 @@ dissect_rdmap_payload(tvbuff_t *tvb, packet_info *pinfo,
 		      proto_tree *tree, rdmap_info_t *info)
 {
 	bool save_fragmented = pinfo->fragmented;
-	int save_visited = pinfo->fd->visited;
 	conversation_t *conversation = NULL;
 	fragment_head *fd_head = NULL;
 	bool more_frags = false;
-	bool fd_head_not_cached = false;
 	heur_dtbl_entry_t *hdtbl_entry;
 
 	switch (info->opcode) {
@@ -356,41 +354,23 @@ dissect_rdmap_payload(tvbuff_t *tvb, packet_info *pinfo,
 		more_frags = true;
 	}
 
-	fd_head = (fragment_head *)p_get_proto_data(wmem_file_scope(), pinfo, proto_iwarp_ddp_rdmap, 0);
-	if (fd_head == NULL) {
-		fd_head_not_cached = true;
-
-		pinfo->fd->visited = 0;
-		fd_head = fragment_add_seq_next(&iwarp_rdma_send_reassembly_table,
-						tvb, 0, pinfo,
-						conversation->conv_index,
-						NULL, tvb_captured_length(tvb),
-						more_frags);
-	}
-
-	if (fd_head == NULL) {
-		/*
-		 * We really want the fd_head and pass it to
-		 * process_reassembled_data()
-		 *
-		 * So that individual fragments gets the
-		 * reassembled in field.
-		 */
-		fd_head = fragment_get_reassembled_id(&iwarp_rdma_send_reassembly_table,
-						      pinfo,
-						      conversation->conv_index);
-	}
+	/*
+	 * Call this on every pass: on later passes it returns the reassembly
+	 * that this fragment was added to on the first pass (so that the
+	 * fragments get the reassembled in field), even if the frame has
+	 * fragments of more than one reassembly for this conversation.
+	 */
+	fd_head = fragment_add_seq_next(&iwarp_rdma_send_reassembly_table,
+					tvb, 0, pinfo,
+					conversation->conv_index,
+					NULL, tvb_captured_length(tvb),
+					more_frags);
 
 	if (fd_head == NULL) {
 		/*
 		 * we need more data...
 		 */
 		goto done;
-	}
-
-	if (fd_head_not_cached) {
-		p_add_proto_data(wmem_file_scope(), pinfo,
-				 proto_iwarp_ddp_rdmap, 0, fd_head);
 	}
 
 	tvb = process_reassembled_data(tvb, 0, pinfo,
@@ -414,7 +394,6 @@ dissect_payload:
 	}
 done:
 	pinfo->fragmented = save_fragmented;
-	pinfo->fd->visited = save_visited;
 	return;
 }
 

@@ -94873,6 +94873,16 @@ class TestDissectIwarpMpa:
                         ['18', '0x00', '47002 > 47001 Write [last DDP segment]'],
                         ['19', '0x01', '47002 > 47001 Read Request [last DDP segment]']]
 
+    def test_iwarp_mpa_two_sends_in_frame(self, cmd_tshark, capture_file, test_env):
+        '''Frame 13 has two FPDUs, each a complete Send. Both payloads are
+        dissected, and neither is shown as a fragment of a reassembly, in
+        one and two passes.'''
+        for passes in ((), ('-2',)):
+            rows = self._fields(cmd_tshark, capture_file, test_env,
+                                ['data.data', 'iwarp_rdma.send.reassembled_in'],
+                                *passes, '-Y', 'frame.number == 13')
+            assert rows == [['6669727374,7365636f6e64206f6e65', '']]
+
 
 class TestDissectIxiatrailer:
     '''Ixia trailers at the end of Ethernet frames (the "eth.trailer"
