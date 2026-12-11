@@ -725,7 +725,7 @@ update_spdu_signal_list(void *r, char **err) {
         g_strcmp0(rec->data_type, "utf_stringz") != 0 &&
         g_strcmp0(rec->data_type, "utf_uint_string") != 0 &&
         g_strcmp0(rec->data_type, "data") != 0) {
-            *err = ws_strdup_printf("Currently the only supported data types are uint, int, float, string, stringz, uint_string, utf_string, utf_stringz, utf_uint_string and data (ID: 0x%08x)", rec->id);
+            *err = ws_strdup_printf("Currently the only supported data types are uint, int, float, string, stringz, uint_string, utf_string, utf_stringz, utf_uint_string, and data (ID: 0x%08x)", rec->id);
         return false;
     }
 
