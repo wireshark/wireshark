@@ -1477,7 +1477,11 @@ stack_push(dfilter_t *df, dfvm_value_t *arg1)
 		arg = g_ptr_array_ref(arg1->value.fvalue_p);
 	}
 	else if (arg1->type == REGISTER) {
-		arg = df_cell_ref(&df->registers[arg1->value.numeric]);
+		df_cell_t *rp = &df->registers[arg1->value.numeric];
+		/* A parameter that failed to load jumps here without writing its
+		 * register, which may still hold an earlier packet's values; pass
+		 * it as unset. */
+		arg = rp->gen == df->run_gen ? df_cell_ref(rp) : NULL;
 	}
 	else {
 		ws_assert_not_reached();

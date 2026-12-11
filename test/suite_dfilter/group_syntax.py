@@ -4,6 +4,9 @@
 
 # from suite_dfilter.dfiltertest import *
 
+import pytest
+import subprocesstest
+
 
 class TestDfilterSyntax:
     trace_file = "http.pcap"
@@ -688,3 +691,48 @@ class TestDfilterValueString:
     def test_value_string_func_layer(self, checkDFilterCount):
         dfilter = 'vals(tls.handshake.type#1) contains "Client"'
         checkDFilterCount(dfilter, 2)
+
+class TestDfilterReturnValues:
+    # Frames 1-6 and 11-12 have TCP, frames 7-10 do not.
+    trace_file = "communityid_coverage.pcap.gz"
+
+    @pytest.fixture
+    def checkFields(self, cmd_tshark, capture_file, dfilter_env):
+        def checkFields_real(expression, expected):
+            """Print what an expression returns for each of the first 12 frames."""
+            proc = subprocesstest.check_run((cmd_tshark, '-n', '-c', '12',
+                                             '-r', capture_file(self.trace_file),
+                                             '-T', 'fields', '-e', expression),
+                                            capture_output=True,
+                                            universal_newlines=True,
+                                            env=dfilter_env)
+            assert proc.stdout.splitlines() == expected
+        return checkFields_real
+
+    ports = [40000, 80, 40001, 443, 1000, 2000, None, None, None, None, 40002, 22]
+
+    def values(self, func, missing=''):
+        return [missing if p is None else str(func(p)) for p in self.ports]
+
+    def test_field(self, checkFields):
+        checkFields('tcp.srcport', self.values(lambda p: p))
+
+    def test_arithmetic(self, checkFields):
+        checkFields('tcp.srcport + 1', self.values(lambda p: p + 1))
+
+    def test_unary_minus(self, checkFields):
+        checkFields('-tcp.srcport', self.values(lambda p: -p))
+
+    def test_function(self, checkFields):
+        checkFields('count(tcp.port)', self.values(lambda p: 2, missing='0'))
+
+    def test_slice(self, checkFields):
+        checkFields('eth.src[0:1]', ['02'] * 12)
+
+    def test_length(self, checkFields):
+        checkFields('len(eth.src)', ['6'] * 12)
+
+    def test_missing_argument(self, checkFields):
+        # Frames 7-10 skip the addition; the function must see no value
+        # there, not the value from an earlier frame.
+        checkFields('max(tcp.srcport + 1, 0)', self.values(lambda p: p + 1, missing='0'))
