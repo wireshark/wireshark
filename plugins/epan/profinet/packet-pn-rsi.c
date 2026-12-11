@@ -340,8 +340,6 @@ dissect_pn_rta_remaining_user_data_bytes(tvbuff_t *tvb, unsigned offset, packet_
                 pinfo->clnp_srcref, pinfo->clnp_dstref, 0);
         }
     }
-    fd_reass = fragment_get_reassembled_id(&pn_rsi_reassembly_table, pinfo, conv->conv_index);
-
     /* is this packet containing a "standalone" segment? */
     if (!u8MoreFrag && !u32FOpnumOffsetOffset) {
 
@@ -350,16 +348,14 @@ dissect_pn_rta_remaining_user_data_bytes(tvbuff_t *tvb, unsigned offset, packet_
         return offset;
     }
 
-    /* multiple segments */
-    if (!pinfo->fd->visited) {
-        /* we haven't seen it before, add to list of segments */
-        fragment_add_seq_next(&pn_rsi_reassembly_table, tvb, offset, pinfo, conv->conv_index,
-            NULL /*Data comes from tvb as in packet-icmp-template.c */,
-            length,
-            u8MoreFrag);
-
-        fd_reass = fragment_get_reassembled_id(&pn_rsi_reassembly_table, pinfo, conv->conv_index);
-    }
+    /* multiple segments: add to the list of segments. Call this on every
+     * pass: on later passes it returns the reassembly that this segment was
+     * added to on the first pass, even if the frame has segments of more
+     * than one reassembly of this conversation. */
+    fd_reass = fragment_add_seq_next(&pn_rsi_reassembly_table, tvb, offset, pinfo, conv->conv_index,
+        NULL /*Data comes from tvb as in packet-icmp-template.c */,
+        length,
+        u8MoreFrag);
 
     /* update display */
     col_append_fstr(pinfo->cinfo, COL_INFO, " [%sPN IO RSI Segment]",
