@@ -69,8 +69,9 @@ public:
         eaxc_bandsector_id_ = oran_info->eaxc_bandsector_id;
         eaxc_cc_id_ = oran_info->eaxc_cc_id;
         eaxc_ru_port_id_ = oran_info->eaxc_ru_port_id;
-        setText(col_eaxc_, QObject::tr("%1:%2:%3:%4").arg(eaxc_du_port_id_)
-                .arg(eaxc_bandsector_id_).arg(eaxc_cc_id_).arg(eaxc_ru_port_id_));
+        c_eaxc_ = QStringLiteral("%1:%2:%3:%4").arg(eaxc_du_port_id_)
+            .arg(eaxc_bandsector_id_).arg(eaxc_cc_id_).arg(eaxc_ru_port_id_);
+        setText(col_eaxc_, c_eaxc_);
         setText(col_direction_, direction_text[(int)uplink_]);
         setText(col_plane_, plane_text[(int)userplane_]);
         // Zero out stats.
@@ -160,15 +161,25 @@ public:
             setText(col_frames_,  QString::number(frames_non_zero));
         }
         if ( frames ) {
-            setText(col_pdu_size_av_,   QString::number(((float)pdu_size_sum_)/frames,'f', 2));
+            if ( pdu_size_min_ == pdu_size_max_ ) {
+                setText(col_pdu_size_av_,   QString::number(((float)pdu_size_sum_)/frames));
+            } else {
+                setText(col_pdu_size_av_,   QString::number(((float)pdu_size_sum_)/frames,'f', 2));
+            }
         }
         setText(col_pdu_size_min_, QString::number(pdu_size_min_));
         setText(col_pdu_size_max_,  QString::number(pdu_size_max_));
-        if ( userplane_ ) {
-            setText(col_num_prb_min_,  QString::number(num_prb_min_));
-            setText(col_num_prb_max_,  QString::number(num_prb_max_));
-            if ( frames ) {
+        setText(col_num_prb_min_,  QString::number(num_prb_min_));
+        setText(col_num_prb_max_,  QString::number(num_prb_max_));
+        if ( frames ) {
+            if ( num_prb_min_ == num_prb_max_ ) {
+                setText(col_num_prb_av_,  QString::number(((float)num_prb_sum_)/frames));
+            } else {
                 setText(col_num_prb_av_,  QString::number(((float)num_prb_sum_)/frames,'f',2));
+            }
+        }
+        if ( userplane_ ) {
+            if ( frames ) {
                 if ( includesZeros || (0==frames_non_zero) ) {
                     setText(col_power_av_, QString::number(10.0*log10(power_sum_/frames),'f',2));
                     setText(col_papr_av_,  QString::number(10.0*log10(papr_sum_/frames),'f',2));
@@ -231,8 +242,12 @@ public:
     // Filter expression for this bearer.
     const QString filterExpression(void) {
         // Create an expression to match with all traffic for this item.
+        // The conversion to ecpri.type might fail if data neither
+        // data (0) or real-time-control (2).  Alternative would be to add ecpri.type to tap info.
         QString filter_expr;
-        filter_expr += QStringLiteral("oran-fh-cus");
+        filter_expr += QStringLiteral("ecpri.type==0x") + QString::number((!userplane_)<<1,16);
+        filter_expr += QStringLiteral(" and oran_fh_cus.c_eaxc_id==\"%1\"").arg(c_eaxc_);
+        filter_expr += QStringLiteral(" and oran_fh_cus.data_direction==%1").arg(!uplink_);
         return filter_expr;
     }
 
@@ -242,8 +257,7 @@ public:
     {
         QList<QVariant> row_data(col_max_items_);
         row_data.replace(col_plane_,plane_text[(int)userplane_]);
-        row_data.replace(col_eaxc_, QObject::tr("%1:%2:%3:%4").arg(eaxc_du_port_id_)
-                         .arg(eaxc_bandsector_id_).arg(eaxc_cc_id_).arg(eaxc_ru_port_id_));
+        row_data.replace(col_eaxc_, c_eaxc_);
         row_data.replace(col_direction_,direction_text[(int)uplink_]);
         row_data.replace(col_frames_,frames);
         if ( frames ) {
@@ -273,6 +287,7 @@ public:
 
 private:
     unsigned eaxc_;
+    QString c_eaxc_;
     // Subsections of eaxc_:
     uint16_t eaxc_du_port_id_;
     uint16_t eaxc_bandsector_id_;
@@ -351,10 +366,12 @@ OranPowerStatisticsDialog::OranPowerStatisticsDialog(QWidget &parent, CaptureFil
     for (int col = 0; col < statsTreeWidget()->columnCount() - 1; col++) {
       switch (col) {
       case col_plane_:
-      case col_direction_:
           statsTreeWidget()->setColumnWidth(col, one_em * 3);
           break;
       case col_eaxc_:
+          statsTreeWidget()->setColumnWidth(col, one_em * 6);
+          break;
+      case col_direction_:
       case col_frames_:
       case col_papr_av_:
       case col_papr_max_:

@@ -71,8 +71,9 @@ public:
         eaxc_bandsector_id_ = oran_info->eaxc_bandsector_id;
         eaxc_cc_id_ = oran_info->eaxc_cc_id;
         eaxc_ru_port_id_ = oran_info->eaxc_ru_port_id;
-        setText(col_eaxc_, QObject::tr("%1:%2:%3:%4").arg(eaxc_du_port_id_)
-                .arg(eaxc_bandsector_id_).arg(eaxc_cc_id_).arg(eaxc_ru_port_id_));
+        c_eaxc_ = QStringLiteral("%1:%2:%3:%4").arg(eaxc_du_port_id_)
+            .arg(eaxc_bandsector_id_).arg(eaxc_cc_id_).arg(eaxc_ru_port_id_);
+        setText(col_eaxc_, c_eaxc_);
         setText(col_direction_, direction_text[(int)uplink_]);
         setText(col_plane_, plane_text[(int)userplane_]);
         // Zero out stats.
@@ -190,9 +191,13 @@ public:
 
     // Filter expression for this bearer.
     const QString filterExpression(void) {
-        // Create an expression to match with all traffic for this flow.
+        // Create an expression to match with all traffic for this item.
+        // The conversion to ecpri.type might fail if data neither
+        // data (0) or real-time-control (2).  Alternative would be to add ecpri.type to tap info.
         QString filter_expr;
-        filter_expr += QStringLiteral("oran-fh-cus");
+        filter_expr += QStringLiteral("ecpri.type==0x") + QString::number((!userplane_)<<1,16);
+        filter_expr += QStringLiteral(" and oran_fh_cus.c_eaxc_id==\"%1\"").arg(c_eaxc_);
+        filter_expr += QStringLiteral(" and oran_fh_cus.data_direction==%1").arg(!uplink_);
         return filter_expr;
     }
 
@@ -214,8 +219,7 @@ public:
         std::sort(section_ids_.begin(),section_ids_.end());
         QString sids = get_section_ids();
         const char * cm = get_compression_method();
-        row_data << plane_text[userplane_] << QObject::tr("%1:%2:%3:%4").arg(eaxc_du_port_id_)
-            .arg(eaxc_bandsector_id_).arg(eaxc_cc_id_).arg(eaxc_ru_port_id_) << direction_text[(int)uplink_];
+        row_data << plane_text[userplane_] << c_eaxc_ << direction_text[(int)uplink_];
         row_data << frames << largest_pdu;
         if ( userplane_ ) {
             row_data << "";
@@ -321,6 +325,7 @@ private:
     }
 
     unsigned eaxc_;
+    QString c_eaxc_;
     // Subsections of eaxc_:
     uint16_t eaxc_du_port_id_;
     uint16_t eaxc_bandsector_id_;
@@ -642,16 +647,18 @@ void OranStatStatisticsDialog::captureFileClosing()
 // Store filter from signal, and update the compiled dfilter_
 void OranStatStatisticsDialog::filterUpdated(QString filter)
 {
-    displayFilter_ = filter;
-    if ( df_ ) { dfilter_free(df_); df_ = NULL; }
-    if ( displayFilter_.length() > 0 ) {
-        df_error_t *df_err = NULL;
-        if ( !dfilter_compile(displayFilter_.toLatin1().data(),&df_,&df_err) ) {
-            /* Not valid. Tell the user */
-            QMessageBox::warning(this, tr("Invalid Read Filter"),
-                                 tr("The filter expression \"%1\" isn't a valid read filter.\n(%2).").arg(displayFilter_, df_err->msg),
-                                 QMessageBox::Ok);
-            df_error_free(&df_err);
+    if ( filter.compare(displayFilter_) ) {
+        displayFilter_ = filter;
+        if ( df_ ) { dfilter_free(df_); df_ = NULL; }
+        if ( displayFilter_.length() > 0 ) {
+            df_error_t *df_err = NULL;
+            if ( !dfilter_compile(displayFilter_.toLatin1().data(),&df_,&df_err) ) {
+                /* Not valid. Tell the user */
+                QMessageBox::warning(this, tr("Invalid Read Filter"),
+                                     tr("The filter expression \"%1\" isn't a valid read filter.\n(%2).").arg(displayFilter_, df_err->msg),
+                                     QMessageBox::Ok);
+                df_error_free(&df_err);
+            }
         }
     }
 }

@@ -6456,6 +6456,8 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
         } while (mf);
     }
 
+    tap_info->num_prbs = numPrbc;
+
     /* Set extent of overall section */
     proto_item_set_len(sectionHeading, offset);
 
