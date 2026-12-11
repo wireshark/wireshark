@@ -132,6 +132,33 @@ WS_DLL_PUBLIC void stats_tree_set_group(stats_tree_cfg *st_config, register_stat
  */
 WS_DLL_PUBLIC void stats_tree_set_first_column_name(stats_tree_cfg *st_config, const char *column_name);
 
+/* Columns that can be hidden with stats_tree_hide_columns(). */
+#define ST_HIDE_AVERAGE 0x01
+#define ST_HIDE_MIN     0x02
+#define ST_HIDE_MAX     0x04
+#define ST_HIDE_RATE    0x08
+#define ST_HIDE_PERCENT 0x10
+#define ST_HIDE_BURST   0x20 /* Burst rate and burst start */
+
+/**
+ * Hide columns that mean nothing for a statistic. Only the graphical dialogs
+ * honor this.
+ * @param columns ST_HIDE_* values, ORed together.
+ */
+WS_DLL_PUBLIC void stats_tree_hide_columns(stats_tree_cfg *st_config, unsigned columns);
+
+/**
+ * Sort the names of the items so that a number in a name is compared as a
+ * number: "#3" comes before "#101". Without this, names are compared as text.
+ */
+WS_DLL_PUBLIC void stats_tree_set_natural_name_sort(stats_tree_cfg *st_config);
+
+/**
+ * Should a column of a stats tree be hidden in a dialog?
+ * @param col_index The column, as passed to stats_tree_get_column_name().
+ */
+WS_DLL_PUBLIC bool stats_tree_column_is_hidden(const stats_tree_cfg *st_config, int col_index);
+
 
 /**
  * @brief Retrieves the parent ID of a node in the stats tree by its name.

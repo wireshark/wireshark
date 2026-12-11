@@ -144,6 +144,8 @@ struct _stats_tree_cfg {
     char*                   path;               /**< Menu path string determining where the tree appears in the Statistics menu. */
     char*                   title;              /**< Human-readable title displayed in the statistics window. */
     char*                   tapname;            /**< Name of the tap this statistics tree registers a listener on. */
+    bool                    natural_name_sort;  /**< Sort names so that numbers in them are in numerical order. */
+    unsigned                hidden_columns;     /**< ST_HIDE_* columns that dialogs don't show. */
     char*                   first_column_name;  /**< Label for the first (name) column in the statistics tree display. */
     register_stat_group_t   stat_group;         /**< Statistics menu group under which this tree is registered. */
 

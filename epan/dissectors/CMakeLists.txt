@@ -618,6 +618,7 @@ set(DISSECTOR_SRC
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-citp.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-cl3.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-cl3dcw.c
+	${CMAKE_CURRENT_SOURCE_DIR}/packet-claude-session.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-classicstun.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-clearcase.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-clip.c
@@ -1996,6 +1997,7 @@ set(EVENT_DISSECTOR_SRC
 	${CMAKE_CURRENT_SOURCE_DIR}/file-pcapng.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-frame.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-data.c
+	${CMAKE_CURRENT_SOURCE_DIR}/packet-claude-session.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-json.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-media-type.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-mime-encap.c

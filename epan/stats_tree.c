@@ -352,6 +352,44 @@ stats_tree_set_group(stats_tree_cfg *st_config, register_stat_group_t stat_group
 }
 
 void
+stats_tree_hide_columns(stats_tree_cfg *st_config, unsigned columns) {
+    if (st_config) {
+        st_config->hidden_columns = columns;
+    }
+}
+
+bool
+stats_tree_column_is_hidden(const stats_tree_cfg *st_config, int col_index) {
+    if (st_config == NULL) {
+        return false;
+    }
+    switch (col_index) {
+        case COL_AVERAGE:
+            return st_config->hidden_columns & ST_HIDE_AVERAGE;
+        case COL_MIN:
+            return st_config->hidden_columns & ST_HIDE_MIN;
+        case COL_MAX:
+            return st_config->hidden_columns & ST_HIDE_MAX;
+        case COL_RATE:
+            return st_config->hidden_columns & ST_HIDE_RATE;
+        case COL_PERCENT:
+            return st_config->hidden_columns & ST_HIDE_PERCENT;
+        case COL_BURSTRATE:
+        case COL_BURSTTIME:
+            return st_config->hidden_columns & ST_HIDE_BURST;
+        default:
+            return false;
+    }
+}
+
+void
+stats_tree_set_natural_name_sort(stats_tree_cfg *st_config) {
+    if (st_config) {
+        st_config->natural_name_sort = true;
+    }
+}
+
+void
 stats_tree_set_first_column_name(stats_tree_cfg *st_config, const char *column_name) {
     if (st_config) {
         st_config->first_column_name = g_strdup(column_name);
@@ -1271,6 +1309,13 @@ stats_tree_sort_compare (const stat_node *a, const stat_node *b, int sort_column
         case COL_NAME:
             if  (a->rng&&b->rng) {
                 result = a->rng->floor - b->rng->floor;
+            }
+            else if (a->st && a->st->cfg && a->st->cfg->natural_name_sort) {
+                char *key_a = g_utf8_collate_key_for_filename(a->name, -1);
+                char *key_b = g_utf8_collate_key_for_filename(b->name, -1);
+                result = strcmp(key_a, key_b);
+                g_free(key_a);
+                g_free(key_b);
             }
             else if (prefs.st_sort_casesensitve) {
                 result = strcmp(a->name,b->name);

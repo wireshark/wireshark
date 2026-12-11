@@ -397,6 +397,23 @@ Some of the currently implemented statistics are:
 *-z help*::
 Display all possible values for *-z*.
 
+*-z* claude_tokens,tree[,__filter__]::
++
+--
+Show the tokens used by each prompt in a Claude Code session transcript.
+Top-level items are human prompts, and children are the events that used
+tokens, such as assistant messages and tool uses.
+--
+
+*-z* claude_time,tree[,__filter__]::
++
+--
+Show the time used by each prompt in a Claude Code session transcript,
+in milliseconds. Top-level items are human prompts, and children are the
+events that took time, such as assistant messages, tool results and
+attachments.
+--
+
 ////
 *-z* afp,srt[,__filter__]::
 +

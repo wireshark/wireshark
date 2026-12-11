@@ -466,15 +466,28 @@ bool JsonDataSourceView::addJsonObject()
                 // Include preceding and succeeding quotes.
                 // text_line.field_start = tok->start;
                 text_line.kv_length = v_tok->end - tok->start + (v_tok->type == JSMN_STRING ? 2 : 1);
+            } else {
+                // An object or array: from the key through the closing
+                // brace or bracket, which jsmn includes in the token.
+                text_line.kv_length = v_tok->end - tok->start + 1;
             }
         }
 
         switch(tok->type) {
         case JSMN_OBJECT:
-            text_line.line.append('{');
-            break;
         case JSMN_ARRAY:
-            text_line.line.append('[');
+        {
+            // Objects and arrays can be selected too. If a key preceded
+            // this one, the line already has its span; otherwise (a root
+            // object or an array element) the span is the container itself.
+            if (text_line.kv_length == 0) {
+                text_line.kv_start = tok->start;
+                text_line.kv_length = tok->end - tok->start;
+                text_line.highlight_start = static_cast<int>(text_line.line.size());
+            }
+            text_line.line.append(tok->type == JSMN_OBJECT ? '{' : '[');
+            text_line.highlight_length = static_cast<int>(text_line.line.size()) - text_line.highlight_start;
+        }
             break;
         case JSMN_STRING:
         {

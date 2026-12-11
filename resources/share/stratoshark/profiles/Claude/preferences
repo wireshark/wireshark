@@ -1,0 +1,28 @@
+# Configuration file for Wireshark 5.1.0.
+#
+# This file is regenerated each time preferences are saved within
+# Wireshark. Making manual changes should be safe, however.
+# Preferences that have been commented out have not been
+# changed from their default value.
+
+####### User Interface: Columns ########
+
+# Packet list hidden columns
+# List all column indices (1-indexed) to hide in the packet list.
+gui.column.hide: 6
+
+# Packet list hidden column formats (deprecated)
+# List all column formats to hide in the packet list. Deprecated in favor of the index-based preference.
+gui.column.hidden: %Cus:claude.entrypoint:0:U
+
+# Packet list column format
+# Each pair of strings consists of a column title and its format
+gui.column.format: 
+	"No.", "%m",
+	"Time", "%t",
+	"Event", "%Cus:claude.event:0:U",
+	"Think duration", "%Cus:claude.thinking_duration_seconds:0:U",
+	"Tokens", "%Cus:claude.session.tokens:0:U",
+	"Entrypoint", "%Cus:claude.entrypoint:0:U",
+	"Directory", "%Cus:claude.cwd:0:U",
+	"Info", "%i"

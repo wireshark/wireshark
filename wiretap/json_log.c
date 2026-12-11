@@ -19,6 +19,16 @@
  * AWS CloudTrail, which is a JSON object containing an array of log entries:
  * https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html
  *
+ * Claude Code session transcripts (~/.claude/projects/<project>/<session>.jsonl)
+ * are also JSON Lines. The format is not officially documented. Many of
+ * their records (e.g. "last-prompt", "mode") have no timestamp, so a record
+ * without one is given the timestamp of the previous record. The first
+ * record must have a timestamp, or the file is not recognized.
+ *
+ * Only top-level timestamp keys are used, since nested objects can contain
+ * unrelated ones (e.g. tool output).
+ *
+ * Records larger than MAX_JSON_LOG_ENTRY_SIZE are skipped.
  */
 
 #include "json_log.h"
@@ -38,6 +48,8 @@ enum log_format_e {
 
 typedef struct {
     enum log_format_e format;
+    nstime_t prev_ts;       // Timestamp of the previous record, for records without one (currently Claude-only).
+    GHashTable *ts_cache;   // Start offset -> nstime_t, for records that used prev_ts. For seek_read.
 } json_log_t;
 
 static int json_log_file_type_subtype = -1;
@@ -46,6 +58,7 @@ void register_json_log(void);
 
 static bool json_log_read(wtap *wth, wtap_rec *rec, int *err, char **err_info, int64_t *data_offset);
 static bool json_log_seek_read(wtap* wth, int64_t seek_off, wtap_rec* rec, int* err, char** err_info);
+static void json_log_close(wtap *wth);
 
 // Maximum size of a log entry
 #define MAX_JSON_LOG_ENTRY_SIZE (100 * 1024)
@@ -81,7 +94,13 @@ static nstime_t get_entry_timestamp(const char *log_data, size_t entry_size) {
         return (nstime_t) NSTIME_INIT_ZERO;
     }
 
-    for (int idx = 0; idx < parsed_cnt - 1; idx++) {
+    // Walk only the keys of the top-level object, skipping each value's
+    // subtree without recursion since entries are untrusted.
+    if (tokens[0].type != JSMN_OBJECT) {
+        return (nstime_t) NSTIME_INIT_ZERO;
+    }
+    int idx = 1;
+    for (int pairs = tokens[0].size; pairs > 0 && idx + 1 < parsed_cnt; pairs--) {
         if (tokens[idx].type == JSMN_STRING && tokens[idx+1].type == JSMN_STRING) {
             for (size_t key = 0; key < array_length(timestamp_keys); key++) {
                 int key_len = (int) strlen(timestamp_keys[key]);
@@ -93,6 +112,13 @@ static nstime_t get_entry_timestamp(const char *log_data, size_t entry_size) {
                     return ((success != NULL) ? ts : (nstime_t) NSTIME_INIT_ZERO);
                 }
             }
+        }
+        // Skip the key and its value, including any children.
+        int pending = 1;
+        idx++;
+        while (pending > 0 && idx < parsed_cnt) {
+            pending += tokens[idx].size - 1;
+            idx++;
         }
     }
 
@@ -233,7 +259,9 @@ wtap_open_return_val json_log_open(wtap *wth, int *err, char **err_info _U_)
         return WTAP_OPEN_ERROR;
     }
 
-    json_log_t *json_log = g_new(json_log_t, 1);
+    json_log_t *json_log = g_new0(json_log_t, 1);
+    json_log->prev_ts = ts;
+    json_log->ts_cache = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
     if (cloudtrail_header_len > 0) {
         json_log->format = LOG_FORMAT_CLOUDTRAIL;
     } else {
@@ -246,12 +274,46 @@ wtap_open_return_val json_log_open(wtap *wth, int *err, char **err_info _U_)
     wth->file_tsprec = WTAP_TSPREC_NSEC;
     wth->subtype_read = json_log_read;
     wth->subtype_seek_read = json_log_seek_read;
+    wth->subtype_close = json_log_close;
     wth->snapshot_length = 0;
 
     return WTAP_OPEN_MINE;
 }
 
+// Skip the rest of an oversized object, continuing from the scan state
+// left by the caller.
+static bool json_log_skip_object(FILE_T fh, json_object_scan_t *scan, int *err, char **err_info) {
+    char chunk[JSON_LOG_READ_CHUNK_SIZE];
+
+    for (;;) {
+        // On a pipe we can only seek back within the buffer, so mark
+        // before each chunk.
+        int64_t chunk_pos = file_tell(fh);
+        file_set_seek_mark(fh);
+        int bytes_read = file_read(chunk, sizeof(chunk), fh);
+        if (bytes_read < 0) {
+            *err = file_error(fh, err_info);
+            return false;
+        }
+        if (bytes_read == 0) {
+            // Truncated file.
+            if (!file_eof(fh)) {
+                *err = WTAP_ERR_SHORT_READ;
+            }
+            return false;
+        }
+        size_t scanned = json_object_scan(scan, chunk, chunk + bytes_read);
+        if (scanned != 0) {
+            if (scanned < (size_t) bytes_read && file_seek(fh, chunk_pos + scanned, SEEK_SET, err) == -1) {
+                return false;
+            }
+            return true;
+        }
+    }
+}
+
 static bool json_log_read_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, char **err_info) {
+  for (;;) {
     // Skip over delimiters. JSON Lines uses whitespace & CloudTrail uses commas.
 
     int ch = file_peekc(fh);
@@ -312,13 +374,45 @@ static bool json_log_read_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, 
         return false;
     }
 
+    if (entry_size == 0 && bytes_avail < max_read) {
+        // The file ends in something that isn't a complete object, such as
+        // a record that was cut off. Without this we would seek back to
+        // the start of it and read it again, forever.
+        *err = WTAP_ERR_SHORT_READ;
+        return false;
+    }
+
+    if (entry_size == 0 && bytes_avail >= max_read) {
+        // Oversized record. We can't deliver a truncated JSON object, so
+        // skip it. XXX Elide the contents instead?
+        if (!json_log_skip_object(fh, &scan, err, err_info)) {
+            return false;
+        }
+        continue;
+    }
+
     ws_buffer_increase_length(&rec->data, entry_size);
 
+    // Records without a timestamp get the previous one. On random access
+    // we can't know the previous record, so use what we saw when reading
+    // sequentially.
     nstime_t ts = get_entry_timestamp(log_data, entry_size);
     if (nstime_is_zero(&ts)) {
-        *err = WTAP_ERR_BAD_FILE;
-        *err_info = ws_strdup_printf("JSON Log: missing timestamp");
-        return false;
+        nstime_t *cached = (nstime_t *) g_hash_table_lookup(json_log->ts_cache, &start_pos);
+        if (cached) {
+            ts = *cached;
+        } else {
+            ts = json_log->prev_ts;
+            if (fh == wth->fh) {
+                int64_t *key = g_new(int64_t, 1);
+                nstime_t *val = g_new(nstime_t, 1);
+                *key = start_pos;
+                *val = ts;
+                g_hash_table_insert(json_log->ts_cache, key, val);
+            }
+        }
+    } else if (fh == wth->fh) {
+        json_log->prev_ts = ts;
     }
 
     if (file_seek(fh, start_pos + entry_size, SEEK_SET, err) == -1) {
@@ -352,6 +446,15 @@ static bool json_log_read_packet(wtap *wth, FILE_T fh, wtap_rec *rec, int *err, 
     }
 
     return true;
+  }
+}
+
+static void json_log_close(wtap *wth) {
+    json_log_t *json_log = (json_log_t *) wth->priv;
+
+    if (json_log && json_log->ts_cache) {
+        g_hash_table_destroy(json_log->ts_cache);
+    }
 }
 
 static bool json_log_read(wtap *wth, wtap_rec *rec, int *err, char **err_info, int64_t *data_offset) {

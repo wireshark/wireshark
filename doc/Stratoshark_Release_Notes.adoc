@@ -61,14 +61,15 @@ The following changes have been made since version 1.0.0:
 //--
 //--
 
-// === New Protocol Support
+=== New Protocol Support
 
 // Add one protocol per line between the -- delimiters in the format
 // “Full protocol name (Abbreviation)”
 // git log --oneline --diff-filter=A --stat v4.3.0rc0.. epan/dissectors plugins
-// [commaize]
-// --
-// --
+[commaize]
+--
+Claude session logs
+--
 
 // === Updated Protocol Support
 

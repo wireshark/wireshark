@@ -126,6 +126,9 @@ void StatsTreeDialog::fillTree()
     }
     statsTreeWidget()->setColumnCount(static_cast<int>(header_labels.count()));
     statsTreeWidget()->setHeaderLabels(header_labels);
+    for (int count = 0; count < st_->num_columns; count++) {
+        statsTreeWidget()->setColumnHidden(count, stats_tree_column_is_hidden(st_cfg_, count));
+    }
     statsTreeWidget()->setSortingEnabled(false);
 
     if (!registerTapListener(st_cfg_->tapname,

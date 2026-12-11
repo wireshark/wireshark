@@ -1,0 +1,131 @@
+// This file was created by Stratoshark. Edit with care.
+[
+  {
+    "Tool Error": {
+      "filter": "claude.type == \"user\" && claude.message.content.is_error == true",
+      "foreground": "#000000",
+      "background": "#dd6e5e",
+      "enabled": true
+    }
+  },
+  {
+    "User Prompt": {
+      "filter": "claude.origin.kind == \"human\"",
+      "foreground": "#ffffff",
+      "background": "#7b5f35",
+      "enabled": true
+    }
+  },
+  {
+    "Last Prompt": {
+      "filter": "claude.type == \"last-prompt\"",
+      "foreground": "#ffffff",
+      "background": "#6b6b6b",
+      "enabled": true
+    }
+  },
+  {
+    "MCP Tool Use": {
+      "filter": "claude.type == \"assistant\" && claude.mcp.server",
+      "foreground": "#000000",
+      "background": "#9fd8d0",
+      "enabled": true
+    }
+  },
+  {
+    "Tool Use": {
+      "filter": "claude.type == \"assistant\" && claude.message.content.type == \"tool_use\"",
+      "foreground": "#000000",
+      "background": "#eabb92",
+      "enabled": true
+    }
+  },
+  {
+    "Assistant Text": {
+      "filter": "claude.type == \"assistant\" && claude.message.content.type == \"text\"",
+      "foreground": "#000000",
+      "background": "#f5deb3",
+      "enabled": true
+    }
+  },
+  {
+    "Assistant Thinking": {
+      "filter": "claude.type == \"assistant\" && claude.message.content.type == \"thinking\"",
+      "foreground": "#4a4a4a",
+      "background": "#fbf1e1",
+      "enabled": true
+    }
+  },
+  {
+    "Tool Result": {
+      "filter": "claude.type == \"user\"",
+      "foreground": "#000000",
+      "background": "#d3e3f4",
+      "enabled": true
+    }
+  },
+  {
+    "Compaction": {
+      "filter": "claude.subtype == \"compact_boundary\"",
+      "foreground": "#000000",
+      "background": "#f0a050",
+      "enabled": true
+    }
+  },
+  {
+    "Stop Hooks": {
+      "filter": "claude.subtype == \"stop_hook_summary\"",
+      "foreground": "#4a4a4a",
+      "background": "#efecf6",
+      "enabled": true
+    }
+  },
+  {
+    "System Messages": {
+      "filter": "claude.type == \"system\"",
+      "foreground": "#000000",
+      "background": "#d9d2e9",
+      "enabled": true
+    }
+  },
+  {
+    "Token Reminders": {
+      "filter": "claude.attachment.type == \"total_tokens_reminder\"",
+      "foreground": "#4a4a4a",
+      "background": "#f2f8ee",
+      "enabled": true
+    }
+  },
+  {
+    "Attachments": {
+      "filter": "claude.type == \"attachment\"",
+      "foreground": "#000000",
+      "background": "#e2efd9",
+      "enabled": true
+    }
+  },
+  {
+    "Cost and Usage": {
+      "filter": "claude.type == \"cost-state\" || claude.type == \"tools-used\"",
+      "foreground": "#000000",
+      "background": "#fff2b3",
+      "enabled": true
+    }
+  },
+  {
+    "API Requests": {
+      "filter": "claude.type matches \"^(api-request|atis-latch)\"",
+      "foreground": "#4a4a4a",
+      "background": "#e6e6e6",
+      "enabled": true
+    }
+  },
+  {
+    "Session Metadata": {
+      "filter": "claude.type in {\"custom-title\", \"agent-name\", \"ai-title\", \"mode\", \"relocated\", \"queue-operation\", \"file-history-snapshot\", \"file-history-delta\"}",
+      "foreground": "#000000",
+      "background": "#c8c8c8",
+      "enabled": true
+    }
+  }
+]
