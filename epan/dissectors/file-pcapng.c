@@ -119,8 +119,6 @@ static int hf_pcapng_option_data_packet_flags_fcs_length;
 static int hf_pcapng_option_data_packet_flags_reception_type;
 static int hf_pcapng_option_data_packet_flags_direction;
 static int hf_pcapng_option_data_dns_name;
-static int hf_pcapng_option_data_start_time;
-static int hf_pcapng_option_data_end_time;
 static int hf_pcapng_option_data_interface_received;
 static int hf_pcapng_option_data_interface_dropped;
 static int hf_pcapng_option_data_interface_accepted_by_filter;
@@ -605,9 +603,46 @@ static const uint8_t pcapng_little_endian_magic[BYTE_ORDER_MAGIC_SIZE] = {
     0x4D, 0x3C, 0x2B, 0x1A
 };
 
-static
-void dissect_custom_options(proto_tree *tree, packet_info *pinfo _U_, tvbuff_t *tvb, int offset,
-                            uint32_t option_code, uint32_t option_length, unsigned encoding)
+static void
+pcapng_add_timestamp(proto_item *item, proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
+        int offset, unsigned encoding,
+        struct interface_description *interface_description)
+{
+    proto_tree_add_item(tree, hf_pcapng_timestamp_high, tvb, offset, 4, encoding);
+    proto_tree_add_item(tree, hf_pcapng_timestamp_low, tvb, offset + 4, 4, encoding);
+
+    if (interface_description != NULL) {
+        nstime_t    timestamp;
+        uint64_t    ts;
+        proto_item *ti;
+
+        ts = ((uint64_t)(tvb_get_uint32(tvb, offset, encoding))) << 32 |
+                        tvb_get_uint32(tvb, offset + 4, encoding);
+
+        ts += interface_description->timestamp_offset;
+
+        if (interface_description->timestamp_resolution == 0) {
+            /* This overflowed, so we can't calculate the time stamp */
+            pinfo->presence_flags &= ~PINFO_HAS_TS;
+        } else {
+            timestamp.secs  = (time_t)(ts / interface_description->timestamp_resolution);
+            timestamp.nsecs = (int)(((ts % interface_description->timestamp_resolution) * 1000000000) / interface_description->timestamp_resolution);
+
+            ti = proto_tree_add_time(tree, hf_pcapng_timestamp, tvb, offset, 8, &timestamp);
+            proto_item_set_generated(ti);
+            if (item) {
+                char *timestamp_str = abs_time_to_str(pinfo->pool, &timestamp, ABSOLUTE_TIME_LOCAL, true);
+                proto_item_append_text(item, " = %s", timestamp_str);
+            }
+
+            pinfo->abs_ts = timestamp;
+        }
+    }
+}
+
+static void
+dissect_custom_options(proto_tree *tree, packet_info *pinfo _U_, tvbuff_t *tvb, int offset,
+                       uint32_t option_code, uint32_t option_length, unsigned encoding)
 {
     proto_tree_add_item(tree, hf_pcapng_cb_pen, tvb, offset, 4, encoding);
     offset += 4;
@@ -1136,7 +1171,9 @@ int dissect_options(proto_tree *tree, packet_info *pinfo,
                 }
 
                 break;
-            case BLOCK_TYPE_ISB:
+            case BLOCK_TYPE_ISB: {
+                struct interface_description  *interface_description = (struct interface_description *) user_data;
+
                 switch (option_code) {
                 case OPT_ISB_STARTTIME:
                     if (option_length != 8) {
@@ -1145,7 +1182,7 @@ int dissect_options(proto_tree *tree, packet_info *pinfo,
                         break;
                     }
 
-                    proto_tree_add_item(option_tree, hf_pcapng_option_data_start_time, tvb, offset, 8, encoding);
+                    pcapng_add_timestamp(option_item, option_tree, pinfo, tvb, offset, encoding, interface_description);
                     offset += 8;
 
                     break;
@@ -1156,7 +1193,7 @@ int dissect_options(proto_tree *tree, packet_info *pinfo,
                         break;
                     }
 
-                    proto_tree_add_item(option_tree, hf_pcapng_option_data_end_time, tvb, offset, 8, encoding);
+                    pcapng_add_timestamp(option_item, option_tree, pinfo, tvb, offset, encoding, interface_description);
                     offset += 8;
 
                     break;
@@ -1224,7 +1261,7 @@ int dissect_options(proto_tree *tree, packet_info *pinfo,
                     proto_tree_add_item(option_tree, hf_pcapng_option_data, tvb, offset, option_length, ENC_NA);
                     offset += option_length;
                 }
-
+                }
                 break;
             case BLOCK_TYPE_EPB:
                 switch (option_code) {
@@ -1423,39 +1460,6 @@ int dissect_options(proto_tree *tree, packet_info *pinfo,
     return offset;
 }
 
-static void
-pcapng_add_timestamp(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
-        int offset, unsigned encoding,
-        struct interface_description *interface_description)
-{
-    proto_tree_add_item(tree, hf_pcapng_timestamp_high, tvb, offset, 4, encoding);
-    proto_tree_add_item(tree, hf_pcapng_timestamp_low, tvb, offset + 4, 4, encoding);
-
-    if (interface_description != NULL) {
-        nstime_t    timestamp;
-        uint64_t    ts;
-        proto_item *ti;
-
-        ts = ((uint64_t)(tvb_get_uint32(tvb, offset, encoding))) << 32 |
-                        tvb_get_uint32(tvb, offset + 4, encoding);
-
-        ts += interface_description->timestamp_offset;
-
-        if (interface_description->timestamp_resolution == 0) {
-            /* This overflowed, so we can't calculate the time stamp */
-            pinfo->presence_flags &= ~PINFO_HAS_TS;
-        } else {
-            timestamp.secs  = (time_t)(ts / interface_description->timestamp_resolution);
-            timestamp.nsecs = (int)(((ts % interface_description->timestamp_resolution) * 1000000000) / interface_description->timestamp_resolution);
-
-            ti = proto_tree_add_time(tree, hf_pcapng_timestamp, tvb, offset, 8, &timestamp);
-            proto_item_set_generated(ti);
-
-            pinfo->abs_ts = timestamp;
-        }
-    }
-}
-
 static struct interface_description *
 get_interface_description(struct info *info, unsigned interface_id,
     packet_info *pinfo, proto_tree *tree)
@@ -1526,6 +1530,8 @@ dissect_shb_data(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
 {
     int offset = 0;
     proto_item      *byte_order_magic_item;
+
+    proto_item_append_text(argp->block_item, " %u", argp->info->section_number);
 
     byte_order_magic_item = proto_tree_add_item(tree, hf_pcapng_section_header_byte_order_magic, tvb, offset, 4, ENC_NA);
     if (byte_order_magic_bad) {
@@ -1609,7 +1615,7 @@ dissect_pb_data(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
     proto_tree_add_item(tree, hf_pcapng_packet_block_drops_count, tvb, offset, 2, argp->info->encoding);
     offset += 2;
 
-    pcapng_add_timestamp(tree, pinfo, tvb, offset, argp->info->encoding, interface_description);
+    pcapng_add_timestamp(NULL, tree, pinfo, tvb, offset, argp->info->encoding, interface_description);
     offset += 8;
 
     proto_tree_add_item_ret_uint(tree, hf_pcapng_captured_length, tvb, offset, 4, argp->info->encoding, &captured_length);
@@ -1830,14 +1836,15 @@ dissect_isb_data(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
     struct interface_description *interface_description;
 
     proto_tree_add_item_ret_uint(tree, hf_pcapng_interface_id, tvb, offset, 4, argp->info->encoding, &interface_id);
+    proto_item_append_text(argp->block_item, " %u", interface_id);
     offset += 4;
     interface_description = get_interface_description(argp->info, interface_id,
                                                       pinfo, argp->block_tree);
 
-    pcapng_add_timestamp(tree, pinfo, tvb, offset, argp->info->encoding, interface_description);
+    pcapng_add_timestamp(NULL, tree, pinfo, tvb, offset, argp->info->encoding, interface_description);
     offset += 8;
 
-    dissect_options(tree, pinfo, BLOCK_TYPE_ISB, tvb, offset, argp->info->encoding, NULL);
+    dissect_options(tree, pinfo, BLOCK_TYPE_ISB, tvb, offset, argp->info->encoding, interface_description);
 }
 
 static void
@@ -1858,7 +1865,7 @@ dissect_epb_data(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
     interface_description = get_interface_description(argp->info, interface_id,
                                                       pinfo, argp->block_tree);
 
-    pcapng_add_timestamp(tree, pinfo, tvb, offset, argp->info->encoding, interface_description);
+    pcapng_add_timestamp(NULL, tree, pinfo, tvb, offset, argp->info->encoding, interface_description);
     offset += 8;
 
     proto_tree_add_item_ret_uint(tree, hf_pcapng_captured_length, tvb, offset, 4, argp->info->encoding, &captured_length);
@@ -2030,7 +2037,6 @@ int dissect_block(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb, struct in
     TRY {
         switch (block_type) {
         case BLOCK_TYPE_SHB:
-            proto_item_append_text(block_item, " %u", info->section_number);
             if (!dissect_shb_data(block_data_tree, pinfo, next_tvb, byte_order_magic_bad, &arg)) {
                 stop_dissecting = true;
             }
@@ -2672,16 +2678,6 @@ common_register_pcapng(void)
         { &hf_pcapng_option_data_dns_name,
             { "DNS Name",                                  "pcapng.options.option.data.dns_name",
             FT_STRING, BASE_NONE, NULL, 0x00,
-            NULL, HFILL }
-        },
-        { &hf_pcapng_option_data_start_time,
-            { "Start Time",                                "pcapng.options.option.data.start_time",
-            FT_NONE, BASE_NONE, NULL, 0x00,
-            NULL, HFILL }
-        },
-        { &hf_pcapng_option_data_end_time,
-            { "End Time",                                  "pcapng.options.option.data.end_time",
-            FT_NONE, BASE_NONE, NULL, 0x00,
             NULL, HFILL }
         },
         { &hf_pcapng_option_data_interface_received,
