@@ -18230,8 +18230,38 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
     proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_payload_length, tvb,
                         offset, 0, payload_length);
 
-    if (u8BlockVersionHigh == 2 && u8BlockVersionLow == 0 && payload_length > 0) {
-        if (u16BlockType == 0x0512 || u16BlockType == 0x0513) {
+    if (u8BlockVersionHigh == 2 && u8BlockVersionLow == 0) {
+        if (u16BlockType == 0x0510) {
+            int payload_offset = 0;
+
+            if ((payload_length & 1) != 0) {
+                expert_add_info_format(pinfo, rdcp_item, &ei_pn_io_rdcp_selector_length,
+                    "RDCP Get request contains %u selector bytes", payload_length);
+                return dissect_pn_undecoded(tvb, offset, pinfo, rdcp_tree,
+                                           payload_length);
+            }
+
+            proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_selector_count, tvb,
+                                offset, 0, payload_length / 2);
+            if (payload_length == 0) {
+                expert_add_info(pinfo, rdcp_item, &ei_pn_io_rdcp_selector_length);
+                return body_end;
+            }
+
+            payload_tvb = tvb_new_subset_length(tvb, offset, payload_length);
+            while (tvb_reported_length_remaining(payload_tvb, payload_offset) > 0) {
+                int start_offset = payload_offset;
+
+                payload_offset = dissect_pn_dcp_selector(
+                    payload_tvb, payload_offset, pinfo, rdcp_tree, rdcp_item, true);
+                if (payload_offset <= start_offset) {
+                    expert_add_info(pinfo, rdcp_item, &ei_pn_io_rdcp_malformed);
+                    break;
+                }
+            }
+        }
+        else if ((u16BlockType == 0x0512 || u16BlockType == 0x0513) &&
+                 payload_length > 0) {
             int payload_offset = 0;
 
             payload_tvb = tvb_new_subset_length(tvb, offset, payload_length);
@@ -18254,7 +18284,7 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
             proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_block_count, payload_tvb,
                                 0, 0, block_count);
         }
-        else {
+        else if (payload_length > 0) {
             dissect_pn_user_data(tvb, offset, pinfo, rdcp_tree, payload_length,
                                  "CIMDCPService Data");
         }
