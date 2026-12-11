@@ -397,16 +397,19 @@ UAT_CSTRING_CB_DEF(protobuf_uri_message_type, message_type, protobuf_uri_mapping
  * ZigZag encoding maps signed integers to unsigned integers so that numbers with a small absolute
  * value (for instance, -1) have a small varint encoded value too. (refers to protobuf spec)
  *      sint32 encoded using   (n << 1) ^ (n >> 31)
+ * XOR by (n >> 31) flips all the bits if n was negative (sign-extension) and
+ * is a no-op otherwise. To decode, shift n back to the right by 1, and flip
+ * all the bits if it was negative (i.e., if the LSB is 1).
  */
 static int32_t
 sint32_decode(uint32_t sint32) {
-    return (sint32 >> 1) ^ ((int32_t)sint32 << 31 >> 31);
+    return (int32_t)((sint32 >> 1) ^ (0U - (sint32 & 1)));
 }
 
 /* sint64 encoded using   (n << 1) ^ (n >> 63) */
 static int64_t
 sint64_decode(uint64_t sint64) {
-    return (sint64 >> 1) ^ ((int64_t)sint64 << 63 >> 63);
+    return (int64_t)((sint64 >> 1) ^ (UINT64_C(0) - (sint64 & 1)));
 }
 
 /* Try to get a protobuf field which has a varint value from the tvb.
