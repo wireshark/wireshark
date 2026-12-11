@@ -97,52 +97,6 @@ static bool smb_direct_reassemble = true;
 static reassembly_table smb_direct_reassembly_table;
 static bool smb_direct_infiniband_reassemble = true;
 
-/* A frame can carry several SMB Direct messages (several FPDUs in one TCP
- * segment). The reassembly head is cached in the frame per message: the
- * messages are counted in the packet pool, so the count starts at 0 for
- * every dissection pass. */
-#define SMB_DIRECT_PROTO_KEY_MSG_COUNT 0x10000000
-
-static unsigned
-smb_direct_next_msg_key(packet_info *pinfo)
-{
-	unsigned count = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_smb_direct,
-					  SMB_DIRECT_PROTO_KEY_MSG_COUNT));
-
-	if (p_get_proto_data(pinfo->pool, pinfo, proto_smb_direct, SMB_DIRECT_PROTO_KEY_MSG_COUNT)) {
-		p_remove_proto_data(pinfo->pool, pinfo, proto_smb_direct, SMB_DIRECT_PROTO_KEY_MSG_COUNT);
-	}
-	p_add_proto_data(pinfo->pool, pinfo, proto_smb_direct, SMB_DIRECT_PROTO_KEY_MSG_COUNT,
-			 GUINT_TO_POINTER(count + 1));
-	return count;
-}
-
-/* Per-message values are kept in one map per frame, from the message key to the
- * value, under the constant proto data key SMB_DIRECT_PROTO_KEY_HEADS: proto data of a
- * frame is a list, so one entry per PDU would be quadratic in the number
- * of PDUs in the frame. */
-#define SMB_DIRECT_PROTO_KEY_HEADS 0x20000000
-
-static void *
-smb_direct_get_pdu_data(packet_info *pinfo, unsigned pdu_key)
-{
-    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_smb_direct, SMB_DIRECT_PROTO_KEY_HEADS);
-
-    return map ? wmem_map_lookup(map, GUINT_TO_POINTER(pdu_key)) : NULL;
-}
-
-static void
-smb_direct_set_pdu_data(packet_info *pinfo, unsigned pdu_key, void *value)
-{
-    wmem_map_t *map = (wmem_map_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_smb_direct, SMB_DIRECT_PROTO_KEY_HEADS);
-
-    if (map == NULL) {
-        map = wmem_map_new(wmem_file_scope(), g_direct_hash, g_direct_equal);
-        p_add_proto_data(wmem_file_scope(), pinfo, proto_smb_direct, SMB_DIRECT_PROTO_KEY_HEADS, map);
-    }
-    wmem_map_insert(map, GUINT_TO_POINTER(pdu_key), value);
-}
-
 static void
 dissect_smb_direct_payload(tvbuff_t *tvb, packet_info *pinfo,
 			   proto_tree *tree, uint32_t remaining_length)
@@ -152,9 +106,7 @@ dissect_smb_direct_payload(tvbuff_t *tvb, packet_info *pinfo,
 	fragment_head *fd_head = NULL;
 	tvbuff_t *payload_tvb = NULL;
 	bool more_frags = false;
-	bool fd_head_not_cached = false;
 	heur_dtbl_entry_t *hdtbl_entry;
-	unsigned msg_key = smb_direct_next_msg_key(pinfo);
 
 	if (!smb_direct_reassemble) {
 		payload_tvb = tvb;
@@ -167,41 +119,24 @@ dissect_smb_direct_payload(tvbuff_t *tvb, packet_info *pinfo,
 		more_frags = true;
 	}
 
-	fd_head = (fragment_head *)smb_direct_get_pdu_data(pinfo, msg_key);
-	if (fd_head == NULL) {
-		fd_head_not_cached = true;
-
-		if (!PINFO_FD_VISITED(pinfo)) {
-			fd_head = fragment_add_seq_next(&smb_direct_reassembly_table,
-							tvb, 0, pinfo,
-							conversation->conv_index,
-							NULL, tvb_captured_length(tvb),
-							more_frags);
-		}
-	}
-
-	if (fd_head == NULL) {
-		/*
-		 * We really want the fd_head and pass it to
-		 * process_reassembled_data()
-		 *
-		 * So that individual fragments gets the
-		 * reassembled in field.
-		 */
-		fd_head = fragment_get_reassembled_id(&smb_direct_reassembly_table,
-						      pinfo,
-						      conversation->conv_index);
-	}
+	/*
+	 * Call this on every pass: on later passes it returns the reassembly
+	 * that this fragment was added to on the first pass (so that the
+	 * fragments get the reassembled in field), even if the frame has
+	 * fragments of more than one message of this conversation (several
+	 * FPDUs in one TCP segment).
+	 */
+	fd_head = fragment_add_seq_next(&smb_direct_reassembly_table,
+					tvb, 0, pinfo,
+					conversation->conv_index,
+					NULL, tvb_captured_length(tvb),
+					more_frags);
 
 	if (fd_head == NULL) {
 		/*
 		 * we need more data...
 		 */
 		goto done;
-	}
-
-	if (fd_head_not_cached) {
-		smb_direct_set_pdu_data(pinfo, msg_key, fd_head);
 	}
 
 	payload_tvb = process_reassembled_data(tvb, 0, pinfo,
