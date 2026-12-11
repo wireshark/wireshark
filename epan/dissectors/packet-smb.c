@@ -19226,7 +19226,7 @@ dissect_smb(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void* da
 	si->pid = tvb_get_letohs(tvb, offset+26);
 	si->uid = tvb_get_letohs(tvb, offset+28);
 	si->mid = tvb_get_letohs(tvb, offset+30);
-	pid_mid = (si->pid << 16) | si->mid;
+	pid_mid = ((uint32_t)si->pid << 16) | si->mid;
 	si->info_level = -1;
 	si->info_count = -1;
 
