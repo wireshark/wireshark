@@ -1274,6 +1274,16 @@ free_register_overhead(dfilter_t* df _U_)
 	 * freeing a GPtrArray for every register on every packet. */
 }
 
+/* (Re)initialize a register written by an instruction other than
+ * read_tree()/read_reference() and stamp it as loaded in this run, so
+ * that DFVM_RETURN hands its values to the caller. */
+static void
+reg_init(dfilter_t *df, df_cell_t *rp, bool free_seg)
+{
+	df_cell_init(rp, free_seg);
+	rp->gen = df->run_gen;
+}
+
 /* Takes the list of fvalue_t's in a register, uses fvalue_slice()
  * to make a new list of fvalue_t's (which are byte-slices),
  * and puts the new list into a new register. */
@@ -1287,7 +1297,7 @@ mk_slice(dfilter_t *df, dfvm_value_t *from_arg, dfvm_value_t *to_arg,
 	fvalue_t *new_fv;
 
 	to_rp = &df->registers[to_arg->value.numeric];
-	df_cell_init(to_rp, true);
+	reg_init(df, to_rp, true);
 	from_rp = &df->registers[from_arg->value.numeric];
 	drange_t *drange = drange_arg->value.drange;
 
@@ -1311,7 +1321,7 @@ mk_length(dfilter_t *df, dfvm_value_t *from_arg, dfvm_value_t *to_arg)
 	fvalue_t *new_fv;
 
 	to_rp = &df->registers[to_arg->value.numeric];
-	df_cell_init(to_rp, true);
+	reg_init(df, to_rp, true);
 	from_rp = &df->registers[from_arg->value.numeric];
 
 	df_cell_iter_init(from_rp, &from_iter);
@@ -1337,7 +1347,7 @@ call_function(dfilter_t *df, dfvm_value_t *arg1, dfvm_value_t *arg2,
 	arg_count = arg3->value.numeric;
 
 	// Functions create a new value, so own it.
-	df_cell_init(rp_return, true);
+	reg_init(df, rp_return, true);
 
 	accum = funcdef->function(df->function_stack, arg_count, rp_return);
 	return accum;
@@ -1403,7 +1413,7 @@ mk_binary(dfilter_t *df, DFVMBinaryFunc func,
 	}
 
 	to_rp = &df->registers[to_arg->value.numeric];
-	df_cell_init(to_rp, true);
+	reg_init(df, to_rp, true);
 
 	mk_binary_internal(func, val1, val2, to_rp);
 }
@@ -1444,7 +1454,7 @@ mk_minus(dfilter_t *df, dfvm_value_t *arg1, dfvm_value_t *to_arg)
 	}
 
 	to_rp = &df->registers[to_arg->value.numeric];
-	df_cell_init(to_rp, true);
+	reg_init(df, to_rp, true);
 
 	mk_minus_internal(val, to_rp);
 }
@@ -1454,7 +1464,7 @@ put_fvalue(dfilter_t *df, dfvm_value_t *arg1, dfvm_value_t *to_arg)
 {
 	df_cell_t *to_rp = &df->registers[to_arg->value.numeric];
 	/* Memory is owned by the dfvm_value_t. */
-	df_cell_init(to_rp, false);
+	reg_init(df, to_rp, false);
 	df_cell_append(to_rp, dfvm_value_get_fvalue(arg1));
 }
 
