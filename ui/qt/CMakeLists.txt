@@ -15,6 +15,7 @@ set(WIRESHARK_WIDGET_HEADERS
 	widgets/adaptive_tool_button.h
 	widgets/additional_toolbar.h
 	widgets/apply_line_edit.h
+	widgets/search_line_edit.h
 	widgets/base_data_source_view.h
 	widgets/capture_card_widget.h
 	widgets/capture_filter_entry.h
@@ -393,6 +394,7 @@ set(WIRESHARK_WIDGET_SRCS
 	widgets/adaptive_tool_button.cpp
 	widgets/additional_toolbar.cpp
 	widgets/apply_line_edit.cpp
+	widgets/search_line_edit.cpp
 	widgets/capture_card_widget.cpp
 	widgets/capture_filter_entry.cpp
 	widgets/display_filter_entry.cpp

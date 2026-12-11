@@ -55,7 +55,7 @@ protected slots:
      * @brief Handles text changes in the search filter.
      * @param text The new search text.
      */
-    void on_txtSearchFilter_textChanged(QString text);
+    void on_txtSearchFilter_searchTextChanged(QString text);
 
     /**
      * @brief Handles the port filter type combo box index change.
@@ -67,7 +67,7 @@ protected slots:
      * @brief Handles text changes in the port filter.
      * @param text The new filter text.
      */
-    void on_txtPortFilter_textChanged(QString text);
+    void on_txtPortFilter_searchTextChanged(QString text);
 
     /**
      * @brief Handles state change events.

@@ -164,9 +164,6 @@ private:
     bool geometry_restored_ = false; /**< Whether loadGeometry() applied a saved geometry. */
     QWidget *nav_scrim_ = nullptr; /**< Dims the page while the page tree is shown over it. */
 
-    QTimer *searchLineEditTimer; /**< Timer used to debounce search input. */
-    QString searchLineEditText; /**< The current text in the search line edit. */
-
 private slots:
     /**
      * @brief Shows or hides the page tree over the page area in compact mode.
@@ -207,7 +204,7 @@ private slots:
      * @brief Handles text editing in the advanced search line edit.
      * @param search_re The search regular expression string.
      */
-    void on_advancedSearchLineEdit_textEdited(const QString &search_re);
+    void on_advancedSearchLineEdit_searchTextChanged(const QString &search_re);
 
     /**
      * @brief Handles toggling of the show changed values checkbox.
@@ -235,14 +232,6 @@ private slots:
      * @param button The button that was clicked.
      */
     void on_buttonBox_clicked(QAbstractButton *button);
-
-    /**
-     * @brief Update search results from the advancedSearchLineEdit field
-     *
-     * This is performed separately from on_advancedSearchLineEdit_textEdited
-     * to support debouncing.
-     */
-    void updateSearchLineEdit();
 };
 
 #endif // PREFERENCES_DIALOG_H

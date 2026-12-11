@@ -130,7 +130,7 @@ ProfileDialog::ProfileDialog(QWidget *parent) :
     // Setup filtering
     pd_ui_->cmbProfileTypes->addItems(ProfileSortModel::filterTypes());
     connect(pd_ui_->cmbProfileTypes, &QComboBox::currentTextChanged, this, &ProfileDialog::filterChanged);
-    connect(pd_ui_->lineProfileFilter, &QLineEdit::textChanged, this, &ProfileDialog::filterChanged);
+    connect(pd_ui_->lineProfileFilter, &SearchLineEdit::searchTextChanged, this, &ProfileDialog::filterChanged);
 
     // Setup button handling
     connect(pd_ui_->newToolButton, &QToolButton::clicked, this, &ProfileDialog::newToolButtonClicked);

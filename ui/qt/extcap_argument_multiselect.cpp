@@ -23,6 +23,7 @@
 #include <QToolButton>
 
 #include <ui/qt/utils/zoom_scaling.h>
+#include <ui/qt/widgets/search_line_edit.h>
 #include <ui/qt/utils/themes/themed_icon.h>
 #include <ui/qt/utils/theme_manager.h>
 
@@ -113,7 +114,7 @@ void ExtArgMultiSelect::checkItemsWalker(QStandardItem * item, QStringList defau
 QWidget * ExtArgMultiSelect::createEditor(QWidget * parent)
 {
     QStringList checked;
-    QLineEdit* searchBox;
+    SearchLineEdit* searchBox;
     QVBoxLayout* layout;
     TreeSortFilterProxyModel* tableProxyModel;
     QWidget* pane = new QWidget(parent);
@@ -141,9 +142,8 @@ QWidget * ExtArgMultiSelect::createEditor(QWidget * parent)
     tableProxyModel = new TreeSortFilterProxyModel(this);
     tableProxyModel->setSourceModel(viewModel);
 
-    searchBox = new QLineEdit();
-    searchBox->setClearButtonEnabled(true);
-    searchBox->setPlaceholderText("Search");
+    searchBox = new SearchLineEdit();
+    searchBox->setPlaceholderText(tr("Search"));
 
     treeView = new QTreeView();
     treeView->setModel(tableProxyModel);
@@ -160,7 +160,7 @@ QWidget * ExtArgMultiSelect::createEditor(QWidget * parent)
         checkItemsWalker(((QStandardItemModel*)viewModel)->item(row), checked);
 
     connect(viewModel, &QStandardItemModel::itemChanged, this, &ExtArgMultiSelect::valueChanged);
-    connect(searchBox, &QLineEdit::textChanged, this, [tableProxyModel](const QString& text) {
+    connect(searchBox, &SearchLineEdit::searchTextChanged, this, [tableProxyModel](const QString& text) {
         tableProxyModel->setFilterRegularExpression(QRegularExpression(text, QRegularExpression::PatternOption::CaseInsensitiveOption));
     });
 

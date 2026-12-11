@@ -249,12 +249,6 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     connect(pd_ui_->stackedWidget, &QStackedWidget::currentChanged, this, &PreferencesDialog::updatePageButtons);
     updatePageButtons();
 
-    /* Create a single-shot timer for debouncing calls to
-     * updateSearchLineEdit() */
-    searchLineEditTimer = new QTimer(this);
-    searchLineEditTimer->setSingleShot(true);
-    connect(searchLineEditTimer, &QTimer::timeout, this, &PreferencesDialog::updateSearchLineEdit);
-
     pd_ui_->advancedView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(pd_ui_->advancedView, &QTreeView::customContextMenuRequested, this, &PreferencesDialog::handleCopyMenu);
 
@@ -273,7 +267,6 @@ PreferencesDialog::~PreferencesDialog()
         disconnect(page, &QObject::destroyed, this, nullptr);
     }
     delete pd_ui_;
-    delete searchLineEditTimer;
     prefs_modules_for_all_modules(module_prefs_clean_stash, NULL);
 }
 
@@ -745,27 +738,12 @@ void PreferencesDialog::copyRowActionTriggered()
     clipBoard->setText(clipdata);
 }
 
-void PreferencesDialog::updateSearchLineEdit()
+void PreferencesDialog::on_advancedSearchLineEdit_searchTextChanged(const QString &text)
 {
-    advancedPrefsModel_.setFilter(searchLineEditText);
+    advancedPrefsModel_.setFilter(text);
     /* If items are filtered out, then filtered back in, the tree remains collapsed
        Force an expansion */
     pd_ui_->advancedView->expandAll();
-}
-
-void PreferencesDialog::on_advancedSearchLineEdit_textEdited(const QString &text)
-{
-    /* As running pd_ui_->advancedView->expandAll() takes a noticeable amount
-     * of time and so would introduce significant lag while typing a string
-     * into the Search box, we instead debounce the call to
-     * updateSearchLineEdit(), so that it doesn't run until a set amount of
-     * time has elapsed with no updates to the Search field.
-     *
-     * If the user types something before the timer elapses, the timer restarts
-     * the countdown.
-     */
-    searchLineEditText = text;
-    searchLineEditTimer->start(prefs.gui_debounce_timer);
 }
 
 void PreferencesDialog::on_showChangedValuesCheckBox_toggled(bool checked)

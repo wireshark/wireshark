@@ -592,7 +592,11 @@
       </widget>
      </item>
      <item>
-      <widget class="QLineEdit" name="resultsFilterLineEdit"/>
+      <widget class="SearchLineEdit" name="resultsFilterLineEdit">
+       <property name="placeholderText">
+        <string>Filter results</string>
+       </property>
+      </widget>
      </item>
     </layout>
    </item>
@@ -705,6 +709,11 @@
   </action>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>DisplayFilterEdit</class>
    <extends>QLineEdit</extends>

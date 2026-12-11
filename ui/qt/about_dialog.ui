@@ -122,7 +122,7 @@
       </attribute>
       <layout class="QVBoxLayout" name="verticalLayout_2">
        <item>
-        <widget class="QLineEdit" name="searchAuthors">
+        <widget class="SearchLineEdit" name="searchAuthors">
          <property name="placeholderText">
           <string>Search Authors</string>
          </property>
@@ -155,7 +155,7 @@
       </attribute>
       <layout class="QVBoxLayout" name="verticalLayout_3">
        <item>
-        <widget class="QLineEdit" name="searchFolders">
+        <widget class="SearchLineEdit" name="searchFolders">
          <property name="placeholderText">
           <string>Search Folders</string>
          </property>
@@ -191,7 +191,7 @@
        <item>
         <layout class="QHBoxLayout" name="horizontalLayout_3">
          <item>
-          <widget class="QLineEdit" name="searchPlugins">
+          <widget class="SearchLineEdit" name="searchPlugins">
            <property name="placeholderText">
             <string>Search Plugins</string>
            </property>
@@ -261,6 +261,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="../../resources/about.qrc"/>
  </resources>

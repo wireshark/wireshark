@@ -104,7 +104,7 @@
          <widget class="TrafficTypesList" name="trafficList"/>
         </item>
         <item>
-         <widget class="QLineEdit" name="trafficListSearch">
+         <widget class="SearchLineEdit" name="trafficListSearch">
           <property name="toolTip">
            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Only show types matching the filter value&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
@@ -137,6 +137,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>TrafficTab</class>
    <extends>QTabWidget</extends>

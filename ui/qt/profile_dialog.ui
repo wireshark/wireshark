@@ -14,7 +14,7 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">
      <item>
-      <widget class="QLineEdit" name="lineProfileFilter">
+      <widget class="SearchLineEdit" name="lineProfileFilter">
        <property name="placeholderText">
         <string>Search profiles…</string>
        </property>
@@ -168,6 +168,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>ProfileTreeView</class>
    <extends>QTreeView</extends>

@@ -118,7 +118,7 @@ void FunnelTextDialog::clearText()
 void FunnelTextDialog::refreshHighlight()
 {
     if (!ui->findLineEdit->text().isEmpty()) {
-        on_findLineEdit_textChanged(ui->findLineEdit->text());
+        on_findLineEdit_searchTextChanged(ui->findLineEdit->text());
     }
 }
 
@@ -167,7 +167,7 @@ void FunnelTextDialog::buttonClicked()
     }
 }
 
-void FunnelTextDialog::on_findLineEdit_textChanged(const QString &pattern)
+void FunnelTextDialog::on_findLineEdit_searchTextChanged(const QString &pattern)
 {
     QRegularExpression re(pattern, QRegularExpression::CaseInsensitiveOption |
                           QRegularExpression::UseUnicodePropertiesOption);

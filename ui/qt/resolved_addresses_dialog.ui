@@ -27,7 +27,7 @@
        <item>
         <layout class="QHBoxLayout" name="horizontalLayout">
          <item>
-          <widget class="QLineEdit" name="txtSearchFilter">
+          <widget class="SearchLineEdit" name="txtSearchFilter">
            <property name="placeholderText">
             <string>Search for entry (min 3 characters)</string>
            </property>
@@ -52,7 +52,7 @@
        <item>
         <layout class="QHBoxLayout" name="horizontalLayout_2">
          <item>
-          <widget class="QLineEdit" name="txtPortFilter">
+          <widget class="SearchLineEdit" name="txtPortFilter">
            <property name="placeholderText">
             <string>Search for port or name</string>
            </property>
@@ -216,6 +216,11 @@
   </action>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>ResolvedAddressesView</class>
    <extends>QTableVew</extends>

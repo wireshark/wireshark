@@ -279,7 +279,7 @@ AboutDialog::AboutDialog(QWidget *parent) :
     ui->tblAuthors->setRootIsDecorated(false);
     ui->tblAuthors->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->tblAuthors, &QTreeView::customContextMenuRequested, this, &AboutDialog::handleCopyMenu);
-    connect(ui->searchAuthors, &QLineEdit::textChanged, authorProxyModel, &AStringListListSortFilterProxyModel::setFilter);
+    connect(ui->searchAuthors, &SearchLineEdit::searchTextChanged, authorProxyModel, &AStringListListSortFilterProxyModel::setFilter);
 
     /* Folders */
     FolderListModel * folderModel = new FolderListModel(this);
@@ -301,7 +301,7 @@ AboutDialog::AboutDialog(QWidget *parent) :
     ui->tblFolders->setSortingEnabled(true);
     ui->tblFolders->sortByColumn(0, Qt::AscendingOrder);
     connect(ui->tblFolders, &QTreeView::customContextMenuRequested, this, &AboutDialog::handleCopyMenu);
-    connect(ui->searchFolders, &QLineEdit::textChanged, folderProxyModel, &AStringListListSortFilterProxyModel::setFilter);
+    connect(ui->searchFolders, &SearchLineEdit::searchTextChanged, folderProxyModel, &AStringListListSortFilterProxyModel::setFilter);
     connect(ui->tblFolders, &QTreeView::doubleClicked, this, &AboutDialog::urlDoubleClicked);
 
     /* Plugins */
@@ -329,7 +329,7 @@ AboutDialog::AboutDialog(QWidget *parent) :
     ui->tblPlugins->setSortingEnabled(true);
     ui->tblPlugins->sortByColumn(0, Qt::AscendingOrder);
     connect(ui->tblPlugins, &QTreeView::customContextMenuRequested, this, &AboutDialog::handleCopyMenu);
-    connect(ui->searchPlugins, &QLineEdit::textChanged, pluginFilterModel, &AStringListListSortFilterProxyModel::setFilter);
+    connect(ui->searchPlugins, &SearchLineEdit::searchTextChanged, pluginFilterModel, &AStringListListSortFilterProxyModel::setFilter);
     connect(ui->cmbType, &QComboBox::currentTextChanged, pluginTypeModel, &AStringListListSortFilterProxyModel::setFilter);
     if (ui->tblPlugins->model()->rowCount() < 1) {
         foreach (QWidget *w, ui->tab_plugins->findChildren<QWidget *>()) {

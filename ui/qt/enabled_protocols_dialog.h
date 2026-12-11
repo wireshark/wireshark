@@ -56,7 +56,7 @@ private slots:
     /**
      * @brief Slot triggered when the text in the search line edit changes.
      */
-    void on_search_line_edit__textChanged(const QString &);
+    void on_search_line_edit__searchTextChanged(const QString &);
 
     /**
      * @brief Slot triggered when the selected item in the search type combo box changes.

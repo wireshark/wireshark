@@ -104,7 +104,7 @@ void EnabledProtocolsDialog::searchFilterChange()
     ui->protocol_tree_->expandAll();
 }
 
-void EnabledProtocolsDialog::on_search_line_edit__textChanged(const QString &)
+void EnabledProtocolsDialog::on_search_line_edit__searchTextChanged(const QString &)
 {
     searchFilterChange();
 }

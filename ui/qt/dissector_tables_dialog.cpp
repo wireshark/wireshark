@@ -62,7 +62,7 @@ void DissectorTablesDialog::searchFilterChange()
     proxyModel_->setFilter(search_re, type);
 }
 
-void DissectorTablesDialog::on_txtSearchLine_textChanged(const QString &)
+void DissectorTablesDialog::on_txtSearchLine_searchTextChanged(const QString &)
 {
     searchFilterChange();
 }

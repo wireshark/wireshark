@@ -26,12 +26,9 @@
    <item>
     <layout class="QHBoxLayout" name="filterLayout">
      <item>
-      <widget class="QLineEdit" name="filterEdit">
+      <widget class="SearchLineEdit" name="filterEdit">
        <property name="placeholderText">
         <string>Filter colors</string>
-       </property>
-       <property name="clearButtonEnabled">
-        <bool>true</bool>
        </property>
       </widget>
      </item>
@@ -318,6 +315,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>SyntaxLineEdit</class>
    <extends>QLineEdit</extends>

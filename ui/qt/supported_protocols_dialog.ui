@@ -21,17 +21,11 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
-      <widget class="QLabel" name="searchLabel">
-       <property name="toolTip">
-        <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-       </property>
-       <property name="text">
-        <string>Search:</string>
+      <widget class="SearchLineEdit" name="searchLineEdit">
+       <property name="placeholderText">
+        <string>Search protocols and fields</string>
        </property>
       </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="searchLineEdit"/>
      </item>
      <item>
       <spacer name="horizontalSpacer">
@@ -71,6 +65,13 @@
   </layout>
  </widget>
  <resources/>
+ <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
+ </customwidgets>
  <connections>
   <connection>
    <sender>buttonBox</sender>

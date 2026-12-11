@@ -155,7 +155,7 @@ void ResolvedAddressesDialog::on_cmbDataType_currentIndexChanged(int index)
     ethTypeModel->setFilter(filter);
 }
 
-void ResolvedAddressesDialog::on_txtSearchFilter_textChanged(QString)
+void ResolvedAddressesDialog::on_txtSearchFilter_searchTextChanged(QString)
 {
     QString filter = ui->txtSearchFilter->text();
     if (!ethSortModel || (!filter.isEmpty() && filter.length() < 3))
@@ -180,7 +180,7 @@ void ResolvedAddressesDialog::on_cmbPortFilterType_currentIndexChanged(int index
     portTypeModel->setFilter(filter);
 }
 
-void ResolvedAddressesDialog::on_txtPortFilter_textChanged(QString val)
+void ResolvedAddressesDialog::on_txtPortFilter_searchTextChanged(QString val)
 {
     if (! portSortModel)
         return;

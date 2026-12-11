@@ -112,7 +112,7 @@ ThemeColorEditor::ThemeColorEditor(QWidget *parent) :
                 [this, side]() { revertSide(side); });
     }
 
-    connect(ui_->filterEdit, &QLineEdit::textChanged, this, &ThemeColorEditor::applyFilter);
+    connect(ui_->filterEdit, &SearchLineEdit::searchTextChanged, this, &ThemeColorEditor::applyFilter);
     connect(ui_->changedOnlyCheckBox, &QCheckBox::toggled, this, &ThemeColorEditor::applyFilter);
     connect(ui_->colorTree, &QTreeWidget::currentItemChanged, this, &ThemeColorEditor::currentItemChanged);
     connect(ui_->colorTree, &QTreeWidget::customContextMenuRequested, this, &ThemeColorEditor::showContextMenu);

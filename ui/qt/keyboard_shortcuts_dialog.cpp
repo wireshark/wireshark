@@ -106,7 +106,7 @@ KeyboardShortcutsDialog::KeyboardShortcutsDialog(QWidget *parent) :
 
     setWindowTitle(mainApp->windowTitleString(tr("Keyboard Shortcuts")));
 
-    connect(ui->searchLineEdit, &QLineEdit::textChanged,
+    connect(ui->searchLineEdit, &SearchLineEdit::searchTextChanged,
             shortcut_proxy_model_, &AStringListListSortFilterProxyModel::setFilter);
     connect(ui->shortcutTreeView, &QTreeView::customContextMenuRequested,
             this, &KeyboardShortcutsDialog::showCopyMenu);

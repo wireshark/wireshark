@@ -102,7 +102,7 @@ private slots:
 
     /** @brief Handle changes to the find bar search pattern.
      *  @param pattern The current search pattern. */
-    void on_findLineEdit_textChanged(const QString &pattern);
+    void on_findLineEdit_searchTextChanged(const QString &pattern);
 
     /** @brief Clear the match count when the text is edited. */
     void textContentsChanged();

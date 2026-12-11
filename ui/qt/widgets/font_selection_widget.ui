@@ -48,15 +48,12 @@
       </widget>
      </item>
      <item row="1" column="0">
-      <widget class="QLineEdit" name="familyLineEdit">
+      <widget class="SearchLineEdit" name="familyLineEdit">
        <property name="accessibleName">
         <string>Filter font families</string>
        </property>
        <property name="placeholderText">
         <string>Filter families</string>
-       </property>
-       <property name="clearButtonEnabled">
-        <bool>true</bool>
        </property>
       </widget>
      </item>
@@ -227,4 +224,11 @@
  </tabstops>
  <resources/>
  <connections/>
+ <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
+ </customwidgets>
 </ui>

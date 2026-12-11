@@ -168,7 +168,11 @@
                   </widget>
                  </item>
                  <item>
-                  <widget class="QLineEdit" name="advancedSearchLineEdit"/>
+                  <widget class="SearchLineEdit" name="advancedSearchLineEdit">
+                   <property name="placeholderText">
+                    <string>Search preferences</string>
+                   </property>
+                  </widget>
                  </item>
                  <item>
                   <widget class="QCheckBox" name="showChangedValuesCheckBox">
@@ -236,6 +240,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>MainWindowPreferencesFrame</class>
    <extends>QFrame</extends>

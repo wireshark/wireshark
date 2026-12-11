@@ -77,17 +77,10 @@
       </spacer>
      </item>
      <item>
-      <widget class="QLabel" name="label">
-       <property name="toolTip">
-        <string>Search expert summaries.</string>
+      <widget class="SearchLineEdit" name="searchLineEdit">
+       <property name="placeholderText">
+        <string>Search expert information</string>
        </property>
-       <property name="text">
-        <string>Search:</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="searchLineEdit">
        <property name="toolTip">
         <string>Search expert summaries.</string>
        </property>
@@ -205,6 +198,11 @@
   </action>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>ElidedLabel</class>
    <extends>QLabel</extends>

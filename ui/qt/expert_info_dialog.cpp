@@ -312,7 +312,7 @@ void ExpertInfoDialog::on_groupBySummaryCheckBox_toggled(bool)
 }
 
 // Show child (packet list) items that match the contents of searchLineEdit.
-void ExpertInfoDialog::on_searchLineEdit_textChanged(const QString &search_re)
+void ExpertInfoDialog::on_searchLineEdit_searchTextChanged(const QString &search_re)
 {
     proxyModel_->setSummaryFilter(search_re);
 }

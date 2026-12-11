@@ -125,7 +125,6 @@ DisplayFilterExpressionDialog::DisplayFilterExpressionDialog(QWidget *parent) :
     auto future = QtConcurrent::run(generateProtocolTreeItems);
 
     ui->fieldTreeWidget->setToolTip(ui->fieldLabel->toolTip());
-    ui->searchLineEdit->setToolTip(ui->searchLabel->toolTip());
     ui->relationListWidget->setToolTip(ui->relationLabel->toolTip());
     ui->valueLineEdit->setToolTip(ui->valueLabel->toolTip());
     ui->enumListWidget->setToolTip(ui->enumLabel->toolTip());
@@ -460,7 +459,7 @@ void DisplayFilterExpressionDialog::on_enumListWidget_itemSelectionChanged()
     updateWidgets();
 }
 
-void DisplayFilterExpressionDialog::on_searchLineEdit_textChanged(const QString &search_re)
+void DisplayFilterExpressionDialog::on_searchLineEdit_searchTextChanged(const QString &search_re)
 {
     ui->fieldTreeWidget->setUpdatesEnabled(false);
     QTreeWidgetItemIterator it(ui->fieldTreeWidget);

@@ -41,7 +41,7 @@ private slots:
      * @brief Slot triggered when the text in the search line edit changes.
      * @param search_re The new search string or regular expression.
      */
-    void on_txtSearchLine_textChanged(const QString &search_re);
+    void on_txtSearchLine_searchTextChanged(const QString &search_re);
 
     void on_cmbSearchType_currentIndexChanged(int);
 

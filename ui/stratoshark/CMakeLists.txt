@@ -15,6 +15,7 @@ set(WIRESHARK_WIDGET_HEADERS
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/adaptive_tool_button.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/additional_toolbar.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/apply_line_edit.h
+	${CMAKE_SOURCE_DIR}/ui/qt/widgets/search_line_edit.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/base_data_source_view.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/capture_card_widget.h
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/capture_filter_entry.h
@@ -365,6 +366,7 @@ set(WIRESHARK_WIDGET_SRCS
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/adaptive_tool_button.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/additional_toolbar.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/apply_line_edit.cpp
+	${CMAKE_SOURCE_DIR}/ui/qt/widgets/search_line_edit.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/capture_card_widget.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/capture_filter_entry.cpp
 	${CMAKE_SOURCE_DIR}/ui/qt/widgets/display_filter_entry.cpp

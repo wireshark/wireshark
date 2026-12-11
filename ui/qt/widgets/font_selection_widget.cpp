@@ -178,7 +178,7 @@ FontSelectionWidget::FontSelectionWidget(QWidget *parent) :
              QStringLiteral("0010  00 40 12 34 40 00 40 06  ab cd 01 01 01 01  .@.4@.@....."));
     ui->sampleLabel->setText(sampleText_);
 
-    connect(ui->familyLineEdit, &QLineEdit::textChanged,
+    connect(ui->familyLineEdit, &SearchLineEdit::searchTextChanged,
             this, &FontSelectionWidget::applyFamilyTextFilter);
     // Edits follow the selection, not the current row: focus alone moves the
     // current row (see selectedListItem()).

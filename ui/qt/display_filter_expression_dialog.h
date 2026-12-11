@@ -89,7 +89,7 @@ private slots:
      * @brief Slot triggered when the search text is edited.
      * @param search_re The new search text or regular expression string.
      */
-    void on_searchLineEdit_textChanged(const QString &search_re);
+    void on_searchLineEdit_searchTextChanged(const QString &search_re);
 
     /**
      * @brief Slot triggered when the dialog is accepted.

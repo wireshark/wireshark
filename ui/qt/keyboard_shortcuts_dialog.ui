@@ -37,7 +37,7 @@
     </widget>
    </item>
    <item>
-    <widget class="QLineEdit" name="searchLineEdit">
+    <widget class="SearchLineEdit" name="searchLineEdit">
      <property name="placeholderText">
       <string>Search Shortcuts</string>
      </property>
@@ -78,4 +78,11 @@
  </widget>
  <resources/>
  <connections/>
+ <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
+ </customwidgets>
 </ui>

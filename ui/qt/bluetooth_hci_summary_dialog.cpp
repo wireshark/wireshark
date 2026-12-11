@@ -101,7 +101,7 @@ BluetoothHciSummaryDialog::BluetoothHciSummaryDialog(QWidget &parent, CaptureFil
     connect(ui->interfaceComboBox, &QComboBox::currentIndexChanged, this, &BluetoothHciSummaryDialog::interfaceCurrentIndexChanged);
     connect(ui->adapterComboBox, &QComboBox::currentIndexChanged, this, &BluetoothHciSummaryDialog::adapterCurrentIndexChanged);
     connect(ui->displayFilterLineEdit, &DisplayFilterEdit::returnPressed, this, &BluetoothHciSummaryDialog::displayFilterLineEditAccepted);
-    connect(ui->resultsFilterLineEdit, &QLineEdit::textChanged, this, &BluetoothHciSummaryDialog::resultsFilterLineEditChanged);
+    connect(ui->resultsFilterLineEdit, &SearchLineEdit::searchTextChanged, this, &BluetoothHciSummaryDialog::resultsFilterLineEditChanged);
 
     for (int i = 0; i < ui->tableTreeWidget->columnCount(); i++) {
         ui->tableTreeWidget->resizeColumnToContents(i);

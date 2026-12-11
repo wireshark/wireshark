@@ -27,7 +27,10 @@
       </widget>
      </item>
      <item>
-      <widget class="QLineEdit" name="filterLine">
+      <widget class="SearchLineEdit" name="filterLine">
+       <property name="placeholderText">
+        <string>Filter objects</string>
+       </property>
        <property name="toolTip">
         <string>Only display entries containing this string</string>
        </property>
@@ -150,6 +153,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>ExportObjectsTreeView</class>
    <extends>QTreeView</extends>

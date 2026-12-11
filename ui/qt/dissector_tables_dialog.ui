@@ -17,14 +17,11 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
-      <widget class="QLabel" name="label">
-       <property name="text">
-        <string>Search:</string>
+      <widget class="SearchLineEdit" name="txtSearchLine">
+       <property name="placeholderText">
+        <string>Search dissector tables</string>
        </property>
       </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="txtSearchLine"/>
      </item>
      <item>
       <widget class="QComboBox" name="cmbSearchType"/>
@@ -51,6 +48,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
   <customwidget>
    <class>DissectorTablesTreeView</class>
    <extends>QTreeView</extends>

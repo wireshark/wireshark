@@ -17,14 +17,11 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">
      <item>
-      <widget class="QLabel" name="label">
-       <property name="text">
-        <string>Search:</string>
+      <widget class="SearchLineEdit" name="search_line_edit_">
+       <property name="placeholderText">
+        <string>Search protocols</string>
        </property>
       </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="search_line_edit_"/>
      </item>
      <item>
       <widget class="QComboBox" name="cmbSearchType"/>
@@ -112,6 +109,13 @@
   </layout>
  </widget>
  <resources/>
+ <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
+ </customwidgets>
  <connections>
   <connection>
    <sender>buttonBox</sender>

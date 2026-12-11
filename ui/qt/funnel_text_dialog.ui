@@ -30,7 +30,10 @@
       </widget>
      </item>
      <item>
-      <widget class="QLineEdit" name="findLineEdit">
+      <widget class="SearchLineEdit" name="findLineEdit">
+       <property name="placeholderText">
+        <string>Find text</string>
+       </property>
        <property name="toolTip">
         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
        </property>
@@ -51,6 +54,13 @@
   </layout>
  </widget>
  <resources/>
+ <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>widgets/search_line_edit.h</header>
+  </customwidget>
+ </customwidgets>
  <connections>
   <connection>
    <sender>buttonBox</sender>

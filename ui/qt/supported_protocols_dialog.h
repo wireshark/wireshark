@@ -43,8 +43,6 @@ private:
 
     SupportedProtocolsModel      *supported_protocols_model_; /**< Source model holding all protocol and field data. */
     SupportedProtocolsProxyModel *proxyModel_;                /**< Sort/filter proxy applied on top of the source model. */
-    QTimer                       *searchLineEditTimer;        /**< Debounce timer that delays filter application after the user stops typing. */
-    QString                       searchLineEditText;         /**< Pending filter text buffered until the debounce timer fires. */
 
     /**
      * @brief Updates the status label with the current count of visible protocols
@@ -60,19 +58,10 @@ private slots:
     void fillTree();
 
     /**
-     * @brief Applies the buffered search text to the proxy model filter.
-     *
-     * Called by the debounce timer after a short idle period following the last
-     * keystroke, rather than on every text-changed event, to avoid filtering on
-     * every intermediate character when typing quickly.
-     */
-    void updateSearchLineEdit();
-
-    /**
-     * @brief Stores the new search text and (re)starts the debounce timer.
+     * @brief Filters the protocols by the search text.
      * @param search_re The current text of the search line edit.
      */
-    void on_searchLineEdit_textChanged(const QString &search_re);
+    void on_searchLineEdit_searchTextChanged(const QString &search_re);
 };
 
 #endif // SUPPORTED_PROTOCOLS_DIALOG_H
