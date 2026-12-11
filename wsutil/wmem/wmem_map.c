@@ -719,24 +719,30 @@ wmem_strong_hash_finish(const wmem_strong_hash_state *state)
 unsigned
 wmem_str_hash(const void *key)
 {
-#ifdef HAVE_XXHASH
-    return (uint32_t)XXH3_64bits_withSeed((const uint8_t*)key, strlen((const char*)key), postseed);
-#else
-    return g_str_hash(key);
-#endif
+    return wmem_strong_hash((const uint8_t *)key, strlen((const char *)key));
 }
 
-/* No need for a strong hash here, for our purpose fast functions are more important */
+/* A 64-bit integer does not fit in the 32-bit hash value, so distinct keys
+ * that hash the same (e.g., with g_int64_hash(), any two values whose upper
+ * and lower halves have the same exclusive or) are easy to find. A seeded
+ * hash makes them unpredictable. With xxHash, hashing 8 bytes is cheap. */
 unsigned
 wmem_int64_hash(const void *key)
 {
-    return g_int64_hash(key);
+    return wmem_strong_hash((const uint8_t *)key, sizeof(int64_t));
 }
 
 unsigned
 wmem_double_hash(const void *key)
 {
-    return g_double_hash(key);
+    double d = *(const double *)key;
+
+    /* -0.0 == 0.0 (as compared by g_double_equal()), so they must have
+     * the same hash. */
+    if (d == 0.0) {
+        d = 0.0;
+    }
+    return wmem_strong_hash((const uint8_t *)&d, sizeof(double));
 }
 
 /*

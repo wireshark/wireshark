@@ -467,7 +467,9 @@ wmem_int64_hash(const void *key);
  * for better resistance against hash collision attacks.
  *
  * Prefer this over `g_double_hash` when the input data may come from untrusted sources,
- * such as network traffic, external files, or user input.
+ * such as network traffic, external files, or user input. Unlike
+ * `g_double_hash`, -0.0 and 0.0 have the same hash, as `g_double_equal`
+ * requires.
  *
  * @param key Pointer to a `double` value to hash.
  * @return A 32-bit unsigned integer hash value.

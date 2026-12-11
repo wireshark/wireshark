@@ -903,6 +903,23 @@ equal_val_map(void * key _U_, void * val, void * user_data)
     return val == user_data;
 }
 
+static void
+wmem_test_map_hash_funcs(void)
+{
+    const char *str1 = "wmem", *str2 = "wmem";
+    char        str3[] = "wmem";
+    int64_t     i1 = INT64_C(0x123456789abcdef0), i2 = INT64_C(0x123456789abcdef0);
+    double      zero = 0.0, neg_zero = -0.0, d1 = 1.5, d2 = 1.5;
+
+    /* Equal keys (by the usual equality functions) must have equal hashes. */
+    g_assert_true(wmem_str_hash(str1) == wmem_str_hash(str2));
+    g_assert_true(wmem_str_hash(str1) == wmem_str_hash(str3));
+    g_assert_true(wmem_int64_hash(&i1) == wmem_int64_hash(&i2));
+    g_assert_true(wmem_double_hash(&d1) == wmem_double_hash(&d2));
+    g_assert_true(g_double_equal(&zero, &neg_zero));
+    g_assert_true(wmem_double_hash(&zero) == wmem_double_hash(&neg_zero));
+}
+
 static uint32_t
 wmem_test_strong_hash_key(const uint8_t *data, size_t data_len, uint32_t id)
 {
@@ -1534,6 +1551,7 @@ main(int argc, char **argv)
     g_test_add_func("/wmem/datastruct/array",  wmem_test_array);
     g_test_add_func("/wmem/datastruct/list",   wmem_test_list);
     g_test_add_func("/wmem/datastruct/map",    wmem_test_map);
+    g_test_add_func("/wmem/datastruct/map_hash_funcs", wmem_test_map_hash_funcs);
     g_test_add_func("/wmem/datastruct/strong_hash_state", wmem_test_strong_hash_state);
     g_test_add_func("/wmem/datastruct/queue",  wmem_test_queue);
     g_test_add_func("/wmem/datastruct/stack",  wmem_test_stack);
