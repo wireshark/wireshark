@@ -2811,12 +2811,10 @@ static tvbuff_t *parse_PAYLOAD_reassemble_tvb(packet_info *pinfo,
                                               tvbuff_t *tvb,
                                               proto_tree *top_tree)
 {
-    static const uint32_t rc_send_id = 99;
     conversation_t *conversation = NULL;
     conversation_infiniband_data *proto_data = NULL;
     bool more_frags = false;
     fragment_head *fd_head = NULL;
-    bool fd_head_not_cached = false;
 
     switch (info->opCode) {
     case RC_SEND_FIRST:
@@ -2854,45 +2852,23 @@ static tvbuff_t *parse_PAYLOAD_reassemble_tvb(packet_info *pinfo,
         proto_data->rc_hdtbl_entry = rc_hdtbl_entry;
     }
 
-    fd_head = (fragment_head *)p_get_proto_data(wmem_file_scope(),
-                                                pinfo,
-                                                proto_infiniband,
-                                                rc_send_id);
-    if (fd_head == NULL && !PINFO_FD_VISITED(pinfo)) {
-            fd_head_not_cached = true;
-
-            fd_head = fragment_add_seq_next(&infiniband_rc_send_reassembly_table,
-                                            tvb, 0, pinfo,
-                                            conversation->conv_index,
-                                            NULL, tvb_captured_length(tvb),
-                                            more_frags);
-    }
-
-    if (fd_head == NULL) {
-            /*
-             * We really want the fd_head and pass it to
-             * process_reassembled_data()
-             *
-             * So that individual fragments gets the
-             * reassembled in field.
-             */
-            fd_head = fragment_get_reassembled_id(&infiniband_rc_send_reassembly_table,
-                                                  pinfo,
-                                                  conversation->conv_index);
-    }
+    /*
+     * Call this on every pass: on later passes it returns the reassembly
+     * that this frame's fragment belongs to (so that the fragments get the
+     * reassembled in field), even if the frame has fragments of more than
+     * one reassembly for this conversation.
+     */
+    fd_head = fragment_add_seq_next(&infiniband_rc_send_reassembly_table,
+                                    tvb, 0, pinfo,
+                                    conversation->conv_index,
+                                    NULL, tvb_captured_length(tvb),
+                                    more_frags);
 
     if (fd_head == NULL) {
             /*
              * we need more data...
              */
             return NULL;
-    }
-
-    if (fd_head_not_cached) {
-            p_add_proto_data(wmem_file_scope(), pinfo,
-                             proto_infiniband,
-                             rc_send_id,
-                             fd_head);
     }
 
     return process_reassembled_data(tvb, 0, pinfo,
