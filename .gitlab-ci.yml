@@ -366,9 +366,8 @@ Source Package:
 
 Linux x86_64 Package:
   extends: .build-ubuntu
-  rules:
-    - !reference [.if-w-w-only-merged]
-    - !reference [.if-2x-daily-schedule]
+  # rules: !reference [.if-w-w-only-merged]
+  rules: !reference [.if-2x-daily-schedule]
   script:
     # Wireshark only. Stratoshark should get its own installer.
     - cmake --preset=ninja_ccache $CMAKE_ARGS -DBUILD_stratoshark=OFF -DBUILD_strato=OFF ..
@@ -394,9 +393,8 @@ Plugin Config Test:
     - saas-linux-small-amd64
   needs:
     - job: 'Linux x86_64 Package'
-  rules:
-    - !reference [.if-w-w-only-merged]
-    - !reference [.if-2x-daily-schedule]
+  # rules: !reference [.if-w-w-only-merged]
+  rules: !reference [.if-2x-daily-schedule]
   before_script:
     - ls -l build/wireshark-*-linux-x86_64.sh
     - mkdir -p /opt/wireshark
@@ -634,7 +632,8 @@ Arch Linux :
 
 Windows x64 Package:
   extends: .build-windows
-  rules: !reference [.if-w-w-only-merged]
+  # rules: !reference [.if-w-w-only-merged]
+  rules: !reference [.if-2x-daily-schedule]
   tags:
     - wireshark-windows-x64-package
   environment:
@@ -698,7 +697,8 @@ Windows Arm64 Package:
     VCVARS_ARCH: "arm64"
     FALCO_PLUGIN_DIR: "$WIRESHARK_BASE_DIR/wireshark-arm64-libs/falcosecurity-plugins-2026-03-16-2-arm64-ws"
   extends: .build-windows
-  rules: !reference [.if-w-w-only-merged]
+  # rules: !reference [.if-w-w-only-merged]
+  rules: !reference [.if-2x-daily-schedule]
   tags:
     - wireshark-windows-arm64-package
   environment:
@@ -756,7 +756,8 @@ Windows Arm64 Package:
 # packages work, so disable the MinGW builds for now.
 .Windows MinGW-w64 Package:
   extends: .build-mingw
-  rules: !reference [.if-w-w-only-merged]
+  # rules: !reference [.if-w-w-only-merged]
+  rules: !reference [.if-2x-daily-schedule]
   script:
     - mingw64-cmake --preset=ninja_ccache -DFETCH_lua=Yes ..
     - ninja
@@ -771,7 +772,8 @@ Windows Arm64 Package:
 macOS Universal Package:
   extends: .build-macos
   stage: build
-  rules: !reference [.if-w-w-only-merged]
+  # rules: !reference [.if-w-w-only-merged]
+  rules: !reference [.if-2x-daily-schedule]
   variables:
     CODE_SIGN_IDENTITY: "Wireshark Foundation"
   tags:
