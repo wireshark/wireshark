@@ -153568,6 +153568,32 @@ class TestDissectSndcp:
                     '-esndcp.npdu.reassembled.length')
             assert rows == [['36', ''], ['37', '56']]
 
+    def test_sndcp_segments_in_one_frame(self, cmd_tshark, capture_file, test_env):
+        '''uma_sndcp_multi.pcap.gz: SNDCP in LLC UI frames in UMA URLC
+        messages over TCP, several in one TCP segment, all acknowledged mode
+        on NSAPI 5. Frame 4 has a stray segment (no first segment before it),
+        which is not reassembled, and the first segment of an N-PDU
+        reassembled in frame 5; frame 6 has both segments of the next N-PDU.
+        In one and two passes, only the segments of each N-PDU are shown as
+        part of it.'''
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('uma_sndcp_multi.pcap.gz'),
+                    '-Y', 'frame.number >= 4', '-Tfields', '-eframe.number', '-esndcp.f',
+                    '-esndcp.npdu.reassembled.in', '-esndcp.npdu.reassembled.length', '-eudp.srcport',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            rows = [line.split('\t') for line in stdout.splitlines()]
+            assert [[r[0], r[1], r[3], r[4]] for r in rows] == [
+                ['4', 'False,True', '', ''], ['5', 'False', '68', '40101'], ['6', 'True,False', '68', '40102']]
+            if passes:
+                assert [r[2] for r in rows] == ['5', '', '6']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('uma_sndcp_multi.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            assert stdout == ''
+
 
 class TestDissectSndcpXid:
     '''SNDCP XID parameters (layer 3 XID parameters of GPRS LLC XID, SABM and

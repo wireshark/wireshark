@@ -8,7 +8,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build the synthetic UMA (GAN, Unlicensed Mobile Access) coverage captures.
 Usage: mkuma.py <outdir> [-v]
-Writes uma-coverage.pcap (clean) and uma-coverage-malformed.pcap."""
+Writes uma-coverage.pcap (clean), uma-coverage-malformed.pcap and
+uma-sndcp-multi.pcap (SNDCP segments of one NSAPI in one TCP segment)."""
 import struct
 import sys
 import os
@@ -419,3 +420,33 @@ mal.add(ether(ip(17, udp(40100, UDP_PORT, bytes([6, 0xc0, 0x12, 0x34, 0x56, 0x00
 # many levels of the same IE: a message of 600 IEs
 mw(urr(1, 17, [v(2)] * 600))
 mal.write('uma-coverage-malformed.pcap')
+
+# ================================================================ SNDCP in one TCP segment
+# UMA over TCP can carry several URLC messages in one segment, so one frame
+# can have several LLC PDUs, and so several SNDCP PDUs of one NSAPI. In
+# acknowledged mode, a segment that is neither a first segment nor continues
+# an N-PDU in progress is not reassembled; the first segment of an N-PDU that
+# follows it in the frame must be.
+multi = Cap()
+s = Flow(multi, '192.0.2.13', 40005, GIP, 14001)
+s.handshake()
+
+
+def llc_sndcp(nu, sndcp):
+    """an LLC UI frame on SAPI 3 (with N(U)) carrying `sndcp`, in a URLC UNITDATA"""
+    llc = bytes([0x03, 0xc0 | (nu >> 6), (nu << 2) & 0xff]) + sndcp + b'\x00\x00\x00'
+    return urlc(1, TLLI, [ie(57, llc)])
+
+
+npdu = ip(17, udp(40101, 9999, bytes(range(40))), CIP, GPRS_IP)
+npdu2 = ip(17, udp(40102, 9999, bytes(range(40, 80))), CIP, GPRS_IP)
+# acknowledged mode, NSAPI 5: a stray segment (no first segment), then the first
+# segment of an N-PDU with more segments, in one TCP segment
+s.send(True, llc_sndcp(1, bytes([0x15]) + b'stray') +
+       llc_sndcp(2, bytes([0x55, 0x00, 0x07]) + npdu[:30]))
+# the last segment
+s.send(True, llc_sndcp(3, bytes([0x05]) + npdu[30:]))
+# both segments of the next N-PDU in one TCP segment
+s.send(True, llc_sndcp(4, bytes([0x55, 0x00, 0x08]) + npdu2[:30]) +
+       llc_sndcp(5, bytes([0x05]) + npdu2[30:]))
+multi.write('uma-sndcp-multi.pcap')
