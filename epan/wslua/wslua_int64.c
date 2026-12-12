@@ -372,12 +372,18 @@ WSLUA_METAMETHOD Int64__mul(lua_State* L) {
 
 WSLUA_METAMETHOD Int64__div(lua_State* L) {
     /* Divides two <<lua_class_Int64,`Int64`>> and returns a new one. Integer divide, no remainder.
-       Trying to divide by zero results in a Lua error.
+       Trying to divide by zero results in a Lua error. Dividing the minimum value by -1 wraps.
      */
     Int64 num1 = getInt64(L,1);
     Int64 num2 = getInt64(L,2);
     if (num2 == 0) {
         return luaL_error(L, "Trying to divide Int64 by zero");
+    }
+    if (num2 == -1) {
+        /* The minimum value divided by -1 overflows (and traps on
+           some architectures); negate as unsigned so that it wraps. */
+        pushInt64(L, (int64_t)(0 - (uint64_t)num1));
+        WSLUA_RETURN(1); /* The <<lua_class_Int64,`Int64`>> object. */
     }
     pushInt64(L, num1 / num2);
     WSLUA_RETURN(1); /* The <<lua_class_Int64,`Int64`>> object. */
@@ -391,6 +397,12 @@ WSLUA_METAMETHOD Int64__mod(lua_State* L) {
     Int64 num2 = getInt64(L,2);
     if (num2 == 0) {
         return luaL_error(L, "Trying to modulo Int64 by zero");
+    }
+    if (num2 == -1) {
+        /* The remainder is always 0, but computing the minimum value
+           modulo -1 overflows (and traps on some architectures). */
+        pushInt64(L, 0);
+        WSLUA_RETURN(1); /* The <<lua_class_Int64,`Int64`>> object. */
     }
     pushInt64(L, num1 % num2);
     WSLUA_RETURN(1); /* The <<lua_class_Int64,`Int64`>> object. */

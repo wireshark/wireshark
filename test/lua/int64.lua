@@ -8,7 +8,7 @@
 
 local testlib = require("testlib")
 local OTHER = "other"
-testlib.init( { [OTHER] = 31 } )
+testlib.init( { [OTHER] = 34 } )
 
 -- you can't compare (use the '==') userdata objects with numbers, so this function does it instead.
 function checkeq(arg1,arg2)
@@ -371,5 +371,11 @@ testlib.test(OTHER,"negpow5", powtest(-1, -3) == Int64(-1))
 testlib.test(OTHER,"negpow6", powtest(-1, -4) == Int64(1))
 testlib.test(OTHER,"negpow7", not pcall(powtest, 0, -1))
 testlib.test(OTHER,"pow63", powtest(2, 63) == Int64.min())
+
+testlib.testing("division by -1")
+
+testlib.test(OTHER,"divneg1", Int64(7) / -1 == Int64(-7))
+testlib.test(OTHER,"divmin", Int64.min() / -1 == Int64.min())
+testlib.test(OTHER,"modmin", Int64.min() % -1 == Int64(0))
 
 testlib.getResults()
