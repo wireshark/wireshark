@@ -32414,16 +32414,17 @@ add_tagged_field_with_validation(packet_info *pinfo, proto_tree *tree, tvbuff_t 
   ti_tag = proto_tree_add_item(tree, hf_ieee80211_tag_number, tvb, offset, 1, ENC_NA);
   offset += 1;
   ti_len = proto_tree_add_uint(tree, hf_ieee80211_tag_length, tvb, offset, 1, tag_len);
+  /* The advertised length includes the extension ID, if present. */
+  if (tag_len > tvb_reported_length_remaining(tvb, offset + 1)) {
+    expert_add_info_format(pinfo, ti_len, &ei_ieee80211_tag_length,
+                           "Tag Length is longer than remaining payload");
+  }
   if (tag_no == TAG_ELEMENT_ID_EXTENSION && tag_len >= 1) {
     proto_item_set_generated(proto_tree_add_uint(tree, hf_ieee80211_ext_tag_length, tvb, offset, 1, tag_len - 1));
     ti_tag = proto_tree_add_item(tree, hf_ieee80211_ext_tag_number, tvb, offset + 1, 1, ENC_LITTLE_ENDIAN);
     offset += 1;
   }
   offset += 1;
-  if (tag_len > tvb_reported_length_remaining(tvb, offset)) {
-    expert_add_info_format(pinfo, ti_len, &ei_ieee80211_tag_length,
-                           "Tag Length is longer than remaining payload");
-  }
 
   /* If the list enumerates valid element IDs, require the Element ID to be
    * present in that list, otherwise, if the list enumerates invalid element IDs,
