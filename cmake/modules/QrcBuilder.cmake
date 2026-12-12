@@ -206,11 +206,16 @@ function(qrc_finalize)
     # binary dir don't overwrite each other. Allow for an override if desired.
     set(_output_file_name "${_scope}_${ARG_NAME}.qrc")
     if(ARG_OUTPUT_FILE_NAME)
-	set(_output_file_name "${ARG_OUTPUT_FILE_NAME}")
+      set(_output_file_name "${ARG_OUTPUT_FILE_NAME}")
     endif()
     set(_qrc_path "${ARG_OUTPUT_DIR}/${_output_file_name}")
-    file(WRITE "${_qrc_path}"
+    set(_qrc_path_tmp "${_qrc_path}.tmp")
+    # Use configure_file to avoid changing the mtime when the contents do not
+    # change. That prevents unnecessary rebuilds on re-running cmake.
+    file(WRITE "${_qrc_path_tmp}"
         "${_header}<RCC>\n    <qresource prefix=\"${_prefix}\">\n${_entries_joined}    </qresource>\n</RCC>\n")
+    configure_file("${_qrc_path_tmp}" "${_qrc_path}" COPYONLY)
+    file(REMOVE "${_qrc_path_tmp}")
 
     set(${ARG_OUTPUT_VAR} "${_qrc_path}" PARENT_SCOPE)
 endfunction()
