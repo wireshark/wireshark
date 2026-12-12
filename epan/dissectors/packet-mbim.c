@@ -7767,6 +7767,8 @@ dissect_mbim_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *
                     mbim_info = wmem_new(wmem_file_scope(), struct mbim_info);
                     mbim_info->req_frame = pinfo->num;
                     mbim_info->resp_frame = 0;
+                    /* Neither Query nor Set until the command type is read */
+                    mbim_info->cmd_type = UINT32_MAX;
                     wmem_map_insert(mbim_conv->trans, p_trans_id_key, mbim_info);
                 } else {
                     mbim_info = (struct mbim_info *)wmem_map_lookup(mbim_conv->trans, &trans_id_key);
