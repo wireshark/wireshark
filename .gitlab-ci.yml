@@ -17,11 +17,11 @@ variables:
   # Ensure that checkouts are a) fast and b) have a reachable tag.
   # git for-each-ref --sort=-creatordate --count=1 --format='%(creatordate:short)' 'refs/tags/v*'
   # v5.1.0rc0 = 2026-10-14
-  # GIT_FETCH_EXTRA_FLAGS: "--shallow-since=2026-10-14"
+  # GIT_FETCH_EXTRA_FLAGS: "--shallow-since=2026-10-14T00:00:00Z"
   FF_USE_GIT_NATIVE_CLONE: true
   GIT_STRATEGY: clone
   GIT_DEPTH: "0"
-  GIT_CLONE_EXTRA_FLAGS: "--shallow-since=2026-10-14"
+  GIT_CLONE_EXTRA_FLAGS: "--shallow-since=2026-10-14T00:00:00Z"
   CCACHE_DIR: "${CI_PROJECT_DIR}/ccache"
   # The Qt versions that we ship in the development installers.
   WINDOWS_QT_VERSION: "6.12.1"
