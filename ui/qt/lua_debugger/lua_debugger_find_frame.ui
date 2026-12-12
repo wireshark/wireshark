@@ -108,7 +108,7 @@
        <item>
         <widget class="QPushButton" name="closeButton">
          <property name="text">
-          <string>Close</string>
+          <string>Done</string>
          </property>
         </widget>
        </item>

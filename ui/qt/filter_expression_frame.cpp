@@ -52,6 +52,7 @@ void FilterExpressionFrame::addExpression(const QString filter_text)
     }
 
     editExpression_ = -1;
+    ui->buttonBox->button(QDialogButtonBox::Save)->setText(tr("Add"));
     ui->displayFilterLineEdit->setText(filter_text);
 
     if (! isVisible())
@@ -73,6 +74,7 @@ void FilterExpressionFrame::editExpression(int exprIdx)
         return;
 
     editExpression_ = exprIdx;
+    ui->buttonBox->button(QDialogButtonBox::Save)->setText(tr("Save"));
 
     ui->labelLineEdit->setText(uatModel->data(uatModel->index(exprIdx, 1), Qt::DisplayRole).toString());
     ui->displayFilterLineEdit->setText(uatModel->data(uatModel->index(exprIdx, 2), Qt::DisplayRole).toString());
@@ -101,7 +103,7 @@ void FilterExpressionFrame::updateWidgets()
          (ui->displayFilterLineEdit->syntaxState() != SyntaxLineEdit::Deprecated)))
         ok_enable = false;
 
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(ok_enable);
+    ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(ok_enable);
 }
 
 void FilterExpressionFrame::on_filterExpressionPreferencesPushButton_clicked()
@@ -167,7 +169,7 @@ void FilterExpressionFrame::keyPressEvent(QKeyEvent *event)
         if (event->key() == Qt::Key_Escape) {
             on_buttonBox_rejected();
         } else if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return) {
-            if (ui->buttonBox->button(QDialogButtonBox::Ok)->isEnabled()) {
+            if (ui->buttonBox->button(QDialogButtonBox::Save)->isEnabled()) {
                 on_buttonBox_accepted();
             } else if (ui->labelLineEdit->text().length() == 0) {
                 mainApp->pushStatus(MainApplication::FilterSyntax, tr("Missing label."));

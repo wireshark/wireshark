@@ -77,11 +77,11 @@ SearchFrame::SearchFrame(QWidget *parent) :
     sf_ui_->setupUi(this);
     match_count_label_ = new MatchCountLabel(sf_ui_->searchLineEdit);
     ZoomScaling::scaleSizeLimits(sf_ui_->findButton);
-    ZoomScaling::scaleSizeLimits(sf_ui_->cancelButton);
+    ZoomScaling::scaleSizeLimits(sf_ui_->doneButton);
     sf_ui_->searchLineEdit->setSyntaxState(SyntaxLineEdit::Invalid);
 
     connect(sf_ui_->findButton, &QPushButton::clicked, this, &SearchFrame::executeSearch);
-    connect(sf_ui_->cancelButton, &QPushButton::clicked, this, &SearchFrame::cancelSearch);
+    connect(sf_ui_->doneButton, &QPushButton::clicked, this, &SearchFrame::cancelSearch);
     connect(sf_ui_->searchLineEdit, &QLineEdit::returnPressed, this, &SearchFrame::executeSearch);
 
     if (sf_ui_->searchLineEdit->completer()) {

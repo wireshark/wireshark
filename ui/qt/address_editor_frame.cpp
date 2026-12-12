@@ -36,6 +36,7 @@ AddressEditorFrame::AddressEditorFrame(QWidget *parent) :
     cap_file_(NULL)
 {
     ui->setupUi(this);
+    ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("Apply"));
     ZoomScaling::scaleSizeLimits(ui->buttonBox);
     ui->addressComboBox->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 

@@ -142,7 +142,7 @@
     </widget>
    </item>
    <item>
-    <widget class="QPushButton" name="cancelButton">
+    <widget class="QPushButton" name="doneButton">
      <property name="maximumSize">
       <size>
        <width>16777215</width>
@@ -150,7 +150,7 @@
       </size>
      </property>
      <property name="text">
-      <string>Cancel</string>
+      <string>Done</string>
      </property>
     </widget>
    </item>

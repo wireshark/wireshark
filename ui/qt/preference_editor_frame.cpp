@@ -139,7 +139,7 @@ void PreferenceEditorFrame::uintLineEditTextEdited(const QString &new_str)
     if (new_str.isEmpty()) {
         new_uint_ = prefs_get_uint_value(pref_, pref_stashed);
         ui->preferenceLineEdit->setSyntaxState(SyntaxLineEdit::Empty);
-        ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(true);
+        ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(true);
         return;
     }
 
@@ -152,7 +152,7 @@ void PreferenceEditorFrame::uintLineEditTextEdited(const QString &new_str)
         new_uint_ = prefs_get_uint_value(pref_, pref_stashed);
         ui->preferenceLineEdit->setSyntaxState(SyntaxLineEdit::Invalid);
     }
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(ok);
+    ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(ok);
 }
 
 void PreferenceEditorFrame::stringLineEditTextEdited(const QString &new_str)
@@ -165,7 +165,7 @@ void PreferenceEditorFrame::stringLineEditTextEdited(const QString &new_str)
         ok = (ui->preferenceLineEdit->syntaxState() != SyntaxLineEdit::Invalid);
     }
 
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(ok);
+    ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(ok);
 }
 
 void PreferenceEditorFrame::browsePushButtonClicked()
@@ -209,7 +209,7 @@ void PreferenceEditorFrame::rangeLineEditTextEdited(const QString &new_str)
         ui->preferenceLineEdit->setSyntaxState(SyntaxLineEdit::Invalid);
     }
 
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(ret == CVT_NO_ERROR);
+    ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(ret == CVT_NO_ERROR);
 }
 
 void PreferenceEditorFrame::showEvent(QShowEvent *event)
@@ -230,7 +230,7 @@ void PreferenceEditorFrame::on_modulePreferencesToolButton_clicked()
 
 void PreferenceEditorFrame::on_preferenceLineEdit_returnPressed()
 {
-    if (ui->buttonBox->button(QDialogButtonBox::Ok)->isEnabled()) {
+    if (ui->buttonBox->button(QDialogButtonBox::Save)->isEnabled()) {
         on_buttonBox_accepted();
     }
 }
@@ -305,7 +305,7 @@ void PreferenceEditorFrame::keyPressEvent(QKeyEvent *event)
         if (event->key() == Qt::Key_Escape) {
             on_buttonBox_rejected();
         } else if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return) {
-            if (ui->buttonBox->button(QDialogButtonBox::Ok)->isEnabled()) {
+            if (ui->buttonBox->button(QDialogButtonBox::Save)->isEnabled()) {
                 on_buttonBox_accepted();
             } else if (ui->preferenceLineEdit->syntaxState() == SyntaxLineEdit::Invalid) {
                 mainApp->pushStatus(MainApplication::FilterSyntax, tr("Invalid value."));

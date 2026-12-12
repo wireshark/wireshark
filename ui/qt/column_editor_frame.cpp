@@ -99,7 +99,7 @@ void ColumnEditorFrame::setFields(int index)
         ui->occurrenceLineEdit->clear();
         ui->occurrenceLineEdit->setSyntaxState(SyntaxLineEdit::Empty);
     }
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(ok);
+    ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(ok);
 }
 
 void ColumnEditorFrame::typeChanged(int index)
@@ -172,7 +172,7 @@ void ColumnEditorFrame::on_fieldsNameLineEdit_textEdited(const QString &fields)
         ui->occurrenceLineEdit->setText(saved_occurrence_);
     }
 
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(syntaxIsValid());
+    ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(syntaxIsValid());
 
     saved_fields_ = fields;
 }
@@ -185,7 +185,7 @@ void ColumnEditorFrame::on_occurrenceLineEdit_textEdited(const QString &occurren
         ui->fieldsNameLineEdit->setText(saved_fields_);
     }
 
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(syntaxIsValid());
+    ui->buttonBox->button(QDialogButtonBox::Save)->setEnabled(syntaxIsValid());
 
     saved_occurrence_ = occurrence;
 }
@@ -227,7 +227,7 @@ void ColumnEditorFrame::keyPressEvent(QKeyEvent *event)
         if (event->key() == Qt::Key_Escape) {
             on_buttonBox_rejected();
         } else if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return) {
-            if (ui->buttonBox->button(QDialogButtonBox::Ok)->isEnabled()) {
+            if (ui->buttonBox->button(QDialogButtonBox::Save)->isEnabled()) {
                 on_buttonBox_accepted();
             } else if (ui->fieldsNameLineEdit->syntaxState() == SyntaxLineEdit::Empty) {
                 mainApp->pushStatus(MainApplication::FilterSyntax, tr("Missing fields."));
