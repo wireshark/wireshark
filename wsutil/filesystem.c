@@ -1971,6 +1971,18 @@ set_profile_from_option(const char* app_env_var_prefix, const char *profilename,
     return exit_status;
 }
 
+/* Symbolic links and, on Windows, junctions */
+static bool
+is_link(const char *path)
+{
+#ifdef _WIN32
+    DWORD attr = GetFileAttributes(utf_8to16(path));
+    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    return g_file_test(path, G_FILE_TEST_IS_SYMLINK);
+#endif
+}
+
 /* Delete a profile directory, including sub-profiles. Symbolic links are
  * removed, not followed. */
 static int
@@ -1986,7 +1998,7 @@ delete_directory (const char *directory, char **pf_dir_path_return)
         while ((file = ws_dir_read_name(dir)) != NULL) {
             filename = ws_strdup_printf ("%s%s%s", directory, G_DIR_SEPARATOR_S,
                             ws_dir_get_name(file));
-            if (g_file_test(filename, G_FILE_TEST_IS_SYMLINK) || test_for_directory(filename) != EISDIR) {
+            if (is_link(filename) || test_for_directory(filename) != EISDIR) {
                 ret = ws_remove(filename);
             } else {
                 ret = delete_directory (filename, pf_dir_path_return);
@@ -2106,7 +2118,7 @@ delete_persconffile_profile(const char* app_env_var_prefix, const char *profilen
     }
     int ret = 0;
 
-    if (g_file_test(profile_dir, G_FILE_TEST_IS_SYMLINK)) {
+    if (is_link(profile_dir)) {
         /* Remove only the link, not the folder it points to */
         ret = ws_remove(profile_dir);
         if (ret != 0) {
