@@ -30557,8 +30557,14 @@ dissect_eht_capabilities(tvbuff_t *tvb, packet_info *pinfo _U_,
       proto_tree_add_item(eht_mcs_nss, hf_ieee80211_eht_supported_mcs_nss_bytes,
                           tvb, offset,
                           tvb_captured_length_remaining(tvb, offset), ENC_NA);
-      offset += tvb_captured_length_remaining(tvb, offset);
+      return;
     }
+  } else {
+    /* Without the MCS/NSS length, the PPE thresholds cannot be located. */
+    proto_tree_add_item(eht_mcs_nss, hf_ieee80211_eht_supported_mcs_nss_bytes,
+                        tvb, offset,
+                        tvb_captured_length_remaining(tvb, offset), ENC_NA);
+    return;
   }
 
   /*
