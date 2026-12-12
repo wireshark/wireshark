@@ -344,15 +344,19 @@ WSLUA_METAMETHOD Int64__tostring(lua_State* L) {
 
 WSLUA_METAMETHOD Int64__unm(lua_State* L) {
     /* Returns the negative of the <<lua_class_Int64,`Int64`>> as a new <<lua_class_Int64,`Int64`>>. */
-    pushInt64(L,-(getInt64(L,1)));
+    /* Negate as unsigned so that the minimum value wraps to itself
+       instead of overflowing. */
+    pushInt64(L,(int64_t)(0 - (uint64_t)getInt64(L,1)));
     WSLUA_RETURN(1); /* The new <<lua_class_Int64,`Int64`>>. */
 }
 
+/* Do the arithmetic as unsigned so that it wraps instead of
+   resulting in undefined behavior on signed overflow. */
 #define WSLUA_MATH_OP_FUNC(obj,op) \
     /* use the 'get' form so we can accept numbers as well */ \
     obj num1 = get##obj(L,1); \
     obj num2 = get##obj(L,2); \
-    push##obj(L,(num1) op (num2)); \
+    push##obj(L,(obj)((uint64_t)(num1) op (uint64_t)(num2))); \
     return 1
 
 WSLUA_METAMETHOD Int64__add(lua_State* L) {
@@ -434,10 +438,15 @@ WSLUA_METAMETHOD Int64__pow(lua_State* L) {
         result = (num2 >= 8 * (int64_t) sizeof(int64_t)) ? 0 : (int64_t)(UINT64_C(1) << num2);
     }
     else {
-        for (result = 1; num2 > 0; num2 >>= 1) {
-            if (num2 & 1) result *= num1;
-            num1 *= num1;
+        /* Multiply as unsigned so that the result wraps instead of
+           resulting in undefined behavior on signed overflow. */
+        uint64_t base = (uint64_t)num1;
+        uint64_t uresult;
+        for (uresult = 1; num2 > 0; num2 >>= 1) {
+            if (num2 & 1) uresult *= base;
+            base *= base;
         }
+        result = (int64_t)uresult;
     }
     pushInt64(L,result);
     WSLUA_RETURN(1); /* The <<lua_class_Int64,`Int64`>> object. */
