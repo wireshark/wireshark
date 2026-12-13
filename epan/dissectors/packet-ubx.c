@@ -947,7 +947,8 @@ static void fmt_cpstdev(char *label, uint32_t p) {
 }
 
 /* Format magnetic declination */
-static void fmt_decl(char *label, int32_t d) {
+static void fmt_decl(char *label, uint32_t raw_value) {
+    int32_t d = (int32_t)raw_value;
     if (d >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%02d%s", d / 100, d % 100,
                 UTF8_DEGREE_SIGN);
@@ -970,7 +971,8 @@ static void fmt_dop(char *label, uint32_t dop) {
 }
 
 /* Format Doppler measurement in m/s */
-static void fmt_dopplerms(char *label, int32_t d32) {
+static void fmt_dopplerms(char *label, uint32_t raw_value) {
+    int32_t d32 = (int32_t)raw_value;
     int64_t d = d32;
     if (d >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%02" PRId64 " m/s", d * 4 / 100, (d * 4) % 100);
@@ -981,7 +983,8 @@ static void fmt_dopplerms(char *label, int32_t d32) {
 }
 
 /* Format Doppler measurement in Hz */
-static void fmt_dopplerhz(char *label, int32_t d32) {
+static void fmt_dopplerhz(char *label, uint32_t raw_value) {
+    int32_t d32 = (int32_t)raw_value;
     int64_t d = d32;
     if (d >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%01" PRId64 " Hz", d * 2 / 10, (d * 2) % 10);
@@ -997,7 +1000,8 @@ static void fmt_dostdev(char *label, uint32_t p) {
 }
 
 /* Format heading */
-static void fmt_heading(char *label, int32_t h32) {
+static void fmt_heading(char *label, uint32_t raw_value) {
+    int32_t h32 = (int32_t)raw_value;
     int64_t h = h32;
     if (h >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%05" PRId64 "%s", h / 100000, h % 100000,
@@ -1016,7 +1020,8 @@ static void fmt_heading_acc(char *label, uint32_t a) {
 }
 
 /* Format latitude or longitude */
-static void fmt_lat_lon(char *label, int32_t l32) {
+static void fmt_lat_lon(char *label, uint32_t raw_value) {
+    int32_t l32 = (int32_t)raw_value;
     int64_t l = l32;
     if (l >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%07" PRId64 "%s", l / 10000000,
@@ -1029,7 +1034,8 @@ static void fmt_lat_lon(char *label, int32_t l32) {
 }
 
 /* Format pseudo-range residuals */
-static void fmt_pr_res(char *label, int32_t p) {
+static void fmt_pr_res(char *label, uint32_t raw_value) {
+    int32_t p = (int32_t)raw_value;
     if (p >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%01dm", p / 10, p % 10);
     }
@@ -1049,7 +1055,8 @@ static void fmt_towacc(char *label, uint32_t p) {
 }
 
 /* Format high-precision components of relative position vectors in cm between -0.99cm and 0.99cm */
-static void fmt_relpos_hp(char *label, int8_t p) {
+static void fmt_relpos_hp(char *label, uint32_t raw_value) {
+    int8_t p = (int8_t)raw_value;
     if (p >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%02dcm", p / 100, p % 100);
     }
@@ -1062,7 +1069,8 @@ static void fmt_relpos_acc(char *label, uint32_t p) {
     snprintf(label, ITEM_LABEL_LENGTH, "%d.%02dcm", p / 100, p % 100);
 }
 
-static void fmt_relpos_full(char *label, int64_t p) {
+static void fmt_relpos_full(char *label, uint64_t raw_value) {
+    int64_t p = (int64_t)raw_value;
     if (p >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%"PRId64".%02"PRId64"cm", p / 100, p % 100);
     }

@@ -136,7 +136,8 @@ static const value_string FIT_INTERVAL_FLAG[] = {
  * Format meters (with 2^-5 scale factor) for
  * amplitude of orbit correction terms
  */
-static void fmt_orbit_correction(char *label, int32_t c) {
+static void fmt_orbit_correction(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d * 2^-5 m", c);
 }
 
@@ -250,13 +251,15 @@ static int ett_ubx_gps_l1_sf2_w9;
 static int ett_ubx_gps_l1_sf2_w10;
 
 /* Format TOW count */
-static void fmt_tow_count(char *label, int32_t c) {
+static void fmt_tow_count(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     unsigned tow = c << 2;
     snprintf(label, ITEM_LABEL_LENGTH, "%d (TOW: %.1fs)", c, tow * 1.5);
 }
 
 /* Format Clock Data Reference Time t_OC */
-static void fmt_t_oc(char *label, int32_t i) {
+static void fmt_t_oc(char *label, uint32_t raw_value) {
+    int32_t i = (int32_t)raw_value;
     unsigned t_oc = i << 4;
     snprintf(label, ITEM_LABEL_LENGTH, "%ds", t_oc);
 }

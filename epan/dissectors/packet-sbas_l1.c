@@ -994,12 +994,14 @@ static void fmt_t_0t(char *label, uint32_t c) {
 }
 
 /* Format GEO position (X or Y axis) with 2600m resolution */
-static void fmt_geo_xy_position(char *label, int32_t c) {
+static void fmt_geo_xy_position(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d m", c * 2600);
 }
 
 /* Format GEO position (X or Y axis) with 0.08m resolution */
-static void fmt_geo_xy_position2(char *label, int64_t c) {
+static void fmt_geo_xy_position2(char *label, uint64_t raw_value) {
+    int64_t c = (int64_t)raw_value;
     c = c * 8;
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%02" PRId64 "m", c / 100, c % 100);
@@ -1010,12 +1012,14 @@ static void fmt_geo_xy_position2(char *label, int64_t c) {
 }
 
 /* Format GEO position (Z axis) with 26000m resolution */
-static void fmt_geo_z_position(char *label, int32_t c) {
+static void fmt_geo_z_position(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d m", c * 26000);
 }
 
 /* Format GEO position (z axis) with 0.4m resolution */
-static void fmt_geo_z_position2(char *label, int64_t c) {
+static void fmt_geo_z_position2(char *label, uint64_t raw_value) {
+    int64_t c = (int64_t)raw_value;
     c = c * 4;
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%" PRId64 ".%01" PRId64 "m", c / 10, c % 10);
@@ -1026,12 +1030,14 @@ static void fmt_geo_z_position2(char *label, int64_t c) {
 }
 
 /* Format GEO velocity (X or Y axis) with 10m/s resolution */
-static void fmt_geo_xy_velocity(char *label, int32_t c) {
+static void fmt_geo_xy_velocity(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d m/s", c * 10);
 }
 
 /* Format GEO velocity (X or Y axis) with 0.000625m/s resolution */
-static void fmt_geo_xy_velocity2(char *label, int32_t c) {
+static void fmt_geo_xy_velocity2(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     c = c * 625;
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%06d m/s", c / 1000000, c % 1000000);
@@ -1042,12 +1048,14 @@ static void fmt_geo_xy_velocity2(char *label, int32_t c) {
 }
 
 /* Format GEO velocity (Z axis) with 60m/s resolution */
-static void fmt_geo_z_velocity(char *label, int32_t c) {
+static void fmt_geo_z_velocity(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d m/s", c * 60);
 }
 
 /* Format GEO velocity (Z axis) with 0.004m/s resolution */
-static void fmt_geo_z_velocity2(char *label, int32_t c) {
+static void fmt_geo_z_velocity2(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     c = c * 4;
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%03d m/s", c / 1000, c % 1000);
@@ -1058,7 +1066,8 @@ static void fmt_geo_z_velocity2(char *label, int32_t c) {
 }
 
 /* Format GEO acceleration (X or Y axis) with 0.0000125m/s^2 resolution */
-static void fmt_geo_xy_acceleration(char *label, int32_t c) {
+static void fmt_geo_xy_acceleration(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     c = c * 125;
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%07d m/s", c / 10000000, c % 10000000);
@@ -1069,7 +1078,8 @@ static void fmt_geo_xy_acceleration(char *label, int32_t c) {
 }
 
 /* Format GEO acceleration (Z axis) with 0.0000625m/s^2 resolution */
-static void fmt_geo_z_acceleration(char *label, int32_t c) {
+static void fmt_geo_z_acceleration(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     c = c * 625;
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%07d m/s", c / 10000000, c % 10000000);
@@ -1086,12 +1096,14 @@ static void fmt_time_of_almanac(char *label, uint32_t c) {
 }
 
 /* Format clock corrections */
-static void fmt_clock_correction(char *label, int32_t c) {
+static void fmt_clock_correction(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d * 2^-31 s", c);
 }
 
 /* Format corrections with 0.125m resolution */
-static void fmt_correction_125m(char *label, int32_t c) {
+static void fmt_correction_125m(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     c = c * 125;
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, "%d.%03dm", c / 1000, c % 1000);
@@ -1102,7 +1114,8 @@ static void fmt_correction_125m(char *label, int32_t c) {
 }
 
 /* Format velocity corrections with 2^-11 m/s resolution */
-static void fmt_velo_correction(char *label, int32_t c) {
+static void fmt_velo_correction(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     int64_t temp = c * INT64_C(48828125);
     if (c >= 0) {
         snprintf(label, ITEM_LABEL_LENGTH, " %" PRId64 ".%011" PRId64 "m/s", temp / 100000000000, temp % 100000000000);
@@ -1113,12 +1126,14 @@ static void fmt_velo_correction(char *label, int32_t c) {
 }
 
 /* Format clock rate corrections with 2^-39 s/s resolution */
-static void fmt_clk_rate_correction(char *label, int32_t c) {
+static void fmt_clk_rate_correction(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d * 2^-39s/s", c);
 }
 
 /* Format clock rate corrections with 2^-40 s/s resolution */
-static void fmt_clk_rate_correction2(char *label, int32_t c) {
+static void fmt_clk_rate_correction2(char *label, uint32_t raw_value) {
+    int32_t c = (int32_t)raw_value;
     snprintf(label, ITEM_LABEL_LENGTH, "%d * 2^-40s/s", c);
 }
 

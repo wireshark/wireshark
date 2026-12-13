@@ -18,9 +18,9 @@
 
 extern const value_string DAY_NUMBER[];
 
-extern void fmt_a0(char *label, int64_t c);
-extern void fmt_a1(char *label, int32_t c);
-extern void fmt_lat_correction(char *label, int32_t c);
-extern void fmt_semi_circles_rate(char *label, int32_t c);
+extern void fmt_a0(char *label, uint64_t raw_value);
+extern void fmt_a1(char *label, uint32_t raw_value);
+extern void fmt_lat_correction(char *label, uint32_t raw_value);
+extern void fmt_semi_circles_rate(char *label, uint32_t raw_value);
 
 #endif
