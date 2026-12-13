@@ -4404,8 +4404,9 @@ port_range_print(char *buf, uint32_t temp)
 
 
 
-static void topology_moder_print(char *buf, uint16_t temp)
+static void topology_moder_print(char *buf, uint32_t raw_value)
 {
+	uint16_t temp = (uint16_t)raw_value;
 	uint16_t temp3 = temp & 0xc000;
 	uint16_t temp4 = temp & 0x0fff;
 	switch (temp3)
@@ -4440,20 +4441,23 @@ static void topology_moder_print(char *buf, uint16_t temp)
 
 
 static void
-maskbit_priority_print(char *buf, uint8_t temp)
+maskbit_priority_print(char *buf, uint32_t raw_value)
 {
+	uint8_t temp = (uint8_t)raw_value;
 	snprintf(buf, ITEM_LABEL_LENGTH, " Type of Service Mask bits  : %d     Priority TxQ : %d", (temp >> 4) & 0xf, temp & 0xf);
 }
 
 static void
-cos_priority_txq_print(char *buf, uint8_t temp)
+cos_priority_txq_print(char *buf, uint32_t raw_value)
 {
+	uint8_t temp = (uint8_t)raw_value;
 	snprintf(buf, ITEM_LABEL_LENGTH, " Class of Service priority bits  : %d     Class of Service Transmit Queue : %d", (temp >> 4) & 0xf, temp & 0xf);
 }
 
 static void
-cos_rate_id_print(char *buf, uint8_t temp)
+cos_rate_id_print(char *buf, uint32_t raw_value)
 {
+	uint8_t temp = (uint8_t)raw_value;
 	snprintf(buf, ITEM_LABEL_LENGTH, " Class of Service Inbound Rate Limit ID  : %d    Class of Service Outbound Rate Limit ID : %d", (temp >> 4) & 0xf, temp & 0xf);
 }
 
@@ -5620,8 +5624,9 @@ int dissect_wassp_tlv(proto_tree *wassp_tree, tvbuff_t *tvb, packet_info *pinfo,
 
 
 static void
-mu_association_status(char *buf, uint8_t value)
+mu_association_status(char *buf, uint32_t raw_value)
 {
+	uint8_t value = (uint8_t)raw_value;
 	if (value == 1)
 		snprintf(buf, ITEM_LABEL_LENGTH, " Success (%d)", value);
 	else if (value == 2)
