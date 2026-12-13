@@ -1096,9 +1096,9 @@ dissect_zbee_aps_no_endpt:
          * for each message (fragmented or not). Hash these together to
          * create the message id for the fragmentation handler.
          */
-        msg_id = ((nwk->src)<<16) + (counter & 0xffff);
+        msg_id = ((uint32_t)(nwk->src)<<16) + (counter & 0xffff);
         if (nwk_hints) {
-            msg_id ^= (nwk_hints->src_pan)<<16;
+            msg_id ^= (uint32_t)(nwk_hints->src_pan)<<16;
         }
 
         /* If this is the first block of a fragmented message, than the block
