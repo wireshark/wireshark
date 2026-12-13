@@ -1940,8 +1940,9 @@ static const value_string rng_stat_vals[] = {
 static void
 two_compl_frac(
     char *buf,
-    int16_t value)
+    uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     int16_t frac = value;
 
 
@@ -3020,8 +3021,9 @@ static const value_string cwt_us_encodings_tlv_vals [] = {
   {0, NULL}
 };
 
-static void ect_trans_id_val(char *buf, uint16_t value)
+static void ect_trans_id_val(char *buf, uint32_t raw_value)
 {
+  uint16_t value = (uint16_t)raw_value;
   if (value == 255)
     snprintf(buf, ITEM_LABEL_LENGTH, "unsolicited ECT-RSP message");
   else
@@ -3108,8 +3110,9 @@ static const value_string ect_control_partial_service_tlv_vals [] = {
 };
 
 /* TLV 87.3.1.4 */
-static void ect_deferral_time_val(char *buf, uint16_t value)
+static void ect_deferral_time_val(char *buf, uint32_t raw_value)
 {
+  uint16_t value = (uint16_t)raw_value;
   switch(value)
   {
   case 0:
