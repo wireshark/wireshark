@@ -102,8 +102,10 @@ wmem_itree_is_empty(wmem_itree_t *tree)
 }
 
 static int
-wmem_tree_compare_ranges(const wmem_range_t *ra, const wmem_range_t *rb)
+wmem_tree_compare_ranges(const void *a, const void *b)
 {
+    const wmem_range_t *ra = (const wmem_range_t*)a;
+    const wmem_range_t *rb = (const wmem_range_t*)b;
     if( ra->low == rb->low) {
         return 0;
     }
@@ -127,7 +129,7 @@ wmem_itree_insert(wmem_itree_t *tree, const uint64_t low, const uint64_t high, v
     range->high = high;
     range->max_edge = 0;
 
-    node = wmem_tree_insert_node(tree, range, data, (compare_func)wmem_tree_compare_ranges);
+    node = wmem_tree_insert_node(tree, range, data, wmem_tree_compare_ranges);
 
     /* in absence of rotation, we still need to update max_edge */
     update_max_edge(node);
