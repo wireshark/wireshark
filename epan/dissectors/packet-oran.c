@@ -3195,6 +3195,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                                   uint32_t subframeId, uint32_t frameId, uint32_t slotId, uint32_t startSymbolId,
                                   uint8_t ci_iq_width, uint8_t ci_comp_meth, unsigned ci_comp_opt,
                                   unsigned num_sinr_per_prb,
+                                  bool sinr_one_per_section,
                                   wmem_tree_t *defined_beamids)
 {
     unsigned offset = 0;
@@ -3343,7 +3344,8 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             offset++;
             /* numSymbol */
             numsymbol_ti = proto_tree_add_item_ret_uint(c_section_tree, hf_oran_numSymbol, tvb, offset, 1, ENC_NA, &numSymbol);
-            if (((sectionType == SEC_C_RRM_MEAS_REPORTS) || (sectionType == SEC_C_RRM_MEAS_REPORTS_NON_TIMING)) && (numSymbol != 14)) {     /* Section type 10/13 must have 14 symbols */
+            if ((sectionType == SEC_C_RRM_MEAS_REPORTS) && (numSymbol != 14)) {     /* Section type 10 DMRS report must have 14 symbols */
+                /* N.B., may not need to be 14 always for ST13, it depends upon m-plane settings */
                 proto_item_append_text(numsymbol_ti, " (for ST10, should be 14!)");
                 expert_add_info_format(pinfo, numsymbol_ti, &ei_oran_st10_numsymbol_not_14,
                                        "numSymbol should be 14 for ST10 - found %u", numSymbol);
@@ -3412,9 +3414,8 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 offset += 2;
 
                 /* freqOffset */
-                int32_t freqOffset;          /* Yes, this is signed, so the cast is intentional. */
-                proto_item *freq_offset_item = proto_tree_add_item_ret_uint(c_section_tree, hf_oran_freqOffset, tvb, offset, 3, ENC_BIG_ENDIAN, (uint32_t*)&freqOffset);
-                freqOffset |= 0xff000000;   /* Must sign-extend */
+                int32_t freqOffset;
+                proto_item *freq_offset_item = proto_tree_add_item_ret_int(c_section_tree, hf_oran_freqOffset, tvb, offset, 3, ENC_BIG_ENDIAN, &freqOffset);
                 proto_item_set_text(freq_offset_item, "Frequency offset: %d \u0394f", freqOffset);
                 offset += 3;
 
@@ -3468,11 +3469,22 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 proto_item_append_text(sinr_comp_meth_item, " (from preferences)");
                 proto_item_set_generated(sinr_comp_meth_item);
 
-                /* Add SINR entries for each PRB */
-                for (unsigned prb=startPrbu; prb < startPrbu+numPrbu; prb++) {
+                /* Add SINR entries for each PRB, or once for the complete section */
+                unsigned prb_end = sinr_one_per_section ?
+                    startPrbu :
+                    startPrbu + numPrbu * (rb ? 2 : 1);
+                unsigned prb_step = sinr_one_per_section ? 1 : (rb ? 2 : 1);
+                for (unsigned prb=startPrbu; prb < prb_end || (sinr_one_per_section && prb == startPrbu); prb += prb_step) {
                     /* Create a subtree for each PRB */
-                    proto_item *prb_ti = proto_tree_add_string_format(c_section_tree, hf_oran_sinr_prb,
-                                                                      tvb, offset, 0, "", "PRB %3u (", prb);
+                    proto_item *prb_ti;
+                    if (sinr_one_per_section) {
+                        prb_ti = proto_tree_add_string_format(c_section_tree, hf_oran_sinr_prb,
+                                                              tvb, offset, 0, "", "Section (");
+                    }
+                    else {
+                        prb_ti = proto_tree_add_string_format(c_section_tree, hf_oran_sinr_prb,
+                                                              tvb, offset, 0, "", "PRB %3u (", prb);
+                    }
                     proto_tree *prb_tree = proto_item_add_subtree(prb_ti, ett_oran_sinr_prb);
 
                     /* Each prb starts byte-aligned */
@@ -7107,6 +7119,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
     uint32_t number_of_acks = 0, number_of_nacks = 0;
 
     uint32_t num_sinr_per_prb = 0;
+    bool sinr_one_per_section = false;
 
     switch (sectionType) {
         case SEC_C_UNUSED_RB:   /* Section Type 0 */
@@ -7275,7 +7288,10 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                     num_sinr_per_prb = 6; break;
                 case 5:
                     num_sinr_per_prb = 12; break;
-
+                case 6:
+                    sinr_one_per_section = true;
+                    num_sinr_per_prb = 1;
+                    break;
                 default:
                     proto_item_append_text(nspp_ti, " (invalid)");
                     expert_add_info_format(pinfo, nspp_ti, &ei_oran_num_sinr_per_prb_unknown,
@@ -7907,7 +7923,7 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                                          protocol_item,
                                          subframeId, frameId, slotId, startSymbolId,
                                          bit_width, ci_comp_method, ci_comp_opt,
-                                         num_sinr_per_prb, defined_beamids);
+                                         num_sinr_per_prb, sinr_one_per_section, defined_beamids);
     }
 
     wmem_tree_destroy(defined_beamids, false, false);
@@ -8557,6 +8573,7 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
     section_mod_compr_config_t* mod_compr_config = get_mod_compr_section_to_read(cplane_state, sectionId);
 
     /* Add each PRB */
+    unsigned packed_samples_offset = offset * 8;
     for (unsigned i = 0; i < numPrbu; i++) {
         /* Create subtree */
         proto_item *prbHeading = proto_tree_add_string_format(section_tree, hf_oran_samples_prb,
@@ -8609,7 +8626,18 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
 
         /* N.B. bytes for samples need to be padded out to next byte
            (certainly where there aren't 12 REs in PRB..) */
-        unsigned nBytesForSamples = ((*sample_bit_width_ptr) * res_per_prb * 2 + 7) / 8;
+        unsigned sample_bits = (*sample_bit_width_ptr) * res_per_prb * 2;
+        unsigned nBytesForSamples;
+        unsigned packed_prb_start = packed_samples_offset;
+        if (compression == MOD_COMPR_AND_SELECTIVE_RE_WITH_MASKS) {
+            /* Masks in the section header: this method packs across PRBs and
+               adds padding only after the final PRB in the section. */
+            nBytesForSamples = 0;
+            packed_samples_offset += sample_bits;
+        }
+        else {
+            nBytesForSamples = (sample_bits + 7) / 8;
+        }
         *nBytesPerPrbPtr = nBytesForSamples + udcompparam_len;
 
         proto_tree_add_item(rb_tree, hf_oran_iq_user_data, tvb, offset, nBytesForSamples, ENC_NA);
@@ -8628,7 +8656,8 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
         /* Optionally trying to show I/Q RE values */
         if (pref_showIQSampleValues) {
             /* Individual values */
-            unsigned samples_offset = offset*8;
+            unsigned samples_offset = (compression == MOD_COMPR_AND_SELECTIVE_RE_WITH_MASKS) ?
+                packed_prb_start : offset*8;
             unsigned samples_start = offset;
             unsigned samples = 0;
 
@@ -8703,10 +8732,18 @@ static int dissect_oran_u_section(tvbuff_t *tvb, packet_info *pinfo, unsigned of
 
 
         /* Advance past samples */
-        offset += nBytesForSamples;
+        if (compression != MOD_COMPR_AND_SELECTIVE_RE_WITH_MASKS) {
+            offset += nBytesForSamples;
+        }
 
         /* Set end of prb subtree */
         proto_item_set_end(prbHeading, tvb, offset);
+    }
+
+    if (compression == MOD_COMPR_AND_SELECTIVE_RE_WITH_MASKS) {
+        /* No padding between PRBs; align the completed section once, after
+           all packed IQ samples. */
+        offset = (packed_samples_offset + 7) / 8;
     }
 
     /* Set extent of section */
@@ -9505,7 +9542,7 @@ proto_register_oran(void)
         /* Section 7.5.3.11 */
         { &hf_oran_freqOffset,
           { "Frequency Offset", "oran_fh_cus.freqOffset",
-            FT_UINT24, BASE_DEC,
+            FT_INT24, BASE_DEC,
             NULL, 0x0,
             "with respect to the carrier center frequency before additional filtering", HFILL}
         },
