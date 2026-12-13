@@ -4563,15 +4563,6 @@ dissect_dcerpc_cn_stub(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
         return;
     }
 
-    /* if we have already seen this packet, see if it was reassembled
-       and if so dissect the full pdu.
-       then exit
-    */
-    if (pinfo->fd->visited) {
-        fd_head = fragment_get_reassembled_id(&dcerpc_co_reassembly_table, pinfo, frame);
-        goto end_cn_stub;
-    }
-
     /* if we are not doing reassembly and it was neither a complete PDU
        nor the first fragment then there is nothing more we can do
        so we just have to exit
@@ -4588,9 +4579,13 @@ dissect_dcerpc_cn_stub(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
     /* from now on we must attempt to reassemble the PDU
      */
 
-    /* if we get here we know it is the first time we see the packet
-       and we also know it is only a fragment and not a full PDU,
+    /* if we get here we know it is only a fragment and not a full PDU,
        thus we must reassemble it.
+
+       This is done on every pass, not just the first: several calls
+       whose requests (or responses) start in the same frame have the
+       same reassembly ID, and on later passes the n-th call with the
+       ID in the frame gets what the n-th call added on the first pass.
     */
 
     /* Do we have any non-encrypted data to reassemble? */
@@ -5174,7 +5169,7 @@ dissect_dcerpc_cn_fault(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
                     }
                 }
                 if (hdr->flags&PFC_FIRST_FRAG) {  /* FIRST fragment */
-                    if ( (!pinfo->fd->visited) && value->rep_frame ) {
+                    if ( value->rep_frame ) {
                         fragment_add_seq_next(&dcerpc_co_reassembly_table,
                                               stub_tvb, 0,
                                               pinfo, value->rep_frame, NULL,
@@ -5219,7 +5214,7 @@ dissect_dcerpc_cn_fault(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
                         }
                     }
                 } else {  /* MIDDLE fragment(s) */
-                    if ( (!pinfo->fd->visited) && value->rep_frame ) {
+                    if ( value->rep_frame ) {
                         fragment_add_seq_next(&dcerpc_co_reassembly_table,
                                               stub_tvb, 0,
                                               pinfo, value->rep_frame, NULL,
