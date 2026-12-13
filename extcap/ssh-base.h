@@ -124,8 +124,7 @@ int ssh_channel_printf(ssh_channel channel, const char* fmt, ...);
 /**
  * @brief Sets up ssh_async_loop_read to allow graceful shutdown
  *
- * Creates a self-pipe (eventually, on Windows, a SOCKET, but not
- * implemented yet) that allows ssh_async_loop_read to be interrupted
+ * Creates a socket pair that allows ssh_async_loop_read to be interrupted
  * when a graceful shutdown is signaled for by the main application.
  * This is useful for, among other things, when SSH has EXEC'd a command
  * like dumpcap and tcpdump that might sit without attempting to read
@@ -141,11 +140,11 @@ bool ssh_base_setup_graceful_shutdown(extcap_parameters *extcap_conf);
  * @brief Asynchronously reads the output of a single SSH command
  *
  * Loops to read the output of a single SSH command and write it to an open
- * FILE pointer. Calls ssh_select to wait on the channel and optionally the
+ * FILE pointer. Uses an ssh_event to wait on the session and optionally the
  * graceful shutdown indication, if ssh_base_setup_graceful_shutdown was
- * called (non-Windows only). If the SSH channel's stdout reaches EOF, the
- * function then reads the channel's stderr and writes that to the current
- * process's stderr.
+ * called. The end of the channel's stderr is retained, and if the remote
+ * command ends on its own (rather than by a graceful shutdown), it is
+ * written to the current process's stderr.
  *
  * @param sshs The SSH session
  * @param channel The SSH channel to read

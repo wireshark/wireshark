@@ -21,8 +21,12 @@
 #include "ssh-base.h"
 
 #include <extcap/extcap-base.h>
+#include <errno.h>
 #include <string.h>
 #include <fcntl.h>
+#ifndef _WIN32
+#include <poll.h>
+#endif
 #include <libssh/callbacks.h>
 #include <ws_attributes.h>
 #include <wsutil/file_util.h>
@@ -73,7 +77,13 @@
 	"hmac-sha1-etm@openssh.com,hmac-sha1"
 #endif
 
-#define SSH_READ_BLOCK_SIZE 256
+/* The maximum SSH channel packet size that libssh and OpenSSH use. */
+#define SSH_READ_BLOCK_SIZE 32768
+/* How much of the remote command's stderr to keep for reporting. */
+#define SSH_STDERR_RETAIN_SIZE 4096
+/* Timeout for polling the SSH session, so the read loop notices if
+ * extcap_end_application is set without the graceful shutdown socket. */
+#define SSH_POLL_TIMEOUT_MS 30000
 
 static void extcap_log(int priority, const char *function, const char *buffer, void *userdata _U_)
 {
@@ -513,96 +523,190 @@ bool ssh_base_setup_graceful_shutdown(extcap_parameters *extcap_conf _U_)
 	return extcap_base_register_graceful_shutdown_cb(extcap_conf, graceful_shutdown_cb);
 }
 
-int ssh_async_loop_read(ssh_session sshs _U_, ssh_channel channel, FILE* fp)
+/*
+ * Keep the most recent bytes of the remote command's stderr, as the end
+ * of its diagnostics is more likely to explain a failure than the start.
+ */
+static void retain_stderr(char *retained, size_t *retained_len, bool *truncated, const char *data, size_t len)
+{
+	if (len >= SSH_STDERR_RETAIN_SIZE) {
+		memcpy(retained, data + len - SSH_STDERR_RETAIN_SIZE, SSH_STDERR_RETAIN_SIZE);
+		*truncated = *truncated || *retained_len > 0 || len > SSH_STDERR_RETAIN_SIZE;
+		*retained_len = SSH_STDERR_RETAIN_SIZE;
+		return;
+	}
+	if (*retained_len + len > SSH_STDERR_RETAIN_SIZE) {
+		size_t drop = *retained_len + len - SSH_STDERR_RETAIN_SIZE;
+		memmove(retained, retained + drop, *retained_len - drop);
+		*retained_len -= drop;
+		*truncated = true;
+	}
+	memcpy(retained + *retained_len, data, len);
+	*retained_len += len;
+}
+
+static int shutdown_socket_cb(socket_t fd, int revents, void *userdata)
+{
+	bool *shutdown_requested = (bool *)userdata;
+
+	/*
+	 * Treat a hangup or error as a shutdown request too. The poll()
+	 * emulation libssh uses on Windows reports a socket whose peer has
+	 * closed with POLLHUP alone.
+	 */
+	if (revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
+		char buf[1];
+		if (recv(fd, buf, 1, 0) == SOCKET_ERROR) {
+			/* We don't really care if cleaning the socket
+			 * fails because we're quitting anyway. */
+		}
+		*shutdown_requested = true;
+	}
+
+	/*
+	 * Always return 0. libssh takes a negative value to mean that the
+	 * callback removed its fd, and would silently stop polling it.
+	 */
+	return 0;
+}
+
+int ssh_async_loop_read(ssh_session sshs, ssh_channel channel, FILE* fp)
 {
 	int nbytes;
 	int ret = EXIT_SUCCESS;
-	char buffer[SSH_READ_BLOCK_SIZE];
-	char stderr_buf[4096]; /* Retain only the first 4 KiB of remote diagnostics. */
+	/* Too large for the stack. */
+	char *buffer = g_malloc(SSH_READ_BLOCK_SIZE);
+	char stderr_buf[SSH_STDERR_RETAIN_SIZE];
 	size_t stderr_len = 0;
+	bool stderr_truncated = false;
+	bool shutdown_requested = false;
+	bool shutdown_fd_added = false;
+	ssh_event event;
 
-	while (!extcap_end_application && ssh_channel_is_open(channel) && !ssh_channel_is_eof(channel)) {
-		struct timeval timeout;
-		ssh_channel in_channels[2], out_channels[2];
-		fd_set fds;
-		socket_t maxfd = 0;
+	event = ssh_event_new();
+	if (event == NULL) {
+		ws_warning("Error creating SSH event");
+		goto end;
+	}
 
-		timeout.tv_sec = 30;
-		timeout.tv_usec = 0;
-		in_channels[0] = channel;
-		in_channels[1] = NULL;
-		FD_ZERO(&fds);
+	/*
+	 * The event polls the session socket and processes incoming packets
+	 * into the channel's buffers. Don't add the session socket with
+	 * ssh_event_add_fd() as well; duplicate entries for the same fd can
+	 * keep the session from being processed (e.g., on macOS).
+	 */
+	if (ssh_event_add_session(event, sshs) != SSH_OK) {
+		ws_warning("Error adding SSH session to event");
+		goto end;
+	}
 
-		/* ssh_select() already monitors the session socket via the channel.
-		 * Registering it twice can hide channel readiness on macOS. */
-		if (pipe_fds[0] != INVALID_SOCKET) {
-			FD_SET(pipe_fds[0], &fds);
-			maxfd = pipe_fds[0] + 1;
-		}
-
-		switch (ssh_select(in_channels, out_channels, maxfd, &fds, &timeout)) {
-		case SSH_EINTR:
-			ws_debug("got a signal, try again");
-			continue;
-		case SSH_ERROR:
-			ws_warning("Error from select");
+	if (pipe_fds[0] != INVALID_SOCKET) {
+		if (ssh_event_add_fd(event, pipe_fds[0], POLLIN, shutdown_socket_cb, &shutdown_requested) != SSH_OK) {
+			ws_warning("Error adding graceful shutdown socket to SSH event");
 			goto end;
-		case SSH_OK:
-		default:
-			break;
 		}
+		shutdown_fd_added = true;
+	}
 
-		if (out_channels[0] != NULL) {
+	while (true) {
+		/*
+		 * Drain everything already received before waiting, as data
+		 * that libssh has already buffered doesn't make the session
+		 * socket readable.
+		 */
+		while (!shutdown_requested && !extcap_end_application) {
 			nbytes = ssh_channel_read_nonblocking(channel, buffer, SSH_READ_BLOCK_SIZE, 0);
-			switch(nbytes) {
-			case 0:
-			case SSH_AGAIN:
-			case SSH_EOF:
-				break;
-			case SSH_ERROR:
+			if (nbytes == SSH_ERROR) {
 				ws_warning("Error reading from channel");
 				goto end;
-			default:
-				if (fwrite(buffer, 1, nbytes, fp) != (unsigned)nbytes) {
-					ws_warning("Error writing to fifo");
-					ret = EXIT_FAILURE;
-					goto end;
-				}
-				fflush(fp);
 			}
+			if (nbytes <= 0) {
+				break;
+			}
+			if (fwrite(buffer, 1, nbytes, fp) != (unsigned)nbytes) {
+				ws_warning("Error writing to fifo");
+				ret = EXIT_FAILURE;
+				goto end;
+			}
+		}
+		fflush(fp);
 
-			/* Unread stderr alone keeps ssh_select() ready. Read one block
-			 * per pass even when the diagnostic buffer is full. */
+		/*
+		 * Read stderr as it arrives, as unread data can keep the
+		 * remote side from sending more and the channel from closing.
+		 */
+		while (!shutdown_requested && !extcap_end_application) {
 			nbytes = ssh_channel_read_nonblocking(channel, buffer, SSH_READ_BLOCK_SIZE, 1);
 			if (nbytes == SSH_ERROR) {
 				ws_warning("Error reading stderr from channel");
 				goto end;
 			}
-			if (nbytes > 0 && stderr_len < sizeof(stderr_buf)) {
-				size_t len = MIN((size_t)nbytes, sizeof(stderr_buf) - stderr_len);
-				memcpy(stderr_buf + stderr_len, buffer, len);
-				stderr_len += len;
+			if (nbytes <= 0) {
+				break;
 			}
+			retain_stderr(stderr_buf, &stderr_len, &stderr_truncated, buffer, nbytes);
 		}
 
-		if (pipe_fds[0] != INVALID_SOCKET && FD_ISSET(pipe_fds[0], &fds)) {
-			char buf[1];
-			if (recv(pipe_fds[0], buf, 1, 0) == SOCKET_ERROR) {
-				/* We don't really care if cleaning the pipe
-				 * fails because we're quitting anyway. */
-			}
+		if (shutdown_requested || extcap_end_application) {
 			extcap_end_application = true;
 			goto end;
 		}
+
+		/*
+		 * libssh keeps the channel open while it has unread data, so
+		 * this is only true once everything has been read.
+		 */
+		if (!ssh_channel_is_open(channel) || ssh_channel_is_eof(channel)) {
+			break;
+		}
+
+		errno = 0;
+		switch (ssh_event_dopoll(event, SSH_POLL_TIMEOUT_MS)) {
+		case SSH_ERROR:
+			/* Older versions of libssh don't retry on EINTR. */
+			if (errno == EINTR) {
+				ws_debug("got a signal, try again");
+				continue;
+			}
+			ws_warning("Error polling SSH session");
+			goto end;
+		case SSH_AGAIN: /* timeout */
+		case SSH_OK:
+		default:
+			break;
+		}
 	}
 
-	/* Defer diagnostics so a normal stop does not report remote banners as errors. */
-	if (!extcap_end_application && stderr_len > 0 &&
-	    fwrite(stderr_buf, 1, stderr_len, stderr) != stderr_len) {
-		ws_warning("Error writing to stderr");
+	/*
+	 * The remote command ended on its own, so report what it wrote to
+	 * stderr. Don't do so on a graceful shutdown, so that a normal stop
+	 * does not report remote banners as errors.
+	 */
+	if (stderr_len > 0) {
+		const char *start = stderr_buf;
+		size_t len = stderr_len;
+		if (stderr_truncated) {
+			/* Start at a line boundary, if there is one. */
+			const char *nl = memchr(stderr_buf, '\n', stderr_len - 1);
+			if (nl != NULL) {
+				start = nl + 1;
+				len = stderr_len - (size_t)(start - stderr_buf);
+			}
+		}
+		if (fwrite(start, 1, len, stderr) != len) {
+			ws_warning("Error writing to stderr");
+		}
 	}
 
 end:
+	if (event != NULL) {
+		if (shutdown_fd_added) {
+			ssh_event_remove_fd(event, pipe_fds[0]);
+		}
+		/* This returns the session's socket to its default poll context. */
+		ssh_event_free(event);
+	}
+	g_free(buffer);
 	if (ssh_channel_send_eof(channel) != SSH_OK) {
 		ws_warning("Error sending EOF in ssh channel");
 		ret = EXIT_FAILURE;
