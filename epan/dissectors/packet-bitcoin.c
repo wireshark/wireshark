@@ -359,7 +359,8 @@ check_varint_length(tvbuff_t *tvb, unsigned offset, uint64_t length)
 }
 
 static void
-format_feefilter_value(char *buf, int64_t value) {
+format_feefilter_value(char *buf, uint64_t raw_value) {
+  int64_t value = (int64_t)raw_value;
   snprintf(buf, ITEM_LABEL_LENGTH, "%.3f sat/B", ((double) value) / 1000);
 }
 
