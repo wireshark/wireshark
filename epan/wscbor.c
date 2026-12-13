@@ -194,6 +194,10 @@ wscbor_error_t * wscbor_error_new(wmem_allocator_t *alloc, expert_field *ei, con
     return err;
 }
 
+static void wscbor_chunk_free_cb(void *data) {
+    wscbor_chunk_free((wscbor_chunk_t*)data);
+}
+
 wscbor_chunk_t * wscbor_chunk_read(wmem_allocator_t *alloc, tvbuff_t *tvb, int *offset) {
     DISSECTOR_ASSERT(alloc != NULL);
     DISSECTOR_ASSERT(offset != NULL);
@@ -207,7 +211,7 @@ wscbor_chunk_t * wscbor_chunk_read(wmem_allocator_t *alloc, tvbuff_t *tvb, int *
     chunk->tags = wmem_list_new(alloc);
     chunk->start = *offset;
 
-    CLEANUP_PUSH(((void (*)(void *))wscbor_chunk_free), chunk);
+    CLEANUP_PUSH(wscbor_chunk_free_cb, chunk);
 
     // Read a sequence of tags followed by an item header
     while (true) {
