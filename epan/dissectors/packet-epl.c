@@ -4068,7 +4068,7 @@ dissect_epl_sdo_command_write_by_index(struct epl_convo *convo, proto_tree *epl_
 
 			if (obj || sod_index == error)
 			{
-				const char *name = obj ? obj->info.name : val_to_str_ext_const(((uint32_t)(idx<<16)), &sod_index_names, "User Defined");
+				const char *name = obj ? obj->info.name : val_to_str_ext_const(((uint32_t)idx<<16), &sod_index_names, "User Defined");
 				proto_item_append_text(psf_item, " (%s)", name);
 				col_append_fstr(pinfo->cinfo, COL_INFO, " (%s", name);
 				if (obj) nosub = obj->info.type_class == OD_ENTRY_SCALAR;
@@ -4076,7 +4076,7 @@ dissect_epl_sdo_command_write_by_index(struct epl_convo *convo, proto_tree *epl_
 			else /* string is in list */
 			{
 				/* add index string to index item */
-				proto_item_append_text(psf_item," (%s", val_to_str_ext_const(((uint32_t)(sod_index<<16)), &sod_index_names, "User Defined"));
+				proto_item_append_text(psf_item," (%s", val_to_str_ext_const(((uint32_t)sod_index<<16), &sod_index_names, "User Defined"));
 				proto_item_append_text(psf_item,"_%02Xh", (idx-sod_index));
 				if(sod_index == EPL_SOD_PDO_RX_MAPP || sod_index == EPL_SOD_PDO_TX_MAPP)
 				{
@@ -4087,7 +4087,7 @@ dissect_epl_sdo_command_write_by_index(struct epl_convo *convo, proto_tree *epl_
 					proto_item_append_text(psf_item,"_REC)");
 				}
 				/* info text */
-				col_append_fstr(pinfo->cinfo, COL_INFO, " (%s", val_to_str_ext_const(((uint32_t)(sod_index << 16)), &sod_index_names, "User Defined"));
+				col_append_fstr(pinfo->cinfo, COL_INFO, " (%s", val_to_str_ext_const(((uint32_t)sod_index << 16), &sod_index_names, "User Defined"));
 				col_append_fstr(pinfo->cinfo, COL_INFO, "_%02Xh", (idx-sod_index));
 				if(sod_index == EPL_SOD_PDO_RX_MAPP || sod_index == EPL_SOD_PDO_TX_MAPP)
 				{
@@ -4141,8 +4141,8 @@ dissect_epl_sdo_command_write_by_index(struct epl_convo *convo, proto_tree *epl_
 			else
 			{
 				psf_item = proto_tree_add_item(epl_tree, hf_epl_asnd_sdo_cmd_data_subindex, tvb, offset, 1, ENC_LITTLE_ENDIAN);
-				proto_item_append_text(psf_item, " (%s)", val_to_str_ext_const((subindex | (idx << 16)), &sod_index_names, "User Defined"));
-				col_append_fstr(pinfo->cinfo, COL_INFO, "/%s)",val_to_str_ext_const((subindex | (idx << 16)), &sod_index_names, "User Defined"));
+				proto_item_append_text(psf_item, " (%s)", val_to_str_ext_const((subindex | ((uint32_t)idx << 16)), &sod_index_names, "User Defined"));
+				col_append_fstr(pinfo->cinfo, COL_INFO, "/%s)",val_to_str_ext_const((subindex | ((uint32_t)idx << 16)), &sod_index_names, "User Defined"));
 			}
 			offset += 2;
 		}
@@ -4476,13 +4476,13 @@ dissect_epl_sdo_command_write_multiple_by_index(struct epl_convo *convo, proto_t
 
 				if(sod_index == error)
 				{
-					const char *name = obj ? obj->info.name :val_to_str_ext_const(((uint32_t)(idx<<16)), &sod_index_names, "User Defined");
+					const char *name = obj ? obj->info.name :val_to_str_ext_const(((uint32_t)idx<<16), &sod_index_names, "User Defined");
 					proto_item_append_text(psf_item," (%s)", name);
 				}
 				else
 				{
 					/* add index string */
-					proto_item_append_text(psf_item," (%s", val_to_str_ext_const(((uint32_t)(sod_index<<16)), &sod_index_names, "User Defined"));
+					proto_item_append_text(psf_item," (%s", val_to_str_ext_const(((uint32_t)sod_index<<16), &sod_index_names, "User Defined"));
 					proto_item_append_text(psf_item,"_%02Xh", (idx-sod_index));
 					if(sod_index == EPL_SOD_PDO_RX_MAPP || sod_index == EPL_SOD_PDO_TX_MAPP)
 					{
@@ -4557,7 +4557,7 @@ dissect_epl_sdo_command_write_multiple_by_index(struct epl_convo *convo, proto_t
 				else
 				{
 					psf_item = proto_tree_add_item(psf_od_tree, hf_epl_asnd_sdo_cmd_data_subindex, tvb, dataoffset, 1, ENC_LITTLE_ENDIAN);
-					proto_item_append_text(psf_item, " (%s)", val_to_str_ext_const((subindex | (idx << 16)), &sod_index_names, "User Defined"));
+					proto_item_append_text(psf_item, " (%s)", val_to_str_ext_const((subindex | ((uint32_t)idx << 16)), &sod_index_names, "User Defined"));
 				}
 
 				/* info text */
@@ -4815,12 +4815,12 @@ dissect_epl_sdo_command_read_multiple_by_index(struct epl_convo *convo, proto_tr
 				}
 				else if(sod_index == error)
 				{
-					proto_item_append_text(psf_item," (%s)", val_to_str_ext_const(((uint32_t)(idx<<16)), &sod_index_names, "User Defined"));
+					proto_item_append_text(psf_item," (%s)", val_to_str_ext_const(((uint32_t)idx<<16), &sod_index_names, "User Defined"));
 				}
 				else
 				{
 					/* add index string */
-					proto_item_append_text(psf_item," (%s", val_to_str_ext_const(((uint32_t)(sod_index<<16)), &sod_index_names, "User Defined"));
+					proto_item_append_text(psf_item," (%s", val_to_str_ext_const(((uint32_t)sod_index<<16), &sod_index_names, "User Defined"));
 					proto_item_append_text(psf_item,"_%02Xh", (idx-sod_index));
 					if(sod_index == EPL_SOD_PDO_RX_MAPP || sod_index == EPL_SOD_PDO_TX_MAPP)
 					{
@@ -4894,7 +4894,7 @@ dissect_epl_sdo_command_read_multiple_by_index(struct epl_convo *convo, proto_tr
 				else
 				{
 					psf_item = proto_tree_add_item(psf_od_tree, hf_epl_asnd_sdo_cmd_data_subindex, tvb, dataoffset, 1, ENC_LITTLE_ENDIAN);
-					proto_item_append_text(psf_item, " (%s)", val_to_str_ext_const((subindex | (idx << 16)), &sod_index_names, "User Defined"));
+					proto_item_append_text(psf_item, " (%s)", val_to_str_ext_const((subindex | ((uint32_t)idx << 16)), &sod_index_names, "User Defined"));
 				}
 
 				/* info text */
@@ -5023,13 +5023,13 @@ dissect_epl_sdo_command_read_multiple_by_index(struct epl_convo *convo, proto_tr
 				}
 				else if(sod_index == error)
 				{
-					name = val_to_str_ext_const(((uint32_t)(idx<<16)), &sod_index_names, "User Defined");
+					name = val_to_str_ext_const(((uint32_t)idx<<16), &sod_index_names, "User Defined");
 					proto_item_append_text(psf_entry," (%s)", name);
 				}
 				else
 				{
 					/* add index string */
-					proto_item_append_text(psf_entry," (%s", val_to_str_ext_const(((uint32_t)(sod_index<<16)), &sod_index_names, "User Defined"));
+					proto_item_append_text(psf_entry," (%s", val_to_str_ext_const(((uint32_t)sod_index<<16), &sod_index_names, "User Defined"));
 					proto_item_append_text(psf_entry,"_%02Xh", (idx-sod_index));
 					if(sod_index == EPL_SOD_PDO_RX_MAPP || sod_index == EPL_SOD_PDO_TX_MAPP)
 					{
@@ -5050,7 +5050,7 @@ dissect_epl_sdo_command_read_multiple_by_index(struct epl_convo *convo, proto_tr
 				psf_item = proto_tree_add_uint_format(psf_od_item, hf_epl_asnd_sdo_cmd_data_mapping_subindex, tvb, dataoffset, 1, subindex,"SubIndex: 0x%02X", subindex);
 				subobj = subobject_lookup(obj, subindex);
 				name = subobj ? subobj->info.name
-					      : val_to_str_ext_const((subindex|(idx<<16)), &sod_index_names, "User Defined");
+					      : val_to_str_ext_const((subindex|((uint32_t)idx<<16)), &sod_index_names, "User Defined");
 				proto_item_append_text(psf_item, " (%s)", name);
 
 				/* info text */
@@ -5106,7 +5106,7 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 		psf_item = proto_tree_add_item_ret_uint16(epl_tree, hf_epl_asnd_sdo_cmd_data_index, tvb, offset, 2, ENC_LITTLE_ENDIAN, &idx);
 		obj = object_lookup(convo->profile, idx);
 
-		name = obj ? obj->info.name : val_to_str_ext_const(((uint32_t)(idx<<16)), &sod_index_names, "User Defined");
+		name = obj ? obj->info.name : val_to_str_ext_const(((uint32_t)idx<<16), &sod_index_names, "User Defined");
 		proto_item_append_text(psf_item," (%s)", name);
 		offset += 2;
 
@@ -5122,8 +5122,8 @@ dissect_epl_sdo_command_read_by_index(struct epl_convo *convo, proto_tree *epl_t
 		col_append_fstr(pinfo->cinfo, COL_INFO, "%s[%d]: (0x%04X/%d)",
 						 val_to_str_ext(pinfo->pool, EPL_ASND_SDO_COMMAND_READ_BY_INDEX, &epl_sdo_asnd_commands_short_ext, "Command(%02X)"),
 						 segment_size, idx, subindex);
-		col_append_fstr(pinfo->cinfo, COL_INFO, " (%s", val_to_str_ext_const(((uint32_t) (idx << 16)), &sod_index_names, "User Defined"));
-		col_append_fstr(pinfo->cinfo, COL_INFO, "/%s)",val_to_str_ext_const((subindex|(idx<<16)), &sod_index_names, "User Defined"));
+		col_append_fstr(pinfo->cinfo, COL_INFO, " (%s", val_to_str_ext_const(((uint32_t)idx << 16), &sod_index_names, "User Defined"));
+		col_append_fstr(pinfo->cinfo, COL_INFO, "/%s)",val_to_str_ext_const((subindex|((uint32_t)idx<<16)), &sod_index_names, "User Defined"));
 
 		/* Cache object for read in next response */
 		if (!PINFO_FD_VISITED(pinfo))
