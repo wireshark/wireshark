@@ -3733,7 +3733,19 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6339,11 +6351,7 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>invalid pattern</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>no matches</source>
+        <source>Not found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9524,6 +9532,202 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>%1 streams, avg bw: %2bps, max bw: %3bps, max burst: %4 / %5ms, max buffer: %6B</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>OranPowerStatisticsDialog</name>
+    <message>
+        <source>O-RAN Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include all-zero packets in power averages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Plane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Eaxc ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Frames</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDU Size
+(average)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDU Size
+(Min)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDU Size
+(Max)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Num PRB
+(average)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Num PRB
+(Min)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Num PRB
+(Max)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Average
+Power
+(dBFS)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min Power
+(dBFS)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Max Power
+(dBFS)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PAPR
+(dB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min PAPR
+(dB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Max PAPR
+(dB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN Statistics (%1 flows, %2 frames)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid Read Filter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
+(%2).</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>OranStatStatisticsDialog</name>
+    <message>
+        <source>O-RAN Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Plane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Eaxc ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Frames</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Largest
+PDU</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Section
+Types</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Section
+IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Beams</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Highest
+Slot</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Missing
+SNs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PRBs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zero PRBS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>REs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zero-REs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compression
+Method</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compression
+Width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN Statistics (%1 flows, %2 frames)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid Read Filter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
+(%2).</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -14523,19 +14727,15 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Find in Packet supports string and regular expression search only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>[no matches] %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -16214,7 +16414,22 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
 </context>
 <context>
+    <name>TextFinder</name>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>TextMatchCount</name>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
         <source>%n match(es)</source>
         <translation>
@@ -19846,6 +20061,10 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>&amp;O-RAN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&amp;Wireless</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20055,6 +20274,22 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>BPv7 PDU and block statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FH CUS &amp;Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FH CUS &amp;Power Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN Power statistics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

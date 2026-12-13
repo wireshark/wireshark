@@ -802,23 +802,23 @@ Off = logpoint only (matches the historical &quot;logpoints never pause&quot; co
     </message>
     <message>
         <source>Interface type filter</source>
-        <translation type="unfinished"></translation>
+        <translation>Filter tipe antarmuka</translation>
     </message>
     <message>
         <source>Filters the capture source list by type. Shows how many sources are currently visible and how many are hidden by the active filter.</source>
-        <translation type="unfinished"></translation>
+        <translation>Menyaring daftar sumber tangkapan berdasarkan tipe. Menunjukkan berapa banyak sumber yang tampak saat ini dan berapa banyak yang disembunyikan oleh filter aktif.</translation>
     </message>
     <message>
         <source>Capture sources</source>
-        <translation type="unfinished"></translation>
+        <translation>Sumber tangkapan</translation>
     </message>
     <message>
         <source>Lists available capture sources. Select one or more to capture from.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mencantumkan daftar sumber tangkapan. Pilih satu atau lebih untuk menangkap darinya.</translation>
     </message>
     <message>
         <source>%1 / %2 interfaces</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 / %2 antarmuka</translation>
     </message>
     <message>
         <source>%1 / %2</source>
@@ -826,18 +826,18 @@ Off = logpoint only (matches the historical &quot;logpoints never pause&quot; co
     </message>
     <message>
         <source>All interfaces shown</source>
-        <translation type="unfinished"></translation>
+        <translation>Semua antarmuka ditunjukkan</translation>
     </message>
     <message numerus="yes">
         <source>%n interface(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n antarmuka</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%n interface(s) shown, %1 hidden</source>
-        <translation type="unfinished">
-            <numerusform>%n interface shown, %1 hidden</numerusform>
+        <translation>
+            <numerusform>%n antarmuka ditunjukkan, %1 disembunyikan</numerusform>
         </translation>
     </message>
 </context>
@@ -1300,34 +1300,34 @@ Off = logpoint only (matches the historical &quot;logpoints never pause&quot; co
     <message>
         <source>Multiple filters selected. Override them here or leave this blank to preserve them.</source>
         <extracomment>This is a very long concept that needs to fit into a short space.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Beberapa filter dipilih. Timpa mereka di sini atau biarkan ini kosong untuk mempertahankan mereka.</translation>
     </message>
     <message>
         <source>&lt;p&gt;The interfaces you have selected have different capture filters. Typing a filter here will override them. Doing nothing will preserve them.&lt;/p&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;p&gt;Antarmuka yang telah Anda pilih memiliki filter tangkapan yang berbeda. Mengetikkan filter di sini akan menimpa mereka. Tidak melakukan apa pun akan mempertahankan mereka.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Enter a capture filter %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Masukkan filter tangkapan %1</translation>
     </message>
 </context>
 <context>
     <name>CaptureFilterValidator</name>
     <message>
         <source>No interfaces selected</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidak ada antarmuka yang dipilih</translation>
     </message>
     <message>
         <source>Unable to check capture filter</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidak bisa memeriksa filter tangkapan</translation>
     </message>
     <message>
         <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidak bisa memeriksa filter tangkapan (ekstensi BPF memerlukan suatu live handle)</translation>
     </message>
     <message>
         <source>Syntax checking unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>Pemeriksaan sintaks tidak tersedia</translation>
     </message>
 </context>
 <context>
@@ -1526,15 +1526,15 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Create a new interface bookmark.</source>
-        <translation type="unfinished"></translation>
+        <translation>Buat suatu markah antarmuka baru.</translation>
     </message>
     <message>
         <source>Remove this interface bookmark.</source>
-        <translation type="unfinished"></translation>
+        <translation>Singkirkan markah antarmuka ini.</translation>
     </message>
     <message>
         <source>Processes:</source>
-        <translation type="unfinished"></translation>
+        <translation>Proses:</translation>
     </message>
     <message>
         <source>Executable paths, command lines and user names will be stored in the capture file. A command line can contain a password.</source>
@@ -1662,15 +1662,15 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Don&apos;t record processes</source>
-        <translation type="unfinished"></translation>
+        <translation>Jangan rekam proses</translation>
     </message>
     <message>
         <source>Record process IDs and names</source>
-        <translation type="unfinished"></translation>
+        <translation>Rekam nama dan ID proses</translation>
     </message>
     <message>
         <source>Record process IDs, names, paths, command lines and users</source>
-        <translation type="unfinished"></translation>
+        <translation>Rekam pengguna, baris perintah, path, nama, dan ID proses</translation>
     </message>
     <message>
         <source>Leave blank to use a temporary file</source>
@@ -1686,15 +1686,15 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Not supported on this platform.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidak didukung pada platform ini</translation>
     </message>
     <message>
         <source>Process information can only be recorded in pcapng files.</source>
-        <translation type="unfinished"></translation>
+        <translation>Informasi proses hanya dapat direkam dalam berkas pcapng.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Record which processes on this computer sent or received each packet, for the packets of TCP and UDP sockets. Which processes can be identified depends on your privileges, and the packets of very short-lived sockets can be missed.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Merekam proses mana pada komputer ini yang mengirim atau menerima setiap paket, bagi paket dari soket TCP dan UDP. Proses mana yang dapat diidentifikasi bergantung kepada hak Anda, dan paket dari soket yang berumur sangat pendek bisa jadi terlewat.</translation>
     </message>
     <message>
         <source>Error</source>
@@ -1721,7 +1721,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Capture</source>
-        <translation type="unfinished">Tangkap</translation>
+        <translation>Tangkap</translation>
     </message>
     <message>
         <source>Default interface</source>
@@ -1753,11 +1753,11 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Record the processes that packets belong to:</source>
-        <translation type="unfinished"></translation>
+        <translation>Rekam proses pemilik paket:</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;What to record, in pcapng files, of the processes on this computer that sent or received each packet. Executable paths, command lines and user names can be sensitive: a command line can contain a password.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Apa yang direkam, dalam berkas pcapng, dari proses pada komputer ini yang mengirim atau menerima setiap paket. Path executable, baris perintah, dan nama pengguna bisa sensitif: suatu baris perintah bisa mengandung sebuah kata sandi.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Update the list of packets while capture is in progress. This can result in dropped packets on high-speed networks.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -1781,15 +1781,15 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Temporary directory</source>
-        <translation type="unfinished"></translation>
+        <translation>Direktori sementara</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Directory in which to write temporary capture files. Leave empty to use the system default. Overridden by the --temp-dir option.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Direktori tempat menulis berkas tangkapan sementara. Biarkan kosong untuk memakai nilai baku sistem. Ditimpa oleh opsi --temp-dir.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Browse…</source>
-        <translation type="unfinished">Ramban...</translation>
+        <translation>Ramban...</translation>
     </message>
     <message>
         <source>Don&apos;t load interfaces on startup</source>
@@ -1801,23 +1801,23 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation type="unfinished">&lt;p&gt;Antar muka lokal tidak tersedia karena tidak ada driver penangkapan paket terpasang.&lt;/p&gt;&lt;p&gt;Anda dapat memperbaiki ini dengan memasang &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Antarmuka lokal tidak tersedia karena tidak ada driver penangkapan paket yang terpasang.&lt;/p&gt;&lt;p&gt;Anda dapat meperbaiki ini dengan memasang &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Nothing</source>
-        <translation type="unfinished"></translation>
+        <translation>Tak satu pun</translation>
     </message>
     <message>
         <source>Process IDs and names</source>
-        <translation type="unfinished"></translation>
+        <translation>Nama dan ID proses</translation>
     </message>
     <message>
         <source>Process IDs, names, paths, command lines and users</source>
-        <translation type="unfinished"></translation>
+        <translation>ID proses, nama, path, baris perintah, dan pengguna</translation>
     </message>
     <message>
         <source>Temporary Directory</source>
-        <translation type="unfinished"></translation>
+        <translation>Direktori Sementara</translation>
     </message>
 </context>
 <context>
@@ -1887,15 +1887,15 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Delete the selected coloring rules.</source>
-        <translation type="unfinished"></translation>
+        <translation>Hapus aturan pewarnaan yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Naikkan aturan pewarnaan yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Turunkan aturan pewarnaan yang dipilih.</translation>
     </message>
     <message>
         <source>Import…</source>
@@ -2051,7 +2051,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Columns</source>
-        <translation type="unfinished">Kolom</translation>
+        <translation>Kolom</translation>
     </message>
     <message>
         <source>Add a new column</source>
@@ -2067,7 +2067,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mengganti kolom dengan kolom-kolom baku. Diterapkan dengan Ok atau Terapkan. Batal mempertahankan kolom-kolom saat ini.</translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2129,7 +2129,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Compress with Zstandard</source>
-        <translation type="unfinished"></translation>
+        <translation>Mampatkan dengan Zstandard</translation>
     </message>
 </context>
 <context>
@@ -2397,7 +2397,7 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Displays the raw bytes of the selected packet in hexadecimal and ASCII.</source>
-        <translation type="unfinished"></translation>
+        <translation>Menampilkan byte mentah dari paket yang dipilih dalam heksadesimal dan ASCII.</translation>
     </message>
     <message>
         <source>Event data</source>
@@ -2405,39 +2405,39 @@ Misalnya, gunakan 1 jam agar ada satu berkas baru dibuat setiap jam pada awal ja
     </message>
     <message>
         <source>Displays the raw data of the selected event.</source>
-        <translation type="unfinished"></translation>
+        <translation>Menampilkan data mentah dari kejadian yang dipilih.</translation>
     </message>
     <message>
         <source>Packet annotations are not saved and will be lost when the capture is closed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Anotasi paket tidak disimpan dan akan hilang ketika tangkapan ditutup.</translation>
     </message>
     <message>
         <source>Packet Annotations</source>
-        <translation type="unfinished"></translation>
+        <translation>Anotasi Paket</translation>
     </message>
     <message>
         <source>Select one or more bytes first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pilih satu atau lebih byte terlebih dahulu.</translation>
     </message>
     <message>
         <source>Add Annotation</source>
-        <translation type="unfinished"></translation>
+        <translation>Tambahkan Anotasi</translation>
     </message>
     <message>
         <source>No annotation found at the selection.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidak ditemukan anotasi pada pilihan.</translation>
     </message>
     <message>
         <source>Edit Annotation</source>
-        <translation type="unfinished"></translation>
+        <translation>Sunting Anotasi</translation>
     </message>
     <message>
         <source>Start byte set: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Byte awal ditata: %1</translation>
     </message>
     <message>
         <source>Set start byte first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Atur byte awal terlebih dahulu.</translation>
     </message>
     <message>
         <source>Start byte (absolute): %1
@@ -2799,7 +2799,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Pb</source>
-        <translation type="unfinished"></translation>
+        <translation>Pb</translation>
     </message>
     <message>
         <source>Prepare Filter</source>
@@ -2878,7 +2878,6 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3117,7 +3116,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <name>DistributionDialog</name>
     <message>
         <source>Dialog</source>
-        <translation type="unfinished">Dialog</translation>
+        <translation>Dialog</translation>
     </message>
     <message>
         <source>Fields:</source>
@@ -3125,31 +3124,31 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">Terapkan</translation>
+        <translation>Terapkan</translation>
     </message>
     <message>
         <source>Display filter:</source>
-        <translation type="unfinished">Filter tampilan:</translation>
+        <translation>Filter tampilan:</translation>
     </message>
     <message>
         <source>Resolve values</source>
-        <translation type="unfinished"></translation>
+        <translation>Uraikan nilai</translation>
     </message>
     <message>
         <source>Show chart</source>
-        <translation type="unfinished"></translation>
+        <translation>Tampilkan bagan</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Salin</translation>
+        <translation>Salin</translation>
     </message>
     <message>
         <source>Copy the selected rows as text</source>
-        <translation type="unfinished"></translation>
+        <translation>Salin baris yang dipilih sebagai teks</translation>
     </message>
     <message>
         <source>Save as…</source>
-        <translation type="unfinished">Simpan sebagai...</translation>
+        <translation>Simpan sebagai...</translation>
     </message>
     <message>
         <source>Save the table in various formats</source>
@@ -3169,7 +3168,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Cacah</translation>
+        <translation>Cacah</translation>
     </message>
     <message>
         <source>%1 distinct values </source>
@@ -3201,11 +3200,11 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Distribution of %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Distribusi dari %1</translation>
     </message>
     <message>
         <source>Copy as Filter</source>
-        <translation type="unfinished"></translation>
+        <translation>Salin sebagai Filter</translation>
     </message>
 </context>
 <context>
@@ -3232,15 +3231,15 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Cacah</translation>
+        <translation>Cacah</translation>
     </message>
     <message>
         <source>Percent</source>
-        <translation type="unfinished"></translation>
+        <translation>Persen</translation>
     </message>
     <message>
         <source>Value</source>
-        <translation type="unfinished">Nilai</translation>
+        <translation>Nilai</translation>
     </message>
 </context>
 <context>
@@ -3322,7 +3321,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Group</source>
-        <translation type="unfinished">Grup</translation>
+        <translation>Grup</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3732,8 +3731,20 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>daftar objek %1</translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
         <translation>Simpan Objek Sebagai...</translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -4124,7 +4135,6 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4657,11 +4667,11 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Contrast:</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontras:</translation>
     </message>
     <message>
         <source>Theme Designer…</source>
-        <translation type="unfinished"></translation>
+        <translation>Perancang Tema...</translation>
     </message>
     <message>
         <source>Theme Author Information</source>
@@ -4693,11 +4703,11 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Standard</source>
-        <translation type="unfinished"></translation>
+        <translation>Standar</translation>
     </message>
     <message>
         <source>High</source>
-        <translation type="unfinished"></translation>
+        <translation>Tinggi</translation>
     </message>
     <message>
         <source>System follows the operating system contrast setting (Qt 6.10 or later).</source>
@@ -4713,18 +4723,18 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Author: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Penulis: %1</translation>
     </message>
 </context>
 <context>
     <name>FontPreferencesFrame</name>
     <message>
         <source>Frame</source>
-        <translation type="unfinished">Frame</translation>
+        <translation>Frame</translation>
     </message>
     <message>
         <source>Monospace font</source>
-        <translation type="unfinished"></translation>
+        <translation>Font monospace</translation>
     </message>
     <message>
         <source>Used by the packet list, packet details, packet bytes and other text views.</source>
@@ -4743,54 +4753,54 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <name>FontSelectionDialog</name>
     <message>
         <source>Font</source>
-        <translation type="unfinished"></translation>
+        <translation>Font</translation>
     </message>
 </context>
 <context>
     <name>FontSelectionWidget</name>
     <message>
         <source>&amp;Family</source>
-        <translation type="unfinished"></translation>
+        <translation>&amp;Keluarga</translation>
     </message>
     <message>
         <source>St&amp;yle</source>
-        <translation type="unfinished"></translation>
+        <translation>Ga&amp;ya</translation>
     </message>
     <message>
         <source>&amp;Size</source>
-        <translation type="unfinished"></translation>
+        <translation>&amp;Ukuran</translation>
     </message>
     <message>
         <source>Filter font families</source>
-        <translation type="unfinished"></translation>
+        <translation>Filter keluarga font</translation>
     </message>
     <message>
         <source>Filter families</source>
-        <translation type="unfinished"></translation>
+        <translation>Filter keluarga</translation>
     </message>
     <message>
         <source>Font style</source>
-        <translation type="unfinished"></translation>
+        <translation>Gaya font</translation>
     </message>
     <message>
         <source>Font size</source>
-        <translation type="unfinished"></translation>
+        <translation>Ukuran font</translation>
     </message>
     <message>
         <source>Font family</source>
-        <translation type="unfinished"></translation>
+        <translation>Keluarga font</translation>
     </message>
     <message>
         <source>Font sizes</source>
-        <translation type="unfinished"></translation>
+        <translation>Ukuran font</translation>
     </message>
     <message>
         <source>Show only &amp;monospaced fonts</source>
-        <translation type="unfinished"></translation>
+        <translation>Hanya tunjukkan font &amp;monospace</translation>
     </message>
     <message>
         <source>Sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Contoh</translation>
     </message>
     <message>
         <source>Example GIF query packets have jumbo window sizes</source>
@@ -4815,7 +4825,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Default</source>
-        <translation type="unfinished">Baku</translation>
+        <translation>Baku</translation>
     </message>
 </context>
 <context>
@@ -4959,7 +4969,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Annotations</source>
-        <translation type="unfinished"></translation>
+        <translation>Anotasi</translation>
     </message>
     <message>
         <source>Add annotation…</source>
@@ -4975,7 +4985,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Offset markers</source>
-        <translation type="unfinished"></translation>
+        <translation>Penanda ofset</translation>
     </message>
     <message>
         <source>Start byte for offset</source>
@@ -5023,7 +5033,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>…as UTF-8</source>
-        <translation type="unfinished"></translation>
+        <translation>...sebagai UTF-8</translation>
     </message>
     <message>
         <source>Comment: %1</source>
@@ -5034,7 +5044,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <name>HideOverriddenRows</name>
     <message>
         <source>Hide unused</source>
-        <translation type="unfinished"></translation>
+        <translation>Sembunyikan yang tak dipakai</translation>
     </message>
     <message>
         <source>Hide the unchecked entries and the included entries that this profile overrides.</source>
@@ -5957,7 +5967,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Direction indication</source>
-        <translation type="unfinished"></translation>
+        <translation>Indikasi arah</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Whether to do extra processing detecting the start of the ASCII representation at the end of a hex+ASCII line even if it looks like hex bytes.&lt;/p&gt;&lt;p&gt;Do not enable if the hex dump does not contain ASCII.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -6017,11 +6027,11 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>ASCII identification</source>
-        <translation type="unfinished"></translation>
+        <translation>Identifikasi ASCII</translation>
     </message>
     <message>
         <source>Little-endian</source>
-        <translation type="unfinished"></translation>
+        <translation>Little-endian</translation>
     </message>
     <message>
         <source>Direction indication:</source>
@@ -6332,11 +6342,15 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>invalid pattern</source>
-        <translation>Pola tidak valid</translation>
+        <translation type="vanished">Pola tidak valid</translation>
     </message>
     <message>
         <source>no matches</source>
-        <translation>tidak ada yang cocok</translation>
+        <translation type="vanished">tidak ada yang cocok</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -6347,23 +6361,23 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <name>IncludeParentCheckBox</name>
     <message>
         <source>Include parent</source>
-        <translation type="unfinished"></translation>
+        <translation>Termasuk induk</translation>
     </message>
     <message>
         <source>Include the entries of the parent profiles</source>
-        <translation type="unfinished"></translation>
+        <translation>Sertakan entri dari profil induk</translation>
     </message>
     <message>
         <source>From %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Dari %1</translation>
     </message>
     <message>
         <source> + from %1</source>
-        <translation type="unfinished"></translation>
+        <translation>+ dari %1</translation>
     </message>
     <message>
         <source>Open </source>
-        <translation type="unfinished">Buka </translation>
+        <translation>Buka </translation>
     </message>
     <message>
         <source>Not used: this profile has a matching entry that overrides the entry included from &apos;%1&apos;.</source>
@@ -6608,7 +6622,7 @@ An entry of this profile overrides a matching included entry.</source>
     </message>
     <message>
         <source>Optimize</source>
-        <translation type="unfinished"></translation>
+        <translation>Optimalkan</translation>
     </message>
     <message>
         <source>Capture Filter</source>
@@ -7580,7 +7594,7 @@ An entry of this profile overrides a matching included entry.</source>
     </message>
     <message>
         <source>Pane Layout</source>
-        <translation type="unfinished"></translation>
+        <translation>Tata Letak Panel</translation>
     </message>
     <message>
         <source>Off</source>
@@ -7640,11 +7654,11 @@ An entry of this profile overrides a matching included entry.</source>
     </message>
     <message>
         <source>Show disabled coloring rules</source>
-        <translation type="unfinished"></translation>
+        <translation>Tampilkan aturan pewarnaan yang dinonaktifkan</translation>
     </message>
     <message>
         <source>Status Bar</source>
-        <translation type="unfinished"></translation>
+        <translation>Bilah Status</translation>
     </message>
 </context>
 <context>
@@ -7666,87 +7680,87 @@ An entry of this profile overrides a matching included entry.</source>
     <name>ListEditButtons</name>
     <message>
         <source>Add</source>
-        <translation type="unfinished"></translation>
+        <translation>Tambah</translation>
     </message>
     <message>
         <source>Remove</source>
-        <translation type="unfinished">Buang</translation>
+        <translation>Buang</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Salin</translation>
+        <translation>Salin</translation>
     </message>
     <message>
         <source>Move up</source>
-        <translation type="unfinished"></translation>
+        <translation>Naikkan</translation>
     </message>
     <message>
         <source>Move down</source>
-        <translation type="unfinished"></translation>
+        <translation>Turunkan</translation>
     </message>
     <message>
         <source>Clear</source>
-        <translation type="unfinished">Bersihkan</translation>
+        <translation>Bersihkan</translation>
     </message>
     <message>
         <source>Add a new entry.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tambahkan entri baru.</translation>
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Buang entri yang dipilih.</translation>
     </message>
     <message>
         <source>Duplicate the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplikatkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Naikkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Turunkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
-        <translation type="unfinished">Bersihkan semua entri.</translation>
+        <translation>Bersihkan semua entri.</translation>
     </message>
     <message>
         <source>Select an entry first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pilih suatu entri terlebih dahulu.</translation>
     </message>
     <message>
         <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Entri yang disertakan hanya-baca. Ubah mereka dalam profil induk, atau salin mereka ke profil ini terlebih dahulu.</translation>
     </message>
     <message>
         <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Entri yang disertakan tidak bisa dipindah. Mereka selalu terletak setelah entri dari profil ini.</translation>
     </message>
     <message>
         <source>Select a single entry to duplicate.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pilih entri tunggal untuk diduplikat.</translation>
     </message>
     <message>
         <source>Select adjacent entries to move them.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pilih entri bersebelahan untuk memindah mereka.</translation>
     </message>
     <message>
         <source>This profile has no entries of its own to clear.</source>
-        <translation type="unfinished"></translation>
+        <translation>Profil ini tidak punya entrinya sendiri untuk dibersihkan.</translation>
     </message>
     <message>
         <source>The entries of this profile are hidden.</source>
-        <translation type="unfinished"></translation>
+        <translation>Entri profil ini tersembunyi.</translation>
     </message>
     <message>
         <source>Hidden entries are kept.</source>
-        <translation type="unfinished"></translation>
+        <translation>Entri tersembunyi dipertahankan.</translation>
     </message>
     <message>
         <source>Included entries are kept.</source>
-        <translation type="unfinished"></translation>
+        <translation>Entri yang disertakan dipertahankan.</translation>
     </message>
 </context>
 <context>
@@ -8805,35 +8819,35 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Capture comment</source>
-        <translation type="unfinished"></translation>
+        <translation>Komentar tangkapan</translation>
     </message>
     <message>
         <source>Opens the Capture File Properties dialog to view or edit capture-level comments.</source>
-        <translation type="unfinished"></translation>
+        <translation>Membuka dialog Properti Berkas Tangkapan untuk melihat atau menyunting komentar tingkat tangkapan.</translation>
     </message>
     <message>
         <source>Information</source>
-        <translation type="unfinished"></translation>
+        <translation>Informasi</translation>
     </message>
     <message>
         <source>Displays general information, status messages, and expert severity details.</source>
-        <translation type="unfinished"></translation>
+        <translation>Menampilkan informasi umum, pesan status, dan rincian keparahan pakar.</translation>
     </message>
     <message>
         <source>Packet statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistik paket</translation>
     </message>
     <message>
         <source>Shows the number of captured, displayed, and selected packets.</source>
-        <translation type="unfinished"></translation>
+        <translation>Menunjukkan banyaknya paket yang ditangkap, ditampilkan, dan dipilih.</translation>
     </message>
     <message>
         <source>Configuration profile</source>
-        <translation type="unfinished"></translation>
+        <translation>Profil konfigurasi</translation>
     </message>
     <message>
         <source>Displays the current configuration profile and allows switching between profiles.</source>
-        <translation type="unfinished"></translation>
+        <translation>Menampilkan profil konfigurasi kini dan memungkinkan beralih antar profil.</translation>
     </message>
     <message>
         <source>ERROR</source>
@@ -8883,7 +8897,7 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source> %1 Aggregated: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 Diagregasi: %2</translation>
     </message>
     <message>
         <source> %1 Selected: %2 (%3%)</source>
@@ -8931,8 +8945,8 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln Profil Pribadi (termasuk sub profil)...</numerusform>
         </translation>
     </message>
     <message>
@@ -8959,11 +8973,11 @@ on an existing breakpoint, toggle its active state</source>
     <name>MainWindow</name>
     <message>
         <source> before updating</source>
-        <translation type="unfinished"></translation>
+        <translation>sebelum memutakhirkan</translation>
     </message>
     <message>
         <source>Please close the current file before updating.</source>
-        <translation type="unfinished"></translation>
+        <translation>Silakan tutup berkas kini sebelum memutakhirkan.</translation>
     </message>
     <message>
         <source>Display filter as %1</source>
@@ -8987,7 +9001,7 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Clear Menu</source>
-        <translation type="unfinished"></translation>
+        <translation>Bersihkan Menu</translation>
     </message>
 </context>
 <context>
@@ -8998,7 +9012,7 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Appearance</source>
-        <translation type="unfinished">Penampakan</translation>
+        <translation>Penampilan</translation>
     </message>
     <message>
         <source>Checking this will save the size, position, and maximized state of the main window.</source>
@@ -9258,7 +9272,7 @@ on an existing breakpoint, toggle its active state</source>
     <name>MkaCaDialog</name>
     <message>
         <source>MKA Connectivity Associations</source>
-        <translation type="unfinished"></translation>
+        <translation>Asosiasi Konektivitas MKA</translation>
     </message>
     <message>
         <source>CA | Peer | Event</source>
@@ -9266,7 +9280,7 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Details</source>
-        <translation type="unfinished">Rincian</translation>
+        <translation>Rincian</translation>
     </message>
     <message>
         <source>Install / Activate / Retire Timings | Frames</source>
@@ -9274,31 +9288,31 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Font…</source>
-        <translation type="unfinished"></translation>
+        <translation>Font…</translation>
     </message>
     <message>
         <source>Choose the font and size for this dialog.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pilih font dan ukuran bagi dialog ini.</translation>
     </message>
     <message>
         <source>Refresh</source>
-        <translation type="unfinished">Segarkan</translation>
+        <translation>Segarkan</translation>
     </message>
     <message>
         <source>Auto Refresh</source>
-        <translation type="unfinished"></translation>
+        <translation>Segarkan Otomatis</translation>
     </message>
     <message>
         <source>Re-run the analysis as new packets are captured.</source>
-        <translation type="unfinished"></translation>
+        <translation>Jalankan ulang analisis ketika paket baru telah ditangkap.</translation>
     </message>
     <message>
         <source>MKA Connectivity Associations Font</source>
-        <translation type="unfinished"></translation>
+        <translation>Font Asosiasi Konektivitas MKA</translation>
     </message>
     <message>
         <source>&lt;CKN not in table&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;CKN not in table&gt;</translation>
     </message>
     <message>
         <source>Peers (%1)</source>
@@ -9306,7 +9320,7 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Key Server History (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Riwayat Server Kunci (%1)</translation>
     </message>
     <message>
         <source>Peer Group Formations (%1)</source>
@@ -9521,6 +9535,204 @@ on an existing breakpoint, toggle its active state</source>
     </message>
 </context>
 <context>
+    <name>OranPowerStatisticsDialog</name>
+    <message>
+        <source>O-RAN Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include all-zero packets in power averages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Plane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Eaxc ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Frames</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDU Size
+(average)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDU Size
+(Min)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDU Size
+(Max)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Num PRB
+(average)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Num PRB
+(Min)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Num PRB
+(Max)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Average
+Power
+(dBFS)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min Power
+(dBFS)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Max Power
+(dBFS)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PAPR
+(dB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min PAPR
+(dB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Max PAPR
+(dB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN Statistics (%1 flows, %2 frames)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid Read Filter</source>
+        <translation type="unfinished">Filter Baca Tidak Valid</translation>
+    </message>
+    <message>
+        <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
+(%2).</source>
+        <translation type="unfinished">Ekspresi filter &quot;%1&quot; bukanlah suatu filter baca yang valid.
+(%2).</translation>
+    </message>
+</context>
+<context>
+    <name>OranStatStatisticsDialog</name>
+    <message>
+        <source>O-RAN Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Plane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Eaxc ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Frames</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Largest
+PDU</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Section
+Types</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Section
+IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Beams</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Highest
+Slot</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Missing
+SNs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PRBs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zero PRBS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>REs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zero-REs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compression
+Method</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compression
+Width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN Statistics (%1 flows, %2 frames)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid Read Filter</source>
+        <translation type="unfinished">Filter Baca Tidak Valid</translation>
+    </message>
+    <message>
+        <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
+(%2).</source>
+        <translation type="unfinished">Ekspresi filter &quot;%1&quot; bukanlah suatu filter baca yang valid.
+(%2).</translation>
+    </message>
+</context>
+<context>
     <name>PacketCommentDialog</name>
     <message>
         <source>Edit Packet Comment</source>
@@ -9590,7 +9802,7 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>&amp;Edit</source>
-        <translation type="unfinished">&amp;Sunting</translation>
+        <translation>&amp;Sunting</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;&lt;/i&gt;&lt;/small&gt;</source>
@@ -9598,7 +9810,7 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Find in Packet</source>
-        <translation type="unfinished"></translation>
+        <translation>Cari dalam Paket</translation>
     </message>
     <message>
         <source>Find in the packet details tree (Ctrl+Alt+F)</source>
@@ -10830,7 +11042,6 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The Default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10884,7 +11095,7 @@ on an existing breakpoint, toggle its active state</source>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>%Ln Profil Pribadi (termasuk sub profil)...</numerusform>
         </translation>
     </message>
     <message>
@@ -11093,10 +11304,6 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>A profile cannot be named &quot;.&quot; or &quot;..&quot;</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A profile name cannot contain the &apos;/&apos; character</source>
-        <translation type="vanished">Suatu nama profil tidak boleh mengandung karakter &apos;/&apos;</translation>
     </message>
     <message>
         <source>A profile cannot start or end with a period (.)</source>
@@ -14505,19 +14712,21 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Tidak ada paket yang cocok dengan filter itu.</translation>
     </message>
     <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 dari %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Find in Packet supports string and regular expression search only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>[no matches] %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -16248,6 +16457,30 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
 </context>
 <context>
+    <name>TextFinder</name>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>TextMatchCount</name>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 dari %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ThemeColorEditor</name>
     <message>
         <source>Filter colors</source>
@@ -16849,7 +17082,7 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Monospace font</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Font monospace</translation>
     </message>
     <message>
         <source>Saved file</source>
@@ -18019,7 +18252,7 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Buang entri yang dipilih.</translation>
     </message>
     <message>
         <source>Copy the selected entries.</source>
@@ -18027,11 +18260,11 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Naikkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Turunkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18062,7 +18295,7 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Buang entri yang dipilih.</translation>
     </message>
     <message>
         <source>Copy the selected entries.</source>
@@ -18070,11 +18303,11 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Naikkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Turunkan entri yang dipilih.</translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>
@@ -18828,10 +19061,6 @@ Preferences → Protocols → TCP to use this table.</source>
     <message>
         <source>&amp;About Wireshark</source>
         <translation>Tent&amp;ang Wireshark</translation>
-    </message>
-    <message>
-        <source>Ask (Q&amp;&amp;A)</source>
-        <translation type="vanished">Tanya (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>
@@ -19863,6 +20092,10 @@ Preferences → Protocols → TCP to use this table.</source>
         <translation>&amp;3GPP Uu</translation>
     </message>
     <message>
+        <source>&amp;O-RAN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&amp;Wireless</source>
         <translation>&amp;Nirkabel</translation>
     </message>
@@ -19872,7 +20105,7 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Status Bar</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Bilah Status</translation>
     </message>
     <message>
         <source>Shows information about the current capture file and application state.</source>
@@ -20073,6 +20306,22 @@ Preferences → Protocols → TCP to use this table.</source>
     <message>
         <source>BPv7 PDU and block statistics</source>
         <translation>Statistik blok dan PDU BPv7</translation>
+    </message>
+    <message>
+        <source>FH CUS &amp;Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FH CUS &amp;Power Statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>O-RAN Power statistics</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>E2AP</source>
