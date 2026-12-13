@@ -59,9 +59,6 @@ static bool tcp_summary_in_tree = true;
 #define TCP_DEFAULT_CLIENTPORT_DISSECTORS            "20"
 static range_t *tcp_clientport_dissectors_range;
 
-static inline uint64_t keep_32msb_of_uint64(uint64_t nb) {
-    return (nb >> 32) << 32;
-}
 
 #define MPTCP_DSS_FLAG_DATA_ACK_PRESENT     0x01
 #define MPTCP_DSS_FLAG_DATA_ACK_8BYTES      0x02
@@ -615,8 +612,8 @@ static bool read_seq_as_syn_cookie;
 #define TCPOPT_AO               29      /* RFC5925 The TCP Authentication Option */
 #define TCPOPT_MPTCP            30      /* RFC6824 Multipath TCP */
 #define TCPOPT_TFO              34      /* RFC7413 TCP Fast Open Cookie */
-#define TCPOPT_ACC_ECN_0        0xac    /* draft-ietf-tcpm-accurate-ecn */
-#define TCPOPT_ACC_ECN_1        0xae    /* draft-ietf-tcpm-accurate-ecn */
+#define TCPOPT_ACC_ECN_0        172     /* RFC9768 */
+#define TCPOPT_ACC_ECN_1        174     /* RFC9768 */
 #define TCPOPT_EXP_FD           0xfd    /* Experimental, reserved */
 #define TCPOPT_EXP_FE           0xfe    /* Experimental, reserved */
 /* Non IANA registered option numbers */
@@ -1278,7 +1275,8 @@ tcp_both_prompt(packet_info *pinfo, char *result)
     snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "both (%u%s%u)", srcport, UTF8_LEFT_RIGHT_ARROW, destport);
 }
 
-static const char* tcp_conv_get_filter_type(conv_item_t* conv, conv_filter_type_e filter)
+static const char*
+tcp_conv_get_filter_type(conv_item_t* conv, conv_filter_type_e filter)
 {
 
     if (filter == CONV_FT_SRC_PORT)
@@ -1323,7 +1321,8 @@ static ct_dissector_info_t tcp_ct_dissector_info = {&tcp_conv_get_filter_type};
 /*
  * callback function for conversation stats
  */
-static int tcp_conv_cb_update(conversation_t *conv)
+static int
+tcp_conv_cb_update(conversation_t *conv)
 {
     struct tcp_analysis *tcpd;
     tcpd=get_tcp_conversation_data_idempotent(conv);
@@ -1364,7 +1363,8 @@ mptcpip_conversation_packet(void *pct, packet_info *pinfo, epan_dissect_t *edt _
     return TAP_PACKET_REDRAW;
 }
 
-static const char* tcp_endpoint_get_filter_type(endpoint_item_t* endpoint, conv_filter_type_e filter)
+static const char*
+tcp_endpoint_get_filter_type(endpoint_item_t* endpoint, conv_filter_type_e filter)
 {
     if (filter == CONV_FT_SRC_PORT)
         return "tcp.srcport";
@@ -1455,7 +1455,7 @@ tcp_build_filter_by_id(packet_info *pinfo, void *user_data _U_)
 /* whenever a TCP packet is seen by the tap listener */
 /* Add a new tcp frame into the graph */
 static tap_packet_status
-tcp_seq_analysis_packet( void *ptr, packet_info *pinfo, epan_dissect_t *edt _U_, const void *tcp_info, tap_flags_t tapflags _U_)
+tcp_seq_analysis_packet(void *ptr, packet_info *pinfo, epan_dissect_t *edt _U_, const void *tcp_info, tap_flags_t tapflags _U_)
 {
     seq_analysis_info_t *sainfo = (seq_analysis_info_t *) ptr;
     const struct tcpheader *tcph = (const struct tcpheader *)tcp_info;
@@ -1496,7 +1496,8 @@ tcp_seq_analysis_packet( void *ptr, packet_info *pinfo, epan_dissect_t *edt _U_,
 }
 
 
-char *tcp_follow_conv_filter(epan_dissect_t *edt _U_, packet_info *pinfo, unsigned *stream, unsigned *sub_stream _U_)
+char *
+tcp_follow_conv_filter(epan_dissect_t *edt _U_, packet_info *pinfo, unsigned *stream, unsigned *sub_stream _U_)
 {
     uint8_t max_layer_num = proto_get_layer_num(pinfo, proto_tcp);
 
@@ -1510,12 +1511,14 @@ char *tcp_follow_conv_filter(epan_dissect_t *edt _U_, packet_info *pinfo, unsign
     return NULL;
 }
 
-char *tcp_follow_index_filter(unsigned stream, unsigned sub_stream _U_)
+char *
+tcp_follow_index_filter(unsigned stream, unsigned sub_stream _U_)
 {
     return ws_strdup_printf("tcp.stream eq %u", stream);
 }
 
-char *tcp_follow_address_filter(address *src_addr, address *dst_addr, int src_port, int dst_port)
+char *
+tcp_follow_address_filter(address *src_addr, address *dst_addr, int src_port, int dst_port)
 {
     const char   *ip_version = src_addr->type == AT_IPv6 ? "v6" : "";
     char          src_addr_str[WS_INET6_ADDRSTRLEN];
@@ -1768,12 +1771,14 @@ follow_tcp_tap_listener(void *tapdata, packet_info *pinfo,
 #define EXP_PDU_TCP_INFO_VERSION    1
 #define EXP_PDU_TAG_TCP_STREAM_ID_LEN   4
 
-static int exp_pdu_tcp_dissector_data_size(packet_info *pinfo _U_, void* data _U_)
+static int
+exp_pdu_tcp_dissector_data_size(packet_info *pinfo _U_, void* data _U_)
 {
     return EXP_PDU_TCP_INFO_DATA_LEN+4;
 }
 
-static int exp_pdu_tcp_dissector_data_populate_data(packet_info *pinfo _U_, void* data, uint8_t *tlv_buffer, uint32_t buffer_size _U_)
+static int
+exp_pdu_tcp_dissector_data_populate_data(packet_info *pinfo, void* data, uint8_t *tlv_buffer, uint32_t buffer_size _U_)
 {
     struct tcpinfo* dissector_data = (struct tcpinfo*)data;
 
@@ -1937,7 +1942,8 @@ handle_export_pdu_conversation(packet_info *pinfo, tvbuff_t *tvb, int src_port, 
  * we of course pay much attention on complete conversations but also incomplete ones which
  * have a regular start, as in practice we are often looking for such thing
  */
-static void conversation_completeness_fill(char *buf, uint32_t value)
+static void
+conversation_completeness_fill(char *buf, uint32_t value)
 {
     switch(value) {
         case TCP_COMPLETENESS_SYNSENT:
@@ -2062,9 +2068,9 @@ static bool mptcp_intersubflows_retransmission;
 /* if we have no key for this connection, some conversion become impossible,
  * thus return false
  */
-static
-bool
-mptcp_convert_dsn(uint64_t dsn, mptcp_meta_flow_t *meta, enum mptcp_dsn_conversion conv, bool relative, uint64_t *result ) {
+static bool
+mptcp_convert_dsn(uint64_t dsn, mptcp_meta_flow_t *meta, enum mptcp_dsn_conversion conv, bool relative, uint64_t *result)
+{
 
     *result = dsn;
 
@@ -2080,7 +2086,7 @@ mptcp_convert_dsn(uint64_t dsn, mptcp_meta_flow_t *meta, enum mptcp_dsn_conversi
     }
 
     if(conv == DSN_CONV_32_TO_64) {
-        *result = keep_32msb_of_uint64(meta->base_dsn) | dsn;
+        *result = (meta->base_dsn & ((uint64_t)UINT32_MAX << 32)) | (dsn & (uint64_t)UINT32_MAX);
     }
 
     if(relative) {
@@ -2332,13 +2338,15 @@ add_tcp_process_info(uint32_t frame_num, address *local_addr, address *remote_ad
 }
 
 /* Return the current stream count */
-uint32_t get_tcp_stream_count(void)
+uint32_t
+get_tcp_stream_count(void)
 {
     return tcp_stream_count;
 }
 
 /* Return the mptcp current stream count */
-uint32_t get_mptcp_stream_count(void)
+uint32_t
+get_mptcp_stream_count(void)
 {
     return mptcp_stream_count;
 }
@@ -4060,8 +4068,7 @@ static void
 tcp_sequence_number_analysis_print_retransmission(packet_info * pinfo,
                           tvbuff_t * tvb,
                           proto_tree * flags_tree, proto_item * flags_item,
-                          struct tcp_acked *ta
-                          )
+                          struct tcp_acked *ta)
 {
     /* TCP Retransmission */
     if (ta->flags & TCP_A_RETRANSMISSION) {
@@ -4104,8 +4111,7 @@ tcp_sequence_number_analysis_print_retransmission(packet_info * pinfo,
 static void
 tcp_sequence_number_analysis_print_reused(packet_info * pinfo,
                       proto_item * flags_item,
-                      struct tcp_acked *ta
-                      )
+                      struct tcp_acked *ta)
 {
     /* TCP Ports Reused */
     if (ta->flags & TCP_A_REUSED_PORTS) {
@@ -4119,8 +4125,7 @@ tcp_sequence_number_analysis_print_reused(packet_info * pinfo,
 static void
 tcp_sequence_number_analysis_print_lost(packet_info * pinfo,
                     proto_item * flags_item,
-                    struct tcp_acked *ta
-                    )
+                    struct tcp_acked *ta)
 {
     /* TCP Lost Segment */
     if (ta->flags & TCP_A_LOST_PACKET) {
@@ -4140,8 +4145,7 @@ tcp_sequence_number_analysis_print_lost(packet_info * pinfo,
 static void
 tcp_sequence_number_analysis_print_window(packet_info * pinfo,
                       proto_item * flags_item,
-                      struct tcp_acked *ta
-                      )
+                      struct tcp_acked *ta)
 {
     /* TCP Window Update */
     if (ta->flags & TCP_A_WINDOW_UPDATE) {
@@ -4159,8 +4163,7 @@ tcp_sequence_number_analysis_print_window(packet_info * pinfo,
 static void
 tcp_sequence_number_analysis_print_keepalive(packet_info * pinfo,
                       proto_item * flags_item,
-                      struct tcp_acked *ta
-                      )
+                      struct tcp_acked *ta)
 {
     /*TCP Keep Alive */
     if (ta->flags & TCP_A_KEEP_ALIVE) {
@@ -4180,8 +4183,7 @@ tcp_sequence_number_analysis_print_duplicate(packet_info * pinfo,
                           tvbuff_t * tvb,
                           proto_tree * flags_tree,
                           struct tcp_acked *ta,
-                          proto_tree * tree
-                        )
+                          proto_tree * tree)
 {
     proto_item * flags_item;
 
@@ -4215,8 +4217,7 @@ tcp_sequence_number_analysis_print_duplicate(packet_info * pinfo,
 static void
 tcp_sequence_number_analysis_print_zero_window(packet_info * pinfo,
                           proto_item * flags_item,
-                          struct tcp_acked *ta
-                        )
+                          struct tcp_acked *ta)
 {
     /* TCP Zero Window Probe */
     if (ta->flags & TCP_A_ZERO_WINDOW_PROBE) {
@@ -4242,8 +4243,7 @@ static void
 tcp_sequence_number_analysis_print_bytes_in_flight(packet_info * pinfo _U_,
                           tvbuff_t * tvb,
                           proto_tree * flags_tree,
-                          struct tcp_acked *ta
-                        )
+                          struct tcp_acked *ta)
 {
     proto_item * flags_item;
 
@@ -4261,8 +4261,7 @@ static void
 tcp_sequence_number_analysis_print_contiguous_flow(packet_info * pinfo _U_,
                           tvbuff_t * tvb,
                           proto_tree * parent_tree,
-                          struct tcp_analysis *tcpd
-                        )
+                          struct tcp_analysis *tcpd)
 {
     if(!tcpd)
         return;
@@ -4374,8 +4373,7 @@ mptcp_map_relssn_to_rawdsn(mptcp_dss_mapping_t *mapping, uint32_t relssn, uint64
 /* Add duplicated data */
 static mptcp_dsn2packet_mapping_t *
 mptcp_add_duplicated_dsn(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, struct mptcp_subflow *subflow,
-uint64_t rawdsn64low, uint64_t rawdsn64high
-)
+    uint64_t rawdsn64low, uint64_t rawdsn64high)
 {
     wmem_list_t *results = NULL;
     wmem_list_frame_t *packet_it = NULL;
@@ -4664,8 +4662,7 @@ static void
 tcp_sequence_number_analysis_print_push_bytes_sent(packet_info * pinfo _U_,
                           tvbuff_t * tvb,
                           proto_tree * flags_tree,
-                          struct tcp_acked *ta
-                        )
+                          struct tcp_acked *ta)
 {
     proto_item * flags_item;
 
@@ -6559,7 +6556,7 @@ dissect_tcpopt_tfo_payload(tvbuff_t *tvb, int offset, unsigned optlen,
 }
 
 static int
-dissect_tcpopt_tfo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_tcpopt_tfo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     proto_item *item;
     proto_tree *exp_tree;
@@ -6576,7 +6573,7 @@ dissect_tcpopt_tfo(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
 
 /*
  * TCP ACK Rate Request option is based on
- * https://datatracker.ietf.org/doc/html/draft-gomez-tcpm-ack-rate-request-06
+ * https://datatracker.ietf.org/doc/html/draft-ietf-tcpm-ack-rate-request-12
  */
 
 #define TCPOPT_TARR_RATE_MASK     0xfe
@@ -6678,7 +6675,7 @@ dissect_tcpopt_acc_ecn_data(tvbuff_t *tvb, int data_offset, unsigned data_len,
 }
 
 static int
-dissect_tcpopt_acc_ecn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data _U_)
+dissect_tcpopt_acc_ecn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
     proto_item *length_item, *item;
     proto_tree *acc_ecn_tree;
@@ -6702,7 +6699,7 @@ dissect_tcpopt_acc_ecn(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void
 }
 
 static int
-dissect_tcpopt_exp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_tcpopt_exp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     proto_item *item, *length_item;
     proto_tree *exp_tree;
@@ -6731,8 +6728,8 @@ dissect_tcpopt_exp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
                                              pinfo, exp_tree, item, data);
                 }
                 break;
-            case 0xACC0:  /* draft-ietf-tcpm-accurate-ecn-20 */
-            case 0xACC1:
+            case TCPEXID_ACC_ECN_0:  /* draft-ietf-tcpm-accurate-ecn-20 */ /* Superseded by RFC9768 */
+            case TCPEXID_ACC_ECN_1:
                 if (optlen != 4 && optlen != 7 && optlen != 10 && optlen != 13) {
                     expert_add_info_format(pinfo, length_item, &ei_tcp_opt_len_invalid,
                                            "option length should be 4, 7, 10, or 13 instead of %d",
@@ -7218,7 +7215,8 @@ dissect_tcpopt_timestamp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, vo
 }
 
 static struct mptcp_analysis*
-mptcp_alloc_analysis(struct tcp_analysis* tcpd) {
+mptcp_alloc_analysis(struct tcp_analysis* tcpd)
+{
 
     struct mptcp_analysis* mptcpd;
 
@@ -7242,15 +7240,14 @@ mptcp_alloc_analysis(struct tcp_analysis* tcpd) {
 
 /* will create necessary structure if fails to find a match on the token */
 static struct mptcp_analysis*
-mptcp_get_meta_from_token(struct tcp_analysis* tcpd, tcp_flow_t *tcp_flow, uint32_t token) {
+mptcp_get_meta_from_token(struct tcp_analysis* tcpd, tcp_flow_t *tcp_flow, uint32_t token)
+{
 
     struct mptcp_analysis* result = NULL;
     struct mptcp_analysis* mptcpd = tcpd->mptcp_analysis;
     uint8_t assignedMetaId = 0;  /* array id < 2 */
 
     DISSECTOR_ASSERT(tcp_flow == tcpd->fwd || tcp_flow == tcpd->rev);
-
-
 
     /* if token already set for this meta */
     if( tcp_flow->mptcp_subflow->meta  && (tcp_flow->mptcp_subflow->meta->static_flags & MPTCP_META_HAS_TOKEN)) {
@@ -7306,10 +7303,9 @@ mptcp_get_meta_from_token(struct tcp_analysis* tcpd, tcp_flow_t *tcp_flow, uint3
 }
 
 /* setup from_key */
-static
-struct mptcp_analysis*
-get_or_create_mptcpd_from_key(struct tcp_analysis* tcpd, tcp_flow_t *fwd, uint8_t version, uint64_t key, uint8_t hmac_algo _U_) {
-
+static struct mptcp_analysis*
+get_or_create_mptcpd_from_key(struct tcp_analysis* tcpd, tcp_flow_t *fwd, uint8_t version, uint64_t key, uint8_t hmac_algo _U_)
+{
     uint32_t token = 0;
     uint64_t expected_idsn= 0;
     struct mptcp_analysis* mptcpd = tcpd->mptcp_analysis;
@@ -7336,9 +7332,9 @@ get_or_create_mptcpd_from_key(struct tcp_analysis* tcpd, tcp_flow_t *fwd, uint8_
 }
 
 /* record this mapping */
-static
-void analyze_mapping(struct tcp_analysis *tcpd, packet_info *pinfo, uint16_t len, uint64_t dsn, bool extended, uint32_t ssn) {
-
+static void
+analyze_mapping(struct tcp_analysis *tcpd, packet_info *pinfo, uint16_t len, uint64_t dsn, bool extended, uint32_t ssn)
+{
     /* store mapping only if analysis is enabled and mapping is not unlimited */
     if (!mptcp_analyze_mappings || !len) {
         return;
@@ -9144,7 +9140,8 @@ typedef struct _tcp_tap_cleanup_t {
 
 } tcp_tap_cleanup_t;
 
-static void tcp_tap_cleanup(void *data)
+static void
+tcp_tap_cleanup(void *data)
 {
     tcp_tap_cleanup_t *cleanup = (tcp_tap_cleanup_t *)data;
 
@@ -9411,7 +9408,7 @@ tcp_tcpfp_compute(wmem_allocator_t *scope, tvbuff_t *tvb, int offset,
 }
 
 static int
-dissect_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
+dissect_tcp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data)
 {
     uint8_t th_off_x2; /* combines th_off and th_x2 */
     uint16_t th_sum;
