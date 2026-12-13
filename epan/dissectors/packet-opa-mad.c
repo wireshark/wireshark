@@ -2584,12 +2584,14 @@ static char *opa_format_port_select_mask(wmem_allocator_t* allocator, tvbuff_t *
     return (char *)wmem_strbuf_finalize(buf);
 }
 /* Custom Functions */
-static void cf_opa_mad_swinfo_ar_frequency(char *buf, uint16_t value)
+static void cf_opa_mad_swinfo_ar_frequency(char *buf, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(buf, ITEM_LABEL_LENGTH, "%u ms", (1u << (value & 0x7)) * 64);
 }
-static void cf_opa_mad_linkspeed(char *buf, uint16_t value)
+static void cf_opa_mad_linkspeed(char *buf, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     int len = 0;
     if (value & 0x1) /* 12.5 Gbps */
         len = snprintf(buf, ITEM_LABEL_LENGTH, "12.5");
@@ -2600,8 +2602,9 @@ static void cf_opa_mad_linkspeed(char *buf, uint16_t value)
     else
         snprintf(buf, ITEM_LABEL_LENGTH, "No State Change");
 }
-static void cf_opa_mad_linkwidth(char *buf, uint16_t value)
+static void cf_opa_mad_linkwidth(char *buf, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     int len = 0;
     if (value & 0x1) /* 1x */
         len = snprintf(buf, ITEM_LABEL_LENGTH, "1X");
@@ -2614,8 +2617,9 @@ static void cf_opa_mad_linkwidth(char *buf, uint16_t value)
     if (!len)
         snprintf(buf, ITEM_LABEL_LENGTH, "No State Change");
 }
-static void cf_opa_mad_portlinkmode(char *buf, uint16_t value)
+static void cf_opa_mad_portlinkmode(char *buf, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     int len = 0;
     if (value & 0x1) /* Reserved */
         len = snprintf(buf, ITEM_LABEL_LENGTH, "Reserved");
@@ -2626,8 +2630,9 @@ static void cf_opa_mad_portlinkmode(char *buf, uint16_t value)
     if (!len)
         snprintf(buf, ITEM_LABEL_LENGTH, "No State Change");
 }
-static void cf_opa_mad_portltpcrcmode(char *buf, uint16_t value)
+static void cf_opa_mad_portltpcrcmode(char *buf, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     int len = 0;
     if (value & 0x1) /* 14-bit */
         len = snprintf(buf, ITEM_LABEL_LENGTH, "14-bit");
@@ -2642,8 +2647,9 @@ static void cf_opa_mad_portltpcrcmode(char *buf, uint16_t value)
     else
         snprintf(buf, ITEM_LABEL_LENGTH, "No State Change");
 }
-static void cf_opa_mad_packetformat(char *buf, uint16_t value)
+static void cf_opa_mad_packetformat(char *buf, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     int len = 0;
     if (value & 0x1) /* 8B */
         len = snprintf(buf, ITEM_LABEL_LENGTH, "8B");
@@ -2687,8 +2693,9 @@ static void cf_opa_mad_32b_mask(char *buf, uint32_t value)
         snprintf(buf, ITEM_LABEL_LENGTH, " ");
     }
 }
-static void cf_opa_mad_computed_pct10(char *buf, uint16_t value)
+static void cf_opa_mad_computed_pct10(char *buf, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(buf, ITEM_LABEL_LENGTH, "%u.%01u", value / 10, value % 10);
 }
 
