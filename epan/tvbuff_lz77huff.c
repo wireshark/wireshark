@@ -89,11 +89,6 @@ struct hf_tree {
 	struct prefix_code_node nodes[TREE_SIZE];
 };
 
-static bool is_node_valid(struct hf_tree *tree, struct prefix_code_node *node)
-{
-        return (node && node >= tree->nodes && node < tree->nodes + TREE_SIZE);
-}
-
 /**
  * Links a symbol's prefix_code_node into its correct position in a Huffman
  * prefix code tree
@@ -121,9 +116,9 @@ static int prefix_code_tree_add_leaf(struct hf_tree *tree,
 			tree->nodes[i].leaf = false;
 			i = i + 1;
 		}
-		node = tree->nodes + node->child[child_index];
-		if (!is_node_valid(tree, node))
+		if (node->child[child_index] >= TREE_SIZE)
 			return -1;
+		node = &tree->nodes[node->child[child_index]];
 	}
 
 	node->child[mask & 1] = leaf_index;
@@ -270,11 +265,16 @@ static int prefix_code_tree_decode_symbol(struct hf_tree *tree,
 	struct prefix_code_node *node = tree->root;
 
 	do {
+		int16_t child;
+
 		bit = bitstring_lookup(bstr, 1);
 		bitstring_skip(bstr, 1);
-		node = tree->nodes + node->child[bit];
-		if (!is_node_valid(tree, node))
+		child = node->child[bit];
+		/* Check the index before using it, since computing a pointer
+		 * outside the node array is undefined behavior. */
+		if (child < 0 || child >= TREE_SIZE)
 			return -1;
+		node = &tree->nodes[child];
 	} while (node->leaf == false);
 
 	*out_symbol = node->symbol;
