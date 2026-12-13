@@ -140,8 +140,9 @@ static const value_string dect_nr_tap_tlv_header_status_val[] = {
  *@param value RSSI2 code
 */
 static void
-rssi2_hex2dbm(char *buf, int16_t value)
+rssi2_hex2dbm(char *buf, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     /*
        Values are in dBm with 0.5 dBm resolution (Q14.1).
        For example, -87 is -43.5 dbm,  -84 is -42,0 dbm.
@@ -156,8 +157,9 @@ rssi2_hex2dbm(char *buf, int16_t value)
  *@param value SNR code
 */
 static void
-snr_hex2dbm(char *buf, int16_t value)
+snr_hex2dbm(char *buf, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     /* Values are dB values with 0.25 dB resolution (Q13.2) */
     snprintf(buf, ITEM_LABEL_LENGTH, "%s%i.%i dB", value < 0 ? "-" : "", abs(value)/4, abs(value)%4 * 25);
 }
