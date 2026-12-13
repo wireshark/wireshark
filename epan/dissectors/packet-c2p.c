@@ -2250,8 +2250,9 @@ static void c2p_power_format(char* string, uint32_t value)
     }
 }
 
-static void c2p_power_dbm_format(char* string, int32_t value)
+static void c2p_power_dbm_format(char* string, uint32_t raw_value)
 {
+    int32_t value = (int32_t)raw_value;
     static const int32_t POWER_NA = INT16_MAX;
 
     if(POWER_NA == value) {
@@ -2343,8 +2344,9 @@ static bool c2p_sti_value_common_format(char* string, int64_t value)
 }
 
 
-static void c2p_sti_value_angle_format(char* string, int64_t value)
+static void c2p_sti_value_angle_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         static const double FACTOR_0P001_DEG_TO_DEG_FACTOR = 0.001;
         double value_deg = value * FACTOR_0P001_DEG_TO_DEG_FACTOR;
@@ -2357,8 +2359,9 @@ static void c2p_sti_value_angle_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_acceleration_format(char* string, int64_t value)
+static void c2p_sti_value_acceleration_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         static const double MMPS2_TO_MPS2_FACTOR = 0.001;
         double value_mps2 = value * MMPS2_TO_MPS2_FACTOR;
@@ -2371,8 +2374,9 @@ static void c2p_sti_value_acceleration_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_angular_velocity_format(char* string, int64_t value)
+static void c2p_sti_value_angular_velocity_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         static const double FACTOR_0P001_DEGPS_TO_DEGPS_FACTOR = 0.001;
         double value_degps = value * FACTOR_0P001_DEGPS_TO_DEGPS_FACTOR;
@@ -2385,8 +2389,9 @@ static void c2p_sti_value_angular_velocity_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_thousandths_format(char* string, int64_t value)
+static void c2p_sti_value_thousandths_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         static const double THOUSANDTHS_TO_PERCENT_FACTOR = 0.1;
         double value_percent = value * THOUSANDTHS_TO_PERCENT_FACTOR;
@@ -2399,8 +2404,9 @@ static void c2p_sti_value_thousandths_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_length_format(char* string, int64_t value)
+static void c2p_sti_value_length_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         static const double MM_TO_M_FACTOR = 0.001;
         double value_m = value * MM_TO_M_FACTOR;
@@ -2413,8 +2419,9 @@ static void c2p_sti_value_length_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_mass_format(char* string, int64_t value)
+static void c2p_sti_value_mass_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         static const double G_TO_KG_FACTOR = 0.001;
         double value_kg = value * G_TO_KG_FACTOR;
@@ -2427,8 +2434,9 @@ static void c2p_sti_value_mass_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_rain_rate_format(char* string, int64_t value)
+static void c2p_sti_value_rain_rate_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         snprintf(string,
                  ITEM_LABEL_LENGTH,
@@ -2437,8 +2445,9 @@ static void c2p_sti_value_rain_rate_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_solar_irradiance_format(char* string, int64_t value)
+static void c2p_sti_value_solar_irradiance_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         snprintf(string,
                  ITEM_LABEL_LENGTH,
@@ -2447,8 +2456,9 @@ static void c2p_sti_value_solar_irradiance_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_temperature_format(char* string, int64_t value)
+static void c2p_sti_value_temperature_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         static const double FACTOR_0P1_DEG_TO_DEG_FACTOR = 0.1;
         double value_deg = value * FACTOR_0P1_DEG_TO_DEG_FACTOR;
@@ -2461,8 +2471,9 @@ static void c2p_sti_value_temperature_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_pressure_format(char* string, int64_t value)
+static void c2p_sti_value_pressure_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         snprintf(string,
                  ITEM_LABEL_LENGTH,
@@ -2471,8 +2482,9 @@ static void c2p_sti_value_pressure_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_sweep_rate_format(char* string, int64_t value)
+static void c2p_sti_value_sweep_rate_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         snprintf(string,
                  ITEM_LABEL_LENGTH,
@@ -2481,8 +2493,9 @@ static void c2p_sti_value_sweep_rate_format(char* string, int64_t value)
     }
 }
 
-static void c2p_sti_value_integer_format(char* string, int64_t value)
+static void c2p_sti_value_integer_format(char* string, uint64_t raw_value)
 {
+    int64_t value = (int64_t)raw_value;
     if(!c2p_sti_value_common_format(string, value)) {
         snprintf(string,
                  ITEM_LABEL_LENGTH,
