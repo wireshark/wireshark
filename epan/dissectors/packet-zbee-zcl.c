@@ -2569,8 +2569,9 @@ static void zcl_dump_data(tvbuff_t *tvb, unsigned offset, packet_info *pinfo, pr
  *This function decodes tenth of second time type variable
  *
 */
-void decode_zcl_time_in_100ms(char *s, uint16_t value)
+void decode_zcl_time_in_100ms(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%d.%d seconds", value/10, value%10);
     return;
 } /* decode_zcl_time_in_100ms*/
@@ -2579,8 +2580,9 @@ void decode_zcl_time_in_100ms(char *s, uint16_t value)
   *This function decodes second time type variable
   *
   */
-void decode_zcl_time_in_seconds(char *s, uint16_t value)
+void decode_zcl_time_in_seconds(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%d seconds", value);
     return;
 } /* decode_zcl_time_in_seconds*/
@@ -2589,8 +2591,9 @@ void decode_zcl_time_in_seconds(char *s, uint16_t value)
  *This function decodes minute time type variable
  *
 */
-void decode_zcl_time_in_minutes(char *s, uint16_t value)
+void decode_zcl_time_in_minutes(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%d minutes", value);
     return;
 } /*decode_zcl_time_in_minutes*/

@@ -69,10 +69,10 @@ void proto_register_zbee_zcl_illum_meas(void);
 void proto_reg_handoff_zbee_zcl_illum_meas(void);
 
 /* Private functions prototype */
-static void decode_illum_meas_value              (char *s, uint16_t value);
-static void decode_illum_meas_min_value          (char *s, uint16_t value);
-static void decode_illum_meas_max_value          (char *s, uint16_t value);
-static void decode_illum_meas_tolerance          (char *s, uint16_t value);
+static void decode_illum_meas_value              (char *s, uint32_t raw_value);
+static void decode_illum_meas_min_value          (char *s, uint32_t raw_value);
+static void decode_illum_meas_max_value          (char *s, uint32_t raw_value);
+static void decode_illum_meas_tolerance          (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -175,11 +175,12 @@ dissect_zcl_illum_meas_attr_data(proto_tree *tree, packet_info* pinfo, tvbuff_t 
  *This function decodes illuminance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_illum_meas_value(char *s, uint16_t value)
+decode_illum_meas_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == ZBEE_ZCL_ATTR_ID_ILLUM_MEAS_TOO_LOW_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Value too low to be measured");
     else if (value == ZBEE_ZCL_ATTR_ID_ILLUM_MEAS_INVALID_VALUE)
@@ -195,11 +196,12 @@ decode_illum_meas_value(char *s, uint16_t value)
  *This function decodes minimum illuminance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_illum_meas_min_value(char *s, uint16_t value)
+decode_illum_meas_min_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if ( (value < ZBEE_ZCL_ATTR_ID_ILLUM_MEAS_MIN_LO_VALUE) ||
          (value > ZBEE_ZCL_ATTR_ID_ILLUM_MEAS_MIN_HI_VALUE) )
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
@@ -213,11 +215,12 @@ decode_illum_meas_min_value(char *s, uint16_t value)
  *This function decodes maximum illuminance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_illum_meas_max_value(char *s, uint16_t value)
+decode_illum_meas_max_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if ( (value < ZBEE_ZCL_ATTR_ID_ILLUM_MEAS_MAX_LO_VALUE) ||
          (value > ZBEE_ZCL_ATTR_ID_ILLUM_MEAS_MAX_HI_VALUE) )
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
@@ -231,11 +234,12 @@ decode_illum_meas_max_value(char *s, uint16_t value)
  *This function decodes tolerance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_illum_meas_tolerance(char *s, uint16_t value)
+decode_illum_meas_tolerance(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value > ZBEE_ZCL_ATTR_ID_ILLUM_MEAS_TOL_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -352,7 +356,7 @@ void proto_register_zbee_zcl_illum_level_sen(void);
 void proto_reg_handoff_zbee_zcl_illum_level_sen(void);
 
 /* Private functions prototype */
-static void decode_illum_level_sen_target_level                 (char *s, uint16_t value);
+static void decode_illum_level_sen_target_level                 (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -448,11 +452,12 @@ dissect_zcl_illum_level_sen_attr_data(proto_tree *tree, packet_info* pinfo, tvbu
  *This function decodes illuminance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_illum_level_sen_target_level(char *s, uint16_t value)
+decode_illum_level_sen_target_level(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == ZBEE_ZCL_ATTR_ID_ILLUM_LEVEL_SEN_TOO_LOW_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Value too low to be measured");
     else if (value == ZBEE_ZCL_ATTR_ID_ILLUM_LEVEL_SEN_INVALID_VALUE)
@@ -567,10 +572,10 @@ void proto_register_zbee_zcl_temp_meas(void);
 void proto_reg_handoff_zbee_zcl_temp_meas(void);
 
 /* Private functions prototype */
-static void decode_temp_meas_value              (char *s, int16_t value);
-static void decode_temp_meas_min_value          (char *s, int16_t value);
-static void decode_temp_meas_max_value          (char *s, int16_t value);
-static void decode_temp_meas_tolerance          (char *s, uint16_t value);
+static void decode_temp_meas_value              (char *s, uint32_t raw_value);
+static void decode_temp_meas_min_value          (char *s, uint32_t raw_value);
+static void decode_temp_meas_max_value          (char *s, uint32_t raw_value);
+static void decode_temp_meas_tolerance          (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -661,11 +666,12 @@ dissect_zcl_temp_meas_attr_data(proto_tree *tree, packet_info* pinfo, tvbuff_t *
  *This function decodes temperature value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_temp_meas_value(char *s, int16_t value)
+decode_temp_meas_value(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     if (value == (int16_t)ZBEE_ZCL_ATTR_ID_TEMP_MEAS_INVALID_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Invalid value");
     else
@@ -678,11 +684,12 @@ decode_temp_meas_value(char *s, int16_t value)
  *This function decodes minimum temperature value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_temp_meas_min_value(char *s, int16_t value)
+decode_temp_meas_min_value(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     if ( (value < (int16_t)ZBEE_ZCL_ATTR_ID_TEMP_MEAS_MIN_LO_VALUE) ||
          (value > (int16_t)ZBEE_ZCL_ATTR_ID_TEMP_MEAS_MIN_HI_VALUE) )
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
@@ -696,11 +703,12 @@ decode_temp_meas_min_value(char *s, int16_t value)
  *This function decodes maximum temperature value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_temp_meas_max_value(char *s, int16_t value)
+decode_temp_meas_max_value(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     if (value < (int16_t)ZBEE_ZCL_ATTR_ID_TEMP_MEAS_MAX_LO_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -713,11 +721,12 @@ decode_temp_meas_max_value(char *s, int16_t value)
  *This function decodes tolerance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_temp_meas_tolerance(char *s, uint16_t value)
+decode_temp_meas_tolerance(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value > ZBEE_ZCL_ATTR_ID_TEMP_MEAS_TOL_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -839,10 +848,10 @@ void proto_register_zbee_zcl_press_meas(void);
 void proto_reg_handoff_zbee_zcl_press_meas(void);
 
 /* Private functions prototype */
-static void decode_press_meas_value              (char *s, int16_t value);
-static void decode_press_meas_min_value          (char *s, int16_t value);
-static void decode_press_meas_max_value          (char *s, int16_t value);
-static void decode_press_meas_tolerance          (char *s, uint16_t value);
+static void decode_press_meas_value              (char *s, uint32_t raw_value);
+static void decode_press_meas_min_value          (char *s, uint32_t raw_value);
+static void decode_press_meas_max_value          (char *s, uint32_t raw_value);
+static void decode_press_meas_tolerance          (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -976,11 +985,12 @@ format_press_kpa(char *s, int value)
  *This function decodes pressure value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_press_meas_value(char *s, int16_t value)
+decode_press_meas_value(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     if (value == (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_INVALID_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Invalid value");
     else if (value < (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_MIN_LO_VALUE)
@@ -995,11 +1005,12 @@ decode_press_meas_value(char *s, int16_t value)
  *This function decodes minimum pressure value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_press_meas_min_value(char *s, int16_t value)
+decode_press_meas_min_value(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     if (value > (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_MIN_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -1012,11 +1023,12 @@ decode_press_meas_min_value(char *s, int16_t value)
  *This function decodes maximum pressure value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_press_meas_max_value(char *s, int16_t value)
+decode_press_meas_max_value(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     if (value < (int16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_MAX_LO_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -1029,11 +1041,12 @@ decode_press_meas_max_value(char *s, int16_t value)
  *This function decodes tolerance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_press_meas_tolerance(char *s, uint16_t value)
+decode_press_meas_tolerance(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value > (uint16_t)ZBEE_ZCL_ATTR_ID_PRESS_MEAS_TOL_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -1167,10 +1180,10 @@ void proto_register_zbee_zcl_flow_meas(void);
 void proto_reg_handoff_zbee_zcl_flow_meas(void);
 
 /* Private functions prototype */
-static void decode_flow_meas_value              (char *s, uint16_t value);
-static void decode_flow_meas_min_value          (char *s, uint16_t value);
-static void decode_flow_meas_max_value          (char *s, uint16_t value);
-static void decode_flow_meas_tolerance          (char *s, uint16_t value);
+static void decode_flow_meas_value              (char *s, uint32_t raw_value);
+static void decode_flow_meas_min_value          (char *s, uint32_t raw_value);
+static void decode_flow_meas_max_value          (char *s, uint32_t raw_value);
+static void decode_flow_meas_tolerance          (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -1260,11 +1273,12 @@ dissect_zcl_flow_meas_attr_data(proto_tree *tree, packet_info* pinfo, tvbuff_t *
  *This function decodes flow value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_flow_meas_value(char *s, uint16_t value)
+decode_flow_meas_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == ZBEE_ZCL_ATTR_ID_FLOW_MEAS_TOO_LOW_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Value too low to be measured");
     else if (value == ZBEE_ZCL_ATTR_ID_FLOW_MEAS_INVALID_VALUE)
@@ -1280,11 +1294,12 @@ decode_flow_meas_value(char *s, uint16_t value)
  *This function decodes minimum flow value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_flow_meas_min_value(char *s, uint16_t value)
+decode_flow_meas_min_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if ( /*(value < ZBEE_ZCL_ATTR_ID_FLOW_MEAS_MIN_LO_VALUE) ||*/
          (value > ZBEE_ZCL_ATTR_ID_FLOW_MEAS_MIN_HI_VALUE) )
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
@@ -1298,11 +1313,12 @@ decode_flow_meas_min_value(char *s, uint16_t value)
  *This function decodes maximum flow value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_flow_meas_max_value(char *s, uint16_t value)
+decode_flow_meas_max_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if ( (value < ZBEE_ZCL_ATTR_ID_FLOW_MEAS_MAX_LO_VALUE) ||
          (value > ZBEE_ZCL_ATTR_ID_FLOW_MEAS_MAX_HI_VALUE) )
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
@@ -1316,11 +1332,12 @@ decode_flow_meas_max_value(char *s, uint16_t value)
  *This function decodes tolerance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_flow_meas_tolerance(char *s, uint16_t value)
+decode_flow_meas_tolerance(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value > ZBEE_ZCL_ATTR_ID_FLOW_MEAS_TOL_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -1435,10 +1452,10 @@ void proto_register_zbee_zcl_relhum_meas(void);
 void proto_reg_handoff_zbee_zcl_relhum_meas(void);
 
 /* Private functions prototype */
-static void decode_relhum_meas_value              (char *s, uint16_t value);
-static void decode_relhum_meas_min_value          (char *s, uint16_t value);
-static void decode_relhum_meas_max_value          (char *s, uint16_t value);
-static void decode_relhum_meas_tolerance          (char *s, uint16_t value);
+static void decode_relhum_meas_value              (char *s, uint32_t raw_value);
+static void decode_relhum_meas_min_value          (char *s, uint32_t raw_value);
+static void decode_relhum_meas_max_value          (char *s, uint32_t raw_value);
+static void decode_relhum_meas_tolerance          (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -1528,11 +1545,12 @@ dissect_zcl_relhum_meas_attr_data(proto_tree *tree, packet_info* pinfo, tvbuff_t
  *This function decodes relative humidity value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_relhum_meas_value(char *s, uint16_t value)
+decode_relhum_meas_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == ZBEE_ZCL_ATTR_ID_RELHUM_MEAS_INVALID_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Invalid value");
     else
@@ -1545,11 +1563,12 @@ decode_relhum_meas_value(char *s, uint16_t value)
  *This function decodes minimum relative humidity value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_relhum_meas_min_value(char *s, uint16_t value)
+decode_relhum_meas_min_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value > ZBEE_ZCL_ATTR_ID_RELHUM_MEAS_MIN_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -1562,11 +1581,12 @@ decode_relhum_meas_min_value(char *s, uint16_t value)
  *This function decodes maximum relative humidity value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_relhum_meas_max_value(char *s, uint16_t value)
+decode_relhum_meas_max_value(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value > ZBEE_ZCL_ATTR_ID_RELHUM_MEAS_MAX_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else
@@ -1579,11 +1599,12 @@ decode_relhum_meas_max_value(char *s, uint16_t value)
  *This function decodes tolerance value
  *
  *@param s string to display
- *@param value value to decode
+ *@param raw_value value to decode
 */
 static void
-decode_relhum_meas_tolerance(char *s, uint16_t value)
+decode_relhum_meas_tolerance(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value > ZBEE_ZCL_ATTR_ID_RELHUM_MEAS_TOL_HI_VALUE)
         snprintf(s, ITEM_LABEL_LENGTH, "Out of range");
     else

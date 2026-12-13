@@ -213,9 +213,9 @@ extern unsigned dissect_zcl_attr_uint8 (tvbuff_t *tvb, proto_tree *tree, unsigne
 /* Helper functions */
 
 /* Exported DLL functions */
-WS_DLL_PUBLIC void decode_zcl_time_in_100ms (char *s, uint16_t value);
-WS_DLL_PUBLIC void decode_zcl_time_in_seconds (char *s, uint16_t value);
-WS_DLL_PUBLIC void decode_zcl_time_in_minutes (char *s, uint16_t value);
+WS_DLL_PUBLIC void decode_zcl_time_in_100ms (char *s, uint32_t raw_value);
+WS_DLL_PUBLIC void decode_zcl_time_in_seconds (char *s, uint32_t raw_value);
+WS_DLL_PUBLIC void decode_zcl_time_in_minutes (char *s, uint32_t raw_value);
 WS_DLL_PUBLIC void dissect_zcl_attr_data (tvbuff_t *tvb, packet_info* pinfo, proto_tree *tree, unsigned *offset, unsigned data_type, bool client_attr);
 
 WS_DLL_PUBLIC void zbee_zcl_init_cluster(const char *proto_abbrev, int proto, int ett, uint16_t cluster_id, uint16_t mfr_code, int hf_attr_server_id, int hf_attr_client_id, int hf_cmd_rx_id, int hf_cmd_tx_id, zbee_zcl_fn_attr_data fn_attr_data);

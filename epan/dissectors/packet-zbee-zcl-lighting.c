@@ -856,8 +856,9 @@ dissect_zcl_color_control_step_color_temp(tvbuff_t *tvb, proto_tree *tree, unsig
  *---------------------------------------------------------------
  */
 static void
-decode_color_xy(char *s, uint16_t value)
+decode_color_xy(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%.4lf", value/65535.0);
     return;
 } /*decode_power_conf_voltage*/
@@ -875,8 +876,9 @@ decode_color_xy(char *s, uint16_t value)
   *---------------------------------------------------------------
   */
 static void
-decode_color_temperature(char *s, uint16_t value)
+decode_color_temperature(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == 0) {
         snprintf(s, ITEM_LABEL_LENGTH, "%u [Mired]", value);
     } else {
@@ -898,8 +900,9 @@ decode_color_temperature(char *s, uint16_t value)
   *---------------------------------------------------------------
   */
 static void
-decode_startup_color_temperature(char *s, uint16_t value)
+decode_startup_color_temperature(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == 0xffff)
     {
         snprintf(s, ITEM_LABEL_LENGTH, "Set the Color Temperature attribute to its previous value");

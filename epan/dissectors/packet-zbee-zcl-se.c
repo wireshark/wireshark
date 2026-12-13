@@ -3667,9 +3667,9 @@ static const true_false_string zbee_zcl_drlc_randomize_duration_tfs = {
 void proto_register_zbee_zcl_drlc(void);
 void proto_reg_handoff_zbee_zcl_drlc(void);
 
-static void decode_zcl_drlc_temp_offset                                 (char *s, uint8_t value);
-static void decode_zcl_drlc_temp_set_point                              (char *s, int16_t value);
-static void decode_zcl_drlc_average_load_adjustment_percentage          (char *s, int8_t value);
+static void decode_zcl_drlc_temp_offset                                 (char *s, uint32_t raw_value);
+static void decode_zcl_drlc_temp_set_point                              (char *s, uint32_t raw_value);
+static void decode_zcl_drlc_average_load_adjustment_percentage          (char *s, uint32_t raw_value);
 
 static void dissect_zcl_drlc_load_control_event             (tvbuff_t *tvb, proto_tree *tree, unsigned *offset);
 static void dissect_zcl_drlc_cancel_load_control_event      (tvbuff_t *tvb, proto_tree *tree, unsigned *offset);
@@ -3778,11 +3778,12 @@ static int ett_zbee_zcl_drlc_cancel_control;
  * This function decodes Temperature Offset.
  *
  * @param s string to display
- * @param value value to decode
+ * @param raw_value value to decode
 */
 static void
-decode_zcl_drlc_temp_offset(char *s, uint8_t value)
+decode_zcl_drlc_temp_offset(char *s, uint32_t raw_value)
 {
+    uint8_t value = (uint8_t)raw_value;
     if (value == ZBEE_ZCL_DRLC_TEMP_OFFSET_NOT_USED)
         snprintf(s, ITEM_LABEL_LENGTH, "Not Used");
     else {
@@ -3796,10 +3797,11 @@ decode_zcl_drlc_temp_offset(char *s, uint8_t value)
  * This function decodes Temperature Set Point.
  *
  * @param s string to display
- * @param value value to decode
+ * @param raw_value value to decode
 */
-static void decode_zcl_drlc_temp_set_point(char *s, int16_t value)
+static void decode_zcl_drlc_temp_set_point(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     if (value & ZBEE_ZCL_DRLC_TEMP_SET_POINT_NOT_USED)
         snprintf(s, ITEM_LABEL_LENGTH, "Not Used");
     else {
@@ -3813,10 +3815,11 @@ static void decode_zcl_drlc_temp_set_point(char *s, int16_t value)
  * This function decodes Average Load Adjustment Percentage.
  *
  * @param s string to display
- * @param value value to decode
+ * @param raw_value value to decode
 */
-static void decode_zcl_drlc_average_load_adjustment_percentage(char *s, int8_t value)
+static void decode_zcl_drlc_average_load_adjustment_percentage(char *s, uint32_t raw_value)
 {
+    int8_t value = (int8_t)raw_value;
     if (value & ZBEE_ZCL_DRLC_AVERAGE_LOAD_ADJUSTMENT_PERCENTAGE)
         snprintf(s, ITEM_LABEL_LENGTH, "Not Used");
     else {
@@ -7864,7 +7867,7 @@ static void dissect_zcl_msg_cancel_all          (tvbuff_t *tvb, proto_tree *tree
 static void dissect_zcl_msg_get_cancel          (tvbuff_t *tvb, proto_tree *tree, unsigned *offset);
 
 /* Private functions prototype */
-static void decode_zcl_msg_duration             (char *s, uint16_t value);
+static void decode_zcl_msg_duration             (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -8168,8 +8171,9 @@ dissect_zcl_msg_confirm(tvbuff_t *tvb, proto_tree *tree, unsigned *offset)
  *
 */
 static void
-decode_zcl_msg_duration(char *s, uint16_t value)
+decode_zcl_msg_duration(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == 0xffff)
         snprintf(s, ITEM_LABEL_LENGTH, "Until changed");
     else

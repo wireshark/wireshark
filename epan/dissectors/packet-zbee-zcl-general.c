@@ -2311,8 +2311,9 @@ static const value_string zbee_zcl_scenes_color_loop_direction_values[] = {
  *---------------------------------------------------------------
  */
 static void
-decode_color_xy(char *s, uint16_t value)
+decode_color_xy(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%.4lf", value/65535.0);
 }
 
@@ -2328,8 +2329,9 @@ decode_color_xy(char *s, uint16_t value)
  *    none
  *---------------------------------------------------------------
  */
-static void decode_setpoint(char *s, int16_t value)
+static void decode_setpoint(char *s, uint32_t raw_value)
 {
+    int16_t value = (int16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%.2lf [" UTF8_DEGREE_SIGN "C]", value/100.0);
 }
 
@@ -11142,10 +11144,10 @@ static void dissect_zcl_pwr_prof_pwrprofschedcontrsnotif    (tvbuff_t *tvb, prot
 static void dissect_zcl_pwr_prof_pwrprofpriceext            (tvbuff_t *tvb, proto_tree *tree, unsigned *offset);
 
 /* Private functions prototype */
-static void decode_power_profile_id     (char *s, uint8_t id);
+static void decode_power_profile_id     (char *s, uint32_t raw_value);
 static void decode_price_in_cents       (char *s, uint32_t value);
-static void decode_power_in_watt        (char *s, uint16_t value);
-static void decode_energy               (char *s, uint16_t value);
+static void decode_power_in_watt        (char *s, uint32_t raw_value);
+static void decode_energy               (char *s, uint32_t raw_value);
 
 /*************************/
 /* Global Variables      */
@@ -11871,8 +11873,9 @@ dissect_zcl_pwr_prof_attr_data(proto_tree *tree, packet_info* pinfo, tvbuff_t *t
  *---------------------------------------------------------------
  */
 static void
-decode_power_profile_id(char *s, uint8_t id)
+decode_power_profile_id(char *s, uint32_t raw_value)
 {
+    uint8_t id = (uint8_t)raw_value;
     if (id == 0) {
         snprintf(s, ITEM_LABEL_LENGTH, "%u (All)", id);
     }
@@ -11914,8 +11917,9 @@ decode_price_in_cents(char *s, uint32_t value)
  *---------------------------------------------------------------
  */
 static void
-decode_power_in_watt(char *s, uint16_t value)
+decode_power_in_watt(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%d Watt", value);
 } /* decode_power_in_watt */
 
@@ -11932,8 +11936,9 @@ decode_power_in_watt(char *s, uint16_t value)
  *---------------------------------------------------------------
  */
 static void
-decode_energy(char *s, uint16_t value)
+decode_energy(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%d Watt per hours", value);
 } /* decode_energy */
 
@@ -11950,8 +11955,9 @@ decode_energy(char *s, uint16_t value)
  *---------------------------------------------------------------
  */
 static void
-func_decode_delayinminute(char *s, uint16_t value)
+func_decode_delayinminute(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     if (value == 0) {
         snprintf(s, ITEM_LABEL_LENGTH, "%d minutes (Not permitted)", value);
     }
