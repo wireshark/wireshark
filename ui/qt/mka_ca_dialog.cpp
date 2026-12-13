@@ -9,30 +9,22 @@
 
 #include "mka_ca_dialog.h"
 
-#include "ui/qt/ui_tap_parameter_dialog.h"
-
 #include <epan/tap.h>
 #include <epan/stat_tap_ui.h>
 #include <epan/addr_resolv.h>
 
 #include "main_application.h"
-#include "utils/font_manager.h"
-#include "file.h"
 #include "capture_file.h"
 
+#include <QCheckBox>
+#include <QHBoxLayout>
 #include <QTreeWidget>
-#include <QFont>
-#include <QFontDialog>
-#include <QSettings>
 #include <QStyledItemDelegate>
 #include <QPainter>
 #include <QTextDocument>
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QTreeWidgetItemIterator>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QDialogButtonBox>
 #include <QSet>
 #include <QRegularExpression>
 
@@ -234,8 +226,7 @@ static QString formToFilter(const QString &ckn_colon_hex, uint32_t trigger_frame
 MkaCaDialog::MkaCaDialog(QWidget &parent, CaptureFile &cf, const char *filter) :
     TapParameterDialog(parent, cf),
     stat_(NULL),
-    tap_registered_(false),
-    auto_refresh_button_(NULL)
+    auto_refresh_cb_(NULL)
 {
     setWindowSubtitle(tr("MKA Connectivity Associations"));
     loadGeometry(parent.width() * 4 / 5, parent.height() * 3 / 4, "MkaCaDialog");
@@ -243,21 +234,6 @@ MkaCaDialog::MkaCaDialog(QWidget &parent, CaptureFile &cf, const char *filter) :
     QStringList header_names = QStringList() << tr("CA | Peer | Event") << tr("Details") << tr("Install / Activate / Retire Timings | Frames");
 
     statsTreeWidget()->setHeaderLabels(header_names);
-    // Dialog-local font, scaled by the application zoom (Ctrl++/Ctrl+-/Ctrl+0).
-    // Default to the application regular font; restore a saved choice.
-    base_font_ = FontManager::font();
-    {
-        QSettings settings;
-        QString saved = settings.value("MkaCaDialog/font").toString();
-        QFont f;
-        if (!saved.isEmpty() && f.fromString(saved)) {
-            base_font_ = f;
-        }
-    }
-
-    applyFont();
-    connect(FontManager::instance(), &FontManager::zoomChanged, this, &MkaCaDialog::applyFont);
-
     statsTreeWidget()->setColumnWidth(col_item_, fontMetrics().height() * 22);
     statsTreeWidget()->setColumnWidth(col_detail_, fontMetrics().height() * 22);
     statsTreeWidget()->setSortingEnabled(false);
@@ -266,16 +242,10 @@ MkaCaDialog::MkaCaDialog(QWidget &parent, CaptureFile &cf, const char *filter) :
     // in a peer summary can be bolded.
     statsTreeWidget()->setItemDelegateForColumn(col_timing_, new MkaCaHtmlDelegate(this));
 
-    QPushButton *font_bt = getUI()->buttonBox->addButton(tr("Font\u2026"), QDialogButtonBox::ActionRole);
-    font_bt->setToolTip(tr("Choose the font and size for this dialog."));
-    connect(font_bt, &QPushButton::clicked, this, &MkaCaDialog::chooseFont);
-
-    QPushButton *refresh_bt = getUI()->buttonBox->addButton(tr("Refresh"), QDialogButtonBox::ActionRole);
-    connect(refresh_bt, &QPushButton::clicked, this, &MkaCaDialog::fillTree);
-
-    auto_refresh_button_ = getUI()->buttonBox->addButton(tr("Auto Refresh"), QDialogButtonBox::ActionRole);
-    auto_refresh_button_->setCheckable(true);
-    auto_refresh_button_->setToolTip(tr("Re-run the analysis as new packets are captured."));
+    auto_refresh_cb_ = new QCheckBox(tr("Auto refresh"));
+    auto_refresh_cb_->setToolTip(tr("Update the analysis as new packets are captured."));
+    filterLayout()->addWidget(auto_refresh_cb_);
+    connect(auto_refresh_cb_, &QCheckBox::toggled, this, &MkaCaDialog::autoRefreshToggled);
 
     connect(statsTreeWidget(), &QTreeWidget::itemDoubleClicked, this, &MkaCaDialog::itemDoubleClicked);
     connect(statsTreeWidget(), &QTreeWidget::itemExpanded, this, &MkaCaDialog::itemExpanded);
@@ -291,87 +261,33 @@ MkaCaDialog::MkaCaDialog(QWidget &parent, CaptureFile &cf, const char *filter) :
     if (filter) {
         setDisplayFilter(filter);
     }
-
-    GString *error_string = registerTap();
-    if (error_string != NULL) {
-        setHint(QString::fromUtf8(error_string->str));
-        g_string_free(error_string, TRUE);
-    }
 }
 
 MkaCaDialog::~MkaCaDialog()
 {
-    removeTap();
+    removeTapListeners();
     mka_ca_stat_free(stat_);
     stat_ = NULL;
-}
-
-void MkaCaDialog::captureFileClosing()
-{
-    removeTap();
-    WiresharkDialog::captureFileClosing();
-}
-
-void MkaCaDialog::applyFont()
-{
-    // Scale the dialog-local base font by the current application zoom factor.
-    QFont f = base_font_;
-    qreal pt = base_font_.pointSizeF();
-    if (pt > 0) {
-        f.setPointSizeF(pt * FontManager::zoomFactor());
-    }
-    statsTreeWidget()->setFont(f);
-}
-
-void MkaCaDialog::chooseFont()
-{
-    bool ok = false;
-    QFont f = QFontDialog::getFont(&ok, base_font_, this, tr("MKA Connectivity Associations Font"));
-    if (ok) {
-        base_font_ = f;
-        applyFont();
-        QSettings settings;
-        settings.setValue("MkaCaDialog/font", base_font_.toString());
-    }
 }
 
 void MkaCaDialog::mkaCaptureEvent(CaptureEvent e)
 {
     // When a new capture file finishes loading (e.g. drag-and-drop or
     // File > Open into the running application), the previous file closed and
-    // removed the tap; re-register it against the new file and refresh.
+    // removed the tap; analyze the new file.
     if (e.captureContext() == CaptureEvent::File && e.eventType() == CaptureEvent::Finished) {
         file_closed_ = false;
-
-        if (!tap_registered_) {
-            GString *error_string = registerTap();
-            if (error_string != NULL) {
-                setHint(QString::fromUtf8(error_string->str));
-                g_string_free(error_string, TRUE);
-                return;
-            }
-        }
-
+        updateWidgets();
         fillTree();
     }
 }
 
-GString *MkaCaDialog::registerTap()
+void MkaCaDialog::autoRefreshToggled(bool checked)
 {
-    GString *error_string = register_tap_listener("mka_ca", this, displayFilter().toUtf8().constData(),
-                                                   TL_REQUIRES_NOTHING, tapReset, tapPacket, tapDraw, NULL);
-    if (error_string == NULL) {
-        tap_registered_ = true;
-    }
-
-    return error_string;
-}
-
-void MkaCaDialog::removeTap()
-{
-    if (tap_registered_) {
-        remove_tap_listener(this);
-        tap_registered_ = false;
+    if (checked) {
+        fillTree();
+    } else {
+        removeTapListeners();
     }
 }
 
@@ -397,28 +313,10 @@ tap_packet_status MkaCaDialog::tapPacket(void *tapdata, _packet_info *, epan_dis
 
 void MkaCaDialog::tapDraw(void *tapdata)
 {
+    // The tap stays registered after a retap only when auto refresh is on,
+    // so this redraws during a live capture.
     MkaCaDialog *dlg = static_cast<MkaCaDialog *>(tapdata);
-    // The tap framework invokes this after each retap pass (including live
-    // capture updates). Auto-redraw only when the user enabled it.
-    if (dlg->auto_refresh_button_ && dlg->auto_refresh_button_->isChecked()) {
-        dlg->drawTree();
-    }
-}
-
-void MkaCaDialog::rescan()
-{
-    capture_file *cf = cap_file_.capFile();
-    if (cf == NULL) {
-        return;
-    }
-
-    // Do not start a retap while the capture file is being read/retapped (e.g. a live capture update).
-    if (cf->read_lock) {
-        return;
-    }
-
-    mka_ca_stat_reset(stat_);
-    cf_retap_packets(cf);
+    dlg->drawTree();
 }
 
 // Append a simple "label : value" child under parent.
@@ -720,18 +618,25 @@ static QString itemPathKey(QTreeWidgetItem *item)
 
 void MkaCaDialog::fillTree()
 {
-    // Full refresh: re-tap the capture, then rebuild the tree. Only safe when
-    // not already inside a capture-driven retap (see mkaCaptureEvent, which
-    // redraws without re-tapping).
-    rescan();
+    removeTapListeners();
+    mka_ca_stat_reset(stat_);
+
+    if (!registerTapListener("mka_ca", this, displayFilter().toUtf8().constData(),
+                             TL_REQUIRES_NOTHING, tapReset, tapPacket, tapDraw)) {
+        return;
+    }
+
+    cap_file_.retapPackets();
     drawTree();
+
+    // Keep the tap only when the analysis should follow a live capture.
+    if (!auto_refresh_cb_->isChecked()) {
+        removeTapListeners();
+    }
 }
 
 void MkaCaDialog::drawTree()
 {
-    displayFilterLineEdit()->setEnabled(false);
-    applyFilterButton()->setEnabled(false);
-
     // Preserve expansion and selection across the rebuild.
     QSet<QString> expanded;
     QString selected;
@@ -826,9 +731,6 @@ void MkaCaDialog::drawTree()
             }
         }
     }
-
-    displayFilterLineEdit()->setEnabled(true);
-    applyFilterButton()->setEnabled(true);
 }
 
 QList<QVariant> MkaCaDialog::treeItemData(QTreeWidgetItem *ti) const

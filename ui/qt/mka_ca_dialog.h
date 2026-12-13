@@ -12,7 +12,7 @@
 
 #include "tap_parameter_dialog.h"
 
-class QPushButton;
+class QCheckBox;
 
 struct mka_ca_stat_s;
 
@@ -47,27 +47,12 @@ public:
      */
     static TapParameterDialog *createMkaCaDialog(QWidget &parent, const QString cfg_str, const QString filter, CaptureFile &cf);
 
-protected:
-    /**
-     * @brief Handles the event when the capture file is closing.
-     */
-    void captureFileClosing() override;
-
 private:
     /** Shared MKA CA analysis engine state. */
     struct mka_ca_stat_s *stat_;
 
-    /** Whether a tap listener is currently registered on stat_. */
-    bool tap_registered_;
-
-    /** Auto-refresh toggle button in the dialog button box. */
-    QPushButton *auto_refresh_button_;
-
-    /** Dialog-local base font (before zoom scaling) for the tree. */
-    QFont base_font_;
-
-    /** Applies base_font_ scaled by the current zoom factor to the tree. */
-    void applyFont();
+    /** Keeps the tap registered so the analysis follows a live capture. */
+    QCheckBox *auto_refresh_cb_;
 
     /**
      * @brief Tap reset callback.
@@ -85,22 +70,6 @@ private:
      * @param tapdata Pointer to this dialog.
      */
     static void tapDraw(void *tapdata);
-
-    /**
-     * @brief Registers the tap listener for this dialog.
-     * @return An error string on failure, otherwise NULL.
-     */
-    GString *registerTap();
-
-    /**
-     * @brief Removes the tap listener if one is currently registered.
-     */
-    void removeTap();
-
-    /**
-     * @brief Rescans the capture, rebuilding the analysis state.
-     */
-    void rescan();
 
     /**
      * @brief Rebuilds the tree from the current analysis state.
@@ -136,16 +105,17 @@ private slots:
      */
     void itemExpanded(QTreeWidgetItem *item);
     /**
-     * @brief Handles capture file events; re-registers the tap and refreshes
-     *        when a new capture file finishes loading.
+     * @brief Handles capture file events; analyzes a new capture file when
+     *        it finishes loading.
      * @param e The capture event.
      */
     void mkaCaptureEvent(CaptureEvent e);
 
     /**
-     * @brief Opens a font chooser and applies the selection to the tree.
+     * @brief Keeps or removes the tap when auto refresh is toggled.
+     * @param checked Whether auto refresh is on.
      */
-    void chooseFont();
+    void autoRefreshToggled(bool checked);
 };
 
 #endif // MKA_CA_DIALOG_H

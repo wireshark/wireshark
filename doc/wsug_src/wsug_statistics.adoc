@@ -1247,6 +1247,8 @@ transmit), and the retirement time (when the key was rotated out). The peer
 holding the longest value for each metric is shown in bold, and a peer that
 is new to the group has its SCI and new MI shown in bold.
 
+Check *Auto refresh* to update the analysis as new packets are captured.
+
 Double-clicking a row navigates to the relevant packet. Right-clicking a row
 lets you apply or prepare a display filter scoped to that peer, key server,
 or formation. When MAC address resolution is enabled, SCIs are shown using
