@@ -1015,7 +1015,8 @@ static int dissect_samples_im(bool im1, tvbuff_t *tvb, packet_info *pinfo, proto
  * ########################################################################
  */
 
-static void samples_transport_delay(char *result, uint16_t transport_delay) {
+static void samples_transport_delay(char *result, uint32_t raw_value) {
+	uint16_t transport_delay = (uint16_t)raw_value;
 	snprintf(result, ITEM_LABEL_LENGTH, "%u ns", transport_delay * 10);
 }
 
@@ -1036,11 +1037,13 @@ static const value_string samples_control_version_vals[] = {
     {3, "IM2R0"},
     {0, NULL}};
 
-static void samples_sequence_number(char *result, uint8_t sequence_number) {
+static void samples_sequence_number(char *result, uint32_t raw_value) {
+	uint8_t sequence_number = (uint8_t)raw_value;
 	snprintf(result, ITEM_LABEL_LENGTH, "%u", sequence_number);
 }
 
-static void samples_temperature(char *result, int16_t temperature) {
+static void samples_temperature(char *result, uint32_t raw_value) {
+	int16_t temperature = (int16_t)raw_value;
 	snprintf(result, ITEM_LABEL_LENGTH, "%.2f C", (0.25f * temperature));
 }
 
