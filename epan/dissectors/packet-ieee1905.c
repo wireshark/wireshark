@@ -4335,8 +4335,9 @@ dissect_steering_policy(tvbuff_t *tvb, packet_info *pinfo _U_,
 }
 
 static void
-rcpi_threshold_custom(char *result, uint8_t rcpi_threshold)
+rcpi_threshold_custom(char *result, uint32_t raw_value)
 {
+    uint8_t rcpi_threshold = (uint8_t)raw_value;
     if (rcpi_threshold == 0) {
         snprintf(result, ITEM_LABEL_LENGTH, "Do not report STA Metrics based on RCPI threshold");
     } else if (rcpi_threshold > 0 && rcpi_threshold < 220) {
@@ -4350,8 +4351,9 @@ rcpi_threshold_custom(char *result, uint8_t rcpi_threshold)
 }
 
 static void
-rcpi_hysteresis_custom(char *result, uint8_t rcpi_hysteresis)
+rcpi_hysteresis_custom(char *result, uint32_t raw_value)
 {
+    uint8_t rcpi_hysteresis = (uint8_t)raw_value;
     if (rcpi_hysteresis == 0) {
         snprintf(result, ITEM_LABEL_LENGTH, "Use Agent's implementation-specific default RCPI Hysteresis margin");
     } else {
