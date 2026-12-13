@@ -957,8 +957,9 @@ segx_half_db_value_fmt(char *s, uint32_t v)
 
 /* Segment 1A - [3] 11.5.2.66 */
 static void
-seg1a_syncinfo_sa_freq_offset_fmt(char *s, int32_t v)
+seg1a_syncinfo_sa_freq_offset_fmt(char *s, uint32_t raw_value)
 {
+	int32_t v = (int32_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%d Hz (%d)", v * 5, v);
 }
 
