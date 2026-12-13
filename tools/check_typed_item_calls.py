@@ -2062,6 +2062,76 @@ def find_items(filename, contents, macros, result, value_strings, range_strings,
     return items
 
 
+# BASE_CUSTOM formatters are stored with CF_FUNC() and called by proto.c through
+# void (*)(char *, uint32_t) for integer fields of up to 32 bits (signed ones too),
+# void (*)(char *, uint64_t) for 40 to 64 bit integer fields, and
+# void (*)(char *, double) for floating point fields.
+# Calling a function through a pointer to a different function type is undefined
+# behavior, even if (e.g.) the value parameter is just narrower or signed.
+custom_fmt_param_types = {
+    'uint32_t': {'uint32_t', 'guint32', 'unsigned', 'unsigned int', 'guint'},
+    'uint64_t': {'uint64_t', 'guint64'},
+    'double': {'double', 'gdouble'},
+}
+
+
+def custom_fmt_expected_type(item_type):
+    m = re.match(r'FT_U?INT(\d+)$', item_type)
+    if m:
+        return 'uint64_t' if int(m.group(1)) > 32 else 'uint32_t'
+    if item_type == 'FT_CHAR':
+        return 'uint32_t'
+    if item_type in ('FT_FLOAT', 'FT_DOUBLE'):
+        return 'double'
+    return None
+
+
+def find_custom_fmt_functions(contents):
+    """Return {function name: value parameter type} for functions shaped like
+    custom formatters (void f(char *, T)), from definitions and prototypes."""
+    functions = {}
+    fmt_re = re.compile(r'\bvoid\s+(\w+)\s*\(\s*(?:const\s+)?(?:g?char)\s*\*\s*\w*\s*,\s*([^(){};,]+?)\s*\)\s*[{;]')
+    for m in fmt_re.finditer(contents):
+        param = ' '.join(m.group(2).replace('_U_', '').split())
+        param = re.sub(r'^const\s+', '', param)
+        # Drop the parameter name, if any.
+        pm = re.match(r'^(.*?\S)\s+(\w+)$', param)
+        if pm and not pm.group(2).endswith('_t') and pm.group(2) not in ('int', 'char', 'long', 'short', 'double', 'float'):
+            param = pm.group(1)
+        param = re.sub(r'\s+const$', '', param)
+        functions.setdefault(m.group(1), param)
+    return functions
+
+
+def check_custom_formatters(filename, contents, items, result):
+    functions = None
+    for hf, item in items.items():
+        if 'BASE_CUSTOM' not in item.display:
+            continue
+        m = re.match(r'\s*CF_FUNC\(\s*&?\s*(\w+)\s*\)\s*$', item.strings)
+        if not m:
+            continue
+        expected = custom_fmt_expected_type(item.item_type)
+        if not expected:
+            continue
+        if functions is None:
+            functions = find_custom_fmt_functions(contents)
+            # Also look in local headers, where shared formatters may be declared.
+            for inc in re.findall(r'#include\s+"([^"]+\.h)"', contents):
+                header = os.path.join(os.path.dirname(filename), inc)
+                if os.path.isfile(header):
+                    with open(header, 'r', encoding='utf8', errors='ignore') as f:
+                        for name, param in find_custom_fmt_functions(removeComments(f.read())).items():
+                            functions.setdefault(name, param)
+        func = m.group(1)
+        if func not in functions:
+            continue
+        param = functions[func]
+        if param not in custom_fmt_param_types[expected]:
+            result.error(f'{hf} filter "{item.filter}" is {item.item_type} with BASE_CUSTOM, so {func}() is called '
+                         f'with a {expected} value, but its parameter is {param}')
+
+
 # Looking for args to ..add_bitmask_..() calls that are not NULL-terminated or  have repeated items.
 # TODO: some dissectors have similar-looking hf arrays for other reasons, so need to cross-reference with
 # the 6th arg of ..add_bitmask_..() calls...
@@ -2382,6 +2452,8 @@ def checkFile(filename, check_mask=False, mask_exact_width=False, check_label=Fa
 
     if check_double_fetch:
         check_double_fetches(filename, contents_no_comments, items_defined, result)
+
+    check_custom_formatters(filename, contents_no_comments, items_defined, result)
 
     for hf in items_defined:
         items_defined[hf].check_boolean_length()
