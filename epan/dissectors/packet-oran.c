@@ -2211,12 +2211,12 @@ static uint32_t flow_key_addresses(packet_info *pinfo, bool opposite_dir)
             word |= src_eth[5] | (src_eth[0] << 8);
         }
         if (dst_eth) {
-            word |= (dst_eth[5] << 16) | (dst_eth[0] << 24);
+            word |= (dst_eth[5] << 16) | ((uint32_t)dst_eth[0] << 24);
         }
     }
     else {
         if (src_eth) {
-            word |= (src_eth[5] << 16) | (src_eth[0] << 24);
+            word |= (src_eth[5] << 16) | ((uint32_t)src_eth[0] << 24);
         }
         if (dst_eth) {
             word |= dst_eth[5] | (dst_eth[0] << 8);
