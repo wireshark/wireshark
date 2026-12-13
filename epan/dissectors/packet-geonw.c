@@ -2957,8 +2957,9 @@ proto_reg_handoff_btpb(void)
 
 // Display functions
 static void
-display_latitude( char *result, int32_t hexver )
+display_latitude( char *result, uint32_t raw_value )
 {
+    int32_t hexver = (int32_t)raw_value;
     int64_t v = hexver;
     uint64_t av = (uint64_t)(v < 0 ? -v : v);
     snprintf( result, ITEM_LABEL_LENGTH, "%"PRIu64"d%u'%.2f\"%c (%d)",
@@ -2970,8 +2971,9 @@ display_latitude( char *result, int32_t hexver )
 }
 
 static void
-display_longitude( char *result, int32_t hexver )
+display_longitude( char *result, uint32_t raw_value )
 {
+    int32_t hexver = (int32_t)raw_value;
     int64_t v = hexver;
     uint64_t av = (uint64_t)(v < 0 ? -v : v);
     snprintf( result, ITEM_LABEL_LENGTH, "%"PRIu64"d%u'%.2f\"%c (%d)",
@@ -2983,8 +2985,9 @@ display_longitude( char *result, int32_t hexver )
 }
 
 static void
-display_speed( char *result, int32_t hexver )
+display_speed( char *result, uint32_t raw_value )
 {
+    int32_t hexver = (int32_t)raw_value;
     snprintf( result, ITEM_LABEL_LENGTH, "%.2f m/s", hexver/100.);
 }
 
@@ -2995,14 +2998,16 @@ display_heading( char *result, uint32_t hexver )
 }
 
 static void
-display_cbr( char *result, uint8_t hexver )
+display_cbr( char *result, uint32_t raw_value )
 {
+    uint8_t hexver = (uint8_t)raw_value;
     snprintf( result, ITEM_LABEL_LENGTH, "%.2f %% (%u)", hexver * 100.0 / 255.0, hexver);
 }
 
 static void
-display_elevation( char *result, int32_t hexver )
+display_elevation( char *result, uint32_t raw_value )
 {
+    int32_t hexver = (int32_t)raw_value;
     //  0x0000 to 0xEFFF: positive numbers with a range from 0 to +6 143,9 meters. All numbers above +6 143,9 are
     //  also represented by 0xEFFF.
     //  0xF001 to 0xFFFF: negative numbers with a range from -409,5 to -0,1 meters. All numbers below -409,5 are
