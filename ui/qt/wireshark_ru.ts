@@ -2988,8 +2988,20 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
         <translation>Список объектов %1</translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
         <translation>Сохранение объекта как…</translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save All Objects In…</source>

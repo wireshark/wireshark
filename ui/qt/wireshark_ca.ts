@@ -3005,8 +3005,20 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
         <translation>Llista d&apos;objectes %1</translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
         <translation>Desa l&apos;objecte com a…</translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save All Objects In…</source>
