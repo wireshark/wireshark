@@ -9302,7 +9302,7 @@ static void
 dissect_bgp_open(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo)
 {
     uint16_t        optlen;    /* Option Length */
-    int             ptype;     /* parameter type        */
+    uint8_t         ptype;     /* parameter type        */
     uint32_t        plen;      /* parameter length      */
     int             cend;      /* capabilities end      */
     int             oend;      /* options end           */
@@ -9363,8 +9363,7 @@ dissect_bgp_open(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo)
             par_tree = proto_item_add_subtree(ti, ett_bgp_options);
 
             /* display and grab the type ... */
-            proto_tree_add_item(par_tree, hf_bgp_open_opt_param_type, tvb, offset, 1, ENC_BIG_ENDIAN);
-            ptype = tvb_get_uint8(tvb, offset);
+            proto_tree_add_item_ret_uint8(par_tree, hf_bgp_open_opt_param_type, tvb, offset, 1, ENC_BIG_ENDIAN, &ptype);
             proto_item_append_text(ti, ": %s", val_to_str(pinfo->pool, ptype, bgp_open_opt_vals, "Unknown Parameter %d"));
             offset += 1;
 

@@ -212,6 +212,7 @@ class DefinedSymbols:
     def addDefinedSymbol(self, symbol, line):
         self.global_symbols[symbol] = line
 
+    # TODO: maybe be forgiving if not preceded by WS_DLL_PUBLIC?
     def isSymbolInContents(self, contents, symbol):
         if not contents:
             return False
@@ -244,7 +245,7 @@ class DefinedSymbols:
                 mentioned_in_header = self.mentionedInHeaders(gs)
                 self.result.note(f'{"" if not self.from_generated_file else "(GENERATED)"} ({line})' +
                                  ' is not referred to so could be static?' +
-                                 '(declared in header but not referred to)' if mentioned_in_header else '')
+                                 (' (declared in header but not referred to)' if mentioned_in_header else ''))
 
 
 # Helper functions.

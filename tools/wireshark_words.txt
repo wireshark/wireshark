@@ -1093,6 +1093,7 @@ extopt
 extpfx
 extractors
 extrainformation
+extranet
 extunit
 eyesdn
 f1removal
@@ -1287,6 +1288,7 @@ gryphon
 gsmtap
 gssapi
 gtalk
+guami
 guang
 guangzhou
 guatemala
@@ -1855,6 +1857,7 @@ minus1
 mirrorlink
 misconfiguration
 misconfigured
+misdissected
 mitel
 mitsubishi
 mka
@@ -2107,8 +2110,10 @@ november
 nowait
 nowrap
 npcap
+npdcch
 npdsch
 nprach
+nrcgi
 nreport
 nrppa
 nrtcws
@@ -2317,6 +2322,7 @@ pbcch
 pblock
 pbx2dev
 pbx2pbx
+pc5rlc
 pcapng
 pccch
 pcch
@@ -2419,7 +2425,9 @@ pradesh
 preambles
 preauth
 preauthentication
+precalculated
 precisions
+precoded
 precoder
 precoding
 precompilation
@@ -2517,6 +2525,7 @@ qam16
 qam64
 qcdiag
 qcustomplot
+qinfo
 qmake
 qmgmt
 qmopt
@@ -2662,6 +2671,7 @@ reeanble
 reenabled
 reencyption
 reentry
+reestab
 reestablishing
 reestablishment
 refactored
@@ -3054,6 +3064,7 @@ spooler
 spoolss
 sprintf
 spriv
+spucch
 sqdlighting
 sqlite
 sqlwarn
@@ -3830,6 +3841,7 @@ xinput
 xmlns
 xmlprop
 xoffset
+xopen
 xpert
 xpress
 xprint
@@ -3862,7 +3874,3 @@ zsssr
 zugtyp
 zypper
 zürich
-pc5rlc
-nrcgi
-guami
-qinfo

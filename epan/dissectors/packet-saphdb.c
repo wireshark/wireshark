@@ -1314,13 +1314,11 @@ dissect_saphdb_part_fixed_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
 			proto_tree_add_item(tree, hf_saphdb_part_lob_locator_id, tvb, pos, 8, ENC_LITTLE_ENDIAN);
 			proto_tree_add_item(tree, hf_saphdb_part_lob_options, tvb, pos + 8, 1, ENC_NA);
 			if (partkind == 18) {
-				data_length = tvb_get_uint32(tvb, pos + 9, ENC_LITTLE_ENDIAN);
-				proto_tree_add_item(tree, hf_saphdb_part_lob_data_length, tvb, pos + 9, 4, ENC_LITTLE_ENDIAN);
+				proto_tree_add_item_ret_uint(tree, hf_saphdb_part_lob_data_length, tvb, pos + 9, 4, ENC_LITTLE_ENDIAN, &data_length);
 				pos += 16;
 			} else {
 				proto_tree_add_item(tree, hf_saphdb_part_lob_offset, tvb, pos + 9, 8, ENC_LITTLE_ENDIAN);
-				data_length = tvb_get_uint32(tvb, pos + 17, ENC_LITTLE_ENDIAN);
-				proto_tree_add_item(tree, hf_saphdb_part_lob_data_length, tvb, pos + 17, 4, ENC_LITTLE_ENDIAN);
+				proto_tree_add_item_ret_uint(tree, hf_saphdb_part_lob_data_length, tvb, pos + 17, 4, ENC_LITTLE_ENDIAN, &data_length);
 				pos += 21;
 			}
 			if (data_length > end - pos) {

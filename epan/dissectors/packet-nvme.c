@@ -2240,8 +2240,8 @@ static void nvme_build_pending_transfer_key(wmem_tree_key_t *key, struct keyed_d
     key[3].key = NULL;
 }
 
-void nvme_add_data_request(struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd_ctx,
-                                        struct keyed_data_req *req)
+static void nvme_add_data_request(struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd_ctx,
+                                  struct keyed_data_req *req)
 {
     wmem_tree_key_t tr_key[4];
 
@@ -2288,7 +2288,7 @@ nvme_add_data_tr_off(struct nvme_q_ctx *q_ctx, uint32_t off, uint32_t frame_num)
     wmem_tree_insert32_array(q_ctx->data_offsets, cmd_key, GUINT_TO_POINTER(off));
 }
 
-uint32_t
+static uint32_t
 nvme_lookup_data_tr_off(struct nvme_q_ctx *q_ctx, uint32_t frame_num)
 {
     wmem_tree_key_t cmd_key[2];
@@ -2337,7 +2337,7 @@ nvme_lookup_cmd_in_done_list(packet_info *pinfo, struct nvme_q_ctx *q_ctx,
     return wmem_tree_lookup32_array(q_ctx->done_cmds, cmd_key);
 }
 
-void
+static void
 nvme_publish_cmd_latency(proto_tree *tree, struct nvme_cmd_ctx *cmd_ctx,
                          int field_index)
 {
@@ -2379,7 +2379,7 @@ nvme_publish_to_cmd_link(proto_tree *tree, tvbuff_t *tvb,
     nvme_publish_link(tree, tvb, hf_index, cmd_ctx->cmd_pkt_num, true);
 }
 
-void
+static void
 nvme_publish_to_cqe_link(proto_tree *tree, tvbuff_t *tvb,
                              int hf_index, struct nvme_cmd_ctx *cmd_ctx)
 {
@@ -2408,6 +2408,7 @@ void nvme_publish_to_data_resp_link(proto_tree *tree, tvbuff_t *tvb,
     nvme_publish_link(tree, tvb, hf_index, cmd_ctx->data_tr_pkt_num[0], false);
 }
 
+static
 void dissect_nvme_cmd_sgl(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
                           int field_index, struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd_ctx, unsigned cmd_off, bool visited)
 {

@@ -469,9 +469,8 @@ sapsnc_dissect_extension_name(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
 	}
 	proto_tree_add_item(tree, hf_sapsnc_ext_name_token_id, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset += 2;
-	proto_tree_add_item(tree, hf_sapsnc_ext_oid_length, tvb, offset, 2, ENC_BIG_ENDIAN);
 	/* The OID length counts the complete BER TLV, including tag and length. */
-	oid_length = tvb_get_ntohs(tvb, offset);
+	proto_tree_add_item_ret_uint16(tree, hf_sapsnc_ext_oid_length, tvb, offset, 2, ENC_BIG_ENDIAN, &oid_length);
 	offset += 2;
 	if (oid_length > end - offset || !sapsnc_get_tlv(tvb, offset, offset + oid_length, &oid) ||
 	    oid.ber_class != BER_CLASS_UNI || oid.tag != BER_UNI_TAG_OID ||

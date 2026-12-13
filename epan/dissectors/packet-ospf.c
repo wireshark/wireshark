@@ -1537,7 +1537,7 @@ dissect_ospf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
     uint16_t cksum, computed_cksum;
     unsigned length, reported_length;
     uint8_t auth_type;
-    int crypto_len = 0;
+    unsigned crypto_len = 0;
     unsigned int ospf_header_length;
     uint8_t instance_id;
     uint32_t areaid;
@@ -1700,8 +1700,7 @@ dissect_ospf(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
         case OSPF_AUTH_CRYPT:
             proto_tree_add_item(ospf_header_tree, hf_ospf_header_auth_crypt_key_id, tvb, 18, 1, ENC_BIG_ENDIAN);
 
-            proto_tree_add_item(ospf_header_tree, hf_ospf_header_auth_crypt_data_length, tvb, 19, 1, ENC_BIG_ENDIAN);
-            crypto_len = tvb_get_uint8(tvb, 19);
+            proto_tree_add_item_ret_uint(ospf_header_tree, hf_ospf_header_auth_crypt_data_length, tvb, 19, 1, ENC_BIG_ENDIAN, &crypto_len);
 
             proto_tree_add_item(ospf_header_tree, hf_ospf_header_auth_crypt_seq_nbr, tvb, 20, 4, ENC_BIG_ENDIAN);
                /* Show the message digest that was appended to the end of the

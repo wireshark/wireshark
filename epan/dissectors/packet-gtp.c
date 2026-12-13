@@ -5765,7 +5765,7 @@ decode_gtp_mm_cntxt(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto_
 }
 
 /* Function to extract the value of an hexadecimal octet. Only the lower
- * nybble will be non-zero in the output.
+ * nibble will be non-zero in the output.
  * */
 static uint8_t
 hex2dec(uint8_t x)
@@ -6415,9 +6415,9 @@ static unsigned
 decode_gtp_pdp_cntxt(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto_tree * tree, session_args_t * args _U_)
 {
 
-    uint8_t            ggsn_addr_len, apn_len, trans_id, ea;
+    uint8_t            ggsn_addr_len, trans_id, ea;
     uint8_t            pdp_type_num, pdp_addr_len;
-    uint16_t           length;
+    uint16_t           length, apn_len;
     proto_tree        *ext_tree_pdp;
 
     length = tvb_get_ntohs(tvb, offset + 1);
@@ -6526,8 +6526,7 @@ decode_gtp_pdp_cntxt(tvbuff_t * tvb, unsigned offset, packet_info * pinfo, proto
 
     }
 
-    apn_len = tvb_get_uint8(tvb, offset);
-    proto_tree_add_item(ext_tree_pdp, hf_gtp_apn_length, tvb, offset, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint16(ext_tree_pdp, hf_gtp_apn_length, tvb, offset, 1, ENC_BIG_ENDIAN, &apn_len);
     decode_apn(pinfo, tvb, offset + 1, apn_len, ext_tree_pdp, NULL);
 
     offset = offset + 1 + apn_len;

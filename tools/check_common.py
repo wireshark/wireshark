@@ -155,7 +155,7 @@ def getFilesFromOpen(onlyDissectors=True):
     return files
 
 
-hf_re = re.compile(r'\{\s*\&(hf_[a-z_A-Z0-9]*)\s*,\s*{\s*\"'           # hf
+hf_re = re.compile(r'\{\s*\&(hf_[a-z_A-Z0-9]*)\s*,\s*{\s*[A-Z_8]*\s*\"'           # hf
                    r'(.*?)\"\s*,\s*\"'                                 # name
                    r'(.*?)\"\s*,\s*'                                   # filter
                    r'(.*?)\s*,\s*'                                     # field_type
@@ -198,6 +198,11 @@ class HFEntriesParser:
 
                     # Eliminate quotes and space/newlines between 2nd and 3rd
                     blurb = blurb[0:positions[1]] + blurb[positions[2]+1:]
+
+            # TODO: might want to substitute macros that match -> string?
+            #if name in macros:
+            #    # print(f'name={name} subst for {macros[name]}')
+            #    name = macros[name]
 
             self.items.append((hf, name, abbrev, ft, display, convert, bitmask, blurb))
 
