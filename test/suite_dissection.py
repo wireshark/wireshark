@@ -38698,6 +38698,30 @@ class TestDissectDcerpc:
             '412\t411,412\t196\tQueryValue response',
         ]
 
+    def test_dcerpc_fragments_of_several_calls_in_frame(self, cmd_tshark, capture_file, test_env):
+        '''Fragments of several calls whose requests (frame 6) or faults
+        (frame 10) start in the same frame share a reassembly ID. Each call
+        gets its own reassembly in one and two passes, and the first
+        fragment of the third request is reassembled in the next frame.'''
+        for passes, reassembled_in in (((), ''), (('-2',), '6,6,7')):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_fragments_one_frame.pcap.gz'),
+                    '-Y', 'dcerpc.fragment',
+                    '-Tfields', '-eframe.number', '-edcerpc.reassembled_in',
+                    '-edcerpc.reassembled.length', '-ewinreg.winreg_OpenKey.keyname',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == [
+                '6\t' + reassembled_in + '\t60,64\tKeyA,KeyBBBB',
+                '7\t\t72\tKeyCCCCCCC',
+                '10\t\t8,16\t',
+            ]
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('dcerpc_fragments_one_frame.pcap.gz'),
+                    '-Y', '_ws.malformed || _ws.expert.severity >= "Warning"',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert count_output(stdout) == 0
+
     def test_dcerpc_deferred_pointers(self, cmd_tshark, capture_file, test_env):
         '''dcerpc_ptrlist_cubic with a small N: 16 QueryMultipleValues
         elements, each with a nested pointer, are dissected once and in

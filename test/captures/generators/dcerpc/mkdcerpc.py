@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Generates test/captures/dcerpc_coverage.pcap.gz
+# Generates test/captures/dcerpc_coverage.pcap.gz and
+# test/captures/dcerpc_fragments_one_frame.pcap.gz
 #
 # Wireshark - Network traffic analyzer
 # By Gerald Combs <gerald@wireshark.org>
@@ -10,7 +11,8 @@
 
 usage: mkdcerpc.py <outdir>
 
-Writes dcerpc-coverage.pcap (clean) and dcerpc-coverage-malformed.pcap.
+Writes dcerpc-coverage.pcap (clean), dcerpc-coverage-malformed.pcap and
+dcerpc-fragments-one-frame.pcap.
 Every packet is built with struct; addresses are from the documentation
 ranges (192.0.2.0/24, 2001:db8::/32) and locally administered MACs.
 """
@@ -1401,6 +1403,37 @@ def sec_netlogon_smb2_compound(cap):
     udp(cap, (192, 0, 2, 30), (192, 0, 2, 40), 49305, 7779, b'\x07' + b'Z' * 99, 3, 4)
 
 
+def sec_fragments_one_frame(cap):
+    """Fragments of several calls whose requests (or faults) start in the
+    same frame, and so have the same reassembly ID: one TCP segment with
+    the fragments of WINREG OpenKey requests A and B and the first
+    fragment of C, whose last fragment is in the next segment; then one
+    segment with the fragments of two faults."""
+    t, r = tcp_co(cap, 50030, 49152)
+    r.send_c(r.bind([(0, WINREG, [(NDR32, 2)])]))
+    r.send_s(r.bind_ack([(0, 0, (NDR32, 2))], 1))
+
+    def frags(call_id, name):
+        stub = wr_openkey_req(r.n(), 1, name)
+        half = len(stub) // 2
+        return (r.request(call_id, 15, stub[:half], flags=PFC_FIRST, alloc=len(stub)),
+                r.request(call_id, 15, stub[half:], flags=PFC_LAST, alloc=len(stub)))
+    a1, a2 = frags(2, 'KeyA')
+    b1, b2 = frags(3, 'KeyBBBB')
+    c1, c2 = frags(4, 'KeyCCCCCCC')
+    t.c2s(a1 + a2 + b1 + b2 + c1)
+    t.c2s(c2)
+    t.s2c(b''.join(r.response(i, wr_handle_resp(r.n(), i)) for i in (2, 3, 4)))
+    # Two calls answered by faults in fragments, in one segment
+    t.c2s(r.request(5, 15, wr_openkey_req(r.n(), 1, 'KeyD')) +
+          r.request(6, 15, wr_openkey_req(r.n(), 1, 'KeyE')))
+    t.s2c(r.fault(5, 0x1c010002, b'D' * 4, flags=PFC_FIRST) +
+          r.fault(5, 0x1c010002, b'D' * 4, flags=PFC_LAST) +
+          r.fault(6, 0x1c010002, b'E' * 8, flags=PFC_FIRST) +
+          r.fault(6, 0x1c010002, b'E' * 8, flags=PFC_LAST))
+    t.fin()
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else '.'
     cap = Pcap()
@@ -1436,6 +1469,11 @@ def main():
     sec_misc_malformed(cap)
     cap.write(out + '/dcerpc-coverage-malformed.pcap')
     print('dcerpc-coverage-malformed.pcap', len(cap.frames), 'frames')
+
+    cap = Pcap()
+    sec_fragments_one_frame(cap)
+    cap.write(out + '/dcerpc-fragments-one-frame.pcap')
+    print('dcerpc-fragments-one-frame.pcap', len(cap.frames), 'frames')
 
 
 if __name__ == '__main__':
