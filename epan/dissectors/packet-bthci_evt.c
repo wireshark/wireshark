@@ -1724,7 +1724,8 @@ static const val64_string ll_ota_utp_max_length_vals[] = {
     {0, NULL}
 };
 
-static void freq_compensation(char *buf, int16_t value) {
+static void freq_compensation(char *buf, uint32_t raw_value) {
+    int16_t value = (int16_t)raw_value;
     if (value != -16384)
     {
         /* Sign-extend the 15-bit signed integer */
@@ -1736,21 +1737,24 @@ static void freq_compensation(char *buf, int16_t value) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Not Available");
 }
 
-static void ref_power_level(char *buf, int8_t value) {
+static void ref_power_level(char *buf, uint32_t raw_value) {
+    int8_t value = (int8_t)raw_value;
     if (value != 127)
         snprintf(buf, ITEM_LABEL_LENGTH, "%i dBm", value);
     else
         snprintf(buf, ITEM_LABEL_LENGTH, "Not Available");
 }
 
-static void convert_time_unit_0p5_ns(char *buf, int16_t value) {
+static void convert_time_unit_0p5_ns(char *buf, uint32_t raw_value) {
+    int16_t value = (int16_t)raw_value;
     if (value != (int16_t)0x8000)
         snprintf(buf, ITEM_LABEL_LENGTH, "%g ns (%i)", 0.5 * value, value);
     else
         snprintf(buf, ITEM_LABEL_LENGTH, "Not Available");
 }
 
-static void sint12_convert(char *buf, uint16_t value) {
+static void sint12_convert(char *buf, uint32_t raw_value) {
+    uint16_t value = (uint16_t)raw_value;
     if (value > 0x800)
         snprintf(buf, ITEM_LABEL_LENGTH, "%i", (int16_t)(0xf000 + value));
     else

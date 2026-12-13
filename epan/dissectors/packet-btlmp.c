@@ -531,8 +531,9 @@ static const unit_name_string units_slotpairs = { " slot pair", " slot pairs" };
 
 
 
-static void decode_uint8_binary(char *s, uint8_t value)
+static void decode_uint8_binary(char *s, uint32_t raw_value)
 {
+    uint8_t value = (uint8_t)raw_value;
     for (unsigned i = 0; i < 8 && i + 1 < ITEM_LABEL_LENGTH; ++i, value <<= 1)
         *s++ = '0' + ((value >> 7) & 1);
     *s = 0;

@@ -3303,7 +3303,8 @@ static const value_string cs_sync_antenna_special[] = {
     {0, NULL}
 };
 
-static void tx_power_setting(char *buf, int8_t value) {
+static void tx_power_setting(char *buf, uint32_t raw_value) {
+    int8_t value = (int8_t)raw_value;
     if (value < 126)
         snprintf(buf, ITEM_LABEL_LENGTH, "%i dBm", value);
     else if (value == 126)

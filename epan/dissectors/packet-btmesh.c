@@ -3725,7 +3725,8 @@ format_battery_time(char *buf, uint32_t value) {
 }
 
 static void
-format_global_latitude(char *buf, int32_t value) {
+format_global_latitude(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     if (value == INT_MIN) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Global Latitude is not configured.");
         return;
@@ -3736,7 +3737,8 @@ format_global_latitude(char *buf, int32_t value) {
 }
 
 static void
-format_global_longitude(char *buf, int32_t value) {
+format_global_longitude(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     if (value == INT_MIN) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Global Longitude is not configured.");
         return;
@@ -3747,7 +3749,8 @@ format_global_longitude(char *buf, int32_t value) {
 }
 
 static void
-format_global_altitude(char *buf, int16_t value) {
+format_global_altitude(char *buf, uint32_t raw_value) {
+    int16_t value = (int16_t)raw_value;
     if (value == 0x7FFF) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Global Altitude is not configured.");
         return;
@@ -3760,7 +3763,8 @@ format_global_altitude(char *buf, int16_t value) {
 }
 
 static void
-format_local_north(char *buf, int16_t value) {
+format_local_north(char *buf, uint32_t raw_value) {
+    int16_t value = (int16_t)raw_value;
     if (value == -32768) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Local North information is not configured.");
         return;
@@ -3771,7 +3775,8 @@ format_local_north(char *buf, int16_t value) {
 }
 
 static void
-format_local_east(char *buf, int16_t value) {
+format_local_east(char *buf, uint32_t raw_value) {
+    int16_t value = (int16_t)raw_value;
     if (value == -32768) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Local East information is not configured.");
         return;
@@ -3782,7 +3787,8 @@ format_local_east(char *buf, int16_t value) {
 }
 
 static void
-format_local_altitude(char *buf, int16_t value) {
+format_local_altitude(char *buf, uint32_t raw_value) {
+    int16_t value = (int16_t)raw_value;
     if (value == 0x7FFF) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Local Altitude is not configured.");
         return;
@@ -3797,7 +3803,8 @@ format_local_altitude(char *buf, int16_t value) {
 }
 
 static void
-format_floor_number(char *buf, uint8_t value) {
+format_floor_number(char *buf, uint32_t raw_value) {
+    uint8_t value = (uint8_t)raw_value;
     switch (value) {
         case 0x00:
             snprintf(buf, ITEM_LABEL_LENGTH, "Floor -20 or any floor below -20.");
@@ -3826,21 +3833,24 @@ format_floor_number(char *buf, uint8_t value) {
 }
 
 static void
-format_update_time(char *buf, uint16_t value) {
+format_update_time(char *buf, uint32_t raw_value) {
+    uint16_t value = (uint16_t)raw_value;
     double val;
     val =  pow((double)2.0, (double)(value - 3));
     snprintf(buf, ITEM_LABEL_LENGTH, "%.*f seconds", (value<4?3-value:0), val);
 }
 
 static void
-format_precision(char *buf, uint16_t value) {
+format_precision(char *buf, uint32_t raw_value) {
+    uint16_t value = (uint16_t)raw_value;
     double val;
     val =  pow((double)2.0, (double)(value - 3));
     snprintf(buf, ITEM_LABEL_LENGTH, "%.*f meters", (value<4?3-value:0),val);
 }
 
 static void
-format_scheduler_year(char *buf, int32_t value) {
+format_scheduler_year(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     if (value <= 0x63) {
         snprintf(buf, ITEM_LABEL_LENGTH, "%d", 2000+value);
     } else if (value == 0x64 ) {
@@ -3851,7 +3861,8 @@ format_scheduler_year(char *buf, int32_t value) {
 }
 
 static void
-format_scheduler_day(char *buf, int32_t value) {
+format_scheduler_day(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     if (value > 0x0) {
         snprintf(buf, ITEM_LABEL_LENGTH, "%d", value);
     } else {
@@ -3860,7 +3871,8 @@ format_scheduler_day(char *buf, int32_t value) {
 }
 
 static void
-format_scheduler_hour(char *buf, int32_t value) {
+format_scheduler_hour(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     if (value < 24 ) {
         snprintf(buf, ITEM_LABEL_LENGTH, "%d", value);
     } else if (value == 0x18 ) {
@@ -3873,7 +3885,8 @@ format_scheduler_hour(char *buf, int32_t value) {
 }
 
 static void
-format_scheduler_minute(char *buf, int32_t value) {
+format_scheduler_minute(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     switch (value) {
         case 0x3C:
             snprintf(buf, ITEM_LABEL_LENGTH, "Any minute of the hour");
@@ -3898,7 +3911,8 @@ format_scheduler_minute(char *buf, int32_t value) {
 }
 
 static void
-format_scheduler_second(char *buf, int32_t value) {
+format_scheduler_second(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     switch (value) {
         case 0x3C:
             snprintf(buf, ITEM_LABEL_LENGTH, "Any second of the minute");
@@ -3923,7 +3937,8 @@ format_scheduler_second(char *buf, int32_t value) {
 }
 
 static void
-format_scheduler_action(char *buf, int32_t value) {
+format_scheduler_action(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     switch (value) {
         case 0x0:
             snprintf(buf, ITEM_LABEL_LENGTH, "Turn Off");
@@ -3948,7 +3963,8 @@ format_scheduler_action(char *buf, int32_t value) {
 }
 
 static void
-format_scheduler_month(char *buf, int32_t value) {
+format_scheduler_month(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     static const char ab_month_name[][4] =
     {
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -3972,7 +3988,8 @@ format_scheduler_month(char *buf, int32_t value) {
 }
 
 static void
-format_scheduler_day_of_week(char *buf, int32_t value) {
+format_scheduler_day_of_week(char *buf, uint32_t raw_value) {
+    int32_t value = (int32_t)raw_value;
     static char const ab_weekday_name[][4] =
     {
         "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"
@@ -4269,8 +4286,9 @@ format_decihour_8(char *buf, uint32_t value)
 }
 
 static void
-format_temperature_8(char *buf, int32_t value)
+format_temperature_8(char *buf, uint32_t raw_value)
 {
+    int32_t value = (int32_t)raw_value;
     if (value == 0x7F) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Value is not known");
     } else {
@@ -4281,8 +4299,9 @@ format_temperature_8(char *buf, int32_t value)
 }
 
 static void
-format_temperature(char *buf, int32_t value)
+format_temperature(char *buf, uint32_t raw_value)
 {
+    int32_t value = (int32_t)raw_value;
     if (value == INT16_MIN ) {
         snprintf(buf, ITEM_LABEL_LENGTH, "Value is not known");
     } else {
