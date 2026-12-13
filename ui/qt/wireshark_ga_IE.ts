@@ -2883,7 +2883,6 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3733,8 +3732,20 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Liosta oibiachtaí %1</translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
         <translation>Sábháil Réad Mar…</translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -4127,7 +4138,6 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6366,11 +6376,15 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>invalid pattern</source>
-        <translation>patrún neamhbhailí</translation>
+        <translation type="vanished">patrún neamhbhailí</translation>
     </message>
     <message>
         <source>no matches</source>
-        <translation>gan aon mheaitseálacha</translation>
+        <translation type="vanished">gan aon mheaitseálacha</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -10867,7 +10881,6 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The Default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11134,10 +11147,6 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     <message>
         <source>A profile cannot be named &quot;.&quot; or &quot;..&quot;</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A profile name cannot contain the &apos;/&apos; character</source>
-        <translation type="vanished">Ní féidir an carachtar &apos;/&apos; a bheith in ainm próifíle</translation>
     </message>
     <message>
         <source>A profile cannot start or end with a period (.)</source>
@@ -14471,20 +14480,36 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
         <translation>Níor mheaitseáil aon phaicéad an scagaire sin.</translation>
     </message>
     <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 de %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>Ní thacaíonn Aimsigh sa Phacáiste ach le cuardach teaghrán agus le cuardach rialta.</translation>
     </message>
     <message>
         <source>[no matches] %1</source>
-        <translation>[gan aon mheaitseálacha] %1</translation>
+        <translation type="vanished">[gan aon mheaitseálacha] %1</translation>
     </message>
     <message>
         <source>No %1 found.</source>
-        <translation>Níor aimsíodh %1.</translation>
+        <translation type="vanished">Níor aimsíodh %1.</translation>
     </message>
     <message>
         <source>[%1 of %2]</source>
-        <translation>[%1 de %2]</translation>
+        <translation type="vanished">[%1 de %2]</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
@@ -18805,10 +18830,6 @@ Sainroghanna → Prótacail → TCP chun an tábla seo a úsáid.</translation>
     <message>
         <source>&amp;About Wireshark</source>
         <translation>&amp;Maidir le Wireshark</translation>
-    </message>
-    <message>
-        <source>Ask (Q&amp;&amp;A)</source>
-        <translation type="vanished">Fiafraigh (Ceisteanna agus Freagraí)</translation>
     </message>
     <message>
         <source>Next Packet</source>

@@ -2858,7 +2858,6 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3708,8 +3707,20 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>daftar objek %1</translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
         <translation>Simpan Objek Sebagai...</translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -4100,7 +4111,6 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6296,11 +6306,15 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>invalid pattern</source>
-        <translation>Pola tidak valid</translation>
+        <translation type="vanished">Pola tidak valid</translation>
     </message>
     <message>
         <source>no matches</source>
-        <translation>tidak ada yang cocok</translation>
+        <translation type="vanished">tidak ada yang cocok</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -10729,7 +10743,6 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The Default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10980,10 +10993,6 @@ on an existing breakpoint, toggle its active state</source>
     <message>
         <source>A profile cannot be named &quot;.&quot; or &quot;..&quot;</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A profile name cannot contain the &apos;/&apos; character</source>
-        <translation type="vanished">Suatu nama profil tidak boleh mengandung karakter &apos;/&apos;</translation>
     </message>
     <message>
         <source>A profile cannot start or end with a period (.)</source>
@@ -14296,19 +14305,21 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Tidak ada paket yang cocok dengan filter itu.</translation>
     </message>
     <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 dari %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Find in Packet supports string and regular expression search only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>[no matches] %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -18619,10 +18630,6 @@ Preferences → Protocols → TCP to use this table.</source>
     <message>
         <source>&amp;About Wireshark</source>
         <translation>Tent&amp;ang Wireshark</translation>
-    </message>
-    <message>
-        <source>Ask (Q&amp;&amp;A)</source>
-        <translation type="vanished">Tanya (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>

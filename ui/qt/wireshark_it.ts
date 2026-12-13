@@ -2897,8 +2897,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
-        <translation type="unfinished">Questo filtro è incluso dal profilo padre. Rimuovilo da lì.</translation>
+        <translation>Questo filtro è incluso da un profilo padre. Rimuovilo da lì.</translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -3747,8 +3746,20 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>%1 elenco oggetti</translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
         <translation>Salva oggetto come...</translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -4140,8 +4151,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
-        <translation type="unfinished">Questo filtro è incluso dal profilo padre. Rimuovilo da lì.</translation>
+        <translation>Questo filtro è incluso da un profilo padre. Rimuovilo da lì.</translation>
     </message>
 </context>
 <context>
@@ -4203,10 +4213,6 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Modifica</translation>
     </message>
     <message>
-        <source>Included from profile &apos;%1&apos;</source>
-        <translation type="vanished">Inclusi dal profilo &apos;%1&apos;</translation>
-    </message>
-    <message>
         <source>Disable</source>
         <translation>Disabilita</translation>
     </message>
@@ -4239,7 +4245,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Can&apos;t save the filters to &quot;%1&quot;: %2.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile salvare i filtri in &quot;%1&quot;: %2.</translation>
     </message>
 </context>
 <context>
@@ -5065,19 +5071,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Hide the unchecked entries and the included entries that this profile overrides.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nascondi le voci non marcate e le voci incluse che questo profilo sovrascrive.</translation>
     </message>
     <message>
         <source>Hide the included entries that this profile overrides.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide the entries that are not used: the unchecked entries, and the included entries that an entry of this profile overrides.</source>
-        <translation type="vanished">Nascondi le voci non utilizzate: quelle non selezionate e le voci incluse che vengono sovrascritte da un&apos;altra voce di questo profilo.</translation>
-    </message>
-    <message>
-        <source>Hide the included entries that are not used because an entry of this profile overrides them.</source>
-        <translation type="vanished">Nascondi le voci incluse che non vengono utilizzate, poiché una voce di questo profilo le sovrascrive.</translation>
+        <translation>Nascondi le voci incluse che questo profilo sovrascrive.</translation>
     </message>
 </context>
 <context>
@@ -6402,11 +6400,15 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>invalid pattern</source>
-        <translation>Pattern non valido</translation>
+        <translation type="vanished">Pattern non valido</translation>
     </message>
     <message>
         <source>no matches</source>
-        <translation>nessuna corrispondenza</translation>
+        <translation type="vanished">nessuna corrispondenza</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -6437,28 +6439,17 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Not used: this profile has a matching entry that overrides the entry included from &apos;%1&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation>Non utilizzato: questo profilo presenta una voce corrispondente che sovrascrive quella inclusa da &quot;%1&quot;.</translation>
     </message>
     <message>
         <source>Also use the entries of %1.
 An entry of this profile overrides a matching included entry.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Not used: this profile has a matching entry that overrides the entry included from &quot;%1&quot;.</source>
-        <translation type="vanished">Non utilizzato: questo profilo presenta una voce corrispondente che sovrascrive quella inclusa da &quot;%1&quot;.</translation>
+        <translation>Utilizza anche le voci di %1.
+Una voce in questo profilo sovrascrive una voce inclusa corrispondente.</translation>
     </message>
     <message>
         <source>Included from profile &apos;%1&apos;</source>
         <translation>Inclusi dal profilo &apos;%1&apos;</translation>
-    </message>
-    <message>
-        <source>Also use the entries of each parent profile: %1.
-An entry of this profile overrides an entry with the same name.
-Entries disabled in a parent are not used.</source>
-        <translation type="vanished">Utilizza anche le voci di ciascun profilo padre: %1.
-Una voce in questo profilo sovrascrive una voce con lo stesso nome.
-Le voci disabilitate in un profilo padre non vengono utilizzate.</translation>
     </message>
 </context>
 <context>
@@ -7751,27 +7742,27 @@ Le voci disabilitate in un profilo padre non vengono utilizzate.</translation>
     <name>ListEditButtons</name>
     <message>
         <source>Add</source>
-        <translation type="unfinished"></translation>
+        <translation>Aggiungi</translation>
     </message>
     <message>
         <source>Remove</source>
-        <translation type="unfinished">Rimuovi</translation>
+        <translation>Rimuovi</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Copia</translation>
+        <translation>Copia</translation>
     </message>
     <message>
         <source>Move up</source>
-        <translation type="unfinished"></translation>
+        <translation>Sposta su</translation>
     </message>
     <message>
         <source>Move down</source>
-        <translation type="unfinished"></translation>
+        <translation>Sposta giù</translation>
     </message>
     <message>
         <source>Clear</source>
-        <translation type="unfinished">Pulisci</translation>
+        <translation>Pulisci</translation>
     </message>
     <message>
         <source>Add a new entry.</source>
@@ -7827,7 +7818,7 @@ Le voci disabilitate in un profilo padre non vengono utilizzate.</translation>
     </message>
     <message>
         <source>Hidden entries are kept.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le voci nascoste sono mantenute.</translation>
     </message>
     <message>
         <source>Included entries are kept.</source>
@@ -10921,8 +10912,7 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The Default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="unfinished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Elimina questo profilo. I profili forniti dal sistema non possono essere eliminati. Viene invece ripristinato il profilo predefinito.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Elimina questo profilo. I profili forniti dal sistema non possono essere eliminati. Viene invece ripristinato il profilo predefinito.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Duplicate this profile.</source>
@@ -11027,10 +11017,6 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
         <translation>Mostra nella cartella</translation>
     </message>
     <message>
-        <source>The selected profiles cannot be exported. Global, default, deleted and not yet applied profiles are not exported.</source>
-        <translation type="vanished">I profili selezionati non possono essere esportati. I profili globali, predefiniti, eliminati e quelli non ancora applicati non vengono esportati.</translation>
-    </message>
-    <message>
         <source>Exporting profiles</source>
         <translation>Esportazione profili</translation>
     </message>
@@ -11092,7 +11078,7 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>The selected profiles cannot be exported. The Default profile, global profiles and deleted or not yet applied profiles are not exported.</source>
-        <translation type="unfinished"></translation>
+        <translation>I profili selezionati non possono essere esportati. Il profilo predefinito, i profili globali e i profili eliminati o non ancora applicati non vengono esportati.</translation>
     </message>
     <message>
         <source>No profiles found for import in %1</source>
@@ -11193,15 +11179,11 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>A profile name cannot contain the &apos;/&apos; character. Use New sub-profile to create a profile inside another profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Il nome di un profilo non può contenere il carattere &apos;/&apos;. Usa Nuovo sottoprofilo per creare un profilo all&apos;interno di un altro profilo.</translation>
     </message>
     <message>
         <source>A profile cannot be named &quot;.&quot; or &quot;..&quot;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A profile name cannot contain the &apos;/&apos; character</source>
-        <translation type="vanished">Il nome di un profilo non può contenere il carattere &apos;/&apos;</translation>
+        <translation>Un profilo non può avere come nome &quot;.&quot; o &quot;..&quot;</translation>
     </message>
     <message>
         <source>A profile cannot start or end with a period (.)</source>
@@ -14529,20 +14511,35 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
         <translation>Nessun pacchetto corrisponde a questo filtro.</translation>
     </message>
     <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 di %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>La funzione &quot;Trova nel pacchetto&quot; supporta solo la ricerca di stringhe ed espressioni regolari.</translation>
     </message>
     <message>
         <source>[no matches] %1</source>
-        <translation>[nessuna corrispondenza] %1</translation>
+        <translation type="vanished">[nessuna corrispondenza] %1</translation>
     </message>
     <message>
         <source>No %1 found.</source>
-        <translation>Nessun %1 trovato.</translation>
+        <translation type="vanished">Nessun %1 trovato.</translation>
     </message>
     <message>
         <source>[%1 of %2]</source>
-        <translation>[%1 di %2]</translation>
+        <translation type="vanished">[%1 di %2]</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
@@ -14910,19 +14907,19 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     <name>SharkSwimWidget</name>
     <message>
         <source>Swimming shark</source>
-        <translation type="unfinished"></translation>
+        <translation>Lo squalo che nuota</translation>
     </message>
     <message>
         <source>Disturb the water and see what stirs…</source>
-        <translation type="unfinished"></translation>
+        <translation>Agita le acque e vedi cosa si muove...</translation>
     </message>
     <message>
         <source>Hide the Shark for Now</source>
-        <translation type="unfinished"></translation>
+        <translation>Nascondi lo squalo per ora</translation>
     </message>
     <message>
         <source>Don&apos;t Show the Shark Again</source>
-        <translation type="unfinished"></translation>
+        <translation>Non mostrare nuovamente lo squalo</translation>
     </message>
 </context>
 <context>
@@ -16138,14 +16135,6 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     <message>
         <source>Copy tagging rules from another profile.</source>
         <translation>Copia regole di etichettatura da un altro profilo.</translation>
-    </message>
-    <message>
-        <source>Open </source>
-        <translation type="vanished">Apri</translation>
-    </message>
-    <message>
-        <source>(no tagrules.jsonc file yet — will be created on save)</source>
-        <translation type="vanished">(ancora nessun file tagrules.jsonc — sarà creato al salvataggio)</translation>
     </message>
     <message>
         <source>Delete the selected tagging rules.</source>
@@ -18483,11 +18472,11 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>Summon the Shark</source>
-        <translation type="unfinished"></translation>
+        <translation>Evoca lo squalo</translation>
     </message>
     <message>
         <source>Something lurks beneath the surface…</source>
-        <translation type="unfinished"></translation>
+        <translation>Qualcosa si cela sotto la superficie…</translation>
     </message>
     <message numerus="yes">
         <source>%n interface(s) shown, %1 hidden</source>
@@ -18866,10 +18855,6 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     <message>
         <source>&amp;About Wireshark</source>
         <translation>&amp;Informazioni su Wireshark</translation>
-    </message>
-    <message>
-        <source>Ask (Q&amp;&amp;A)</source>
-        <translation type="vanished">Chiedi (Q&amp;&amp;A)</translation>
     </message>
     <message>
         <source>Next Packet</source>
@@ -20509,14 +20494,6 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     <message>
         <source>Release Notes</source>
         <translation>Note di rilascio</translation>
-    </message>
-    <message>
-        <source>Personal Themes Folder</source>
-        <translation type="vanished">Cartella dei temi personali</translation>
-    </message>
-    <message>
-        <source>Open the folder that holds your own theme files</source>
-        <translation type="vanished">Apri la cartella che contiene i file del tuo tema</translation>
     </message>
     <message>
         <source>&amp;VoIP Calls</source>

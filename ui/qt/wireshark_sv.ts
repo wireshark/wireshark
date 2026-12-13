@@ -1817,7 +1817,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation type="unfinished">&lt;p&gt;Lokala gränssnitt är inte tillgängliga för att ingen paketfångstdrivrutin är installerad&lt;/p&gt;&lt;p&gt;Man kan lösa detta genom att installera &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Lokala gränssnitt är inte tillgängliga eftersom ingen drivrutin för paketinsamling är installerad.&lt;/p&gt;&lt;p&gt;Du kan åtgärda detta genom att installera &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Nothing</source>
@@ -1903,15 +1903,15 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Delete the selected coloring rules.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade färgreglerna.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta upp de markerade färgreglerna.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta ned de markerade färgreglerna.</translation>
     </message>
     <message>
         <source>Import…</source>
@@ -2083,7 +2083,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ersätt kolumnerna med standardkolumnerna. Ändringen tillämpas när du klickar på OK eller Verkställ. Avbryt behåller de aktuella kolumnerna.</translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2514,7 +2514,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Remove the selected dissection behaviors.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade dissektionsbeteendena.</translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2897,8 +2897,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
-        <translation type="unfinished"></translation>
+        <translation>Det här filtret är ärvt från en överordnad profil. Ta bort det där.</translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -3136,130 +3135,130 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>DistributionDialog</name>
     <message>
         <source>Dialog</source>
-        <translation type="unfinished">Dialog</translation>
+        <translation>Dialog</translation>
     </message>
     <message>
         <source>Fields:</source>
-        <translation type="unfinished">Fält:</translation>
+        <translation>Fält:</translation>
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">Verkställ</translation>
+        <translation>Verkställ</translation>
     </message>
     <message>
         <source>Display filter:</source>
-        <translation type="unfinished">Visningsfilter:</translation>
+        <translation>Visningsfilter:</translation>
     </message>
     <message>
         <source>Resolve values</source>
-        <translation type="unfinished"></translation>
+        <translation>Slå upp värden</translation>
     </message>
     <message>
         <source>Show chart</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa diagram</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Kopiera</translation>
+        <translation>Kopiera</translation>
     </message>
     <message>
         <source>Copy the selected rows as text</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera markerade rader som text</translation>
     </message>
     <message>
         <source>Save as…</source>
-        <translation type="unfinished">Spara som …</translation>
+        <translation>Spara som…</translation>
     </message>
     <message>
         <source>Save the table in various formats</source>
-        <translation type="unfinished"></translation>
+        <translation>Spara tabellen i olika format</translation>
     </message>
     <message>
         <source>Show in I/O Graph</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa i I/O-graf</translation>
     </message>
     <message>
         <source>Distribution</source>
-        <translation type="unfinished">Fördelning</translation>
+        <translation>Fördelning</translation>
     </message>
     <message>
         <source>Open an I/O Graph with a graph for each selected row (at most %1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Öppna en I/O-graf med ett diagram för varje markerad rad (högst %1)</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Antal</translation>
+        <translation>Antal</translation>
     </message>
     <message>
         <source>%1 distinct values </source>
-        <translation type="unfinished"></translation>
+        <translation>%1 unika värden </translation>
     </message>
     <message>
         <source>A packet can contain a field more than once, so the percentages (of packets) add up to more than 100 %.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ett paket kan innehålla samma fält flera gånger. Därför kan den sammanlagda andelen paket överstiga 100 %.</translation>
     </message>
     <message>
         <source>An event can contain a field more than once, so the percentages (of events) add up to more than 100 %.</source>
-        <translation type="unfinished"></translation>
+        <translation>En händelse kan innehålla samma fält flera gånger. Därför kan den sammanlagda andelen händelser överstiga 100 %.</translation>
     </message>
     <message>
         <source>Enter one or more fields above and press Apply, for example ip.ttl, or ip.src, tcp.dstport for a joint distribution.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ett eller flera fält ovan och klicka på Verkställ, till exempel ip.ttl eller ip.src, tcp.dstport för en gemensam fördelning.</translation>
     </message>
     <message>
         <source>Enter one or more fields above and press Apply, for example evt.type, or evt.type, proc.name for a joint distribution.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ett eller flera fält ovan och klicka på Verkställ, till exempel evt.type eller evt.type, proc.name för en gemensam fördelning.</translation>
     </message>
     <message>
         <source>Count the field values in the packets matching the display filter</source>
-        <translation type="unfinished"></translation>
+        <translation>Räkna fältvärden i paket som matchar visningsfiltret</translation>
     </message>
     <message>
         <source>Count the field values in the events matching the display filter</source>
-        <translation type="unfinished"></translation>
+        <translation>Räkna fältvärden i händelser som matchar visningsfiltret</translation>
     </message>
     <message>
         <source>Distribution of %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Fördelning av %1</translation>
     </message>
     <message>
         <source>Copy as Filter</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera som filter</translation>
     </message>
 </context>
 <context>
     <name>DistributionModel</name>
     <message>
         <source>&quot;%1&quot; cannot be counted.</source>
-        <translation type="unfinished"></translation>
+        <translation>&quot;%1&quot; går inte att räkna.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is a protocol and has no values to count. Enter one of its fields, for example %2.</source>
-        <translation type="unfinished"></translation>
+        <translation>”%1” är ett protokoll utan värden att räkna. Ange ett av protokollets fält, till exempel %2.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is a protocol and has no values to count.</source>
-        <translation type="unfinished"></translation>
+        <translation>”%1” är ett protokoll utan värden att räkna.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is a label without a value and cannot be counted.</source>
-        <translation type="unfinished"></translation>
+        <translation>”%1” är en etikett utan värde och kan inte räknas.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; has variants of different types and cannot be counted.</source>
-        <translation type="unfinished"></translation>
+        <translation>”%1” har varianter av olika typer och kan inte räknas.</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Antal</translation>
+        <translation>Antal</translation>
     </message>
     <message>
         <source>Percent</source>
-        <translation type="unfinished"></translation>
+        <translation>Procent</translation>
     </message>
     <message>
         <source>Value</source>
-        <translation type="unfinished">Värde</translation>
+        <translation>Värde</translation>
     </message>
 </context>
 <context>
@@ -3747,8 +3746,20 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
         <translation>%1-objektlista</translation>
     </message>
     <message>
+        <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save Object As…</source>
         <translation>Spara objekt som …</translation>
+    </message>
+    <message>
+        <source>Unable to create a temporary directory for the preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to write the preview file: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -3794,7 +3805,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Level:</source>
-        <translation type="unfinished"></translation>
+        <translation>Nivå:</translation>
     </message>
     <message>
         <source>Export PDUs</source>
@@ -3898,11 +3909,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Enter up to %1 fields, separated by commas%2</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange högst %1 fält, avgränsade med kommatecken%2</translation>
     </message>
     <message>
         <source>Enter fields, separated by commas%1</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange fält, avgränsade med kommatecken%1</translation>
     </message>
     <message>
         <source>Enter a field %1</source>
@@ -3910,19 +3921,19 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Up to %1 fields can be combined (%2 entered).</source>
-        <translation type="unfinished"></translation>
+        <translation>Upp till %1 fält kan kombineras (%2 har angetts).</translation>
     </message>
     <message>
         <source>Field %1 is empty.</source>
-        <translation type="unfinished"></translation>
+        <translation>Fältet %1 är tomt.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is neither a field nor a protocol name.</source>
-        <translation type="unfinished"></translation>
+        <translation>&quot;%1&quot; är varken ett fält eller ett protokollnamn.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is deprecated. Use &quot;%2&quot; instead.</source>
-        <translation type="unfinished"></translation>
+        <translation>&quot;%1&quot; är föråldrat. Använd &quot;%2&quot; i stället.</translation>
     </message>
     <message>
         <source>Invalid field: </source>
@@ -4027,23 +4038,23 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Copy capture filters from another profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera infångningsfilter från en annan profil.</translation>
     </message>
     <message>
         <source>Remove the selected filters.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade filtren.</translation>
     </message>
     <message>
         <source>Move the selected filters up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta upp de markerade filtren.</translation>
     </message>
     <message>
         <source>Move the selected filters down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta ned de markerade filtren.</translation>
     </message>
     <message>
         <source>Clear all filters.</source>
-        <translation type="unfinished"></translation>
+        <translation>Rensa alla filter.</translation>
     </message>
     <message>
         <source>Display Filters</source>
@@ -4051,7 +4062,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Copy display filters from another profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera visningsfilter från en annan profil.</translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -4063,31 +4074,31 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Copy display filter macros from another profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera makron för visningsfilter från en annan profil.</translation>
     </message>
     <message>
         <source>Create a new macro.</source>
-        <translation type="unfinished"></translation>
+        <translation>Skapa ett nytt makro.</translation>
     </message>
     <message>
         <source>Remove the selected macros.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade makrona.</translation>
     </message>
     <message>
         <source>Copy this macro.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera det här makrot.</translation>
     </message>
     <message>
         <source>Move the selected macros up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta upp de markerade makrona.</translation>
     </message>
     <message>
         <source>Move the selected macros down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta ned de markerade makrona.</translation>
     </message>
     <message>
         <source>Clear all macros.</source>
-        <translation type="unfinished"></translation>
+        <translation>Rensa alla makron.</translation>
     </message>
     <message>
         <source>New capture filter</source>
@@ -4140,8 +4151,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <oldsource>This filter is included from the parent profile. Remove it there.</oldsource>
-        <translation type="unfinished"></translation>
+        <translation>Det här filtret är ärvt från en överordnad profil. Ta bort det där.</translation>
     </message>
 </context>
 <context>
@@ -4231,11 +4241,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Could not read &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kunde inte läsa ”%1”.</translation>
     </message>
     <message>
         <source>Can&apos;t save the filters to &quot;%1&quot;: %2.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det går inte att spara filtren i ”%1”: %2.</translation>
     </message>
 </context>
 <context>
@@ -4680,11 +4690,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Contrast:</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontrast:</translation>
     </message>
     <message>
         <source>Theme Designer…</source>
-        <translation type="unfinished"></translation>
+        <translation>Temaredigerare…</translation>
     </message>
     <message>
         <source>Theme Author Information</source>
@@ -4716,27 +4726,27 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Standard</source>
-        <translation type="unfinished"></translation>
+        <translation>Standard</translation>
     </message>
     <message>
         <source>High</source>
-        <translation type="unfinished"></translation>
+        <translation>Hög</translation>
     </message>
     <message>
         <source>System follows the operating system contrast setting (Qt 6.10 or later).</source>
-        <translation type="unfinished"></translation>
+        <translation>System följer operativsystemets kontrastinställning (Qt 6.10 eller senare).</translation>
     </message>
     <message>
         <source>The operating system contrast setting cannot be read with this Qt version; System acts as Standard.</source>
-        <translation type="unfinished"></translation>
+        <translation>Operativsystemets kontrastinställning kan inte läsas med den här Qt-versionen. Alternativet System fungerar då som Standard.</translation>
     </message>
     <message>
         <source>The selected theme always uses high contrast.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det valda temat använder alltid hög kontrast.</translation>
     </message>
     <message>
         <source>Author: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Författare: %1</translation>
     </message>
 </context>
 <context>
@@ -4759,7 +4769,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Packet Details underlines links and shows entries of disabled coloring rules in italic. With an italic font only their colors mark them.</source>
-        <translation type="unfinished"></translation>
+        <translation>Paketdetaljer understryker länkar och visar poster för inaktiverade färgregler i kursiv stil. Med ett kursivt typsnitt är det bara färgerna som skiljer dem åt.</translation>
     </message>
 </context>
 <context>
@@ -5057,15 +5067,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>HideOverriddenRows</name>
     <message>
         <source>Hide unused</source>
-        <translation type="unfinished"></translation>
+        <translation>Dölj oanvända</translation>
     </message>
     <message>
         <source>Hide the unchecked entries and the included entries that this profile overrides.</source>
-        <translation type="unfinished"></translation>
+        <translation>Dölj omarkerade poster och ärvda poster som åsidosätts av den här profilen.</translation>
     </message>
     <message>
         <source>Hide the included entries that this profile overrides.</source>
-        <translation type="unfinished"></translation>
+        <translation>Dölj de ärvda poster som åsidosätts av den här profilen.</translation>
     </message>
 </context>
 <context>
@@ -6013,7 +6023,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Direction indication</source>
-        <translation type="unfinished"></translation>
+        <translation>Riktningsindikering</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Whether to do extra processing detecting the start of the ASCII representation at the end of a hex+ASCII line even if it looks like hex bytes.&lt;/p&gt;&lt;p&gt;Do not enable if the hex dump does not contain ASCII.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -6073,11 +6083,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>ASCII identification</source>
-        <translation type="unfinished"></translation>
+        <translation>ASCII-identifiering</translation>
     </message>
     <message>
         <source>Little-endian</source>
-        <translation type="unfinished"></translation>
+        <translation>Omvänd byteordning</translation>
     </message>
     <message>
         <source>Direction indication:</source>
@@ -6388,11 +6398,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>invalid pattern</source>
-        <translation>ogiltigt mönster</translation>
+        <translation type="vanished">ogiltigt mönster</translation>
     </message>
     <message>
         <source>no matches</source>
-        <translation>inga träffar</translation>
+        <translation type="vanished">inga träffar</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -6403,36 +6417,37 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>IncludeParentCheckBox</name>
     <message>
         <source>Include parent</source>
-        <translation type="unfinished"></translation>
+        <translation>Inkludera överordnad profil</translation>
     </message>
     <message>
         <source>Include the entries of the parent profiles</source>
-        <translation type="unfinished"></translation>
+        <translation>Inkludera poster från överordnade profiler</translation>
     </message>
     <message>
         <source>From %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Från %1</translation>
     </message>
     <message>
         <source> + from %1</source>
-        <translation type="unfinished"></translation>
+        <translation> + från %1</translation>
     </message>
     <message>
         <source>Open </source>
-        <translation type="unfinished">Öppna </translation>
+        <translation>Öppna </translation>
     </message>
     <message>
         <source>Not used: this profile has a matching entry that overrides the entry included from &apos;%1&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation>Används inte: den här profilen innehåller en motsvarande post som åsidosätter den ärvda posten från ”%1”.</translation>
     </message>
     <message>
         <source>Also use the entries of %1.
 An entry of this profile overrides a matching included entry.</source>
-        <translation type="unfinished"></translation>
+        <translation>Använd även posterna från %1.
+En post i den här profilen åsidosätter en motsvarande ärvd post.</translation>
     </message>
     <message>
         <source>Included from profile &apos;%1&apos;</source>
-        <translation type="unfinished"></translation>
+        <translation>Inkluderad från profilen ”%1”</translation>
     </message>
 </context>
 <context>
@@ -6710,7 +6725,7 @@ An entry of this profile overrides a matching included entry.</source>
     <name>JsoncDocument</name>
     <message>
         <source>A block comment is not closed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ett blockkommentar avslutas inte.</translation>
     </message>
 </context>
 <context>
@@ -7725,87 +7740,87 @@ An entry of this profile overrides a matching included entry.</source>
     <name>ListEditButtons</name>
     <message>
         <source>Add</source>
-        <translation type="unfinished"></translation>
+        <translation>Lägg till</translation>
     </message>
     <message>
         <source>Remove</source>
-        <translation type="unfinished">Ta bort</translation>
+        <translation>Ta bort</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Kopiera</translation>
+        <translation>Kopiera</translation>
     </message>
     <message>
         <source>Move up</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta uppåt</translation>
     </message>
     <message>
         <source>Move down</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta nedåt</translation>
     </message>
     <message>
         <source>Clear</source>
-        <translation type="unfinished">Töm</translation>
+        <translation>Töm</translation>
     </message>
     <message>
         <source>Add a new entry.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lägg till en ny post.</translation>
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade posterna.</translation>
     </message>
     <message>
         <source>Duplicate the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplicera de markerade posterna.</translation>
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta upp de markerade posterna.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta ned de markerade posterna.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
-        <translation type="unfinished">Nollställ alla poster.</translation>
+        <translation>Töm alla poster.</translation>
     </message>
     <message>
         <source>Select an entry first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj först en post.</translation>
     </message>
     <message>
         <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ärvda poster är skrivskyddade. Ändra dem i den överordnade profilen eller kopiera dem till den här profilen först.</translation>
     </message>
     <message>
         <source>Included entries cannot be moved. They always come after the entries of this profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ärvda poster kan inte flyttas. De placeras alltid efter den här profilens poster.</translation>
     </message>
     <message>
         <source>Select a single entry to duplicate.</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj en enda post att duplicera.</translation>
     </message>
     <message>
         <source>Select adjacent entries to move them.</source>
-        <translation type="unfinished"></translation>
+        <translation>Markera poster som ligger intill varandra för att flytta dem.</translation>
     </message>
     <message>
         <source>This profile has no entries of its own to clear.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den här profilen har inga egna poster att tömma.</translation>
     </message>
     <message>
         <source>The entries of this profile are hidden.</source>
-        <translation type="unfinished"></translation>
+        <translation>Posterna i den här profilen är dolda.</translation>
     </message>
     <message>
         <source>Hidden entries are kept.</source>
-        <translation type="unfinished"></translation>
+        <translation>Dolda poster behålls.</translation>
     </message>
     <message>
         <source>Included entries are kept.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ärvda poster behålls.</translation>
     </message>
 </context>
 <context>
@@ -8585,7 +8600,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Debugger is disabled while the Preferences dialog is open. Close it to re-enable.</source>
-        <translation type="unfinished"></translation>
+        <translation>Felsökaren är inaktiverad medan inställningsdialogrutan är öppen. Stäng den för att aktivera felsökaren igen.</translation>
     </message>
     <message>
         <source>Debugger is disabled. Check to enable.</source>
@@ -8597,7 +8612,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Disabled (preferences)</source>
-        <translation type="unfinished"></translation>
+        <translation>Inaktiverad (inställningar)</translation>
     </message>
     <message>
         <source>Disabled</source>
@@ -8613,15 +8628,15 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>%1 has unsaved changes, so the paused script may not match the editor. Save the file and reload the Lua plugins (Ctrl+Shift+L) to apply the changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 har osparade ändringar, så det pausade skriptet kanske inte stämmer med redigeraren. Spara filen och läs in Lua-insticksmodulerna igen (Ctrl+Shift+L) för att tillämpa ändringarna.</translation>
     </message>
     <message>
         <source>%1 was saved after the Lua plugins were last loaded, so the running script is out of date. Reload the Lua plugins (Ctrl+Shift+L) to apply the changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 sparades efter att Lua-insticksmodulerna senast lästes in, så skriptet som körs är inaktuellt. Läs in Lua-insticksmodulerna igen (Ctrl+Shift+L) för att tillämpa ändringarna.</translation>
     </message>
     <message>
         <source>Editing is disabled while the debugger is paused in this file. Resume to edit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det går inte att redigera filen medan felsökaren är pausad i den. Återuppta körningen för att redigera.</translation>
     </message>
     <message>
         <source>Running</source>
@@ -9014,9 +9029,9 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln personlig profil (inklusive underprofiler)…</numerusform>
+            <numerusform>%Ln personliga profiler (inklusive underprofiler)…</numerusform>
         </translation>
     </message>
     <message>
@@ -10131,11 +10146,11 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <name>PinnedRowsModel</name>
     <message>
         <source>This packet is pinned but doesn&apos;t match the display filter.</source>
-        <translation type="unfinished"></translation>
+        <translation>Paketet är fäst, men matchar inte visningsfiltret.</translation>
     </message>
     <message>
         <source>This packet is pinned but has been aggregated into a later row with the same key.</source>
-        <translation type="unfinished"></translation>
+        <translation>Paketet är fäst, men har aggregerats med en senare rad som har samma nyckel.</translation>
     </message>
 </context>
 <context>
@@ -10726,23 +10741,23 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <name>PreferencesDialog</name>
     <message>
         <source>Preference pages</source>
-        <translation type="unfinished"></translation>
+        <translation>Inställningssidor</translation>
     </message>
     <message>
         <source>Show the list of preference pages</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa listan över inställningssidor</translation>
     </message>
     <message>
         <source>Show preference pages</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa inställningssidor</translation>
     </message>
     <message>
         <source>Pages</source>
-        <translation type="unfinished"></translation>
+        <translation>Sidor</translation>
     </message>
     <message>
         <source>Current preference page</source>
-        <translation type="unfinished"></translation>
+        <translation>Aktuell inställningssida</translation>
     </message>
     <message>
         <source>Advanced</source>
@@ -10890,16 +10905,15 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Search profiles…</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter profiler…</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The Default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ta bort den här profilen. Systemprofiler kan inte tas bort. Standardprofilen nollställs i stället.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Duplicate this profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplicera den här profilen.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10935,23 +10949,23 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s)…</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln personlig profil…</numerusform>
+            <numerusform>%Ln personliga profiler…</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%Ln personal profile(s) selected</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln personlig profil vald</numerusform>
+            <numerusform>%Ln personliga profiler valda</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln personlig profil (inklusive underprofiler)…</numerusform>
+            <numerusform>%Ln personliga profiler (inklusive underprofiler)…</numerusform>
         </translation>
     </message>
     <message>
@@ -10965,39 +10979,39 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>New sub-profile</source>
-        <translation type="unfinished"></translation>
+        <translation>Ny underprofil</translation>
     </message>
     <message>
         <source>Duplicate</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplicera</translation>
     </message>
     <message>
         <source>Reset</source>
-        <translation type="unfinished">Återställ</translation>
+        <translation>Nollställ</translation>
     </message>
     <message>
         <source>Delete</source>
-        <translation type="unfinished">Ta bort</translation>
+        <translation>Ta bort</translation>
     </message>
     <message>
         <source>Restore</source>
-        <translation type="unfinished"></translation>
+        <translation>Återställ</translation>
     </message>
     <message>
         <source>Import</source>
-        <translation type="unfinished"></translation>
+        <translation>Importera</translation>
     </message>
     <message>
         <source>Export</source>
-        <translation type="unfinished"></translation>
+        <translation>Exportera</translation>
     </message>
     <message>
         <source>Show in Finder</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa i Finder</translation>
     </message>
     <message>
         <source>Show in Folder</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa i mapp</translation>
     </message>
     <message>
         <source>Exporting profiles</source>
@@ -11034,18 +11048,18 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message numerus="yes">
         <source>%Ln profile(s) exported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln profil exporterad (%1 hoppades över)</numerusform>
+            <numerusform>%Ln profiler exporterade (%1 hoppades över)</numerusform>
         </translation>
     </message>
     <message>
         <source>Exporting profiles failed: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att exportera profiler: %1</translation>
     </message>
     <message>
         <source>Exporting profiles failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att exportera profiler</translation>
     </message>
     <message>
         <source>Select zip file for import</source>
@@ -11061,7 +11075,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>The selected profiles cannot be exported. The Default profile, global profiles and deleted or not yet applied profiles are not exported.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det går inte att exportera de markerade profilerna. Standardprofilen, globala profiler och borttagna eller ännu inte verkställda profiler exporteras inte.</translation>
     </message>
     <message>
         <source>No profiles found for import in %1</source>
@@ -11076,9 +11090,9 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message numerus="yes">
         <source>%Ln profile(s) imported (%1 skipped)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln profil importerad (%1 hoppades över)</numerusform>
+            <numerusform>%Ln profiler importerade (%1 hoppades över)</numerusform>
         </translation>
     </message>
     <message>
@@ -11129,7 +11143,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Moved from: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Flyttad från: %1</translation>
     </message>
     <message>
         <source>system provided</source>
@@ -11150,7 +11164,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Several profiles named &quot;%1&quot; cannot be exported together. Export them separately.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flera profiler med namnet ”%1” kan inte exporteras samtidigt. Exportera dem separat.</translation>
     </message>
     <message>
         <source>No profiles found to export</source>
@@ -11162,15 +11176,11 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>A profile name cannot contain the &apos;/&apos; character. Use New sub-profile to create a profile inside another profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ett profilnamn får inte innehålla tecknet ”/”. Använd Ny underprofil för att skapa en profil inuti en annan profil.</translation>
     </message>
     <message>
         <source>A profile cannot be named &quot;.&quot; or &quot;..&quot;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A profile name cannot contain the &apos;/&apos; character</source>
-        <translation type="vanished">Ett profilnamn får inte innehålla tecknet ”/”</translation>
+        <translation>En profil får inte heta ”.” eller ”..”</translation>
     </message>
     <message>
         <source>A profile cannot start or end with a period (.)</source>
@@ -11339,7 +11349,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den här färgregeln är ärvd från profilen ”%1”. Ändra den där.</translation>
     </message>
     <message>
         <source>Copied %1</source>
@@ -11985,7 +11995,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>The Default profile has no parent profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Standardprofilen har ingen överordnad profil.</translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -12345,19 +12355,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>The directory does not exist</source>
-        <translation type="unfinished"></translation>
+        <translation>Katalogen finns inte</translation>
     </message>
     <message>
         <source>Should the directory %1 be created?</source>
-        <translation type="unfinished"></translation>
+        <translation>Ska katalogen %1 skapas?</translation>
     </message>
     <message>
         <source>The directory could not be created</source>
-        <translation type="unfinished"></translation>
+        <translation>Katalogen kunde inte skapas</translation>
     </message>
     <message>
         <source>The directory %1 could not be created.</source>
-        <translation type="unfinished"></translation>
+        <translation>Katalogen %1 kunde inte skapas.</translation>
     </message>
 </context>
 <context>
@@ -14498,20 +14508,35 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
         <translation>Inget paket matchade det filtret.</translation>
     </message>
     <message>
+        <source>Not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 av %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>Sök i paket har endast stöd för sträng- och reguljäruttryckssökning.</translation>
     </message>
     <message>
         <source>[no matches] %1</source>
-        <translation>[inga träffar] %1</translation>
+        <translation type="vanished">[inga träffar] %1</translation>
     </message>
     <message>
         <source>No %1 found.</source>
-        <translation>Ingen %1 hittades.</translation>
+        <translation type="vanished">Ingen %1 hittades.</translation>
     </message>
     <message>
         <source>[%1 of %2]</source>
-        <translation>[%1 av %2]</translation>
+        <translation type="vanished">[%1 av %2]</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
@@ -14879,19 +14904,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>SharkSwimWidget</name>
     <message>
         <source>Swimming shark</source>
-        <translation type="unfinished"></translation>
+        <translation>Simmande haj</translation>
     </message>
     <message>
         <source>Disturb the water and see what stirs…</source>
-        <translation type="unfinished"></translation>
+        <translation>Rör om i vattnet och se vad som dyker upp…</translation>
     </message>
     <message>
         <source>Hide the Shark for Now</source>
-        <translation type="unfinished"></translation>
+        <translation>Dölj hajen tills vidare</translation>
     </message>
     <message>
         <source>Don&apos;t Show the Shark Again</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa inte hajen igen</translation>
     </message>
 </context>
 <context>
@@ -15153,19 +15178,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>StatTableExporter</name>
     <message>
         <source>Save Statistics As…</source>
-        <translation type="unfinished"></translation>
+        <translation>Spara statistik som…</translation>
     </message>
     <message>
         <source>Plain text file (*.txt);;Comma separated values (*.csv);;XML document (*.xml);;YAML document (*.yaml)</source>
-        <translation type="unfinished"></translation>
+        <translation>Textfil (*.txt);;Kommaseparerade värden (*.csv);;XML-dokument (*.xml);;YAML-dokument (*.yaml)</translation>
     </message>
     <message>
         <source>Plain text file (*.txt)</source>
-        <translation type="unfinished"></translation>
+        <translation>Textfil (*.txt)</translation>
     </message>
     <message>
         <source>Error saving file %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att spara filen %1</translation>
     </message>
 </context>
 <context>
@@ -15191,7 +15216,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Encapsulation:</source>
-        <translation type="unfinished"></translation>
+        <translation>Inkapsling:</translation>
     </message>
     <message>
         <source>Strip Headers</source>
@@ -16070,11 +16095,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Move the selected tagging rules up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta upp de markerade taggningsreglerna.</translation>
     </message>
     <message>
         <source>Move the selected tagging rules down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta ned de markerade taggningsreglerna.</translation>
     </message>
     <message>
         <source>Clear all tagging rules.</source>
@@ -16109,16 +16134,8 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
         <translation>Kopiera taggningsregler från en annan profil.</translation>
     </message>
     <message>
-        <source>Open </source>
-        <translation type="vanished">Öppna </translation>
-    </message>
-    <message>
-        <source>(no tagrules.jsonc file yet — will be created on save)</source>
-        <translation type="vanished">(det finns ingen tagrules.jsonc-fil ännu — kommer att skapas när man sparar)</translation>
-    </message>
-    <message>
         <source>Delete the selected tagging rules.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade taggningsreglerna.</translation>
     </message>
     <message>
         <source>Click to edit. Drag to move. Sample Emojis &lt;a href=&quot;https://emojipedia.org&quot;&gt;here&lt;/a&gt;. All matching rules are applied.</source>
@@ -16257,143 +16274,143 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>ThemeColorEditor</name>
     <message>
         <source>Filter colors</source>
-        <translation type="unfinished"></translation>
+        <translation>Filterfärger</translation>
     </message>
     <message>
         <source>Changed only</source>
-        <translation type="unfinished"></translation>
+        <translation>Endast ändrade</translation>
     </message>
     <message>
         <source>Color</source>
-        <translation type="unfinished">Färg</translation>
+        <translation>Färg</translation>
     </message>
     <message>
         <source>Value (Light)</source>
-        <translation type="unfinished"></translation>
+        <translation>Värde (ljust tema)</translation>
     </message>
     <message>
         <source>State</source>
-        <translation type="unfinished">Tillstånd</translation>
+        <translation>Tillstånd</translation>
     </message>
     <message>
         <source>Light</source>
-        <translation type="unfinished">Ljust</translation>
+        <translation>Ljust</translation>
     </message>
     <message>
         <source>Choose...</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj…</translation>
     </message>
     <message>
         <source>Revert</source>
-        <translation type="unfinished"></translation>
+        <translation>Återställ</translation>
     </message>
     <message>
         <source>Dark</source>
-        <translation type="unfinished">Mörkt</translation>
+        <translation>Mörkt</translation>
     </message>
     <message>
         <source>Use Auto</source>
-        <translation type="unfinished"></translation>
+        <translation>Använd automatisk färg</translation>
     </message>
     <message>
         <source>Add Color</source>
-        <translation type="unfinished"></translation>
+        <translation>Lägg till färg</translation>
     </message>
     <message>
         <source>Remove Color</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort färg</translation>
     </message>
     <message>
         <source>Graph color cycle. No backfill from the default theme.</source>
-        <translation type="unfinished"></translation>
+        <translation>Färgsekvens för diagram. Saknade färger fylls inte på från standardtemat.</translation>
     </message>
     <message>
         <source>color %1</source>
-        <translation type="unfinished"></translation>
+        <translation>färg %1</translation>
     </message>
     <message>
         <source>No graph colors</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga diagramfärger</translation>
     </message>
     <message>
         <source>Derived (read-only)</source>
-        <translation type="unfinished"></translation>
+        <translation>Härledda (skrivskyddade)</translation>
     </message>
     <message>
         <source>Value (Dark)</source>
-        <translation type="unfinished"></translation>
+        <translation>Värde (mörkt tema)</translation>
     </message>
     <message>
         <source>edited</source>
-        <translation type="unfinished"></translation>
+        <translation>redigerad</translation>
     </message>
     <message>
         <source>changed</source>
-        <translation type="unfinished"></translation>
+        <translation>ändrad</translation>
     </message>
     <message>
         <source>required</source>
-        <translation type="unfinished"></translation>
+        <translation>obligatorisk</translation>
     </message>
     <message>
         <source>Derived, read-only. Source: %1. Not stored in theme files.</source>
-        <translation type="unfinished"></translation>
+        <translation>Härlett och skrivskyddat. Källa: %1. Sparas inte i temafiler.</translation>
     </message>
     <message>
         <source> Right-click the row to go to a source color.</source>
-        <translation type="unfinished"></translation>
+        <translation> Högerklicka på raden för att gå till en källfärg.</translation>
     </message>
     <message>
         <source>changed by another color</source>
-        <translation type="unfinished"></translation>
+        <translation>Ändrad av en annan färg</translation>
     </message>
     <message>
         <source>Affects: %1.</source>
-        <translation type="unfinished"></translation>
+        <translation>Påverkar: %1.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is not a color. Use #rrggbb.</source>
-        <translation type="unfinished"></translation>
+        <translation>”%1” är inte ett färgvärde. Använd #rrggbb.</translation>
     </message>
     <message>
         <source>Revert to the saved value</source>
-        <translation type="unfinished"></translation>
+        <translation>Återställ det sparade värdet</translation>
     </message>
     <message>
         <source>Remove this color; the saved theme does not set it</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort den här färgen; det sparade temat anger ingen färg för den</translation>
     </message>
     <message>
         <source>No source color</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingen källfärg</translation>
     </message>
     <message>
         <source>%1 (derived)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 (härlett)</translation>
     </message>
     <message>
         <source>Go to %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Gå till %1</translation>
     </message>
     <message>
         <source>Also uses %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Används även av %1</translation>
     </message>
     <message>
         <source>Revert Color</source>
-        <translation type="unfinished"></translation>
+        <translation>Återställ färgen</translation>
     </message>
     <message>
         <source>auto %1</source>
-        <translation type="unfinished"></translation>
+        <translation>automatiskt värde: %1</translation>
     </message>
     <message>
         <source>auto row background</source>
-        <translation type="unfinished"></translation>
+        <translation>automatisk radbakgrund</translation>
     </message>
     <message>
         <source>Choose %1 (%2)</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj %1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -16595,551 +16612,551 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>ThemeDesignerDialog</name>
     <message>
         <source>Theme Designer</source>
-        <translation type="unfinished"></translation>
+        <translation>Temaredigerare</translation>
     </message>
     <message>
         <source>Themes</source>
-        <translation type="unfinished"></translation>
+        <translation>Teman</translation>
     </message>
     <message>
         <source>Bundled themes cannot be modified. Changes are saved as a new personal theme.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inbyggda teman kan inte ändras. Ändringar sparas som ett nytt personligt tema.</translation>
     </message>
     <message>
         <source>New…</source>
-        <translation type="unfinished">Ny …</translation>
+        <translation>Ny…</translation>
     </message>
     <message>
         <source>Copy…</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera…</translation>
     </message>
     <message>
         <source>Rename…</source>
-        <translation type="unfinished"></translation>
+        <translation>Byt namn…</translation>
     </message>
     <message>
         <source>Delete</source>
-        <translation type="unfinished">Ta bort</translation>
+        <translation>Ta bort</translation>
     </message>
     <message>
         <source>Import…</source>
-        <translation type="unfinished">Importera …</translation>
+        <translation>Importera…</translation>
     </message>
     <message>
         <source>Export…</source>
-        <translation type="unfinished">Exportera …</translation>
+        <translation>Exportera…</translation>
     </message>
     <message>
         <source>Personal themes folder:</source>
-        <translation type="unfinished"></translation>
+        <translation>Mapp för personliga teman:</translation>
     </message>
     <message>
         <source>Open the folder in the file manager</source>
-        <translation type="unfinished"></translation>
+        <translation>Öppna mappen i filhanteraren</translation>
     </message>
     <message>
         <source>Name:</source>
-        <translation type="unfinished">Namn:</translation>
+        <translation>Namn:</translation>
     </message>
     <message>
         <source>Author:</source>
-        <translation type="unfinished">Upphovsperson:</translation>
+        <translation>Författare:</translation>
     </message>
     <message>
         <source>Description:</source>
-        <translation type="unfinished">Beskrivning:</translation>
+        <translation>Beskrivning:</translation>
     </message>
     <message>
         <source>Appearance:</source>
-        <translation type="unfinished"></translation>
+        <translation>Utseende:</translation>
     </message>
     <message>
         <source>Light</source>
-        <translation type="unfinished">Ljust</translation>
+        <translation>Ljust</translation>
     </message>
     <message>
         <source>Dark</source>
-        <translation type="unfinished">Mörkt</translation>
+        <translation>Mörkt</translation>
     </message>
     <message>
         <source>side to edit and preview</source>
-        <translation type="unfinished"></translation>
+        <translation>sida att redigera och förhandsgranska</translation>
     </message>
     <message>
         <source>Colors</source>
-        <translation type="unfinished"></translation>
+        <translation>Färger</translation>
     </message>
     <message>
         <source>Fonts</source>
-        <translation type="unfinished">Teckensnitt</translation>
+        <translation>Teckensnitt</translation>
     </message>
     <message>
         <source>Default values use the platform fonts and are not written to the file, so the theme stays portable.</source>
-        <translation type="unfinished"></translation>
+        <translation>Standardvärden använder plattformens teckensnitt och sparas inte i filen, så temat förblir portabelt.</translation>
     </message>
     <message>
         <source>Family:</source>
-        <translation type="unfinished"></translation>
+        <translation>Teckensnittsfamilj:</translation>
     </message>
     <message>
         <source>Size:</source>
-        <translation type="unfinished">Storlek:</translation>
+        <translation>Storlek:</translation>
     </message>
     <message>
         <source>Sample:</source>
-        <translation type="unfinished"></translation>
+        <translation>Exempel:</translation>
     </message>
     <message>
         <source>Packets: 9 · Displayed: 9 (100.0%)</source>
-        <translation type="unfinished"></translation>
+        <translation>Paket: 9 · Visade: 9 (100,0 %)</translation>
     </message>
     <message>
         <source>Example GIF query packets have jumbo window sizes 0123456789</source>
-        <translation type="unfinished"></translation>
+        <translation>Exempelförfrågningspaket för GIF har mycket stora fönsterstorlekar 0123456789</translation>
     </message>
     <message>
         <source>Code</source>
-        <translation type="unfinished"></translation>
+        <translation>Kod</translation>
     </message>
     <message>
         <source>Compare with:</source>
-        <translation type="unfinished"></translation>
+        <translation>Jämför med:</translation>
     </message>
     <message>
         <source>Previous Change</source>
-        <translation type="unfinished"></translation>
+        <translation>Föregående ändring</translation>
     </message>
     <message>
         <source>Next Change</source>
-        <translation type="unfinished"></translation>
+        <translation>Nästa ändring</translation>
     </message>
     <message>
         <source>Copy to Clipboard</source>
-        <translation type="unfinished">Kopiera till urklipp</translation>
+        <translation>Kopiera till urklipp</translation>
     </message>
     <message>
         <source>Welcome Page</source>
-        <translation type="unfinished">Välkomstsida</translation>
+        <translation>Välkomstsida</translation>
     </message>
     <message>
         <source>Packet List</source>
-        <translation type="unfinished">Paketlista</translation>
+        <translation>Paketlista</translation>
     </message>
     <message>
         <source>Help</source>
-        <translation type="unfinished"></translation>
+        <translation>Hjälp</translation>
     </message>
     <message>
         <source>Revert</source>
-        <translation type="unfinished"></translation>
+        <translation>Återställ</translation>
     </message>
     <message>
         <source>Use Theme</source>
-        <translation type="unfinished"></translation>
+        <translation>Använd tema</translation>
     </message>
     <message>
         <source>Save</source>
-        <translation type="unfinished">Spara</translation>
+        <translation>Spara</translation>
     </message>
     <message>
         <source>Close</source>
-        <translation type="unfinished">Stäng</translation>
+        <translation>Stäng</translation>
     </message>
     <message>
         <source>%1 Copy</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 kopia</translation>
     </message>
     <message>
         <source>Copy Theme</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera tema</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Kopiera</translation>
+        <translation>Kopiera</translation>
     </message>
     <message>
         <source>Save Theme As</source>
-        <translation type="unfinished"></translation>
+        <translation>Spara tema som</translation>
     </message>
     <message>
         <source>New Theme</source>
-        <translation type="unfinished"></translation>
+        <translation>Nytt tema</translation>
     </message>
     <message>
         <source>Create</source>
-        <translation type="unfinished"></translation>
+        <translation>Skapa</translation>
     </message>
     <message>
         <source>Rename Theme</source>
-        <translation type="unfinished"></translation>
+        <translation>Byt namn på tema</translation>
     </message>
     <message>
         <source>Rename</source>
-        <translation type="unfinished"></translation>
+        <translation>Byt namn</translation>
     </message>
     <message>
         <source>%1 (bundled)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 (inbyggt)</translation>
     </message>
     <message>
         <source>Import Theme</source>
-        <translation type="unfinished"></translation>
+        <translation>Importera tema</translation>
     </message>
     <message>
         <source>&quot;%1&quot; could not be imported.</source>
-        <translation type="unfinished"></translation>
+        <translation>”%1” kunde inte importeras.</translation>
     </message>
     <message>
         <source>Your monospace font preference on the Fonts page (%1) overrides the theme&apos;s monospace font, so this setting only applies where that preference is not set. The Packet List sample shows the theme&apos;s font, the Lua Code sample your preference.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inställningen för teckensnittet med fast breddsteg på sidan Teckensnitt (%1) åsidosätter temats teckensnitt med fast breddsteg. Temats teckensnitt används därför bara där inställningen saknas. Exemplet Paketlista visar temats teckensnitt, medan Lua-kod visar ditt val.</translation>
     </message>
     <message>
         <source>Lua Code</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-kod</translation>
     </message>
     <message>
         <source>Save the theme (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Spara temat (%1)</translation>
     </message>
     <message>
         <source>Bundled</source>
-        <translation type="unfinished"></translation>
+        <translation>Inbyggt</translation>
     </message>
     <message>
         <source>Personal</source>
-        <translation type="unfinished">Personlig</translation>
+        <translation>Personligt</translation>
     </message>
     <message>
         <source>No personal themes yet</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga personliga teman ännu</translation>
     </message>
     <message>
         <source>The theme &quot;%1&quot; could not be loaded.</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat ”%1” kunde inte läsas in.</translation>
     </message>
     <message>
         <source>Bundled with Wireshark, read-only</source>
-        <translation type="unfinished"></translation>
+        <translation>Inbyggt med Wireshark, skrivskyddat</translation>
     </message>
     <message>
         <source>Personal theme, %1.jsonc</source>
-        <translation type="unfinished"></translation>
+        <translation>Personligt tema, %1.jsonc</translation>
     </message>
     <message>
         <source>The theme &quot;%1&quot; has unsaved changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat ”%1” har osparade ändringar.</translation>
     </message>
     <message>
         <source>Platform default</source>
-        <translation type="unfinished"></translation>
+        <translation>Plattformens standardvärde</translation>
     </message>
     <message>
         <source>%1 (not installed)</source>
-        <translation type="unfinished">%1 (inte installerat)</translation>
+        <translation>%1 (inte installerat)</translation>
     </message>
     <message>
         <source>Default</source>
-        <translation type="unfinished">Standard</translation>
+        <translation>Standard</translation>
     </message>
     <message>
         <source>%1 pt</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 pt</translation>
     </message>
     <message>
         <source>Revert Font</source>
-        <translation type="unfinished"></translation>
+        <translation>Återställ teckensnittet</translation>
     </message>
     <message>
         <source>Regular font</source>
-        <translation type="unfinished"></translation>
+        <translation>Normalt teckensnitt</translation>
     </message>
     <message>
         <source>Monospace font</source>
-        <translation type="unfinished">Fastbreddsteckensnitt</translation>
+        <translation>Teckensnitt med fast breddsteg</translation>
     </message>
     <message>
         <source>Saved file</source>
-        <translation type="unfinished"></translation>
+        <translation>Sparad fil</translation>
     </message>
     <message>
         <source>%1 changed, %2 added, %3 removed</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 ändrade, %2 tillagda, %3 borttagna</translation>
     </message>
     <message>
         <source>Not valid: %1 is not a color. The theme cannot be saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ogiltigt: %1 är inte en färg. Temat kan inte sparas.</translation>
     </message>
     <message>
         <source>Not valid: %1 is required. The theme cannot be saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ogiltigt: %1 är obligatoriskt. Temat kan inte sparas.</translation>
     </message>
     <message>
         <source>Not valid: the file does not read back unchanged. The theme cannot be saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ogiltigt: filen kunde inte läsas tillbaka oförändrad. Temat kan inte sparas.</translation>
     </message>
     <message>
         <source>Valid. Parses with the theme parser and reads back unchanged.</source>
-        <translation type="unfinished"></translation>
+        <translation>Giltigt. Temat kan tolkas och läsas tillbaka oförändrat.</translation>
     </message>
     <message>
         <source>1 color is not valid. Fix it to save.</source>
-        <translation type="unfinished"></translation>
+        <translation>En färg är ogiltig. Korrigera den för att spara.</translation>
     </message>
     <message>
         <source>%1 colors are not valid. Fix them to save.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 färger är ogiltiga. Korrigera dem för att spara.</translation>
     </message>
     <message>
         <source>%1 edited, %2 changed as a consequence. Not saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 redigerades, %2 ändrades som följd. Inte sparat.</translation>
     </message>
     <message>
         <source>Loaded with problems. Saving rewrites the file without the invalid entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inläst med problem. Vid en ny sparning skrivs filen om utan de ogiltiga posterna.</translation>
     </message>
     <message>
         <source>Bundled theme, no changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inbyggt tema, inga ändringar.</translation>
     </message>
     <message>
         <source>No unsaved changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga osparade ändringar.</translation>
     </message>
     <message>
         <source>Save As…</source>
-        <translation type="unfinished"></translation>
+        <translation>Spara som…</translation>
     </message>
     <message>
         <source>Save the theme first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Spara temat först.</translation>
     </message>
     <message>
         <source>Not a theme color.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inte en temafärg.</translation>
     </message>
     <message>
         <source>Links have no color of their own; they follow %1.</source>
-        <translation type="unfinished"></translation>
+        <translation>Länkar har ingen egen färg; de följer %1.</translation>
     </message>
     <message>
         <source>Cleared the color filter to show %1.</source>
-        <translation type="unfinished"></translation>
+        <translation>Färgfiltret rensades för att visa %1.</translation>
     </message>
     <message>
         <source>Not a theme color</source>
-        <translation type="unfinished"></translation>
+        <translation>Inte en temafärg</translation>
     </message>
     <message>
         <source>%1  %2</source>
         <extracomment>Theme Designer sample context menu entry: the part a color paints (Text, Background, Border, Link text), then the color name.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1  %2</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (links follow it) · %2</source>
         <extracomment>Tooltip over a Theme Designer sample: color name, then the part it paints.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (länkar följer den) · %2</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; · %2</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;b&gt;%1&lt;/b&gt; · %2</translation>
     </message>
     <message>
         <source>Click to select it in Colors. Right-click for all colors here.</source>
-        <translation type="unfinished"></translation>
+        <translation>Klicka för att markera den under Färger. Högerklicka för att visa alla färger här.</translation>
     </message>
     <message>
         <source>The personal themes folder is not available, so the theme cannot be saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mappen för personliga teman är inte tillgänglig, så temat kan inte sparas.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is the name of a bundled theme, so the theme cannot be saved under it.</source>
-        <translation type="unfinished"></translation>
+        <translation>”%1” är namnet på ett inbyggt tema, så temat kan inte sparas med det namnet.</translation>
     </message>
     <message>
         <source>The theme does not read back unchanged, so it was not saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat kan inte läsas tillbaka oförändrat, så det sparades inte.</translation>
     </message>
     <message>
         <source>The theme could not be saved to %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat kunde inte sparas i %1: %2</translation>
     </message>
     <message>
         <source>The saved file %1 does not load as a theme.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den sparade filen %1 läses inte in som ett tema.</translation>
     </message>
     <message>
         <source>The theme has changes that cannot be saved. Fix or revert them before renaming it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat har ändringar som inte kan sparas. Åtgärda eller återställ dem innan du byter namn på det.</translation>
     </message>
     <message>
         <source>The theme was saved as %1, but the old file %2 could not be removed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat sparades som %1, men den gamla filen %2 kunde inte tas bort.</translation>
     </message>
     <message>
         <source>Delete the theme &quot;%1&quot;?</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort temat ”%1”?</translation>
     </message>
     <message>
         <source>The file %1 is removed. This cannot be undone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Filen %1 tas bort. Det går inte att ångra.</translation>
     </message>
     <message>
         <source>The file %1 could not be removed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Filen %1 kunde inte tas bort.</translation>
     </message>
     <message>
         <source>Theme files (*.jsonc *.json)</source>
-        <translation type="unfinished"></translation>
+        <translation>Temafiler (*.jsonc *.json)</translation>
     </message>
     <message>
         <source>The file is larger than 1 MiB.</source>
-        <translation type="unfinished"></translation>
+        <translation>Filen är större än 1 MiB.</translation>
     </message>
     <message>
         <source>The file could not be read: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Filen kunde inte läsas: %1</translation>
     </message>
     <message>
         <source>The file is not a theme.</source>
-        <translation type="unfinished"></translation>
+        <translation>Filen är inte en temafil.</translation>
     </message>
     <message>
         <source>Imported.</source>
-        <translation type="unfinished"></translation>
+        <translation>Importerad.</translation>
     </message>
     <message>
         <source>Imported with 1 note.</source>
-        <translation type="unfinished"></translation>
+        <translation>Importerad med 1 anmärkning.</translation>
     </message>
     <message>
         <source>Imported with %1 notes.</source>
-        <translation type="unfinished"></translation>
+        <translation>Importerad med %1 anmärkningar.</translation>
     </message>
     <message>
         <source>Export Theme</source>
-        <translation type="unfinished"></translation>
+        <translation>Exportera tema</translation>
     </message>
     <message>
         <source>The theme could not be exported to %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat kunde inte exporteras till %1: %2</translation>
     </message>
 </context>
 <context>
     <name>ThemeImportErrorDialog</name>
     <message>
         <source>Nothing was copied to your personal themes. Imported files are limited in size and may only contain meta data, colors and fonts.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga filer kopierades till dina personliga teman. Importerade filer har en storleksgräns och får bara innehålla metadata, färger och teckensnitt.</translation>
     </message>
 </context>
 <context>
     <name>ThemeLuaCodePreview</name>
     <message>
         <source>Save Image As…</source>
-        <translation type="unfinished">Spara bild som…</translation>
+        <translation>Spara bild som…</translation>
     </message>
 </context>
 <context>
     <name>ThemeManager</name>
     <message>
         <source>Theme &quot;%1&quot; not found.</source>
-        <translation type="unfinished"></translation>
+        <translation>Temat ”%1” hittades inte.</translation>
     </message>
 </context>
 <context>
     <name>ThemeNameDialog</name>
     <message>
         <source>Copy of:</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopia av:</translation>
     </message>
     <message>
         <source>Name:</source>
-        <translation type="unfinished">Namn:</translation>
+        <translation>Namn:</translation>
     </message>
     <message>
         <source>File name:</source>
-        <translation type="unfinished"></translation>
+        <translation>Filnamn:</translation>
     </message>
     <message>
         <source>Folder:</source>
-        <translation type="unfinished"></translation>
+        <translation>Mapp:</translation>
     </message>
     <message>
         <source>The file name is made from the name. A name already used by a bundled or personal theme gets a number appended.</source>
-        <translation type="unfinished"></translation>
+        <translation>Filnamnet skapas utifrån namnet. Om ett inbyggt eller personligt tema redan har samma namn läggs ett nummer till.</translation>
     </message>
 </context>
 <context>
     <name>ThemeParser</name>
     <message>
         <source>Could not open &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att öppna ”%1”.</translation>
     </message>
     <message>
         <source>Line %1, column %2: %3</source>
-        <translation type="unfinished"></translation>
+        <translation>Rad %1, kolumn %2: %3</translation>
     </message>
     <message>
         <source>missing required section &quot;%1&quot;</source>
-        <translation type="unfinished"></translation>
+        <translation>saknar obligatoriskt avsnitt ”%1”</translation>
     </message>
     <message>
         <source>unknown section &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>okänt avsnitt ”%1”.</translation>
     </message>
     <message>
         <source>Line %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Rad %1: %2</translation>
     </message>
     <message>
         <source>%1.%2: &quot;%3&quot; is not a color.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1.%2: ”%3” är inte en färg.</translation>
     </message>
     <message>
         <source>%1: only one side set, the other side uses the same value.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1: endast den ena sidan är angiven; den andra får samma värde.</translation>
     </message>
     <message>
         <source>%1.%2: not a color pair.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1.%2: inte ett färgpar.</translation>
     </message>
     <message>
         <source>%1.%2: unknown color, skipped.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1.%2: okänd färg, ignoreras.</translation>
     </message>
     <message>
         <source>%1: missing required color &quot;%2&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1: den obligatoriska färgen ”%2” saknas.</translation>
     </message>
 </context>
 <context>
     <name>ThemePreviewPick</name>
     <message>
         <source>Link text</source>
-        <translation type="unfinished"></translation>
+        <translation>Länktext</translation>
     </message>
     <message>
         <source>Text</source>
-        <translation type="unfinished"></translation>
+        <translation>Text</translation>
     </message>
     <message>
         <source>Border</source>
-        <translation type="unfinished"></translation>
+        <translation>Kant</translation>
     </message>
     <message>
         <source>Background</source>
-        <translation type="unfinished">Bakgrund</translation>
+        <translation>Bakgrund</translation>
     </message>
     <message>
         <source>Save Theme Preview</source>
-        <translation type="unfinished"></translation>
+        <translation>Spara temaförhandsvisning</translation>
     </message>
     <message>
         <source>PNG Image (*.png)</source>
-        <translation type="unfinished">PNG-bild (*.png)</translation>
+        <translation>PNG-bild (*.png)</translation>
     </message>
     <message>
         <source>Could not write the image to &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att skriva bilden till ”%1”.</translation>
     </message>
 </context>
 <context>
@@ -17201,613 +17218,613 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>ThemeTokenHandler</name>
     <message>
         <source>accent.info at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.info med 40 % opacitet</translation>
     </message>
     <message>
         <source>accent.success at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success med 40 % opacitet</translation>
     </message>
     <message>
         <source>accent.warning at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.warning med 40 % opacitet</translation>
     </message>
     <message>
         <source>accent.error at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.error med 40 % opacitet</translation>
     </message>
     <message>
         <source>black or white on expert.comment</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt på expert.comment</translation>
     </message>
     <message>
         <source>palette.base 30% toward brand.primary</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 30 % mot brand.primary</translation>
     </message>
     <message>
         <source>palette.window 40% toward brand.primary</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.window 40 % mot brand.primary</translation>
     </message>
     <message>
         <source>brand.primary 65% darker</source>
-        <translation type="unfinished"></translation>
+        <translation>brand.primary 65 % mörkare</translation>
     </message>
     <message>
         <source>palette.base 50% toward palette.windowText</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 50 % mot palette.windowText</translation>
     </message>
     <message>
         <source>palette.base 40% toward palette.windowText</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 40 % mot palette.windowText</translation>
     </message>
     <message>
         <source>black or white on packets.selection, kept readable on it</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt på packets.selection med bibehållen läsbarhet</translation>
     </message>
     <message>
         <source>black or white on packets.inactive, kept readable on it</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt på packets.inactive med bibehållen läsbarhet</translation>
     </message>
     <message>
         <source>black or white on packets.marked, kept readable on it</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt på packets.marked med bibehållen läsbarhet</translation>
     </message>
     <message>
         <source>palette.base 40% toward accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 40 % mot accent.error</translation>
     </message>
     <message>
         <source>palette.base 40% toward brand.primary</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 40 % mot brand.primary</translation>
     </message>
     <message>
         <source>accent.error 30% darker (light) / 50% lighter (dark)</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.error 30 % mörkare (ljust tema) / 50 % ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>brand.primary 30% darker (light) / 50% lighter (dark)</source>
-        <translation type="unfinished"></translation>
+        <translation>brand.primary 30 % mörkare (ljust tema) / 50 % ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.success</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 33 % mot accent.success</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.success, moved until black or white text is readable on it</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 33 % mot accent.success, justerad tills svart eller vit text är läsbar mot den</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 33 % mot accent.error</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.error, moved until black or white text is readable on it</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 33 % mot accent.error, justerad tills svart eller vit text är läsbar mot den</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.warning</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 33 % mot accent.warning</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.warning, moved until black or white text is readable on it</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 33 % mot accent.warning, justerad tills svart eller vit text är läsbar mot den</translation>
     </message>
     <message>
         <source>palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base</translation>
     </message>
     <message>
         <source>palette.text 50% toward palette.base, lifted to the large text ratio on filter.busy</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.text 50 % mot palette.base, justerad för att nå kontrastförhållandet för stor text på filter.busy</translation>
     </message>
     <message>
         <source>accent.info</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.info</translation>
     </message>
     <message>
         <source>accent.success</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success</translation>
     </message>
     <message>
         <source>accent.warning</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.warning</translation>
     </message>
     <message>
         <source>accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.error</translation>
     </message>
     <message>
         <source>palette.mid</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.mid</translation>
     </message>
     <message>
         <source>fixed code editor default</source>
-        <translation type="unfinished"></translation>
+        <translation>Fast standardfärg för kodredigeraren</translation>
     </message>
     <message>
         <source>palette.mid, kept readable on palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.mid med läsbar kontrast mot palette.base</translation>
     </message>
     <message>
         <source>accent.success 30% darker (light) / lighter (dark)</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 30 % mörkare (ljust tema) / ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>accent.info 30% darker (light) / lighter (dark)</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.info 30 % mörkare (ljust tema) / ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>palette.highlight 40% darker, kept apart from palette.window and readable under HeaderText</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.highlight 40 % mörkare, tillräckligt åtskild från palette.window och läsbar mot HeaderText</translation>
     </message>
     <message>
         <source>palette.highlightedText if readable on HeaderBackground, else black or white</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.highlightedText om den är läsbar mot HeaderBackground, annars svart eller vitt</translation>
     </message>
     <message>
         <source>HeaderText 25% toward HeaderBackground, kept at the large text ratio (readable text ratio in high contrast)</source>
-        <translation type="unfinished"></translation>
+        <translation>HeaderText 25 % mot HeaderBackground, med kontrast för stor text (läsbar kontrast i högkontrastläge)</translation>
     </message>
     <message>
         <source>brand.primary, kept readable on palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>brand.primary med läsbar kontrast mot palette.base</translation>
     </message>
     <message>
         <source>palette.mid, kept at the non-text ratio to palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.mid med kontrastförhållandet för grafik mot palette.base</translation>
     </message>
     <message>
         <source>ControlBorder</source>
-        <translation type="unfinished"></translation>
+        <translation>ControlBorder</translation>
     </message>
     <message>
         <source>palette.base 53% toward palette.mid, kept at the divider ratio to palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 53 % mot palette.mid, med kontrastförhållandet för avdelare mot palette.base</translation>
     </message>
     <message>
         <source>palette.text 40% toward palette.base, kept readable on palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.text 40 % mot palette.base, med läsbar kontrast mot palette.base</translation>
     </message>
     <message>
         <source>palette.base 16% (light) / 22% (dark) toward accent.success</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 16 % (ljust tema) / 22 % (mörkt tema) mot accent.success</translation>
     </message>
     <message>
         <source>palette.base 16% (light) / 30% (dark) toward accent.info</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 16 % (ljust tema) / 30 % (mörkt tema) mot accent.info</translation>
     </message>
     <message>
         <source>palette.base 10% (light) / 22% (dark) toward accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 10 % (ljust tema) / 22 % (mörkt tema) mot accent.error</translation>
     </message>
     <message>
         <source>palette.base 10% (light) / 22% (dark) toward accent.info</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 10 % (ljust tema) / 22 % (mörkt tema) mot accent.info</translation>
     </message>
     <message>
         <source>palette.base 45% toward accent.info</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 45 % mot accent.info</translation>
     </message>
     <message>
         <source>palette.base 8% (light) / 22% (dark) toward accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 8 % (ljust tema) / 22 % (mörkt tema) mot accent.error</translation>
     </message>
     <message>
         <source>palette.base 50% toward accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base 50 % mot accent.error</translation>
     </message>
     <message>
         <source>palette.alternateBase when set, else palette.base; in dark mode kept at the dark card surface ratio to palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.alternateBase om angivet, annars palette.base; i mörkt läge justerad till kontrastförhållandet för mörka kortytor mot palette.base</translation>
     </message>
     <message>
         <source>border.separator, kept at the divider ratio to CardBackground</source>
-        <translation type="unfinished"></translation>
+        <translation>border.separator, justerad efter avdelarens kontrastförhållande till CardBackground</translation>
     </message>
     <message>
         <source>border.separator, kept at the divider ratio to OverlayCardBackground</source>
-        <translation type="unfinished"></translation>
+        <translation>border.separator, justerad efter avdelarens kontrastförhållande till OverlayCardBackground</translation>
     </message>
     <message>
         <source>SectionHeader, kept readable on CardBackground</source>
-        <translation type="unfinished"></translation>
+        <translation>SectionHeader med läsbar kontrast mot CardBackground</translation>
     </message>
     <message>
         <source>SectionHeaderHover, kept readable on CardBackground</source>
-        <translation type="unfinished"></translation>
+        <translation>SectionHeaderHover med läsbar kontrast mot CardBackground</translation>
     </message>
     <message>
         <source>the palette link color, kept readable on CardBackground and on CardLinkHover</source>
-        <translation type="unfinished"></translation>
+        <translation>palettens länkfärg med läsbar kontrast mot CardBackground och CardLinkHover</translation>
     </message>
     <message>
         <source>hover fill of palette.highlight on CardBackground, moved until CardLink reads on it</source>
-        <translation type="unfinished"></translation>
+        <translation>fyllningsfärg vid hovring med palette.highlight mot CardBackground, justerad tills CardLink är läsbar mot den</translation>
     </message>
     <message>
         <source>palette.highlight, kept readable on CardBackground</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.highlight med läsbar kontrast mot CardBackground</translation>
     </message>
     <message>
         <source>the lighter of palette.base and CardBackground</source>
-        <translation type="unfinished"></translation>
+        <translation>den ljusare av palette.base och CardBackground</translation>
     </message>
     <message>
         <source>black or white on accent.success</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.success</translation>
     </message>
     <message>
         <source>black or white on accent.warning</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.warning</translation>
     </message>
     <message>
         <source>black or white on accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.error</translation>
     </message>
     <message>
         <source>black or white on accent.info</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.info</translation>
     </message>
     <message>
         <source>black or white on filter.valid</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt med läsbar kontrast mot filter.valid</translation>
     </message>
     <message>
         <source>black or white on filter.invalid</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt med läsbar kontrast mot filter.invalid</translation>
     </message>
     <message>
         <source>black or white on filter.deprecated</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt med läsbar kontrast mot filter.deprecated</translation>
     </message>
     <message>
         <source>accent.success 60% darker</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 60 % mörkare</translation>
     </message>
     <message>
         <source>accent.success at 20% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success med 20 % opacitet</translation>
     </message>
     <message>
         <source>accent.success 50% lighter</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 50 % ljusare</translation>
     </message>
     <message>
         <source>accent.success 70% lighter</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 70 % ljusare</translation>
     </message>
     <message>
         <source>accent.success 30% lighter</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 30 % ljusare</translation>
     </message>
     <message>
         <source>accent.success 20% darker</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 20 % mörkare</translation>
     </message>
     <message>
         <source>accent.success 8% darker</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 8 % mörkare</translation>
     </message>
     <message>
         <source>accent.success 16% darker</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 16 % mörkare</translation>
     </message>
     <message>
         <source>accent.success 40% darker</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success 40 % mörkare</translation>
     </message>
     <message>
         <source>black or white faded toward UpdateButtonDisabledBg</source>
-        <translation type="unfinished"></translation>
+        <translation>svart eller vitt tonat mot UpdateButtonDisabledBg</translation>
     </message>
     <message>
         <source>hover tint on the update bar</source>
-        <translation type="unfinished"></translation>
+        <translation>färgton vid hovring på uppdateringsfältet</translation>
     </message>
     <message>
         <source>pressed tint on the update bar</source>
-        <translation type="unfinished"></translation>
+        <translation>färgton vid nedtryckning på uppdateringsfältet</translation>
     </message>
     <message>
         <source>accent.success, kept at the non-text ratio to UpdateBackground in high contrast</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success med kontrastförhållandet för grafik mot UpdateBackground i högkontrastläge</translation>
     </message>
     <message>
         <source>packets.selection when set, else brand.primary</source>
-        <translation type="unfinished"></translation>
+        <translation>packets.selection om angivet, annars brand.primary</translation>
     </message>
     <message>
         <source>packets.selectionText when palette.highlight is packets.selection, else black or white on palette.highlight, kept readable on it</source>
-        <translation type="unfinished"></translation>
+        <translation>packets.selectionText när palette.highlight är packets.selection, annars svart eller vitt med läsbar kontrast mot palette.highlight</translation>
     </message>
 </context>
 <context>
     <name>ThemeWelcomePreview</name>
     <message>
         <source>Release Notes</source>
-        <translation type="unfinished"></translation>
+        <translation>Versionsinformation</translation>
     </message>
     <message>
         <source>Download Update</source>
-        <translation type="unfinished">Ladda ner uppdatering</translation>
+        <translation>Ladda ned uppdateringen</translation>
     </message>
     <message>
         <source>Open</source>
-        <translation type="unfinished">Öppna</translation>
+        <translation>Öppna</translation>
     </message>
     <message>
         <source>Capture</source>
-        <translation type="unfinished"></translation>
+        <translation>Starta paketfångst</translation>
     </message>
     <message>
         <source>…using this filter:</source>
-        <translation type="unfinished">…med detta filter:</translation>
+        <translation>…med det här filtret:</translation>
     </message>
     <message>
         <source>tcp port 443</source>
-        <translation type="unfinished"></translation>
+        <translation>tcp port 443</translation>
     </message>
     <message>
         <source>5 interfaces</source>
-        <translation type="unfinished"></translation>
+        <translation>5 nätverksgränssnitt</translation>
     </message>
     <message>
         <source>Update available: %1 &lt;b&gt;&lt;span style=&quot;color:%2&quot;&gt;%3&lt;/span&gt;&lt;/b&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>Uppdatering tillgänglig: %1 &lt;b&gt;&lt;span style=&quot;color:%2&quot;&gt;%3&lt;/span&gt;&lt;/b&gt;</translation>
     </message>
     <message>
         <source>Save Image As…</source>
-        <translation type="unfinished">Spara bild som…</translation>
+        <translation>Spara bild som…</translation>
     </message>
 </context>
 <context>
     <name>ThemeWriter</name>
     <message>
         <source>Main brand hue: section header hover, link fallback, last selection fallback.</source>
-        <translation type="unfinished"></translation>
+        <translation>Huvudfärgton: färg vid hovring över avsnittsrubriker, reservfärg för länkar och sista reserv för markering.</translation>
     </message>
     <message>
         <source>Update bar, valid filter tint fallback, capture bookmark glyph.</source>
-        <translation type="unfinished"></translation>
+        <translation>Uppdateringsfältet, reservfärg för giltigt filter och bokmärkesikon i fångstfiltret.</translation>
     </message>
     <message>
         <source>Development Build badge, deprecated filter tint fallback.</source>
-        <translation type="unfinished"></translation>
+        <translation>Märke för utvecklingsversion, reservfärg för utfasat filter.</translation>
     </message>
     <message>
         <source>Invalid filter tint fallback, clear glyph, client stream text fallback.</source>
-        <translation type="unfinished"></translation>
+        <translation>Reservfärg för ogiltigt filter, rensningsikon och reservtext för klientströmmen.</translation>
     </message>
     <message>
         <source>Bookmark and apply glyphs, expert chat and note fallback.</source>
-        <translation type="unfinished"></translation>
+        <translation>Reservfärg för bokmärkesikoner, ikonen för att tillämpa filter samt expertchatt och expertanteckningar.</translation>
     </message>
     <message>
         <source>Expert item background without severity.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrundsfärg för expertpost utan allvarlighetsgrad.</translation>
     </message>
     <message>
         <source>Expert comment background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrundsfärg för expertkommentarer.</translation>
     </message>
     <message>
         <source>Expert chat background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrundsfärg för expertchatt.</translation>
     </message>
     <message>
         <source>Expert note background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrundsfärg för expertanteckningar.</translation>
     </message>
     <message>
         <source>Expert warning background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrundsfärg för expertvarningar.</translation>
     </message>
     <message>
         <source>Expert error background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrundsfärg för expertposter med allvarlighetsgrad Fel.</translation>
     </message>
     <message>
         <source>Text on expert backgrounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text på expertbakgrunder.</translation>
     </message>
     <message>
         <source>Selected packet row background; selection in other lists when palette.highlight is not set.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för markerat paket; markering i andra listor när palette.highlight inte är angivet.</translation>
     </message>
     <message>
         <source>Selected packet row text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text i markerad paketpost.</translation>
     </message>
     <message>
         <source>Selection background when the view has no focus.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för markering när vyn inte har fokus.</translation>
     </message>
     <message>
         <source>Inactive selection text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text för inaktiv markering.</translation>
     </message>
     <message>
         <source>Marked packet background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för markerade paket.</translation>
     </message>
     <message>
         <source>Marked packet text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text för markerade paket.</translation>
     </message>
     <message>
         <source>Ignored packet background. Auto: the normal row background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för ignorerade paket. Automatisk: radens vanliga bakgrund.</translation>
     </message>
     <message>
         <source>Ignored packet text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text för ignorerade paket.</translation>
     </message>
     <message>
         <source>Dimmed text for hidden items.</source>
-        <translation type="unfinished"></translation>
+        <translation>Dämpad text för dolda objekt.</translation>
     </message>
     <message>
         <source>Display filter background, valid expression.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för visningsfilter med giltigt uttryck.</translation>
     </message>
     <message>
         <source>Display filter background, invalid expression.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för visningsfilter med ogiltigt uttryck.</translation>
     </message>
     <message>
         <source>Display filter background, deprecated syntax.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för visningsfilter med utfasad syntax.</translation>
     </message>
     <message>
         <source>Capture filter background while compiling.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bakgrund för fångstfilter medan det kompileras.</translation>
     </message>
     <message>
         <source>Capture filter text while compiling.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text i fångstfilter medan det kompileras.</translation>
     </message>
     <message>
         <source>Bookmark glyph in the display filter.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bokmärkesikon i visningsfiltret.</translation>
     </message>
     <message>
         <source>Bookmark glyph in the capture filter.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bokmärkesikon i fångstfiltret.</translation>
     </message>
     <message>
         <source>Bookmark glyph when the filter matches a saved one.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bokmärkesikon när filtret matchar ett sparat filter.</translation>
     </message>
     <message>
         <source>Clear glyph.</source>
-        <translation type="unfinished"></translation>
+        <translation>Rensningsikon.</translation>
     </message>
     <message>
         <source>Apply glyph.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ikon för att tillämpa filtret.</translation>
     </message>
     <message>
         <source>Recent filters arrow at rest.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pilen för filterhistoriken i normalläge.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: bakgrund.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: plain text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: vanlig text.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: selection background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: markeringsbakgrund.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: selected text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: markerad text.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: line number gutter and current line background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: radnummerfält och bakgrund för aktuell rad.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: line numbers.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: radnummer.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: line the debugger is paused on; may be translucent.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: raden där felsökaren har pausats; kan vara halvgenomskinlig.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: string literals.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: strängliteraler.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: keywords (drawn bold).</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: nyckelord (visas i fetstil).</translation>
     </message>
     <message>
         <source>Lua Debugger editor: numbers.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: tal.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: built-in names such as self.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: inbyggda namn, till exempel self.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: names of called functions.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: namn på anropade funktioner.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: comments.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lua-felsökarens redigerare: kommentarer.</translation>
     </message>
     <message>
         <source>Follow Stream client background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Klientens bakgrund i Följ ström.</translation>
     </message>
     <message>
         <source>Follow Stream client text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Klientens text i Följ ström.</translation>
     </message>
     <message>
         <source>Follow Stream server background.</source>
-        <translation type="unfinished"></translation>
+        <translation>Serverns bakgrund i Följ ström.</translation>
     </message>
     <message>
         <source>Follow Stream server text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Serverns text i Följ ström.</translation>
     </message>
     <message>
         <source>Window background (QPalette::Window).</source>
-        <translation type="unfinished"></translation>
+        <translation>Fönsterbakgrund (QPalette::Window).</translation>
     </message>
     <message>
         <source>View background (lists, editors).</source>
-        <translation type="unfinished"></translation>
+        <translation>Vyernas bakgrund (listor och redigerare).</translation>
     </message>
     <message>
         <source>View text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text i vyer.</translation>
     </message>
     <message>
         <source>Window text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Fönstertext.</translation>
     </message>
     <message>
         <source>Alternate rows in lists and tables.</source>
-        <translation type="unfinished"></translation>
+        <translation>Varannan rad i listor och tabeller.</translation>
     </message>
     <message>
         <source>Mid gray: borders, section headers, separators.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mellangrå: kanter, avsnittsrubriker och avdelare.</translation>
     </message>
     <message>
         <source>Light bevel shade (QPalette::Midlight).</source>
-        <translation type="unfinished"></translation>
+        <translation>Ljusare reliefskugga (QPalette::Midlight).</translation>
     </message>
     <message>
         <source>Selection in all lists except the packet list; the welcome header and hover fills derive from it. Auto: packets.selection, else brand.primary.</source>
-        <translation type="unfinished"></translation>
+        <translation>Markering i alla listor utom paketlistan; välkomstsidans rubrik och fyllningsfärger vid hovring härleds från den. Automatisk: packets.selection, annars brand.primary.</translation>
     </message>
     <message>
         <source>Text on highlight, kept readable on it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Text på markering, med läsbar kontrast mot den.</translation>
     </message>
     <message>
         <source>QPalette::Accent (Qt 6.6 and later). Auto: brand.primary.</source>
-        <translation type="unfinished"></translation>
+        <translation>QPalette::Accent (Qt 6.6 och senare). Automatisk: brand.primary.</translation>
     </message>
     <message>
         <source>Frame of text fields. Auto: palette.mid, kept visible on palette.base.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ram runt textfält. Auto: palette.mid, hålls synlig mot palette.base.</translation>
     </message>
     <message>
         <source>Hairline dividers between cards and panes. Auto: palette.base mixed toward palette.mid.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tunna avdelare mellan kort och paneler. Auto: palette.base blandad mot palette.mid.</translation>
     </message>
     <message>
         <source>Could not create &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kunde inte skapa ”%1”.</translation>
     </message>
 </context>
 <context>
@@ -17839,7 +17856,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:small; font-style:italic;&quot;&gt;[YYYY-MM-DD] hh:mm:ss[.ddd] &lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:small; font-style:italic;&quot;&gt;[YYYY-MM-DD] hh:mm:ss[.ddd] &lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Undo all shifts</source>
@@ -18025,19 +18042,19 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade posterna.</translation>
     </message>
     <message>
         <source>Copy the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera de markerade posterna.</translation>
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta upp de markerade posterna.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta ned de markerade posterna.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -18068,19 +18085,19 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta bort de markerade posterna.</translation>
     </message>
     <message>
         <source>Copy the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kopiera de markerade posterna.</translation>
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta upp de markerade posterna.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Flytta ned de markerade posterna.</translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>
@@ -18452,11 +18469,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Summon the Shark</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalla fram hajen</translation>
     </message>
     <message>
         <source>Something lurks beneath the surface…</source>
-        <translation type="unfinished"></translation>
+        <translation>Något lurar under ytan…</translation>
     </message>
     <message numerus="yes">
         <source>%n interface(s) shown, %1 hidden</source>
@@ -18835,10 +18852,6 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <message>
         <source>&amp;About Wireshark</source>
         <translation>&amp;Om Wireshark</translation>
-    </message>
-    <message>
-        <source>Ask (Q&amp;&amp;A)</source>
-        <translation type="vanished">Fråga (F&amp;&amp;S)</translation>
     </message>
     <message>
         <source>Next Packet</source>
@@ -20383,11 +20396,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Theme D&amp;esigner…</source>
-        <translation type="unfinished"></translation>
+        <translation>Tema&amp;redigerare…</translation>
     </message>
     <message>
         <source>Create, copy, edit, import and export personal themes</source>
-        <translation type="unfinished"></translation>
+        <translation>Skapa, kopiera, redigera, importera och exportera personliga teman</translation>
     </message>
     <message>
         <source>MAP Summary</source>
@@ -20465,11 +20478,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Appearance Mode</source>
-        <translation type="unfinished"></translation>
+        <translation>Utseendeläge</translation>
     </message>
     <message>
         <source>Switch between the System, Light and Dark appearance modes</source>
-        <translation type="unfinished"></translation>
+        <translation>Växla mellan utseendelägena System, Ljust och Mörkt</translation>
     </message>
     <message>
         <source>TLS Keylog Launcher</source>
@@ -20839,15 +20852,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Appearance mode: Light. Click to switch to Dark.</source>
-        <translation type="unfinished"></translation>
+        <translation>Utseendeläge: Ljust. Klicka för att växla till Mörkt.</translation>
     </message>
     <message>
         <source>Appearance mode: Dark. Click to switch to System.</source>
-        <translation type="unfinished"></translation>
+        <translation>Utseendeläge: Mörkt. Klicka för att växla till System.</translation>
     </message>
     <message>
         <source>Appearance mode: System. Click to switch to Light.</source>
-        <translation type="unfinished"></translation>
+        <translation>Utseendeläge: System. Klicka för att växla till Ljust.</translation>
     </message>
     <message>
         <source>USB CDC Data</source>
