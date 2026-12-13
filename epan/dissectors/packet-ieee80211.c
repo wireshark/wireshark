@@ -9445,6 +9445,14 @@ allocation_duration_base_custom(char *result, uint32_t allocation_duration)
   snprintf(result, ITEM_LABEL_LENGTH, "%f [Seconds]", (temp_double / 1000000));
 }
 
+/* For 40 to 64 bit fields, whose formatters take a uint64_t. The masks
+ * of the fields that use this keep the value within 32 bits. */
+static void
+allocation_duration_base_custom_64(char *result, uint64_t value)
+{
+  allocation_duration_base_custom(result, (uint32_t)value);
+}
+
 static void
 extra_one_base_custom(char *result, uint32_t value)
 {
@@ -9458,8 +9466,9 @@ extra_one_mul_two_base_custom(char *result, uint32_t value)
 }
 
 static void
-rcpi_and_power_level_custom(char *result, uint8_t value)
+rcpi_and_power_level_custom(char *result, uint32_t raw_value)
 {
+  uint8_t value = (uint8_t)raw_value;
   /* 802.11-2016 section 9.4.2.38
      RCPI = |2 x (P + 110)| in steps of 0.5 dB */
 
@@ -9481,16 +9490,40 @@ sts_custom(char *result, uint32_t value)
   snprintf(result, ITEM_LABEL_LENGTH, "%u STS", value + 1);
 }
 
+/* For 40 to 64 bit fields, whose formatters take a uint64_t. The masks
+ * of the fields that use this keep the value within 32 bits. */
+static void
+sts_custom_64(char *result, uint64_t value)
+{
+  sts_custom(result, (uint32_t)value);
+}
+
 static void
 rep_custom(char *result, uint32_t value)
 {
   snprintf(result, ITEM_LABEL_LENGTH, "%u repetition%s (%u)", value + 1, plurality(value + 1, "", "s"), value);
 }
 
+/* For 40 to 64 bit fields, whose formatters take a uint64_t. The masks
+ * of the fields that use this keep the value within 32 bits. */
+static void
+rep_custom_64(char *result, uint64_t value)
+{
+  rep_custom(result, (uint32_t)value);
+}
+
 static void
 hundred_us_base_custom(char *result, uint32_t value)
 {
   snprintf(result, ITEM_LABEL_LENGTH, "%0.1f ms (%u)", ((double)value * 100 / 1000), value);
+}
+
+/* For 40 to 64 bit fields, whose formatters take a uint64_t. The masks
+ * of the fields that use this keep the value within 32 bits. */
+static void
+hundred_us_base_custom_64(char *result, uint64_t value)
+{
+  hundred_us_base_custom(result, (uint32_t)value);
 }
 
 static void
@@ -9501,14 +9534,23 @@ partial_tsf_custom(char *result, uint32_t value)
              unit_name_string_get_value(shifted, &units_microseconds), value);
 }
 
+/* For 40 to 64 bit fields, whose formatters take a uint64_t. The masks
+ * of the fields that use this keep the value within 32 bits. */
+static void
+partial_tsf_custom_64(char *result, uint64_t value)
+{
+  partial_tsf_custom(result, (uint32_t)value);
+}
+
 /*
  * We use this is displaying the ru allocation region.
  */
 static uint8_t global_he_trigger_bw;
 
 static void
-he_ru_allocation_base_custom(char *result, uint32_t ru_allocation)
+he_ru_allocation_base_custom(char *result, uint64_t raw_value)
 {
+  uint32_t ru_allocation = (uint32_t)raw_value;
   uint32_t tones = 0;
 
   switch (global_he_trigger_bw) {
@@ -9597,8 +9639,9 @@ he_ru_allocation_base_custom(char *result, uint32_t ru_allocation)
 }
 
 static void
-eht_ru_allocation_base_custom(char *result, uint32_t ru_allocation)
+eht_ru_allocation_base_custom(char *result, uint64_t raw_value)
 {
+  uint32_t ru_allocation = (uint32_t)raw_value;
   char *ru_str;
 
   /* TODO: check with PS160, B0 of RU allocation, BW */
@@ -16625,8 +16668,9 @@ static int * const s1g_sector_id_index_headers[] = {
 };
 
 static void
-s1g_sector_id_index_snr_custom(char *result, uint16_t snr)
+s1g_sector_id_index_snr_custom(char *result, uint32_t raw_value)
 {
+  uint16_t snr = (uint16_t)raw_value;
   switch (snr) {
   case 0:
     snprintf(result, ITEM_LABEL_LENGTH, "%s", "Less than or equal to -3dB");
@@ -19703,8 +19747,9 @@ rsn_gmcs_base_custom(char *result, uint32_t gmcs)
 }
 
 static void
-rsni_base_custom(char *result, uint8_t rsni)
+rsni_base_custom(char *result, uint32_t raw_value)
 {
+  uint8_t rsni = (uint8_t)raw_value;
   double temp_double;
 
   if (rsni < 255) {
@@ -19715,8 +19760,9 @@ rsni_base_custom(char *result, uint8_t rsni)
 }
 
 static void
-vht_tpe_custom(char *result, uint8_t txpwr)
+vht_tpe_custom(char *result, uint32_t raw_value)
 {
+  uint8_t txpwr = (uint8_t)raw_value;
   int8_t txpwr_db;
 
   txpwr_db = (int8_t)(txpwr);
@@ -19724,8 +19770,9 @@ vht_tpe_custom(char *result, uint8_t txpwr)
 }
 
 static void
-tpe_psd_custom(char *result, uint8_t txpwr)
+tpe_psd_custom(char *result, uint32_t raw_value)
 {
+  uint8_t txpwr = (uint8_t)raw_value;
   int8_t txpwr_db;
 
   txpwr_db = (int8_t)(txpwr);
@@ -19739,8 +19786,9 @@ tpe_psd_custom(char *result, uint8_t txpwr)
 }
 
 static void
-channel_number_custom(char *result, uint8_t channel_number)
+channel_number_custom(char *result, uint32_t raw_value)
 {
+  uint8_t channel_number = (uint8_t)raw_value;
   switch(channel_number){
     case 0:
       snprintf(result, ITEM_LABEL_LENGTH, "%u (iterative measurements on all supported channels in the specified Operating Class)", channel_number);
@@ -25476,8 +25524,9 @@ dissect_subchannel_selective_transmission(tvbuff_t *tvb, packet_info *pinfo _U_,
 }
 
 static void
-s1g_open_loop_link_margin_custom(char *result, uint8_t ollm_index)
+s1g_open_loop_link_margin_custom(char *result, uint32_t raw_value)
 {
+  uint8_t ollm_index = (uint8_t)raw_value;
   snprintf(result, ITEM_LABEL_LENGTH, "%3.1f dB",
                                         (-128.0 + ollm_index * 0.5));
 }
@@ -25510,8 +25559,9 @@ static const value_string s1g_raw_control_raw_type[] = {
 static uint8_t global_s1g_raw_type;
 
 static void
-s1g_raw_type_options_custom(char *result, uint8_t raw_type)
+s1g_raw_type_options_custom(char *result, uint32_t raw_value)
 {
+  uint8_t raw_type = (uint8_t)raw_value;
   switch (global_s1g_raw_type) {
   case 0x00:
     switch (raw_type) {
@@ -25567,8 +25617,9 @@ s1g_raw_type_options_custom(char *result, uint8_t raw_type)
   }
 }
 
-static void s1g_raw_slot_duration_custom(char *result, uint16_t slot_def)
+static void s1g_raw_slot_duration_custom(char *result, uint32_t raw_value)
 {
+  uint16_t slot_def = (uint16_t)raw_value;
   snprintf(result, ITEM_LABEL_LENGTH, "%u (%u uS)", slot_def, (500 + slot_def * 120));
 }
 
@@ -26054,8 +26105,9 @@ static const true_false_string relay_direction_tfs = {
 static unsigned relay_function_field;
 
 static void
-enable_relay_function_custom(char *result, uint8_t enable_relay_function)
+enable_relay_function_custom(char *result, uint32_t raw_value)
 {
+  uint8_t enable_relay_function = (uint8_t)raw_value;
   switch (relay_function_field & 0x03) {
   case 0x00: /* Relay Activation Mode == 0 && Direction == 0 */
     if (enable_relay_function)
@@ -26313,8 +26365,9 @@ dissect_pv1_probe_response_option(tvbuff_t *tvb, packet_info *pinfo _U_, proto_t
 }
 
 static void
-s1g_max_awake_duration_custom(char *result, uint16_t duration)
+s1g_max_awake_duration_custom(char *result, uint32_t raw_value)
 {
+  uint16_t duration = (uint16_t)raw_value;
   if (duration == 0)
     snprintf(result, ITEM_LABEL_LENGTH, "%s", "No limit applies");
   else
@@ -26322,8 +26375,9 @@ s1g_max_awake_duration_custom(char *result, uint16_t duration)
 }
 
 static void
-s1g_recovery_time_duration_custom(char *result, uint16_t duration)
+s1g_recovery_time_duration_custom(char *result, uint32_t raw_value)
 {
+  uint16_t duration = (uint16_t)raw_value;
   snprintf(result, ITEM_LABEL_LENGTH, "%d uS", (int)duration * 40);
 }
 
@@ -31226,24 +31280,27 @@ static const true_false_string aoa_reference_tfs = {
 };
 
 static void
-aoa_azimuth_custom(char *result, uint32_t aoa_azimuth)
+aoa_azimuth_custom(char *result, uint64_t raw_value)
 {
+  uint32_t aoa_azimuth = (uint32_t)raw_value;
   float az = aoa_azimuth * (360.0f / 2048.0f);
 
   snprintf(result, ITEM_LABEL_LENGTH, "%f7.3", az);
 }
 
 static void
-aoa_elevation_custom(char *result, uint32_t aoa_elevation)
+aoa_elevation_custom(char *result, uint64_t raw_value)
 {
+  uint32_t aoa_elevation = (uint32_t)raw_value;
   float el = (aoa_elevation - 512) * (180.0f / 1024.0f);
 
   snprintf(result, ITEM_LABEL_LENGTH, "%f7.3", el);
 }
 
 static void
-aoa_accuracy_custom(char *result, uint32_t aoa_accuracy)
+aoa_accuracy_custom(char *result, uint64_t raw_value)
 {
+  uint32_t aoa_accuracy = (uint32_t)raw_value;
   float ac = aoa_accuracy * (360.0f / 1024.0f);
 
   if (aoa_accuracy == 127) {
@@ -34873,8 +34930,9 @@ static const val64_string he_trigger_mac_padding_dur_vals[] = {
 };
 
 static void
-max_frag_msdus_base_custom(char *result, uint32_t max_frag_msdus_value)
+max_frag_msdus_base_custom(char *result, uint64_t raw_value)
 {
+  uint32_t max_frag_msdus_value = (uint32_t)raw_value;
   if (max_frag_msdus_value == 7)
     snprintf(result, ITEM_LABEL_LENGTH, "No restriction");
   else
@@ -39092,8 +39150,9 @@ static int * const he_trig_frm_bar_info_fields[] = {
 #define PE_DISAMBIGUITY 0x4
 
 static void
-ap_tx_power_custom(char *result, uint32_t ap_tx_power)
+ap_tx_power_custom(char *result, uint64_t raw_value)
 {
+  uint32_t ap_tx_power = (uint32_t)raw_value;
   if (ap_tx_power > 60)
     snprintf(result, ITEM_LABEL_LENGTH, "%s", "Reserved");
   else
@@ -39277,8 +39336,9 @@ static const char * const he_trigger_ru_allocation_region_values[] = {
  * Format the ru allocation region bit
  */
 static void
-he_trigger_ru_allocation_region_custom(char *result, uint32_t ru_alloc_val)
+he_trigger_ru_allocation_region_custom(char *result, uint64_t raw_value)
 {
+  uint32_t ru_alloc_val = (uint32_t)raw_value;
   if (global_he_trigger_bw == 3) {
     snprintf(result, ITEM_LABEL_LENGTH, "%s",
       he_trigger_ru_allocation_region_values[ru_alloc_val & 0x01]);
@@ -39288,8 +39348,9 @@ he_trigger_ru_allocation_region_custom(char *result, uint32_t ru_alloc_val)
 }
 
 static void
-he_trigger_minus_one_custom(char *result, unsigned ss_alloc_value)
+he_trigger_minus_one_custom(char *result, uint64_t raw_value)
 {
+  unsigned ss_alloc_value = (unsigned)raw_value;
   snprintf(result, ITEM_LABEL_LENGTH, "%d", ss_alloc_value + 1);
 }
 
@@ -39472,8 +39533,9 @@ dissect_ieee80211_ranging_trigger_variant(proto_tree *tree, tvbuff_t *tvb,
  *  rest are reserved.
  */
 static void
-target_rssi_base_custom(char *result, uint32_t target_rssi)
+target_rssi_base_custom(char *result, uint64_t raw_value)
 {
+  uint32_t target_rssi = (uint32_t)raw_value;
   if (target_rssi <= 90) {
     snprintf(result, ITEM_LABEL_LENGTH, "%ddBm", -110 + target_rssi);
   } else if (target_rssi == 127) {
@@ -45443,7 +45505,7 @@ proto_register_ieee80211(void)
 
     {&hf_ieee80211_ff_alloc_duration,
      {"Allocation Duration", "wlan.dynamic_allocation.alloc_duration",
-      FT_UINT40, BASE_CUSTOM, CF_FUNC(allocation_duration_base_custom), 0x7FFF800000,
+      FT_UINT40, BASE_CUSTOM, CF_FUNC(allocation_duration_base_custom_64), 0x7FFF800000,
       NULL, HFILL }},
 
     {&hf_ieee80211_ff_b39,
@@ -47551,12 +47613,12 @@ proto_register_ieee80211(void)
 
     {&hf_ieee80211_tag_ranging_max_i2r_repetition,
      {"Max I2R Repetition", "wlan.ranging.max_i2r_repetition",
-      FT_UINT56, BASE_CUSTOM, CF_FUNC(rep_custom), GENMASK(26, 24),
+      FT_UINT56, BASE_CUSTOM, CF_FUNC(rep_custom_64), GENMASK(26, 24),
       NULL, HFILL }},
 
     {&hf_ieee80211_tag_ranging_max_r2i_repetition,
      {"Max R2I Repetition", "wlan.ranging.max_r2i_repetition",
-      FT_UINT56, BASE_CUSTOM, CF_FUNC(rep_custom), GENMASK(29, 27),
+      FT_UINT56, BASE_CUSTOM, CF_FUNC(rep_custom_64), GENMASK(29, 27),
       NULL, HFILL }},
 
     {&hf_ieee80211_tag_ranging_reserved1,
@@ -47571,12 +47633,12 @@ proto_register_ieee80211(void)
 
     {&hf_ieee80211_tag_ranging_max_r2i_sts_le_80_mhz,
      {"Max R2I STS <= 80 MHz", "wlan.ranging.max_r2i_sts_le_80_mhz",
-      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom), GENMASK64(34, 32),
+      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom_64), GENMASK64(34, 32),
       NULL, HFILL }},
 
     {&hf_ieee80211_tag_ranging_max_r2i_sts_gt_80_mhz,
      {"Max R2I STS > 80 MHz", "wlan.ranging.max_r2i_sts_gt_80_mhz",
-      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom), GENMASK64(37, 35),
+      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom_64), GENMASK64(37, 35),
       NULL, HFILL }},
 
     {&hf_ieee80211_tag_ranging_max_r2i_ltf_total,
@@ -47591,12 +47653,12 @@ proto_register_ieee80211(void)
 
     {&hf_ieee80211_tag_ranging_max_i2r_sts_le_80_mhz,
      {"Max I2R STS <= 80 MHz", "wlan.ranging.max_i2r_sts_le_80_mhz",
-      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom), GENMASK64(44, 42),
+      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom_64), GENMASK64(44, 42),
       NULL, HFILL }},
 
     {&hf_ieee80211_tag_ranging_max_i2r_sts_gt_80_mhz,
      {"Max I2R STS > 80 MHz", "wlan.ranging.max_i2r_sts_gt_80_mhz",
-      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom), GENMASK64(47, 45),
+      FT_UINT56, BASE_CUSTOM, CF_FUNC(sts_custom_64), GENMASK64(47, 45),
       NULL, HFILL }},
 
     {&hf_ieee80211_tag_ranging_bss_color_info,
@@ -47851,11 +47913,11 @@ proto_register_ieee80211(void)
 
     {&hf_ieee80211_ftm_rsta_partial_tsf_timer,
      {"Partial TSF Timer", "wlan.ranging.rsta.partial_tsf_timer_long",
-      FT_UINT40, BASE_CUSTOM, CF_FUNC(partial_tsf_custom), 0xffff, NULL, HFILL }},
+      FT_UINT40, BASE_CUSTOM, CF_FUNC(partial_tsf_custom_64), 0xffff, NULL, HFILL }},
 
     {&hf_ieee80211_ftm_rsta_duration,
      {"Duration", "wlan.ranging.rsta.duration_long",
-      FT_UINT40, BASE_CUSTOM, CF_FUNC(hundred_us_base_custom), 0x7f0000, NULL, HFILL }},
+      FT_UINT40, BASE_CUSTOM, CF_FUNC(hundred_us_base_custom_64), 0x7f0000, NULL, HFILL }},
 
     {&hf_ieee80211_ftm_rsta_passive_tb_ranging_reserved,
      {"Reserved", "wlan.ranging.rsta.reserved",
