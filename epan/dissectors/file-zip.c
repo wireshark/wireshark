@@ -276,8 +276,9 @@ static const value_string zip_extra_ntfs_tag_vals[] = {
 };
 
 static void
-decode_zip_version(char *s, uint16_t value)
+decode_zip_version(char *s, uint32_t raw_value)
 {
+    uint16_t value = (uint16_t)raw_value;
     snprintf(s, ITEM_LABEL_LENGTH, "%u.%u", value / 10, value % 10);
 }
 
