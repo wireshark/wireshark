@@ -1109,29 +1109,35 @@ static int dissect_context_spectrum(proto_tree *tree, tvbuff_t *tvb, int offset)
     return 0;
 }
 
-static void format_celsius(char *str, int16_t val) {
+static void format_celsius(char *str, uint32_t raw_value) {
+    int16_t val = (int16_t)raw_value;
     snprintf(str, ITEM_LABEL_LENGTH, "%f °C", (double)val*RADIX_CELSIUS);
 }
 
-static void format_decibel(char *str, int16_t val) {
+static void format_decibel(char *str, uint32_t raw_value) {
+    int16_t val = (int16_t)raw_value;
     snprintf(str, ITEM_LABEL_LENGTH, "%f dB", (double)val*RADIX_DECIBEL);
 }
 
-static void format_decibel_milliwatt(char *str, int16_t val) {
+static void format_decibel_milliwatt(char *str, uint32_t raw_value) {
+    int16_t val = (int16_t)raw_value;
     snprintf(str, ITEM_LABEL_LENGTH, "%f dBm", (double)val*RADIX_DECIBEL_MILLIWATT);
 }
 
-static void format_degrees(char *str, int32_t val) {
+static void format_degrees(char *str, uint32_t raw_value) {
+    int32_t val = (int32_t)raw_value;
     snprintf(str, ITEM_LABEL_LENGTH, "%f degrees", (double)val*RADIX_DEGREES);
 }
 
-static void format_hertz(char *str, int64_t val) {
+static void format_hertz(char *str, uint64_t raw_value) {
+    int64_t val = (int64_t)raw_value;
     double val_f64 = (double)val*RADIX_HERTZ;
     const char *prefix = get_engr_prefix(&val_f64);
     snprintf(str, ITEM_LABEL_LENGTH, "%f %sHz", val_f64, prefix);
 }
 
-static void format_meter(char *str, int32_t val) {
+static void format_meter(char *str, uint32_t raw_value) {
+    int32_t val = (int32_t)raw_value;
     double val_f64 = (double)val*RADIX_METER;
     const char *prefix = get_engr_prefix(&val_f64);
     snprintf(str, ITEM_LABEL_LENGTH, "%f %sm", val_f64, prefix);
@@ -1143,21 +1149,25 @@ static void format_meter_unsigned(char *str, uint32_t val) {
     snprintf(str, ITEM_LABEL_LENGTH, "%f %sm", val_f64, prefix);
 }
 
-static void format_meters_per_second(char *str, int32_t val) {
+static void format_meters_per_second(char *str, uint32_t raw_value) {
+    int32_t val = (int32_t)raw_value;
     double val_f64 = (double)val*RADIX_METERS_PER_SECOND;
     const char *prefix = get_engr_prefix(&val_f64);
     snprintf(str, ITEM_LABEL_LENGTH, "%f %sm/s", val_f64, prefix);
 }
 
-static void format_radian_phase(char *str, int16_t val) {
+static void format_radian_phase(char *str, uint32_t raw_value) {
+    int16_t val = (int16_t)raw_value;
     snprintf(str, ITEM_LABEL_LENGTH, "%f rad", (double)val*RADIX_RADIAN_PHASE);
 }
 
-static void format_radian_pol(char *str, int16_t val) {
+static void format_radian_pol(char *str, uint32_t raw_value) {
+    int16_t val = (int16_t)raw_value;
     snprintf(str, ITEM_LABEL_LENGTH, "%f rad", (double)val*RADIX_RADIAN_POL);
 }
 
-static void format_second(char *str, int64_t val) {
+static void format_second(char *str, uint64_t raw_value) {
+    int64_t val = (int64_t)raw_value;
     double val_f64 = (double)val*FEMTOSEC_PER_SEC;
     const char *prefix = get_engr_prefix(&val_f64);
     snprintf(str, ITEM_LABEL_LENGTH, "%f %ss", val_f64, prefix);
