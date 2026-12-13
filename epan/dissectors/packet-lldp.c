@@ -1677,7 +1677,8 @@ altitude_base(char *buf, uint32_t unmasked_value) {
 }
 
 static void
-latitude_or_longitude_resolution(char *buf, uint8_t value) {
+latitude_or_longitude_resolution(char *buf, uint32_t raw_value) {
+	uint8_t value = (uint8_t)raw_value;
 	// formula, where x is the encoded integer value:
 	//      Uncertainty = 2 ^ ( 8 - x )
 
@@ -1704,7 +1705,8 @@ latitude_or_longitude_resolution(char *buf, uint8_t value) {
 }
 
 static void
-altitude_resolution(char *buf, uint8_t value) {
+altitude_resolution(char *buf, uint32_t raw_value) {
+	uint8_t value = (uint8_t)raw_value;
 	// The encoded altitude of 000000000000000010000110110011 decodes to
 	// 33.69921875.  The encoded uncertainty of 15 gives a value of 64;
 	// therefore, the final uncertainty is 33.69921875 +/- 64 (or the range
