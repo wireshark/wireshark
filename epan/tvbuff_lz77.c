@@ -158,7 +158,10 @@ tvb_uncompress_lz77_max(tvbuff_t *tvb, const unsigned offset, unsigned in_size,
 		 */
 		unsigned size = wmem_array_get_count(obuf);
 		uint8_t *p = (uint8_t *)g_malloc(size);
-		memcpy(p, wmem_array_get_raw(obuf), size);
+		if (size) {
+                    /* g_malloc returns NULL for size 0 */
+		    memcpy(p, wmem_array_get_raw(obuf), size);
+		}
 		out = tvb_new_real_data(p, size, size);
 		tvb_set_free_cb(out, g_free);
 	} else {
