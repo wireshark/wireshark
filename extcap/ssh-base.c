@@ -513,30 +513,31 @@ bool ssh_base_setup_graceful_shutdown(extcap_parameters *extcap_conf _U_)
 	return extcap_base_register_graceful_shutdown_cb(extcap_conf, graceful_shutdown_cb);
 }
 
-int ssh_async_loop_read(ssh_session sshs, ssh_channel channel, FILE* fp)
+int ssh_async_loop_read(ssh_session sshs _U_, ssh_channel channel, FILE* fp)
 {
 	int nbytes;
 	int ret = EXIT_SUCCESS;
 	char buffer[SSH_READ_BLOCK_SIZE];
+	char stderr_buf[4096]; /* Retain only the first 4 KiB of remote diagnostics. */
+	size_t stderr_len = 0;
 
-	/* read from stdin until data are available */
 	while (!extcap_end_application && ssh_channel_is_open(channel) && !ssh_channel_is_eof(channel)) {
 		struct timeval timeout;
 		ssh_channel in_channels[2], out_channels[2];
 		fd_set fds;
-		socket_t maxfd;
+		socket_t maxfd = 0;
 
 		timeout.tv_sec = 30;
 		timeout.tv_usec = 0;
 		in_channels[0] = channel;
 		in_channels[1] = NULL;
 		FD_ZERO(&fds);
-		FD_SET(ssh_get_fd(sshs), &fds);
-		maxfd = ssh_get_fd(sshs) + 1;
 
+		/* ssh_select() already monitors the session socket via the channel.
+		 * Registering it twice can hide channel readiness on macOS. */
 		if (pipe_fds[0] != INVALID_SOCKET) {
 			FD_SET(pipe_fds[0], &fds);
-			maxfd = MAX(maxfd, pipe_fds[0] + 1);
+			maxfd = pipe_fds[0] + 1;
 		}
 
 		switch (ssh_select(in_channels, out_channels, maxfd, &fds, &timeout)) {
@@ -554,10 +555,10 @@ int ssh_async_loop_read(ssh_session sshs, ssh_channel channel, FILE* fp)
 		if (out_channels[0] != NULL) {
 			nbytes = ssh_channel_read_nonblocking(channel, buffer, SSH_READ_BLOCK_SIZE, 0);
 			switch(nbytes) {
+			case 0:
 			case SSH_AGAIN:
-				break;
 			case SSH_EOF:
-				goto read_stderr;
+				break;
 			case SSH_ERROR:
 				ws_warning("Error reading from channel");
 				goto end;
@@ -568,6 +569,19 @@ int ssh_async_loop_read(ssh_session sshs, ssh_channel channel, FILE* fp)
 					goto end;
 				}
 				fflush(fp);
+			}
+
+			/* Unread stderr alone keeps ssh_select() ready. Read one block
+			 * per pass even when the diagnostic buffer is full. */
+			nbytes = ssh_channel_read_nonblocking(channel, buffer, SSH_READ_BLOCK_SIZE, 1);
+			if (nbytes == SSH_ERROR) {
+				ws_warning("Error reading stderr from channel");
+				goto end;
+			}
+			if (nbytes > 0 && stderr_len < sizeof(stderr_buf)) {
+				size_t len = MIN((size_t)nbytes, sizeof(stderr_buf) - stderr_len);
+				memcpy(stderr_buf + stderr_len, buffer, len);
+				stderr_len += len;
 			}
 		}
 
@@ -582,18 +596,10 @@ int ssh_async_loop_read(ssh_session sshs, ssh_channel channel, FILE* fp)
 		}
 	}
 
-read_stderr:
-	/* read loop finished... maybe something wrong happened. Read from stderr */
-	while (!extcap_end_application && ssh_channel_is_open(channel) && !ssh_channel_is_eof(channel)) {
-		nbytes = ssh_channel_read(channel, buffer, SSH_READ_BLOCK_SIZE, 1);
-		if (nbytes < 0) {
-			ws_warning("Error reading from channel");
-			goto end;
-		}
-		if (fwrite(buffer, 1, nbytes, stderr) != (unsigned)nbytes) {
-			ws_warning("Error writing to stderr");
-			break;
-		}
+	/* Defer diagnostics so a normal stop does not report remote banners as errors. */
+	if (!extcap_end_application && stderr_len > 0 &&
+	    fwrite(stderr_buf, 1, stderr_len, stderr) != stderr_len) {
+		ws_warning("Error writing to stderr");
 	}
 
 end:
