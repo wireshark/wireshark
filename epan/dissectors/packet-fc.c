@@ -1133,7 +1133,7 @@ dissect_fc_helper (tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool is_
              col_append_str (pinfo->cinfo, COL_INFO, " (Bogus Fragment)");
         } else {
 
-            frag_id = ((fchdr->oxid << 16) ^ seq_id) | is_exchg_resp ;
+            frag_id = (((uint32_t)fchdr->oxid << 16) ^ seq_id) | is_exchg_resp ;
 
             /* We assume that all frames are of the same max size */
             fcfrag_head = fragment_add (&fc_reassembly_table,
