@@ -1041,6 +1041,22 @@ and the second argument is the value to be formatted.
 
 The callback function pointer types are defined in epan/proto.h.
 
+The callback's value type is determined by the field type, not by the
+width of the value. FT_CHAR, FT_UINT8 through FT_UINT32, and FT_INT8
+through FT_INT32 use custom_fmt_func_t, which takes a uint32_t.
+FT_UINT40 through FT_UINT64 and FT_INT40 through FT_INT64 use
+custom_fmt_func_64_t, which takes a uint64_t. This holds even when a
+bitmask makes the value fit in 32 bits.
+
+For signed fields, the value is passed as the unsigned bits of the
+sign-extended value. Declare the parameter with the unsigned type and
+cast it inside the function, for example:
+
+    int32_t value = (int32_t)raw_value;
+
+Calling a function through a pointer of a different type is undefined
+behavior. tools/check_typed_item_calls.py reports such mismatches.
+
 For FT_UINT16 'display' can be used to select a transport layer protocol using one
 of BASE_PT_UDP, BASE_PT_TCP, BASE_PT_DCCP or BASE_PT_SCTP. If transport name
 resolution is enabled the port field label is displayed in decimal and as a well-known
