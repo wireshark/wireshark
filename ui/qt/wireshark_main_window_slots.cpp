@@ -2299,6 +2299,7 @@ void WiresharkMainWindow::copySelectedItems(WiresharkMainWindow::CopySelected se
 void WiresharkMainWindow::findPacket()
 {
     if (! packet_list_->model() || packet_list_->model()->rowCount() < 1) {
+        main_ui_->actionEditFindPacket->setChecked(main_ui_->searchFrame->isVisible());
         return;
     }
     setPreviousFocus();
@@ -3037,6 +3038,7 @@ void WiresharkMainWindow::connectGoMenuActions()
 {
     connect(main_ui_->actionGoGoToPacket, &QAction::triggered, this, [this]() {
         if (! packet_list_->model() || packet_list_->model()->rowCount() < 1) {
+            main_ui_->actionGoGoToPacket->setChecked(main_ui_->goToFrame->isVisible());
             return;
         }
         setPreviousFocus();

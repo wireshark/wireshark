@@ -1551,6 +1551,9 @@
    </property>
   </action>
   <action name="actionEditFindPacket">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
    <property name="text">
     <string>&amp;Find Packet…</string>
    </property>
