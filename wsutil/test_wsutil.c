@@ -2150,6 +2150,27 @@ test_packet_endpoints_ip(void)
     check_ipv4_tcp(&ep);
 }
 
+#include <wsutil/ws_mempbrk.h>
+
+static void
+test_mempbrk(void)
+{
+    /* The first byte of U+1F4A9 in UTF-8 is above 0x7f. */
+    static const uint8_t haystack[] = "Data \xF0\x9F\x92\xA9 and more data to pass 16 bytes";
+    ws_mempbrk_pattern pattern;
+    unsigned char found = 0;
+
+    ws_mempbrk_compile(&pattern, "\xF0");
+    g_assert_true(ws_mempbrk_exec(haystack, sizeof haystack - 1, &pattern, &found) == haystack + 5);
+    g_assert_cmpuint(found, ==, 0xF0);
+    g_assert_true(ws_memrpbrk_exec(haystack, sizeof haystack - 1, &pattern, &found) == haystack + 5);
+
+    ws_mempbrk_compile(&pattern, "aA");
+    g_assert_true(ws_mempbrk_exec(haystack, sizeof haystack - 1, &pattern, &found) == haystack + 1);
+    g_assert_cmpuint(found, ==, 'a');
+    g_assert_null(ws_mempbrk_exec(haystack, 1, &pattern, NULL));
+}
+
 int main(int argc, char **argv)
 {
     int ret;
@@ -2231,6 +2252,8 @@ int main(int argc, char **argv)
 #endif
     g_test_add_func("/packet_endpoints/link_layers", test_packet_endpoints_link_layers);
     g_test_add_func("/packet_endpoints/ip", test_packet_endpoints_ip);
+
+    g_test_add_func("/ws_mempbrk/mempbrk", test_mempbrk);
 
 #ifdef HAVE_ZSTD
     g_test_add_func("/compression/zstd", test_zstd_writer);
