@@ -5624,8 +5624,9 @@ dissect_usb_hid_class_descriptors(tvbuff_t *tvb, packet_info *pinfo _U_,
 
 /* USBHID 1.11, Chapter 7.2.4 */
 static void
-hid_duration_fmt(char *buf, uint8_t value)
+hid_duration_fmt(char *buf, uint32_t raw_value)
 {
+    uint8_t value = (uint8_t)raw_value;
     if (value == 0) {
         snprintf(buf, ITEM_LABEL_LENGTH, "indefinite");
     } else {
