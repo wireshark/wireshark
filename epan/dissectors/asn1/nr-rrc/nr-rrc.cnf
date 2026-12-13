@@ -1540,7 +1540,7 @@ SIB7/messageIdentifier TYPE=FT_UINT16 DISPLAY=BASE_DEC|BASE_EXT_STRING STRINGS=&
 #.FN_FTR SIB7/messageIdentifier
   if (msg_id_tvb) {
     nr_rrc_private_data_t *nr_priv = nr_rrc_get_private_data(actx);
-    nr_priv->message_identifier = tvb_get_ntohs(msg_id_tvb, 0) << 16;
+    nr_priv->message_identifier = (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16;
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 
@@ -1622,7 +1622,7 @@ SIB8/messageIdentifier TYPE=FT_UINT16 DISPLAY=BASE_DEC|BASE_EXT_STRING STRINGS=&
 #.FN_FTR SIB8/messageIdentifier
   if (msg_id_tvb) {
     nr_rrc_private_data_t *nr_priv = nr_rrc_get_private_data(actx);
-    nr_priv->message_identifier = tvb_get_ntohs(msg_id_tvb, 0) << 16;
+    nr_priv->message_identifier = (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16;
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 

@@ -39329,7 +39329,7 @@ dissect_nr_rrc_T_messageIdentifier_01(tvbuff_t *tvb _U_, uint32_t offset _U_, as
 
   if (msg_id_tvb) {
     nr_rrc_private_data_t *nr_priv = nr_rrc_get_private_data(actx);
-    nr_priv->message_identifier = tvb_get_ntohs(msg_id_tvb, 0) << 16;
+    nr_priv->message_identifier = (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16;
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 
@@ -39502,7 +39502,7 @@ dissect_nr_rrc_T_messageIdentifier_02(tvbuff_t *tvb _U_, uint32_t offset _U_, as
 
   if (msg_id_tvb) {
     nr_rrc_private_data_t *nr_priv = nr_rrc_get_private_data(actx);
-    nr_priv->message_identifier = tvb_get_ntohs(msg_id_tvb, 0) << 16;
+    nr_priv->message_identifier = (uint32_t)tvb_get_ntohs(msg_id_tvb, 0) << 16;
     actx->created_item = proto_tree_add_item(tree, hf_index, msg_id_tvb, 0, 2, ENC_BIG_ENDIAN);
   }
 
