@@ -8347,45 +8347,55 @@ static void nfapi_tag_vals_fn(char* s, uint32_t v)
 		snprintf(s, ITEM_LABEL_LENGTH, "%s (0x%x)", "Unknown", v);
 	}
 }
-static void neg_pow_conversion_fn(char* s, uint8_t v)
+static void neg_pow_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint8_t v = (uint8_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%d dB (%d)", ((int16_t)v * (-1)), v);
 }
-static void power_offset_conversion_fn(char* s, uint16_t v)
+static void power_offset_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint16_t v = (uint16_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", (((float)v * 0.001) - 6.0), v);
 }
-static void reference_signal_power_conversion_fn(char* s, uint16_t v)
+static void reference_signal_power_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint16_t v = (uint16_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", (((float)v * 0.25) - 63.75), v);
 }
-static void laa_threshold_conversion_fn(char* s, uint16_t v)
+static void laa_threshold_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint16_t v = (uint16_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", (float)(v * -100.00), v);
 }
-static void max_transmit_power_2_conversion_fn(char* s, uint16_t v)
+static void max_transmit_power_2_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint16_t v = (uint16_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", ((float)v * 0.1) - 10.0, v);
 }
-static void max_transmit_power_conversion_fn(char* s, uint16_t v)
+static void max_transmit_power_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint16_t v = (uint16_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", ((float)v * 0.1), v);
 }
-static void sfn_sf_conversion_fn(char* s, uint16_t v)
+static void sfn_sf_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint16_t v = (uint16_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%d/%d (%d)", v >> 0x4, v & 0x000F, v);
 }
-static void rssi_conversion_fn(char* s, int32_t v)
+static void rssi_conversion_fn(char* s, uint32_t raw_value)
 {
+	int32_t v = (int32_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", ((float)v * 0.1), v);
 }
-static void dl_rs_tx_pow_measment_conversion_fn(char* s, int32_t v)
+static void dl_rs_tx_pow_measment_conversion_fn(char* s, uint32_t raw_value)
 {
+	int32_t v = (int32_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", ((float)v * 0.1), v);
 }
 
-static void ul_cqi_conversion_fn(char* s, uint16_t v)
+static void ul_cqi_conversion_fn(char* s, uint32_t raw_value)
 {
+	uint16_t v = (uint16_t)raw_value;
 	snprintf(s, ITEM_LABEL_LENGTH, "%.2f dB (%d)", (((float)v / 2 ) - 64.0), v);
 }
 
