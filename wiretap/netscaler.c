@@ -1022,6 +1022,10 @@ nspm_signature_version(char *nstrace_buf, unsigned len)
          ((hdp)->phd_RecordSizeLow & ~NSPR_V20RECORDSIZE_2BYTES)) : \
           (hdp)->phd_RecordSizeLow)
 
+/* Policy-trace record: only the 8-byte timestamp at offset 4 is read here. */
+#define NSPR_POLTRACE_TIME_OFF  4
+#define NSPR_POLTRACE_MIN_LEN   (NSPR_POLTRACE_TIME_OFF + 8)
+
 
 /*
  * For a given file version, this defines a routine to find an absolute
@@ -1720,12 +1724,18 @@ static bool nstrace_read_v30(wtap *wth, wtap_rec *rec,
                     ** record always fits one page, so it is contiguous here. */
                     uint32_t poltrace_len = nspr_getv20recordsize(hdp);
                     uint64_t poltrace_time;
+                    if (poltrace_len < NSPR_POLTRACE_MIN_LEN) {
+                        *err = WTAP_ERR_BAD_FILE;
+                        *err_info = g_strdup("nstrace: policy-trace record is too short");
+                        g_free(nstrace_tmpbuff);
+                        return false;
+                    }
                     if (!nstrace_ensure_buflen(nstrace, nstrace_buf_offset, poltrace_len, err, err_info)) {
                         g_free(nstrace_tmpbuff);
                         return false;
                     }
                     *data_offset = nstrace->current_page_file_offset + nstrace_buf_offset;
-                    poltrace_time = pletohu64(&nstrace_buf[nstrace_buf_offset + 4]);
+                    poltrace_time = pletohu64(&nstrace_buf[nstrace_buf_offset + NSPR_POLTRACE_TIME_OFF]);
                     wtap_setup_ft_specific_event_rec(rec, wth->file_type_subtype, NSPR_PDPKTRACEPOLICY_V35);
                     rec->rec_header.ft_specific_header.record_len = poltrace_len;
                     rec->block = wtap_block_create(WTAP_BLOCK_FT_SPECIFIC_EVENT);
@@ -2076,7 +2086,13 @@ static bool nstrace_seek_read_v30(wtap *wth, int64_t seek_off,
                 /* Policy-trace record, surfaced as a file-type-specific event
                 ** (see nstrace_read_v30()). The whole record is already in
                 ** rec->data (read above). */
-                uint64_t poltrace_time = pletohu64(pd + 4);
+                uint64_t poltrace_time;
+                if (record_length < NSPR_POLTRACE_MIN_LEN) {
+                    *err = WTAP_ERR_BAD_FILE;
+                    *err_info = g_strdup("nstrace: policy-trace record is too short");
+                    return false;
+                }
+                poltrace_time = pletohu64(pd + NSPR_POLTRACE_TIME_OFF);
                 wtap_setup_ft_specific_event_rec(rec, wth->file_type_subtype, NSPR_PDPKTRACEPOLICY_V35);
                 rec->rec_header.ft_specific_header.record_len = record_length;
                 rec->block = wtap_block_create(WTAP_BLOCK_FT_SPECIFIC_EVENT);

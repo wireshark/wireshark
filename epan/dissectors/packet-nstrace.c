@@ -996,6 +996,10 @@ dissect_ns_policytrace_fts(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
 	    pinfo->rec->rec_header.ft_specific_header.record_type != NSPR_PDPKTRACEPOLICY_V35)
 		return 0;
 
+	/*
+	 * Looked up per record, not cached at handoff: a Lua dissector registers
+	 * after handoffs run, and reloading Lua plugins destroys its handle.
+	 */
 	policytrace_handle = find_dissector(NSPOL_DISSECTOR_NAME);
 	if (policytrace_handle != NULL)
 		return call_dissector(policytrace_handle, tvb, pinfo, tree);
