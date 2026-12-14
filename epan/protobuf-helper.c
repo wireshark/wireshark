@@ -291,11 +291,26 @@ pbw_EnumValueDescriptor_number(const PbwEnumValueDescriptor* enumValue) {
     return pbl_enum_value_descriptor_number((const pbl_enum_value_descriptor_t*) enumValue);
 }
 
+typedef struct {
+    void (*cb)(const PbwDescriptor* message, void* userdata);
+    void* userdata;
+} pbw_foreach_message_data_t;
+
+/* Calling cb through a pointer to the type pbl_foreach_message() takes
+ * would be undefined behavior, as the parameter types differ. */
+static void
+pbw_foreach_message_cb(const pbl_message_descriptor_t* message, void* userdata)
+{
+    pbw_foreach_message_data_t* data = (pbw_foreach_message_data_t*) userdata;
+    data->cb((const PbwDescriptor*) message, data->userdata);
+}
+
 /* visit all messages of this pool */
 void
 pbw_foreach_message(const PbwDescriptorPool* pool, void (*cb)(const PbwDescriptor* message, void* userdata), void* userdata)
 {
-    pbl_foreach_message((const pbl_descriptor_pool_t*) pool, (void (*)(const pbl_message_descriptor_t*, void*)) cb, userdata);
+    pbw_foreach_message_data_t data = { cb, userdata };
+    pbl_foreach_message((const pbl_descriptor_pool_t*) pool, pbw_foreach_message_cb, &data);
 }
 
 /*
