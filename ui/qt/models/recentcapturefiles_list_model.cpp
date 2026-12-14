@@ -8,6 +8,8 @@
  */
 
 #include <ui/qt/models/recentcapturefiles_list_model.h>
+
+#include <epan/prefs.h>
 #include <ui/qt/utils/workspace_state.h>
 
 #include <QFont>
@@ -102,34 +104,33 @@ Qt::ItemFlags RecentCaptureFilesListModel::flags(const QModelIndex &index) const
 RecentCaptureFilesReverseProxyModel::RecentCaptureFilesReverseProxyModel(QObject *parent)
     : QSortFilterProxyModel(parent)
 {
+    // Sort once; dynamicSortFilter keeps it sorted and filtered as the
+    // source model changes.
+    sort(0);
 }
 
-QModelIndex RecentCaptureFilesReverseProxyModel::mapToSource(const QModelIndex &proxyIndex) const
+void RecentCaptureFilesReverseProxyModel::updateMaxCount()
 {
-    if (!proxyIndex.isValid() || !sourceModel())
-        return QModelIndex();
-
-    int rowCount = sourceModel()->rowCount();
-    int sourceRow = rowCount - 1 - proxyIndex.row();
-
-    if (sourceRow < 0 || sourceRow >= rowCount)
-        return QModelIndex();
-
-    return sourceModel()->index(sourceRow, proxyIndex.column());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    beginFilterChange();
+#endif
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else
+    invalidateFilter();
+#endif
 }
 
-QModelIndex RecentCaptureFilesReverseProxyModel::mapFromSource(const QModelIndex &sourceIndex) const
+bool RecentCaptureFilesReverseProxyModel::filterAcceptsRow(int source_row, const QModelIndex &source_parent) const
 {
-    if (!sourceIndex.isValid() || !sourceModel())
-        return QModelIndex();
+    // The newest files are last in the source model.
+    qsizetype max_count = static_cast<qsizetype>(prefs.gui_recent_files_count_max);
+    return source_row >= sourceModel()->rowCount(source_parent) - max_count;
+}
 
-    int rowCount = sourceModel()->rowCount();
-    int proxyRow = rowCount - 1 - sourceIndex.row();
-
-    if (proxyRow < 0 || proxyRow >= rowCount)
-        return QModelIndex();
-
-    return index(proxyRow, sourceIndex.column());
+bool RecentCaptureFilesReverseProxyModel::lessThan(const QModelIndex &source_left, const QModelIndex &source_right) const
+{
+    return source_left.row() > source_right.row();
 }
 
 // ============================================================================
