@@ -163,7 +163,7 @@ static int aes_s2v(const uint8_t *key, size_t key_len, size_t num_elem, const ui
     if (len[i] >= AES_BLOCK_SIZE) {
         buf = memdup(addr[i], len[i]);
         if (!buf) {
-            return -ENOMEM;
+            return -1;
         }
 
         xorend(buf, len[i], tmp, AES_BLOCK_SIZE);
