@@ -69,8 +69,8 @@ public:
         eaxc_bandsector_id_ = oran_info->eaxc_bandsector_id;
         eaxc_cc_id_ = oran_info->eaxc_cc_id;
         eaxc_ru_port_id_ = oran_info->eaxc_ru_port_id;
-        c_eaxc_ = QStringLiteral("%1:%2:%3:%4").arg(eaxc_du_port_id_)
-            .arg(eaxc_bandsector_id_).arg(eaxc_cc_id_).arg(eaxc_ru_port_id_);
+        c_eaxc_ = QStringLiteral("%1:%2:%3:%4").arg(eaxc_du_port_id_,0,16)
+            .arg(eaxc_bandsector_id_,0,16).arg(eaxc_cc_id_,0,16).arg(eaxc_ru_port_id_,0,16);
         setText(col_eaxc_, c_eaxc_);
         setText(col_direction_, direction_text[(int)uplink_]);
         setText(col_plane_, plane_text[(int)userplane_]);
