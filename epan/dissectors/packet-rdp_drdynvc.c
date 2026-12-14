@@ -66,6 +66,7 @@ static dissector_handle_t rdpdr_handle;
 static dissector_handle_t snd_handle;
 static dissector_handle_t ear_handle;
 static dissector_handle_t ecam_handle;
+static dissector_handle_t edisp_handle;
 
 enum {
 	DRDYNVC_CREATE_REQUEST_PDU = 0x01,
@@ -593,6 +594,9 @@ dissect_rdp_drdynvc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, 
 					case DRDYNVC_CHANNEL_CAM:
 						call_dissector(ecam_handle, tvb_new_subset_remaining(tvb, offset), pinfo, tree);
 						break;
+					case DRDYNVC_CHANNEL_DISPLAY:
+						call_dissector(edisp_handle, tvb_new_subset_remaining(tvb, offset), pinfo, tree);
+						break;
 					case DRDYNVC_CHANNEL_DR:
 						call_dissector(rdpdr_handle, tvb_new_subset_remaining(tvb, offset), pinfo, tree);
 						break;
@@ -742,6 +746,9 @@ dissect_rdp_drdynvc(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, 
 						break;
 					case DRDYNVC_CHANNEL_CAM:
 						call_dissector(ecam_handle, targetTvb, pinfo, tree);
+						break;
+					case DRDYNVC_CHANNEL_DISPLAY:
+						call_dissector(edisp_handle, targetTvb, pinfo, tree);
 						break;
 					case DRDYNVC_CHANNEL_DR:
 						call_dissector(rdpdr_handle, targetTvb, pinfo, tree);
@@ -992,6 +999,7 @@ void proto_reg_handoff_drdynvc(void) {
 	snd_handle = find_dissector("rdp_snd");
 	ear_handle = find_dissector("rdp_ear");
 	ecam_handle = find_dissector("rdp_ecam");
+	edisp_handle = find_dissector("rdp_edisp");
 }
 
 /*
