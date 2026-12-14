@@ -18250,8 +18250,9 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
 
             proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_selector_count, tvb,
                                 offset, 0, payload_length / 2);
-            proto_item_append_text(rdcp_item, ": %u selectors",
-                                   payload_length / 2);
+            proto_item_append_text(rdcp_item, ": %u selector%s",
+                                   payload_length / 2,
+                                   payload_length == 2 ? "" : "s");
             if (payload_length == 0) {
                 expert_add_info(pinfo, rdcp_item, &ei_pn_io_rdcp_selector_length);
                 return body_end;
@@ -18297,7 +18298,8 @@ dissect_CIMDCPService_block(tvbuff_t *tvb, int offset,
 
             proto_tree_add_uint(rdcp_tree, hf_pn_io_rdcp_block_count, payload_tvb,
                                 0, 0, block_count);
-            proto_item_append_text(rdcp_item, ": %u DCP blocks", block_count);
+            proto_item_append_text(rdcp_item, ": %u DCP block%s",
+                                   block_count, block_count == 1 ? "" : "s");
         }
         else if (payload_length > 0) {
             dissect_pn_user_data(tvb, offset, pinfo, rdcp_tree, payload_length,
@@ -21651,52 +21653,52 @@ proto_register_pn_io (void)
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_block_type,
-      { "RDCP BlockType", "pn_io.rdcp.block_type",
+      { "BlockType", "pn_io.rdcp.block_type",
         FT_UINT16, BASE_HEX, VALS(pn_io_block_type), 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_block_length,
-      { "RDCP BlockLength", "pn_io.rdcp.block_length",
+      { "BlockLength", "pn_io.rdcp.block_length",
         FT_UINT16, BASE_DEC_HEX, NULL, 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_version_high,
-      { "RDCP VersionHigh", "pn_io.rdcp.version_high",
+      { "VersionHigh", "pn_io.rdcp.version_high",
         FT_UINT8, BASE_DEC, NULL, 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_version_low,
-      { "RDCP VersionLow", "pn_io.rdcp.version_low",
+      { "VersionLow", "pn_io.rdcp.version_low",
         FT_UINT8, BASE_DEC, NULL, 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_padding,
-      { "RDCP Padding", "pn_io.rdcp.padding",
+      { "Padding", "pn_io.rdcp.padding",
         FT_UINT16, BASE_HEX, NULL, 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_operation,
-      { "RDCP Operation", "pn_io.rdcp.operation",
+      { "Operation", "pn_io.rdcp.operation",
         FT_UINT8, BASE_DEC, VALS(pn_io_rdcp_operation_vals), 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_direction,
-      { "RDCP Direction", "pn_io.rdcp.direction",
+      { "Direction", "pn_io.rdcp.direction",
         FT_UINT8, BASE_DEC, VALS(pn_io_rdcp_direction_vals), 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_payload_length,
-      { "RDCP Payload Length", "pn_io.rdcp.payload_length",
+      { "Payload Length", "pn_io.rdcp.payload_length",
         FT_UINT16, BASE_DEC_HEX, NULL, 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_selector_count,
-      { "RDCP Selector Count", "pn_io.rdcp.selector_count",
+      { "Selector Count", "pn_io.rdcp.selector_count",
         FT_UINT16, BASE_DEC, NULL, 0x0,
         NULL, HFILL }
     },
     { &hf_pn_io_rdcp_block_count,
-      { "RDCP DCP Block Count", "pn_io.rdcp.block_count",
+      { "DCP Block Count", "pn_io.rdcp.block_count",
         FT_UINT16, BASE_DEC, NULL, 0x0,
         NULL, HFILL }
     },
