@@ -360,13 +360,31 @@ cmake_policy(POP)
 IF(Lua_FOUND)
   SET( LUA_INCLUDE_DIRS ${LUA_INCLUDE_DIR} )
   ws_reset_checks_on_change(Lua "${LUA_INCLUDE_DIR};${LUA_LIBRARIES}"
-    LUA_INTEGER_SIZE HAVE_LUA_INTEGER_SIZE HAVE_TWO_ARGUMENT_LUA_RESETTHREAD)
-  cmake_push_check_state()
-  include(CheckTypeSize)
-  set(CMAKE_REQUIRED_INCLUDES ${LUA_INCLUDE_DIR})
-  set(CMAKE_EXTRA_INCLUDE_FILES "luaconf.h")
-  check_type_size(LUA_INTEGER LUA_INTEGER_SIZE)
-  cmake_pop_check_state()
+    LUA_INTEGER_SIZE HAVE_LUA_INTEGER_SIZE LUA_INTEGER_IS_64_BIT
+    HAVE_TWO_ARGUMENT_LUA_RESETTHREAD)
+  if(NOT DEFINED CACHE{LUA_INTEGER_SIZE})
+    cmake_push_check_state()
+    set(CMAKE_REQUIRED_INCLUDES ${LUA_INCLUDE_DIR})
+    # check_type_size() runs several compiler invocations, which is slow
+    # (particularly on Windows). Lua 5.3 and later use a 64-bit integer
+    # unless built with LUA_32BITS, so first try a single compile-time
+    # assertion for that case and only fall back to check_type_size()
+    # if it fails.
+    include(CheckCSourceCompiles)
+    check_c_source_compiles("
+#include <luaconf.h>
+typedef char lua_integer_is_64_bit[sizeof(LUA_INTEGER) == 8 ? 1 : -1];
+int main(void) { return 0; }
+" LUA_INTEGER_IS_64_BIT)
+    if(LUA_INTEGER_IS_64_BIT)
+      set(LUA_INTEGER_SIZE 8 CACHE INTERNAL "Size of LUA_INTEGER")
+    else()
+      include(CheckTypeSize)
+      set(CMAKE_EXTRA_INCLUDE_FILES "luaconf.h")
+      check_type_size(LUA_INTEGER LUA_INTEGER_SIZE)
+    endif()
+    cmake_pop_check_state()
+  endif()
 
   if (WIN32)
     # Support the non-vcpkg directory structure

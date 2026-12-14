@@ -12,24 +12,28 @@ include(CMakePushCheckState)
 #check system for includes
 include(CheckIncludeFile)
 include(CheckIncludeFiles)
-check_include_file("arpa/inet.h"            HAVE_ARPA_INET_H)
-check_include_file("grp.h"                  HAVE_GRP_H)
-#
-# This may require <sys/types.h> to be included
-#
-check_include_files("sys/types.h;ifaddrs.h" HAVE_IFADDRS_H)
-check_include_file("netinet/in.h"           HAVE_NETINET_IN_H)
-check_include_file("netdb.h"                HAVE_NETDB_H)
-check_include_file("pwd.h"                  HAVE_PWD_H)
-check_include_file("sys/select.h"           HAVE_SYS_SELECT_H)
-check_include_file("sys/socket.h"           HAVE_SYS_SOCKET_H)
-check_include_file("sys/time.h"             HAVE_SYS_TIME_H)
-check_include_file("sys/ucred.h"            HAVE_SYS_UCRED_H)
-check_include_file("sys/utsname.h"          HAVE_SYS_UTSNAME_H)
-check_include_file("sys/wait.h"             HAVE_SYS_WAIT_H)
-check_include_file("unistd.h"               HAVE_UNISTD_H)
+# MSVC lacks all of these POSIX headers, and each check spawns a compiler,
+# which is slow on Windows. Leave them unset/false there.
+if(NOT MSVC)
+	check_include_file("arpa/inet.h"            HAVE_ARPA_INET_H)
+	check_include_file("grp.h"                  HAVE_GRP_H)
+	#
+	# This may require <sys/types.h> to be included
+	#
+	check_include_files("sys/types.h;ifaddrs.h" HAVE_IFADDRS_H)
+	check_include_file("netinet/in.h"           HAVE_NETINET_IN_H)
+	check_include_file("netdb.h"                HAVE_NETDB_H)
+	check_include_file("pwd.h"                  HAVE_PWD_H)
+	check_include_file("sys/select.h"           HAVE_SYS_SELECT_H)
+	check_include_file("sys/socket.h"           HAVE_SYS_SOCKET_H)
+	check_include_file("sys/time.h"             HAVE_SYS_TIME_H)
+	check_include_file("sys/ucred.h"            HAVE_SYS_UCRED_H)
+	check_include_file("sys/utsname.h"          HAVE_SYS_UTSNAME_H)
+	check_include_file("sys/wait.h"             HAVE_SYS_WAIT_H)
+	check_include_file("unistd.h"               HAVE_UNISTD_H)
 
-check_include_file("valgrind/valgrind.h"    HAVE_VALGRIND_H)
+	check_include_file("valgrind/valgrind.h"    HAVE_VALGRIND_H)
+endif()
 
 # Check that the C compiler works on a trivial program.
 # Do this early on before more specific tests so we can give
@@ -135,10 +139,13 @@ if(NOT MSVC)
 	# BSDs, older glibc, musl
 	check_symbol_exists("explicit_bzero" "string.h" HAVE_EXPLICIT_BZERO)
 endif()
-check_function_exists("getifaddrs"       HAVE_GETIFADDRS)
-check_function_exists("issetugid"        HAVE_ISSETUGID)
-check_function_exists("setresgid"        HAVE_SETRESGID)
-check_function_exists("setresuid"        HAVE_SETRESUID)
+# Avoid spending time getting a false result, similar to above.
+if(NOT MSVC)
+	check_function_exists("getifaddrs"       HAVE_GETIFADDRS)
+	check_function_exists("issetugid"        HAVE_ISSETUGID)
+	check_function_exists("setresgid"        HAVE_SETRESGID)
+	check_function_exists("setresuid"        HAVE_SETRESUID)
+endif()
 if (APPLE)
 	cmake_push_check_state()
 	set(CMAKE_REQUIRED_LIBRARIES ${APPLE_CORE_FOUNDATION_LIBRARY})
@@ -159,11 +166,14 @@ endif()
 
 #Struct members
 include(CheckStructHasMember)
-check_struct_has_member("struct stat"     st_blksize     sys/stat.h   HAVE_STRUCT_STAT_ST_BLKSIZE)
-check_struct_has_member("struct stat"     st_birthtime   sys/stat.h   HAVE_STRUCT_STAT_ST_BIRTHTIME)
-check_struct_has_member("struct stat"     __st_birthtime sys/stat.h   HAVE_STRUCT_STAT___ST_BIRTHTIME)
-check_struct_has_member("struct tm"       tm_zone        time.h       HAVE_STRUCT_TM_TM_ZONE)
-check_struct_has_member("struct tm"       tm_gmtoff      time.h       HAVE_STRUCT_TM_TM_GMTOFF)
+# Avoid spending time getting a false result, similar to above.
+if(NOT MSVC)
+	check_struct_has_member("struct stat"     st_blksize     sys/stat.h   HAVE_STRUCT_STAT_ST_BLKSIZE)
+	check_struct_has_member("struct stat"     st_birthtime   sys/stat.h   HAVE_STRUCT_STAT_ST_BIRTHTIME)
+	check_struct_has_member("struct stat"     __st_birthtime sys/stat.h   HAVE_STRUCT_STAT___ST_BIRTHTIME)
+	check_struct_has_member("struct tm"       tm_zone        time.h       HAVE_STRUCT_TM_TM_ZONE)
+	check_struct_has_member("struct tm"       tm_gmtoff      time.h       HAVE_STRUCT_TM_TM_GMTOFF)
+endif()
 
 # Types
 include(CheckTypeSize)
@@ -185,7 +195,11 @@ endif(HAVE_SYS_SOCKET_H)
 #
 # If cross-compiling we can't check so just assume this requirement is met.
 #
-if(NOT CMAKE_CROSSCOMPILING)
+if(MSVC)
+	# The UCRT's vsnprintf() has been C99 compliant since Visual Studio 2015.
+	# Skip a compile and run cycle.
+	set(HAVE_C99_VSNPRINTF TRUE)
+elseif(NOT CMAKE_CROSSCOMPILING)
 	check_c_source_runs("
 		#include <stdio.h>
 
