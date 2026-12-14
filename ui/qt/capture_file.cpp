@@ -82,7 +82,8 @@ QString CaptureFile::no_capture_file_ = QObject::tr("[no capture file]");
 CaptureFile::CaptureFile(QObject *parent, capture_file *cap_file) :
     QObject(parent),
     cap_file_(cap_file),
-    file_state_(QString())
+    file_state_(QString()),
+    display_name_(QString())
 {
 #ifdef HAVE_LIBPCAP
     capture_callback_add(captureCallback, (void *) this);
@@ -164,7 +165,6 @@ const QString CaptureFile::fileBaseName()
 const QString CaptureFile::fileDisplayName()
 {
     QString displayName;
-
     if (isValid()) {
         char *display_name = cf_get_display_name(cap_file_);
         displayName = display_name;
@@ -182,7 +182,11 @@ const QString CaptureFile::fileTitle()
     if (isValid()) {
         title = fileDisplayName() + file_state_;
     } else {
-        title = no_capture_file_;
+        if ( display_name_.length() > 0 ) {
+            title = QObject::tr("Was ") + display_name_ + file_state_;
+        } else {
+            title = no_capture_file_;
+        }
     }
     return title;
 }
@@ -272,7 +276,12 @@ void CaptureFile::captureFileEvent(int event, void *data)
 {
     switch(event) {
     case(cf_cb_file_opened):
-        cap_file_ = (capture_file *) data;
+        {
+            cap_file_ = (capture_file *) data;
+            char * display_name = cf_get_display_name(cap_file_);
+            display_name_ = display_name;
+            g_free(display_name);
+        }
         emit captureEvent(CaptureEvent(CaptureEvent::File, CaptureEvent::Opened));
         break;
     case(cf_cb_file_closing):

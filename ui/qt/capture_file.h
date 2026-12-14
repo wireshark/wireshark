@@ -241,6 +241,8 @@ private:
 
     /** Current state of the file as a string for display purposes. */
     QString file_state_;
+    /** File display name from opening */
+    QString display_name_;
 };
 
 #endif // CAPTURE_FILE_H
