@@ -23718,7 +23718,7 @@ dissect_x2ap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
 {
   proto_item *x2ap_item;
   proto_tree *x2ap_tree;
-  struct x2ap_private_data *x2ap_data;
+  struct x2ap_private_data * volatile x2ap_data; /* used in FINALLY: keep it out of a register (-Wclobbered) */
   unsigned saved_dissection_depth;
   unsigned saved_message_depth;
   unsigned saved_ie_nesting;

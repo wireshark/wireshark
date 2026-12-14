@@ -38526,7 +38526,7 @@ dissect_xnap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
   proto_item *xnap_item;
   proto_tree *xnap_tree;
   conversation_t *conversation;
-  struct xnap_private_data* xnap_data;
+  struct xnap_private_data * volatile xnap_data; /* used in FINALLY: keep it out of a register (-Wclobbered) */
   unsigned saved_dissection_depth;
   unsigned saved_ie_nesting;
   volatile int ret = 0;
