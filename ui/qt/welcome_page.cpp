@@ -63,7 +63,8 @@ WelcomePage::WelcomePage(QWidget *parent) :
     #endif
     splash_overlay_(NULL),
     shark_summoned_(false),
-    shark_dismissed_(false)
+    shark_dismissed_(false),
+    recent_files_proxy_(nullptr)
 
 {
     welcome_ui_->setupUi(this);
@@ -85,13 +86,12 @@ WelcomePage::WelcomePage(QWidget *parent) :
             this, &WelcomePage::updateSidebarLayout);
 
     /* Handle Recent Capture Files List */
-    // In welcome_page.cpp or wherever the list is created
     auto *model = new RecentCaptureFilesListModel(this);
-    auto *proxyModel = new RecentCaptureFilesReverseProxyModel(this);
-    proxyModel->setSourceModel(model);
+    recent_files_proxy_ = new RecentCaptureFilesReverseProxyModel(this);
+    recent_files_proxy_->setSourceModel(model);
 
     welcome_ui_->openFileSectionRecentList->setVisible(true);
-    welcome_ui_->openFileSectionRecentList->setModel(proxyModel);
+    welcome_ui_->openFileSectionRecentList->setModel(recent_files_proxy_);
     welcome_ui_->openFileSectionRecentList->setItemDelegate(new RecentCaptureFilesDelegate(welcome_ui_->openFileSectionRecentList));
     welcome_ui_->openFileSectionRecentList->setContextMenuPolicy(Qt::CustomContextMenu);
     welcome_ui_->openFileSectionRecentList->setAccessibleName(tr("Recent capture files"));
@@ -107,17 +107,15 @@ WelcomePage::WelcomePage(QWidget *parent) :
     connect(welcome_ui_->openFileSectionRecentList, &QListView::customContextMenuRequested,
         this, &WelcomePage::showCaptureFilesContextMenu);
 
-    // Show the Open section only when there are recent files, and keep it
-    // (and the layout) up to date as files are added or removed.
-    auto updateOpenSection = [this]() {
-        bool has_recent = !WorkspaceState::instance()->recentCaptureFiles().isEmpty();
-        welcome_ui_->openFileSectionLabel->setVisible(has_recent);
-        welcome_ui_->openFileSectionRecentList->setVisible(has_recent);
-        updateSidebarLayout();
-    };
+    // Keep the Open section (and the layout) up to date as files are added
+    // or removed, and as the preferences change.
     updateOpenSection();
-    connect(WorkspaceState::instance(), &WorkspaceState::recentCaptureFilesChanged, this, updateOpenSection);
-    connect(WorkspaceState::instance(), &WorkspaceState::stateLoaded, this, updateOpenSection);
+    connect(WorkspaceState::instance(), &WorkspaceState::recentCaptureFilesChanged, this, &WelcomePage::updateOpenSection);
+    connect(WorkspaceState::instance(), &WorkspaceState::stateLoaded, this, &WelcomePage::updateOpenSection);
+    connect(mainApp, &MainApplication::preferencesChanged, this, [this]() {
+        recent_files_proxy_->updateMaxCount();
+        updateOpenSection();
+    });
 
 #ifdef Q_OS_MACOS
     welcome_ui_->openFileSectionRecentList->setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -306,6 +304,20 @@ void WelcomePage::showEvent(QShowEvent *event)
         welcome_ui_->sharkSwimRow->swim();
 }
 
+// Show the Open section only if it is enabled and there are recent files.
+bool WelcomePage::showRecentFiles() const
+{
+    return prefs.gui_welcome_page_show_recent && recent_files_proxy_ && recent_files_proxy_->rowCount() > 0;
+}
+
+void WelcomePage::updateOpenSection()
+{
+    bool show_recent = showRecentFiles();
+    welcome_ui_->openFileSectionLabel->setVisible(show_recent);
+    welcome_ui_->openFileSectionRecentList->setVisible(show_recent);
+    updateSidebarLayout();
+}
+
 /*
  * Adapts the sidebar widget states to the available vertical space.
  *
@@ -385,7 +397,7 @@ void WelcomePage::updateSidebarLayout()
     QBoxLayout *content = welcome_ui_->mainContentLayout;
     const int column_spacing = ZoomScaling::scaledPixels(24);
     bool sideBySide = recent.gui_welcome_page_side_by_side &&
-            !WorkspaceState::instance()->recentCaptureFiles().isEmpty() &&
+            showRecentFiles() &&
             welcome_ui_->mainContentContainer->width() >= 2 * min_column_width + column_spacing;
     content->setDirection(sideBySide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     content->setSpacing(sideBySide ? column_spacing : -1);

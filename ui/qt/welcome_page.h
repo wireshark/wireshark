@@ -17,6 +17,7 @@ class QListWidgetItem;
 class QMenu;
 class CaptureCardWidget;
 class InterfaceFrame;
+class RecentCaptureFilesReverseProxyModel;
 
 #include <ui/qt/widgets/splash_overlay.h>
 
@@ -124,6 +125,15 @@ private:
 
     /** @brief True once the shark row has been hidden for the rest of the session. */
     bool shark_dismissed_;
+
+    /** @brief Proxy model of the recent capture files shown in the Open section. */
+    RecentCaptureFilesReverseProxyModel *recent_files_proxy_;
+
+    /** @brief Returns true if the Open section has recent files to show. */
+    bool showRecentFiles() const;
+
+    /** @brief Shows the Open section if it has recent files to show, and updates the layout. */
+    void updateOpenSection();
 
     /** @brief Shows the shark row on shark day unless hidden, or once summoned. */
     void updateSharkRow();

@@ -83,11 +83,13 @@ private slots:
 
 
 /**
- * @brief Proxy model that reverses row order for display (newest first).
+ * @brief Proxy model that shows the newest files first, up to the maximum
+ *        number of recent files.
  *
  * WorkspaceState stores files oldest-first to match the on-disk file format.
  * This proxy reverses the order so the UI shows the most recently used files
- * at the top of the list.
+ * at the top of the list, and shows only the newest
+ * prefs.gui_recent_files_count_max of them.
  */
 class RecentCaptureFilesReverseProxyModel : public QSortFilterProxyModel
 {
@@ -100,20 +102,27 @@ public:
     explicit RecentCaptureFilesReverseProxyModel(QObject *parent = nullptr);
 
     /**
-     * @brief Maps a proxy index to the corresponding source index by mirroring
-     *        the row about the midpoint of the list.
-     * @param proxyIndex Proxy-model index to map.
-     * @return Corresponding source-model index.
+     * @brief Re-applies the maximum number of recent files, e.g. after
+     *        the preferences change.
      */
-    QModelIndex mapToSource(const QModelIndex &proxyIndex) const override;
+    void updateMaxCount();
+
+protected:
+    /**
+     * @brief Accepts only the newest prefs.gui_recent_files_count_max rows.
+     * @param source_row Row in the source model.
+     * @param source_parent Parent index in the source model.
+     * @return true if the row should be shown.
+     */
+    bool filterAcceptsRow(int source_row, const QModelIndex &source_parent) const override;
 
     /**
-     * @brief Maps a source index to the corresponding proxy index by mirroring
-     *        the row about the midpoint of the list.
-     * @param sourceIndex Source-model index to map.
-     * @return Corresponding proxy-model index.
+     * @brief Orders rows newest (last in the source model) first.
+     * @param source_left Left source-model index.
+     * @param source_right Right source-model index.
+     * @return true if source_left should be shown before source_right.
      */
-    QModelIndex mapFromSource(const QModelIndex &sourceIndex) const override;
+    bool lessThan(const QModelIndex &source_left, const QModelIndex &source_right) const override;
 };
 
 
