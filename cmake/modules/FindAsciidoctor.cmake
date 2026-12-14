@@ -29,9 +29,25 @@ if(ASCIIDOCTOR_EXECUTABLE)
     # As of 2.2.0 the AsciidctorJ wrapper script sets -Xmn128m -Xms256m -Xmx256m.
     # This isn't enough for the User's Guide.
     set(_asciidoctorj_opts "-Xmn256m -Xms512m -Xmx2048m $ENV{ASCIIDOCTORJ_OPTS}")
-    execute_process( COMMAND ${ASCIIDOCTOR_EXECUTABLE} --version OUTPUT_VARIABLE _ad_full_version )
-    separate_arguments(_ad_full_version)
-    list(GET _ad_full_version 1 ASCIIDOCTOR_VERSION)
+
+    # Starting Asciidoctor (a Ruby or Java program) is slow, particularly
+    # on Windows, and this module is included more than once. Cache what
+    # we learn about the executable, and probe it again only if the
+    # executable changes.
+    if(NOT "${_ASCIIDOCTOR_PROBED_EXECUTABLE}" STREQUAL "${ASCIIDOCTOR_EXECUTABLE}")
+        unset(_ASCIIDOCTOR_VERSION CACHE)
+        unset(_ASCIIDOCTOR_HAS_FAILURE_LEVEL CACHE)
+        set(_ASCIIDOCTOR_PROBED_EXECUTABLE "${ASCIIDOCTOR_EXECUTABLE}"
+            CACHE INTERNAL "Asciidoctor executable that the cached probes used")
+    endif()
+
+    if(NOT DEFINED CACHE{_ASCIIDOCTOR_VERSION})
+        execute_process( COMMAND ${ASCIIDOCTOR_EXECUTABLE} --version OUTPUT_VARIABLE _ad_full_version )
+        separate_arguments(_ad_full_version)
+        list(GET _ad_full_version 1 _ad_version)
+        set(_ASCIIDOCTOR_VERSION "${_ad_version}" CACHE INTERNAL "Asciidoctor version")
+    endif()
+    set(ASCIIDOCTOR_VERSION "${_ASCIIDOCTOR_VERSION}")
 
     function(set_asciidoctor_target_properties _target)
         set_target_properties(${_target} PROPERTIES
@@ -42,8 +58,15 @@ if(ASCIIDOCTOR_EXECUTABLE)
 
     set (_ad_failure_level_args)
     if (ENABLE_WERROR)
-        execute_process( COMMAND ${ASCIIDOCTOR_EXECUTABLE} --help OUTPUT_VARIABLE _ad_help )
-        if (_ad_help MATCHES "--failure-level")
+        if(NOT DEFINED CACHE{_ASCIIDOCTOR_HAS_FAILURE_LEVEL})
+            execute_process( COMMAND ${ASCIIDOCTOR_EXECUTABLE} --help OUTPUT_VARIABLE _ad_help )
+            if (_ad_help MATCHES "--failure-level")
+                set(_ASCIIDOCTOR_HAS_FAILURE_LEVEL TRUE CACHE INTERNAL "Asciidoctor supports --failure-level")
+            else()
+                set(_ASCIIDOCTOR_HAS_FAILURE_LEVEL FALSE CACHE INTERNAL "Asciidoctor supports --failure-level")
+            endif()
+        endif()
+        if (_ASCIIDOCTOR_HAS_FAILURE_LEVEL)
             set (_ad_failure_level_args --failure-level WARN)
         endif()
     endif()
