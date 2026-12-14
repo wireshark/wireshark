@@ -192,7 +192,7 @@ FilterExpressionEdit::FilterExpressionEdit(QWidget *parent) :
     clear_button_->setToolTip(tr("Clear the filter"));
     clear_button_->setVisible(false);
     connect(clear_button_, &QAbstractButton::clicked, this, [this]() {
-        clear();
+        setTextAsEdited(QString());
         validateNow();
         emit cleared();
     });
@@ -429,7 +429,7 @@ void FilterExpressionEdit::rebuildBookmarkEntries()
         QWidgetAction *entry = new QWidgetAction(this);
         entry->setDefaultWidget(widget);
         widget->onActivate = [this, expr]() {
-            setText(expr);
+            setTextAsEdited(expr);
             bookmark_menu_->close();
         };
         // Keep entries grouped under the section header at the bottom of the menu.
@@ -438,6 +438,14 @@ void FilterExpressionEdit::rebuildBookmarkEntries()
     }
 
     updateBookmarkState(); // the current text may now (not) match a saved entry
+}
+
+void FilterExpressionEdit::setTextAsEdited(const QString &new_text)
+{
+    if (text() == new_text)
+        return;
+    setText(new_text);
+    emit textEdited(new_text);
 }
 
 void FilterExpressionEdit::populateHistoryMenu()
@@ -452,7 +460,7 @@ void FilterExpressionEdit::populateHistoryMenu()
         const QString expr = historyModel_->index(row, 0).data(Qt::DisplayRole).toString();
         QAction *entry = history_menu_->addAction(expr);
         connect(entry, &QAction::triggered, this, [this, expr]() {
-            setText(expr); // sets and re-validates; does not auto-apply
+            setTextAsEdited(expr); // sets and re-validates; does not auto-apply
         });
     }
 }
