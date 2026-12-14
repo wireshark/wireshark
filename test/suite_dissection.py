@@ -190587,6 +190587,7 @@ class TestDissectProfinet:
 
     MAIN = 'profinet_coverage.pcapng.gz'
     GSD = 'profinet_coverage_gsd.pcap.gz'
+    RDCP = 'profinet-rdcp-coverage.pcapng.gz'
     PROTOCOLS = (('PNIO-AL', 1526), ('PNIO-CM', 596), ('PN-DCP', 293), ('PNIO-RSI', 84), ('PN-SXP', 78),
                  ('PN-MRP', 49), ('PNIO_PS', 59), ('PN-PTCP', 36), ('PN-RT', 30), ('PN-RTC3', 7),
                  ('PN-MRRT', 3), ('PNIOsec', 3), ('PNIO-RSIsec', 6), ('PNIO-ALsec', 6), ('EAP', 2))
@@ -190677,6 +190678,69 @@ class TestDissectProfinet:
         assert len(self.fields(cmd_tshark, capture_file, test_env, self.MAIN, 'pn_dcp.ip_conflict', 'frame.number')) == 3
         assert len(self.fields(cmd_tshark, capture_file, test_env, self.MAIN,
                                'pn_dcp.block_error.unknown', 'frame.number')) == 5
+
+    def test_profinet_rdcp(self, cmd_tshark, capture_file, test_env):
+        '''CIMDCPService Get and Set requests and responses over SXP RTA and
+        TCP, including fragmentation and the surrounding CIM control.'''
+        fields = ('frame.number', 'pn_io.rdcp.block_type',
+                  'pn_io.rdcp.selector_count', 'pn_io.rdcp.block_count')
+        rows = self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                           'pn_io.rdcp', *fields)
+        assert [row[0] for row in rows] == [
+            '1', '2', '3', '4', '5', '6', '7', '8', '10', '11', '15', '16']
+        assert [row[1] for row in rows].count('0x0510') == 3
+        assert [row[1] for row in rows].count('0x0511') == 2
+        assert [row[1] for row in rows].count('0x0512') == 4
+        assert [row[1] for row in rows].count('0x0513') == 3
+        assert [row for row in rows if row[1] == '0x0510'] == [
+            ['1', '0x0510', '4', ''],
+            ['5', '0x0510', '4', ''],
+            ['11', '0x0510', '4', ''],
+        ]
+        assert all(row[3] == '3' for row in rows if row[1] == '0x0511')
+        assert all(row[3] == '4' for row in rows if row[1] == '0x0512')
+        assert all(row[3] == '3' for row in rows if row[1] == '0x0513')
+
+        assert len(self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                               'pn_io.index == 0xf901', 'frame.number')) == 12
+        assert len(self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                               'pn_io.rdcp && tcp', 'frame.number')) == 4
+        assert len(self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                               'pn_io.rdcp && !tcp', 'frame.number')) == 8
+        assert len(self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                               'pn_dcp.suboption_device_nameofstation == "rdcp-device-1"',
+                               'frame.number')) == 6
+        assert len(self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                               'pn_dcp.suboption_ip_ip == 192.0.2.42',
+                               'frame.number')) == 6
+        block_errors = self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                                   'pn_io.rdcp.block_type == 0x0513',
+                                   'pn_dcp.block_error')
+        assert [row[0] for row in block_errors] == ['0,0,7', '0,0,7', '0,0,7']
+
+        control = self.fields(
+            cmd_tshark, capture_file, test_env, self.RDCP,
+            'pn_io.cim_capabilities.capability_id == 4',
+            'frame.number', 'pn_io.cim_control_command',
+            'pn_io.cim_capabilities.cap_namespace_format')
+        assert control == [
+            ['13', '0x0010', '0x00'],
+            ['17', '0x0018', '0x00'],
+        ]
+
+        for passes in ((), ('-2',)):
+            assert self.fields(
+                cmd_tshark, capture_file, test_env, self.RDCP,
+                '_ws.malformed || _ws.expert.severity >= 0x00800000',
+                'frame.number', passes=passes) == []
+        one = self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                          'pn_sxp || pn_io || pn_dcp',
+                          'frame.number', '_ws.col.Protocol', '_ws.col.Info')
+        two = self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                          'pn_sxp || pn_io || pn_dcp',
+                          'frame.number', '_ws.col.Protocol', '_ws.col.Info',
+                          passes=('-2',))
+        assert one == two
 
     def test_profinet_ptcp_mrp(self, cmd_tshark, capture_file, test_env):
         '''PTCP announce, follow-up, delay and sync PDUs, MRP test, topology
