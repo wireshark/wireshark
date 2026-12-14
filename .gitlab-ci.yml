@@ -672,7 +672,7 @@ Windows x64 Package:
     - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo --target stratoshark_nsis
     - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo --target wireshark_portableapps
     - C:\gitlab-builds\bin\sign-files.ps1 -Path packaging\portableapps\WiresharkPortable*.exe
-    - $plugins = Get-ChildItem run\RelWithDebInfo\plugins\*\*.dll ; signtool verify /q /pa /all run\RelWithDebInfo\*.exe run\RelWithDebInfo\extcap\wireshark\*.exe $plugins run\RelWithDebInfo\libwireshark.dll run\RelWithDebInfo\libwiretap.dll run\RelWithDebInfo\libwsutil.dll packaging\nsis\Wireshark-*-x64.exe packaging\nsis\Stratoshark-*-x64.exe packaging\wix\Wireshark-*-x64.msi packaging\wix\Stratoshark-*-x64.msi packaging\portableapps\WiresharkPortable??_*.paf.exe | Select-String -Pattern "^Index==", "^====" -NotMatch ; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - $plugins = Get-ChildItem run\RelWithDebInfo\plugins\*\*.dll ; signtool verify /q /pa /all run\RelWithDebInfo\*.exe run\RelWithDebInfo\extcap\wireshark\*.exe $plugins run\RelWithDebInfo\libwireshark.dll run\RelWithDebInfo\libwiretap.dll run\RelWithDebInfo\libwsutil.dll packaging\nsis\Wireshark-*-x64.exe packaging\nsis\Stratoshark-*-x64.exe packaging\wix\Wireshark-*-x64.msi packaging\wix\Stratoshark-*-x64.msi packaging\portableapps\WiresharkPortable??_*.paf.exe | Select-String -Pattern "^Index==", "^====" -NotMatch | ForEach-Object Line ; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo --target pdb_zip_package
     - C:\gitlab-builds\bin\mse-scan.ps1
     - run\RelWithDebInfo\tshark --version
@@ -735,7 +735,7 @@ Windows Arm64 Package:
     - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo --target stratoshark_wix
     - C:\gitlab-builds\bin\sign-files.ps1 -Path packaging\wix\Stratoshark-*.msi
     - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo --target stratoshark_nsis
-    - $plugins = Get-ChildItem run\RelWithDebInfo\plugins\*\*.dll ; signtool verify /q /pa /all run\RelWithDebInfo\*.exe run\RelWithDebInfo\extcap\wireshark\*.exe $plugins run\RelWithDebInfo\libwireshark.dll run\RelWithDebInfo\libwiretap.dll run\RelWithDebInfo\libwsutil.dll packaging\nsis\Wireshark-*-arm64.exe packaging\nsis\Stratoshark-*-arm64.exe packaging\wix\Stratoshark-*-arm64.msi | Select-String -Pattern "^Index==", "^====" -NotMatch ; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - $plugins = Get-ChildItem run\RelWithDebInfo\plugins\*\*.dll ; signtool verify /q /pa /all run\RelWithDebInfo\*.exe run\RelWithDebInfo\extcap\wireshark\*.exe $plugins run\RelWithDebInfo\libwireshark.dll run\RelWithDebInfo\libwiretap.dll run\RelWithDebInfo\libwsutil.dll packaging\nsis\Wireshark-*-arm64.exe packaging\nsis\Stratoshark-*-arm64.exe packaging\wix\Stratoshark-*-arm64.msi | Select-String -Pattern "^Index==", "^====" -NotMatch | ForEach-Object Line ; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     - C:\Windows\py.exe ..\tools\ninja-wrapper.py -- cmake --build . --config RelWithDebInfo --target pdb_zip_package
     - C:\gitlab-builds\bin\mse-scan.ps1
     - run\RelWithDebInfo\tshark --version
