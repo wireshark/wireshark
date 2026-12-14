@@ -753,7 +753,15 @@ dissect_sxp_pnservice_req(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_t
         pdu_item = proto_tree_add_item(tree, hf_pn_sxp_pnservice_req_pdu, tvb, offset,
             tvb_captured_length_remaining(tvb, offset), ENC_NA);
         pdu_tree = proto_item_add_subtree(pdu_item, ett_pn_sxp_pnservice_req_pdu);
-        offset = dissect_sxp_pnio_blocks(tvb, offset, pinfo, pdu_tree);
+        if (block_type == 0x0721 || block_type == 0x0723 ||
+            block_type == 0x0725 || block_type == 0x0727) {
+            uint8_t drep[4] = { 0, 0, 0, 0 };
+            offset = dissect_rsi_blocks(tvb, offset, pinfo, pdu_tree, drep, 2,
+                                        PDU_TYPE_REQ);
+        }
+        else {
+            offset = dissect_sxp_pnio_blocks(tvb, offset, pinfo, pdu_tree);
+        }
         proto_item_set_len(pdu_item, offset - start_offset);
     }
 
@@ -776,7 +784,15 @@ dissect_sxp_pnservice_rsp(tvbuff_t *tvb, int offset, packet_info *pinfo, proto_t
         pdu_item = proto_tree_add_item(tree, hf_pn_sxp_pnservice_rsp_pdu, tvb, offset,
             tvb_captured_length_remaining(tvb, offset), ENC_NA);
         pdu_tree = proto_item_add_subtree(pdu_item, ett_pn_sxp_pnservice_rsp_pdu);
-        offset = dissect_sxp_pnio_blocks(tvb, offset, pinfo, pdu_tree);
+        if (block_type == 0x8721 || block_type == 0x8723 ||
+            block_type == 0x8725 || block_type == 0x8727) {
+            uint8_t drep[4] = { 0, 0, 0, 0 };
+            offset = dissect_rsi_blocks(tvb, offset, pinfo, pdu_tree, drep, 2,
+                                        PDU_TYPE_RSP);
+        }
+        else {
+            offset = dissect_sxp_pnio_blocks(tvb, offset, pinfo, pdu_tree);
+        }
         proto_item_set_len(pdu_item, offset - start_offset);
     }
 

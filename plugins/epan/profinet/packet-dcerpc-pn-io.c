@@ -18375,6 +18375,12 @@ dissect_block(tvbuff_t *tvb, unsigned offset,
     remainingBytes = tvb_reported_length_remaining(tvb, offset);
     if (remainingBytes < u16BodyLength)
     {
+        if (u16BlockType >= 0x0510 && u16BlockType <= 0x0513) {
+            proto_tree_add_expert_format(sub_tree, pinfo, &ei_pn_io_rdcp_block_length,
+                                         tvb, offset, remainingBytes,
+                                         "CIMDCPService body declares %u bytes, %u remain",
+                                         u16BodyLength, remainingBytes);
+        }
         proto_item_append_text(sub_item, " Block_Length: %d greater than remaining Bytes, trying with Blocklen = remaining (%d)", u16BlockLength, remainingBytes);
         u16BodyLength = remainingBytes;
     }
@@ -19387,6 +19393,17 @@ dissect_RecordDataRead(tvbuff_t *tvb, int offset,
     const char *userProfile;
     pnio_ar_t   *ar = NULL;
 
+    if (u16Index != 0xF901 && tvb_reported_length_remaining(tvb, offset) >= 2) {
+        uint16_t block_type = tvb_get_ntohs(tvb, offset);
+
+        if (block_type >= 0x0510 && block_type <= 0x0513) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_pn_io_rdcp_block_type,
+                                         tvb, offset, 2,
+                                         "CIMDCPService block 0x%04x is outside record index F901",
+                                         block_type);
+        }
+    }
+
     /* profidrive parameter access response */
     if (u16Index == 0xb02e || u16Index == 0xb02f || u16Index == 0x002f) {
         return dissect_ProfiDriveParameterResponse(tvb, offset, pinfo, tree, drep);
@@ -19612,7 +19629,9 @@ dissect_CIMDCPService_record(tvbuff_t *tvb, unsigned offset,
     tvbuff_t  *record_tvb;
 
     if (remaining <= 0) {
-        expert_add_info(pinfo, tree, &ei_pn_io_rdcp_block_length);
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_io_rdcp_block_length,
+                                     tvb, offset, 0,
+                                     "CIMDCPService record has no RDCP block");
         return offset;
     }
 
@@ -19620,19 +19639,25 @@ dissect_CIMDCPService_record(tvbuff_t *tvb, unsigned offset,
     if (length == 0 || length > (unsigned)remaining) {
         length = (unsigned)remaining;
         if (is_response) {
-            expert_add_info(pinfo, tree, &ei_pn_io_rdcp_block_length);
+            proto_tree_add_expert_format(tree, pinfo, &ei_pn_io_rdcp_block_length,
+                                         tvb, offset, remaining,
+                                         "CIMDCPService record length %u exceeds %d remaining bytes",
+                                         record_data_length, remaining);
         }
     }
 
     if (length < 4) {
-        expert_add_info(pinfo, tree, &ei_pn_io_rdcp_block_length);
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_io_rdcp_block_length,
+                                     tvb, offset, length,
+                                     "CIMDCPService record is too short for a block header");
         return dissect_pn_undecoded(tvb, offset, pinfo, tree, length);
     }
 
     block_type = tvb_get_ntohs(tvb, offset);
     if ((is_response && block_type != 0x0511 && block_type != 0x0513) ||
         (!is_response && block_type != 0x0510 && block_type != 0x0512)) {
-        expert_add_info_format(pinfo, tree, &ei_pn_io_rdcp_block_type,
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_io_rdcp_block_type,
+                                     tvb, offset, MIN(length, 2),
             "CIMDCPService %s contains block type 0x%04x",
             is_response ? "response" : "request", block_type);
     }
@@ -19642,12 +19667,14 @@ dissect_CIMDCPService_record(tvbuff_t *tvb, unsigned offset,
                            &block_record_length, &ar);
 
     if (parsed == 0) {
-        expert_add_info(pinfo, tree, &ei_pn_io_rdcp_malformed);
+        proto_tree_add_expert(tree, pinfo, &ei_pn_io_rdcp_malformed,
+                              record_tvb, 0, length);
         parsed = length;
     }
 
     if (parsed < length) {
-        expert_add_info_format(pinfo, tree, &ei_pn_io_rdcp_block_type,
+        proto_tree_add_expert_format(tree, pinfo, &ei_pn_io_rdcp_block_type,
+                                     record_tvb, parsed, length - parsed,
             "CIMDCPService contains %u trailing bytes", length - parsed);
         dissect_pn_undecoded(record_tvb, parsed, pinfo, tree, length - parsed);
         parsed = length;
@@ -20189,7 +20216,15 @@ dissect_rsi_blocks(tvbuff_t* tvb, unsigned offset,
     case(0x2): // Read request or response
         /* IODReadHeader */
         offset = dissect_block(tvb, offset, pinfo, tree, drep, &u16Index, &u32RecDataLen, &ar);
-        offset = dissect_RecordDataRead(tvb, offset, pinfo, tree, drep, u16Index, u32RecDataLen);
+        if (u16Index == 0xF901) {
+            offset = dissect_CIMDCPService_record(tvb, offset, pinfo, tree, drep,
+                                                  u32RecDataLen,
+                                                  type == PDU_TYPE_RSP);
+        }
+        else {
+            offset = dissect_RecordDataRead(tvb, offset, pinfo, tree, drep,
+                                            u16Index, u32RecDataLen);
+        }
         break;
     case(0x3): // Write request or response
         if (type == PDU_TYPE_REQ)

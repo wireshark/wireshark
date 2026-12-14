@@ -38,6 +38,7 @@ MAC_MRP_TEST = bytes.fromhex('0180c2000001')
 MAIN = []       # (bytes) frames of the clean capture
 MAL = []        # frames of the malformed capture
 RDCP = []       # frames covering record-based DCP
+RDCP_MAL = []   # malformed record-based DCP frames
 CUR = [MAIN]
 
 
@@ -1475,6 +1476,55 @@ def rdcp_frames():
     CUR[0] = MAIN
 
 
+def rdcp_malformed_frames():
+    def rdcp_block(block_type, payload=b'', version=(2, 0), padding=0, blen=None):
+        body = u16(padding) + payload
+        if blen is None:
+            blen = len(body) + 2
+        return struct.pack('>HHBB', block_type, blen, version[0], version[1]) + body
+
+    def read_req(data, idx=0xF901):
+        return svc_req(0x0721, read_req_hdr(idx, reclen=0x1000) + data)
+
+    def read_rsp(data, idx=0xF901):
+        return svc_rsp(0x8721, read_res_hdr(idx, data))
+
+    def emit_req(data, idx=0xF901, callseq=200):
+        emit(rt(0xfe03, sxp_rta(sxp_pkt(read_req(data, idx), callseq=callseq)),
+                MAC_D, MAC_E))
+
+    def emit_rsp(data, idx=0xF901, callseq=300):
+        emit(rt(0xfe03, sxp_rta(sxp_pkt(read_rsp(data, idx), btype=0x0701,
+                                      callseq=callseq & 0xff)), MAC_E, MAC_D))
+
+    CUR[0] = RDCP_MAL
+    emit_req(struct.pack('>HHBB', 0x0510, 1, 2, 0))
+    emit_req(rdcp_block(0x0510, bytes([1, 2]), blen=30))
+    emit_req(rdcp_block(0x0510, bytes([1, 2]), version=(1, 0)))
+    emit_req(rdcp_block(0x0510, bytes([1, 2]), version=(2, 1)))
+    emit_req(rdcp_block(0x0510, bytes([1, 2]), padding=1))
+    emit_req(rdcp_block(0x0510, bytes([1])))
+    emit_req(rdcp_block(0x0510))
+    emit_req(rdcp_block(0x0512, bytes([1, 2, 3])))
+    emit_req(rdcp_block(0x0512, bytes([1, 2, 0, 10]) + bytes(2)))
+    emit_rsp(rdcp_block(0x0513, bytes([5, 4, 2])))
+    emit_req(b'')
+    emit_req(rdcp_block(0x0511, DCP.blk(1, 2, u16(1) + bytes(12))))
+    emit_rsp(rdcp_block(0x0510, bytes([1, 2])))
+    emit_req(rdcp_block(0x0510, bytes([1, 2])), idx=0x8000)
+    emit_req(svc_req(0x0721, read_req_hdr(0xF901, reclen=0x1000) +
+                     rdcp_block(0x0510, bytes([1, 2]))))
+    first = DCP.blk(1, 2, u16(1) + bytes(12))
+    invalid = bytes([2, 2, 0, 40]) + bytes(2)
+    emit_req(rdcp_block(0x0512, first + invalid + DCP.blk(5, 3, u16(0) + u16(0x0100))))
+    fragment = read_req(rdcp_block(0x0510, bytes([1, 2, 2, 2])))
+    emit(rt(0xfe03, sxp_rta(sxp_pkt(fragment[:32], flags=0x02, callseq=144)),
+            MAC_D, MAC_E))
+    emit_req(rdcp_block(0x0510, bytes([1, 2])) +
+             rdcp_block(0x0512, DCP.blk(5, 6, u16(1))))
+    CUR[0] = MAIN
+
+
 # ------------------------------------------- PD blocks, ProfiDrive, security
 class Pos:
     """Track the tvb offset of a block body for the align4 padding of the dissector.
@@ -2040,9 +2090,11 @@ if __name__ == '__main__':
         marks.append('%5d-%-5d %s' % (first, len(MAIN), fn.__name__))
     malformed_frames()
     rdcp_frames()
+    rdcp_malformed_frames()
     write_pcapng('profinet-coverage.pcapng', MAIN)
     write_pcap('profinet-coverage-malformed.pcap', MAL)
     write_pcapng('profinet-rdcp-coverage.pcapng', RDCP)
+    write_pcapng('profinet-rdcp-malformed.pcapng', RDCP_MAL)
     gsd_frames()
     write_gsd_files()
     write_pcap('profinet-coverage-gsd.pcap', GSD)
