@@ -190588,6 +190588,7 @@ class TestDissectProfinet:
     MAIN = 'profinet_coverage.pcapng.gz'
     GSD = 'profinet_coverage_gsd.pcap.gz'
     RDCP = 'profinet-rdcp-coverage.pcapng.gz'
+    RDCP_MAL = 'profinet-rdcp-malformed.pcapng.gz'
     PROTOCOLS = (('PNIO-AL', 1526), ('PNIO-CM', 596), ('PN-DCP', 293), ('PNIO-RSI', 84), ('PN-SXP', 78),
                  ('PN-MRP', 49), ('PNIO_PS', 59), ('PN-PTCP', 36), ('PN-RT', 30), ('PN-RTC3', 7),
                  ('PN-MRRT', 3), ('PNIOsec', 3), ('PNIO-RSIsec', 6), ('PNIO-ALsec', 6), ('EAP', 2))
@@ -190737,6 +190738,47 @@ class TestDissectProfinet:
                           'pn_sxp || pn_io || pn_dcp',
                           'frame.number', '_ws.col.Protocol', '_ws.col.Info')
         two = self.fields(cmd_tshark, capture_file, test_env, self.RDCP,
+                          'pn_sxp || pn_io || pn_dcp',
+                          'frame.number', '_ws.col.Protocol', '_ws.col.Info',
+                          passes=('-2',))
+        assert one == two
+
+    def test_profinet_rdcp_malformed(self, cmd_tshark, capture_file, test_env):
+        '''Malformed CIMDCPService headers, payloads and record contexts stop
+        at bounded data and report deterministic expert information.'''
+        expected = {
+            'pn_io.rdcp.block_length_invalid': ['2', '11'],
+            'pn_io.rdcp.version_invalid': ['3', '4'],
+            'pn_io.rdcp.padding_invalid': ['5'],
+            'pn_io.rdcp.selector_length_invalid': ['6', '7'],
+            'pn_io.rdcp.block_type_invalid': ['12', '13', '14', '15', '18'],
+            'pn_dcp.block_error.parse': ['8', '9', '10', '16'],
+        }
+        for field, frame_numbers in expected.items():
+            rows = self.fields(cmd_tshark, capture_file, test_env, self.RDCP_MAL,
+                               field, 'frame.number')
+            assert [row[0] for row in rows] == frame_numbers, field
+
+        malformed = self.fields(
+            cmd_tshark, capture_file, test_env, self.RDCP_MAL,
+            '_ws.malformed', 'frame.number')
+        assert [row[0] for row in malformed] == ['1', '2', '6', '7', '11']
+
+        stdout = subprocess.check_output(
+            (cmd_tshark, '-r', capture_file(self.RDCP_MAL),
+             '-Tfields', '-eframe.number'),
+            encoding='utf-8', env=test_env, timeout=300)
+        assert stdout.splitlines() == [str(number) for number in range(1, 19)]
+
+        for passes in ((), ('-2',)):
+            rows = self.fields(
+                cmd_tshark, capture_file, test_env, self.RDCP_MAL,
+                '_ws.expert', 'frame.number', passes=passes)
+            assert len(rows) >= 17
+        one = self.fields(cmd_tshark, capture_file, test_env, self.RDCP_MAL,
+                          'pn_sxp || pn_io || pn_dcp',
+                          'frame.number', '_ws.col.Protocol', '_ws.col.Info')
+        two = self.fields(cmd_tshark, capture_file, test_env, self.RDCP_MAL,
                           'pn_sxp || pn_io || pn_dcp',
                           'frame.number', '_ws.col.Protocol', '_ws.col.Info',
                           passes=('-2',))
