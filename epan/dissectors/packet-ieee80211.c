@@ -61,7 +61,6 @@
 #include <epan/reassemble.h>
 #include "packet-eapol.h"
 #include "packet-ieee80211.h"
-#include "packet-ieee80211-uhr.h"
 #include <epan/etypes.h>
 #include <epan/oui.h>
 #include <epan/crc32-tvb.h>
@@ -756,15 +755,15 @@ static value_string_ext tag_num_vals_ext = VALUE_STRING_EXT_INIT(ie_tag_num_vals
 #define ETAG_AID_BITMAP                                 134
 #define ETAG_BANDWIDTH_INDICATION                       135
 #define ETAG_NONAP_STA_REGULATORY_CONNECT               137
-#define ETAG_UHR_OPERATION                             151
-#define ETAG_UHR_CAPABILITIES                          152
-#define ETAG_MACP                                      153
-#define ETAG_SMD                                       154
-#define ETAG_BSS_SMD_TRANS_PARAMS                      155
+#define ETAG_UHR_OPERATION                                     151
+#define ETAG_UHR_CAPABILITIES                                  152
+#define ETAG_MACP                                              153
+#define ETAG_SMD                                               154
+#define ETAG_BSS_SMD_TRANS_PARAMS                              155
 #define ETAG_CHANNEL_USAGE                             156
-#define ETAG_UHR_MODE_CHANGE                           157
-#define ETAG_UHR_PARAMETER_UPDATE                      158
-#define ETAG_TXPI                                      159
+#define ETAG_UHR_MODE_CHANGE                                   157
+#define ETAG_UHR_PARAMETER_UPDATE                              158
+#define ETAG_TXPI                                              159
 #define ETAG_SUPPORTED_GROUPS                           161
 
 
@@ -4825,6 +4824,188 @@ static int hf_ieee80211_eht_operation_control;
 static int hf_ieee80211_eht_operation_ccfs0;
 static int hf_ieee80211_eht_operation_ccfs1;
 static int hf_ieee80211_eht_operation_disabled_bitmap;
+
+/* UHR fields share WLAN registration with HE and EHT. */
+static int hf_ieee80211_uhr_layout;
+static int hf_ieee80211_uhr_operation_control;
+static int hf_ieee80211_uhr_operation_basic_mcs_nss;
+static int hf_ieee80211_uhr_undecoded;
+static int hf_ieee80211_uhr_operation_duo;
+static int hf_ieee80211_uhr_dps_control;
+static int hf_ieee80211_uhr_npca_control;
+static int hf_ieee80211_uhr_npca_primary_channel_offset;
+static int hf_ieee80211_uhr_npca_disabled_subchannel_bitmap;
+static int hf_ieee80211_uhr_pedca_control;
+static int hf_ieee80211_uhr_dbe_control;
+static int hf_ieee80211_uhr_dbe_disabled_subchannel_bitmap;
+static int hf_ieee80211_uhr_capabilities_mac;
+static int hf_ieee80211_uhr_capabilities_phy;
+static int hf_ieee80211_uhr_capabilities_phy_reserved;
+static int hf_ieee80211_uhr_capabilities_mac_om_update_timeout_code;
+static int hf_ieee80211_uhr_capabilities_mac_update_indication_tim_interval_code;
+static int hf_ieee80211_uhr_capabilities_dbe_control;
+static int hf_ieee80211_uhr_capabilities_dbe_max_switch_time_period;
+static int hf_ieee80211_uhr_capabilities_dbe_mode_change_interval;
+static int hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_160;
+static int hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_320;
+static int hf_ieee80211_uhr_capabilities_dbe_bandwidth_capabilities;
+static int hf_ieee80211_uhr_smd_id;
+static int hf_ieee80211_uhr_smd_capabilities;
+static int hf_ieee80211_uhr_smd_timeout;
+static int hf_ieee80211_uhr_mode_change_control;
+static int hf_ieee80211_uhr_mode_change_mode_id;
+static int hf_ieee80211_uhr_mode_change_enabled;
+static int hf_ieee80211_uhr_mode_change_update;
+static int hf_ieee80211_uhr_mode_change_length;
+static int hf_ieee80211_uhr_mode_change_specific;
+static int hf_ieee80211_uhr_mode_change_data;
+static int hf_ieee80211_uhr_action;
+static int hf_ieee80211_uhr_action_dialog_token;
+static int hf_ieee80211_uhr_action_request_type;
+static int hf_ieee80211_uhr_action_count;
+static int hf_ieee80211_uhr_operation_dps_ena;
+static int hf_ieee80211_uhr_operation_npca_ena;
+static int hf_ieee80211_uhr_operation_pedca_ena;
+static int hf_ieee80211_uhr_operation_dbe_ena;
+static int hf_ieee80211_uhr_operation_dbe_bw;
+static int hf_ieee80211_uhr_operation_elr_rx;
+static int hf_ieee80211_uhr_operation_duo_pres;
+static int hf_ieee80211_uhr_operation_dps_pres;
+static int hf_ieee80211_uhr_operation_npca_pres;
+static int hf_ieee80211_uhr_operation_pedca_pres;
+static int hf_ieee80211_uhr_operation_dbe_pres;
+static int hf_ieee80211_uhr_dps_padding_delay;
+static int hf_ieee80211_uhr_dps_transition_delay;
+static int hf_ieee80211_uhr_dps_icf_required;
+static int hf_ieee80211_uhr_dps_parameterized_flag;
+static int hf_ieee80211_uhr_dps_lc_mode_bw;
+static int hf_ieee80211_uhr_dps_lc_mode_nss;
+static int hf_ieee80211_uhr_dps_lc_mode_mcs;
+static int hf_ieee80211_uhr_dps_mobile_ap_dps_static_hcm;
+static int hf_ieee80211_uhr_npca_primary_chan;
+static int hf_ieee80211_uhr_npca_min_dur_thresh;
+static int hf_ieee80211_uhr_npca_switch_delay;
+static int hf_ieee80211_uhr_npca_switch_back_delay;
+static int hf_ieee80211_uhr_npca_init_qsrc;
+static int hf_ieee80211_uhr_npca_moplen;
+static int hf_ieee80211_uhr_npca_dis_subch_bmap_pres;
+static int hf_ieee80211_uhr_pedca_ecwmin;
+static int hf_ieee80211_uhr_pedca_ecwmax;
+static int hf_ieee80211_uhr_pedca_aifsn;
+static int hf_ieee80211_uhr_pedca_cw_ds;
+static int hf_ieee80211_uhr_pedca_psrc_threshold;
+static int hf_ieee80211_uhr_pedca_qsrc_threshold;
+static int hf_ieee80211_uhr_dbe_bandwidth;
+static int hf_ieee80211_uhr_dbe_dis_subchannel_bitmap_pres;
+static int hf_ieee80211_uhr_capabilities_dbe_max_bw;
+static int hf_ieee80211_uhr_capabilities_dbe_eht_mcs_map_160_pres;
+static int hf_ieee80211_uhr_capabilities_dbe_eht_mcs_map_320_pres;
+static int hf_ieee80211_uhr_capabilities_dbe_cap_num_snd_dims;
+static int hf_ieee80211_uhr_capabilities_dbe_cap_non_ofdma_ul_mumimo;
+static int hf_ieee80211_uhr_capabilities_dbe_cap_mu_beamformer;
+static int hf_ieee80211_uhr_capabilities_dbe_cap_beamformee_ss;
+static int hf_ieee80211_uhr_capabilities_mac_dps_supp;
+static int hf_ieee80211_uhr_capabilities_mac_dps_assist_supp;
+static int hf_ieee80211_uhr_capabilities_mac_dps_ap_static_hcm_supp;
+static int hf_ieee80211_uhr_capabilities_mac_npca_supp;
+static int hf_ieee80211_uhr_capabilities_mac_enh_bsr_supp;
+static int hf_ieee80211_uhr_capabilities_mac_add_map_tid_supp;
+static int hf_ieee80211_uhr_capabilities_mac_eotsp_supp;
+static int hf_ieee80211_uhr_capabilities_mac_dso_supp;
+static int hf_ieee80211_uhr_capabilities_mac_pedca_supp;
+static int hf_ieee80211_uhr_capabilities_mac_dbe_supp;
+static int hf_ieee80211_uhr_capabilities_mac_ul_lli_supp;
+static int hf_ieee80211_uhr_capabilities_mac_p2p_lli_supp;
+static int hf_ieee80211_uhr_capabilities_mac_puo_supp;
+static int hf_ieee80211_uhr_capabilities_mac_ap_puo_supp;
+static int hf_ieee80211_uhr_capabilities_mac_duo_supp;
+static int hf_ieee80211_uhr_capabilities_mac_omc_ul_mu_dis_rx_supp;
+static int hf_ieee80211_uhr_capabilities_mac_aom_supp;
+static int hf_ieee80211_uhr_capabilities_mac_ifcs_loc_supp;
+static int hf_ieee80211_uhr_capabilities_mac_uhr_trs_supp;
+static int hf_ieee80211_uhr_capabilities_mac_txspg_supp;
+static int hf_ieee80211_uhr_capabilities_mac_txop_ret_in_txspg;
+static int hf_ieee80211_uhr_capabilities_mac_uhr_om_pu_to_low;
+static int hf_ieee80211_uhr_capabilities_mac_uhr_om_pu_to_high;
+static int hf_ieee80211_uhr_capabilities_mac_param_upd_adv_notif_intv;
+static int hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_low;
+static int hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_high;
+static int hf_ieee80211_uhr_capabilities_mac_bounded_ess;
+static int hf_ieee80211_uhr_capabilities_mac_btm_assurance;
+static int hf_ieee80211_uhr_capabilities_mac_co_bf_supp;
+static int hf_ieee80211_uhr_capabilities_mac_co_sr_supp;
+static int hf_ieee80211_uhr_capabilities_mac_mapc_enh_msrmt_supp;
+static int hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_le80;
+static int hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_le80;
+static int hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_160;
+static int hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_160;
+static int hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_320;
+static int hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_320;
+static int hf_ieee80211_uhr_capabilities_phy_elr_tx;
+static int hf_ieee80211_uhr_capabilities_phy_elr_rx;
+static int hf_ieee80211_uhr_capabilities_phy_part_bw_dl_mumimo;
+static int hf_ieee80211_uhr_capabilities_phy_part_bw_ul_mumimo;
+static int hf_ieee80211_uhr_capabilities_phy_mcs15;
+static int hf_ieee80211_uhr_capabilities_phy_2xldpc_tx;
+static int hf_ieee80211_uhr_capabilities_phy_2xldpc_rx;
+static int hf_ieee80211_uhr_capabilities_phy_ueqm_tx_max_nss;
+static int hf_ieee80211_uhr_capabilities_phy_ueqm_rx_max_nss;
+static int hf_ieee80211_uhr_capabilities_phy_co_bf_joint_sounding;
+static int hf_ieee80211_uhr_capabilities_phy_im_tx;
+static int hf_ieee80211_uhr_capabilities_phy_im_rx;
+static int hf_ieee80211_uhr_capabilities_phy_co_sr_mode_1;
+static int hf_ieee80211_uhr_capabilities_phy_co_sr_mode_2;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_20_in_pbw_20;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_40_in_pbw_40;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_80;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_160;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_320;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_20_in_pbw_ge80;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_40_in_pbw_ge80;
+static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_60_in_pbw_ge80;
+static int hf_ieee80211_uhr_capabilities_phy_dru_rru_hybrid_mode;
+static int hf_ieee80211_uhr_smd_dl_data_fwd;
+static int hf_ieee80211_uhr_smd_max_num_prep;
+static int hf_ieee80211_uhr_smd_type;
+static int hf_ieee80211_uhr_smd_ptk_per_ap_mld;
+static int hf_ieee80211_uhr_operation_duo_pres_pre_d1_5;
+static int hf_ieee80211_uhr_operation_dps_pres_pre_d1_5;
+static int hf_ieee80211_uhr_operation_npca_pres_pre_d1_5;
+static int hf_ieee80211_uhr_operation_pedca_pres_pre_d1_5;
+static int hf_ieee80211_uhr_operation_dbe_pres_pre_d1_5;
+static int hf_ieee80211_uhr_npca_min_dur_thresh_pre_d1_5;
+static int hf_ieee80211_uhr_npca_switch_delay_pre_d1_5;
+static int hf_ieee80211_uhr_npca_switch_back_delay_pre_d1_5;
+static int hf_ieee80211_uhr_npca_init_qsrc_pre_d1_5;
+static int hf_ieee80211_uhr_npca_moplen_pre_d1_5;
+static int hf_ieee80211_uhr_npca_dis_subch_bmap_pres_pre_d1_5;
+static int hf_ieee80211_uhr_pedca_ecwmin_pre_d1_5;
+static int hf_ieee80211_uhr_pedca_ecwmax_pre_d1_5;
+static int hf_ieee80211_uhr_pedca_aifsn_pre_d1_5;
+static int hf_ieee80211_uhr_pedca_cw_ds_pre_d1_5;
+static int hf_ieee80211_uhr_pedca_psrc_threshold_pre_d1_5;
+static int hf_ieee80211_uhr_pedca_qsrc_threshold_pre_d1_5;
+static int hf_ieee80211_uhr_capabilities_mac_param_upd_adv_notif_intv_pre_d1_5;
+static int hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_low_pre_d1_5;
+static int hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_high_pre_d1_5;
+static int hf_ieee80211_uhr_capabilities_mac_bounded_ess_pre_d1_5;
+static int hf_ieee80211_uhr_capabilities_mac_btm_assurance_pre_d1_5;
+static int hf_ieee80211_uhr_capabilities_mac_co_bf_supp_pre_d1_5;
+static int hf_ieee80211_uhr_capabilities_mac_update_indication_tim_interval_code_pre_d1_5;
+static int hf_ieee80211_uhr_action_response_type;
+static int hf_ieee80211_uhr_action_notify_type;
+static int ett_uhr;
+static int ett_uhr_parameters;
+static expert_field ei_ieee80211_uhr_short;
+static expert_field ei_ieee80211_uhr_raw;
+static int uhr_reference_layout;
+
+static void dissect_uhr_operation(tvbuff_t *, packet_info *, proto_tree *, int, int);
+static void dissect_uhr_capabilities(tvbuff_t *, packet_info *, proto_tree *, int, int, bool);
+static void dissect_uhr_smd(tvbuff_t *, packet_info *, proto_tree *, int, int);
+static void dissect_uhr_mode_change(tvbuff_t *, packet_info *, proto_tree *, int, int);
+static unsigned dissect_uhr_action(tvbuff_t *, packet_info *, proto_tree *, int);
+
 static int hf_ieee80211_eht_mac_capabilities;
 static int hf_ieee80211_eht_mac_capa_epcs_prio_access_support;
 static int hf_ieee80211_eht_mac_capa_eht_om_control_support;
@@ -30364,6 +30545,585 @@ dissect_eht_operation(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
   }
 }
 
+static const enum_val_t uhr_layout_vals[] = {
+  { "d1_5", "D1.5 public reference", 0 },
+  { "pre_d1_5", "Pre D1.5 public Linux reference 410d70acf9ca", 1 },
+  { NULL, NULL, 0 }
+};
+
+static const value_string uhr_mode_vals[] = {
+  { 0, "DPS" }, { 1, "NPCA" }, { 2, "DUO" }, { 3, "DSO" },
+  { 4, "P-EDCA" }, { 5, "ELR RX" }, { 6, "AOM" }, { 7, "LLI" },
+  { 8, "Co-BF" }, { 9, "Co-SR" }, { 10, "EMLSR" }, { 11, "DBE" },
+  { 0, NULL }
+};
+
+static const value_string uhr_action_vals[] = {
+  { 0, "Link Reconfiguration Request" },
+  { 1, "Link Reconfiguration Response" },
+  { 2, "Link Reconfiguration Notify" },
+  { 0, NULL }
+};
+
+static const value_string uhr_request_type_vals[] = {
+  { 0, "Seamless Transition Preparation" },
+  { 1, "Seamless Transition Execution" },
+  { 3, "Operating Mode Parameter Request" },
+  { 0, NULL }
+};
+
+static const value_string uhr_response_type_vals[] = {
+  { 0, "Seamless Transition Preparation" },
+  { 1, "Seamless Transition Execution" },
+  { 0, NULL }
+};
+
+static const value_string uhr_notify_type_vals[] = {
+  { 2, "Downlink Drained" },
+  { 3, "Operating Mode Parameter Response" },
+  { 0, NULL }
+};
+
+static int * const uhr_operation_fields[] = {
+  &hf_ieee80211_uhr_operation_dps_ena,
+  &hf_ieee80211_uhr_operation_npca_ena,
+  &hf_ieee80211_uhr_operation_pedca_ena,
+  &hf_ieee80211_uhr_operation_dbe_ena,
+  &hf_ieee80211_uhr_operation_dbe_bw,
+  &hf_ieee80211_uhr_operation_elr_rx,
+  &hf_ieee80211_uhr_operation_duo_pres,
+  &hf_ieee80211_uhr_operation_dps_pres,
+  &hf_ieee80211_uhr_operation_npca_pres,
+  &hf_ieee80211_uhr_operation_pedca_pres,
+  &hf_ieee80211_uhr_operation_dbe_pres,
+  NULL
+};
+
+static int * const uhr_operation_pre_d1_5_fields[] = {
+  &hf_ieee80211_uhr_operation_dps_ena,
+  &hf_ieee80211_uhr_operation_npca_ena,
+  &hf_ieee80211_uhr_operation_pedca_ena,
+  &hf_ieee80211_uhr_operation_dbe_ena,
+  &hf_ieee80211_uhr_operation_dbe_bw,
+  &hf_ieee80211_uhr_operation_duo_pres_pre_d1_5,
+  &hf_ieee80211_uhr_operation_dps_pres_pre_d1_5,
+  &hf_ieee80211_uhr_operation_npca_pres_pre_d1_5,
+  &hf_ieee80211_uhr_operation_pedca_pres_pre_d1_5,
+  &hf_ieee80211_uhr_operation_dbe_pres_pre_d1_5,
+  NULL
+};
+
+static int * const uhr_dps_fields[] = {
+  &hf_ieee80211_uhr_dps_padding_delay,
+  &hf_ieee80211_uhr_dps_transition_delay,
+  &hf_ieee80211_uhr_dps_icf_required,
+  &hf_ieee80211_uhr_dps_parameterized_flag,
+  &hf_ieee80211_uhr_dps_lc_mode_bw,
+  &hf_ieee80211_uhr_dps_lc_mode_nss,
+  &hf_ieee80211_uhr_dps_lc_mode_mcs,
+  &hf_ieee80211_uhr_dps_mobile_ap_dps_static_hcm,
+  NULL
+};
+
+static int * const uhr_npca_fields[] = {
+  &hf_ieee80211_uhr_npca_primary_chan,
+  &hf_ieee80211_uhr_npca_min_dur_thresh,
+  &hf_ieee80211_uhr_npca_switch_delay,
+  &hf_ieee80211_uhr_npca_switch_back_delay,
+  &hf_ieee80211_uhr_npca_init_qsrc,
+  &hf_ieee80211_uhr_npca_moplen,
+  &hf_ieee80211_uhr_npca_dis_subch_bmap_pres,
+  NULL
+};
+
+static int * const uhr_npca_pre_d1_5_fields[] = {
+  &hf_ieee80211_uhr_npca_primary_channel_offset,
+  &hf_ieee80211_uhr_npca_min_dur_thresh_pre_d1_5,
+  &hf_ieee80211_uhr_npca_switch_delay_pre_d1_5,
+  &hf_ieee80211_uhr_npca_switch_back_delay_pre_d1_5,
+  &hf_ieee80211_uhr_npca_init_qsrc_pre_d1_5,
+  &hf_ieee80211_uhr_npca_moplen_pre_d1_5,
+  &hf_ieee80211_uhr_npca_dis_subch_bmap_pres_pre_d1_5,
+  NULL
+};
+
+static int * const uhr_pedca_fields[] = {
+  &hf_ieee80211_uhr_pedca_ecwmin,
+  &hf_ieee80211_uhr_pedca_ecwmax,
+  &hf_ieee80211_uhr_pedca_aifsn,
+  &hf_ieee80211_uhr_pedca_cw_ds,
+  &hf_ieee80211_uhr_pedca_psrc_threshold,
+  &hf_ieee80211_uhr_pedca_qsrc_threshold,
+  NULL
+};
+
+static int * const uhr_pedca_ecw_pre_d1_5_fields[] = {
+  &hf_ieee80211_uhr_pedca_ecwmin_pre_d1_5,
+  &hf_ieee80211_uhr_pedca_ecwmax_pre_d1_5,
+  NULL
+};
+
+static int * const uhr_pedca_pre_d1_5_fields[] = {
+  &hf_ieee80211_uhr_pedca_aifsn_pre_d1_5,
+  &hf_ieee80211_uhr_pedca_cw_ds_pre_d1_5,
+  &hf_ieee80211_uhr_pedca_psrc_threshold_pre_d1_5,
+  &hf_ieee80211_uhr_pedca_qsrc_threshold_pre_d1_5,
+  NULL
+};
+
+static int * const uhr_dbe_fields[] = {
+  &hf_ieee80211_uhr_dbe_bandwidth,
+  &hf_ieee80211_uhr_dbe_dis_subchannel_bitmap_pres,
+  NULL
+};
+
+static int * const uhr_dbe_cap_fields[] = {
+  &hf_ieee80211_uhr_capabilities_dbe_max_bw,
+  &hf_ieee80211_uhr_capabilities_dbe_eht_mcs_map_160_pres,
+  &hf_ieee80211_uhr_capabilities_dbe_eht_mcs_map_320_pres,
+  NULL
+};
+
+static int * const uhr_dbe_bw_fields[] = {
+  &hf_ieee80211_uhr_capabilities_dbe_cap_num_snd_dims,
+  &hf_ieee80211_uhr_capabilities_dbe_cap_non_ofdma_ul_mumimo,
+  &hf_ieee80211_uhr_capabilities_dbe_cap_mu_beamformer,
+  &hf_ieee80211_uhr_capabilities_dbe_cap_beamformee_ss,
+  NULL
+};
+
+static int * const uhr_phy_fields[] = {
+  &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_le80,
+  &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_le80,
+  &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_160,
+  &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_160,
+  &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_320,
+  &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_320,
+  &hf_ieee80211_uhr_capabilities_phy_elr_tx,
+  &hf_ieee80211_uhr_capabilities_phy_elr_rx,
+  &hf_ieee80211_uhr_capabilities_phy_part_bw_dl_mumimo,
+  &hf_ieee80211_uhr_capabilities_phy_part_bw_ul_mumimo,
+  &hf_ieee80211_uhr_capabilities_phy_mcs15,
+  &hf_ieee80211_uhr_capabilities_phy_2xldpc_tx,
+  &hf_ieee80211_uhr_capabilities_phy_2xldpc_rx,
+  &hf_ieee80211_uhr_capabilities_phy_ueqm_tx_max_nss,
+  &hf_ieee80211_uhr_capabilities_phy_ueqm_rx_max_nss,
+  &hf_ieee80211_uhr_capabilities_phy_co_bf_joint_sounding,
+  &hf_ieee80211_uhr_capabilities_phy_im_tx,
+  &hf_ieee80211_uhr_capabilities_phy_im_rx,
+  &hf_ieee80211_uhr_capabilities_phy_co_sr_mode_1,
+  &hf_ieee80211_uhr_capabilities_phy_co_sr_mode_2,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_20_in_pbw_20,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_40_in_pbw_40,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_80,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_160,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_320,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_20_in_pbw_ge80,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_40_in_pbw_ge80,
+  &hf_ieee80211_uhr_capabilities_phy_dru_dbw_60_in_pbw_ge80,
+  &hf_ieee80211_uhr_capabilities_phy_dru_rru_hybrid_mode,
+  NULL
+};
+
+static int * const uhr_smd_fields[] = {
+  &hf_ieee80211_uhr_smd_dl_data_fwd,
+  &hf_ieee80211_uhr_smd_max_num_prep,
+  &hf_ieee80211_uhr_smd_type,
+  &hf_ieee80211_uhr_smd_ptk_per_ap_mld,
+  NULL
+};
+
+static int * const uhr_mac0_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_dps_supp,
+  &hf_ieee80211_uhr_capabilities_mac_dps_assist_supp,
+  &hf_ieee80211_uhr_capabilities_mac_dps_ap_static_hcm_supp,
+  &hf_ieee80211_uhr_capabilities_mac_npca_supp,
+  &hf_ieee80211_uhr_capabilities_mac_enh_bsr_supp,
+  &hf_ieee80211_uhr_capabilities_mac_add_map_tid_supp,
+  &hf_ieee80211_uhr_capabilities_mac_eotsp_supp,
+  NULL
+};
+
+static int * const uhr_mac1_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_dso_supp,
+  &hf_ieee80211_uhr_capabilities_mac_pedca_supp,
+  &hf_ieee80211_uhr_capabilities_mac_dbe_supp,
+  &hf_ieee80211_uhr_capabilities_mac_ul_lli_supp,
+  &hf_ieee80211_uhr_capabilities_mac_p2p_lli_supp,
+  &hf_ieee80211_uhr_capabilities_mac_puo_supp,
+  &hf_ieee80211_uhr_capabilities_mac_ap_puo_supp,
+  &hf_ieee80211_uhr_capabilities_mac_duo_supp,
+  NULL
+};
+
+static int * const uhr_mac2_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_omc_ul_mu_dis_rx_supp,
+  &hf_ieee80211_uhr_capabilities_mac_aom_supp,
+  &hf_ieee80211_uhr_capabilities_mac_ifcs_loc_supp,
+  &hf_ieee80211_uhr_capabilities_mac_uhr_trs_supp,
+  &hf_ieee80211_uhr_capabilities_mac_txspg_supp,
+  &hf_ieee80211_uhr_capabilities_mac_txop_ret_in_txspg,
+  &hf_ieee80211_uhr_capabilities_mac_uhr_om_pu_to_low,
+  NULL
+};
+
+static int * const uhr_mac3_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_uhr_om_pu_to_high,
+  &hf_ieee80211_uhr_capabilities_mac_param_upd_adv_notif_intv,
+  &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_low,
+  NULL
+};
+
+static int * const uhr_mac3_pre_d1_5_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_uhr_om_pu_to_high,
+  &hf_ieee80211_uhr_capabilities_mac_param_upd_adv_notif_intv_pre_d1_5,
+  &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_low_pre_d1_5,
+  NULL
+};
+
+static int * const uhr_mac4_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_high,
+  &hf_ieee80211_uhr_capabilities_mac_bounded_ess,
+  &hf_ieee80211_uhr_capabilities_mac_btm_assurance,
+  &hf_ieee80211_uhr_capabilities_mac_co_bf_supp,
+  &hf_ieee80211_uhr_capabilities_mac_co_sr_supp,
+  NULL
+};
+
+static int * const uhr_mac4_pre_d1_5_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_high_pre_d1_5,
+  &hf_ieee80211_uhr_capabilities_mac_bounded_ess_pre_d1_5,
+  &hf_ieee80211_uhr_capabilities_mac_btm_assurance_pre_d1_5,
+  &hf_ieee80211_uhr_capabilities_mac_co_bf_supp_pre_d1_5,
+  NULL
+};
+
+static int * const uhr_mac5_fields[] = {
+  &hf_ieee80211_uhr_capabilities_mac_mapc_enh_msrmt_supp,
+  NULL
+};
+
+static int * const uhr_mode_change_fields[] = {
+  &hf_ieee80211_uhr_mode_change_mode_id,
+  &hf_ieee80211_uhr_mode_change_enabled,
+  &hf_ieee80211_uhr_mode_change_update,
+  &hf_ieee80211_uhr_mode_change_length,
+  &hf_ieee80211_uhr_mode_change_specific,
+  NULL
+};
+
+/* IEEE 802.11bn reference layouts; see doc/README.uhr.
+ * Copyright 2026 Mohammad Aarif
+ */
+static int
+uhr_captured_end(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
+{
+  int available = MAX(0, tvb_captured_length_remaining(tvb, offset));
+  if (available < len) {
+    expert_add_info_format(pinfo, tree, &ei_ieee80211_uhr_short,
+                          "UHR capture truncated: declared %d bytes, captured %d", len, available);
+  }
+  return offset + MIN(len, available);
+}
+
+static bool
+uhr_need_bytes(packet_info *pinfo, proto_tree *tree, int offset, int end, int len, const char *name)
+{
+  if (len <= end - offset) {
+    return true;
+  }
+  expert_add_info_format(pinfo, tree, &ei_ieee80211_uhr_short,
+                        "%s needs %d bytes, %d remain in selected reference layout",
+                        name, len, MAX(0, end - offset));
+  return false;
+}
+
+static void
+uhr_add_remaining(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                  int offset, int end, const char *reason)
+{
+  if (offset < end) {
+    proto_tree_add_item(tree, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
+  }
+  if (reason) {
+    expert_add_info_format(pinfo, tree, &ei_ieee80211_uhr_raw, "%s", reason);
+  }
+}
+
+static void
+uhr_add_reference_layout(tvbuff_t *tvb, proto_tree *tree, int offset)
+{
+  proto_item *item = proto_tree_add_string(tree, hf_ieee80211_uhr_layout, tvb, offset, 0,
+    uhr_reference_layout ? "Pre D1.5 public reference 410d70acf9ca" : "D1.5 public reference");
+  proto_item_set_generated(item);
+}
+
+static void
+dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
+{
+  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  unsigned shift = uhr_reference_layout ? 0 : 1;
+  uint16_t control;
+  uint32_t params;
+  proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
+                                         ett_uhr, NULL, "UHR Operation");
+  uhr_add_reference_layout(tvb, sub, offset);
+  if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "UHR Operation Control")) {
+    goto remaining;
+  }
+  control = tvb_get_letohs(tvb, offset);
+  proto_tree_add_bitmask(sub, tvb, offset, hf_ieee80211_uhr_operation_control, ett_uhr_parameters,
+                        uhr_reference_layout ? uhr_operation_pre_d1_5_fields : uhr_operation_fields,
+                        ENC_LITTLE_ENDIAN);
+  offset += 2;
+  if (uhr_reference_layout) {
+    if (!uhr_need_bytes(pinfo, sub, offset, end, 4, "Pre D1.5 Basic UHR MCS/NSS Set")) {
+      goto remaining;
+    }
+    proto_tree_add_item(sub, hf_ieee80211_uhr_operation_basic_mcs_nss, tvb, offset, 4, ENC_NA);
+    offset += 4;
+  }
+  if (control & (uhr_reference_layout ? 0xf000 : 0xe000)) {
+    uhr_add_remaining(tvb, pinfo, sub, offset, end,
+                      "Unassigned control bits set; optional offsets not assumed");
+    return;
+  }
+  if (control & (0x0080U << shift)) {
+    if (uhr_reference_layout) {
+      uhr_add_remaining(tvb, pinfo, sub, offset, end,
+                        "Pre D1.5 DUO size unknown; later offsets not assumed");
+      return;
+    }
+    if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "DUO Parameters")) {
+      goto remaining;
+    }
+    /* D1.5 public Linux NPCA/DBE walkers skip one DUO octet. */
+    proto_tree_add_item(sub, hf_ieee80211_uhr_operation_duo, tvb, offset++, 1, ENC_NA);
+  }
+  if (control & (0x0100U << shift)) {
+    if (!uhr_need_bytes(pinfo, sub, offset, end, 4, "DPS Parameters")) {
+      goto remaining;
+    }
+    proto_tree_add_bitmask(sub, tvb, offset, hf_ieee80211_uhr_dps_control, ett_uhr_parameters,
+                          uhr_dps_fields, ENC_LITTLE_ENDIAN);
+    offset += 4;
+  }
+  if (control & (0x0200U << shift)) {
+    if (!uhr_need_bytes(pinfo, sub, offset, end, 4, "NPCA Parameters")) {
+      goto remaining;
+    }
+    params = tvb_get_letohl(tvb, offset);
+    proto_tree_add_bitmask(sub, tvb, offset, hf_ieee80211_uhr_npca_control, ett_uhr_parameters,
+                          uhr_reference_layout ? uhr_npca_pre_d1_5_fields : uhr_npca_fields,
+                          ENC_LITTLE_ENDIAN);
+    offset += 4;
+    if (params & (uhr_reference_layout ? 0x00800000U : 0x08000000U)) {
+      if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "NPCA Disabled Subchannel Bitmap")) {
+        goto remaining;
+      }
+      proto_tree_add_item(sub, hf_ieee80211_uhr_npca_disabled_subchannel_bitmap, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+      offset += 2;
+    }
+  }
+  if (control & (0x0400U << shift)) {
+    int size = uhr_reference_layout ? 3 : 2;
+    if (!uhr_need_bytes(pinfo, sub, offset, end, size, "P-EDCA Parameters")) {
+      goto remaining;
+    }
+    proto_item *item = proto_tree_add_item(sub, hf_ieee80211_uhr_pedca_control, tvb, offset, size, ENC_NA);
+    proto_tree *pedca = proto_item_add_subtree(item, ett_uhr_parameters);
+    if (uhr_reference_layout) {
+      proto_tree_add_bitmask_list(pedca, tvb, offset, 1, uhr_pedca_ecw_pre_d1_5_fields, ENC_LITTLE_ENDIAN);
+      proto_tree_add_bitmask_list(pedca, tvb, offset + 1, 2, uhr_pedca_pre_d1_5_fields, ENC_LITTLE_ENDIAN);
+    } else {
+      proto_tree_add_bitmask_list(pedca, tvb, offset, 2, uhr_pedca_fields, ENC_LITTLE_ENDIAN);
+    }
+    offset += size;
+  }
+  if (control & (0x0800U << shift)) {
+    if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "DBE Parameters")) {
+      goto remaining;
+    }
+    params = tvb_get_uint8(tvb, offset);
+    proto_tree_add_bitmask(sub, tvb, offset, hf_ieee80211_uhr_dbe_control, ett_uhr_parameters,
+                          uhr_dbe_fields, ENC_LITTLE_ENDIAN);
+    offset++;
+    if (params & 8) {
+      if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "DBE Disabled Subchannel Bitmap")) {
+        goto remaining;
+      }
+      proto_tree_add_item(sub, hf_ieee80211_uhr_dbe_disabled_subchannel_bitmap, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+      offset += 2;
+    }
+  }
+remaining:
+  uhr_add_remaining(tvb, pinfo, sub, offset, end,
+                    offset < end ? "Remaining UHR Operation bytes retained raw" : NULL);
+}
+
+static void
+dissect_uhr_capabilities(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                         int offset, int len, bool from_ap)
+{
+  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  uint8_t mac1;
+  proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
+                                         ett_uhr, NULL, "UHR Capabilities");
+  uhr_add_reference_layout(tvb, sub, offset);
+  if (!uhr_need_bytes(pinfo, sub, offset, end, 11, "UHR MAC and PHY Capabilities")) {
+    goto remaining;
+  }
+  mac1 = tvb_get_uint8(tvb, offset + 1);
+  proto_item *item = proto_tree_add_item(sub, hf_ieee80211_uhr_capabilities_mac, tvb, offset, 6, ENC_NA);
+  proto_tree *mac = proto_item_add_subtree(item, ett_uhr_parameters);
+  proto_tree_add_bitmask_list(mac, tvb, offset, 1, uhr_mac0_fields, ENC_LITTLE_ENDIAN);
+  proto_tree_add_bitmask_list(mac, tvb, offset + 1, 1, uhr_mac1_fields, ENC_LITTLE_ENDIAN);
+  proto_tree_add_bitmask_list(mac, tvb, offset + 2, 1, uhr_mac2_fields, ENC_LITTLE_ENDIAN);
+  proto_tree_add_bitmask_list(mac, tvb, offset + 3, 1,
+                            uhr_reference_layout ? uhr_mac3_pre_d1_5_fields : uhr_mac3_fields,
+                            ENC_LITTLE_ENDIAN);
+  proto_tree_add_bitmask_list(mac, tvb, offset + 4, 1,
+                            uhr_reference_layout ? uhr_mac4_pre_d1_5_fields : uhr_mac4_fields,
+                            ENC_LITTLE_ENDIAN);
+  if (!uhr_reference_layout) {
+    proto_tree_add_bitmask_list(mac, tvb, offset + 5, 1, uhr_mac5_fields, ENC_LITTLE_ENDIAN);
+  }
+  proto_tree_add_item(mac, hf_ieee80211_uhr_capabilities_mac_om_update_timeout_code, tvb, offset + 2, 2, ENC_LITTLE_ENDIAN);
+  proto_tree_add_item(mac, uhr_reference_layout ? hf_ieee80211_uhr_capabilities_mac_update_indication_tim_interval_code_pre_d1_5 : hf_ieee80211_uhr_capabilities_mac_update_indication_tim_interval_code,
+                      tvb, offset + 3, 2, ENC_LITTLE_ENDIAN);
+  offset += 6;
+  item = proto_tree_add_item(sub, hf_ieee80211_uhr_capabilities_phy, tvb, offset, 5, ENC_NA);
+  proto_tree *phy = proto_item_add_subtree(item, ett_uhr_parameters);
+  proto_tree_add_bitmask_list(phy, tvb, offset, 4, uhr_phy_fields, ENC_LITTLE_ENDIAN);
+  proto_tree_add_item(phy, hf_ieee80211_uhr_capabilities_phy_reserved, tvb, offset + 4, 1, ENC_NA);
+  offset += 5;
+  if (from_ap && (mac1 & 4)) {
+    int size = uhr_reference_layout ? 1 : 3;
+    if (!uhr_need_bytes(pinfo, sub, offset, end, size, "DBE Capability Parameters")) {
+      goto remaining;
+    }
+    uint8_t cap = tvb_get_uint8(tvb, offset);
+    proto_tree *dbe = proto_tree_add_subtree(sub, tvb, offset, size, ett_uhr_parameters,
+                                           NULL, "DBE Capability Parameters");
+    proto_tree_add_bitmask(dbe, tvb, offset, hf_ieee80211_uhr_capabilities_dbe_control, ett_uhr_parameters,
+                          uhr_dbe_cap_fields, ENC_LITTLE_ENDIAN);
+    if (!uhr_reference_layout) {
+      proto_tree_add_item(dbe, hf_ieee80211_uhr_capabilities_dbe_max_switch_time_period, tvb, offset + 1, 1, ENC_NA);
+      proto_tree_add_item(dbe, hf_ieee80211_uhr_capabilities_dbe_mode_change_interval, tvb, offset + 2, 1, ENC_NA);
+    }
+    offset += size;
+    for (unsigned i = 0; i < 2; i++) {
+      if (!(cap & (8U << i))) {
+        continue;
+      }
+      size = uhr_reference_layout ? 3 : 4;
+      if (!uhr_need_bytes(pinfo, sub, offset, end, size, "DBE Per Bandwidth Capability")) {
+        goto remaining;
+      }
+      proto_tree_add_item(dbe, i ? hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_320 : hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_160, tvb, offset, 3, ENC_NA);
+      if (!uhr_reference_layout) {
+        proto_tree_add_bitmask(dbe, tvb, offset + 3, hf_ieee80211_uhr_capabilities_dbe_bandwidth_capabilities, ett_uhr_parameters,
+                              uhr_dbe_bw_fields, ENC_LITTLE_ENDIAN);
+      }
+      offset += size;
+      proto_item_set_end(proto_tree_get_parent(dbe), tvb, offset);
+    }
+  }
+remaining:
+  uhr_add_remaining(tvb, pinfo, sub, offset, end,
+                    offset < end ? "Remaining UHR Capability bytes retained raw" : NULL);
+}
+
+static void
+dissect_uhr_smd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
+{
+  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
+                                         ett_uhr, NULL, "SMD Information");
+  if (uhr_need_bytes(pinfo, sub, offset, end, 9, "SMD Information")) {
+    proto_tree_add_item(sub, hf_ieee80211_uhr_smd_id, tvb, offset, 6, ENC_NA);
+    proto_tree_add_bitmask(sub, tvb, offset + 6, hf_ieee80211_uhr_smd_capabilities, ett_uhr_parameters,
+                          uhr_smd_fields, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(sub, hf_ieee80211_uhr_smd_timeout, tvb, offset + 7, 2, ENC_LITTLE_ENDIAN);
+    offset += 9;
+  }
+  uhr_add_remaining(tvb, pinfo, sub, offset, end,
+                    offset < end ? "Remaining SMD bytes retained raw" : NULL);
+}
+
+static void
+dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
+{
+  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
+                                         ett_uhr, NULL, "UHR Mode Change");
+  while (offset < end) {
+    if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "UHR Mode Change Control")) {
+      break;
+    }
+    uint16_t control = tvb_get_letohs(tvb, offset);
+    int size = (control >> 8) & 15;
+    if (!uhr_need_bytes(pinfo, sub, offset, end, size + 2, "UHR Mode Change Tuple")) {
+      break;
+    }
+    proto_tree *tuple = proto_tree_add_subtree_format(sub, tvb, offset, size + 2,
+      ett_uhr_parameters, NULL, "%s Mode Change", val_to_str_const(control & 63, uhr_mode_vals, "Unknown"));
+    proto_tree_add_bitmask(tuple, tvb, offset, hf_ieee80211_uhr_mode_change_control, ett_uhr_parameters,
+                          uhr_mode_change_fields, ENC_LITTLE_ENDIAN);
+    offset += 2;
+    if (size) {
+      proto_tree_add_item(tuple, hf_ieee80211_uhr_mode_change_data, tvb, offset, size, ENC_NA);
+      expert_add_info(pinfo, tuple, &ei_ieee80211_uhr_raw);
+    }
+    offset += size;
+  }
+  uhr_add_remaining(tvb, pinfo, sub, offset, end, NULL);
+}
+
+static unsigned
+dissect_uhr_action(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
+{
+  int start = offset;
+  int end = uhr_captured_end(tvb, pinfo, tree, offset,
+                             MAX(0, tvb_reported_length_remaining(tvb, offset)));
+  proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
+                                         ett_uhr, NULL, "Protected UHR Action");
+  offset++; /* Category displayed by the normal action dispatcher. */
+  if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "Protected UHR Action Code")) {
+    goto remaining;
+  }
+  uint8_t action = tvb_get_uint8(tvb, offset);
+  proto_tree_add_item(sub, hf_ieee80211_uhr_action, tvb, offset++, 1, ENC_NA);
+  if (action > 2) {
+    goto remaining;
+  }
+  if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "UHR Dialog Token and Type")) {
+    goto remaining;
+  }
+  proto_tree_add_item(sub, hf_ieee80211_uhr_action_dialog_token, tvb, offset++, 1, ENC_NA);
+  switch (action) {
+    case 0:
+      proto_tree_add_item(sub, hf_ieee80211_uhr_action_request_type, tvb, offset++, 1, ENC_NA);
+      break;
+    case 1:
+      proto_tree_add_item(sub, hf_ieee80211_uhr_action_response_type, tvb, offset++, 1, ENC_NA);
+      break;
+    case 2:
+      proto_tree_add_item(sub, hf_ieee80211_uhr_action_notify_type, tvb, offset++, 1, ENC_NA);
+      break;
+  }
+  if (action == 1) {
+    if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "UHR Response Count")) {
+      goto remaining;
+    }
+    proto_tree_add_item(sub, hf_ieee80211_uhr_action_count, tvb, offset++, 1, ENC_NA);
+  }
+remaining:
+  uhr_add_remaining(tvb, pinfo, sub, offset, end,
+                    offset < end ? "UHR action variable body retained raw" : NULL);
+  return end - start;
+}
+
 static const value_string eht_link_adaptation_vals[] = {
   { 0, "No feedback" },
   { 1, "Reserved" },
@@ -44121,6 +44881,511 @@ proto_register_ieee80211(void)
 {
 
   static hf_register_info hf[] = {
+    { &hf_ieee80211_uhr_layout,
+      { "Selected UHR reference layout", "wlan.uhr.layout",
+        FT_STRING, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_control,
+      { "UHR Operation Control", "wlan.uhr.operation.control",
+        FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_basic_mcs_nss,
+      { "Basic UHR MCS/NSS Set before D1.5", "wlan.uhr.operation.basic_mcs_nss",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_undecoded,
+      { "Undecoded UHR data", "wlan.uhr.undecoded",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_duo,
+      { "DUO Operation Parameters raw", "wlan.uhr.operation.duo",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_control,
+      { "DPS Operation Parameters", "wlan.uhr.dps.control",
+        FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_control,
+      { "NPCA Operation Parameters", "wlan.uhr.npca.control",
+        FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_primary_channel_offset,
+      { "NPCA Primary Channel Offset before D1.5", "wlan.uhr.npca.primary_channel_offset",
+        FT_UINT32, BASE_DEC, NULL, 0x0000000f, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_disabled_subchannel_bitmap,
+      { "NPCA Disabled Subchannel Bitmap", "wlan.uhr.npca.disabled_subchannel_bitmap",
+        FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_control,
+      { "P-EDCA Operation Parameters", "wlan.uhr.pedca.control",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dbe_control,
+      { "DBE Operation Parameters", "wlan.uhr.dbe.control",
+        FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dbe_disabled_subchannel_bitmap,
+      { "DBE Disabled Subchannel Bitmap", "wlan.uhr.dbe.disabled_subchannel_bitmap",
+        FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac,
+      { "UHR MAC Capabilities Information", "wlan.uhr.capabilities.mac",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy,
+      { "UHR PHY Capabilities Information", "wlan.uhr.capabilities.phy",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_reserved,
+      { "UHR PHY Reserved Octet", "wlan.uhr.capabilities.phy.reserved",
+        FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_om_update_timeout_code,
+      { "OM Parameter Update Timeout code", "wlan.uhr.capabilities.mac.om_update_timeout_code",
+        FT_UINT16, BASE_DEC, NULL, 0x03c0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_update_indication_tim_interval_code,
+      { "Update Indication in TIM Interval code", "wlan.uhr.capabilities.mac.update_indication_tim_interval_code",
+        FT_UINT16, BASE_DEC, NULL, 0x0f80, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_control,
+      { "DBE Capability Parameters", "wlan.uhr.capabilities.dbe.control",
+        FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_max_switch_time_period,
+      { "DBE Maximum Switch Time Period code", "wlan.uhr.capabilities.dbe.max_switch_time_period",
+        FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_mode_change_interval,
+      { "DBE Mode Change Interval code", "wlan.uhr.capabilities.dbe.mode_change_interval",
+        FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_160,
+      { "DBE EHT MCS/NSS Set for 160 MHz", "wlan.uhr.capabilities.dbe.eht_mcs_nss_160",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_320,
+      { "DBE EHT MCS/NSS Set for 320 MHz", "wlan.uhr.capabilities.dbe.eht_mcs_nss_320",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_bandwidth_capabilities,
+      { "DBE Per Bandwidth Capabilities", "wlan.uhr.capabilities.dbe.bandwidth_capabilities",
+        FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_smd_id,
+      { "SMD ID", "wlan.uhr.smd.id",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_smd_capabilities,
+      { "SMD Capabilities", "wlan.uhr.smd.capabilities",
+        FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_smd_timeout,
+      { "SMD Timeout code", "wlan.uhr.smd.timeout",
+        FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_mode_change_control,
+      { "Mode Change Control", "wlan.uhr.mode_change.control",
+        FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_mode_change_mode_id,
+      { "Mode ID", "wlan.uhr.mode_change.mode_id",
+        FT_UINT16, BASE_DEC, VALS(uhr_mode_vals), 0x003f, NULL, HFILL }},
+    { &hf_ieee80211_uhr_mode_change_enabled,
+      { "Mode Enabled", "wlan.uhr.mode_change.enabled",
+        FT_BOOLEAN, 16, NULL, 0x0040, NULL, HFILL }},
+    { &hf_ieee80211_uhr_mode_change_update,
+      { "Mode Update", "wlan.uhr.mode_change.update",
+        FT_BOOLEAN, 16, NULL, 0x0080, NULL, HFILL }},
+    { &hf_ieee80211_uhr_mode_change_length,
+      { "Mode Data Length", "wlan.uhr.mode_change.length",
+        FT_UINT16, BASE_DEC, NULL, 0x0f00, NULL, HFILL }},
+    { &hf_ieee80211_uhr_mode_change_specific,
+      { "Mode Specific Control", "wlan.uhr.mode_change.specific",
+        FT_UINT16, BASE_HEX, NULL, 0xf000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_mode_change_data,
+      { "Mode Specific Data raw", "wlan.uhr.mode_change.data",
+        FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_action,
+      { "Protected UHR Action", "wlan.uhr.action",
+        FT_UINT8, BASE_DEC, VALS(uhr_action_vals), 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_action_dialog_token,
+      { "Dialog Token", "wlan.uhr.action.dialog_token",
+        FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_action_request_type,
+      { "Link Reconfiguration Type", "wlan.uhr.action.type",
+        FT_UINT8, BASE_DEC, VALS(uhr_request_type_vals), 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_action_count,
+      { "Response Count", "wlan.uhr.action.count",
+        FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_dps_ena,
+      { "DPS Enabled", "wlan.uhr.operation.dps_ena",
+        FT_BOOLEAN, 16, NULL, 0x0001, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_npca_ena,
+      { "NPCA Enabled", "wlan.uhr.operation.npca_ena",
+        FT_BOOLEAN, 16, NULL, 0x0002, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_pedca_ena,
+      { "PEDCA Enabled", "wlan.uhr.operation.pedca_ena",
+        FT_BOOLEAN, 16, NULL, 0x0004, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_dbe_ena,
+      { "DBE Enabled", "wlan.uhr.operation.dbe_ena",
+        FT_BOOLEAN, 16, NULL, 0x0008, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_dbe_bw,
+      { "DBE BW code", "wlan.uhr.operation.dbe_bw",
+        FT_UINT16, BASE_DEC, NULL, 0x0070, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_elr_rx,
+      { "ELR RX", "wlan.uhr.operation.elr_rx",
+        FT_BOOLEAN, 16, NULL, 0x0080, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_duo_pres,
+      { "DUO Present", "wlan.uhr.operation.duo_pres",
+        FT_BOOLEAN, 16, NULL, 0x0100, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_dps_pres,
+      { "DPS Present", "wlan.uhr.operation.dps_pres",
+        FT_BOOLEAN, 16, NULL, 0x0200, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_npca_pres,
+      { "NPCA Present", "wlan.uhr.operation.npca_pres",
+        FT_BOOLEAN, 16, NULL, 0x0400, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_pedca_pres,
+      { "PEDCA Present", "wlan.uhr.operation.pedca_pres",
+        FT_BOOLEAN, 16, NULL, 0x0800, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_dbe_pres,
+      { "DBE Present", "wlan.uhr.operation.dbe_pres",
+        FT_BOOLEAN, 16, NULL, 0x1000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_padding_delay,
+      { "Padding Delay code", "wlan.uhr.dps.padding_delay",
+        FT_UINT32, BASE_DEC, NULL, 0x0000003f, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_transition_delay,
+      { "Transition Delay code", "wlan.uhr.dps.transition_delay",
+        FT_UINT32, BASE_DEC, NULL, 0x00003f00, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_icf_required,
+      { "ICF Required", "wlan.uhr.dps.icf_required",
+        FT_BOOLEAN, 32, NULL, 0x00010000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_parameterized_flag,
+      { "Parameterized Flag", "wlan.uhr.dps.parameterized_flag",
+        FT_BOOLEAN, 32, NULL, 0x00020000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_lc_mode_bw,
+      { "LC Mode BW code", "wlan.uhr.dps.lc_mode_bw",
+        FT_UINT32, BASE_DEC, NULL, 0x001c0000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_lc_mode_nss,
+      { "LC Mode NSS code", "wlan.uhr.dps.lc_mode_nss",
+        FT_UINT32, BASE_DEC, NULL, 0x01e00000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_lc_mode_mcs,
+      { "LC Mode MCS code", "wlan.uhr.dps.lc_mode_mcs",
+        FT_UINT32, BASE_DEC, NULL, 0x1e000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dps_mobile_ap_dps_static_hcm,
+      { "Mobile AP DPS Static HCM", "wlan.uhr.dps.mobile_ap_dps_static_hcm",
+        FT_BOOLEAN, 32, NULL, 0x20000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_primary_chan,
+      { "Primary Channel code", "wlan.uhr.npca.primary_chan",
+        FT_UINT32, BASE_DEC, NULL, 0x000000ff, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_min_dur_thresh,
+      { "Minimum Duration Threshold code", "wlan.uhr.npca.min_dur_thresh",
+        FT_UINT32, BASE_DEC, NULL, 0x00000f00, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_switch_delay,
+      { "Switch Delay code", "wlan.uhr.npca.switch_delay",
+        FT_UINT32, BASE_DEC, NULL, 0x0003f000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_switch_back_delay,
+      { "Switch Back Delay code", "wlan.uhr.npca.switch_back_delay",
+        FT_UINT32, BASE_DEC, NULL, 0x00fc0000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_init_qsrc,
+      { "Initial QSRC code", "wlan.uhr.npca.init_qsrc",
+        FT_UINT32, BASE_DEC, NULL, 0x03000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_moplen,
+      { "MOPLEN", "wlan.uhr.npca.moplen",
+        FT_BOOLEAN, 32, NULL, 0x04000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_dis_subch_bmap_pres,
+      { "Disabled Subchannel Bitmap Present", "wlan.uhr.npca.dis_subch_bmap_pres",
+        FT_BOOLEAN, 32, NULL, 0x08000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_ecwmin,
+      { "ECWmin code", "wlan.uhr.pedca.ecwmin",
+        FT_UINT16, BASE_DEC, NULL, 0x0007, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_ecwmax,
+      { "ECWmax code", "wlan.uhr.pedca.ecwmax",
+        FT_UINT16, BASE_DEC, NULL, 0x0038, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_aifsn,
+      { "AIFSN code", "wlan.uhr.pedca.aifsn",
+        FT_UINT16, BASE_DEC, NULL, 0x01c0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_cw_ds,
+      { "CW DS code", "wlan.uhr.pedca.cw_ds",
+        FT_UINT16, BASE_DEC, NULL, 0x0600, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_psrc_threshold,
+      { "PSRC Threshold code", "wlan.uhr.pedca.psrc_threshold",
+        FT_UINT16, BASE_DEC, NULL, 0x3800, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_qsrc_threshold,
+      { "QSRC Threshold code", "wlan.uhr.pedca.qsrc_threshold",
+        FT_UINT16, BASE_DEC, NULL, 0xc000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dbe_bandwidth,
+      { "Bandwidth code", "wlan.uhr.dbe.bandwidth",
+        FT_UINT8, BASE_DEC, NULL, 0x07, NULL, HFILL }},
+    { &hf_ieee80211_uhr_dbe_dis_subchannel_bitmap_pres,
+      { "Disabled Subchannel Bitmap Present", "wlan.uhr.dbe.dis_subchannel_bitmap_pres",
+        FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_max_bw,
+      { "Maximum BW code", "wlan.uhr.capabilities.dbe.max_bw",
+        FT_UINT8, BASE_DEC, NULL, 0x07, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_eht_mcs_map_160_pres,
+      { "EHT MCS MAP 160 Present", "wlan.uhr.capabilities.dbe.eht_mcs_map_160_pres",
+        FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_eht_mcs_map_320_pres,
+      { "EHT MCS MAP 320 Present", "wlan.uhr.capabilities.dbe.eht_mcs_map_320_pres",
+        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_cap_num_snd_dims,
+      { "Capability Number Sounding Dimensions code", "wlan.uhr.capabilities.dbe.cap_num_snd_dims",
+        FT_UINT8, BASE_DEC, NULL, 0x07, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_cap_non_ofdma_ul_mumimo,
+      { "Capability NON OFDMA UL MUMIMO", "wlan.uhr.capabilities.dbe.cap_non_ofdma_ul_mumimo",
+        FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_cap_mu_beamformer,
+      { "Capability MU Beamformer", "wlan.uhr.capabilities.dbe.cap_mu_beamformer",
+        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_dbe_cap_beamformee_ss,
+      { "Capability Beamformee SS code", "wlan.uhr.capabilities.dbe.cap_beamformee_ss",
+        FT_UINT8, BASE_DEC, NULL, 0xe0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_dps_supp,
+      { "DPS Supported", "wlan.uhr.capabilities.mac.dps_supp",
+        FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_dps_assist_supp,
+      { "DPS Assist Supported", "wlan.uhr.capabilities.mac.dps_assist_supp",
+        FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_dps_ap_static_hcm_supp,
+      { "DPS AP Static HCM Supported", "wlan.uhr.capabilities.mac.dps_ap_static_hcm_supp",
+        FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_npca_supp,
+      { "NPCA Supported", "wlan.uhr.capabilities.mac.npca_supp",
+        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_enh_bsr_supp,
+      { "Enhanced BSR Supported", "wlan.uhr.capabilities.mac.enh_bsr_supp",
+        FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_add_map_tid_supp,
+      { "Additional MAP TID Supported", "wlan.uhr.capabilities.mac.add_map_tid_supp",
+        FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_eotsp_supp,
+      { "EOTSP Supported", "wlan.uhr.capabilities.mac.eotsp_supp",
+        FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_dso_supp,
+      { "DSO Supported", "wlan.uhr.capabilities.mac.dso_supp",
+        FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_pedca_supp,
+      { "PEDCA Supported", "wlan.uhr.capabilities.mac.pedca_supp",
+        FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_dbe_supp,
+      { "DBE Supported", "wlan.uhr.capabilities.mac.dbe_supp",
+        FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_ul_lli_supp,
+      { "UL LLI Supported", "wlan.uhr.capabilities.mac.ul_lli_supp",
+        FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_p2p_lli_supp,
+      { "P2P LLI Supported", "wlan.uhr.capabilities.mac.p2p_lli_supp",
+        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_puo_supp,
+      { "PUO Supported", "wlan.uhr.capabilities.mac.puo_supp",
+        FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_ap_puo_supp,
+      { "AP PUO Supported", "wlan.uhr.capabilities.mac.ap_puo_supp",
+        FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_duo_supp,
+      { "DUO Supported", "wlan.uhr.capabilities.mac.duo_supp",
+        FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_omc_ul_mu_dis_rx_supp,
+      { "OMC UL MU Disabled RX Supported", "wlan.uhr.capabilities.mac.omc_ul_mu_dis_rx_supp",
+        FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_aom_supp,
+      { "AOM Supported", "wlan.uhr.capabilities.mac.aom_supp",
+        FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_ifcs_loc_supp,
+      { "IFCS LOC Supported", "wlan.uhr.capabilities.mac.ifcs_loc_supp",
+        FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_uhr_trs_supp,
+      { "UHR TRS Supported", "wlan.uhr.capabilities.mac.uhr_trs_supp",
+        FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_txspg_supp,
+      { "TXSPG Supported", "wlan.uhr.capabilities.mac.txspg_supp",
+        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_txop_ret_in_txspg,
+      { "TXOP Return in TXSPG", "wlan.uhr.capabilities.mac.txop_ret_in_txspg",
+        FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_uhr_om_pu_to_low,
+      { "UHR OM PU Timeout Low code", "wlan.uhr.capabilities.mac.uhr_om_pu_to_low",
+        FT_UINT8, BASE_DEC, NULL, 0xc0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_uhr_om_pu_to_high,
+      { "UHR OM PU Timeout High code", "wlan.uhr.capabilities.mac.uhr_om_pu_to_high",
+        FT_UINT8, BASE_DEC, NULL, 0x03, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_param_upd_adv_notif_intv,
+      { "Parameter Update Advance Notification Interval code", "wlan.uhr.capabilities.mac.param_upd_adv_notif_intv",
+        FT_UINT8, BASE_DEC, NULL, 0x7c, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_low,
+      { "Update Indication TIM Interval Low", "wlan.uhr.capabilities.mac.upd_ind_tim_intv_low",
+        FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_high,
+      { "Update Indication TIM Interval High code", "wlan.uhr.capabilities.mac.upd_ind_tim_intv_high",
+        FT_UINT8, BASE_DEC, NULL, 0x0f, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_bounded_ess,
+      { "Bounded ESS", "wlan.uhr.capabilities.mac.bounded_ess",
+        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_btm_assurance,
+      { "BTM Assurance", "wlan.uhr.capabilities.mac.btm_assurance",
+        FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_co_bf_supp,
+      { "Coordinated BF Supported", "wlan.uhr.capabilities.mac.co_bf_supp",
+        FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_co_sr_supp,
+      { "Coordinated SR Supported", "wlan.uhr.capabilities.mac.co_sr_supp",
+        FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_mapc_enh_msrmt_supp,
+      { "MAPC Enhanced Measurement Supported", "wlan.uhr.capabilities.mac.mapc_enh_msrmt_supp",
+        FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_le80,
+      { "Maximum NSS RX Sounding NDP <=80", "wlan.uhr.capabilities.phy.max_nss_rx_snd_ndp_le80",
+        FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_le80,
+      { "Maximum NSS RX DL MU <=80", "wlan.uhr.capabilities.phy.max_nss_rx_dl_mu_le80",
+        FT_BOOLEAN, 32, NULL, 0x00000002, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_160,
+      { "Maximum NSS RX Sounding NDP 160", "wlan.uhr.capabilities.phy.max_nss_rx_snd_ndp_160",
+        FT_BOOLEAN, 32, NULL, 0x00000004, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_160,
+      { "Maximum NSS RX DL MU 160", "wlan.uhr.capabilities.phy.max_nss_rx_dl_mu_160",
+        FT_BOOLEAN, 32, NULL, 0x00000008, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_snd_ndp_320,
+      { "Maximum NSS RX Sounding NDP 320", "wlan.uhr.capabilities.phy.max_nss_rx_snd_ndp_320",
+        FT_BOOLEAN, 32, NULL, 0x00000010, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_max_nss_rx_dl_mu_320,
+      { "Maximum NSS RX DL MU 320", "wlan.uhr.capabilities.phy.max_nss_rx_dl_mu_320",
+        FT_BOOLEAN, 32, NULL, 0x00000020, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_elr_tx,
+      { "ELR TX", "wlan.uhr.capabilities.phy.elr_tx",
+        FT_BOOLEAN, 32, NULL, 0x00000040, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_elr_rx,
+      { "ELR RX", "wlan.uhr.capabilities.phy.elr_rx",
+        FT_BOOLEAN, 32, NULL, 0x00000080, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_part_bw_dl_mumimo,
+      { "Partial BW DL MUMIMO", "wlan.uhr.capabilities.phy.part_bw_dl_mumimo",
+        FT_BOOLEAN, 32, NULL, 0x00000100, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_part_bw_ul_mumimo,
+      { "Partial BW UL MUMIMO", "wlan.uhr.capabilities.phy.part_bw_ul_mumimo",
+        FT_BOOLEAN, 32, NULL, 0x00000200, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_mcs15,
+      { "MCS15", "wlan.uhr.capabilities.phy.mcs15",
+        FT_BOOLEAN, 32, NULL, 0x00000400, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_2xldpc_tx,
+      { "2XLDPC TX", "wlan.uhr.capabilities.phy.2xldpc_tx",
+        FT_BOOLEAN, 32, NULL, 0x00000800, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_2xldpc_rx,
+      { "2XLDPC RX", "wlan.uhr.capabilities.phy.2xldpc_rx",
+        FT_BOOLEAN, 32, NULL, 0x00001000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_ueqm_tx_max_nss,
+      { "UEQM TX Maximum NSS code", "wlan.uhr.capabilities.phy.ueqm_tx_max_nss",
+        FT_UINT32, BASE_DEC, NULL, 0x00006000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_ueqm_rx_max_nss,
+      { "UEQM RX Maximum NSS code", "wlan.uhr.capabilities.phy.ueqm_rx_max_nss",
+        FT_UINT32, BASE_DEC, NULL, 0x00018000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_co_bf_joint_sounding,
+      { "Coordinated BF Joint Sounding", "wlan.uhr.capabilities.phy.co_bf_joint_sounding",
+        FT_BOOLEAN, 32, NULL, 0x00040000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_im_tx,
+      { "IM TX", "wlan.uhr.capabilities.phy.im_tx",
+        FT_BOOLEAN, 32, NULL, 0x00080000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_im_rx,
+      { "IM RX", "wlan.uhr.capabilities.phy.im_rx",
+        FT_BOOLEAN, 32, NULL, 0x00100000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_co_sr_mode_1,
+      { "Coordinated SR Mode 1", "wlan.uhr.capabilities.phy.co_sr_mode_1",
+        FT_BOOLEAN, 32, NULL, 0x00200000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_co_sr_mode_2,
+      { "Coordinated SR Mode 2", "wlan.uhr.capabilities.phy.co_sr_mode_2",
+        FT_BOOLEAN, 32, NULL, 0x00400000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_20_in_pbw_20,
+      { "DRU DBW 20 in PBW 20", "wlan.uhr.capabilities.phy.dru_dbw_20_in_pbw_20",
+        FT_BOOLEAN, 32, NULL, 0x00800000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_40_in_pbw_40,
+      { "DRU DBW 40 in PBW 40", "wlan.uhr.capabilities.phy.dru_dbw_40_in_pbw_40",
+        FT_BOOLEAN, 32, NULL, 0x01000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_80,
+      { "DRU DBW 80 in PBW 80", "wlan.uhr.capabilities.phy.dru_dbw_80_in_pbw_80",
+        FT_BOOLEAN, 32, NULL, 0x02000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_160,
+      { "DRU DBW 80 in PBW 160", "wlan.uhr.capabilities.phy.dru_dbw_80_in_pbw_160",
+        FT_BOOLEAN, 32, NULL, 0x04000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_80_in_pbw_320,
+      { "DRU DBW 80 in PBW 320", "wlan.uhr.capabilities.phy.dru_dbw_80_in_pbw_320",
+        FT_BOOLEAN, 32, NULL, 0x08000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_20_in_pbw_ge80,
+      { "DRU DBW 20 in PBW >=80", "wlan.uhr.capabilities.phy.dru_dbw_20_in_pbw_ge80",
+        FT_BOOLEAN, 32, NULL, 0x10000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_40_in_pbw_ge80,
+      { "DRU DBW 40 in PBW >=80", "wlan.uhr.capabilities.phy.dru_dbw_40_in_pbw_ge80",
+        FT_BOOLEAN, 32, NULL, 0x20000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_dbw_60_in_pbw_ge80,
+      { "DRU DBW 60 in PBW >=80", "wlan.uhr.capabilities.phy.dru_dbw_60_in_pbw_ge80",
+        FT_BOOLEAN, 32, NULL, 0x40000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_phy_dru_rru_hybrid_mode,
+      { "DRU RRU Hybrid Mode", "wlan.uhr.capabilities.phy.dru_rru_hybrid_mode",
+        FT_BOOLEAN, 32, NULL, 0x80000000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_smd_dl_data_fwd,
+      { "DL Data Forwarding", "wlan.uhr.smd.dl_data_fwd",
+        FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+    { &hf_ieee80211_uhr_smd_max_num_prep,
+      { "Maximum Number Preparations code", "wlan.uhr.smd.max_num_prep",
+        FT_UINT8, BASE_DEC, NULL, 0x0e, NULL, HFILL }},
+    { &hf_ieee80211_uhr_smd_type,
+      { "Type code", "wlan.uhr.smd.type",
+        FT_UINT8, BASE_DEC, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_smd_ptk_per_ap_mld,
+      { "PTK per AP MLD", "wlan.uhr.smd.ptk_per_ap_mld",
+        FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_duo_pres_pre_d1_5,
+      { "DUO Present", "wlan.uhr.operation.duo_pres",
+        FT_BOOLEAN, 16, NULL, 0x0080, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_dps_pres_pre_d1_5,
+      { "DPS Present", "wlan.uhr.operation.dps_pres",
+        FT_BOOLEAN, 16, NULL, 0x0100, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_npca_pres_pre_d1_5,
+      { "NPCA Present", "wlan.uhr.operation.npca_pres",
+        FT_BOOLEAN, 16, NULL, 0x0200, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_pedca_pres_pre_d1_5,
+      { "PEDCA Present", "wlan.uhr.operation.pedca_pres",
+        FT_BOOLEAN, 16, NULL, 0x0400, NULL, HFILL }},
+    { &hf_ieee80211_uhr_operation_dbe_pres_pre_d1_5,
+      { "DBE Present", "wlan.uhr.operation.dbe_pres",
+        FT_BOOLEAN, 16, NULL, 0x0800, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_min_dur_thresh_pre_d1_5,
+      { "Minimum Duration Threshold code", "wlan.uhr.npca.min_dur_thresh",
+        FT_UINT32, BASE_DEC, NULL, 0x000000f0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_switch_delay_pre_d1_5,
+      { "Switch Delay code", "wlan.uhr.npca.switch_delay",
+        FT_UINT32, BASE_DEC, NULL, 0x00003f00, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_switch_back_delay_pre_d1_5,
+      { "Switch Back Delay code", "wlan.uhr.npca.switch_back_delay",
+        FT_UINT32, BASE_DEC, NULL, 0x000fc000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_init_qsrc_pre_d1_5,
+      { "Initial QSRC code", "wlan.uhr.npca.init_qsrc",
+        FT_UINT32, BASE_DEC, NULL, 0x00300000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_moplen_pre_d1_5,
+      { "MOPLEN", "wlan.uhr.npca.moplen",
+        FT_BOOLEAN, 32, NULL, 0x00400000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_npca_dis_subch_bmap_pres_pre_d1_5,
+      { "Disabled Subchannel Bitmap Present", "wlan.uhr.npca.dis_subch_bmap_pres",
+        FT_BOOLEAN, 32, NULL, 0x00800000, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_ecwmin_pre_d1_5,
+      { "ECWmin code", "wlan.uhr.pedca.ecwmin",
+        FT_UINT8, BASE_DEC, NULL, 0x0f, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_ecwmax_pre_d1_5,
+      { "ECWmax code", "wlan.uhr.pedca.ecwmax",
+        FT_UINT8, BASE_DEC, NULL, 0xf0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_aifsn_pre_d1_5,
+      { "AIFSN code", "wlan.uhr.pedca.aifsn",
+        FT_UINT16, BASE_DEC, NULL, 0x000f, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_cw_ds_pre_d1_5,
+      { "CW DS code", "wlan.uhr.pedca.cw_ds",
+        FT_UINT16, BASE_DEC, NULL, 0x0030, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_psrc_threshold_pre_d1_5,
+      { "PSRC Threshold code", "wlan.uhr.pedca.psrc_threshold",
+        FT_UINT16, BASE_DEC, NULL, 0x01c0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_pedca_qsrc_threshold_pre_d1_5,
+      { "QSRC Threshold code", "wlan.uhr.pedca.qsrc_threshold",
+        FT_UINT16, BASE_DEC, NULL, 0x0600, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_param_upd_adv_notif_intv_pre_d1_5,
+      { "Parameter Update Advance Notification Interval code", "wlan.uhr.capabilities.mac.param_upd_adv_notif_intv",
+        FT_UINT8, BASE_DEC, NULL, 0x1c, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_low_pre_d1_5,
+      { "Update Indication TIM Interval Low", "wlan.uhr.capabilities.mac.upd_ind_tim_intv_low",
+        FT_BOOLEAN, 8, NULL, 0xe0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_upd_ind_tim_intv_high_pre_d1_5,
+      { "Update Indication TIM Interval High code", "wlan.uhr.capabilities.mac.upd_ind_tim_intv_high",
+        FT_UINT8, BASE_DEC, NULL, 0x03, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_bounded_ess_pre_d1_5,
+      { "Bounded ESS", "wlan.uhr.capabilities.mac.bounded_ess",
+        FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_btm_assurance_pre_d1_5,
+      { "BTM Assurance", "wlan.uhr.capabilities.mac.btm_assurance",
+        FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_co_bf_supp_pre_d1_5,
+      { "Coordinated BF Supported", "wlan.uhr.capabilities.mac.co_bf_supp",
+        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+    { &hf_ieee80211_uhr_capabilities_mac_update_indication_tim_interval_code_pre_d1_5,
+      { "Update Indication in TIM Interval code", "wlan.uhr.capabilities.mac.update_indication_tim_interval_code",
+        FT_UINT16, BASE_DEC, NULL, 0x03e0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_action_response_type,
+      { "Link Reconfiguration Type", "wlan.uhr.action.type",
+        FT_UINT8, BASE_DEC, VALS(uhr_response_type_vals), 0, NULL, HFILL }},
+    { &hf_ieee80211_uhr_action_notify_type,
+      { "Link Reconfiguration Type", "wlan.uhr.action.type",
+        FT_UINT8, BASE_DEC, VALS(uhr_notify_type_vals), 0, NULL, HFILL }},
+
     {&hf_ieee80211_fc_field,
      {"Frame Control Field", "wlan.fc",
       FT_UINT16, BASE_HEX, NULL, 0,
@@ -63156,6 +64421,8 @@ proto_register_ieee80211(void)
     };
 
   static int *ett[] = {
+    &ett_uhr,
+    &ett_uhr_parameters,
     &ett_80211,
     &ett_proto_flags,
     &ett_cap_tree,
@@ -63707,6 +64974,12 @@ proto_register_ieee80211(void)
   };
 
   static ei_register_info ei[] = {
+    { &ei_ieee80211_uhr_short,
+      { "wlan.uhr.truncated", PI_MALFORMED, PI_WARN,
+        "UHR truncated for selected reference layout", EXPFILL }},
+    { &ei_ieee80211_uhr_raw,
+      { "wlan.uhr.undecoded_data", PI_UNDECODED, PI_NOTE,
+        "UHR data retained without interpretation", EXPFILL }},
     { &ei_ieee80211_bad_length,
       { "ieee80211.bad_length", PI_MALFORMED, PI_ERROR,
         "Wrong length indicated", EXPFILL }},
@@ -64010,7 +65283,10 @@ proto_register_ieee80211(void)
 
   /* Register configuration options */
   wlan_module = prefs_register_protocol(proto_wlan, init_wepkeys);
-  register_uhr_fields(proto_wlan, wlan_module, expert_ieee80211);
+  prefs_register_enum_preference(wlan_module, "uhr_layout", "UHR reference layout",
+    "Select the public reference matching the firmware. This does not detect the draft. "
+    "D1.5 removed Basic UHR MCS/NSS and changed Operation, NPCA, P-EDCA and DBE packing.",
+    &uhr_reference_layout, uhr_layout_vals, false);
   prefs_register_bool_preference(wlan_module, "defragment",
     "Reassemble fragmented 802.11 datagrams",
     "Whether fragmented 802.11 datagrams should be reassembled",

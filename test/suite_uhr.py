@@ -4,6 +4,7 @@
 import random
 import struct
 import subprocess
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -27,9 +28,9 @@ def management(ies, subtype=0x80):
     return header + fixed + b'\x00\x07UHRTest\x01\x01\x82' + ies
 
 
-@pytest.fixture
-def decode(cmd_tshark, tmp_path, test_env):
-    def run(ies, fields, layout='d1_5', subtype=0x80, frames=None):
+@pytest.fixture(params=(False, True), ids=("one-pass", "two-pass"))
+def decode(cmd_tshark, tmp_path, test_env, request):
+    def run(ies, fields, layout='d1_5', subtype=0x80, frames=None, pdml=False, display_filter=None):
         packets = frames if frames is not None else [management(ies, subtype)]
         path = tmp_path / 'uhr.pcap'
         with path.open('wb') as out:
@@ -37,13 +38,22 @@ def decode(cmd_tshark, tmp_path, test_env):
             for i, packet in enumerate(packets):
                 out.write(struct.pack('<IIII', i + 1, 0, len(packet), len(packet)))
                 out.write(packet)
-        args = [cmd_tshark, '-n', '-r', str(path), '-o', 'wlan.uhr_layout:' + layout,
-                '-Tfields', '-E', 'separator=|']
-        for field in fields:
-            args.extend(('-e', field))
+        args = [cmd_tshark, '-n', '-r', str(path), '-o', 'wlan.uhr_layout:' + layout]
+        if request.param:
+            args.append('-2')
+        if display_filter:
+            args.extend(('-Y', display_filter))
+        if pdml:
+            args.append('-Tpdml')
+        else:
+            args.extend(('-Tfields', '-E', 'separator=|'))
+            for field in fields:
+                args.extend(('-e', field))
         result = subprocess.run(args, capture_output=True, text=True, env=test_env,
                                 check=True, timeout=30)
         assert 'Dissector bug' not in result.stderr
+        if pdml:
+            return ET.fromstring(result.stdout)
         # TShark versions can render Boolean fields as True/False or 1/0.
         def normalize(cell):
             return ','.join({'True': '1', 'False': '0'}.get(v, v)
@@ -228,3 +238,46 @@ def test_deterministic_mutations(decode, layout):
     rows = decode(b'', ['frame.number', '_ws.expert.message'], layout=layout, frames=frames)
     assert len(rows) == 256
     assert all('Dissector bug' not in row[1] for row in rows)
+
+
+@pytest.mark.parametrize('action,type_code,label', [
+    (0, 0, 'Seamless Transition Preparation'),
+    (0, 1, 'Seamless Transition Execution'),
+    (0, 3, 'Operating Mode Parameter Request'),
+    (1, 0, 'Seamless Transition Preparation'),
+    (1, 1, 'Seamless Transition Execution'),
+    (2, 2, 'Downlink Drained'),
+    (2, 3, 'Operating Mode Parameter Response'),
+    (2, 255, 'Unknown')])
+def test_action_type_labels(decode, action, type_code, label):
+    header = b'\xd0\0' + management(b'')[2:24]
+    body = bytes((43, action, 7, type_code)) + (b'\0' if action == 1 else b'')
+    tree = decode(b'', [], frames=[header + body], pdml=True)
+    field = tree.find(".//field[@name='wlan.uhr.action.type']")
+    assert field is not None
+    assert field.get('show') == str(type_code)
+    assert label in field.get('showname')
+
+
+@pytest.mark.parametrize('layout', ['d1_5', 'pre_d1_5'])
+def test_native_npca_bitfield_display(decode, layout):
+    if layout == 'd1_5':
+        body = struct.pack('<HI', 0x0402, 7 << 12)
+    else:
+        body = struct.pack('<H', 0x0202) + b'\0' * 4 + struct.pack('<I', 7 << 8)
+    tree = decode(ie(151, body), [], layout=layout, pdml=True)
+    field = tree.find(".//field[@name='wlan.uhr.npca.switch_delay']")
+    assert field is not None
+    assert field.get('show') == '7'
+    assert field.get('size') == '4'
+    assert ' = ' in field.get('showname')
+
+
+@pytest.mark.parametrize('layout,control', [('d1_5', 0x0100), ('pre_d1_5', 0x0080)])
+def test_shared_filter_names_for_legacy_masks(decode, layout, control):
+    basic = b'\0' * 4 if layout == 'pre_d1_5' else b''
+    body = struct.pack('<H', control) + basic + b'\0'
+    assert decode(ie(151, body), ['frame.number'], layout=layout,
+                  display_filter='wlan.uhr.operation.duo_pres == 1') == [['1']]
+    assert decode(ie(151, b'\0\0' + basic), ['frame.number'], layout=layout,
+                  display_filter='wlan.uhr.operation.duo_pres == 1') == []
