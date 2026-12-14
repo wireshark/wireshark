@@ -3151,7 +3151,7 @@ dissect_gsm_map_ext_qos_subscribed(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
   case 0:
     proto_tree_add_uint_format_value(subtree, hf_gsm_map_qos_max_sdu, tvb, offset, 1, octet, "Reserved");
     break;
-  case 0x93:
+  case 0x97:
     value = 1502;
     proto_tree_add_uint(subtree, hf_gsm_map_qos_max_sdu, tvb, offset, 1, value);
     break;
@@ -3160,7 +3160,7 @@ dissect_gsm_map_ext_qos_subscribed(tvbuff_t *tvb, packet_info *pinfo _U_, proto_
     proto_tree_add_uint(subtree, hf_gsm_map_qos_max_sdu, tvb, offset, 1, value);
     break;
   case 0x99:
-    value = 1532;
+    value = 1520;
     proto_tree_add_uint(subtree, hf_gsm_map_qos_max_sdu, tvb, offset, 1, value);
     break;
   default:
@@ -25680,11 +25680,11 @@ void proto_register_gsm_map(void) {
           NULL, HFILL }},
       { &hf_gsm_map_qos_del_order,
         { "Delivery order", "gsm_map.qos.del_order",
-          FT_UINT8, BASE_DEC, VALS(gsm_a_sm_qos_traffic_cls_vals), 0x18,
+          FT_UINT8, BASE_DEC, VALS(gsm_a_sm_qos_del_order_vals), 0x18,
           NULL, HFILL }},
       { &hf_gsm_map_qos_del_of_err_sdu,
         { "Delivery of erroneous SDUs", "gsm_map.qos.del_of_err_sdu",
-          FT_UINT8, BASE_DEC, VALS(gsm_a_sm_qos_del_of_err_sdu_vals), 0x03,
+          FT_UINT8, BASE_DEC, VALS(gsm_a_sm_qos_del_of_err_sdu_vals), 0x07,
           NULL, HFILL }},
       { &hf_gsm_map_qos_ber,
         { "Residual Bit Error Rate (BER)", "gsm_map.qos.ber",
