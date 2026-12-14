@@ -104516,8 +104516,9 @@ class TestDissectMbtcp:
     subfunctions, exceptions, request/response matching and reassembly.'''
 
     def test_mbtcp_protocols(self, cmd_tshark, capture_file, test_env):
-        '''369 frames decode without malformed packets or warnings in one
-        and two passes.'''
+        '''369 frames decode without malformed packets in one and two
+        passes. The only warnings are the response byte counts that do not
+        match the request quantity (frames 222, 241, 329 and 330).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('mbtcp_coverage.pcapng.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -104531,7 +104532,13 @@ class TestDissectMbtcp:
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('mbtcp_coverage.pcapng.gz'),
-                    '-Y', '_ws.malformed || _ws.expert.severity >= warning',
+                    '-Y', 'modbus.response.invalid_length',
+                    '-Tfields', '-eframe.number',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.splitlines() == ['222', '241', '329', '330']
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('mbtcp_coverage.pcapng.gz'),
+                    '-Y', '(_ws.malformed || _ws.expert.severity >= warning) && !modbus.response.invalid_length',
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
             assert count_output(stdout) == 0

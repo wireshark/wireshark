@@ -162,6 +162,7 @@ static int ett_register;
 
 static expert_field ei_mbrtu_crc16_incorrect;
 static expert_field ei_modbus_data_decode;
+static expert_field ei_modbus_response_length;
 static expert_field ei_mbtcp_cannot_classify;
 static expert_field ei_mbtcp_invalid_protocol_id;
 static expert_field ei_mbtcp_invalid_length;
@@ -200,6 +201,7 @@ typedef struct {
     uint32_t req_frame_num;
     nstime_t req_time;
     bool request_found;
+    bool num_reg_known;
 } modbus_pkt_info_t;
 
 static int
@@ -1299,6 +1301,32 @@ dissect_modbus_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *modbus_tr
 
     num_reg = pkt_info->num_reg;
 
+    if (pkt_info->num_reg_known && tvb_bytes_exist(tvb, payload_start, 1)) {
+        unsigned expected_bytes;
+        switch (function_code) {
+            case READ_COILS:
+            case READ_DISCRETE_INPUTS:
+                expected_bytes = (num_reg + 7U) / 8;
+                break;
+            case READ_HOLDING_REGS:
+            case READ_INPUT_REGS:
+            case READ_WRITE_REG:
+                expected_bytes = num_reg * 2U;
+                break;
+            default:
+                expected_bytes = UINT32_MAX;
+                break;
+        }
+        unsigned actual_bytes = tvb_get_uint8(tvb, payload_start);
+        if (expected_bytes != UINT32_MAX && actual_bytes != expected_bytes) {
+            proto_tree_add_expert_format(modbus_tree, pinfo, &ei_modbus_response_length,
+                                         tvb, payload_start, 1,
+                                         "Response byte count is too %s: %u bytes, expected %u from request",
+                                         actual_bytes < expected_bytes ? "small" : "large",
+                                         actual_bytes, expected_bytes);
+        }
+    }
+
     if (pkt_info->request_found == true) {
         request_frame_item = proto_tree_add_uint(modbus_tree, hf_modbus_request_frame, tvb, 0, 0, pkt_info->req_frame_num);
         proto_item_set_generated(request_frame_item);
@@ -1669,8 +1697,10 @@ dissect_modbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
             frame_ptr->unit_id = modbus_data->unit_id;
             if (captured_length >= 3) {
                 pkt_info->reg_base = frame_ptr->base_address = tvb_get_ntohs(tvb, 1);
-                if (captured_length >= 5)
+                if (captured_length >= 5) {
                     pkt_info->num_reg = frame_ptr->num_reg = tvb_get_ntohs(tvb, 3);
+                    pkt_info->num_reg_known = frame_ptr->num_reg_known = true;
+                }
             }
             frame_ptr->req_time = pinfo->abs_ts;
 
@@ -1687,6 +1717,7 @@ dissect_modbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
                 pkt_info->function_code = request_data->function_code;
                 pkt_info->reg_base = request_data->base_address;
                 pkt_info->num_reg = request_data->num_reg;
+                pkt_info->num_reg_known = request_data->num_reg_known;
                 pkt_info->request_found = true;
                 pkt_info->req_frame_num = request_data->fnum;
                 pkt_info->req_time = request_data->req_time;
@@ -2191,6 +2222,10 @@ proto_register_modbus(void)
         { &ei_modbus_data_decode,
           { "modbus.data.decode", PI_PROTOCOL, PI_WARN,
             "Invalid decoding options, register data not a multiple of 4!", EXPFILL }
+        },
+        { &ei_modbus_response_length,
+          { "modbus.response.invalid_length", PI_PROTOCOL, PI_WARN,
+            "Response byte count does not match the quantity in the request", EXPFILL }
         },
     };
     module_t *mbtcp_module;

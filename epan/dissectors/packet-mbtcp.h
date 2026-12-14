@@ -100,6 +100,7 @@ typedef struct {
     uint8_t unit_id;
     uint16_t base_address;
     uint16_t num_reg;
+    bool num_reg_known;
     nstime_t req_time;
 } modbus_request_info_t;
 
