@@ -21,6 +21,7 @@
 #include <QStringList>
 #include <QFileInfo>
 #include <QList>
+#include <QSet>
 #include <functional>
 
 /**
@@ -156,6 +157,25 @@ public:
     void clearRecentCaptureFiles();
 
     /**
+     * @brief Check again whether each recent capture file exists, and its
+     *        size, emitting recentFileStatusChanged() for each one that
+     *        changed.
+     *
+     * Files and entire volumes can disappear and reappear at any time, so
+     * call this when the list is about to be shown.
+     */
+    void refreshRecentCaptureFileStatus();
+
+    /**
+     * @brief Check again whether a recent capture file exists, and its size,
+     *        e.g. after opening it failed.
+     *
+     * Does nothing if @p filePath is not in the list.
+     * @param filePath The path to check.
+     */
+    void checkRecentCaptureFileStatus(const QString &filePath);
+
+    /**
      * @brief Check if this is a development build.
      *
      * Returns true when VERSION_FLAVOR is non-empty (the default
@@ -234,6 +254,7 @@ private:
     void queueFileStatusCheck(const QString &filename);
 
     QList<RecentFileInfo> recent_capture_files_; /**< Ordered list of recent capture file records; most recent last. */
+    QSet<QString> pending_status_checks_; /**< Files whose status check is in progress. */
 
     static constexpr const char *RECENT_COMMON_FILE_NAME  = "recent_common";  /**< Basename of the cross-profile recent file. */
     static constexpr const char *RECENT_PROFILE_FILE_NAME = "recent";          /**< Basename of the per-profile recent file. */

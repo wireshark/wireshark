@@ -963,7 +963,10 @@ void StratosharkMainWindow::updateRecentCaptures()
 
 void StratosharkMainWindow::openRecentCaptureFile(const QString &filename)
 {
-    openCaptureFile(filename);
+    if (!openCaptureFile(filename)) {
+        // Perhaps the file no longer exists; update the recent files lists.
+        WorkspaceState::instance()->checkRecentCaptureFileStatus(filename);
+    }
 }
 
 QString StratosharkMainWindow::commentToMenuText(QString text, int max_len)

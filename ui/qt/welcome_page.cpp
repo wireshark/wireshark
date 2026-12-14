@@ -294,6 +294,9 @@ void WelcomePage::showEvent(QShowEvent *event)
 {
     QFrame::showEvent(event);
 
+    // Files may have disappeared or reappeared since the list was last shown.
+    WorkspaceState::instance()->refreshRecentCaptureFileStatus();
+
     // The final window geometry may not be known until the widget is shown
     // (especially on macOS with restored window positions). Ensure the
     // sidebar layout adapts to the actual available space.

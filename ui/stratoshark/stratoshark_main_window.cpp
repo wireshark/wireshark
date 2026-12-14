@@ -372,6 +372,15 @@ StratosharkMainWindow::StratosharkMainWindow(QWidget *parent) :
     // Initialize base class menu pointers for recent captures handling
     recent_captures_menu_ = main_ui_->menuOpenRecentCaptureFile;
     no_recent_files_action_ = main_ui_->actionDummyNoFilesFound;
+    // Files may have disappeared or reappeared since the list was last
+    // shown. Check when the File menu opens, so that the recent files menu
+    // is likely up to date when it opens. It is disabled during a capture,
+    // when checking might create network traffic.
+    connect(main_ui_->menuFile, &QMenu::aboutToShow, this, [this]() {
+        if (main_ui_->menuOpenRecentCaptureFile->isEnabled()) {
+            WorkspaceState::instance()->refreshRecentCaptureFileStatus();
+        }
+    });
 
 #ifdef HAVE_SOFTWARE_UPDATE
     main_ui_->actionHelpCheckUpdates->setEnabled(SoftwareUpdate::plattformSupported());
@@ -621,7 +630,7 @@ StratosharkMainWindow::StratosharkMainWindow(QWidget *parent) :
     connect(main_ui_->mainStack, &QStackedWidget::currentChanged, this, &StratosharkMainWindow::mainStackChanged);
 
     connect(welcome_page_->captureCard(), &CaptureCardWidget::startCapture, this, [this](QStringList) { startCapture(); });
-    connect(welcome_page_, &WelcomePage::recentFileActivated, this, [this](QString cfile) { openCaptureFile(cfile); });
+    connect(welcome_page_, &WelcomePage::recentFileActivated, this, [this](QString cfile) { openRecentCaptureFile(cfile); });
 
     connect(main_ui_->addressEditorFrame, &AddressEditorFrame::redissectPackets,
             this, &StratosharkMainWindow::redissectPackets);

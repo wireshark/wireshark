@@ -453,6 +453,14 @@ MainApplication::MainApplication(int &argc,  char **argv) :
     tap_update_timer_.setParent(this);
     // tap_update_timer interval is set when preferences are set before init
     connect(this, &MainApplication::appInitialized, &tap_update_timer_, [&]() { tap_update_timer_.start(); });
+
+    // Files may have disappeared or reappeared while another application
+    // was active. Don't create traffic in the middle of a capture.
+    connect(this, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive && active_captures_ == 0) {
+            WorkspaceState::instance()->refreshRecentCaptureFileStatus();
+        }
+    });
     connect(&tap_update_timer_, &QTimer::timeout, this, &MainApplication::updateTaps);
 
     setStyle(new ThemeStyler);

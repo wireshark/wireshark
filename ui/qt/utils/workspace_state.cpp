@@ -265,8 +265,33 @@ void WorkspaceState::clearRecentCaptureFiles()
     }
 }
 
+void WorkspaceState::refreshRecentCaptureFileStatus()
+{
+    for (const RecentFileInfo &info : recent_capture_files_) {
+        queueFileStatusCheck(info.filename);
+    }
+}
+
+void WorkspaceState::checkRecentCaptureFileStatus(const QString &filePath)
+{
+    QDir fileDir(filePath);
+    QString canonicalFilePath = QDir::toNativeSeparators(QDir::cleanPath(fileDir.absolutePath()));
+    for (const RecentFileInfo &info : recent_capture_files_) {
+        if (filePathsMatch(info.filename, canonicalFilePath)) {
+            queueFileStatusCheck(info.filename);
+            break;
+        }
+    }
+}
+
 void WorkspaceState::queueFileStatusCheck(const QString &filename)
 {
+    // Don't check a file again while a check of it is in progress.
+    if (pending_status_checks_.contains(filename)) {
+        return;
+    }
+    pending_status_checks_.insert(filename);
+
     // Force deep copy for thread safety
     QString filenameCopy = QString::fromStdU16String(filename.toStdU16String());
 
@@ -289,6 +314,8 @@ void WorkspaceState::queueFileStatusCheck(const QString &filename)
 
 void WorkspaceState::onFileStatusChecked(const QString &filename, qint64 size, bool accessible)
 {
+    pending_status_checks_.remove(filename);
+
     for (RecentFileInfo &info : recent_capture_files_) {
         if (filePathsMatch(info.filename, filename)) {
             if (info.size != size || info.accessible != accessible) {
