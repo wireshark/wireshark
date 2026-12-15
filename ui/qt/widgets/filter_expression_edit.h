@@ -184,6 +184,17 @@ private:
     void updateInlineMargins();    /**< Reserve text margins for the shown inline buttons. */
     void rebuildInlineLayout();    /**< (Re)place the buttons for the current alignment. */
 
+    /**
+     * @brief Sets the text on behalf of the user, i.e. like setText() but
+     *        also emits textEdited(), not just textChanged().
+     *
+     * QLineEdit::setText() and QLineEdit::clear() do not emit textEdited(),
+     * so this is used to make the clear button or a bookmark or history
+     * entry emit textEdited(), just as typing would.
+     * @param new_text The new text.
+     */
+    void setTextAsEdited(const QString &new_text);
+
     int inlineEdge() const;   /**< Inset (px) from the widget edge to the outermost buttons. */
     QMargins inlineMargins(); /**< Returns the left and right text margins needed to clear the buttons. */
 
