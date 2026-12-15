@@ -57,7 +57,11 @@ TextFinder::TextFinder(QAbstractScrollArea *text_edit, QLineEdit *find_edit,
 
 void TextFinder::setTextEdit(QAbstractScrollArea *text_edit)
 {
-    if (QObject *old_edit = plain_edit_ ? static_cast<QObject *>(plain_edit_) : rich_edit_) {
+    QObject *old_edit = plain_edit_ ? static_cast<QObject *>(plain_edit_) : rich_edit_;
+    if (text_edit && text_edit == old_edit) {
+        return;
+    }
+    if (old_edit) {
         clearMatches();
         disconnect(old_edit, nullptr, this, nullptr);
         disconnect(document(), nullptr, this, nullptr);
@@ -73,7 +77,10 @@ void TextFinder::setTextEdit(QAbstractScrollArea *text_edit)
     if (document()) {
         connect(document(), &QTextDocument::contentsChanged, this, &TextFinder::documentChanged);
     }
-    findTextChanged();
+    live_timer_->stop();
+    if (liveSearchAllowed()) {
+        refresh();
+    }
 }
 
 void TextFinder::setUseRegex(bool use_regex)

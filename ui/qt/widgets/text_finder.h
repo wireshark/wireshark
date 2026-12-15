@@ -53,7 +53,8 @@ public:
                QAbstractButton *case_button = nullptr);
 
     /**
-     * @brief Sets the text edit to search, a QPlainTextEdit or QTextEdit.
+     * @brief Sets the text edit to search, a QPlainTextEdit or QTextEdit,
+     *        and counts the matches in it without moving its cursor.
      * @param text_edit The text edit, or nullptr.
      */
     void setTextEdit(QAbstractScrollArea *text_edit);
