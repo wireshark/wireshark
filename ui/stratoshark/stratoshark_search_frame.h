@@ -37,6 +37,13 @@ public:
      * @brief Destroys the search frame.
      */
     virtual ~StratosharkSearchFrame();
+
+protected:
+    void changeEvent(QEvent *event) override;
+
+private:
+    /** @brief Sets the event names of the "Search in" choices. */
+    void retranslateSearchIn();
 };
 
 #endif // STRATOSHARK_SEARCH_FRAME_H
