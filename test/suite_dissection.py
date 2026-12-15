@@ -6337,6 +6337,34 @@ class TestDissectTns:
             ['', '+00:00:00', '', '', '', '', ''],
         ], rows
 
+    def test_tns_oci111_dty(self, cmd_tshark, capture_file, test_env):
+        '''An OCI client sends Oracle 11.1 the data-type request it sends
+        10g, with no timezone file version, and then the full type table:
+        big-endian 16-bit runs, each ended by a 0, the type, its conversion
+        type, any further types it converts from and the representation.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_oci111_dty.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'tns.data_setdt.ncharset',
+            '-T', 'fields',
+            '-e', 'tns.data_setdt.tzfile_version',
+            '-e', 'tns.data_setdt.ncharset',
+            '-e', 'tns.data_setdt.type',
+            '-e', 'tns.data_setdt.conv_type',
+            '-e', 'tns.data_setdt.conv_source',
+            '-e', 'tns.data_setdt.rep',
+            '-e', 'data.len',
+            '-e', '_ws.malformed',
+        ), encoding='utf-8', env=test_env)
+        (tzfile, ncharset, types, convs, sources, reps, data, malformed) = stdout.rstrip('\n').split('\t')
+        types, convs, sources, reps = (v.split(',') for v in (types, convs, sources, reps))
+        assert (tzfile, ncharset, data, malformed) == ('', '2000', '', '')
+        assert (len(types), len(convs), len(sources), len(reps)) == (321, 301, 50, 301)
+        # types 25 and 26 each convert from one type more
+        assert types[:8] == ['1', '2', '8', '12', '23', '24', '25', '26'], types[:8]
+        assert sources[:2] == ['24', '25'], sources[:2]
+        assert types[-1] == '515', types[-1]
+
     def test_tns_dty_11g(self, cmd_tshark, capture_file, test_env):
         '''A thin client that sets runtime capability 1 sends the time zone
         block and, with 7 runtime capabilities, a timezone file version

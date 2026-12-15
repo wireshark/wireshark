@@ -391,6 +391,7 @@ static int hf_tns_data_setdt_field_version;
 static int hf_tns_data_setdt_type;
 static int hf_tns_data_setdt_conv_type;
 static int hf_tns_data_setdt_rep;
+static int hf_tns_data_setdt_conv_source;
 static int hf_tns_data_field_version;
 static int hf_tns_data_setdt_tblhdr;
 static int hf_tns_data_setdt_idmap;
@@ -5437,6 +5438,53 @@ static int dissect_tns_kod_image(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
 	return offset;
 }
 
+/* A type table of big-endian 16-bit values, as an OCI client sends it to
+ * 11.1: each entry a run of values ended by a 0 - the type, the
+ * conversion type, any further types it converts from, and the
+ * representation, or the type alone - and the table ended by a 0 of its
+ * own. Returns the offset past it. */
+static int dissect_tns_dty_ub2_runs(tvbuff_t *tvb, proto_tree *tree, int offset)
+{
+	proto_item *ov_item;
+	proto_tree *ov_tree;
+	int ov_start = offset;
+
+	ov_item = proto_tree_add_item(tree, hf_tns_data_setdt_overrides, tvb, offset, -1, ENC_NA);
+	ov_tree = proto_item_add_subtree(ov_item, ett_tns_setdt_overrides);
+	while ( tvb_reported_length_remaining(tvb, offset) >= 2 )
+	{
+		proto_tree *e_tree;
+		proto_item *e_item;
+		uint16_t type = tvb_get_ntohs(tvb, offset);
+		int e_start = offset, n = 0;
+
+		if ( type == 0 )
+		{
+			offset += 2;
+			break;
+		}
+		e_tree = proto_tree_add_subtree_format(ov_tree, tvb, offset, -1, ett_tns_setdt_override, &e_item,
+			"Type %u (%s)", type, val_to_str_const(type, tns_data_types, "unknown"));
+		proto_tree_add_item(e_tree, hf_tns_data_setdt_type, tvb, offset, 2, ENC_BIG_ENDIAN);
+		offset += 2;
+		/* the values after the type, up to the run's 0 */
+		while ( tvb_reported_length_remaining(tvb, offset + 2 * n) >= 2 && tvb_get_ntohs(tvb, offset + 2 * n) != 0 )
+			n++;
+		if ( n > 0 )
+			proto_tree_add_item(e_tree, hf_tns_data_setdt_conv_type, tvb, offset, 2, ENC_BIG_ENDIAN);
+		for ( int i = 1; i < n - 1; i++ )
+			proto_tree_add_item(e_tree, hf_tns_data_setdt_conv_source, tvb, offset + 2 * i, 2, ENC_BIG_ENDIAN);
+		if ( n > 1 )
+			proto_tree_add_item(e_tree, hf_tns_data_setdt_rep, tvb, offset + 2 * (n - 1), 2, ENC_BIG_ENDIAN);
+		offset += 2 * n;
+		if ( tvb_reported_length_remaining(tvb, offset) >= 2 )
+			offset += 2;
+		proto_item_set_len(e_item, offset - e_start);
+	}
+	proto_item_set_len(ov_item, offset - ov_start);
+	return offset;
+}
+
 /* The 11-byte time zone block of an OCI client's data-type round, in the
  * request and the reply alike: the hours, minutes and seconds of the
  * offset from UTC at bytes 4 to 6, each biased by 60. Returns the offset
@@ -5978,6 +6026,7 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 			proto_item *caphdr_item, *ov_item;
 			uint32_t dty_flag;
 			uint8_t caps_len;
+			unsigned dty_fv = 0;
 
 			if ( !is_request )
 			{
@@ -6045,13 +6094,13 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 			 * two. */
 			if ( caps_len > TNS_CCAP_FIELD_VERSION )
 			{
-				tns_conv_info_t *tns_info = tns_get_conv_info(pinfo);
+				unsigned server_fv = tns_server_field_version(pinfo);
 				uint8_t fv = tvb_get_uint8(tvb, offset + 1 + TNS_CCAP_FIELD_VERSION);
 				proto_tree_add_item(caphdr_tree, hf_tns_data_setdt_field_version, tvb,
 					offset + 1 + TNS_CCAP_FIELD_VERSION, 1, ENC_NA);
+				dty_fv = server_fv != 0 ? MIN(fv, server_fv) : fv;
 				if ( !PINFO_FD_VISITED(pinfo) )
-					tns_info->field_version = tns_info->server_field_version != 0
-						? MIN(fv, tns_info->server_field_version) : fv;
+					tns_get_conv_info(pinfo)->field_version = (uint8_t)dty_fv;
 			}
 			if ( caps_len > TNS_CCAP_UB2_DTY && !PINFO_FD_VISITED(pinfo) )
 				tns_get_conv_info(pinfo)->dty_ub2 = tvb_get_uint8(tvb, offset + 1 + TNS_CCAP_UB2_DTY) != 0;
@@ -6074,17 +6123,20 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 				 * understood. In the table's place come the session's
 				 * time zone block, from 11.2 on a ub4 BE timezone file
 				 * version, and the national charset as a little-endian
-				 * ub2. */
+				 * ub2. To 11.1, which does not offer to go without it,
+				 * the type table follows them all the same. */
 				if ( !PINFO_FD_VISITED(pinfo) )
 					tns_get_conv_info(pinfo)->oci_dialect = true;
 				offset = dissect_tns_dty_tz(tvb, pinfo, data_tree, offset);
-				if ( tvb_reported_length_remaining(tvb, offset) >= 6 )
+				if ( (dty_fv == 0 || dty_fv >= TNS_FV_11_2) && tvb_reported_length_remaining(tvb, offset) >= 6 )
 				{
 					proto_tree_add_item(data_tree, hf_tns_data_setdt_tzfile, tvb, offset, 4, ENC_BIG_ENDIAN);
 					offset += 4;
 				}
 				proto_tree_add_item(data_tree, hf_tns_data_setdt_ncharset, tvb, offset, 2, ENC_LITTLE_ENDIAN);
 				offset += 2;
+				if ( tvb_reported_length_remaining(tvb, offset) >= 2 )
+					offset = dissect_tns_dty_ub2_runs(tvb, data_tree, offset);
 				break;
 			}
 
@@ -9332,6 +9384,9 @@ void proto_register_tns(void)
 		{ &hf_tns_data_setdt_rep, {
 			"Representation", "tns.data_setdt.rep", FT_UINT16, BASE_DEC,
 			NULL, 0x0, NULL, HFILL }},
+		{ &hf_tns_data_setdt_conv_source, {
+			"Conversion Source", "tns.data_setdt.conv_source", FT_UINT16, BASE_DEC,
+			VALS(tns_data_types), 0x0, "A further type the server converts it from", HFILL }},
 		{ &hf_tns_data_setdt_idmap, {
 			"Identity Map", "tns.data_setdt.idmap", FT_BYTES, BASE_NONE,
 			NULL, 0x0, "245 entries: type N -> repr N (default mapping)", HFILL }},
