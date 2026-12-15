@@ -103451,19 +103451,20 @@ class TestDissectMaap:
 
 class TestDissectMaccontrol:
     '''MAC Control (ethertype 0x8808): Pause, Gate, Report, Register Req,
-    Register, Register Ack and Class Based Flow Control Pause, from the
-    synthetic capture maccontrol_coverage.pcap.gz.'''
+    Register, Register Ack, Class Based Flow Control Pause and the
+    organization specific extension with the Ultra Ethernet CC_Update,
+    from the synthetic capture maccontrol_coverage.pcap.gz.'''
 
     def test_maccontrol_protocols(self, cmd_tshark, capture_file, test_env):
-        '''All 19 frames decode as MAC CTRL without malformed packets or
+        '''All 23 frames decode as MAC CTRL without malformed packets or
         error expert infos, in one and two passes.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('maccontrol_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
         protocols = stdout.splitlines()
-        assert len(protocols) == 19
-        assert protocols.count('MAC CTRL') == 19
+        assert len(protocols) == 23
+        assert protocols.count('MAC CTRL') == 23
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('maccontrol_coverage.pcap.gz'),
@@ -103473,12 +103474,14 @@ class TestDissectMaccontrol:
             assert count_output(stdout) == 0
 
     def test_maccontrol_info_column(self, cmd_tshark, capture_file, test_env):
-        '''Opcode names in the Info column; Pause adds the pause time.'''
+        '''Opcode names in the Info column; Pause adds the pause time and
+        the extension the Ultra Ethernet message.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('maccontrol_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.info',
             ), encoding='utf-8', env=test_env)
         cbfc = 'Class Based Flow Control [CBFC] Pause'
+        ext = 'Organization Specific Extension'
         assert stdout.splitlines() == [
             'Pause: pause_time: 65535 quanta',
             'Pause: pause_time: 0 quanta',
@@ -103487,6 +103490,9 @@ class TestDissectMaccontrol:
             'Register', 'Register', 'Register Ack', 'Register Ack',
             cbfc, cbfc, cbfc, cbfc, cbfc,
             'Unknown', 'Unknown', 'Unknown',
+            ext + ': UE CC_Update for VC[0:15]',
+            ext + ': UE CC_Update for VC[16:31]',
+            ext, ext,
         ]
 
     def test_maccontrol_fields(self, cmd_tshark, capture_file, test_env):
@@ -103516,10 +103522,39 @@ class TestDissectMaccontrol:
             '15\t0x0101\t\t\t\t\t\t\t\t\t\t0x0180\t9\t9',
         ]
 
+    def test_maccontrol_ue_cc_update(self, cmd_tshark, capture_file, test_env):
+        '''The organization specific extension (opcode 0xFFFE) with the
+        Ultra Ethernet CC_Update of Credit-Based Flow Control: the company
+        ID, the message type and 16 credits consumed counters of 20 bits.
+        Frame 20 has the example values of UE 1.1 Table 5-31.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('maccontrol_coverage.pcap.gz'),
+                '-Y', 'frame.number >= 20',
+                '-Tfields', '-Eoccurrence=a', '-emacc.opcode', '-emacc.ext.oui',
+                '-emacc.ue.msg_type', '-emacc.ue.s_vc_cc', '-emacc.ext.data',
+            ), encoding='utf-8', env=test_env)
+        rows = [line.split('\t') for line in stdout.rstrip('\n').split('\n')]
+        assert [r[0] for r in rows] == ['0xfffe'] * 4
+        assert [r[1] for r in rows] == ['16415435'] * 3 + ['12']
+        assert [r[2] for r in rows] == ['0x01', '0x02', '0x03', '']
+        assert rows[0][3] == ('800008,100001,200002,300003,400004,500005,600006,700007,'
+                              '100100,200200,300300,400400,500500,600600,700700,800800')
+        assert rows[1][3] == ','.join(['1048575', '0'] * 8)
+        assert rows[2][3] == '' and rows[3][3] == ''
+        # Another organization: the data, with the padding of the frame.
+        assert rows[3][4].startswith('01020304') and len(rows[3][4]) == 2 * 41
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('maccontrol_coverage.pcap.gz'),
+                '-Y', 'frame.number == 21', '-V',
+            ), encoding='utf-8', env=test_env)
+        assert 'Organization: fa:7a:cb (Ultra Ethernet Consortium)' in stdout
+        assert 'S_VC_CC[16]: 1048575' in stdout and 'S_VC_CC[31]: 0' in stdout
+
     def test_maccontrol_warnings(self, cmd_tshark, capture_file, test_env):
         '''Warnings: Pause and CBFC frames not sent to
         01-80-C2-00-00-01 (frames 3, 16), a CBFC enable vector with the
-        8 most significant bits set (15), unknown opcodes (17-19).'''
+        8 most significant bits set (15), unknown opcodes (17-19), a
+        reserved Ultra Ethernet message type (22).'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('maccontrol_coverage.pcap.gz'),
                 '-Y', '_ws.expert',
@@ -103533,6 +103568,7 @@ class TestDissectMaccontrol:
             '17\tUnknown opcode',
             '18\tUnknown opcode',
             '19\tUnknown opcode',
+            '22\tReserved UE message type',
         ]
 
 

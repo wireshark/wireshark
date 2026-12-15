@@ -14,6 +14,10 @@
  * 2014-04:    David Miller <d.miller[at]cablelabs.com> and
  *             Philip Rosenberg-Watt <p.rosenberg-watt[at]cablelabs.com>
  *             + Added MPCP Gate, Report, and Register messages.
+ *
+ * The Ultra Ethernet CC_Update message of Credit-Based Flow Control, which
+ * uses the organization specific extension opcode, follows section 5.2.6.2 of
+ * the UE Specification 1.1: https://ultraethernet.org/specification
  */
 
 #include "config.h"
@@ -50,6 +54,11 @@ static int hf_macctrl_cbfc_pause_time_c5;
 static int hf_macctrl_cbfc_pause_time_c6;
 static int hf_macctrl_cbfc_pause_time_c7;
 
+static int hf_macctrl_ext_oui;
+static int hf_macctrl_ext_data;
+static int hf_macctrl_ue_msg_type;
+static int hf_macctrl_ue_s_vc_cc;
+
 static int hf_reg_flags;
 static int hf_reg_req_grants;
 static int hf_reg_grants;
@@ -61,10 +70,12 @@ static int hf_reg_ack_time;
 static int ett_macctrl;
 static int ett_macctrl_cbfc_enbv;
 static int ett_macctrl_cbfc_pause_times;
+static int ett_macctrl_ue_cc;
 
 static expert_field ei_macctrl_opcode;
 static expert_field ei_macctrl_cbfc_enbv;
 static expert_field ei_macctrl_dst_address;
+static expert_field ei_macctrl_ue_msg_type;
 
 static int * const macctrl_cbfc_enbv_list[] = {
   &hf_macctrl_cbfc_enbv_c0,
@@ -96,6 +107,14 @@ static int * const macctrl_cbfc_pause_times_list[] = {
 #define MACCTRL_REGISTER                     0x0005
 #define MACCTRL_REGISTER_ACK                 0x0006
 #define MACCTRL_CLASS_BASED_FLOW_CNTRL_PAUSE 0x0101
+#define MACCTRL_EXTENSION                    0xFFFE
+
+/* Ultra Ethernet messages behind the extension opcode and the UEC company ID */
+#define MACCTRL_CID_UEC                      0xFA7ACB
+#define MACCTRL_UE_CC_UPDATE_VC0_15          0x01
+#define MACCTRL_UE_CC_UPDATE_VC16_31         0x02
+#define MACCTRL_UE_CC_UPDATE_COUNTERS        16
+#define MACCTRL_UE_CC_BITS                   20
 
 static const value_string opcode_vals[] = {
   { MACCTRL_PAUSE,                        "Pause" },
@@ -105,6 +124,13 @@ static const value_string opcode_vals[] = {
   { MACCTRL_REGISTER,                     "Register" },
   { MACCTRL_REGISTER_ACK,                 "Register Ack" },
   { MACCTRL_CLASS_BASED_FLOW_CNTRL_PAUSE, "Class Based Flow Control [CBFC] Pause" },
+  { MACCTRL_EXTENSION,                    "Organization Specific Extension" },
+  { 0, NULL }
+};
+
+static const value_string ue_msg_type_vals[] = {
+  { MACCTRL_UE_CC_UPDATE_VC0_15,  "CC_Update for VC[0:15]" },
+  { MACCTRL_UE_CC_UPDATE_VC16_31, "CC_Update for VC[16:31]" },
   { 0, NULL }
 };
 
@@ -119,6 +145,48 @@ static const value_string reg_flags_vals[] = {
 static const uint8_t dst_addr[] = {0x01, 0x80, 0xC2, 0x00, 0x00, 0x01};
 static const address macctrl_dst_address = ADDRESS_INIT(AT_ETHER, 6, dst_addr);
 
+/* Ultra Ethernet Credit-Based Flow Control, CC_Update (UE 1.1 Table 5-22): the
+ * credits consumed counters (S_VC_CC) of 16 virtual channels, 20 bits each.
+ * This is not the Class Based Flow Control of opcode 0x0101.
+ */
+static void
+dissect_macctrl_ue(tvbuff_t *tvb, packet_info *pinfo, proto_tree *macctrl_tree, int offset)
+{
+  proto_item *ti;
+  proto_tree *cc_tree;
+  uint32_t    msg_type;
+  unsigned    first_vc;
+  unsigned    bit_offset;
+
+  ti = proto_tree_add_item_ret_uint(macctrl_tree, hf_macctrl_ue_msg_type, tvb, offset, 1, ENC_BIG_ENDIAN, &msg_type);
+  offset += 1;
+
+  switch (msg_type) {
+
+    case MACCTRL_UE_CC_UPDATE_VC0_15:
+    case MACCTRL_UE_CC_UPDATE_VC16_31:
+      first_vc = (msg_type == MACCTRL_UE_CC_UPDATE_VC0_15) ? 0 : MACCTRL_UE_CC_UPDATE_COUNTERS;
+      col_append_fstr(pinfo->cinfo, COL_INFO, ": UE %s", val_to_str_const(msg_type, ue_msg_type_vals, "Unknown"));
+
+      cc_tree = proto_tree_add_subtree(macctrl_tree, tvb, offset,
+                                       MACCTRL_UE_CC_UPDATE_COUNTERS * MACCTRL_UE_CC_BITS / 8,
+                                       ett_macctrl_ue_cc, NULL, "Credits Consumed");
+      bit_offset = offset * 8;
+      for (unsigned i = 0; i < MACCTRL_UE_CC_UPDATE_COUNTERS; i++) {
+        uint32_t s_vc_cc = tvb_get_bits32(tvb, bit_offset, MACCTRL_UE_CC_BITS, ENC_BIG_ENDIAN);
+
+        proto_tree_add_uint_format(cc_tree, hf_macctrl_ue_s_vc_cc, tvb, bit_offset / 8, 3, s_vc_cc,
+                                   "S_VC_CC[%u]: %u", first_vc + i, s_vc_cc);
+        bit_offset += MACCTRL_UE_CC_BITS;
+      }
+      break;
+
+    default:
+      expert_add_info(pinfo, ti, &ei_macctrl_ue_msg_type);
+      break;
+  }
+}
+
 static int
 dissect_macctrl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
@@ -127,6 +195,7 @@ dissect_macctrl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
   proto_tree *pause_times_tree = NULL;
   uint16_t    opcode;
   uint16_t    pause_time;
+  uint32_t    oui;
   int i;
   int offset = 0;
 
@@ -236,6 +305,18 @@ dissect_macctrl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data 
       }
       break;
 
+    case MACCTRL_EXTENSION:
+      /* IEEE Std 802.3 Annex 31C: an OUI or CID, then what its owner defines */
+      proto_tree_add_item_ret_uint(macctrl_tree, hf_macctrl_ext_oui, tvb, offset, 3, ENC_BIG_ENDIAN, &oui);
+      offset += 3;
+
+      if (oui == MACCTRL_CID_UEC) {
+        dissect_macctrl_ue(tvb, pinfo, macctrl_tree, offset);
+      } else {
+        proto_tree_add_item(macctrl_tree, hf_macctrl_ext_data, tvb, offset, -1, ENC_NA);
+      }
+      break;
+
     default:
       expert_add_info(pinfo, opcode_item, &ei_macctrl_opcode);
      break;
@@ -327,6 +408,22 @@ proto_register_macctrl(void)
       { "C7", "macc.cbfc.pause_time.c7", FT_UINT16, BASE_DEC,
         NULL, 0x0, NULL, HFILL }},
 
+    { &hf_macctrl_ext_oui,
+      { "Organization", "macc.ext.oui", FT_UINT24, BASE_OUI,
+        NULL, 0x0, "OUI or CID of the organization that defines the rest of the frame", HFILL }},
+
+    { &hf_macctrl_ext_data,
+      { "Organization Specific Data", "macc.ext.data", FT_BYTES, BASE_NONE,
+        NULL, 0x0, NULL, HFILL }},
+
+    { &hf_macctrl_ue_msg_type,
+      { "UE Message Type", "macc.ue.msg_type", FT_UINT8, BASE_HEX,
+        VALS(ue_msg_type_vals), 0x0, "Ultra Ethernet message type", HFILL }},
+
+    { &hf_macctrl_ue_s_vc_cc,
+      { "S_VC_CC", "macc.ue.s_vc_cc", FT_UINT32, BASE_DEC,
+        NULL, 0x0, "Credits consumed counter of a virtual channel at the sender", HFILL }},
+
     { &hf_reg_flags,
       { "Flags", "macc.reg.flags", FT_UINT8, BASE_HEX,
         VALS(reg_flags_vals), 0x0, NULL, HFILL }},
@@ -359,13 +456,15 @@ proto_register_macctrl(void)
   static int *ett[] = {
         &ett_macctrl,
         &ett_macctrl_cbfc_enbv,
-        &ett_macctrl_cbfc_pause_times
+        &ett_macctrl_cbfc_pause_times,
+        &ett_macctrl_ue_cc
   };
 
   static ei_register_info ei[] = {
       { &ei_macctrl_opcode, { "macc.opcode.unknown", PI_PROTOCOL, PI_WARN, "Unknown opcode", EXPFILL }},
       { &ei_macctrl_cbfc_enbv, { "macc.cbfc.enbv.not_zero", PI_PROTOCOL, PI_WARN, "8 MSbs of ENBV must be 0", EXPFILL }},
       { &ei_macctrl_dst_address, { "macc.dst_address_invalid", PI_PROTOCOL, PI_WARN, "Destination address must be 01-80-C2-00-00-01", EXPFILL }},
+      { &ei_macctrl_ue_msg_type, { "macc.ue.msg_type.reserved", PI_PROTOCOL, PI_WARN, "Reserved UE message type", EXPFILL }},
   };
 
   expert_module_t* expert_macctrl;

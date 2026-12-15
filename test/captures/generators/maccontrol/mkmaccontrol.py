@@ -38,6 +38,23 @@ def ts(op, stamp, rest=b''):
 def cbfc(enbv, times, dst=PAUSE_DST):
     return mc(struct.pack('>HH8H', 0x0101, enbv, *times), dst)
 
+def ext(oui, data, dst=PAUSE_DST, pad=True):
+    """Organization specific extension, opcode 0xFFFE (IEEE Std 802.3 Annex 31C)."""
+    return mc(struct.pack('>H', 0xfffe) + oui + data, dst, pad)
+
+UEC = bytes.fromhex('fa7acb')
+
+def cc_update(msg_type, counters, **kw):
+    """Ultra Ethernet CC_Update (UE 1.1 Table 5-22): 16 counters of 20 bits."""
+    bits = 0
+    for c in counters:
+        bits = bits << 20 | c
+    return ext(UEC, bytes([msg_type]) + bits.to_bytes(40, 'big'), **kw)
+
+# The example of UE 1.1 Table 5-31
+T531 = [800008, 100001, 200002, 300003, 400004, 500005, 600006, 700007,
+        100100, 200200, 300300, 400400, 500500, 600600, 700700, 800800]
+
 main = [
     pause(0xffff),                                     # 1 pause, maximum
     pause(0),                                          # 2 pause, resume
@@ -58,6 +75,10 @@ main = [
     mc(struct.pack('>H', 0x0007) + b'\xaa' * 20),      # 17 unknown opcode (warning)
     mc(struct.pack('>H', 0xffff)),                     # 18 unknown opcode 0xffff
     mc(struct.pack('>H', 0x0000)),                     # 19 opcode 0
+    cc_update(1, T531),                                # 20 UE CC_Update, VC 0 to 15
+    cc_update(2, [0xfffff, 0] * 8, dst=bytes.fromhex('020000000002')),   # 21 UE CC_Update, VC 16 to 31, to a station
+    cc_update(3, [0] * 16),                            # 22 UE message type that is reserved (warning)
+    ext(bytes.fromhex('00000c'), b'\x01\x02\x03\x04'),  # 23 extension of another organization
 ]
 mal = [
     pause(1)[:14 + 1],                                  # opcode truncated
@@ -68,6 +89,9 @@ mal = [
     cbfc(0x0001, [1] * 8)[:14 + 10],                    # CBFC enable vector then truncated times
     mc(struct.pack('>HH', 1, 1), pad=False),            # short but complete pause frame, no padding
     mc(struct.pack('>H', 2) + b'\0\0\0\0', pad=False),  # gate without padding
+    ext(UEC[:2], b'', pad=False),                       # extension: organization truncated
+    ext(UEC, b'', pad=False),                           # UE: message type missing
+    cc_update(1, T531, pad=False)[:14 + 6 + 21],        # UE CC_Update cut in the ninth counter
 ]
 out = sys.argv[1]
 pcap(os.path.join(out, 'maccontrol-coverage.pcap'), main)
