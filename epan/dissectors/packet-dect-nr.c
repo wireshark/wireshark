@@ -626,6 +626,23 @@ static int hf_dect_nr_cvg_flow_status_reason;
 /* CVG Escape */
 static int hf_dect_nr_cvg_escape;
 
+/* Annex C.3.1: Configuration Data Request PDU */
+static int hf_dect_nr_cdd_request;
+static int hf_dect_nr_cdd_request_res1;
+static int hf_dect_nr_cdd_request_type;
+
+/* Annex C.3.2: Configuration Data Content PDU */
+static int hf_dect_nr_cdd_content;
+static int hf_dect_nr_cdd_content_res1;
+static int hf_dect_nr_cdd_content_type;
+static int hf_dect_nr_cdd_content_sink_addr;
+static int hf_dect_nr_cdd_content_app_seq_num;
+static int hf_dect_nr_cdd_content_num_items;
+static int hf_dect_nr_cdd_content_item;
+static int hf_dect_nr_cdd_content_item_ep;
+static int hf_dect_nr_cdd_content_item_length;
+static int hf_dect_nr_cdd_content_item_payload;
+
 /* Miscellaneous */
 static int hf_dect_nr_mac_encrypted;
 static int hf_dect_nr_conv_index;
@@ -638,6 +655,8 @@ static expert_field ei_dect_nr_length_mismatch;
 static expert_field ei_dect_nr_res_non_zero;
 static expert_field ei_dect_nr_mac_encrypted;
 static expert_field ei_dect_nr_undecoded;
+static expert_field ei_dect_nr_cdd_item_truncated;
+static expert_field ei_dect_nr_cdd_trailing_data;
 
 /* Protocol subtrees */
 static int ett_dect_nr;
@@ -694,6 +713,8 @@ static int ett_dect_nr_cvg_arq_poll_ie;
 static int ett_dect_nr_cvg_flow_status_ie;
 static int ett_dect_nr_cvg_segment;
 static int ett_dect_nr_cvg_segments;
+static int ett_dect_nr_cdd;
+static int ett_dect_nr_cdd_item;
 
 static dissector_handle_t dect_nr_handle;
 
@@ -703,6 +724,7 @@ static dissector_table_t ie_short_dissector_table;
 static dissector_table_t ie_extension_dissector_table;
 static dissector_table_t ie_cvg_dissector_table;
 static dissector_table_t ep_mux_dissector_table;
+static dissector_table_t cdd_ep_dissector_table;
 
 static wmem_map_t *rd_id_map;
 
@@ -2138,6 +2160,20 @@ static const range_string dect_nr_cvg_ep_mux_vals[] = {
 	{ 0, 0, NULL }
 };
 
+/* Annex C: Configuration Data Distribution (CDD) */
+
+/* Table C.3.1-1: Configuration data request PDU Type field */
+static const value_string cdd_req_type_vals[] = {
+	{ 0, "Request for complete Configuration Data Content" },
+	{ 0, NULL }
+};
+
+/* Table C.3.2-2: Configuration Data Content PDU Type field */
+static const value_string cdd_content_type_vals[] = {
+	{ 0, "Full Configuration Data Content PDU" },
+	{ 0, NULL }
+};
+
 /* DLC Reassembly */
 
 static const fragment_items dect_nr_dlc_segment_items = {
@@ -2212,6 +2248,9 @@ typedef struct {
 	uint16_t psn;
 	dect_nr_conv_info_t *conv_info;
 	proto_tree *proto_tree;
+	/* 6.2.4.2: EP set by the last EP Mux IE or Data EP IE in the current CVG PDU */
+	bool cvg_ep_mux_present;
+	uint16_t cvg_ep_mux;
 } dect_nr_context_t;
 
 typedef struct {
@@ -2942,15 +2981,23 @@ static int dissect_dlc_routing_header(tvbuff_t *tvb, int offset, packet_info *pi
 }
 
 /* 6.3.3 EP Mux IE */
-static int dissect_cvg_ep_mux_ie(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *parent_tree, void *data _U_)
+static int dissect_cvg_ep_mux_ie(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *parent_tree, void *data)
 {
 	unsigned offset = 0;
+	uint16_t ep_mux;
+	dect_nr_cvg_context_t *cvg_ctx = (dect_nr_cvg_context_t *)data;
 
 	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_cvg_ep_mux_ie, tvb, offset, -1, ENC_NA);
 	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_cvg_ep_mux_ie);
 
-	proto_tree_add_item(tree, hf_dect_nr_cvg_ep_mux_endpoint, tvb, offset, 2, ENC_BIG_ENDIAN);
+	proto_tree_add_item_ret_uint16(tree, hf_dect_nr_cvg_ep_mux_endpoint, tvb, offset, 2, ENC_BIG_ENDIAN, &ep_mux);
 	offset += 2;
+
+	/* 6.2.4.2: the following IEs of this CVG PDU belong to this EP */
+	if (cvg_ctx && cvg_ctx->dlc_ctx) {
+		cvg_ctx->dlc_ctx->cvg_ep_mux_present = true;
+		cvg_ctx->dlc_ctx->cvg_ep_mux = ep_mux;
+	}
 
 	proto_item_set_len(item, offset);
 
@@ -3032,6 +3079,26 @@ cvg_data_append_col_info(packet_info *pinfo, proto_item *data_item, bool data_in
 	col_append_str(pinfo->cinfo, COL_INFO, wmem_strbuf_finalize(data_info));
 }
 
+/* Pass a complete CVG SDU to the dissector registered for its EP */
+static void cvg_dispatch_sdu(tvbuff_t *subtvb, packet_info *pinfo, proto_tree *tree, proto_tree *parent_tree, uint16_t ep_mux)
+{
+	int sublen;
+
+	/* No COL_INFO updates from the dect_nr dissector after a matching ep_mux */
+	col_set_writable(pinfo->cinfo, COL_INFO, true);
+	col_append_str(pinfo->cinfo, COL_PROTOCOL, "/");
+	col_set_fence(pinfo->cinfo, COL_PROTOCOL);
+	sublen = dissector_try_uint_with_data(ep_mux_dissector_table, ep_mux, subtvb, pinfo,
+					      proto_tree_get_root(tree), false, NULL);
+	col_set_writable(pinfo->cinfo, COL_INFO, false);
+
+	if (sublen <= 0) {
+		call_data_dissector(subtvb, pinfo, proto_tree_get_root(parent_tree));
+		col_set_writable(pinfo->cinfo, COL_INFO, true);
+		col_append_str(pinfo->cinfo, COL_PROTOCOL, "data");
+	}
+}
+
 /* 6.3.4 Data IE */
 static int dissect_cvg_data_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data)
 {
@@ -3072,10 +3139,21 @@ static int dissect_cvg_data_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 				     si, seq_num, seg_offset, &data_len, &data_incomplete,
 				     &data_item, &data_info);
 
+	if (cvg_ctx && cvg_ctx->dlc_ctx && cvg_ctx->dlc_ctx->cvg_ep_mux_present) {
+		/* 6.2.4.2: EP comes from the preceding EP Mux IE or Data EP IE */
+		proto_item *ep_item = proto_tree_add_uint(tree, hf_dect_nr_cvg_ep_mux_endpoint, tvb, 0, 0,
+							  cvg_ctx->dlc_ctx->cvg_ep_mux);
+		proto_item_set_generated(ep_item);
+	}
+
 	if (subtvb) {
-		col_set_writable(pinfo->cinfo, COL_INFO, false);
-		call_data_dissector(subtvb, pinfo, proto_tree_get_root(parent_tree));
-		col_set_writable(pinfo->cinfo, COL_INFO, true);
+		if (cvg_ctx && cvg_ctx->dlc_ctx && cvg_ctx->dlc_ctx->cvg_ep_mux_present) {
+			cvg_dispatch_sdu(subtvb, pinfo, tree, parent_tree, cvg_ctx->dlc_ctx->cvg_ep_mux);
+		} else {
+			col_set_writable(pinfo->cinfo, COL_INFO, false);
+			call_data_dissector(subtvb, pinfo, proto_tree_get_root(parent_tree));
+			col_set_writable(pinfo->cinfo, COL_INFO, true);
+		}
 	}
 
 	cvg_data_append_col_info(pinfo, data_item, data_incomplete, data_info);
@@ -3099,7 +3177,6 @@ static int dissect_cvg_data_ep_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
 	bool data_incomplete;
 	tvbuff_t *subtvb;
 	wmem_strbuf_t *data_info;
-	int sublen;
 	dect_nr_cvg_context_t *cvg_ctx = (dect_nr_cvg_context_t *)data;
 
 	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_cvg_data_ep_ie, tvb, offset, -1, ENC_NA);
@@ -3107,6 +3184,12 @@ static int dissect_cvg_data_ep_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
 
 	proto_tree_add_item_ret_uint16(tree, hf_dect_nr_cvg_data_ep_endpoint, tvb, offset, 2, ENC_BIG_ENDIAN, &ep_mux);
 	offset += 2;
+
+	/* 6.2.4.2: the following IEs of this CVG PDU belong to this EP */
+	if (cvg_ctx && cvg_ctx->dlc_ctx) {
+		cvg_ctx->dlc_ctx->cvg_ep_mux_present = true;
+		cvg_ctx->dlc_ctx->cvg_ep_mux = ep_mux;
+	}
 
 	proto_tree_add_item_ret_uint8(tree, hf_dect_nr_cvg_data_ep_si, tvb, offset, 1, ENC_BIG_ENDIAN, &si);
 	proto_tree_add_item_ret_uint8(tree, hf_dect_nr_cvg_data_ep_sli, tvb, offset, 1, ENC_BIG_ENDIAN, &sli);
@@ -3129,19 +3212,7 @@ static int dissect_cvg_data_ep_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree 
 				     &data_item, &data_info);
 
 	if (subtvb) {
-		/* No COL_INFO updates from the dect_nr dissector after a matching ep_mux */
-		col_set_writable(pinfo->cinfo, COL_INFO, true);
-		col_append_str(pinfo->cinfo, COL_PROTOCOL, "/");
-		col_set_fence(pinfo->cinfo, COL_PROTOCOL);
-		sublen = dissector_try_uint_with_data(ep_mux_dissector_table, ep_mux, subtvb, pinfo,
-						      proto_tree_get_root(tree), false, NULL);
-		col_set_writable(pinfo->cinfo, COL_INFO, false);
-
-		if (sublen <= 0) {
-			call_data_dissector(subtvb, pinfo, proto_tree_get_root(parent_tree));
-			col_set_writable(pinfo->cinfo, COL_INFO, true);
-			col_append_str(pinfo->cinfo, COL_PROTOCOL, "data");
-		}
+		cvg_dispatch_sdu(subtvb, pinfo, tree, parent_tree, ep_mux);
 	}
 
 	cvg_data_append_col_info(pinfo, data_item, data_incomplete, data_info);
@@ -3444,6 +3515,10 @@ static void dissect_cvg_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *paren
 
 	proto_item *item = proto_tree_add_item(dlc_ctx->proto_tree, hf_dect_nr_cvg_pdu, tvb, offset, -1, ENC_NA);
 	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_cvg);
+
+	/* 6.2.4.2: the EP mux scope is one CVG PDU */
+	dlc_ctx->cvg_ep_mux_present = false;
+	dlc_ctx->cvg_ep_mux = 0;
 
 	length = tvb_reported_length(tvb);
 	while (offset < length) {
@@ -3759,6 +3834,125 @@ static int dissect_user_plane_data_flow_3(tvbuff_t *tvb, packet_info *pinfo, pro
 static int dissect_user_plane_data_flow_4(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data)
 {
 	return dissect_dlc_service_type(tvb, pinfo, parent_tree, data);
+}
+
+/* Annex C: Configuration Data Distribution (CDD) */
+
+/* C.3.1 Configuration Data Request PDU, EP 0x8004 */
+static int dissect_cdd_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data _U_)
+{
+	unsigned offset = 0;
+	uint32_t type;
+
+	col_set_str(pinfo->cinfo, COL_PROTOCOL, "CDD");
+	col_clear(pinfo->cinfo, COL_INFO);
+
+	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_cdd_request, tvb, offset, 1, ENC_NA);
+	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_cdd);
+
+	dect_tree_add_reserved_item(tree, hf_dect_nr_cdd_request_res1, tvb, offset, 1, pinfo, ENC_BIG_ENDIAN);
+	proto_tree_add_item_ret_uint(tree, hf_dect_nr_cdd_request_type, tvb, offset, 1, ENC_BIG_ENDIAN, &type);
+	offset++;
+
+	col_add_fstr(pinfo->cinfo, COL_INFO, "Configuration Data Request (%s)",
+		     val_to_str_const(type, cdd_req_type_vals, "Reserved"));
+
+	if (tvb_reported_length_remaining(tvb, offset) > 0) {
+		proto_tree_add_expert_remaining(tree, pinfo, &ei_dect_nr_cdd_trailing_data, tvb, offset);
+	}
+
+	return offset;
+}
+
+/* C.3.2 Configuration Data Content PDU, EP 0x8005 */
+static int dissect_cdd_content(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data _U_)
+{
+	unsigned offset = 0;
+	uint32_t type, sink, seq, num_items;
+
+	col_set_str(pinfo->cinfo, COL_PROTOCOL, "CDD");
+	col_clear(pinfo->cinfo, COL_INFO);
+
+	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_cdd_content, tvb, offset, -1, ENC_NA);
+	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_cdd);
+
+	dect_tree_add_reserved_item(tree, hf_dect_nr_cdd_content_res1, tvb, offset, 1, pinfo, ENC_BIG_ENDIAN);
+	proto_tree_add_item_ret_uint(tree, hf_dect_nr_cdd_content_type, tvb, offset, 1, ENC_BIG_ENDIAN, &type);
+	offset++;
+
+	proto_tree_add_item_ret_uint(tree, hf_dect_nr_cdd_content_sink_addr, tvb, offset, 4, ENC_BIG_ENDIAN, &sink);
+	offset += 4;
+
+	proto_tree_add_item_ret_uint(tree, hf_dect_nr_cdd_content_app_seq_num, tvb, offset, 1, ENC_BIG_ENDIAN, &seq);
+	offset++;
+
+	proto_tree_add_item_ret_uint(tree, hf_dect_nr_cdd_content_num_items, tvb, offset, 1, ENC_BIG_ENDIAN, &num_items);
+	offset++;
+
+	col_add_fstr(pinfo->cinfo, COL_INFO,
+		     "Configuration Data Content, Sink 0x%08x, App Seq %u, %u item%s",
+		     sink, seq, num_items, plurality(num_items, "", "s"));
+
+	if (type != 0) {
+		/* Reserved type: the format of the rest is unknown */
+		proto_tree_add_item(tree, hf_dect_nr_cdd_content_item_payload, tvb, offset, -1, ENC_NA);
+		offset = tvb_captured_length(tvb);
+		proto_item_set_len(item, offset);
+
+		return offset;
+	}
+
+	for (uint32_t i = 0; i < num_items; i++) {
+		uint32_t ep, len;
+		unsigned start = offset;
+
+		if (tvb_reported_length_remaining(tvb, offset) < 3) {
+			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_dect_nr_cdd_item_truncated, tvb, offset,
+							       "CDC Data Item %u header truncated", i + 1);
+			offset = tvb_captured_length(tvb);
+			break;
+		}
+
+		/* Figure C.3.2-2: CDC Data Item */
+		proto_item *item_ti = proto_tree_add_item(tree, hf_dect_nr_cdd_content_item, tvb, offset, -1, ENC_NA);
+		proto_item_append_text(item_ti, " %u", i + 1);
+		proto_tree *item_tree = proto_item_add_subtree(item_ti, ett_dect_nr_cdd_item);
+
+		proto_tree_add_item_ret_uint(item_tree, hf_dect_nr_cdd_content_item_ep, tvb, offset, 2, ENC_BIG_ENDIAN, &ep);
+		offset += 2;
+
+		proto_item *len_ti = proto_tree_add_item_ret_uint(item_tree, hf_dect_nr_cdd_content_item_length, tvb, offset, 1, ENC_BIG_ENDIAN, &len);
+		offset++;
+
+		proto_item_append_text(item_ti, ", EP 0x%04x", ep);
+
+		if ((unsigned)tvb_reported_length_remaining(tvb, offset) < len) {
+			expert_add_info(pinfo, len_ti, &ei_dect_nr_cdd_item_truncated);
+			proto_tree_add_item(item_tree, hf_dect_nr_cdd_content_item_payload, tvb, offset, -1, ENC_NA);
+			offset = tvb_captured_length(tvb);
+			proto_item_set_len(item_ti, offset - start);
+			break;
+		}
+
+		if (len > 0) {
+			/* The payload format is specific to the management entity of the EP */
+			tvbuff_t *subtvb = tvb_new_subset_length(tvb, offset, len);
+			if (!dissector_try_uint_with_data(cdd_ep_dissector_table, ep, subtvb, pinfo, item_tree, false, NULL)) {
+				proto_tree_add_item(item_tree, hf_dect_nr_cdd_content_item_payload, tvb, offset, len, ENC_NA);
+			}
+			offset += len;
+		}
+
+		proto_item_set_len(item_ti, offset - start);
+	}
+
+	if (tvb_reported_length_remaining(tvb, offset) > 0) {
+		proto_tree_add_expert_remaining(tree, pinfo, &ei_dect_nr_cdd_trailing_data, tvb, offset);
+	}
+
+	proto_item_set_len(item, offset);
+
+	return offset;
 }
 
 /* 6.4.2.2: Network Beacon message */
@@ -7308,6 +7502,62 @@ void proto_register_dect_nr(void)
 			  NULL, 0x0, NULL, HFILL }
 		},
 
+		/* Annex C.3.1: Configuration Data Request PDU */
+		{ &hf_dect_nr_cdd_request,
+			{ "Configuration Data Request", "dect_nr.cdd.request", FT_NONE, BASE_NONE,
+			  NULL, 0x0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_request_res1,
+			{ "Reserved", "dect_nr.cdd.request.res1", FT_UINT8, BASE_DEC,
+			  NULL, 0xE0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_request_type,
+			{ "Type", "dect_nr.cdd.request.type", FT_UINT8, BASE_DEC,
+			  VALS(cdd_req_type_vals), 0x1F, NULL, HFILL }
+		},
+
+		/* Annex C.3.2: Configuration Data Content PDU */
+		{ &hf_dect_nr_cdd_content,
+			{ "Configuration Data Content", "dect_nr.cdd.content", FT_NONE, BASE_NONE,
+			  NULL, 0x0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_res1,
+			{ "Reserved", "dect_nr.cdd.content.res1", FT_UINT8, BASE_DEC,
+			  NULL, 0xE0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_type,
+			{ "Type", "dect_nr.cdd.content.type", FT_UINT8, BASE_DEC,
+			  VALS(cdd_content_type_vals), 0x1F, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_sink_addr,
+			{ "Sink Address", "dect_nr.cdd.content.sink_addr", FT_UINT32, BASE_HEX,
+			  NULL, 0x0, "Long RD ID of the sink that is the source of the CDC", HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_app_seq_num,
+			{ "Application Sequence Number", "dect_nr.cdd.content.app_seq_num", FT_UINT8, BASE_DEC,
+			  NULL, 0x0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_num_items,
+			{ "Number of CDC Data Items", "dect_nr.cdd.content.num_items", FT_UINT8, BASE_DEC,
+			  NULL, 0x0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_item,
+			{ "CDC Data Item", "dect_nr.cdd.item", FT_NONE, BASE_NONE,
+			  NULL, 0x0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_item_ep,
+			{ "EP Address", "dect_nr.cdd.item.ep", FT_UINT16, BASE_HEX|BASE_RANGE_STRING,
+			  RVALS(dect_nr_cvg_ep_mux_vals), 0x0, "EP address of the management entity", HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_item_length,
+			{ "Length", "dect_nr.cdd.item.length", FT_UINT8, BASE_DEC,
+			  NULL, 0x0, NULL, HFILL }
+		},
+		{ &hf_dect_nr_cdd_content_item_payload,
+			{ "Payload", "dect_nr.cdd.item.payload", FT_BYTES, BASE_NONE,
+			  NULL, 0x0, NULL, HFILL }
+		},
+
 		/* Miscellaneous */
 		{ &hf_dect_nr_mac_encrypted,
 			{ "Encrypted MAC PDUs", "dect_nr.mac.encrypted", FT_NONE, BASE_NONE,
@@ -7462,6 +7712,8 @@ void proto_register_dect_nr(void)
 		&ett_dect_nr_cvg_arq_fb_ie,
 		&ett_dect_nr_cvg_arq_poll_ie,
 		&ett_dect_nr_cvg_flow_status_ie,
+		&ett_dect_nr_cdd,
+		&ett_dect_nr_cdd_item,
 	};
 
 	static ei_register_info ei[] = {
@@ -7488,6 +7740,14 @@ void proto_register_dect_nr(void)
 		{ &ei_dect_nr_undecoded,
 			{ "dect_nr.expert.undecoded", PI_PROTOCOL, PI_WARN,
 			  "Undecoded", EXPFILL }
+		},
+		{ &ei_dect_nr_cdd_item_truncated,
+			{ "dect_nr.expert.cdd_item_truncated", PI_MALFORMED, PI_ERROR,
+			  "CDC Data Item is longer than the remaining PDU", EXPFILL }
+		},
+		{ &ei_dect_nr_cdd_trailing_data,
+			{ "dect_nr.expert.cdd_trailing_data", PI_PROTOCOL, PI_WARN,
+			  "Unexpected data after the end of the CDD PDU", EXPFILL }
 		}
 	};
 
@@ -7509,6 +7769,7 @@ void proto_register_dect_nr(void)
 	ie_extension_dissector_table = register_dissector_table("dect_nr.ie_extension", "DECT NR+ IE extension", proto_dect_nr, FT_UINT32, BASE_DEC);
 	ie_cvg_dissector_table = register_dissector_table("dect_nr.cvg_ie", "DECT NR+ CVG IE type", proto_dect_nr, FT_UINT32, BASE_DEC);
 	ep_mux_dissector_table = register_dissector_table("dect_nr.ep_mux", "DECT NR+ EP Mux extension", proto_dect_nr, FT_UINT32, BASE_DEC);
+	cdd_ep_dissector_table = register_dissector_table("dect_nr.cdd_ep", "DECT NR+ CDD Data Item EP", proto_dect_nr, FT_UINT16, BASE_HEX);
 
 	module_t *module = prefs_register_protocol(proto_dect_nr, NULL);
 	prefs_register_enum_preference(module, "phf_type", "Physical Header Field Type",
@@ -7603,6 +7864,8 @@ void proto_reg_handoff_dect_nr(void)
 	/* DECT-2020 NR Endpoint Multiplexing Address Allocation */
 	dissector_add_uint("dect_nr.ep_mux", 0x8002, find_dissector("ipv6"));
 	dissector_add_uint("dect_nr.ep_mux", 0x8003, find_dissector("6lowpan"));
+	dissector_add_uint("dect_nr.ep_mux", 0x8004, create_dissector_handle(dissect_cdd_request, proto_dect_nr));
+	dissector_add_uint("dect_nr.ep_mux", 0x8005, create_dissector_handle(dissect_cdd_content, proto_dect_nr));
 
 	dissector_add_uint("wtap_encap", WTAP_ENCAP_DECT_NR, dect_nr_handle);
 	dissector_add_for_decode_as_with_preference("udp.port", dect_nr_handle);
