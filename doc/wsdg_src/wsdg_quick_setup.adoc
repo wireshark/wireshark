@@ -428,8 +428,8 @@ You can choose installation folder of Qt. In the following example, we're using 
 ----
 mkdir C:\Development\Qt
 cd C:\Development\Qt
-curl.exe -LOJ https://github.com/miurahr/aqtinstall/releases/download/v3.3.0/aqt_x64.exe
-.\aqt_x64.exe install-qt windows desktop {windows-qt6-lts-version} win64_msvc2022_64 -m debug_info qtmultimedia
+pip install git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+python -m aqt install-qt windows desktop {windows-qt6-lts-version} win64_msvc2022_64 -m debug_info qtmultimedia
 ----
 
 [#ChSetupQtOfficial]
