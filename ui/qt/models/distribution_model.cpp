@@ -15,6 +15,7 @@
 #include <cmath>
 
 #include <QByteArray>
+#include <QTextDocument>
 
 #include <epan/ftypes/ftypes.h>
 #include <wsutil/inet_cidr.h>
@@ -481,7 +482,8 @@ QVariant DistributionModel::data(const QModelIndex &index, int role) const
         }
         break;
     case Qt::ToolTipRole:
-        return filterExpression(index.row());
+        // Tooltips auto-detect rich text and the filter contains packet data.
+        return Qt::convertFromPlainText(filterExpression(index.row()), Qt::WhiteSpaceNormal);
     case Qt::TextAlignmentRole:
         if (col == countColumn()) {
             return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);

@@ -82,13 +82,13 @@ title_done:
         QString val;
         switch (cur_el->type) {
         case CE_ADDRESS:
-            val = address_to_qstring(&cur_el->addr_val);
+            val = address_to_qstring(&cur_el->addr_val).toHtmlEscaped();
             break;
         case CE_PORT:
             val = QString::number(cur_el->port_val);
             break;
         case CE_STRING:
-            val = cur_el->str_val;
+            val = QString::fromUtf8(cur_el->str_val).toHtmlEscaped();
             break;
         case CE_UINT:
             val = QString::number(cur_el->uint_val);
@@ -138,11 +138,11 @@ ConversationHashTablesDialog::ConversationHashTablesDialog(QWidget *parent) :
         wmem_map_t *table = static_cast<wmem_map_t *>(wmem_map_lookup(conversation_tables, table_name));
 
         if (!table) {
-            html += QStringLiteral("<h3>%1, Error: table not found</h3>\n").arg(table_name);
+            html += QStringLiteral("<h3>%1, Error: table not found</h3>\n").arg(QString::fromUtf8(table_name).toHtmlEscaped());
             continue;
         }
 
-        html += QStringLiteral("<h3>%1, %2 entries</h3>\n").arg(table_name).arg(wmem_map_size(table));
+        html += QStringLiteral("<h3>%1, %2 entries</h3>\n").arg(QString::fromUtf8(table_name).toHtmlEscaped()).arg(wmem_map_size(table));
         QString html_table;
         html += "<table>\n";
         wmem_map_foreach(table, fill_named_table, &html_table);
