@@ -122,6 +122,7 @@ ConversationHashTablesDialog::ConversationHashTablesDialog(QWidget *parent) :
     ui(new Ui::ConversationHashTablesDialog)
 {
     ui->setupUi(this);
+    restrict_text_resources(ui->conversationTextEdit);
     if (parent) loadGeometry(parent->width() * 3 / 4, parent->height() * 3 / 4);
     setAttribute(Qt::WA_DeleteOnClose, true);
     setWindowTitle(mainApp->windowTitleString(tr("Conversation Hash Tables")));
