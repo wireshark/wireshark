@@ -10,6 +10,8 @@
 #include "stratoshark_search_frame.h"
 #include "search_frame.h"
 
+#include <QAction>
+
 StratosharkSearchFrame::StratosharkSearchFrame(QWidget *parent) :
     SearchFrame(parent)
 {
@@ -31,14 +33,19 @@ void StratosharkSearchFrame::changeEvent(QEvent *event)
 
 void StratosharkSearchFrame::retranslateSearchIn()
 {
-    searchInComboBox()->setItemText(0, tr("Event List"));
-    searchInComboBox()->setItemText(1, tr("Event Details"));
-    searchInComboBox()->setItemText(2, tr("Event Bytes"));
-    searchInComboBox()->setToolTip(tr("<html><head/><body>"
-                                            "<p>Search the Info column of the event list (summary pane), "
-                                            "decoded event display labels (tree view pane) or the "
-                                            "ASCII-converted event data (hex view pane).</p>"
-                                            "</body></html>"));
-    inPacketCheckBox()->setText(tr("Find in selected Event"));
-    inPacketCheckBox()->setToolTip(tr("Search the selected event details tree"));
+    const QList<QAction *> search_in = searchInActions();
+    search_in[0]->setText(tr("Event List"));
+    search_in[0]->setToolTip(tr("Search the Info column of the event list (summary pane)."));
+    search_in[1]->setText(tr("Event Details"));
+    search_in[1]->setToolTip(tr("Search the decoded event display labels (tree view pane)."));
+    search_in[2]->setText(tr("Event Bytes"));
+    search_in[2]->setToolTip(tr("Search the ASCII-converted event data (hex view pane)."));
+    setInPacketText(tr("Find in selected Event"), tr("Search the selected event details tree."));
+    updateMenuButtons();
+}
+
+QString StratosharkSearchFrame::searchInDescription() const
+{
+    return tr("Search the Info column of the event list (summary pane), decoded event "
+              "display labels (tree view pane) or the ASCII-converted event data (hex view pane).");
 }

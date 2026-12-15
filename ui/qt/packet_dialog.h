@@ -19,8 +19,11 @@
 #include <ui/qt/utils/field_information.h>
 
 class DataSourceTab;
-class InPacketFindBar;
+class FindFieldControls;
+class InPacketSearch;
 class ProtoTree;
+class QAction;
+class QTimer;
 
 namespace Ui {
 class PacketDialog;
@@ -47,16 +50,15 @@ public:
      */
     ~PacketDialog();
 
-    /**
-     * @brief Toggles the in-packet find bar visibility.
-     */
-    void toggleFindInPacketBar();
-
 protected:
     /**
      * @brief Called when the capture file is closing.
      */
     void captureFileClosing() override;
+
+    bool eventFilter(QObject *obj, QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 signals:
     /**
@@ -73,9 +75,6 @@ signals:
     void editProtocolPreference(pref_t *pref, module_t *module);
 
 private slots:
-    void findInPacketCheckBoxToggled(bool checked);
-    void syncFindInPacketCheckBox(bool open);
-
     /**
      * @brief Handles the event when the help button is clicked in the dialog's button box.
      */
@@ -113,7 +112,12 @@ private slots:
     void setHintTextSelected(FieldInformation *finfo);
 
 private:
-    void setFindInPacketBarOpen(bool open);
+    void focusFindField();
+    void performSearch();
+    void advanceSearch(bool backward);
+    void updateFindButtonState();
+    void updateFindCounter();
+    void retranslateFind();
 
     /** @brief Pointer to the user interface object for this dialog. */
     Ui::PacketDialog *ui;
@@ -127,8 +131,19 @@ private:
     /** @brief Pointer to the protocol tree representation. */
     ProtoTree *proto_tree_;
 
-    /** @brief The in-packet find bar. */
-    InPacketFindBar *in_packet_find_bar_;
+    /** @brief Finds text in the packet details tree. */
+    InPacketSearch *search_;
+
+    /** @brief The toggles and match count in the find field. */
+    FindFieldControls *find_controls_;
+    QAction *case_action_;
+    QAction *regex_action_;
+
+    /** @brief Delays the search while the find text is typed. */
+    QTimer *find_timer_;
+
+    /** @brief The find text of the last search. */
+    QString last_search_pattern_;
 
     /** @brief Pointer to the data source tab widget. */
     DataSourceTab *data_source_tab_;

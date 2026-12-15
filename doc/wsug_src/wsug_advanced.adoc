@@ -199,8 +199,11 @@ You can optionally show the delta time each time the direction changes (turns) o
 
 You can switch between streams using the “Stream” selector.
 
-You can search for text by entering it in the “Find” entry box and
-pressing btn:[Find Next].
+Enter the text to search for in the “Find” entry box. Press kbd:[Enter]
+or click the “Find next” button to go to the next match, or press
+kbd:[Shift+Enter] or click the “Find previous” button to go to the
+previous match. The “Match case”, “Match whole word” and “Regular
+expression” buttons in the entry box change how the text is matched.
 
 .The “Follow HTTP/2 Stream” dialog box
 image::images/ws-follow-http2-stream.png[{screenshot-attrs}]
@@ -293,8 +296,11 @@ menu:UTF-16[]:: In this view you see the bytes as UTF-16.
 
 menu:YAML[]:: This will show the bytes as a YAML binary dump.
 
-You can search for text by entering it in the “Find” entry box and
-pressing btn:[Find Next].
+Enter the text to search for in the “Find” entry box. Press kbd:[Enter]
+or click the “Find next” button to go to the next match, or press
+kbd:[Shift+Enter] or click the “Find previous” button to go to the
+previous match. The “Match case”, “Match whole word” and “Regular
+expression” buttons in the entry box change how the text is matched.
 
 [#ChAdvExpert]
 

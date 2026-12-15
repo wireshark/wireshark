@@ -41,7 +41,11 @@ The following changes have been made since version 1.0.0:
 
 === New and Updated Features
 
-Nothing of note.
+* The find fields in the Find Event bar, the event dialog and the Lua
+  debugger now work the same way. The search options, such as “Match case”
+  and “Regular expression”, are buttons in the field, and the number of
+  matches is shown. Press kbd:[Enter] or kbd:[Shift+Enter] to go to the next
+  or previous match.
 
 //* The Windows installers now ship with Qt 6.5.2.
 //  They previously shipped with Qt 6.2.3.

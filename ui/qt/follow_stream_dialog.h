@@ -182,13 +182,6 @@ private slots:
     void close();
 
     /**
-     * @brief Slot triggered to toggle regex search mode.
-     * @param use_regex True to enable regex search, false for plain text.
-     */
-    void useRegexFind(bool use_regex);
-
-
-    /**
      * @brief Slot triggered to save the stream contents to a file.
      */
     void saveAs();
@@ -366,9 +359,6 @@ private:
 
     /** Counter for how many times the stream changes direction. */
     int                     turns_;
-
-    /** Flag indicating if the find operation uses regular expressions. */
-    bool                    use_regex_find_;
 
     /** Finds text in the stream content. */
     TextFinder              *text_finder_;

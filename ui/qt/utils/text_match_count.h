@@ -19,7 +19,7 @@ class QTextCursor;
 
 /**
  * @brief Counts the matches of a find in a text document and describes the
- *        count for a MatchCountLabel.
+ *        count for a find field.
  */
 class TextMatchCount
 {
@@ -40,12 +40,6 @@ public:
                QTextDocument::FindFlags flags);
 
     /**
-     * @brief Sets the start positions of matches found by the caller.
-     * @param positions The match start positions, in increasing order.
-     */
-    void setPositions(const QVector<int> &positions);
-
-    /**
      * @brief Forgets the count.
      */
     void clear();
@@ -56,8 +50,7 @@ public:
     const QVector<int> &starts() const { return positions_; }
 
     /**
-     * @brief The match end positions, in the order of starts(). Empty when
-     *        the positions were set with setPositions().
+     * @brief The match end positions, in the order of starts().
      */
     const QVector<int> &ends() const { return ends_; }
 

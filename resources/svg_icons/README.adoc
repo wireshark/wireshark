@@ -87,6 +87,20 @@ If you add, modify, or remove an icon please update this list to match.
 * filter-history.svg: {raw-assets-url-prefix}Chevron%20Down/SVG/ic_fluent_chevron_down_24_filled.svg[Chevron Down]
 * filter-invalid.svg: {raw-assets-url-prefix}Prohibited/SVG/ic_fluent_prohibited_24_regular.svg[Prohibited]
 * find.svg: {raw-assets-url-prefix}Search/SVG/ic_fluent_search_24_regular.svg
+* find-in-bytes.svg: Custom hex dump grid, drawn in the Fluent style
+* find-in-details.svg: {raw-assets-url-prefix}Text%20Bullet%20List%20Tree/SVG/ic_fluent_text_bullet_list_tree_20_regular.svg[Text Bullet List Tree]
+* find-in-list.svg: {raw-assets-url-prefix}Table%20Simple/SVG/ic_fluent_table_simple_20_regular.svg[Table Simple]
+* find-in-packet.svg: {raw-assets-url-prefix}Text%20Bullet%20List%20Square%20Search/SVG/ic_fluent_text_bullet_list_square_search_20_regular.svg[Text Bullet List Square Search]
+* find-match-case.svg: {raw-assets-url-prefix}Text%20Case%20Title/SVG/ic_fluent_text_case_title_20_regular.svg[Text Case Title]
+* find-menu.svg: {raw-assets-url-prefix}Chevron%20Down/SVG/ic_fluent_chevron_down_20_regular.svg[Chevron Down]
+* find-multiple.svg: {raw-assets-url-prefix}Copy%20Select/SVG/ic_fluent_copy_select_20_regular.svg[Copy Select]
+* find-next.svg: {raw-assets-url-prefix}Arrow%20Down/SVG/ic_fluent_arrow_down_20_regular.svg[Arrow Down]
+* find-previous.svg: {raw-assets-url-prefix}Arrow%20Up/SVG/ic_fluent_arrow_up_20_regular.svg[Arrow Up]
+* find-regex.svg: Custom regular expression `.*`, drawn in the Fluent style
+* find-type-filter.svg: {raw-assets-url-prefix}Filter/SVG/ic_fluent_filter_20_regular.svg[Filter]
+* find-type-hex.svg: Custom hex value `0x`, drawn in the Fluent style
+* find-type-string.svg: {raw-assets-url-prefix}Text%20T/SVG/ic_fluent_text_t_20_regular.svg[Text T]
+* find-whole-word.svg: {raw-assets-url-prefix}Text%20Whole%20Word/SVG/ic_fluent_text_whole_word_20_regular.svg[Text Whole Word]
 * folder.svg {raw-assets-url-prefix}Folder/SVG/ic_fluent_folder_24_regular.svg[Folder]
 * layout-reset-\*.svg: {designed-by-aaron}
 * list-add.svg {raw-assets-url-prefix}Add/SVG/ic_fluent_add_24_filled.svg[Add]

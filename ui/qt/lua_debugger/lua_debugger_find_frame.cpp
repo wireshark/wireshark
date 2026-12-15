@@ -15,16 +15,20 @@
 #include "lua_debugger_find_frame.h"
 #include <ui_lua_debugger_find_frame.h>
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTimer>
+#include <QToolButton>
 
 #include <ui/qt/utils/font_manager.h>
+#include <ui/qt/utils/themes/themed_icon.h>
 #include <ui/qt/utils/zoom_scaling.h>
 #include <ui/qt/widgets/text_finder.h>
 
@@ -35,7 +39,17 @@ LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent)
 {
     ui_->setupUi(this);
     /* Enter and Shift+Enter in the find field go to the next and previous match. */
-    text_finder_ = new TextFinder(nullptr, ui_->findLineEdit);
+    text_finder_ = new TextFinder(nullptr, ui_->findLineEdit, ui_->findPreviousButton, ui_->findNextButton);
+    /* No button of the bar becomes the default button of the dialog;
+     * keyPressEvent() handles Enter. */
+    for (QPushButton *button : findChildren<QPushButton *>())
+    {
+        button->setAutoDefault(false);
+    }
+    ui_->replaceToggleButton->setStyleSheet(QStringLiteral(
+        "QToolButton { border: 1px solid transparent; background: transparent; }"
+        "QToolButton:focus { border-color: palette(highlight); }"));
+    connect(ui_->replaceToggleButton, &QToolButton::toggled, this, &LuaDebuggerFindFrame::setReplaceVisible);
     text_finder_->setSelectionsFunction(
         [](QAbstractScrollArea *editor, const QList<QTextEdit::ExtraSelection> &selections)
         {
@@ -53,10 +67,10 @@ LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent)
                 }
             });
     connect(this, &AccordionFrame::visibilityChanged, this, &LuaDebuggerFindFrame::updateFinderTarget);
-    /* Share one stretch column so both line edits align left and right edges. */
-    ui_->findReplaceGrid->setColumnStretch(0, 0);
-    ui_->findReplaceGrid->setColumnStretch(1, 1);
-    ui_->findReplaceGrid->setColumnStretch(2, 0);
+    /* The line edits stretch, so with the same width in the other columns
+     * both rows align their left and right edges. */
+    ui_->findGrid->setColumnStretch(1, 1);
+    ui_->replaceGrid->setColumnStretch(0, 1);
 #ifdef Q_OS_MACOS
     ZoomScaling::keepMacRegularSize(ui_->findLineEdit);
     ZoomScaling::keepMacRegularSize(ui_->replaceLineEdit);
@@ -67,19 +81,12 @@ LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent)
     setFont(FontManager::zoomedFont());
     connect(FontManager::instance(), &FontManager::applicationFontChanged, this,
             &QWidget::setFont);
+    /* After the controls have taken the control size of a new zoom. */
+    connect(FontManager::instance(), &FontManager::applicationFontChanged, this,
+            [this]() { QTimer::singleShot(0, this, &LuaDebuggerFindFrame::alignColumns); });
     updateStyleSheet();
-
-    /* No manual button connects (connectSlotsByName). */
-    ui_->findNextButton->setDefault(false);
-    ui_->findNextButton->setAutoDefault(false);
-    ui_->findPreviousButton->setDefault(false);
-    ui_->findPreviousButton->setAutoDefault(false);
-    ui_->replaceButton->setDefault(false);
-    ui_->replaceButton->setAutoDefault(false);
-    ui_->replaceAllButton->setDefault(false);
-    ui_->replaceAllButton->setAutoDefault(false);
-    ui_->closeButton->setDefault(false);
-    ui_->closeButton->setAutoDefault(false);
+    alignColumns();
+    setReplaceVisible(false);
 }
 
 LuaDebuggerFindFrame::~LuaDebuggerFindFrame() { delete ui_; }
@@ -131,13 +138,43 @@ void LuaDebuggerFindFrame::keyPressEvent(QKeyEvent *event)
         event->accept();
         return;
     }
-    if (event->modifiers() == Qt::NoModifier && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter))
+    if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier
+        && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter))
     {
-        on_findNextButton_clicked();
+        /* Enter on a focused button clicks it. */
+        QAbstractButton *button = qobject_cast<QAbstractButton *>(QApplication::focusWidget());
+        if (button && isAncestorOf(button))
+        {
+            button->click();
+        }
+        else
+        {
+            findNext(false);
+        }
         event->accept();
         return;
     }
     AccordionFrame::keyPressEvent(event);
+}
+
+void LuaDebuggerFindFrame::changeEvent(QEvent *event)
+{
+    if (event->type() == QEvent::LanguageChange)
+    {
+        ui_->retranslateUi(this);
+        retranslate();
+        QTimer::singleShot(0, this, &LuaDebuggerFindFrame::alignColumns);
+    }
+    AccordionFrame::changeEvent(event);
+}
+
+void LuaDebuggerFindFrame::retranslate()
+{
+    ui_->replaceLineEdit->setPlaceholderText(tr("Replace with"));
+    ui_->replaceLineEdit->setAccessibleName(tr("Replace"));
+    const bool visible = ui_->replaceToggleButton->isChecked();
+    ui_->replaceToggleButton->setToolTip(visible ? tr("Hide replace") : tr("Show replace"));
+    ui_->replaceToggleButton->setAccessibleName(ui_->replaceToggleButton->toolTip());
 }
 
 bool LuaDebuggerFindFrame::selectionMatchesFind() const
@@ -146,22 +183,12 @@ bool LuaDebuggerFindFrame::selectionMatchesFind() const
     {
         return false;
     }
-    QString findText = ui_->findLineEdit->text();
-    if (findText.isEmpty())
-    {
-        return false;
-    }
-    /* QTextDocument::find normalizes NBSP to space in each block; match that. */
-    QString sel = editor_->textCursor().selectedText();
-    sel.replace(QChar::Nbsp, u' ');
-    findText.replace(QChar::Nbsp, u' ');
-    /*
-     * Multi-line selections use U+2029 between fragments; single-line find
-     * cannot match those — only compare when lengths align after newline fix.
-     */
-    sel.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
-
-    return findText == sel;
+    const QTextCursor selection = editor_->textCursor();
+    QTextCursor from(editor_->document());
+    from.setPosition(selection.selectionStart());
+    const QTextCursor match = text_finder_->findMatch(from);
+    return !match.isNull() && match.selectionStart() == selection.selectionStart() &&
+           match.selectionEnd() == selection.selectionEnd();
 }
 
 void LuaDebuggerFindFrame::findNext(bool backward)
@@ -174,16 +201,6 @@ void LuaDebuggerFindFrame::findNext(bool backward)
     {
         text_finder_->findNext();
     }
-}
-
-void LuaDebuggerFindFrame::on_findNextButton_clicked()
-{
-    findNext(false);
-}
-
-void LuaDebuggerFindFrame::on_findPreviousButton_clicked()
-{
-    findNext(true);
 }
 
 void LuaDebuggerFindFrame::on_replaceButton_clicked()
@@ -228,14 +245,21 @@ void LuaDebuggerFindFrame::replaceAll()
     }
     const QString replaceText = ui_->replaceLineEdit->text();
     QTextDocument *const doc = editor_->document();
-    const QTextDocument::FindFlags flags = QTextDocument::FindCaseSensitively;
 
     QTextCursor edit(doc);
     edit.beginEditBlock();
     QTextCursor cursor(doc);
-    while (!(cursor = doc->find(findText, cursor, flags)).isNull())
+    while (!(cursor = text_finder_->findMatch(cursor)).isNull())
     {
-        cursor.insertText(replaceText);
+        if (cursor.hasSelection())
+        {
+            cursor.insertText(replaceText);
+        }
+        else if (!cursor.movePosition(QTextCursor::NextCharacter))
+        {
+            /* An empty match at the end of the document. */
+            break;
+        }
     }
     edit.endEditBlock();
     text_finder_->refresh();
@@ -244,6 +268,37 @@ void LuaDebuggerFindFrame::replaceAll()
 void LuaDebuggerFindFrame::on_replaceAllButton_clicked()
 {
     replaceAll();
+}
+
+void LuaDebuggerFindFrame::setReplaceVisible(bool visible)
+{
+    ui_->replaceToggleButton->setIcon(ThemedIcon(visible ? "section-expanded" : "section-collapsed"));
+    retranslate();
+    if (visible)
+    {
+        alignColumns();
+        ui_->replaceFrame->animatedShow();
+    }
+    else
+    {
+        ui_->replaceFrame->animatedHide();
+    }
+}
+
+void LuaDebuggerFindFrame::alignColumns()
+{
+    /* The replace row has no toggle, so it starts after the toggle and its spacing. */
+    const int leading = ui_->replaceToggleButton->sizeHint().width();
+    /* A hidden row can hold the button widths from before a font change. */
+    ui_->findButtonsLayout->invalidate();
+    ui_->replaceButtonsLayout->invalidate();
+    const int trailing = qMax(ui_->findButtonsLayout->sizeHint().width(), ui_->replaceButtonsLayout->sizeHint().width());
+    ui_->findGrid->setColumnMinimumWidth(0, leading);
+    ui_->findGrid->setColumnMinimumWidth(2, trailing);
+    QMargins margins = ui_->replaceGrid->contentsMargins();
+    margins.setLeft(leading + ui_->findGrid->horizontalSpacing());
+    ui_->replaceGrid->setContentsMargins(margins);
+    ui_->replaceGrid->setColumnMinimumWidth(1, trailing);
 }
 
 void LuaDebuggerFindFrame::on_closeButton_clicked()

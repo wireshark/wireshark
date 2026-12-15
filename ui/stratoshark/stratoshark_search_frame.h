@@ -40,6 +40,7 @@ public:
 
 protected:
     void changeEvent(QEvent *event) override;
+    QString searchInDescription() const override;
 
 private:
     /** @brief Sets the event names of the "Search in" choices. */

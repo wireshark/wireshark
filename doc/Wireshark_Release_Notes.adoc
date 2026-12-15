@@ -148,6 +148,12 @@ The following features are either new or have been significantly updated since v
   dissectors of the new `aprs.user_defined` table, which C and Lua
   dissectors can register in.
 
+* The find fields in the Find Packet bar, the packet dialog, Follow Stream,
+  Show Packet Bytes, the Lua debugger and the Lua text window now work the
+  same way. The search options, such as “Match case” and “Regular
+  expression”, are buttons in the field, and the number of matches is shown.
+  Press kbd:[Enter] or kbd:[Shift+Enter] to go to the next or previous match.
+
 === Removed Features and Support
 
 The AX.25 `ax25.extended` preference has been removed: the modulo is now

@@ -22,12 +22,19 @@
 
 #include "data_source_tab.h"
 #include "proto_tree.h"
-#include "in_packet_find_bar.h"
+#include "in_packet_search.h"
 #include "main_application.h"
+#include "widgets/find_field_controls.h"
 
 #include <ui/qt/utils/field_information.h>
+#include <ui/qt/utils/theme_manager.h>
+#include <ui/qt/utils/themes/themed_icon.h>
+#include <ui/qt/utils/zoom_scaling.h>
+#include <QAction>
+#include <QKeyEvent>
 #include <QKeySequence>
-#include <QSignalBlocker>
+#include <QRegularExpression>
+#include <QTimer>
 #include <QTreeWidgetItemIterator>
 #include <QApplication>
 
@@ -42,21 +49,21 @@ PacketDialog::PacketDialog(QWidget &parent, CaptureFile &cf, frame_data *fdata) 
     ui(new Ui::PacketDialog),
     pref_packet_dialog_layout_(nullptr),
     proto_tree_(NULL),
-    in_packet_find_bar_(nullptr),
+    search_(nullptr),
+    find_controls_(nullptr),
+    case_action_(nullptr),
+    regex_action_(nullptr),
+    find_timer_(nullptr),
     data_source_tab_(NULL)
 {
     ui->setupUi(this);
     loadGeometry(parent.width() * 4 / 5, parent.height() * 4 / 5);
     ui->hintLabel->setSmallText();
-    const QString find_in_packet_tooltip = tr("Find in the packet details tree (%1)")
-            .arg(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F).toString(QKeySequence::NativeText));
-    ui->chkFindInPacket->setToolTip(find_in_packet_tooltip);
-    ui->actionFindInPacket->setToolTip(find_in_packet_tooltip);
-    connect(ui->actionFindInPacket, &QAction::triggered, this, &PacketDialog::toggleFindInPacketBar);
-    connect(ui->chkFindInPacket, &QCheckBox::toggled, this, &PacketDialog::findInPacketCheckBoxToggled);
+    ui->actionFindInPacket->setShortcuts({ QKeySequence::Find, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F) });
+    connect(ui->actionFindInPacket, &QAction::triggered, this, &PacketDialog::focusFindField);
     addAction(ui->actionFindInPacket);
     ui->actionFindInPacket->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    ui->prefsLayout->insertSpacing(2, 20);
+    ui->prefsLayout->insertSpacing(1, 20);
     ui->prefsLayout->addStretch();
 
     wtap_rec_init(&rec_, DEFAULT_INIT_BUFFER_SIZE_2048);
@@ -87,11 +94,52 @@ PacketDialog::PacketDialog(QWidget &parent, CaptureFile &cf, frame_data *fdata) 
     // dissection context.
     proto_tree_->setRootNode(edt_.tree);
 
-    in_packet_find_bar_ = new InPacketFindBar(proto_tree_, ui->protoContainer);
-    ui->protoVBox->insertWidget(0, in_packet_find_bar_);
     ui->protoVBox->addWidget(proto_tree_);
-    connect(in_packet_find_bar_, &InPacketFindBar::openChanged,
-            this, &PacketDialog::syncFindInPacketCheckBox);
+
+    search_ = new InPacketSearch(proto_tree_, this);
+    search_->installDelegate();
+    search_->setHighlightEnabled(true);
+    connect(search_, &InPacketSearch::matchesChanged, this, &PacketDialog::updateFindCounter);
+
+    find_controls_ = new FindFieldControls(ui->leFind);
+    case_action_ = new QAction(ThemedIcon("find-match-case"), QString(), this);
+    regex_action_ = new QAction(ThemedIcon("find-regex"), QString(), this);
+    for (QAction *action : { case_action_, regex_action_ }) {
+        action->setCheckable(true);
+        find_controls_->addToggle(action);
+        connect(action, &QAction::toggled, this, &PacketDialog::performSearch);
+    }
+    retranslateFind();
+    ui->leFind->installEventFilter(this);
+    proto_tree_->installEventFilter(this);
+
+    QAction *find_next_action = new QAction(this);
+    find_next_action->setShortcuts(QKeySequence::FindNext);
+    QAction *find_previous_action = new QAction(this);
+    find_previous_action->setShortcuts(QKeySequence::FindPrevious);
+    for (QAction *action : { find_next_action, find_previous_action }) {
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        addAction(action);
+    }
+    connect(find_next_action, &QAction::triggered, this, [this]() { advanceSearch(false); });
+    connect(find_previous_action, &QAction::triggered, this, [this]() { advanceSearch(true); });
+
+    find_timer_ = new QTimer(this);
+    find_timer_->setSingleShot(true);
+    find_timer_->setInterval(50);
+    connect(find_timer_, &QTimer::timeout, this, &PacketDialog::performSearch);
+    connect(ui->leFind, &QLineEdit::textChanged, this, [this]() {
+        find_timer_->start();
+        updateFindButtonState();
+    });
+
+    ui->bFindPrevious->setIcon(ThemedIcon("find-previous"));
+    ui->bFindNext->setIcon(ThemedIcon("find-next"));
+    ZoomScaling::scaleIconSize(ui->bFindPrevious);
+    ZoomScaling::scaleIconSize(ui->bFindNext);
+    connect(ui->bFindPrevious, &QPushButton::clicked, this, [this]() { advanceSearch(true); });
+    connect(ui->bFindNext, &QPushButton::clicked, this, [this]() { advanceSearch(false); });
+    updateFindButtonState();
 
     data_source_tab_ = new DataSourceTab(ui->packetSplitter, &edt_);
     data_source_tab_->setCaptureFile(cap_file_.capFile());
@@ -175,37 +223,149 @@ PacketDialog::PacketDialog(QWidget &parent, CaptureFile &cf, frame_data *fdata) 
 #else
     connect(ui->chkShowByteView, &QCheckBox::stateChanged, this, &PacketDialog::viewVisibilityStateChanged);
 #endif
+
+    // The find field comes first in the focus chain. A tree view with no
+    // current item set makes its first item current when it gets focus,
+    // so Down would select the second item.
+    proto_tree_->setCurrentIndex(QModelIndex());
+    proto_tree_->setFocus();
 }
 
-void PacketDialog::toggleFindInPacketBar()
+void PacketDialog::focusFindField()
 {
-    if (!in_packet_find_bar_) {
+    ui->leFind->setFocus();
+    ui->leFind->selectAll();
+}
+
+bool PacketDialog::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == ui->leFind && event->type() == QEvent::KeyPress) {
+        QKeyEvent *key_event = static_cast<QKeyEvent *>(event);
+        if (key_event->key() == Qt::Key_Return || key_event->key() == Qt::Key_Enter) {
+            advanceSearch(key_event->modifiers() & Qt::ShiftModifier);
+            return true;
+        }
+        if (key_event->key() == Qt::Key_Escape && !ui->leFind->text().isEmpty()) {
+            ui->leFind->clear();
+            return true;
+        }
+    }
+    // Typing in the tree starts a new search; "/" only moves there.
+    // The tree keeps the keys that expand, collapse and select items.
+    if (obj == proto_tree_ && event->type() == QEvent::KeyPress) {
+        QKeyEvent *key_event = static_cast<QKeyEvent *>(event);
+        const QString text = key_event->text();
+        const Qt::KeyboardModifiers modifiers = key_event->modifiers()
+                & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+#ifdef Q_OS_MACOS
+        // Option types characters.
+        const bool shortcut = modifiers & (Qt::ControlModifier | Qt::MetaModifier);
+#else
+        // AltGr, which Windows reports as Ctrl+Alt, types characters.
+        const bool shortcut = (modifiers & Qt::MetaModifier)
+                || modifiers == Qt::ControlModifier || modifiers == Qt::AltModifier;
+#endif
+        if (!text.isEmpty() && text.at(0).isPrint() && !text.at(0).isSpace()
+                && !QStringLiteral("+-*").contains(text.at(0)) && !shortcut) {
+            focusFindField();
+            if (text != QLatin1String("/")) {
+                ui->leFind->insert(text);
+            }
+            return true;
+        }
+    }
+    return WiresharkDialog::eventFilter(obj, event);
+}
+
+void PacketDialog::keyPressEvent(QKeyEvent *event)
+{
+    // Escape on a find field toggle or button clears the field, as in the
+    // field.
+    QWidget *focus = QApplication::focusWidget();
+    if (event->key() == Qt::Key_Escape && !ui->leFind->text().isEmpty()
+            && (ui->leFind->isAncestorOf(focus) || focus == ui->bFindPrevious || focus == ui->bFindNext)) {
+        ui->leFind->clear();
         return;
     }
-    setFindInPacketBarOpen(!in_packet_find_bar_->isOpen());
+    WiresharkDialog::keyPressEvent(event);
 }
 
-void PacketDialog::findInPacketCheckBoxToggled(bool checked)
+void PacketDialog::changeEvent(QEvent *event)
 {
-    setFindInPacketBarOpen(checked);
-}
-
-void PacketDialog::syncFindInPacketCheckBox(bool open)
-{
-    QSignalBlocker blocker(ui->chkFindInPacket);
-    ui->chkFindInPacket->setChecked(open);
-}
-
-void PacketDialog::setFindInPacketBarOpen(bool open)
-{
-    if (!in_packet_find_bar_ || in_packet_find_bar_->isOpen() == open) {
-        return;
+    // The find controls are missing if the packet could not be read.
+    if (event->type() == QEvent::LanguageChange && search_) {
+        retranslateFind();
+        updateFindCounter();
     }
-    if (open) {
-        in_packet_find_bar_->showAnimated();
+    WiresharkDialog::changeEvent(event);
+}
+
+void PacketDialog::retranslateFind()
+{
+    case_action_->setText(tr("Match case"));
+    regex_action_->setText(tr("Regular expression"));
+    ui->leFind->setPlaceholderText(tr("Find"));
+    ui->leFind->setAccessibleName(tr("Find"));
+}
+
+void PacketDialog::performSearch()
+{
+    find_timer_->stop();
+    last_search_pattern_ = ui->leFind->text();
+    if (last_search_pattern_.isEmpty()) {
+        search_->clearMatches();
     } else {
-        in_packet_find_bar_->hideAnimated();
+        search_->search(last_search_pattern_, case_action_->isChecked(), regex_action_->isChecked());
     }
+    updateFindButtonState();
+}
+
+void PacketDialog::advanceSearch(bool backward)
+{
+    bool searched = false;
+    if (ui->leFind->text() != last_search_pattern_ || find_timer_->isActive()) {
+        performSearch();
+        searched = true;
+    }
+    // A new search already selects the first match.
+    if (search_->matchCount() > 0 && !(searched && !backward)) {
+        if (backward) {
+            search_->findPrevious();
+        } else {
+            search_->findNext();
+        }
+    }
+    ui->leFind->setFocus();
+}
+
+void PacketDialog::updateFindButtonState()
+{
+    bool can_find = !ui->leFind->text().isEmpty();
+    QString error;
+    QString validation;
+    if (can_find && regex_action_->isChecked()) {
+        const QRegularExpression re(ui->leFind->text());
+        if (!re.isValid()) {
+            can_find = false;
+            error = tr("Invalid regular expression: %1").arg(re.errorString());
+        }
+        validation = re.isValid() ? QStringLiteral("valid") : QStringLiteral("invalid");
+    }
+    ThemeManager::setValidationState(ui->leFind, validation);
+    ui->leFind->setToolTip(error);
+    ui->bFindPrevious->setEnabled(can_find);
+    ui->bFindNext->setEnabled(can_find);
+}
+
+void PacketDialog::updateFindCounter()
+{
+    QString text;
+    if (ui->leFind->text().isEmpty() || search_->isRegexInvalid()) {
+        // No count for an empty or invalid search.
+    } else {
+        text = search_->countText();
+    }
+    find_controls_->setCountText(text);
 }
 
 PacketDialog::~PacketDialog()

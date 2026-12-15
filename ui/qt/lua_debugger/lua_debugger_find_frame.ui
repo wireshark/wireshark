@@ -17,7 +17,7 @@
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <property name="spacing">
-    <number>4</number>
+    <number>0</number>
    </property>
    <property name="leftMargin">
     <number>4</number>
@@ -32,7 +32,7 @@
     <number>2</number>
    </property>
    <item>
-    <layout class="QGridLayout" name="findReplaceGrid">
+    <layout class="QGridLayout" name="findGrid">
      <property name="horizontalSpacing">
       <number>6</number>
      </property>
@@ -40,12 +40,12 @@
       <number>4</number>
      </property>
      <item row="0" column="0">
-      <widget class="QLabel" name="findLabel">
-       <property name="text">
-        <string>Find:</string>
+      <widget class="QToolButton" name="replaceToggleButton">
+       <property name="checkable">
+        <bool>true</bool>
        </property>
-       <property name="alignment">
-        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       <property name="autoRaise">
+        <bool>true</bool>
        </property>
       </widget>
      </item>
@@ -58,52 +58,10 @@
         <number>6</number>
        </property>
        <item>
-        <widget class="QPushButton" name="findNextButton">
-         <property name="text">
-          <string>Find Next</string>
-         </property>
-        </widget>
+        <widget class="QPushButton" name="findPreviousButton"/>
        </item>
        <item>
-        <widget class="QPushButton" name="findPreviousButton">
-         <property name="text">
-          <string>Find Previous</string>
-         </property>
-        </widget>
-       </item>
-      </layout>
-     </item>
-     <item row="1" column="0">
-      <widget class="QLabel" name="replaceLabel">
-       <property name="text">
-        <string>Replace:</string>
-       </property>
-       <property name="alignment">
-        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-       </property>
-      </widget>
-     </item>
-     <item row="1" column="1">
-      <widget class="QLineEdit" name="replaceLineEdit"/>
-     </item>
-     <item row="1" column="2">
-      <layout class="QHBoxLayout" name="replaceButtonsLayout">
-       <property name="spacing">
-        <number>6</number>
-       </property>
-       <item>
-        <widget class="QPushButton" name="replaceButton">
-         <property name="text">
-          <string>Replace</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="replaceAllButton">
-         <property name="text">
-          <string>Replace All</string>
-         </property>
-        </widget>
+        <widget class="QPushButton" name="findNextButton"/>
        </item>
        <item>
         <widget class="QPushButton" name="closeButton">
@@ -115,6 +73,51 @@
       </layout>
      </item>
     </layout>
+   </item>
+   <item>
+    <widget class="AccordionFrame" name="replaceFrame">
+     <layout class="QGridLayout" name="replaceGrid">
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>4</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
+      <property name="horizontalSpacing">
+       <number>6</number>
+      </property>
+      <item row="0" column="0">
+       <widget class="QLineEdit" name="replaceLineEdit"/>
+      </item>
+      <item row="0" column="1">
+       <layout class="QHBoxLayout" name="replaceButtonsLayout">
+        <property name="spacing">
+         <number>6</number>
+        </property>
+        <item>
+         <widget class="QPushButton" name="replaceButton">
+          <property name="text">
+           <string>Replace</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="replaceAllButton">
+          <property name="text">
+           <string>Replace All</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
    </item>
   </layout>
  </widget>

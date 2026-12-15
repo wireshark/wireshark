@@ -105,28 +105,17 @@
     </layout>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="0,1,0">
+    <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="1,0,0">
      <item>
-      <widget class="QLabel" name="lFind">
-       <property name="text">
-        <string>Find:</string>
-       </property>
-      </widget>
+      <widget class="QLineEdit" name="leFind"/>
      </item>
      <item>
-      <widget class="FindLineEdit" name="leFind"/>
+      <widget class="QPushButton" name="bFindPrevious"/>
      </item>
      <item>
-      <widget class="QCheckBox" name="caseCheckBox">
-       <property name="text">
-        <string>Case sensitive</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="bFind">
-       <property name="text">
-        <string>Find &amp;Next</string>
+      <widget class="QPushButton" name="bFindNext">
+       <property name="default">
+        <bool>true</bool>
        </property>
       </widget>
      </item>
@@ -142,11 +131,6 @@
   </layout>
  </widget>
  <customwidgets>
-  <customwidget>
-   <class>FindLineEdit</class>
-   <extends>QLineEdit</extends>
-   <header>widgets/find_line_edit.h</header>
-  </customwidget>
   <customwidget>
    <class>ShowPacketBytesTextEdit</class>
    <extends>QTextEdit</extends>

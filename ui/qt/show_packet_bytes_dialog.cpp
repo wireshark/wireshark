@@ -45,7 +45,6 @@ Q_DECLARE_METATYPE(bytes_decode_type)
 ShowPacketBytesDialog::ShowPacketBytesDialog(QWidget &parent, CaptureFile &cf) :
     WiresharkDialog(parent, cf),
     ui(new Ui::ShowPacketBytesDialog),
-    use_regex_find_(false),
     text_finder_(nullptr)
 {
     ui->setupUi(this);
@@ -71,9 +70,7 @@ ShowPacketBytesDialog::ShowPacketBytesDialog(QWidget &parent, CaptureFile &cf) :
     ui->tePacketBytes->installEventFilter(this);
 
     connect(ui->tePacketBytes, SIGNAL(showSelected(int,int)), this, SLOT(showSelected(int,int)));
-    connect(ui->leFind, SIGNAL(useRegexFind(bool)), this, SLOT(useRegexFind(bool)));
-
-    text_finder_ = new TextFinder(ui->tePacketBytes, ui->leFind, ui->caseCheckBox);
+    text_finder_ = new TextFinder(ui->tePacketBytes, ui->leFind, ui->bFindPrevious, ui->bFindNext);
 
     ui->cbDecodeAs->blockSignals(true);
     ui->cbDecodeAs->addItem(tr("None"), DecodeAsNone);
@@ -249,24 +246,12 @@ void ShowPacketBytesDialog::on_cbShowAs_currentIndexChanged(int idx)
     recent.gui_show_bytes_show = ui->cbShowAs->currentData().value<bytes_show_type>();
 
     ui->tePacketBytes->setShowSelectedEnabled(enableShowSelected());
-    ui->lFind->setEnabled(true);
     ui->leFind->setEnabled(true);
-    ui->bFind->setEnabled(true);
     print_button_->setEnabled(true);
     copy_button_->setEnabled(true);
     save_as_button_->setEnabled(true);
 
     updatePacketBytes();
-}
-
-void ShowPacketBytesDialog::useRegexFind(bool use_regex)
-{
-    use_regex_find_ = use_regex;
-    if (use_regex_find_)
-        ui->lFind->setText(tr("Regex Find:"));
-    else
-        ui->lFind->setText(tr("Find:"));
-    text_finder_->setUseRegex(use_regex_find_);
 }
 
 void ShowPacketBytesDialog::printBytes()
@@ -404,11 +389,6 @@ void ShowPacketBytesDialog::helpButton()
     mainApp->helpTopicAction(HELP_SHOW_PACKET_BYTES_DIALOG);
 }
 
-void ShowPacketBytesDialog::on_bFind_clicked()
-{
-    text_finder_->findNext();
-}
-
 // Not sure why we have to do this manually.
 void ShowPacketBytesDialog::on_buttonBox_rejected()
 {
@@ -425,18 +405,19 @@ bool ShowPacketBytesDialog::eventFilter(QObject *, QEvent *event)
 {
     if (ui->tePacketBytes->hasFocus() && event->type() == QEvent::KeyPress) {
         QKeyEvent *keyEvent = static_cast<QKeyEvent*>(event);
+        if (keyEvent->matches(QKeySequence::FindNext)) {
+            text_finder_->findNext();
+            return true;
+        } else if (keyEvent->matches(QKeySequence::FindPrevious)) {
+            text_finder_->findPrevious();
+            return true;
+        }
         if (keyEvent->matches(QKeySequence::SelectAll) || keyEvent->matches(QKeySequence::Copy)
                 || keyEvent->text().isEmpty()) {
             return false;
         }
         ui->leFind->setFocus();
         if (keyEvent->matches(QKeySequence::Find)) {
-            return true;
-        } else if (keyEvent->matches(QKeySequence::FindNext)) {
-            text_finder_->findNext();
-            return true;
-        } else if (keyEvent->matches(QKeySequence::FindPrevious)) {
-            text_finder_->findPrevious();
             return true;
         }
     }
@@ -863,9 +844,7 @@ void ShowPacketBytesDialog::updatePacketBytes(void)
 
     case SHOW_IMAGE:
     {
-        ui->lFind->setEnabled(false);
         ui->leFind->setEnabled(false);
-        ui->bFind->setEnabled(false);
 
         ui->tePacketBytes->setLineWrapMode(QTextEdit::WidgetWidth);
         if (image_.loadFromData(field_bytes_)) {

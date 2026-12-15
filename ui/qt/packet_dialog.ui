@@ -13,7 +13,7 @@
   <property name="windowTitle">
    <string>Dialog</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout" stretch="0,1,0,0">
+  <layout class="QVBoxLayout" name="verticalLayout" stretch="0,1,0,0,0">
    <item>
     <widget class="QMenuBar" name="menuBar">
      <widget class="QMenu" name="menuEdit">
@@ -66,16 +66,6 @@
    <item>
     <layout class="QHBoxLayout" name="prefsLayout">
      <item>
-      <widget class="QCheckBox" name="chkFindInPacket">
-       <property name="text">
-        <string>Find in Packet</string>
-       </property>
-       <property name="toolTip">
-        <string>Find in the packet details tree (Ctrl+Alt+F)</string>
-       </property>
-      </widget>
-     </item>
-     <item>
       <widget class="QCheckBox" name="chkShowByteView">
        <property name="text">
         <string>Show packet bytes</string>
@@ -94,6 +84,36 @@
      </item>
      <item>
       <widget class="QComboBox" name="layoutComboBox">
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="findLayout" stretch="1,0,0">
+     <item>
+      <widget class="QLineEdit" name="leFind"/>
+     </item>
+     <item>
+      <widget class="QPushButton" name="bFindPrevious">
+       <property name="toolTip">
+        <string>Find the previous match (Shift+Enter)</string>
+       </property>
+       <property name="accessibleName">
+        <string>Find previous</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="bFindNext">
+       <property name="toolTip">
+        <string>Find the next match (Enter)</string>
+       </property>
+       <property name="accessibleName">
+        <string>Find next</string>
+       </property>
+       <property name="default">
+        <bool>true</bool>
+       </property>
       </widget>
      </item>
     </layout>

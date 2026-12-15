@@ -198,7 +198,6 @@ typedef struct recent_settings_tag {
     search_in_type       gui_search_in;              /**< Pane searched by the Find Packet dialog */
     search_char_set_type gui_search_char_set;         /**< Character width(s) matched during string searches */
     bool                 gui_search_case_sensitive;   /**< True if string/regex searches are case-sensitive */
-    bool                 gui_search_reverse_dir;      /**< True if searches proceed backwards through the packet list */
     bool                 gui_search_multiple_occurs;  /**< True if all occurrences within a packet are highlighted */
     search_type_type     gui_search_type;             /**< Matching method used by the Find Packet dialog */
 

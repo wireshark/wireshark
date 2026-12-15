@@ -18,24 +18,17 @@
     <widget class="QTextEdit" name="textEdit"/>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="horizontalLayout">
+    <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,0,0">
      <item>
-      <widget class="QLabel" name="label">
-       <property name="toolTip">
-        <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-       </property>
-       <property name="text">
-        <string>Highlight:</string>
-       </property>
-      </widget>
+      <widget class="QLineEdit" name="findLineEdit"/>
      </item>
      <item>
-      <widget class="SearchLineEdit" name="findLineEdit">
-       <property name="placeholderText">
-        <string>Find text</string>
-       </property>
-       <property name="toolTip">
-        <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+      <widget class="QPushButton" name="findPreviousButton"/>
+     </item>
+     <item>
+      <widget class="QPushButton" name="findNextButton">
+       <property name="default">
+        <bool>true</bool>
        </property>
       </widget>
      </item>
@@ -54,13 +47,6 @@
   </layout>
  </widget>
  <resources/>
- <customwidgets>
-  <customwidget>
-   <class>SearchLineEdit</class>
-   <extends>QLineEdit</extends>
-   <header>widgets/search_line_edit.h</header>
-  </customwidget>
- </customwidgets>
  <connections>
   <connection>
    <sender>buttonBox</sender>

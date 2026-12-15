@@ -18,7 +18,7 @@ class ProtoTree;
 
 /**
  * @brief Search-within-current-packet logic shared by Find Packet (main window)
- *        and InPacketFindBar (single-packet dialog).
+ *        and the find field of the packet dialog.
  */
 class InPacketSearch : public QObject
 {
@@ -41,7 +41,11 @@ public:
     void findPrevious();
 
     qsizetype matchCount() const { return matches_.size(); }
+
+    /** @brief The index of the match that is the current tree item, or -1. */
     qsizetype currentMatchIndex() const { return current_match_; }
+    /** @brief The match count, or the current match and the count, for display. */
+    QString countText() const;
     bool isRegexInvalid() const { return regex_invalid_; }
 
 signals:
@@ -50,6 +54,8 @@ signals:
 private:
     void collectIndices(const QModelIndex &parent, QList<QModelIndex> &out);
     void navigateTo(qsizetype index);
+    void currentItemChanged(const QModelIndex &current);
+    qsizetype nextMatchFrom(const QModelIndex &from, bool backward) const;
     void expandParents(const QModelIndex &index);
 
     ProtoTree *proto_tree_;

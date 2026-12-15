@@ -77,7 +77,6 @@ FollowStreamDialog::FollowStreamDialog(QWidget &parent, CaptureFile &cf, int pro
     last_packet_(0),
     last_from_server_(0),
     turns_(0),
-    use_regex_find_(false),
     text_finder_(nullptr),
     terminating_(false),
     previous_sub_stream_num_(0)
@@ -103,9 +102,7 @@ FollowStreamDialog::FollowStreamDialog(QWidget &parent, CaptureFile &cf, int pro
 
     ui->teStreamContent->installEventFilter(this);
 
-    connect(ui->leFind, &FindLineEdit::useRegexFind, this, &FollowStreamDialog::useRegexFind);
-
-    text_finder_ = new TextFinder(ui->teStreamContent, ui->leFind, ui->caseCheckBox);
+    text_finder_ = new TextFinder(ui->teStreamContent, ui->leFind, ui->bFindPrevious, ui->bFindNext);
 
     QComboBox *cbcs = ui->cbCharset;
     cbcs->blockSignals(true);
@@ -163,8 +160,6 @@ FollowStreamDialog::FollowStreamDialog(QWidget &parent, CaptureFile &cf, int pro
             this, &FollowStreamDialog::fillHintLabel);
     connect(ui->teStreamContent, &FollowStreamText::mouseClickedOnPacket,
             this, &FollowStreamDialog::goToPacketForTextPos);
-
-    connect(ui->bFind, &QPushButton::clicked, text_finder_, &TextFinder::findNext);
 
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &FollowStreamDialog::buttonBoxRejected);
 
@@ -280,23 +275,12 @@ void FollowStreamDialog::updateWidgets(bool follow_in_progress)
         ui->subStreamNumberSpinBox->setReadOnly(!enable);
     }
     ui->leFind->setEnabled(enable);
-    ui->bFind->setEnabled(enable);
     b_filter_prepare_->setEnabled(enable);
     b_filter_apply_->setEnabled(enable);
     b_print_->setEnabled(enable);
     b_save_->setEnabled(enable);
 
     WiresharkDialog::updateWidgets();
-}
-
-void FollowStreamDialog::useRegexFind(bool use_regex)
-{
-    use_regex_find_ = use_regex;
-    if (use_regex_find_)
-        ui->lFind->setText(tr("Regex Find:"));
-    else
-        ui->lFind->setText(tr("Find:"));
-    text_finder_->setUseRegex(use_regex_find_);
 }
 
 void FollowStreamDialog::saveAs()
@@ -602,18 +586,19 @@ bool FollowStreamDialog::eventFilter(QObject *, QEvent *event)
 {
     if (ui->teStreamContent->hasFocus() && event->type() == QEvent::KeyPress) {
         QKeyEvent *keyEvent = static_cast<QKeyEvent*>(event);
+        if (keyEvent->matches(QKeySequence::FindNext)) {
+            text_finder_->findNext();
+            return true;
+        } else if (keyEvent->matches(QKeySequence::FindPrevious)) {
+            text_finder_->findPrevious();
+            return true;
+        }
         if (keyEvent->matches(QKeySequence::SelectAll) || keyEvent->matches(QKeySequence::Copy)
                 || keyEvent->text().isEmpty()) {
             return false;
         }
         ui->leFind->setFocus();
         if (keyEvent->matches(QKeySequence::Find)) {
-            return true;
-        } else if (keyEvent->matches(QKeySequence::FindNext)) {
-            text_finder_->findNext();
-            return true;
-        } else if (keyEvent->matches(QKeySequence::FindPrevious)) {
-            text_finder_->findPrevious();
             return true;
         }
     }

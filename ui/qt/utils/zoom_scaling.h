@@ -155,8 +155,9 @@ void scaleMacControlSize(QWidget *widget);
 
 /**
  * Calls scaleMacControlSize() for every descendant widget of @p parent
- * (not @p parent itself), except widgets passed to keepMacRegularSize()
- * and their descendants.  Call it after all child widgets exist.
+ * (not @p parent itself), except windows such as menus, which keep the
+ * menu font, and widgets passed to keepMacRegularSize() and their
+ * descendants.  Call it after all child widgets exist.
  *
  * @param parent  the parent widget; nullptr is ignored.
  */

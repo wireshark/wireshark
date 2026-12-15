@@ -62,14 +62,6 @@ bool TextMatchCount::count(QTextDocument *doc, const QString &text, bool use_reg
     return true;
 }
 
-void TextMatchCount::setPositions(const QVector<int> &positions)
-{
-    key_.clear();
-    positions_ = positions;
-    ends_.clear();
-    counted_ = true;
-}
-
 void TextMatchCount::clear()
 {
     key_.clear();

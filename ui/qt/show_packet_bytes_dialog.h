@@ -114,11 +114,6 @@ private slots:
     void on_cbShowAs_currentIndexChanged(int idx);
 
     /**
-     * @brief Finds the next match when the Find button is clicked.
-     */
-    void on_bFind_clicked();
-
-    /**
      * @brief Closes the dialog when the Cancel/Close button is activated.
      */
     void on_buttonBox_rejected();
@@ -130,13 +125,6 @@ private slots:
      * @param end   End index of the selected byte range (inclusive).
      */
     void showSelected(int start, int end);
-
-    /**
-     * @brief Switches the find mode between plain-text and regular-expression search.
-     * @param use_regex @c true to enable regex find; @c false for plain-text.
-     */
-    void useRegexFind(bool use_regex);
-
 
     /** @brief Opens the context-sensitive help page for this dialog. */
     void helpButton();
@@ -228,7 +216,6 @@ private:
     QPushButton *print_button_;  /**< "Print" button in the button box. */
     QPushButton *copy_button_;   /**< "Copy" button in the button box. */
     QPushButton *save_as_button_;/**< "Save As" button in the button box. */
-    bool        use_regex_find_; /**< @c true when regex mode is active for the find operation. */
     TextFinder  *text_finder_;   /**< Finds text in the display widget. */
     int         start_;          /**< Current start byte offset within field_bytes_. */
     int         end_;            /**< Current end byte offset within field_bytes_ (inclusive). */

@@ -14,6 +14,7 @@
 #include "main_application.h"
 
 #include <QAbstractItemModel>
+#include <QItemSelectionModel>
 #include <QRegularExpression>
 
 InPacketSearch::InPacketSearch(ProtoTree *tree, QObject *parent) :
@@ -23,6 +24,10 @@ InPacketSearch::InPacketSearch(ProtoTree *tree, QObject *parent) :
     highlight_enabled_(false),
     regex_invalid_(false)
 {
+    if (proto_tree_ && proto_tree_->selectionModel()) {
+        connect(proto_tree_->selectionModel(), &QItemSelectionModel::currentChanged,
+                this, [this](const QModelIndex &current) { currentItemChanged(current); });
+    }
 }
 
 void InPacketSearch::installDelegate()
@@ -127,7 +132,11 @@ void InPacketSearch::findNext()
     if (matches_.isEmpty()) {
         return;
     }
-    current_match_ = static_cast<qsizetype>((current_match_ + 1) % matches_.size());
+    if (current_match_ < 0) {
+        current_match_ = nextMatchFrom(proto_tree_->currentIndex(), false);
+    } else {
+        current_match_ = static_cast<qsizetype>((current_match_ + 1) % matches_.size());
+    }
     navigateTo(current_match_);
     emit matchesChanged();
     proto_tree_->viewport()->update();
@@ -138,10 +147,61 @@ void InPacketSearch::findPrevious()
     if (matches_.isEmpty()) {
         return;
     }
-    current_match_ = static_cast<qsizetype>((current_match_ - 1 + matches_.size()) % matches_.size());
+    if (current_match_ < 0) {
+        current_match_ = nextMatchFrom(proto_tree_->currentIndex(), true);
+    } else {
+        current_match_ = static_cast<qsizetype>((current_match_ - 1 + matches_.size()) % matches_.size());
+    }
     navigateTo(current_match_);
     emit matchesChanged();
     proto_tree_->viewport()->update();
+}
+
+void InPacketSearch::currentItemChanged(const QModelIndex &current)
+{
+    // Selecting a match makes it the current one; selecting another item
+    // leaves no current match, as moving the cursor in a text finder does.
+    const qsizetype match = matches_.indexOf(current.siblingAtColumn(0));
+    if (matches_.isEmpty() || match == current_match_) {
+        return;
+    }
+    current_match_ = match;
+    emit matchesChanged();
+    proto_tree_->viewport()->update();
+}
+
+// Rows from the root down to @p index.
+static QList<int> rowPath(QModelIndex index)
+{
+    QList<int> path;
+    for (; index.isValid(); index = index.parent()) {
+        path.prepend(index.row());
+    }
+    return path;
+}
+
+qsizetype InPacketSearch::nextMatchFrom(const QModelIndex &from, bool backward) const
+{
+    // The matches are in tree order. Find the first one after @p from, or
+    // the last one before it, wrapping around.
+    if (!from.isValid()) {
+        return backward ? matches_.size() - 1 : 0;
+    }
+    const QList<int> from_path = rowPath(from);
+    if (backward) {
+        for (qsizetype i = matches_.size() - 1; i >= 0; --i) {
+            if (rowPath(matches_.at(i)) < from_path) {
+                return i;
+            }
+        }
+        return matches_.size() - 1;
+    }
+    for (qsizetype i = 0; i < matches_.size(); ++i) {
+        if (from_path < rowPath(matches_.at(i))) {
+            return i;
+        }
+    }
+    return 0;
 }
 
 void InPacketSearch::collectIndices(const QModelIndex &parent, QList<QModelIndex> &out)
@@ -200,4 +260,15 @@ void InPacketSearch::expandParents(const QModelIndex &index)
     for (const QModelIndex &p : parents) {
         proto_tree_->expand(p);
     }
+}
+
+QString InPacketSearch::countText() const
+{
+    if (matches_.isEmpty()) {
+        return tr("Not found");
+    }
+    if (current_match_ < 0) {
+        return tr("%n match(es)", "", static_cast<int>(matches_.size()));
+    }
+    return tr("%1 of %2").arg(current_match_ + 1).arg(matches_.size());
 }

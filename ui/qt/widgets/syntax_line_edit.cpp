@@ -406,7 +406,9 @@ void SyntaxLineEdit::paintEvent(QPaintEvent *event)
 {
     QStyleOptionFrame opt;
     initStyleOption(&opt);
-    QRect cr = style()->subElementRect(QStyle::SE_LineEditContents, &opt, this);
+    // Leave out the text margins, which hold buttons inside the field.
+    QRect cr = style()->subElementRect(QStyle::SE_LineEditContents, &opt, this)
+                   .marginsRemoved(textMargins());
 
     QLineEdit::paintEvent(event);
 

@@ -18,15 +18,17 @@
 #include <epan/cfile.h>
 
 #include <QByteArray>
-#include <QCheckBox>
-#include <QComboBox>
 #include <QElapsedTimer>
 #include <QList>
 #include <QTimer>
 #include <QVector>
 
+class FindFieldControls;
 class InPacketSearch;
-class MatchCountLabel;
+class QAction;
+class QActionGroup;
+class QMenu;
+class QToolButton;
 
 namespace Ui {
 class SearchFrame;
@@ -139,13 +141,24 @@ protected:
     void updateWidgets();
 
     /**
-     * @brief Returns the "Search In" combo box widget for use by subclasses or tests.
-     * @return Pointer to the searchInComboBox widget.
+     * @brief Returns the "Search in" menu choices: packet list, packet
+     *        details and packet bytes.
      */
-    QComboBox *searchInComboBox() const;
+    QList<QAction *> searchInActions() const;
 
-    /** @brief Returns the "Find in selected Packet" checkbox. */
-    QCheckBox *inPacketCheckBox() const;
+    /**
+     * @brief Returns the text shown below the name in the "Search in"
+     *        button tooltip.
+     */
+    virtual QString searchInDescription() const;
+
+    /**
+     * @brief Shows the current choices on the menu buttons.
+     */
+    void updateMenuButtons();
+
+    /** @brief Sets the name and tooltip description of "Find in selected packet". */
+    void setInPacketText(const QString &text, const QString &description);
 
     bool eventFilter(QObject *obj, QEvent *event) override;
 
@@ -179,14 +192,41 @@ private:
     void refreshInPacketSearchForSelectedFrame();
 
     /**
-     * @brief Current search type (display filter, hex, string, or regex).
+     * @brief Creates the menus and toggles in the search field.
+     */
+    void createOptionControls();
+
+    /**
+     * @brief Sets the texts of the menus and toggles.
+     */
+    void retranslateOptionControls();
+
+    /**
+     * @brief Current search area (packet list, details or bytes).
+     */
+    int searchIn() const;
+
+    /**
+     * @brief Current character set for string searches.
+     */
+    int charSet() const;
+
+    /**
+     * @brief Search type from the "Search for" menu and the regular
+     *        expression toggle (display filter, hex, string, or regex).
+     */
+    int fullSearchType() const;
+
+    /**
+     * @brief Current search type, which is string or regex in in-packet mode.
      */
     int searchTypeIndex() const;
 
     /**
-     * @brief Limit or restore search-type combo items for in-packet mode.
+     * @brief Searches for the next or previous packet that matches.
+     * @param backward @c true to search backward.
      */
-    void configureSearchTypeComboBox(bool in_packet_mode);
+    void searchPackets(bool backward);
 
     /**
      * @brief Update the search field for the current search type.
@@ -198,15 +238,22 @@ private:
      */
     void saveRecentSearchType(int search_type);
 
-    /**
-     * @brief Update the search-type combo tooltip for the highlighted item.
-     */
-    void updateSearchTypeToolTip(int combo_index);
+    /** @brief Gives in-packet mode its own regular expression toggle, set from the full search type. */
+    void enterInPacketRegex();
+
+    /** @brief Restores the regular expression toggle of the full search. */
+    void leaveInPacketRegex();
 
     /**
      * @brief Set Find toolbar syntax tint while in-packet mode is active.
      */
     void updateInPacketSearchSyntax();
+
+    /**
+     * @brief Set the find field tint and tool tip for a regular expression.
+     * @param pattern The regular expression, or empty for no search.
+     */
+    void updateRegexSyntax(const QString &pattern);
 
     /**
      * @brief Show the find-in-packet match count in the search field.
@@ -242,14 +289,21 @@ private:
     QString          regex_error_; /**< Human-readable error from the last failed regex compilation. */
     bool             searching_;   /**< A search is running. */
     QString          in_packet_last_pattern_; /**< Last in-packet search pattern (Enter navigation). */
-    QString          full_search_type_tooltip_; /**< Tooltip for all search types. */
-    QString          in_packet_string_tooltip_; /**< In-packet string search tooltip. */
-    QString          in_packet_regex_tooltip_; /**< In-packet regex search tooltip. */
+    int              full_search_regex_ = -1; /**< Regular expression toggle of the full search while in-packet mode has its own; -1 outside in-packet mode. */
     bool             packet_selected_; /**< Exactly one packet is selected in the list. */
     int              selected_frame_; /**< Selected frame number, or -1. */
     int              last_searched_frame_; /**< Frame last searched in-packet, or -1. */
-    int              saved_full_search_type_; /**< Search type before in-packet mode. */
-    MatchCountLabel *match_count_label_; /**< Match count in the search field. */
+    FindFieldControls *controls_;    /**< Menus, toggles and match count in the search field. */
+    QMenu           *char_set_menu_;    /**< Character set submenu of "Search for". */
+    QActionGroup    *search_in_group_;  /**< Packet list, details or bytes. */
+    QActionGroup    *search_for_group_; /**< Display filter, hex value or string. */
+    QActionGroup    *char_set_group_;   /**< Narrow and wide, narrow or wide characters. */
+    QToolButton     *search_in_button_;
+    QToolButton     *search_for_button_;
+    QAction         *case_action_;      /**< Match case. */
+    QAction         *regex_action_;     /**< Regular expression. */
+    QAction         *multiple_action_;  /**< Multiple occurrences. */
+    QAction         *in_packet_action_; /**< Find in the selected packet. */
     QTimer          *count_timer_;   /**< Runs the match count in time slices. */
     QElapsedTimer    count_update_;  /**< Time since the match count was last shown. */
     QString          count_key_;     /**< Search counted, or empty when there is no count. */
@@ -262,57 +316,29 @@ private:
 
 private slots:
     /**
-     * @brief Updates visible controls when the "Search In" selection changes
-     *        (packet list, packet details, or packet bytes).
-     * @param idx New combo-box index.
-     */
-    void on_searchInComboBox_currentIndexChanged(int idx);
-
-    /**
-     * @brief Updates the character encoding used for string searches.
-     * @param idx New combo-box index.
-     */
-    void on_charEncodingComboBox_currentIndexChanged(int idx);
-
-    /**
-     * @brief Toggles case-sensitive matching and re-validates the current expression.
-     * @param checked @c true for case-sensitive; @c false for case-insensitive.
-     */
-    void on_caseCheckBox_toggled(bool checked);
-
-    /**
-     * @brief Switches the search type (display filter, hex, string, regex) and
-     *        updates visible controls and expression validation accordingly.
-     * @param idx New combo-box index.
-     */
-    void on_searchTypeComboBox_currentIndexChanged(int idx);
-
-    /**
-     * @brief Recompiles the regex (if applicable) and updates the Find button
-     *        state as the user types in the search field.
+     * @brief Recompiles the regex (if applicable) and updates the buttons
+     *        and the field as the user types in the search field.
      */
     void on_searchLineEdit_textChanged(const QString &);
 
     /**
-     * @brief Toggles the search direction between forward and backward.
-     * @param checked @c true for backward search; @c false for forward.
+     * @brief Applies a changed search area, search type or character set.
      */
-    void on_dirCheckBox_toggled(bool checked);
+    void searchOptionChanged();
 
     /**
-     * @brief Toggles whether all matches are highlighted simultaneously.
-     * @param checked @c true to highlight all matches; @c false for single-match mode.
+     * @brief Applies a changed match case or regular expression toggle.
      */
-    void on_multipleCheckBox_toggled(bool checked);
+    void matchOptionToggled();
 
     /**
      * @brief Toggles in-packet search mode (search current packet proto tree).
-     * @param checked Checked state of the checkbox.
+     * @param checked Checked state of the toggle.
      */
-    void inPacketCheckBoxToggled(bool checked);
+    void inPacketToggled(bool checked);
 
     /**
-     * @brief Called when application focus changes so the checkbox can update.
+     * @brief Called when application focus changes so the toggles can update.
      */
     void onApplicationFocusChanged(QWidget *old, QWidget *now);
 
@@ -327,7 +353,7 @@ private slots:
     void captureEvent(CaptureEvent e);
 
     /**
-     * @brief Executes a search in the current direction using the current criteria.
+     * @brief Searches for the next packet that matches.
      */
     void executeSearch();
 };

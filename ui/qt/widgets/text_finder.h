@@ -20,19 +20,20 @@
 
 #include <functional>
 
-class MatchCountLabel;
-class QAbstractButton;
+class FindFieldControls;
 class QAbstractScrollArea;
+class QAction;
 class QLineEdit;
 class QPlainTextEdit;
+class QPushButton;
 class QTimer;
 
 /**
  * @brief Finds text in a QPlainTextEdit or QTextEdit from a find field.
  *
  * Searches as the find text is typed, moves between matches with Enter
- * and Shift+Enter, highlights every match, and shows the match count in
- * the find field.
+ * and Shift+Enter, clears the find text with Esc, highlights every match,
+ * and shows the match count and the match option toggles in the find field.
  */
 class TextFinder : public QObject
 {
@@ -44,13 +45,14 @@ public:
 
     /**
      * @brief Creates a finder for the text in @a text_edit.
+     * The Find previous and Find next buttons get their icons, tool tips
+     * and names, and are enabled while there is something to find.
      * @param text_edit A QPlainTextEdit or QTextEdit, or nullptr.
      * @param find_edit The find field; also the parent of the finder.
-     * @param case_button The case sensitive check box, or nullptr to always
-     *        match case.
+     * @param previous The Find previous button.
+     * @param next The Find next button.
      */
-    TextFinder(QAbstractScrollArea *text_edit, QLineEdit *find_edit,
-               QAbstractButton *case_button = nullptr);
+    TextFinder(QAbstractScrollArea *text_edit, QLineEdit *find_edit, QPushButton *previous, QPushButton *next);
 
     /**
      * @brief Sets the text edit to search, a QPlainTextEdit or QTextEdit,
@@ -60,10 +62,12 @@ public:
     void setTextEdit(QAbstractScrollArea *text_edit);
 
     /**
-     * @brief Sets whether the find text is a regular expression.
-     * @param use_regex @c true for a regular expression.
+     * @brief Finds the next match at or after a position.
+     * @param from The position to search from.
+     * @return The match, or a null cursor if there is no match or the
+     *         find text is not a valid regular expression.
      */
-    void setUseRegex(bool use_regex);
+    QTextCursor findMatch(const QTextCursor &from) const;
 
     /**
      * @brief Sets how the match highlights are applied to the text edit,
@@ -100,19 +104,23 @@ private:
     QPointer<QPlainTextEdit> plain_edit_;
     QPointer<QTextEdit> rich_edit_;
     QPointer<QLineEdit> find_edit_;
-    QPointer<QAbstractButton> case_button_;
-    MatchCountLabel *match_count_label_;
+    QPushButton *previous_button_;
+    QPushButton *next_button_;
+    FindFieldControls *controls_;
+    QAction *case_action_;
+    QAction *whole_word_action_;
+    QAction *regex_action_;
     TextMatchCount match_count_;
     SelectionsFunction selections_function_;
     QTimer *live_timer_;    /**< Starts a search after typing stops. */
     QTimer *refresh_timer_; /**< Recounts after the text changes. */
-    QString tool_tip_;      /**< The find field's own tool tip. */
-    bool use_regex_;
+    bool find_text_valid_;  /**< False for an invalid regular expression. */
 
     QTextDocument *document() const;
     QTextCursor textCursor() const;
     void setTextCursor(const QTextCursor &cursor);
     QTextDocument::FindFlags findFlags() const;
+    bool useRegex() const;
     bool validateRegex();
     bool liveSearchAllowed() const;
     QTextCursor findFrom(const QTextCursor &from, QTextDocument::FindFlags flags) const;
@@ -120,6 +128,8 @@ private:
     void count();
     void clearMatches();
     void setSelections(const QList<QTextEdit::ExtraSelection> &selections);
+    void updateButtons();
+    void retranslate();
 };
 
 #endif // TEXT_FINDER_H

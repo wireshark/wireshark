@@ -217,6 +217,9 @@ void ZoomScaling::scaleMacControlSizes(QWidget *parent)
 
     const QList<QWidget *> children = parent->findChildren<QWidget *>();
     for (QWidget *child : children) {
+        if (child->isWindow()) {
+            continue;
+        }
         bool keep = false;
         for (QWidget *w = child; w && w != parent; w = w->parentWidget()) {
             if (w->property(mac_regular_size_property).toBool()) {
@@ -270,8 +273,9 @@ void ZoomScaling::alignMacRowHeights(QWidget *container)
                 layouts.append(item->layout());
                 continue;
             }
+            // A nested accordion frame holds rows of its own.
             QWidget *widget = item->widget();
-            if (!widget)
+            if (!widget || widget->inherits("AccordionFrame"))
                 continue;
             if (widget->property(mac_row_height_property).toBool()) {
                 widget->setMinimumHeight(0);

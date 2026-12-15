@@ -65,8 +65,12 @@ protected:
      * @param event The key press event.
      */
     void keyPressEvent(QKeyEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
+    /** @brief Sets the texts that the code sets, for a language change. */
+    void retranslate();
+
     /** @brief Qt Designer-generated UI members. */
     Ui::LuaDebuggerFindFrame *ui_;
 
@@ -95,7 +99,7 @@ private:
 
     /**
      * @brief Checks whether the editor's current selection matches the find text.
-     * @return True if the selection equals the current find text (respecting match options).
+     * @return True if the selection is a whole match of the find text, with the current match options.
      */
     bool selectionMatchesFind() const;
 
@@ -104,17 +108,19 @@ private:
      */
     void replaceAll();
 
+    /**
+     * @brief Shows or hides the replace row.
+     * @param visible true to show the replace field and buttons.
+     */
+    void setReplaceVisible(bool visible);
+
+    /**
+     * @brief Gives the columns around the find and replace fields the same
+     *        widths, so the fields line up.
+     */
+    void alignColumns();
+
 private slots:
-    /**
-     * @brief Handles the Find Next button click, advancing to the next match.
-     */
-    void on_findNextButton_clicked();
-
-    /**
-     * @brief Handles the Find Previous button click, retreating to the previous match.
-     */
-    void on_findPreviousButton_clicked();
-
     /**
      * @brief Handles the Replace button click, replacing the current match and advancing.
      */
