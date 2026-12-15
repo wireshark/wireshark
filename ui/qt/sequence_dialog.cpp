@@ -33,6 +33,7 @@
 #include <QDir>
 #include <QFontMetrics>
 #include <QPoint>
+#include <QTextDocument>
 
 // To do:
 // - Resize the Time and Comment axis as well?
@@ -265,7 +266,8 @@ bool SequenceDialog::event(QEvent *event)
         QHelpEvent *helpEvent = static_cast<QHelpEvent *>(event);
         seq_analysis_item_t *sai = seq_diagram_->itemForPosY(helpEvent->pos().y());
         if (sai && seq_diagram_->inComment(helpEvent->pos()) && (sai->comment != seq_diagram_->elidedComment(sai->comment))) {
-            QToolTip::showText(helpEvent->globalPos(), sai->comment);
+            // The comment comes from packet data; don't let the tooltip treat it as rich text.
+            QToolTip::showText(helpEvent->globalPos(), Qt::convertFromPlainText(QString::fromUtf8(sai->comment), Qt::WhiteSpaceNormal));
         } else {
             QToolTip::hideText();
             event->ignore();
