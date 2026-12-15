@@ -29,6 +29,7 @@
 class QAction;
 class QFont;
 class QRect;
+class QTextEdit;
 
 #ifdef __cplusplus
 extern "C" {
@@ -194,6 +195,21 @@ QString html_escape(const QString plain_string);
  * @param font The font to smooth.
  */
 void smooth_font_size(QFont &font);
+
+/**
+ * Prevent a text edit (or text browser) from loading external resources
+ * such as images referenced by its HTML content.
+ *
+ * Qt resolves resource URLs through QFile, which can open UNC
+ * connections that might leak NTLM credentials. Use this on any widget
+ * that renders HTML derived from untrusted data, such as capture file
+ * contents. This restricts paths to resources embedded in the
+ * application (the ":" and "qrc" schemes). The document's default font
+ * and style sheet are preserved.
+ *
+ * @param text_edit The widget to restrict. Must not be null.
+ */
+void restrict_text_resources(QTextEdit *text_edit);
 
 /**
  * Compare the text of two QActions. Useful for passing to std::sort.

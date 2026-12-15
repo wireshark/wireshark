@@ -35,6 +35,8 @@
 #include <QProcess>
 #include <QUrl>
 #include <QScreen>
+#include <QTextDocument>
+#include <QTextEdit>
 
 #if defined(Q_OS_MAC)
 #include <ui/macosx/cocoa_bridge.h>
@@ -196,6 +198,36 @@ void smooth_font_size(QFont &font) {
         }
         last_size = cur_size;
     }
+}
+
+namespace {
+// A QTextDocument that refuses to load anything that isn't embedded in
+// the application.
+class LocalResourceTextDocument : public QTextDocument
+{
+public:
+    explicit LocalResourceTextDocument(QObject *parent = nullptr) : QTextDocument(parent) {}
+
+protected:
+    QVariant loadResource(int type, const QUrl &name) override
+    {
+        if (name.scheme() == QLatin1String("qrc") ||
+            name.toString().startsWith(QLatin1Char(':'))) {
+            return QTextDocument::loadResource(type, name);
+        }
+        return QVariant();
+    }
+};
+} // namespace
+
+void restrict_text_resources(QTextEdit *text_edit)
+{
+    QTextDocument *old_doc = text_edit->document();
+    LocalResourceTextDocument *new_doc = new LocalResourceTextDocument(text_edit);
+    new_doc->setDefaultFont(old_doc->defaultFont());
+    new_doc->setDefaultStyleSheet(old_doc->defaultStyleSheet());
+    new_doc->setDocumentMargin(old_doc->documentMargin());
+    text_edit->setDocument(new_doc);
 }
 
 bool qActionLessThan(const QAction * a1, const QAction * a2) {

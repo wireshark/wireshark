@@ -48,6 +48,7 @@ GsmMapSummaryDialog::GsmMapSummaryDialog(QWidget &parent, CaptureFile &capture_f
     ui(new Ui::GsmMapSummaryDialog)
 {
     ui->setupUi(this);
+    restrict_text_resources(ui->summaryTextEdit);
 
     setWindowSubtitle(tr("GSM MAP Summary"));
     updateWidgets();

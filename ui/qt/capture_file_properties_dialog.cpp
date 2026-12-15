@@ -41,6 +41,7 @@ CaptureFilePropertiesDialog::CaptureFilePropertiesDialog(QWidget &parent, Captur
     ui->setupUi(this);
     loadGeometry(parent.width() * 2 / 3, parent.height());
 
+    restrict_text_resources(ui->detailsTextEdit);
     ui->detailsTextEdit->setAcceptRichText(true);
 
     QPushButton *button = ui->buttonBox->button(QDialogButtonBox::Reset);
