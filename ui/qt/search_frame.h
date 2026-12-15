@@ -18,6 +18,7 @@
 #include <epan/cfile.h>
 
 #include <QByteArray>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QList>
@@ -142,6 +143,9 @@ protected:
      * @return Pointer to the searchInComboBox widget.
      */
     QComboBox *searchInComboBox() const;
+
+    /** @brief Returns the "Find in selected Packet" checkbox. */
+    QCheckBox *inPacketCheckBox() const;
 
     bool eventFilter(QObject *obj, QEvent *event) override;
 

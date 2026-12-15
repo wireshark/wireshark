@@ -13,6 +13,24 @@
 StratosharkSearchFrame::StratosharkSearchFrame(QWidget *parent) :
     SearchFrame(parent)
 {
+    retranslateSearchIn();
+    updateWidgets();
+}
+
+StratosharkSearchFrame::~StratosharkSearchFrame()
+{
+}
+
+void StratosharkSearchFrame::changeEvent(QEvent *event)
+{
+    SearchFrame::changeEvent(event);
+    if (event && event->type() == QEvent::LanguageChange) {
+        retranslateSearchIn();
+    }
+}
+
+void StratosharkSearchFrame::retranslateSearchIn()
+{
     searchInComboBox()->setItemText(0, tr("Event List"));
     searchInComboBox()->setItemText(1, tr("Event Details"));
     searchInComboBox()->setItemText(2, tr("Event Bytes"));
@@ -21,10 +39,6 @@ StratosharkSearchFrame::StratosharkSearchFrame(QWidget *parent) :
                                             "decoded event display labels (tree view pane) or the "
                                             "ASCII-converted event data (hex view pane).</p>"
                                             "</body></html>"));
-
-    updateWidgets();
-}
-
-StratosharkSearchFrame::~StratosharkSearchFrame()
-{
+    inPacketCheckBox()->setText(tr("Find in selected Event"));
+    inPacketCheckBox()->setToolTip(tr("Search the selected event details tree"));
 }

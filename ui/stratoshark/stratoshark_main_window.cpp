@@ -57,6 +57,7 @@ DIAG_ON(frame-larger-than=)
 #include "follow_stream_action.h"
 #include "funnel_statistics.h"
 #include "import_text_dialog.h"
+#include "in_packet_search.h"
 #include "interface_toolbar.h"
 #include "packet_list.h"
 #include <ui/qt/widgets/packet_list_pane.h>
@@ -560,6 +561,10 @@ StratosharkMainWindow::StratosharkMainWindow(QWidget *parent) :
 
     proto_tree_ = new ProtoTree(&master_split_);
     proto_tree_->installEventFilter(this);
+
+    InPacketSearch *in_packet_search = new InPacketSearch(proto_tree_, this);
+    in_packet_search->installDelegate();
+    main_ui_->searchFrame->setInPacketSearch(in_packet_search);
 
     packet_list_->setProtoTree(proto_tree_);
     packet_list_->setProfileSwitcher(profile_switcher_);

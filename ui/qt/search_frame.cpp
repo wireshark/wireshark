@@ -145,6 +145,11 @@ QComboBox* SearchFrame::searchInComboBox() const
     return sf_ui_->searchInComboBox;
 }
 
+QCheckBox *SearchFrame::inPacketCheckBox() const
+{
+    return sf_ui_->inPacketCheckBox;
+}
+
 void SearchFrame::setInPacketSearch(InPacketSearch *search)
 {
     in_packet_search_ = search;
@@ -239,14 +244,11 @@ void SearchFrame::findNext()
         }
         if (in_packet_search_->matchCount() == 0
                 || last_searched_frame_ != selected_frame_) {
+            // A new search already selects the first match.
             if (!sf_ui_->searchLineEdit->text().isEmpty()) {
                 executeInPacketSearch();
-                if (in_packet_search_->matchCount() == 0) {
-                    return;
-                }
-            } else {
-                return;
             }
+            return;
         }
         in_packet_search_->findNext();
         return;
