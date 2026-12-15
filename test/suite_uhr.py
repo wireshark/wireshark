@@ -226,6 +226,31 @@ def test_short_action_headers(decode, body):
     assert decode(b'', ['wlan.uhr.truncated'], frames=[header + body])[0][0]
 
 
+@pytest.mark.parametrize('body,raw,short', [
+    (b'\x2b\x00\x07', '07', True),
+    (b'\x2b\xff\xaa\xbb', 'aabb', False),
+    (b'\x2b\x01\x07\x01\x02\xcc', 'cc', False)])
+def test_action_undecoded_bytes(decode, body, raw, short):
+    header = b'\xd0\0' + management(b'')[2:24]
+    row = decode(b'', ['wlan.fixed.category_code', 'wlan.uhr.undecoded',
+        'wlan.uhr.truncated'], frames=[header + body])[0]
+    assert row[0] == '43'
+    assert row[1].replace(':', '') == raw
+    assert bool(row[2]) == short
+
+
+@pytest.mark.parametrize('extension,body,raw', [
+    (151, b'\x00\x02\xaa\xbb', 'aabb'),
+    (151, struct.pack('<HI', 0x0400, 1 << 27) + b'\xcc', 'cc'),
+    (152, b'\x00\x04' + b'\0' * 9 + b'\xdd\xee', 'ddee'),
+    (152, b'\x00\x04' + b'\0' * 9 + b'\x08\0\0\xaa\xbb', 'aabb')])
+def test_incomplete_parameter_preserves_tail(decode, extension, body, raw):
+    row = decode(ie(extension, body) + ie(151, b'\x02\0'), [
+        'wlan.uhr.undecoded', 'wlan.uhr.truncated', 'wlan.uhr.operation.npca_ena'])[0]
+    assert row[0].replace(':', '') == raw
+    assert row[1] and row[2].split(',')[-1] == '1'
+
+
 def test_reserved_control_preserves_tail(decode):
     row = decode(ie(151, struct.pack('<H', 0x2402) + b'\xaa' * 6), [
         'wlan.uhr.undecoded', 'wlan.uhr.npca.primary_chan', 'wlan.uhr.undecoded_data'])[0]
