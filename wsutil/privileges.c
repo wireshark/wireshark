@@ -142,6 +142,32 @@ init_process_policies(void)
 	init_process_policies_called = true;
 }
 
+#ifdef __HAIKU__
+/*
+ * Haiku is intended to be single-user, and the user ID of
+ * the one-and-only-one user, named "user", is 0.
+ *
+ * And, yes, that means you have root-level privileges.
+ *
+ * So nothing is running with elevated privileges, given that you start
+ * out at the top of the tower.
+ */
+bool
+started_with_special_privs(void)
+{
+	return false;
+}
+
+bool
+running_with_special_privs(void)
+{
+	return false;
+}
+#else /* __HAIKU__ */
+/*
+ * UN*Xes and anything else on which we run.
+ */
+
 /*
  * "Started with special privileges" means "started out set-UID or set-GID",
  * or run as the root user or group.
@@ -189,6 +215,7 @@ running_with_special_privs(void)
 #endif
 	return false;
 }
+#endif /* __HAIKU__ */
 
 /*
  * Permanently relinquish  set-UID and set-GID privileges.
