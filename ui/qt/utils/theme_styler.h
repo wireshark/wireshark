@@ -234,6 +234,30 @@ public:
      */
     static QString buttonStyleSheet(const QString &objectname, const QColor &baseColor);
 
+    /** The states of a flat tool button that have a fill. */
+    enum class ToolButtonState {
+        Checked,        /**< Checked, in the key window. */
+        CheckedInactive, /**< Checked, in another window or disabled. */
+        Hovered,        /**< Hovered and not checked. */
+        Pressed         /**< Pressed and not checked. */
+    };
+
+    /**
+     * Fill of a flat tool button, as in a macOS toolbar: the text color,
+     * translucent. A checked button is stronger in dark mode, where the
+     * macOS style's own fill is too faint, and a little lighter in another
+     * window.
+     *
+     * @param background The surface behind the button.
+     * @param text       The text color on that surface.
+     * @param state      The button state.
+     * @return The fill, with alpha.
+     */
+    static QColor toolButtonFill(const QColor &background, const QColor &text, ToolButtonState state);
+
+    /** Corner radius of a flat tool button fill, as in QMacStyle CC_ToolButton. */
+    static constexpr qreal toolButtonRadius = 4.0;
+
 protected:
     /**
      * On macOS, repaint the other top toolbars of a unified main window

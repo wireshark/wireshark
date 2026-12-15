@@ -243,6 +243,24 @@ static bool macToolButtonLacksMenuArrow(const QStyleOptionToolButton *tb)
             && (tb->toolButtonStyle == Qt::ToolButtonTextOnly || tb->icon.isNull());
 }
 
+// @p icon drawn in white, for a push button label drawn in white.
+static QIcon whiteButtonIcon(const QStyleOptionButton *button, const QWidget *widget)
+{
+    const qreal dpr = widget ? widget->devicePixelRatioF() : qApp->devicePixelRatio();
+    const QIcon::State state = (button->state & QStyle::State_On) ? QIcon::On : QIcon::Off;
+    QPixmap pixmap = button->icon.pixmap(button->iconSize, dpr, QIcon::Normal, state);
+    QPainter painter(&pixmap);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    painter.fillRect(pixmap.rect(), Qt::white);
+    painter.end();
+    QIcon icon;
+    for (QIcon::Mode icon_mode : { QIcon::Normal, QIcon::Active, QIcon::Selected, QIcon::Disabled }) {
+        icon.addPixmap(pixmap, icon_mode, QIcon::Off);
+        icon.addPixmap(pixmap, icon_mode, QIcon::On);
+    }
+    return icon;
+}
+
 // Distance from the left edge of a menu item to its text in the macOS
 // style, whatever the font (CE_MenuItem in qmacstyle_mac.mm).
 static const int macMenuItemTextIndent = 18;
@@ -645,27 +663,41 @@ void ThemeStyler::drawControl(ControlElement element, const QStyleOption *option
     // The label color of QMacStyle's CE_PushButtonLabel depends on the
     // accent state its own bevel code records in a private pointer, which
     // is never updated for the buttons drawn above. Set the final color
-    // here from the option alone, with QMacStyle's rules.
-    if (element == CE_PushButtonLabel && option && painter && widget) {
+    // here from the option alone, with QMacStyle's rules. An icon on a
+    // label drawn in white is drawn in white too, at any bezel height.
+    if (element == CE_PushButtonLabel && option && painter && widget
+            && baseStyleName() == QLatin1String("macos")) {
         const QStyleOptionButton *btn = qstyleoption_cast<const QStyleOptionButton *>(option);
         if (btn) {
             // The label option carries the contents rect; judge the button.
             QStyleOptionButton buttonOpt = *btn;
             buttonOpt.rect = widget->rect();
-            if (takesFlexibleBezel(&buttonOpt, widget)) {
+            const bool flexible = takesFlexibleBezel(&buttonOpt, widget);
+            const NativePushButton::BezelState state = flexibleBezelState(btn);
+            const bool menu = btn->features & QStyleOptionButton::HasMenu;
+            const bool emphasized = pushButtonEmphasized(btn);
+            // QMacStyle's gray button rule: black on a light enabled
+            // non-accent bezel. Same color scheme test as QMacStyle.
+            const bool lightMode = QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Dark;
+            const bool black_label = flexible && state.enabled && lightMode && !emphasized;
+            // White label on the accent fill or a pressed bezel, as
+            // QMacStyle does for its rounded push button; menu buttons
+            // are never whitened. At the native bezel height only the
+            // accent fill is.
+            const bool white_label = !menu && !black_label
+                    && ((state.enabled && state.highlighted) || (flexible && state.pressed));
+            const bool white_icon = white_label && !btn->icon.isNull();
+            if (flexible || white_icon) {
                 QStyleOptionButton labelOpt = *btn;
-                const NativePushButton::BezelState state = flexibleBezelState(btn);
-                const bool emphasized = pushButtonEmphasized(btn);
-                // White label on the accent fill or a pressed bezel, as
-                // QMacStyle does for its rounded push button; menu buttons
-                // are never whitened.
-                if (!(btn->features & QStyleOptionButton::HasMenu)
-                        && (state.pressed || (state.enabled && state.highlighted)))
+                if (white_icon)
+                    labelOpt.icon = whiteButtonIcon(btn, widget);
+                if (!flexible) {
+                    QProxyStyle::drawControl(element, &labelOpt, painter, widget);
+                    return;
+                }
+                if (white_label)
                     labelOpt.palette.setColor(QPalette::ButtonText, Qt::white);
-                // QMacStyle's gray button rule: black on a light enabled
-                // non-accent bezel. Same color scheme test as QMacStyle.
-                const bool lightMode = QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Dark;
-                if (state.enabled && lightMode && !emphasized)
+                if (black_label)
                     labelOpt.palette.setColor(QPalette::ButtonText, Qt::black);
                 // QMacStyle forces black on a light button it does not
                 // consider default and that is not checked. Mark an
@@ -766,6 +798,20 @@ void ThemeStyler::drawControl(ControlElement element, const QStyleOption *option
     }
 #endif // Q_OS_WIN
 
+    // The Fusion style draws the check indicator of a pressed menu item
+    // in the icon column, so it shows behind the icon. A checked item
+    // with an icon shows its state with a frame around the icon instead,
+    // so draw it as not pressed.
+    if (element == CE_MenuItem && baseStyleName() == QLatin1String("fusion")) {
+        const QStyleOptionMenuItem *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
+        if (mi && !mi->icon.isNull() && (mi->state & State_Sunken)) {
+            QStyleOptionMenuItem item = *mi;
+            item.state &= ~State_Sunken;
+            QProxyStyle::drawControl(element, &item, painter, widget);
+            return;
+        }
+    }
+
     QProxyStyle::drawControl(element, option, painter, widget);
 }
 
@@ -819,8 +865,7 @@ void ThemeStyler::drawComplexControl(ComplexControl control, const QStyleOptionC
     // than the button, so its bottom corners are cut off square.
     //
     // Fill the button with a translucent window text color first, as a
-    // rect with all four corners rounded: lighter for a checked button,
-    // stronger for a hovered and then a pressed one. Then let the base
+    // rect with all four corners rounded (toolButtonFill()). Then let the base
     // style draw the label on top, with State_On cleared so it skips its
     // own checked background (drawControl() restores it for the label).
     //
@@ -836,27 +881,20 @@ void ThemeStyler::drawComplexControl(ComplexControl control, const QStyleOptionC
         const bool active = (tb->state & State_Enabled)
                 && (tb->state & (State_MouseOver | State_Sunken));
         if (checked || active) {
-            // Corner radius of the macOS style's checked background
-            // (QMacStyle CC_ToolButton, private in qmacstyle_mac.mm).
-            constexpr qreal macToolButtonRadius = 4.0;
-            const bool dark = ColorMath::isDark(tb->palette.color(QPalette::Window));
-            QColor fill = tb->palette.color(QPalette::WindowText);
-            if (checked) {
-                // About the macOS style's own checked fill
-                // (brushForToolButton() in qmacstyle_mac.mm), for the key
-                // window or not.
-                const bool key = widget->window()->isActiveWindow();
-                fill.setAlphaF(dark ? (key ? 0.06f : 0.04f) : (key ? 0.11f : 0.08f));
-            } else {
-                const bool pressed = tb->state & State_Sunken;
-                fill.setAlphaF(pressed ? (dark ? 0.20f : 0.16f) : (dark ? 0.10f : 0.08f));
-            }
+            ToolButtonState state = ToolButtonState::Hovered;
+            if (checked)
+                state = widget->window()->isActiveWindow() ? ToolButtonState::Checked
+                                                           : ToolButtonState::CheckedInactive;
+            else if (tb->state & State_Sunken)
+                state = ToolButtonState::Pressed;
+            const QColor fill = toolButtonFill(tb->palette.color(QPalette::Window),
+                                               tb->palette.color(QPalette::WindowText), state);
 
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, true);
             painter->setPen(Qt::NoPen);
             painter->setBrush(fill);
-            painter->drawRoundedRect(QRectF(tb->rect), macToolButtonRadius, macToolButtonRadius);
+            painter->drawRoundedRect(QRectF(tb->rect), toolButtonRadius, toolButtonRadius);
             painter->restore();
         }
 
@@ -925,6 +963,37 @@ bool ThemeStyler::eventFilter(QObject *watched, QEvent *event)
     }
 #endif
     return QProxyStyle::eventFilter(watched, event);
+}
+
+QColor ThemeStyler::toolButtonFill(const QColor &background, const QColor &text, ToolButtonState state)
+{
+    // The alphas are about those of the macOS style's own checked fill
+    // (brushForToolButton() in qmacstyle_mac.mm), for the key window or
+    // not, and stronger for hover and press. Its checked fills are too
+    // faint to see in dark mode, so they are stronger there, and more so
+    // with high contrast.
+    const bool dark = ColorMath::isDark(background);
+    const bool high = ColorMath::activeRatios().level == ThemeContrast::High;
+
+    qreal alpha = 0.0;
+    switch (state) {
+    case ToolButtonState::Checked:
+        alpha = dark ? (high ? 0.34 : 0.13) : 0.11;
+        break;
+    case ToolButtonState::CheckedInactive:
+        alpha = dark ? (high ? 0.23 : 0.09) : 0.08;
+        break;
+    case ToolButtonState::Hovered:
+        alpha = dark ? 0.10 : 0.08;
+        break;
+    case ToolButtonState::Pressed:
+        alpha = dark ? 0.20 : 0.16;
+        break;
+    }
+
+    QColor fill = text;
+    fill.setAlphaF(static_cast<float>(alpha));
+    return fill;
 }
 
 QString ThemeStyler::buttonStyleSheet(const QString &objectname, const QColor &baseColor)
