@@ -17,6 +17,7 @@
 
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
+#include <epan/dissectors/dissectors-groups.h>
 
 #include <wsutil/array.h>
 #include <wsutil/bits_ctz.h>
@@ -56,17 +57,6 @@
 
 #include <wsutil/crash_info.h>
 #include <wsutil/epochs.h>
-
-static const value_string prot_group_vals[] = {
-    { PROTOCOL_GROUP_NONE,       "" }, /* Not in a group - empty string */
-    { PROTOCOL_GROUP_GAMES,      "Games" },
-    { PROTOCOL_GROUP_BITTORRENT, "BitTorrent" },
-    { PROTOCOL_GROUP_BLUETOOTH,  "Bluetooth" },
-    { PROTOCOL_GROUP_MOBILE_2G_CDMA, "2G/CDMA Mobile Networks" },
-    { PROTOCOL_GROUP_ZIGBEE, "Zigbee " },
-
-    { 0, NULL },
-};
 
 /* Ptvcursor limits */
 #define SUBTREE_ONCE_ALLOCATION_NUMBER 8

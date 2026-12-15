@@ -2347,6 +2347,7 @@ proto_register_ansi_801(void)
 
 dissector_group_info_t proto_reg_group_ansi_801(void)
 {
+	/* Register protocol group: { PROTOCOL_GROUP_MOBILE_2G_CDMA, "2G/CDMA Mobile Networks" } */
 	dissector_group_info_t group_info = { PROTOCOL_GROUP_MOBILE_2G_CDMA, "ansi_801" };
 	return group_info;
 }

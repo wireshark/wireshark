@@ -11,11 +11,12 @@
 #ifndef __DISSECTOR_REGISTER_H__
 #define __DISSECTOR_REGISTER_H__
 
+#include <stdbool.h>
+#include <epan/dissectors/dissectors-groups.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif /* __cplusplus */
-
-#include <stdbool.h>
 
 #ifndef NULL
 #define NULL ((void*)0)

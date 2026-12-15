@@ -19,6 +19,7 @@
 #include <epan/proto.h>
 #include <epan/register.h>
 #include <epan/stat_groups.h>
+#include <epan/dissectors/dissectors-groups.h>
 
 #define ENUM(arg) { #arg, arg }
 

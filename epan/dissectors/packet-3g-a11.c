@@ -26,6 +26,16 @@
  * https://www.3gpp2.org/Public_html/Specs/A.S0022-0_v2.0_100426.pdf
  *
  * https://web.archive.org/web/20070812071100/http://3gpp2.org:80/Public_html/specs/A.S0017-0_v2.0.pdf
+ *
+ * The CDMA2000 A11 protocol is the control-plane signaling interface between the Packet Control Function (PCF)
+ * and the Packet Data Serving Node (PDSN). Standardized under 3GPP2 Interoperability Specifications (IOS / TIA-2001),
+ * it sets up, maintains, and tears down packet data sessions in CDMA2000 1xRTT and 1xEV-DO networks.
+ *
+ *  CDMA2000 A11 protocol is largely obsolete and no longer in mainstream commercial use,
+ * as almost all public CDMA2000 networks worldwide have been shut down in favor of 4G LTE and 5G.
+ *
+ * However, it still exists in a few specialized, niche environments:
+ * https://en.wikipedia.org/wiki/List_of_CDMA2000_networks
  */
 
 #include "config.h"
@@ -36,7 +46,9 @@
 #include <epan/sminmpec.h>
 #include <epan/addr_resolv.h>
 #include <epan/tfs.h>
+#include <wsutil/array.h>
 
+#include "dissectors.h"
 #include "packet-e212.h"
 #include "packet-radius.h"
 
@@ -2693,6 +2705,13 @@ proto_register_a11(void)
 
     expert_a11 = expert_register_protocol(proto_a11);
     expert_register_field_array(expert_a11, ei, array_length(ei));
+}
+
+dissector_group_info_t proto_reg_group_a11(void)
+{
+    /* Register protocol group: { PROTOCOL_GROUP_MOBILE_CDMA2000, "CDMA2000 Mobile Networks"} */
+    dissector_group_info_t group_info = { PROTOCOL_GROUP_MOBILE_CDMA2000, "a11" };
+    return group_info;
 }
 
 void

@@ -11,6 +11,8 @@ add_definitions(
 		${KERBEROS_DEFINITIONS}
 )
 
+include_directories(BEFORE ${CMAKE_BINARY_DIR}/epan ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR})
+
 add_subdirectory(crypt)
 add_subdirectory(dfilter)
 add_subdirectory(dissectors)
@@ -18,6 +20,17 @@ add_subdirectory(ftypes)
 
 if(LUA_FOUND)
 	add_subdirectory(wslua)
+endif()
+
+if(TARGET wiretap)
+	add_dependencies(wiretap generate_dissector_registration)
+endif()
+add_dependencies(crypt generate_dissector_registration)
+add_dependencies(dfilter generate_dissector_registration)
+add_dependencies(dissectors-corba generate_dissector_registration)
+add_dependencies(ftypes generate_dissector_registration)
+if(LUA_FOUND)
+	add_dependencies(wslua generate_dissector_registration)
 endif()
 
 add_custom_command(
@@ -331,6 +344,7 @@ target_link_libraries(epan
 target_include_directories(epan
 	INTERFACE
 		$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}>
+		$<BUILD_INTERFACE:${CMAKE_BINARY_DIR}>
 		$<INSTALL_INTERFACE:${PROJECT_INSTALL_INCLUDEDIR}>
 )
 
@@ -350,7 +364,7 @@ target_include_directories(epan
 		${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-add_dependencies(epan lemon generate_ps_c)
+add_dependencies(epan lemon generate_ps_c generate_dissector_registration)
 
 install(TARGETS epan
 	EXPORT WiresharkTargets
@@ -361,6 +375,11 @@ install(TARGETS epan
 
 install(FILES ${LIBWIRESHARK_PUBLIC_HEADERS}
 	DESTINATION "${PROJECT_INSTALL_INCLUDEDIR}/epan"
+	COMPONENT "Development"
+	EXCLUDE_FROM_ALL
+)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/dissectors/dissectors-groups.h
+	DESTINATION "${PROJECT_INSTALL_INCLUDEDIR}/epan/dissectors"
 	COMPONENT "Development"
 	EXCLUDE_FROM_ALL
 )

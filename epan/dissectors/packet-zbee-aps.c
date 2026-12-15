@@ -2310,6 +2310,7 @@ void proto_register_zbee_aps(void)
 
 dissector_group_info_t proto_reg_group_zbee_aps(void)
 {
+    /* Register protocol group: { PROTOCOL_GROUP_ZIGBEE, "Zigbee " } */
     dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, "zbee_aps" };
     return group_info;
 }
