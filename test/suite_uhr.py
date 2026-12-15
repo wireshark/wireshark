@@ -212,8 +212,10 @@ def test_action_headers(decode, action, type_code):
     header = b'\xd0\0' + management(b'')[2:24]
     body = bytes((43, action, 7, type_code)) + (b'\2' if action == 1 else b'')
     row = decode(b'', ['wlan.uhr.action', 'wlan.uhr.action.dialog_token',
-        'wlan.uhr.action.type', 'wlan.uhr.action.count', 'wlan.uhr.truncated'],
+        'wlan.uhr.action.type', 'wlan.uhr.action.count', 'wlan.uhr.truncated',
+        'wlan.fixed.category_code'],
         frames=[header + body + b'\xaa\xbb'])[0]
+    assert row[-1] == '43'
     assert row[:3] == [str(action), '7', str(type_code)]
     assert row[3] == ('2' if action == 1 else '') and not row[4]
 

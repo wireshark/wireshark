@@ -180,6 +180,9 @@ static uint32_t association_counter;
 /* Treat all Wi-Fi frames as being S1G frames where it is important */
 static bool treat_as_s1g;
 
+/* Public UHR reference layout selected by the user. */
+static int uhr_reference_layout;
+
 /* Table for reassembly of fragments. */
 static reassembly_table wlan_reassembly_table;
 
@@ -755,15 +758,15 @@ static value_string_ext tag_num_vals_ext = VALUE_STRING_EXT_INIT(ie_tag_num_vals
 #define ETAG_AID_BITMAP                                 134
 #define ETAG_BANDWIDTH_INDICATION                       135
 #define ETAG_NONAP_STA_REGULATORY_CONNECT               137
-#define ETAG_UHR_OPERATION                                     151
-#define ETAG_UHR_CAPABILITIES                                  152
-#define ETAG_MACP                                              153
-#define ETAG_SMD                                               154
-#define ETAG_BSS_SMD_TRANS_PARAMS                              155
+#define ETAG_UHR_OPERATION                              151
+#define ETAG_UHR_CAPABILITIES                           152
+#define ETAG_MACP                                       153
+#define ETAG_SMD                                        154
+#define ETAG_BSS_SMD_TRANS_PARAMS                       155
 #define ETAG_CHANNEL_USAGE                             156
-#define ETAG_UHR_MODE_CHANGE                                   157
-#define ETAG_UHR_PARAMETER_UPDATE                              158
-#define ETAG_TXPI                                              159
+#define ETAG_UHR_MODE_CHANGE                            157
+#define ETAG_UHR_PARAMETER_UPDATE                       158
+#define ETAG_TXPI                                       159
 #define ETAG_SUPPORTED_GROUPS                           161
 
 
@@ -4994,17 +4997,6 @@ static int hf_ieee80211_uhr_capabilities_mac_co_bf_supp_pre_d1_5;
 static int hf_ieee80211_uhr_capabilities_mac_update_indication_tim_interval_code_pre_d1_5;
 static int hf_ieee80211_uhr_action_response_type;
 static int hf_ieee80211_uhr_action_notify_type;
-static int ett_uhr;
-static int ett_uhr_parameters;
-static expert_field ei_ieee80211_uhr_short;
-static expert_field ei_ieee80211_uhr_raw;
-static int uhr_reference_layout;
-
-static void dissect_uhr_operation(tvbuff_t *, packet_info *, proto_tree *, int, int);
-static void dissect_uhr_capabilities(tvbuff_t *, packet_info *, proto_tree *, int, int, bool);
-static void dissect_uhr_smd(tvbuff_t *, packet_info *, proto_tree *, int, int);
-static void dissect_uhr_mode_change(tvbuff_t *, packet_info *, proto_tree *, int, int);
-static unsigned dissect_uhr_action(tvbuff_t *, packet_info *, proto_tree *, int);
 
 static int hf_ieee80211_eht_mac_capabilities;
 static int hf_ieee80211_eht_mac_capa_epcs_prio_access_support;
@@ -8855,6 +8847,9 @@ static int ett_eht_ppe_threshold;
 static int ett_eht_ppe_nss;
 static int ett_eht_ppe_ru_alloc;
 
+static int ett_uhr;
+static int ett_uhr_parameters;
+
 static int ett_tag_measure_request_mode_tree;
 static int ett_tag_measure_request_type_tree;
 static int ett_tag_measure_request_sub_element_tree;
@@ -9089,6 +9084,8 @@ static expert_field ei_ieee80211_eht_invalid_subelement;
 static expert_field ei_ieee80211_eht_invalid_action;
 static expert_field ei_ieee80211_eht_invalid_multi_link;
 static expert_field ei_ieee80211_eht_invalid_nc_nr;
+static expert_field ei_ieee80211_uhr_short;
+static expert_field ei_ieee80211_uhr_raw;
 
 
 /* 802.11ad trees */
@@ -19724,6 +19721,68 @@ add_ff_action_dmg(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int offse
   return offset - start;
 }
 
+static unsigned
+add_ff_action_protected_uhr(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int offset)
+{
+  int start = offset;
+  int len = MAX(0, tvb_reported_length_remaining(tvb, offset));
+  int available = MAX(0, tvb_captured_length_remaining(tvb, offset));
+  int end = offset + MIN(len, available);
+  proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
+                                         ett_uhr, NULL, "Protected UHR Action");
+
+  if (available < len) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR capture truncated: declared %d bytes, captured %d", len, available);
+  }
+
+  offset += add_ff_category_code(tree, tvb, pinfo, offset);
+  if (end - offset < 1) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "Protected UHR Action Code needs %d bytes, %d remain in selected reference layout",
+                           1, MAX(0, end - offset));
+    goto remaining;
+  }
+  uint8_t action = tvb_get_uint8(tvb, offset);
+  proto_tree_add_item(sub, hf_ieee80211_uhr_action, tvb, offset++, 1, ENC_NA);
+  if (action > 2) {
+    goto remaining;
+  }
+  if (end - offset < 2) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR Dialog Token and Type needs %d bytes, %d remain in selected reference layout",
+                           2, MAX(0, end - offset));
+    goto remaining;
+  }
+  proto_tree_add_item(sub, hf_ieee80211_uhr_action_dialog_token, tvb, offset++, 1, ENC_NA);
+  switch (action) {
+  case 0:
+    proto_tree_add_item(sub, hf_ieee80211_uhr_action_request_type, tvb, offset++, 1, ENC_NA);
+    break;
+  case 1:
+    proto_tree_add_item(sub, hf_ieee80211_uhr_action_response_type, tvb, offset++, 1, ENC_NA);
+    break;
+  case 2:
+    proto_tree_add_item(sub, hf_ieee80211_uhr_action_notify_type, tvb, offset++, 1, ENC_NA);
+    break;
+  }
+  if (action == 1) {
+    if (end - offset < 1) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "UHR Response Count needs %d bytes, %d remain in selected reference layout",
+                             1, MAX(0, end - offset));
+      goto remaining;
+    }
+    proto_tree_add_item(sub, hf_ieee80211_uhr_action_count, tvb, offset++, 1, ENC_NA);
+  }
+remaining:
+  if (offset < end) {
+    proto_tree_add_item(sub, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_raw, "%s", "UHR action variable body retained raw");
+  }
+  return end - start;
+}
+
 unsigned
 add_ff_action(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int offset,
               association_sanity_check_t *association_sanity_check)
@@ -19784,8 +19843,7 @@ add_ff_action(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int offset,
   case CAT_PROTECTED_EHT:
     return add_ff_action_protected_eht(tree, tvb, pinfo, offset);
   case CAT_PROTECTED_UHR:
-    add_ff_category_code(tree, tvb, pinfo, offset);
-    return dissect_uhr_action(tvb, pinfo, tree, offset);
+    return add_ff_action_protected_uhr(tree, tvb, pinfo, offset);
   case CAT_PROTECTED_FTM:
     return add_ff_action_protected_ftm(tree, tvb, pinfo, offset);
   case CAT_EHT:
@@ -30552,9 +30610,18 @@ static const enum_val_t uhr_layout_vals[] = {
 };
 
 static const value_string uhr_mode_vals[] = {
-  { 0, "DPS" }, { 1, "NPCA" }, { 2, "DUO" }, { 3, "DSO" },
-  { 4, "P-EDCA" }, { 5, "ELR RX" }, { 6, "AOM" }, { 7, "LLI" },
-  { 8, "Co-BF" }, { 9, "Co-SR" }, { 10, "EMLSR" }, { 11, "DBE" },
+  { 0, "DPS" },
+  { 1, "NPCA" },
+  { 2, "DUO" },
+  { 3, "DSO" },
+  { 4, "P-EDCA" },
+  { 5, "ELR RX" },
+  { 6, "AOM" },
+  { 7, "LLI" },
+  { 8, "Co-BF" },
+  { 9, "Co-SR" },
+  { 10, "EMLSR" },
+  { 11, "DBE" },
   { 0, NULL }
 };
 
@@ -30812,63 +30879,34 @@ static int * const uhr_mode_change_fields[] = {
   NULL
 };
 
-/* IEEE 802.11bn reference layouts; see doc/README.uhr.
+/* IEEE 802.11bn D1.5 and pre-D1.5 public reference layouts:
+ * https://github.com/torvalds/linux/blob/067c5c24cef23d913b67eaaf71ae67e7169a6620/include/linux/ieee80211-uhr.h
+ * https://github.com/torvalds/linux/blob/410d70acf9ca73fdf370e1eb7e1da64e486dcbb5/include/linux/ieee80211-uhr.h
  * Copyright 2026 Mohammad Aarif
  */
-static int
-uhr_captured_end(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
-{
-  int available = MAX(0, tvb_captured_length_remaining(tvb, offset));
-  if (available < len) {
-    expert_add_info_format(pinfo, tree, &ei_ieee80211_uhr_short,
-                          "UHR capture truncated: declared %d bytes, captured %d", len, available);
-  }
-  return offset + MIN(len, available);
-}
-
-static bool
-uhr_need_bytes(packet_info *pinfo, proto_tree *tree, int offset, int end, int len, const char *name)
-{
-  if (len <= end - offset) {
-    return true;
-  }
-  expert_add_info_format(pinfo, tree, &ei_ieee80211_uhr_short,
-                        "%s needs %d bytes, %d remain in selected reference layout",
-                        name, len, MAX(0, end - offset));
-  return false;
-}
-
-static void
-uhr_add_remaining(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
-                  int offset, int end, const char *reason)
-{
-  if (offset < end) {
-    proto_tree_add_item(tree, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
-  }
-  if (reason) {
-    expert_add_info_format(pinfo, tree, &ei_ieee80211_uhr_raw, "%s", reason);
-  }
-}
-
-static void
-uhr_add_reference_layout(tvbuff_t *tvb, proto_tree *tree, int offset)
-{
-  proto_item *item = proto_tree_add_string(tree, hf_ieee80211_uhr_layout, tvb, offset, 0,
-    uhr_reference_layout ? "Pre D1.5 public reference 410d70acf9ca" : "D1.5 public reference");
-  proto_item_set_generated(item);
-}
-
 static void
 dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
 {
-  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  int available = MAX(0, tvb_captured_length_remaining(tvb, offset));
+  int end = offset + MIN(len, available);
   unsigned shift = uhr_reference_layout ? 0 : 1;
   uint16_t control;
   uint32_t params;
   proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
                                          ett_uhr, NULL, "UHR Operation");
-  uhr_add_reference_layout(tvb, sub, offset);
-  if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "UHR Operation Control")) {
+
+  if (available < len) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR capture truncated: declared %d bytes, captured %d", len, available);
+  }
+
+  proto_item *layout = proto_tree_add_string(sub, hf_ieee80211_uhr_layout, tvb, offset, 0,
+                         uhr_reference_layout ? "Pre D1.5 public reference 410d70acf9ca" : "D1.5 public reference");
+  proto_item_set_generated(layout);
+  if (end - offset < 2) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR Operation Control needs %d bytes, %d remain in selected reference layout",
+                           2, MAX(0, end - offset));
     goto remaining;
   }
   control = tvb_get_letohs(tvb, offset);
@@ -30877,31 +30915,44 @@ dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
                         ENC_LITTLE_ENDIAN);
   offset += 2;
   if (uhr_reference_layout) {
-    if (!uhr_need_bytes(pinfo, sub, offset, end, 4, "Pre D1.5 Basic UHR MCS/NSS Set")) {
+    if (end - offset < 4) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "Pre D1.5 Basic UHR MCS/NSS Set needs %d bytes, %d remain in selected reference layout",
+                             4, MAX(0, end - offset));
       goto remaining;
     }
     proto_tree_add_item(sub, hf_ieee80211_uhr_operation_basic_mcs_nss, tvb, offset, 4, ENC_NA);
     offset += 4;
   }
   if (control & (uhr_reference_layout ? 0xf000 : 0xe000)) {
-    uhr_add_remaining(tvb, pinfo, sub, offset, end,
-                      "Unassigned control bits set; optional offsets not assumed");
+    if (offset < end) {
+      proto_tree_add_item(sub, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
+    }
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_raw, "%s", "Unassigned control bits set; optional offsets not assumed");
     return;
   }
   if (control & (0x0080U << shift)) {
     if (uhr_reference_layout) {
-      uhr_add_remaining(tvb, pinfo, sub, offset, end,
-                        "Pre D1.5 DUO size unknown; later offsets not assumed");
+      if (offset < end) {
+        proto_tree_add_item(sub, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
+      }
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_raw, "%s", "Pre D1.5 DUO size unknown; later offsets not assumed");
       return;
     }
-    if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "DUO Parameters")) {
+    if (end - offset < 1) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "DUO Parameters needs %d bytes, %d remain in selected reference layout",
+                             1, MAX(0, end - offset));
       goto remaining;
     }
     /* D1.5 public Linux NPCA/DBE walkers skip one DUO octet. */
     proto_tree_add_item(sub, hf_ieee80211_uhr_operation_duo, tvb, offset++, 1, ENC_NA);
   }
   if (control & (0x0100U << shift)) {
-    if (!uhr_need_bytes(pinfo, sub, offset, end, 4, "DPS Parameters")) {
+    if (end - offset < 4) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "DPS Parameters needs %d bytes, %d remain in selected reference layout",
+                             4, MAX(0, end - offset));
       goto remaining;
     }
     proto_tree_add_bitmask(sub, tvb, offset, hf_ieee80211_uhr_dps_control, ett_uhr_parameters,
@@ -30909,7 +30960,10 @@ dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
     offset += 4;
   }
   if (control & (0x0200U << shift)) {
-    if (!uhr_need_bytes(pinfo, sub, offset, end, 4, "NPCA Parameters")) {
+    if (end - offset < 4) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "NPCA Parameters needs %d bytes, %d remain in selected reference layout",
+                             4, MAX(0, end - offset));
       goto remaining;
     }
     params = tvb_get_letohl(tvb, offset);
@@ -30918,7 +30972,10 @@ dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
                           ENC_LITTLE_ENDIAN);
     offset += 4;
     if (params & (uhr_reference_layout ? 0x00800000U : 0x08000000U)) {
-      if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "NPCA Disabled Subchannel Bitmap")) {
+      if (end - offset < 2) {
+        expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                               "NPCA Disabled Subchannel Bitmap needs %d bytes, %d remain in selected reference layout",
+                               2, MAX(0, end - offset));
         goto remaining;
       }
       proto_tree_add_item(sub, hf_ieee80211_uhr_npca_disabled_subchannel_bitmap, tvb, offset, 2, ENC_LITTLE_ENDIAN);
@@ -30927,7 +30984,10 @@ dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
   }
   if (control & (0x0400U << shift)) {
     int size = uhr_reference_layout ? 3 : 2;
-    if (!uhr_need_bytes(pinfo, sub, offset, end, size, "P-EDCA Parameters")) {
+    if (end - offset < size) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "P-EDCA Parameters needs %d bytes, %d remain in selected reference layout",
+                             size, MAX(0, end - offset));
       goto remaining;
     }
     proto_item *item = proto_tree_add_item(sub, hf_ieee80211_uhr_pedca_control, tvb, offset, size, ENC_NA);
@@ -30941,7 +31001,10 @@ dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
     offset += size;
   }
   if (control & (0x0800U << shift)) {
-    if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "DBE Parameters")) {
+    if (end - offset < 1) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "DBE Parameters needs %d bytes, %d remain in selected reference layout",
+                             1, MAX(0, end - offset));
       goto remaining;
     }
     params = tvb_get_uint8(tvb, offset);
@@ -30949,7 +31012,10 @@ dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
                           uhr_dbe_fields, ENC_LITTLE_ENDIAN);
     offset++;
     if (params & 8) {
-      if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "DBE Disabled Subchannel Bitmap")) {
+      if (end - offset < 2) {
+        expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                               "DBE Disabled Subchannel Bitmap needs %d bytes, %d remain in selected reference layout",
+                               2, MAX(0, end - offset));
         goto remaining;
       }
       proto_tree_add_item(sub, hf_ieee80211_uhr_dbe_disabled_subchannel_bitmap, tvb, offset, 2, ENC_LITTLE_ENDIAN);
@@ -30957,20 +31023,34 @@ dissect_uhr_operation(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
     }
   }
 remaining:
-  uhr_add_remaining(tvb, pinfo, sub, offset, end,
-                    offset < end ? "Remaining UHR Operation bytes retained raw" : NULL);
+  if (offset < end) {
+    proto_tree_add_item(sub, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_raw, "%s", "Remaining UHR Operation bytes retained raw");
+  }
 }
 
 static void
 dissect_uhr_capabilities(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                          int offset, int len, bool from_ap)
 {
-  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  int available = MAX(0, tvb_captured_length_remaining(tvb, offset));
+  int end = offset + MIN(len, available);
   uint8_t mac1;
   proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
                                          ett_uhr, NULL, "UHR Capabilities");
-  uhr_add_reference_layout(tvb, sub, offset);
-  if (!uhr_need_bytes(pinfo, sub, offset, end, 11, "UHR MAC and PHY Capabilities")) {
+
+  if (available < len) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR capture truncated: declared %d bytes, captured %d", len, available);
+  }
+
+  proto_item *layout = proto_tree_add_string(sub, hf_ieee80211_uhr_layout, tvb, offset, 0,
+                         uhr_reference_layout ? "Pre D1.5 public reference 410d70acf9ca" : "D1.5 public reference");
+  proto_item_set_generated(layout);
+  if (end - offset < 11) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR MAC and PHY Capabilities needs %d bytes, %d remain in selected reference layout",
+                           11, MAX(0, end - offset));
     goto remaining;
   }
   mac1 = tvb_get_uint8(tvb, offset + 1);
@@ -30999,7 +31079,10 @@ dissect_uhr_capabilities(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
   offset += 5;
   if (from_ap && (mac1 & 4)) {
     int size = uhr_reference_layout ? 1 : 3;
-    if (!uhr_need_bytes(pinfo, sub, offset, end, size, "DBE Capability Parameters")) {
+    if (end - offset < size) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "DBE Capability Parameters needs %d bytes, %d remain in selected reference layout",
+                             size, MAX(0, end - offset));
       goto remaining;
     }
     uint8_t cap = tvb_get_uint8(tvb, offset);
@@ -31017,7 +31100,10 @@ dissect_uhr_capabilities(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         continue;
       }
       size = uhr_reference_layout ? 3 : 4;
-      if (!uhr_need_bytes(pinfo, sub, offset, end, size, "DBE Per Bandwidth Capability")) {
+      if (end - offset < size) {
+        expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                               "DBE Per Bandwidth Capability needs %d bytes, %d remain in selected reference layout",
+                               size, MAX(0, end - offset));
         goto remaining;
       }
       proto_tree_add_item(dbe, i ? hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_320 : hf_ieee80211_uhr_capabilities_dbe_eht_mcs_nss_160, tvb, offset, 3, ENC_NA);
@@ -31030,40 +31116,68 @@ dissect_uhr_capabilities(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     }
   }
 remaining:
-  uhr_add_remaining(tvb, pinfo, sub, offset, end,
-                    offset < end ? "Remaining UHR Capability bytes retained raw" : NULL);
+  if (offset < end) {
+    proto_tree_add_item(sub, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_raw, "%s", "Remaining UHR Capability bytes retained raw");
+  }
 }
 
 static void
 dissect_uhr_smd(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
 {
-  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  int available = MAX(0, tvb_captured_length_remaining(tvb, offset));
+  int end = offset + MIN(len, available);
   proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
                                          ett_uhr, NULL, "SMD Information");
-  if (uhr_need_bytes(pinfo, sub, offset, end, 9, "SMD Information")) {
+
+  if (available < len) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR capture truncated: declared %d bytes, captured %d", len, available);
+  }
+
+  if (end - offset < 9) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "SMD Information needs %d bytes, %d remain in selected reference layout",
+                           9, MAX(0, end - offset));
+  } else {
     proto_tree_add_item(sub, hf_ieee80211_uhr_smd_id, tvb, offset, 6, ENC_NA);
     proto_tree_add_bitmask(sub, tvb, offset + 6, hf_ieee80211_uhr_smd_capabilities, ett_uhr_parameters,
                           uhr_smd_fields, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(sub, hf_ieee80211_uhr_smd_timeout, tvb, offset + 7, 2, ENC_LITTLE_ENDIAN);
     offset += 9;
   }
-  uhr_add_remaining(tvb, pinfo, sub, offset, end,
-                    offset < end ? "Remaining SMD bytes retained raw" : NULL);
+  if (offset < end) {
+    proto_tree_add_item(sub, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_raw, "%s", "Remaining SMD bytes retained raw");
+  }
 }
 
 static void
 dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, int len)
 {
-  int end = uhr_captured_end(tvb, pinfo, tree, offset, len);
+  int available = MAX(0, tvb_captured_length_remaining(tvb, offset));
+  int end = offset + MIN(len, available);
   proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
                                          ett_uhr, NULL, "UHR Mode Change");
+
+  if (available < len) {
+    expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                           "UHR capture truncated: declared %d bytes, captured %d", len, available);
+  }
+
   while (offset < end) {
-    if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "UHR Mode Change Control")) {
+    if (end - offset < 2) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "UHR Mode Change Control needs %d bytes, %d remain in selected reference layout",
+                             2, MAX(0, end - offset));
       break;
     }
     uint16_t control = tvb_get_letohs(tvb, offset);
     int size = (control >> 8) & 15;
-    if (!uhr_need_bytes(pinfo, sub, offset, end, size + 2, "UHR Mode Change Tuple")) {
+    if (end - offset < size + 2) {
+      expert_add_info_format(pinfo, sub, &ei_ieee80211_uhr_short,
+                             "UHR Mode Change Tuple needs %d bytes, %d remain in selected reference layout",
+                             size + 2, MAX(0, end - offset));
       break;
     }
     proto_tree *tuple = proto_tree_add_subtree_format(sub, tvb, offset, size + 2,
@@ -31077,51 +31191,9 @@ dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
     }
     offset += size;
   }
-  uhr_add_remaining(tvb, pinfo, sub, offset, end, NULL);
-}
-
-static unsigned
-dissect_uhr_action(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
-{
-  int start = offset;
-  int end = uhr_captured_end(tvb, pinfo, tree, offset,
-                             MAX(0, tvb_reported_length_remaining(tvb, offset)));
-  proto_tree *sub = proto_tree_add_subtree(tree, tvb, offset, end - offset,
-                                         ett_uhr, NULL, "Protected UHR Action");
-  offset++; /* Category displayed by the normal action dispatcher. */
-  if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "Protected UHR Action Code")) {
-    goto remaining;
+  if (offset < end) {
+    proto_tree_add_item(sub, hf_ieee80211_uhr_undecoded, tvb, offset, end - offset, ENC_NA);
   }
-  uint8_t action = tvb_get_uint8(tvb, offset);
-  proto_tree_add_item(sub, hf_ieee80211_uhr_action, tvb, offset++, 1, ENC_NA);
-  if (action > 2) {
-    goto remaining;
-  }
-  if (!uhr_need_bytes(pinfo, sub, offset, end, 2, "UHR Dialog Token and Type")) {
-    goto remaining;
-  }
-  proto_tree_add_item(sub, hf_ieee80211_uhr_action_dialog_token, tvb, offset++, 1, ENC_NA);
-  switch (action) {
-    case 0:
-      proto_tree_add_item(sub, hf_ieee80211_uhr_action_request_type, tvb, offset++, 1, ENC_NA);
-      break;
-    case 1:
-      proto_tree_add_item(sub, hf_ieee80211_uhr_action_response_type, tvb, offset++, 1, ENC_NA);
-      break;
-    case 2:
-      proto_tree_add_item(sub, hf_ieee80211_uhr_action_notify_type, tvb, offset++, 1, ENC_NA);
-      break;
-  }
-  if (action == 1) {
-    if (!uhr_need_bytes(pinfo, sub, offset, end, 1, "UHR Response Count")) {
-      goto remaining;
-    }
-    proto_tree_add_item(sub, hf_ieee80211_uhr_action_count, tvb, offset++, 1, ENC_NA);
-  }
-remaining:
-  uhr_add_remaining(tvb, pinfo, sub, offset, end,
-                    offset < end ? "UHR action variable body retained raw" : NULL);
-  return end - start;
 }
 
 static const value_string eht_link_adaptation_vals[] = {
