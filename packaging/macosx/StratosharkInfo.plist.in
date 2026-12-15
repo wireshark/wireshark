@@ -52,6 +52,9 @@
 	<false/>
 	<key>LSMinimumSystemVersion</key>
 	<string>@MIN_MACOS_VERSION@</string>
+	<!-- Shown when macOS asks for Local Network access. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Stratoshark might need to connect to devices on your local network to capture remotely, for example with SSH (sshdig) interfaces.</string>
 
 	<!-- Sparkle settings https://sparkle-project.org/documentation/customization/ -->
 	<key>SUFeedURL</key>
