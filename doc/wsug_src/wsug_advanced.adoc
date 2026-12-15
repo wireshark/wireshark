@@ -500,6 +500,16 @@ displays the most significant severity of a packet or stays empty if everything
 seems OK. This column is not displayed by default but can be easily added using
 the Preferences Columns page described in <<ChCustPreferencesSection>>.
 
+==== “Expert” Generated Fields
+
+While the dialog gives a customizable summary and allows filtering on a
+field value by the menu launched by the right clic, it is also possible
+to use one of the Expert generated fields in a display filter.
+
+Under the common “_ws.expert” entry, the following fields are available:
+severity, group, message. For example, “_ws.expert.severity=="Error"” will
+match all packets having an Expert Information of the Error level.
+
 [#ChAdvTCPAnalysis]
 
 === TCP Analysis
