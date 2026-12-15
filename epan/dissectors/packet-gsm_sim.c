@@ -2372,6 +2372,8 @@ dissect_auth_response(uint8_t context, tvbuff_t *tvb, proto_tree *tree, int offs
 	proto_tree *sub_tree;
 	uint32_t status = 0;
 	uint32_t len;
+	/* The response data ends here (the tvb goes on with the status word) */
+	const int end = offset + length;
 
 	if (context == 0x01) {
 		/* 3G/EPS/5G context - put status outside the response tree */
@@ -2407,10 +2409,15 @@ dissect_auth_response(uint8_t context, tvbuff_t *tvb, proto_tree *tree, int offs
 			offset += 1;
 			proto_tree_add_item(sub_tree, hf_auth_ik, tvb, offset, len, ENC_NA);
 			offset += len;
-			proto_tree_add_item_ret_uint(sub_tree, hf_auth_kc_len, tvb, offset, 1, ENC_NA, &len);
-			offset += 1;
-			proto_tree_add_item(sub_tree, hf_auth_kc, tvb, offset, len, ENC_NA);
-			offset += len;
+			/* Kc is only present if the USIM has service no. 27 "GSM Access"
+			 * (3GPP TS 31.102 7.1.2), and never in an ISIM's response
+			 * (3GPP TS 31.103 7.1.2). */
+			if (offset < end) {
+				proto_tree_add_item_ret_uint(sub_tree, hf_auth_kc_len, tvb, offset, 1, ENC_NA, &len);
+				offset += 1;
+				proto_tree_add_item(sub_tree, hf_auth_kc, tvb, offset, len, ENC_NA);
+				offset += len;
+			}
 		} else if (status == 0xDC) {
 			proto_tree_add_item_ret_uint(sub_tree, hf_auth_auts_len, tvb, offset, 1, ENC_NA, &len);
 			offset += 1;
