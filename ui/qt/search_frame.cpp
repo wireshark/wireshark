@@ -93,6 +93,7 @@ SearchFrame::SearchFrame(QWidget *parent) :
     }
 
 #ifdef Q_OS_MACOS
+    ZoomScaling::keepMacRegularSize(sf_ui_->searchLineEdit);
     ZoomScaling::scaleMacControlSizes(this);
 #endif
 

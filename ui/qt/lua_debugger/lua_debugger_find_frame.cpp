@@ -25,6 +25,7 @@
 #include <QTimer>
 
 #include <ui/qt/utils/font_manager.h>
+#include <ui/qt/utils/zoom_scaling.h>
 #include <ui/qt/widgets/text_finder.h>
 
 #include "lua_debugger_code_editor.h"
@@ -56,6 +57,11 @@ LuaDebuggerFindFrame::LuaDebuggerFindFrame(QWidget *parent)
     ui_->findReplaceGrid->setColumnStretch(0, 0);
     ui_->findReplaceGrid->setColumnStretch(1, 1);
     ui_->findReplaceGrid->setColumnStretch(2, 0);
+#ifdef Q_OS_MACOS
+    ZoomScaling::keepMacRegularSize(ui_->findLineEdit);
+    ZoomScaling::keepMacRegularSize(ui_->replaceLineEdit);
+    ZoomScaling::scaleMacControlSizes(this);
+#endif
     /* Pinned to the application font so the dialog's monospace font does not
      * leak into the bar; re-set on every application font change (zoom). */
     setFont(FontManager::zoomedFont());

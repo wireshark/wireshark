@@ -389,18 +389,15 @@ NativePushButton::BezelState ThemeStyler::flexibleBezelState(const QStyleOptionB
 
 QRect ThemeStyler::flexibleBezelRect(const QStyleOptionButton *button, const QWidget *widget) const
 {
-    // At the bezel height the base style returns the visible outline of the
-    // native bezel as SE_PushButtonBevel, without its shadow. Keep its
-    // horizontal extent and its top and bottom insets, and stretch it to
-    // the button height.
-    const QRect &rect = button->rect;
+    // At the bezel height the base style returns the native bezel with its
+    // shadow as SE_PushButtonBevel; keep its horizontal extent. The layout
+    // item is the outline the layout lines up with the controls next to the
+    // button, so the bezel fills it.
     QStyleOptionButton probe = *button;
-    probe.rect.setHeight(pushButtonBezelHeight(button, rect.width(), widget));
+    probe.rect.setHeight(pushButtonBezelHeight(button, button->rect.width(), widget));
     const QRect bevel = QProxyStyle::subElementRect(SE_PushButtonBevel, &probe, widget);
-    const int topInset = bevel.top() - probe.rect.top();
-    const int bottomInset = probe.rect.bottom() - bevel.bottom();
-    return QRect(bevel.left(), rect.top() + topInset, bevel.width(),
-                 rect.height() - topInset - bottomInset);
+    const QRect item = subElementRect(SE_PushButtonLayoutItem, button, widget);
+    return QRect(bevel.left(), item.top(), bevel.width(), item.height());
 }
 
 void ThemeStyler::drawPushButtonMenuArrow(const QStyleOptionButton *button, QPainter *painter,
@@ -586,15 +583,26 @@ void ThemeStyler::drawControl(ControlElement element, const QStyleOption *option
     // runs into the text. Draw the item moved right by what the zoom adds
     // to that distance, with the selection filled under the whole item, and
     // the checkmark back at the left edge (drawPrimitive()).
+    //
+    // It also draws the text at the top of the item, centers the icon and
+    // puts the checkmark baseline near the bottom, so in an item taller
+    // than the text, such as one with an icon, the text sits above the
+    // icon and the checkmark below it. Draw the item in a rect cut to the
+    // text height, centered in the item: the icon keeps its place, and the
+    // text and the checkmark move to the middle.
     const QStyleOptionMenuItem *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
     if (element == CE_MenuItem && mi && painter
             && baseStyleName() == QLatin1String("macos")) {
         const int shift = macMenuItemShift(mi);
-        if (shift > 0) {
+        const bool text_item = mi->menuItemType == QStyleOptionMenuItem::Normal
+                || mi->menuItemType == QStyleOptionMenuItem::SubMenu;
+        const int trim = text_item ? qMax(0, (mi->rect.height() - mi->fontMetrics.height()) / 2) : 0;
+        if (shift > 0 || trim > 0) {
             if (mi->state & State_Selected)
                 painter->fillRect(mi->rect, mi->palette.highlight());
             QStyleOptionMenuItem item = *mi;
             item.rect.setLeft(mi->rect.left() + shift);
+            item.rect.adjust(0, trim, 0, -trim);
             menu_item_shift_ = shift;
             QProxyStyle::drawControl(element, &item, painter, widget);
             menu_item_shift_ = 0;

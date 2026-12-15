@@ -155,11 +155,31 @@ void scaleMacControlSize(QWidget *widget);
 
 /**
  * Calls scaleMacControlSize() for every descendant widget of @p parent
- * (not @p parent itself).  Call it after all child widgets exist.
+ * (not @p parent itself), except widgets passed to keepMacRegularSize()
+ * and their descendants.  Call it after all child widgets exist.
  *
  * @param parent  the parent widget; nullptr is ignored.
  */
 void scaleMacControlSizes(QWidget *parent);
+
+/**
+ * Leaves @p widget and its descendants out of scaleMacControlSizes(), so a
+ * find field keeps the regular control size of the display filter field.
+ * Declared on macOS only; guard every call with Q_OS_MACOS.
+ *
+ * @param widget  the widget; nullptr is ignored.
+ */
+void keepMacRegularSize(QWidget *widget);
+
+/**
+ * Gives the controls in the layout of @p container the height of a native
+ * line edit at the current zoom: taller ones are capped, and push buttons
+ * with a flexible bezel are grown.  Call it again after a zoom or font
+ * change.  Declared on macOS only; guard every call with Q_OS_MACOS.
+ *
+ * @param container  the widget whose layout is aligned; nullptr is ignored.
+ */
+void alignMacRowHeights(QWidget *container);
 #endif // Q_OS_MACOS
 
 ///@}

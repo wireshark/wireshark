@@ -16,15 +16,18 @@
 #include <ui/qt/utils/zoom_scaling.h>
 #include <ui/qt/utils/theme_manager.h>
 
+#include <QEvent>
 #include <QLayout>
 #include <QPropertyAnimation>
+#include <QTimer>
 
 const int duration_ = 150;
 
 AccordionFrame::AccordionFrame(QWidget *parent) :
     QFrame(parent),
     frame_height_(0),
-    design_max_height_(-1)
+    design_max_height_(-1),
+    contents_(nullptr)
 {
     updateStyleSheet();
     connect(ThemeManager::instance(), &ThemeManager::themeChanged,
@@ -36,6 +39,79 @@ AccordionFrame::AccordionFrame(QWidget *parent) :
     connect(animation_, &QPropertyAnimation::finished, this, &AccordionFrame::animationFinished);
     connect(FontManager::instance(), &FontManager::zoomChanged,
             this, &AccordionFrame::applyZoomedMaxHeight);
+#ifdef Q_OS_MACOS
+    // After a zoom or a font change, once the controls have their new size.
+    connect(FontManager::instance(), &FontManager::applicationFontChanged, this, [this]() {
+        QTimer::singleShot(0, this, [this]() { ZoomScaling::alignMacRowHeights(contentsWidget()); });
+    });
+#endif
+}
+
+QSize AccordionFrame::sizeHint() const
+{
+    if (!contents_) {
+        return QFrame::sizeHint();
+    }
+    return contents_->sizeHint().grownBy(contentsMargins());
+}
+
+QSize AccordionFrame::minimumSizeHint() const
+{
+    if (!contents_) {
+        return QFrame::minimumSizeHint();
+    }
+    return contents_->minimumSizeHint().grownBy(contentsMargins());
+}
+
+QWidget *AccordionFrame::contentsWidget()
+{
+    moveLayoutToContents();
+    return contents_ ? contents_ : this;
+}
+
+bool AccordionFrame::event(QEvent *event)
+{
+    if (event->type() == QEvent::Polish) {
+        moveLayoutToContents();
+    }
+    return QFrame::event(event);
+}
+
+bool AccordionFrame::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == contents_ && event->type() == QEvent::LayoutRequest) {
+        updateGeometry();
+        placeContents();
+    }
+    return QFrame::eventFilter(watched, event);
+}
+
+void AccordionFrame::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    placeContents();
+}
+
+void AccordionFrame::moveLayoutToContents()
+{
+    if (contents_ || !layout()) {
+        return;
+    }
+    contents_ = new QWidget(this);
+    // Takes the layout, and the widgets in it, from the frame.
+    contents_->setLayout(layout());
+    contents_->installEventFilter(this);
+    updateGeometry();
+    placeContents();
+}
+
+void AccordionFrame::placeContents()
+{
+    if (!contents_) {
+        return;
+    }
+    const QRect rect = contentsRect();
+    contents_->setGeometry(rect.x(), rect.y(), rect.width(), contents_->sizeHint().height());
 }
 
 int AccordionFrame::zoomedMaxHeight()
@@ -60,6 +136,10 @@ void AccordionFrame::applyZoomedMaxHeight()
 
 void AccordionFrame::animatedShow()
 {
+#ifdef Q_OS_MACOS
+    // An open frame can show controls that were hidden.
+    ZoomScaling::alignMacRowHeights(contentsWidget());
+#endif
     if (isVisible()) {
         show();
         return;
@@ -70,18 +150,13 @@ void AccordionFrame::animatedShow()
     setMaximumHeight(zoomedMaxHeight());
 
     if (!display_is_remote()) {
-        QWidget *parent = parentWidget();
-
-        if (parent && parent->layout()) {
-            // Force our parent layout to update its geometry. There are a number
-            // of ways of doing this. Calling invalidate + activate seems to
-            // be the best.
-            show();
-            parent->layout()->invalidate(); // Calls parent->layout()->update()
-            parent->layout()->activate(); // Calculates sizes then calls parent->updateGeometry()
-            frame_height_ = height();
-            hide();
+        // The size hint is the natural height of the controls. The layout of
+        // a hidden frame can hold the size from before a zoom or font change.
+        if (QLayout *contents_layout = contentsWidget()->layout()) {
+            contents_layout->invalidate();
+            contents_layout->activate();
         }
+        frame_height_ = qMin(sizeHint().height(), zoomedMaxHeight());
         if (frame_height_ > 0) {
             animation_->setStartValue(0);
             animation_->setEndValue(frame_height_);

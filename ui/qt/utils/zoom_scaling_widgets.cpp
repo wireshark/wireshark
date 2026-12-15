@@ -24,7 +24,11 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFont>
+#include <QLineEdit>
+#include <QList>
 #include <QPushButton>
+#include <QStyle>
+#include <QStyleOptionButton>
 #endif
 
 // Zoom level 0 side in pixels of the display filter toolbar and status bar
@@ -45,6 +49,8 @@ static const char design_spacing_property[] = "_ws_design_spacing";
 // Marks a widget whose macOS control size follows the zoom level, set by
 // ZoomScaling::scaleMacControlSize().
 static const char mac_control_size_property[] = "_ws_mac_control_size";
+static const char mac_regular_size_property[] = "_ws_mac_regular_size";
+static const char mac_row_height_property[] = "_ws_mac_row_height";
 
 // True if @p widget is a push button or a button box whose macOS control
 // size follows the zoom level.  QMacStyle draws a push button that is not
@@ -211,7 +217,83 @@ void ZoomScaling::scaleMacControlSizes(QWidget *parent)
 
     const QList<QWidget *> children = parent->findChildren<QWidget *>();
     for (QWidget *child : children) {
-        scaleMacControlSize(child);
+        bool keep = false;
+        for (QWidget *w = child; w && w != parent; w = w->parentWidget()) {
+            if (w->property(mac_regular_size_property).toBool()) {
+                keep = true;
+                break;
+            }
+        }
+        if (!keep) {
+            scaleMacControlSize(child);
+        }
+    }
+}
+
+void ZoomScaling::keepMacRegularSize(QWidget *widget)
+{
+    if (widget)
+        widget->setProperty(mac_regular_size_property, true);
+}
+
+// True if @p widget is a push button taller than its native bezel, which
+// ThemeStyler draws with a flexible bezel.
+static bool tallerThanNativeBezel(QWidget *widget)
+{
+    QPushButton *button = qobject_cast<QPushButton *>(widget);
+    if (!button || button->isFlat())
+        return false;
+    QStyleOptionButton option;
+    option.initFrom(button);
+    return button->sizeHint().height()
+            > button->style()->sizeFromContents(QStyle::CT_PushButton, &option, QSize(0, 0), button).height();
+}
+
+void ZoomScaling::alignMacRowHeights(QWidget *container)
+{
+    if (!container || !container->layout())
+        return;
+
+    // A line edit at the control size applyMacControlSize() picks.
+    QLineEdit probe(container);
+    probe.hide();
+    applyMacControlSize(&probe);
+    probe.ensurePolished();
+    const int row_height = probe.sizeHint().height();
+
+    QList<QLayout *> layouts = { container->layout() };
+    while (!layouts.isEmpty()) {
+        QLayout *layout = layouts.takeFirst();
+        for (int i = 0; i < layout->count(); i++) {
+            QLayoutItem *item = layout->itemAt(i);
+            if (item->layout()) {
+                layouts.append(item->layout());
+                continue;
+            }
+            QWidget *widget = item->widget();
+            if (!widget)
+                continue;
+            if (widget->property(mac_row_height_property).toBool()) {
+                widget->setMinimumHeight(0);
+                widget->setMaximumHeight(QWIDGETSIZE_MAX);
+                widget->setProperty(mac_row_height_property, QVariant());
+            }
+            // A hidden widget has no height in the layout.
+            if (widget->isHidden())
+                continue;
+            item->invalidate();
+            // The item leaves out the space the style keeps around the
+            // control, such as a shadow; the cap keeps it.
+            const int item_height = item->sizeHint().height();
+            if (item_height > row_height) {
+                widget->setMaximumHeight(widget->sizeHint().height() - (item_height - row_height));
+                widget->setProperty(mac_row_height_property, true);
+            } else if (item_height < row_height && tallerThanNativeBezel(widget)) {
+                // A flexible bezel fills the item, so it can match the row.
+                widget->setMinimumHeight(widget->sizeHint().height() + (row_height - item_height));
+                widget->setProperty(mac_row_height_property, true);
+            }
+        }
     }
 }
 #endif // Q_OS_MACOS

@@ -158,7 +158,7 @@ public:
      * fixed distance in, and sizes its checkmark from the font, so a
      * zoomed checkmark runs into the text. On a zoom, menu items are
      * drawn moved right by what the zoom adds to that distance, with the
-     * checkmark at the left edge.
+     * checkmark at the left edge, and in a rect cut to the text height.
      *
      * The windows11 style fills a selected item view item
      * (CE_ItemViewItem) with a nearly transparent gray and draws its text

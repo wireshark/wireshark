@@ -34,6 +34,10 @@ LuaDebuggerGoToLineFrame::LuaDebuggerGoToLineFrame(QWidget *parent)
     : AccordionFrame(parent), ui_(new Ui::LuaDebuggerGoToLineFrame)
 {
     ui_->setupUi(this);
+#ifdef Q_OS_MACOS
+    ZoomScaling::keepMacRegularSize(ui_->lineLineEdit);
+    ZoomScaling::scaleMacControlSizes(this);
+#endif
     /* Pinned to the application font so the dialog's monospace font does not
      * leak into the bar; re-set on every application font change (zoom). */
     setFont(FontManager::zoomedFont());
