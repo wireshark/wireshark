@@ -209,7 +209,7 @@ void SearchFrame::refreshInPacketSearchForSelectedFrame()
         return;
     }
 
-    if (!sf_ui_->searchLineEdit->text().trimmed().isEmpty()) {
+    if (!sf_ui_->searchLineEdit->text().isEmpty()) {
         executeInPacketSearch();
     } else {
         updateInPacketFindCounter();
@@ -239,7 +239,7 @@ void SearchFrame::findNext()
         }
         if (in_packet_search_->matchCount() == 0
                 || last_searched_frame_ != selected_frame_) {
-            if (!sf_ui_->searchLineEdit->text().trimmed().isEmpty()) {
+            if (!sf_ui_->searchLineEdit->text().isEmpty()) {
                 executeInPacketSearch();
                 if (in_packet_search_->matchCount() == 0) {
                     return;
@@ -271,7 +271,7 @@ void SearchFrame::findPrevious()
         }
         if (in_packet_search_->matchCount() == 0
                 || last_searched_frame_ != selected_frame_) {
-            if (!sf_ui_->searchLineEdit->text().trimmed().isEmpty()) {
+            if (!sf_ui_->searchLineEdit->text().isEmpty()) {
                 executeInPacketSearch();
                 if (in_packet_search_->matchCount() == 0) {
                     return;
@@ -552,7 +552,7 @@ void SearchFrame::updateWidgets()
         sf_ui_->dirCheckBox->setEnabled(false);
 
         updateInPacketSearchSyntax();
-        bool can_find = !sf_ui_->searchLineEdit->text().trimmed().isEmpty();
+        bool can_find = !sf_ui_->searchLineEdit->text().isEmpty();
         if (can_find && search_type == regex_search_) {
             can_find = regexCompile();
         }
@@ -651,7 +651,7 @@ void SearchFrame::on_caseCheckBox_toggled(bool checked)
     recent.gui_search_case_sensitive = checked;
     regexCompile();
     if (sf_ui_->inPacketCheckBox->isChecked() && in_packet_search_
-            && !sf_ui_->searchLineEdit->text().trimmed().isEmpty()) {
+            && !sf_ui_->searchLineEdit->text().isEmpty()) {
         in_packet_debounce_timer_->start();
     }
     updateWidgets();
@@ -713,8 +713,9 @@ void SearchFrame::on_searchLineEdit_textChanged(const QString &)
 {
     if (sf_ui_->inPacketCheckBox->isChecked() && in_packet_search_) {
         const QString pattern = sf_ui_->searchLineEdit->text();
-        if (pattern.trimmed().isEmpty()) {
+        if (pattern.isEmpty()) {
             in_packet_debounce_timer_->stop();
+            mainApp->popStatus(MainApplication::FilterSyntax);
             in_packet_search_->clearMatches();
             in_packet_last_pattern_.clear();
             last_searched_frame_ = -1;
@@ -1072,6 +1073,7 @@ void SearchFrame::executeInPacketSearch()
         return;
     }
 
+    mainApp->popStatus(MainApplication::FilterSyntax);
     const int search_type = searchTypeIndex();
     if (search_type != string_search_ && search_type != regex_search_) {
         mainApp->pushStatus(MainApplication::FilterSyntax,
@@ -1080,7 +1082,7 @@ void SearchFrame::executeInPacketSearch()
     }
 
     const QString pattern = sf_ui_->searchLineEdit->text();
-    if (pattern.trimmed().isEmpty()) {
+    if (pattern.isEmpty()) {
         in_packet_search_->clearMatches();
         in_packet_search_->setHighlightEnabled(true);
         in_packet_last_pattern_.clear();
@@ -1114,15 +1116,18 @@ void SearchFrame::advanceInPacketSearch(bool backward)
     }
 
     const QString pattern = sf_ui_->searchLineEdit->text();
+    bool searched = false;
     if (pattern != in_packet_last_pattern_ || last_searched_frame_ != selected_frame_) {
         in_packet_debounce_timer_->stop();
-        if (pattern.trimmed().isEmpty()) {
+        if (pattern.isEmpty()) {
             updateWidgets();
             return;
         }
         executeInPacketSearch();
+        searched = true;
     }
-    if (in_packet_search_->matchCount() > 0) {
+    // A new search already selects the first match.
+    if (in_packet_search_->matchCount() > 0 && !(searched && !backward)) {
         if (backward) {
             in_packet_search_->findPrevious();
         } else {
@@ -1160,7 +1165,7 @@ void SearchFrame::inPacketCheckBoxToggled(bool checked)
     }
 
     in_packet_search_->setHighlightEnabled(true);
-    if (!sf_ui_->searchLineEdit->text().trimmed().isEmpty()) {
+    if (!sf_ui_->searchLineEdit->text().isEmpty()) {
         executeInPacketSearch();
     }
     updateWidgets();
@@ -1170,7 +1175,7 @@ void SearchFrame::inPacketCheckBoxToggled(bool checked)
 void SearchFrame::updateInPacketSearchSyntax()
 {
     const QString pattern = sf_ui_->searchLineEdit->text();
-    if (pattern.trimmed().isEmpty()) {
+    if (pattern.isEmpty()) {
         sf_ui_->searchLineEdit->setSyntaxState(SyntaxLineEdit::Invalid);
         return;
     }
@@ -1186,7 +1191,6 @@ void SearchFrame::updateInPacketSearchSyntax()
 
 void SearchFrame::updateInPacketFindCounter()
 {
-    mainApp->popStatus(MainApplication::FilterSyntax);
     if (!sf_ui_->inPacketCheckBox->isChecked()) {
         return;
     }
