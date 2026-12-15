@@ -271,6 +271,9 @@
 	<false/>
 	<key>LSMinimumSystemVersion</key>
 	<string>@MIN_MACOS_VERSION@</string>
+	<!-- Shown when macOS asks for Local Network access. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Wireshark might need to connect to devices on your local network to capture remotely, for example with SSH (sshdump, ciscodump, wifidump) or remote packet capture (rpcap) interfaces.</string>
 
 	<!-- Sparkle settings https://sparkle-project.org/documentation/customization/ -->
 	<key>SUFeedURL</key>
