@@ -308,7 +308,7 @@ if(BUILD_etwdump AND WIN32)
 	add_dependencies(extcaps etwdump)
 endif()
 
-if(BUILD_sdjournal AND SYSTEMD_FOUND)
+if(BUILD_sdjournal AND SYSTEMD_FOUND AND BUILD_stratoshark)
 	set(sdjournal_LIBS
 		extcap-base
 		writecap
