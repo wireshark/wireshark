@@ -18,9 +18,12 @@
 #include "wslua.h"
 #include "wslua_debugger.h"
 #include <math.h>
+#include <epan/cfile.h>
 #include <epan/stat_tap_ui.h>
 #include <epan/prefs.h>
 #include <epan/prefs-int.h>
+#include <wiretap/wtap.h>
+#include <wsutil/file_compressed.h>
 
 WSLUA_FUNCTION wslua_get_version(lua_State* L) { /* Gets the Wireshark version as a string. */
     const char* str = VERSION;
@@ -32,6 +35,89 @@ WSLUA_FUNCTION wslua_lua_release(lua_State* L) { /* Gets the Lua release as a st
     const char* str = ABOUT_LUA_RELEASE;
     lua_pushstring(L,str);
     WSLUA_RETURN(1); /* The version string, e.g. "Lua 5.4.6 (UfW patched)". */
+}
+
+WSLUA_FUNCTION wslua_get_capture_file_info(lua_State *L) { /*
+    Returns a table describing the capture file currently open in the host
+    application, or nil if no file is open. The table is a snapshot taken at
+    call time.
+
+    The table has the following fields:
+
+     * "path" - absolute path to the file (string, absent for temporary files and standard input)
+     * "type" - short file type name (string)
+     * "type_description" - human-readable file type (string)
+     * "encap" - short link-layer encapsulation name (string)
+     * "encap_description" - human-readable encapsulation (string)
+     * "compression" - compression type name, "none" if uncompressed (string)
+     * "size" - size of the file on disk in bytes, compressed size for a compressed file (integer, absent if unknown, for example for a pipe)
+     * "snaplen" - snapshot length in bytes, 0 if unknown (integer)
+     * "packet_count" - number of frames read so far (integer)
+     * "is_tempfile" - true if this is an unsaved temporary file (boolean)
+     * "unsaved_changes" - true if there are unsaved edits (boolean)
+
+    Wireshark, Stratoshark and Sharkd return the table while a file is open.
+    TShark and Strato return it only while they read packets, for example from
+    a `Listener` packet callback, and nil from a `Listener` draw callback.
+
+    @since 5.1.0
+    */
+    capture_file *cf = wslua_get_capture_file();
+    if (!cf || cf->state == FILE_CLOSED || !cf->provider.wth) {
+        lua_pushnil(L);
+        WSLUA_RETURN(1);
+    }
+
+    lua_newtable(L);
+
+    if (cf->filename && !cf->is_tempfile && strcmp(cf->filename, "-") != 0) {
+        char *abs = g_canonicalize_filename(cf->filename, NULL);
+        lua_pushstring(L, abs);
+        lua_setfield(L, -2, "path");
+        g_free(abs);
+    }
+
+    lua_pushstring(L, wtap_file_type_subtype_name(cf->cd_t));
+    lua_setfield(L, -2, "type");
+
+    lua_pushstring(L, wtap_file_type_subtype_description(cf->cd_t));
+    lua_setfield(L, -2, "type_description");
+
+    int encap = wtap_file_encap(cf->provider.wth);
+    lua_pushstring(L, wtap_encap_name(encap));
+    lua_setfield(L, -2, "encap");
+
+    lua_pushstring(L, wtap_encap_description(encap));
+    lua_setfield(L, -2, "encap_description");
+
+    /*
+     * Not wtap_get_compression_type(): once the file has been read,
+     * the sequential stream is closed and the random access stream
+     * might not know the compression type.
+     */
+    const char *compression_name = ws_compression_type_name(cf->compression_type);
+    lua_pushstring(L, compression_name ? compression_name : "none");
+    lua_setfield(L, -2, "compression");
+
+    int64_t file_size = wtap_file_size(cf->provider.wth, NULL);
+    if (file_size > 0) {    /* A pipe has no size. */
+        lua_pushinteger(L, (lua_Integer)file_size);
+        lua_setfield(L, -2, "size");
+    }
+
+    lua_pushinteger(L, (lua_Integer)cf->snap);
+    lua_setfield(L, -2, "snaplen");
+
+    lua_pushinteger(L, (lua_Integer)cf->count);
+    lua_setfield(L, -2, "packet_count");
+
+    lua_pushboolean(L, cf->is_tempfile);
+    lua_setfield(L, -2, "is_tempfile");
+
+    lua_pushboolean(L, cf->unsaved_changes);
+    lua_setfield(L, -2, "unsaved_changes");
+
+    WSLUA_RETURN(1); /* Table with capture file info, or nil. */
 }
 
 static char* current_plugin_version = NULL;

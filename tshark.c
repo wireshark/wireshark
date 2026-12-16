@@ -1394,6 +1394,9 @@ main(int argc, char *argv[])
     app_data.register_func = register_all_protocols;
     app_data.handoff_func = register_all_protocol_handoffs;
     app_data.tap_reg_listeners = tap_reg_listener;
+#ifdef HAVE_LUA
+    wslua_set_capture_file(&cfile);
+#endif
     if (!epan_init(NULL, NULL, true, &app_data)) {
         exit_status = WS_EXIT_INIT_FAILED;
         goto clean_exit;
@@ -5177,6 +5180,7 @@ cf_open(capture_file *cf, const char *fname, unsigned int type, bool is_tempfile
     cf->unsaved_changes = false;
 
     cf->cd_t      = wtap_file_type_subtype(cf->provider.wth);
+    cf->compression_type = wtap_get_compression_type(cf->provider.wth);
     cf->open_type = type;
     cf->count     = 0;
     cf->drops_known = false;

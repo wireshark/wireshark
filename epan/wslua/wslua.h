@@ -695,6 +695,14 @@ extern uint64_t wslua_state_generation;
  */
 extern void wslua_gc_report_external(lua_State* L, size_t bytes);
 
+struct _capture_file;
+
+/**
+ * @brief Returns the capture file of the host application, as set with
+ * wslua_set_capture_file(), or NULL if none was set.
+ */
+extern struct _capture_file *wslua_get_capture_file(void);
+
 /**
  * @brief Defines a single attribute entry in a Lua class attribute dispatch table, binding a field name to its getter and setter.
  */

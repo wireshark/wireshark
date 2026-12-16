@@ -49,6 +49,21 @@ def check_lua_script(cmd_tshark, features, dirs, capture_file, test_env):
     return check_lua_script_real
 
 
+def check_capture_file_info(cmd_tshark, dirs, test_env, args, cwd=None, stdin_data=None):
+    '''Runs capture_file_info.lua for a file that check_lua_script can't open.'''
+    tshark_cmd = [cmd_tshark,
+        '-X', 'lua_script:' + os.path.abspath(os.path.join(dirs.lua_dir, 'capture_file_info.lua')),
+        *args]
+    tshark_proc = subprocess.run(tshark_cmd, check=True, capture_output=True,
+        env=test_env, cwd=cwd, input=stdin_data)
+    tshark_proc.stdout = tshark_proc.stdout.decode('utf-8', 'replace')
+    tshark_proc.stderr = tshark_proc.stderr.decode('utf-8', 'replace')
+    logger.info(tshark_proc.stdout)
+    logger.info(tshark_proc.stderr)
+    if 'All tests passed!' not in tshark_proc.stdout:
+        pytest.fail("Some test failed, check the logs (eg: pytest --lf --log-cli-level=info)")
+
+
 @pytest.fixture
 def check_lua_script_verify(check_lua_script, result_file):
     def check_lua_script_verify_real(lua_script, cap_file, check_stage_1=False, heur_regmode=None, conv_regmode=None):
@@ -117,6 +132,66 @@ class TestWslua:
     def test_wslua_util(self, check_lua_script):
         '''wslua utility functions'''
         check_lua_script('util.lua', empty_pcap, True)
+
+    def test_wslua_capture_file_info_pcap(self, check_lua_script):
+        '''wslua capture file info - pcap'''
+        check_lua_script('capture_file_info.lua', dhcp_pcap, True)
+
+    def test_wslua_capture_file_info_pcapng(self, check_lua_script):
+        '''wslua capture file info - pcapng'''
+        check_lua_script('capture_file_info.lua', 'dhcp.pcapng', True,
+            '-X', 'lua_script1:expect_type=pcapng')
+
+    def test_wslua_capture_file_info_gzip(self, check_lua_script):
+        '''wslua capture file info - gzip compressed'''
+        check_lua_script('capture_file_info.lua', wpa_induction_pcap_gz, True,
+            '-X', 'lua_script1:expect_compression=gzip',
+            '-X', 'lua_script1:expect_encap=ieee-802-11-radiotap')
+
+    @pytest.mark.parametrize('compression', ['zstd', 'lz4'])
+    def test_wslua_capture_file_info_compressed(self, compression, cmd_editcap,
+            check_lua_script, capture_file, result_file, features, test_env):
+        '''wslua capture file info - zstd and lz4 compressed'''
+        if compression == 'zstd' and not features.have_zstd:
+            pytest.skip('Zstandard is unavailable')
+        if compression == 'lz4' and not features.have_lz4:
+            pytest.skip('LZ4 is unavailable')
+        compressed_file = result_file(f'dhcp.pcap.{compression}')
+        subprocess.run((cmd_editcap, '-F', 'pcap', '--compress', compression,
+            capture_file(dhcp_pcap), compressed_file),
+            check=True, env=test_env)
+        check_lua_script('capture_file_info.lua', compressed_file, True,
+            '-X', f'lua_script1:expect_compression={compression}',
+            '-X', f'lua_script1:expect_path={os.path.abspath(compressed_file)}')
+
+    def test_wslua_capture_file_info_two_pass(self, check_lua_script):
+        '''wslua capture file info - two-pass analysis'''
+        # The taps run in the second pass, after all 4 packets were read.
+        check_lua_script('capture_file_info.lua', dhcp_pcap, True,
+            '-2', '-X', 'lua_script1:expect_count=4')
+
+    def test_wslua_capture_file_info_relative_path(self, cmd_tshark, dirs, test_env):
+        '''wslua capture file info - file opened with a relative path'''
+        expect_path = os.path.abspath(os.path.join(dirs.capture_dir, dhcp_pcap))
+        check_capture_file_info(cmd_tshark, dirs, test_env,
+            ('-r', dhcp_pcap,
+             '-X', f'lua_script1:expect_path={expect_path}'),
+            cwd=dirs.capture_dir)
+
+    def test_wslua_capture_file_info_stdin(self, cmd_tshark, dirs, capture_file, test_env):
+        '''wslua capture file info - file read from a pipe on standard input'''
+        with open(capture_file(dhcp_pcap), 'rb') as f:
+            capture = f.read()
+        check_capture_file_info(cmd_tshark, dirs, test_env,
+            ('-r', '-',
+             '-X', 'lua_script1:expect_path=none',
+             '-X', 'lua_script1:expect_size=none'),
+            stdin_data=capture)
+
+    def test_wslua_capture_file_info_dissector(self, check_lua_script):
+        '''wslua capture file info - called from a dissector'''
+        check_lua_script('capture_file_info_dissector.lua', dhcp_pcap, True,
+            '-X', f'lua_script1:expect_name={dhcp_pcap}')
 
     # Mode_1, mode_2, and mode_3, and fpm were all under wslua_step_dissector_test
     # in the Bash version.

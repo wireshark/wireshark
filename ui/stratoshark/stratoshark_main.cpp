@@ -46,6 +46,9 @@
 #include <epan/column.h>
 #include <epan/disabled_protos.h>
 #include <epan/prefs.h>
+#ifdef HAVE_LUA
+#include <epan/wslua/init_wslua.h>
+#endif
 
 #ifdef HAVE_KERBEROS
 #include <epan/packet.h>
@@ -741,6 +744,9 @@ int main(int argc, char *qt_argv[])
     app_data.register_func = register_all_event_dissectors;
     app_data.handoff_func = register_all_event_dissectors_handoffs;
     app_data.tap_reg_listeners = tap_reg_listener;
+#ifdef HAVE_LUA
+    wslua_set_capture_file(CaptureFile::globalCapFile());
+#endif
     if (!epan_init(splash_update, NULL, true, &app_data)) {
         SimpleDialog::displayQueuedMessages(main_w);
         ret_val = WS_EXIT_INIT_FAILED;

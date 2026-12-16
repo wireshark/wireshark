@@ -42,6 +42,9 @@
 #include <epan/column.h>
 #include <epan/print.h>
 #include <epan/addr_resolv.h>
+#ifdef HAVE_LUA
+#include <epan/wslua/init_wslua.h>
+#endif
 #include <ui/util.h>
 #include <ui/ws_ui_util.h>
 #include <ui/decode_as_utils.h>
@@ -216,6 +219,9 @@ main(int argc, char *argv[])
     app_data.num_cols = application_num_columns();
     app_data.register_func = register_all_protocols;
     app_data.handoff_func = register_all_protocol_handoffs;
+#ifdef HAVE_LUA
+    wslua_set_capture_file(&cfile);
+#endif
     if (!epan_init(NULL, NULL, true, &app_data)) {
         ret = SHARKD_EPAN_INIT_FAIL;
         goto clean_exit;
@@ -492,6 +498,7 @@ cf_open(capture_file *cf, const char *fname, unsigned int type, bool is_tempfile
     cf->unsaved_changes = false;
 
     cf->cd_t      = wtap_file_type_subtype(cf->provider.wth);
+    cf->compression_type = wtap_get_compression_type(cf->provider.wth);
     cf->open_type = type;
     cf->count     = 0;
     cf->drops_known = false;
