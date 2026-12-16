@@ -150,6 +150,7 @@ static int hf_pcapng_record_padding;
 
 static int hf_pcapng_dsb_secrets_type;
 static int hf_pcapng_dsb_secrets_length;
+static int hf_pcapng_dsb_secrets_text_data;
 static int hf_pcapng_dsb_secrets_data;
 
 static int hf_pcapng_cb_pen;
@@ -1907,14 +1908,56 @@ dissect_dsb_data(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
                  block_data_arg *argp)
 {
     int offset = 0;
+    uint32_t secrets_type;
     uint32_t secrets_length;
 
-    proto_tree_add_item(tree, hf_pcapng_dsb_secrets_type, tvb, offset, 4, argp->info->encoding);
+    proto_tree_add_item_ret_uint(tree, hf_pcapng_dsb_secrets_type, tvb, offset, 4, argp->info->encoding, &secrets_type);
     offset += 4;
     proto_tree_add_item_ret_uint(tree, hf_pcapng_dsb_secrets_length, tvb, offset, 4, argp->info->encoding, &secrets_length);
     offset += 4;
-    proto_tree_add_item(tree, hf_pcapng_dsb_secrets_data, tvb, offset, secrets_length, argp->info->encoding);
-    offset += secrets_length;
+
+    switch (secrets_type) {
+    case SECRETS_TYPE_TLS:
+    case SECRETS_TYPE_SSH:
+    case SECRETS_TYPE_WIREGUARD:
+    case SECRETS_TYPE_OPCUA:
+    case SECRETS_TYPE_ESP:
+    {
+        uint32_t length = secrets_length;
+        int base_offset = offset;
+
+        proto_item *ti = proto_tree_add_item(tree, hf_pcapng_dsb_secrets_data, tvb, offset, secrets_length, ENC_NA);
+        proto_item_set_hidden(ti);
+
+        while (length > 0) {
+            unsigned line_length;
+            unsigned next_offset;
+
+            if (tvb_find_line_end_length(tvb, offset, length, &line_length, &next_offset))
+            {
+                proto_tree_add_item(tree, hf_pcapng_dsb_secrets_text_data, tvb, offset, line_length, ENC_UTF_8);
+
+                // Advance, taking into account the different line endings
+                offset = next_offset;
+                length = secrets_length - (next_offset - base_offset);
+            } else {
+                ti = proto_tree_add_item(tree, hf_pcapng_dsb_secrets_data, tvb, offset, length, ENC_NA);
+                expert_add_info(pinfo, ti, &ei_invalid_record_length);
+                // Adjust offset to where it's supposed to be at
+                offset = base_offset + secrets_length;
+                break;
+            }
+        }
+        break;
+    }
+    case SECRETS_TYPE_ZIGBEE_NWK_KEY:
+    case SECRETS_TYPE_ZIGBEE_APS_KEY:
+    case SECRETS_TYPE_KRB5:
+    default:
+        proto_tree_add_item(tree, hf_pcapng_dsb_secrets_data, tvb, offset, secrets_length, ENC_NA);
+        offset += secrets_length;
+        break;
+    }
 
     uint32_t padlen = (4 - (secrets_length & 3)) & 3;
     if (padlen) {
@@ -2823,6 +2866,11 @@ common_register_pcapng(void)
         { &hf_pcapng_dsb_secrets_length,
             { "Secrets Length",                            "pcapng.dsb.secrets_length",
             FT_UINT32, BASE_DEC, NULL, 0x00,
+            NULL, HFILL }
+        },
+        { &hf_pcapng_dsb_secrets_text_data,
+            { "Secrets Data",                              "pcapng.dsb.secrets_text_data",
+            FT_STRING, BASE_NONE, NULL, 0x00,
             NULL, HFILL }
         },
         { &hf_pcapng_dsb_secrets_data,
