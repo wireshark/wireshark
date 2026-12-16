@@ -452,6 +452,21 @@ udx_rto(const udx_flow_t *flow)
 }
 
 /*
+ * Whether at least `limit` seconds passed from `earlier` to `later`. The
+ * comparison is in whole nanoseconds: a difference of two absolute times as
+ * doubles loses the low digits, and x87 excess precision changes the result
+ * of a pause that is equal to the limit.
+ */
+static bool
+udx_elapsed(const nstime_t *later, const nstime_t *earlier, double limit)
+{
+    nstime_t delta;
+
+    nstime_delta(&delta, later, earlier);
+    return (int64_t)delta.secs * 1000000000 + delta.nsecs >= llround(limit * 1e9);
+}
+
+/*
  * Retire one segment. A packet stops being in flight the moment it is
  * acknowledged, whether cumulatively or selectively, so both paths come
  * through here. Returns true only for the frame that first acknowledged it,
@@ -615,10 +630,8 @@ udx_analyze(packet_info *pinfo, udx_conv_t *conv, uint8_t flags, uint8_t data_of
              */
             if (payload_len > 0 && flow->have_tx && flow->have_seq &&
                 flow->outstanding_pkts > 0 && seq == flow->max_seq + 1) {
-                double idle = nstime_to_sec(&pinfo->abs_ts) -
-                              nstime_to_sec(&flow->last_tx_ts);
-
-                if (idle >= (flow->have_rtt ? 2 * flow->srtt : UDX_MIN_RTO))
+                if (udx_elapsed(&pinfo->abs_ts, &flow->last_tx_ts,
+                                flow->have_rtt ? 2 * flow->srtt : UDX_MIN_RTO))
                     ppd->flags |= UDX_A_TLP;
             }
 
@@ -650,18 +663,16 @@ udx_analyze(packet_info *pinfo, udx_conv_t *conv, uint8_t flags, uint8_t data_of
             flow->outstanding_pkts++;
             flow->outstanding_bytes += payload_len;
         } else {
-            double dt = nstime_to_sec(&pinfo->abs_ts) - nstime_to_sec(&seg->ts);
-
             seg->retrans++;
             ppd->flags |= UDX_A_RETRANS;
 
             if (seg->acked_in_frame != 0) {
                 ppd->flags |= UDX_A_SPURIOUS;
-            } else if (dt < UDX_DUP_WINDOW) {
+            } else if (!udx_elapsed(&pinfo->abs_ts, &seg->ts, UDX_DUP_WINDOW)) {
                 /* Too soon to be any sender timer: the datagram was
                  * delivered, or captured, twice. */
                 ppd->flags |= UDX_A_DUPLICATE;
-            } else if (dt >= udx_rto(flow)) {
+            } else if (udx_elapsed(&pinfo->abs_ts, &seg->ts, udx_rto(flow))) {
                 /* A whole retransmission timeout has passed. That is a timer
                  * firing, whatever the peer has selectively acknowledged in
                  * the meantime, so this test comes before the SACK one. */
@@ -672,7 +683,8 @@ udx_analyze(packet_info *pinfo, udx_conv_t *conv, uint8_t flags, uint8_t data_of
                  * than because a timer expired. */
                 ppd->flags |= UDX_A_FAST_RETRANS;
             } else if (seq == flow->max_seq &&
-                       dt >= (flow->have_rtt ? 2 * flow->srtt : UDX_MIN_RTO)) {
+                       udx_elapsed(&pinfo->abs_ts, &seg->ts,
+                                   flow->have_rtt ? 2 * flow->srtt : UDX_MIN_RTO)) {
                 /* A repeat of the tail after a probe-sized pause, with
                  * nothing newer sent, is how a tail loss probe looks here. */
                 ppd->flags |= UDX_A_TLP;
