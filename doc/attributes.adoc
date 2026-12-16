@@ -1,7 +1,7 @@
 // Common attributes
 
-:wireshark-version: 5.0.1
-:stratoshark-version: 1.0.1
+:wireshark-version: 5.0.2
+:stratoshark-version: 1.0.2
 
 // Required for btn, kbd:, and menu: macros.
 :experimental:

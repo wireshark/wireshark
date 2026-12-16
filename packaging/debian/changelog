@@ -1,5 +1,5 @@
-wireshark (5.0.1) UNRELEASED; urgency=low
+wireshark (5.0.2) UNRELEASED; urgency=low
 
   * Self-made package
 
- -- Wireshark Self-made package <wireshark@example.com>  Wed, 02 Dec 2026 12:20:14 -0800
+ -- Wireshark Self-made package <wireshark@example.com>  Wed, 16 Dec 2026 14:16:10 -0800
