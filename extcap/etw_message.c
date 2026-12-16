@@ -193,6 +193,19 @@ PBYTE extract_property(PEVENT_RECORD pEvent, PTRACE_EVENT_INFO pInfo, DWORD Poin
             break;
         }
 
+        /*
+         * The length of the property is given by another property and that
+         * property is zero, so the property has no data at all.
+         * TdhFormatProperty takes a zero length to mean that a string is
+         * null-terminated, and would read the data of the following properties
+         * as characters of the string.
+         */
+        if (PropertyLength == 0 &&
+            (pInfo->EventPropertyInfoArray[i].Flags & PropertyParamLength) == PropertyParamLength)
+        {
+            break;
+        }
+
         /* Get the size of the array if the property is an array. */
         status = GetArraySize(pEvent, pInfo, i, &ArraySize);
         if (ERROR_SUCCESS != status)
