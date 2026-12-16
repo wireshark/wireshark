@@ -27,7 +27,201 @@ If you or your organization would like to contribute or become a sponsor, please
 
 The following vulnerabilities have been fixed:
 
-// * wssalink:2026-150[] {notable}
+This release fixes quite a few vulnerabilities.
+This is due to an internal review and a recent trend in AI-assisted vulnerability reports from outside researchers.
+See wsbuglink:21795[issue 21795] for details.
+
+* wssalink:2026-150[] {notable}
+XMPP protocol dissector memory leak.
+wsbuglink:21793[].
+cveidlink:2026-152845[].
+// Fixed in master: 203791bd38
+// Fixed in release-5.0: 0defe30c56
+// Fixed in release-4.6: e01ac62685
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-1325
+// Credit: Leontii Maksimov
+
+* wssalink:2026-151[] {notable}
+TCPCL protocol dissector crash.
+wsbuglink:21782[].
+cveidlink:2026-152844[].
+// Fixed in master: fa385a491a
+// Fixed in release-5.0: 7d0a12dfb8
+// Fixed in release-4.6: c94938d32b
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-476
+// Credit: Xiaotian Zhou
+
+* wssalink:2026-152[] {notable}
+Multiple protocol dissector crashes.
+wsbuglink:21843[].
+cveidlink:2026-152843[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-476
+// Credit: <none, discovered internally>
+
+* wssalink:2026-153[] {notable}
+Multiple protocol dissector hangs and memory leaks.
+wsbuglink:21847[].
+cveidlink:2026-152842[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-407
+// Credit: <none, discovered internally>
+
+* wssalink:2026-154[] {notable}
+TTL file parser memory exhaustion.
+https://gitlab.com/wireshark/wireshark/-/merge_requests/28544[Merge request 28544]
+// wsbuglink:xxx[].
+cveidlink:2026-152841[].
+// Fixed in master: 0235e7b9e6
+// Fixed in release-5.0: fa17aa565a
+// Fixed in release-4.6: 9cf08e0d7f
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-770
+// Credit: Aisle Research (Dmitrijs Trizna, Luigino Camastra, Ze Sheng (O2Lab & TAMU), Igor Morgenstern)
+
+* wssalink:2026-155[] {notable}
+Multiple protocol dissector crashes.
+wsbuglink:21848[].
+cveidlink:2026-152840[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-843
+// Credit: <none, discovered internally>
+
+* wssalink:2026-156[] {notable}
+Multiple protocol dissector crashes.
+wsbuglink:21849[].
+cveidlink:2026-152839[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-416
+// Credit: <none, discovered internally>
+
+* wssalink:2026-157[] {notable}
+Multiple protocol dissector crashes and infinite loops.
+wsbuglink:21850[].
+cveidlink:2026-152838[].
+// Fixed in master: 0ee7e62c04
+// Fixed in release-5.0: d272b1b1f7
+// Fixed in release-4.6: beed490264
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-190
+// Credit: <none, discovered internally>
+
+* wssalink:2026-158[] {notable}
+Multiple protocol dissector memory leaks and exhaustion.
+wsbuglink:21851[].
+cveidlink:2026-152836[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-409
+// Credit: <none, discovered internally>
+
+* wssalink:2026-159[] {notable}
+Multiple protocol dissector crashes.
+wsbuglink:21853[].
+cveidlink:2026-152837[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-674
+// Credit: <none, discovered internally>
+
+* wssalink:2026-160[] {notable}
+Multiple protocol dissector crashes.
+wsbuglink:21854[].
+cveidlink:2026-152830[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-125
+// Credit: <none, discovered internally>
+
+* wssalink:2026-161[] {notable}
+ESP protocol dissector crash.
+wsbuglink:21855[].
+cveidlink:2026-152834[].
+// Fixed in master: 34c860822c
+// Fixed in release-5.0: d528afc27a
+// Fixed in release-4.6: 7196de171c
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-787
+// Credit: <none, discovered internally>
+
+* wssalink:2026-162[] {notable}
+Multiple protocol dissector infinite loops.
+wsbuglink:21857[].
+cveidlink:2026-152835[].
+// Fixed in master: xxx
+// Fixed in release-5.0: xxx
+// Fixed in release-4.6: xxx
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-835
+// Credit: <none, discovered internally>
+
+* wssalink:2026-163[] {notable}
+SPDY and IMF protocol dissector crashes.
+wsbuglink:21858[].
+cveidlink:2026-152833[].
+// Fixed in master: 398bf38a34, 998bd99475
+// Fixed in release-5.0: a6368eeb87, 795b645c45
+// Fixed in release-4.6: 7de6b07255, c2391cf6a9
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-457
+// Credit: <none, discovered internally>
+
+* wssalink:2026-164[] {notable}
+SMPP protocol dissector infinite loop.
+wsbuglink:21809[].
+cveidlink:2026-152832[].
+// Fixed in master: f8140e861c
+// Fixed in release-5.0: fe74e8e2dc
+// Fixed in release-4.6: c3e58f5482
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H
+// CWE-835
+// Credit: Dangel and Nekonic
+// * SMPP: Infinite loop over X.25 when a PDU length wraps the offset. wsbuglink:21809[].
+
+* wssalink:2026-165[] {notable}
+The Export Objects dialog "Preview" feature could execute code.
+wsbuglink:21815[].
+cveidlink:2026-152831[].
+// Fixed in master: 87354d78b0
+// Fixed in release-5.0: 0bf6592a63
+// Fixed in release-4.6: 06d4fe619e
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H
+// CWE-73
+// Credit: Digant Prajapati
+// * Code execution in Wireshark via non-http(s) schemes in URL fields. wsbuglink:17232[].
+
+* wssalink:2026-166[] {notable}
+The Capture File Properties dialog could leak NTLM credentials on Windows.
+wsbuglink:21820[].
+cveidlink:2026-153957[].
+// Fixed in master: b65c77bb22, 3ed3773534, 434100be36
+// Fixed in release-5.0: 92d0dace87, 53fff89870, 8b8e96420d
+// Fixed in release-4.6: bbeaa638c1, 9e2b40772d, 3499b5fc55
+// CVSS AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N
+// CWE-79
+// Credit: Digant Prajapati
+
+// * wssalink:2026-167[] {notable}
 // Foo protocol dissector {crash,infinite loop,memory leak}.
 // wsbuglink:xxx[].
 // cveidlink:2026-xxx[].
@@ -38,11 +232,20 @@ The following vulnerabilities have been fixed:
 // CWE-???
 // Credit:
 
-//The following bugs have been fixed:
+The following bugs have been fixed:
 //* wsbuglink:5000[]
 //* wsbuglink:6000[Wireshark bug]
 //* cveidlink:2014-2486[]
 //* Wireshark keeps waving its finger about an inch from you and saying "I'm not touching you."
+
+* Memory leak in NCP dissector. wsbuglink:21526[].
+* Fuzz job crash: fuzz-2026-10-08-17023033144.pcap. wsbuglink:21622[].
+* Wireshark 5.0.0 SIP REGISTER Info interpretation. wsbuglink:21814[].
+* Wireshark 5.0.0 on macOS: sshdump runs at 97% on one CPU core and produces no capture data. wsbuglink:21817[].
+* SMB2: Regression in 5.0.0 — unmatched SMB2 responses produce bogus Unix-epoch-scale SRT timings. wsbuglink:21825[].
+* GTPv1: Incorrect decoding qos bit rate extended2. wsbuglink:21842[].
+* Welcome page: Open/recent regression in 5.0.0. wsbuglink:21862[].
+* Not working "Clear the filter" in Capture options in Wireshark 5.0. wsbuglink:21863[].
 
 // === New and Updated Features
 
@@ -65,9 +268,76 @@ There are no new protocols in this release.
 
 // Add one protocol per line between the -- delimiters in the format
 // “Full protocol name (Abbreviation)”
-// git log --oneline --diff-filter=A --stat v5.0.0.. epan/dissectors plugins
+// rg -A1 '(define PSNAME|proto_register_protocol[^_])' $(git diff --name-only v5.0.1.. | rg packet- | sort -u)
 [commaize]
 --
+BT SDP
+CAMEL
+CFLOW
+DOF
+DTLS
+GSM Management
+GSM SIM
+GSM_MAP
+GSS-API
+GTP
+IEEE 802.11
+IMF
+ESP
+ISIS HELLO
+ISIS LSP
+ISIS CSNP
+JXTA
+K12xx
+Kafka
+LANMAN
+LBT-RU
+LDSS
+LTP
+MAC-LTE-FRAMED
+MAC-LTE
+MIME multipart
+MMS
+MONGO
+MQ PCF
+MS-WSP
+MS Procmon
+MySQL
+NAS-5GS
+NATS
+NBAP
+NEGOEX
+NetMon
+NFS
+NVMe Fabrics RDMA
+OpenWire
+ProtoBuf
+PKInit
+PROXY
+S101
+SIP
+SMB2
+Sicks
+SPDY
+TDS
+TIPC
+TLS
+TNEF
+UMA
+UMTS FP
+UMTS MAC
+USB HID
+VNC
+WAI
+WCP
+WebSocket
+WLCCP
+WMIO
+WSP
+X.509AF
+Z39.50
+Zabbix
+ZB TLV
 --
 
 == New and Updated Capture File Support
@@ -76,6 +346,7 @@ There are no new protocols in this release.
 // Add one file type per line between the -- delimiters.
 [commaize]
 --
+pcapng
 --
 
 // === New and Updated Capture Interface support
@@ -93,6 +364,8 @@ There are no new protocols in this release.
 // === Plugin Development Changes
 
 == Prior Versions
+
+// === Wireshark 5.0.2 included the following changes
 
 // === Wireshark 5.0.1 included the following changes
 
