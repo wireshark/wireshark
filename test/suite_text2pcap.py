@@ -13,7 +13,7 @@ import re
 import subprocess
 
 import pytest
-from subprocesstest import get_capture_info, grep_output
+from subprocesstest import ExitCodes, get_capture_info, grep_output
 
 testin_txt = 'testin.txt'
 testout_pcap = 'testout.pcap'
@@ -395,6 +395,23 @@ class TestText2pcapRegex:
             )
         )
         assert capinfo['datasize'] == 26
+
+    def test_text2pcap_regex_max_zero(self, cmd_text2pcap, result_file, base_env):
+        '''
+        Verify that a maximum packet length of 0 is rejected. In regex
+        mode it made text2pcap loop forever, hence the timeout.
+        '''
+        testin_file = result_file(testin_txt)
+        testout_file = result_file(testout_pcap)
+
+        with open(testin_file, "w") as f:
+            f.write("> 0:00:00.265620 a130368b000000080060\n")
+        proc = subprocess.run((cmd_text2pcap, "-m", "0",
+            "-r", r'^(?<dir>[<>])\s(?<time>\d+:\d\d:\d\d.\d+)\s(?<data>[0-9a-fA-F]+)$',
+            "-t", "%H:%M:%S.%f", testin_file, testout_file,
+        ), capture_output=True, encoding='utf-8', env=base_env, timeout=60)
+        assert proc.returncode == ExitCodes.COMMAND_LINE
+        assert grep_output(proc.stderr, 'Maximum packet length must be at least 1 byte')
 
 
 @pytest.fixture

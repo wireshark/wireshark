@@ -784,6 +784,11 @@ parse_options(int argc, char *argv[], text_import_info_t * const info, wtap_dump
         return WS_EXIT_INVALID_OPTION;
     }
 
+    if (max_offset == 0) {
+        cmdarg_err("Maximum packet length must be at least 1 byte");
+        return WS_EXIT_INVALID_OPTION;
+    }
+
     /* Some validation */
 
     if (info->mode == TEXT_IMPORT_REGEX) {
