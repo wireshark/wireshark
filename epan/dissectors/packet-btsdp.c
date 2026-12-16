@@ -89,6 +89,7 @@ static int hf_service_attribute_id_bip_imaging_responder;
 static int hf_service_attribute_id_bip_imaging_other;
 static int hf_service_attribute_id_bpp;
 static int hf_service_attribute_id_bpp_rui;
+static int hf_service_attribute_id_browse_group_descriptor;
 static int hf_service_attribute_id_did;
 static int hf_service_attribute_id_dun;
 static int hf_service_attribute_id_fax;
@@ -108,6 +109,7 @@ static int hf_service_attribute_id_pan_nap;
 static int hf_service_attribute_id_pan_gn;
 static int hf_service_attribute_id_pan_panu;
 static int hf_service_attribute_id_pbap;
+static int hf_service_attribute_id_sdp_server;
 static int hf_service_attribute_id_synch;
 static int hf_service_attribute_id_ctn_as;
 static int hf_service_attribute_id_ctn_ns;
@@ -243,6 +245,9 @@ static int hf_sdp_lang_id;
 static int hf_sdp_lang_code;
 static int hf_sdp_lang_encoding;
 static int hf_sdp_lang_attribute_base;
+static int hf_sdp_server_version_number;
+static int hf_sdp_server_service_database_state;
+static int hf_browse_group_descriptor_group_id;
 static int hf_hid_descriptor_list_descriptor_data;
 static int hf_hid_lang;
 static int hf_hid_device_release_number;
@@ -719,6 +724,11 @@ static const value_string vs_bpp_reflected_ui_attribute_id[] = {
     { 0, NULL }
 };
 
+static const value_string vs_browse_group_descriptor_attribute_id[] = {
+    { 0x0200,   "Group ID" },
+    { 0, NULL }
+};
+
 static const value_string vs_ctp_attribute_id[] = {
     { 0x0301,   "External Network" },
     { 0, NULL }
@@ -867,6 +877,12 @@ static const value_string vs_pbap_attribute_id[] = {
     { 0x0200,   "GOEP L2CAP PSM" },
     { 0x0314,   "Supported Repositories" },
     { 0x0317,   "Supported Features" },
+    { 0, NULL }
+};
+
+static const value_string vs_sdp_server_attribute_id[] = {
+    { 0x0200,   "Version Number List" },
+    { 0x0201,   "Service Database State" },
     { 0, NULL }
 };
 
@@ -2184,6 +2200,36 @@ dissect_sdp_type(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
 
     found = true;
     switch(service_uuid.bt_uuid) {
+        case BTSDP_SDP_SERVER_SERVICE_UUID:
+            switch (attribute) {
+                case 0x200:
+                    list_offset = offset;
+                    while (list_offset - offset < size) {
+                        dissect_data_element(next_tree, &entry_tree, pinfo, tvb, list_offset);
+                        list_offset = get_type_length(tvb, list_offset, &list_length);
+                        proto_tree_add_item_ret_uint16(entry_tree, hf_sdp_server_version_number, tvb, list_offset, 2, ENC_BIG_ENDIAN, &version);
+                        wmem_strbuf_append_printf(info_buf, "%x.%02x (0x%04x)", version >> 8, version & 0xFF, version);
+
+                        list_offset += list_length;
+                    }
+                    break;
+                case 0x201:
+                    proto_tree_add_item_ret_uint32(next_tree, hf_sdp_server_service_database_state, tvb, offset, 4, ENC_BIG_ENDIAN, &value);
+                    wmem_strbuf_append_printf(info_buf, "0x%08x (%u)", value, value);
+                    break;
+                default:
+                    found = false;
+            }
+            break;
+        case BTSDP_BROWSE_GROUP_DESCRIPTOR_SERVICE_UUID:
+            switch (attribute) {
+                case 0x200:
+                    proto_tree_add_item(next_tree, hf_browse_group_descriptor_group_id, tvb, offset, size, ENC_NA);
+                    break;
+                default:
+                    found = false;
+            }
+            break;
         case BTSDP_DID_SERVICE_UUID:
             switch (attribute) {
                 case 0x200:
@@ -3584,6 +3630,16 @@ dissect_sdp_service_attribute(proto_tree *tree, tvbuff_t *tvb, unsigned offset,
     id = tvb_get_ntohs(tvb, offset + 1);
 
     switch (uuid.bt_uuid) {
+        case BTSDP_SDP_SERVER_SERVICE_UUID:
+            name_vals = vs_sdp_server_attribute_id;
+            hfx_attribute_id = hf_service_attribute_id_sdp_server;
+            profile_specific = "(SDP Server) ";
+            break;
+        case BTSDP_BROWSE_GROUP_DESCRIPTOR_SERVICE_UUID:
+            name_vals = vs_browse_group_descriptor_attribute_id;
+            hfx_attribute_id = hf_service_attribute_id_browse_group_descriptor;
+            profile_specific = "(Browse Group) ";
+            break;
         case BTSDP_DID_SERVICE_UUID:
             name_vals = vs_did_attribute_id;
             hfx_attribute_id = hf_service_attribute_id_did;
@@ -4854,6 +4910,11 @@ proto_register_btsdp(void)
             FT_UINT16, BASE_HEX, VALS(vs_bpp_reflected_ui_attribute_id), 0,
             NULL, HFILL }
         },
+        { &hf_service_attribute_id_browse_group_descriptor,
+            { "Attribute ID",                    "btsdp.service.attribute",
+            FT_UINT16, BASE_HEX, VALS(vs_browse_group_descriptor_attribute_id), 0,
+            NULL, HFILL }
+        },
         { &hf_service_attribute_id_ctp,
             { "Attribute ID",                    "btsdp.service.attribute",
             FT_UINT16, BASE_HEX, VALS(vs_ctp_attribute_id), 0,
@@ -4952,6 +5013,11 @@ proto_register_btsdp(void)
         { &hf_service_attribute_id_pbap,
             { "Attribute ID",                    "btsdp.service.attribute",
             FT_UINT16, BASE_HEX, VALS(vs_pbap_attribute_id), 0,
+            NULL, HFILL }
+        },
+        { &hf_service_attribute_id_sdp_server,
+            { "Attribute ID",                    "btsdp.service.attribute",
+            FT_UINT16, BASE_HEX, VALS(vs_sdp_server_attribute_id), 0,
             NULL, HFILL }
         },
         { &hf_service_attribute_id_synch,
@@ -6128,6 +6194,21 @@ proto_register_btsdp(void)
         { &hf_sdp_lang_attribute_base,
             { "Attribute Base",                  "btsdp.lang.attribute_base",
             FT_UINT16, BASE_HEX, NULL, 0,
+            NULL, HFILL }
+        },
+        { &hf_sdp_server_version_number,
+            { "Version Number",                  "btsdp.service.sdp_server.version_number",
+            FT_UINT16, BASE_HEX, NULL, 0,
+            NULL, HFILL }
+        },
+        { &hf_sdp_server_service_database_state,
+            { "Service Database State",          "btsdp.service.sdp_server.service_database_state",
+            FT_UINT32, BASE_HEX_DEC, NULL, 0,
+            NULL, HFILL }
+        },
+        { &hf_browse_group_descriptor_group_id,
+            { "Group ID",                        "btsdp.service.browse_group_descriptor.group_id",
+            FT_BYTES, BASE_NONE, NULL, 0,
             NULL, HFILL }
         },
         { &hf_hid_device_release_number,

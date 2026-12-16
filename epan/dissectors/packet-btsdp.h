@@ -43,6 +43,9 @@
 #define BTSDP_L2CAP_PROTOCOL_UUID                       0x0100
 
 /* service UUIDs */
+#define BTSDP_SDP_SERVER_SERVICE_UUID                   0x1000
+#define BTSDP_BROWSE_GROUP_DESCRIPTOR_SERVICE_UUID      0x1001
+
 #define BTSDP_SPP_SERVICE_UUID                          0x1101
 #define BTSDP_LAN_SERVICE_UUID                          0x1102
 #define BTSDP_DUN_SERVICE_UUID                          0x1103
