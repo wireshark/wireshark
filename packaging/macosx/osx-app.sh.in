@@ -37,6 +37,7 @@ shopt -s extglob
 
 # Defaults
 strip=false
+verbose=false
 install_exclude_prefixes="/System/|/Library/|/usr/lib/|/usr/X11/|/opt/X11/|@executable_path"
 
 # Bundle always has the same name. Version information is stored in
@@ -66,6 +67,9 @@ OPTIONS
 		Display this help message.
 	-b,--bundle
 		The application bundle name. Default is Wireshark.app.
+	-v,--verbose
+		Show every dependency, install name and signature change.
+		By default only progress and problems are shown.
 	-s
 		Strip the libraries and executables from debugging symbols.
 	-l,--libraries
@@ -81,6 +85,7 @@ EXAMPLE
 
 # Parse command line arguments
 #----------------------------------------------------------
+# XXX We don't use -s or -l; those options can probably be removed.
 while [ "$1" != "" ]
 do
 	case $1 in
@@ -89,6 +94,8 @@ do
 			shift 1 ;;
 		-s)
 			strip=true ;;
+		-v|--verbose)
+			verbose=true ;;
 		-l|--libraries)
 			LIBPREFIX="$2"
 			shift 1 ;;
@@ -101,6 +108,32 @@ do
 	esac
 	shift 1
 done
+
+# Print only if --verbose was given.
+vecho()
+{
+	if $verbose ; then
+		echo "$@"
+	fi
+}
+
+# Run install_name_tool without the "will invalidate the code signature"
+# warnings. Everything is re-signed below.
+install_name_tool_quiet()
+{
+	/usr/bin/install_name_tool "$@" 2> >( grep -F -v "will invalidate the code signature" >&2 )
+}
+
+# Options for commands that are chatty by default.
+if $verbose ; then
+	verbose_flag="-v"
+	macdeployqt_verbosity="-verbose=2"
+	codesign_verbosity="--verbose"
+else
+	verbose_flag=""
+	macdeployqt_verbosity="-verbose=1"
+	codesign_verbosity=""
+fi
 
 # Safety tests
 if [ ! -e "$LIBPREFIX" ]; then
@@ -170,14 +203,14 @@ echo -e "\\nFixing up $bundle..."
 # Start with a clean Frameworks slate.
 if [ -d "$pkglib" ] ; then
 	printf "Removing %s\n" "$pkglib"
-	rm -v -r -f "$pkglib"
+	rm $verbose_flag -r -f "$pkglib"
 fi
-mkdir -v -m u=rwx,go=rx "$pkglib"
+mkdir $verbose_flag -m u=rwx,go=rx "$pkglib"
 
 echo -e "\\nPrepopulating our libraries"
 
 # Copy only <library>.<SOVERSION>.dylib.
-cp -v +([^.]).+([[:digit:]]).dylib "$pkglib"
+cp $verbose_flag +([^.]).+([[:digit:]]).dylib "$pkglib"
 
 # Fetch a unique list of LC_RPATHs from our executables, which will be used
 # for our dependency search below.
@@ -198,8 +231,11 @@ while read -r rpath ; do
 	rpaths+=("$rpath")
 done < <( printf '%s\n' "${bundle_binary_rpaths[@]}" | sort -u)
 
-printf "\nSearching the following LC_RPATHs for dependencies:\n"
-printf '%s\n' "${rpaths[@]}"
+vecho ""
+vecho "Searching the following LC_RPATHs for dependencies:"
+if $verbose ; then
+	printf '%s\n' "${rpaths[@]}"
+fi
 
 # Find out libs we need from Fink, MacPorts, or from a custom install
 # (i.e. $LIBPREFIX), then loop until no changes.
@@ -207,7 +243,8 @@ a=1
 nfiles=0
 endl=true
 while $endl; do
-	echo -e "\\nLooking for dependencies. Round $a"
+	vecho ""
+	vecho "Looking for dependencies. Round $a"
 	#
 	# To find dependencies, we:
 	#
@@ -225,15 +262,6 @@ while $endl; do
 	#
 	#    use cut to extract the library name from the output;
 
-	#    replace "\tlibbrotli" with "\t/usr/local/lib/libbrotli" so that
-	#    it isn't excluded from subsequent filtering.
-	#    libbrotli 1.09 and earlier doesn't have a path prefix in its
-	#    "install name" when built by tools/os_setup/macos-setup.sh:
-	#    https://github.com/google/brotli/pull/976;
-	#
-	#    replace "@loader_path/libbrotli" with "/usr/local/lib/libbrotli" so that
-	#    it isn't excluded from subsequent filtering;
-	#
 	#    strip out system libraries, as we don't bundle them with
 	#    Wireshark;
 	#
@@ -254,18 +282,18 @@ while $endl; do
 		| grep -F compatibility \
 		| grep -v @rpath \
 		| cut -d\( -f1 \
-		| sed "1,\$s;^	libbrotli;	$LIBPREFIX/lib/libbrotli;" \
-		| sed "1,\$s;^	@loader_path/libbrotli;	$LIBPREFIX/lib/libbrotli;" \
 		| grep -E -v "$install_exclude_prefixes" \
 		| sort \
 		| uniq \
 		)
 	while read -r rpath_lib _ ; do
 		suffix=${rpath_lib/@rpath\/}
+		# Like dyld, use the first match.
 		for rpath in "${rpaths[@]}" ; do
 			if [ -f "$rpath/$suffix" ] ; then
-				printf "Found @rpath/%s in %s\n" "$suffix" "$rpath"
+				vecho "Found @rpath/$suffix in $rpath"
 				libs+=("$rpath/$suffix")
+				break
 			fi
 		done
 	done < <( otool -L "${bundle_binary_list[@]}" "$pkglib"/*.dylib \
@@ -273,7 +301,7 @@ while $endl; do
 		| grep -E -v "$skip_pats" \
 		| sort -u \
 		)
-	install -m 644 -C -v "${libs[@]}" "$pkglib"
+	install -m 644 -C $verbose_flag "${libs[@]}" "$pkglib"
 	(( a++ ))
 	# shellcheck disable=SC2012
 	nnfiles=$( ls "$pkglib" | wc -l )
@@ -292,14 +320,17 @@ if [ "$strip" = "true" ]; then
 	strip -ur "${bundle_binary_list[@]}"
 fi
 
-"@QT_MACDEPLOYQT_EXECUTABLE@" "$bundle" -no-strip -verbose=2 || exit 1
+"@QT_MACDEPLOYQT_EXECUTABLE@" "$bundle" -no-strip "$macdeployqt_verbosity" || exit 1
 
 #
 # The build process added to the Wireshark/Stratoshark binary an rpath
 # entry pointing to the directory containing the Qt frameworks; remove
 # that entry from the binary in the package.
 #
-/usr/bin/install_name_tool -delete_rpath "$qt_frameworks_dir" "$pkgexec/$app_name"
+# macdeployqt might have removed it already.
+if otool -l "$pkgexec/$app_name" | grep -q -F "path $qt_frameworks_dir " ; then
+	install_name_tool_quiet -delete_rpath "$qt_frameworks_dir" "$pkgexec/$app_name"
+fi
 
 if [ -d "$sparkle_frameworks_dir" ] ; then
 	cp -R "$sparkle_frameworks_dir" "$pkglib" || exit 1
@@ -338,7 +369,7 @@ rpathify_file () {
 		# library identification.
 		#
 		if [[ "$filetype" = "DYLIB" || "$filetype" = "BUNDLE" ]]; then
-			echo "Changing shared library identification of $1"
+			vecho "Changing shared library identification of $1"
 			base=$( echo "$1" | awk -F/ '{print $NF}' )
 			#
 			# The library will end up in a directory in
@@ -346,7 +377,7 @@ rpathify_file () {
 			# ID to.
 			#
 			to=@rpath/$base
-			/usr/bin/install_name_tool -id "$to" "$1"
+			install_name_tool_quiet -id "$to" "$1"
 
 			#
 			# If we're a library and we depend on something in
@@ -356,8 +387,8 @@ rpathify_file () {
 			while read -r dep_lib ; do
 				base=$( echo "$dep_lib" | awk -F/ '{print $NF}' )
 				to="@rpath/$base"
-				echo "Changing reference to $dep_lib to $to in $1"
-				/usr/bin/install_name_tool -change "$dep_lib" "$to" "$1"
+				vecho "Changing reference to $dep_lib to $to in $1"
+				install_name_tool_quiet -change "$dep_lib" "$to" "$1"
 			done < <( otool -L "$1" | grep @executable_path/../Frameworks | awk '{print $1}' )
 		fi
 
@@ -366,10 +397,11 @@ rpathify_file () {
 		#
 		otool -l "$1" | grep -A2 LC_RPATH \
 			| awk '$1=="path" && $2 !~ /^@/ {print $2}' \
-			| grep -E -v "$rpathify_exclude_prefixes" | \
+			| grep -E -v "$rpathify_exclude_prefixes" \
+			| sort -u | \
 		while read -r lc_rpath ; do
-			echo "Stripping LC_RPATH $lc_rpath from $1"
-			install_name_tool -delete_rpath "$lc_rpath" "$1"
+			vecho "Stripping LC_RPATH $lc_rpath from $1"
+			install_name_tool_quiet -delete_rpath "$lc_rpath" "$1"
 		done
 
 		#
@@ -389,8 +421,10 @@ rpathify_file () {
 				exit 1
 			fi
 
-			echo "Adding @executable_path/$framework_path to rpath of $1"
-			/usr/bin/install_name_tool -add_rpath @executable_path/$framework_path "$1"
+			if ! otool -l "$1" | grep -q -F "path @executable_path/$framework_path " ; then
+				vecho "Adding @executable_path/$framework_path to rpath of $1"
+				install_name_tool_quiet -add_rpath "@executable_path/$framework_path" "$1"
+			fi
 		fi
 
 		#
@@ -398,8 +432,9 @@ rpathify_file () {
 		# for each executable or library
 		#
 		if [[ "$filetype" = "EXECUTE" || "$filetype" = "DYLIB" ]] ; then
-			echo "Minimum macOS version for $1:"
-			otool -l "$1" | grep -A3 LC_VERSION_MIN_MACOSX
+			if $verbose ; then
+				echo "Minimum macOS version for $1: $( otool -l "$1" | awk '$1=="minos" {print $2}' | sort -u | paste -sd, - )"
+			fi
 		fi
 
 		#
@@ -437,8 +472,8 @@ rpathify_file () {
 			#
 			# Change the reference to that library.
 			#
-			echo "Changing reference to $lib to $to in $1"
-			/usr/bin/install_name_tool -change "$lib" "$to" "$1"
+			vecho "Changing reference to $lib to $to in $1"
+			install_name_tool_quiet -change "$lib" "$to" "$1"
 		done
 		;;
 	esac
@@ -450,7 +485,7 @@ rpathify_dir () {
 	#
 	if [ -d "$1" ]; then
 		(cd "$1" || exit 1
-		echo "rpathifying $1"
+		vecho "rpathifying $1"
 		#
 		# Make sure we *have* files to fix
 		#
@@ -461,7 +496,7 @@ rpathify_dir () {
 				rpathify_file "$file" "$( pwd )"
 			done
 		else
-			echo "no files found in $1"
+			vecho "no files found in $1"
 		fi
 		)
 		rf_ret=$?
@@ -510,7 +545,7 @@ done
 
 echo "Dsymifying binaries to $bundle_dsym:"
 # shellcheck disable=SC2086
-dsymutil --minimize --out "$bundle_dsym" \
+dsymutil --quiet --minimize --out "$bundle_dsym" \
 	"${bundle_binary_list[@]}" \
 	"${frameworks[@]}" \
 	"$pkglib"/*.dylib
@@ -580,7 +615,7 @@ codesign_file () {
 		--options runtime \
 		--entitlements "@CMAKE_SOURCE_DIR@/packaging/macosx/entitlements.plist" \
 		--timestamp \
-		--verbose \
+		$codesign_verbosity \
 		"$1" || exit 1
 }
 
@@ -620,7 +655,7 @@ if [ -n "$CODE_SIGN_IDENTITY" ] ; then
 			--sign "$codesign_dev_app_identity" \
 			--force \
 			--options runtime \
-			--verbose \
+			$codesign_verbosity \
 			"$pkglib/Sparkle.framework/Versions/B/AutoUpdate" \
 			"$pkglib/Sparkle.framework/Versions/B/Updater.app" \
 			"$pkglib/Sparkle.framework" \
@@ -642,7 +677,7 @@ if [ -n "$CODE_SIGN_IDENTITY" ] ; then
 			--force \
 			--timestamp \
 			--options runtime \
-			--verbose \
+			$codesign_verbosity \
 			"$pkglib/Sparkle.framework/Versions/A/Resources/AutoUpdate.app" \
 			|| exit 1
 	fi
