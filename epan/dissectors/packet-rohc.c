@@ -2060,6 +2060,7 @@ dissect_rohc_ir_profile_dynamic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             /* IP-ID 5.11.1 */
             proto_tree_add_item(dynamic_udp_tree, hf_rohc_comp_ip_id, tvb, offset, 2, ENC_BIG_ENDIAN);
             offset += 2;
+            proto_item_set_end(root_ti, tvb, offset);
         }
         proto_item_set_len(item, offset - start_offset);
     }

@@ -2979,7 +2979,7 @@ static uint32_t dissect_bfw_bundle(tvbuff_t *tvb, proto_tree *tree, packet_info 
 
         /* Create subtree */
         bfw_offset = bit_offset / 8;
-        uint8_t bfw_extent = ((bit_offset + (iq_width*2)) / 8) - bfw_offset;
+        uint8_t bfw_extent = ((bit_offset + (iq_width*2) + 7) / 8) - bfw_offset;
         proto_item *bfw_ti = proto_tree_add_string_format(bundle_tree, hf_oran_bfw,
                                                           tvb, bfw_offset, bfw_extent,
                                                           "", "TRX %3u: (", trx_index);
@@ -3454,7 +3454,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 unsigned bit_offset = offset*8;
 
                 /* sinr iqWidth */
-                proto_item *iq_width_item = proto_tree_add_uint(c_section_tree, hf_oran_sinrCompHdrIqWidth_pref, tvb, 0, 0, pref_sample_bit_width_sinr);
+                proto_item *iq_width_item = proto_tree_add_uint(c_section_tree, hf_oran_sinrCompHdrIqWidth_pref, tvb, offset, 0, pref_sample_bit_width_sinr);
                 proto_item_append_text(iq_width_item, " (from preferences)");
                 proto_item_set_generated(iq_width_item);
                 if (pref_sample_bit_width_sinr == 0 || pref_sample_bit_width_sinr > 16) {
@@ -3465,7 +3465,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
                 }
 
                 /* sinr compMethod */
-                proto_item *sinr_comp_meth_item = proto_tree_add_uint(c_section_tree, hf_oran_sinrCompHdrMeth_pref, tvb, 0, 0, pref_iqCompressionSINR);
+                proto_item *sinr_comp_meth_item = proto_tree_add_uint(c_section_tree, hf_oran_sinrCompHdrMeth_pref, tvb, offset, 0, pref_iqCompressionSINR);
                 proto_item_append_text(sinr_comp_meth_item, " (from preferences)");
                 proto_item_set_generated(sinr_comp_meth_item);
 
@@ -3608,7 +3608,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             for (m=0; m < num_trx; m++) {
 
                 unsigned sample_offset = bit_offset / 8;
-                uint8_t sample_extent = ((bit_offset + (ci_iq_width*2)) / 8) - sample_offset;
+                uint8_t sample_extent = ((bit_offset + (ci_iq_width*2) + 7) / 8) - sample_offset;
 
                 /* Create subtree for antenna */
                 proto_item *sample_ti = proto_tree_add_string_format(prb_tree, hf_oran_ciSample,
@@ -4044,7 +4044,7 @@ static int dissect_oran_c_section(tvbuff_t *tvb, proto_tree *tree, packet_info *
             case 2: /* SE 2: Beamforming attributes */
             {
                 /* Hidden filter for bf */
-                bf_ti = proto_tree_add_item(tree, hf_oran_bf, tvb, 0, 0, ENC_NA);
+                bf_ti = proto_tree_add_item(tree, hf_oran_bf, tvb, offset, 0, ENC_NA);
                 PROTO_ITEM_SET_HIDDEN(bf_ti);
 
                 /* bfaCompHdr (get widths of fields to follow) */
@@ -7770,6 +7770,9 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
                 }
             }
         }
+
+        /* ST4 ends here */
+        proto_item_set_end(section_tree, tvb, offset);
     }
     /* LAA doesn't have sections either.. */
     else if (sectionType == SEC_C_LAA) {   /* Section Type 7 */
@@ -7912,6 +7915,9 @@ static int dissect_oran_c(tvbuff_t *tvb, packet_info *pinfo,
         }
         /* For now just skip indicated length of bytes */
         offset = payload_offset + 4*(laa_msg_len+1);
+
+        /* ST7 ends here */
+        proto_item_set_end(section_tree, tvb, offset);
     }
 
 
@@ -8162,12 +8168,12 @@ static int dissect_oran_u_timing_header(tvbuff_t *tvb, packet_info *pinfo, unsig
     /* Common header for time reference */
     proto_tree *timing_header_tree = proto_item_add_subtree(timingHeader, ett_oran_u_timing);
 
-    /* dataDirection */
+    /* dataDirection (1 bit) */
     proto_tree_add_item_ret_uint(timing_header_tree, hf_oran_data_direction, tvb, offset, 1, ENC_NA, directionPtr);
     tap_info->uplink = ((*directionPtr)==0);
-    /* payloadVersion */
+    /* payloadVersion (3 bits) */
     dissect_payload_version(timing_header_tree, tvb, pinfo, offset);
-    /* filterIndex */
+    /* filterIndex (4 bits) */
     proto_tree_add_item(timing_header_tree, hf_oran_filter_index, tvb, offset, 1, ENC_NA);
     offset += 1;
 
@@ -8253,7 +8259,7 @@ static int dissect_oran_u_section_header(tvbuff_t *tvb, packet_info *pinfo, unsi
                     section_data->details[0].slot == slotId &&
                     /* Check that symbolId is in range */
                     section_data->details[0].startSymbol <= symbolId &&
-                    (unsigned)symbolId < (unsigned)(section_data->details[0].startSymbol + section_data->details[0].numSymbols)) {
+                    (unsigned)symbolId <= (unsigned)(section_data->details[0].startSymbol + section_data->details[0].numSymbols)) {
 
                     index_to_use = 0;
                 }
@@ -8263,7 +8269,7 @@ static int dissect_oran_u_section_header(tvbuff_t *tvb, packet_info *pinfo, unsi
                          section_data->details[1].slot == slotId &&
                          /* Check that symbolId is in range */
                          section_data->details[1].startSymbol <= symbolId &&
-                         (unsigned)symbolId < (unsigned)(section_data->details[1].startSymbol + section_data->details[1].numSymbols)) {
+                         (unsigned)symbolId <= (unsigned)(section_data->details[1].startSymbol + section_data->details[1].numSymbols)) {
 
                     index_to_use = 1;
                 }
