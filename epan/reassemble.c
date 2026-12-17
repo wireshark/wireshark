@@ -2948,6 +2948,20 @@ fragment_add_seq_single_work(reassembly_table *table, tvbuff_t *tvb,
 				    fh->datalen < frag_number) {
 					/* This fragment is after the Last
 					 * fragment, so must go after here. */
+					if (frag_number == 1) {
+						/* The Last fragment is right
+						 * before this one, so this
+						 * should be a First fragment.
+						 * It isn't, so the data is bad
+						 * (as with the fragments after
+						 * a Last fragment removed
+						 * below); leave it
+						 * unreassembled. (Making a new
+						 * reassembly at id-1 would
+						 * replace that one and leak
+						 * it.) */
+						return NULL;
+					}
 					fh = NULL;
 				}
 				break;
@@ -2992,6 +3006,17 @@ fragment_add_seq_single_work(reassembly_table *table, tvbuff_t *tvb,
 				fd = fragment_item_free(fd);
 			}
 		}
+		if (fh->flags & FD_DATALEN_SET &&
+		    fh->datalen == frag_number+1) {
+			/* A different Last fragment right after this
+			 * one, deleted above as bad data. Forget it,
+			 * rather than transferring it to the next
+			 * reassembly below, where it would be a Last
+			 * fragment at offset 0 that isn't there, with
+			 * fragments after it. */
+			fh->flags &= ~FD_DATALEN_SET;
+			fh->datalen = 0;
+		}
 		if (fd != NULL) {
 			/* Move these onto the next frame. */
 			new_fh = lookup_fd_head(table, pinfo, id+1, data, NULL);
@@ -3012,7 +3037,7 @@ fragment_add_seq_single_work(reassembly_table *table, tvbuff_t *tvb,
 			/* If we previously found a different Last fragment,
 			 * transfer that information to the new reassembly. */
 			if (fh->flags & FD_DATALEN_SET &&
-			    fh->datalen > frag_number) {
+			    fh->datalen > frag_number+1) {
 				new_fh->flags |= FD_DATALEN_SET;
 				new_fh->datalen = fh->datalen - (frag_number+1);
 				fh->flags &= ~FD_DATALEN_SET;
