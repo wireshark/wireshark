@@ -8337,14 +8337,27 @@ static int hf_ieee80211_tag_rsnx_extended_s1g_action_protection;
 static int hf_ieee80211_tag_rsnx_spp_amsdu_capable;
 static int hf_ieee80211_tag_rsnx_urnm_mfpr;
 /* octet 3 */
+static int hf_ieee80211_tag_rsnx_device_id_active; /* bit 16 */
+static int hf_ieee80211_tag_rsnx_irm_active; /* bit 17 */
 static int hf_ieee80211_tag_rsnx_kek_in_pasn; /* bit 18 */
+static int hf_ieee80211_tag_rsnx_reserved_b19_b23; /* bits 19 to 23 */
 /* octet 4 */
-static int hf_ieee80211_tag_rsnx_assoc_encryption; /* bit 27 */
-static int hf_ieee80211_tag_rsnx_8021x_auth; /* bit 28 */
-static int hf_ieee80211_tag_rsnx_pmksa_privacy; /* bit 29 */
+static int hf_ieee80211_tag_rsnx_epp_robust_tb_tx;
+static int hf_ieee80211_tag_rsnx_epp_robust_rx;
+static int hf_ieee80211_tag_rsnx_epp_capa_oper_params;
+static int hf_ieee80211_tag_rsnx_assoc_encryption;
+static int hf_ieee80211_tag_rsnx_8021x_auth;
+static int hf_ieee80211_tag_rsnx_pmksa_privacy;
+static int hf_ieee80211_tag_rsnx_group_epp_epoch;
+static int hf_ieee80211_tag_rsnx_ds_mac_address;
 /* octet 5 */
+static int hf_ieee80211_tag_rsnx_epp_robust_non_tb_tx; /* bit 32 */
+static int hf_ieee80211_tag_rsnx_cip; /* bit 33 */
 static int hf_ieee80211_tag_rsnx_sae_passwd_id_change; /* bit 34 */
+static int hf_ieee80211_tag_rsnx_cip_ranging_sensing; /* bit 35 */
 static int hf_ieee80211_tag_rsnx_unauth_eppke; /* bit 36 */
+static int hf_ieee80211_tag_rsnx_smd; /* bit 37 */
+static int hf_ieee80211_tag_rsnx_reserved_b38_b39; /* bits 38 and 39 */
 static int hf_ieee80211_tag_rsnx_reserved;
 
 static int hf_ieee80211_wfa_rsn_selection;
@@ -36604,18 +36617,31 @@ dissect_rsnx_ie(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int tag
     NULL
   };
   static int * const octet3[] = {
+    &hf_ieee80211_tag_rsnx_device_id_active,
+    &hf_ieee80211_tag_rsnx_irm_active,
     &hf_ieee80211_tag_rsnx_kek_in_pasn,
+    &hf_ieee80211_tag_rsnx_reserved_b19_b23,
     NULL
   };
   static int * const octet4[] = {
+    &hf_ieee80211_tag_rsnx_epp_robust_tb_tx,
+    &hf_ieee80211_tag_rsnx_epp_robust_rx,
+    &hf_ieee80211_tag_rsnx_epp_capa_oper_params,
     &hf_ieee80211_tag_rsnx_assoc_encryption,
     &hf_ieee80211_tag_rsnx_8021x_auth,
     &hf_ieee80211_tag_rsnx_pmksa_privacy,
+    &hf_ieee80211_tag_rsnx_group_epp_epoch,
+    &hf_ieee80211_tag_rsnx_ds_mac_address,
     NULL
   };
   static int * const octet5[] = {
+    &hf_ieee80211_tag_rsnx_epp_robust_non_tb_tx,
+    &hf_ieee80211_tag_rsnx_cip,
     &hf_ieee80211_tag_rsnx_sae_passwd_id_change,
+    &hf_ieee80211_tag_rsnx_cip_ranging_sensing,
     &hf_ieee80211_tag_rsnx_unauth_eppke,
+    &hf_ieee80211_tag_rsnx_smd,
+    &hf_ieee80211_tag_rsnx_reserved_b38_b39,
     NULL
   };
 
@@ -61393,9 +61419,33 @@ proto_register_ieee80211(void)
       {"URNM-MFPR", "wlan.rsnx.urnm_mfpr",
        FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL }},
 
+    {&hf_ieee80211_tag_rsnx_device_id_active,
+      {"Device ID Active", "wlan.rsnx.device_id_active",
+       FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_irm_active,
+      {"IRM Active", "wlan.rsnx.irm_active",
+       FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL }},
+
     {&hf_ieee80211_tag_rsnx_kek_in_pasn,
       {"KEK in PASN", "wlan.rsnx.kek_in_pasn",
        FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_reserved_b19_b23,
+      {"Reserved", "wlan.rsnx.reserved_b19_b23",
+       FT_UINT8, BASE_HEX, NULL, 0xF8, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_epp_robust_tb_tx,
+      {"EPP Robust Individually Addressed Beamforming/CSI/CQI Frame TB Tx Support",
+       "wlan.rsnx.epp_robust_tb_tx", FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_epp_robust_rx,
+      {"EPP Robust Individually Addressed Beamforming/CSI/CQI Frame Rx Support",
+       "wlan.rsnx.epp_robust_rx", FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_epp_capa_oper_params,
+      {"EPP Capabilities And Operation Parameters Request/Response Support",
+       "wlan.rsnx.epp_capa_oper_params", FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL }},
 
     {&hf_ieee80211_tag_rsnx_assoc_encryption,
       {"(Re)Association Frame Encryption", "wlan.rsnx.assoc_encryption",
@@ -61409,13 +61459,41 @@ proto_register_ieee80211(void)
       {"PMKSA Caching Privacy", "wlan.rsnx.pmksa_caching_privacy",
        FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL }},
 
+    {&hf_ieee80211_tag_rsnx_group_epp_epoch,
+      {"Group EPP Epoch Support", "wlan.rsnx.group_epp_epoch",
+       FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_ds_mac_address,
+      {"DS MAC Address Support", "wlan.rsnx.ds_mac_address",
+       FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_epp_robust_non_tb_tx,
+      {"EPP Robust Individually Addressed Beamforming/CSI/CQI Frame Non-TB Tx Support",
+       "wlan.rsnx.epp_robust_non_tb_tx", FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_cip,
+      {"CIP Supported", "wlan.rsnx.cip",
+       FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL }},
+
     {&hf_ieee80211_tag_rsnx_sae_passwd_id_change,
       {"SAE Password Identifier Change Support", "wlan.rsnx.sae_passwd_id_change",
        FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL }},
 
+    {&hf_ieee80211_tag_rsnx_cip_ranging_sensing,
+      {"CIP Ranging/Sensing Supported", "wlan.rsnx.cip_ranging_sensing",
+       FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL }},
+
     {&hf_ieee80211_tag_rsnx_unauth_eppke,
       {"Unauthenticated EPPKE Support", "wlan.rsnx.unauth_eppke",
        FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_smd,
+      {"SMD", "wlan.rsnx.smd",
+       FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_rsnx_reserved_b38_b39,
+      {"Reserved", "wlan.rsnx.reserved_b38_b39",
+       FT_UINT8, BASE_HEX, NULL, 0xC0, NULL, HFILL }},
 
     {&hf_ieee80211_tag_rsnx_reserved,
       {"Reserved", "wlan.rsnx.reserved",
