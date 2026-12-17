@@ -5420,7 +5420,7 @@ static int hf_ieee80211_rnr_transmitted_bssid;
 static int hf_ieee80211_rnr_ess_with_colocated_ap;
 static int hf_ieee80211_rnr_unsolicited_probe_responses;
 static int hf_ieee80211_rnr_same_colocated_ap;
-static int hf_ieee80211_rnr_same_reserved;
+static int hf_ieee80211_rnr_same_smd;
 static int hf_ieee80211_rnr_20mhz_psd_subfield;
 static int hf_ieee80211_rnr_reserved_data;
 static int hf_ieee80211_rnr_mld_params;
@@ -5430,6 +5430,10 @@ static int hf_ieee80211_rnr_mld_bss_params_change_count;
 static int hf_ieee80211_rnr_mld_all_updates_included;
 static int hf_ieee80211_rnr_mld_disabled_link_indication;
 static int hf_ieee80211_rnr_mld_reserved;
+static int hf_ieee80211_rnr_enhan_crit_update;
+static int hf_ieee80211_rnr_enhan_crit_update_change_count;
+static int hf_ieee80211_rnr_enhan_crit_update_type;
+static int hf_ieee80211_rnr_enhan_crit_update_all_included;
 
 static int hf_ieee80211_ampduparam;
 static int hf_ieee80211_ampduparam_vs;
@@ -8971,6 +8975,7 @@ static int ett_neighbor_ap_info;
 static int ett_tbtt_infos;
 static int ett_rnr_bss_params_tree;
 static int ett_rnr_mld_params_tree;
+static int ett_rnr_enhan_crit_update_tree;
 
 static int ett_ff_fils_req_params;
 static int ett_ff_fils_req_params_fils_criteria;
@@ -24968,7 +24973,8 @@ static const range_string tbtt_info_length[] = {
   { 13, 13, "Neighbor AP TBTT Offset subfield, the BSSID subfield, the Short SSID subfield, the BSS Parameters subfield and the 20 MHz PSD subfield" },
   { 14, 15, "Reserved" },
   { 16, 16, "Neighbor AP TBTT Offset subfield, the BSSID subfield, the Short SSID subfield, the BSS Parameters subfield, the 20 MHz PSD subfield and the MLD Parameters subfield" },
-  { 17, 255, "First 16 octets contain Neighbor AP TBTT Offset, the BSSID, the Short SSID, the BSS Parameters, the 20 MHz PSD and the MLD Parameters subfield. The remaining octets are reserved"},
+  { 17, 17, "Neighbor AP TBTT Offset subfield, the BSSID subfield, the Short SSID subfield, the BSS Parameters subfield, the 20 MHz PSD subfield, the MLD Parameters subfield and the Enhanced Critical Updates Information subfield" },
+  { 18, 255, "First 17 octets contain Neighbor AP TBTT Offset, the BSSID, the Short SSID, the BSS Parameters, the 20 MHz PSD, the MLD Parameters and the Enhanced Critical Updates Information subfield. The remaining octets are reserved"},
   { 0, 0, NULL }
 };
 
@@ -24980,7 +24986,7 @@ static int * const bss_params_headers[] = {
   &hf_ieee80211_rnr_ess_with_colocated_ap,
   &hf_ieee80211_rnr_unsolicited_probe_responses,
   &hf_ieee80211_rnr_same_colocated_ap,
-  &hf_ieee80211_rnr_same_reserved,
+  &hf_ieee80211_rnr_same_smd,
   NULL
 };
 
@@ -24991,6 +24997,13 @@ static int * const mld_params_headers[] = {
   &hf_ieee80211_rnr_mld_all_updates_included,
   &hf_ieee80211_rnr_mld_disabled_link_indication,
   &hf_ieee80211_rnr_mld_reserved,
+  NULL
+};
+
+static int * const enhan_crit_update_headers[] = {
+  &hf_ieee80211_rnr_enhan_crit_update_change_count,
+  &hf_ieee80211_rnr_enhan_crit_update_type,
+  &hf_ieee80211_rnr_enhan_crit_update_all_included,
   NULL
 };
 
@@ -25010,6 +25023,7 @@ dissect_neighbor_ap_info(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
   bool display_20mhz_psd_subfield = false;
   bool display_mld_params_subfield = false;
   bool display_reserved = false;
+  bool display_enhan_crit_update_subfield = false;
 
   proto_item *item;
   proto_tree *query;
@@ -25080,7 +25094,16 @@ dissect_neighbor_ap_info(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
     display_20mhz_psd_subfield = true;
     display_mld_params_subfield = true;
     break;
-  default: /* 17- 255: Same as 16 but the remaining bytes are reserved. */
+  case 17: /* UHR stuff */
+    display_tbtt_offset = true;
+    display_bssid_subfield = true;
+    display_short_bssid_subfield = true;
+    display_bss_parameters_subfield = true;
+    display_20mhz_psd_subfield = true;
+    display_mld_params_subfield = true;
+    display_enhan_crit_update_subfield = true;
+    break;
+  default: /* 18 - 255: the remaining bytes are reserved. */
     display_tbtt_offset = true;
     display_bssid_subfield = true;
     display_short_bssid_subfield = true;
@@ -25088,7 +25111,8 @@ dissect_neighbor_ap_info(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
     display_20mhz_psd_subfield = true;
     display_mld_params_subfield = true;
     display_reserved = true;
-    len_remain = tbtt_info_len - 16;
+    display_enhan_crit_update_subfield = true;
+    len_remain = tbtt_info_len - 17;
     break;
   }
 
@@ -25145,6 +25169,15 @@ dissect_neighbor_ap_info(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
                                         mld_params_headers,
                                         ENC_LITTLE_ENDIAN, BMT_NO_APPEND);
       offset += 3;
+    }
+    if (display_enhan_crit_update_subfield) {
+
+      proto_tree_add_bitmask_with_flags(query, tvb, offset,
+                                        hf_ieee80211_rnr_enhan_crit_update,
+                                        ett_rnr_enhan_crit_update_tree,
+                                        enhan_crit_update_headers,
+                                        ENC_LITTLE_ENDIAN, BMT_NO_APPEND);
+      offset += 1;
     }
     if (display_reserved) {
         proto_tree_add_item(query, hf_ieee80211_rnr_reserved_data, tvb, offset,
@@ -50998,8 +51031,8 @@ proto_register_ieee80211(void)
      {"Co-Located AP", "wlan.rnr.tbtt_info.bss_parameters.colocated_ap",
       FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL }},
 
-    {&hf_ieee80211_rnr_same_reserved,
-     {"Reserved", "wlan.rnr.tbtt_info.bss_parameters.reserved",
+    {&hf_ieee80211_rnr_same_smd,
+     {"Same SMD", "wlan.rnr.tbtt_info.bss_parameters.same_smd",
       FT_UINT8, BASE_HEX, NULL, 0x80, NULL, HFILL }},
 
     {&hf_ieee80211_rnr_20mhz_psd_subfield,
@@ -51040,6 +51073,26 @@ proto_register_ieee80211(void)
     {&hf_ieee80211_rnr_mld_reserved,
      {"Reserved", "wlan.rnr.tbtt_info.mld_parameters.reserved",
       FT_UINT24, BASE_HEX, NULL, 0xC00000, NULL, HFILL }},
+
+    {&hf_ieee80211_rnr_enhan_crit_update,
+     {"Enhanced Critical Updates Information",
+      "wlan.rnr.tbtt_info.enhanced_critical_updates_info",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_rnr_enhan_crit_update_change_count,
+     {"Enhanced BSS Parameter Change Count",
+      "wlan.rnr.tbtt_info.enhanced_critical_updates_info.change_count",
+      FT_UINT8, BASE_DEC, NULL, 0x0F, NULL, HFILL }},
+
+    {&hf_ieee80211_rnr_enhan_crit_update_type,
+     {"Critical Update Type",
+      "wlan.rnr.tbtt_info.enhanced_critical_updates_info.type",
+      FT_UINT8, BASE_DEC, NULL, 0x70, NULL, HFILL }},
+
+    {&hf_ieee80211_rnr_enhan_crit_update_all_included,
+     {"Enhanced All Updates Included",
+      "wlan.rnr.tbtt_info.enhanced_critical_updates_info.all_included",
+      FT_UINT8, BASE_DEC, NULL, 0x80, NULL, HFILL }},
 
     {&hf_ieee80211_s1g_cap_byte1,
      {"S1G Capabilities Byte 1", "wlan.s1g.capabilities.byte1",
@@ -63503,6 +63556,7 @@ proto_register_ieee80211(void)
     &ett_tbtt_infos,
     &ett_rnr_bss_params_tree,
     &ett_rnr_mld_params_tree,
+    &ett_rnr_enhan_crit_update_tree,
 
     &ett_qos_mgmt_dscp_policy_capabilities,
     &ett_qos_mgmt_pol_capa,
