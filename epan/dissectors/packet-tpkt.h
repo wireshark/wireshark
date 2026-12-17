@@ -13,6 +13,7 @@
  */
 
 #include "ws_symbol_export.h"
+#include <epan/packet.h>
 
 /*
  * Check whether this could be a TPKT-encapsulated PDU.
