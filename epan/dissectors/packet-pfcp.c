@@ -1304,6 +1304,7 @@ static int hf_pfcp_bbf_multicast_query_param_group_query_interval;
 
 static int hf_pfcp_bbf_multicast_group_limit_max_joins;
 
+static int hf_pfcp_bbf_apply_action_flags_b1_rtr;
 static int hf_pfcp_bbf_apply_action_flags_b0_nat;
 
 static int hf_pfcp_bbf_nat_external_port_range_start;
@@ -1349,6 +1350,22 @@ static int hf_pfcp_bbf_ctag_range_start;
 static int hf_pfcp_bbf_ctag_range_end;
 static int hf_pfcp_bbf_stag_range_start;
 static int hf_pfcp_bbf_stag_range_end;
+static int hf_pfcp_bbf_scsra_b1_ipv6;
+static int hf_pfcp_bbf_scsra_b0_ipv4;
+static int hf_pfcp_bbf_upir_b1_kaexpr;
+static int hf_pfcp_bbf_upir_b0_drexcd;
+static int hf_pfcp_bbf_prefix_type;
+static int hf_pfcp_bbf_advertisement_ability_status;
+static int hf_pfcp_bbf_logical_port_condition;
+static int hf_pfcp_bbf_sgrp_partial_state_allowed_type_b0_pnd;
+static int hf_pfcp_bbf_acl_contents;
+static int hf_pfcp_bbf_stag_pcp_value;
+static int hf_pfcp_bbf_ctag_pcp_value;
+static int hf_pfcp_bbf_mpls_exp_value;
+static int hf_pfcp_bbf_qer_group;
+static int hf_pfcp_bbf_qgrp_identifier;
+static int hf_pfcp_bbf_classifier_identifier;
+static int hf_pfcp_bbf_classifier_group;
 
 /* Travelping */
 static int hf_pfcp_enterprise_travelping_packet_measurement;
@@ -13180,7 +13197,8 @@ dissect_pfcp_enterprise_bbf_apply_action(tvbuff_t *tvb, packet_info *pinfo _U_, 
     unsigned offset = 0;
 
     static int * const pfcp_bbf_apply_action_flags[] = {
-        &hf_pfcp_spare_b7_b1,
+        &hf_pfcp_spare_b7_b2,
+        &hf_pfcp_bbf_apply_action_flags_b1_rtr,
         &hf_pfcp_bbf_apply_action_flags_b0_nat,
         NULL
     };
@@ -13650,6 +13668,240 @@ dissect_pfcp_enterprise_bbf_stag_range(tvbuff_t *tvb, packet_info *pinfo _U_, pr
     return 3;
 }
 
+/*
+ * TR 459i3: 6.9.31 BBF Self-Contained Session Routes Attributes
+ */
+static int
+dissect_pfcp_enterprise_bbf_self_contained_session_routes_attributes(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    static int * const flags[] = {
+        &hf_pfcp_spare_b7_b2,
+        &hf_pfcp_bbf_scsra_b1_ipv6,
+        &hf_pfcp_bbf_scsra_b0_ipv4,
+        NULL
+    };
+
+    proto_tree_add_bitmask_list(tree, tvb, 0, 1, flags, ENC_BIG_ENDIAN);
+    return 1;
+}
+
+/*
+ * TR 459i3: 6.9.34 BBF UPIR Information
+ */
+static int
+dissect_pfcp_enterprise_bbf_upir(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    static int * const flags[] = {
+        &hf_pfcp_spare_b7_b2,
+        &hf_pfcp_bbf_upir_b1_kaexpr,
+        &hf_pfcp_bbf_upir_b0_drexcd,
+        NULL
+    };
+
+    proto_tree_add_bitmask_list(tree, tvb, 0, 1, flags, ENC_BIG_ENDIAN);
+    return 1;
+}
+
+static const value_string pfcp_bbf_prefix_type_vals[] = {
+    {0, "(reserved)" },
+    {1, "CGNAT Private Prefix" },
+    {2, "CGNAT Public Prefix" },
+    {3, "Subscriber Prefix" },
+    {4, "Subscriber Contained Routes" },
+    {5, "Default Gateway" },
+    {0, NULL}
+};
+
+/*
+ * TR 459i3: 6.9.35 BBF Prefix Type
+ */
+static int
+dissect_pfcp_enterprise_bbf_prefix_type(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_prefix_type, tvb, 0, 1, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %s", val_to_str_const(value, pfcp_bbf_prefix_type_vals, "Unknown"));
+
+    return 1;
+}
+
+static const value_string pfcp_bbf_advertisement_ability_status_vals[] = {
+    {0, "(reserved)" },
+    {1, "Yes" },
+    {2, "No" },
+    {0, NULL}
+};
+
+/*
+ * TR 459i3: 6.9.36 BBF Advertisement Ability Status
+ */
+static int
+dissect_pfcp_enterprise_bbf_advertisement_ability_status(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_advertisement_ability_status, tvb, 0, 1, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %s", val_to_str_const(value, pfcp_bbf_advertisement_ability_status_vals, "Unknown"));
+
+    return 1;
+}
+
+static const value_string pfcp_bbf_logical_port_condition_vals[] = {
+    {0, "(reserved)" },
+    {1, "Adminstrative UP, operational UP" },
+    {2, "Adminstrative UP, operational DOWN" },
+    {3, "Adminstrative DOWN, operational DOWN" },
+    {4, "De-provisioned" },
+    {0, NULL}
+};
+
+/*
+ * TR 459i3: 6.9.37 BBF Logical-Port condition
+ */
+static int
+dissect_pfcp_enterprise_bbf_logical_port_condition(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_logical_port_condition, tvb, 0, 1, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %s", val_to_str_const(value, pfcp_bbf_logical_port_condition_vals, "Unknown"));
+
+    return 1;
+}
+
+/*
+ * TR 459i3: 6.9.32 BBF SGRP Partial State Allowed Type
+ */
+static int
+dissect_pfcp_enterprise_bbf_sgrp_partial_state_allowed_type(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    static int * const flags[] = {
+        &hf_pfcp_spare_b7_b1,
+        &hf_pfcp_bbf_sgrp_partial_state_allowed_type_b0_pnd,
+        NULL
+    };
+
+    proto_tree_add_bitmask_list(tree, tvb, 0, 1, flags, ENC_BIG_ENDIAN);
+    return 1;
+}
+
+/*
+ * TR 459i3: 6.9.33 BBF ACL Contents
+ */
+static int
+dissect_pfcp_enterprise_bbf_acl_contents(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    proto_tree_add_item(tree, hf_pfcp_bbf_acl_contents, tvb, 0, -1, ENC_ASCII);
+
+    return tvb_reported_length(tvb);
+}
+
+/*
+ * TR 459i3: 6.9.38 BBF S-tag PCP Value
+ */
+static int
+dissect_pfcp_enterprise_bbf_stag_pcp_value(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_stag_pcp_value, tvb, 0, 1, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %u", value);
+
+    return 1;
+}
+
+/*
+ * TR 459i3: 6.9.39 BBF C-tag PCP Value
+ */
+static int
+dissect_pfcp_enterprise_bbf_ctag_pcp_value(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_ctag_pcp_value, tvb, 0, 1, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %u", value);
+
+    return 1;
+}
+
+/*
+ * TR 459i3: 6.9.40 BBF MPLS EXP Value
+ */
+static int
+dissect_pfcp_enterprise_bbf_mpls_exp_value(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_mpls_exp_value, tvb, 0, 1, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %u", value);
+
+    return 1;
+}
+
+/*
+ * TR 459i3: 6.9.45 BBF UL QER ID
+ */
+static int
+dissect_pfcp_enterprise_bbf_ul_qer_id(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t qer_id = tvb_get_uint32(tvb, 0, ENC_BIG_ENDIAN);
+
+    proto_tree_add_item(tree, hf_pfcp_qer_id_flg, tvb, 0, 4, ENC_BIG_ENDIAN);
+    proto_tree_add_item(tree, hf_pfcp_qer_id, tvb, 0, 4, ENC_BIG_ENDIAN);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %s %u",
+        tfs_get_string((qer_id & 0x80000000), &pfcp_id_predef_dynamic_tfs),
+        (qer_id & 0x7fffffff));
+
+    return 4;
+}
+
+/*
+ * TR 459i3: 6.9.44 BBF QER Group
+ */
+static int
+dissect_pfcp_enterprise_bbf_qer_group(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_qer_group, tvb, 0, 4, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %u", value);
+
+    return 4;
+}
+
+/*
+ * TR 459i3: 6.9.41 BBF QGRP Identifier
+ */
+static int
+dissect_pfcp_enterprise_bbf_qgrp_identifier(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_qgrp_identifier, tvb, 0, 4, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %u", value);
+
+    return 4;
+}
+
+/*
+ * TR 459i3: 6.9.42 BBF Classifier Identifier
+ */
+static int
+dissect_pfcp_enterprise_bbf_classifier_identifier(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_classifier_identifier, tvb, 0, 4, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %u", value);
+
+    return 4;
+}
+
+/*
+ * TR 459i3: 6.9.43 BBF Classifier Group
+ */
+static int
+dissect_pfcp_enterprise_bbf_classifier_group(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, void* data _U_)
+{
+    uint32_t value;
+    proto_tree_add_item_ret_uint(tree, hf_pfcp_bbf_classifier_group, tvb, 0, 4, ENC_BIG_ENDIAN, &value);
+    proto_item_append_text(proto_tree_get_parent(tree), " : %u", value);
+
+    return 4;
+}
+
 static pfcp_generic_ie_t pfcp_bbf_ies[] = {
     /* TR-459 */
     { VENDOR_BROADBAND_FORUM, 32768 , "UP Function Features"                     , dissect_pfcp_enterprise_bbf_up_function_features  , -1} ,
@@ -13707,6 +13959,28 @@ static pfcp_generic_ie_t pfcp_bbf_ies[] = {
     { VENDOR_BROADBAND_FORUM, 32819 , "Prefix Error"                             , dissect_pfcp_grouped_ie_wrapper , -1} ,
     { VENDOR_BROADBAND_FORUM, 32820 , "C-Tag Range"                              , dissect_pfcp_enterprise_bbf_ctag_range , -1} ,
     { VENDOR_BROADBAND_FORUM, 32821 , "S-Tag Range"                              , dissect_pfcp_enterprise_bbf_stag_range , -1} ,
+    /* TR-459i3 */
+    { VENDOR_BROADBAND_FORUM, 32839 , "Self-Contained Session Routes Attributes"  , dissect_pfcp_enterprise_bbf_self_contained_session_routes_attributes , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32840 , "UPIR Information"                          , dissect_pfcp_enterprise_bbf_upir , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32841 , "Prefix Type"                               , dissect_pfcp_enterprise_bbf_prefix_type , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32842 , "Advertisement Ability Status"              , dissect_pfcp_enterprise_bbf_advertisement_ability_status , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32843 , "Logical-Port Condition"                    , dissect_pfcp_enterprise_bbf_logical_port_condition , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32844 , "SGRP Partial State Allowed Type"           , dissect_pfcp_enterprise_bbf_sgrp_partial_state_allowed_type , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32845 , "ACL Contents"                              , dissect_pfcp_enterprise_bbf_acl_contents , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32846 , "S-tag PCP Value"                           , dissect_pfcp_enterprise_bbf_stag_pcp_value , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32847 , "C-tag PCP Value"                           , dissect_pfcp_enterprise_bbf_ctag_pcp_value , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32848 , "MPLS EXP Value"                            , dissect_pfcp_enterprise_bbf_mpls_exp_value , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32849 , "QoS Group"                                 , dissect_pfcp_grouped_ie_wrapper , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32850 , "Create Classifier"                         , dissect_pfcp_grouped_ie_wrapper , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32851 , "UL QER ID"                                 , dissect_pfcp_enterprise_bbf_ul_qer_id , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32852 , "Update Classifier"                         , dissect_pfcp_grouped_ie_wrapper , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32853 , "Remove Classifier"                         , dissect_pfcp_grouped_ie_wrapper , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32854 , "Remarking"                                 , dissect_pfcp_grouped_ie_wrapper , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32855 , "QER Group"                                 , dissect_pfcp_enterprise_bbf_qer_group , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32856 , "QGRP Identifier"                           , dissect_pfcp_enterprise_bbf_qgrp_identifier , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32857 , "Classifier Identifier"                     , dissect_pfcp_enterprise_bbf_classifier_identifier , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32858 , "Classifier Group"                          , dissect_pfcp_enterprise_bbf_classifier_group , -1} ,
+    { VENDOR_BROADBAND_FORUM, 32859 , "QER Mapping"                               , dissect_pfcp_grouped_ie_wrapper , -1} ,
 };
 
 /* Enterprise IE decoding Travelping */
@@ -20307,6 +20581,11 @@ proto_register_pfcp(void)
             FT_BOOLEAN, 8, NULL, 0x01,
             NULL, HFILL }
         },
+        { &hf_pfcp_bbf_apply_action_flags_b1_rtr,
+        { "RTR", "pfcp.bbf.apply_action_flags.rtr",
+            FT_BOOLEAN, 8, NULL, 0x02,
+            "Reply-To-Request", HFILL }
+        },
 
         { &hf_pfcp_bbf_nat_external_port_range_start,
         { "Start", "pfcp.bbf.nat_external_port_range.start",
@@ -20502,6 +20781,86 @@ proto_register_pfcp(void)
         { &hf_pfcp_bbf_stag_range_end,
         { "S-Tag Range End", "pfcp.bbf.stag_range_end",
             FT_UINT24, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_scsra_b0_ipv4,
+        { "IPv4", "pfcp.bbf.scsra.ipv4",
+            FT_BOOLEAN, 8, NULL, 0x01,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_scsra_b1_ipv6,
+        { "IPv6", "pfcp.bbf.scsra.ipv6",
+            FT_BOOLEAN, 8, NULL, 0x02,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_upir_b0_drexcd,
+        { "DREXCD", "pfcp.bbf.upir.drexcd",
+            FT_BOOLEAN, 8, NULL, 0x01,
+            "Duration Exceeded", HFILL }
+        },
+        { &hf_pfcp_bbf_upir_b1_kaexpr,
+        { "KAEXPR", "pfcp.bbf.upir.kaexpr",
+            FT_BOOLEAN, 8, NULL, 0x02,
+            "LCP Keepalive Expired", HFILL }
+        },
+        { &hf_pfcp_bbf_prefix_type,
+        { "Prefix Type", "pfcp.bbf.prefix_type",
+            FT_UINT8, BASE_HEX, VALS(pfcp_bbf_prefix_type_vals), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_advertisement_ability_status,
+        { "Advertisement Ability Status", "pfcp.bbf.advertisement_ability_status",
+            FT_UINT8, BASE_DEC, VALS(pfcp_bbf_advertisement_ability_status_vals), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_logical_port_condition,
+        { "Logical-Port Condition", "pfcp.bbf.logical_port_condition",
+            FT_UINT8, BASE_DEC, VALS(pfcp_bbf_logical_port_condition_vals), 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_sgrp_partial_state_allowed_type_b0_pnd,
+        { "PND", "pfcp.bbf.sgrp_partial_state_allowed_type.pnd",
+            FT_BOOLEAN, 8, NULL, 0x01,
+            "PDR rules Not Deferrable", HFILL }
+        },
+        { &hf_pfcp_bbf_acl_contents,
+        { "ACL Contents", "pfcp.bbf.acl_contents",
+            FT_STRING, BASE_NONE, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_stag_pcp_value,
+        { "S-tag PCP Value", "pfcp.bbf.stag_pcp_value",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_ctag_pcp_value,
+        { "C-tag PCP Value", "pfcp.bbf.ctag_pcp_value",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_mpls_exp_value,
+        { "MPLS EXP Value", "pfcp.bbf.mpls_exp_value",
+            FT_UINT8, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_qer_group,
+        { "QER QGRP Identifier", "pfcp.bbf.qer_group",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_qgrp_identifier,
+        { "QGRP Identifier", "pfcp.bbf.qgrp_identifier",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_classifier_identifier,
+        { "Classifier Identifier", "pfcp.bbf.classifier_identifier",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            NULL, HFILL }
+        },
+        { &hf_pfcp_bbf_classifier_group,
+        { "Classifier QGRP Identifier", "pfcp.bbf.classifier_group",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
             NULL, HFILL }
         },
 
