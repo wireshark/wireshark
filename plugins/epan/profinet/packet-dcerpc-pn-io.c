@@ -4369,6 +4369,30 @@ static const value_string pn_io_cim_cap_namespace_format_vals[] = {
     { 0, NULL }
 };
 
+static const value_string pn_io_cim_capability_id_group0_vals[] = {
+    { 0x00000001, "Capability" },
+    { 0x00000004, "EndpointList" },
+    { 0x00000010, "AuditableEvents" },
+    { 0x00000400, "RDCPPolicy" },
+    { 0x00000800, "LLDPInfo" },
+    { 0, NULL }
+};
+
+static const value_string pn_io_cim_capability_id_group1_vals[] = {
+    { 0x00000001, "SNMPPolicy" },
+    { 0x00000002, "CLRPCPolicy" },
+    { 0x00000004, "DCPPolicy" },
+    { 0x00000008, "PortSAPPolicy" },
+    { 0x00000010, "LockdownPolicy" },
+    { 0, NULL }
+};
+
+static const value_string pn_io_cim_capability_id_group2_vals[] = {
+    { 0x00000001, "CallingHome" },
+    { 0x00000002, "FirmwareUpdate" },
+    { 0, NULL }
+};
+
 static const range_string pn_io_port_ingress_rate_limiter_cir[] = {
     { 0x0000, 0x0000, "No Boundary Port" },
     { 0x0001, 0xFFFF, "Committed information rate in 0,1 Mbit/s"},
@@ -17910,12 +17934,15 @@ dissect_CIMCapabilityEntry(tvbuff_t *tvb, int offset, packet_info *pinfo,
     proto_tree *tree, uint8_t *drep, int entry_idx, int body_end)
 {
     proto_item *entry_item;
-    proto_item *namespace_format_item;
     proto_tree *entry_tree;
+    const value_string *capability_id_vals = NULL;
+    const char *capability_name;
+    const char *namespace_format_name;
     int         entry_start = offset;
     uint8_t     entry_length;
     uint8_t     namespace_format;
     uint16_t    namespace_id;
+    uint32_t    capability_id;
 
     if (body_end - offset < 8 || tvb_captured_length_remaining(tvb, offset) < 8)
         return offset;
@@ -17938,34 +17965,64 @@ dissect_CIMCapabilityEntry(tvbuff_t *tvb, int offset, packet_info *pinfo,
 
     offset = dissect_dcerpc_uint8(tvb, offset, pinfo, entry_tree, drep,
         hf_pn_io_cim_cap_entry_length, &entry_length);
-    namespace_format_item = proto_tree_add_item_ret_uint8(entry_tree,
+    proto_tree_add_item_ret_uint8(entry_tree,
         hf_pn_io_cim_cap_namespace_format, tvb, offset, 1,
         DREP_ENC_INTEGER(drep), &namespace_format);
     offset += 1;
     offset = dissect_dcerpc_uint16(tvb, offset, pinfo, entry_tree, drep,
         hf_pn_io_cim_cap_namespace_id, &namespace_id);
 
-    if (namespace_format == 0x00 && namespace_id <= 0x0002)
-    {
-        proto_item_append_text(namespace_format_item, " - group %u", namespace_id);
+    if (namespace_format == 0x00) {
+        switch (namespace_id) {
+        case 0x0000:
+            capability_id_vals = pn_io_cim_capability_id_group0_vals;
+            break;
+        case 0x0001:
+            capability_id_vals = pn_io_cim_capability_id_group1_vals;
+            break;
+        case 0x0002:
+            capability_id_vals = pn_io_cim_capability_id_group2_vals;
+            break;
+        default:
+            break;
+        }
     }
 
-    if (namespace_format == 0x00 && namespace_id == 0x0000) { // group 0
+    capability_id = tvb_get_ntohl(tvb, offset);
+    capability_name = capability_id_vals == NULL
+        ? NULL : try_val_to_str(capability_id, capability_id_vals);
+
+    if (capability_name != NULL) {
+        proto_tree_add_uint_format_value(entry_tree,
+            hf_pn_io_cim_capability_id, tvb, offset, 4, capability_id,
+            "%s (0x%08x)", capability_name, capability_id);
+    } else if (namespace_id == 0x0000 && namespace_format == 0x00) {
         proto_tree_add_bitmask(entry_tree, tvb, offset, hf_pn_io_cim_capability_id,
-            ett_pn_io_cim_capability_id, pn_io_cim_capability_id_group0_fields, ENC_BIG_ENDIAN);
-    }
-    else if (namespace_format == 0x00 && namespace_id == 0x0001) { // group 1
+            ett_pn_io_cim_capability_id, pn_io_cim_capability_id_group0_fields,
+            ENC_BIG_ENDIAN);
+    } else if (namespace_id == 0x0001 && namespace_format == 0x00) {
         proto_tree_add_bitmask(entry_tree, tvb, offset, hf_pn_io_cim_capability_id,
-            ett_pn_io_cim_capability_id, pn_io_cim_capability_id_group1_fields, ENC_BIG_ENDIAN);
-    }
-    else if (namespace_format == 0x00 && namespace_id == 0x0002) { // group 2
+            ett_pn_io_cim_capability_id, pn_io_cim_capability_id_group1_fields,
+            ENC_BIG_ENDIAN);
+    } else if (namespace_id == 0x0002 && namespace_format == 0x00) {
         proto_tree_add_bitmask(entry_tree, tvb, offset, hf_pn_io_cim_capability_id,
-            ett_pn_io_cim_capability_id, pn_io_cim_capability_id_group2_fields, ENC_BIG_ENDIAN);
-    }
-    else {
+            ett_pn_io_cim_capability_id, pn_io_cim_capability_id_group2_fields,
+            ENC_BIG_ENDIAN);
+    } else {
         proto_tree_add_item(entry_tree, hf_pn_io_cim_capability_id, tvb, offset, 4, ENC_BIG_ENDIAN);
     }
     offset += 4;
+
+    namespace_format_name = val_to_str_const(namespace_format,
+        pn_io_cim_cap_namespace_format_vals, "Unknown");
+    if (namespace_format == 0x00 && namespace_id <= 0x0002) {
+        proto_item_append_text(entry_item, ": %s, group %u, %s",
+            namespace_format_name, namespace_id,
+            capability_name == NULL ? "Unknown/bitfield" : capability_name);
+    } else {
+        proto_item_append_text(entry_item, ": %s, namespace 0x%04x, 0x%08x",
+            namespace_format_name, namespace_id, capability_id);
+    }
 
     if (entry_length == 16) {
         offset = dissect_SXPEndpoint(tvb, offset, pinfo, entry_tree, entry_item, drep);  // TODO: test
