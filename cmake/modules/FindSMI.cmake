@@ -25,7 +25,14 @@ IF(MSVC)
 ELSE()
   SET(SMI_NAMES smi libsmi-2)
 ENDIF()
-FIND_LIBRARY(SMI_LIBRARY NAMES ${SMI_NAMES} HINTS "${SMI_HINTS}/lib" )
+include(FindWSLibrary)
+# The Windows packages (0.6.0 and later) use a vcpkg layout with Release
+# libraries in lib and Debug libraries in debug/lib.
+FindWSLibrary(SMI_LIBRARY
+  NAMES ${SMI_NAMES}
+  WIN32_HINTS
+    "${SMI_HINTS}"
+)
 
 # handle the QUIETLY and REQUIRED arguments and set SMI_FOUND to TRUE if
 # all listed variables are TRUE

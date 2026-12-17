@@ -152,8 +152,8 @@ https://www.ibr.cs.tu-bs.de/projects/libsmi/[].
 
 Wireshark uses the source libSMI distribution at
 https://www.ibr.cs.tu-bs.de/projects/libsmi/[].
-LibSMI is cross-compiled using MinGW32.
-It’s stored in the libsmi zip archives at
+LibSMI is cross-compiled using llvm-mingw.
+It’s stored in the libsmi archives at
 https://dev-libs.wireshark.org/windows/packages/[].
 
 [#ChLibsZlib]
