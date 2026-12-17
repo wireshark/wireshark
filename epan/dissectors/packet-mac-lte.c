@@ -5071,7 +5071,7 @@ static void dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                     proto_item *ad_pdcp_dup_ti =
                             proto_tree_add_string_format(tree,
                                                          hf_mac_lte_control_activation_deactivation_pdcp_dup,
-                                                         tvb, offset, pdu_lengths[n],
+                                                         tvb, offset, 1,
                                                          "",
                                                          "Activation/Deactivation of PDCP Duplication");
                     proto_tree *ad_pdcp_dup_tree = proto_item_add_subtree(ad_pdcp_dup_ti, ett_mac_lte_activation_deactivation_pdcp_dup);
@@ -5188,6 +5188,7 @@ static void dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                                             tvb, offset, 1, ENC_BIG_ENDIAN);
                         offset += 1;
                     }
+                    proto_item_set_end(hibernation_ti, tvb, offset);
                     break;
                 }
 
@@ -5546,7 +5547,7 @@ static void dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                     proto_item *aul_conf_ti =
                             proto_tree_add_string_format(tree,
                                                          hf_mac_lte_control_aul_confirmation,
-                                                         tvb, offset, pdu_lengths[n],
+                                                         tvb, offset, 0,
                                                          "",
                                                          "AUL Confirmation");
                     proto_tree *aul_conf_tree = proto_item_add_subtree(aul_conf_ti, ett_mac_lte_aul_confirmation);
@@ -5629,6 +5630,7 @@ static void dissect_ulsch_or_dlsch(tvbuff_t *tvb, packet_info *pinfo, proto_tree
                                             tvb, offset, 1, ENC_BIG_ENDIAN);
                         offset += 1;
                     }
+                    proto_item_set_end(aul_conf_ti, tvb, offset);
                     break;
                 }
 

@@ -2221,6 +2221,7 @@ dissect_http3_settings(tvbuff_t *tvb, packet_info *pinfo, proto_tree *http3_tree
             break;
         }
         offset += lenvar;
+        proto_item_set_end(ti_settings, tvb, offset);
     }
 
     return offset;
@@ -3280,7 +3281,7 @@ dissect_http3_client_bidi_stream(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
     proto_item *ti_stream, *ti_stream_id;
     proto_tree *stream_tree;
 
-    ti_stream = proto_tree_add_item(tree, hf_http3_stream_bidi, tvb, offset, 1, ENC_NA);
+    ti_stream = proto_tree_add_item(tree, hf_http3_stream_bidi, tvb, offset, -1, ENC_NA);
     stream_tree = proto_item_add_subtree(ti_stream, ett_http3_stream_bidi);
 
     ti_stream_id = proto_tree_add_uint64(stream_tree, hf_http3_stream_id, tvb, offset, 0, http3_stream->id);

@@ -4296,7 +4296,7 @@ dissect_object_mapping(struct profile *profile, wmem_array_t *mappings, proto_tr
 	map.frame.first = framenum;
 	map.frame.last  = UINT32_MAX;
 
-	psf_item = proto_tree_add_item(epl_tree, hf_epl_asnd_sdo_cmd_data_mapping, tvb, offset, 1, ENC_NA);
+	psf_item = proto_tree_add_item(epl_tree, hf_epl_asnd_sdo_cmd_data_mapping, tvb, offset, EPL_OBJECT_MAPPING_SIZE, ENC_NA);
 	psf_tree = proto_item_add_subtree(psf_item, ett_epl_asnd_sdo_cmd_data_mapping);
 
 	map.pdo.idx = tvb_get_letohs(tvb, offset);
@@ -4933,7 +4933,7 @@ dissect_epl_sdo_command_read_multiple_by_index(struct epl_convo *convo, proto_tr
 				/* if the frame is a PDO Mapping and the subindex is bigger than 0x00 */
 				if((idx == EPL_SOD_PDO_TX_MAPP && subindex > 0x00) ||(idx == EPL_SOD_PDO_RX_MAPP && subindex > 0x00))
 				{
-					psf_item = proto_tree_add_item(epl_tree, hf_epl_asnd_sdo_cmd_data_mapping, tvb, dataoffset, 1, ENC_NA);
+					psf_item = proto_tree_add_item(epl_tree, hf_epl_asnd_sdo_cmd_data_mapping, tvb, dataoffset, EPL_OBJECT_MAPPING_SIZE, ENC_NA);
 					psf_tree = proto_item_add_subtree(psf_item, ett_epl_asnd_sdo_cmd_data_mapping);
 					idx = tvb_get_letohs(tvb, dataoffset);
 					proto_tree_add_uint_format(psf_tree, hf_epl_asnd_sdo_cmd_data_mapping_index, tvb, dataoffset, 2, idx,"Index: 0x%04X", idx);

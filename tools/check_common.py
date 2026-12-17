@@ -103,19 +103,18 @@ def removeComments(code_string):
     return code_string
 
 
-def findDissectorFilesInFolder(folder, recursive=False, include_generated=True):
-    dissector_files = []
-
+def findFilesInFolder(folder, recursive=False):
     if recursive:
+        files_found = []
         for root, subfolders, files in os.walk(folder):
             for f in files:
-                f = os.path.join(root, f)
-                dissector_files.append(f)
-    else:
-        for f in sorted(os.listdir(folder)):
-            filename = os.path.join(folder, f)
-            dissector_files.append(filename)
+                files_found.append(os.path.join(root, f))
+        return files_found
+    return [os.path.join(folder, f) for f in sorted(os.listdir(folder))]
 
+
+def findDissectorFilesInFolder(folder, recursive=False, include_generated=True):
+    dissector_files = findFilesInFolder(folder, recursive)
     return [x for x in dissector_files if
             isDissectorFile(x) and not isBinaryFile(x) and
             (include_generated or not isGeneratedFile(x))]

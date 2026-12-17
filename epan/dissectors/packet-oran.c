@@ -8887,6 +8887,7 @@ dissect_oran_u(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                         offset = dissect_oran_u_section_header(original_tvb, pinfo, offset, section_tree, tap_info, NULL, NULL,
                                                                frameId, subframeId, slotId, symbolId, direction, &sectionId, &rb,
                                                                &startPrbu, &numPrbu, &section_details);
+                        proto_item_set_end(sectionHeading, original_tvb, offset);
                     }
                 }
             }

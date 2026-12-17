@@ -1466,6 +1466,7 @@ dissect_rohc_feedback_data(tvbuff_t *tvb, proto_tree *tree, packet_info *pinfo, 
                 break;
             default:
                 proto_tree_add_expert(tree, pinfo, &ei_rohc_profile_specific, tvb, offset, feedback_data_len);
+                proto_item_set_end(tree, tvb, offset);
                 break;
         }
         return;
@@ -2007,6 +2008,7 @@ dissect_rohc_ir_profile_dynamic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
 
                 /* Set proper length for subtree */
                 proto_item_set_len(root_ti, offset-tree_start_offset);
+                proto_item_set_end(sub_tree, tvb, offset);
 
                 /* Add summary to ipv4 root item */
                 proto_item_append_text(root_ti, " (ToS=%u, TTL=%u, ID=%u, RND=%u, NBO=%u)",
@@ -2032,6 +2034,9 @@ dissect_rohc_ir_profile_dynamic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
                 offset++;
                 /* XXX TODO: use the IPv6 dissector to dissect Generic extension header list ?*/
                 proto_tree_add_expert_remaining(sub_tree, pinfo, &ei_rohc_not_dissected_yet, tvb, offset);
+
+                proto_item_set_end(sub_tree, tvb, offset);
+                proto_item_set_len(item, offset - start_offset);
                 return -1;
             default:
                 break;
@@ -2149,6 +2154,8 @@ dissect_rohc_ir_profile_dynamic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
         offset = dissect_compressed_list(0, pinfo, dynamic_rtp_tree, tvb, offset);
         /* : Reserved  | X |  Mode |TIS|TSS:  if RX = 1 */
         if (rx==0) {
+            proto_item_set_end(sub_tree, tvb, offset);
+            proto_item_set_end(root_ti, tvb, offset);
             return offset;
         }
         /* X */
@@ -2187,6 +2194,7 @@ dissect_rohc_ir_profile_dynamic(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
         proto_item_append_text(root_ti, " (seqnum = %u, timestamp = %u)",
                                sequence_number, timestamp);
 
+        proto_item_set_end(sub_tree, tvb, offset);
         proto_item_set_len(item, offset - start_offset);
     }
     return offset;
@@ -2804,8 +2812,6 @@ start_over:
          *    the header MUST be discarded without further action.
          */
 
-        int feedback_start = offset;
-
         if (is_add_cid) {
             p_rohc_info->last_created_item = proto_tree_add_item(rohc_tree, hf_rohc_feedback, tvb, offset, 1, ENC_BIG_ENDIAN);
             col_append_str(pinfo->cinfo, COL_INFO, "Error packet");
@@ -2864,11 +2870,12 @@ start_over:
             /* Dissect feedback */
             dissect_rohc_feedback_data(tvb, sub_tree, pinfo, offset, feedback_data_len, p_rohc_info, cid, p_rohc_info != &g_rohc_info);
             offset += size;
+            proto_item_set_end(sub_tree, tvb, offset);
+
             if (offset<length) {
                 goto start_over;
             }
 
-            proto_item_set_len(p_rohc_info->last_created_item, offset-feedback_start);
             return tvb_captured_length(tvb);
         }
     }/*feedback */
@@ -2902,7 +2909,7 @@ start_over:
         call_data_dissector(payload_tvb, pinfo, rohc_tree);
         return tvb_captured_length(tvb);
     }
-    if ((oct&0xff) == 0xf8) {
+    if (oct == 0xf8) {
         col_append_str(pinfo->cinfo, COL_INFO, "IR-DYN packet");
         offset = dissect_rohc_ir_dyn_packet(tvb, rohc_tree, pinfo, offset, cid, is_add_cid, p_rohc_info);
         if (offset == -1) {

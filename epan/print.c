@@ -571,6 +571,9 @@ proto_tree_write_node_pdml(proto_node *node, void *data)
         if (proto_item_is_hidden(node) && (prefs.display_hidden_proto_items == false))
             fprintf(pdata->fh, "\" hide=\"yes");
 
+        if (proto_item_is_generated(node))
+            fprintf(pdata->fh, "\" generated=\"yes");
+
         fprintf(pdata->fh, "\" size=\"%d", fi->length);
         if (node->parent && node->parent->finfo && (fi->start < node->parent->finfo->start)) {
             fprintf(pdata->fh, "\" pos=\"%d", node->parent->finfo->start + fi->start);
