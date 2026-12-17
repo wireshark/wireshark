@@ -33,11 +33,18 @@ local function is_absolute(path)
     return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil
 end
 
+-- Compare paths ignoring the directory separator: on Windows, Wireshark
+-- uses "\" but the Python running the tests might use "/" (as MSYS2's
+-- Python does).
+local function same_path(a, b)
+    return a ~= nil and (a:gsub("\\", "/")) == (b:gsub("\\", "/"))
+end
+
 local function check_path(path)
     if args.expect_path == "none" then
         return path == nil
     elseif args.expect_path then
-        return path == args.expect_path
+        return same_path(path, args.expect_path)
     end
     return type(path) == "string" and is_absolute(path)
 end
