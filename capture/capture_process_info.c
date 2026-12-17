@@ -155,20 +155,26 @@ capture_process_info_linktype_supported(int linktype)
 
 unsigned
 capture_process_info_lookup(capture_process_info_t *cpi, int linktype,
-                            const uint8_t *data, size_t len, GPtrArray *processes)
+                            const uint8_t *data, size_t len, GPtrArray *processes,
+                            uint32_t *direction)
 {
     ws_packet_endpoints_t ep;
     unsigned first = processes->len;
     unsigned added = 0;
 
+    *direction = PACK_FLAGS_DIRECTION_UNKNOWN;
     if (!ws_packet_endpoints_parse(linktype, data, len, &ep))
         return 0;
     if (g_get_monotonic_time() - cpi->local_addrs_time >= LOCAL_ADDRS_REFRESH_INTERVAL_US)
         refresh_local_addrs(cpi);
 
-    if (endpoint_is_local(cpi, &ep.src, false))
+    if (endpoint_is_local(cpi, &ep.src, false)) {
+        *direction = PACK_FLAGS_DIRECTION_OUTBOUND;
         added += ws_process_lookup_socket(cpi->lookup, ep.protocol, &ep.src, &ep.dst, processes);
+    }
     if (endpoint_is_local(cpi, &ep.dst, true)) {
+        if (*direction == PACK_FLAGS_DIRECTION_UNKNOWN)
+            *direction = PACK_FLAGS_DIRECTION_INBOUND;
         /* The receiving end is on this host too, e.g. over loopback. */
         g_ptr_array_set_size(cpi->other_end, 0);
         ws_process_lookup_socket(cpi->lookup, ep.protocol, &ep.dst, &ep.src, cpi->other_end);

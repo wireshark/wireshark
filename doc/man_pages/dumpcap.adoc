@@ -503,7 +503,10 @@ Record, for each packet, the processes on this host that sent or received
 it, when the packet belongs to a TCP or UDP socket: the process ID goes in
 an __epb_processid_threadid__ option of the packet's block, and a Process
 Information Block describing the process is written once per output file.
-Wireshark shows them as the __frame.process__ fields.
+Wireshark shows them as the __frame.process__ fields.  Whether this host
+sent or received the packet is recorded as well, in the block's
+__epb_flags__ option, and shown as __frame.p2p_dir__; a packet from one
+socket on this host to another counts as sent.
 
 With *basic*, which is the default, a process is described by what
 identifies it: its ID, name and start time, which is what tools such as

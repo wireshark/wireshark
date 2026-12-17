@@ -5090,12 +5090,19 @@ capture_loop_write_packet_cb(uint8_t *pcap_src_p, const struct pcap_pkthdr *phdr
             unsigned num_process_ids = 0;
 
             successful = true;
+            uint32_t pack_flags = 0;
+
             if (global_ld.process_info != NULL) {
+                uint32_t direction;
+
                 /* Describe each process the packet belongs to, once per file, before the packet. */
                 g_ptr_array_set_size(global_ld.packet_processes, 0);
                 g_array_set_size(global_ld.packet_process_ids, 0);
                 capture_process_info_lookup(global_ld.process_info, pcap_src->linktype,
-                                            pd, phdr->caplen, global_ld.packet_processes);
+                                            pd, phdr->caplen, global_ld.packet_processes,
+                                            &direction);
+                /* Which end of the packet is on this host is known, so record it. */
+                pack_flags = direction << PACK_FLAGS_DIRECTION_SHIFT;
                 for (unsigned i = 0; i < global_ld.packet_processes->len && successful; i++) {
                     const ws_process_info_t *process =
                         (const ws_process_info_t *)g_ptr_array_index(global_ld.packet_processes, i);
@@ -5116,7 +5123,7 @@ capture_loop_write_packet_cb(uint8_t *pcap_src_p, const struct pcap_pkthdr *phdr
                                                                 phdr->caplen, phdr->len,
                                                                 pcap_src->idb_id,
                                                                 ts_mul,
-                                                                pd, 0,
+                                                                pd, pack_flags,
                                                                 process_ids, num_process_ids,
                                                                 &global_ld.bytes_written, &err);
             }

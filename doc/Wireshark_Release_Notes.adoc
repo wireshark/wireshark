@@ -55,6 +55,10 @@ The following features are either new or have been significantly updated since v
   as a single conversation.
   A new "udx" tap is registered by the UDX dissector.
 
+* Dumpcap now records whether this host sent or received a packet, along
+  with the processes it belongs to, when capturing with `--process-info`.
+  Wireshark shows it as `frame.p2p_dir`.
+
 //* The Windows installers now ship with Npcap 1.89.
 //  They previously shipped with Npcap 1.89.
 

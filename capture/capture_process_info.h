@@ -15,6 +15,7 @@
 
 #include <wireshark.h>
 #include <wsutil/process_lookup.h>
+#include <wiretap/wtap.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -65,12 +66,20 @@ capture_process_info_linktype_supported(int linktype);
  * @param len The number of bytes captured.
  * @param processes What is known about each process is appended, as const
  * ws_process_info_t pointers valid until the context is freed.
+ * @param direction Set to PACK_FLAGS_DIRECTION_OUTBOUND if the packet was
+ * sent by this host, PACK_FLAGS_DIRECTION_INBOUND if it was received by
+ * it, and PACK_FLAGS_DIRECTION_UNKNOWN if neither could be told, whether
+ * or not a process was found; a loopback packet counts as sent.
+ *
+ * The processes at the sending end of the packet, if any, come before
+ * those at the receiving end, so that a reader can tell them apart in a
+ * packet whose both ends are on this host.
  * @return The number of processes appended.
  */
 extern unsigned
 capture_process_info_lookup(capture_process_info_t *cpi, int linktype,
                             const uint8_t *data, size_t len,
-                            GPtrArray *processes);
+                            GPtrArray *processes, uint32_t *direction);
 
 /**
  * @brief Forget which processes the output file already describes.

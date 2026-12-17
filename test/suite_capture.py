@@ -703,14 +703,18 @@ def check_capture_process_info(capture_interface, cmd_tshark, cmd_capinfos, resu
             '-e', 'frame.process.cmdline',
             '-e', 'frame.process.ppid',
             '-e', 'frame.process.user',
+            '-e', 'frame.p2p_dir',
         ), capture_output=True, env=env)
         lines = proc.stdout.splitlines()
         assert len(lines) == 10
         for line in lines:
-            pid, name, start_time, path, cmdline, ppid, user = line.split('\t')
+            pid, name, start_time, path, cmdline, ppid, user, direction = line.split('\t')
             if none:
                 assert line.strip() == '', line
                 continue
+            # The traffic was sent by this host, and dumpcap recorded that
+            # along with the process.
+            assert direction == '0', line
             assert pid == str(os.getpid()), line
             assert 'python' in name.lower() or 'pytest' in name.lower(), line
             assert start_time != '', line
