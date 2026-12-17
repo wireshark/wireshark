@@ -5183,7 +5183,7 @@ static int hf_ieee80211_ff_max_toa_err;
 static int hf_ieee80211_ff_capture;
 static int hf_ieee80211_ff_cf_ess;
 static int hf_ieee80211_ff_cf_ibss;
-static int hf_ieee80211_ff_cf_reserved1;
+static int hf_ieee80211_ff_cf_enhanced_critical_update_flag;
 static int hf_ieee80211_ff_cf_reserved2;
 static int hf_ieee80211_ff_cf_privacy;
 static int hf_ieee80211_ff_cf_preamble;
@@ -12420,7 +12420,7 @@ add_ff_cap_info(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo _U_, int off
   static int * const ieee80211_cap_info_fields[] = {
     &hf_ieee80211_ff_cf_ess,
     &hf_ieee80211_ff_cf_ibss,
-    &hf_ieee80211_ff_cf_reserved1,
+    &hf_ieee80211_ff_cf_enhanced_critical_update_flag,
     &hf_ieee80211_ff_cf_reserved2,
     &hf_ieee80211_ff_cf_privacy,
     &hf_ieee80211_ff_cf_preamble,
@@ -48198,9 +48198,9 @@ proto_register_ieee80211(void)
       FT_BOOLEAN, 16, TFS(&cf_ibss_flags), 0x0002,
       "IBSS participation", HFILL }},
 
-    {&hf_ieee80211_ff_cf_reserved1,
-     {"Reserved", "wlan.fixed.capabilities.reserved1",
-      FT_UINT16, BASE_DEC, NULL, 0x0004, NULL, HFILL }},
+    {&hf_ieee80211_ff_cf_enhanced_critical_update_flag,
+     {"Enhanced Critical Update Flag", "wlan.fixed.capabilities.enhanced_critical_update_flag",
+      FT_BOOLEAN, 16, NULL, 0x0004, NULL, HFILL }},
 
     {&hf_ieee80211_ff_cf_reserved2,
      {"Reserved", "wlan.fixed.capabilities.reserved2",
