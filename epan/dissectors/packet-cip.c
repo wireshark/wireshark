@@ -5028,8 +5028,8 @@ static int dissect_file_directory(packet_info *pinfo, proto_tree *tree, proto_it
 static int dissect_file_revision(packet_info *pinfo _U_, proto_tree *tree, proto_item *item _U_, tvbuff_t *tvb,
    int offset, int total_len _U_)
 {
-   guint8 major = tvb_get_uint8(tvb, offset);
-   guint8 minor = tvb_get_uint8(tvb, offset + 1);
+   uint8_t major = tvb_get_uint8(tvb, offset);
+   uint8_t minor = tvb_get_uint8(tvb, offset + 1);
 
    proto_item* ti;
    proto_tree* rev_tree;
@@ -7767,8 +7767,8 @@ int dissect_cip_string_type(packet_info *pinfo, proto_tree *tree, proto_item *it
 
 static int dissect_cip_stringi(packet_info* pinfo, proto_tree* tree, tvbuff_t* tvb, int offset, const char* name)
 {
-   guint32 num_entries = 0;
-   gint start_offset = offset;
+   uint32_t num_entries = 0;
+   int start_offset = offset;
 
    proto_item* ti;
    proto_tree* stringi_tree;
@@ -7790,9 +7790,9 @@ static int dissect_cip_stringi(packet_info* pinfo, proto_tree* tree, tvbuff_t* t
    offset += 1;
 
    /* Loop through entries */
-   for (guint32 i = 0; i < num_entries; ++i)
+   for (uint32_t i = 0; i < num_entries; ++i)
    {
-      gint entry_start = offset;
+      int entry_start = offset;
 
       proto_item* entry_ti;
       proto_tree* entry_tree;
@@ -7808,7 +7808,7 @@ static int dissect_cip_stringi(packet_info* pinfo, proto_tree* tree, tvbuff_t* t
       offset += 3;
 
       /* DataType (1 byte) */
-      guint8 string_type = tvb_get_uint8(tvb, offset);
+      uint8_t string_type = tvb_get_uint8(tvb, offset);
       proto_tree_add_item(entry_tree, hf_stringi_data_type, tvb, offset, 1, ENC_LITTLE_ENDIAN);
 
       /* Validate string_type */
