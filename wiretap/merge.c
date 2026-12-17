@@ -41,6 +41,7 @@
 #include <wsutil/report_message.h>
 #include <wsutil/wslog.h>
 #include <wsutil/ws_assert.h>
+#include <wsutil/version_info.h>
 
 
 static const char* const idb_merge_mode_strings[] = {
@@ -479,7 +480,7 @@ merge_append_read_packet(int in_file_count, merge_in_file_t in_files[],
 /* creates a section header block for the new output file */
 static GArray*
 create_shb_header(const merge_in_file_t *in_files, const unsigned in_file_count,
-                  const char *app_name, const bool add_merging_comment)
+                  const bool add_merging_comment)
 {
     GArray  *shb_hdrs;
     wtap_block_t shb_hdr;
@@ -543,6 +544,7 @@ create_shb_header(const merge_in_file_t *in_files, const unsigned in_file_count,
          */
         wtap_block_remove_option(shb_hdr, OPT_SHB_OS);
     }
+    const char *app_name = get_appname_and_version();
     wtap_block_set_string_option_value(shb_hdr, OPT_SHB_USERAPPL, app_name, app_name ? strlen(app_name): 0 ); /* NULL if not available, UTF-8 string containing the name */
                                                                                       /*  of the application used to create this section.          */
 
@@ -1247,7 +1249,7 @@ merge_files_common(const char* out_filename, /* filename in normal output mode,
                    const int file_type, const char *const *in_filenames,
                    const unsigned in_file_count, const bool add_merging_comment, const bool do_append,
                    idb_merge_mode mode, unsigned snaplen,
-                   const char *app_name, const char* app_env_var_prefix, merge_progress_callback_t* cb, ws_compression_type compression_type)
+                   const char* app_env_var_prefix, merge_progress_callback_t* cb, ws_compression_type compression_type)
 {
     merge_in_file_t    *in_files = NULL;
     int                 frame_type = WTAP_ENCAP_PER_PACKET;
@@ -1331,7 +1333,7 @@ merge_files_common(const char* out_filename, /* filename in normal output mode,
          */
         if (wtap_file_type_subtype_supports_block(file_type,
                                                   WTAP_BLOCK_IF_ID_AND_INFO) != BLOCK_NOT_SUPPORTED) {
-            shb_hdrs = create_shb_header(in_files, open_file_count, app_name, add_merging_comment);
+            shb_hdrs = create_shb_header(in_files, open_file_count, add_merging_comment);
             ws_debug("SHB created");
 
             idb_inf = generate_merged_idbs(in_files, open_file_count, &mode);
@@ -1476,7 +1478,7 @@ merge_files_common(const char* out_filename, /* filename in normal output mode,
         // We recurse here, but we're limited by MAX_MERGE_FILES
         status = merge_files_common(out_filename, out_filenamep, pfx,
                     file_type, (const char**)temp_files->pdata,
-                    temp_files->len, add_merging_comment, do_append, mode, snaplen, app_name, app_env_var_prefix, cb, compression_type);
+                    temp_files->len, add_merging_comment, do_append, mode, snaplen, app_env_var_prefix, cb, compression_type);
         /* If that failed, it has already reported an error */
         g_ptr_array_free(temp_files, true);
     }
@@ -1493,7 +1495,7 @@ bool
 merge_files(const char* out_filename, const int file_type,
             const char *const *in_filenames, const unsigned in_file_count,
             const bool add_merging_comment, const bool do_append, const idb_merge_mode mode,
-            unsigned snaplen, const char *app_name, const char* app_env_var_prefix,
+            unsigned snaplen, const char* app_env_var_prefix,
             merge_progress_callback_t* cb, const  ws_compression_type compression_type)
 {
     ws_assert(out_filename != NULL);
@@ -1515,7 +1517,7 @@ merge_files(const char* out_filename, const int file_type,
 
     return merge_files_common(out_filename, NULL, NULL,
                               file_type, in_filenames, in_file_count, add_merging_comment,
-                              do_append, mode, snaplen, app_name, app_env_var_prefix, cb, compression_type);
+                              do_append, mode, snaplen, app_env_var_prefix, cb, compression_type);
 }
 
 /*
@@ -1528,7 +1530,7 @@ merge_files_to_tempfile(const char *tmpdir, char **out_filenamep, const char *pf
                         const int file_type, const char *const *in_filenames,
                         const unsigned in_file_count, const bool add_merging_comment,
                         const bool do_append, const idb_merge_mode mode, unsigned snaplen,
-                        const char *app_name, const char* app_env_var_prefix, merge_progress_callback_t* cb)
+                        const char* app_env_var_prefix, merge_progress_callback_t* cb)
 {
     ws_assert(out_filenamep != NULL);
 
@@ -1537,7 +1539,7 @@ merge_files_to_tempfile(const char *tmpdir, char **out_filenamep, const char *pf
 
     return merge_files_common(tmpdir, out_filenamep, pfx,
                               file_type, in_filenames, in_file_count, add_merging_comment,
-                              do_append, mode, snaplen, app_name, app_env_var_prefix, cb, WS_FILE_UNCOMPRESSED);
+                              do_append, mode, snaplen, app_env_var_prefix, cb, WS_FILE_UNCOMPRESSED);
 }
 
 /*
@@ -1549,12 +1551,12 @@ bool
 merge_files_to_stdout(const int file_type, const char *const *in_filenames,
                       const unsigned in_file_count, const bool add_merging_comment,
                       const bool do_append, const idb_merge_mode mode, unsigned snaplen,
-                      const char *app_name, const char* app_env_var_prefix, merge_progress_callback_t* cb,
+                      const char* app_env_var_prefix, merge_progress_callback_t* cb,
                       ws_compression_type compression_type)
 {
     return merge_files_common(NULL, NULL, NULL,
                               file_type, in_filenames, in_file_count, add_merging_comment,
-                              do_append, mode, snaplen, app_name, app_env_var_prefix, cb, compression_type);
+                              do_append, mode, snaplen, app_env_var_prefix, cb, compression_type);
 }
 
 /*

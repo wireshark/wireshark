@@ -419,13 +419,13 @@ main(int argc, char *argv[])
         status = merge_files_to_stdout(file_type,
                 (const char *const *) &argv[ws_optind],
                 in_file_count, add_merging_comment, do_append, mode, snaplen,
-                get_appname_and_version(), application_configuration_environment_prefix(),
+                application_configuration_environment_prefix(),
                 verbose ? &cb : NULL, compression_type);
     } else {
         /* merge the files to the outfile */
         status = merge_files(out_filename, file_type,
                 (const char *const *) &argv[ws_optind], in_file_count,
-                add_merging_comment, do_append, mode, snaplen, get_appname_and_version(), application_configuration_environment_prefix(),
+                add_merging_comment, do_append, mode, snaplen, application_configuration_environment_prefix(),
                 verbose ? &cb : NULL, compression_type);
     }
 
