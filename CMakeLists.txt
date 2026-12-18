@@ -2461,41 +2461,29 @@ if(USE_REPOSITORY)
 		list (APPEND THIRD_PARTY_DLLS "${SMI_DLL_DIR}/${SMI_DLL}")
 		# Wireshark.nsi wants SMI_DIR which is the base SMI directory
 		get_filename_component(SMI_DIR ${SMI_DLL_DIR} DIRECTORY)
+		# We only search snmp/mibs, not its subdirectories, so copy the
+		# MIBs, PIBs and YANG modules into it, without the subdirectories
+		# that libsmi keeps them in, such as mibs/iana and pibs/ietf. Keep
+		# this in sync with wireshark.nsi and stratoshark.nsi. The WiX
+		# installer packages snmp/mibs.
+		set(_smi_copy_commands)
+		foreach(_smi_module_dir
+				mibs/iana mibs/ietf mibs/irtf mibs/site mibs/tubs
+				pibs/ietf pibs/site pibs/tubs
+				yang/iana yang/ietf yang/site
+			)
+			if(IS_DIRECTORY "${SMI_SHARE_DIR}/${_smi_module_dir}")
+				list(APPEND _smi_copy_commands
+					COMMAND ${CMAKE_COMMAND} -E copy_directory
+						"${SMI_SHARE_DIR}/${_smi_module_dir}"
+						"${_dll_output_dir}/snmp/mibs"
+				)
+			endif()
+		endforeach()
 		add_custom_command(TARGET copy_cli_dlls PRE_BUILD
 			COMMAND ${CMAKE_COMMAND} -E make_directory
-				"${_dll_output_dir}/snmp"
-			COMMAND ${CMAKE_COMMAND} -E make_directory
 				"${_dll_output_dir}/snmp/mibs"
-			COMMAND ${CMAKE_COMMAND} -E copy_directory
-				"${SMI_SHARE_DIR}/mibs/iana"
-				"${_dll_output_dir}/snmp/mibs"
-			COMMAND ${CMAKE_COMMAND} -E copy_directory
-				"${SMI_SHARE_DIR}/mibs/ietf"
-				"${_dll_output_dir}/snmp/mibs"
-			COMMAND ${CMAKE_COMMAND} -E copy_directory
-				"${SMI_SHARE_DIR}/mibs/irtf"
-				"${_dll_output_dir}/snmp/mibs"
-			COMMAND ${CMAKE_COMMAND} -E copy_directory
-				"${SMI_SHARE_DIR}/mibs/site"
-				"${_dll_output_dir}/snmp/mibs"
-			COMMAND ${CMAKE_COMMAND} -E copy_directory
-				"${SMI_SHARE_DIR}/mibs/tubs"
-				"${_dll_output_dir}/snmp/mibs"
-			COMMAND ${CMAKE_COMMAND} -E copy_directory
-				"${SMI_SHARE_DIR}/pibs"
-				"${_dll_output_dir}/snmp/mibs"
-			COMMAND ${CMAKE_COMMAND} -E copy_directory
-				"${SMI_SHARE_DIR}/yang"
-				"${_dll_output_dir}/snmp/mibs"
-			#remove the extra directories copied (shallow copying the above would remove the need for this)
-			COMMAND ${CMAKE_COMMAND} -E remove_directory
-				"${_dll_output_dir}/snmp/mibs/iana"
-			COMMAND ${CMAKE_COMMAND} -E remove_directory
-				"${_dll_output_dir}/snmp/mibs/ietf"
-			COMMAND ${CMAKE_COMMAND} -E remove_directory
-				"${_dll_output_dir}/snmp/mibs/site"
-			COMMAND ${CMAKE_COMMAND} -E remove_directory
-				"${_dll_output_dir}/snmp/mibs/tubs"
+			${_smi_copy_commands}
 		)
 	endif(SMI_FOUND)
 	if (SNAPPY_FOUND)

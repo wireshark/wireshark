@@ -857,8 +857,13 @@ File "${SMI_DIR}\share\mibs\iana\*"
 File "${SMI_DIR}\share\mibs\ietf\*"
 File "${SMI_DIR}\share\mibs\irtf\*"
 File "${SMI_DIR}\share\mibs\tubs\*"
-File "${SMI_DIR}\share\pibs\*"
-File "${SMI_DIR}\share\yang\*.yang"
+; libsmi 0.6.0 and later keep the PIBs and YANG modules in
+; subdirectories. We only search snmp\mibs, so install them there.
+; Keep this in sync with the copy into snmp/mibs in CMakeLists.txt.
+File "${SMI_DIR}\share\pibs\ietf\*"
+File "${SMI_DIR}\share\pibs\tubs\*"
+File "${SMI_DIR}\share\yang\iana\*.yang"
+File "${SMI_DIR}\share\yang\ietf\*.yang"
 !include "custom_mibs.txt"
 !endif
 
