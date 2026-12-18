@@ -162737,9 +162737,9 @@ class TestDissectTftp:
         '''TFTP on port 69, by the heuristic on other ports, over TURN
         ChannelData and by the conversation, in both directions (the
         packets of the client to the port the server picked used to be
-        UDP, issue #21876); requests that the heuristic rejects stay UDP.
-        No malformed packets or error expert infos in one and two passes,
-        also with reassembly.'''
+        UDP, issue #21876), also with deinterlacing; requests that the
+        heuristic rejects stay UDP. No malformed packets or error expert
+        infos in one and two passes, also with reassembly.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('tftp_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
@@ -162750,6 +162750,12 @@ class TestDissectTftp:
         assert protocols.count('STUN') == 4
         assert protocols.count('A615a') == 1
         assert protocols.count('UDP') == 4
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('tftp_coverage.pcap.gz'),
+                '-o', 'protocols.conversation_deinterlacing_key:VMI',
+                '-Tfields', '-e_ws.col.protocol',
+            ), encoding='utf-8', env=test_env, timeout=120)
+        assert stdout.split() == protocols
         for passes in ((), ('-2',), ('-o', 'tftp.defragment:TRUE'), ('-2', '-o', 'tftp.defragment:TRUE')):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('tftp_coverage.pcap.gz'),
@@ -162827,6 +162833,9 @@ class TestDissectTftp:
             assert msgs[66] == 'Option negotiation after transfer start ignored'
             assert msgs[73] == 'TFTP block number is about to wrap'
             assert msgs[30] == msgs[32] == 'TFTP window size is changing'
+            # The client's ACKs of a read (issue #21876)
+            assert msgs[17] == msgs[23] == 'TFTP window size is changing'
+            assert 20 not in msgs and 27 not in msgs
 
     def test_tftp_blocks_and_windows(self, cmd_tshark, capture_file, test_env):
         '''Full block numbers past 65535, and the dynamic window size of
