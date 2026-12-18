@@ -119045,6 +119045,33 @@ class TestDissectDnsSvcbDocpath:
         assert 'dns-query' in stdout    # docpath segment
 
 
+class TestDissectDnsSvcbEch:
+    '''An HTTPS answer whose ech SvcParamValue holds a correctly framed
+    ECHConfigList with an error inside it (a public_key length that runs
+    past the ECHConfig), followed by an A answer. The SvcParamValue and the
+    resource record are length-delimited (RFC 9460, Section 2.2; RFC 1035,
+    Section 4.1.3), so the error must not hide the next answer.'''
+
+    MESSAGE = bytes.fromhex(
+        '123481800001000200000000076578616d706c6504746573740000410001c00c004100010000012c001e00010000040004c00002010005000f000dfe0d0009010020fff0aaaaaaaac00c000100010000012c0004c0000202')
+
+    def test_svcb_ech_error_keeps_next_answer(self, cmd_text2pcap, cmd_tshark, result_file, base_env, test_env):
+        testin_file = result_file('dns-svcb-ech-error.txt')
+        testout_file = result_file('dns-svcb-ech-error.pcap')
+        with open(testin_file, 'w') as f:
+            for offset in range(0, len(self.MESSAGE), 16):
+                chunk = self.MESSAGE[offset:offset + 16]
+                f.write(f'{offset:08x}  {" ".join(f"{byte:02x}" for byte in chunk)}\n')
+        subprocess.check_call((cmd_text2pcap, '-u', '53,40000', testin_file, testout_file), env=base_env)
+
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', testout_file,
+                '-Tfields', '-Eoccurrence=a',
+                '-e', 'dns.resp.type', '-e', 'svc_params.ipv4hint.ip', '-e', 'dns.a',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.rstrip('\n').split('\t') == ['65,1', '192.0.2.1', '192.0.2.2']
+
+
 class TestDissectDhcpv6SlapQuad:
     def test_slap_quad_option(self, cmd_tshark, capture_file, test_env):
         '''DHCPv6 SLAP QUAD option quadrants and preferences are decoded correctly.'''

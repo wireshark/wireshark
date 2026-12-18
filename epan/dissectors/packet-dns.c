@@ -59,6 +59,7 @@
 
 #include <epan/packet.h>
 #include <epan/exceptions.h>
+#include <epan/show_exception.h>
 #include <epan/addr_resolv.h>
 #include "packet-dns.h"
 #include "packet-tcp.h"
@@ -2296,6 +2297,29 @@ mandatory_key_cmp(const void *a, const void *b)
   return 0;
 }
 
+/*
+ * The ech SvcParamValue: an ECHConfigList, dissected by TLS. The value is
+ * length-delimited (RFC 9460, Section 2.2), so an error inside the
+ * ECHConfigList is confined to it: show the exception here, and let the
+ * caller carry on with the next SvcParam and the next resource record.
+ */
+static int
+dissect_svc_param_ech(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset, unsigned length)
+{
+    tvbuff_t *next_tvb = tvb_new_subset_length(tvb, offset, length);
+    volatile int consumed = 0;
+
+    TRY {
+        consumed = call_dissector(tls_echconfig_handle, next_tvb, pinfo, tree);
+    }
+    CATCH_NONFATAL_ERRORS {
+        show_exception(next_tvb, pinfo, tree, EXCEPT_CODE, GET_MESSAGE);
+    }
+    ENDTRY;
+
+    return consumed;
+}
+
 static int
 dissect_svc_params(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 {
@@ -2452,11 +2476,8 @@ dissect_svc_params(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* da
         }
         break;
       case DNS_SVCB_KEY_ECH:
-      {
-        tvbuff_t *next_tvb = tvb_new_subset_length(tvb, cur_offset, svc_param_length);
-        cur_offset += call_dissector(tls_echconfig_handle, next_tvb, pinfo, svcb_param_tree);
+        cur_offset += dissect_svc_param_ech(tvb, pinfo, svcb_param_tree, cur_offset, svc_param_length);
         break;
-      }
       case DNS_SVCB_KEY_IPV6HINT:
         if ((svc_param_length % 16) != 0) {
           malformed = true;
