@@ -510,6 +510,7 @@ gz_next2(FILE_T state, uint16_t *ret)
     *ret = val;
     return 0;
 }
+#endif /* USE_ZLIB_OR_ZLIBNG */
 
 /* Get a four-byte little-endian integer and return 0 on success and the value
    in *ret.  Otherwise -1 is returned, state->err is set, and *ret is not
@@ -556,6 +557,7 @@ gz_skipn(FILE_T state, size_t n)
     return 0;
 }
 
+#ifdef USE_ZLIB_OR_ZLIBNG
 /* Skip a null-terminated string and return 0 on success.  Otherwise -1
    is returned. */
 static int
@@ -1338,6 +1340,39 @@ check_for_lz4_compression(FILE_T state)
     return 0;
 }
 
+/*
+ * Skip any skippable frames.
+ * Zstandard and LZ4 frames share their format, so we skip them here.
+ *
+ * https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md#skippable-frames
+ * https://github.com/lz4/lz4/blob/dev/doc/lz4_Frame_format.md#skippable-frames
+ */
+static int
+skip_skippable_frames(FILE_T state)
+{
+    uint32_t size;
+
+    for (;;) {
+        if (state->in.avail < 4) {
+            /* Make room to read the rest of the magic number. */
+            memmove(state->in.buf, state->in.next, state->in.avail);
+            state->in.next = state->in.buf;
+            while (state->in.avail < 4 && !state->eof) {
+                if (fill_in_buffer(state) == -1)
+                    return -1;
+            }
+        }
+        if (state->in.avail < 4
+            || (state->in.next[0] & 0xf0) != 0x50 || state->in.next[1] != 0x2a
+            || state->in.next[2] != 0x4d || state->in.next[3] != 0x18)
+            return 0;
+
+        if (gz_skipn(state, 4) == -1 || gz_next4(state, &size) == -1
+            || gz_skipn(state, size) == -1)
+            return -1;
+    }
+}
+
 typedef int (*compression_type_test)(FILE_T);
 
 static compression_type_test const compression_type_tests[] = {
@@ -1355,6 +1390,9 @@ static compression_type_test const compression_type_tests[] = {
 static int
 check_for_compression(FILE_T state)
 {
+    if (skip_skippable_frames(state) == -1)
+        return -1;
+
     /*
      * If this isn't the first frame / compressed stream, ensure that
      * we're starting at the beginning of the buffer. This shouldn't
