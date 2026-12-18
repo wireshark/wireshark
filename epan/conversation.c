@@ -2986,22 +2986,44 @@ try_conversation_dissector_strat(packet_info *pinfo, const conversation_type cty
             return dissector_success;
     }
 
-    if (options & NO_ADDR_B) {
-        conversation = find_conversation_strat(pinfo, ctype, NO_ADDR_B, direction);
-        if (conversation != NULL) {
-            if (try_conversation_call_dissector_helper(conversation, &dissector_success, tvb, pinfo, tree, data))
-                return dissector_success;
-        }
-    }
+    /*
+     * The conversation found above may be one without a dissector, such
+     * as the one that the transport layer creates for every new flow,
+     * which hides any wildcarded conversations that match this packet.
+     *
+     * A lookup with only one of address B or port B wildcarded checks
+     * only one orientation, because without that address or port it
+     * cannot look up conversations that start with the other endpoint.
+     * Look in both orientations, starting with the requested one. Some
+     * conversations only match in one orientation, such as an RTP or
+     * T.38 conversation set up by SDP for the destination of a one-way
+     * stream, while others need both, such as a TFTP transfer whose
+     * conversation has the client address and port and the server
+     * address, and wildcards the port that the server picks.
+     *
+     * A lookup with both address B and port B wildcarded is keyed only on
+     * one endpoint and already tries each endpoint in turn (except for
+     * Infiniband), so it is done only once, after this loop.
+     */
+    for (int i = 0; i < 2; i++) {
+        bool dir = (i == 0) ? direction : !direction;
 
-    if (options & NO_PORT_B) {
-        conversation = find_conversation_strat(pinfo, ctype, NO_PORT_B, direction);
-        if (conversation != NULL) {
-            if (try_conversation_call_dissector_helper(conversation, &dissector_success, tvb, pinfo, tree, data)) {
-                return dissector_success;
+        if (options & NO_ADDR_B) {
+            conversation = find_conversation_strat(pinfo, ctype, NO_ADDR_B, dir);
+            if (conversation != NULL) {
+                if (try_conversation_call_dissector_helper(conversation, &dissector_success, tvb, pinfo, tree, data))
+                    return dissector_success;
             }
         }
 
+        if (options & NO_PORT_B) {
+            conversation = find_conversation_strat(pinfo, ctype, NO_PORT_B, dir);
+            if (conversation != NULL) {
+                if (try_conversation_call_dissector_helper(conversation, &dissector_success, tvb, pinfo, tree, data)) {
+                    return dissector_success;
+                }
+            }
+        }
     }
 
     if (options & (NO_ADDR_B|NO_PORT_B)) {
