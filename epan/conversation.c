@@ -99,6 +99,12 @@ enum {
     DEINTD_NO_ADDR2_PORT2_IDX_COUNT = DEINTD_ENDP_EXACT_IDX
 };
 
+/*
+ * Set in the options of the deinterlaced conversations, so they can
+ * be identified. Not an option for callers to pass.
+ */
+#define CONVERSATION_DEINTERLACED 0x8000
+
 /* Names for conversation_element_type values. */
 static const char * const type_names[] = {
     "endpoint",
@@ -1319,7 +1325,7 @@ conversation_new_deinterlaced(const uint32_t setup_frame, const address *addr1, 
         new_key[DEINTD_ENDP_NO_PORTS_IDX+ 1].conversation_type_val = ctype;
 
         // set the options and key pointer
-        conversation->options = options;
+        conversation->options = options | CONVERSATION_DEINTERLACED;
         conversation->key_ptr = new_key;
 
         new_index++;
@@ -1331,7 +1337,9 @@ conversation_new_deinterlaced(const uint32_t setup_frame, const address *addr1, 
     else if (options & NO_ADDR2) {
         if (options & NO_PORT2) {
 
-            conversation_element_t *new_key = wmem_alloc(wmem_file_scope(), sizeof(conversation_element_t) * (DEINTD_NO_ADDR2_PORT2_IDX_COUNT+1));
+            // Allocate a full-sized key in case we call conversation_set_addr2
+            // and conversation_set_port2
+            conversation_element_t *new_key = wmem_alloc(wmem_file_scope(), sizeof(conversation_element_t) * (DEINTD_EXACT_IDX_COUNT+1));
 
             new_key[DEINTD_ADDR1_IDX].type = CE_ADDRESS;
             if (addr1 != NULL) {
@@ -1351,7 +1359,7 @@ conversation_new_deinterlaced(const uint32_t setup_frame, const address *addr1, 
             new_key[DEINTD_NO_ADDR2_PORT2_IDX_COUNT-1].conversation_type_val = ctype;
 
             // set the options and key pointer
-            conversation->options = options;
+            conversation->options = options | CONVERSATION_DEINTERLACED;
             conversation->key_ptr = new_key;
 
             new_index++;
@@ -1385,7 +1393,7 @@ conversation_new_deinterlaced(const uint32_t setup_frame, const address *addr1, 
             new_key[DEINTD_NO_ADDR2_IDX_COUNT-1].conversation_type_val = ctype;
 
             // set the options and key pointer
-            conversation->options = options;
+            conversation->options = options | CONVERSATION_DEINTERLACED;
             conversation->key_ptr = new_key;
 
             new_index++;
@@ -1424,7 +1432,7 @@ conversation_new_deinterlaced(const uint32_t setup_frame, const address *addr1, 
         new_key[DEINTD_PORT1_IDX + 2].conversation_type_val = ctype;
 
         // set the options and key pointer
-        conversation->options = options;
+        conversation->options = options | CONVERSATION_DEINTERLACED;
         conversation->key_ptr = new_key;
 
         new_index++;
@@ -1465,7 +1473,7 @@ conversation_new_deinterlaced(const uint32_t setup_frame, const address *addr1, 
         new_key[DEINTD_ENDP_EXACT_IDX + 1].conversation_type_val = ctype;
 
         // set the options and key pointer
-        conversation->options = options;
+        conversation->options = options | CONVERSATION_DEINTERLACED;
         conversation->key_ptr = new_key;
 
         new_index++;
@@ -1474,6 +1482,74 @@ conversation_new_deinterlaced(const uint32_t setup_frame, const address *addr1, 
 
         return conversation;
     }
+}
+
+/*
+ * Make room for an element at idx in a key, by moving the elements from
+ * idx to the end of the key, the conversation type, up by one. The key
+ * must have been allocated with room for it.
+ */
+static void
+conversation_key_make_room(conversation_element_t *key, unsigned idx)
+{
+    unsigned last = idx;
+
+    while (key[last].type != CE_CONVERSATION_TYPE) {
+        last++;
+    }
+    memmove(&key[idx + 1], &key[idx], (last - idx + 1) * sizeof(conversation_element_t));
+}
+
+/*
+ * conversation_set_port2() for a deinterlaced conversation. Its key is
+ * addr1,port1,anchor,type with no address 2, otherwise
+ * addr1,addr2,port1,anchor,type. conversation_new_deinterlaced()
+ * allocated room for all the elements.
+ */
+static void
+conversation_set_port2_deinterlaced(conversation_t *conv, const uint32_t port)
+{
+    unsigned idx;
+
+    if (conv->options & NO_ADDR2) {
+        conversation_remove_from_hashtable(conversation_hashtable_no_addr2_or_port2_anc, conv);
+        idx = DEINTD_PORT2_IDX - 1;
+    } else {
+        conversation_remove_from_hashtable(conversation_hashtable_exact_addr_port_anc, conv);
+        idx = DEINTD_PORT2_IDX;
+    }
+    conv->options &= ~NO_PORT2;
+    conversation_key_make_room(conv->key_ptr, idx);
+    conv->key_ptr[idx].type = CE_PORT;
+    conv->key_ptr[idx].port_val = port;
+    if (conv->options & NO_ADDR2) {
+        conversation_insert_into_hashtable(conversation_hashtable_no_addr2_anc, conv);
+    } else {
+        conversation_insert_into_hashtable(conversation_hashtable_exact_addr_port_anc, conv);
+    }
+}
+
+/*
+ * conversation_set_addr2() for a deinterlaced conversation. Its key is
+ * addr1,port1,anchor,type with no port 2, otherwise
+ * addr1,port1,port2,anchor,type. conversation_new_deinterlaced()
+ * allocated room for all the elements. With no port 2 the key goes to the
+ * same table as the keys with both ports, as in
+ * conversation_new_deinterlaced().
+ */
+static void
+conversation_set_addr2_deinterlaced(conversation_t *conv, const address *addr)
+{
+    if (conv->options & NO_PORT2) {
+        conversation_remove_from_hashtable(conversation_hashtable_no_addr2_or_port2_anc, conv);
+    } else {
+        conversation_remove_from_hashtable(conversation_hashtable_no_addr2_anc, conv);
+    }
+    conv->options &= ~NO_ADDR2;
+    conversation_key_make_room(conv->key_ptr, DEINTD_ADDR2_IDX);
+    conv->key_ptr[DEINTD_ADDR2_IDX].type = CE_ADDRESS;
+    copy_address_wmem(wmem_file_scope(), &conv->key_ptr[DEINTD_ADDR2_IDX].addr_val, addr);
+    conversation_insert_into_hashtable(conversation_hashtable_exact_addr_port_anc, conv);
 }
 
 /*
@@ -1493,6 +1569,11 @@ conversation_set_port2(conversation_t *conv, const uint32_t port)
      */
     if ((!(conv->options & NO_PORT2)) || (conv->options & NO_PORT2_FORCE))
         return;
+
+    if (conv->options & CONVERSATION_DEINTERLACED) {
+        conversation_set_port2_deinterlaced(conv, port);
+        return;
+    }
 
     DINDENT();
     if (conv->options & NO_ADDR2) {
@@ -1540,6 +1621,11 @@ conversation_set_addr2(conversation_t *conv, const address *addr)
      */
     if (!(conv->options & NO_ADDR2))
         return;
+
+    if (conv->options & CONVERSATION_DEINTERLACED) {
+        conversation_set_addr2_deinterlaced(conv, addr);
+        return;
+    }
 
     DINDENT();
     if (conv->options & NO_PORT2) {
