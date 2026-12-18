@@ -1,5 +1,5 @@
-# Force Python 3.9
-target-version = "py39"
+# Force Python 3.11
+target-version = "py311"
 
 extend-exclude = [
     "tools/pkt-from-core.py",
