@@ -1489,6 +1489,24 @@ class TestDissectHttp3:
         assert grep_output(stdout, 'Mozilla/5.0')
         assert grep_output(stdout, '21') # Total number of QPACK insertions
 
+    def test_http3_qpack_capacity_from_settings(self, cmd_tshark, features, capture_file, test_env):
+        '''http3-qpack-capacity-4096.pcapng (synthetic, the TLS secrets are in
+        the capture): the server advertises SETTINGS_QPACK_MAX_TABLE_CAPACITY
+        4096, so MaxEntries is 128 and the client sends every Required Insert
+        Count modulo 256 (RFC 9204, Section 4.5.1.1). After 300 inserts it
+        sends four requests whose field sections reference the dynamic table.
+        All four decode only when the decoder uses the advertised capacity.'''
+        if not features.have_nghttp3:
+            pytest.skip('Requires nghttp3.')
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes,
+                    '-r', capture_file('http3-qpack-capacity-4096.pcapng'),
+                    '-Y', 'http3.frame_type == "HEADERS" && http3.headers.method',
+                    '-Tfields', '-ehttp3.headers.authority', '-ehttp3.headers.path',
+                ), encoding='utf-8', env=test_env, timeout=120)
+            lines = sorted(stdout.splitlines())
+            assert lines == [f'synthetic.example\t/{p}' for p in ('alpha', 'beta', 'delta', 'gamma')]
+
     def test_http3_headers_one_packet_two_streams(self, cmd_tshark, features, capture_file, test_env):
         '''http3_hdr_key_collision.pcapng.gz (aioquic over 127.0.0.1, the
         TLS secrets are in the capture): eight connections whose first

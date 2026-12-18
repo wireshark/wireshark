@@ -243,6 +243,7 @@ static int hf_http3_wt_protocol;
 static int hf_http3_wt_data;
 
 static expert_field ei_http3_qpack_failed;
+static expert_field ei_http3_qpack_capacity_clamped;
 static expert_field ei_http3_prefix_int_failed;
 static expert_field ei_http3_huffman_failed;
 /* HTTP3 dissection EIs */
@@ -539,6 +540,7 @@ typedef void *qpack_decoder_ctx_t;
 typedef struct _http3_session_info {
     unsigned             id;
     qpack_decoder_t      qpack_decoder[2]; /**< Decoders for outgoing/incoming QPACK streams. */
+    bool                 qpack_capacity_announced[2]; /**< SETTINGS_QPACK_MAX_TABLE_CAPACITY applied to qpack_decoder[dir]. */
     http3_stream_info_t *current_stream; /**< Currently processed stream */
 } http3_session_info_t;
 
@@ -892,19 +894,34 @@ qpack_mem_allocator(wmem_allocator_t *allocator _U_, int debug _U_)
     return mem;
 }
 
+/*
+ * Creates the QPACK decoder for the data sent in direction `dir` (its encoder
+ * stream and its field sections). `capacity` is the decoding endpoint's
+ * SETTINGS_QPACK_MAX_TABLE_CAPACITY: nghttp3 derives MaxEntries from it,
+ * which RFC 9204, Section 4.5.1.1 uses to reconstruct every Required Insert
+ * Count, so it must be the value that endpoint advertised.
+ */
+static void
+http3_create_qpack_decoder(http3_session_info_t *http3_session, int dir, size_t capacity)
+{
+    nghttp3_qpack_decoder **pdecoder = (nghttp3_qpack_decoder **)&(http3_session->qpack_decoder[dir]);
+    nghttp3_qpack_decoder_new(pdecoder, capacity, QPACK_MAX_BLOCKED,
+                              qpack_mem_allocator(wmem_file_scope(), 1));
+    nghttp3_qpack_decoder_set_max_dtable_capacity(*pdecoder, capacity);
+    wmem_register_callback(wmem_file_scope(), qpack_decoder_del_cb, *pdecoder);
+}
+
 /**
  * Initialization routine for the http3_session object.
  * Invoked during the creation of the new http3_session.
+ * Until a SETTINGS frame announces the real capacity (for example, when the
+ * capture starts after it), assume the largest one Wireshark supports.
  */
 static void
 http3_initialize_qpack_decoders(http3_session_info_t *http3_session)
 {
     for (int dir = 0; dir < 2; dir++) {
-        nghttp3_qpack_decoder **pdecoder = (nghttp3_qpack_decoder **)&(http3_session->qpack_decoder[dir]);
-        nghttp3_qpack_decoder_new(pdecoder, QPACK_MAX_DTABLE_SIZE, QPACK_MAX_BLOCKED,
-                                  qpack_mem_allocator(wmem_file_scope(), 1));
-        nghttp3_qpack_decoder_set_max_dtable_capacity(*pdecoder, QPACK_MAX_DTABLE_SIZE);
-        wmem_register_callback(wmem_file_scope(), qpack_decoder_del_cb, *pdecoder);
+        http3_create_qpack_decoder(http3_session, dir, QPACK_MAX_DTABLE_SIZE);
     }
 }
 
@@ -2105,7 +2122,8 @@ dissect_http3_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree _U_, u
 
 /* Settings */
 static int
-dissect_http3_settings(tvbuff_t *tvb, packet_info *pinfo, proto_tree *http3_tree, unsigned offset)
+dissect_http3_settings(tvbuff_t *tvb, packet_info *pinfo, proto_tree *http3_tree, unsigned offset,
+                       http3_stream_dir settings_dir _U_)
 {
     uint64_t    settingsid, value;
     unsigned    lenvar;
@@ -2135,6 +2153,38 @@ dissect_http3_settings(tvbuff_t *tvb, packet_info *pinfo, proto_tree *http3_tree
             proto_tree_add_item_ret_varint(settings_tree, hf_http3_settings_qpack_max_table_capacity, tvb, offset, -1,
                                            ENC_VARINT_QUIC, &value, &lenvar);
             proto_item_append_text(ti_settings, ": %" PRIu64, value);
+#ifdef HAVE_NGHTTP3
+            if (!PINFO_FD_VISITED(pinfo)) {
+                /*
+                 * RFC 9204, Section 3.2.3: this is the capacity of the
+                 * sender's DECODER, i.e. of the table the peer's encoder
+                 * fills. It fixes MaxEntries for every Required Insert
+                 * Count the peer sends (Section 4.5.1.1). Apply it to the
+                 * decoder of the opposite direction, while that decoder
+                 * has not consumed an encoder instruction yet (the dynamic
+                 * table capacity is 0 until SETTINGS arrive, Section 3.2.3).
+                 */
+                http3_session_info_t *http3_session = http3_session_lookup_or_create(pinfo);
+                int peer_dir = settings_dir == FROM_CLIENT_TO_SERVER ? FROM_SERVER_TO_CLIENT : FROM_CLIENT_TO_SERVER;
+                nghttp3_qpack_decoder *decoder = http3_session->qpack_decoder[peer_dir];
+                if (!http3_session->qpack_capacity_announced[peer_dir] &&
+                    nghttp3_qpack_decoder_get_icnt(decoder) == 0) {
+                    http3_session->qpack_capacity_announced[peer_dir] = true;
+                    /* The value comes from the capture: never let it raise
+                     * the memory bound above the one used before SETTINGS. */
+                    http3_create_qpack_decoder(http3_session, peer_dir,
+                                               value > QPACK_MAX_DTABLE_SIZE ? QPACK_MAX_DTABLE_SIZE : (size_t)value);
+                }
+            }
+            if (value > QPACK_MAX_DTABLE_SIZE) {
+                /* Decoded with MaxEntries from QPACK_MAX_DTABLE_SIZE instead:
+                 * field sections sent after 2 * MaxEntries insertions may not
+                 * decode (RFC 9204, Section 4.5.1.1). */
+                expert_add_info_format(pinfo, ti_settings, &ei_http3_qpack_capacity_clamped,
+                    "QPACK table capacity %" PRIu64 " is above the supported %u; later field sections may not decode",
+                    value, (unsigned)QPACK_MAX_DTABLE_SIZE);
+            }
+#endif
             break;
         case HTTP3_SETTINGS_MAX_FIELD_SECTION_SIZE:
             proto_tree_add_item_ret_varint(settings_tree, hf_http3_settings_max_field_section_size, tvb, offset, -1,
@@ -2453,7 +2503,7 @@ dissect_http3_frame(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int off
     } break;
     case HTTP3_SETTINGS: { /* Settings Frame */
         tvbuff_t *next_tvb = tvb_new_subset_length(tvb, offset, payload_length);
-        dissect_http3_settings(next_tvb, pinfo, ft_tree, 0);
+        dissect_http3_settings(next_tvb, pinfo, ft_tree, 0, http3_packet_get_direction(stream_info));
     } break;
     case HTTP3_PUSH_PROMISE: {
         uint64_t push_id;
@@ -4297,6 +4347,10 @@ proto_register_http3(void)
         { &ei_http3_unknown_stream_type,
           { "http3.unknown_stream_type", PI_UNDECODED, PI_WARN,
             "An unknown stream type was encountered", EXPFILL }
+        },
+        { &ei_http3_qpack_capacity_clamped,
+          { "http3.qpack_capacity_clamped", PI_UNDECODED, PI_NOTE,
+            "QPACK table capacity above the supported maximum", EXPFILL }
         },
         { &ei_http3_qpack_failed,
           { "http3.qpack_enc_failed", PI_UNDECODED, PI_NOTE,
