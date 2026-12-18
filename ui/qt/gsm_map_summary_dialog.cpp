@@ -96,7 +96,7 @@ QString GsmMapSummaryDialog::summaryToHtml()
 
     out << table_row_begin
         << table_vheader_tmpl.arg(tr("Name"))
-        << table_data_tmpl.arg(summary.filename)
+        << table_data_tmpl.arg(QString::fromUtf8(summary.filename).toHtmlEscaped())
         << table_row_end;
 
     out << table_row_begin
