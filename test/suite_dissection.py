@@ -12729,7 +12729,8 @@ class TestDissectArinc615a:
         protocols = stdout.split()
         assert protocols.count('A615a') == 22
         assert protocols.count('FIND') == 4
-        assert protocols.count('TFTP') == 67
+        # The client's ACKs are TFTP too (issue #21876)
+        assert protocols.count('TFTP') == 80
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('arinc615a_coverage.pcapng.gz'),
@@ -162734,19 +162735,21 @@ class TestDissectTftp:
 
     def test_tftp_protocols(self, cmd_tshark, capture_file, test_env):
         '''TFTP on port 69, by the heuristic on other ports, over TURN
-        ChannelData and by the conversation; the client's own packets to
-        the server port stay UDP. No malformed packets or error expert
-        infos in one and two passes, also with reassembly.'''
+        ChannelData and by the conversation, in both directions (the
+        packets of the client to the port the server picked used to be
+        UDP, issue #21876); requests that the heuristic rejects stay UDP.
+        No malformed packets or error expert infos in one and two passes,
+        also with reassembly.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('tftp_coverage.pcap.gz'),
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env, timeout=120)
         protocols = stdout.split()
         assert len(protocols) == 144
-        assert protocols.count('TFTP') == 114
+        assert protocols.count('TFTP') == 135
         assert protocols.count('STUN') == 4
         assert protocols.count('A615a') == 1
-        assert protocols.count('UDP') == 25
+        assert protocols.count('UDP') == 4
         for passes in ((), ('-2',), ('-o', 'tftp.defragment:TRUE'), ('-2', '-o', 'tftp.defragment:TRUE')):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('tftp_coverage.pcap.gz'),
@@ -162773,21 +162776,24 @@ class TestDissectTftp:
 
     def test_tftp_export_objects(self, cmd_tshark, capture_file, test_env, tmp_path):
         '''Export Objects in one and two passes: the right contents; a
-        transfer with missing blocks and the writes (the client's packets
-        are UDP) give no object. Block 1 repeated after the last block
+        transfer with missing blocks gives no object; the writes do
+        (issue #21876). Block 1 repeated after the last block
         used to free a wmem buffer in the second pass, and a larger second
         block 1 used to hit an assertion.'''
         p = self._pat
         expected = {
             'boot.img': p(1, 250),
+            'up.cfg': p(2, 522),
             'wds.wim': p(3, 87),
             'range.bin': p(5, 512) + p(5, 3),
             'same69.txt': p(7, 512) + p(7, 100),
             'single.txt': b'one block file\n',
+            'exact.bin': p(9, 512),
             'badfree.bin': p(11, 512) + p(11, 100),
             'assert.bin': p(12, 100),
             'frag.bin': p(13, 512) * 3 + p(13, 77),
             'heur.txt': b'hello heuristic',
+            'heur-up.txt': b'abc',
             'misc.txt': b'misc',
             'turn.txt': b'over turn!!!!',
         }
@@ -162824,15 +162830,18 @@ class TestDissectTftp:
 
     def test_tftp_blocks_and_windows(self, cmd_tshark, capture_file, test_env):
         '''Full block numbers past 65535, and the dynamic window size of
-        the Microsoft windowing option (the last ACK is ignored).'''
+        the Microsoft windowing option (the last ACK of a window, sent
+        by the client, is ignored).'''
         for passes in ((), ('-2',)):
             rows = self._rows(cmd_tshark, capture_file, test_env, 'tftp.block.full > 60000',
                               'tftp.block', 'tftp.block.full', opts=passes)
             assert rows == [['72', '65534', '65534'], ['73', '65535', '65535'],
-                            ['74', '0', '65536'], ['75', '1', '65537'], ['76', '2', '65538']]
+                            ['74', '0', '65536'], ['75', '1', '65537'], ['76', '2', '65538'],
+                            ['77', '2', '65538']]
             rows = self._rows(cmd_tshark, capture_file, test_env, 'tftp.nextwindowsize',
                               'tftp.nextwindowsize', opts=passes)
-            assert rows == [['30', '4'], ['31', '4'], ['32', '8'], ['34', '2']]
+            assert rows == [['17', '4'], ['20', '4'], ['23', '8'], ['27', '1'],
+                            ['30', '4'], ['31', '4'], ['32', '8'], ['34', '2']]
         rows = self._rows(cmd_tshark, capture_file, test_env, 'frame.number == 4',
                           'tftp.request_frame', 'tftp.destination_file')
         assert rows == [['4', '1', 'boot.img']]
@@ -162843,7 +162852,8 @@ class TestDissectTftp:
         for passes in ((), ('-2',)):
             rows = self._rows(cmd_tshark, capture_file, test_env, 'tftp.reassembled.length',
                               'tftp.reassembled.length', opts=(*passes, '-o', 'tftp.defragment:TRUE'))
-            assert [r[1] for r in rows] == ['250', '87', '515', '612', '1636', '612', '1613']
+            assert [r[1] for r in rows] == ['250', '522', '87', '515', '612', '1636',
+                                            '512', '612', '1613']
         # Only the second pass can show the earlier blocks the frame of the last one
         rows = self._rows(cmd_tshark, capture_file, test_env, 'tftp.reassembled_in',
                           'tftp.reassembled_in', opts=('-2', '-o', 'tftp.defragment:TRUE'))
@@ -172876,15 +172886,16 @@ class TestDissectUdp:
         ]
 
     def test_udp_subdissectors(self, cmd_tshark, capture_file, test_env):
-        '''Port, conversation (the TFTP data port) and heuristic (STUN on
-        port 41000) dissectors, in one and two passes (the heuristic
-        entry is remembered for the second pass), and PDU loops.'''
+        '''Port, conversation (the TFTP data port, in both directions,
+        issue #21876) and heuristic (STUN on port 41000) dissectors, in one
+        and two passes (the heuristic entry is remembered for the second
+        pass), and PDU loops.'''
         for passes in ((), ('-2',)):
             lines = self.fields(cmd_tshark, capture_file, test_env, *passes,
                     '-Y', 'frame.number in {1, 11, 12, 22, 23, 24, 25, 26, 27, 28}',
                     '-Tfields', '-eframe.number', '-e_ws.col.protocol')
             assert lines == ['1\tDNS', '11\tNTP', '12\tNTP', '22\tTFTP', '23\tTFTP',
-                             '24\tUDP', '25\tSTUN', '26\tSTUN', '27\tSTUN',
+                             '24\tTFTP', '25\tSTUN', '26\tSTUN', '27\tSTUN',
                              '28\tKNXnet/IP']
         lines = self.fields(cmd_tshark, capture_file, test_env,
                 '-Y', 'frame.number in {27, 28}', '-Tfields', '-eframe.number',

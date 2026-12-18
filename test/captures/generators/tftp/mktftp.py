@@ -124,8 +124,8 @@ c.s2c(data(1, struct.pack('!I', 9) + b'A2' + b'\x00\x01' + b'\0'))
 c = Conv(F, 2004)
 c.req(req(1, b'probe1', b'octet', [(b'tsize', b'0')]))
 c.s2c(oack([(b'tsize', b'1000')]))
-c.s2c(err(8, b'Option negotiation failed'))              # likely a tsize probe (the client's own
-                                                         # packets to the server port are plain UDP, see README)
+c.s2c(err(8, b'Option negotiation failed'))              # likely a tsize probe (sent by the server
+                                                         # here; a client usually sends it)
 c = Conv(F, 2005)
 c.req(req(1, b'probe2', b'octet', [(b'tsize', b'0')]))
 c.s2c(data(1, pat(4, 512)))                              # server ignored the options
