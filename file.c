@@ -27,6 +27,7 @@
 #include <wsutil/ws_assert.h>
 #include <wsutil/report_message.h>
 #include <wsutil/utf8_entities.h>
+#include <wsutil/version_info.h>
 
 #include <wiretap/merge.h>
 
@@ -1528,7 +1529,7 @@ cf_merge_files_to_tempfile(void *pd_window, const char *temp_dir, char **out_fil
             in_filenames,
             in_file_count, true /* add_merging_comment */, do_append,
             IDB_MERGE_MODE_ALL_SAME, 0 /* snaplen */,
-            "Wireshark", "WIRESHARK", & cb);
+            get_appname_and_version(), application_configuration_environment_prefix(), & cb);
 
     g_free(cb.data);
 
