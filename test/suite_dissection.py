@@ -144077,6 +144077,39 @@ class TestDissectRtsp:
             assert rows[1] == ['6', 'eth:ethertype:ip:tcp:rtsp']
             assert rows[2] == ['7', 'eth:ethertype:ip:tcp:rtsp:rdt']
 
+    def test_rtsp_tcp_transport_deinterlaced(self, cmd_tshark, tmp_path, test_env):
+        '''A SETUP reply for RTP over TCP without interleaving creates a
+        deinterlaced conversation with no address 2 and port 2; a TCP
+        packet to it fills them in. That used to crash, as the conversation
+        was handled as if it were in the other hash tables.'''
+        def ip_tcp(src, dst, sport, dport, payload):
+            tcp = struct.pack('!HHIIBBHHH', sport, dport, 1, 1, 5 << 4, 0x18, 8192, 0, 0)
+            ip = struct.pack('!BBHHHBBH4s4s', 0x45, 0, 20 + len(tcp) + len(payload), 0, 0,
+                             64, 6, 0, bytes(src), bytes(dst))
+            return ip + tcp + payload
+        client, server = (192, 0, 2, 1), (192, 0, 2, 2)
+        cmac, smac = b'\x02\x00\x00\x00\x00\x01', b'\x02\x00\x00\x00\x00\x02'
+        reply = (b'RTSP/1.0 200 OK\r\nCSeq: 1\r\nSession: 1234\r\n'
+                 b'Transport: RTP/AVP/TCP;unicast;client_port=6000-6001\r\n\r\n')
+        frames = (
+            (smac, cmac, ip_tcp(server, client, 554, 5554, reply)),
+            (cmac, smac, ip_tcp(client, server, 7777, 6000, b'x' * 8)),
+            (smac, cmac, ip_tcp(server, client, 6000, 7777, b'y' * 8)),
+        )
+        records = b''
+        for i, (src, dst, ip) in enumerate(frames):
+            frame = dst + src + b'\x08\x00' + ip
+            records += struct.pack('<IIII', 1700000000 + i, 0, len(frame), len(frame)) + frame
+        pcap = tmp_path / 'rtsp_tcp_transport.pcap'
+        with open(pcap, 'wb') as f:
+            f.write(struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1) + records)
+        for passes in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark, *passes, '-r', pcap,
+                    '-o', 'protocols.conversation_deinterlacing_key:VMI',
+                    '-Tfields', '-eframe.number', '-etcp.stream',
+                ), encoding='utf-8', env=test_env)
+            assert stdout.split() == ['1', '0', '2', '1', '3', '1']
+
 
 class TestDissectRttrp:
     '''RTTrP (Real-Time Tracking Protocol, motion and lighting) from the
