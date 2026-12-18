@@ -1262,6 +1262,20 @@ http_get_header_value(packet_info* pinfo, const char *name, bool the_other_direc
 	return NULL;
 }
 
+/*
+ * RFC 9112, Section 6.3, rule 1: a 1xx, 204 or 304 response never has
+ * content. (So does a response to HEAD, but that depends on pairing the
+ * response with its request, which is not reliable under pipelining: see
+ * push_res().)
+ */
+static bool
+http_status_has_no_content(unsigned response_code)
+{
+	return response_code / 100 == 1 ||
+	       response_code == 204 ||
+	       response_code == 304;
+}
+
 static int
 dissect_http_message(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		     proto_tree *tree, http_conv_t *conv_data,
@@ -2134,7 +2148,18 @@ dissect_http_message(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 	 * keep information about the request and associate that with
 	 * the response in order to handle that.
 	 */
-	if (headers->have_content_length &&
+	if (http_type == MEDIA_CONTAINER_HTTP_RESPONSE &&
+	    http_status_has_no_content(stat_info->response_code)) {
+		/*
+		 * RFC 9112, Section 6.3, rule 1: any 1xx, 204 or 304 response
+		 * ends at the empty line after the header section, whatever
+		 * Content-Length says (RFC 9110, Section 8.6, allows
+		 * Content-Length in a 304). Bytes after it belong to the next
+		 * message on the connection.
+		 */
+		datalen = 0;
+		reported_datalen = 0;
+	} else if (headers->have_content_length &&
 	    headers->transfer_encoding == HTTP_TE_NONE) {
 		if (datalen > headers->content_length)
 			datalen = (int)headers->content_length;

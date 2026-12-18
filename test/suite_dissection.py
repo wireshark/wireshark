@@ -465,6 +465,38 @@ class TestDissectHttpContentLength:
         assert fields[2] == '1'
 
 
+class TestDissectHttpNoContentResponse:
+    '''RFC 9112 Section 6.3, rule 1: any 1xx, 204 or 304 response ends at
+    the empty line after its header section, even when it carries
+    Content-Length (RFC 9110 Section 8.6 allows that in a 304). The bytes
+    after it are the next response (here, a pipelined one in the same
+    segment).'''
+
+    @pytest.mark.parametrize('status', ('304 Not Modified', '204 No Content', '103 Early Hints'))
+    def test_http_no_content_response_with_content_length(self, cmd_text2pcap, cmd_tshark, result_file,
+                                                          base_env, test_env, status):
+        testin_file = result_file('http-no-content-response.txt')
+        testout_file = result_file('http-no-content-response.pcap')
+        response = (b'HTTP/1.1 ' + status.encode() + b'\r\nContent-Length: 40\r\n\r\n'
+                    b'HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello')
+        with open(testin_file, 'w') as f:
+            for offset in range(0, len(response), 16):
+                chunk = response[offset:offset + 16]
+                f.write(f'{offset:08x}  {" ".join(f"{byte:02x}" for byte in chunk)}\n')
+        subprocess.check_call((cmd_text2pcap, '-T', '80,12345', testin_file, testout_file), env=base_env)
+
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', testout_file,
+                '-Tfields',
+                '-Eoccurrence=a',
+                '-ehttp.response.code',
+                '-ehttp.file_data',
+            ), encoding='utf-8', env=test_env)
+        fields = stdout.rstrip('\n').split('\t')
+        assert fields[0] == status[:3] + ',200'
+        assert fields[1] == '68656c6c6f'
+
+
 class TestDissectIcmpv6NeighborDiscovery:
     def test_nd_hop_limit_validation(self, cmd_text2pcap, cmd_tshark, result_file, base_env, test_env):
         valid_in = result_file('icmpv6-nd-hlim-valid.txt')
