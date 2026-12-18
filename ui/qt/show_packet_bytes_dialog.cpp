@@ -47,6 +47,7 @@ ShowPacketBytesDialog::ShowPacketBytesDialog(QWidget &parent, CaptureFile &cf) :
     use_regex_find_(false)
 {
     ui->setupUi(this);
+    restrict_text_resources(ui->tePacketBytes);
     loadGeometry(parent.width() * 2 / 3, parent.height() * 3 / 4);
 
     // Create a new tvbuff with a copy of the data from the selected packet.
