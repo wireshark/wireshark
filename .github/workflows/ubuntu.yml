@@ -19,7 +19,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-          cache: 'pip'
       - name: Install pytest
         run: pip install pytest pytest-xdist
       - name: Mkdir
