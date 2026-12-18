@@ -859,6 +859,11 @@ conversation_remove_from_hashtable(wmem_map_t *hashtable, conversation_t *conv)
 
     chain_head = (conversation_t *)wmem_map_lookup(hashtable, conv->key_ptr);
 
+    if (chain_head == NULL) {
+        /* XXX: Conversation not found. Wrong hashtable? */
+        return;
+    }
+
     if (conv == chain_head) {
         /* We are currently the front of the chain */
         if (NULL == conv->next) {
