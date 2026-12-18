@@ -543,12 +543,44 @@ for framework in "$pkglib"/*.framework/Versions/*/* ; do
 	fi
 done
 
+# Our support libraries are built elsewhere, so dsymutil can't find the
+# object files that their debug maps point to. A package can instead ship
+# a dSYM that was made at build time, in "$LIBPREFIX/dSYMs/<library>.dSYM"
+# (see dsymify_file in wireshark-vcpkg-scripts). If there is one for a
+# bundled library, add it to our dSYM below instead of running dsymutil on
+# the library.
+pkg_dsym_dir="$LIBPREFIX/dSYMs"
+pkg_dsyms=()
+dsym_dylibs=()
+for dylib in "$pkglib"/*.dylib ; do
+	pkg_dsym="$pkg_dsym_dir/$( basename "$dylib" ).dSYM"
+	if [ -d "$pkg_dsym/Contents/Resources" ] ; then
+		pkg_dsyms+=("$pkg_dsym")
+	else
+		dsym_dylibs+=("$dylib")
+	fi
+done
+
 echo "Dsymifying binaries to $bundle_dsym:"
+# Squelch warnings, in case the .o files from building support libraries
+# aren't around any more.
 # shellcheck disable=SC2086
-dsymutil --quiet --minimize --out "$bundle_dsym" \
+dsymutil --quiet --out "$bundle_dsym" \
 	"${bundle_binary_list[@]}" \
 	"${frameworks[@]}" \
-	"$pkglib"/*.dylib
+	"${dsym_dylibs[@]}" 2>&1 \
+	| grep -F -v "unable to open object file"
+
+# A dSYM bundle can hold the debug info for any number of binaries, so
+# merge the package dSYMs into ours. This keeps the debugging symbols disk
+# image down to one dSYM.
+if (( ${#pkg_dsyms[@]} )) ; then
+	echo "Adding ${#pkg_dsyms[@]} package dSYMs to $bundle_dsym"
+	for pkg_dsym in "${pkg_dsyms[@]}" ; do
+		vecho "Adding $pkg_dsym"
+		ditto "$pkg_dsym/Contents/Resources" "$bundle_dsym/Contents/Resources" || exit 1
+	done
+fi
 
 # echo "Stripping binaries:"
 # # shellcheck disable=SC2086
