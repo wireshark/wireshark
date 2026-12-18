@@ -107833,7 +107833,7 @@ class TestDissectMmse:
 
 class TestDissectMndp:
     def test_mndp_protocols(self, cmd_tshark, capture_file, test_env):
-        '''Frames 1-7 (UDP 5678) are MNDP, the frames the static dissector
+        '''Frames 1-13 (UDP 5678) are MNDP, the frames the static dissector
         rejects stay UDP; no malformed packets or expert infos, in one and
         two passes.'''
         stdout = subprocess.check_output((cmd_tshark,
@@ -107841,8 +107841,8 @@ class TestDissectMndp:
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
         protocols = stdout.split()
-        assert len(protocols) == 14
-        assert protocols == ['MNDP'] * 7 + ['UDP'] * 7
+        assert len(protocols) == 21
+        assert protocols == ['MNDP'] * 13 + ['UDP'] * 8
         for passes in ((), ('-2',)):
             stdout = subprocess.check_output((cmd_tshark, *passes,
                     '-r', capture_file('mndp_coverage.pcap.gz'),
@@ -107853,46 +107853,91 @@ class TestDissectMndp:
 
     def test_mndp_heuristic(self, cmd_tshark, capture_file, test_env):
         '''The UDP heuristic is disabled by default; enabled, it decodes
-        frames 8 and 9 on other ports and still rejects frames 10-14.'''
+        frames 14 and 15 on other ports and still rejects frames 16-21.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('mndp_coverage.pcap.gz'),
                 '--enable-heuristic', 'mndp_udp',
                 '-Tfields', '-e_ws.col.protocol',
             ), encoding='utf-8', env=test_env)
-        assert stdout.split() == ['MNDP'] * 9 + ['UDP'] * 5
+        assert stdout.split() == ['MNDP'] * 15 + ['UDP'] * 6
 
     def test_mndp_fields(self, cmd_tshark, capture_file, test_env):
         '''Every TLV of the first frame, the TLV types of the others.'''
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('mndp_coverage.pcap.gz'),
                 '-Y', 'frame.number == 1',
-                '-Tfields', '-emndp.header.seqno', '-emndp.mac',
+                '-Tfields', '-emndp.counter', '-emndp.mac',
                 '-emndp.identity', '-emndp.version', '-emndp.platform',
                 '-emndp.uptime', '-emndp.softwareid', '-emndp.board',
-                '-emndp.unpack', '-emndp.ipv6address',
+                '-emndp.ipv6', '-emndp.ipv6address',
                 '-emndp.interfacename', '-emndp.ipv4address',
             ), encoding='utf-8', env=test_env)
-        assert stdout.strip('\n').split('\t')[:1] == ['1']
+        assert stdout.strip('\n').split('\t')[:1] == ['00000001']
         fields = stdout.strip('\n').split('\t')
         assert fields[1:6] == ['02:00:00:aa:bb:cc', 'MikroTik',
                                '6.48.6 (long-term)', 'MikroTik', fields[5]]
         assert fields[5].startswith('262861')
-        assert fields[6:] == ['ABCD-1234', 'RB750Gr3', '1',
+        assert fields[6:] == ['ABCD-1234', 'RB750Gr3', 'True',
                               'fe80::200:ff:feaa:bbcc', 'ether1', '192.0.2.1']
         stdout = subprocess.check_output((cmd_tshark,
                 '-r', capture_file('mndp_coverage.pcap.gz'),
                 '-Y', 'mndp', '-Tfields', '-eframe.number',
-                '-emndp.tlv.type', '-emndp.unpack',
+                '-emndp.tlv.type', '-emndp.ipv6',
             ), encoding='utf-8', env=test_env)
-        assert stdout.splitlines() == [
-            '1\t1,5,7,8,10,11,12,14,15,16,17\t1',
+        assert stdout.splitlines()[:7] == [
+            '1\t1,5,7,8,10,11,12,14,15,16,17\tTrue',
             '2\t1\t',
             '3\t1,5,16,17\t',
             '4\t1,5,7\t',
             '5\t1,99,100\t',
             '6\t1,10\t',
-            '7\t1,14,14\t2,1',
+            '7\t1,14,14\tTrue,True',
         ]
+
+    def test_mndp_routeros7(self, cmd_tshark, capture_file, test_env):
+        '''Counter, unpack flags, aggregated size, requests, running and TTL
+        (frames 8-13).'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('mndp_coverage.pcap.gz'),
+                '-Y', 'frame.number >= 8 && mndp',
+                '-Tfields', '-eframe.number', '-e_ws.col.info',
+                '-emndp.counter', '-emndp.tlv.type', '-emndp.ipv6',
+                '-emndp.running', '-emndp.running.capsman',
+                '-emndp.running.cmr', '-emndp.running.legacy_capsman',
+                '-emndp.ttl', '-emndp.unpack.simple',
+                '-emndp.unpack.uncompress_headers',
+                '-emndp.unpack.uncompress_all', '-emndp.request',
+                '-emndp.aggregated_size',
+            ), encoding='utf-8', env=test_env)
+        lines = [line.split('\t') for line in stdout.splitlines()]
+        assert [line[0] for line in lines] == ['8', '9', '10', '11', '12', '13']
+        assert lines[0][2:10] == ['0e000000',
+                                  '1,5,7,8,10,11,12,14,16,18,19,15,17', 'True',
+                                  '0x05', 'True', 'False', 'True', '121']
+        assert lines[1][3] == '1,2,3,4,9'
+        assert lines[1][10:13] == ['1', '1', '1']
+        assert lines[1][14] == '1400'
+        assert lines[2][3] == '1,19,17,15'
+        assert lines[2][9] == '0'
+        assert lines[3][1:4] == ['Request', '00000000', '6']
+        assert lines[3][13] == '1'
+        assert lines[4][1:4] == ['Request', '00000000', '']
+        assert lines[5][3:6] == ['1,13,18', '', '0xff']
+
+    def test_mndp_malformed(self, cmd_tshark, capture_file, test_env):
+        '''A TLV with a wrong fixed length gets an expert info (frames 1-10),
+        a TLV beyond the end of the frame is malformed (frames 11 and 12).'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('mndp_coverage_malformed.pcap.gz'),
+                '-Tfields', '-eframe.number', '-emndp.tlv.length.invalid',
+                '-e_ws.malformed',
+            ), encoding='utf-8', env=test_env)
+        lines = [line.split('\t') for line in stdout.splitlines()]
+        assert [line[0] for line in lines] == [str(n) for n in range(1, 13)]
+        assert [line[1] for line in lines[:10]] == ['1'] * 8 + ['1,1', '1']
+        assert [line[1] for line in lines[10:]] == ['', '']
+        assert ['Malformed Packet' in line[2] for line in lines] == \
+            [False] * 10 + [True] * 2
 
 
 class TestDissectMojito:

@@ -381,6 +381,7 @@ capacitive
 capinfos
 caplen
 capsa
+capsman
 captioning
 capwap
 caracas
