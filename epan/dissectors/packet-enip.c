@@ -412,6 +412,21 @@ static int hf_eip_cert_cert_name;
 static int hf_eip_cert_verify_certificate;
 static int hf_lldp_subtype;
 static int hf_lldp_mac_address;
+static int hf_auth_inst_state;
+static int hf_auth_inst_name;
+static int hf_auth_inst_auth_method;
+static int hf_auth_token_authenticity_key_algorithm_type;
+static int hf_auth_token_authenticity_key_len1;
+static int hf_auth_token_authenticity_key_value1;
+static int hf_auth_token_authenticity_key_len2;
+static int hf_auth_token_authenticity_key_value2;
+static int hf_auth_inst_uassid_timeout;
+static int hf_auth_inst_audience;
+static int hf_auth_inst_client_token;
+static int hf_auth_access_token;
+static int hf_auth_session_id;
+static int hf_auth_time;
+static int hf_auth_instance;
 static int hf_ingress_egress_num_ranges;
 static int hf_ingress_egress_port_range_low;
 static int hf_ingress_egress_port_range_high;
@@ -892,6 +907,36 @@ static const value_string enip_interface_handle_vals[] = {
    { 0,        "CIP" },
 
    { 0,        NULL  }
+};
+
+static const value_string auth_inst_state_vals[] = {
+   { 0,  "Non-Existent" },
+   { 1,  "Created" },
+   { 2,  "Configuration In Progress" },
+   { 3,  "Configured" },
+   { 4,  "Default Instance Available" },
+   { 5,  "Default Instance Unavailable" },
+
+   { 0,  NULL }
+};
+
+static const value_string auth_inst_auth_method_vals[] = {
+   { 0,  "Reserved" },
+   { 1,  "Username and Password" },
+   { 2,  "(D)TLS X.509 Certificate" },
+   { 3,  "OAuth 2.0/OpenID Connect" },
+   { 4,  "Client Token (Originator Only)" },
+   { 5,  "Client Token Authority" },
+
+   { 0,  NULL }
+};
+
+static const value_string auth_inst_token_key_algorithm_vals[] = {
+   { 0,  "Reserved" },
+   { 1,  "RSASSA-PKCS1-v1_5 with SHA-256" },
+   { 2,  "ECDSA using P-256 and SHA-256" },
+
+   { 0,  NULL }
 };
 
 /* Translate function to DLR Frame Type values */
@@ -2368,6 +2413,86 @@ static int dissect_eip_security_apply_config(packet_info *pinfo _U_, proto_tree 
    return data_len;
 }
 
+/// Authority Object
+static int
+dissect_auth_inst_token_auth_key(packet_info *pinfo _U_, proto_tree *tree, proto_item *item _U_, tvbuff_t *tvb,
+                                   int offset, int total_len)
+{
+   uint32_t key_size;
+   int start_offset = offset;
+
+   if (total_len < 1)
+   {
+      return total_len;
+   }
+
+   proto_tree_add_item(tree, hf_auth_token_authenticity_key_algorithm_type, tvb, offset, 1, ENC_NA);
+   offset++;
+   proto_tree_add_item_ret_uint(tree, hf_auth_token_authenticity_key_len1, tvb, offset, 2, ENC_LITTLE_ENDIAN, &key_size);
+   offset += 2;
+   proto_tree_add_item(tree, hf_auth_token_authenticity_key_value1, tvb, offset, key_size, ENC_NA);
+   offset += key_size;
+   proto_tree_add_item_ret_uint(tree, hf_auth_token_authenticity_key_len2, tvb, offset, 2, ENC_LITTLE_ENDIAN, &key_size);
+   offset += 2;
+   proto_tree_add_item(tree, hf_auth_token_authenticity_key_value2, tvb, offset, key_size, ENC_NA);
+   offset += key_size;
+
+   return offset-start_offset;
+}
+
+static int dissect_authority_prove_identity(packet_info *pinfo _U_, proto_tree *tree, proto_item *item _U_, tvbuff_t *tvb, int offset, bool request)
+{
+   if (request)
+   {
+      return dissect_cip_string_type(pinfo, tree, item, tvb, offset, hf_auth_access_token, CIP_STRING_TYPE);
+   }
+   else if(tvb_reported_length_remaining(tvb, offset) >= 16)
+   {
+      proto_tree_add_item(tree, hf_auth_session_id, tvb, offset, 16, ENC_NA);
+      return 16;
+   }
+   else
+   {
+      return 0;
+   }
+}
+
+static int dissect_authority_get_instance_list(packet_info *pinfo _U_, proto_tree *tree, proto_item *item _U_, tvbuff_t *tvb, int offset, bool request)
+{
+   if (request)
+   {
+      return 0;
+   }
+   else
+   {
+      int parsed_len = 0;
+
+      while (tvb_reported_length_remaining(tvb, offset + parsed_len) > 0)
+      {
+         proto_tree_add_item(tree, hf_auth_instance, tvb, offset + parsed_len, 4, ENC_LITTLE_ENDIAN);
+         parsed_len += 4;
+      }
+
+      return parsed_len;
+   }
+}
+
+static int dissect_authority_temporary_privilege(packet_info *pinfo _U_, proto_tree *tree, proto_item *item _U_, tvbuff_t *tvb, int offset, bool request)
+{
+   if (request)
+   {
+      int parsed_len = 0;
+      parsed_len += dissect_cip_string_type(pinfo, tree, item, tvb, offset, hf_auth_access_token, CIP_STRING_TYPE);
+      proto_tree_add_item(tree, hf_auth_time, tvb, offset + parsed_len, 4, ENC_LITTLE_ENDIAN);
+      parsed_len += 4;
+      return parsed_len;
+   }
+   else
+   {
+      return 0;
+   }
+}
+
 static int
 dissect_eip_cert_cap_flags(packet_info *pinfo, proto_tree *tree, proto_item *item, tvbuff_t *tvb,
                                    int offset, int total_len)
@@ -3165,6 +3290,25 @@ const attribute_info_t enip_attribute_vals[] = {
    {0x5F, false, 4, 3, "CA Certificate",  cip_dissector_func,   NULL, dissect_eip_cert_ca_cert},
    {0x5F, false, 5, 4, "Certificate Encoding", cip_usint, &hf_eip_cert_encoding, NULL },
 
+   /* Authority Object (class attributes) */
+   {0x60, true, 1, 0, CLASS_ATTRIBUTE_1_NAME, cip_uint, &hf_attr_class_revision, NULL},
+   {0x60, true, 2, 1, CLASS_ATTRIBUTE_2_NAME, cip_uint, &hf_attr_class_max_instance, NULL},
+   {0x60, true, 3, 2, CLASS_ATTRIBUTE_3_NAME, cip_uint, &hf_attr_class_num_instance, NULL},
+   {0x60, true, 4, -1, CLASS_ATTRIBUTE_4_NAME, cip_dissector_func, NULL, dissect_optional_attr_list},
+   {0x60, true, 5, -1, CLASS_ATTRIBUTE_5_NAME, cip_dissector_func, NULL, dissect_optional_service_list},
+   {0x60, true, 6, 3, CLASS_ATTRIBUTE_6_NAME, cip_uint, &hf_attr_class_num_class_attr, NULL},
+   {0x60, true, 7, 4, CLASS_ATTRIBUTE_7_NAME, cip_uint, &hf_attr_class_num_inst_attr, NULL},
+
+   /* Authority Object (instance attributes) */
+   {0x60, false, 1, 0, "State", cip_usint, &hf_auth_inst_state, NULL},
+   {0x60, false, 2, 1, "Name", cip_string, &hf_auth_inst_name, NULL},
+   {0x60, false, 3, 2, "Location", cip_dissector_func, NULL, dissect_padded_epath_len_usint},
+   {0x60, false, 4, 3, "Authentication Method", cip_usint, &hf_auth_inst_auth_method, NULL},
+   {0x60, false, 5, 4, "Token Authenticity Key", cip_dissector_func, NULL, dissect_auth_inst_token_auth_key},
+   {0x60, false, 6, 5, "User Authentication Session ID Inactivity Timeout", cip_udint, &hf_auth_inst_uassid_timeout, NULL},
+   {0x60, false, 7, 6, "Audience", cip_string, &hf_auth_inst_audience, NULL},
+   {0x60, false, 8, -1, "Client Token", cip_string, &hf_auth_inst_client_token, NULL},
+
    /* Ingress Egress Object (class attributes) */
    {0x63, true, 1,  0, CLASS_ATTRIBUTE_1_NAME,              cip_uint, &hf_attr_class_revision, NULL},
    {0x63, true, 2,  1, CLASS_ATTRIBUTE_2_NAME,              cip_uint, &hf_attr_class_max_instance, NULL},
@@ -3207,6 +3351,15 @@ static cip_service_info_t enip_obj_spec_service_table[] = {
     { 0x5F, 0x8, "Create", dissect_eip_cert_create },
     { 0x5F, 0x4B, "Create CSR", dissect_eip_cert_create_csr },
     { 0x5F, 0x4C, "Verify_Certificate", dissect_eip_cert_verify_certificate },
+
+    // Authority
+    { 0x60, 0x4B, "Prove_Identity", dissect_authority_prove_identity },
+    { 0x60, 0x4C, "Begin_Config", NULL },
+    { 0x60, 0x4D, "Kick_Timer", NULL },
+    { 0x60, 0x4E, "Apply_Config", NULL },
+    { 0x60, 0x4F, "Abort_Config", NULL },
+    { 0x60, 0x50, "Get_Instance_List", dissect_authority_get_instance_list },
+    { 0x60, 0x51, "Temporary_Privilege", dissect_authority_temporary_privilege },
 
     // Ingress Egress Object
     { 0x63, 0x4B, "Set_Rules", dissect_ingress_egress_set_rules },
@@ -4593,6 +4746,26 @@ proto_register_enip(void)
           FT_UINT8, BASE_DEC, VALS(eip_security_state_vals), 0,
           NULL, HFILL }},
 
+      { &hf_auth_access_token,
+         { "Access Token", "cip.auth_object.access_token",
+           FT_STRING, BASE_NONE, NULL, 0,
+           NULL, HFILL }},
+
+      { &hf_auth_session_id,
+         { "User Authentication Session ID", "cip.auth_object.session_id",
+           FT_BYTES, BASE_NONE, NULL, 0,
+           NULL, HFILL }},
+
+      { &hf_auth_time,
+         { "Time (seconds)", "cip.auth_object.time",
+           FT_UINT32, BASE_DEC, NULL, 0,
+           NULL, HFILL }},
+
+      { &hf_auth_instance,
+         { "Instance", "cip.auth_object.instance",
+           FT_UINT32, BASE_HEX, NULL, 0,
+           NULL, HFILL }},
+
       { &hf_ingress_egress_num_ranges,
         { "Number of Port Ranges", "cip.ingress_egress.num_port_ranges",
           FT_UINT16, BASE_DEC, NULL, 0,
@@ -5862,6 +6035,61 @@ proto_register_enip(void)
         { "Certificate", "cip.eip_cert.verify_certificate",
           FT_UINT16, BASE_DEC, NULL, 0,
           NULL, HFILL } },
+
+      { &hf_auth_inst_state,
+        { "State", "cip.auth_object.state",
+          FT_UINT8, BASE_DEC, VALS(auth_inst_state_vals), 0,
+          NULL, HFILL }},
+
+      { &hf_auth_inst_name,
+        { "Name", "cip.auth_object.name",
+          FT_STRING, BASE_NONE, NULL, 0,
+          NULL, HFILL }},
+
+      { &hf_auth_inst_auth_method,
+        { "Authentication Method", "cip.auth_object.auth_method",
+          FT_UINT8, BASE_DEC, VALS(auth_inst_auth_method_vals), 0,
+          NULL, HFILL }},
+
+      { &hf_auth_token_authenticity_key_algorithm_type,
+        { "Algorithm Type", "cip.auth_object.token_algorithm_type",
+          FT_UINT8, BASE_DEC, VALS(auth_inst_token_key_algorithm_vals), 0,
+          NULL, HFILL }},
+
+      { &hf_auth_token_authenticity_key_len1,
+        { "Length of Key Value 1", "cip.auth_object.token_key_len1",
+          FT_UINT16, BASE_DEC, NULL, 0,
+          NULL, HFILL }},
+
+      { &hf_auth_token_authenticity_key_value1,
+         { "Key Value 1", "cip.auth_object.token_key_value1",
+           FT_BYTES, BASE_NONE, NULL, 0,
+           NULL, HFILL }},
+
+      { &hf_auth_token_authenticity_key_len2,
+        { "Length of Key Value 2", "cip.auth_object.token_key_len2",
+          FT_UINT16, BASE_DEC, NULL, 0,
+          NULL, HFILL }},
+
+      { &hf_auth_token_authenticity_key_value2,
+         { "Key Value 2", "cip.auth_object.token_key_value2",
+           FT_BYTES, BASE_NONE, NULL, 0,
+           NULL, HFILL }},
+
+      { &hf_auth_inst_client_token,
+         { "Client Token", "cip.auth_object.client_token",
+           FT_STRING, BASE_NONE, NULL, 0,
+           NULL, HFILL }},
+
+      { &hf_auth_inst_uassid_timeout,
+        { "User Authentication Session ID Inactivity Timeout", "cip.auth_object.uassid_timeout",
+          FT_UINT32, BASE_DEC, NULL, 0,
+          NULL, HFILL }},
+
+      { &hf_auth_inst_audience,
+        { "Audience", "cip.auth_object.audience",
+          FT_STRING, BASE_NONE, NULL, 0,
+          NULL, HFILL }},
 
       { &hf_lldp_subtype,
         { "ODVA LLDP Subtype", "cip.lldp.subtype",
