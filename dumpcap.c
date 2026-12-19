@@ -5543,7 +5543,10 @@ main(int argc, char *argv[])
 #endif
 
     /* Initialize the version information. */
-    ws_init_version_info("Dumpcap", NULL, get_vcs_version_info, gather_dumpcap_compiled_info,
+    ws_init_version_info("Dumpcap",
+                         (strcmp(app_flavor_name, "stratoshark") == 0) ?
+                           "Stratoshark" : "Wireshark",
+                         get_vcs_version_info, gather_dumpcap_compiled_info,
                          gather_dumpcap_runtime_info);
 
     /* Initialize the pcaps list and IDBs */
