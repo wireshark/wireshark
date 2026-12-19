@@ -2042,11 +2042,11 @@ file(GENERATE
 	CONTENT "$<JOIN:${ALL_DISSECTOR_SRC},\n>\n"
 )
 add_custom_command(
-	OUTPUT dissectors.c dissectors-groups.h
+	OUTPUT dissectors.c
 	COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make-regs.py dissectors dissectors.c @dissectors.in.txt
 	DEPENDS ${CMAKE_SOURCE_DIR}/tools/make-regs.py ${ALL_DISSECTOR_SRC}
 		"${CMAKE_CURRENT_BINARY_DIR}/dissectors.in.txt"
-	COMMENT "Making dissectors.c and dissectors-groups.h"
+	COMMENT "Making dissectors.c"
 )
 
 file(GENERATE
@@ -2063,7 +2063,6 @@ add_custom_command(
 
 set(DISSECTOR_REG_SRC
 	dissectors.c
-	dissectors-groups.h
 	event-dissectors.c
 )
 
@@ -2077,7 +2076,6 @@ add_dependencies(dissector-registration generate_dissector_registration)
 
 target_include_directories(dissector-registration
 	PRIVATE
-		${CMAKE_CURRENT_BINARY_DIR}
 		${CMAKE_CURRENT_SOURCE_DIR}
 )
 

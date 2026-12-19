@@ -986,7 +986,6 @@ proto_register_bt_dht(void)
 
 dissector_group_info_t proto_reg_group_bt_dht(void)
 {
-  /* Register protocol group: { PROTOCOL_GROUP_BITTORRENT, "BitTorrent" } */
   dissector_group_info_t group_info = { PROTOCOL_GROUP_BITTORRENT, "bt-dht" };
   return group_info;
 }

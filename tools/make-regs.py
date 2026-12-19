@@ -53,45 +53,6 @@ def scan_files(infiles, regs):
                 matches = re.findall(regex, source)
                 array.extend(matches)
 
-def parse_protocol_groups(infiles):
-    groups = {"PROTOCOL_GROUP_NONE": '""'}
-    group_pattern = re.compile(
-        r'/\*\s*Register protocol group:\s*\{\s*(PROTOCOL_GROUP_[A-Z0-9_]+)\s*,\s*("(?:\\.|[^"\\])*")\s*\}\s*\*/'
-    )
-
-    for path in infiles:
-        with open(path, 'r', encoding='utf8') as f:
-            for group, label in group_pattern.findall(f.read()):
-                if group in groups and groups[group] != label:
-                    sys.exit(f"Conflicting labels for {group}: {groups[group]} and {label} in {path}")
-                groups[group] = label
-
-    ordered_groups = ["PROTOCOL_GROUP_NONE"] + sorted(
-        group for group in groups if group != "PROTOCOL_GROUP_NONE"
-    )
-    return ordered_groups, groups
-
-def gen_protocol_groups_header(groups):
-    output = preamble
-    output += "#pragma once\n\n"
-    output += "#include <wsutil/value_string.h>\n\n"
-    output += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n"
-    output += "typedef enum {\n"
-    for index, group in enumerate(groups):
-        output += f"    {group} = {index},\n"
-    output += f"    PROTOCOL_GROUP_MAX = {len(groups)},\n"
-    output += "} protocol_group_t;\n\n"
-    output += "extern const value_string prot_group_vals[];\n\n"
-    output += "#ifdef __cplusplus\n}\n#endif\n"
-    return output
-
-def gen_protocol_groups_values(groups, labels):
-    output = "const value_string prot_group_vals[] = {\n"
-    for group in groups:
-        output += f"    {{ {group}, {labels[group]} }},\n"
-    output += "    { 0, NULL },\n};\n"
-    return output
-
 def make_dissectors(outfile, infiles):
     protos = []
     protos_regex = r"void\s+(proto_register_[\w]+)\s*\(\s*void\s*\)\s*{"
@@ -108,11 +69,10 @@ def make_dissectors(outfile, infiles):
     protos.sort()
     handoffs.sort()
     groups.sort()
-    protocol_groups, protocol_group_labels = parse_protocol_groups(infiles)
 
     output = preamble
     output += f"""\
-#include <epan/dissectors/dissectors.h>
+#include "dissectors.h"
 
 const unsigned long dissector_reg_proto_count = {len(protos)};
 const unsigned long dissector_reg_handoff_count = {len(handoffs)};
@@ -133,15 +93,9 @@ const unsigned long dissector_reg_group_count = {len(groups)};
     output += gen_group_prototypes(groups)
     output += "\n"
     output += gen_array(groups, "dissector_group_t const dissector_reg_group")
-    output += "\n"
-    output += gen_protocol_groups_values(protocol_groups, protocol_group_labels)
 
     with open(outfile, "w") as f:
         f.write(output)
-
-    group_header = outfile[:-2] + "-groups.h" if outfile.endswith(".c") else outfile + "-groups.h"
-    with open(group_header, "w") as f:
-        f.write(gen_protocol_groups_header(protocol_groups))
 
     print(f"Found {len(protos)} registrations, {len(handoffs)} handoffs, and {len(groups)} groups.")
 

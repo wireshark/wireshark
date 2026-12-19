@@ -311,7 +311,6 @@ void proto_register_armagetronad(void)
 
 dissector_group_info_t proto_reg_group_armagetronad(void)
 {
-	/* Register protocol group: { PROTOCOL_GROUP_GAMES, "Games" } */
 	dissector_group_info_t group_info = { PROTOCOL_GROUP_GAMES, "armagetronad" };
 
 	return group_info;

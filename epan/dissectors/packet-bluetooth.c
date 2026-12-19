@@ -1120,7 +1120,6 @@ proto_register_bluetooth(void)
 
 dissector_group_info_t proto_reg_group_bluetooth(void)
 {
-        /* Register protocol group: { PROTOCOL_GROUP_BLUETOOTH, "Bluetooth" } */
         dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bluetooth" };
         return group_info;
 }
