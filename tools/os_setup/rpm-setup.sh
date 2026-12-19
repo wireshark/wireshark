@@ -95,7 +95,7 @@ ADDITIONAL_LIST="
 RPMDEPS_LIST="rpm-build"
 
 # Guess which package manager we will use
-for PM in zypper dnf yum ''; do
+for PM in zypper dnf ''; do
 	if type "$PM" >/dev/null 2>&1; then
 		break
 	fi
@@ -116,9 +116,6 @@ case $PM in
 	dnf)
 		PM_SEARCH="info"
 		;;
-	yum)
-		PM_SEARCH="info"
-		;;
 esac
 
 echo "Using $PM ($PM_SEARCH)"
@@ -129,11 +126,10 @@ echo "Using $PM ($PM_SEARCH)"
 # that the package searches further down can actually find the packages
 # (e.g. asciidoctor, *-devel packages, and the PNG/codec optional tools).
 enable_el_extra_repos() {
-	# Only relevant for dnf/yum based systems.
-	case $PM in
-		dnf|yum) ;;
-		*) return 0 ;;
-	esac
+	# Only relevant for dnf based systems.
+	if [ "$PM" != dnf ]; then
+		return 0
+	fi
 
 	# Only act on RHEL-family distributions.
 	if [ ! -e /etc/os-release ]; then
@@ -156,20 +152,12 @@ enable_el_extra_repos() {
 	# CRB (RHEL 9/10, Rocky 9/10, Alma 9/10) is called PowerTools on EL8.
 	# dnf config-manager is the preferred way to toggle it. It is in
 	# dnf-plugins-core, which minimal installs and containers may lack.
-	if type dnf >/dev/null 2>&1; then
-		if ! dnf -y install dnf-plugins-core >/dev/null 2>&1; then
-			echo "Could not install dnf-plugins-core (for dnf config-manager)." >&2
-		fi
-		if ! dnf config-manager --set-enabled crb 2>/dev/null; then
-			dnf config-manager --set-enabled powertools 2>/dev/null ||
-			dnf config-manager --set-enabled PowerTools 2>/dev/null ||
-			echo "Could not enable CRB/PowerTools automatically; some -devel packages may be missing." >&2
-		fi
-	else
-		# yum (EL7-style) uses yum-config-manager.
-		yum-config-manager --enable crb 2>/dev/null ||
-		yum-config-manager --enable powertools 2>/dev/null ||
-		yum-config-manager --enable PowerTools 2>/dev/null ||
+	if ! dnf -y install dnf-plugins-core >/dev/null 2>&1; then
+		echo "Could not install dnf-plugins-core (for dnf config-manager)." >&2
+	fi
+	if ! dnf config-manager --set-enabled crb 2>/dev/null; then
+		dnf config-manager --set-enabled powertools 2>/dev/null ||
+		dnf config-manager --set-enabled PowerTools 2>/dev/null ||
 		echo "Could not enable CRB/PowerTools automatically; some -devel packages may be missing." >&2
 	fi
 
@@ -185,13 +173,8 @@ enable_el_extra_repos() {
 	# the standard repos. Best-effort only: it does not exist everywhere
 	# and is not signed/stable, so never treat a failure as an error.
 	if [ "${ID:-}" = "rocky" ] || [ "${ID:-}" = "centos" ]; then
-		if type dnf >/dev/null 2>&1; then
-			dnf config-manager --set-enabled devel 2>/dev/null ||
-			echo "Note: optional 'devel' repo not enabled (not available here)." >&2
-		else
-			yum-config-manager --enable devel 2>/dev/null ||
-			echo "Note: optional 'devel' repo not enabled (not available here)." >&2
-		fi
+		dnf config-manager --set-enabled devel 2>/dev/null ||
+		echo "Note: optional 'devel' repo not enabled (not available here)." >&2
 	fi
 
 	# Refresh metadata so the searches below see the newly enabled repos.
@@ -451,8 +434,10 @@ echo "Optional package softhsm is unavailable" >&2
 add_package ADDITIONAL_LIST spandsp-devel ||
 echo "Optional package spandsp-devel is unavailable (needs EPEL)" >&2
 
+# If we're using a later Python than the system Python, pytest-xtest is
+# probably not available.
 add_package ADDITIONAL_LIST "${PYTHON3_PKG}-pytest-xdist" ||
-echo "Optional package ${PYTHON3_PKG}-pytest-xdist is unavailable (needs EPEL)" >&2
+echo "Optional package ${PYTHON3_PKG}-pytest-xdist is unavailable (install via venv or pip --user)" >&2
 
 # PNG compression utilities used by compress-pngs:
 add_package ADDITIONAL_LIST advancecomp ||
