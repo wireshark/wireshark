@@ -655,8 +655,6 @@ static expert_field ei_dect_nr_length_mismatch;
 static expert_field ei_dect_nr_res_non_zero;
 static expert_field ei_dect_nr_mac_encrypted;
 static expert_field ei_dect_nr_undecoded;
-static expert_field ei_dect_nr_cdd_item_truncated;
-static expert_field ei_dect_nr_cdd_trailing_data;
 
 /* Protocol subtrees */
 static int ett_dect_nr;
@@ -3857,9 +3855,37 @@ static int dissect_cdd_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 	col_add_fstr(pinfo->cinfo, COL_INFO, "Configuration Data Request (%s)",
 		     val_to_str_const(type, cdd_req_type_vals, "Reserved"));
 
-	if (tvb_reported_length_remaining(tvb, offset) > 0) {
-		proto_tree_add_expert_remaining(tree, pinfo, &ei_dect_nr_cdd_trailing_data, tvb, offset);
+	return offset;
+}
+
+/* Figure C.3.2-2: CDC Data Item */
+static unsigned dissect_cdd_content_item(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, unsigned offset, uint32_t item_num)
+{
+	unsigned start = offset;
+	uint32_t ep;
+	uint32_t len;
+
+	proto_item *item = proto_tree_add_item(parent_tree, hf_dect_nr_cdd_content_item, tvb, offset, -1, ENC_NA);
+	proto_tree *tree = proto_item_add_subtree(item, ett_dect_nr_cdd_item);
+	proto_item_append_text(item, " %u", item_num);
+
+	proto_tree_add_item_ret_uint(tree, hf_dect_nr_cdd_content_item_ep, tvb, offset, 2, ENC_BIG_ENDIAN, &ep);
+	proto_item_append_text(item, ", EP 0x%04x", ep);
+	offset += 2;
+
+	proto_tree_add_item_ret_uint(tree, hf_dect_nr_cdd_content_item_length, tvb, offset, 1, ENC_BIG_ENDIAN, &len);
+	offset++;
+
+	if (len > 0) {
+		/* The payload format is specific to the management entity of the EP */
+		tvbuff_t *subtvb = tvb_new_subset_length(tvb, offset, len);
+		if (!dissector_try_uint_with_data(cdd_ep_dissector_table, ep, subtvb, pinfo, tree, false, NULL)) {
+			proto_tree_add_item(tree, hf_dect_nr_cdd_content_item_payload, tvb, offset, len, ENC_NA);
+		}
+		offset += len;
 	}
+
+	proto_item_set_len(item, offset - start);
 
 	return offset;
 }
@@ -3868,7 +3894,10 @@ static int dissect_cdd_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 static int dissect_cdd_content(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, void *data _U_)
 {
 	unsigned offset = 0;
-	uint32_t type, sink, seq, num_items;
+	uint32_t type;
+	uint32_t sink;
+	uint32_t seq;
+	uint32_t num_items;
 
 	col_set_str(pinfo->cinfo, COL_PROTOCOL, "CDD");
 	col_clear(pinfo->cinfo, COL_INFO);
@@ -3890,64 +3919,18 @@ static int dissect_cdd_content(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pa
 	offset++;
 
 	col_add_fstr(pinfo->cinfo, COL_INFO,
-		     "Configuration Data Content, Sink 0x%08x, App Seq %u, %u item%s",
+		     "Configuration Data Content (Sink 0x%08x, App Seq %u, %u item%s)",
 		     sink, seq, num_items, plurality(num_items, "", "s"));
 
-	if (type != 0) {
+	if (type == 0) {
+		/* Request for complete Configuration Data Content */
+		for (uint32_t i = 0; i < num_items; i++) {
+			offset = dissect_cdd_content_item(tvb, pinfo, tree, offset, i + 1);
+		}
+	} else {
 		/* Reserved type: the format of the rest is unknown */
 		proto_tree_add_item(tree, hf_dect_nr_cdd_content_item_payload, tvb, offset, -1, ENC_NA);
 		offset = tvb_captured_length(tvb);
-		proto_item_set_len(item, offset);
-
-		return offset;
-	}
-
-	for (uint32_t i = 0; i < num_items; i++) {
-		uint32_t ep, len;
-		unsigned start = offset;
-
-		if (tvb_reported_length_remaining(tvb, offset) < 3) {
-			proto_tree_add_expert_format_remaining(tree, pinfo, &ei_dect_nr_cdd_item_truncated, tvb, offset,
-							       "CDC Data Item %u header truncated", i + 1);
-			offset = tvb_captured_length(tvb);
-			break;
-		}
-
-		/* Figure C.3.2-2: CDC Data Item */
-		proto_item *item_ti = proto_tree_add_item(tree, hf_dect_nr_cdd_content_item, tvb, offset, -1, ENC_NA);
-		proto_item_append_text(item_ti, " %u", i + 1);
-		proto_tree *item_tree = proto_item_add_subtree(item_ti, ett_dect_nr_cdd_item);
-
-		proto_tree_add_item_ret_uint(item_tree, hf_dect_nr_cdd_content_item_ep, tvb, offset, 2, ENC_BIG_ENDIAN, &ep);
-		offset += 2;
-
-		proto_item *len_ti = proto_tree_add_item_ret_uint(item_tree, hf_dect_nr_cdd_content_item_length, tvb, offset, 1, ENC_BIG_ENDIAN, &len);
-		offset++;
-
-		proto_item_append_text(item_ti, ", EP 0x%04x", ep);
-
-		if ((unsigned)tvb_reported_length_remaining(tvb, offset) < len) {
-			expert_add_info(pinfo, len_ti, &ei_dect_nr_cdd_item_truncated);
-			proto_tree_add_item(item_tree, hf_dect_nr_cdd_content_item_payload, tvb, offset, -1, ENC_NA);
-			offset = tvb_captured_length(tvb);
-			proto_item_set_len(item_ti, offset - start);
-			break;
-		}
-
-		if (len > 0) {
-			/* The payload format is specific to the management entity of the EP */
-			tvbuff_t *subtvb = tvb_new_subset_length(tvb, offset, len);
-			if (!dissector_try_uint_with_data(cdd_ep_dissector_table, ep, subtvb, pinfo, item_tree, false, NULL)) {
-				proto_tree_add_item(item_tree, hf_dect_nr_cdd_content_item_payload, tvb, offset, len, ENC_NA);
-			}
-			offset += len;
-		}
-
-		proto_item_set_len(item_ti, offset - start);
-	}
-
-	if (tvb_reported_length_remaining(tvb, offset) > 0) {
-		proto_tree_add_expert_remaining(tree, pinfo, &ei_dect_nr_cdd_trailing_data, tvb, offset);
 	}
 
 	proto_item_set_len(item, offset);
@@ -7542,19 +7525,19 @@ void proto_register_dect_nr(void)
 			  NULL, 0x0, NULL, HFILL }
 		},
 		{ &hf_dect_nr_cdd_content_item,
-			{ "CDC Data Item", "dect_nr.cdd.item", FT_NONE, BASE_NONE,
+			{ "CDC Data Item", "dect_nr.cdd.content.item", FT_NONE, BASE_NONE,
 			  NULL, 0x0, NULL, HFILL }
 		},
 		{ &hf_dect_nr_cdd_content_item_ep,
-			{ "EP Address", "dect_nr.cdd.item.ep", FT_UINT16, BASE_HEX|BASE_RANGE_STRING,
+			{ "EP Address", "dect_nr.cdd.content.item.ep", FT_UINT16, BASE_HEX|BASE_RANGE_STRING,
 			  RVALS(dect_nr_cvg_ep_mux_vals), 0x0, "EP address of the management entity", HFILL }
 		},
 		{ &hf_dect_nr_cdd_content_item_length,
-			{ "Length", "dect_nr.cdd.item.length", FT_UINT8, BASE_DEC,
+			{ "Length", "dect_nr.cdd.item.content.length", FT_UINT8, BASE_DEC,
 			  NULL, 0x0, NULL, HFILL }
 		},
 		{ &hf_dect_nr_cdd_content_item_payload,
-			{ "Payload", "dect_nr.cdd.item.payload", FT_BYTES, BASE_NONE,
+			{ "Payload", "dect_nr.cdd.item.content.payload", FT_BYTES, BASE_NONE,
 			  NULL, 0x0, NULL, HFILL }
 		},
 
@@ -7740,14 +7723,6 @@ void proto_register_dect_nr(void)
 		{ &ei_dect_nr_undecoded,
 			{ "dect_nr.expert.undecoded", PI_PROTOCOL, PI_WARN,
 			  "Undecoded", EXPFILL }
-		},
-		{ &ei_dect_nr_cdd_item_truncated,
-			{ "dect_nr.expert.cdd_item_truncated", PI_MALFORMED, PI_ERROR,
-			  "CDC Data Item is longer than the remaining PDU", EXPFILL }
-		},
-		{ &ei_dect_nr_cdd_trailing_data,
-			{ "dect_nr.expert.cdd_trailing_data", PI_PROTOCOL, PI_WARN,
-			  "Unexpected data after the end of the CDD PDU", EXPFILL }
 		}
 	};
 
