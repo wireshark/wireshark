@@ -86,7 +86,6 @@ ADDITIONAL_LIST="
 	lz4
 	perl
 	perl-Parse-Yapp
-	python3-pytest
 	snappy-devel
 	systemd-devel
 	xxhash-devel
@@ -155,8 +154,12 @@ enable_el_extra_repos() {
 	echo "Detected RHEL-family distribution (${ID:-unknown} ${VERSION_ID:-}); enabling EPEL and CRB."
 
 	# CRB (RHEL 9/10, Rocky 9/10, Alma 9/10) is called PowerTools on EL8.
-	# dnf config-manager is the preferred way to toggle it.
+	# dnf config-manager is the preferred way to toggle it. It is in
+	# dnf-plugins-core, which minimal installs and containers may lack.
 	if type dnf >/dev/null 2>&1; then
+		if ! dnf -y install dnf-plugins-core >/dev/null 2>&1; then
+			echo "Could not install dnf-plugins-core (for dnf config-manager)." >&2
+		fi
 		if ! dnf config-manager --set-enabled crb 2>/dev/null; then
 			dnf config-manager --set-enabled powertools 2>/dev/null ||
 			dnf config-manager --set-enabled PowerTools 2>/dev/null ||
@@ -237,6 +240,41 @@ add_packages() {
 	# all packages are found, append it to list
 	eval "${list}=\"\${${list}} \${pkgnames}\""
 }
+
+# Python 3.11 or later is required. Some distributions (e.g., RHEL 9 and
+# derivatives, with Python 3.9) have an older version as python3, but also
+# have later versions as python3.XX packages, along with modules such as
+# python3.XX-pytest. If so, install the latest of them.
+PYTHON3_PKG=python3
+if [ "$PM" = dnf ]
+then
+	# Unlike dnf info, dnf repoquery exits successfully when nothing
+	# matches, so check its output instead. dnf 5 doesn't add a newline
+	# after each result, but dnf 4 does, so remove empty lines.
+	PYTHON3_VERSION=$(dnf --quiet repoquery --latest-limit 1 --queryformat '%{version}\n' python3 2>/dev/null | grep -v '^$' | head -n 1) || true
+	PYTHON3_MINOR=
+	case "$PYTHON3_VERSION" in
+		3.*)
+			PYTHON3_MINOR=${PYTHON3_VERSION#3.}
+			PYTHON3_MINOR=${PYTHON3_MINOR%%.*}
+			;;
+	esac
+	if [ -z "$PYTHON3_MINOR" ] || [ "$PYTHON3_MINOR" -lt 11 ]
+	then
+		PYTHON3_ALT=$(dnf --quiet repoquery --queryformat '%{name}\n' 'python3.[1-9][1-9]' 2>/dev/null | grep -v '^$' | sort -u -V | tail -n 1) || true
+		if [ -n "$PYTHON3_ALT" ]
+		then
+			echo "python3 is version ${PYTHON3_VERSION:-unknown}; using $PYTHON3_ALT"
+			PYTHON3_PKG=$PYTHON3_ALT
+			BASIC_LIST="$BASIC_LIST $PYTHON3_PKG"
+		else
+			echo "Python 3.11 or later is required, but python3 is version ${PYTHON3_VERSION:-unknown} and no python3.XX packages were found" >&2
+		fi
+	fi
+fi
+
+add_package ADDITIONAL_LIST "${PYTHON3_PKG}-pytest" ||
+echo "Optional package ${PYTHON3_PKG}-pytest is unavailable" >&2
 
 add_package BASIC_LIST glib2 || add_package BASIC_LIST libglib-2_0-0 ||
 echo "Required package glib2|libglib-2_0-0 is unavailable" >&2
@@ -413,8 +451,8 @@ echo "Optional package softhsm is unavailable" >&2
 add_package ADDITIONAL_LIST spandsp-devel ||
 echo "Optional package spandsp-devel is unavailable (needs EPEL)" >&2
 
-add_package ADDITIONAL_LIST python3-pytest-xdist ||
-echo "Optional package python3-pytest-xdist is unavailable (needs EPEL)" >&2
+add_package ADDITIONAL_LIST "${PYTHON3_PKG}-pytest-xdist" ||
+echo "Optional package ${PYTHON3_PKG}-pytest-xdist is unavailable (needs EPEL)" >&2
 
 # PNG compression utilities used by compress-pngs:
 add_package ADDITIONAL_LIST advancecomp ||
