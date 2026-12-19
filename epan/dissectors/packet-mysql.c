@@ -38,6 +38,8 @@
 #include <epan/reassemble.h>
 #include <epan/exceptions.h>
 #include <epan/show_exception.h>
+#include <epan/credentials.h>
+#include <epan/tap.h>
 #include "packet-tcp.h"
 #include "packet-tls-utils.h"
 
@@ -1126,6 +1128,8 @@ static const value_string mysql_response_code_vals[] = {
 /* protocol id */
 static int proto_mysql;
 
+static int credentials_tap;
+
 /* dissector configuration */
 static bool mysql_desegment = true;
 static bool mysql_showquery;
@@ -1392,6 +1396,7 @@ static int hf_mysql_auth_switch_request_data;
 static int hf_mysql_auth_switch_response_data;
 static int hf_mysql_sha2_auth;
 static int hf_mysql_sha2_response;
+static int hf_mysql_sha2_password;
 static int hf_mysql_pubkey;
 static int hf_mysql_compressed_packet_length;
 static int hf_mysql_compressed_packet_length_uncompressed;
@@ -1628,6 +1633,8 @@ typedef struct mysql_conn_data {
 	uint32_t mariadb_client_ext_caps;
 	uint8_t *auth_method;
 	streaming_reassembly_info_t *reassembly_info;
+	char *username;        /* user of the latest login or change user */
+	uint32_t username_num; /* frame of the latest login or change user */
 
 	/* The members below refer to the latest state or prepared statement,
 	 * and is only valid during the first pass. For random access on
@@ -1652,6 +1659,8 @@ typedef struct mysql_frame_data {
 	my_metadata_list_t field_metas;
 	unsigned encoding_client;
 	unsigned encoding_results;
+	char *username;
+	uint32_t username_num;
 } mysql_frame_data_t;
 
 typedef struct my_stmt_data {
@@ -1682,6 +1691,7 @@ static int mysql_dissect_auth_switch_request(tvbuff_t *tvb, packet_info *pinfo, 
 static int mysql_dissect_eof(tvbuff_t *tvb, packet_info *pinfo, proto_item *pi, int offset, proto_tree *tree, mysql_conn_data_t *conn_data);
 static int mysql_dissect_auth_switch_response(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, mysql_conn_data_t *conn_data);
 static int mysql_dissect_auth_sha2(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, mysql_conn_data_t *conn_data);
+static int mysql_dissect_auth_sha2_client(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, mysql_conn_data_t *conn_data, const mysql_frame_data_t *my_frame_data);
 static int mysql_dissect_loaddata(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree, mysql_conn_data_t *conn_data);
 static void mysql_dissect_exec_bit(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, proto_item *field_tree, unsigned encoding);
 static void mysql_dissect_exec_blob(tvbuff_t *tvb, packet_info *pinfo, int *param_offset, proto_item *field_tree, unsigned encoding);
@@ -2049,6 +2059,21 @@ static void mysql_set_encoding_results(packet_info *pinfo, mysql_conn_data_t *co
 	}
 }
 
+/* Remember the user of a login or change user request, for the credentials
+ * tap when a password follows in a later packet. */
+static void mysql_set_username(tvbuff_t *tvb, packet_info *pinfo, mysql_conn_data_t *conn_data, int offset, int lenstr)
+{
+	if (!pinfo->fd->visited)
+	{
+		int len = tvb_strnlen(tvb, offset, lenstr);
+		if (len < 0) {
+			len = lenstr;
+		}
+		conn_data->username = (char *)tvb_get_string_enc(wmem_file_scope(), tvb, offset, len, ENC_ASCII);
+		conn_data->username_num = pinfo->num;
+	}
+}
+
 static int
 mysql_dissect_greeting(tvbuff_t *tvb, packet_info *pinfo, int offset,
 		       proto_tree *tree, mysql_conn_data_t *conn_data,
@@ -2312,6 +2337,7 @@ mysql_dissect_login(tvbuff_t *tvb, packet_info *pinfo, int offset,
 	col_append_fstr(pinfo->cinfo, COL_INFO, " user=%s ",
 			tvb_format_text(pinfo->pool, tvb, offset, lenstr-1));
 	proto_tree_add_item(login_tree, hf_mysql_user, tvb, offset, lenstr, ENC_ASCII);
+	mysql_set_username(tvb, pinfo, conn_data, offset, lenstr);
 	offset += lenstr;
 
 	/* rest is optional */
@@ -2733,7 +2759,7 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 	case AUTH_SWITCH_RESPONSE:
 		return mysql_dissect_auth_switch_response(tvb, pinfo, offset, tree, conn_data);
 	case AUTH_SHA2:
-		return mysql_dissect_auth_sha2(tvb, pinfo, offset, tree, conn_data);
+		return mysql_dissect_auth_sha2_client(tvb, pinfo, offset, tree, conn_data, my_frame_data);
 	case INFILE_DATA:
 		return mysql_dissect_loaddata(tvb, pinfo, offset, tree, conn_data);
 	case BINLOG_DUMP:
@@ -2888,6 +2914,7 @@ mysql_dissect_request(tvbuff_t *tvb,packet_info *pinfo, int offset, proto_tree *
 	case MYSQL_CHANGE_USER:
 		lenstr = tvb_strsize(tvb, offset);
 		proto_tree_add_item(req_tree, hf_mysql_user, tvb,  offset, lenstr, ENC_ASCII);
+		mysql_set_username(tvb, pinfo, conn_data, offset, lenstr);
 		offset += lenstr;
 
 		if (conn_data->clnt_caps & MYSQL_CAPS_AL) {
@@ -4642,7 +4669,7 @@ mysql_dissect_auth_switch_response(tvbuff_t *tvb, packet_info *pinfo, int offset
 }
 
 /*
- caching_sha2_password authentication state
+ caching_sha2_password authentication state sent by the server
 
  Doc: https://dev.mysql.com/doc/dev/mysql-server/latest/page_caching_sha2_authentication_exchanges.html
 */
@@ -4657,10 +4684,6 @@ mysql_dissect_auth_sha2(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
 	char *auth2_state;
 	uint8_t c = tvb_get_uint8(tvb, offset);
 	switch (c) {
-		case 2:
-			auth2_state = "request_public_key";
-			mysql_set_conn_state(pinfo, conn_data, AUTH_PUBKEY);
-			break;
 		case 3:
 			auth2_state = "fast_auth_success";
 			break;
@@ -4676,6 +4699,61 @@ mysql_dissect_auth_sha2(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tre
 	offset++;
 
 	return offset + tvb_reported_length_remaining(tvb, offset);
+}
+
+/*
+ caching_sha2_password authentication sent by the client after
+ perform_full_authentication: a request for the server's public key,
+ the password in cleartext over a secure channel such as TLS, or the
+ password encrypted with the server's RSA public key.
+
+ Doc: https://dev.mysql.com/doc/dev/mysql-server/latest/page_caching_sha2_authentication_exchanges.html
+*/
+static int
+mysql_dissect_auth_sha2_client(tvbuff_t *tvb, packet_info *pinfo, int offset, proto_tree *tree,
+			       mysql_conn_data_t *conn_data, const mysql_frame_data_t *my_frame_data)
+{
+	int len = tvb_reported_length_remaining(tvb, offset);
+
+	col_set_str(pinfo->cinfo, COL_INFO, "Caching_sha2_password ");
+
+	if (len == 1 && tvb_get_uint8(tvb, offset) == 2) {
+		/* The server answers with its public key */
+		col_append_str(pinfo->cinfo, COL_INFO, "request_public_key");
+		col_set_fence(pinfo->cinfo, COL_INFO);
+		proto_tree_add_string(tree, hf_mysql_sha2_auth, tvb, offset, 1, "request_public_key");
+		mysql_set_conn_state(pinfo, conn_data, AUTH_PUBKEY);
+		return offset + 1;
+	}
+
+	if (proto_is_frame_protocol(pinfo->layers, "tls")) {
+		tap_credential_t *auth;
+
+		col_append_str(pinfo->cinfo, COL_INFO, "cleartext password");
+		col_set_fence(pinfo->cinfo, COL_INFO);
+		proto_tree_add_item(tree, hf_mysql_sha2_password, tvb, offset, len, ENC_UTF_8);
+
+		auth = wmem_new0(pinfo->pool, tap_credential_t);
+		auth->num = pinfo->num;
+		auth->username_num = my_frame_data->username_num;
+		auth->password_hf_id = hf_mysql_sha2_password;
+		if (my_frame_data->username) {
+			auth->username = my_frame_data->username;
+			auth->info = wmem_strdup_printf(pinfo->pool, "Username in packet %u", my_frame_data->username_num);
+		} else {
+			auth->username = wmem_strdup(pinfo->pool, CREDENTIALS_PLACEHOLDER);
+		}
+		auth->proto = "MySQL";
+		tap_queue_packet(credentials_tap, pinfo, auth);
+	} else {
+		col_append_str(pinfo->cinfo, COL_INFO, "encrypted password");
+		col_set_fence(pinfo->cinfo, COL_INFO);
+		proto_tree_add_item(tree, hf_mysql_sha2_response, tvb, offset, len, ENC_NA);
+	}
+
+	/* The server answers with OK or ERR */
+	mysql_set_conn_state(pinfo, conn_data, RESPONSE_OK);
+	return offset + len;
 }
 
 /*
@@ -4707,11 +4785,13 @@ mysql_dissect_pubkey(tvbuff_t *tvb, packet_info *pinfo, int offset,
  This means that we can't dissect this response without access to the RSA private key.
 */
 static int
-mysql_dissect_sha2_response(tvbuff_t *tvb, packet_info *pinfo _U_, int offset,
-		       proto_tree *tree _U_, mysql_conn_data_t *conn_data _U_, proto_item *pi _U_, mysql_state_t current_state _U_)
+mysql_dissect_sha2_response(tvbuff_t *tvb, packet_info *pinfo, int offset,
+		       proto_tree *tree _U_, mysql_conn_data_t *conn_data, proto_item *pi _U_, mysql_state_t current_state _U_)
 {
 	int len = tvb_reported_length_remaining(tvb, offset);
 	proto_tree_add_item(tree, hf_mysql_sha2_response, tvb, offset, len, ENC_NA);
+	/* The server answers with OK or ERR */
+	mysql_set_conn_state(pinfo, conn_data, RESPONSE_OK);
 	return offset + tvb_reported_length_remaining(tvb, offset);
 }
 
@@ -4955,6 +5035,8 @@ dissect_mysql_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 		mysql_frame_data_p->field_metas = conn_data->field_metas;
 		mysql_frame_data_p->encoding_client = conn_data->encoding_client;
 		mysql_frame_data_p->encoding_results = conn_data->encoding_results;
+		mysql_frame_data_p->username = conn_data->username;
+		mysql_frame_data_p->username_num = conn_data->username_num;
 		wmem_tree_insert32(frame_tree, (uint32_t)tvb_raw_offset(tvb), mysql_frame_data_p);
 	}
 
@@ -6466,6 +6548,11 @@ void proto_register_mysql(void)
 		FT_BYTES, BASE_NONE, NULL, 0x0,
 		NULL, HFILL }},
 
+		{ &hf_mysql_sha2_password,
+		{ "SHA2 Auth Password", "mysql.sha2_auth.password",
+		FT_STRINGZ, BASE_NONE, NULL, 0x0,
+		"Password sent in cleartext over a secure channel", HFILL }},
+
 		{ &hf_mysql_compressed_packet_length,
 		{ "Compressed Packet Length", "mysql.compressed_packet_length",
 		FT_UINT24, BASE_DEC, NULL,  0x0,
@@ -6732,6 +6819,8 @@ void proto_register_mysql(void)
 	reassembly_table_register(&mysql_reassembly_table,
 		&addresses_ports_reassembly_table_functions);
 	mysql_handle = register_dissector("mysql", dissect_mysql, proto_mysql);
+
+	credentials_tap = register_tap("credentials");
 }
 
 /* dissector registration */
