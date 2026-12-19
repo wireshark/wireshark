@@ -115,8 +115,7 @@ void proto_reg_handoff_mysql(void);
 #define MYSQL_CAPS_MF 0x1000 /* MULTI_FACTOR_AUTHENTICATION */
 #define MYSQL_CAPS_CE 0x2000 /* CLIENT_CAPABILITY_EXTENSION */
 #define MYSQL_CAPS_VC 0x4000 /* CLIENT_SSL_VERIFY_SERVER_CERT */
-
-#define MYSQL_CAPS_UNUSED 0x8000 /* Currently only a single bit */
+#define MYSQL_CAPS_RO 0x8000 /* CLIENT_REMEMBER_OPTIONS */
 
 /* status bitfield */
 #define MYSQL_STAT_IT 0x0001
@@ -1196,7 +1195,7 @@ static int hf_mysql_cap_query_attrs;
 static int hf_mysql_cap_mf_auth;
 static int hf_mysql_cap_cap_ext;
 static int hf_mysql_cap_ssl_verify_server_cert;
-static int hf_mysql_cap_unused;
+static int hf_mysql_cap_remember_options;
 static int hf_mysql_server_language;
 static int hf_mysql_server_status;
 static int hf_mysql_stat_it;
@@ -1878,7 +1877,7 @@ static int * const mysql_extcaps_flags[] = {
 	&hf_mysql_cap_mf_auth,
 	&hf_mysql_cap_cap_ext,
 	&hf_mysql_cap_ssl_verify_server_cert,
-	&hf_mysql_cap_unused,
+	&hf_mysql_cap_remember_options,
 	NULL
 };
 
@@ -5573,9 +5572,9 @@ void proto_register_mysql(void)
 		FT_BOOLEAN, 16, TFS(&tfs_set_notset), MYSQL_CAPS_VC,
 		NULL, HFILL }},
 
-		{ &hf_mysql_cap_unused,
-		{ "Unused","mysql.caps.unused",
-		FT_UINT16, BASE_HEX, NULL, MYSQL_CAPS_UNUSED,
+		{ &hf_mysql_cap_remember_options,
+		{ "Remember options","mysql.caps.remember_options",
+		FT_BOOLEAN, 16, TFS(&tfs_set_notset), MYSQL_CAPS_RO,
 		NULL, HFILL }},
 
 		{ &hf_mysql_login_request,
