@@ -6534,17 +6534,17 @@ void proto_register_mysql(void)
 		NULL, HFILL }},
 
 		{ &hf_mysql_sha2_auth,
-		{ "SHA2 Auth State", "mysql.hf_mysql_sha2_auth.name",
+		{ "SHA2 Auth State", "mysql.sha2_auth.state",
 		FT_STRING, BASE_NONE, NULL, 0x0,
 		NULL, HFILL }},
 
 		{ &hf_mysql_pubkey,
-		{ "Public Key", "mysql.hf_mysql_pubkey",
+		{ "Public Key", "mysql.pubkey",
 		FT_STRINGZ, BASE_NONE, NULL, 0x0,
 		NULL, HFILL }},
 
 		{ &hf_mysql_sha2_response,
-		{ "SHA2 Auth Response", "mysql.hf_mysql_sha2_response",
+		{ "SHA2 Auth Response", "mysql.sha2_auth.response",
 		FT_BYTES, BASE_NONE, NULL, 0x0,
 		NULL, HFILL }},
 

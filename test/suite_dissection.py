@@ -112422,7 +112422,7 @@ class TestDissectMysql:
         '''caching_sha2_password states and authentication switch requests.'''
         rows = self._rows(cmd_tshark, capture_file, test_env,
                           'frame.number in {135, 136, 189, 193, 199}',
-                          'mysql.hf_mysql_sha2_auth.name')
+                          'mysql.sha2_auth.state')
         assert rows == [['135', 'perform_full_authentication'], ['136', 'request_public_key'],
                         ['189', 'fast_auth_success'], ['193', 'unknown'],
                         ['199', 'fast_auth_success']]
