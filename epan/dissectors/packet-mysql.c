@@ -2230,21 +2230,15 @@ add_connattrs_entry_to_tree(tvbuff_t *tvb, packet_info *pinfo, proto_item *tree,
 
 static int
 mysql_dissect_login(tvbuff_t *tvb, packet_info *pinfo, int offset,
-		    proto_tree *tree, mysql_conn_data_t *conn_data)
+		    proto_tree *tree, mysql_conn_data_t *conn_data, bool is_tls)
 {
 	int lenstr;
 	uint16_t clnt_caps = 0, clnt_caps_ext = 0;
 	uint32_t mariadb_ext_caps = 0;
+	bool is_ssl_request;
 
 	proto_item *tf;
 	proto_item *login_tree;
-
-	/* after login there can be OK or DENIED */
-	if (conn_data->clnt_caps & MYSQL_CAPS_SL) {
-		mysql_set_conn_state(pinfo, conn_data, LOGIN);
-	} else if (!(conn_data->clnt_caps == 0)) {
-		mysql_set_conn_state(pinfo, conn_data, RESPONSE_OK);
-	}
 
 	tf = proto_tree_add_item(tree, hf_mysql_login_request, tvb, offset, -1, ENC_NA);
 	login_tree = proto_item_add_subtree(tf, ett_login_request);
@@ -2254,13 +2248,20 @@ mysql_dissect_login(tvbuff_t *tvb, packet_info *pinfo, int offset,
 		conn_data->clnt_caps = clnt_caps;
 	}
 
+	/* A client that wants TLS first sends a Protocol::SSLRequest with
+	 * CLIENT_SSL set, then the real login inside TLS, which also has
+	 * CLIENT_SSL set. After an SSLRequest the next client packet is the
+	 * real login; after a real login there can be OK or DENIED. */
+	is_ssl_request = (clnt_caps & MYSQL_CAPS_SL) && !is_tls;
+	mysql_set_conn_state(pinfo, conn_data, is_ssl_request ? LOGIN : RESPONSE_OK);
+
 	/* MariaDB clients don't have the CLIENT_MYSQL/CLIENT_LONG_PASSWORD capability */
 	if (!(clnt_caps & MYSQL_CAPS_LP) && !PINFO_FD_VISITED(pinfo))
 	{
 		conn_data->is_mariadb_client= 1;
 	}
 
-	if (!(conn_data->frame_start_ssl) && clnt_caps & MYSQL_CAPS_SL) /* Next packet will be use SSL */
+	if (!(conn_data->frame_start_ssl) && is_ssl_request) /* Next packet will be use SSL */
 	{
 		conn_data->frame_start_ssl = pinfo->num;
 		ssl_starttls_ack(tls_handle, pinfo, mysql_handle);
@@ -2300,11 +2301,9 @@ mysql_dissect_login(tvbuff_t *tvb, packet_info *pinfo, int offset,
 		offset += 3;
 	}
 
-	// If client and server both set CLIENT_SSL then a lot of extra info is left out
+	// A Protocol::SSLRequest ends here, the rest is sent in the real login inside TLS.
 	// Protocol::SSLRequest: https://dev.mysql.com/doc/dev/mysql-server/latest/page_protocol_connection_phase_packets_protocol_ssl_request.html
-	if ((conn_data->clnt_caps_ext & MYSQL_CAPS_SL)
-		&& (conn_data->srv_caps_ext & MYSQL_CAPS_SL)
-		&& !tvb_reported_length_remaining(tvb, offset)) {
+	if (is_ssl_request && !tvb_reported_length_remaining(tvb, offset)) {
 		return offset;
 	}
 
@@ -5013,8 +5012,12 @@ dissect_mysql_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* dat
 		}
 	} else {
 		if (mysql_frame_data_p->state == LOGIN && (packet_number == 1 || (packet_number == 2 && is_tls))) {
-			col_set_str(pinfo->cinfo, COL_INFO, "Login Request");
-			offset = mysql_dissect_login(tvb, pinfo, offset, mysql_tree, conn_data);
+			/* SSL Request: Not using TLS (!is_tls), but requesting it via
+			 * MYSQL_CAPS_SL. Take the capabilities from this packet, not from
+			 * the conversation, so that every pass gives the same result. */
+			uint16_t login_caps = tvb_bytes_exist(tvb, offset, 2) ? tvb_get_letohs(tvb, offset) : 0;
+			col_set_str(pinfo->cinfo, COL_INFO, ((login_caps & MYSQL_CAPS_SL) && !is_tls) ? "SSL Request" : "Login Request");
+			offset = mysql_dissect_login(tvb, pinfo, offset, mysql_tree, conn_data, is_tls);
 
 			if (!PINFO_FD_VISITED(pinfo) && conn_data->compressed_state == MYSQL_COMPRESS_NONE) {
 				// If both zlib and ZSTD flags are set then zlib is used.
