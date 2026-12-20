@@ -2008,7 +2008,7 @@ proto_register_raknet(void)
     /*
      * Register the protocol with Wireshark.
      */
-    proto_raknet = proto_register_protocol_and_group("RakNet game networking protocol", "RakNet", "raknet", PROTOCOL_GROUP_GAMES);
+    proto_raknet = proto_register_protocol ("RakNet game networking protocol", "RakNet", "raknet");
 
     /*
      * Register expert support.
