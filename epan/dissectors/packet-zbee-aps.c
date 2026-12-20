@@ -21,7 +21,6 @@
 #include <epan/exceptions.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
-#include "dissectors.h"
 
 #include "packet-zbee.h"
 #include "packet-zbee-nwk.h"
@@ -2307,12 +2306,6 @@ void proto_register_zbee_aps(void)
     /* Register the App dissector. */
     zbee_apf_handle = register_dissector("zbee_apf", dissect_zbee_apf, proto_zbee_apf);
 } /* proto_register_zbee_aps */
-
-dissector_group_info_t proto_reg_group_zbee_aps(void)
-{
-    dissector_group_info_t group_info = { PROTOCOL_GROUP_ZIGBEE, "zbee_aps" };
-    return group_info;
-}
 
 void proto_reg_handoff_zbee_aps(void)
 {

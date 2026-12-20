@@ -19,8 +19,7 @@
 #include <epan/prefs.h>
 #include <epan/expert.h>
 #include <epan/tfs.h>
-#include <wsutil/array.h>
-#include "dissectors.h"
+
 #include "packet-btmesh.h"
 
 #define PROVISIONING_INVITE_PDU          0x00
@@ -839,12 +838,6 @@ proto_register_btmesh_provisioning(void)
 
     prefs_register_protocol_subtree("Bluetooth", proto_btmesh_provisioning, NULL);
     register_dissector("btmesh.provisioning", dissect_btmesh_provisioning_msg, proto_btmesh_provisioning);
-}
-
-dissector_group_info_t proto_reg_group_btmesh_provisioning(void)
-{
-        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "provisioning" };
-        return group_info;
 }
 
 /*

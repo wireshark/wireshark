@@ -33,7 +33,6 @@
 #include <epan/prefs.h>
 #include <epan/tfs.h>
 #include <wsutil/array.h>
-#include "dissectors.h"
 
 void proto_register_icq(void);
 void proto_reg_handoff_icq(void);
@@ -1389,12 +1388,6 @@ proto_register_icq(void)
     expert_register_field_array(expert_icq, ei, array_length(ei));
 
     icq_handle = register_dissector("icq", dissect_icq, proto_icq);
-}
-
-dissector_group_info_t proto_reg_group_icq(void)
-{
-    dissector_group_info_t group_info = { PROTOCOL_GROUP_GAMES, "icq" };
-    return group_info;
 }
 
 void

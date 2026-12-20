@@ -16,8 +16,7 @@
 
 #include <epan/packet.h>
 #include <epan/addr_resolv.h>
-#include <wsutil/array.h>
-#include "dissectors.h"
+
 #include "packet-bluetooth.h"
 #include "packet-bthci_sco.h"
 
@@ -347,11 +346,6 @@ proto_register_bthci_sco(void)
     proto_register_subtree_array(ett, array_length(ett));
 }
 
-dissector_group_info_t proto_reg_group_bthci_sco(void)
-{
-        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "bthci_sco" };
-        return group_info;
-}
 
 void
 proto_reg_handoff_bthci_sco(void)

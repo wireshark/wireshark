@@ -16,8 +16,7 @@
 #include <epan/prefs.h>
 #include <epan/reassemble.h>
 #include <epan/proto_data.h>
-#include <wsutil/array.h>
-#include "dissectors.h"
+
 #include "packet-bluetooth.h"
 #include "packet-usb.h"
 
@@ -402,13 +401,6 @@ proto_register_hci_usb(void)
             "Bluetooth HCI USB Transport from Core 4.0",
             "Version of protocol supported by this dissector.");
 }
-
-dissector_group_info_t proto_reg_group_hci_usb(void)
-{
-        dissector_group_info_t group_info = { PROTOCOL_GROUP_BLUETOOTH, "hci_usb" };
-        return group_info;
-}
-
 
 void
 proto_reg_handoff_hci_usb(void)
