@@ -6360,14 +6360,6 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
         <translation>Cancel·la</translation>
     </message>
     <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">patró no vàlid</translation>
-    </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">sense coincidències</translation>
-    </message>
-    <message>
         <source>Not found</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14442,28 +14434,9 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
         <source>%1 of %2</source>
         <translation type="unfinished">%1 de %2</translation>
     </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
-    </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>Troba al paquet suporta només cerques per cadena o amb expressions regulars.</translation>
-    </message>
-    <message>
-        <source>[no matches] %1</source>
-        <translation type="vanished">[sense coincidències] %1</translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="vanished">No s&apos;ha trobat cap %1.</translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
-        <translation type="vanished">[%1 de %2]</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
@@ -14472,6 +14445,13 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
         <translation>Cerca amb una expressió regular a l&apos;arbre de detalls del paquet (com ara «d»).</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>

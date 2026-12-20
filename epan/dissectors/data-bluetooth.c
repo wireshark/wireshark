@@ -901,6 +901,9 @@ const value_string bluetooth_uuid_vals[] = {
     { 0x2C41,   "TPMS Signing Key" },
     { 0x2C42,   "Cookware Device ID" },
     /* Members - https://bitbucket.org/bluetooth-SIG/public/raw/HEAD/assigned_numbers/uuids/member_uuids.yaml */
+    { 0xFC13,   "OpenBikeControl UG" },
+    { 0xFC14,   "Senti Technologies Private Limited" },
+    { 0xFC15,   "SpartanLync Technologies Corp." },
     { 0xFC16,   "Onera B.V." },
     { 0xFC17,   "Spotify Europe Ab" },
     { 0xFC18,   "Apple Inc." },
@@ -5739,6 +5742,9 @@ static const value_string bluetooth_company_id_vals[] = {
     { 0x115B,   "Mijo Connected, Inc." },
     { 0x115C,   "Onera B.V." },
     { 0x115D,   "livetec Engineering office GmbH" },
+    { 0x115E,   "Nirva Labs, Inc." },
+    { 0x115F,   "ATCOR MEDICAL PTY LTD" },
+    { 0x1160,   "ĀMUA INNOVATION LIMITED" },
     { 0xFFFF,   "For use in internal and interoperability tests" },
     {      0,   NULL }
 };
@@ -6519,6 +6525,9 @@ const btatt_handle_strings_t btatt_handle_strings[] = {
     { 0x2c41,   "Bluetooth GATT Attribute TPMS Signing Key (UUID 0x2c41)", "BT GATT TPMS Signing Key (UUID 0x2c41)", "btgatt.uuid0x2c41" },
     { 0x2c42,   "Bluetooth GATT Attribute Cookware Device ID (UUID 0x2c42)", "BT GATT Cookware Device ID (UUID 0x2c42)", "btgatt.uuid0x2c42" },
     /* Members - https://bitbucket.org/bluetooth-SIG/public/raw/HEAD/assigned_numbers/uuids/member_uuids.yaml */
+    { 0xfc13,   "Bluetooth GATT Attribute OpenBikeControl UG (UUID 0xfc13)", "BT GATT OpenBikeControl UG (UUID 0xfc13)", "btgatt.uuid0xfc13" },
+    { 0xfc14,   "Bluetooth GATT Attribute Senti Technologies Private Limited (UUID 0xfc14)", "BT GATT Senti Technologies Private Limited (UUID 0xfc14)", "btgatt.uuid0xfc14" },
+    { 0xfc15,   "Bluetooth GATT Attribute SpartanLync Technologies Corp. (UUID 0xfc15)", "BT GATT SpartanLync Technologies Corp. (UUID 0xfc15)", "btgatt.uuid0xfc15" },
     { 0xfc16,   "Bluetooth GATT Attribute Onera B.V. (UUID 0xfc16)", "BT GATT Onera B.V. (UUID 0xfc16)", "btgatt.uuid0xfc16" },
     { 0xfc17,   "Bluetooth GATT Attribute Spotify Europe Ab (UUID 0xfc17)", "BT GATT Spotify Europe Ab (UUID 0xfc17)", "btgatt.uuid0xfc17" },
     { 0xfc18,   "Bluetooth GATT Attribute Apple Inc. (UUID 0xfc18)", "BT GATT Apple Inc. (UUID 0xfc18)", "btgatt.uuid0xfc18" },

@@ -14301,12 +14301,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <source>%1 of %2</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation type="unfinished"></translation>
@@ -14318,6 +14312,12 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>

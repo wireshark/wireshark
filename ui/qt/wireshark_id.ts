@@ -6305,14 +6305,6 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Batal</translation>
     </message>
     <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">Pola tidak valid</translation>
-    </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">tidak ada yang cocok</translation>
-    </message>
-    <message>
         <source>Not found</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14312,12 +14304,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <source>%1 of %2</source>
         <translation type="unfinished">%1 dari %2</translation>
     </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation type="unfinished"></translation>
@@ -14329,6 +14315,12 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>

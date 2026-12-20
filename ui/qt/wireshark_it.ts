@@ -3747,7 +3747,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile visualizzare l&apos;anteprima per gli oggetti con questo contenuto (%1). Salva l&apos;oggetto per aprirlo.</translation>
     </message>
     <message>
         <source>Save Object As…</source>
@@ -3755,11 +3755,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Unable to create a temporary directory for the preview.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile creare una cartella temporanea per l&apos;anteprima. </translation>
     </message>
     <message>
         <source>Unable to write the preview file: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile scrivere il file di anteprima: %1</translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -6399,16 +6399,8 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Annulla</translation>
     </message>
     <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">Pattern non valido</translation>
-    </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">nessuna corrispondenza</translation>
-    </message>
-    <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation>Non trovato</translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -8802,7 +8794,7 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     <message numerus="yes">
         <source>Watch expression is too long (maximum %Ln characters).</source>
         <translation>
-            <numerusform>L&apos;espressione di monitoraggio è troppo lunga (massimo %Ln caratteri).</numerusform>
+            <numerusform>L&apos;espressione di monitoraggio è troppo lunga (massimo %Ln carattere).</numerusform>
             <numerusform>L&apos;espressione di monitoraggio è troppo lunga (massimo %Ln caratteri).</numerusform>
         </translation>
     </message>
@@ -9961,7 +9953,7 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     <message numerus="yes">
         <source>At most %Ln rows can be pinned.</source>
         <translation>
-            <numerusform>È possibile fissare al massimo %Ln righe.</numerusform>
+            <numerusform>È possibile fissare al massimo %Ln riga.</numerusform>
             <numerusform>È possibile fissare al massimo %Ln righe.</numerusform>
         </translation>
     </message>
@@ -14512,34 +14504,15 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation>Non trovato</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 di %2</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
+        <translation>%1 di %2</translation>
     </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>La funzione &quot;Trova nel pacchetto&quot; supporta solo la ricerca di stringhe ed espressioni regolari.</translation>
-    </message>
-    <message>
-        <source>[no matches] %1</source>
-        <translation type="vanished">[nessuna corrispondenza] %1</translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="vanished">Nessun %1 trovato.</translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
-        <translation type="vanished">[%1 di %2]</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
@@ -14548,6 +14521,13 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
         <translation>Effettua la ricerca utilizzando un&apos;espressione regolare nell&apos;albero dei dettagli del pacchetto attuale (ad es., &apos;d&apos;).</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation>
+            <numerusform>%n corrispondenza</numerusform>
+            <numerusform>%n corrispondenze</numerusform>
+        </translation>
     </message>
 </context>
 <context>

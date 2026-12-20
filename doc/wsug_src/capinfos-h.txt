@@ -1,4 +1,4 @@
-Capinfos (Wireshark) 5.0.1 (v5.0.1rc0-85-gfc19efc4dd1a)
+Capinfos (Wireshark) 5.0.2 (v5.0.2rc0-13-gf33d7b13f02b)
 Print various information (infos) about capture files.
 See https://www.wireshark.org for more information.
 

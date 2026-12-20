@@ -6362,14 +6362,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">無効なパターン</translation>
-    </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">合致なし</translation>
-    </message>
-    <message>
         <source>Not found</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14412,27 +14404,9 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <source>%1 of %2</source>
         <translation type="unfinished">%1 of %2</translation>
     </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>パケット内検索は文字列および正規表現のみ対応しています</translation>
-    </message>
-    <message>
-        <source>[no matches] %1</source>
-        <translation type="vanished">[合致なし] %1</translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="vanished">%1 は見つかりません</translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
-        <translation type="vanished">[%1 of %2]</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
@@ -14441,6 +14415,12 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
         <translation>現在のパケット詳細ツリー内で正規表現を使用して検索します (例 &apos;d&apos;)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>

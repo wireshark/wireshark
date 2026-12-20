@@ -11,7 +11,7 @@
 #include "data-dmx-manfid.h"
 
 /*
- * ESTA codes download date: 2026-12-13
+ * ESTA codes download date: 2026-12-20
  */
 static const value_string dmx_esta_manfid_vals[] = {
   { 0x0000, "ESTA / PLASA" },
@@ -497,6 +497,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x0696, "SHENZHEN HOION LIGHTING CO.,LTD" },
   { 0x0697, "Shenzhen LED Innovator Technology Co., Ltd" },
   { 0x0698, "Techni-Lux" },
+  { 0x069B, "SUB PRO. Light. Co., Ltd." },
   { 0x06A0, "Light.Audio.Design" },
   { 0x06A1, "ProTec GmbH" },
   { 0x06A3, "RODLIGHT ALBRECHT SILBERBERGER" },
@@ -1173,6 +1174,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x134D, "VT-Control" },
   { 0x1370, "Ingenieurbuero Stahlkopf" },
   { 0x13AE, "Smartpark Creative Solutions" },
+  { 0x144C, "BE IN Control, LLC" },
   { 0x145E, "ASTEL d.o.o." },
   { 0x1460, "SEIKO Epson Corporation" },
   { 0x1464, "HUMAL Elektroonika OU" },
@@ -1215,6 +1217,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x1809, "Rotolight" },
   { 0x180A, "Guangdong Longjoin Optoelectronics Technology Co. Ltd." },
   { 0x180B, "Light stream" },
+  { 0x1830, "Icon Lighting Inc." },
   { 0x1871, "Smoke Factory GmbH" },
   { 0x1872, "Super-Can Industry Growing Co. Ltd." },
   { 0x1873, "Zhongshan Wellmake Electronic Technology Co., Ltd." },
@@ -1230,6 +1233,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x190E, "Creetiv Technology Co., Ltd." },
   { 0x1920, "Steve Sound" },
   { 0x1938, "Solid State Luminaires" },
+  { 0x193E, "Jean-Marie Farges" },
   { 0x1941, "Ikan International, LLC" },
   { 0x1953, "AMAV Event Solutions Inc" },
   { 0x1956, "Caligri GmbH" },
@@ -1242,6 +1246,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x19BA, "Guangzhou Xinzhijie Photoelectric Co., Ltd." },
   { 0x19BB, "Panalux Ltd." },
   { 0x19BC, "Newtone AS" },
+  { 0x19D1, "DekoBokoTech LLC" },
   { 0x19D7, "TPK Optoelectronic Tech Co., Ltd." },
   { 0x19E0, "Illusion Universe Co. Ltd." },
   { 0x19F8, "CEZOS Spolka z ograniczona odpowiedzialnoscia, sp.k." },
