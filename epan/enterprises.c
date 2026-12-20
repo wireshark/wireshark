@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-/* (last updated 2026-12-12) */
+/* (last updated 2026-12-18) */
 
 #include "config.h"
 
@@ -10192,7 +10192,7 @@ static const char * const table[] =
     "Telemig Celular S.A.",                                                               // 10170
     "Telsey",                                                                             // 10171
     "Territory Business Solutions Pty. Ltd.",                                             // 10172
-    "Texil",                                                                              // 10173
+    "ians(dot)net",                                                                       // 10173
     "The Chubb Group of Insurance Companies",                                             // 10174
     "Traffion Technologies",                                                              // 10175
     "Univention",                                                                         // 10176
@@ -15618,7 +15618,7 @@ static const char * const table[] =
     "SONORK S.R.L.",                                                                      // 15596
     "Avamar",                                                                             // 15597
     "Compro Technologies, Inc.",                                                          // 15598
-    "Groom Lake Laboratories",                                                            // 15599
+    "KeySupport LLC",                                                                     // 15599
     "Xeta Technologies",                                                                  // 15600
     "Velocity Software",                                                                  // 15601
     "lottasophie.de",                                                                     // 15602
@@ -35304,7 +35304,7 @@ static const char * const table[] =
     "Community Health Network",                                                           // 35282
     "Pacific Blue Cross",                                                                 // 35283
     "UROEP.COM",                                                                          // 35284
-    "Ministry of Administration and Interior - General Directorate for IT & C",           // 35285
+    "MINISTRY OF INTERNAL AFFAIRS - General Directorate for Communications and Information Technology (DGCTI)",// 35285
     "Johanniter-Unfall-Hilfe e. V. - Landesverband Baden-Wuerttemberg",                   // 35286
     "Mobile Metrics",                                                                     // 35287
     "Deep Web GmbH & Co KG",                                                              // 35288
@@ -40165,7 +40165,7 @@ static const char * const table[] =
     "CookieConcepts",                                                                     // 40143
     "Understanding SharePoint LLC",                                                       // 40144
     "STRYME GmbH",                                                                        // 40145
-    "Ascent Communication Technology",                                                    // 40146
+    "Ascent Communication Technology Ltd",                                                // 40146
     "IT-Technology GmbH",                                                                 // 40147
     "Thorsten Pape",                                                                      // 40148
     "PFA Pension",                                                                        // 40149
@@ -44260,7 +44260,7 @@ static const char * const table[] =
     "Esense Embeded",                                                                     // 44238
     "Centro de cancer de la mujer de Puerto Rico",                                        // 44239
     "Rocket Internet AG",                                                                 // 44240
-    "LotusCom Inc.",                                                                      // 44241
+    "Lotus Communication Systems Inc.",                                                   // 44241
     "Radomir LLC",                                                                        // 44242
     "NSTEK Inc.",                                                                         // 44243
     "Gardens Regional Hospital and Medical Center, Inc.",                                 // 44244
@@ -47153,7 +47153,7 @@ static const char * const table[] =
     "ViktorBalogh",                                                                       // 47131
     "Thinking Automation, Inc.",                                                          // 47132
     "Research Capital Group, Inc.",                                                       // 47133
-    "FROG CELLSAT LIMITED",                                                               // 47134
+    "FROG INNOVATIONS LIMITED",                                                           // 47134
     "MotionLED Technology Ltd.",                                                          // 47135
     "4S Information Technologies",                                                        // 47136
     "Andre Grosse Bley",                                                                  // 47137
@@ -47751,7 +47751,7 @@ static const char * const table[] =
     "Niagara Networks Inc",                                                               // 47729
     "République et Canton du Jura",                                                       // 47730
     "Leidos, Inc.",                                                                       // 47731
-    "Kopano B.V.",                                                                        // 47732
+    "Kopano",                                                                             // 47732
     "Beijing Lehe Innovation Information Technology Co.,Ltd.",                            // 47733
     "Nomura Holdings, Inc.",                                                              // 47734
     "Toyam Cox",                                                                          // 47735
@@ -48455,7 +48455,7 @@ static const char * const table[] =
     "Wuxi Broadlan Telecommunication Technology Co.,Ltd",                                 // 48433
     "praclear",                                                                           // 48434
     "Wuxi Neihua Network Technology Co.,(NHN)",                                           // 48435
-    "Siemens Energy AG - Transmission",                                                   // 48436
+    "Omterra Global GmbH & Co.KG",                                                        // 48436
     "Ikano Bank",                                                                         // 48437
     "Trätransporter i Norrbotten AB",                                                     // 48438
     "Schönfelder Papierfabrik GmbH",                                                      // 48439
@@ -68097,7 +68097,104 @@ static const char * const table[] =
     "EasyEST",                                                                            // 68075
     "Sciesa, Sebastian Ariel",                                                            // 68076
     "LUI & ASSOCIATI S.R.L.",                                                             // 68077
-    "Dijkstra Solutions Company"                                                          // 68078
+    "Dijkstra Solutions Company",                                                         // 68078
+    "Class II Solutions, LLC",                                                            // 68079
+    "NSComm Technology Limited",                                                          // 68080
+    "Finlence Solutions Ltd",                                                             // 68081
+    "0x307 Inc.",                                                                         // 68082
+    "SARL QAREEB",                                                                        // 68083
+    "Boreal Cryptosystems",                                                               // 68084
+    "Vernetzen Pty Ltd",                                                                  // 68085
+    "DELTA ELECTRONICS (AUSTRALIA) PTY LTD",                                              // 68086
+    "Moksha Digital Software Private Limited",                                            // 68087
+    "x-ion GmbH",                                                                         // 68088
+    "TSI Middle East Information Technology Solutions LLC",                               // 68089
+    "Rihs Dayan",                                                                         // 68090
+    "BAIZERLABS",                                                                         // 68091
+    "ChoicePDF",                                                                          // 68092
+    "武汉前沿聚联科技有限公司 (Wuhan AITZ Technology Co., Ltd.)",                                     // 68093
+    "SCM Verlagsgruppe GmbH",                                                             // 68094
+    "KuteLabs",                                                                           // 68095
+    "Sphyrna Security",                                                                   // 68096
+    "COPYRIGHT INTERNATIONAL",                                                            // 68097
+    "MG Group",                                                                           // 68098
+    "Zero Medium, LLC",                                                                   // 68099
+    "Tricarai, LLC",                                                                      // 68100
+    "Fiscalía General de Justicia del Estado de México",                                  // 68101
+    "Wolfspeed",                                                                          // 68102
+    "Provecta",                                                                           // 68103
+    "Rifa Achrinza",                                                                      // 68104
+    "SUKO KUO",                                                                           // 68105
+    "FINANCE WIKI GLOBAL LIMITED",                                                        // 68106
+    "ISP Technology",                                                                     // 68107
+    "DigitalCryptogram",                                                                  // 68108
+    "TechTies",                                                                           // 68109
+    "Wienburg GmbH",                                                                      // 68110
+    "Nextwave Broadcast B.V.",                                                            // 68111
+    "上海市数字证书认证中心有限公司（Shanghai Electronic Certification Authority Co., Ltd.）",             // 68112
+    "AuthTake",                                                                           // 68113
+    "SORIN CRM SAS",                                                                      // 68114
+    "Arbeitssaal Gatrobe e. V.",                                                          // 68115
+    "Lotus Communication Systems Inc.",                                                   // 68116
+    "Arch Systems, Inc.",                                                                 // 68117
+    "Autarq SI GmbH",                                                                     // 68118
+    "Tyree Zacharopoulos",                                                                // 68119
+    "Vollix",                                                                             // 68120
+    "BackendLab",                                                                         // 68121
+    "ANSY-L(China)",                                                                      // 68122
+    "BEXA3 INOVA SIMPLES (I.S.)",                                                         // 68123
+    "Companion Tech Solutions Co., Ltd.",                                                 // 68124
+    "Elite Technology Digital Solutions SPC",                                             // 68125
+    "Shenzhen Star Instrument Co., Ltd.",                                                 // 68126
+    "Fabio Traetta",                                                                      // 68127
+    "ANSY-L",                                                                             // 68128
+    "Ben Monypenny",                                                                      // 68129
+    "Getinge AB",                                                                         // 68130
+    "Stefan Schmidt-Egermann",                                                            // 68131
+    "Feryx",                                                                              // 68132
+    "The Shuffling Swan Holding sp. z o.o.",                                              // 68133
+    "Global Modern Telecom Solutions - Globitel",                                         // 68134
+    "Harrer Ingenieure GmbH",                                                             // 68135
+    "Phoneshift SARL",                                                                    // 68136
+    "dried-up-udon",                                                                      // 68137
+    "Fasoo AI Co., Ltd.",                                                                 // 68138
+    "CastNet, Inc.",                                                                      // 68139
+    "Steinemann Technology AG",                                                           // 68140
+    "Smiths Detection Group Limited",                                                     // 68141
+    "Cronje Global Sovereign Holdings Infrastructure & Intelligence LLC",                 // 68142
+    "Motorola Solutions (Enterprise Devices)",                                            // 68143
+    "Black Diamond Technologies",                                                         // 68144
+    "MEDContext LLC",                                                                     // 68145
+    "Autel Digital Power Co., Ltd.",                                                      // 68146
+    "Nanjing Chaohu Information Technology Co., Ltd.",                                    // 68147
+    "Ben Coremans",                                                                       // 68148
+    "Ministerium für Schule und Bildung NRW",                                             // 68149
+    "Pekao Faktoring Sp. z o.o.",                                                         // 68150
+    "Fior Group Limited",                                                                 // 68151
+    "Betsi Cadwaladr University Health Board",                                            // 68152
+    "Condutek Tecnologia e Servicos Ltda",                                                // 68153
+    "Hero EMR LLC",                                                                       // 68154
+    "LENS AUDIO",                                                                         // 68155
+    "Wuxi Mazelu Heat Exchange Technology Co., Ltd.",                                     // 68156
+    "Xperi",                                                                              // 68157
+    "MuXu IO",                                                                            // 68158
+    "Passport Financial Services Inc.",                                                   // 68159
+    "Eurojust – European Union Agency for Criminal Justice Cooperation",                  // 68160
+    "Guangzhou Mofiu Technology Co., Ltd",                                                // 68161
+    "RetiSpec Inc.",                                                                      // 68162
+    "NO1MSP LTD",                                                                         // 68163
+    "SP-COM",                                                                             // 68164
+    "SSO-LABS INC",                                                                       // 68165
+    "rsanders16 llc",                                                                     // 68166
+    "Pixelcowboys",                                                                       // 68167
+    "Septimus Johnson",                                                                   // 68168
+    "Domsjö Fabriker AB",                                                                 // 68169
+    "Övik Energi AB",                                                                     // 68170
+    "Dmitrii Rubakha",                                                                    // 68171
+    "TELUS Digital",                                                                      // 68172
+    "Steelhead Specialty Group",                                                          // 68173
+    "Niak Automation",                                                                    // 68174
+    "Drogueria TN Cosmos SA"                                                              // 68175
 };
 
 const char* global_enterprises_lookup(uint32_t value)
