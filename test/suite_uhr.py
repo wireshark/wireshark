@@ -1,6 +1,6 @@
 # Copyright 2026 Mohammad Aarif
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Synthetic UHR vectors from public reference layouts; no private captures."""
+"""Synthetic UHR vectors based on the public IEEE 802.11bn D1.5 definitions."""
 import random
 import struct
 import subprocess
@@ -30,7 +30,7 @@ def management(ies, subtype=0x80):
 
 @pytest.fixture(params=(False, True), ids=("one-pass", "two-pass"))
 def decode(cmd_tshark, tmp_path, test_env, request):
-    def run(ies, fields, layout='d1_5', subtype=0x80, frames=None, pdml=False, display_filter=None):
+    def run(ies, fields, subtype=0x80, frames=None, pdml=False, display_filter=None):
         packets = frames if frames is not None else [management(ies, subtype)]
         path = tmp_path / 'uhr.pcap'
         with path.open('wb') as out:
@@ -38,7 +38,7 @@ def decode(cmd_tshark, tmp_path, test_env, request):
             for i, packet in enumerate(packets):
                 out.write(struct.pack('<IIII', i + 1, 0, len(packet), len(packet)))
                 out.write(packet)
-        args = [cmd_tshark, '-n', '-r', str(path), '-o', 'wlan.uhr_layout:' + layout]
+        args = [cmd_tshark, '-n', '-r', str(path)]
         if request.param:
             args.append('-2')
         if display_filter:
@@ -72,32 +72,21 @@ def test_control_only_operation(decode, control, enabled):
     assert 'code not implemented' not in row[2]
 
 
-def test_explicit_legacy_selection(decode):
+def test_control_only_preserves_extra_bytes(decode):
     body = bytes.fromhex('020011223344')
-    row = decode(ie(151, body), ['wlan.uhr.operation.basic_mcs_nss',
-        'wlan.uhr.truncated'], layout='pre_d1_5')[0]
-    assert row[0].replace(':', '') == '11223344'
-    assert not row[1]
-    assert decode(ie(151, b'\0\0'), ['wlan.uhr.truncated'], layout='pre_d1_5')[0][0]
-    assert not decode(ie(151, body), ['wlan.uhr.operation.basic_mcs_nss'])[0][0]
+    row = decode(ie(151, body), ['wlan.uhr.operation.npca_ena',
+        'wlan.uhr.undecoded', 'wlan.uhr.truncated'])[0]
+    assert row[0] == '1' and row[1].replace(':', '') == '11223344' and not row[2]
 
 
-@pytest.mark.parametrize('layout', ['d1_5', 'pre_d1_5'])
-def test_npca_parameters_and_bitmap(decode, layout):
-    if layout == 'd1_5':
-        control = 0x0402
-        params = 44 | (5 << 8) | (7 << 12) | (9 << 18) | (2 << 24) | (1 << 27)
-        basic, primary, expected = b'', 'primary_chan', '44'
-    else:
-        control = 0x0202
-        params = 3 | (5 << 4) | (7 << 8) | (9 << 14) | (2 << 20) | (1 << 23)
-        basic, primary, expected = b'\0' * 4, 'primary_channel_offset', '3'
-    row = decode(ie(151, struct.pack('<H', control) + basic + struct.pack('<IH', params, 0xa5)), [
-        'wlan.uhr.npca.' + primary, 'wlan.uhr.npca.min_dur_thresh',
+def test_npca_parameters_and_bitmap(decode):
+    params = 44 | (5 << 8) | (7 << 12) | (9 << 18) | (2 << 24) | (1 << 27)
+    row = decode(ie(151, struct.pack('<HIH', 0x0402, params, 0xa5)), [
+        'wlan.uhr.npca.primary_chan', 'wlan.uhr.npca.min_dur_thresh',
         'wlan.uhr.npca.switch_delay', 'wlan.uhr.npca.switch_back_delay',
         'wlan.uhr.npca.init_qsrc', 'wlan.uhr.npca.disabled_subchannel_bitmap',
-        'wlan.uhr.truncated'], layout=layout)[0]
-    assert row[:5] == [expected, '5', '7', '9', '2']
+        'wlan.uhr.truncated'])[0]
+    assert row[:5] == ['44', '5', '7', '9', '2']
     assert int(row[5], 16) == 0xa5 and not row[6]
 
 
@@ -108,15 +97,11 @@ def test_presence_independent_of_enable(decode):
     assert row == ['0', '1', '53']
 
 
-@pytest.mark.parametrize('layout', ['d1_5', 'pre_d1_5'])
-def test_pedca_layouts(decode, layout):
-    if layout == 'd1_5':
-        body = struct.pack('<HH', 0x0804, 2 | (4 << 3) | (3 << 6) | (1 << 9) | (2 << 11) | (1 << 14))
-    else:
-        body = struct.pack('<H', 0x0404) + b'\0' * 4 + b'\x42' + struct.pack('<H', 3 | (1 << 4) | (2 << 6) | (1 << 9))
+def test_pedca_parameters(decode):
+    body = struct.pack('<HH', 0x0804, 2 | (4 << 3) | (3 << 6) | (1 << 9) | (2 << 11) | (1 << 14))
     row = decode(ie(151, body), ['wlan.uhr.pedca.' + s for s in
         ['ecwmin', 'ecwmax', 'aifsn', 'cw_ds', 'psrc_threshold', 'qsrc_threshold']] +
-        ['wlan.uhr.truncated'], layout=layout)[0]
+        ['wlan.uhr.truncated'])[0]
     assert row == ['2', '4', '3', '1', '2', '1', '']
 
 
@@ -131,11 +116,16 @@ def test_combined_optional_alignment(decode):
     assert int(row[5], 16) == 0x20 and not row[6]
 
 
-def test_legacy_duo_stops_optional_offsets(decode):
-    row = decode(ie(151, struct.pack('<H', 0x0282) + b'\0' * 10), [
-        'wlan.uhr.undecoded', 'wlan.uhr.npca.primary_channel_offset',
-        'wlan.uhr.undecoded_data'], layout='pre_d1_5')[0]
-    assert row[0] and not row[1] and row[2]
+@pytest.mark.parametrize('length', [0, 1, 2, 3, 4])
+def test_duo_then_short_npca(decode, length):
+    body = struct.pack('<HB', 0x0502, 0xa0) + b'\x35' * length
+    row = decode(ie(151, body) + ie(151, b'\0\0'), [
+        'wlan.uhr.operation.duo', 'wlan.uhr.npca.primary_chan', 'wlan.uhr.undecoded',
+        'wlan.uhr.truncated', 'wlan.uhr.operation.npca_ena'])[0]
+    assert row[0] == 'a0' and row[4] == '1,0'
+    assert row[1] == ('53' if length == 4 else '')
+    assert row[2].replace(':', '') == ('35' * length if length < 4 else '')
+    assert bool(row[3]) == (length < 4)
 
 
 @pytest.mark.parametrize('subtype', [0x80, 0x50, 0x10, 0x30, 0x00, 0x40])
@@ -146,12 +136,11 @@ def test_capabilities_management_subtypes(decode, subtype):
     assert row == ['1', '1', '1', '']
 
 
-@pytest.mark.parametrize('layout', ['d1_5', 'pre_d1_5'])
-def test_dbe_capability_maps(decode, layout):
+def test_dbe_capability_maps(decode):
     body = bytes.fromhex('000400000000') + b'\0' * 5
-    body += bytes.fromhex('1b0709112233e544556610' if layout == 'd1_5' else '1b112233445566')
+    body += bytes.fromhex('1b0709112233e544556610')
     row = decode(ie(152, body), ['wlan.uhr.capabilities.dbe.eht_mcs_nss_160',
-        'wlan.uhr.capabilities.dbe.eht_mcs_nss_320', 'wlan.uhr.truncated'], layout=layout)[0]
+        'wlan.uhr.capabilities.dbe.eht_mcs_nss_320', 'wlan.uhr.truncated'])[0]
     assert row[0].replace(':', '') == '112233'
     assert row[1].replace(':', '') == '445566' and not row[2]
 
@@ -163,12 +152,10 @@ def test_non_ap_dbe_support_has_no_ap_tail(decode):
     assert row == ['1', '', '']
 
 
-@pytest.mark.parametrize('layout,byte4,expected', [
-    ('d1_5', 0x10, '1'), ('d1_5', 4, '0'),
-    ('pre_d1_5', 4, '1'), ('pre_d1_5', 0x10, '0')])
-def test_draft_specific_mac_masks(decode, layout, byte4, expected):
+@pytest.mark.parametrize('byte4,expected', [(0x10, '1'), (4, '0')])
+def test_bounded_ess_mask(decode, byte4, expected):
     assert decode(ie(152, bytes((0, 0, 0, 0, byte4, 0)) + b'\0' * 5), [
-        'wlan.uhr.capabilities.mac.bounded_ess'], layout=layout)[0] == [expected]
+        'wlan.uhr.capabilities.mac.bounded_ess'])[0] == [expected]
 
 
 @pytest.mark.parametrize('extension,body', [
@@ -257,12 +244,11 @@ def test_reserved_control_preserves_tail(decode):
     assert row[0] and not row[1] and row[2]
 
 
-@pytest.mark.parametrize('layout', ['d1_5', 'pre_d1_5'])
-def test_deterministic_mutations(decode, layout):
+def test_deterministic_mutations(decode):
     rng = random.Random(80211)
     frames = [management(ie(ext, bytes(rng.randrange(256) for _ in range(rng.randrange(40)))))
               for ext in [151, 152, 154, 157] for _ in range(64)]
-    rows = decode(b'', ['frame.number', '_ws.expert.message'], layout=layout, frames=frames)
+    rows = decode(b'', ['frame.number', '_ws.expert.message'], frames=frames)
     assert len(rows) == 256
     assert all('Dissector bug' not in row[1] for row in rows)
 
@@ -286,13 +272,9 @@ def test_action_type_labels(decode, action, type_code, label):
     assert label in field.get('showname')
 
 
-@pytest.mark.parametrize('layout', ['d1_5', 'pre_d1_5'])
-def test_native_npca_bitfield_display(decode, layout):
-    if layout == 'd1_5':
-        body = struct.pack('<HI', 0x0402, 7 << 12)
-    else:
-        body = struct.pack('<H', 0x0202) + b'\0' * 4 + struct.pack('<I', 7 << 8)
-    tree = decode(ie(151, body), [], layout=layout, pdml=True)
+def test_native_npca_bitfield_display(decode):
+    body = struct.pack('<HI', 0x0402, 7 << 12)
+    tree = decode(ie(151, body), [], pdml=True)
     field = tree.find(".//field[@name='wlan.uhr.npca.switch_delay']")
     assert field is not None
     assert field.get('show') == '7'
@@ -300,11 +282,20 @@ def test_native_npca_bitfield_display(decode, layout):
     assert ' = ' in field.get('showname')
 
 
-@pytest.mark.parametrize('layout,control', [('d1_5', 0x0100), ('pre_d1_5', 0x0080)])
-def test_shared_filter_names_for_legacy_masks(decode, layout, control):
-    basic = b'\0' * 4 if layout == 'pre_d1_5' else b''
-    body = struct.pack('<H', control) + basic + b'\0'
-    assert decode(ie(151, body), ['frame.number'], layout=layout,
-                  display_filter='wlan.uhr.operation.duo_pres == 1') == [['1']]
-    assert decode(ie(151, b'\0\0' + basic), ['frame.number'], layout=layout,
-                  display_filter='wlan.uhr.operation.duo_pres == 1') == []
+@pytest.mark.parametrize('control,expected', [(0x0100, [['1']]), (0x0080, []), (0, [])])
+def test_duo_presence_filter(decode, control, expected):
+    body = struct.pack('<H', control) + (b'\0' if control == 0x0100 else b'')
+    assert decode(ie(151, body), ['frame.number'],
+                  display_filter='wlan.uhr.operation.duo_pres == 1') == expected
+
+
+@pytest.mark.parametrize('length', range(8))
+def test_dbe_bandwidth_boundaries(decode, length):
+    body = bytes.fromhex('000400000000') + b'\0' * 5 + bytes.fromhex('180709')
+    tail = bytes.fromhex('112233e544556610')[:length]
+    row = decode(ie(152, body + tail) + ie(151, b'\x02\0'), [
+        'wlan.uhr.capabilities.dbe.eht_mcs_nss_160', 'wlan.uhr.capabilities.dbe.eht_mcs_nss_320',
+        'wlan.uhr.undecoded', 'wlan.uhr.truncated', 'wlan.uhr.operation.npca_ena'])[0]
+    assert row[0].replace(':', '') == ('112233' if length >= 4 else '')
+    assert not row[1] and row[3] and row[4] == '1'
+    assert row[2].replace(':', '') == tail[length - length % 4:].hex()
