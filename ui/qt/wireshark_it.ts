@@ -103,6 +103,10 @@
         <translation>Nome:</translation>
     </message>
     <message>
+        <source>Apply</source>
+        <translation type="unfinished">Applica</translation>
+    </message>
+    <message>
         <source>Can&apos;t assign %1 to %2.</source>
         <translation>Impossibile assegnare %1 a %2.</translation>
     </message>
@@ -637,6 +641,10 @@
     <message>
         <source>Results filter:</source>
         <translation>Filtro risultati:</translation>
+    </message>
+    <message>
+        <source>Filter results</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -2975,8 +2983,9 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nell&apos;elenco dei nomi di campo.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Cerca:</translation>
+        <source>Search fields</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Cerca:</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3076,8 +3085,12 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Finestra</translation>
     </message>
     <message>
+        <source>Search dissector tables</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search:</source>
-        <translation>Cerca:</translation>
+        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3272,8 +3285,9 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>&lt;small&gt;&lt;i&gt;La disabilitazione di un protocollo impedisce che i protocolli di livello più alto siano visualizzati&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Cerca:</translation>
+        <source>Search protocols</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Cerca:</translation>
     </message>
     <message>
         <source>in</source>
@@ -3507,12 +3521,16 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Raggruppa per riepilogo</translation>
     </message>
     <message>
+        <source>Search expert information</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search expert summaries.</source>
         <translation>Cerca riepiloghi per esperti.</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cerca:</translation>
+        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -3702,6 +3720,10 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Finestra</translation>
     </message>
     <message>
+        <source>Filter objects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Content Type:</source>
         <translation>Tipo di contenuto:</translation>
     </message>
@@ -3751,7 +3773,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile visualizzare l&apos;anteprima per gli oggetti con questo contenuto (%1). Salva l&apos;oggetto per aprirlo.</translation>
     </message>
     <message>
         <source>Save Object As…</source>
@@ -3759,11 +3781,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Unable to create a temporary directory for the preview.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile creare una cartella temporanea per l&apos;anteprima. </translation>
     </message>
     <message>
         <source>Unable to write the preview file: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile scrivere il file di anteprima: %1</translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -3814,6 +3836,13 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Export PDUs</source>
         <translation>Esporta PDU</translation>
+    </message>
+</context>
+<context>
+    <name>ExtArgMultiSelect</name>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4193,6 +4222,14 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Digita un commento per il pulsante di filtro</translation>
     </message>
     <message>
+        <source>Add</source>
+        <translation type="unfinished">Aggiungi</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished">Salva</translation>
+    </message>
+    <message>
         <source>Missing label.</source>
         <translation>Etichetta mancante.</translation>
     </message>
@@ -4263,11 +4300,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <name>FindLineEdit</name>
     <message>
         <source>Textual Find</source>
-        <translation>Trova testuale</translation>
+        <translation type="vanished">Trova testuale</translation>
     </message>
     <message>
         <source>Regular Expression Find</source>
-        <translation>Trova con espressione regolare</translation>
+        <translation type="vanished">Trova con espressione regolare</translation>
     </message>
 </context>
 <context>
@@ -4570,7 +4607,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Trova espressione regolare:</translation>
+        <translation type="vanished">Trova espressione regolare:</translation>
     </message>
     <message>
         <source>No capture file.</source>
@@ -4664,15 +4701,15 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Find:</source>
-        <translation>Trova:</translation>
+        <translation type="vanished">Trova:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Distingui maiuscole</translation>
+        <translation type="vanished">Distingui maiuscole</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Trova &amp;successivo</translation>
+        <translation type="vanished">Trova &amp;successivo</translation>
     </message>
 </context>
 <context>
@@ -4870,11 +4907,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Digita del testo o un&apos;espressione regolare. Sarà evidenziato sopra.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Digita del testo o un&apos;espressione regolare. Sarà evidenziato sopra.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Highlight:</source>
-        <translation>Evidenzia:</translation>
+        <translation type="vanished">Evidenzia:</translation>
     </message>
 </context>
 <context>
@@ -6384,39 +6421,49 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <name>InPacketFindBar</name>
     <message>
         <source>String</source>
-        <translation>Stringa</translation>
+        <translation type="vanished">Stringa</translation>
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Espressione regolare</translation>
+        <translation type="vanished">Espressione regolare</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Distingui maiuscole</translation>
+        <translation type="vanished">Distingui maiuscole</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation>Trova</translation>
+        <translation type="vanished">Trova</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Annulla</translation>
-    </message>
-    <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">Pattern non valido</translation>
-    </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">nessuna corrispondenza</translation>
+        <translation type="vanished">Annulla</translation>
     </message>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation type="vanished">Non trovato</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation>%1 di %2</translation>
+        <translation type="vanished">%1 di %2</translation>
+    </message>
+</context>
+<context>
+    <name>InPacketSearch</name>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished">Non trovato</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform>%n corrispondenza</numerusform>
+            <numerusform>%n corrispondenze</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 di %2</translation>
     </message>
 </context>
 <context>
@@ -8737,19 +8784,23 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     <name>LuaDebuggerFindFrame</name>
     <message>
         <source>Find:</source>
-        <translation>Trova:</translation>
+        <translation type="vanished">Trova:</translation>
     </message>
     <message>
         <source>Find Next</source>
-        <translation>Trova successivo</translation>
+        <translation type="vanished">Trova successivo</translation>
     </message>
     <message>
         <source>Find Previous</source>
-        <translation>Trova precedente</translation>
+        <translation type="vanished">Trova precedente</translation>
     </message>
     <message>
         <source>Replace:</source>
-        <translation>Sostituisci:</translation>
+        <translation type="vanished">Sostituisci:</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Replace</source>
@@ -8761,7 +8812,19 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>Close</source>
-        <translation>Chiudi</translation>
+        <translation type="vanished">Chiudi</translation>
+    </message>
+    <message>
+        <source>Replace with</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide replace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show replace</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -8806,7 +8869,7 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     <message numerus="yes">
         <source>Watch expression is too long (maximum %Ln characters).</source>
         <translation>
-            <numerusform>L&apos;espressione di monitoraggio è troppo lunga (massimo %Ln caratteri).</numerusform>
+            <numerusform>L&apos;espressione di monitoraggio è troppo lunga (massimo %Ln carattere).</numerusform>
             <numerusform>L&apos;espressione di monitoraggio è troppo lunga (massimo %Ln caratteri).</numerusform>
         </translation>
     </message>
@@ -9379,28 +9442,36 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
         <translation>Installa / Attiva / Tempo di dismissione | Frame</translation>
     </message>
     <message>
+        <source>Auto refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Update the analysis as new packets are captured.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Font…</source>
-        <translation>Carattere…</translation>
+        <translation type="vanished">Carattere…</translation>
     </message>
     <message>
         <source>Choose the font and size for this dialog.</source>
-        <translation>Scegli il carattere e la dimensione per questa finestra.</translation>
+        <translation type="vanished">Scegli il carattere e la dimensione per questa finestra.</translation>
     </message>
     <message>
         <source>Refresh</source>
-        <translation>Aggiorna</translation>
+        <translation type="vanished">Aggiorna</translation>
     </message>
     <message>
         <source>Auto Refresh</source>
-        <translation>Aggiornamento automatico</translation>
+        <translation type="vanished">Aggiornamento automatico</translation>
     </message>
     <message>
         <source>Re-run the analysis as new packets are captured.</source>
-        <translation>Esegui nuovamente l&apos;analisi man mano che vengono acquisiti nuovi pacchetti.</translation>
+        <translation type="vanished">Esegui nuovamente l&apos;analisi man mano che vengono acquisiti nuovi pacchetti.</translation>
     </message>
     <message>
         <source>MKA Connectivity Associations Font</source>
-        <translation>Carattere associazioni di connettività MKA</translation>
+        <translation type="vanished">Carattere associazioni di connettività MKA</translation>
     </message>
     <message>
         <source>&lt;CKN not in table&gt;</source>
@@ -9630,101 +9701,114 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     <name>OranPowerStatisticsDialog</name>
     <message>
         <source>O-RAN Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistiche O-RAN</translation>
     </message>
     <message>
         <source>Include all-zero packets in power averages</source>
-        <translation type="unfinished"></translation>
+        <translation>Includi i pacchetti composti solo da zeri nelle medie di potenza</translation>
     </message>
     <message>
         <source>Plane</source>
-        <translation type="unfinished"></translation>
+        <translation>Piano</translation>
     </message>
     <message>
         <source>Eaxc ID</source>
-        <translation type="unfinished"></translation>
+        <translation>Eaxc ID</translation>
     </message>
     <message>
         <source>Direction</source>
-        <translation type="unfinished"></translation>
+        <translation>Direzione</translation>
     </message>
     <message>
         <source>Frames</source>
-        <translation type="unfinished"></translation>
+        <translation>Frame</translation>
     </message>
     <message>
         <source>PDU Size
 (average)</source>
-        <translation type="unfinished"></translation>
+        <translation>Dimensione PDU
+(media)</translation>
     </message>
     <message>
         <source>PDU Size
 (Min)</source>
-        <translation type="unfinished"></translation>
+        <translation>Dimensione PDU
+(Min)</translation>
     </message>
     <message>
         <source>PDU Size
 (Max)</source>
-        <translation type="unfinished"></translation>
+        <translation>Dimensione PDU
+(Max)</translation>
     </message>
     <message>
         <source>Num PRB
 (average)</source>
-        <translation type="unfinished"></translation>
+        <translation>Num PRB
+(media)</translation>
     </message>
     <message>
         <source>Num PRB
 (Min)</source>
-        <translation type="unfinished"></translation>
+        <translation>Num PRB
+(Min)</translation>
     </message>
     <message>
         <source>Num PRB
 (Max)</source>
-        <translation type="unfinished"></translation>
+        <translation>Num PRB
+(Max)</translation>
     </message>
     <message>
         <source>Average
 Power
 (dBFS)</source>
-        <translation type="unfinished"></translation>
+        <translation>Potenza
+media
+(dBFS)</translation>
     </message>
     <message>
         <source>Min Power
 (dBFS)</source>
-        <translation type="unfinished"></translation>
+        <translation>Potenza min
+(dBFS)</translation>
     </message>
     <message>
         <source>Max Power
 (dBFS)</source>
-        <translation type="unfinished"></translation>
+        <translation>Potenza max
+(dBFS)</translation>
     </message>
     <message>
         <source>PAPR
 (dB)</source>
-        <translation type="unfinished"></translation>
+        <translation>PAPR
+(dB)</translation>
     </message>
     <message>
         <source>Min PAPR
 (dB)</source>
-        <translation type="unfinished"></translation>
+        <translation>Min PAPR
+(dB)</translation>
     </message>
     <message>
         <source>Max PAPR
 (dB)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max PAPR
+(dB)</translation>
     </message>
     <message>
         <source>O-RAN Statistics (%1 flows, %2 frames)</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistiche O-RAN (%1 flussi, %2 frame)</translation>
     </message>
     <message>
         <source>Invalid Read Filter</source>
-        <translation type="unfinished">Filtro di lettura non valido</translation>
+        <translation>Filtro di lettura non valido</translation>
     </message>
     <message>
         <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
 (%2).</source>
-        <translation type="unfinished">L&apos;espressione &quot;%1&quot; non è un filtro di lettura valido.
+        <translation>L&apos;espressione di filtro &quot;%1&quot; non è un filtro di lettura valido.
 (%2).</translation>
     </message>
 </context>
@@ -9732,95 +9816,102 @@ Power
     <name>OranStatStatisticsDialog</name>
     <message>
         <source>O-RAN Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistiche O-RAN</translation>
     </message>
     <message>
         <source>Plane</source>
-        <translation type="unfinished"></translation>
+        <translation>Piano</translation>
     </message>
     <message>
         <source>Eaxc ID</source>
-        <translation type="unfinished"></translation>
+        <translation>Eaxc ID</translation>
     </message>
     <message>
         <source>Direction</source>
-        <translation type="unfinished"></translation>
+        <translation>Direzione</translation>
     </message>
     <message>
         <source>Frames</source>
-        <translation type="unfinished"></translation>
+        <translation>Frame</translation>
     </message>
     <message>
         <source>Largest
 PDU</source>
-        <translation type="unfinished"></translation>
+        <translation>PDU più 
+grande</translation>
     </message>
     <message>
         <source>Section
 Types</source>
-        <translation type="unfinished"></translation>
+        <translation>Tipi di
+sezione</translation>
     </message>
     <message>
         <source>Section
 IDs</source>
-        <translation type="unfinished"></translation>
+        <translation>ID di
+sezione</translation>
     </message>
     <message>
         <source>Extensions</source>
-        <translation type="unfinished"></translation>
+        <translation>Estensioni</translation>
     </message>
     <message>
         <source>Beams</source>
-        <translation type="unfinished"></translation>
+        <translation>Fasci</translation>
     </message>
     <message>
         <source>Highest
 Slot</source>
-        <translation type="unfinished"></translation>
+        <translation>Slot più
+alto</translation>
     </message>
     <message>
         <source>Missing
 SNs</source>
-        <translation type="unfinished"></translation>
+        <translation>SN
+mancanti</translation>
     </message>
     <message>
         <source>PRBs</source>
-        <translation type="unfinished"></translation>
+        <translation>PRB</translation>
     </message>
     <message>
         <source>Zero PRBS</source>
-        <translation type="unfinished"></translation>
+        <translation>PBRS a zero</translation>
     </message>
     <message>
         <source>REs</source>
-        <translation type="unfinished"></translation>
+        <translation>REs</translation>
     </message>
     <message>
         <source>Zero-REs</source>
-        <translation type="unfinished"></translation>
+        <translation>RE a zero</translation>
     </message>
     <message>
         <source>Compression
 Method</source>
-        <translation type="unfinished"></translation>
+        <translation>Metodi di
+compressione</translation>
     </message>
     <message>
         <source>Compression
 Width</source>
-        <translation type="unfinished"></translation>
+        <translation>Larghezza di
+compressione</translation>
     </message>
     <message>
         <source>O-RAN Statistics (%1 flows, %2 frames)</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistiche O-RAN (%1 flussi, %2 frame)</translation>
     </message>
     <message>
         <source>Invalid Read Filter</source>
-        <translation type="unfinished">Filtro di lettura non valido</translation>
+        <translation>Filtro di lettura non valido</translation>
     </message>
     <message>
         <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
 (%2).</source>
-        <translation type="unfinished">L&apos;espressione &quot;%1&quot; non è un filtro di lettura valido.
+        <translation>L&apos;espressione di filtro &quot;%1&quot; non è un filtro di lettura valido.
 (%2).</translation>
     </message>
 </context>
@@ -9901,20 +9992,33 @@ Width</source>
         <translation>&lt;small&gt;&lt;i&gt;&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Find in Packet</source>
-        <translation>Trova nel pacchetto</translation>
+        <source>Show packet bytes</source>
+        <oldsource>Find in Packet</oldsource>
+        <translation type="unfinished">Trova nel pacchetto</translation>
     </message>
     <message>
         <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation>Trova nell&apos;albero dei dettagli del pacchetto (Ctrl+Alt+F)</translation>
-    </message>
-    <message>
-        <source>Show packet bytes</source>
-        <translation>Mostra byte del pacchetto</translation>
+        <translation type="vanished">Trova nell&apos;albero dei dettagli del pacchetto (Ctrl+Alt+F)</translation>
     </message>
     <message>
         <source>Layout:</source>
         <translation>Disposizione:</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Find in &amp;Packet</source>
@@ -9922,11 +10026,27 @@ Width</source>
     </message>
     <message>
         <source>Find in the packet details tree (%1)</source>
-        <translation>Trova nell&apos;albero dei dettagli del pacchetto (%1)</translation>
+        <translation type="vanished">Trova nell&apos;albero dei dettagli del pacchetto (%1)</translation>
     </message>
     <message>
         <source>Packet %1</source>
         <translation>Pacchetto %1</translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Trova</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished">Espressione regolare non valida: %1</translation>
     </message>
     <message>
         <source>[%1 closed] </source>
@@ -10222,7 +10342,7 @@ Width</source>
     <message numerus="yes">
         <source>At most %Ln rows can be pinned.</source>
         <translation>
-            <numerusform>È possibile fissare al massimo %Ln righe.</numerusform>
+            <numerusform>È possibile fissare al massimo %Ln riga.</numerusform>
             <numerusform>È possibile fissare al massimo %Ln righe.</numerusform>
         </translation>
     </message>
@@ -11004,6 +11124,14 @@ Width</source>
 <context>
     <name>PreferencesDialog</name>
     <message>
+        <source>Search page names, settings and their descriptions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search preferences</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Preference pages</source>
         <translation>Pagine delle preferenze</translation>
     </message>
@@ -11024,12 +11152,16 @@ Width</source>
         <translation>Pagina attuale delle preferenze</translation>
     </message>
     <message>
+        <source>Search results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Advanced</source>
         <translation>Avanzate</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cerca:</translation>
+        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -11052,6 +11184,24 @@ Width</source>
         <translation>
             <numerusform>Copia riga</numerusform>
             <numerusform>Copia righe</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No preferences match. Check the spelling or try fewer words.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln page(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln setting(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
 </context>
@@ -11822,6 +11972,10 @@ Width</source>
     <message>
         <source>[no capture file]</source>
         <translation>[nessun file di cattura]</translation>
+    </message>
+    <message>
+        <source>Was </source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversation</source>
@@ -14719,16 +14873,44 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
         <translation>Frame</translation>
     </message>
     <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nella colonna delle informazioni dell&apos;elenco dei pacchetti (pannello di riepilogo), le etichette dei pacchetti visualizzati (pannello con la vista ad albero) o i dati del pacchetto convertiti in ASCII (pannello con la vista in esadecimale).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nella colonna delle informazioni dell&apos;elenco dei pacchetti (pannello di riepilogo), le etichette dei pacchetti visualizzati (pannello con la vista ad albero) o i dati del pacchetto convertiti in ASCII (pannello con la vista in esadecimale).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Packet list</source>
         <translation>Elenco dei pacchetti</translation>
     </message>
     <message>
+        <source>Search the Info column of the packet list (summary pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Packet details</source>
         <translation>Dettagli del pacchetto</translation>
+    </message>
+    <message>
+        <source>Search the decoded packet display labels (tree view pane).</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Packet bytes</source>
@@ -14736,15 +14918,15 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Opzioni:&lt;/b&gt;</translation>
+        <translation type="vanished">&lt;b&gt;Opzioni:&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca le stringhe che contengono i caratteri ridotti (UTF-8 e ASCII) o allargati (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca le stringhe che contengono i caratteri ridotti (UTF-8 e ASCII) o allargati (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Narrow &amp; Wide</source>
-        <translation>Ridotti o allargati</translation>
+        <translation type="vanished">Ridotti o allargati</translation>
     </message>
     <message>
         <source>Narrow (UTF-8 / ASCII)</source>
@@ -14756,15 +14938,15 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Distingui maiuscole</translation>
+        <translation type="vanished">Distingui maiuscole</translation>
     </message>
     <message>
         <source>Backwards</source>
-        <translation>Indietro</translation>
+        <translation type="vanished">Indietro</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca un&apos;occorrenza successiva nel pacchetto corrente prima di passare al pacchetto successivo.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca un&apos;occorrenza successiva nel pacchetto corrente prima di passare al pacchetto successivo.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Multiple occurrences</source>
@@ -14772,16 +14954,16 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Search the selected packet details tree</source>
-        <translation>Cerca nell&apos;albero dei dettagli del pacchetto selezionato</translation>
+        <translation type="vanished">Cerca nell&apos;albero dei dettagli del pacchetto selezionato</translation>
     </message>
     <message>
         <source>Find in selected Packet</source>
-        <translation>Trova nel pacchetto selezionato</translation>
+        <translation type="vanished">Trova nel pacchetto selezionato</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nei dati utilizzando la sintassi dei filtri di visualizzazione (ad es. ip.addr==10.1.1.1), una stringa esadecimale (ad es. fffffda5) o una stringa semplice (ad es. Mia Stringa) o un&apos;espressione regolare (ad es. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nei dati utilizzando la sintassi dei filtri di visualizzazione (ad es. ip.addr==10.1.1.1), una stringa esadecimale (ad es. fffffda5) o una stringa semplice (ad es. Mia Stringa) o un&apos;espressione regolare (ad es. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14797,7 +14979,7 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Espressione regolare</translation>
+        <translation type="vanished">Espressione regolare</translation>
     </message>
     <message>
         <source>Find</source>
@@ -14805,7 +14987,7 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Annulla</translation>
+        <translation type="vanished">Annulla</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -14817,11 +14999,87 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
-        <translation>Cerca una stringa di testo semplice nell&apos;albero dei dettagli del pacchetto attuale (ad es., Mia stringa).</translation>
+        <translation type="vanished">Cerca una stringa di testo semplice nell&apos;albero dei dettagli del pacchetto attuale (ad es., Mia stringa).</translation>
     </message>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
-        <translation>Cerca utilizzando un&apos;espressione regolare nell&apos;albero dei dettagli del pacchetto attuale (ad es., colou?r).</translation>
+        <translation type="vanished">Cerca utilizzando un&apos;espressione regolare nell&apos;albero dei dettagli del pacchetto attuale (ad es., colou?r).</translation>
+    </message>
+    <message>
+        <source>Search the ASCII-converted packet data (hex view pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a hexadecimal string (e.g. fffffda5).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a plain string (e.g. My String), or a regular expression (e.g. colou?r) when Regular expression is on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Character set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Narrow &amp;&amp; Wide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a subsequent occurrence in the current packet before advancing to the next packet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find in selected packet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the selected packet details tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search in: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a hex value %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a regular expression %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a string %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>That filter doesn&apos;t test anything.</source>
@@ -14869,42 +15127,34 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation>Non trovato</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 di %2</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
+        <translation>%1 di %2</translation>
     </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>La funzione &quot;Trova nel pacchetto&quot; supporta solo la ricerca di stringhe ed espressioni regolari.</translation>
     </message>
     <message>
-        <source>[no matches] %1</source>
-        <translation type="vanished">[nessuna corrispondenza] %1</translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="vanished">Nessun %1 trovato.</translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
-        <translation type="vanished">[%1 di %2]</translation>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished">Espressione regolare non valida: %1</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
-        <translation>Cerca una stringa/un carattere di testo semplice nell&apos;albero dei dettagli del pacchetto attuale (ad es., &apos;flag&apos; o &apos;f&apos;).</translation>
+        <translation type="vanished">Cerca una stringa/un carattere di testo semplice nell&apos;albero dei dettagli del pacchetto attuale (ad es., &apos;flag&apos; o &apos;f&apos;).</translation>
     </message>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation>Effettua la ricerca utilizzando un&apos;espressione regolare nell&apos;albero dei dettagli del pacchetto attuale (ad es., &apos;d&apos;).</translation>
+        <translation type="vanished">Effettua la ricerca utilizzando un&apos;espressione regolare nell&apos;albero dei dettagli del pacchetto attuale (ad es., &apos;d&apos;).</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation>
+            <numerusform>%n corrispondenza</numerusform>
+            <numerusform>%n corrispondenze</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -15330,15 +15580,15 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Find:</source>
-        <translation>Trova:</translation>
+        <translation type="vanished">Trova:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Distingui maiuscole</translation>
+        <translation type="vanished">Distingui maiuscole</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Trova &amp;successivo</translation>
+        <translation type="vanished">Trova &amp;successivo</translation>
     </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
@@ -15460,7 +15710,7 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Trova espressione regolare:</translation>
+        <translation type="vanished">Trova espressione regolare:</translation>
     </message>
 </context>
 <context>
@@ -15590,12 +15840,16 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
         <translation>Finestra</translation>
     </message>
     <message>
+        <source>Search protocols and fields</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nell&apos;elenco dei nomi di campo.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nell&apos;elenco dei nomi di campo.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cerca:</translation>
+        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -16634,6 +16888,38 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     <name>TextFinder</name>
     <message>
         <source>Invalid regular expression: %1</source>
+        <translation>Espressione regolare non valida: %1</translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match whole word</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Trova</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -16641,17 +16927,17 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     <name>TextMatchCount</name>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation>Non trovato</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 di %2</translation>
+        <translation>%1 di %2</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n corrispondenza</numerusform>
+            <numerusform>%n corrispondenze</numerusform>
         </translation>
     </message>
 </context>
@@ -20269,7 +20555,7 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>&amp;O-RAN</source>
-        <translation type="unfinished"></translation>
+        <translation>&amp;O-RAN</translation>
     </message>
     <message>
         <source>&amp;Wireless</source>
@@ -20485,19 +20771,19 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>FH CUS &amp;Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>&amp;Statistiche FH CUS</translation>
     </message>
     <message>
         <source>O-RAN statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistiche O-RAN</translation>
     </message>
     <message>
         <source>FH CUS &amp;Power Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistiche di &amp;potenza FH CUS</translation>
     </message>
     <message>
         <source>O-RAN Power statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>Statistiche di potenza O-RAN</translation>
     </message>
     <message>
         <source>E2AP</source>

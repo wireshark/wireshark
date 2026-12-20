@@ -102,6 +102,10 @@
         <translation>Nama:</translation>
     </message>
     <message>
+        <source>Apply</source>
+        <translation type="unfinished">Terapkan</translation>
+    </message>
+    <message>
         <source>Can&apos;t assign %1 to %2.</source>
         <translation>Tak bisa menugaskan %1 ke %2.</translation>
     </message>
@@ -636,6 +640,10 @@
     <message>
         <source>Results filter:</source>
         <translation>Filter hasil:</translation>
+    </message>
+    <message>
+        <source>Filter results</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -2956,8 +2964,9 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cari pada daftar nama ruas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Cari:</translation>
+        <source>Search fields</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Cari:</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3057,8 +3066,12 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Dialog</translation>
     </message>
     <message>
+        <source>Search dissector tables</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search:</source>
-        <translation>Cari:</translation>
+        <translation type="vanished">Cari:</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3253,8 +3266,9 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>&lt;small&gt;&lt;i&gt;Menonaktifkan suatu protokol mencegah protokol lapis lebih tinggi ditampilkan&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Cari:</translation>
+        <source>Search protocols</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Cari:</translation>
     </message>
     <message>
         <source>in</source>
@@ -3488,12 +3502,16 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Kelompokkan menurut ringkasan</translation>
     </message>
     <message>
+        <source>Search expert information</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search expert summaries.</source>
         <translation>Cari ringkasan pakar.</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cari:</translation>
+        <translation type="vanished">Cari:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -3683,6 +3701,10 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Dialog</translation>
     </message>
     <message>
+        <source>Filter objects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Content Type:</source>
         <translation>Tipe Isi:</translation>
     </message>
@@ -3795,6 +3817,13 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <message>
         <source>Export PDUs</source>
         <translation>Ekspor PDU</translation>
+    </message>
+</context>
+<context>
+    <name>ExtArgMultiSelect</name>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4173,6 +4202,14 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
         <translation>Masukkan suatu komentar untuk tombol filter</translation>
     </message>
     <message>
+        <source>Add</source>
+        <translation type="unfinished">Tambah</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished">Simpan</translation>
+    </message>
+    <message>
         <source>Missing label.</source>
         <translation>Kurang label.</translation>
     </message>
@@ -4243,11 +4280,11 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <name>FindLineEdit</name>
     <message>
         <source>Textual Find</source>
-        <translation>Pencarian Tekstual</translation>
+        <translation type="vanished">Pencarian Tekstual</translation>
     </message>
     <message>
         <source>Regular Expression Find</source>
-        <translation>Pencarian Ekspresi Reguler</translation>
+        <translation type="vanished">Pencarian Ekspresi Reguler</translation>
     </message>
 </context>
 <context>
@@ -4545,7 +4582,7 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Cari Regex:</translation>
+        <translation type="vanished">Cari Regex:</translation>
     </message>
     <message>
         <source>No capture file.</source>
@@ -4637,15 +4674,15 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>Find:</source>
-        <translation>Cari:</translation>
+        <translation type="vanished">Cari:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Peka huruf besar kecil</translation>
+        <translation type="vanished">Peka huruf besar kecil</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Cari Sela&amp;njutnya</translation>
+        <translation type="vanished">Cari Sela&amp;njutnya</translation>
     </message>
 </context>
 <context>
@@ -4843,11 +4880,11 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Masukkan teks atau ekspresi reguler. Itu akan disorot di atas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Masukkan teks atau ekspresi reguler. Itu akan disorot di atas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Highlight:</source>
-        <translation>Penyorotan:</translation>
+        <translation type="vanished">Penyorotan:</translation>
     </message>
 </context>
 <context>
@@ -6322,39 +6359,44 @@ Relatif ke acuan: t/t (di luar rentang acuan)</translation>
     <name>InPacketFindBar</name>
     <message>
         <source>String</source>
-        <translation>String</translation>
+        <translation type="vanished">String</translation>
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Ekspresi Reguler</translation>
+        <translation type="vanished">Ekspresi Reguler</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Peka huruf besar kecil</translation>
+        <translation type="vanished">Peka huruf besar kecil</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation>Cari</translation>
+        <translation type="vanished">Cari</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Batal</translation>
+        <translation type="vanished">Batal</translation>
     </message>
     <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">Pola tidak valid</translation>
+        <source>%1 of %2</source>
+        <translation type="vanished">%1 dari %2</translation>
     </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">tidak ada yang cocok</translation>
-    </message>
+</context>
+<context>
+    <name>InPacketSearch</name>
     <message>
         <source>Not found</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
         <source>%1 of %2</source>
-        <translation>%1 dari %2</translation>
+        <translation type="unfinished">%1 dari %2</translation>
     </message>
 </context>
 <context>
@@ -8651,19 +8693,23 @@ on an existing breakpoint, toggle its active state</source>
     <name>LuaDebuggerFindFrame</name>
     <message>
         <source>Find:</source>
-        <translation>Cari:</translation>
+        <translation type="vanished">Cari:</translation>
     </message>
     <message>
         <source>Find Next</source>
-        <translation>Cari Selanjutnya</translation>
+        <translation type="vanished">Cari Selanjutnya</translation>
     </message>
     <message>
         <source>Find Previous</source>
-        <translation>Cari Sebelumnya</translation>
+        <translation type="vanished">Cari Sebelumnya</translation>
     </message>
     <message>
         <source>Replace:</source>
-        <translation>Gantikan:</translation>
+        <translation type="vanished">Gantikan:</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Replace</source>
@@ -8675,7 +8721,19 @@ on an existing breakpoint, toggle its active state</source>
     </message>
     <message>
         <source>Close</source>
-        <translation>Tutup</translation>
+        <translation type="vanished">Tutup</translation>
+    </message>
+    <message>
+        <source>Replace with</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide replace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show replace</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -9287,28 +9345,36 @@ on an existing breakpoint, toggle its active state</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Auto refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Update the analysis as new packets are captured.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Font…</source>
-        <translation>Font…</translation>
+        <translation type="vanished">Font…</translation>
     </message>
     <message>
         <source>Choose the font and size for this dialog.</source>
-        <translation>Pilih font dan ukuran bagi dialog ini.</translation>
+        <translation type="vanished">Pilih font dan ukuran bagi dialog ini.</translation>
     </message>
     <message>
         <source>Refresh</source>
-        <translation>Segarkan</translation>
+        <translation type="vanished">Segarkan</translation>
     </message>
     <message>
         <source>Auto Refresh</source>
-        <translation>Segarkan Otomatis</translation>
+        <translation type="vanished">Segarkan Otomatis</translation>
     </message>
     <message>
         <source>Re-run the analysis as new packets are captured.</source>
-        <translation>Jalankan ulang analisis ketika paket baru telah ditangkap.</translation>
+        <translation type="vanished">Jalankan ulang analisis ketika paket baru telah ditangkap.</translation>
     </message>
     <message>
         <source>MKA Connectivity Associations Font</source>
-        <translation>Font Asosiasi Konektivitas MKA</translation>
+        <translation type="vanished">Font Asosiasi Konektivitas MKA</translation>
     </message>
     <message>
         <source>&lt;CKN not in table&gt;</source>
@@ -9809,32 +9875,53 @@ Width</source>
         <translation>&lt;small&gt;&lt;i&gt;&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Find in Packet</source>
-        <translation>Cari dalam Paket</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Show packet bytes</source>
-        <translation>Tampilkan byte paket</translation>
+        <oldsource>Find in Packet</oldsource>
+        <translation type="unfinished">Cari dalam Paket</translation>
     </message>
     <message>
         <source>Layout:</source>
         <translation>Tata letak:</translation>
     </message>
     <message>
-        <source>Find in &amp;Packet</source>
+        <source>Find the previous match (Shift+Enter)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Find in the packet details tree (%1)</source>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find in &amp;Packet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Packet %1</source>
         <translation>Paket %1</translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Cari</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>[%1 closed] </source>
@@ -10874,6 +10961,14 @@ Width</source>
 <context>
     <name>PreferencesDialog</name>
     <message>
+        <source>Search page names, settings and their descriptions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search preferences</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Preference pages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10894,12 +10989,16 @@ Width</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Search results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Advanced</source>
         <translation type="unfinished">Tingkat lanjut</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cari:</translation>
+        <translation type="vanished">Cari:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -10921,6 +11020,22 @@ Width</source>
         <source>Copy Row(s)</source>
         <translation>
             <numerusform>Salin Baris</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No preferences match. Check the spelling or try fewer words.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln page(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln setting(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
         </translation>
     </message>
 </context>
@@ -11681,6 +11796,10 @@ Width</source>
     <message>
         <source>[no capture file]</source>
         <translation>[tidak ada berkas tangkapan]</translation>
+    </message>
+    <message>
+        <source>Was </source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversation</source>
@@ -14563,16 +14682,44 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Frame</translation>
     </message>
     <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari kolom Info dari daftar paket (panel ringkasan), label tampilan paket terdekode (panel tampilan pohon) atau data paket terkonversi ASCII (panel tampilan heksa).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari kolom Info dari daftar paket (panel ringkasan), label tampilan paket terdekode (panel tampilan pohon) atau data paket terkonversi ASCII (panel tampilan heksa).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Packet list</source>
         <translation>Daftar paket</translation>
     </message>
     <message>
+        <source>Search the Info column of the packet list (summary pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Packet details</source>
         <translation>Rincian paket</translation>
+    </message>
+    <message>
+        <source>Search the decoded packet display labels (tree view pane).</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Packet bytes</source>
@@ -14580,15 +14727,15 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Opsi:&lt;/b&gt;</translation>
+        <translation type="vanished">&lt;b&gt;Opsi:&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cari string yang mengandung karakter sempit (UTF-8 dan ASCII) atau lebar (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cari string yang mengandung karakter sempit (UTF-8 dan ASCII) atau lebar (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Narrow &amp; Wide</source>
-        <translation>Sempit &amp; Lebar</translation>
+        <translation type="vanished">Sempit &amp; Lebar</translation>
     </message>
     <message>
         <source>Narrow (UTF-8 / ASCII)</source>
@@ -14600,32 +14747,24 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Peka huruf besar kecil</translation>
+        <translation type="vanished">Peka huruf besar kecil</translation>
     </message>
     <message>
         <source>Backwards</source>
-        <translation>Mundur</translation>
+        <translation type="vanished">Mundur</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari kemunculan berurutan dalam paket saat ini sebelum maju ke pake selanjutnya.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari kemunculan berurutan dalam paket saat ini sebelum maju ke pake selanjutnya.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Multiple occurrences</source>
         <translation>Kemunculan berganda</translation>
     </message>
     <message>
-        <source>Search the selected packet details tree</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Find in selected Packet</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari data memakai sintaks filter tampilan (mis. ip.addr==10.1.1.1), suatu string heksadesimal (mis. fffffda5), suatu string polos (mis. My String), atau suatu ekspresi reguler (mis. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari data memakai sintaks filter tampilan (mis. ip.addr==10.1.1.1), suatu string heksadesimal (mis. fffffda5), suatu string polos (mis. My String), atau suatu ekspresi reguler (mis. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14641,7 +14780,7 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Ekspresi Reguler</translation>
+        <translation type="vanished">Ekspresi Reguler</translation>
     </message>
     <message>
         <source>Find</source>
@@ -14649,7 +14788,7 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Batal</translation>
+        <translation type="vanished">Batal</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -14660,11 +14799,79 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Filter tidak valid.</translation>
     </message>
     <message>
-        <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
+        <source>Search the ASCII-converted packet data (hex view pane).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a hexadecimal string (e.g. fffffda5).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a plain string (e.g. My String), or a regular expression (e.g. colou?r) when Regular expression is on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Character set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Narrow &amp;&amp; Wide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a subsequent occurrence in the current packet before advancing to the next packet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find in selected packet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the selected packet details tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search in: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a hex value %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a regular expression %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a string %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -14719,23 +14926,19 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <source>%1 of %2</source>
         <translation type="unfinished">%1 dari %2</translation>
     </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
+        <source>Invalid regular expression: %1</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation type="unfinished"></translation>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -15159,15 +15362,15 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>Find:</source>
-        <translation>Cari:</translation>
+        <translation type="vanished">Cari:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Peka huruf besar kecil</translation>
+        <translation type="vanished">Peka huruf besar kecil</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Cari Sela&amp;njutnya</translation>
+        <translation type="vanished">Cari Sela&amp;njutnya</translation>
     </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
@@ -15287,7 +15490,7 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Cari Regex:</translation>
+        <translation type="vanished">Cari Regex:</translation>
     </message>
 </context>
 <context>
@@ -15417,12 +15620,16 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Dialog</translation>
     </message>
     <message>
+        <source>Search protocols and fields</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari pada daftar nama ruas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mencari pada daftar nama ruas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cari:</translation>
+        <translation type="vanished">Cari:</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -16460,6 +16667,38 @@ Preferences → Protocols → TCP to use this table.</source>
     <name>TextFinder</name>
     <message>
         <source>Invalid regular expression: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match whole word</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Cari</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

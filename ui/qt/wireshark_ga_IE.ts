@@ -104,6 +104,10 @@
         <translation>Ainm:</translation>
     </message>
     <message>
+        <source>Apply</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Can&apos;t assign %1 to %2.</source>
         <translation>Ní féidir %1 a shannadh do %2.</translation>
     </message>
@@ -640,6 +644,10 @@
         <translation>Scagaire torthaí:</translation>
     </message>
     <message>
+        <source>Filter results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display filter:</source>
         <translation>Scagaire taispeána:</translation>
     </message>
@@ -837,10 +845,10 @@ As = pointe loga amháin (meaitseálann sé an coinbhinsiún stairiúil &quot;n�
     </message>
     <message numerus="yes">
         <source>%n interface(s)</source>
-        <translation>
-            <numerusform>%n comhéadan(anna)</numerusform>
-            <numerusform>%n comhéadan(anna)</numerusform>
-            <numerusform>%n comhéadan(anna)</numerusform>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2987,8 +2995,9 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh liosta na n-ainmneacha allamuigh.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Cuardach:</translation>
+        <source>Search fields</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Cuardach:</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3088,8 +3097,12 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Dialóg</translation>
     </message>
     <message>
+        <source>Search dissector tables</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search:</source>
-        <translation>Cuardach:</translation>
+        <translation type="vanished">Cuardach:</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3284,8 +3297,9 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>&lt;small&gt;&lt;i&gt;Trí phrótacal a dhíchumasú, cuirtear cosc ar phrótacail sraithe níos airde a thaispeáint&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Cuardach:</translation>
+        <source>Search protocols</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Cuardach:</translation>
     </message>
     <message>
         <source>in</source>
@@ -3519,12 +3533,16 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Grúpa de réir achoimre</translation>
     </message>
     <message>
+        <source>Search expert information</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search expert summaries.</source>
         <translation>Cuardaigh achoimrí saineolaithe.</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cuardaigh:</translation>
+        <translation type="vanished">Cuardaigh:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -3714,6 +3732,10 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Dialóg</translation>
     </message>
     <message>
+        <source>Filter objects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Content Type:</source>
         <translation>Cineál Ábhair:</translation>
     </message>
@@ -3826,6 +3848,13 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <message>
         <source>Export PDUs</source>
         <translation>Easpórtáil PDUanna</translation>
+    </message>
+</context>
+<context>
+    <name>ExtArgMultiSelect</name>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4206,6 +4235,14 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
         <translation>Iontráil nóta tráchta don chnaipe scagaire</translation>
     </message>
     <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished">Sábháil</translation>
+    </message>
+    <message>
         <source>Missing label.</source>
         <translation>Lipéad ar iarraidh.</translation>
     </message>
@@ -4276,11 +4313,11 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <name>FindLineEdit</name>
     <message>
         <source>Textual Find</source>
-        <translation>Aimsiú Téacsúil</translation>
+        <translation type="vanished">Aimsiú Téacsúil</translation>
     </message>
     <message>
         <source>Regular Expression Find</source>
-        <translation>Aimsigh Slonn Ionadaíochta</translation>
+        <translation type="vanished">Aimsigh Slonn Ionadaíochta</translation>
     </message>
 </context>
 <context>
@@ -4588,7 +4625,7 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Regex Aimsigh:</translation>
+        <translation type="vanished">Regex Aimsigh:</translation>
     </message>
     <message>
         <source>No capture file.</source>
@@ -4684,15 +4721,15 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>Find:</source>
-        <translation>Aimsigh:</translation>
+        <translation type="vanished">Aimsigh:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Cás-íogair</translation>
+        <translation type="vanished">Cás-íogair</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Aimsigh &amp;Ar Aghaidh</translation>
+        <translation type="vanished">Aimsigh &amp;Ar Aghaidh</translation>
     </message>
 </context>
 <context>
@@ -4890,11 +4927,11 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Iontráil téacs éigin nó slonn ionadaíochta éigin. Leagfar béim air thuas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Iontráil téacs éigin nó slonn ionadaíochta éigin. Leagfar béim air thuas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Highlight:</source>
-        <translation>Aibhsiú:</translation>
+        <translation type="vanished">Aibhsiú:</translation>
     </message>
 </context>
 <context>
@@ -6402,39 +6439,46 @@ I gcoibhneas leis an tagairt: n/a (lasmuigh den raon tagartha)</translation>
     <name>InPacketFindBar</name>
     <message>
         <source>String</source>
-        <translation>Teaghrán</translation>
+        <translation type="vanished">Teaghrán</translation>
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Léiriú Rialta</translation>
+        <translation type="vanished">Léiriú Rialta</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Cás-íogair</translation>
+        <translation type="vanished">Cás-íogair</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation>Aimsigh</translation>
+        <translation type="vanished">Aimsigh</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Cealaigh</translation>
+        <translation type="vanished">Cealaigh</translation>
     </message>
     <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">patrún neamhbhailí</translation>
+        <source>%1 of %2</source>
+        <translation type="vanished">%1 de %2</translation>
     </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">gan aon mheaitseálacha</translation>
-    </message>
+</context>
+<context>
+    <name>InPacketSearch</name>
     <message>
         <source>Not found</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
         <source>%1 of %2</source>
-        <translation>%1 de %2</translation>
+        <translation type="unfinished">%1 de %2</translation>
     </message>
 </context>
 <context>
@@ -8762,19 +8806,23 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     <name>LuaDebuggerFindFrame</name>
     <message>
         <source>Find:</source>
-        <translation>Aimsigh:</translation>
+        <translation type="vanished">Aimsigh:</translation>
     </message>
     <message>
         <source>Find Next</source>
-        <translation>Aimsigh an Chéad Chéad</translation>
+        <translation type="vanished">Aimsigh an Chéad Chéad</translation>
     </message>
     <message>
         <source>Find Previous</source>
-        <translation>Aimsigh Roimhe Seo</translation>
+        <translation type="vanished">Aimsigh Roimhe Seo</translation>
     </message>
     <message>
         <source>Replace:</source>
-        <translation>Athsholáthair:</translation>
+        <translation type="vanished">Athsholáthair:</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Replace</source>
@@ -8786,7 +8834,19 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     </message>
     <message>
         <source>Close</source>
-        <translation>Dún</translation>
+        <translation type="vanished">Dún</translation>
+    </message>
+    <message>
+        <source>Replace with</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide replace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show replace</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -8831,10 +8891,10 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
     </message>
     <message numerus="yes">
         <source>Watch expression is too long (maximum %Ln characters).</source>
-        <translation>
-            <numerusform>Tá an abairt faire rófhada (uasmhéid %Ln carachtar).</numerusform>
-            <numerusform>Tá an abairt faire rófhada (uasmhéid %Ln carachtar).</numerusform>
-            <numerusform>Tá an abairt faire rófhada (uasmhéid %Ln carachtar).</numerusform>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
 </context>
@@ -9410,27 +9470,11 @@ ar phointe briste atá ann cheana féin, lascraigh a staid ghníomhach</translat
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Font…</source>
+        <source>Auto refresh</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Choose the font and size for this dialog.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Refresh</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto Refresh</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Re-run the analysis as new packets are captured.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>MKA Connectivity Associations Font</source>
+        <source>Update the analysis as new packets are captured.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9932,20 +9976,33 @@ Width</source>
         <translation>&lt;small&gt;&lt;i&gt;&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Find in Packet</source>
-        <translation>Aimsigh sa Phacáiste</translation>
+        <source>Show packet bytes</source>
+        <oldsource>Find in Packet</oldsource>
+        <translation type="unfinished">Aimsigh sa Phacáiste</translation>
     </message>
     <message>
         <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation>Aimsigh sa chrann sonraí pacáiste (Ctrl+Alt+F)</translation>
-    </message>
-    <message>
-        <source>Show packet bytes</source>
-        <translation>Taispeáin bearta paicéad</translation>
+        <translation type="vanished">Aimsigh sa chrann sonraí pacáiste (Ctrl+Alt+F)</translation>
     </message>
     <message>
         <source>Layout:</source>
         <translation>Leagan Amach:</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Find in &amp;Packet</source>
@@ -9953,11 +10010,27 @@ Width</source>
     </message>
     <message>
         <source>Find in the packet details tree (%1)</source>
-        <translation>Aimsigh sa chrann sonraí pacáiste (%1)</translation>
+        <translation type="vanished">Aimsigh sa chrann sonraí pacáiste (%1)</translation>
     </message>
     <message>
         <source>Packet %1</source>
         <translation>Paicéad %1</translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Aimsigh</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>[%1 closed] </source>
@@ -11038,6 +11111,14 @@ Width</source>
 <context>
     <name>PreferencesDialog</name>
     <message>
+        <source>Search page names, settings and their descriptions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search preferences</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Preference pages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11058,12 +11139,16 @@ Width</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Search results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Advanced</source>
         <translation type="unfinished">Ard</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cuardaigh:</translation>
+        <translation type="vanished">Cuardaigh:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -11087,6 +11172,26 @@ Width</source>
             <numerusform>Cóipeáil ró</numerusform>
             <numerusform>Cóipeáil rónna</numerusform>
             <numerusform>Cóipeáil rónna</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No preferences match. Check the spelling or try fewer words.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln page(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln setting(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
 </context>
@@ -11867,6 +11972,10 @@ Width</source>
     <message>
         <source>[no capture file]</source>
         <translation>[gan comhad gabhála]</translation>
+    </message>
+    <message>
+        <source>Was </source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversation</source>
@@ -14770,16 +14879,44 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
         <translation>Fráma</translation>
     </message>
     <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh an colún Info den liosta paicéad (pána achoimre), lipéid taispeáint paicéad díchódaithe (pána amharc crann) nó na sonraí paicéad ASCII-thiontú (pána amharc heicsidheachúlach).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh an colún Info den liosta paicéad (pána achoimre), lipéid taispeáint paicéad díchódaithe (pána amharc crann) nó na sonraí paicéad ASCII-thiontú (pána amharc heicsidheachúlach).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Packet list</source>
         <translation>Liosta paicéad</translation>
     </message>
     <message>
+        <source>Search the Info column of the packet list (summary pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Packet details</source>
         <translation>Sonraí paicéad</translation>
+    </message>
+    <message>
+        <source>Search the decoded packet display labels (tree view pane).</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Packet bytes</source>
@@ -14787,15 +14924,15 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Roghanna:&lt;/b&gt;</translation>
+        <translation type="vanished">&lt;b&gt;Roghanna:&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh teaghráin ina bhfuil carachtair chaola (UTF-8 agus ASCII) nó leathan (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh teaghráin ina bhfuil carachtair chaola (UTF-8 agus ASCII) nó leathan (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Narrow &amp; Wide</source>
-        <translation>Caol &amp; Leathan</translation>
+        <translation type="vanished">Caol &amp; Leathan</translation>
     </message>
     <message>
         <source>Narrow (UTF-8 / ASCII)</source>
@@ -14807,15 +14944,15 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Cás íogair</translation>
+        <translation type="vanished">Cás íogair</translation>
     </message>
     <message>
         <source>Backwards</source>
-        <translation>Ar gcúl</translation>
+        <translation type="vanished">Ar gcúl</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh tarlú ina dhiaidh sin sa phaicéad reatha sula dtéann tú ar aghaidh go dtí an chéad phaicéad eile.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh tarlú ina dhiaidh sin sa phaicéad reatha sula dtéann tú ar aghaidh go dtí an chéad phaicéad eile.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Multiple occurrences</source>
@@ -14823,16 +14960,16 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>Search the selected packet details tree</source>
-        <translation>Cuardaigh crann sonraí an phaicéid roghnaithe</translation>
+        <translation type="vanished">Cuardaigh crann sonraí an phaicéid roghnaithe</translation>
     </message>
     <message>
         <source>Find in selected Packet</source>
-        <translation>Aimsigh sa Phacáiste roghnaithe</translation>
+        <translation type="vanished">Aimsigh sa Phacáiste roghnaithe</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh sonraí ag baint úsáide as comhréir scagaire taispeána (m.sh. ip.addr ==10.1.1.1), teaghrán heicsidheachúlach (m.sh. fffffda5), teaghrán simplí (m.sh. Mo Teaghrán) nó slonn ionadaíochta (m.sh. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh sonraí ag baint úsáide as comhréir scagaire taispeána (m.sh. ip.addr ==10.1.1.1), teaghrán heicsidheachúlach (m.sh. fffffda5), teaghrán simplí (m.sh. Mo Teaghrán) nó slonn ionadaíochta (m.sh. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14848,7 +14985,7 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Slonn ionadaíochta</translation>
+        <translation type="vanished">Slonn ionadaíochta</translation>
     </message>
     <message>
         <source>Find</source>
@@ -14856,7 +14993,7 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Cuir ar ceal</translation>
+        <translation type="vanished">Cuir ar ceal</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -14868,11 +15005,87 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
-        <translation>Cuardaigh teaghrán téacs simplí sa chrann sonraí pacáiste reatha (m.sh. Mo Theaghrán).</translation>
+        <translation type="vanished">Cuardaigh teaghrán téacs simplí sa chrann sonraí pacáiste reatha (m.sh. Mo Theaghrán).</translation>
     </message>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
-        <translation>Cuardaigh ag baint úsáide as abairt rialta sa chrann sonraí pacáiste reatha (m.sh. dath).</translation>
+        <translation type="vanished">Cuardaigh ag baint úsáide as abairt rialta sa chrann sonraí pacáiste reatha (m.sh. dath).</translation>
+    </message>
+    <message>
+        <source>Search the ASCII-converted packet data (hex view pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a hexadecimal string (e.g. fffffda5).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a plain string (e.g. My String), or a regular expression (e.g. colou?r) when Regular expression is on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Character set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Narrow &amp;&amp; Wide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a subsequent occurrence in the current packet before advancing to the next packet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find in selected packet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the selected packet details tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search in: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a hex value %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a regular expression %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a string %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>That filter doesn&apos;t test anything.</source>
@@ -14926,6 +15139,22 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
         <source>%1 of %2</source>
         <translation type="unfinished">%1 de %2</translation>
     </message>
+    <message>
+        <source>Find in Packet supports string and regular expression search only.</source>
+        <translation>Ní thacaíonn Aimsigh sa Phacáiste ach le cuardach teaghrán agus le cuardach rialta.</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
+        <translation type="vanished">Cuardaigh teaghrán/carachtar téacs simplí sa chrann sonraí pacáiste reatha (m.sh. &apos;bratach&apos; nó &apos;f&apos;).</translation>
+    </message>
+    <message>
+        <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
+        <translation type="vanished">Cuardaigh ag baint úsáide as abairt rialta sa chrann sonraí paicéid reatha (m.sh. &apos;d&apos;).</translation>
+    </message>
     <message numerus="yes">
         <source>%n match(es)</source>
         <translation type="unfinished">
@@ -14933,30 +15162,6 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
             <numerusform></numerusform>
             <numerusform></numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Find in Packet supports string and regular expression search only.</source>
-        <translation>Ní thacaíonn Aimsigh sa Phacáiste ach le cuardach teaghrán agus le cuardach rialta.</translation>
-    </message>
-    <message>
-        <source>[no matches] %1</source>
-        <translation type="vanished">[gan aon mheaitseálacha] %1</translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="vanished">Níor aimsíodh %1.</translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
-        <translation type="vanished">[%1 de %2]</translation>
-    </message>
-    <message>
-        <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
-        <translation>Cuardaigh teaghrán/carachtar téacs simplí sa chrann sonraí pacáiste reatha (m.sh. &apos;bratach&apos; nó &apos;f&apos;).</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation>Cuardaigh ag baint úsáide as abairt rialta sa chrann sonraí paicéid reatha (m.sh. &apos;d&apos;).</translation>
     </message>
 </context>
 <context>
@@ -15384,15 +15589,15 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>Find:</source>
-        <translation>Aimsigh:</translation>
+        <translation type="vanished">Aimsigh:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Cás íogair</translation>
+        <translation type="vanished">Cás íogair</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Aimsigh &amp;Ar Aghaidh</translation>
+        <translation type="vanished">Aimsigh &amp;Ar Aghaidh</translation>
     </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
@@ -15516,7 +15721,7 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Regex Aimsigh:</translation>
+        <translation type="vanished">Regex Aimsigh:</translation>
     </message>
 </context>
 <context>
@@ -15646,12 +15851,16 @@ Atosóidh sé seo na scripteanna Lua go léir agus d&apos;fhéadfadh sé difear 
         <translation>Dialóg</translation>
     </message>
     <message>
+        <source>Search protocols and fields</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh liosta na n-ainmneacha allamuigh.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cuardaigh liosta na n-ainmneacha allamuigh.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Cuardaigh:</translation>
+        <translation type="vanished">Cuardaigh:</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -16690,6 +16899,38 @@ Sainroghanna → Prótacail → TCP chun an tábla seo a úsáid.</translation>
     <name>TextFinder</name>
     <message>
         <source>Invalid regular expression: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match whole word</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Aimsigh</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

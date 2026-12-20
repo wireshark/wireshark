@@ -13,7 +13,7 @@
     </message>
     <message>
         <source>&lt;span size=\&quot;x-large\&quot; weight=\&quot;bold\&quot;&gt;Network Protocol Analyzer&lt;/span&gt;</source>
-        <translation>&lt;span size=\&quot;x-large\&quot; weight=\&quot;bold\&quot;&gt;Analysator av nätverksprotokoll&lt;/span&gt;</translation>
+        <translation>&lt;span size=&quot;x-large&quot; weight=&quot;bold&quot;&gt;Analysator för nätverksprotokoll&lt;/span&gt;</translation>
     </message>
     <message>
         <source>Copy the version information to the clipboard</source>
@@ -25,11 +25,11 @@
     </message>
     <message>
         <source>Authors</source>
-        <translation>Upphovsmän</translation>
+        <translation>Upphovspersoner</translation>
     </message>
     <message>
         <source>Search Authors</source>
-        <translation>Sök upphovsmän</translation>
+        <translation>Sök efter upphovspersoner</translation>
     </message>
     <message>
         <source>Folders</source>
@@ -37,7 +37,7 @@
     </message>
     <message>
         <source>Search Folders</source>
-        <translation>Sök mappar</translation>
+        <translation>Sök efter mappar</translation>
     </message>
     <message>
         <source>Plugins</source>
@@ -65,7 +65,7 @@
     </message>
     <message>
         <source>Show in Finder</source>
-        <translation>Visa i sökaren</translation>
+        <translation>Visa i Finder</translation>
     </message>
     <message>
         <source>Show in Folder</source>
@@ -92,7 +92,7 @@
     <message>
         <source>Name Resolution Preferences…</source>
         <oldsource>Name Resolution Preferences...</oldsource>
-        <translation>Namnuppslagningsinställningar…</translation>
+        <translation>Inställningar för namnuppslagning…</translation>
     </message>
     <message>
         <source>Address:</source>
@@ -101,6 +101,10 @@
     <message>
         <source>Name:</source>
         <translation>Namn:</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation type="unfinished">Verkställ</translation>
     </message>
     <message>
         <source>Can&apos;t assign %1 to %2.</source>
@@ -142,7 +146,7 @@
     </message>
     <message>
         <source>Select Annotation Color</source>
-        <translation>Välj färg för anteckning</translation>
+        <translation>Välj anteckningsfärg</translation>
     </message>
     <message>
         <source>Annotations are session-only and will be lost when the capture is closed.</source>
@@ -171,7 +175,7 @@
     <name>BluetoothAttServerAttributesDialog</name>
     <message>
         <source>Bluetooth ATT Server Attributes</source>
-        <translation>Blåtands ATT-serverattribut</translation>
+        <translation>Bluetooth ATT-serverattribut</translation>
     </message>
     <message>
         <source>Handle</source>
@@ -211,7 +215,7 @@
     </message>
     <message>
         <source>Save as image</source>
-        <translation>Spara som en bild</translation>
+        <translation>Spara som bild</translation>
     </message>
     <message>
         <source>Mark/Unmark Row</source>
@@ -238,7 +242,7 @@
     <name>BluetoothDeviceDialog</name>
     <message>
         <source>Bluetooth Device</source>
-        <translation>Blåtandsenhet</translation>
+        <translation>Bluetooth-enhet</translation>
     </message>
     <message>
         <source>BD_ADDR</source>
@@ -294,7 +298,7 @@
     </message>
     <message>
         <source>ACL Total Packets</source>
-        <translation>ACL totalt antal paket</translation>
+        <translation>Totalt antal ACL-paket</translation>
     </message>
     <message>
         <source>SCO MTU</source>
@@ -302,7 +306,7 @@
     </message>
     <message>
         <source>SCO Total Packets</source>
-        <translation>SCO totalt antal paket</translation>
+        <translation>Totalt antal SCO-paket</translation>
     </message>
     <message>
         <source>LE ACL MTU</source>
@@ -310,27 +314,27 @@
     </message>
     <message>
         <source>LE ACL Total Packets</source>
-        <translation>LE ACL totalt antal paket</translation>
+        <translation>Totalt antal LE ACL-paket</translation>
     </message>
     <message>
         <source>LE ISO MTU</source>
-        <translation>LE ISO MTU</translation>
+        <translation>LE ISO-MTU</translation>
     </message>
     <message>
         <source>LE ISO Total Packets</source>
-        <translation>LE ISO totalt antal paket</translation>
+        <translation>Totalt antal LE ISO-paket</translation>
     </message>
     <message>
         <source>Inquiry Mode</source>
-        <translation>Frågeläge</translation>
+        <translation>Sökläge</translation>
     </message>
     <message>
         <source>Page Timeout</source>
-        <translation>Sidtidsgräns</translation>
+        <translation>Tidsgräns för anslutningsförsök</translation>
     </message>
     <message>
         <source>Simple Pairing Mode</source>
-        <translation>Enkelt hopparningsläge</translation>
+        <translation>Läge för enkel ihopparning</translation>
     </message>
     <message>
         <source>Voice Setting</source>
@@ -346,7 +350,7 @@
     </message>
     <message>
         <source>%1 changes</source>
-        <translation>%1-ändringar</translation>
+        <translation>%1 ändringar</translation>
     </message>
     <message>
         <source>Copy Cell</source>
@@ -362,7 +366,7 @@
     </message>
     <message>
         <source>Save as image</source>
-        <translation>Spara som en bild</translation>
+        <translation>Spara som bild</translation>
     </message>
     <message>
         <source>Mark/Unmark Row</source>
@@ -382,7 +386,7 @@
     </message>
     <message>
         <source>Bluetooth Device - %1%2</source>
-        <translation>Blåtandsenhet – %1%2</translation>
+        <translation>Bluetooth-enhet – %1%2</translation>
     </message>
     <message>
         <source>enabled</source>
@@ -390,11 +394,11 @@
     </message>
     <message>
         <source>disabled</source>
-        <translation>avaktiverad</translation>
+        <translation>inaktiverad</translation>
     </message>
     <message>
         <source>%1 ms (%2 slots)</source>
-        <translation>%1 ms (%2 fack)</translation>
+        <translation>%1 ms (%2 tidsluckor)</translation>
     </message>
     <message>
         <source>Save Table Image</source>
@@ -409,7 +413,7 @@
     <name>BluetoothDevicesDialog</name>
     <message>
         <source>Bluetooth Devices</source>
-        <translation>Blåtandsenheter</translation>
+        <translation>Bluetooth-enheter</translation>
     </message>
     <message>
         <source>BD_ADDR</source>
@@ -445,7 +449,7 @@
     </message>
     <message>
         <source>Is Local Adapter</source>
-        <translation>Är en lokal adapter</translation>
+        <translation>Lokal adapter</translation>
     </message>
     <message>
         <source>All Interfaces</source>
@@ -457,7 +461,7 @@
     </message>
     <message>
         <source>%1 items; Right click for more option; Double click for device details</source>
-        <translation>%1 objekt; högerklicka för fler alternativ; dubbelklicka för enhetsdetaljer</translation>
+        <translation>%1 objekt; högerklicka för fler alternativ; dubbelklicka för information om enheten</translation>
     </message>
     <message>
         <source>Copy Cell</source>
@@ -473,7 +477,7 @@
     </message>
     <message>
         <source>Save as image</source>
-        <translation>Spara som en bild</translation>
+        <translation>Spara som bild</translation>
     </message>
     <message>
         <source>Mark/Unmark Row</source>
@@ -504,7 +508,7 @@
     <name>BluetoothHciSummaryDialog</name>
     <message>
         <source>Bluetooth HCI Summary</source>
-        <translation>Blåtands HCI-sammanfattning</translation>
+        <translation>Bluetooth HCI-sammanfattning</translation>
     </message>
     <message>
         <source>Name</source>
@@ -520,7 +524,7 @@
     </message>
     <message>
         <source>Opcode</source>
-        <translation>Op-kod</translation>
+        <translation>Operationskod</translation>
     </message>
     <message>
         <source>Event</source>
@@ -536,7 +540,7 @@
     </message>
     <message>
         <source>Reason</source>
-        <translation>Anledning</translation>
+        <translation>Orsak</translation>
     </message>
     <message>
         <source>Hardware Error</source>
@@ -544,11 +548,11 @@
     </message>
     <message>
         <source>Occurrence</source>
-        <translation>Förekomster</translation>
+        <translation>Förekomst</translation>
     </message>
     <message>
         <source>Link Control Commands</source>
-        <translation>Länkstyrkommandon</translation>
+        <translation>Länkkontrollkommandon</translation>
     </message>
     <message>
         <source>0x01</source>
@@ -560,7 +564,7 @@
     </message>
     <message>
         <source>Link Policy Commands</source>
-        <translation>Länkpolicykommando</translation>
+        <translation>Länkpolicykommandon</translation>
     </message>
     <message>
         <source>0x02</source>
@@ -568,7 +572,7 @@
     </message>
     <message>
         <source>Controller &amp; Baseband Commands</source>
-        <translation>Styr- och basbandskommandon</translation>
+        <translation>Styrenhets- och basbandskommandon</translation>
     </message>
     <message>
         <source>0x03</source>
@@ -608,7 +612,7 @@
     </message>
     <message>
         <source>Bluetooth Logo Testing Commands</source>
-        <translation>Blåtands logotyp-testningskommandon</translation>
+        <translation>Kommandon för Bluetooth-logotyptestning</translation>
     </message>
     <message>
         <source>0x3E</source>
@@ -616,7 +620,7 @@
     </message>
     <message>
         <source>Vendor-Specific Commands</source>
-        <translation>Leverantörspecifika kommandon</translation>
+        <translation>Leverantörsspecifika kommandon</translation>
     </message>
     <message>
         <source>0x3F</source>
@@ -637,6 +641,10 @@
     <message>
         <source>Results filter:</source>
         <translation>Resultatfilter:</translation>
+    </message>
+    <message>
+        <source>Filter results</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -664,7 +672,7 @@
     </message>
     <message>
         <source>Save as image</source>
-        <translation>Spara som en bild</translation>
+        <translation>Spara som bild</translation>
     </message>
     <message>
         <source>Mark/Unmark Row</source>
@@ -711,17 +719,17 @@
     </message>
     <message>
         <source>Lua expression — pause when truthy</source>
-        <translation>Lua-uttryck: pausa när resultatet är sant</translation>
+        <translation>Lua-uttryck – pausa när Lua tolkar uttryckets värde som sant</translation>
     </message>
     <message>
         <source>Evaluated each time control reaches this line; locals, upvalues, and globals are visible like Watch / Evaluate.
 Runtime errors are treated as false (silent) and surface as a warning icon on the row.</source>
-        <translation>Utvärderas varje gång körningen når denna rad; lokala variabler, upvalues och globala variabler är synliga som i Övervaka/Utvärdera.
-Körningsfel behandlas som falska (tyst) och visas som en varningsikon på raden.</translation>
+        <translation>Utvärderas varje gång programflödet når den här raden; lokala variabler, uppfångade variabler och globala variabler är synliga på samma sätt som i Övervaka/Utvärdera.
+Körningsfel tolkas som falskt utan att någon dialog visas; i stället visas en varningsikon på raden.</translation>
     </message>
     <message>
         <source>Hit Count</source>
-        <translation>Träffantal</translation>
+        <translation>Antal träffar</translation>
     </message>
     <message>
         <source>Pause after N hits (0 disables)</source>
@@ -729,7 +737,7 @@ Körningsfel behandlas som falska (tyst) och visas som en varningsikon på raden
     </message>
     <message>
         <source>Gate the pause on a hit counter. The dropdown next to N picks the comparison mode: from pauses on every hit from N onwards (default); every pauses on hits N, 2N, 3N, …; once pauses on the N-th hit and deactivates the breakpoint. Use 0 to disable the gate. The counter is preserved across edits to Expression / Hit Count / Log Message; lowering the target below the current count rolls the counter back to 0 so the breakpoint can wait for the next N hits. Right-click the row to reset it explicitly. Combined with an Expression on the same row, the hit-count gate runs first.</source>
-        <translation>Styr pausen med en träffräknare. Listan bredvid N väljer jämförelseläge: från pausar vid varje träff från N och framåt (standard); varje pausar vid träffarna N, 2N, 3N, …; en gång pausar vid den N:e träffen och inaktiverar brytpunkten. Använd 0 för att inaktivera spärren. Räknaren bevaras när Uttryck/Träffantal/Loggmeddelande redigeras; om målet sänks under det aktuella antalet återställs räknaren till 0 så att brytpunkten kan vänta på nästa N träffar. Högerklicka på raden för att uttryckligen återställa den. Tillsammans med ett uttryck på samma rad körs träffantalsspärren först.</translation>
+        <translation>Låt en träffräknare styra när körningen pausas. Rullgardinsmenyn bredvid N väljer jämförelseläge: ”från” pausar vid varje träff från och med N (standard); ”varje” pausar vid träff N, 2N, 3N, …; ”en gång” pausar vid träff N och inaktiverar sedan brytpunkten. Använd 0 för att stänga av villkoret. Räknaren bevaras när Uttryck, Antal träffar eller Loggmeddelande redigeras. Om målet sänks under det aktuella antalet återställs räknaren till 0, så att brytpunkten kan vänta på nästa N träffar. Högerklicka på raden om du vill återställa den direkt. Om raden även har ett uttryck kontrolleras träffvillkoret först.</translation>
     </message>
     <message>
         <source>Log Message</source>
@@ -737,11 +745,11 @@ Körningsfel behandlas som falska (tyst) och visas som en varningsikon på raden
     </message>
     <message>
         <source>Log message — supports {expr} and tags such as {filename}, {basename}, {line}, {function}, {hits}, {timestamp}, {delta}…</source>
-        <translation>Loggmeddelande: stöder {expr} och taggar som {filename}, {basename}, {line}, {function}, {hits}, {timestamp}, {delta}…</translation>
+        <translation>Loggmeddelande — stöder {expr} och taggar som {filename}, {basename}, {line}, {function}, {hits}, {timestamp}, {delta}…</translation>
     </message>
     <message>
         <source>Logpoints write a message to the Evaluate output (and Wireshark&apos;s info log) each time the line is reached. By default execution continues without pausing; tick the Pause box on this editor to also pause after emitting (useful for log-then-inspect without duplicating the breakpoint). The line is emitted verbatim — there is no automatic file:line prefix. Inside {} the text is evaluated as a Lua expression in this frame and converted to text the same way tostring() does; reserved tags below shadow any same-named Lua local / upvalue / global. Origin: {filename}, {basename}, {line}, {function}, {what}. Counters and scope: {hits}, {depth}, {thread}. Time: {timestamp}, {datetime}, {epoch}, {epoch_ms}, {elapsed}, {delta}. Use {{ and }} for literal { and }. Per-placeholder errors substitute &apos;&lt;error: ...&gt;&apos; without aborting the line.</source>
-        <translation>Loggpunkter skriver ett meddelande till utdata för Utvärdera (och Wiresharks informationslogg) varje gång raden nås. Som standard fortsätter körningen utan paus; markera rutan Pausa i denna redigerare för att också pausa efter utskrift (användbart för att logga och sedan inspektera utan att duplicera brytpunkten). Raden skrivs ut ordagrant: det finns inget automatiskt fil:rad-prefix. Inuti {} utvärderas texten som ett Lua-uttryck i denna ram och konverteras till text på samma sätt som tostring() gör; reserverade taggar nedan skuggar en lokal/upvalue/global Lua-variabel med samma namn. Ursprung: {filename}, {basename}, {line}, {function}, {what}. Räknare och omfång: {hits}, {depth}, {thread}. Tid: {timestamp}, {datetime}, {epoch}, {epoch_ms}, {elapsed}, {delta}. Använd {{ och }} för bokstavliga { och }. Fel per platshållare ersätts med &apos;&lt;error: ...&gt;&apos; utan att raden avbryts.</translation>
+        <translation>Loggpunkter skriver ett meddelande till utdata från Utvärdera och till Wiresharks informationslogg varje gång programflödet når raden. Som standard fortsätter körningen utan att pausa. Markera rutan Pausa i redigeraren om du även vill pausa efter att meddelandet skrivits ut; det är användbart om du vill logga och sedan undersöka raden utan att lägga till en separat brytpunkt. Loggmeddelandet skrivs ut ordagrant; inget automatiskt prefix med filnamn och radnummer läggs till. Texten i {} utvärderas som ett Lua-uttryck i den aktuella stackramen och konverteras till text på samma sätt som med tostring(). Reserverade taggar nedan har företräde framför lokala variabler, uppfångade variabler och globala Lua-variabler med samma namn. Källa: {filename}, {basename}, {line}, {function}, {what}. Räknare och omfång: {hits}, {depth}, {thread}. Tid: {timestamp}, {datetime}, {epoch}, {epoch_ms}, {elapsed}, {delta}. Skriv {{ och }} om du vill skriva ut { och } bokstavligt. Fel i enskilda platshållare ersätts med &apos;&lt;error: ...&gt;&apos; utan att loggraden avbryts.</translation>
     </message>
     <message>
         <source>from</source>
@@ -761,9 +769,9 @@ from — pause on every hit from N onwards.
 every — pause on hits N, 2N, 3N…
 once — pause once on the N-th hit and deactivate the breakpoint.</source>
         <translation>Jämförelseläge för träffantalet:
-från: pausa vid varje träff från N och framåt.
-varje: pausa vid träffarna N, 2N, 3N…
-en gång: pausa en gång vid den N:e träffen och inaktivera brytpunkten.</translation>
+från — pausa vid varje träff från N och framåt.
+varje — pausa vid träffarna N, 2N, 3N…
+en gång — pausa en gång vid den N:e träffen och inaktivera brytpunkten.</translation>
     </message>
     <message>
         <source>Pause</source>
@@ -780,7 +788,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     <name>CaptureCardWidget</name>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Capture live packets from your network.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Fånga paket från ditt nätverk i realtid.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Fånga paket från nätverket i realtid.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Capture</source>
@@ -792,7 +800,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>&lt;h2&gt;Capture&lt;/h2&gt;</source>
-        <translation>&lt;h2&gt;Fånga&lt;/h2&gt;</translation>
+        <translation>&lt;h2&gt;Paketfångst&lt;/h2&gt;</translation>
     </message>
     <message>
         <source>…using this filter:</source>
@@ -820,11 +828,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Lists available capture sources. Select one or more to capture from.</source>
-        <translation>Visar tillgängliga fångstkällor. Välj en eller flera att fånga från.</translation>
+        <translation>Visar tillgängliga fångstkällor. Välj en eller flera källor att fånga paket från.</translation>
     </message>
     <message>
         <source>%1 / %2 interfaces</source>
-        <translation>%1 / %2 gränssnitt</translation>
+        <translation>%1 av %2 gränssnitt</translation>
     </message>
     <message>
         <source>%1 / %2</source>
@@ -844,8 +852,8 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     <message numerus="yes">
         <source>%n interface(s) shown, %1 hidden</source>
         <translation>
-            <numerusform>%n gränssnitt visas, %1 dolt</numerusform>
-            <numerusform>%n gränssnitt visas, %1 dolda</numerusform>
+            <numerusform>%n gränssnitt visas; %1 döljs</numerusform>
+            <numerusform>%n gränssnitt visas; %1 gränssnitt döljs</numerusform>
         </translation>
     </message>
 </context>
@@ -886,15 +894,15 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     <name>CaptureFileDialog</name>
     <message>
         <source>This capture file contains comments.</source>
-        <translation>Denna fångstfil innehåller kommentarer.</translation>
+        <translation>Den här fångstfilen innehåller kommentarer.</translation>
     </message>
     <message>
         <source>The file format you chose doesn&apos;t support comments. Do you want to save the capture in a format that supports comments or discard the comments and save in the format you chose?</source>
-        <translation>Filformatet du valde stödjer inte kommentarer.  Vill du spara fångsten i ett format som stödjer kommentarer eller slänga kommentarerna och spara i formatet du valde?</translation>
+        <translation>Filformatet du valde stöder inte kommentarer. Vill du spara fångsten i ett format som stöder kommentarer, eller ta bort kommentarerna och spara i det valda formatet?</translation>
     </message>
     <message>
         <source>Discard comments and save</source>
-        <translation>Släng kommentarerna och spara</translation>
+        <translation>Ta bort kommentarer och spara</translation>
     </message>
     <message>
         <source>Save in another format</source>
@@ -902,7 +910,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>No file format in which it can be saved supports comments. Do you want to discard the comments and save in the format you chose?</source>
-        <translation>Inget filformat som den kan sparas i stödjer kommentarer.  Vill du slänga kommentarerna och spara i formatet du valde?</translation>
+        <translation>Inget filformat som kan användas för att spara filen stöder kommentarer. Vill du ta bort kommentarerna och spara i det valda formatet?</translation>
     </message>
     <message>
         <source>All Files (</source>
@@ -922,7 +930,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Start / elapsed:</source>
-        <translation>Start / passerat:</translation>
+        <translation>Start / förfluten tid:</translation>
     </message>
     <message numerus="yes">
         <source>%Ln day(s)</source>
@@ -933,7 +941,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Automatically detect file type</source>
-        <translation>Detektera automatiskt filtyp</translation>
+        <translation>Identifiera filtypen automatiskt</translation>
     </message>
     <message numerus="yes">
         <source>%1, error after %Ln packet(s)</source>
@@ -947,8 +955,8 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
         <source>%1, timed out at %Ln packet(s)</source>
         <oldsource>%1, timed out at %2 packets</oldsource>
         <translation type="vanished">
-            <numerusform>%1, tidsgränsen gick ut efter %Ln paket</numerusform>
-            <numerusform>%1, tidsgränsen gick ut efter %Ln paket</numerusform>
+            <numerusform>%1, tiden gick ut vid %Ln paket</numerusform>
+            <numerusform>%1, tiden gick ut vid %Ln paket</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -960,11 +968,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Prepend packets</source>
-        <translation>Lägg paket före</translation>
+        <translation>Lägg till paket först</translation>
     </message>
     <message>
         <source>Insert packets from the selected file before the current file. Packet timestamps will be ignored.</source>
-        <translation>Infoga paket från den valda filen före den aktuella filen.  Pakettidsstämplar kommer ignoreras.</translation>
+        <translation>Infoga paket från den valda filen före den aktuella filen. Pakettidsstämplarna ignoreras.</translation>
     </message>
     <message>
         <source>Merge chronologically</source>
@@ -976,15 +984,15 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Append packets</source>
-        <translation>Lägg paket efter</translation>
+        <translation>Lägg till paket sist</translation>
     </message>
     <message>
         <source>Insert packets from the selected file after the current file. Packet timestamps will be ignored.</source>
-        <translation>Infoga paket från den valda filen efter den aktuella filen.  Pakettidsstämplar kommer ignoreras.</translation>
+        <translation>Infoga paket från den valda filen efter den aktuella filen. Pakettidsstämplarna ignoreras.</translation>
     </message>
     <message>
         <source>Read filter:</source>
-        <translation>Läsfilter:</translation>
+        <translation>Filter vid inläsning:</translation>
     </message>
     <message>
         <source>Open Capture File</source>
@@ -1016,11 +1024,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Unknown file type returned by save as dialog.</source>
-        <translation>Okänd filtyp returnerad av spara som-dialogen.</translation>
+        <translation>Okänd filtyp från dialogrutan Spara som.</translation>
     </message>
     <message>
         <source>Please report this as a Wireshark issue at https://gitlab.com/wireshark/wireshark/-/issues.</source>
-        <translation>Rapportera gärna detta som ett problem med Wireshark på https://gitlab.com/wireshark/wireshark/-/issues.</translation>
+        <translation>Skapa gärna ett felärende här: https://gitlab.com/wireshark/wireshark/-/issues.</translation>
     </message>
     <message>
         <source>directory</source>
@@ -1038,7 +1046,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
         <source>%1, error after %Ln data record(s)</source>
         <oldsource>%1, error after %Ln record(s)</oldsource>
         <translation>
-            <numerusform>%1, fel efter %Ln dataposter</numerusform>
+            <numerusform>%1, fel efter %Ln datapost</numerusform>
             <numerusform>%1, fel efter %Ln dataposter</numerusform>
         </translation>
     </message>
@@ -1077,7 +1085,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Capture File Properties</source>
-        <translation>Fångstfilegenskaper</translation>
+        <translation>Egenskaper för fångstfil</translation>
     </message>
     <message>
         <source>Unknown</source>
@@ -1097,11 +1105,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Hash (SHA256)</source>
-        <translation>Hash (SHA256)</translation>
+        <translation>Hashvärde (SHA-256)</translation>
     </message>
     <message>
         <source>Hash (SHA1)</source>
-        <translation>Hash (SHA1)</translation>
+        <translation>Hashvärde (SHA-1)</translation>
     </message>
     <message>
         <source>Format</source>
@@ -1113,7 +1121,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Snapshot length</source>
-        <translation>Längd på ögonblicksbild</translation>
+        <translation>Maxlängd per paket (snaplen)</translation>
     </message>
     <message>
         <source>Time</source>
@@ -1121,19 +1129,19 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Capture start</source>
-        <translation>Fångststart</translation>
+        <translation>Fångstens starttid</translation>
     </message>
     <message>
         <source>First packet</source>
-        <translation>Första paket</translation>
+        <translation>Första paketet</translation>
     </message>
     <message>
         <source>Last packet</source>
-        <translation>Sista paket</translation>
+        <translation>Sista paketet</translation>
     </message>
     <message>
         <source>Capture end</source>
-        <translation>Fångstslut</translation>
+        <translation>Fångstens sluttid</translation>
     </message>
     <message numerus="yes">
         <source>%Ln day(s)</source>
@@ -1144,11 +1152,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Elapsed (first to last packet)</source>
-        <translation>Förfluten (första till sista paket)</translation>
+        <translation>Förfluten tid (från första till sista paketet)</translation>
     </message>
     <message>
         <source>Elapsed capturing</source>
-        <translation>Förfluten fångst</translation>
+        <translation>Fångstens varaktighet</translation>
     </message>
     <message>
         <source>Section %1</source>
@@ -1156,7 +1164,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Capture</source>
-        <translation>Fånga</translation>
+        <translation>Fångst</translation>
     </message>
     <message>
         <source>Hardware</source>
@@ -1164,7 +1172,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>OS</source>
-        <translation>OS</translation>
+        <translation>Operativsystem</translation>
     </message>
     <message>
         <source>Application</source>
@@ -1184,7 +1192,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Dropped packets</source>
-        <translation>Släppta paket</translation>
+        <translation>Tappade paket</translation>
     </message>
     <message>
         <source>Capture filter</source>
@@ -1196,7 +1204,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Packet size limit (snaplen)</source>
-        <translation>Storleksgräns på paket (snaplen)</translation>
+        <translation>Maximal paketstorlek (snaplen)</translation>
     </message>
     <message>
         <source>none</source>
@@ -1216,7 +1224,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Decryption Secrets</source>
-        <translation>Avkrypteringshemligheter</translation>
+        <translation>Hemligheter för dekryptering</translation>
     </message>
     <message>
         <source>Type</source>
@@ -1236,15 +1244,15 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Captured</source>
-        <translation>Fångat</translation>
+        <translation>Fångade</translation>
     </message>
     <message>
         <source>Displayed</source>
-        <translation>Visat</translation>
+        <translation>Visade</translation>
     </message>
     <message>
         <source>Marked</source>
-        <translation>Markerat</translation>
+        <translation>Markerade</translation>
     </message>
     <message>
         <source>Packets</source>
@@ -1256,7 +1264,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Average pps</source>
-        <translation>Genomsnittligt p/s</translation>
+        <translation>Paket/s i genomsnitt</translation>
     </message>
     <message>
         <source>Average packet size, B</source>
@@ -1268,11 +1276,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Average bytes/s</source>
-        <translation>Genomsnittligt byte/s</translation>
+        <translation>Genomsnittlig datahastighet (byte/s)</translation>
     </message>
     <message>
         <source>Average bits/s</source>
-        <translation>Genomsnittligt bitar/s</translation>
+        <translation>Genomsnittlig bithastighet (bit/s)</translation>
     </message>
     <message>
         <source>Packet Comments</source>
@@ -1303,11 +1311,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Save this filter</source>
-        <translation>Spara detta filter</translation>
+        <translation>Spara det här filtret</translation>
     </message>
     <message>
         <source>Remove this filter</source>
-        <translation>Ta bort detta filter</translation>
+        <translation>Ta bort det här filtret</translation>
     </message>
     <message>
         <source>Manage Capture Filters</source>
@@ -1316,7 +1324,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     <message>
         <source>Multiple filters selected. Override them here or leave this blank to preserve them.</source>
         <extracomment>This is a very long concept that needs to fit into a short space.</extracomment>
-        <translation>Flera filter har valts. Åsidosätt dem här eller lämna detta tomt för att behålla dem.</translation>
+        <translation>Flera filter är valda. Åsidosätt dem här eller lämna fältet tomt för att behålla dem.</translation>
     </message>
     <message>
         <source>&lt;p&gt;The interfaces you have selected have different capture filters. Typing a filter here will override them. Doing nothing will preserve them.&lt;/p&gt;</source>
@@ -1331,7 +1339,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     <name>CaptureFilterValidator</name>
     <message>
         <source>No interfaces selected</source>
-        <translation>Inga gränssnitt valda</translation>
+        <translation>Inga gränssnitt är valda</translation>
     </message>
     <message>
         <source>Unable to check capture filter</source>
@@ -1339,7 +1347,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Unable to check capture filter (BPF extensions require a live handle)</source>
-        <translation>Det går inte att kontrollera fångstfiltret (BPF-tillägg kräver ett aktivt handtag)</translation>
+        <translation>Det går inte att kontrollera fångstfiltret (BPF-tillägg kräver en aktiv paketfångst)</translation>
     </message>
     <message>
         <source>Syntax checking unavailable</source>
@@ -1354,7 +1362,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Stop Capture</source>
-        <translation>Sluta fånga</translation>
+        <translation>Stoppa fångsten</translation>
     </message>
     <message>
         <source>%1 packets, %2:%3:%4</source>
@@ -1376,7 +1384,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;You probably want to enable this. Usually a network card will only capture the traffic sent to its own network address. If you want to capture all traffic that the network card can &amp;quot;see&amp;quot;, mark this option. See the FAQ for some more details of capturing packets from a switched network.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Du vill troligen aktivera detta. Vanligen fångar ett nätverkskort endast trafik som skickas till dess egen nätverksadress. Om du vill fånga all trafik som nätverkskortet kan &amp;quot;se&amp;quot; markerar du det här alternativet. Se vanliga frågor för mer information om att fånga paket från ett växlat nätverk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Du bör troligen aktivera det här. Vanligtvis fångar ett nätverkskort bara trafik som skickas till den egna nätverksadressen. Markera det här alternativet om du vill fånga all trafik som nätverkskortet kan ”se”. Läs avsnittet med vanliga frågor för mer information om paketfångst i växlade nätverk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Enable promiscuous mode on all interfaces</source>
@@ -1388,11 +1396,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Manage Interfaces…</source>
-        <translation>Hantera gränssnitt …</translation>
+        <translation>Hantera gränssnitt…</translation>
     </message>
     <message>
         <source>Capture filter for selected interfaces:</source>
-        <translation>Fångsfilter för valda gränssnitt:</translation>
+        <translation>Fångstfilter för valda gränssnitt:</translation>
     </message>
     <message>
         <source>Compile BPFs</source>
@@ -1404,11 +1412,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter the file name to which captured data will be written. By default, a temporary file will be used.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ange filnamnet som infångad data skall skrivas till.  Som standard kommer en temporärfil användas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ange filnamnet där fångade data ska skrivas. Som standard används en temporär fil.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Capture to a permanent file</source>
-        <translation>Fånga till en permanent fil</translation>
+        <translation>Spara fångsten i en permanent fil</translation>
     </message>
     <message>
         <source>File:</source>
@@ -1416,7 +1424,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Browse…</source>
-        <translation>Bläddra …</translation>
+        <translation>Bläddra…</translation>
     </message>
     <message>
         <source>Output format:</source>
@@ -1436,11 +1444,11 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Instead of using a single capture file, multiple files will be created.&lt;/p&gt;&lt;p&gt;The generated file names will contain an incrementing number and the start time of the capture.&lt;/p&gt;&lt;p&gt;NOTE: If enabled, at least one of the new-file criteria MUST be selected.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Istället för att använda en enda fångstfil kommer flera filer skapas.&lt;/p&gt;&lt;p&gt;De genererade filnamnen kommer innehålla ett ökande nummer och starttidpunkten för fångsten.&lt;/p&gt;&lt;p&gt;OBS: om aktiverat MÅSTE åtminstone ett av kriterierna för ny fil väljas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;I stället för en enda fångstfil skapas flera filer.&lt;/p&gt;&lt;p&gt;Filnamnen innehåller ett löpnummer och fångstens starttid.&lt;/p&gt;&lt;p&gt;OBS! Om detta är aktiverat MÅSTE minst ett kriterium för att skapa en ny fil vara valt.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Create a new file automatically…</source>
-        <translation>Skapa en ny fil automatiskt …</translation>
+        <translation>Skapa en ny fil automatiskt…</translation>
     </message>
     <message>
         <source>after</source>
@@ -1448,7 +1456,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Switch to the next file after the specified number of packets have been captured.</source>
-        <translation>Byt till nästa fil efter det angivna antalet paket har infångats.</translation>
+        <translation>Byt till nästa fil när det angivna antalet paket har fångats.</translation>
     </message>
     <message>
         <source>packets</source>
@@ -1456,7 +1464,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Switch to the next file after the file size exceeds the specified file size.</source>
-        <translation>Byt till nästa fil efter att filstorleken överskrider den angivna filstorleken.</translation>
+        <translation>Byt till nästa fil när filstorleken överskrider den angivna gränsen.</translation>
     </message>
     <message>
         <source>kilobytes</source>
@@ -1472,7 +1480,7 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     </message>
     <message>
         <source>Switch to the next file when the time capturing to the current file exceeds the specified time.</source>
-        <translation>Byt till nästa fil när tiden under vilken fångsten gjorts till den nuvarande filen överskrider den angivna tiden.</translation>
+        <translation>Byt till nästa fil när fångstens varaktighet i den aktuella filen överskrider den angivna tiden.</translation>
     </message>
     <message>
         <source>seconds</source>
@@ -1493,12 +1501,12 @@ Av = endast loggpunkt (följer den historiska konventionen ”loggpunkter pausar
     <message>
         <source>Switch to the next file when the (wall clock) time is an even multiple of the specified interval.
 For example, use 1 hour to have a new file created every hour on the hour.</source>
-        <translation>Byt till nästa fil när (väggklocks)tiden är en jämn multipel av det angivna intervallet
-Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid hel timma.</translation>
+        <translation>Byt till nästa fil när klockslaget är en jämn multipel av det angivna intervallet.
+Exempel: ange 1 timme om du vill skapa en ny fil varje hel timme.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Usually a wireless network card will only capture the traffic sent to and from its own network address, and only captures &lt;em&gt;user data&lt;/em&gt; traffic with &amp;quot;fake&amp;quot; Ethernet headers. If you want to capture all traffic that wireless network cards can &amp;quot;see&amp;quot;, or are interested in 802.11 management or control packets, or radio-layer information, mark this option. Monitor mode availability depends on the wireless card and driver. See the Wiki for some more details of capturing packets on WLAN networks.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Vanligen fångar ett trådlöst nätverkskort bara trafik som skickas till eller från dess egen nätverksadress. Det fångar endast &lt;em&gt;användardata&lt;/em&gt; med &amp;quot;falska&amp;quot; Ethernethuvuden. Om du vill fånga all trafik som trådlösa nätverkskort kan &amp;quot;se&amp;quot; eller är intresserad av 802.11-hanterings- eller styrpaket eller radiolagerinformation markerar du det här alternativet. Tillgången till övervakningsläge beror på det trådlösa kortet och drivrutinen. Se wikin för mer information om att fånga paket i trådlösa nätverk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Vanligtvis fångar ett trådlöst nätverkskort bara trafik till och från sin egen nätverksadress och endast &lt;em&gt;användardata&lt;/em&gt;trafik med ”falska” Ethernet-huvuden. Markera det här alternativet om du vill fånga all trafik som trådlösa nätverkskort kan ”se”, eller om du är intresserad av ramar för hantering eller styrning enligt 802.11 eller information från radiolagret. Övervakningsläget är beroende av det trådlösa nätverkskortet och dess drivrutin. Läs wikin för mer information om paketfångst i WLAN.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Enable monitor mode on all 802.11 interfaces</source>
@@ -1518,11 +1526,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>File infix pattern</source>
-        <translation>Filinfixmönster</translation>
+        <translation>Mönster för infogning i filnamn</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;In multiple file mode, the date and time and file index number are inserted between filename template and any suffix. Select their order.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;I flerfilsläge infogas datum och tid och filindexnummer mellan filnamnsmallen och eventuellt suffix. Välj dess ordning.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;I flerfilläge infogas datum, tid och filindex mellan filnamnsmallen och eventuell ändelse. Välj ordning.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>YYYYmmDDHHMMSS_NNNNN</source>
@@ -1530,7 +1538,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Date and time before the file index number. This causes files to sort in creation time order, and keeps files from the same batch closely ordered.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Datum och tid före filindexnumret. Filer sorteras då i skapelseordning och filer från samma omgång hålls nära varandra.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Datum och tid före filindexnumret. Då sorteras filerna efter när de skapades och filer från samma omgång hamnar nära varandra.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>NNNNN_YYYYmmDDHHMMSS</source>
@@ -1538,15 +1546,15 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;File index number before the date and time. This is the historic Wireshark ordering.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Filindexnummer före datum och tid. Detta är den historiska Wireshark-ordningen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Filindexnumret före datum och tid. Det här är Wiresharks historiska ordning.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Create a new interface bookmark.</source>
-        <translation>Skapa ett nytt bokmärke för gränssnitt.</translation>
+        <translation>Skapa ett nytt bokmärke för gränssnittet.</translation>
     </message>
     <message>
         <source>Remove this interface bookmark.</source>
-        <translation>Ta bort det här bokmärket för gränssnitt.</translation>
+        <translation>Ta bort det här bokmärket för gränssnittet.</translation>
     </message>
     <message>
         <source>Processes:</source>
@@ -1554,11 +1562,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Executable paths, command lines and user names will be stored in the capture file. A command line can contain a password.</source>
-        <translation>Sökvägar till körbara filer, kommandorader och användarnamn lagras i fångstfilen. En kommandorad kan innehålla ett lösenord.</translation>
+        <translation>Sökvägar till körbara filer, kommandorader och användarnamn sparas i fångstfilen. En kommandorad kan innehålla ett lösenord.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;After capturing has switched to the next file and the given number of files has exceeded, the oldest file will be removed.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Efter att infångandet har bytt till nästa fil och det angivna antalet filer har överskridits tas den äldsta filen bort.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;När fångsten har gått över till nästa fil och maxantalet filer har överskridits tas den äldsta filen bort.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Use a ring buffer with </source>
@@ -1570,15 +1578,15 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Options</source>
-        <translation>Flaggor</translation>
+        <translation>Alternativ</translation>
     </message>
     <message>
         <source>Display Options</source>
-        <translation>Visningsflaggor</translation>
+        <translation>Visningsalternativ</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Using this option will show the captured packets immediately on the main screen. Please note: this will slow down capturing, so increased packet drops might appear.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Används denna flagga kommer infångade paket visas omedelbart på huvudskärmen.  Observera: detta kommer sakta ned fångandet, så fler paket kan komma att släppas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Med det här alternativet visas de infångade paketen omedelbart på huvudskärmen. Observera: Det här gör fångsten långsammare och kan leda till fler tappade paket.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Update list of packets in real-time</source>
@@ -1586,19 +1594,19 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This will scroll the &amp;quot;Packet List&amp;quot; automatically to the latest captured packet, when the &amp;quot;Update list of packets in real-time&amp;quot; option is used.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Detta kommer rulla &amp;quot;Paketlistan&amp;quot; automatiskt till det sista fångade paketet, när flaggan &amp;quot;Uppdatera paketlistan i realtid&amp;quot; används.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Paketlistan rullar automatiskt till det senast fångade paketet när alternativet ”Uppdatera paketlistan i realtid” är aktiverat.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Automatically scroll during live capture</source>
-        <translation>Rulla automatiskt under live-fångst</translation>
+        <translation>Rulla automatiskt under fångst i realtid</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Show the capture info dialog while capturing.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa fångstinformationsdialogen under fångandet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa dialogrutan med fångstinformation medan fångsten pågår.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Show capture information during live capture</source>
-        <translation>Visa fångstinformation under live-fångst</translation>
+        <translation>Visa fångstinformation under fångst i realtid</translation>
     </message>
     <message>
         <source>Name Resolution</source>
@@ -1606,7 +1614,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Perform MAC layer name resolution while capturing.</source>
-        <translation>Utför namnuppslagning på MAC-nivå under fångandet.</translation>
+        <translation>Utför namnuppslagning på MAC-nivå medan paket fångas.</translation>
     </message>
     <message>
         <source>Resolve MAC addresses</source>
@@ -1614,7 +1622,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Perform network layer name resolution while capturing.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Utför namnuppslagning på nätverksnivå under fångandet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Utför namnuppslagning på nätverksnivå medan fångsten pågår.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Resolve network names</source>
@@ -1622,7 +1630,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Perform transport layer name resolution while capturing.</source>
-        <translation>Utför namnuppslagning på transportnivån under fångandet.</translation>
+        <translation>Utför namnuppslagning på transportnivå medan fångsten pågår.</translation>
     </message>
     <message>
         <source>Resolve transport names</source>
@@ -1630,39 +1638,39 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Stop capture automatically after…</source>
-        <translation>Sluta fånga automatiskt efter …</translation>
+        <translation>Stoppa fångsten automatiskt efter…</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Stop capturing after the specified number of packets have been captured.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sluta fånga efter att det angivna antalet paket har fångats.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Stoppa fångsten efter det angivna antalet paket.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Stop capturing after the specified number of packets have been captured.</source>
-        <translation>Sluta fånga efter att det angivna antalet paket har infångats.</translation>
+        <translation>Stoppa fångsten efter det angivna antalet paket.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Stop capturing after the specified number of files have been created.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sluta fånga efter att det angivna antalet filer har skapats.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Stoppa fångsten efter att det angivna antalet filer har skapats.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Stop capturing after the specified number of files have been created.</source>
-        <translation>Sluta fånga efter att det angivna antalet filer har skapats.</translation>
+        <translation>Stoppa fångsten efter att det angivna antalet filer har skapats.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Stop capturing after the specified amount of data has been captured.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sluta fånga efter att den angivna mängden data har infångats.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Stoppa fångsten efter att den angivna datamängden har fångats.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Stop capturing after the specified amount of data has been captured.</source>
-        <translation>Sluta fånga efter att den angivna mängden data har infångats.</translation>
+        <translation>Stoppa fångsten efter att den angivna datamängden har fångats.</translation>
     </message>
     <message>
         <source>Stop capturing after the specified amount of time has passed.</source>
-        <translation>Sluta fånga efter den angivna tidsrymden har passerat.</translation>
+        <translation>Stoppa fångsten när den angivna tiden har gått.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Optionally specify a temporary directory for unnamed capture files.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ange om så önskas en tillfällig katalog för namnlösa fångstfiler.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ange vid behov en tillfällig katalog för fångstfiler utan namn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Directory for temporary files</source>
@@ -1678,7 +1686,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Don&apos;t record processes</source>
-        <translation>Registrera inte processer</translation>
+        <translation>Registrera inte processinformation</translation>
     </message>
     <message>
         <source>Record process IDs and names</source>
@@ -1686,11 +1694,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Record process IDs, names, paths, command lines and users</source>
-        <translation>Registrera process-ID:n, namn, sökvägar, kommandorader och användare</translation>
+        <translation>Registrera process-ID:n, namn, sökvägar, kommandorader och användarnamn</translation>
     </message>
     <message>
         <source>Leave blank to use a temporary file</source>
-        <translation>Lämna tomt för att använda en temporärfil</translation>
+        <translation>Lämna fältet tomt för att använda en temporär fil</translation>
     </message>
     <message>
         <source>Specify a Capture File</source>
@@ -1698,7 +1706,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Specify temporary directory</source>
-        <translation>Ange temporärkatalog</translation>
+        <translation>Ange en tillfällig katalog</translation>
     </message>
     <message>
         <source>Not supported on this platform.</source>
@@ -1710,7 +1718,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Record which processes on this computer sent or received each packet, for the packets of TCP and UDP sockets. Which processes can be identified depends on your privileges, and the packets of very short-lived sockets can be missed.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Registrera vilka processer på den här datorn som skickade eller tog emot varje paket för paket i TCP- och UDP-socklar. Vilka processer som kan identifieras beror på dina behörigheter och paket från mycket kortlivade socklar kan missas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Registrera vilka processer på den här datorn som skickade eller tog emot varje paket från TCP- och UDP-nätverksuttag. Vilka processer som kan identifieras beror på vilka behörigheter du har, och paket från nätverksuttag som bara är öppna en mycket kort stund kan missas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Error</source>
@@ -1718,15 +1726,15 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Multiple files: Requested filesize too large. The filesize cannot be greater than 2 TB.</source>
-        <translation>Flera filer: den begärda filstorleken är för stor.  Filstorleken får inte vara större än 2 TB.</translation>
+        <translation>Flera filer: den begärda filstorleken är för stor. Filen får inte vara större än 2 TB.</translation>
     </message>
     <message>
         <source>Multiple files: No capture file name given. You must specify a filename if you want to use multiple files.</source>
-        <translation>Flera filer: inget fångstfilnamn angivet.  Du måste ange ett filnamn ifall du vill använda flera filer.</translation>
+        <translation>Flera filer: inget filnamn för fångstfilen har angetts. Du måste ange ett filnamn om du vill använda flera filer.</translation>
     </message>
     <message>
         <source>Multiple files: No file limit given. You must specify a file size, interval, or number of packets for each file.</source>
-        <translation>Flera filer: ingen filgräns angiven.  Du måste ange en filstorlek, ett intervall eller ett antal paket för varje fil.</translation>
+        <translation>Flera filer: ingen filgräns har angetts. Du måste ange en filstorlek, ett tidsintervall eller ett antal paket per fil.</translation>
     </message>
 </context>
 <context>
@@ -1745,7 +1753,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;You probably want to enable this. Usually a network card will only capture the traffic sent to its own network address. If you want to capture all traffic that the network card can &amp;quot;see&amp;quot;, mark this option. See the FAQ for some more details of capturing packets from a switched network.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Du vill troligen aktivera detta. Vanligen fångar ett nätverkskort endast trafik som skickas till dess egen nätverksadress. Om du vill fånga all trafik som nätverkskortet kan &amp;quot;se&amp;quot; markerar du det här alternativet. Se vanliga frågor för mer information om att fånga paket från ett växlat nätverk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Du bör troligen aktivera det här. Vanligtvis fångar ett nätverkskort bara trafik som skickas till den egna nätverksadressen. Markera det här alternativet om du vill fånga all trafik som nätverkskortet kan ”se”. Läs avsnittet med vanliga frågor för mer information om paketfångst i växlade nätverk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Capture packets in promiscuous mode</source>
@@ -1753,7 +1761,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Usually a wireless network card will only capture the traffic sent to and from its own network address, and only captures &lt;em&gt;user data&lt;/em&gt; traffic with &amp;quot;fake&amp;quot; Ethernet headers. If you want to capture all traffic that wireless network cards can &amp;quot;see&amp;quot;, or are interested in 802.11 management or control packets, or radio-layer information, mark this option. Monitor mode availability depends on the wireless card and driver. See the Wiki for more details of capturing packets on WLAN networks.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Vanligen fångar ett trådlöst nätverkskort bara trafik som skickas till eller från dess egen nätverksadress. Det fångar endast &lt;em&gt;användardata&lt;/em&gt; med &amp;quot;falska&amp;quot; Ethernethuvuden. Om du vill fånga all trafik som trådlösa nätverkskort kan &amp;quot;se&amp;quot; eller är intresserad av 802.11-hanterings- eller styrpaket eller radiolagerinformation markerar du det här alternativet. Tillgången till övervakningsläge beror på det trådlösa kortet och drivrutinen. Se wikin för information om att fånga paket i trådlösa nätverk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Vanligtvis fångar ett trådlöst nätverkskort bara trafik till och från sin egen nätverksadress och endast &lt;em&gt;användardata&lt;/em&gt;trafik med ”falska” Ethernet-huvuden. Markera det här alternativet om du vill fånga all trafik som trådlösa nätverkskort kan ”se”, eller om du är intresserad av ramar för hantering eller styrning enligt 802.11 eller information från radiolagret. Övervakningsläget beror på det trådlösa nätverkskortet och dess drivrutin. Läs wikin för mer information om paketfångst i WLAN.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Capture packets in monitor mode on 802.11 devices</source>
@@ -1761,7 +1769,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Capture packets in the next-generation capture file format.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Fånga paket i nästa generations format för fångstfiler.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Fånga paket i nästa generations fångstfilformat.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Capture packets in pcapng format</source>
@@ -1769,15 +1777,15 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Record the processes that packets belong to:</source>
-        <translation>Registrera processerna som paketen tillhör:</translation>
+        <translation>Registrera information om processerna som paketen tillhör:</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;What to record, in pcapng files, of the processes on this computer that sent or received each packet. Executable paths, command lines and user names can be sensitive: a command line can contain a password.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Vad som ska registreras i pcapng-filer om processerna på den här datorn som skickade eller tog emot varje paket. Sökvägar till körbara filer, kommandorader och användarnamn kan vara känsliga: en kommandorad kan innehålla ett lösenord.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Välj vilken processinformation som ska registreras i pcapng-filer. Sökvägar till körbara filer, kommandorader och användarnamn kan innehålla känslig information: en kommandorad kan innehålla ett lösenord.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Update the list of packets while capture is in progress. This can result in dropped packets on high-speed networks.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Uppdatera listan av paket under tiden infångandet pågår.  Detta kan medföra att paket släpps på höghastighetsnätverk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Uppdatera paketlistan medan fångsten pågår. Det kan leda till tappade paket i nätverk med hög hastighet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Update list of packets in real time</source>
@@ -1789,11 +1797,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;How often the capture notifies the GUI of new packets. Affects how often the GUI updates and the granularity of timers.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Hur ofta fångsten notifierar GUI:t om nya paket. Påverkar hur ofta GUI:t uppdaterar sig och noggrannheten hos tidtagare.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Hur ofta fångsten meddelar det grafiska gränssnittet om nya paket. Det påverkar hur ofta gränssnittet uppdateras och tidtagarnas upplösning.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The interval between new packet updates. Affects how often the GUI updates and the granularity of timers.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Intervallet mellan nya paketuppdateringar. Påverkar hur ofta GUI:t uppdaterar sig och noggrannheten hos tidtagare.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Intervallet mellan uppdateringar av paketlistan. Det påverkar hur ofta gränssnittet uppdateras och tidtagarnas upplösning.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Temporary directory</source>
@@ -1801,7 +1809,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Directory in which to write temporary capture files. Leave empty to use the system default. Overridden by the --temp-dir option.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Katalog där tillfälliga fångstfiler skrivs. Lämna tom för att använda systemets standard. Åsidosätts av flaggan --temp-dir.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Katalog där tillfälliga fångstfiler skrivs. Lämna fältet tomt om du vill använda systemets standardkatalog. Katalogen åsidosätts av kommandoradsflaggan --temp-dir.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Browse…</source>
@@ -1809,27 +1817,27 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Don&apos;t load interfaces on startup</source>
-        <translation>Läs inte in gränssnitt vid uppstart</translation>
+        <translation>Läs inte in gränssnitt vid programstart</translation>
     </message>
     <message>
         <source>Disable external capture interfaces</source>
-        <translation>Avaktivera externa fångstgränssnitt</translation>
+        <translation>Inaktivera externa fångstgränssnitt</translation>
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Lokala gränssnitt är inte tillgängliga eftersom ingen drivrutin för paketinsamling är installerad.&lt;/p&gt;&lt;p&gt;Du kan åtgärda detta genom att installera &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Lokala gränssnitt är inte tillgängliga eftersom ingen drivrutin för paketfångst är installerad.&lt;/p&gt;&lt;p&gt;Du kan åtgärda problemet genom att installera &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Nothing</source>
-        <translation>Inget</translation>
+        <translation>Ingenting</translation>
     </message>
     <message>
         <source>Process IDs and names</source>
-        <translation>Process-ID:n och namn</translation>
+        <translation>Process-ID:n och processnamn</translation>
     </message>
     <message>
         <source>Process IDs, names, paths, command lines and users</source>
-        <translation>Process-ID:n, namn, sökvägar, kommandorader och användare</translation>
+        <translation>Process-ID:n, processnamn, sökvägar, kommandorader och användarnamn</translation>
     </message>
     <message>
         <source>Temporary Directory</source>
@@ -1840,14 +1848,14 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     <name>ColoringRulesDelegate</name>
     <message>
         <source>the &quot;@&quot; symbol will be ignored.</source>
-        <translation>symbolen ”@” kommer ignoreras.</translation>
+        <translation>Symbolen ”@” ignoreras.</translation>
     </message>
 </context>
 <context>
     <name>ColoringRulesDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;A hint.&lt;/i&gt;&lt;/small&gt;</source>
@@ -1855,19 +1863,19 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Add a new coloring rule.</source>
-        <translation>Lägg till en ny färgläggningsregel.</translation>
+        <translation>Lägg till en ny färgregel.</translation>
     </message>
     <message>
         <source>Duplicate this coloring rule.</source>
-        <translation>Dubblera denna färgläggningsregel.</translation>
+        <translation>Duplicera den här färgregeln.</translation>
     </message>
     <message>
         <source>Clear all coloring rules.</source>
-        <translation>Nollställ alla färgläggningsregler.</translation>
+        <translation>Rensa alla färgregler.</translation>
     </message>
     <message>
         <source>Set the foreground color for this rule.</source>
-        <translation>Ange förgrundsfärgen för denna regel.</translation>
+        <translation>Ange förgrundsfärg för den här regeln.</translation>
     </message>
     <message>
         <source>Foreground</source>
@@ -1875,7 +1883,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Set the background color for this rule.</source>
-        <translation>Ange bakgrundsfärgen för denna regel.</translation>
+        <translation>Ange bakgrundsfärg för den här regeln.</translation>
     </message>
     <message>
         <source>Background</source>
@@ -1883,15 +1891,15 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Set the display filter using this rule.</source>
-        <translation>Ange visningsfiltret som använder denna regel.</translation>
+        <translation>Använd den här regeln som visningsfilter.</translation>
     </message>
     <message>
         <source>Apply as filter</source>
-        <translation>Använd som ett filter</translation>
+        <translation>Använd som filter</translation>
     </message>
     <message>
         <source>Select a file and add its filters to the end of the list.</source>
-        <translation>Välj en fil och lägg till dess filter till slutet av listan.</translation>
+        <translation>Välj en fil och lägg till dess filter sist i listan.</translation>
     </message>
     <message>
         <source>Save filters in a file.</source>
@@ -1899,7 +1907,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Coloring Rules %1</source>
-        <translation>Färgläggningsregler %1</translation>
+        <translation>Färgregler %1</translation>
     </message>
     <message>
         <source>Delete the selected coloring rules.</source>
@@ -1915,38 +1923,38 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Import…</source>
-        <translation>Importera …</translation>
+        <translation>Importera…</translation>
     </message>
     <message>
         <source>Export…</source>
-        <translation>Exportera …</translation>
+        <translation>Exportera…</translation>
     </message>
     <message>
         <source>Copy coloring rules from another profile.</source>
-        <translation>Kopiera färgläggningsregler från en annan profil.</translation>
+        <translation>Kopiera färgregler från en annan profil.</translation>
     </message>
     <message>
         <source>Double click to edit. Drag to move. Rules are processed in order until a match is found.</source>
-        <translation>Dubbelklicka för att redigera.  Dra för att flytta.  Regler bearbetas i ordning tills en matchning hittas.</translation>
+        <translation>Dubbelklicka för att redigera. Dra för att flytta. Reglerna behandlas i ordning tills en träff hittas.</translation>
     </message>
     <message>
         <source>Import Coloring Rules</source>
-        <translation>Importera färgläggningsregler</translation>
+        <translation>Importera färgregler</translation>
     </message>
     <message>
         <source>Export %1 Coloring Rules</source>
-        <translation>Exportera %1 färgläggningsregler</translation>
+        <translation>Exportera %1 färgregler</translation>
     </message>
 </context>
 <context>
     <name>ColoringRulesModel</name>
     <message>
         <source>New coloring rule</source>
-        <translation>Ny färgläggningsregel</translation>
+        <translation>Ny färgregel</translation>
     </message>
     <message>
         <source>Unable to save coloring rules: %1</source>
-        <translation>Kan inte spara färgläggningsregler: %1</translation>
+        <translation>Det går inte att spara färgregler: %1</translation>
     </message>
     <message>
         <source>Name</source>
@@ -1989,7 +1997,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;p&gt;Values will show the raw values for fields.&lt;p&gt;Strings will show human-readable strings instead of raw values for fields. Only applicable to custom columns with fields that have value strings and custom columns which can be resolved to strings.&lt;p&gt;Details will show the values using the same format as in Packet Details. Only applicable to custom columns.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;p&gt;Values visar de obearbetade värdena för fälten.&lt;p&gt;Strings visar läsbara strängar i stället för obearbetade värden för fälten. Gäller endast anpassade kolumner med fält som har värdesträngar och anpassade kolumner som kan lösas upp till strängar&lt;p&gt;.Details visar värdena med samma format som i Packet Details. Gäller endast anpassade kolumner.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;p&gt;Värden visar fältens råvärden.&lt;p&gt;Strängar visar begripliga texter i stället för fältens råvärden. Gäller bara anpassade kolumner med fält som har värdetexter och anpassade kolumner som kan omvandlas till text.&lt;p&gt;Detaljer visar värden i samma format som i Paketdetaljer. Gäller bara anpassade kolumner.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Values</source>
@@ -2020,7 +2028,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     <name>ColumnListModel</name>
     <message>
         <source>Displayed</source>
-        <translation>Visat</translation>
+        <translation>Visad</translation>
     </message>
     <message>
         <source>Title</source>
@@ -2040,7 +2048,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>&lt;html&gt;Values will show the raw values for fields.&lt;p&gt;Strings will show human-readable strings instead of raw values for fields. Only applicable to custom columns with fields that have value strings and custom columns which can be resolved to strings.&lt;p&gt;Details will show the values using the same format as in Packet Details. Only applicable to custom columns.&lt;/html&gt;</source>
-        <translation>&lt;html&gt;Values visar de obearbetade värdena för fälten.&lt;p&gt;Strings visar läsbara strängar i stället för obearbetade värden för fälten. Gäller endast anpassade kolumner med fält som har värdesträngar och anpassade kolumner som kan lösas upp till strängar.&lt;p&gt;Details visar värdena med samma format som i Packet Details. Gäller endast anpassade kolumner.&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;Värden visar fältens råvärden.&lt;p&gt;Strängar visar begripliga texter i stället för fältens råvärden. Gäller bara anpassade kolumner med fält som har värdetexter och anpassade kolumner som kan omvandlas till text.&lt;p&gt;Detaljer visar värden i samma format som i Paketdetaljer. Gäller bara anpassade kolumner.&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Width</source>
@@ -2075,7 +2083,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Delete selected column</source>
-        <translation>Ta bort den angivna kolumnen</translation>
+        <translation>Ta bort den markerade kolumnen</translation>
     </message>
     <message>
         <source>Show displayed columns only</source>
@@ -2083,7 +2091,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
-        <translation>Ersätt kolumnerna med standardkolumnerna. Ändringen tillämpas när du klickar på OK eller Verkställ. Avbryt behåller de aktuella kolumnerna.</translation>
+        <translation>Ersätt kolumnerna med standardkolumnerna. Ändringen tillämpas när du väljer OK eller Verkställ; Avbryt behåller de aktuella kolumnerna.</translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2094,7 +2102,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     <name>CompiledFilterOutput</name>
     <message>
         <source>Compiled Filter Output</source>
-        <translation>Kompilerad filterutdata</translation>
+        <translation>Utdata från kompilerat filter</translation>
     </message>
     <message>
         <source>Copy</source>
@@ -2114,7 +2122,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Capture filters cannot be compiled for standard input.</source>
-        <translation>Fångstfilter kan inte kompileras för standard in.</translation>
+        <translation>Fångstfilter kan inte kompileras för standardindata.</translation>
     </message>
     <message>
         <source>Capture filters cannot be compiled for pipes.</source>
@@ -2196,11 +2204,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Abs Start</source>
-        <translation>Abs start</translation>
+        <translation>Absolut starttid</translation>
     </message>
     <message>
         <source>Rel Start</source>
-        <translation>Rel start</translation>
+        <translation>Relativ starttid</translation>
     </message>
     <message>
         <source>Duration</source>
@@ -2224,14 +2232,14 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Percent Filtered</source>
-        <translation>Procent filtrerade</translation>
+        <translation>Andel paket i filtret (%)</translation>
     </message>
 </context>
 <context>
     <name>ConversationDialog</name>
     <message>
         <source>Follow Stream…</source>
-        <translation>Följ strömmen …</translation>
+        <translation>Följ strömmen…</translation>
     </message>
     <message>
         <source>Follow a TCP or UDP stream.</source>
@@ -2239,7 +2247,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Graph…</source>
-        <translation>Graf …</translation>
+        <translation>Graf…</translation>
     </message>
     <message>
         <source>Graph a TCP conversation.</source>
@@ -2247,18 +2255,18 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>I/O Graphs</source>
-        <translation>I/O-diagram</translation>
+        <translation>I/O-grafer</translation>
     </message>
     <message>
         <source>I/OGraph TCP conversations.</source>
-        <translation>I/OGraph TCP-konversationer.</translation>
+        <translation>I/O-graf för TCP-konversationer.</translation>
     </message>
 </context>
 <context>
     <name>ConversationHashTablesDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>Conversation Hash Tables</source>
@@ -2269,7 +2277,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     <name>CopyFromProfileButton</name>
     <message>
         <source>Copy from</source>
-        <translation>Kopiera ifrån</translation>
+        <translation>Kopiera från</translation>
     </message>
     <message>
         <source>Copy entries from another profile.</source>
@@ -2284,11 +2292,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     <name>CredentialsDialog</name>
     <message>
         <source>Wireshark - Credentials</source>
-        <translation>Wireshark – kreditiv</translation>
+        <translation>Wireshark – autentiseringsuppgifter</translation>
     </message>
     <message>
         <source>Credentials</source>
-        <translation>Kreditiv</translation>
+        <translation>Autentiseringsuppgifter</translation>
     </message>
 </context>
 <context>
@@ -2299,11 +2307,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Click to select the packet with username</source>
-        <translation>Klicka för att välja paketet med användarnamnet</translation>
+        <translation>Klicka för att välja paketet som innehåller användarnamnet</translation>
     </message>
     <message>
         <source>Username not available</source>
-        <translation>Användarnamnet är inte tillgängligt</translation>
+        <translation>Användarnamnet saknas</translation>
     </message>
     <message>
         <source>Packet No.</source>
@@ -2326,19 +2334,19 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     <name>DataPrinter</name>
     <message>
         <source>Copy Bytes as Hex + ASCII Dump</source>
-        <translation>Kopiera byte som hex + ASCII-dump</translation>
+        <translation>Kopiera paketdata som hex- och ASCII-dump</translation>
     </message>
     <message>
         <source>Copy packet bytes as a hex and ASCII dump.</source>
-        <translation>Kopiera paketbyte som hex och ASCII-dump.</translation>
+        <translation>Kopiera paketdata som hex- och ASCII-dump.</translation>
     </message>
     <message>
         <source>…as Hex Dump</source>
-        <translation>… som hexdump</translation>
+        <translation>… som hex-dump</translation>
     </message>
     <message>
         <source>Copy packet bytes as a hex dump.</source>
-        <translation>Kopiera paketbyte som en hex-dump.</translation>
+        <translation>Kopiera paketdata som hex-dump.</translation>
     </message>
     <message>
         <source>…as MIME Data</source>
@@ -2350,7 +2358,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Copy packet bytes as printable ASCII characters and escape sequences.</source>
-        <translation>Kopiera paketbyte som skrivbara ASCII-tecken och styrsekvenser.</translation>
+        <translation>Kopiera paketdata som utskrivbara ASCII-tecken och escape-sekvenser.</translation>
     </message>
     <message>
         <source>…as Go literal</source>
@@ -2378,7 +2386,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Copy packet bytes as text, treating as UTF-8.</source>
-        <translation>Kopiera paketbyte som text, hanterad som UTF-8.</translation>
+        <translation>Kopiera paketdata som text (UTF-8).</translation>
     </message>
     <message>
         <source>…as ASCII Text</source>
@@ -2386,11 +2394,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Copy packet bytes as text, treating as ASCII.</source>
-        <translation>Kopiera paketbyte som text, hanterad som ASCII.</translation>
+        <translation>Kopiera paketdata som text (ASCII).</translation>
     </message>
     <message>
         <source>Copy packet bytes as a stream of hex.</source>
-        <translation>Kopiera paketbyte som en ström av hex.</translation>
+        <translation>Kopiera paketdata som hex-ström.</translation>
     </message>
     <message>
         <source>…as a Base64 String</source>
@@ -2398,11 +2406,11 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Copy packet bytes as a base64 encoded string.</source>
-        <translation>Kopiera paketbyte som en Base64-kodad sträng.</translation>
+        <translation>Kopiera paketdata som Base64-kodad sträng.</translation>
     </message>
     <message>
         <source>Copy packet bytes as application/octet-stream MIME data.</source>
-        <translation>Kopiera paketbyte som application/octet-stream MIME-data.</translation>
+        <translation>Kopiera paketdata som MIME-data av typen application/octet-stream.</translation>
     </message>
 </context>
 <context>
@@ -2413,7 +2421,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Displays the raw bytes of the selected packet in hexadecimal and ASCII.</source>
-        <translation>Visar de råa byte i det valda paketet i hexadecimal och ASCII.</translation>
+        <translation>Visar det valda paketets rådata i hexadecimal form och ASCII.</translation>
     </message>
     <message>
         <source>Event data</source>
@@ -2425,7 +2433,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Packet annotations are not saved and will be lost when the capture is closed.</source>
-        <translation>Paketanteckningar sparas inte och förloras när fångsten stängs.</translation>
+        <translation>Paketanteckningar sparas inte och går förlorade när paketfångsten stängs.</translation>
     </message>
     <message>
         <source>Packet Annotations</source>
@@ -2433,7 +2441,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Select one or more bytes first.</source>
-        <translation>Välj först en eller flera byte.</translation>
+        <translation>Välj först minst en byte.</translation>
     </message>
     <message>
         <source>Add Annotation</source>
@@ -2449,7 +2457,7 @@ Till exempel, använd 1 timma för att en ny fil skall skapas varje timma vid he
     </message>
     <message>
         <source>Start byte set: %1</source>
-        <translation>Startbyte angivet: %1</translation>
+        <translation>Startbyte har angetts: %1</translation>
     </message>
     <message>
         <source>Set start byte first.</source>
@@ -2463,7 +2471,7 @@ Distance (signed, bytes): %4</source>
         <translation>Startbyte (absolut): %1
 Slutbyte (absolut): %2
 Avstånd (absolut, byte): %3
-Avstånd (signerat, byte): %4</translation>
+Avstånd (med tecken, byte): %4</translation>
     </message>
     <message>
         <source>selected protocol</source>
@@ -2495,34 +2503,34 @@ Slutbyte (relativt referensen): %2</translation>
         <source>
 Relative to reference: n/a (outside reference range)</source>
         <translation>
-Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation>
+I förhållande till referensen: ej tillämpligt (utanför referensintervallet)</translation>
     </message>
     <message>
         <source>Compute Offset</source>
-        <translation>Beräkna förskjutning</translation>
+        <translation>Beräkna förskjutningen</translation>
     </message>
     <message>
         <source>Offset markers cleared.</source>
-        <translation>Förskjutningsmarkörer rensade.</translation>
+        <translation>Förskjutningsmarkeringarna har rensats.</translation>
     </message>
 </context>
 <context>
     <name>DecodeAsDialog</name>
     <message>
         <source>Change the dissection behavior for a protocol.</source>
-        <translation>Ändra dissekeringsbeteendet för ett protokoll.</translation>
+        <translation>Ändra hur protokollet avkodas.</translation>
     </message>
     <message>
         <source>Remove the selected dissection behaviors.</source>
-        <translation>Ta bort de markerade dissektionsbeteendena.</translation>
+        <translation>Ta bort de markerade avkodningsbeteendena.</translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
-        <translation>Kopiera detta dissekeringsbeteende.</translation>
+        <translation>Kopiera det här avkodningsbeteendet.</translation>
     </message>
     <message>
         <source>Clear all dissection behaviors.</source>
-        <translation>Nollställ alla dissekeringsbeteenden.</translation>
+        <translation>Rensa alla avkodningsbeteenden.</translation>
     </message>
     <message>
         <source>Decode As…</source>
@@ -2537,11 +2545,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Change behavior when the field matches this value</source>
-        <translation>Ändra beteenden när fältet matchar detta värde</translation>
+        <translation>Ändra beteendet när fältet matchar det här värdet</translation>
     </message>
     <message>
         <source>Field value type (and base, if Integer)</source>
-        <translation>Fältvärdetypen (och basen, ifall heltal)</translation>
+        <translation>Fälttyp (och bas, om det är ett heltal)</translation>
     </message>
     <message>
         <source>Current&quot;Decode As&quot; behavior</source>
@@ -2565,7 +2573,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;none&gt;</source>
-        <translation>&lt;none&gt;</translation>
+        <translation>&lt;ingen&gt;</translation>
     </message>
     <message>
         <source>GUID</source>
@@ -2589,22 +2597,22 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Current</source>
-        <translation>Aktuellt</translation>
+        <translation>Aktuell</translation>
     </message>
 </context>
 <context>
     <name>DisAudioStream</name>
     <message>
         <source>No DIS signal payload is available for playback.</source>
-        <translation>Ingen DIS-signalnyttolast är tillgänglig för uppspelning.</translation>
+        <translation>DIS-signalens ljuddata är inte tillgängliga för uppspelning.</translation>
     </message>
     <message>
         <source>Unable to decode DIS audio payload for this stream.</source>
-        <translation>Det går inte att avkoda DIS-ljudnyttolasten för denna ström.</translation>
+        <translation>Det går inte att avkoda DIS-ljuddata i den här strömmen.</translation>
     </message>
     <message>
         <source>Audio format is not supported by the current output device.</source>
-        <translation>Ljudformatet stöds inte av den aktuella utmatningsenheten.</translation>
+        <translation>Ljudformatet stöds inte av den aktuella ljudutgångsenheten.</translation>
     </message>
     <message>
         <source>Unable to open playback buffer.</source>
@@ -2643,11 +2651,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Estimated Lost</source>
-        <translation>Beräknad förlust</translation>
+        <translation>Uppskattat antal förlorade paket</translation>
     </message>
     <message>
         <source>Jitter (mean/max ms)</source>
-        <translation>Jitter (medel/max ms)</translation>
+        <translation>Spridning (medel/max ms)</translation>
     </message>
     <message>
         <source>Delta (mean/max ms)</source>
@@ -2683,11 +2691,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Jitter (ms)</source>
-        <translation>Jitter (ms)</translation>
+        <translation>Spridning (ms)</translation>
     </message>
     <message>
         <source>Lost</source>
-        <translation>Förlorade</translation>
+        <translation>Förlorade paket</translation>
     </message>
     <message>
         <source>Status</source>
@@ -2727,7 +2735,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Jitter Spikes</source>
-        <translation>Jittertoppar</translation>
+        <translation>Spridningstoppar</translation>
     </message>
     <message>
         <source>Estimated Loss</source>
@@ -2735,7 +2743,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Problem Packets</source>
-        <translation>Problempaket</translation>
+        <translation>Paket med problem</translation>
     </message>
     <message>
         <source>Pause</source>
@@ -2802,7 +2810,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Lost</source>
-        <translation>Förlorade</translation>
+        <translation>Förlorade paket</translation>
     </message>
     <message>
         <source>Max Delta (ms)</source>
@@ -2810,11 +2818,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Mean Jitter (ms)</source>
-        <translation>Medeljitter (ms)</translation>
+        <translation>Medelvärde för spridning (ms)</translation>
     </message>
     <message>
         <source>Max Jitter (ms)</source>
-        <translation>Max. jitter (ms)</translation>
+        <translation>Max. spridning (ms)</translation>
     </message>
     <message>
         <source>Pb</source>
@@ -2849,7 +2857,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>DisplayFilterEdit</name>
     <message>
         <source>Display filter entry</source>
-        <translation>Visningsfilterpost</translation>
+        <translation>Fält för visningsfilter</translation>
     </message>
     <message>
         <source>Manage saved bookmarks.</source>
@@ -2857,7 +2865,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Display Filter Expression…</source>
-        <translation>Visa filteruttryck …</translation>
+        <translation>Visningsfilteruttryck …</translation>
     </message>
     <message>
         <source>Apply a display filter %1 &lt;%2/&gt;</source>
@@ -2881,7 +2889,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Apply a read filter %1</source>
-        <translation>Använd ett läsningsfilter %1</translation>
+        <translation>Använd ett filter vid inläsning %1</translation>
     </message>
     <message>
         <source>Enter a custom column expression %1</source>
@@ -2893,7 +2901,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Invalid filter: </source>
-        <translation>Felaktigt filter: </translation>
+        <translation>Ogiltigt filter: </translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
@@ -2901,11 +2909,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save this filter</source>
-        <translation>Spara detta filter</translation>
+        <translation>Spara det här filtret</translation>
     </message>
     <message>
         <source>Remove this filter</source>
-        <translation>Ta bort detta filter</translation>
+        <translation>Ta bort det här filtret</translation>
     </message>
     <message>
         <source>Manage Display Filters</source>
@@ -2914,7 +2922,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Filter Button Preferences…</source>
         <oldsource>Filter Button Preferences...</oldsource>
-        <translation>Inställningar för filterknappar…</translation>
+        <translation>Inställningar för filterknappar …</translation>
     </message>
 </context>
 <context>
@@ -2929,11 +2937,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save this filter</source>
-        <translation>Spara detta filter</translation>
+        <translation>Spara det här filtret</translation>
     </message>
     <message>
         <source>Remove this filter</source>
-        <translation>Ta bort detta filter</translation>
+        <translation>Ta bort det här filtret</translation>
     </message>
     <message>
         <source>Manage Display Filters</source>
@@ -2941,15 +2949,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Filter Button Preferences…</source>
-        <translation>Inställningar för filterknappar…</translation>
+        <translation>Inställningar för filterknappar …</translation>
     </message>
     <message>
         <source>Apply a display filter %1 &lt;%2/&gt;</source>
-        <translation>Tillämpa ett visningsfilter %1 &lt;%2/&gt;</translation>
+        <translation>Använd ett visningsfilter %1 &lt;%2/&gt;</translation>
     </message>
     <message>
         <source>Display Filter Expression…</source>
-        <translation>Visningsfilteruttryck…</translation>
+        <translation>Visningsfilteruttryck …</translation>
     </message>
     <message>
         <source>Left align buttons</source>
@@ -2960,11 +2968,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>DisplayFilterExpressionDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>Select a field to start building a display filter.</source>
-        <translation>Välj ett fält för att börja bygga ett visningsfilter.</translation>
+        <translation>Välj ett fält för att börja skapa ett visningsfilter.</translation>
     </message>
     <message>
         <source>Field Name</source>
@@ -2972,17 +2980,18 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i listan av fältnamn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i listan över fältnamn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Sök:</translation>
+        <source>Search fields</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Sök:</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
 
 </source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relationer kan användas för att begränsa fält till specifika värden.  Varje relation gör följande:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Matcha alla paket som innehåller detta fält&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Operatorerna &quot;==&quot; och &quot;!=&quot; med flera&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Jämför fältet med ett visst värde.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Jämför fältet med en sträng (contains) eller reguljärt uttryck (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Jämför fältet med en uppsättning värden&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relationer kan användas för att begränsa fält till vissa värden. Varje relation fungerar så här:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;finns&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Matcha alla paket som innehåller det här fältet&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, != osv.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Jämför fältet med ett visst värde.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;innehåller, matchar&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Kontrollera om fältet innehåller en sträng eller matchar ett reguljärt uttryck.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;ingår i&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Jämför fältet med en viss uppsättning värden&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
 
 </translation>
     </message>
@@ -2992,7 +3001,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>By default order comparisons and contains/matches/in relations are true if any value matches. The quantifier &quot;all&quot; can be used to apply the test to all values in a frame.</source>
-        <translation>Som standard är ordningsjämförelser och innehåller-/matchar-/i-relationer sanna om något värde matchar. Kvantifieraren ”all” kan användas för att tillämpa testet på alla värden i en ram.</translation>
+        <translation>Som standard är jämförelser med ordningsoperatorer och relationerna innehåller, matchar och ingår i sanna om minst ett värde matchar. Kvantifieraren ”alla” tillämpar testet på samtliga värden i en ram.</translation>
     </message>
     <message>
         <source>Quantifier</source>
@@ -3000,7 +3009,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Any</source>
-        <translation>Något</translation>
+        <translation>Någon</translation>
     </message>
     <message>
         <source>All</source>
@@ -3008,7 +3017,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Match against this value.</source>
-        <translation>Matcha med detta värde.</translation>
+        <translation>Matcha mot det här värdet.</translation>
     </message>
     <message>
         <source>Value</source>
@@ -3016,7 +3025,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>If the field you have selected has a known set of valid values they will be listed here.</source>
-        <translation>Om fälted du har valt har en känd uppsättning giltiga värden listas de här.</translation>
+        <translation>Om det finns en känd uppsättning giltiga värden för det valda fältet visas de här.</translation>
     </message>
     <message>
         <source>Predefined Values</source>
@@ -3024,11 +3033,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>If the field you have selected covers a range of bytes (e.g. you have selected a protocol) you can restrict the match to a range of bytes here.</source>
-        <translation>Om fältet du har valt täcker ett intervall av byte (t.ex. om du har valt ett protokoll) kan du begränsa matchningen till ett intervall av byte här.</translation>
+        <translation>Om fältet du har valt omfattar ett byteintervall (t.ex. om du har valt ett protokoll) kan du här begränsa matchningen till ett visst byteintervall.</translation>
     </message>
     <message>
         <source>Range (offset:length)</source>
-        <translation>Intervall (avstånd:längd)</translation>
+        <translation>Intervall (förskjutning:längd)</translation>
     </message>
     <message>
         <source>No display filter</source>
@@ -3055,33 +3064,37 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>DisplayFilterValidator</name>
     <message>
         <source>&quot;%1&quot; is deprecated in favour of &quot;%2&quot;. See Help section 6.4.8 for details.</source>
-        <translation>”%1” är föråldrad till förmån för ”%2”. Se hjälpavsnitt 6.4.8 för detaljer.</translation>
+        <translation>”%1” är föråldrat; använd ”%2” i stället. Se avsnitt 6.4.8 i hjälpen för mer information.</translation>
     </message>
 </context>
 <context>
     <name>DissectorSyntaxLineEdit</name>
     <message>
         <source>Dissector entry</source>
-        <translation>Dissekerarpost</translation>
+        <translation>Protokollavkodare</translation>
     </message>
     <message>
         <source>Enter a dissector %1</source>
-        <translation>Ange en dissekerare %1</translation>
+        <translation>Ange en protokollavkodare %1</translation>
     </message>
 </context>
 <context>
     <name>DissectorTablesDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
+    </message>
+    <message>
+        <source>Search dissector tables</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Sök:</translation>
+        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
-        <translation>Dissekeringstabeller</translation>
+        <translation>Tabeller över protokollavkodare</translation>
     </message>
     <message>
         <source>Everywhere</source>
@@ -3108,7 +3121,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Dissector Description</source>
-        <translation>Dissekeringsbeskrivning</translation>
+        <translation>Beskrivning av protokollavkodaren</translation>
     </message>
     <message>
         <source>Integer</source>
@@ -3143,7 +3156,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Apply</source>
-        <translation>Tillämpa</translation>
+        <translation>Verkställ</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -3163,7 +3176,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Copy the selected rows as text</source>
-        <translation>Kopiera de markerade raderna som text</translation>
+        <translation>Kopiera markerade rader som text</translation>
     </message>
     <message>
         <source>Save as…</source>
@@ -3175,7 +3188,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show in I/O Graph</source>
-        <translation>Visa i I/O-diagram</translation>
+        <translation>Visa i I/O-graf</translation>
     </message>
     <message>
         <source>Distribution</source>
@@ -3183,7 +3196,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Open an I/O Graph with a graph for each selected row (at most %1)</source>
-        <translation>Öppna ett I/O-diagram med ett diagram för varje markerad rad (högst %1)</translation>
+        <translation>Öppna en I/O-graf med ett diagram för varje markerad rad (högst %1)</translation>
     </message>
     <message>
         <source>Count</source>
@@ -3191,31 +3204,31 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>%1 distinct values </source>
-        <translation>%1 olika värden </translation>
+        <translation>%1 unika värden </translation>
     </message>
     <message>
         <source>A packet can contain a field more than once, so the percentages (of packets) add up to more than 100 %.</source>
-        <translation>Ett paket kan innehålla ett fält fler än en gång, så procentandelarna (av paketen) blir tillsammans mer än 100 %.</translation>
+        <translation>Ett paket kan innehålla samma fält flera gånger. Därför kan den sammanlagda andelen paket överstiga 100 %.</translation>
     </message>
     <message>
         <source>An event can contain a field more than once, so the percentages (of events) add up to more than 100 %.</source>
-        <translation>En händelse kan innehålla ett fält fler än en gång, så procentandelarna (av händelserna) blir tillsammans mer än 100 %.</translation>
+        <translation>En händelse kan innehålla samma fält flera gånger. Därför kan den sammanlagda andelen händelser överstiga 100 %.</translation>
     </message>
     <message>
         <source>Enter one or more fields above and press Apply, for example ip.ttl, or ip.src, tcp.dstport for a joint distribution.</source>
-        <translation>Ange ett eller flera fält ovan och klicka på Tillämpa, till exempel ip.ttl eller ip.src, tcp.dstport för en gemensam fördelning.</translation>
+        <translation>Ange ett eller flera fält ovan och klicka på Verkställ, till exempel ip.ttl eller ip.src, tcp.dstport för en gemensam fördelning.</translation>
     </message>
     <message>
         <source>Enter one or more fields above and press Apply, for example evt.type, or evt.type, proc.name for a joint distribution.</source>
-        <translation>Ange ett eller flera fält ovan och klicka på Tillämpa, till exempel evt.type eller evt.type, proc.name för en gemensam fördelning.</translation>
+        <translation>Ange ett eller flera fält ovan och klicka på Verkställ, till exempel evt.type eller evt.type, proc.name för en gemensam fördelning.</translation>
     </message>
     <message>
         <source>Count the field values in the packets matching the display filter</source>
-        <translation>Räkna fältvärdena i paketen som matchar visningsfiltret</translation>
+        <translation>Räkna fältvärden i paket som matchar visningsfiltret</translation>
     </message>
     <message>
         <source>Count the field values in the events matching the display filter</source>
-        <translation>Räkna fältvärdena i händelserna som matchar visningsfiltret</translation>
+        <translation>Räkna fältvärden i händelser som matchar visningsfiltret</translation>
     </message>
     <message>
         <source>Distribution of %1</source>
@@ -3230,23 +3243,23 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>DistributionModel</name>
     <message>
         <source>&quot;%1&quot; cannot be counted.</source>
-        <translation>&quot;%1&quot; kan inte räknas.</translation>
+        <translation>&quot;%1&quot; går inte att räkna.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is a protocol and has no values to count. Enter one of its fields, for example %2.</source>
-        <translation>&quot;%1&quot; är ett protokoll och har inga värden att räkna. Ange ett av dess fält, till exempel %2.</translation>
+        <translation>”%1” är ett protokoll utan värden att räkna. Ange ett av protokollets fält, till exempel %2.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is a protocol and has no values to count.</source>
-        <translation>&quot;%1&quot; är ett protokoll och har inga värden att räkna.</translation>
+        <translation>”%1” är ett protokoll utan värden att räkna.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is a label without a value and cannot be counted.</source>
-        <translation>&quot;%1&quot; är en etikett utan värde och kan inte räknas.</translation>
+        <translation>”%1” är en etikett utan värde och kan inte räknas.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; has variants of different types and cannot be counted.</source>
-        <translation>&quot;%1&quot; har varianter av olika typer och kan inte räknas.</translation>
+        <translation>”%1” har varianter av olika typer och kan inte räknas.</translation>
     </message>
     <message>
         <source>Count</source>
@@ -3265,15 +3278,16 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>EnabledProtocolsDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;Att avaktivera ett protokoll hindrar protokoll på högre nivå från att visas&lt;/i&gt;&lt;/small&gt;</translation>
+        <translation>&lt;small&gt;&lt;i&gt;Om du inaktiverar ett protokoll visas inte protokollen på högre nivå&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Search:</source>
-        <translation>Sök:</translation>
+        <source>Search protocols</source>
+        <oldsource>Search:</oldsource>
+        <translation type="unfinished">Sök:</translation>
     </message>
     <message>
         <source>in</source>
@@ -3281,11 +3295,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Enable All</source>
-        <translation>Aktivera allt</translation>
+        <translation>Aktivera alla</translation>
     </message>
     <message>
         <source>Disable All</source>
-        <translation>Avaktivera allt</translation>
+        <translation>Inaktivera alla</translation>
     </message>
     <message>
         <source>Invert</source>
@@ -3367,19 +3381,19 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Tx Packets</source>
-        <translation>Snd paket</translation>
+        <translation>Sända paket</translation>
     </message>
     <message>
         <source>Tx Bytes</source>
-        <translation>Snd byte</translation>
+        <translation>Sända byte</translation>
     </message>
     <message>
         <source>Rx Packets</source>
-        <translation>Mott paket</translation>
+        <translation>Mottagna paket</translation>
     </message>
     <message>
         <source>Rx Bytes</source>
-        <translation>Mott byte</translation>
+        <translation>Mottagna byte</translation>
     </message>
     <message>
         <source>Country</source>
@@ -3411,7 +3425,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Percent Filtered</source>
-        <translation>Procent filtrerade</translation>
+        <translation>Andel paket i filtret (%)</translation>
     </message>
 </context>
 <context>
@@ -3442,15 +3456,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Hide aggregated</source>
-        <translation>Dölj aggregerade</translation>
+        <translation>Dölj aggregerade ändpunkter</translation>
     </message>
     <message>
         <source>Hide IPv4 aggregated endpoints (see subnets file &amp; IPv4 preferences)</source>
-        <translation>Dölj IPv4-aggregerade ändpunkter (se filen Subnät &amp; IPv4-inställningar)</translation>
+        <translation>Dölj aggregerade IPv4-ändpunkter (se undernätsfilen och IPv4-inställningarna)</translation>
     </message>
     <message>
         <source>Failed to save map file %1.</source>
-        <translation>Misslyckades att spara kartfilen %1.</translation>
+        <translation>Det gick inte att spara kartfilen %1.</translation>
     </message>
 </context>
 <context>
@@ -3492,7 +3506,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>ExpertInfoDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;A hint.&lt;/i&gt;&lt;/small&gt;</source>
@@ -3507,17 +3521,21 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
         <translation>Gruppera efter sammanfattning</translation>
     </message>
     <message>
+        <source>Search expert information</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search expert summaries.</source>
         <translation>Sök i expertsammanfattningar.</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Sök:</translation>
+        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Show…</source>
         <oldsource>Show...</oldsource>
-        <translation>Visa …</translation>
+        <translation>Visa…</translation>
     </message>
     <message>
         <source>Error</source>
@@ -3525,7 +3543,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show error packets.</source>
-        <translation>Visa felpaket.</translation>
+        <translation>Visa paket med fel.</translation>
     </message>
     <message>
         <source>Warning</source>
@@ -3533,7 +3551,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show warning packets.</source>
-        <translation>Visa varningspaket.</translation>
+        <translation>Visa paket med varningar.</translation>
     </message>
     <message>
         <source>Note</source>
@@ -3541,15 +3559,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show note packets.</source>
-        <translation>Visa noteringspaket.</translation>
+        <translation>Visa paket med noteringar.</translation>
     </message>
     <message>
         <source>Chat</source>
-        <translation>Tjatt</translation>
+        <translation>Info</translation>
     </message>
     <message>
         <source>Show chat packets.</source>
-        <translation>Visa chattpaket.</translation>
+        <translation>Visa paket med information.</translation>
     </message>
     <message>
         <source>Comment</source>
@@ -3557,7 +3575,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show comment packets.</source>
-        <translation>Visa kommentarpaket.</translation>
+        <translation>Visa paket med kommentarer.</translation>
     </message>
     <message>
         <source>Expert Information</source>
@@ -3573,7 +3591,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Capture file closed.</source>
-        <translation>Fångstfilen stängd.</translation>
+        <translation>Fångstfilen har stängts.</translation>
     </message>
     <message>
         <source>No display filter</source>
@@ -3596,7 +3614,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>ExpertInfoModel</name>
     <message>
         <source>Severity: %1</source>
-        <translation>Allvarlighet: %1</translation>
+        <translation>Allvarlighetsgrad: %1</translation>
     </message>
     <message>
         <source>Summary: %1</source>
@@ -3604,7 +3622,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Summary: Packet comments listed below.</source>
-        <translation>Sammanfattning: Paketkommentarer listas nedan.</translation>
+        <translation>Sammanfattning: Paketkommentarerna finns nedan.</translation>
     </message>
     <message>
         <source>Group: %1</source>
@@ -3624,7 +3642,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Header Field: %1</source>
-        <translation>Rubrikfält: %1</translation>
+        <translation>Fält i paketets huvud: %1</translation>
     </message>
 </context>
 <context>
@@ -3639,7 +3657,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Severity</source>
-        <translation>Allvarlighet</translation>
+        <translation>Allvarlighetsgrad</translation>
     </message>
     <message>
         <source>Summary</source>
@@ -3663,7 +3681,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Export Packet Dissections</source>
         <oldsource>Wireshark: Export Packet Dissections</oldsource>
-        <translation>Exportera paket dissekeringar</translation>
+        <translation>Exportera paketinformation</translation>
     </message>
     <message>
         <source>Export As:</source>
@@ -3692,14 +3710,18 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>C Arrays - bytes (*.c, *.h)</source>
-        <translation>C-vektorer – byte (*.c, *.h)</translation>
+        <translation>C-arrayer – byte (*.c, *.h)</translation>
     </message>
 </context>
 <context>
     <name>ExportObjectDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
+    </message>
+    <message>
+        <source>Filter objects</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Content Type:</source>
@@ -3707,7 +3729,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Unique</source>
-        <translation>Unik</translation>
+        <translation>Unika</translation>
     </message>
     <message>
         <source>Only display the first of identical entries</source>
@@ -3715,7 +3737,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Searching for objects</source>
-        <translation>Sök efter objekt</translation>
+        <translation>Söker efter objekt</translation>
     </message>
     <message>
         <source>Text Filter:</source>
@@ -3723,7 +3745,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Only display entries containing this string</source>
-        <translation>Visa endast poster som innehåller denna sträng</translation>
+        <translation>Visa endast poster som innehåller den här strängen</translation>
     </message>
     <message>
         <source>Save All</source>
@@ -3731,11 +3753,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save Displayed</source>
-        <translation>Spara visade</translation>
+        <translation>Spara visade objekt</translation>
     </message>
     <message>
         <source>Preview</source>
-        <translation>Förhandsvisning</translation>
+        <translation>Förhandsgranska</translation>
     </message>
     <message>
         <source>All Content-Types</source>
@@ -3751,19 +3773,19 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Objects with this content (%1) can&apos;t be previewed. Save the object to open it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Objekt med det här innehållet (%1) kan inte förhandsvisas. Spara objektet för att öppna det.</translation>
     </message>
     <message>
         <source>Save Object As…</source>
-        <translation>Spara objekt som …</translation>
+        <translation>Spara objekt som…</translation>
     </message>
     <message>
         <source>Unable to create a temporary directory for the preview.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att skapa en tillfällig katalog för förhandsvisningen.</translation>
     </message>
     <message>
         <source>Unable to write the preview file: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att skriva förhandsvisningsfilen: %1</translation>
     </message>
     <message>
         <source>Save Objects In…</source>
@@ -3771,7 +3793,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save All Objects In…</source>
-        <translation>Spara alla objekt i …</translation>
+        <translation>Spara alla objekt i…</translation>
     </message>
 </context>
 <context>
@@ -3801,7 +3823,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>ExportPDUDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -3817,17 +3839,24 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
 </context>
 <context>
+    <name>ExtArgMultiSelect</name>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ExtArgSelector</name>
     <message>
         <source>Reload data</source>
-        <translation>Läs om data</translation>
+        <translation>Ladda om data</translation>
     </message>
 </context>
 <context>
     <name>ExtArgTable</name>
     <message>
         <source>Add custom data</source>
-        <translation>Lägg till anpassad data</translation>
+        <translation>Lägg till anpassade data</translation>
     </message>
     <message>
         <source>Custom:</source>
@@ -3838,7 +3867,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>ExtcapArgumentFileSelection</name>
     <message>
         <source>Clear</source>
-        <translation>Töm</translation>
+        <translation>Rensa</translation>
     </message>
     <message>
         <source>All Files (</source>
@@ -3874,7 +3903,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Ok</source>
-        <translation>Ok</translation>
+        <translation>OK</translation>
     </message>
     <message>
         <source>Default</source>
@@ -3886,11 +3915,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Extcap Help cannot be found</source>
-        <translation>Extcap-hjälp kan inte hittas</translation>
+        <translation>Extcap-hjälp saknas</translation>
     </message>
     <message>
         <source>The help for the extcap interface %1 cannot be found. Given file: %2</source>
-        <translation>Hjälpen för extcap-gränssnittet %1 kan inte hittas.  Angiven fil: %2</translation>
+        <translation>Hjälp för extcap-gränssnittet %1 kan inte hittas. Angiven fil: %2</translation>
     </message>
     <message>
         <source>Bookmark</source>
@@ -3902,7 +3931,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save parameters on capture start</source>
-        <translation>Spara parametrarna vid fångststart</translation>
+        <translation>Spara parametrarna när fångsten startar</translation>
     </message>
 </context>
 <context>
@@ -3925,7 +3954,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Up to %1 fields can be combined (%2 entered).</source>
-        <translation>Högst %1 fält kan kombineras (%2 angivna).</translation>
+        <translation>Upp till %1 fält kan kombineras (%2 har angetts).</translation>
     </message>
     <message>
         <source>Field %1 is empty.</source>
@@ -3933,7 +3962,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&quot;%1&quot; is neither a field nor a protocol name.</source>
-        <translation>&quot;%1&quot; är varken ett fält- eller ett protokollnamn.</translation>
+        <translation>&quot;%1&quot; är varken ett fält eller ett protokollnamn.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is deprecated. Use &quot;%2&quot; instead.</source>
@@ -3948,7 +3977,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>FileSetDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>Directory:</source>
@@ -3960,14 +3989,14 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>No capture loaded</source>
-        <translation>Ingen fångst inläst</translation>
+        <translation>Ingen fångstfil har lästs in</translation>
     </message>
     <message numerus="yes">
         <source>%Ln File(s) in Set</source>
         <oldsource>%1 File%2 in Set</oldsource>
         <translation>
-            <numerusform>%Ln fil i mängden</numerusform>
-            <numerusform>%Ln filer i mängden</numerusform>
+            <numerusform>%Ln fil i uppsättningen</numerusform>
+            <numerusform>%Ln filer i uppsättningen</numerusform>
         </translation>
     </message>
 </context>
@@ -3975,7 +4004,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>FilesetEntryModel</name>
     <message>
         <source>Open this capture file</source>
-        <translation>Öppna denna fångstfil</translation>
+        <translation>Öppna den här fångstfilen</translation>
     </message>
     <message>
         <source>Filename</source>
@@ -4025,7 +4054,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>FilterDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>Create a new filter.</source>
@@ -4034,7 +4063,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message>
         <source>Copy this filter.</source>
         <oldsource>Copy this profile.</oldsource>
-        <translation>Kopiera detta filter.</translation>
+        <translation>Kopiera det här filtret.</translation>
     </message>
     <message>
         <source>Capture Filters</source>
@@ -4042,7 +4071,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Copy capture filters from another profile.</source>
-        <translation>Kopiera infångningsfilter från en annan profil.</translation>
+        <translation>Kopiera fångstfilter från en annan profil.</translation>
     </message>
     <message>
         <source>Remove the selected filters.</source>
@@ -4070,7 +4099,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Display Filter Macros</source>
-        <translation>Visa filtermakron</translation>
+        <translation>Makron för visningsfilter</translation>
     </message>
     <message>
         <source>New macro</source>
@@ -4123,11 +4152,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save this filter</source>
-        <translation>Spara detta filter</translation>
+        <translation>Spara det här filtret</translation>
     </message>
     <message>
         <source>Remove this filter</source>
-        <translation>Ta bort detta filter</translation>
+        <translation>Ta bort det här filtret</translation>
     </message>
     <message>
         <source>Manage Saved Filters</source>
@@ -4147,15 +4176,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Apply this filter</source>
-        <translation>Tillämpa detta filter</translation>
+        <translation>Tillämpa det här filtret</translation>
     </message>
     <message>
         <source>Recent filters</source>
-        <translation>Senaste filter</translation>
+        <translation>Senaste filtren</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <translation>Det här filtret är ärvt från en överordnad profil. Ta bort det där.</translation>
+        <translation>Det här filtret ärvs från en överordnad profil. Ta bort det där.</translation>
     </message>
 </context>
 <context>
@@ -4166,7 +4195,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Filter Buttons Preferences…</source>
-        <translation>Filterknappinställningar…</translation>
+        <translation>Inställningar för filterknappar…</translation>
     </message>
     <message>
         <source>Label:</source>
@@ -4174,7 +4203,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Enter a description for the filter button</source>
-        <translation>Skriv in en beskrivning för filterknappen</translation>
+        <translation>Ange en beskrivning för filterknappen</translation>
     </message>
     <message>
         <source>Filter:</source>
@@ -4182,7 +4211,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Enter a filter expression to be applied</source>
-        <translation>Skriv in ett filteruttryck att använda</translation>
+        <translation>Ange ett filteruttryck som ska tillämpas</translation>
     </message>
     <message>
         <source>Comment:</source>
@@ -4190,7 +4219,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Enter a comment for the filter button</source>
-        <translation>Skriv in en kommentar för filterknappen</translation>
+        <translation>Ange en kommentar för filterknappen</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished">Lägg till</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished">Spara</translation>
     </message>
     <message>
         <source>Missing label.</source>
@@ -4218,7 +4255,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Disable</source>
-        <translation>Avaktivera</translation>
+        <translation>Inaktivera</translation>
     </message>
     <message>
         <source>Remove</source>
@@ -4237,7 +4274,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Macro Expression</source>
-        <translation>Makroexpansion</translation>
+        <translation>Makrouttryck</translation>
     </message>
     <message>
         <source>Filter Expression</source>
@@ -4263,11 +4300,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>FindLineEdit</name>
     <message>
         <source>Textual Find</source>
-        <translation>Textsökning</translation>
+        <translation type="vanished">Textsökning</translation>
     </message>
     <message>
         <source>Regular Expression Find</source>
-        <translation>Sök med reguljärt uttryck</translation>
+        <translation type="vanished">Sökning med reguljärt uttryck</translation>
     </message>
 </context>
 <context>
@@ -4326,7 +4363,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save %1 rules as…</source>
-        <translation>Spara %1-regler som…</translation>
+        <translation>Spara %1 regler som…</translation>
     </message>
     <message>
         <source>Text file (*.txt);;All Files (</source>
@@ -4338,7 +4375,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Unable to save %1</source>
-        <translation>Kan inte spara %1</translation>
+        <translation>Det går inte att spara %1</translation>
     </message>
 </context>
 <context>
@@ -4361,7 +4398,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>ethers, ipxnets</source>
-        <translation>ether:ar, ipxnets</translation>
+        <translation>ethers, ipxnets</translation>
     </message>
     <message>
         <source>Program</source>
@@ -4389,7 +4426,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&quot;File&quot; dialog location</source>
-        <translation>”Arkiv”-dialogplats</translation>
+        <translation>Plats för fildialoger</translation>
     </message>
     <message>
         <source>Capture files</source>
@@ -4397,7 +4434,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Untitled capture files</source>
-        <translation>Titellösa fångstfiler</translation>
+        <translation>Namnlösa fångstfiler</translation>
     </message>
     <message>
         <source>Preferences, profiles, manuf, …</source>
@@ -4429,7 +4466,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>User-installed theme files (*.jsonc)</source>
-        <translation>Tema-filer installerade av användaren (*.jsonc)</translation>
+        <translation>Temafiler installerade av användaren (*.jsonc)</translation>
     </message>
     <message>
         <source>MaxMind DB path</source>
@@ -4437,7 +4474,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>MaxMind DB database search path</source>
-        <translation>MaxMind DB databassökväg</translation>
+        <translation>Sökväg för MaxMind DB-databaser</translation>
     </message>
     <message>
         <source>MIB/PIB path</source>
@@ -4445,15 +4482,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>SMI MIB/PIB search path</source>
-        <translation>SMI MIB/PIB-sökväg</translation>
+        <translation>Sökväg för SMI MIB/PIB-filer</translation>
     </message>
     <message>
         <source>macOS Extras</source>
-        <translation>macOS-extra</translation>
+        <translation>macOS-tillägg</translation>
     </message>
     <message>
         <source>Extra macOS packages</source>
-        <translation>Extra macOS-paket</translation>
+        <translation>Ytterligare macOS-paket</translation>
     </message>
     <message>
         <source>Name</source>
@@ -4479,20 +4516,20 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>FollowStreamDialog</name>
     <message>
         <source>Print</source>
-        <translation>Skriv</translation>
+        <translation>Skriv ut</translation>
     </message>
     <message numerus="yes">
         <source>%Ln client pkt(s), </source>
         <translation type="vanished">
-            <numerusform>%Ln klientpaket,</numerusform>
-            <numerusform>%Ln klientpaket,</numerusform>
+            <numerusform>%Ln klientpaket, </numerusform>
+            <numerusform>%Ln klientpaket, </numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%Ln server pkt(s), </source>
         <translation type="vanished">
-            <numerusform>%Ln serverpaket,</numerusform>
-            <numerusform>%Ln serverpaket,</numerusform>
+            <numerusform>%Ln serverpaket, </numerusform>
+            <numerusform>%Ln serverpaket, </numerusform>
         </translation>
     </message>
     <message>
@@ -4501,7 +4538,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>C Arrays</source>
-        <translation>C-vektorer</translation>
+        <translation>C-arrayer</translation>
     </message>
     <message>
         <source>EBCDIC</source>
@@ -4509,7 +4546,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Hex Dump</source>
-        <translation>Hex-dump</translation>
+        <translation>Hexdump</translation>
     </message>
     <message>
         <source>UTF-8</source>
@@ -4521,7 +4558,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Raw</source>
-        <translation>Rå</translation>
+        <translation>Rådata</translation>
     </message>
     <message>
         <source>Prepare as Filter</source>
@@ -4533,7 +4570,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save as…</source>
-        <translation>Spara som …</translation>
+        <translation>Spara som…</translation>
     </message>
     <message>
         <source>Back</source>
@@ -4560,8 +4597,8 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <message numerus="yes">
         <source>%Ln turn(s).</source>
         <translation>
-            <numerusform>%Ln vändning.</numerusform>
-            <numerusform>%Ln vändningar.</numerusform>
+            <numerusform>%Ln utväxling.</numerusform>
+            <numerusform>%Ln utväxlingar.</numerusform>
         </translation>
     </message>
     <message>
@@ -4570,7 +4607,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Reguttr-sök:</translation>
+        <translation type="vanished">Sökning med reguljärt uttryck:</translation>
     </message>
     <message>
         <source>No capture file.</source>
@@ -4582,11 +4619,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Error following stream.</source>
-        <translation>Fel när strömmen följdes.</translation>
+        <translation>Det gick inte att följa strömmen.</translation>
     </message>
     <message>
         <source>Capture file invalid.</source>
-        <translation>Fångstfilen felaktig.</translation>
+        <translation>Fångstfilen är ogiltig.</translation>
     </message>
     <message>
         <source>Please make sure you have a %1 packet selected.</source>
@@ -4594,7 +4631,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>%1 stream not found on the selected packet.</source>
-        <translation>%1-strömmar fanns inte i det valda paketet.</translation>
+        <translation>Ingen %1-ström hittades i det valda paketet.</translation>
     </message>
     <message>
         <source>Entire conversation (%1)</source>
@@ -4606,24 +4643,24 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Error creating filter for this stream.</source>
-        <translation>Fel när filter för denna ström skapades.</translation>
+        <translation>Det gick inte att skapa ett filter för den här strömmen.</translation>
     </message>
     <message>
         <source>Save Stream Content As…</source>
-        <translation>Spara ströminnehållet som …</translation>
+        <translation>Spara ströminnehållet som…</translation>
     </message>
     <message numerus="yes">
         <source>%Ln total stream(s).</source>
         <translation>
-            <numerusform>%Ln total ström.</numerusform>
-            <numerusform>%Ln totala strömmar.</numerusform>
+            <numerusform>%Ln ström totalt.</numerusform>
+            <numerusform>%Ln strömmar totalt.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>Max sub stream ID for the selected stream: %Ln</source>
         <translation>
-            <numerusform>Maximalt underströms-ID för den valda strömmen: %Ln</numerusform>
-            <numerusform>Maximalt underströms-ID för den valda strömmen: %Ln</numerusform>
+            <numerusform>Högsta ID för underströmmen i den valda strömmen: %Ln</numerusform>
+            <numerusform>Högsta ID för underströmmen i den valda strömmen: %Ln</numerusform>
         </translation>
     </message>
     <message>
@@ -4648,7 +4685,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Turn delta times</source>
-        <translation>Vändningsdeltatider</translation>
+        <translation>Deltatider för varje riktning</translation>
     </message>
     <message>
         <source>All delta times</source>
@@ -4664,22 +4701,22 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Find:</source>
-        <translation>Sök:</translation>
+        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Skiftlägeskänsligt</translation>
+        <translation type="vanished">Skiftlägeskänsligt</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Sök &amp;nästa</translation>
+        <translation type="vanished">Sök &amp;nästa</translation>
     </message>
 </context>
 <context>
     <name>FollowStreamText</name>
     <message>
         <source>[Stream output truncated]</source>
-        <translation>[Strömutdatan avhuggen]</translation>
+        <translation>[Strömdata har kortats av]</translation>
     </message>
 </context>
 <context>
@@ -4698,7 +4735,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Theme Designer…</source>
-        <translation>Temadesigner…</translation>
+        <translation>Temaredigerare…</translation>
     </message>
     <message>
         <source>Theme Author Information</source>
@@ -4738,11 +4775,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>System follows the operating system contrast setting (Qt 6.10 or later).</source>
-        <translation>Systemet följer operativsystemets kontrastinställning (Qt 6.10 eller senare).</translation>
+        <translation>System följer operativsystemets kontrastinställning (Qt 6.10 eller senare).</translation>
     </message>
     <message>
         <source>The operating system contrast setting cannot be read with this Qt version; System acts as Standard.</source>
-        <translation>Operativsystemets kontrastinställning kan inte läsas med denna Qt-version; System fungerar som Standard.</translation>
+        <translation>Operativsystemets kontrastinställning kan inte läsas med den här Qt-versionen. Alternativet System fungerar då som Standard.</translation>
     </message>
     <message>
         <source>The selected theme always uses high contrast.</source>
@@ -4750,7 +4787,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Author: %1</source>
-        <translation>Upphovsperson: %1</translation>
+        <translation>Författare: %1</translation>
     </message>
 </context>
 <context>
@@ -4761,15 +4798,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Monospace font</source>
-        <translation>Fastbreddsteckensnitt</translation>
+        <translation>Teckensnitt med fast breddsteg</translation>
     </message>
     <message>
         <source>Used by the packet list, packet details, packet bytes and other text views.</source>
-        <translation>Används av paketlistan, paketdetaljerna, paketbyte och andra textvyer.</translation>
+        <translation>Används i paketlistan, paketdetaljvyn, paketbytesvyn och andra textvyer.</translation>
     </message>
     <message>
         <source>%1 is not a monospaced font. Hex bytes and aligned columns will not line up.</source>
-        <translation>%1 är inte ett fastbreddsteckensnitt. Hexadecimala byte och justerade kolumner kommer inte att vara i linje.</translation>
+        <translation>%1 är inte ett teckensnitt med fast bredd. Hexadecimala byte och justerade kolumner kommer då inte att linjera.</translation>
     </message>
     <message>
         <source>Packet Details underlines links and shows entries of disabled coloring rules in italic. With an italic font only their colors mark them.</source>
@@ -4780,7 +4817,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>FontSelectionDialog</name>
     <message>
         <source>Font</source>
-        <translation>Typsnitt</translation>
+        <translation>Teckensnitt</translation>
     </message>
 </context>
 <context>
@@ -4791,7 +4828,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>St&amp;yle</source>
-        <translation>Sti&amp;l</translation>
+        <translation>St&amp;il</translation>
     </message>
     <message>
         <source>&amp;Size</source>
@@ -4823,7 +4860,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show only &amp;monospaced fonts</source>
-        <translation>Visa endast teckensnitt med &amp;fast bredd</translation>
+        <translation>Visa endast teckensnitt med &amp;fast breddsteg</translation>
     </message>
     <message>
         <source>Sample</source>
@@ -4859,29 +4896,29 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>FunnelStringDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
 </context>
 <context>
     <name>FunnelTextDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Skriv in lite text eller ett reguljärt uttryck.  Det kommer att markeras ovan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Skriv in lite text eller ett reguljärt uttryck. Det kommer att markeras ovan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Highlight:</source>
-        <translation>Markera:</translation>
+        <translation type="vanished">Markera:</translation>
     </message>
 </context>
 <context>
     <name>GsmMapSummaryDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>GSM MAP Summary</source>
@@ -4905,7 +4942,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Snapshot length</source>
-        <translation>Längd på ögonblicksbild</translation>
+        <translation>Maxlängd per paket (snaplen)</translation>
     </message>
     <message>
         <source>Data</source>
@@ -4913,15 +4950,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>First packet</source>
-        <translation>Första paket</translation>
+        <translation>Första paketet</translation>
     </message>
     <message>
         <source>Last packet</source>
-        <translation>Sista paket</translation>
+        <translation>Sista paketet</translation>
     </message>
     <message>
         <source>Elapsed</source>
-        <translation>Förflutet</translation>
+        <translation>Förfluten tid</translation>
     </message>
     <message>
         <source>Packets</source>
@@ -4949,27 +4986,27 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Return Results</source>
-        <translation>Returvärden</translation>
+        <translation>Returresultat</translation>
     </message>
     <message>
         <source>Total number of Return Results</source>
-        <translation>Totalt antal returvärden</translation>
+        <translation>Totalt antal returresultat</translation>
     </message>
     <message>
         <source>Average number of Return Results per second</source>
-        <translation>Genomsnittligt antal returvärden per sekund</translation>
+        <translation>Genomsnittligt antal returresultat per sekund</translation>
     </message>
     <message>
         <source>Total number of bytes for Return Results</source>
-        <translation>Totalt antal byte med returvärden</translation>
+        <translation>Totalt antal byte för returresultat</translation>
     </message>
     <message>
         <source>Average number of bytes per Return Result</source>
-        <translation>Genomsnittligt antal byte per returvärde</translation>
+        <translation>Genomsnittligt antal byte per returresultat</translation>
     </message>
     <message>
         <source>Totals</source>
-        <translation>Totalt</translation>
+        <translation>Totalsummor</translation>
     </message>
     <message>
         <source>Total number of GSM MAP messages</source>
@@ -4981,7 +5018,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Total number of bytes for GSM MAP messages</source>
-        <translation>Totalt antal byte med GSM MAP-meddelanden</translation>
+        <translation>Totalt antal byte för GSM MAP-meddelanden</translation>
     </message>
     <message>
         <source>Average number of bytes per GSM MAP message</source>
@@ -4992,7 +5029,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>HexDataSourceView</name>
     <message>
         <source>Allow hover highlighting</source>
-        <translation>Tillåt markering vid hovring</translation>
+        <translation>Tillåt markering när pekaren hålls över</translation>
     </message>
     <message>
         <source>Annotations</source>
@@ -5028,15 +5065,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show bytes as hexadecimal</source>
-        <translation>Visa byte som hexadecimal</translation>
+        <translation>Visa byte i hexadecimal form</translation>
     </message>
     <message>
         <source>…as decimal</source>
-        <translation>…som decimal</translation>
+        <translation>…som decimaltal</translation>
     </message>
     <message>
         <source>…as octal</source>
-        <translation>…som oktal</translation>
+        <translation>…i oktal form</translation>
     </message>
     <message>
         <source>…as bits</source>
@@ -5044,11 +5081,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Show text as frame encoding</source>
-        <translation>Visa text som dataramskodning</translation>
+        <translation>Visa text enligt dataramens teckenkodning</translation>
     </message>
     <message>
         <source>Show text based on event</source>
-        <translation>Visa text baserat på händelse</translation>
+        <translation>Visa text utifrån händelsen</translation>
     </message>
     <message>
         <source>…as ASCII</source>
@@ -5086,7 +5123,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>IOConsoleDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>Enter code</source>
@@ -5098,22 +5135,22 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Evaluate</source>
-        <translation>Beräkna</translation>
+        <translation>Kör</translation>
     </message>
     <message>
         <source>Clear</source>
-        <translation>Töm</translation>
+        <translation>Rensa</translation>
     </message>
     <message>
         <source>Use %1 to evaluate.</source>
-        <translation>Använd %1 för att beräkna.</translation>
+        <translation>Använd %1 för att köra koden.</translation>
     </message>
 </context>
 <context>
     <name>IOGraphDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>Add a new graph.</source>
@@ -5129,7 +5166,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Duplicate the selected graphs.</source>
-        <translation>Dubblera de valda graferna.</translation>
+        <translation>Duplicera de valda graferna.</translation>
     </message>
     <message>
         <source>Move the selected graphs upwards.</source>
@@ -5145,7 +5182,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Drag using the mouse button.</source>
-        <translation>Dra genom att använda musknappen.</translation>
+        <translation>Dra med musknappen.</translation>
     </message>
     <message>
         <source>drags</source>
@@ -5153,7 +5190,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Select using the mouse button.</source>
-        <translation>Välj genom att använda musknappen.</translation>
+        <translation>Välj med musknappen.</translation>
     </message>
     <message>
         <source>zooms</source>
@@ -5169,7 +5206,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Log scale</source>
-        <translation>Log-skala</translation>
+        <translation>Logaritmisk skala</translation>
     </message>
     <message>
         <source>Automatic update</source>
@@ -5212,35 +5249,35 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
 &lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;
 
-&lt;h3&gt;Värdefulla och fantastiska kortkommandon som sparar tid&lt;/h3&gt;
+&lt;h3&gt;Praktiska kortkommandon som sparar tid&lt;/h3&gt;
 &lt;table&gt;&lt;tbody&gt;
 
 &lt;tr&gt;&lt;th&gt;+&lt;/th&gt;&lt;td&gt;Zooma in&lt;/td&gt;&lt;/th&gt;
 &lt;tr&gt;&lt;th&gt;-&lt;/th&gt;&lt;td&gt;Zooma ut&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;x&lt;/th&gt;&lt;td&gt;Zooma in X-axeln&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;X&lt;/th&gt;&lt;td&gt;Zooma ut X-axeln&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;y&lt;/th&gt;&lt;td&gt;Zooma in Y-axeln&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;Y&lt;/th&gt;&lt;td&gt;Zooma ut Y-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;x&lt;/th&gt;&lt;td&gt;Zooma in längs X-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;X&lt;/th&gt;&lt;td&gt;Zooma ut längs X-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;y&lt;/th&gt;&lt;td&gt;Zooma in längs Y-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;Y&lt;/th&gt;&lt;td&gt;Zooma ut längs Y-axeln&lt;/td&gt;&lt;/th&gt;
 &lt;tr&gt;&lt;th&gt;0&lt;/th&gt;&lt;td&gt;Återställ grafen till ursprungsläget&lt;/td&gt;&lt;/th&gt;
 
-&lt;tr&gt;&lt;th&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 100 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 100 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 100 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 100 pixlar&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;→&lt;/th&gt;&lt;td&gt;Flytta 10 pixlar åt höger&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;←&lt;/th&gt;&lt;td&gt;Flytta 10 pixlar åt vänster&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;↑&lt;/th&gt;&lt;td&gt;Flytta 10 pixlar uppåt&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;↓&lt;/th&gt;&lt;td&gt;Flytta 10 pixlar nedåt&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta 1 pixel åt höger&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta 1 pixel åt vänster&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta 1 pixel uppåt&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta 1 pixel nedåt&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta 100 pixlar åt höger&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta 100 pixlar åt vänster&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta 100 pixlar uppåt&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta 100 pixlar nedåt&lt;/td&gt;&lt;/th&gt;
 
 &lt;tr&gt;&lt;th&gt;g&lt;/th&gt;&lt;td&gt;Gå till paketet under markören&lt;/td&gt;&lt;/th&gt;
 
-&lt;tr&gt;&lt;th&gt;z&lt;/th&gt;&lt;td&gt;Växla musdragning/zoom&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;t&lt;/th&gt;&lt;td&gt;Växla tidsursprung för fångst/session&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;Space&lt;/th&gt;&lt;td&gt;Växla hårkors&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;z&lt;/th&gt;&lt;td&gt;Växla mellan musdragning och zoomning&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;t&lt;/th&gt;&lt;td&gt;Byt tidsursprung mellan fångsten och sessionen&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;Blanksteg&lt;/th&gt;&lt;td&gt;Visa/dölj hårkorset&lt;/td&gt;&lt;/th&gt;
 
 &lt;/tbody&gt;&lt;/table&gt;
 &lt;/body&gt;&lt;/html&gt;</translation>
@@ -5275,7 +5312,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Up 10 Pixels</source>
-        <translation>Flytta upp 10 bildpunkter</translation>
+        <translation>Flytta 10 pixlar uppåt</translation>
     </message>
     <message>
         <source>Up</source>
@@ -5283,7 +5320,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Left 10 Pixels</source>
-        <translation>Flytta åt vänster 10 bildpunkter</translation>
+        <translation>Flytta 10 pixlar åt vänster</translation>
     </message>
     <message>
         <source>Left</source>
@@ -5291,7 +5328,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Right 10 Pixels</source>
-        <translation>Flytta åt höger 10 bildpunkter</translation>
+        <translation>Flytta 10 pixlar åt höger</translation>
     </message>
     <message>
         <source>Right</source>
@@ -5299,7 +5336,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Down 10 Pixels</source>
-        <translation>Flytta ned 10 bildpunkter</translation>
+        <translation>Flytta 10 pixlar nedåt</translation>
     </message>
     <message>
         <source>Down</source>
@@ -5307,7 +5344,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Up 1 Pixel</source>
-        <translation>Flytta upp 1 bildpunkt</translation>
+        <translation>Flytta 1 pixel uppåt</translation>
     </message>
     <message>
         <source>Shift+Up</source>
@@ -5315,7 +5352,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Left 1 Pixel</source>
-        <translation>Flytta åt vänster 1 bildpunkt</translation>
+        <translation>Flytta 1 pixel åt vänster</translation>
     </message>
     <message>
         <source>Shift+Left</source>
@@ -5323,7 +5360,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Right 1 Pixel</source>
-        <translation>Flytta åt höger 1 bildpunkt</translation>
+        <translation>Flytta 1 pixel åt höger</translation>
     </message>
     <message>
         <source>Shift+Right</source>
@@ -5331,12 +5368,12 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Down 1 Pixel</source>
-        <translation>Flytta ned 1 bildpunkt</translation>
+        <translation>Flytta 1 pixel nedåt</translation>
     </message>
     <message>
         <source>Move down 1 Pixel</source>
         <oldsource>Move down 1 pixel</oldsource>
-        <translation>Flytta ned 1 bildpunkt</translation>
+        <translation>Flytta 1 pixel nedåt</translation>
     </message>
     <message>
         <source>Shift+Down</source>
@@ -5344,35 +5381,35 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Move Up 100 Pixels</source>
-        <translation>Flytta upp 100 pixlar</translation>
+        <translation>Flytta 100 pixlar uppåt</translation>
     </message>
     <message>
         <source>Alt+Up</source>
-        <translation>Alt+Upp</translation>
+        <translation>Alt+upp</translation>
     </message>
     <message>
         <source>Move Left 100 Pixels</source>
-        <translation>Flytta vänster 100 pixlar</translation>
+        <translation>Flytta 100 pixlar åt vänster</translation>
     </message>
     <message>
         <source>Alt+Left</source>
-        <translation>Alt+Vänster</translation>
+        <translation>Alt+vänster</translation>
     </message>
     <message>
         <source>Move Right 100 Pixels</source>
-        <translation>Flytta höger 100 pixlar</translation>
+        <translation>Flytta 100 pixlar åt höger</translation>
     </message>
     <message>
         <source>Alt+Right</source>
-        <translation>Alt+Höger</translation>
+        <translation>Alt+höger</translation>
     </message>
     <message>
         <source>Move Down 100 Pixels</source>
-        <translation>Flytta ned 100 pixlar</translation>
+        <translation>Flytta 100 pixlar nedåt</translation>
     </message>
     <message>
         <source>Alt+Down</source>
-        <translation>Alt+Ned</translation>
+        <translation>Alt+ned</translation>
     </message>
     <message>
         <source>Go To Packet Under Cursor</source>
@@ -5380,7 +5417,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Go to packet currently under the cursor</source>
-        <translation>Gå till paketet som just nu är under markören</translation>
+        <translation>Gå till paketet under markören</translation>
     </message>
     <message>
         <source>G</source>
@@ -5392,7 +5429,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Toggle mouse drag / zoom behavior</source>
-        <translation>Växla musbeteende mellan dra/zooma</translation>
+        <translation>Växla mellan att dra och zooma med musen</translation>
     </message>
     <message>
         <source>Z</source>
@@ -5400,11 +5437,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Capture / Session Time Origin</source>
-        <translation>Ursprungstid för fångst/session</translation>
+        <translation>Fångstens/sessionens tidsursprung</translation>
     </message>
     <message>
         <source>Toggle capture / session time origin</source>
-        <translation>Växla mellan fångst/session som ursprungstid</translation>
+        <translation>Växla mellan fångstens och sessionens tidsursprung</translation>
     </message>
     <message>
         <source>T</source>
@@ -5412,7 +5449,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Toggle X-axis between relative time and time of day</source>
-        <translation>Växla X-axeln mellan relativ tid och tid på dygnet</translation>
+        <translation>Växla X-axeln mellan relativ tid och klockslag</translation>
     </message>
     <message>
         <source>Toggle Y-axis between logarithmic and linear scale</source>
@@ -5424,7 +5461,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Toggle Moving Average algorithm between EWMA and SMA</source>
-        <translation>Växla mellan algoritmerna EWMA och SMA för glidande medelvärde</translation>
+        <translation>Växla algoritm för glidande medelvärde mellan EWMA och SMA</translation>
     </message>
     <message>
         <source>Crosshairs</source>
@@ -5432,7 +5469,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Toggle crosshairs</source>
-        <translation>Byt hårkors</translation>
+        <translation>Visa/dölj hårkorset</translation>
     </message>
     <message>
         <source>Space</source>
@@ -5440,15 +5477,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Legend</source>
-        <translation>Förklaring</translation>
+        <translation>Teckenförklaring</translation>
     </message>
     <message>
         <source>Toggle legend</source>
-        <translation>Växla förklaring</translation>
+        <translation>Visa/dölj teckenförklaringen</translation>
     </message>
     <message>
         <source>Zoom In X Axis</source>
-        <translation>Zooma in X-axeln</translation>
+        <translation>Zooma in längs X-axeln</translation>
     </message>
     <message>
         <source>X</source>
@@ -5456,7 +5493,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Zoom Out X Axis</source>
-        <translation>Zooma ut X-axeln</translation>
+        <translation>Zooma ut längs X-axeln</translation>
     </message>
     <message>
         <source>Shift+X</source>
@@ -5464,7 +5501,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Zoom In Y Axis</source>
-        <translation>Zooma in Y-axeln</translation>
+        <translation>Zooma in längs Y-axeln</translation>
     </message>
     <message>
         <source>Y</source>
@@ -5472,7 +5509,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Zoom Out Y Axis</source>
-        <translation>Zooma ut Y-axeln</translation>
+        <translation>Zooma ut längs Y-axeln</translation>
     </message>
     <message>
         <source>Shift+Y</source>
@@ -5604,7 +5641,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>%1 I/O Graphs: %2</source>
-        <translation>%1 I/O-diagram: %2</translation>
+        <translation>%1 I/O-grafer: %2</translation>
     </message>
     <message>
         <source>Filtered packets</source>
@@ -5624,7 +5661,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Hover over the graph for details.</source>
-        <translation>Håll över grafen för detaljer.</translation>
+        <translation>Håll pekaren över grafen för att visa detaljer.</translation>
     </message>
     <message>
         <source>No packets in interval</source>
@@ -5644,11 +5681,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Release to zoom, x = %1 to %2, y = %3 to %4</source>
-        <translation>Släpp för att zooma, x = %1 till %2, y = %3 till %4</translation>
+        <translation>Släpp musknappen för att zooma, x = %1 till %2, y = %3 till %4</translation>
     </message>
     <message>
         <source>Unable to select range.</source>
-        <translation>Kan inte välja intervallet.</translation>
+        <translation>Det går inte att markera intervallet.</translation>
     </message>
     <message>
         <source>Click to select a portion of the graph.</source>
@@ -5656,47 +5693,47 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>%1 Intervals </source>
-        <translation>%1 Intervall </translation>
+        <translation>%1 intervall </translation>
     </message>
     <message>
         <source>Move to top left</source>
-        <translation>Flytta överst till vänster</translation>
+        <translation>Flytta till övre vänstra hörnet</translation>
     </message>
     <message>
         <source>Move to top center</source>
-        <translation>Flytta överst till mitten</translation>
+        <translation>Flytta till övre mitten</translation>
     </message>
     <message>
         <source>Move to top right</source>
-        <translation>Flytta överst till höger</translation>
+        <translation>Flytta till övre högra hörnet</translation>
     </message>
     <message>
         <source>Move to bottom left</source>
-        <translation>Flytta nederst till vänster</translation>
+        <translation>Flytta till nedre vänstra hörnet</translation>
     </message>
     <message>
         <source>Move to bottom center</source>
-        <translation>Flytta nederst till mitten</translation>
+        <translation>Flytta till nedre mitten</translation>
     </message>
     <message>
         <source>Move to bottom right</source>
-        <translation>Flytta nederst till höger</translation>
+        <translation>Flytta till nedre högra hörnet</translation>
     </message>
     <message>
         <source>Portable Document Format (*.pdf)</source>
-        <translation>Portable Document Format (*.pdf)</translation>
+        <translation>Portabelt dokumentformat (*.pdf)</translation>
     </message>
     <message>
         <source>Portable Network Graphics (*.png)</source>
-        <translation>Portable Network Graphics (*.png)</translation>
+        <translation>Portabel nätverksgrafik (*.png)</translation>
     </message>
     <message>
         <source>Windows Bitmap (*.bmp)</source>
-        <translation>Windows Bitmap (*.bmp)</translation>
+        <translation>Windows-bild (*.bmp)</translation>
     </message>
     <message>
         <source>JPEG File Interchange Format (*.jpeg *.jpg)</source>
-        <translation>JPEG File Interchange Format (*.jpeg *.jpg)</translation>
+        <translation>JPEG-bildformat (*.jpeg *.jpg)</translation>
     </message>
     <message>
         <source>Comma Separated Values (*.csv)</source>
@@ -5711,11 +5748,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     <name>Iax2AnalysisDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialog</translation>
+        <translation>Dialogruta</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:medium; font-weight:600;&quot;&gt;Forward&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:medium; font-weight:600;&quot;&gt;Reverse&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:medium; font-weight:600;&quot;&gt;Framåt&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:medium; font-weight:600;&quot;&gt;Tillbaka&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:medium; font-weight:600;&quot;&gt;Framåt&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:medium; font-weight:600;&quot;&gt;Retur&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Forward</source>
@@ -5747,7 +5784,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Reverse</source>
-        <translation>Omvänt</translation>
+        <translation>Retur</translation>
     </message>
     <message>
         <source>Graph</source>
@@ -5755,7 +5792,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Show or hide forward jitter values.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj framåtspridningsvärden.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj spridningsvärden för den framåtriktade strömmen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Forward Jitter</source>
@@ -5763,7 +5800,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Show or hide forward difference values.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj framåtskillnadsvärden.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj skillnadsvärden för den framåtriktade strömmen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Forward Difference</source>
@@ -5771,19 +5808,19 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Show or hide reverse jitter values.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj omvända spridningsvärden.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj spridningsvärden för returströmmen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Reverse Jitter</source>
-        <translation>Omvänd spridning</translation>
+        <translation>Returspridning</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Show or hide reverse difference values.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj omvända skillnadsvärden.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa eller dölj skillnadsvärden för returströmmen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Reverse Difference</source>
-        <translation>Omvänd skillnad</translation>
+        <translation>Returskillnad</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;A hint.&lt;/i&gt;&lt;/small&gt;</source>
@@ -5791,27 +5828,27 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Audio</source>
-        <translation>Audio</translation>
+        <translation>Ljud</translation>
     </message>
     <message>
         <source>Save the audio data for both channels.</source>
-        <translation>Spara audiodata för båda kanalerna.</translation>
+        <translation>Spara ljuddata för båda kanalerna.</translation>
     </message>
     <message>
         <source>Forward Stream Audio</source>
-        <translation>Framåtströmsaudio</translation>
+        <translation>Ljud från den framåtriktade strömmen</translation>
     </message>
     <message>
         <source>Save the forward stream audio data.</source>
-        <translation>Spara data i framåtströmsaudio.</translation>
+        <translation>Spara ljuddata från den framåtriktade strömmen.</translation>
     </message>
     <message>
         <source>Reverse Stream Audio</source>
-        <translation>Omvänd strömaudio</translation>
+        <translation>Ljud från returströmmen</translation>
     </message>
     <message>
         <source>Save the reverse stream audio data.</source>
-        <translation>Spara data i omvänd strömaudio.</translation>
+        <translation>Spara ljuddata från returströmmen.</translation>
     </message>
     <message>
         <source>CSV</source>
@@ -5823,19 +5860,19 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Forward Stream CSV</source>
-        <translation>Framåtströms-CSV</translation>
+        <translation>CSV för den framåtriktade strömmen</translation>
     </message>
     <message>
         <source>Save the forward table as CSV.</source>
-        <translation>Spara framåttabellen som CSV.</translation>
+        <translation>Spara tabellen för den framåtriktade strömmen som CSV.</translation>
     </message>
     <message>
         <source>Reverse Stream CSV</source>
-        <translation>Omvänd ströms CSV</translation>
+        <translation>CSV för returströmmen</translation>
     </message>
     <message>
         <source>Save the reverse table as CSV.</source>
-        <translation>Spara den omvända tabellen som CSV.</translation>
+        <translation>Spara tabellen för returströmmen som CSV.</translation>
     </message>
     <message>
         <source>Save Graph</source>
@@ -5843,15 +5880,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save the graph image.</source>
-        <translation>Spara grafbilden.</translation>
+        <translation>Spara bilden av grafen.</translation>
     </message>
     <message>
         <source>Go to Packet</source>
-        <translation>Gå till paket</translation>
+        <translation>Gå till paketet</translation>
     </message>
     <message>
         <source>Select the corresponding packet in the packet list.</source>
-        <translation>Välj det motsvarande paketet i paketlistan.</translation>
+        <translation>Markera motsvarande paket i paketlistan.</translation>
     </message>
     <message>
         <source>G</source>
@@ -5859,11 +5896,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Next Problem Packet</source>
-        <translation>Nästa problempaket</translation>
+        <translation>Nästa paket med problem</translation>
     </message>
     <message>
         <source>Go to the next problem packet</source>
-        <translation>Gå till nästa problempaket</translation>
+        <translation>Gå till nästa paket med problem</translation>
     </message>
     <message>
         <source>N</source>
@@ -5875,7 +5912,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Unable to save RTP data.</source>
-        <translation>Kan inte spara RTP-data.</translation>
+        <translation>Det gick inte att spara RTP-data.</translation>
     </message>
     <message>
         <source>Please select an IAX2 packet.</source>
@@ -5883,23 +5920,23 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source> G: Go to packet, N: Next problem packet</source>
-        <translation> G: gå till paket, N: nästa problempaket</translation>
+        <translation> G: gå till paketet, N: nästa paket med problem</translation>
     </message>
     <message>
         <source>Portable Document Format (*.pdf)</source>
-        <translation>Portable Document Format (*.pdf)</translation>
+        <translation>Portabelt dokumentformat (*.pdf)</translation>
     </message>
     <message>
         <source>Portable Network Graphics (*.png)</source>
-        <translation>Portable Network Graphics (*.png)</translation>
+        <translation>Portabel nätverksgrafik (*.png)</translation>
     </message>
     <message>
         <source>Windows Bitmap (*.bmp)</source>
-        <translation>Windows Bitmap (*.bmp)</translation>
+        <translation>Windows-bild (*.bmp)</translation>
     </message>
     <message>
         <source>JPEG File Interchange Format (*.jpeg *.jpg)</source>
-        <translation>JPEG File Interchange Format (*.jpeg *.jpg)</translation>
+        <translation>JPEG-bildformat (*.jpeg *.jpg)</translation>
     </message>
     <message>
         <source>Save Graph As…</source>
@@ -5907,23 +5944,23 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Can&apos;t save in a file: Wrong length of captured packets.</source>
-        <translation>Kan inte spara i en fil: fel längd på fångade paket.</translation>
+        <translation>Det går inte att spara filen: de infångade paketen har fel längd.</translation>
     </message>
     <message>
         <source>Can&apos;t save in a file: File I/O problem.</source>
-        <translation>Kan inte spara i en fil: problem med fil-I/O.</translation>
+        <translation>Det går inte att spara filen: ett in- och utmatningsfel inträffade.</translation>
     </message>
     <message>
         <source>Save forward stream audio</source>
-        <translation>Spara framåtströmsaudio</translation>
+        <translation>Spara ljud från den framåtriktade strömmen</translation>
     </message>
     <message>
         <source>Save reverse stream audio</source>
-        <translation>Spara omvänd strömaudio</translation>
+        <translation>Spara ljud från returströmmen</translation>
     </message>
     <message>
         <source>Save audio</source>
-        <translation>Spara audio</translation>
+        <translation>Spara ljud</translation>
     </message>
     <message>
         <source>Sun Audio (*.au)</source>
@@ -5931,7 +5968,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>;;Raw (*.raw)</source>
-        <translation>;;Rå (*.raw)</translation>
+        <translation>;;Rådata (*.raw)</translation>
     </message>
     <message>
         <source>Warning</source>
@@ -5939,15 +5976,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Unable to save in that format</source>
-        <translation>Kan inte spara i det formatet</translation>
+        <translation>Det går inte att spara i det formatet</translation>
     </message>
     <message>
         <source>Unable to save %1</source>
-        <translation>Kan inte spara %1</translation>
+        <translation>Det går inte att spara %1</translation>
     </message>
     <message>
         <source>Saving %1…</source>
-        <translation>Sparar %1 …</translation>
+        <translation>Sparar %1…</translation>
     </message>
     <message>
         <source>Analyzing IAX2</source>
@@ -5955,11 +5992,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Save forward stream CSV</source>
-        <translation>Spara framåtströms-CSV</translation>
+        <translation>Spara CSV för den framåtriktade strömmen</translation>
     </message>
     <message>
         <source>Save reverse stream CSV</source>
-        <translation>Spara omvänd ström-CSV</translation>
+        <translation>Spara CSV för returströmmen</translation>
     </message>
     <message>
         <source>Save CSV</source>
@@ -5978,11 +6015,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Set name of text file to import</source>
-        <translation>Ange namnet på textfil att importera</translation>
+        <translation>Ange namnet på textfilen som ska importeras</translation>
     </message>
     <message>
         <source>Browse for text file to import</source>
-        <translation>Bläddra efter textfiler att importera</translation>
+        <translation>Välj textfilen som ska importeras</translation>
     </message>
     <message>
         <source>Browse…</source>
@@ -5991,47 +6028,47 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Hex Dump</source>
-        <translation>Hex-dump</translation>
+        <translation>Hexdump</translation>
     </message>
     <message>
         <source>Import a standard hex dump as exported by Wireshark</source>
-        <translation>Importera en standardhexdump som exporterats av Wireshark</translation>
+        <translation>Importera en standardiserad hexdump som exporterats från Wireshark</translation>
     </message>
     <message>
         <source>Offsets in the text file are in octal notation</source>
-        <translation>Avstånd i textfilen är i oktal notation</translation>
+        <translation>Förskjutningarna i textfilen anges med oktal notation</translation>
     </message>
     <message>
         <source>Octal</source>
-        <translation>Oktalt</translation>
+        <translation>Oktal</translation>
     </message>
     <message>
         <source>Offsets:</source>
-        <translation>Avstånd:</translation>
+        <translation>Förskjutningar:</translation>
     </message>
     <message>
         <source>Offsets in the text file are in hexadecimal notation</source>
-        <translation>Avstånd i textfilen är i hexadecimal notation</translation>
+        <translation>Förskjutningarna i textfilen anges med hexadecimal notation</translation>
     </message>
     <message>
         <source>Hexadecimal</source>
-        <translation>Hexadecimalt</translation>
+        <translation>Hexadecimal</translation>
     </message>
     <message>
         <source>Offsets in the text file are in decimal notation</source>
-        <translation>Avstånd i textfilen är i decimal notation</translation>
+        <translation>Förskjutningarna i textfilen anges med decimal notation</translation>
     </message>
     <message>
         <source>Decimal</source>
-        <translation>Decimalt</translation>
+        <translation>Decimal</translation>
     </message>
     <message>
         <source>Direction indication</source>
-        <translation>Riktningsangivelse</translation>
+        <translation>Riktningsmarkering</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Whether to do extra processing detecting the start of the ASCII representation at the end of a hex+ASCII line even if it looks like hex bytes.&lt;/p&gt;&lt;p&gt;Do not enable if the hex dump does not contain ASCII.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Huruvida den extra bearbetningen skall göras för att upptäcka början på ASCII-representationen vid slutet av en hex+ASCII-rad även om det ser ut som hexbyte:ar.&lt;/p&gt;&lt;p&gt;Aktivera inte om hexdumpen inte innehåller ASCII.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Om extra bearbetning ska göras för att hitta början på ASCII-representationen i slutet av en rad med hexadecimala byte och ASCII, även när ASCII-texten ser ut som hexadecimala byte.&lt;/p&gt;&lt;p&gt;Aktivera inte detta om hexdumpen inte innehåller ASCII.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Regular Expression</source>
@@ -6043,11 +6080,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Packet format regular expression</source>
-        <translation>Paketformat reguljärt uttryck</translation>
+        <translation>Reguljärt uttryck för paketformat</translation>
     </message>
     <message>
         <source>This is regexHintLabel, it will be set to default_regex_hint</source>
-        <translation>Detta är regexHintLabel, det kommer sättas till default_regex_hint</translation>
+        <translation>Det här är regexHintLabel och den kommer att ställas in på default_regex_hint</translation>
     </message>
     <message>
         <source>Data encoding:</source>
@@ -6055,15 +6092,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>How data is encoded</source>
-        <translation>Hur data är kodat</translation>
+        <translation>Hur data kodas</translation>
     </message>
     <message>
         <source>encodingRegexExample</source>
-        <translation>encodingRegexExample</translation>
+        <translation>Exempel på kodningsuttryck</translation>
     </message>
     <message>
         <source>List of characters indicating incoming packets</source>
-        <translation>Lista över tecken som indikerar inkommande paket</translation>
+        <translation>Tecken som anger inkommande paket</translation>
     </message>
     <message>
         <source>iI&lt;</source>
@@ -6071,7 +6108,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>List of characters indicating outgoing packets</source>
-        <translation>Lista över tecken som indikerar utgående paket</translation>
+        <translation>Tecken som anger utgående paket</translation>
     </message>
     <message>
         <source>oO&gt;</source>
@@ -6083,7 +6120,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Whether or not the file contains information indicating the direction (inbound or outbound) of the packet.</source>
-        <translation>Huruvida filen innehåller information som indikerar paketets riktning (inkommande eller utgående) eller inte.</translation>
+        <translation>Om filen innehåller information som anger om paketet är inkommande eller utgående.</translation>
     </message>
     <message>
         <source>ASCII identification</source>
@@ -6091,11 +6128,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Little-endian</source>
-        <translation>Little endian</translation>
+        <translation>Omvänd byteordning</translation>
     </message>
     <message>
         <source>Direction indication:</source>
-        <translation>Riktningsindikationer:</translation>
+        <translation>Riktningsmarkering:</translation>
     </message>
     <message>
         <source>ExportPDU</source>
@@ -6111,11 +6148,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>The name of the interface to write to the import capture file</source>
-        <translation>Namnet på gränssnittet att skriva till importfångstfilen</translation>
+        <translation>Namnet på gränssnittet som ska anges i den importerade fångstfilen</translation>
     </message>
     <message>
         <source>Fake IF, Import from Hex Dump</source>
-        <translation>Låtsat IF, importera från hexdump</translation>
+        <translation>Falskt gränssnitt, import från hexdump</translation>
     </message>
     <message>
         <source>Maximum frame length:</source>
@@ -6127,7 +6164,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>The text file has no offset</source>
-        <translation>Textfilen har ingen förskjutning</translation>
+        <translation>Textfilen saknar förskjutningsvärden</translation>
     </message>
     <message>
         <source>None</source>
@@ -6135,31 +6172,31 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Whether to treat multiple byte groups as being in little-endian byte order, instead of the default, network (big-endian) order.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Om flera bytegrupper ska behandlas som bytegrupper i little-endian-ordning, istället för standardordningen i nätverket (big-endian).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Om flera bytegrupper ska tolkas med omvänd byteordning (little-endian) i stället för nätverkets standardordning (big-endian).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Perl compatible regular expression capturing a single packet in the file with named groups identifying data to import. Anchors ^ and $ also match before/after newlines &lt;/p&gt;&lt;p&gt;The only required group is data, but time, dir and seqno are also supported.&lt;/p&gt;&lt;p&gt;Regex flags: DUPNAMES, MULTILINE and NOEMPTY&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Perl-kompatibelt reguljärt uttryck som fångar ett enskilt paket i filen med namngivna grupper som identifierar data som ska importeras. Ankare ^ och $ matchar även före/efter nya rader &lt;/p&gt;&lt;p&gt;Den enda grupp som krävs är data, men även time, dir och seqno stöds.&lt;/p&gt;&lt;p&gt;Regex-flaggor: DUPNAMES, MULTILINE och NOEMPTY&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ett Perl-kompatibelt reguljärt uttryck som fångar ett enskilt paket i filen med namngivna grupper som identifierar data som ska importeras. Ankaren ^ och $ matchar även före respektive efter radbrytningar &lt;/p&gt;&lt;p&gt;Den enda obligatoriska gruppen är data, men även time, dir och seqno stöds.&lt;/p&gt;&lt;p&gt;Flaggor för reguljära uttryck: DUPNAMES, MULTILINE och NOEMPTY&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;recommended regex:&lt;/small&gt;&lt;/i&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;rekommenderat reguljäruttryck:&lt;/small&gt;&lt;/i&gt;</translation>
+        <translation>&lt;small&gt;&lt;i&gt;rekommenderat reguljärt uttryck:&lt;/small&gt;&lt;/i&gt;</translation>
     </message>
     <message>
         <source>The format in which to parse timestamps in the text file (e.g. %H:%M:%S.). Format specifiers are based on strptime(3)</source>
-        <translation>Formatet i vilket tidsstämplar i textfilen skall tolkas (t.ex. %H:%M:%S).  Formatspecifikationer baseras på strptime(3)</translation>
+        <translation>Formatet som används för att tolka tidsstämplar i textfilen (t.ex. %H:%M:%S.). Formatspecifikationerna baseras på strptime(3)</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The format in which to parse timestamps in the text file (e.g. %H:%M:%S.%f).&lt;/p&gt;&lt;p&gt;Format specifiers are based on strptime(3) with the addition of %f for second fractions. The precision of %f is determined from its length.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Formatet i vilket tidsstämplar skall tolkas i textfilen (t.ex. %H.%M.%S,%f).&lt;/p&gt;&lt;p&gt;Formatspecificerare baseras på strptime(3) med tillägget %f för delar av sekunder. Upplösningen på %f avgörs från dess längd.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Formatet som används för att tolka tidsstämplar i textfilen (t.ex. %H:%M:%S.%f).&lt;/p&gt;&lt;p&gt;Formatspecifikationerna baseras på strptime(3), med tillägget %f för bråkdelar av sekunder. Precisionen hos %f beror på hur många siffror formatkoden innehåller.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>%H:%M:%S.%f</source>
-        <translation>%H.%M.%S,%f</translation>
+        <translation>%H:%M:%S.%f</translation>
     </message>
     <message>
         <source>timestampExampleLabel</source>
-        <translation>timestampExampleLabel</translation>
+        <translation>Exempel på tidsstämpel</translation>
     </message>
     <message>
         <source>Encapsulation Type:</source>
@@ -6167,11 +6204,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Encapsulation type of the frames in the import capture file</source>
-        <translation>Inkapslingstyp på ramarna i filen för importfångst</translation>
+        <translation>Inkapslingstypen för ramarna i den importerade fångstfilen</translation>
     </message>
     <message>
         <source>Prefix each frame with an Ethernet and IP header</source>
-        <translation>Föregå varje ram med ett Ethernet- och IP-huvud</translation>
+        <translation>Lägg till ett Ethernet-huvud och ett IP-huvud före varje ram</translation>
     </message>
     <message>
         <source>IP</source>
@@ -6179,19 +6216,19 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Prefix each frame with an Ethernet, IP and UDP header</source>
-        <translation>Förse varje ram med huvuden för Ethernet, IP och UDP</translation>
+        <translation>Lägg till ett Ethernet-huvud, ett IP-huvud och ett UDP-huvud före varje ram</translation>
     </message>
     <message>
         <source>Prefix each frame with an Ethernet, IP and TCP header</source>
-        <translation>Förse varje ram med huvuden för Ethernet, IP och TCP</translation>
+        <translation>Lägg till ett Ethernet-huvud, ett IP-huvud och ett TCP-huvud före varje ram</translation>
     </message>
     <message>
         <source>Prefix each frame with an Ethernet, IP and SCTP header</source>
-        <translation>Förse varje ram med huvuden för Ethernet, IP och SCTP</translation>
+        <translation>Lägg till ett Ethernet-huvud, ett IP-huvud och ett SCTP-huvud före varje ram</translation>
     </message>
     <message>
         <source>Prefix each frame with an Ethernet, IP and SCTP (DATA) header</source>
-        <translation>Förse varje ram med huvuden för Ethernet, IP och SCTP (DATA)</translation>
+        <translation>Lägg till ett Ethernet-huvud, ett IP-huvud och ett SCTP-huvud (DATA) före varje ram</translation>
     </message>
     <message>
         <source>Source address:</source>
@@ -6203,35 +6240,35 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Dissector</source>
-        <translation>Dissekerare</translation>
+        <translation>Protokollavkodare</translation>
     </message>
     <message>
         <source>The IP protocol ID for each frame</source>
-        <translation>IP protokoll-ID för varje ram</translation>
+        <translation>IP-protokoll-ID för varje ram</translation>
     </message>
     <message>
         <source>The IP source address for each frame</source>
-        <translation>IP-källadressen för varje ram</translation>
+        <translation>IP-källadressen i varje ram</translation>
     </message>
     <message>
         <source>The IP destination address for each frame</source>
-        <translation>IP-destinationsadressen för varje ram</translation>
+        <translation>IP-destinationsadressen i varje ram</translation>
     </message>
     <message>
         <source>The UDP, TCP or SCTP source port for each frame</source>
-        <translation>UDP-, TCP- eller SCTP-källporten för varje ram</translation>
+        <translation>Källporten för UDP, TCP eller SCTP i varje ram</translation>
     </message>
     <message>
         <source>The SCTP DATA payload protocol identifier for each frame</source>
-        <translation>Protokollidentifieraren för SCTP DATA-lasten för varje ram</translation>
+        <translation>Protokollidentifieraren för SCTP DATA-nyttolasten i varje ram</translation>
     </message>
     <message>
         <source>The UDP, TCP or SCTP destination port for each frame</source>
-        <translation>UDP-, TCP- eller SCTP-destinationsporten för varje ram</translation>
+        <translation>Destinationsporten för UDP, TCP eller SCTP i varje ram</translation>
     </message>
     <message>
         <source>Prefix each frame with an Ethernet header</source>
-        <translation>Föregå varje ram med ett Ethernet-huvud</translation>
+        <translation>Lägg till ett Ethernet-huvud före varje ram</translation>
     </message>
     <message>
         <source>Ethernet</source>
@@ -6251,11 +6288,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Leave frames unchanged</source>
-        <translation>Lämna ramar oförändrade</translation>
+        <translation>Lämna ramarna oförändrade</translation>
     </message>
     <message>
         <source>No dummy header</source>
-        <translation>Inget attrapphuvud</translation>
+        <translation>Inget extra huvud</translation>
     </message>
     <message>
         <source>Tag:</source>
@@ -6267,11 +6304,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Source port:</source>
-        <translation>Källport.:</translation>
+        <translation>Källport:</translation>
     </message>
     <message>
         <source>The Ethertype value of each frame</source>
-        <translation>Ethertype-värdet för varje ram</translation>
+        <translation>EtherType-värdet för varje ram</translation>
     </message>
     <message>
         <source>TCP</source>
@@ -6279,7 +6316,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>The SCTP verification tag for each frame</source>
-        <translation>SCTP-verifikationstaggen för varje ram</translation>
+        <translation>Verifieringstaggen för SCTP i varje ram</translation>
     </message>
     <message>
         <source>Destination port:</source>
@@ -6287,7 +6324,7 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>Ethertype (hex):</source>
-        <translation>Ethertype (hex):</translation>
+        <translation>EtherType (hex):</translation>
     </message>
     <message>
         <source>SCTP (Data)</source>
@@ -6295,28 +6332,28 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>The dissector to use for each frame</source>
-        <translation>Dissekeraren att använda för varje ram</translation>
+        <translation>Protokollavkodaren som ska användas för varje ram</translation>
     </message>
     <message>
         <source>The IP Version to use for the dummy IP header</source>
-        <translation>IP-versionen att använda för attrapp-IP-huvud</translation>
+        <translation>IP-versionen som ska användas för det falska IP-huvudet</translation>
     </message>
     <message>
         <source>The maximum size of the frames to write to the import capture file (max 256kiB)</source>
-        <translation>Den maximala storleken på ramarna som skrivs till filen för importfångst (max 256 kiB)</translation>
+        <translation>Maximal storlek på ramarna i importfångstfilen (högst 256 KiB)</translation>
     </message>
     <message>
         <source>Supported fields are data, dir, time, seqno</source>
-        <translation>Fält som stödjs är data, dir, time, seqno</translation>
+        <translation>Fälten som stöds är data, dir, time och seqno</translation>
     </message>
     <message>
         <source>Missing capturing group data (use (?&lt;data&gt;(…)) )</source>
         <oldsource>Missing capturing group data (use (?&lt;data&gt;(...)) )</oldsource>
-        <translation>Data om fångstgrupp saknas (använd (?&lt;data&gt;(…)))</translation>
+        <translation>Fångstgruppen data saknas (använd (?&lt;data&gt;(…)))</translation>
     </message>
     <message>
         <source>Import From Hex Dump</source>
-        <translation>Importera ifrån hexdump</translation>
+        <translation>Importera från hexdump</translation>
     </message>
     <message>
         <source>Import</source>
@@ -6335,15 +6372,15 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;small&gt;Select one or more IMSIs to view flow sequence or prepare a display filter.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;Välj en eller flera IMSI:er för att visa flödessekvens eller förbereda ett visningsfilter.&lt;/small&gt;</translation>
+        <translation>&lt;small&gt;Välj en eller flera IMSI:er för att visa ett sekvensdiagram för paketflödet eller skapa ett visningsfilter.&lt;/small&gt;</translation>
     </message>
     <message>
         <source>Only show IMSIs matching the current display filter</source>
-        <translation>Visa bara IMSI:er som matchar det aktuella visningsfiltret</translation>
+        <translation>Visa endast IMSI:er som matchar det aktuella visningsfiltret</translation>
     </message>
     <message>
         <source>Limit to display filter</source>
-        <translation>Begränsa till visningsfilter</translation>
+        <translation>Begränsa till visningsfiltret</translation>
     </message>
     <message>
         <source>IMSI</source>
@@ -6355,11 +6392,11 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>First Frame</source>
-        <translation>Första ram</translation>
+        <translation>Första ramen</translation>
     </message>
     <message>
         <source>Last Frame</source>
-        <translation>Sista ram</translation>
+        <translation>Sista ramen</translation>
     </message>
     <message>
         <source>Protocols</source>
@@ -6375,46 +6412,56 @@ Relativt referensen: ej tillämpligt (utanför referensintervallet)</translation
     </message>
     <message>
         <source>&lt;small&gt;%1 IMSIs found. Double-click to filter.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;%1 IMSI:er hittades. Dubbelklicka för att filtrera.&lt;/small&gt;</translation>
+        <translation>&lt;small&gt;Hittade %1 IMSI:er. Dubbelklicka för att filtrera.&lt;/small&gt;</translation>
     </message>
 </context>
 <context>
     <name>InPacketFindBar</name>
     <message>
         <source>String</source>
-        <translation>Sträng</translation>
+        <translation type="vanished">Sträng</translation>
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Reguljärt uttryck</translation>
+        <translation type="vanished">Reguljärt uttryck</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Skiftlägeskänslig</translation>
+        <translation type="vanished">Skiftlägeskänslig</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation>Sök</translation>
+        <translation type="vanished">Sök</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Avbryt</translation>
-    </message>
-    <message>
-        <source>invalid pattern</source>
-        <translation type="vanished">ogiltigt mönster</translation>
-    </message>
-    <message>
-        <source>no matches</source>
-        <translation type="vanished">inga träffar</translation>
+        <translation type="vanished">Avbryt</translation>
     </message>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation type="vanished">Hittades inte</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation>%1 av %2</translation>
+        <translation type="vanished">%1 av %2</translation>
+    </message>
+</context>
+<context>
+    <name>InPacketSearch</name>
+    <message>
+        <source>Not found</source>
+        <translation type="unfinished">Hittades inte</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation type="unfinished">
+            <numerusform>%n träff</numerusform>
+            <numerusform>%n träffar</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished">%1 av %2</translation>
     </message>
 </context>
 <context>
@@ -6477,7 +6524,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Wired</source>
-        <translation>Trådat</translation>
+        <translation>Trådbundet</translation>
     </message>
     <message>
         <source>AirPCAP</source>
@@ -6489,11 +6536,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>STDIN</source>
-        <translation>STANDARD IN</translation>
+        <translation>Standardindata</translation>
     </message>
     <message>
         <source>Bluetooth</source>
-        <translation>Blåtand</translation>
+        <translation>Bluetooth</translation>
     </message>
     <message>
         <source>Wireless</source>
@@ -6513,7 +6560,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Virtual</source>
-        <translation>Virtuellt</translation>
+        <translation>Virtuell</translation>
     </message>
     <message>
         <source>Tunnel Interfaces</source>
@@ -6533,7 +6580,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>External capture interfaces disabled.</source>
-        <translation>Externa fångstgränssnitt avaktiverade.</translation>
+        <translation>Externa fångstgränssnitt har inaktiverats.</translation>
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because WinPcap is installed but is no longer supported.&lt;/p&gt;&lt;p&gt;You can fix this by uninstalling WinPcap and installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
@@ -6541,19 +6588,19 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Lokala gränssnitt är inte tillgängliga för att ingen paketfångstdrivrutin är installerad&lt;/p&gt;&lt;p&gt;Man kan lösa detta genom att installera &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Lokala gränssnitt är inte tillgängliga eftersom ingen drivrutin för paketfångst är installerad.&lt;/p&gt;&lt;p&gt;Du kan åtgärda problemet genom att installera &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because the packet capture driver isn&apos;t loaded.&lt;/p&gt;&lt;p&gt;You can fix this by running &lt;pre&gt;net start npcap&lt;/pre&gt; if you have Npcap installed. The command must be run as Administrator.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Lokala gränssnitt är inte tillgängliga eftersom drivrutinen för paketinsamling inte är inläst.&lt;/p&gt;&lt;p&gt;Du kan åtgärda detta genom att köra &lt;pre&gt;net start npcap&lt;/pre&gt; om du har Npcap installerat. Kommandot måste köras som administratör.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Lokala gränssnitt är inte tillgängliga eftersom drivrutinen för paketfångst inte är inläst.&lt;/p&gt;&lt;p&gt;Du kan åtgärda problemet genom att köra &lt;pre&gt;net start npcap&lt;/pre&gt; om du har Npcap installerat. Kommandot måste köras som administratör.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;You don&apos;t have permission to capture on local interfaces.&lt;/p&gt;&lt;p&gt;You can fix this by &lt;a href=&quot;file://%1&quot;&gt;installing ChmodBPF&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Du har inte rättigheter att fånga från lokala gränssnitt.&lt;/p&gt;&lt;p&gt;Du kan fixa detta genom att &lt;a href=&quot;file://%1&quot;&gt;installera ChmodBPF&lt;/a&gt;.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Du saknar behörighet att fånga paket på lokala gränssnitt.&lt;/p&gt;&lt;p&gt;Du kan åtgärda problemet genom att &lt;a href=&quot;file://%1&quot;&gt;installera ChmodBPF&lt;/a&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>You don&apos;t have permission to capture on local interfaces.</source>
-        <translation>Du har inte rättigheter att fånga från lokala gränssnitt.</translation>
+        <translation>Du saknar behörighet att fånga paket på lokala gränssnitt.</translation>
     </message>
     <message>
         <source>No interfaces found.</source>
@@ -6561,11 +6608,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Interfaces not loaded (due to preference). Go to Capture </source>
-        <translation>Gränssnitt inte inlästa (på grund av inställningar).  Gå till fångst </translation>
+        <translation>Gränssnitten är inte inlästa (på grund av en inställning). Gå till Fångst </translation>
     </message>
     <message>
         <source>Start capture</source>
-        <translation>Börja fångst</translation>
+        <translation>Starta paketfångst</translation>
     </message>
     <message>
         <source>Hide Interface</source>
@@ -6584,7 +6631,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     <name>InterfaceSortFilterModel</name>
     <message>
         <source>No interfaces to be displayed. %1 interfaces hidden.</source>
-        <translation>Inga gränssnitt att visa.  %1 gränssnitt dolda.</translation>
+        <translation>Inga gränssnitt visas. %1 gränssnitt är dolda.</translation>
     </message>
 </context>
 <context>
@@ -6651,11 +6698,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>This version of Wireshark was built without packet capture support.</source>
-        <translation>Denna version av Wireshark byggdes utan stöd för paketfångst.</translation>
+        <translation>Den här versionen av Wireshark har byggts utan stöd för paketfångst.</translation>
     </message>
     <message>
         <source>Local Pipe Path</source>
-        <translation>Lokal rörsökväg</translation>
+        <translation>Sökväg till lokalt rör</translation>
     </message>
     <message>
         <source>Comment</source>
@@ -6729,7 +6776,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     <name>JsoncDocument</name>
     <message>
         <source>A block comment is not closed.</source>
-        <translation>En blockkommentar är inte avslutad.</translation>
+        <translation>En blockkommentar avslutas inte.</translation>
     </message>
 </context>
 <context>
@@ -6740,11 +6787,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Search Shortcuts</source>
-        <translation>Sökgenvägar</translation>
+        <translation>Sök efter genvägar</translation>
     </message>
     <message>
         <source>Print Shortcutlist</source>
-        <translation>Skriv ut genvägslista</translation>
+        <translation>Skriv ut genvägslistan</translation>
     </message>
     <message>
         <source>Close</source>
@@ -6778,7 +6825,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Address/Transport</source>
-        <translation>Adress/transport</translation>
+        <translation>Adress/transporttyp</translation>
     </message>
     <message>
         <source>Data frames</source>
@@ -6790,7 +6837,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Data frames/bytes</source>
-        <translation>Dataramar/-byte</translation>
+        <translation>Dataramar/databyte</translation>
     </message>
     <message>
         <source>Data rate</source>
@@ -6806,7 +6853,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>RX data frames/bytes</source>
-        <translation>RX-dataramar/-byte</translation>
+        <translation>RX-dataramar/databyte</translation>
     </message>
     <message>
         <source>RX data rate</source>
@@ -6826,19 +6873,19 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>NCF frames/bytes</source>
-        <translation>NCF-ramar/-byte</translation>
+        <translation>NCF-ramar/byte</translation>
     </message>
     <message>
         <source>NCF count/bytes</source>
-        <translation>NCF-antal/-byte</translation>
+        <translation>Antal NCF/byte</translation>
     </message>
     <message>
         <source>NCF frames/count</source>
-        <translation>NCF-ramar/-antal</translation>
+        <translation>NCF-ramar/antal</translation>
     </message>
     <message>
         <source>NCF frames/count/bytes</source>
-        <translation>NCF-ramar/-antal/-byte</translation>
+        <translation>NCF-ramar/antal/byte</translation>
     </message>
     <message>
         <source>NCF rate</source>
@@ -6854,7 +6901,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>SM frames/bytes</source>
-        <translation>SM-ramar/-byte</translation>
+        <translation>SM-ramar/byte</translation>
     </message>
     <message>
         <source>SM rate</source>
@@ -6884,7 +6931,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>sequence numbers for transport</source>
-        <translation>sekvensnummer i transporten</translation>
+        <translation>Sekvensnummer för transporten</translation>
     </message>
     <message>
         <source>XXXXX:XXX.XXX.XXX.XXX:XXXXX:XXXXXXXX:XXX.XXX.XXX.XXX:XXXXX</source>
@@ -6904,7 +6951,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>SQN/Reason</source>
-        <translation>SQN/anledning</translation>
+        <translation>SQN/orsak</translation>
     </message>
     <message>
         <source>Receivers</source>
@@ -6928,7 +6975,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>NAK sequence numbers for transport</source>
-        <translation>NAK-sekvensnummer i transporten</translation>
+        <translation>NAK-sekvensnummer för transporten</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -6936,7 +6983,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Regenerate statistics using this display filter</source>
-        <translation>Generera om statistiken med detta visningsfilter</translation>
+        <translation>Skapa statistiken på nytt med det här visningsfiltret</translation>
     </message>
     <message>
         <source>Apply</source>
@@ -6960,95 +7007,95 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Show the data frames column</source>
-        <translation>Visa dataramskolumnen</translation>
+        <translation>Visa kolumnen för dataramar</translation>
     </message>
     <message>
         <source>Show the data bytes column</source>
-        <translation>Visa databyteskolumnen</translation>
+        <translation>Visa kolumnen för databyte</translation>
     </message>
     <message>
         <source>Show the data frames/bytes column</source>
-        <translation>Visa datarams-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för dataramar/databyte</translation>
     </message>
     <message>
         <source>Show the RX data frames column</source>
-        <translation>Visa RX-dataramskolumnen</translation>
+        <translation>Visa kolumnen för RX-dataramar</translation>
     </message>
     <message>
         <source>Show the RX data bytes column</source>
-        <translation>Visa RX-databyteskolumnen</translation>
+        <translation>Visa kolumnen för RX-databyte</translation>
     </message>
     <message>
         <source>Show the RX data frames/bytes column</source>
-        <translation>Visa RX-datarams-/-byteskolumnen</translation>
+        <translation>Visa kolumnen för RX-dataramar/databyte</translation>
     </message>
     <message>
         <source>Show the NCF frames column</source>
-        <translation>Visa NCF-ramskolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar</translation>
     </message>
     <message>
         <source>Show the NCF bytes column</source>
-        <translation>Visa NCF-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF byte</translation>
     </message>
     <message>
         <source>Show the NCF count column</source>
-        <translation>Visa NCF-antalkolumnen</translation>
+        <translation>Visa kolumnen för NCF antal</translation>
     </message>
     <message>
         <source>Show the data rate column</source>
-        <translation>Visa datahastighetskolumnen</translation>
+        <translation>Visa kolumnen för datahastighet</translation>
     </message>
     <message>
         <source>Show the RX data rate column</source>
-        <translation>Visa RX-datahastighetskolumnen</translation>
+        <translation>Visa kolumnen för RX-datahastighet</translation>
     </message>
     <message>
         <source>Show the NCF frames/bytes column</source>
-        <translation>Visa NCF-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar/byte</translation>
     </message>
     <message>
         <source>Show the NCF count/bytes column</source>
-        <translation>Visa NCF-antal-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF antal/byte</translation>
     </message>
     <message>
         <source>Show the NCF frames/count column</source>
-        <translation>Visa NCF-ram-/-antalkolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar/antal</translation>
     </message>
     <message>
         <source>Show the NCF frames/count/bytes column</source>
-        <translation>Visa NCF-ram-/antal-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar/antal/byte</translation>
     </message>
     <message>
         <source>Show the NCF rate column</source>
-        <translation>Visa NCF-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för NCF hastighet</translation>
     </message>
     <message>
         <source>Show the SM frames column</source>
-        <translation>Visa SM-ramkolumnen</translation>
+        <translation>Visa kolumnen för SM ramar</translation>
     </message>
     <message>
         <source>Show the SM bytes column</source>
-        <translation>Visa SM-bytekolumnen</translation>
+        <translation>Visa kolumnen för SM byte</translation>
     </message>
     <message>
         <source>Show the SM frames/bytes column</source>
-        <translation>Visa SM-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för SM ramar/byte</translation>
     </message>
     <message>
         <source>Show the SM rate column</source>
-        <translation>Visa SM-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för SM hastighet</translation>
     </message>
     <message>
         <source>Auto-resize columns to content</source>
-        <translation>Skala automatiskt om kolumner till innehållet</translation>
+        <translation>Anpassa kolumnernas bredd automatiskt efter innehållet</translation>
     </message>
     <message>
         <source>Resize columns to content size</source>
-        <translation>Skala om kolumner till innehållets storlek</translation>
+        <translation>Anpassa kolumnernas bredd efter innehållet</translation>
     </message>
     <message>
         <source>LBT-RM Statistics failed to attach to tap</source>
-        <translation>LBT-RM-statistik misslyckades att koppla till uttaget</translation>
+        <translation>Det gick inte att ansluta statistiken för LBT-RM till uttaget</translation>
     </message>
 </context>
 <context>
@@ -7075,7 +7122,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Data frames/bytes</source>
-        <translation>Dataramar/-byte</translation>
+        <translation>Dataramar/databyte</translation>
     </message>
     <message>
         <source>Data rate</source>
@@ -7091,7 +7138,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>RX data frames/bytes</source>
-        <translation>RX-dataramar/-byte</translation>
+        <translation>RX-dataramar/databyte</translation>
     </message>
     <message>
         <source>RX data rate</source>
@@ -7111,19 +7158,19 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>NCF frames/count</source>
-        <translation>NCF-ramar/-antal</translation>
+        <translation>NCF-ramar/antal</translation>
     </message>
     <message>
         <source>NCF frames/bytes</source>
-        <translation>NCF-ramar/-byte</translation>
+        <translation>NCF-ramar/byte</translation>
     </message>
     <message>
         <source>NCF count/bytes</source>
-        <translation>NCF-antal/-byte</translation>
+        <translation>NCF-antal/byte</translation>
     </message>
     <message>
         <source>NCF frames/count/bytes</source>
-        <translation>NCF-ramar/-antal/-byte</translation>
+        <translation>NCF-ramar/antal/byte</translation>
     </message>
     <message>
         <source>NCF rate</source>
@@ -7139,7 +7186,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>SM frames/bytes</source>
-        <translation>SM-ramar/-byte</translation>
+        <translation>SM-ramar/byte</translation>
     </message>
     <message>
         <source>SM rate</source>
@@ -7155,7 +7202,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>RST frames/bytes</source>
-        <translation>RST-ramar/-byte</translation>
+        <translation>RST-ramar/byte</translation>
     </message>
     <message>
         <source>RST rate</source>
@@ -7183,7 +7230,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>RST reason</source>
-        <translation>RST-anledning</translation>
+        <translation>RST-orsak</translation>
     </message>
     <message>
         <source>details for transport</source>
@@ -7211,7 +7258,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>SQN/Reason</source>
-        <translation>SQN/anledning</translation>
+        <translation>SQN/orsak</translation>
     </message>
     <message>
         <source>Receivers</source>
@@ -7219,7 +7266,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Address/Transport</source>
-        <translation>Adress/transport</translation>
+        <translation>Adress/transporttyp</translation>
     </message>
     <message>
         <source>NAK frames</source>
@@ -7235,19 +7282,19 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>NAK frames/count</source>
-        <translation>NAK-ramar/-antal</translation>
+        <translation>NAK-ramar/antal</translation>
     </message>
     <message>
         <source>NAK count/bytes</source>
-        <translation>NAK-antal/-byte</translation>
+        <translation>NAK-antal/byte</translation>
     </message>
     <message>
         <source>NAK frames/bytes</source>
-        <translation>NAK-ramar/-byte</translation>
+        <translation>NAK-ramar/byte</translation>
     </message>
     <message>
         <source>NAK frames/count/bytes</source>
-        <translation>NAK-ramar/-antal/-byte</translation>
+        <translation>NAK-ramar/antal/byte</translation>
     </message>
     <message>
         <source>NAK rate</source>
@@ -7263,7 +7310,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>ACK frames/bytes</source>
-        <translation>ACK-ramar/-byte</translation>
+        <translation>ACK-ramar/byte</translation>
     </message>
     <message>
         <source>ACK rate</source>
@@ -7279,7 +7326,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>CREQ frames/bytes</source>
-        <translation>CREQ-ramar/-byte</translation>
+        <translation>CREQ-ramar/byte</translation>
     </message>
     <message>
         <source>CREQ rate</source>
@@ -7303,7 +7350,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Regenerate statistics using this display filter</source>
-        <translation>Generera om statistiken med detta visningsfilter</translation>
+        <translation>Skapa statistiken på nytt med det här visningsfiltret</translation>
     </message>
     <message>
         <source>Apply</source>
@@ -7327,175 +7374,175 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Show the data frames column</source>
-        <translation>Visa dataramskolumnen</translation>
+        <translation>Visa kolumnen för dataramar</translation>
     </message>
     <message>
         <source>Show the data bytes column</source>
-        <translation>Visa databyteskolumnen</translation>
+        <translation>Visa kolumnen för databyte</translation>
     </message>
     <message>
         <source>Show the data frames/bytes column</source>
-        <translation>Visa datarams-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för dataramar/databyte</translation>
     </message>
     <message>
         <source>Show the data rate column</source>
-        <translation>Visa datahastighetskolumnen</translation>
+        <translation>Visa kolumnen för datahastighet</translation>
     </message>
     <message>
         <source>Show the RX data frames column</source>
-        <translation>Visa RX-dataramskolumnen</translation>
+        <translation>Visa kolumnen för RX-dataramar</translation>
     </message>
     <message>
         <source>Show the RX data bytes column</source>
-        <translation>Visa RX-databyteskolumnen</translation>
+        <translation>Visa kolumnen för RX-databyte</translation>
     </message>
     <message>
         <source>Show the RX data frames/bytes column</source>
-        <translation>Visa RX-datarams-/-byteskolumnen</translation>
+        <translation>Visa kolumnen för RX-dataramar/databyte</translation>
     </message>
     <message>
         <source>Show the RX data rate column</source>
-        <translation>Visa RX-datahastighetskolumnen</translation>
+        <translation>Visa kolumnen för RX-datahastighet</translation>
     </message>
     <message>
         <source>Show the NCF frames column</source>
-        <translation>Visa NCF-ramskolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar</translation>
     </message>
     <message>
         <source>Show the NCF count column</source>
-        <translation>Visa NCF-antalkolumnen</translation>
+        <translation>Visa kolumnen för NCF antal</translation>
     </message>
     <message>
         <source>Show the NCF bytes column</source>
-        <translation>Visa NCF-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF byte</translation>
     </message>
     <message>
         <source>Show the NCF frames/bytes column</source>
-        <translation>Visa NCF-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar/byte</translation>
     </message>
     <message>
         <source>Show the NCF count/bytes column</source>
-        <translation>Visa NCF-antal-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF antal/byte</translation>
     </message>
     <message>
         <source>Show the NCF frames/count column</source>
-        <translation>Visa NCF-ram-/-antalkolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar/antal</translation>
     </message>
     <message>
         <source>Show the NCF frames/count/bytes column</source>
-        <translation>Visa NCF-ram-/antal-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NCF ramar/antal/byte</translation>
     </message>
     <message>
         <source>Show the SM frames column</source>
-        <translation>Visa SM-ramkolumnen</translation>
+        <translation>Visa kolumnen för SM ramar</translation>
     </message>
     <message>
         <source>Show the SM bytes column</source>
-        <translation>Visa SM-bytekolumnen</translation>
+        <translation>Visa kolumnen för SM byte</translation>
     </message>
     <message>
         <source>Show the SM frames/bytes column</source>
-        <translation>Visa SM-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för SM ramar/byte</translation>
     </message>
     <message>
         <source>Show the SM rate column</source>
-        <translation>Visa SM-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för SM hastighet</translation>
     </message>
     <message>
         <source>Show the RST frames column</source>
-        <translation>Visa RST-ramkolumnen</translation>
+        <translation>Visa kolumnen för RST ramar</translation>
     </message>
     <message>
         <source>Show the RST bytes column</source>
-        <translation>Visa RST-bytekolumnen</translation>
+        <translation>Visa kolumnen för RST byte</translation>
     </message>
     <message>
         <source>Show the RST frames/bytes column</source>
-        <translation>Visa RST-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för RST ramar/byte</translation>
     </message>
     <message>
         <source>Show the RST rate column</source>
-        <translation>Visa RST-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för RST hastighet</translation>
     </message>
     <message>
         <source>Show the NAK frames column</source>
-        <translation>Visa NAK-ramskolumnen</translation>
+        <translation>Visa kolumnen för NAK ramar</translation>
     </message>
     <message>
         <source>Show the NAK count column</source>
-        <translation>Visa NAK-antalkolumnen</translation>
+        <translation>Visa kolumnen för NAK antal</translation>
     </message>
     <message>
         <source>Show the NAK bytes column</source>
-        <translation>Visa NAK-bytekolumnen</translation>
+        <translation>Visa kolumnen för NAK byte</translation>
     </message>
     <message>
         <source>Show the NAK frames/count column</source>
-        <translation>Visa NAK-ram-/-antalkolumnen</translation>
+        <translation>Visa kolumnen för NAK ramar/antal</translation>
     </message>
     <message>
         <source>Show the NAK count/bytes column</source>
-        <translation>Visa NAK-antal-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NAK antal/byte</translation>
     </message>
     <message>
         <source>Show the NAK frames/bytes column</source>
-        <translation>Visa NAK-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NAK ramar/byte</translation>
     </message>
     <message>
         <source>Show the NAK frames/count/bytes column</source>
-        <translation>Visa NAK-ram-/antal-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för NAK ramar/antal/byte</translation>
     </message>
     <message>
         <source>Show the NAK rate column</source>
-        <translation>Visa NAK-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för NAK hastighet</translation>
     </message>
     <message>
         <source>Show the ACK frames column</source>
-        <translation>Visa ACK-ramskolumnen</translation>
+        <translation>Visa kolumnen för ACK ramar</translation>
     </message>
     <message>
         <source>Show the ACK bytes column</source>
-        <translation>Visa ACK-bytekolumnen</translation>
+        <translation>Visa kolumnen för ACK byte</translation>
     </message>
     <message>
         <source>Show the ACK frames/bytes column</source>
-        <translation>Visa ACK-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för ACK ramar/byte</translation>
     </message>
     <message>
         <source>Show the ACK rate column</source>
-        <translation>Visa ACK-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för ACK hastighet</translation>
     </message>
     <message>
         <source>Show the CREQ frames column</source>
-        <translation>Visa CREQ-ramskolumnen</translation>
+        <translation>Visa kolumnen för CREQ ramar</translation>
     </message>
     <message>
         <source>Show the CREQ bytes column</source>
-        <translation>Visa CREQ-bytekolumnen</translation>
+        <translation>Visa kolumnen för CREQ byte</translation>
     </message>
     <message>
         <source>Show the CREQ frames/bytes column</source>
-        <translation>Visa CREQ-ram-/-bytekolumnen</translation>
+        <translation>Visa kolumnen för CREQ ramar/byte</translation>
     </message>
     <message>
         <source>Show the CREQ rate column</source>
-        <translation>Visa CREQ-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för CREQ hastighet</translation>
     </message>
     <message>
         <source>Auto-resize columns to content</source>
-        <translation>Skala automatisk om kolumner till innehållet</translation>
+        <translation>Anpassa kolumnernas bredd automatiskt efter innehållet</translation>
     </message>
     <message>
         <source>Resize columns to content size</source>
-        <translation>Skala om kolumner till innehållets storlek</translation>
+        <translation>Anpassa kolumnernas bredd efter innehållet</translation>
     </message>
     <message>
         <source>Show the NCF rate column</source>
-        <translation>Visa NCF-hastighetskolumnen</translation>
+        <translation>Visa kolumnen för NCF hastighet</translation>
     </message>
     <message>
         <source>LBT-RU Statistics failed to attach to tap</source>
-        <translation>LBT-RU-statistik misslyckades att koppla till uttaget</translation>
+        <translation>Det gick inte att ansluta statistiken för LBT-RU till uttaget</translation>
     </message>
 </context>
 <context>
@@ -7526,11 +7573,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>First Frame</source>
-        <translation>Första ram</translation>
+        <translation>Första ramen</translation>
     </message>
     <message>
         <source>Last Frame</source>
-        <translation>Sista ram</translation>
+        <translation>Sista ramen</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -7538,7 +7585,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Regenerate statistics using this display filter</source>
-        <translation>Generera om statistiken med detta visningsfilter</translation>
+        <translation>Skapa statistiken på nytt med det här visningsfiltret</translation>
     </message>
     <message>
         <source>Apply</source>
@@ -7562,7 +7609,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>LBM Stream failed to attach to tap</source>
-        <translation>LBM-strömmen misslyckades att koppla till uttaget</translation>
+        <translation>Det gick inte att ansluta LBM-strömmen till uttaget</translation>
     </message>
 </context>
 <context>
@@ -7610,7 +7657,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>None</source>
-        <translation>Inga</translation>
+        <translation>Ingen</translation>
     </message>
     <message>
         <source>Pane 2:</source>
@@ -7626,7 +7673,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Show column definition in column context menu</source>
-        <translation>Visa kolumndefinitioner i kolumnkontextmenyn</translation>
+        <translation>Visa kolumnens definition i kolumnens snabbmeny</translation>
     </message>
     <message>
         <source>Allow the list to be sorted</source>
@@ -7638,11 +7685,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If more than this many rows are displayed, then sorting by columns that require packet dissection will be disabled. Increasing this number increases memory consumption by caching column values.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Om mer än så här många rader visas kommer sortering enligt kolumner som kräver paketdissekering att avaktiveras. Att öka detta tal ökar minnesförbrukningen genom att kolumnvärden cachas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Om fler än så här många rader visas inaktiveras sortering efter kolumner som kräver avkodning av paket. Ett högre värde ökar minnesförbrukningen eftersom fler kolumnvärden cachas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Enable mouse-over colorization</source>
-        <translation>Aktivera färgläggning vid musen över</translation>
+        <translation>Aktivera färgläggning när pekaren hålls över ett paket</translation>
     </message>
     <message>
         <source>Show selected packet number</source>
@@ -7654,7 +7701,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Packet list multi-color display mode:</source>
-        <translation>Flerfärgsläge för paketlistan:</translation>
+        <translation>Färgvisningsläge för paketlistan:</translation>
     </message>
     <message>
         <source>Pane Layout</source>
@@ -7670,7 +7717,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Equal stripes</source>
-        <translation>Jämna ränder</translation>
+        <translation>Lika breda ränder</translation>
     </message>
     <message>
         <source>Shift right</source>
@@ -7718,26 +7765,26 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Show disabled coloring rules</source>
-        <translation>Visa inaktiverade färgläggningsregler</translation>
+        <translation>Visa inaktiverade färgregler</translation>
     </message>
     <message>
         <source>Status Bar</source>
-        <translation>Statusfält</translation>
+        <translation>Statusrad</translation>
     </message>
 </context>
 <context>
     <name>LearnCardWidget</name>
     <message>
         <source>&lt;h2&gt;Learn&lt;/h2&gt;</source>
-        <translation>&lt;h2&gt;Lär dig&lt;/h2&gt;</translation>
+        <translation>&lt;h2&gt;Dokumentation&lt;/h2&gt;</translation>
     </message>
     <message>
         <source>Learn</source>
-        <translation>Lär dig</translation>
+        <translation>Dokumentation</translation>
     </message>
     <message>
         <source>Opens the Wireshark documentation website</source>
-        <translation>Öppnar Wiresharks dokumentationswebbplats</translation>
+        <translation>Öppnar Wiresharks webbplats med dokumentation</translation>
     </message>
 </context>
 <context>
@@ -7756,11 +7803,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Move up</source>
-        <translation>Flytta uppåt</translation>
+        <translation>Flytta upp</translation>
     </message>
     <message>
         <source>Move down</source>
-        <translation>Flytta nedåt</translation>
+        <translation>Flytta ned</translation>
     </message>
     <message>
         <source>Clear</source>
@@ -7788,7 +7835,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Clear all entries.</source>
-        <translation>Töm alla poster.</translation>
+        <translation>Töm listan med alla poster.</translation>
     </message>
     <message>
         <source>Select an entry first.</source>
@@ -7812,7 +7859,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>This profile has no entries of its own to clear.</source>
-        <translation>Den här profilen har inga egna poster att tömma.</translation>
+        <translation>Den här profilen har inga egna poster att ta bort.</translation>
     </message>
     <message>
         <source>The entries of this profile are hidden.</source>
@@ -7831,7 +7878,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     <name>LteMacStatisticsDialog</name>
     <message>
         <source>LTE/NR Mac Statistics</source>
-        <translation>LTE/NR Mac-statistik</translation>
+        <translation>LTE/NR MAC-statistik</translation>
     </message>
     <message>
         <source>Include SR frames in filter</source>
@@ -7843,7 +7890,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>3GPP Mac Statistics (%1 UEs, %2 frames)</source>
-        <translation>3GPP Mac-statistik (%1 UE:er, %2 ramar)</translation>
+        <translation>3GPP MAC-statistik (%1 UE:er, %2 ramar)</translation>
     </message>
     <message>
         <source>MAC Statistics</source>
@@ -7885,7 +7932,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
 &lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;
 
-&lt;h3&gt;Värdefulla och fantastiska tidssparande tangentbordsgenvägar&lt;/h3&gt;
+&lt;h3&gt;Tidsbesparande tangentbordsgenvägar&lt;/h3&gt;
 &lt;table&gt;&lt;tbody&gt;
 
 &lt;tr&gt;&lt;th&gt;+&lt;/th&gt;&lt;td&gt;Zooma in&lt;/td&gt;&lt;/th&gt;
@@ -7903,9 +7950,9 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
 
 &lt;tr&gt;&lt;th&gt;g&lt;/th&gt;&lt;td&gt;Gå till paketet under markören&lt;/td&gt;&lt;/th&gt;
 
-&lt;tr&gt;&lt;th&gt;z&lt;/th&gt;&lt;td&gt;Byt mellan att musen drar/zoomar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;t&lt;/th&gt;&lt;td&gt;Byt mellan fångst-/sessionsstarttid&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;Mellanslag&lt;/th&gt;&lt;td&gt;Byt hårkors&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;z&lt;/th&gt;&lt;td&gt;Växla mellan att dra och zooma med musen&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;t&lt;/th&gt;&lt;td&gt;Växla mellan fångstens och sessionens starttid&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;Mellanslag&lt;/th&gt;&lt;td&gt;Visa/dölj hårkorset&lt;/td&gt;&lt;/th&gt;
 
 &lt;/tbody&gt;&lt;/table&gt;
 &lt;/body&gt;&lt;/html&gt;</translation>
@@ -7916,7 +7963,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Drag using the mouse button.</source>
-        <translation>Dra genom att använda musknappen.</translation>
+        <translation>Dra med musknappen.</translation>
     </message>
     <message>
         <source>drags</source>
@@ -7924,7 +7971,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Select using the mouse button.</source>
-        <translation>Välj genom att använda musknappen.</translation>
+        <translation>Välj med musknappen.</translation>
     </message>
     <message>
         <source>zooms</source>
@@ -8048,7 +8095,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Toggle mouse drag / zoom behavior</source>
-        <translation>Växla musbeteende mellan dra/zooma</translation>
+        <translation>Växla mellan att dra och zooma med musen</translation>
     </message>
     <message>
         <source>Z</source>
@@ -8060,7 +8107,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Toggle crosshairs</source>
-        <translation>Byt hårkors</translation>
+        <translation>Visa/dölj hårkorset</translation>
     </message>
     <message>
         <source>Space</source>
@@ -8084,7 +8131,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Go to packet currently under the cursor</source>
-        <translation>Gå till paketet som just nu är under markören</translation>
+        <translation>Gå till paketet under markören</translation>
     </message>
     <message>
         <source>G</source>
@@ -8092,7 +8139,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Zoom In X Axis</source>
-        <translation>Zooma in X-axeln</translation>
+        <translation>Zooma in längs X-axeln</translation>
     </message>
     <message>
         <source>X</source>
@@ -8100,7 +8147,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Zoom Out Y Axis</source>
-        <translation>Zooma ut Y-axeln</translation>
+        <translation>Zooma ut längs Y-axeln</translation>
     </message>
     <message>
         <source>Shift+Y</source>
@@ -8108,7 +8155,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Zoom In Y Axis</source>
-        <translation>Zooma in Y-axeln</translation>
+        <translation>Zooma in längs Y-axeln</translation>
     </message>
     <message>
         <source>Y</source>
@@ -8116,7 +8163,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Zoom Out X Axis</source>
-        <translation>Zooma ut X-axeln</translation>
+        <translation>Zooma ut längs X-axeln</translation>
     </message>
     <message>
         <source>Shift+X</source>
@@ -8140,7 +8187,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>%1 RLC Graph (UE=%2 chan=%3%4 %5 - %6)</source>
-        <translation>%1 RLC graf (UE=%2 kan=%3%4 %5 - %6)</translation>
+        <translation>%1 RLC-graf (UE=%2 kan=%3%4 %5 - %6)</translation>
     </message>
     <message>
         <source>3GPP RLC Graph - no channel selected</source>
@@ -8148,11 +8195,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Save As…</source>
-        <translation>Spara som…</translation>
+        <translation>Spara som …</translation>
     </message>
     <message>
         <source>%1 %2 (%3s seq %4 len %5)</source>
-        <translation>%1 %2 (%3s sek %4 län %5)</translation>
+        <translation>%1 %2 (%3s sekv %4 längd %5)</translation>
     </message>
     <message>
         <source>Click to select packet</source>
@@ -8192,7 +8239,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Save Graph As…</source>
-        <translation>Spara grafen som…</translation>
+        <translation>Spara grafen som …</translation>
     </message>
 </context>
 <context>
@@ -8211,11 +8258,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>Include SR frames in filter</source>
-        <translation>Inkludera SR-ramar i filter</translation>
+        <translation>Inkludera SR-ramar i filtret</translation>
     </message>
     <message>
         <source>Include RACH frames in filter</source>
-        <translation>Inkludera RACH-ramar i filter</translation>
+        <translation>Inkludera RACH-ramar i filtret</translation>
     </message>
     <message>
         <source>Use RLC frames only from MAC frames</source>
@@ -8243,7 +8290,7 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>UL Missing</source>
-        <translation>UL saknade</translation>
+        <translation>Saknade i UL</translation>
     </message>
     <message>
         <source>DL Frames</source>
@@ -8267,11 +8314,11 @@ En post i den här profilen åsidosätter en motsvarande ärvd post.</translatio
     </message>
     <message>
         <source>DL Missing</source>
-        <translation>DL saknade</translation>
+        <translation>Saknade i DL</translation>
     </message>
     <message>
         <source>LTE RLC Statistics (%1 UEs, %2 frames)</source>
-        <translation>LDE RLC-statistik (%1 UE:er, %2 ramar)</translation>
+        <translation>LTE RLC-statistik (%1 UE:er, %2 ramar)</translation>
     </message>
     <message>
         <source>RLC Statistics</source>
@@ -8349,7 +8396,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Step into (F11)</source>
-        <translation>Stega in i (F11)</translation>
+        <translation>Stega in (F11)</translation>
     </message>
     <message>
         <source>Step out (Shift+F11)</source>
@@ -8361,7 +8408,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Reload Lua Plugins (Ctrl+Shift+L)</source>
-        <translation>Läs in Lua-insticksprogram igen (Ctrl+Skift+L)</translation>
+        <translation>Läs in Lua-insticksmoduler igen (Ctrl+Skift+L)</translation>
     </message>
     <message>
         <source>Find in script (%1)</source>
@@ -8385,7 +8432,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>From: Upvalues</source>
-        <translation>Från: upvalues</translation>
+        <translation>Från: yttre variabler</translation>
     </message>
     <message>
         <source>From: Globals</source>
@@ -8399,7 +8446,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Locals&lt;/b&gt;&lt;br/&gt;Parameters and local variables for the selected stack frame.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Upvalues&lt;/b&gt;&lt;br/&gt;Outer variables that this function actually uses from surrounding code. Anything the function does not reference does not appear here.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Globals&lt;/b&gt;&lt;br/&gt;Names from the global environment table.&lt;/p&gt;&lt;p&gt;Values that differ from the previous pause are drawn in a &lt;b&gt;bold accent color&lt;/b&gt;, and briefly flash on the pause that introduced the change.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Lokala variabler&lt;/b&gt;&lt;br/&gt;Parametrar och lokala variabler för den valda stackramen.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Upvalues&lt;/b&gt;&lt;br/&gt;Yttre variabler som funktionen faktiskt använder från omgivande kod. Allt som funktionen inte refererar till visas inte här.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Globala variabler&lt;/b&gt;&lt;br/&gt;Namn från tabellen för den globala miljön.&lt;/p&gt;&lt;p&gt;Värden som skiljer sig från föregående paus ritas i en &lt;b&gt;fet accentfärg&lt;/b&gt; och blinkar kort vid den paus som introducerade ändringen.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;&lt;b&gt;Lokala variabler&lt;/b&gt;&lt;br/&gt;Parametrar och lokala variabler för den valda stackramen.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Yttre variabler&lt;/b&gt;&lt;br/&gt;Yttre variabler som funktionen faktiskt använder från omgivande kod. Variabler som funktionen inte refererar till visas inte här.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Globala variabler&lt;/b&gt;&lt;br/&gt;Namn från tabellen för den globala miljön.&lt;/p&gt;&lt;p&gt;Värden som skiljer sig från föregående paus visas med &lt;b&gt;fet stil i accentfärg&lt;/b&gt; och blinkar kort när ändringen upptäcks vid en paus.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Name</source>
@@ -8427,7 +8474,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Select a row to inspect locals and upvalues for that frame. Double-click a Lua frame to open its source location.</source>
-        <translation>Välj en rad för att granska lokala variabler och upvalues för den ramen. Dubbelklicka på en Lua-ram för att öppna dess källplats.</translation>
+        <translation>Välj en rad för att granska lokala och yttre variabler i den stackramen. Dubbelklicka på en Lua-stackram för att öppna dess plats i källkoden.</translation>
     </message>
     <message>
         <source>Breakpoints</source>
@@ -8435,7 +8482,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Expression&lt;/b&gt;&lt;br/&gt;Pause only when this Lua expression is truthy in the current frame. Runtime errors count as false and surface a warning icon on the row.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Hit Count&lt;/b&gt;&lt;br/&gt;Gate the pause on a hit counter. The dropdown next to &lt;i&gt;N&lt;/i&gt; picks the comparison mode: &lt;code&gt;from&lt;/code&gt; pauses on every hit from &lt;i&gt;N&lt;/i&gt; onwards (default); &lt;code&gt;every&lt;/code&gt; pauses on hits &lt;i&gt;N&lt;/i&gt;, 2&amp;times;&lt;i&gt;N&lt;/i&gt;, 3&amp;times;&lt;i&gt;N&lt;/i&gt;, &amp;hellip;; &lt;code&gt;once&lt;/code&gt; pauses on the &lt;i&gt;N&lt;/i&gt;-th hit and deactivates the breakpoint. The counter is preserved across edits; right-click the row to reset it.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Log Message&lt;/b&gt;&lt;br/&gt;Write a line to the &lt;i&gt;Evaluate&lt;/i&gt; output (and Wireshark&apos;s debug log) each time the breakpoint fires &amp;mdash; after the &lt;i&gt;Hit Count&lt;/i&gt; gate and any &lt;i&gt;Expression&lt;/i&gt; allow it. By default execution continues; click the pause toggle on the editor row to also pause after emitting. Tags: &lt;code&gt;{expr}&lt;/code&gt; (any Lua value); &lt;code&gt;{filename}&lt;/code&gt;, &lt;code&gt;{basename}&lt;/code&gt;, &lt;code&gt;{line}&lt;/code&gt;, &lt;code&gt;{function}&lt;/code&gt;, &lt;code&gt;{what}&lt;/code&gt;; &lt;code&gt;{hits}&lt;/code&gt;, &lt;code&gt;{depth}&lt;/code&gt;, &lt;code&gt;{thread}&lt;/code&gt;; &lt;code&gt;{timestamp}&lt;/code&gt;, &lt;code&gt;{datetime}&lt;/code&gt;, &lt;code&gt;{epoch}&lt;/code&gt;, &lt;code&gt;{epoch_ms}&lt;/code&gt;, &lt;code&gt;{elapsed}&lt;/code&gt;, &lt;code&gt;{delta}&lt;/code&gt;; &lt;code&gt;{{&lt;/code&gt; / &lt;code&gt;}}&lt;/code&gt; for literal braces.&lt;/p&gt;&lt;p&gt;Edit the &lt;i&gt;Location&lt;/i&gt; cell (double-click, F2, or right-click &amp;rarr; Edit) to attach one of these. A white core inside the breakpoint dot &amp;mdash; in this list and in the gutter &amp;mdash; marks rows that carry extras.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Uttryck&lt;/b&gt;&lt;br/&gt;Pausa endast när detta Lua-uttryck är sant i den aktuella ramen. Körningsfel räknas som falska och visas som en varningsikon på raden.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Träffantal&lt;/b&gt;&lt;br/&gt;Styr pausen med en träffräknare. Listan bredvid &lt;i&gt;N&lt;/i&gt; väljer jämförelseläge: &lt;code&gt;from&lt;/code&gt; pausar vid varje träff från &lt;i&gt;N&lt;/i&gt; och framåt (standard); &lt;code&gt;every&lt;/code&gt; pausar vid träffarna &lt;i&gt;N&lt;/i&gt;, 2&amp;times;&lt;i&gt;N&lt;/i&gt;, 3&amp;times;&lt;i&gt;N&lt;/i&gt;, &amp;hellip;; &lt;code&gt;once&lt;/code&gt; pausar vid den &lt;i&gt;N&lt;/i&gt;:e träffen och inaktiverar brytpunkten. Räknaren bevaras vid redigering; högerklicka på raden för att återställa den.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Loggmeddelande&lt;/b&gt;&lt;br/&gt;Skriv en rad till utdata för &lt;i&gt;Evaluate&lt;/i&gt; (och Wiresharks felsökningslogg) varje gång brytpunkten träffas &amp;mdash; efter att spärren &lt;i&gt;Hit Count&lt;/i&gt; och eventuella &lt;i&gt;Expression&lt;/i&gt; har tillåtit det. Som standard fortsätter körningen; klicka på pausväxlingen på redigerarraden för att också pausa efter utskrift. Taggar: &lt;code&gt;{expr}&lt;/code&gt; (valfritt Lua-värde); &lt;code&gt;{filename}&lt;/code&gt;, &lt;code&gt;{basename}&lt;/code&gt;, &lt;code&gt;{line}&lt;/code&gt;, &lt;code&gt;{function}&lt;/code&gt;, &lt;code&gt;{what}&lt;/code&gt;; &lt;code&gt;{hits}&lt;/code&gt;, &lt;code&gt;{depth}&lt;/code&gt;, &lt;code&gt;{thread}&lt;/code&gt;; &lt;code&gt;{timestamp}&lt;/code&gt;, &lt;code&gt;{datetime}&lt;/code&gt;, &lt;code&gt;{epoch}&lt;/code&gt;, &lt;code&gt;{epoch_ms}&lt;/code&gt;, &lt;code&gt;{elapsed}&lt;/code&gt;, &lt;code&gt;{delta}&lt;/code&gt;; &lt;code&gt;{{&lt;/code&gt; / &lt;code&gt;}}&lt;/code&gt; för bokstavliga klammerparenteser.&lt;/p&gt;&lt;p&gt;Redigera cellen &lt;i&gt;Location&lt;/i&gt; (dubbelklicka, F2 eller högerklicka &amp;rarr; Edit) för att lägga till en av dessa. En vit kärna inuti brytpunktspricken &amp;mdash; i listan och i marginalen &amp;mdash; markerar rader som har tillägg.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;&lt;b&gt;Uttryck&lt;/b&gt;&lt;br/&gt;Pausa endast när detta Lua-uttryck är sant i den aktuella ramen. Körningsfel räknas som falska och visas som en varningsikon på raden.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Träffantal&lt;/b&gt;&lt;br/&gt;Styr pausen med en träffräknare. Listan bredvid &lt;i&gt;N&lt;/i&gt; väljer jämförelseläge: &lt;code&gt;from&lt;/code&gt; pausar vid varje träff från &lt;i&gt;N&lt;/i&gt; och framåt (standard); &lt;code&gt;every&lt;/code&gt; pausar vid träffarna &lt;i&gt;N&lt;/i&gt;, 2&amp;times;&lt;i&gt;N&lt;/i&gt;, 3&amp;times;&lt;i&gt;N&lt;/i&gt;, &amp;hellip;; &lt;code&gt;once&lt;/code&gt; pausar vid den &lt;i&gt;N&lt;/i&gt;:e träffen och inaktiverar brytpunkten. Räknaren bevaras vid redigering; högerklicka på raden för att återställa den.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Loggmeddelande&lt;/b&gt;&lt;br/&gt;Skriv en rad till utdata för &lt;i&gt;Evaluate&lt;/i&gt; (och Wiresharks felsökningslogg) varje gång brytpunkten träffas &amp;mdash; efter att villkoren för &lt;i&gt;Träffantal&lt;/i&gt; och eventuella &lt;i&gt;Uttryck&lt;/i&gt; är uppfyllda. Som standard fortsätter körningen; klicka på pausreglaget på redigeringsraden för att också pausa efter utskrift. Taggar: &lt;code&gt;{expr}&lt;/code&gt; (valfritt Lua-värde); &lt;code&gt;{filename}&lt;/code&gt;, &lt;code&gt;{basename}&lt;/code&gt;, &lt;code&gt;{line}&lt;/code&gt;, &lt;code&gt;{function}&lt;/code&gt;, &lt;code&gt;{what}&lt;/code&gt;; &lt;code&gt;{hits}&lt;/code&gt;, &lt;code&gt;{depth}&lt;/code&gt;, &lt;code&gt;{thread}&lt;/code&gt;; &lt;code&gt;{timestamp}&lt;/code&gt;, &lt;code&gt;{datetime}&lt;/code&gt;, &lt;code&gt;{epoch}&lt;/code&gt;, &lt;code&gt;{epoch_ms}&lt;/code&gt;, &lt;code&gt;{elapsed}&lt;/code&gt;, &lt;code&gt;{delta}&lt;/code&gt;; &lt;code&gt;{{&lt;/code&gt; / &lt;code&gt;}}&lt;/code&gt; för bokstavliga klammerparenteser.&lt;/p&gt;&lt;p&gt;Redigera cellen &lt;i&gt;Plats&lt;/i&gt; (dubbelklicka, F2 eller högerklicka &amp;rarr; Redigera) för att lägga till en av dessa. En vit kärna inuti brytpunktsmarkeringen &amp;mdash; i listan och i marginalen &amp;mdash; markerar rader som har tillägg.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Active</source>
@@ -8451,11 +8498,11 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>ON — Break on Lua errors</source>
-        <translation>PÅ: bryt vid Lua-fel</translation>
+        <translation>PÅ — bryt vid Lua-fel</translation>
     </message>
     <message>
         <source>OFF — Break on Lua errors</source>
-        <translation>AV: bryt vid Lua-fel</translation>
+        <translation>AV — bryt vid Lua-fel</translation>
     </message>
     <message>
         <source>Files</source>
@@ -8467,7 +8514,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>&lt;b&gt;Lua Expression Evaluation&lt;/b&gt;&lt;br&gt;&lt;br&gt;Code runs in a protected environment: runtime errors are caught and shown in the output instead of propagating.&lt;br&gt;&lt;br&gt;&lt;b&gt;What works:&lt;/b&gt;&lt;ul&gt;&lt;li&gt;Read/modify global variables (&lt;code&gt;_G.x = 42&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Modify table contents (&lt;code&gt;my_table.field = 99&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Call functions and inspect return values&lt;/li&gt;&lt;/ul&gt;&lt;b&gt;Limitations:&lt;/b&gt;&lt;ul&gt;&lt;li&gt;Local variables cannot be modified directly (use &lt;code&gt;debug.setlocal()&lt;/code&gt;) unless there is an associated &lt;i&gt;assign&lt;/i&gt; method (&lt;code&gt;pinfo.src_port&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Long-running expressions are automatically aborted&lt;/li&gt;&lt;li&gt;&lt;b&gt;Warning:&lt;/b&gt; Changes to globals persist and can affect ongoing dissection&lt;/li&gt;&lt;/ul&gt;</source>
-        <translation>&lt;b&gt;Utvärdering av Lua-uttryck&lt;/b&gt;&lt;br&gt;&lt;br&gt;Koden körs i en skyddad miljö: körningsfel fångas upp och visas i utdata i stället för att spridas vidare.&lt;br&gt;&lt;br&gt;&lt;b&gt;Det som fungerar:&lt;/b&gt;&lt;ul&gt;&lt;li&gt;Läs/ändra globala variabler (&lt;code&gt;_G.x = 42&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Ändra tabellinnehåll (&lt;code&gt;my_table.field = 99&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Anropa funktioner och granska returvärden&lt;/li&gt;&lt;/ul&gt;&lt;b&gt;Begränsningar:&lt;/b&gt;&lt;ul&gt;&lt;li&gt;Lokala variabler kan inte ändras direkt (använd &lt;code&gt;debug.setlocal()&lt;/code&gt;) om det inte finns en associerad &lt;i&gt;assign&lt;/i&gt;-metod (&lt;code&gt;pinfo.src_port&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Långvariga uttryck avbryts automatiskt&lt;/li&gt;&lt;li&gt;&lt;b&gt;Varning:&lt;/b&gt; Ändringar av globala variabler bevaras och kan påverka pågående dissekering&lt;/li&gt;&lt;/ul&gt;</translation>
+        <translation>&lt;b&gt;Utvärdering av Lua-uttryck&lt;/b&gt;&lt;br&gt;&lt;br&gt;Koden körs i en skyddad miljö: körningsfel fångas upp och visas i utdata i stället för att spridas vidare.&lt;br&gt;&lt;br&gt;&lt;b&gt;Det som fungerar:&lt;/b&gt;&lt;ul&gt;&lt;li&gt;Läs/ändra globala variabler (&lt;code&gt;_G.x = 42&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Ändra tabellinnehåll (&lt;code&gt;my_table.field = 99&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Anropa funktioner och granska returvärden&lt;/li&gt;&lt;/ul&gt;&lt;b&gt;Begränsningar:&lt;/b&gt;&lt;ul&gt;&lt;li&gt;Lokala variabler kan inte ändras direkt (använd &lt;code&gt;debug.setlocal()&lt;/code&gt;) om det inte finns en associerad &lt;i&gt;assign&lt;/i&gt;-metod (&lt;code&gt;pinfo.src_port&lt;/code&gt;)&lt;/li&gt;&lt;li&gt;Långvariga uttryck avbryts automatiskt&lt;/li&gt;&lt;li&gt;&lt;b&gt;Varning:&lt;/b&gt; Ändringar av globala variabler bevaras och kan påverka pågående protokollavkodning&lt;/li&gt;&lt;/ul&gt;</translation>
     </message>
     <message>
         <source>Enter Lua expression</source>
@@ -8524,7 +8571,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>&lt;p&gt;Each row is either a &lt;b&gt;Variables-tree path&lt;/b&gt; or a &lt;b&gt;Lua expression&lt;/b&gt;; the panel auto-detects which based on the syntax you type.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Path watches&lt;/b&gt; &amp;mdash; resolved against the paused frame&apos;s locals, upvalues, and globals:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Section-qualified: &lt;code&gt;Locals.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;, &lt;code&gt;Upvalues.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;, &lt;code&gt;Globals.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;.&lt;/li&gt;&lt;li&gt;Section root alone: &lt;code&gt;Locals&lt;/code&gt;, &lt;code&gt;Upvalues&lt;/code&gt;, &lt;code&gt;Globals&lt;/code&gt; (&lt;code&gt;_G&lt;/code&gt; is an alias for &lt;code&gt;Globals&lt;/code&gt;).&lt;/li&gt;&lt;li&gt;Unqualified name: resolved in &lt;b&gt;Locals &amp;rarr; Upvalues &amp;rarr; Globals&lt;/b&gt; order; the row tooltip shows which section matched.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;After the first segment, chain &lt;code&gt;.field&lt;/code&gt; or bracket keys &amp;mdash; integer (&lt;code&gt;[1]&lt;/code&gt;, &lt;code&gt;[-1]&lt;/code&gt;, &lt;code&gt;[0x1F]&lt;/code&gt;), boolean (&lt;code&gt;[true]&lt;/code&gt;), or short-literal string (&lt;code&gt;[&quot;key&quot;]&lt;/code&gt;, &lt;code&gt;[&apos;k&apos;]&lt;/code&gt;). Depth is capped at 32 segments.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Expression watches&lt;/b&gt; &amp;mdash; anything that is not a plain path (operators, function/method calls, table constructors, length &lt;code&gt;#&lt;/code&gt;, comparisons, &amp;hellip;) is evaluated as Lua against the same locals/upvalues/globals. &lt;b&gt;You do not need a leading &lt;code&gt;=&lt;/code&gt; or &lt;code&gt;return&lt;/code&gt;&lt;/b&gt;; value-returning expressions auto-return their value. Examples: &lt;code&gt;#packets&lt;/code&gt;, &lt;code&gt;tbl[i + 1]&lt;/code&gt;, &lt;code&gt;obj:method()&lt;/code&gt;, &lt;code&gt;a == b&lt;/code&gt;, &lt;code&gt;{x, y}&lt;/code&gt;. Tables produced by an expression are expandable, and children re-resolve on every pause.&lt;/p&gt;&lt;p&gt;Values are only read while the debugger is &lt;b&gt;paused&lt;/b&gt;; otherwise the Value column shows a muted em dash. Values that differ from the previous pause are drawn in a &lt;b&gt;bold accent color&lt;/b&gt;, and briefly flash on the pause that introduced the change.&lt;/p&gt;&lt;p&gt;Double-click or press &lt;b&gt;F2&lt;/b&gt; to edit a row; &lt;b&gt;Delete&lt;/b&gt; removes it; drag rows to reorder. Use the &lt;b&gt;Evaluate&lt;/b&gt; panel below to run statements with side effects (assignments, blocks, loops).&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Varje rad är antingen en &lt;b&gt;sökväg i variabelträdet&lt;/b&gt; eller ett &lt;b&gt;Lua-uttryck&lt;/b&gt;; panelen identifierar automatiskt vilket utifrån syntaxen du skriver.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Sökvägsbevakningar&lt;/b&gt; &amp;mdash; löses mot den pausade ramens lokala variabler, upvalues och globala variabler:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sektionskvalificerad: &lt;code&gt;Locals.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;, &lt;code&gt;Upvalues.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;, &lt;code&gt;Globals.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;.&lt;/li&gt;&lt;li&gt;Enbart sektionsrot: &lt;code&gt;Locals&lt;/code&gt;, &lt;code&gt;Upvalues&lt;/code&gt;, &lt;code&gt;Globals&lt;/code&gt; (&lt;code&gt;_G&lt;/code&gt; är ett alias för &lt;code&gt;Globals&lt;/code&gt;).&lt;/li&gt;&lt;li&gt;Okvalificerat namn: löses i ordningen &lt;b&gt;Locals &amp;rarr; Upvalues &amp;rarr; Globals&lt;/b&gt;; radens verktygstips visar vilken sektion som matchade.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Efter det första segmentet kan du kedja &lt;code&gt;.field&lt;/code&gt; eller haknycklar &amp;mdash; heltal (&lt;code&gt;[1]&lt;/code&gt;, &lt;code&gt;[-1]&lt;/code&gt;, &lt;code&gt;[0x1F]&lt;/code&gt;), booleska värden (&lt;code&gt;[true]&lt;/code&gt;) eller korta bokstavliga strängar (&lt;code&gt;[&quot;key&quot;]&lt;/code&gt;, &lt;code&gt;[&apos;k&apos;]&lt;/code&gt;). Djupet är begränsat till 32 segment.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Uttrycksbevakningar&lt;/b&gt; &amp;mdash; allt som inte är en vanlig sökväg (operatorer, funktions-/metodanrop, tabellkonstruktorer, längd &lt;code&gt;#&lt;/code&gt;, jämförelser, &amp;hellip;) utvärderas som Lua mot samma lokala/upvalues/globala variabler. &lt;b&gt;Du behöver inte inleda med &lt;code&gt;=&lt;/code&gt; eller &lt;code&gt;return&lt;/code&gt;&lt;/b&gt;; uttryck som ger ett värde returnerar automatiskt sitt värde. Exempel: &lt;code&gt;#packets&lt;/code&gt;, &lt;code&gt;tbl[i + 1]&lt;/code&gt;, &lt;code&gt;obj:method()&lt;/code&gt;, &lt;code&gt;a == b&lt;/code&gt;, &lt;code&gt;{x, y}&lt;/code&gt;. Tabeller som skapas av ett uttryck kan expanderas och underobjekt löses på nytt vid varje paus.&lt;/p&gt;&lt;p&gt;Värden läses endast medan felsökaren är &lt;b&gt;pausad&lt;/b&gt;; annars visar kolumnen Värde ett dämpat långt tankstreck. Värden som skiljer sig från föregående paus ritas i en &lt;b&gt;fet accentfärg&lt;/b&gt; och blinkar kort vid den paus som introducerade ändringen.&lt;/p&gt;&lt;p&gt;Dubbelklicka eller tryck på &lt;b&gt;F2&lt;/b&gt; för att redigera en rad; &lt;b&gt;Delete&lt;/b&gt; tar bort den; dra rader för att ändra ordning. Använd panelen &lt;b&gt;Evaluate&lt;/b&gt; nedan för att köra satser med sidoeffekter (tilldelningar, block, slingor).&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Varje rad är antingen en &lt;b&gt;sökväg i variabelträdet&lt;/b&gt; eller ett &lt;b&gt;Lua-uttryck&lt;/b&gt;; panelen identifierar automatiskt vilket utifrån syntaxen du skriver.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Sökvägsbevakningar&lt;/b&gt; &amp;mdash; löses mot den pausade ramens lokala, yttre och globala variabler:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sektionskvalificerad: &lt;code&gt;Locals.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;, &lt;code&gt;Upvalues.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;, &lt;code&gt;Globals.&lt;i&gt;name&lt;/i&gt;&lt;/code&gt;.&lt;/li&gt;&lt;li&gt;Enbart sektionsrot: &lt;code&gt;Locals&lt;/code&gt;, &lt;code&gt;Upvalues&lt;/code&gt;, &lt;code&gt;Globals&lt;/code&gt; (&lt;code&gt;_G&lt;/code&gt; är ett alias för &lt;code&gt;Globals&lt;/code&gt;).&lt;/li&gt;&lt;li&gt;Okvalificerat namn: löses i ordningen &lt;b&gt;Locals &amp;rarr; Upvalues &amp;rarr; Globals&lt;/b&gt;; radens verktygstips visar vilken sektion som matchade.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Efter det första segmentet kan du kedja &lt;code&gt;.field&lt;/code&gt; eller nycklar inom hakparenteser &amp;mdash; heltal (&lt;code&gt;[1]&lt;/code&gt;, &lt;code&gt;[-1]&lt;/code&gt;, &lt;code&gt;[0x1F]&lt;/code&gt;), booleska värden (&lt;code&gt;[true]&lt;/code&gt;) eller korta bokstavliga strängar (&lt;code&gt;[&quot;key&quot;]&lt;/code&gt;, &lt;code&gt;[&apos;k&apos;]&lt;/code&gt;). Djupet är begränsat till 32 segment.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Uttrycksbevakningar&lt;/b&gt; &amp;mdash; allt som inte är en vanlig sökväg (operatorer, funktions-/metodanrop, tabellkonstruktorer, längd &lt;code&gt;#&lt;/code&gt;, jämförelser, &amp;hellip;) utvärderas som Lua mot samma lokala, yttre och globala variabler. &lt;b&gt;Du behöver inte inleda med &lt;code&gt;=&lt;/code&gt; eller &lt;code&gt;return&lt;/code&gt;&lt;/b&gt;; uttryck som ger ett värde returnerar automatiskt sitt värde. Exempel: &lt;code&gt;#packets&lt;/code&gt;, &lt;code&gt;tbl[i + 1]&lt;/code&gt;, &lt;code&gt;obj:method()&lt;/code&gt;, &lt;code&gt;a == b&lt;/code&gt;, &lt;code&gt;{x, y}&lt;/code&gt;. Tabeller som skapas av ett uttryck kan expanderas och underobjekt hämtas på nytt vid varje paus.&lt;/p&gt;&lt;p&gt;Värden läses endast medan felsökaren är &lt;b&gt;pausad&lt;/b&gt;; annars visar kolumnen Värde ett dämpat långt tankstreck. Värden som skiljer sig från föregående paus visas med &lt;b&gt;fet stil i accentfärg&lt;/b&gt; och blinkar kort när ändringen upptäcks vid en paus.&lt;/p&gt;&lt;p&gt;Dubbelklicka eller tryck på &lt;b&gt;F2&lt;/b&gt; för att redigera en rad; &lt;b&gt;Delete&lt;/b&gt; tar bort den; dra rader för att ändra ordning. Använd panelen &lt;b&gt;Evaluate&lt;/b&gt; nedan för att köra satser med sidoeffekter (tilldelningar, block, slingor).&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Remove Watch (%1)</source>
@@ -8604,7 +8651,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Debugger is disabled while the Preferences dialog is open. Close it to re-enable.</source>
-        <translation>Felsökaren är inaktiverad medan dialogrutan Inställningar är öppen. Stäng den för att aktivera felsökaren igen.</translation>
+        <translation>Felsökaren är inaktiverad medan inställningsdialogrutan är öppen. Stäng den för att aktivera felsökaren igen.</translation>
     </message>
     <message>
         <source>Debugger is disabled. Check to enable.</source>
@@ -8644,7 +8691,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Running</source>
-        <translation>Kör</translation>
+        <translation>Körs</translation>
     </message>
     <message>
         <source>Lua Scripts (*.lua);;All Files (*)</source>
@@ -8672,7 +8719,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Step Into</source>
-        <translation>Stega in i</translation>
+        <translation>Stega in</translation>
     </message>
     <message>
         <source>F11</source>
@@ -8724,7 +8771,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Reload Lua Plugins</source>
-        <translation>Läs in Lua-insticksprogram igen</translation>
+        <translation>Läs in Lua-insticksmoduler igen</translation>
     </message>
     <message>
         <source>Ctrl+Shift+L</source>
@@ -8735,19 +8782,23 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <name>LuaDebuggerFindFrame</name>
     <message>
         <source>Find:</source>
-        <translation>Sök:</translation>
+        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Find Next</source>
-        <translation>Sök nästa</translation>
+        <translation type="vanished">Sök nästa</translation>
     </message>
     <message>
         <source>Find Previous</source>
-        <translation>Sök föregående</translation>
+        <translation type="vanished">Sök föregående</translation>
     </message>
     <message>
         <source>Replace:</source>
-        <translation>Ersätt:</translation>
+        <translation type="vanished">Ersätt:</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Replace</source>
@@ -8759,7 +8810,19 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Close</source>
-        <translation>Stäng</translation>
+        <translation type="vanished">Stäng</translation>
+    </message>
+    <message>
+        <source>Replace with</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide replace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show replace</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -8785,7 +8848,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Use the Lua Debugger window to step, continue, or evaluate. The main window resumes when execution is released.</source>
-        <translation>Använd fönstret Lua-felsökare för att stega, fortsätta eller utvärdera. Huvudfönstret fortsätter när körningen släpps.</translation>
+        <translation>Använd Lua-felsökarens fönster för att stega, fortsätta körningen eller utvärdera uttryck. Huvudfönstret blir aktivt igen när körningen återupptas.</translation>
     </message>
 </context>
 <context>
@@ -8837,7 +8900,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Expression — re-evaluated on every pause.</source>
-        <translation>Uttryck: utvärderas på nytt vid varje paus.</translation>
+        <translation>Uttryck — utvärderas på nytt vid varje paus.</translation>
     </message>
 </context>
 <context>
@@ -8860,7 +8923,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source> %1 Displayed: %2 (%3%)</source>
-        <translation> %1 visade: %2 (%3 %)</translation>
+        <translation> %1 visar: %2 (%3 %)</translation>
     </message>
     <message>
         <source>Manage Profiles…</source>
@@ -8901,7 +8964,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Opens the expert information dialog, showing errors, warnings, and other relevant information about the capture.</source>
-        <translation>Öppnar dialogrutan expertinformation som visar fel, varningar och annan relevant information om fångsten.</translation>
+        <translation>Öppnar dialogrutan med expertinformation om fel, varningar och annan relevant information om fångsten.</translation>
     </message>
     <message>
         <source>Capture comment</source>
@@ -8909,7 +8972,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Opens the Capture File Properties dialog to view or edit capture-level comments.</source>
-        <translation>Öppnar dialogrutan Egenskaper för fångstfil för att visa eller redigera kommentarer på fångstnivå.</translation>
+        <translation>Öppnar dialogrutan med fångstfilens egenskaper för att visa eller redigera kommentarer på fångstnivå.</translation>
     </message>
     <message>
         <source>Information</source>
@@ -8917,7 +8980,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Displays general information, status messages, and expert severity details.</source>
-        <translation>Visar allmän information, statusmeddelanden och detaljer om expertsvårighetsgrad.</translation>
+        <translation>Visar allmän information, statusmeddelanden och information om expertmeddelandenas allvarlighetsgrad.</translation>
     </message>
     <message>
         <source>Packet statistics</source>
@@ -8949,7 +9012,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>CHAT</source>
-        <translation>TJATT</translation>
+        <translation>CHATT</translation>
     </message>
     <message>
         <source>No expert information</source>
@@ -8998,7 +9061,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source> %1 Dropped: %2 (%3%)</source>
-        <translation> %1 släppta: %2 (%3 %)</translation>
+        <translation> %1 tappade: %2 (%3 %)</translation>
     </message>
     <message>
         <source> %1 Ignored: %2 (%3%)</source>
@@ -9010,7 +9073,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source> %1  Load time: %2:%3.%4</source>
-        <translation> %1 inläsningstid: %2.%3.%4</translation>
+        <translation> %1  Inläsningstid: %2:%3.%4</translation>
     </message>
     <message>
         <source>No Packets</source>
@@ -9019,17 +9082,17 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message>
         <source>From Zip File…</source>
         <oldsource>From Zip File...</oldsource>
-        <translation>Från zip-fil…</translation>
+        <translation>Från zip-fil …</translation>
     </message>
     <message>
         <source>From Directory…</source>
         <oldsource>From Directory...</oldsource>
-        <translation>Från katalog…</translation>
+        <translation>Från katalog …</translation>
     </message>
     <message>
         <source>Selected Personal Profile…</source>
         <oldsource>Selected Personal Profile...</oldsource>
-        <translation>Vald personlig profil…</translation>
+        <translation>Vald personlig profil …</translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s) (including sub-profiles)…</source>
@@ -9041,7 +9104,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     <message>
         <source>All Personal Profiles…</source>
         <oldsource>All Personal Profiles...</oldsource>
-        <translation>Alla personliga profiler…</translation>
+        <translation>Alla personliga profiler …</translation>
     </message>
     <message>
         <source>Packets: %1</source>
@@ -9075,7 +9138,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>…as %1</source>
-        <translation>…som %1</translation>
+        <translation>… som %1</translation>
     </message>
     <message>
         <source>The Wireshark Network Analyzer</source>
@@ -9083,7 +9146,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>The Stratoshark System Call and Log Analyzer</source>
-        <translation>Stratoshark systemanrops- och logganalysator</translation>
+        <translation>Stratoshark, analysator för systemanrop och loggar</translation>
     </message>
     <message>
         <source>Capturing from %1</source>
@@ -9106,7 +9169,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Checking this will save the size, position, and maximized state of the main window.</source>
-        <translation>Att markera detta kommer spara storleken, positionen och maximeringstillståndet för huvudfönstret.</translation>
+        <translation>När alternativet är markerat sparas huvudfönstrets storlek, position och maximerade läge.</translation>
     </message>
     <message>
         <source>Remember main window size and placement</source>
@@ -9155,7 +9218,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Main toolbar style:</source>
-        <translation>Stil för huvudverktygsrad:</translation>
+        <translation>Stil för huvudverktygsraden:</translation>
     </message>
     <message>
         <source>Icons only</source>
@@ -9167,7 +9230,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Icons &amp; Text</source>
-        <translation>Ikoner &amp; text</translation>
+        <translation>Ikoner och text</translation>
     </message>
     <message>
         <source>Window title</source>
@@ -9175,7 +9238,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Custom window title to be appended to the existing title&lt;br/&gt;%F = file path of the capture file&lt;br/&gt;%P = profile name&lt;br/&gt;%S = a conditional separator (&amp;quot; - &amp;quot;) that only shows when surrounded by variables with values or static text&lt;br/&gt;%V = version info&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Anpassad fönstertitel att läggas till efter den befintliga titeln&lt;br/&gt;%F = filsökväg till fångstfilen&lt;br/&gt;%P = profilnamn&lt;br/&gt;%S = en villkorlig separator (&amp;quot; - &amp;quot;) som bara visas när den omges av variabler med värden eller statisk text&lt;br/&gt;%V = versionsinformation&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Anpassad fönstertitel som läggs till efter den befintliga titeln&lt;br/&gt;%F = filsökväg till fångstfilen&lt;br/&gt;%P = profilnamn&lt;br/&gt;%S = en villkorligt avskiljningstecken (&amp;quot; - &amp;quot;) som bara visas när den omges av variabler med värden eller statisk text&lt;br/&gt;%V = versionsinformation&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Prepend window title</source>
@@ -9183,7 +9246,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Custom window title to be prepended to the existing title&lt;br/&gt;%F = file path of the capture file&lt;br/&gt;%P = profile name&lt;br/&gt;%S = a conditional separator (&amp;quot; - &amp;quot;) that only shows when surrounded by variables with values or static text&lt;br/&gt;%V = version info&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Anpassad fönstertitel att läggas till före den befintliga titeln&lt;br/&gt;%F = filsökväg till fångstfilen&lt;br/&gt;%P = profilnamn&lt;br/&gt;%S = en villkorlig separator (&amp;quot; - &amp;quot;) som bara visas när den omges av variabler med värden eller statisk text&lt;br/&gt;%V = versionsinformation&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Anpassad fönstertitel som läggs till före den befintliga titeln&lt;br/&gt;%F = filsökväg till fångstfilen&lt;br/&gt;%P = profilnamn&lt;br/&gt;%S = en villkorligt avskiljningstecken (&amp;quot; - &amp;quot;) som bara visas när den omges av variabler med värden eller statisk text&lt;br/&gt;%V = versionsinformation&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Language: </source>
@@ -9191,7 +9254,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Use system setting</source>
-        <translation>Använd systeminställningar</translation>
+        <translation>Använd systeminställningen</translation>
     </message>
     <message>
         <source>Open Files In</source>
@@ -9218,7 +9281,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Add a pipe to capture from or remove an existing pipe from the list.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Lägg till ett rör för att fånga från eller ta bort eller ta bort ett befintligt rör från listan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Lägg till ett rör att fånga från eller ta bort ett befintligt rör från listan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Pipes</source>
@@ -9266,7 +9329,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>This version of Wireshark does not support remote interfaces.</source>
-        <translation>Denna version av Wireshark stödjer inte fjärrgränssnitt.</translation>
+        <translation>Den här versionen av Wireshark stöder inte fjärrgränssnitt.</translation>
     </message>
     <message>
         <source>New Pipe</source>
@@ -9281,7 +9344,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Search MAC address or address prefix. Special purpose bits are masked.</source>
-        <translation>Sök MAC-adress eller -adressprefix. Bitar för särskilda ändamål maskas.</translation>
+        <translation>Sök efter en MAC-adress eller ett adressprefix. Bitar för särskilda ändamål maskeras.</translation>
     </message>
     <message>
         <source>MAC Address</source>
@@ -9289,7 +9352,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Search vendor name using a case-insensitive regular expression.</source>
-        <translation>Sök tillverkarnamn med ett icke-skiftlägeskänsligt reguljärt uttryck.</translation>
+        <translation>Sök efter tillverkarnamn med ett reguljärt uttryck som inte skiljer på stora och små bokstäver.</translation>
     </message>
     <message>
         <source>Vendor Name</source>
@@ -9305,7 +9368,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Select all</source>
-        <translation>Välj allt</translation>
+        <translation>Markera alla</translation>
     </message>
     <message>
         <source>Copy</source>
@@ -9355,7 +9418,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>OK</source>
-        <translation>Ok</translation>
+        <translation>OK</translation>
     </message>
 </context>
 <context>
@@ -9377,28 +9440,36 @@ växla aktivt läge på en befintlig brytpunkt</translation>
         <translation>Installations-, aktiverings- och avvecklingstider | Ramar</translation>
     </message>
     <message>
+        <source>Auto refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Update the analysis as new packets are captured.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Font…</source>
-        <translation>Teckensnitt…</translation>
+        <translation type="vanished">Teckensnitt…</translation>
     </message>
     <message>
         <source>Choose the font and size for this dialog.</source>
-        <translation>Välj teckensnitt och storlek för den här dialogrutan.</translation>
+        <translation type="vanished">Välj teckensnitt och storlek för den här dialogrutan.</translation>
     </message>
     <message>
         <source>Refresh</source>
-        <translation>Uppdatera</translation>
+        <translation type="vanished">Uppdatera</translation>
     </message>
     <message>
         <source>Auto Refresh</source>
-        <translation>Uppdatera automatiskt</translation>
+        <translation type="vanished">Uppdatera automatiskt</translation>
     </message>
     <message>
         <source>Re-run the analysis as new packets are captured.</source>
-        <translation>Kör analysen igen när nya paket fångas.</translation>
+        <translation type="vanished">Kör analysen igen när nya paket fångas.</translation>
     </message>
     <message>
         <source>MKA Connectivity Associations Font</source>
-        <translation>Teckensnitt för MKA-anslutningsassociationer</translation>
+        <translation type="vanished">Teckensnitt för MKA-anslutningsassociationer</translation>
     </message>
     <message>
         <source>&lt;CKN not in table&gt;</source>
@@ -9452,7 +9523,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Snapshot length</source>
-        <translation>Längd på ögonblicksbild</translation>
+        <translation>Provlängd</translation>
     </message>
     <message>
         <source>Data</source>
@@ -9460,15 +9531,15 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>First packet</source>
-        <translation>Första paket</translation>
+        <translation>Första paketet</translation>
     </message>
     <message>
         <source>Last packet</source>
-        <translation>Sista paket</translation>
+        <translation>Sista paketet</translation>
     </message>
     <message>
         <source>Elapsed</source>
-        <translation>Förflutet</translation>
+        <translation>Förfluten tid</translation>
     </message>
     <message>
         <source>Packets</source>
@@ -9476,11 +9547,11 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Service Indicator (SI) Totals</source>
-        <translation>Tjänsteindikator- (TI-)totaler</translation>
+        <translation>Totalt per tjänsteindikator (SI)</translation>
     </message>
     <message>
         <source>SI</source>
-        <translation>TI</translation>
+        <translation>SI</translation>
     </message>
     <message>
         <source>MSUs</source>
@@ -9488,7 +9559,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>MSUs/s</source>
-        <translation>MSU:er/s</translation>
+        <translation>MSU/s</translation>
     </message>
     <message>
         <source>Bytes</source>
@@ -9508,7 +9579,7 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Total MSUs</source>
-        <translation>Totalt MSU:er</translation>
+        <translation>Totalt antal MSU</translation>
     </message>
     <message>
         <source>Total Bytes</source>
@@ -9516,18 +9587,18 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Average Bytes/MSU</source>
-        <translation>Genomsnittligt byte/MSU</translation>
+        <translation>Genomsnittligt antal byte/MSU</translation>
     </message>
     <message>
         <source>Average Bytes/s</source>
-        <translation>Genomsnittligt byte/s</translation>
+        <translation>Genomsnittligt antal byte/s</translation>
     </message>
 </context>
 <context>
     <name>MulticastStatisticsDialog</name>
     <message>
         <source>UDP Multicast Streams</source>
-        <translation>UDP-multicast-strömmar</translation>
+        <translation>UDP-strömmar för multicast</translation>
     </message>
     <message>
         <source>Source Address</source>
@@ -9555,23 +9626,23 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Avg BW (bps)</source>
-        <translation>Snitt BW (b/s)</translation>
+        <translation>Genomsnittlig bandbredd (b/s)</translation>
     </message>
     <message>
         <source>Max BW (bps)</source>
-        <translation>Max BW (b/s)</translation>
+        <translation>Maximal bandbredd (b/s)</translation>
     </message>
     <message>
         <source>Max Burst</source>
-        <translation>Max utbrott</translation>
+        <translation>Maximal paketlast</translation>
     </message>
     <message>
         <source>Burst Alarms</source>
-        <translation>Utbrottslarm</translation>
+        <translation>Larm för paketlast</translation>
     </message>
     <message>
         <source>Max Buffers (B)</source>
-        <translation>Max buffertar (B)</translation>
+        <translation>Maximalt antal buffertar (B)</translation>
     </message>
     <message>
         <source>Buffer Alarms</source>
@@ -9579,150 +9650,163 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Burst measurement interval (ms):</source>
-        <translation>Utbrottsmätningsintervall (ms):</translation>
+        <translation>Mätintervall för paketlast (ms):</translation>
     </message>
     <message>
         <source>Burst alarm threshold (packets):</source>
-        <translation>Utbrottslarmsgräns (paket):</translation>
+        <translation>Larmgräns för paketlast (paket):</translation>
     </message>
     <message>
         <source>Buffer alarm threshold (B):</source>
-        <translation>Buffertlarmsgräns (B):</translation>
+        <translation>Larmgräns för buffert (B):</translation>
     </message>
     <message>
         <source>Stream empty speed (Kb/s):</source>
         <oldsource>Stream empty speed (Kb/s:</oldsource>
-        <translation>Strömmens tomgångshastigheten (kb/s):</translation>
+        <translation>Hastighetsgräns för tom ström (kb/s):</translation>
     </message>
     <message>
         <source>Total empty speed (Kb/s):</source>
         <oldsource>Total empty speed (Kb/s:</oldsource>
-        <translation>Total tomgångshastighet (kb/s):</translation>
+        <translation>Total hastighetsgräns för tomma strömmar (kb/s):</translation>
     </message>
     <message>
         <source>The burst interval must be between 1 and 1000. </source>
-        <translation>Utbrottsintervallet måste vara mellan 1 och 1000. </translation>
+        <translation>Intervallet för paketlast måste vara mellan 1 och 1000. </translation>
     </message>
     <message>
         <source>The burst alarm threshold isn&apos;t valid. </source>
-        <translation>Utbrottslarmsgränsen är inte riktig. </translation>
+        <translation>Larmgränsen för paketlast är ogiltig. </translation>
     </message>
     <message>
         <source>The buffer alarm threshold isn&apos;t valid. </source>
-        <translation>Buffertlarmsgränsen är inte riktig. </translation>
+        <translation>Larmgränsen för bufferten är ogiltig. </translation>
     </message>
     <message>
         <source>The stream empty speed should be between 1 and 10000000. </source>
-        <translation>Strömmens tomgångshastighet skall vara mellan 1 och 10000000. </translation>
+        <translation>Hastighetsgränsen för tom ström ska vara mellan 1 och 10000000. </translation>
     </message>
     <message>
         <source>The total empty speed should be between 1 and 10000000. </source>
-        <translation>Den totala tomgångshastighet skall vara mellan 1 och 10000000. </translation>
+        <translation>Den totala hastighetsgränsen för tomma strömmar ska vara mellan 1 och 10000000. </translation>
     </message>
     <message>
         <source>%1 streams, avg bw: %2bps, max bw: %3bps, max burst: %4 / %5ms, max buffer: %6B</source>
-        <translation>%1 strömmar, snitt bw: %2 b/s, max bw: %3 b/s, max utbrott: %4 / %5 ms, max buffert: %6 B</translation>
+        <translation>%1 strömmar, genomsnittlig bandbredd: %2 b/s, maximal bandbredd: %3 b/s, maximal paketlast: %4 / %5 ms, maximal buffert: %6 B</translation>
     </message>
 </context>
 <context>
     <name>OranPowerStatisticsDialog</name>
     <message>
         <source>O-RAN Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>O-RAN-statistik</translation>
     </message>
     <message>
         <source>Include all-zero packets in power averages</source>
-        <translation type="unfinished"></translation>
+        <translation>Ta med paket med enbart nollor i effektmedelvärdena</translation>
     </message>
     <message>
         <source>Plane</source>
-        <translation type="unfinished"></translation>
+        <translation>Plan</translation>
     </message>
     <message>
         <source>Eaxc ID</source>
-        <translation type="unfinished"></translation>
+        <translation>Eaxc-ID</translation>
     </message>
     <message>
         <source>Direction</source>
-        <translation type="unfinished"></translation>
+        <translation>Riktning</translation>
     </message>
     <message>
         <source>Frames</source>
-        <translation type="unfinished"></translation>
+        <translation>Ramar</translation>
     </message>
     <message>
         <source>PDU Size
 (average)</source>
-        <translation type="unfinished"></translation>
+        <translation>PDU-storlek
+(medel)</translation>
     </message>
     <message>
         <source>PDU Size
 (Min)</source>
-        <translation type="unfinished"></translation>
+        <translation>PDU-storlek
+(min)</translation>
     </message>
     <message>
         <source>PDU Size
 (Max)</source>
-        <translation type="unfinished"></translation>
+        <translation>PDU-storlek
+(max)</translation>
     </message>
     <message>
         <source>Num PRB
 (average)</source>
-        <translation type="unfinished"></translation>
+        <translation>Antal PRB
+(medel)</translation>
     </message>
     <message>
         <source>Num PRB
 (Min)</source>
-        <translation type="unfinished"></translation>
+        <translation>Antal PRB
+(min)</translation>
     </message>
     <message>
         <source>Num PRB
 (Max)</source>
-        <translation type="unfinished"></translation>
+        <translation>Antal PRB
+(max)</translation>
     </message>
     <message>
         <source>Average
 Power
 (dBFS)</source>
-        <translation type="unfinished"></translation>
+        <translation>Genomsnittlig
+effekt
+(dBFS)</translation>
     </message>
     <message>
         <source>Min Power
 (dBFS)</source>
-        <translation type="unfinished"></translation>
+        <translation>Minsta effekt
+(dBFS)</translation>
     </message>
     <message>
         <source>Max Power
 (dBFS)</source>
-        <translation type="unfinished"></translation>
+        <translation>Högsta effekt
+(dBFS)</translation>
     </message>
     <message>
         <source>PAPR
 (dB)</source>
-        <translation type="unfinished"></translation>
+        <translation>PAPR
+(dB)</translation>
     </message>
     <message>
         <source>Min PAPR
 (dB)</source>
-        <translation type="unfinished"></translation>
+        <translation>Min PAPR
+(dB)</translation>
     </message>
     <message>
         <source>Max PAPR
 (dB)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max PAPR
+(dB)</translation>
     </message>
     <message>
         <source>O-RAN Statistics (%1 flows, %2 frames)</source>
-        <translation type="unfinished"></translation>
+        <translation>O-RAN-statistik (%1 flöden, %2 ramar)</translation>
     </message>
     <message>
         <source>Invalid Read Filter</source>
-        <translation type="unfinished">Felaktigt läsningsfilter</translation>
+        <translation>Ogiltigt läsfilter</translation>
     </message>
     <message>
         <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
 (%2).</source>
-        <translation type="unfinished">Filteruttrycket &quot;%1&quot; är inte ett giltigt läsfiltrer.
+        <translation>Filteruttrycket ”%1” är inte ett giltigt läsfilter.
 (%2).</translation>
     </message>
 </context>
@@ -9730,95 +9814,102 @@ Power
     <name>OranStatStatisticsDialog</name>
     <message>
         <source>O-RAN Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>O-RAN-statistik</translation>
     </message>
     <message>
         <source>Plane</source>
-        <translation type="unfinished"></translation>
+        <translation>Plan</translation>
     </message>
     <message>
         <source>Eaxc ID</source>
-        <translation type="unfinished"></translation>
+        <translation>Eaxc-ID</translation>
     </message>
     <message>
         <source>Direction</source>
-        <translation type="unfinished"></translation>
+        <translation>Riktning</translation>
     </message>
     <message>
         <source>Frames</source>
-        <translation type="unfinished"></translation>
+        <translation>Ramar</translation>
     </message>
     <message>
         <source>Largest
 PDU</source>
-        <translation type="unfinished"></translation>
+        <translation>Största
+PDU</translation>
     </message>
     <message>
         <source>Section
 Types</source>
-        <translation type="unfinished"></translation>
+        <translation>Sektions-
+typer</translation>
     </message>
     <message>
         <source>Section
 IDs</source>
-        <translation type="unfinished"></translation>
+        <translation>Sektions-
+ID:n</translation>
     </message>
     <message>
         <source>Extensions</source>
-        <translation type="unfinished"></translation>
+        <translation>Tillägg</translation>
     </message>
     <message>
         <source>Beams</source>
-        <translation type="unfinished"></translation>
+        <translation>Strålar</translation>
     </message>
     <message>
         <source>Highest
 Slot</source>
-        <translation type="unfinished"></translation>
+        <translation>Högsta
+tidslucka</translation>
     </message>
     <message>
         <source>Missing
 SNs</source>
-        <translation type="unfinished"></translation>
+        <translation>Saknade
+sekvensnummer</translation>
     </message>
     <message>
         <source>PRBs</source>
-        <translation type="unfinished"></translation>
+        <translation>PRB:er</translation>
     </message>
     <message>
         <source>Zero PRBS</source>
-        <translation type="unfinished"></translation>
+        <translation>PRB:er med nollvärde</translation>
     </message>
     <message>
         <source>REs</source>
-        <translation type="unfinished"></translation>
+        <translation>RE:er</translation>
     </message>
     <message>
         <source>Zero-REs</source>
-        <translation type="unfinished"></translation>
+        <translation>RE:er med nollvärde</translation>
     </message>
     <message>
         <source>Compression
 Method</source>
-        <translation type="unfinished"></translation>
+        <translation>Komprimerings-
+metod</translation>
     </message>
     <message>
         <source>Compression
 Width</source>
-        <translation type="unfinished"></translation>
+        <translation>Komprimerings-
+bredd</translation>
     </message>
     <message>
         <source>O-RAN Statistics (%1 flows, %2 frames)</source>
-        <translation type="unfinished"></translation>
+        <translation>O-RAN-statistik (%1 flöden, %2 ramar)</translation>
     </message>
     <message>
         <source>Invalid Read Filter</source>
-        <translation type="unfinished">Felaktigt läsningsfilter</translation>
+        <translation>Ogiltigt läsfilter</translation>
     </message>
     <message>
         <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
 (%2).</source>
-        <translation type="unfinished">Filteruttrycket &quot;%1&quot; är inte ett giltigt läsfiltrer.
+        <translation>Filteruttrycket ”%1” är inte ett giltigt läsfilter.
 (%2).</translation>
     </message>
 </context>
@@ -9881,7 +9972,7 @@ Width</source>
     </message>
     <message>
         <source>Save Graph As…</source>
-        <translation>Spara grafen som…</translation>
+        <translation>Spara grafen som …</translation>
     </message>
 </context>
 <context>
@@ -9899,20 +9990,33 @@ Width</source>
         <translation>&lt;small&gt;&lt;i&gt;&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
-        <source>Find in Packet</source>
-        <translation>Sök i paket</translation>
+        <source>Show packet bytes</source>
+        <oldsource>Find in Packet</oldsource>
+        <translation type="unfinished">Sök i paket</translation>
     </message>
     <message>
         <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation>Sök i trädet med paketdetaljer (Ctrl+Alt+F)</translation>
-    </message>
-    <message>
-        <source>Show packet bytes</source>
-        <translation>Visa paketbyte</translation>
+        <translation type="vanished">Sök i trädet med paketdetaljer (Ctrl+Alt+F)</translation>
     </message>
     <message>
         <source>Layout:</source>
         <translation>Layout:</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Find in &amp;Packet</source>
@@ -9920,11 +10024,27 @@ Width</source>
     </message>
     <message>
         <source>Find in the packet details tree (%1)</source>
-        <translation>Sök i trädet med paketdetaljer (%1)</translation>
+        <translation type="vanished">Sök i trädet med paketdetaljer (%1)</translation>
     </message>
     <message>
         <source>Packet %1</source>
         <translation>Paket %1</translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Sök</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished">Ogiltigt reguljärt uttryck: %1</translation>
     </message>
     <message>
         <source>[%1 closed] </source>
@@ -9964,7 +10084,7 @@ Width</source>
     <name>PacketFormatCArraysGroupBox</name>
     <message>
         <source>GroupBox</source>
-        <translation>Gruppbox</translation>
+        <translation>Gruppruta</translation>
     </message>
     <message>
         <source>Packet Format</source>
@@ -9991,7 +10111,7 @@ Width</source>
     <name>PacketFormatCSVGroupBox</name>
     <message>
         <source>GroupBox</source>
-        <translation>Gruppbox</translation>
+        <translation>Gruppruta</translation>
     </message>
     <message>
         <source>Packet Format</source>
@@ -9999,7 +10119,7 @@ Width</source>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Escape non-ASCII and whitespace characters&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Escapa tecken som inte är ASCII och blankstegstecken&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ersätt tecken utanför ASCII och blanktecken med escape-sekvenser&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>ASCII</source>
@@ -10027,22 +10147,22 @@ Width</source>
     </message>
     <message>
         <source>Escape spreadsheet formulas</source>
-        <translation>Skydda kalkylbladsformler</translation>
+        <translation>Ersätt kalkylbladsformler</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Replace whitespace characters (tabs, newlines, etc.) with C-style escapes&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ersätt blankstegstecken (tabbar, nyrader osv.) med C-liknande escape-sekvenser&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ersätt blanktecken (tabbar, radbrytningar osv.) med escape-sekvenser enligt C&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Escape whitespace</source>
-        <translation>Escapa blanksteg</translation>
+        <translation>Ersätt blanktecken med escape-sekvenser</translation>
     </message>
 </context>
 <context>
     <name>PacketFormatJSONGroupBox</name>
     <message>
         <source>GroupBox</source>
-        <translation>Gruppbox</translation>
+        <translation>Gruppruta</translation>
     </message>
     <message>
         <source>Packet Format</source>
@@ -10066,7 +10186,7 @@ Width</source>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Export a name/value pair for each field with the field value&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Exportera ett namn/värde-par för varje fält med fältvärdet&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Exportera ett namn och ett värde för varje fält&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Values</source>
@@ -10074,7 +10194,7 @@ Width</source>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Export a name/value pair for each field with the hex bytes of its packet data&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Exportera ett namn/värde-par för varje fält med hexbyte för dess paketdata&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Exportera ett namn och ett värde för varje fält, med paketdata i hexadecimal form&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Raw Bytes</source>
@@ -10085,7 +10205,7 @@ Width</source>
     <name>PacketFormatTextGroupBox</name>
     <message>
         <source>GroupBox</source>
-        <translation>Gruppbox</translation>
+        <translation>Gruppruta</translation>
     </message>
     <message>
         <source>Packet Format</source>
@@ -10093,11 +10213,11 @@ Width</source>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Packet summary lines similar to the packet list&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Paketsammanfattningsrader som liknar paketlistan&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Rader med paketsammanfattningar som liknar dem i paketlistan&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Summary line</source>
-        <translation>Sammandragslinje</translation>
+        <translation>Sammanfattningsrad</translation>
     </message>
     <message>
         <source>Include column headings</source>
@@ -10149,15 +10269,15 @@ Width</source>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Generate hexdumps for secondary data sources like reassembled or decrypted buffers in addition to the frame&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Generera hexdumpar för sekundära datakällor som ommonterade eller dekrypterade buffertar utöver ramen&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Skapa hexdumpar för sekundära datakällor, till exempel återassemblerade eller dekrypterade buffertar, utöver ramen&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Include timestamp preamble</source>
-        <translation>Inkludera tidsstämpel preamble</translation>
+        <translation>Inkludera tidsstämpel som förtext</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Include each frame timestamp immediately before its hex dump, using the current time display format.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Inkludera varje bildrutas tidsstämpel omedelbart före dess hexdump, med hjälp av det aktuella tidsvisningsformatet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Inkludera varje rams tidsstämpel omedelbart före dess hexdump med det aktuella tidsvisningsformatet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -10168,7 +10288,7 @@ Width</source>
     </message>
     <message>
         <source>Tag Links</source>
-        <translation>Tagglänkar</translation>
+        <translation>Märk länkar</translation>
     </message>
     <message>
         <source>Summary as Text</source>
@@ -10184,7 +10304,7 @@ Width</source>
     </message>
     <message>
         <source>…as HTML</source>
-        <translation>…som HTML</translation>
+        <translation>… som HTML</translation>
     </message>
     <message>
         <source>Decode As…</source>
@@ -10200,17 +10320,17 @@ Width</source>
     </message>
     <message>
         <source>[ Comment text exceeds %1. Stopping. ]</source>
-        <translation>[ Kommentartext överskrider %1.  Stannar. ]</translation>
+        <translation>[ Kommentaren överskrider %1. Avbryter. ]</translation>
     </message>
     <message>
         <source>Unpin Selected Rows</source>
-        <translation>Lossa markeringen för valda rader</translation>
+        <translation>Lösgör markerade rader</translation>
     </message>
     <message numerus="yes">
         <source>Pin Selected Rows (max %Ln)</source>
         <translation>
-            <numerusform>Fäst markerad rad, högst %Ln</numerusform>
-            <numerusform>Fäst markerade rader, högst %Ln</numerusform>
+            <numerusform>Fäst markerad rad (högst %Ln)</numerusform>
+            <numerusform>Fäst markerade rader (högst %Ln)</numerusform>
         </translation>
     </message>
     <message>
@@ -10245,11 +10365,11 @@ Width</source>
     </message>
     <message>
         <source>Resize to Contents</source>
-        <translation>Ändra storlek till innehåll</translation>
+        <translation>Anpassa storleken efter innehållet</translation>
     </message>
     <message>
         <source>&lt;html&gt;Values will show the raw values for fields.&lt;p&gt;Strings will show human-readable strings instead of raw values for fields. Only applicable to custom columns with fields that have value strings and custom columns which can be resolved to strings.&lt;p&gt;Details will show the values using the same format as in Packet Details. Only applicable to custom columns.&lt;/html&gt;</source>
-        <translation>&lt;html&gt;Values visar de obearbetade värdena för fälten.&lt;p&gt;Strings visar läsbara strängar i stället för obearbetade värden för fälten. Gäller endast anpassade kolumner med fält som har värdesträngar och anpassade kolumner som kan lösas upp till strängar.&lt;p&gt;Details visar värdena med samma format som i Packet Details. Gäller endast anpassade kolumner.&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;Värden visar de obearbetade värdena för fälten.&lt;p&gt;Strängar visar läsbara strängar i stället för obearbetade värden för fälten. Gäller endast anpassade kolumner med fält som har värdesträngar och anpassade kolumner som kan omvandlas till strängar.&lt;p&gt;Detaljer visar värdena med samma format som i vyn Paketdetaljer. Gäller endast anpassade kolumner.&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display as Values</source>
@@ -10265,7 +10385,7 @@ Width</source>
     </message>
     <message>
         <source>Resize Column to Width…</source>
-        <translation>Ändra kolumnstorlek till bredden …</translation>
+        <translation>Ändra kolumnens bredd …</translation>
     </message>
     <message>
         <source>Unfreeze Columns</source>
@@ -10319,15 +10439,15 @@ Width</source>
     </message>
     <message>
         <source>%1 can only be sorted with %2 or fewer visible rows; increase cache size in Layout preferences</source>
-        <translation>%1 kan bara sorteras med %2 eller färre synliga rader. Öka cachestorleken i layoutinställningarna</translation>
+        <translation>%1 kan bara sorteras när högst %2 rader visas. Öka cachens storlek i layoutinställningarna</translation>
     </message>
     <message>
         <source>Sorting &quot;%1&quot;…</source>
-        <translation>Sorterar &quot;%1&quot;…</translation>
+        <translation>Sorterar ”%1” …</translation>
     </message>
     <message>
         <source>Sorting …</source>
-        <translation>Sorterar…</translation>
+        <translation>Sorterar …</translation>
     </message>
 </context>
 <context>
@@ -10346,7 +10466,7 @@ Width</source>
     </message>
     <message>
         <source>Displayed</source>
-        <translation>Visat</translation>
+        <translation>Visade</translation>
     </message>
     <message>
         <source>&amp;Marked packets only</source>
@@ -10362,15 +10482,15 @@ Width</source>
     </message>
     <message>
         <source>Include &amp;depended upon packets</source>
-        <translation>Inkludera paket man &amp;beror på</translation>
+        <translation>Inkludera även &amp;beroende paket</translation>
     </message>
     <message>
         <source>Also include packets depended upon, such as those used to reassemble displayed packets</source>
-        <translation>Inkludera även paket man beror på, såsom de som används för att sätta samman visade paket</translation>
+        <translation>Inkludera även de paket som behövs för att sätta samman de visade paketen</translation>
     </message>
     <message>
         <source>First &amp;to last marked</source>
-        <translation>Första &amp;till sista markerat</translation>
+        <translation>Första &amp;till sista markerade paketet</translation>
     </message>
     <message>
         <source>&amp;All packets</source>
@@ -10407,11 +10527,11 @@ Width</source>
     <name>PinnedRowsModel</name>
     <message>
         <source>This packet is pinned but doesn&apos;t match the display filter.</source>
-        <translation>Det här paketet är fäst men matchar inte visningsfiltret.</translation>
+        <translation>Paketet är fäst, men matchar inte visningsfiltret.</translation>
     </message>
     <message>
         <source>This packet is pinned but has been aggregated into a later row with the same key.</source>
-        <translation>Det här paketet är fäst men har slagits ihop med en senare rad med samma nyckel.</translation>
+        <translation>Paketet är fäst men har aggregerats med en senare rad med samma nyckel.</translation>
     </message>
 </context>
 <context>
@@ -10475,35 +10595,35 @@ Width</source>
 &lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;
 
-&lt;h3&gt;Värdefulla och fantastiska kortkommandon som sparar tid&lt;/h3&gt;
+&lt;h3&gt;Tidsbesparande kortkommandon&lt;/h3&gt;
 &lt;table&gt;&lt;tbody&gt;
 
 &lt;tr&gt;&lt;th&gt;+&lt;/th&gt;&lt;td&gt;Zooma in&lt;/td&gt;&lt;/th&gt;
 &lt;tr&gt;&lt;th&gt;-&lt;/th&gt;&lt;td&gt;Zooma ut&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;x&lt;/th&gt;&lt;td&gt;Zooma in X-axeln&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;X&lt;/th&gt;&lt;td&gt;Zooma ut X-axeln&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;y&lt;/th&gt;&lt;td&gt;Zooma in Y-axeln&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;Y&lt;/th&gt;&lt;td&gt;Zooma ut Y-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;x&lt;/th&gt;&lt;td&gt;Zooma in längs X-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;X&lt;/th&gt;&lt;td&gt;Zooma ut längs X-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;y&lt;/th&gt;&lt;td&gt;Zooma in längs Y-axeln&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;Y&lt;/th&gt;&lt;td&gt;Zooma ut längs Y-axeln&lt;/td&gt;&lt;/th&gt;
 &lt;tr&gt;&lt;th&gt;0&lt;/th&gt;&lt;td&gt;Återställ diagrammet till ursprungsläget&lt;/td&gt;&lt;/th&gt;
 
-&lt;tr&gt;&lt;th&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 10 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Shift+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 1 pixel&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 100 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 100 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 100 pixlar&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 100 pixlar&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 10 bildpunkter&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 10 bildpunkter&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 10 bildpunkter&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 10 bildpunkter&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 1 pixel&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 1 pixel&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 1 pixel&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Skift+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 1 pixel&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;→&lt;/th&gt;&lt;td&gt;Flytta höger 100 bildpunkter&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;←&lt;/th&gt;&lt;td&gt;Flytta vänster 100 bildpunkter&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↑&lt;/th&gt;&lt;td&gt;Flytta upp 100 bildpunkter&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;&lt;i&gt;Alt+&lt;/i&gt;↓&lt;/th&gt;&lt;td&gt;Flytta ned 100 bildpunkter&lt;/td&gt;&lt;/th&gt;
 
 &lt;tr&gt;&lt;th&gt;g&lt;/th&gt;&lt;td&gt;Gå till paketet under markören&lt;/td&gt;&lt;/th&gt;
 
 &lt;tr&gt;&lt;th&gt;t&lt;/th&gt;&lt;td&gt;Växla tidsursprung&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;Space&lt;/th&gt;&lt;td&gt;Växla hårkors&lt;/td&gt;&lt;/th&gt;
-&lt;tr&gt;&lt;th&gt;a&lt;/th&gt;&lt;td&gt;Växla övre axel&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;Mellanslag&lt;/th&gt;&lt;td&gt;Visa/dölj hårkorset&lt;/td&gt;&lt;/th&gt;
+&lt;tr&gt;&lt;th&gt;a&lt;/th&gt;&lt;td&gt;Visa/dölj den övre axeln&lt;/td&gt;&lt;/th&gt;
 
 &lt;/tbody&gt;&lt;/table&gt;
 &lt;/body&gt;&lt;/html&gt;</translation>
@@ -10518,19 +10638,19 @@ Width</source>
     </message>
     <message>
         <source>Duplicate the selected plots.</source>
-        <translation>Dubblera de valda plottningarna.</translation>
+        <translation>Duplicera de markerade diagrammen.</translation>
     </message>
     <message>
         <source>Move the selected plots upwards.</source>
-        <translation>Flytta de valda plottningarna uppåt.</translation>
+        <translation>Flytta de markerade diagrammen uppåt.</translation>
     </message>
     <message>
         <source>Move the selected plots downwards.</source>
-        <translation>Flytta de valda plottningarna nedåt.</translation>
+        <translation>Flytta de markerade diagrammen nedåt.</translation>
     </message>
     <message>
         <source>Clear all plots.</source>
-        <translation>Nollställ alla plottningar.</translation>
+        <translation>Töm listan med alla diagram.</translation>
     </message>
     <message>
         <source>Automatic update</source>
@@ -10574,7 +10694,7 @@ Width</source>
     </message>
     <message>
         <source>Move Left 10 Pixels</source>
-        <translation>Flytta vänster 10 bildpunkter</translation>
+        <translation>Flytta åt vänster 10 bildpunkter</translation>
     </message>
     <message>
         <source>Left</source>
@@ -10582,7 +10702,7 @@ Width</source>
     </message>
     <message>
         <source>Move Right 10 Pixels</source>
-        <translation>Flytta höger 10 bildpunkter</translation>
+        <translation>Flytta åt höger 10 bildpunkter</translation>
     </message>
     <message>
         <source>Right</source>
@@ -10606,7 +10726,7 @@ Width</source>
     </message>
     <message>
         <source>Move Left 1 Pixel</source>
-        <translation>Flytta vänster 1 bildpunkt</translation>
+        <translation>Flytta åt vänster 1 bildpunkt</translation>
     </message>
     <message>
         <source>Shift+Left</source>
@@ -10614,7 +10734,7 @@ Width</source>
     </message>
     <message>
         <source>Move Right 1 Pixel</source>
-        <translation>Flytta höger 1 bildpunkt</translation>
+        <translation>Flytta åt höger 1 bildpunkt</translation>
     </message>
     <message>
         <source>Shift+Right</source>
@@ -10634,7 +10754,7 @@ Width</source>
     </message>
     <message>
         <source>Move Up 100 Pixels</source>
-        <translation>Flytta upp 100 pixlar</translation>
+        <translation>Flytta upp 100 bildpunkter</translation>
     </message>
     <message>
         <source>Alt+Up</source>
@@ -10642,7 +10762,7 @@ Width</source>
     </message>
     <message>
         <source>Move Left 100 Pixels</source>
-        <translation>Flytta vänster 100 pixlar</translation>
+        <translation>Flytta åt vänster 100 bildpunkter</translation>
     </message>
     <message>
         <source>Alt+Left</source>
@@ -10650,7 +10770,7 @@ Width</source>
     </message>
     <message>
         <source>Move Right 100 Pixels</source>
-        <translation>Flytta höger 100 pixlar</translation>
+        <translation>Flytta åt höger 100 bildpunkter</translation>
     </message>
     <message>
         <source>Alt+Right</source>
@@ -10658,7 +10778,7 @@ Width</source>
     </message>
     <message>
         <source>Move Down 100 Pixels</source>
-        <translation>Flytta ned 100 pixlar</translation>
+        <translation>Flytta ned 100 bildpunkter</translation>
     </message>
     <message>
         <source>Alt+Down</source>
@@ -10678,7 +10798,7 @@ Width</source>
     </message>
     <message>
         <source>Time origin</source>
-        <translation>Starttid</translation>
+        <translation>Tidsreferens</translation>
     </message>
     <message>
         <source>Toggle between time relative to first data point and time relative to capture start</source>
@@ -10690,7 +10810,7 @@ Width</source>
     </message>
     <message>
         <source>Log scale</source>
-        <translation>Log skala</translation>
+        <translation>Logaritmisk skala</translation>
     </message>
     <message>
         <source>Toggle Y-axis between logarithmic and linear scale</source>
@@ -10702,7 +10822,7 @@ Width</source>
     </message>
     <message>
         <source>Toggle crosshairs</source>
-        <translation>Växla hårkors</translation>
+        <translation>Visa/dölj hårkorset</translation>
     </message>
     <message>
         <source>Space</source>
@@ -10714,7 +10834,7 @@ Width</source>
     </message>
     <message>
         <source>Toggle top axis on and off</source>
-        <translation>Slå av och på övre axel</translation>
+        <translation>Visa/dölj den övre axeln</translation>
     </message>
     <message>
         <source>A</source>
@@ -10726,11 +10846,11 @@ Width</source>
     </message>
     <message>
         <source>Toggle legend</source>
-        <translation>Växla förklaring</translation>
+        <translation>Visa/dölj förklaringen</translation>
     </message>
     <message>
         <source>Zoom In X Axis</source>
-        <translation>Zooma in X-axel</translation>
+        <translation>Zooma in längs X-axeln</translation>
     </message>
     <message>
         <source>X</source>
@@ -10738,7 +10858,7 @@ Width</source>
     </message>
     <message>
         <source>Zoom Out X Axis</source>
-        <translation>Zooma ut X-axel</translation>
+        <translation>Zooma ut längs X-axeln</translation>
     </message>
     <message>
         <source>Shift+X</source>
@@ -10746,7 +10866,7 @@ Width</source>
     </message>
     <message>
         <source>Zoom In Y Axis</source>
-        <translation>Zooma in Y-axeln</translation>
+        <translation>Zooma in längs Y-axeln</translation>
     </message>
     <message>
         <source>Y</source>
@@ -10754,7 +10874,7 @@ Width</source>
     </message>
     <message>
         <source>Zoom Out Y Axis</source>
-        <translation>Zooma ut Y-axeln</translation>
+        <translation>Zooma ut längs Y-axeln</translation>
     </message>
     <message>
         <source>Shift+Y</source>
@@ -10770,11 +10890,11 @@ Width</source>
     </message>
     <message>
         <source>Show Pos Marker</source>
-        <translation>Visa positionsmarkör</translation>
+        <translation>Visa positionsmarkören</translation>
     </message>
     <message>
         <source>Show Markers Difference</source>
-        <translation>Visa markörskillnad</translation>
+        <translation>Visa skillnaden mellan markörerna</translation>
     </message>
     <message>
         <source>Delete Marker</source>
@@ -10786,11 +10906,11 @@ Width</source>
     </message>
     <message>
         <source>Show Markers DataPoints</source>
-        <translation>Visa markördatapunkter</translation>
+        <translation>Visa datapunkter vid markörerna</translation>
     </message>
     <message>
         <source>Auto Scroll</source>
-        <translation>Skrolla automatiskt</translation>
+        <translation>Rulla automatiskt</translation>
     </message>
     <message>
         <source>Multiple Value Axes</source>
@@ -10802,7 +10922,7 @@ Width</source>
     </message>
     <message>
         <source>Save As…</source>
-        <translation>Spara som…</translation>
+        <translation>Spara som …</translation>
     </message>
     <message>
         <source>Copy</source>
@@ -10826,11 +10946,11 @@ Width</source>
     </message>
     <message>
         <source>Seq. num.</source>
-        <translation>Sek.num.</translation>
+        <translation>Sekvensnr.</translation>
     </message>
     <message>
         <source>Frame num.</source>
-        <translation>Ramnum.</translation>
+        <translation>Ramnr.</translation>
     </message>
     <message>
         <source>Release to zoom, x = %1 to %2, y = %3 to %4</source>
@@ -10842,7 +10962,7 @@ Width</source>
     </message>
     <message>
         <source>Select a plot for details.</source>
-        <translation>Välj en plottning för detaljer.</translation>
+        <translation>Välj ett diagram för att se detaljer.</translation>
     </message>
     <message>
         <source>Click to select packet</source>
@@ -10890,11 +11010,11 @@ Width</source>
     </message>
     <message>
         <source>relative to capture start</source>
-        <translation>relativt början av fångsten</translation>
+        <translation>relativt fångstens början</translation>
     </message>
     <message>
         <source>relative to first data point</source>
-        <translation>relativt första datapunkten</translation>
+        <translation>relativt den första datapunkten</translation>
     </message>
     <message>
         <source>Portable Document Format (*.pdf)</source>
@@ -10914,7 +11034,7 @@ Width</source>
     </message>
     <message>
         <source>Save Graph As…</source>
-        <translation>Spara grafen som…</translation>
+        <translation>Spara diagrammet som …</translation>
     </message>
 </context>
 <context>
@@ -10991,7 +11111,7 @@ Width</source>
     </message>
     <message>
         <source>Open %1 preferences…</source>
-        <translation>Öppna %1-inställningar …</translation>
+        <translation>Öppna inställningarna för %1 …</translation>
     </message>
     <message>
         <source>Invalid value.</source>
@@ -11000,6 +11120,14 @@ Width</source>
 </context>
 <context>
     <name>PreferencesDialog</name>
+    <message>
+        <source>Search page names, settings and their descriptions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search preferences</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Preference pages</source>
         <translation>Inställningssidor</translation>
@@ -11021,16 +11149,20 @@ Width</source>
         <translation>Aktuell inställningssida</translation>
     </message>
     <message>
+        <source>Search results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Advanced</source>
         <translation>Avancerat</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Sök:</translation>
+        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
-        <translation>Att markera detta kommer bara visa ändrade inställningar.</translation>
+        <translation>Markera det här alternativet för att bara visa ändrade inställningar.</translation>
     </message>
     <message>
         <source>Show changed values</source>
@@ -11049,6 +11181,24 @@ Width</source>
         <translation>
             <numerusform>Kopiera rad</numerusform>
             <numerusform>Kopiera rader</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No preferences match. Check the spelling or try fewer words.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln page(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln setting(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
 </context>
@@ -11119,11 +11269,11 @@ Width</source>
     </message>
     <message>
         <source>Capture information header</source>
-        <translation>Fångstinformationshuvud</translation>
+        <translation>Rubrik med fångstinformation</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Use the &amp;quot;+&amp;quot; and &amp;quot;-&amp;quot; keys to zoom the preview in and out. Use the &amp;quot;0&amp;quot; key to reset the zoom level.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Använd tangenterna &amp;quot;+&amp;quot; och &amp;quot;-&amp;quot; för att zooma in och ut förhandsvisningen.  Använd tangenten &amp;quot;0&amp;quot; för att återställa zoomnivån.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Använd tangenterna &amp;quot;+&amp;quot; och &amp;quot;-&amp;quot; för att zooma in och ut i förhandsvisningen. Använd tangenten &amp;quot;0&amp;quot; för att återställa zoomnivån.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:small; font-style:italic;&quot;&gt;+ and - zoom, 0 resets&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -11143,7 +11293,7 @@ Width</source>
     </message>
     <message>
         <source>Page &amp;Setup…</source>
-        <translation>Sid&amp;inställning …</translation>
+        <translation>Sid&amp;inställningar …</translation>
     </message>
     <message>
         <source>%1 %2 total packets, %3 shown</source>
@@ -11155,14 +11305,14 @@ Width</source>
     </message>
     <message>
         <source>Unable to print to %1.</source>
-        <translation>Kan inte skriva till %1.</translation>
+        <translation>Det gick inte att skriva ut till %1.</translation>
     </message>
 </context>
 <context>
     <name>ProfileDialog</name>
     <message>
         <source>Create a new profile using default settings.</source>
-        <translation>Skapa en ny profil baserat på standardinställningarna.</translation>
+        <translation>Skapa en ny profil med standardinställningarna.</translation>
     </message>
     <message>
         <source>Search profiles…</source>
@@ -11178,11 +11328,11 @@ Width</source>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
-        <translation>Antalet paket eller händelser att kontrollera för automatiskt profilbyte.</translation>
+        <translation>Antalet paket eller händelser att kontrollera vid automatiskt profilbyte.</translation>
     </message>
     <message>
         <source>Auto switch packet limit</source>
-        <translation>Paketgräns för autobyte</translation>
+        <translation>Paketgräns för automatiskt profilbyte</translation>
     </message>
     <message>
         <source>Configuration Profiles</source>
@@ -11201,12 +11351,12 @@ Width</source>
     <message>
         <source>From Zip File…</source>
         <oldsource>From Zip File...</oldsource>
-        <translation>Från zip-fil…</translation>
+        <translation>Från zip-fil …</translation>
     </message>
     <message>
         <source>From Directory…</source>
         <oldsource>From Directory...</oldsource>
-        <translation>Från katalog…</translation>
+        <translation>Från katalog …</translation>
     </message>
     <message numerus="yes">
         <source>%Ln Personal Profile(s)…</source>
@@ -11232,7 +11382,7 @@ Width</source>
     <message>
         <source>All Personal Profiles…</source>
         <oldsource>All Personal Profiles...</oldsource>
-        <translation>Alla personliga profiler…</translation>
+        <translation>Alla personliga profiler …</translation>
     </message>
     <message>
         <source>New profile</source>
@@ -11284,20 +11434,20 @@ Width</source>
     </message>
     <message>
         <source>Select zip file for export</source>
-        <translation>Välj zip-fil för exporten</translation>
+        <translation>Välj zip-fil för export</translation>
     </message>
     <message numerus="yes">
         <source>… %Ln selected personal profile(s)</source>
         <translation type="vanished">
-            <numerusform>… %Ln vad personlig profil</numerusform>
-            <numerusform>… %Ln valda personliga profiler</numerusform>
+            <numerusform>… %Ln markerad personlig profil</numerusform>
+            <numerusform>… %Ln markerade personliga profiler</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%Ln selected personal profile(s)</source>
         <translation type="vanished">
-            <numerusform>%Ln vald personlig profil</numerusform>
-            <numerusform>%Ln valda personliga profiler</numerusform>
+            <numerusform>%Ln markerad personlig profil</numerusform>
+            <numerusform>%Ln markerade personliga profiler</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -11324,11 +11474,11 @@ Width</source>
     </message>
     <message>
         <source>Select zip file for import</source>
-        <translation>Välj zip-fil för importen</translation>
+        <translation>Välj zip-fil för import</translation>
     </message>
     <message>
         <source>Select directory for import</source>
-        <translation>Välj katalog för importen</translation>
+        <translation>Välj katalog för import</translation>
     </message>
     <message>
         <source>Zip File (*.zip)</source>
@@ -11380,7 +11530,7 @@ Width</source>
     </message>
     <message>
         <source>This is a system provided profile</source>
-        <translation>Detta är en profil systemet tillhandahåller</translation>
+        <translation>Det här är en systemprofil</translation>
     </message>
     <message>
         <source>A profile already exists with this name</source>
@@ -11388,7 +11538,7 @@ Width</source>
     </message>
     <message>
         <source>Duplicate profile name (%1)</source>
-        <translation>Dubblett av profilnamn (%1)</translation>
+        <translation>Dubblerat profilnamn (%1)</translation>
     </message>
     <message>
         <source>%1 (originally %2)</source>
@@ -11400,7 +11550,7 @@ Width</source>
     </message>
     <message>
         <source>Created from default settings</source>
-        <translation>Skapad från standardinställningarna</translation>
+        <translation>Skapad med standardinställningarna</translation>
     </message>
     <message>
         <source>Moved from: %1</source>
@@ -11416,7 +11566,7 @@ Width</source>
     </message>
     <message>
         <source>Auto Switch Filter</source>
-        <translation>Autobytesfilter</translation>
+        <translation>Filter för automatiskt profilbyte</translation>
     </message>
     <message>
         <source>copy</source>
@@ -11433,7 +11583,7 @@ Width</source>
     </message>
     <message>
         <source>A profile name cannot contain the following characters: %1</source>
-        <translation>Ett profilnamn får inte innehållande följande tecken: %1</translation>
+        <translation>Ett profilnamn får inte innehålla följande tecken: %1</translation>
     </message>
     <message>
         <source>A profile name cannot contain the &apos;/&apos; character. Use New sub-profile to create a profile inside another profile.</source>
@@ -11453,7 +11603,7 @@ Width</source>
     </message>
     <message>
         <source>Copied from: %1</source>
-        <translation>Kopierad ifrån: %1</translation>
+        <translation>Kopierad från: %1</translation>
     </message>
     <message>
         <source>renamed to %1</source>
@@ -11495,19 +11645,19 @@ Width</source>
     </message>
     <message>
         <source>Task progress</source>
-        <translation>Åtgärdsförlopp</translation>
+        <translation>Åtgärdens förlopp</translation>
     </message>
     <message>
         <source>Shows the progress of the current background task.</source>
-        <translation>Visar förloppet för den aktuella bakgrundsåtgärden.</translation>
+        <translation>Visar förloppet för den aktuella bakgrundsuppgiften.</translation>
     </message>
     <message>
         <source>Progress bar</source>
-        <translation>Förloppsmätare</translation>
+        <translation>Förloppsindikator</translation>
     </message>
     <message>
         <source>Shows the percentage of the task that has been completed.</source>
-        <translation>Visar hur stor procentandel av åtgärden som har slutförts.</translation>
+        <translation>Visar hur stor procentandel av uppgiften som har slutförts.</translation>
     </message>
     <message>
         <source>Stop</source>
@@ -11515,7 +11665,7 @@ Width</source>
     </message>
     <message>
         <source>Stops the current background task.</source>
-        <translation>Stoppar den aktuella bakgrundsåtgärden.</translation>
+        <translation>Stoppar den aktuella bakgrundsuppgiften.</translation>
     </message>
 </context>
 <context>
@@ -11526,7 +11676,7 @@ Width</source>
     </message>
     <message>
         <source>No field reference available for text labels.</source>
-        <translation>Ingen fältreferens finns tillgänglig för textetiketter.</translation>
+        <translation>Ingen fältreferens finns för textetiketter.</translation>
     </message>
     <message>
         <source>Expand Subtrees</source>
@@ -11546,7 +11696,7 @@ Width</source>
     </message>
     <message>
         <source>Distribution…</source>
-        <translation>Fördelning…</translation>
+        <translation>Fördelning …</translation>
     </message>
     <message>
         <source>Copy</source>
@@ -11558,7 +11708,7 @@ Width</source>
     </message>
     <message>
         <source>All Visible Selected Tree Items</source>
-        <translation>Alla synliga valda trädobjekt</translation>
+        <translation>Alla markerade, synliga trädobjekt</translation>
     </message>
     <message>
         <source>Description</source>
@@ -11578,7 +11728,7 @@ Width</source>
     </message>
     <message>
         <source>Wiki Protocol Page</source>
-        <translation>Wiki-protokollsida</translation>
+        <translation>Protokollsida på wikin</translation>
     </message>
     <message>
         <source>Filter Field Reference</source>
@@ -11586,11 +11736,11 @@ Width</source>
     </message>
     <message>
         <source>Tagging Rules...</source>
-        <translation>Taggningsregler…</translation>
+        <translation>Märkningsregler…</translation>
     </message>
     <message>
         <source>Tag Links</source>
-        <translation>Tagglänkar</translation>
+        <translation>Märk länkar</translation>
     </message>
     <message>
         <source>Coloring Rule Preferences...</source>
@@ -11602,11 +11752,11 @@ Width</source>
     </message>
     <message>
         <source>Enable Coloring Rule</source>
-        <translation>Aktivera färgläggningsregel</translation>
+        <translation>Aktivera färgregel</translation>
     </message>
     <message>
         <source>Disable Coloring Rule</source>
-        <translation>Inaktivera färgläggningsregel</translation>
+        <translation>Inaktivera färgregel</translation>
     </message>
     <message>
         <source>This coloring rule is included from profile &apos;%1&apos;. Change it there.</source>
@@ -11618,11 +11768,11 @@ Width</source>
     </message>
     <message>
         <source>Wiki Page for %1</source>
-        <translation>Wiki-sida för %1</translation>
+        <translation>Wikisida för %1</translation>
     </message>
     <message>
         <source>&lt;p&gt;The Wireshark Wiki is maintained by the community.&lt;/p&gt;&lt;p&gt;The page you are about to load might be wonderful, incomplete, wrong, or nonexistent.&lt;/p&gt;&lt;p&gt;Proceed to the wiki?&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Wireshark-wikin underhålls av gemenskapen.&lt;/p&gt;&lt;p&gt;Sidan du står i begrepp att läsa in kan vara underbar, ofullständig, felaktig, eller saknas.&lt;/p&gt;&lt;p&gt;Gå vidare till wikin?&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Wiresharks wiki underhålls av gemenskapen.&lt;/p&gt;&lt;p&gt;Sidan du tänker öppna kan vara utmärkt, ofullständig, felaktig eller saknas helt.&lt;/p&gt;&lt;p&gt;Vill du gå vidare till wikin?&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Colorize with Filter</source>
@@ -11664,7 +11814,7 @@ Width</source>
     </message>
     <message>
         <source>Percent Packets</source>
-        <translation>Procent paket</translation>
+        <translation>Andel paket (%)</translation>
     </message>
     <message>
         <source>Packets</source>
@@ -11672,7 +11822,7 @@ Width</source>
     </message>
     <message>
         <source>Percent Bytes</source>
-        <translation>Procent byte</translation>
+        <translation>Andel byte (%)</translation>
     </message>
     <message>
         <source>Bytes</source>
@@ -11684,15 +11834,15 @@ Width</source>
     </message>
     <message>
         <source>End Packets</source>
-        <translation>Slutpaket</translation>
+        <translation>Paket vid slutpunkten</translation>
     </message>
     <message>
         <source>End Bytes</source>
-        <translation>Slutbyte</translation>
+        <translation>Byte vid slutpunkten</translation>
     </message>
     <message>
         <source>End Bits/s</source>
-        <translation>Slutbit/s</translation>
+        <translation>Bit/s vid slutpunkten</translation>
     </message>
     <message>
         <source>PDUs</source>
@@ -11724,15 +11874,15 @@ Width</source>
     </message>
     <message>
         <source>Copy short protocol names in use.</source>
-        <translation>Kopiera korta protokollnamn som används.</translation>
+        <translation>Kopiera de kortnamn som används för protokollen.</translation>
     </message>
     <message>
         <source>Disable unused protocols</source>
-        <translation>Avaktivera oanvända protokoll</translation>
+        <translation>Inaktivera oanvända protokoll</translation>
     </message>
     <message>
         <source>Disable all protocols but those listed.</source>
-        <translation>Avaktivera alla protokoll utom de listade.</translation>
+        <translation>Inaktivera alla protokoll utom de listade.</translation>
     </message>
     <message>
         <source>Re-enable unused protocols</source>
@@ -11740,7 +11890,7 @@ Width</source>
     </message>
     <message>
         <source>Re-enable protocols that were disabled in this dialog.</source>
-        <translation>Återaktivera protokoll som avaktiverades i denna dialog.</translation>
+        <translation>Återaktivera protokoll som inaktiverades i den här dialogrutan.</translation>
     </message>
     <message>
         <source>Protocol Hierarchy Statistics</source>
@@ -11760,7 +11910,7 @@ Width</source>
     </message>
     <message>
         <source>protocol short names</source>
-        <translation>Protokollkortnamn</translation>
+        <translation>Protokollens kortnamn</translation>
     </message>
     <message>
         <source>Protocols</source>
@@ -11768,7 +11918,7 @@ Width</source>
     </message>
     <message>
         <source>Disable unused</source>
-        <translation>Avaktivera oanvända</translation>
+        <translation>Inaktivera oanvända</translation>
     </message>
     <message>
         <source>Revert changes</source>
@@ -11784,7 +11934,7 @@ Width</source>
     </message>
     <message>
         <source>Unused protocols have been disabled.</source>
-        <translation>Oanvända protokoll har avaktiverats.</translation>
+        <translation>Oanvända protokoll har inaktiverats.</translation>
     </message>
     <message>
         <source>Protocol changes have been reverted.</source>
@@ -11811,7 +11961,7 @@ Width</source>
     </message>
     <message>
         <source>Open %1 preferences…</source>
-        <translation>Öppna %1-inställningar …</translation>
+        <translation>Öppna inställningarna för %1 …</translation>
     </message>
 </context>
 <context>
@@ -11819,6 +11969,10 @@ Width</source>
     <message>
         <source>[no capture file]</source>
         <translation>[ingen fångstfil]</translation>
+    </message>
+    <message>
+        <source>Was </source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversation</source>
@@ -11866,7 +12020,7 @@ Width</source>
     </message>
     <message>
         <source>Not Selected</source>
-        <translation>Ej vald</translation>
+        <translation>Inte vald</translation>
     </message>
     <message>
         <source>…and Selected</source>
@@ -11894,7 +12048,7 @@ Width</source>
     </message>
     <message>
         <source>Any </source>
-        <translation>Godtycklig </translation>
+        <translation>Valfri </translation>
     </message>
     <message>
         <source>Don&apos;t show this message again.</source>
@@ -11934,7 +12088,7 @@ Width</source>
     </message>
     <message>
         <source>Beacons</source>
-        <translation>Fyrar</translation>
+        <translation>Beaconramar</translation>
     </message>
     <message>
         <source>Data Pkts</source>
@@ -11950,11 +12104,11 @@ Width</source>
     </message>
     <message>
         <source>Pkts Sent</source>
-        <translation>Paket skickade</translation>
+        <translation>Skickade paket</translation>
     </message>
     <message>
         <source>Pkts Received</source>
-        <translation>Paket mottagna</translation>
+        <translation>Mottagna paket</translation>
     </message>
     <message>
         <source>Comment</source>
@@ -11966,7 +12120,7 @@ Width</source>
     </message>
     <message>
         <source>Payload changed to PT=%1</source>
-        <translation>Lasten ändrades till PT=%1</translation>
+        <translation>Nyttolasten ändrades till PT=%1</translation>
     </message>
     <message>
         <source>Incorrect timestamp</source>
@@ -12022,7 +12176,7 @@ Width</source>
     </message>
     <message>
         <source>UL Padding %</source>
-        <translation>UL-utfyllnad %</translation>
+        <translation>UL-utfyllnad (%)</translation>
     </message>
     <message>
         <source>UL Re TX</source>
@@ -12042,11 +12196,11 @@ Width</source>
     </message>
     <message>
         <source>DL Padding %</source>
-        <translation>DL-utfyllnad %</translation>
+        <translation>DL-utfyllnad (%)</translation>
     </message>
     <message>
         <source>DL CRC Failed</source>
-        <translation>DL CRC misslyckades</translation>
+        <translation>DL CRC-kontroll misslyckades</translation>
     </message>
     <message>
         <source>DL ReTX</source>
@@ -12182,7 +12336,7 @@ Width</source>
     </message>
     <message>
         <source>UE Id</source>
-        <translation>UE-Id</translation>
+        <translation>UE-ID</translation>
     </message>
     <message>
         <source></source>
@@ -12215,7 +12369,7 @@ Width</source>
     <message>
         <source>The filter expression &quot;%1&quot; isn&apos;t a valid display filter.
 (%2).</source>
-        <translation>Filteruttrycket &quot;%1&quot; är inte ett giltigt visningsfilter.
+        <translation>Filteruttrycket ”%1” är inte ett giltigt visningsfilter.
 (%2).</translation>
     </message>
     <message>
@@ -12252,7 +12406,7 @@ Width</source>
     </message>
     <message>
         <source>Gap in dissection</source>
-        <translation>Gap i dissektionen</translation>
+        <translation>Lucka i protokollavkodningen</translation>
     </message>
     <message>
         <source>The Default profile has no parent profile.</source>
@@ -12320,7 +12474,7 @@ Width</source>
     </message>
     <message>
         <source>Round Trip Time</source>
-        <translation>Tid för tur/retur</translation>
+        <translation>Tur- och returtid</translation>
     </message>
     <message>
         <source>Segment Length</source>
@@ -12340,11 +12494,11 @@ Width</source>
     </message>
     <message>
         <source>Unacked (Outstanding) Bytes</source>
-        <translation>Oackade (utestående) byte</translation>
+        <translation>Obekräftade (utestående) byte</translation>
     </message>
     <message>
         <source>Dissector</source>
-        <translation>Dissekerare</translation>
+        <translation>Protokollavkodare</translation>
     </message>
     <message>
         <source>File Type</source>
@@ -12360,7 +12514,7 @@ Width</source>
     </message>
     <message>
         <source>Tap Listener</source>
-        <translation>Uttagslyssnare</translation>
+        <translation>Lyssnare för uttag</translation>
     </message>
     <message>
         <source>Display Filter</source>
@@ -12412,13 +12566,13 @@ Width</source>
     </message>
     <message>
         <source>Reload Lua Plugins</source>
-        <translation>Läs in Lua-insticksprogram igen</translation>
+        <translation>Läs in Lua-insticksmoduler igen</translation>
     </message>
     <message>
         <source>Are you sure you want to reload all Lua plugins?
 
 This will restart all Lua scripts and may affect capture analysis.</source>
-        <translation>Är du säker på att du vill läsa in alla Lua-insticksprogram igen?
+        <translation>Är du säker på att du vill läsa in alla Lua-insticksmoduler igen?
 
 Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
@@ -12440,7 +12594,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Open Source</source>
-        <translation>Öppna källkod</translation>
+        <translation>Öppna källkoden</translation>
     </message>
     <message>
         <source>Copy Location</source>
@@ -12499,7 +12653,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Hit-count summary&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;code&gt;≥N&lt;/code&gt; &amp;mdash; &lt;i&gt;from&lt;/i&gt; mode: pause from hit &lt;i&gt;N&lt;/i&gt; onwards.&lt;br/&gt;&lt;code&gt;×N&lt;/code&gt; &amp;mdash; &lt;i&gt;every&lt;/i&gt; mode: pause on hits &lt;i&gt;N&lt;/i&gt;, &lt;i&gt;2N&lt;/i&gt;, &lt;i&gt;3N&lt;/i&gt;, &amp;hellip;&lt;br/&gt;&lt;code&gt;@N&lt;/code&gt; &amp;mdash; &lt;i&gt;once&lt;/i&gt; mode: pause once on the &lt;i&gt;N&lt;/i&gt;th hit, then deactivate.&lt;/p&gt;&lt;p&gt;The cell starts with the running hit counter; if a gate is set it follows in parentheses, e.g. &lt;code&gt;3 (≥10)&lt;/code&gt;. With no hit gate the cell is just the counter.&lt;/p&gt;&lt;p&gt;Edit the &lt;i&gt;Location&lt;/i&gt; cell to set or change the gate (see the breakpoint-extras section).&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Sammanfattning av träffantal&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;code&gt;≥N&lt;/code&gt; &amp;mdash; läget &lt;i&gt;från&lt;/i&gt;: pausa från träff &lt;i&gt;N&lt;/i&gt; och framåt.&lt;br/&gt;&lt;code&gt;×N&lt;/code&gt; &amp;mdash; läget &lt;i&gt;varje&lt;/i&gt;: pausa vid träffarna &lt;i&gt;N&lt;/i&gt;, &lt;i&gt;2N&lt;/i&gt;, &lt;i&gt;3N&lt;/i&gt;, &amp;hellip;&lt;br/&gt;&lt;code&gt;@N&lt;/code&gt; &amp;mdash; läget &lt;i&gt;en gång&lt;/i&gt;: pausa en gång vid den &lt;i&gt;N&lt;/i&gt;:e träffen och inaktivera sedan.&lt;/p&gt;&lt;p&gt;Cellen börjar med den löpande träffräknaren; om en spärr är inställd följer den inom parentes, t.ex. &lt;code&gt;3 (≥10)&lt;/code&gt;. Utan träffspärr innehåller cellen bara räknaren.&lt;/p&gt;&lt;p&gt;Redigera cellen &lt;i&gt;Plats&lt;/i&gt; för att ange eller ändra spärren (se avsnittet om brytpunktstillägg).&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;&lt;b&gt;Sammanfattning av träffantal&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;code&gt;≥N&lt;/code&gt; &amp;mdash; läget &lt;i&gt;från&lt;/i&gt;: pausa från träff &lt;i&gt;N&lt;/i&gt; och framåt.&lt;br/&gt;&lt;code&gt;×N&lt;/code&gt; &amp;mdash; läget &lt;i&gt;varje&lt;/i&gt;: pausa vid träffarna &lt;i&gt;N&lt;/i&gt;, &lt;i&gt;2N&lt;/i&gt;, &lt;i&gt;3N&lt;/i&gt;, &amp;hellip;&lt;br/&gt;&lt;code&gt;@N&lt;/code&gt; &amp;mdash; läget &lt;i&gt;en gång&lt;/i&gt;: pausa en gång vid den &lt;i&gt;N&lt;/i&gt;:e träffen och inaktivera sedan.&lt;/p&gt;&lt;p&gt;Cellen börjar med den löpande träffräknaren; om en spärr är inställd följer den inom parenteser, t.ex. &lt;code&gt;3 (≥10)&lt;/code&gt;. Utan träffspärr innehåller cellen bara räknaren.&lt;/p&gt;&lt;p&gt;Redigera cellen &lt;i&gt;Plats&lt;/i&gt; för att ange eller ändra spärren (se avsnittet om brytpunktstillägg).&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Edit...</source>
@@ -12562,15 +12716,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>(logpoint — also pauses)</source>
-        <translation>(loggpunkt: pausar också)</translation>
+        <translation>(loggpunkt — pausar också)</translation>
     </message>
     <message>
         <source>(logpoint — does not pause)</source>
-        <translation>(loggpunkt: pausar inte)</translation>
+        <translation>(loggpunkt — pausar inte)</translation>
     </message>
     <message>
         <source>Condition error on last evaluation — treated as false (silent). Edit or reset the breakpoint to clear.</source>
-        <translation>Villkorsfel vid senaste utvärderingen: behandlas som falskt (tyst). Redigera eller återställ brytpunkten för att rensa.</translation>
+        <translation>Villkoret gav ett fel vid senaste utvärderingen. Felet behandlas som falskt utan meddelande. Redigera eller återställ brytpunkten för att rensa felet.</translation>
     </message>
     <message>
         <source>Condition error: %1</source>
@@ -12605,7 +12759,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <message>
         <source>All breakpoints are inactive — click to activate all
 %1: add or remove on the current line in the editor</source>
-        <translation>Alla brytpunkter är inaktiva: klicka för att aktivera alla
+        <translation>Alla brytpunkter är inaktiva — klicka för att aktivera alla
 %1: lägg till eller ta bort på den aktuella raden i redigeraren</translation>
     </message>
     <message>
@@ -12624,7 +12778,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Detected MIs (%1)</source>
-        <translation>Identifierade MI (%1)</translation>
+        <translation>Identifierade MI:n (%1)</translation>
     </message>
     <message>
         <source>no peers</source>
@@ -12656,7 +12810,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&lt;Unable to unwrap SAK&gt;</source>
-        <translation>&lt;Kunde inte avkapsla SAK&gt;</translation>
+        <translation>&lt;Kunde inte packa upp SAK&gt;</translation>
     </message>
     <message>
         <source>Peers (%1)</source>
@@ -12712,7 +12866,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>The directory could not be created</source>
-        <translation>Kunde inte skapa katalogen</translation>
+        <translation>Katalogen kunde inte skapas</translation>
     </message>
     <message>
         <source>The directory %1 could not be created.</source>
@@ -12746,7 +12900,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Null authentication</source>
-        <translation>Tom autentisering</translation>
+        <translation>Utan autentisering</translation>
     </message>
     <message>
         <source>Password authentication</source>
@@ -12774,14 +12928,14 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>PCAP not found</source>
-        <translation>PCAP finns inte</translation>
+        <translation>PCAP hittades inte</translation>
     </message>
 </context>
 <context>
     <name>RemoteSettingsDialog</name>
     <message>
         <source>Remote Capture Settings</source>
-        <translation>Fjärrfångstinställningar</translation>
+        <translation>Inställningar för fjärrfångst</translation>
     </message>
     <message>
         <source>Capture Options</source>
@@ -12793,7 +12947,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Use UDP for data transfer</source>
-        <translation>Använd UDP för dataöverföringar</translation>
+        <translation>Använd UDP för dataöverföring</translation>
     </message>
     <message>
         <source>Sampling Options</source>
@@ -12801,7 +12955,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>None</source>
-        <translation>Inga</translation>
+        <translation>Ingen</translation>
     </message>
     <message>
         <source>1 of</source>
@@ -12817,14 +12971,14 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>milliseconds</source>
-        <translation>millisekund</translation>
+        <translation>millisekunder</translation>
     </message>
 </context>
 <context>
     <name>ResizeHeaderView</name>
     <message>
         <source>Resize all %1 to contents</source>
-        <translation>Ändra storlek på alla %1 efter innehållet</translation>
+        <translation>Anpassa storleken på varje %1 efter innehållet</translation>
     </message>
 </context>
 <context>
@@ -12895,11 +13049,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>IPv4 and IPv6 Addresses (hosts)</source>
-        <translation>Ipv4- och IPv6-adresser (värdar)</translation>
+        <translation>IPv4- och IPv6-adresser (värdar)</translation>
     </message>
     <message>
         <source>Show resolved IPv4 and IPv6 host names in &quot;hosts&quot; format.</source>
-        <translation>Visa uppslagna IPv4- och IPv6-värdnamn i ”värd”-format.</translation>
+        <translation>Visa uppslagna IPv4- och IPv6-värdnamn i ”hosts”-format.</translation>
     </message>
     <message>
         <source>Port names (services)</source>
@@ -12908,7 +13062,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <message>
         <source>Show resolved port names in &quot;services&quot; format.</source>
         <oldsource>Show resolved port names names in &quot;servies&quot; format.</oldsource>
-        <translation>Visa uppslagna portnamn i ”tjänste”-format.</translation>
+        <translation>Visa uppslagna portnamn i ”services”-format.</translation>
     </message>
     <message>
         <source>Ethernet Addresses</source>
@@ -12952,7 +13106,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source># Resolved addresses found in %1</source>
-        <translation># Uppslagna adresser hittade i %1</translation>
+        <translation># Uppslagna adresser som hittats i %1</translation>
     </message>
     <message>
         <source># Comments
@@ -12991,7 +13145,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save table as…</source>
-        <translation>Spara tabeller som …</translation>
+        <translation>Spara tabellen som …</translation>
     </message>
     <message>
         <source>Save Resolved Addresses As…</source>
@@ -13022,7 +13176,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>ResponseTimeDelayDialog</name>
     <message>
         <source>%1 Response Time Delay Statistics</source>
-        <translation>%1 svarstidsfördröjningsstatistik</translation>
+        <translation>%1 statistik över svarstidsfördröjning</translation>
     </message>
     <message>
         <source>Type</source>
@@ -13042,7 +13196,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Avg SRT</source>
-        <translation>Snitt SRT</translation>
+        <translation>Genomsnittlig SRT</translation>
     </message>
     <message>
         <source>Min in Frame</source>
@@ -13058,7 +13212,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Discarded Responses</source>
-        <translation>Kastade svar</translation>
+        <translation>Kasserade svar</translation>
     </message>
     <message>
         <source>Repeated Requests</source>
@@ -13073,7 +13227,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>RpcServiceResponseTimeDialog</name>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Select a program and version and enter a filter if desired, then press Apply.&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;Välj ett program och en version och fyll i ett filter om så önskas, tryck sedan Verkställ.&lt;/i&gt;&lt;/small&gt;</translation>
+        <translation>&lt;small&gt;&lt;i&gt;Välj ett program och en version och ange vid behov ett filter. Tryck sedan på Verkställ.&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>Version:</source>
@@ -13085,11 +13239,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>DCE-RPC Service Response Times</source>
-        <translation>DCE-RPC-serversvarstider</translation>
+        <translation>Svarstider för DCE-RPC-tjänster</translation>
     </message>
     <message>
         <source>ONC-RPC Service Response Times</source>
-        <translation>ONC-RPC-serversvarstider</translation>
+        <translation>Svarstider för ONC-RPC-tjänster</translation>
     </message>
 </context>
 <context>
@@ -13116,7 +13270,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>PKCS #11 provider libraries.</source>
-        <translation>PKCS #11 leverantörsbibliotek.</translation>
+        <translation>PKCS #11-leverantörsbibliotek.</translation>
     </message>
     <message>
         <source>Add new provider…</source>
@@ -13132,7 +13286,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>No new PKCS #11 tokens or keys found, consider adding a PKCS #11 provider.</source>
-        <translation>Inga nya PKCS #11-enheter eller nycklar hittades, överväg att lägga till en PKCS #11-leverantör.</translation>
+        <translation>Inga nya PKCS #11-enheter eller nycklar hittades. Överväg att lägga till en PKCS #11-leverantör.</translation>
     </message>
     <message>
         <source>Select a new PKCS #11 token or key</source>
@@ -13152,7 +13306,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Key could not be added: %1</source>
-        <translation>Det gick inte att lägga till nyckeln: %1</translation>
+        <translation>Nyckeln kunde inte läggas till: %1</translation>
     </message>
     <message>
         <source>RSA private key (*.pem *.p12 *.pfx *.key);;All Files (</source>
@@ -13180,7 +13334,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>PKCS #11 provider %1 will be removed after the next restart.</source>
-        <translation>PKCS #11-leverantör %1 kommer tas bort efter nästa omstart.</translation>
+        <translation>PKCS #11-leverantör %1 kommer att tas bort efter nästa omstart.</translation>
     </message>
 </context>
 <context>
@@ -13204,7 +13358,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <message>
         <source>Jitter (ms)</source>
         <oldsource>Jitter</oldsource>
-        <translation>Spridning (ms)</translation>
+        <translation>Jitter (ms)</translation>
     </message>
     <message>
         <source>Skew</source>
@@ -13228,15 +13382,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Stream %1 Jitter</source>
-        <translation>Ström %1 spridning</translation>
+        <translation>Jitter för ström %1</translation>
     </message>
     <message>
         <source>Stream %1 Difference</source>
-        <translation>Ström %1 skillnad</translation>
+        <translation>Skillnad för ström %1</translation>
     </message>
     <message>
         <source>Stream %1 Delta</source>
-        <translation>Ström %1 delta</translation>
+        <translation>Delta för ström %1</translation>
     </message>
     <message numerus="yes">
         <source> %Ln stream(s), </source>
@@ -13247,11 +13401,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save one stream CSV</source>
-        <translation>Spara en ström-CSV</translation>
+        <translation>Spara en ström som CSV</translation>
     </message>
     <message>
         <source>Save all stream&apos;s CSV</source>
-        <translation>Spara alla strömmars CSV</translation>
+        <translation>Spara alla strömmar som CSV</translation>
     </message>
     <message>
         <source>&amp;Analyze</source>
@@ -13259,15 +13413,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&amp;Set List</source>
-        <translation>&amp;Sätt lista</translation>
+        <translation>&amp;Ange lista</translation>
     </message>
     <message>
         <source>&amp;Add to List</source>
-        <translation>&amp;Lägg till i lista</translation>
+        <translation>&amp;Lägg till i listan</translation>
     </message>
     <message>
         <source>&amp;Remove from List</source>
-        <translation>&amp;Ta bort från lista</translation>
+        <translation>&amp;Ta bort från listan</translation>
     </message>
     <message>
         <source>Replace existing list in RTP Analysis Dialog with new one</source>
@@ -13279,7 +13433,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Add new set to existing list in RTP Analysis Dialog</source>
-        <translation>Lägg till en ny mängt till en befintlig lista i RTP-analysdialogen</translation>
+        <translation>Lägg till en ny uppsättning i den befintliga listan i RTP-analysdialogen</translation>
     </message>
     <message>
         <source>Remove selected streams from list in RTP Analysis Dialog</source>
@@ -13311,7 +13465,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Current Tab Stream CSV</source>
-        <translation>Aktuell fliks ström-CSV</translation>
+        <translation>Flikens strömmar som CSV</translation>
     </message>
     <message>
         <source>Save the table on the current tab as CSV.</source>
@@ -13319,7 +13473,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>All Tab Streams CSV</source>
-        <translation>Alla flikars strömmars CSV</translation>
+        <translation>Alla flikars strömmar som CSV</translation>
     </message>
     <message>
         <source>Save the table from all tabs as CSV.</source>
@@ -13387,7 +13541,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save Graph As…</source>
-        <translation>Spara grafen som…</translation>
+        <translation>Spara grafen som …</translation>
     </message>
     <message>
         <source> G: Go to packet, N: Next problem packet</source>
@@ -13418,7 +13572,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>RtpAudioStream</name>
     <message>
         <source>%1 does not support PCM at %2. Preferred format is %3</source>
-        <translation>%1 stödjer inte PCM på %2.  Föredragna format är %3</translation>
+        <translation>%1 stöder inte PCM vid %2. Det föredragna formatet är %3</translation>
     </message>
 </context>
 <context>
@@ -13453,7 +13607,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Setup Frame</source>
-        <translation>Uppstartsram</translation>
+        <translation>Konfigurationsram</translation>
     </message>
     <message>
         <source>Packets</source>
@@ -13465,7 +13619,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Payloads</source>
-        <translation>Laster</translation>
+        <translation>Nyttolaster</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;No audio&lt;/i&gt;&lt;/small&gt;</source>
@@ -13473,19 +13627,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Start playback of all unmuted streams</source>
-        <translation>Börja återuppspelning av alla icke tystade strömmar</translation>
+        <translation>Starta uppspelning av alla strömmar som inte är tystade</translation>
     </message>
     <message>
         <source>Pause/unpause playback</source>
-        <translation>Pausa/avpausa återuppspelningen</translation>
+        <translation>Pausa/återuppta uppspelningen</translation>
     </message>
     <message>
         <source>Stop playback</source>
-        <translation>Stoppa återuppspelningen</translation>
+        <translation>Stoppa uppspelningen</translation>
     </message>
     <message>
         <source>Enable/disable skipping of silence during playback</source>
-        <translation>Aktivera/avaktivera att hoppa över tystnad under återuppspelning</translation>
+        <translation>Aktivera/inaktivera överhoppning av tystnad vid uppspelning</translation>
     </message>
     <message>
         <source>Min silence:</source>
@@ -13493,7 +13647,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Minimum silence duration to skip in seconds</source>
-        <translation>Minsta varaktighet på tystnad för att hoppa över den i sekunder</translation>
+        <translation>Minsta längd på tystnad som ska hoppas över, i sekunder</translation>
     </message>
     <message>
         <source>Output Device:</source>
@@ -13501,19 +13655,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Output Audio Rate:</source>
-        <translation>Hastighet på audioutmatning:</translation>
+        <translation>Samplingsfrekvens för ljudutmatning:</translation>
     </message>
     <message>
         <source>Jitter Buffer:</source>
-        <translation>Spridningsbuffert:</translation>
+        <translation>Jitterbuffert:</translation>
     </message>
     <message>
         <source>The simulated jitter buffer in milliseconds.</source>
-        <translation>Den simulerade spridningsbufferten i millisekunder.</translation>
+        <translation>Den simulerade jitterbufferten i millisekunder.</translation>
     </message>
     <message>
         <source>Playback Timing:</source>
-        <translation>Uppspelningstiming:</translation>
+        <translation>Uppspelningens tidsstyrning:</translation>
     </message>
     <message>
         <source>&lt;strong&gt;Jitter Buffer&lt;/strong&gt;: Use jitter buffer to simulate the RTP stream as heard by the end user.
@@ -13526,15 +13680,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
 &lt;strong&gt;RTP Timestamp&lt;/strong&gt;: Use RTP Timestamp instead of the arriving packet time. This will not reproduce the RTP stream as the user heard it, but is useful when the RTP is being tunneled and the original packet timing is missing.
 &lt;br/&gt;
 &lt;strong&gt;Uniterrupted Mode&lt;/strong&gt;: Ignore the RTP Timestamp. Play the stream as it is completed. This is useful when the RTP timestamp is missing.</oldsource>
-        <translation>&lt;strong&gt;Spridningsbuffert&lt;/strong&gt;: använd en spridningsbuffert för att simulera RTP-strömmen som den hörs av slutanvändaren.
+        <translation>&lt;strong&gt;Jitterbuffert&lt;/strong&gt;: Använd en jitterbuffert för att simulera RTP-strömmen så som slutanvändaren hörde den.
 &lt;br/&gt;
-&lt;strong&gt;RTP-tidsstämpel&lt;/strong&gt;: använd RTP-tidsstämpel istället för paketets ankomsttid. Detta kommer inte upprepa RTP-strömmen som användaren hörde den, men är användbart när RTP:n tunnlas och originalpaketets tidsstämpel saknas.
+&lt;strong&gt;RTP-tidsstämpel&lt;/strong&gt;: Använd RTP-tidsstämpeln i stället för paketets ankomsttid. Detta återskapar inte RTP-strömmen så som användaren hörde den, men är användbart när RTP skickas genom en tunnel och de ursprungliga pakettiderna saknas.
 &lt;br/&gt;
-&lt;strong&gt;Oavbrutet läge&lt;/strong&gt;: ignorera RTP-tidsstämpeln. Spela upp strömmen som den avslutades.  Detta är användbart när RTP-tidsstämpeln saknas.</translation>
+&lt;strong&gt;Oavbrutet läge&lt;/strong&gt;: Ignorera RTP-tidsstämpeln. Spela upp strömmen i takt med att den blir klar. Detta är användbart när RTP-tidsstämpeln saknas.</translation>
     </message>
     <message>
         <source>Jitter Buffer</source>
-        <translation>Spridningsbuffert</translation>
+        <translation>Jitterbuffert</translation>
     </message>
     <message>
         <source>RTP Timestamp</source>
@@ -13546,11 +13700,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;View the timestamps as time of day (checked) or seconds since beginning of capture (unchecked).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa tidsstämplarna som tiden på dagen (markerat) eller sekunder sedan början av fångsten (omarkerat).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa tidsstämplarna som klockslag (markerat) eller som sekunder sedan fångsten började (omarkerat).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Time of Day</source>
-        <translation>Tid på dagen</translation>
+        <translation>Klockslag</translation>
     </message>
     <message>
         <source>Visual Sample Rate:</source>
@@ -13558,7 +13712,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Adjust the sampling rate used for the waveform display. Higher values display higher frequency harmonics but take additional processing time. Values between 1 kHz and 48 kHz are supported.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Justera samplingshastigheten som används till visningen av vågformen. Högre värden visar högre frekvensharmonier men tar ytterligare tid att bearbeta. Värden mellan 1 kHz och 48 kHz stödjs.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Justera samplingsfrekvensen för vågformsvisningen. Högre värden visar övertoner med högre frekvens men kräver mer bearbetningstid. Värden mellan 1 kHz och 48 kHz stöds.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source> Hz</source>
@@ -13570,7 +13724,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Export audio of all unmuted selected channels or export payload of one channel.</source>
-        <translation>Exportera audio av alla icke tystade valda kanaler eller exportera lasten i en kanal.</translation>
+        <translation>Exportera ljudet från alla valda kanaler som inte är tystade eller nyttolasten från en kanal.</translation>
     </message>
     <message>
         <source>From &amp;cursor</source>
@@ -13578,7 +13732,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save audio data started at the cursor</source>
-        <translation>Spara audiodata som börjar vid markören</translation>
+        <translation>Spara ljuddata med början vid markören</translation>
     </message>
     <message>
         <source>&amp;Stream Synchronized Audio</source>
@@ -13586,23 +13740,23 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save audio data synchronized to start of the earliest stream.</source>
-        <translation>Spara audiodata synkroniserad till början på en tidigaste strömmen.</translation>
+        <translation>Spara ljuddata synkroniserade med början av den tidigaste strömmen.</translation>
     </message>
     <message>
         <source>&amp;File Synchronized Audio</source>
-        <translation>&amp;Arkivera synkroniserad audio</translation>
+        <translation>&amp;Filens synkroniserade ljud</translation>
     </message>
     <message>
         <source>Save audio data synchronized to start of the capture file.</source>
-        <translation>Spara audiodata synkroniserad till början av fångstfilen.</translation>
+        <translation>Spara ljuddata synkroniserade med början av fångstfilen.</translation>
     </message>
     <message>
         <source>&amp;Payload</source>
-        <translation>&amp;Last</translation>
+        <translation>&amp;Nyttolast</translation>
     </message>
     <message>
         <source>Save RTP payload of selected stream.</source>
-        <translation>Spara RTP-lasten för den valda strömmen.</translation>
+        <translation>Spara RTP-nyttolasten för den valda strömmen.</translation>
     </message>
     <message>
         <source>Reset Graph</source>
@@ -13646,19 +13800,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Unmute selected streams and mute all other streams</source>
-        <translation>Slå på ljudet för de markerade strömmarna och stäng av ljudet för alla andra strömmar</translation>
+        <translation>Slå på ljudet för de valda strömmarna och tysta alla andra strömmar</translation>
     </message>
     <message>
         <source>Route audio to left channel of selected streams</source>
-        <translation>Skicka audio till vänsterkanalen av de valda strömmarna</translation>
+        <translation>Skicka ljudet från de valda strömmarna till vänster kanal</translation>
     </message>
     <message>
         <source>Route audio to left and right channel of selected streams</source>
-        <translation>Skicka audio till vänster- och högerkanalen av de valda strömmarna</translation>
+        <translation>Skicka ljudet från de valda strömmarna till vänster och höger kanal</translation>
     </message>
     <message>
         <source>Route audio to right channel of selected streams</source>
-        <translation>Skicka audio till högerkanalen av de valda strömmarna</translation>
+        <translation>Skicka ljudet från de valda strömmarna till höger kanal</translation>
     </message>
     <message>
         <source>Remove Streams</source>
@@ -13698,7 +13852,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Start playing or pause playing</source>
-        <translation>Börja spela eller pausa uppspelning</translation>
+        <translation>Starta eller pausa uppspelningen</translation>
     </message>
     <message>
         <source>Stop</source>
@@ -13706,7 +13860,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Stop playing</source>
-        <translation>Sluta spela</translation>
+        <translation>Stoppa uppspelningen</translation>
     </message>
     <message>
         <source>I&amp;naudible streams</source>
@@ -13758,19 +13912,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>SR (Hz)</source>
-        <translation>SH (Hz)</translation>
+        <translation>SR (Hz)</translation>
     </message>
     <message>
         <source>Sample rate of codec</source>
-        <translation>Samplingshastighet för omkodaren</translation>
+        <translation>Samplingsfrekvens för kodeken</translation>
     </message>
     <message>
         <source>PR (Hz)</source>
-        <translation>UH (Hz)</translation>
+        <translation>PR (Hz)</translation>
     </message>
     <message>
         <source>Play rate of decoded audio (depends e. g. on selected sound card)</source>
-        <translation>Spelhastighet för avkodad audio (beror t.ex. på det valda ljudkortet)</translation>
+        <translation>Uppspelningsfrekvens för avkodat ljud (beror t.ex. på valt ljudkort)</translation>
     </message>
     <message>
         <source>Zoom Out</source>
@@ -13802,7 +13956,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Play the stream</source>
-        <translation>Spela strömmen</translation>
+        <translation>Spela upp strömmen</translation>
     </message>
     <message>
         <source>To Left</source>
@@ -13818,7 +13972,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Invert Muting</source>
-        <translation>Invertera tystande</translation>
+        <translation>Invertera tystningen</translation>
     </message>
     <message>
         <source>No devices available</source>
@@ -13830,11 +13984,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Audio Routing</source>
-        <translation>Audioruttläggning</translation>
+        <translation>Ljuddirigering</translation>
     </message>
     <message>
         <source>&amp;Play Streams</source>
-        <translation>&amp;Spela strömmar</translation>
+        <translation>&amp;Spela upp strömmar</translation>
     </message>
     <message>
         <source>Open RTP player dialog</source>
@@ -13842,7 +13996,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&amp;Set playlist</source>
-        <translation>Sätt &amp;spellistan</translation>
+        <translation>&amp;Ange spellistan</translation>
     </message>
     <message>
         <source>Replace existing playlist in RTP Player with new one</source>
@@ -13854,7 +14008,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Add new set to existing playlist in RTP Player</source>
-        <translation>Lägg till en ny mängd till den befintliga spellistan i RTP-spelaren</translation>
+        <translation>Lägg till en ny uppsättning i den befintliga spellistan i RTP-spelaren</translation>
     </message>
     <message>
         <source>&amp;Remove from playlist</source>
@@ -13871,19 +14025,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <message>
         <source>Decoding streams…</source>
         <oldsource>Decoding streams...</oldsource>
-        <translation>Avkodar strömmar…</translation>
+        <translation>Avkodar strömmar …</translation>
     </message>
     <message>
         <source>Out of Sequence</source>
-        <translation>Ur sekvensordning</translation>
+        <translation>Utanför sekvensordning</translation>
     </message>
     <message>
         <source>Jitter Drops</source>
-        <translation>Spridningsförluster</translation>
+        <translation>Jitterrelaterade bortfall</translation>
     </message>
     <message>
         <source>Wrong Timestamps</source>
-        <translation>Felaktig tidsstämpel</translation>
+        <translation>Felaktiga tidsstämplar</translation>
     </message>
     <message>
         <source>Inserted Silence</source>
@@ -13891,7 +14045,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Double click on cell to change audio routing</source>
-        <translation>Dubbelklicka på en cell för att ändra audioruttläggning</translation>
+        <translation>Dubbelklicka på en cell för att ändra ljuddirigeringen</translation>
     </message>
     <message numerus="yes">
         <source>%Ln stream(s)</source>
@@ -13910,11 +14064,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>, start: %1. Double click on graph to set start of playback.</source>
-        <translation>, start: %1. Dubbelklicka på grafen för att ange start av uppspelning.</translation>
+        <translation>, start: %1. Dubbelklicka på grafen för att ange var uppspelningen ska börja.</translation>
     </message>
     <message>
         <source>, start: %1, cursor: %2. Press &quot;G&quot; to go to packet %3. Double click on graph to set start of playback.</source>
-        <translation>, start: %1, markör: %2. Tryck ”G” för att gå till paket %3. Dubbelklicka på grafen för att ange start av uppspelning.</translation>
+        <translation>, start: %1, markör: %2. Tryck på ”G” för att gå till paket %3. Dubbelklicka på grafen för att ange var uppspelningen ska börja.</translation>
     </message>
     <message>
         <source>Playback of stream %1 failed.</source>
@@ -13943,15 +14097,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save audio</source>
-        <translation>Spara audio</translation>
+        <translation>Spara ljud</translation>
     </message>
     <message>
         <source>Raw (*.raw)</source>
-        <translation>Rå (*.raw)</translation>
+        <translation>Rådata (*.raw)</translation>
     </message>
     <message>
         <source>Save payload</source>
-        <translation>Spara lasten</translation>
+        <translation>Spara nyttolasten</translation>
     </message>
     <message>
         <source>Warning</source>
@@ -13959,7 +14113,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>No stream selected or none of selected streams provide audio</source>
-        <translation>Ingen ström vald eller ingen av de valda strömmarna tillhandahåller ljud</translation>
+        <translation>Ingen ström har valts eller så innehåller ingen av de valda strömmarna ljud</translation>
     </message>
     <message>
         <source>Error</source>
@@ -13967,27 +14121,27 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>All selected streams must use same play rate. Manual set of Output Audio Rate might help.</source>
-        <translation>Alla valda strömmar måste använda samma spelhastighet. En manuell inställning av utmatningshastighet för ljud kan hjälpa.</translation>
+        <translation>Alla valda strömmar måste ha samma uppspelningsfrekvens. Det kan hjälpa att ställa in ljudutmatningens frekvens manuellt.</translation>
     </message>
     <message>
         <source>No streams are suitable for save</source>
-        <translation>Inga strömmar passar för att spara</translation>
+        <translation>Inga strömmar kan sparas</translation>
     </message>
     <message>
         <source>Can&apos;t write header of AU file</source>
-        <translation>Det går inte att skriva huvudet till AU-filen</translation>
+        <translation>Det går inte att skriva AU-filens huvud</translation>
     </message>
     <message>
         <source>Can&apos;t write header of WAV file</source>
-        <translation>Det går inte att skriva huvudet till WAV-filen</translation>
+        <translation>Det går inte att skriva WAV-filens huvud</translation>
     </message>
     <message>
         <source>Payload save works with just one audio stream.</source>
-        <translation>Att spara lasten fungerar med bara en ljudström.</translation>
+        <translation>Nyttolasten kan bara sparas för en ljudström åt gången.</translation>
     </message>
     <message>
         <source>Double click to change audio routing</source>
-        <translation>Dubbelklicka för att ändra audioruttläggning</translation>
+        <translation>Dubbelklicka för att ändra ljuddirigeringen</translation>
     </message>
     <message>
         <source>Preparing to play…</source>
@@ -14035,7 +14189,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Payload</source>
-        <translation>Last</translation>
+        <translation>Nyttolast</translation>
     </message>
     <message>
         <source>Packets</source>
@@ -14043,7 +14197,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Lost</source>
-        <translation>Förlorade</translation>
+        <translation>Förlorade paket</translation>
     </message>
     <message>
         <source>Max Delta (ms)</source>
@@ -14051,11 +14205,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Max Jitter</source>
-        <translation>Maxspridning</translation>
+        <translation>Maximal jitter</translation>
     </message>
     <message>
         <source>Mean Jitter</source>
-        <translation>Genomsnittsspridning</translation>
+        <translation>Genomsnittlig jitter</translation>
     </message>
     <message>
         <source>Status</source>
@@ -14075,7 +14229,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Time of Day</source>
-        <translation>Tid på dagen</translation>
+        <translation>Klockslag</translation>
     </message>
     <message>
         <source>Find &amp;Reverse</source>
@@ -14099,7 +14253,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Find the reverse stream matching the selected forward stream.</source>
-        <translation>Hitta den omvända strömmen som matchar den valda framåtströmmen.</translation>
+        <translation>Hitta den omvända ström som hör ihop med den valda framåtströmmen.</translation>
     </message>
     <message>
         <source>Min Delta (ms)</source>
@@ -14111,11 +14265,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Min Jitter</source>
-        <translation>Minspridning</translation>
+        <translation>Minsta jitter</translation>
     </message>
     <message>
         <source>All forward/reverse stream actions</source>
-        <translation>Alla framåt-/bakåtströmåtgärder</translation>
+        <translation>Alla åtgärder för framåt- och bakåtströmmar</translation>
     </message>
     <message>
         <source>R</source>
@@ -14127,7 +14281,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Select all streams which are paired in forward/reverse relation</source>
-        <translation>Välj alla strömmar som hör ihop i en framåt/bakåt-relation</translation>
+        <translation>Välj alla strömmar som bildar par i båda riktningarna</translation>
     </message>
     <message>
         <source>Shift+R</source>
@@ -14135,7 +14289,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Find Only &amp;Singles</source>
-        <translation>Hitta endast &amp;ensamma</translation>
+        <translation>Hitta endast &amp;oparade</translation>
     </message>
     <message>
         <source>Find all streams which don&apos;t have paired reverse stream</source>
@@ -14151,7 +14305,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Mark the packets of the selected streams.</source>
-        <translation>Markera paketen i den valda strömmen.</translation>
+        <translation>Markera paketen i de valda strömmarna.</translation>
     </message>
     <message>
         <source>M</source>
@@ -14183,11 +14337,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Go To Setup</source>
-        <translation>Gå till uppsättning</translation>
+        <translation>Gå till konfigurationspaket</translation>
     </message>
     <message>
         <source>Go to the setup packet for this stream.</source>
-        <translation>Gå till uppsättningspaketet för denna ström.</translation>
+        <translation>Gå till konfigurationspaketet för denna ström.</translation>
     </message>
     <message>
         <source>G</source>
@@ -14203,7 +14357,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Export the stream payload as rtpdump</source>
-        <translation>Exportera strömlasten som rtpdump</translation>
+        <translation>Exportera strömmens nyttolast som rtpdump</translation>
     </message>
     <message>
         <source>E</source>
@@ -14276,7 +14430,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>SCTPAllAssocsDialog</name>
     <message>
         <source>Wireshark - SCTP Associations</source>
-        <translation>Wireshark: SCTP associationer</translation>
+        <translation>Wireshark — SCTP-associationer</translation>
     </message>
     <message>
         <source>ID</source>
@@ -14304,7 +14458,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Filter Selected Association</source>
-        <translation>Filtervalsassociation</translation>
+        <translation>Filtrera vald association</translation>
     </message>
     <message>
         <source>Analyze</source>
@@ -14315,11 +14469,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>SCTPAssocAnalyseDialog</name>
     <message>
         <source>Wireshark - Analyse Association</source>
-        <translation>Wireshark: analysera association</translation>
+        <translation>Wireshark — analysera associationer</translation>
     </message>
     <message>
         <source>TabWidget</source>
-        <translation>Flik-widget</translation>
+        <translation>Flikkomponent</translation>
     </message>
     <message>
         <source>Statistics</source>
@@ -14327,11 +14481,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Chunk Statistics</source>
-        <translation>Styckesstatistik</translation>
+        <translation>Styckestatistik</translation>
     </message>
     <message>
         <source>Filter Association</source>
-        <translation>Filterassociation</translation>
+        <translation>Filtrera association</translation>
     </message>
     <message>
         <source>Number of Data Chunks from EP2 to EP1: </source>
@@ -14359,15 +14513,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Graph TSN</source>
-        <translation>Graf-TSN</translation>
+        <translation>TSN i diagram</translation>
     </message>
     <message>
         <source>Graph Bytes</source>
-        <translation>Grafbyte</translation>
+        <translation>Byte i diagram</translation>
     </message>
     <message>
         <source>Requested Number of Inbound Streams:</source>
-        <translation>Begärt antal av inkommande strömmar:</translation>
+        <translation>Begärt antal inkommande strömmar:</translation>
     </message>
     <message>
         <source>Port:</source>
@@ -14375,11 +14529,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Sent Verification Tag:</source>
-        <translation>Skickade verifikationstagg:</translation>
+        <translation>Skickad verifieringstagg:</translation>
     </message>
     <message>
         <source>Minimum Number of Inbound Streams:</source>
-        <translation>Minsta antal av inkommande strömmar:</translation>
+        <translation>Minsta antal inkommande strömmar:</translation>
     </message>
     <message>
         <source>-</source>
@@ -14387,7 +14541,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;For complete analysis check SCTP preference Enable Association indexing&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;För fullständig analys välj SCTP-inställningen Aktivera associationsindexering&lt;/i&gt;&lt;/small&gt;</translation>
+        <translation>&lt;small&gt;&lt;i&gt;För fullständig analys, aktivera associationsindexering i SCTP-inställningarna&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>Complete List of IP addresses from INIT Chunk:</source>
@@ -14395,11 +14549,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Minimum Number of Outbound Streams:</source>
-        <translation>Minsta antal av utgående strömmar:</translation>
+        <translation>Minsta antal utgående strömmar:</translation>
     </message>
     <message>
         <source>Graph Arwnd</source>
-        <translation>Graf-Arwnd</translation>
+        <translation>Arwnd i diagram</translation>
     </message>
     <message>
         <source>Endpoint 2</source>
@@ -14411,11 +14565,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Provided Number of Outbound Streams:</source>
-        <translation>Levererat antal utgående strömmar:</translation>
+        <translation>Tillhandahållet antal utgående strömmar:</translation>
     </message>
     <message>
         <source>SCTP Analyse Association: %1 Port1 %2 Port2 %3</source>
-        <translation>SCTP-analysassociation: %1 Port1 %2 Port 2 %3</translation>
+        <translation>SCTP-associationsanalys: %1 Port 1 %2 Port 2 %3</translation>
     </message>
     <message>
         <source>No Association found for this packet.</source>
@@ -14443,11 +14597,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Used Number of Inbound Streams:</source>
-        <translation>Använt antal av inkommande strömmar:</translation>
+        <translation>Antal använda inkommande strömmar:</translation>
     </message>
     <message>
         <source>Used Number of Outbound Streams:</source>
-        <translation>Använt antal utgående strömmar:</translation>
+        <translation>Antal använda utgående strömmar:</translation>
     </message>
 </context>
 <context>
@@ -14470,7 +14624,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save Chunk Type Order</source>
-        <translation>Spara styckestypsordning</translation>
+        <translation>Spara stycketypernas ordning</translation>
     </message>
     <message>
         <source>Hide Chunk Type</source>
@@ -14482,11 +14636,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Chunk Type Preferences</source>
-        <translation>Styckestypsinställningar</translation>
+        <translation>Inställningar för stycketyper</translation>
     </message>
     <message>
         <source>Go to the chunk type preferences dialog to show or hide other chunk types</source>
-        <translation>Gå till dialogen för styckestypsinställningar för att visa eller dölja andra styckestyper</translation>
+        <translation>Öppna inställningarna för stycketyper för att visa eller dölja andra typer</translation>
     </message>
     <message>
         <source>Show All Registered Chunk Types</source>
@@ -14498,7 +14652,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>SCTP Chunk Statistics: %1 Port1 %2 Port2 %3</source>
-        <translation>SCTP-styckesstatistik: %1 Port1 %2 Port 2 %3</translation>
+        <translation>SCTP-styckestatistik: %1 Port 1 %2 Port 2 %3</translation>
     </message>
 </context>
 <context>
@@ -14513,11 +14667,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save Graph</source>
-        <translation>Spara grafen</translation>
+        <translation>Spara diagrammet</translation>
     </message>
     <message>
         <source>goToPacket</source>
-        <translation>gåTillPaket</translation>
+        <translation>goToPacket</translation>
     </message>
     <message>
         <source>Go to Packet</source>
@@ -14525,7 +14679,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>SCTP Data and Adv. Rec. Window over Time: %1 Port1 %2 Port2 %3</source>
-        <translation>SCTP-data och avancerade inspelningsfönster över tid: %1 Port1 %2 Port 2 %3</translation>
+        <translation>SCTP-data och annonserat mottagningsfönster över tid: %1 Port 1 %2 Port 2 %3</translation>
     </message>
     <message>
         <source>No Data Chunks sent</source>
@@ -14564,7 +14718,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>goToPacket</source>
-        <translation>gåTillPaket</translation>
+        <translation>goToPacket</translation>
     </message>
     <message>
         <source>Go to Packet</source>
@@ -14572,7 +14726,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>SCTP Data and Adv. Rec. Window over Time: %1 Port1 %2 Port2 %3</source>
-        <translation>SCTP-data och avancerade inspelningsfönster över tid: %1 Port1 %2 Port 2 %3</translation>
+        <translation>SCTP-data och annonserat mottagningsfönster över tid: %1 Port 1 %2 Port 2 %3</translation>
     </message>
     <message>
         <source>No Data Chunks sent</source>
@@ -14627,7 +14781,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>goToPacket</source>
-        <translation>gåTillPaket</translation>
+        <translation>goToPacket</translation>
     </message>
     <message>
         <source>Go to Packet</source>
@@ -14635,7 +14789,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>SCTP TSNs and SACKs over Time: %1 Port1 %2 Port2 %3</source>
-        <translation>SCTP TSN:er och SACK:er över tid: %1 Port1 %2 Port 2 %3</translation>
+        <translation>SCTP TSN:er och SACK:er över tid: %1 Port 1 %2 Port 2 %3</translation>
     </message>
     <message>
         <source>No Data Chunks sent</source>
@@ -14647,11 +14801,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Gap Ack</source>
-        <translation>Gap Ack</translation>
+        <translation>Luckkvittens</translation>
     </message>
     <message>
         <source>NR Gap Ack</source>
-        <translation>NR Gap Ack</translation>
+        <translation>NR-luckkvittens</translation>
     </message>
     <message>
         <source>Duplicate Ack</source>
@@ -14691,14 +14845,14 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save Graph As…</source>
-        <translation>Spara grafen som…</translation>
+        <translation>Spara grafen som …</translation>
     </message>
 </context>
 <context>
     <name>ScsiServiceResponseTimeDialog</name>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Select a command and enter a filter if desired, then press Apply.&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;Välj ett kommando och fyll i ett filter om så önskas, tryck sedan Verkställ.&lt;/i&gt;&lt;/small&gt;</translation>
+        <translation>&lt;small&gt;&lt;i&gt;Välj ett kommando och ange vid behov ett filter. Tryck sedan på Verkställ.&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>Command:</source>
@@ -14706,26 +14860,54 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>SCSI Service Response Times</source>
-        <translation>SCSI-tjänstesvarstid</translation>
+        <translation>Svarstider för SCSI-tjänster</translation>
     </message>
 </context>
 <context>
     <name>SearchFrame</name>
     <message>
         <source>Frame</source>
-        <translation>Ram</translation>
+        <translation>Paketnummer</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i infokolumnen i paketlistan (sammanfattningspanel), avkodade paketvisningsetiketter (trädvypanelen) eller den ASCII-konverterade paketdatan (hexvypanelen).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i paketlistans infokolumn, de avkodade fälten i trädvyn eller paketdata som konverterats till ASCII i hexvyn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Packet list</source>
         <translation>Paketlista</translation>
     </message>
     <message>
+        <source>Search the Info column of the packet list (summary pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Packet details</source>
         <translation>Paketdetaljer</translation>
+    </message>
+    <message>
+        <source>Search the decoded packet display labels (tree view pane).</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Packet bytes</source>
@@ -14733,15 +14915,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Alternativ:&lt;/b&gt;</translation>
+        <translation type="vanished">&lt;b&gt;Alternativ:&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter strängar som innehåller smala (UTF-8 och ASCII) eller breda (UTF-16) tecken.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter strängar med smala (UTF-8 och ASCII) eller breda (UTF-16) tecken.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Narrow &amp; Wide</source>
-        <translation>Smal &amp; bred</translation>
+        <translation type="vanished">Smal &amp; bred</translation>
     </message>
     <message>
         <source>Narrow (UTF-8 / ASCII)</source>
@@ -14753,15 +14935,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Skiftlägeskänsligt</translation>
+        <translation type="vanished">Skiftlägeskänsligt</translation>
     </message>
     <message>
         <source>Backwards</source>
-        <translation>Bakåt</translation>
+        <translation type="vanished">Bakåt</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter en följand förekomst i det aktuela paketet före att gå vidare till nästa paket.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter nästa förekomst i det aktuella paketet innan sökningen fortsätter till nästa paket.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Multiple occurrences</source>
@@ -14769,16 +14951,16 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Search the selected packet details tree</source>
-        <translation>Sök i det valda trädet med paketdetaljer</translation>
+        <translation type="vanished">Sök i det valda trädet med paketdetaljer</translation>
     </message>
     <message>
         <source>Find in selected Packet</source>
-        <translation>Sök i valt paket</translation>
+        <translation type="vanished">Sök i valt paket</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter data med användning av visningsfiltersyntax (t.ex. ip.addr==10.1.1.1), en hexadecimal sträng (t.ex. fffffda5), en enkel sträng (t.ex. Min Sträng) eller ett reguljärt uttryck (t.ex. schyss?t).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter data med visningsfiltersyntax (t.ex. ip.addr==10.1.1.1), en hexadecimal sträng (t.ex. fffffda5), en vanlig sträng (t.ex. My String) eller ett reguljärt uttryck (t.ex. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14794,7 +14976,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation>Reguljärt uttryck</translation>
+        <translation type="vanished">Reguljärt uttryck</translation>
     </message>
     <message>
         <source>Find</source>
@@ -14802,11 +14984,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Avbryt</translation>
+        <translation type="vanished">Avbryt</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
-        <translation>Ingen giltig söktyp vald.  Rapportera gärna detta till utvecklingsgruppen.</translation>
+        <translation>Ingen giltig söktyp har valts. Rapportera detta till utvecklarna.</translation>
     </message>
     <message>
         <source>Invalid filter.</source>
@@ -14814,11 +14996,87 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
-        <translation>Sök efter en vanlig textsträng i det aktuella trädet med paketdetaljer (t.ex. Min sträng).</translation>
+        <translation type="vanished">Sök efter en vanlig textsträng i det aktuella trädet med paketdetaljer (t.ex. Min sträng).</translation>
     </message>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
-        <translation>Sök med ett reguljärt uttryck i det aktuella trädet med paketdetaljer (t.ex. colou?r).</translation>
+        <translation type="vanished">Sök med ett reguljärt uttryck i det aktuella trädet med paketdetaljer (t.ex. colou?r).</translation>
+    </message>
+    <message>
+        <source>Search the ASCII-converted packet data (hex view pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a hexadecimal string (e.g. fffffda5).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a plain string (e.g. My String), or a regular expression (e.g. colou?r) when Regular expression is on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Character set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Narrow &amp;&amp; Wide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a subsequent occurrence in the current packet before advancing to the next packet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find in selected packet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the selected packet details tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search in: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a hex value %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a regular expression %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a string %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>That filter doesn&apos;t test anything.</source>
@@ -14826,7 +15084,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>That&apos;s not a valid hex string.</source>
-        <translation>Det är inte en giltig hex-sträng.</translation>
+        <translation>Det är ingen giltig hexsträng.</translation>
     </message>
     <message>
         <source>You didn&apos;t specify any text for which to search.</source>
@@ -14834,11 +15092,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>No valid character set selected. Please report this to the development team.</source>
-        <translation>Ingen giltig teckenuppsättning vald.  Rapportera gärna detta till utvecklingsgruppen.</translation>
+        <translation>Ingen giltig teckenuppsättning har valts. Rapportera detta till utvecklarna.</translation>
     </message>
     <message>
         <source>No valid search area selected. Please report this to the development team.</source>
-        <translation>Ingen giltig areatyp vald.  Rapportera gärna detta till utvecklingsgruppen.</translation>
+        <translation>Inget giltigt sökområde har valts. Rapportera detta till utvecklarna.</translation>
     </message>
     <message>
         <source>Searching for %1…</source>
@@ -14850,15 +15108,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>No packet contained that string in its Info column.</source>
-        <translation>Inget paket innehöll den strängen i sin info-kolumn.</translation>
+        <translation>Inget paket innehöll den strängen i sin infokolumn.</translation>
     </message>
     <message>
         <source>No packet contained that string in its dissected display.</source>
-        <translation>Inget paket innehöll den strängen i sin dissekerade visning.</translation>
+        <translation>Inget paket innehöll den strängen i de avkodade paketdetaljerna.</translation>
     </message>
     <message>
         <source>No packet contained that string in its converted data.</source>
-        <translation>Inget paket innehöll dessa byte i sina konverterade data.</translation>
+        <translation>Inget paket innehöll den strängen i sina konverterade data.</translation>
     </message>
     <message>
         <source>No packet matched that filter.</source>
@@ -14866,42 +15124,34 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation>Hittades inte</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 av %2</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
+        <translation>%1 av %2</translation>
     </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
         <translation>Sök i paket har endast stöd för sträng- och reguljäruttryckssökning.</translation>
     </message>
     <message>
-        <source>[no matches] %1</source>
-        <translation type="vanished">[inga träffar] %1</translation>
-    </message>
-    <message>
-        <source>No %1 found.</source>
-        <translation type="vanished">Ingen %1 hittades.</translation>
-    </message>
-    <message>
-        <source>[%1 of %2]</source>
-        <translation type="vanished">[%1 av %2]</translation>
+        <source>Invalid regular expression: %1</source>
+        <translation type="unfinished">Ogiltigt reguljärt uttryck: %1</translation>
     </message>
     <message>
         <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
-        <translation>Sök efter en vanlig textsträng/ett tecken i det aktuella trädet med paketdetaljer (t.ex. ”flag” eller ”f”).</translation>
+        <translation type="vanished">Sök efter en vanlig textsträng/ett tecken i det aktuella trädet med paketdetaljer (t.ex. ”flag” eller ”f”).</translation>
     </message>
     <message>
         <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation>Sök med ett reguljärt uttryck i det aktuella trädet med paketdetaljer (t.ex. ”d”).</translation>
+        <translation type="vanished">Sök med ett reguljärt uttryck i det aktuella trädet med paketdetaljer (t.ex. ”d”).</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation>
+            <numerusform>%n träff</numerusform>
+            <numerusform>%n träffar</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -14958,7 +15208,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save Graph As…</source>
-        <translation>Spara grafen som…</translation>
+        <translation>Spara grafen som …</translation>
     </message>
     <message>
         <source>Flow</source>
@@ -15013,7 +15263,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
 &lt;/body&gt;&lt;/html&gt;</oldsource>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;
 
-&lt;h3&gt;Värdefulla och fantastiska tidssparande tangentbordsgenvägar&lt;/h3&gt;
+&lt;h3&gt;Tidsbesparande tangentbordsgenvägar&lt;/h3&gt;
 &lt;table&gt;&lt;tbody&gt;
 
 &lt;tr&gt;&lt;th&gt;+&lt;/th&gt;&lt;td&gt;Zooma in&lt;/td&gt;&lt;/th&gt;
@@ -15058,7 +15308,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Any</source>
-        <translation>Godtycklig</translation>
+        <translation>Alla</translation>
     </message>
     <message>
         <source>Network</source>
@@ -15094,7 +15344,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Export diagram</source>
-        <translation>Exportdiagram</translation>
+        <translation>Exportera diagram</translation>
     </message>
     <message>
         <source>Zoom In</source>
@@ -15280,7 +15530,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>ShortcutListModel</name>
     <message>
         <source>Display Filter Input</source>
-        <translation>Visningsfilterindata</translation>
+        <translation>Inmatningsfält för visningsfilter</translation>
     </message>
     <message>
         <source>Jump to display filter input box</source>
@@ -15303,7 +15553,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>ShowPacketBytesDialog</name>
     <message>
         <source>Show Packet Bytes</source>
-        <translation>Visa paketbyte</translation>
+        <translation>Visa paketets byte</translation>
     </message>
     <message>
         <source>Hint.</source>
@@ -15327,15 +15577,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Find:</source>
-        <translation>Sök:</translation>
+        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Case sensitive</source>
-        <translation>Skiftlägeskänsligt</translation>
+        <translation type="vanished">Skiftlägeskänsligt</translation>
     </message>
     <message>
         <source>Find &amp;Next</source>
-        <translation>Sök &amp;nästa</translation>
+        <translation type="vanished">Sök &amp;nästa</translation>
     </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
@@ -15414,7 +15664,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>UTF-8 Unescaped</source>
-        <translation>UTF-8 utan escape-sekvenser</translation>
+        <translation>UTF-8 utan sekvenser</translation>
     </message>
     <message>
         <source>YAML</source>
@@ -15457,7 +15707,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Regex Find:</source>
-        <translation>Reguttr-sök:</translation>
+        <translation type="vanished">Reguttr-sök:</translation>
     </message>
 </context>
 <context>
@@ -15547,7 +15797,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Error saving file %1</source>
-        <translation>Fel när filen %1 sparades</translation>
+        <translation>Det gick inte att spara filen %1</translation>
     </message>
 </context>
 <context>
@@ -15587,12 +15837,16 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
         <translation>Dialog</translation>
     </message>
     <message>
+        <source>Search protocols and fields</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i listan av fältnamn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i listan av fältnamn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Search:</source>
-        <translation>Sök:</translation>
+        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -15698,7 +15952,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>zooms</source>
-        <translation>zoomningar</translation>
+        <translation>zoomar</translation>
     </message>
     <message>
         <source>Sampling Method</source>
@@ -15734,7 +15988,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Goodput</source>
-        <translation>Dataflöde</translation>
+        <translation>Nyttodataflöde</translation>
     </message>
     <message>
         <source>Display graph of Receive Window Size vs Time</source>
@@ -15742,7 +15996,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Rcv Win</source>
-        <translation>Mott.fnst</translation>
+        <translation>Mottagningsfönster</translation>
     </message>
     <message>
         <source>Display graph of Outstanding Bytes vs Time</source>
@@ -15750,7 +16004,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Bytes Out</source>
-        <translation>Byte ute</translation>
+        <translation>Utestående byte</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Reset the graph to its initial state.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -15902,7 +16156,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Toggle mouse drag / zoom behavior</source>
-        <translation>Växla musbeteende mellan dra/zooma</translation>
+        <translation>Växla mellan att dra och zooma med musen</translation>
     </message>
     <message>
         <source>Z</source>
@@ -15930,11 +16184,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Capture / Session Time Origin</source>
-        <translation>Ursprungstid för fångst/session</translation>
+        <translation>Tidsreferens för fångst/session</translation>
     </message>
     <message>
         <source>Toggle capture / session time origin</source>
-        <translation>Växla mellan fångst/session som ursprungstid</translation>
+        <translation>Växla tidsreferens mellan fångst och session</translation>
     </message>
     <message>
         <source>T</source>
@@ -15942,11 +16196,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Axis SI Units</source>
-        <translation>Axelns SI-enheter</translation>
+        <translation>Axlar med SI-enheter</translation>
     </message>
     <message>
         <source>Toggle axis SI units</source>
-        <translation>Växla SI-enheter för axel</translation>
+        <translation>Växla SI-enheter för axlarna</translation>
     </message>
     <message>
         <source>U</source>
@@ -15958,7 +16212,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Toggle crosshairs</source>
-        <translation>Byt hårkors</translation>
+        <translation>Visa/dölj hårkorset</translation>
     </message>
     <message>
         <source>Space</source>
@@ -15966,11 +16220,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Round Trip Time</source>
-        <translation>Rundturstid</translation>
+        <translation>Tur- och returtid</translation>
     </message>
     <message>
         <source>Switch to the Round Trip Time graph</source>
-        <translation>Byt till grafen för rundturstid</translation>
+        <translation>Byt till diagrammet för tur- och returtid</translation>
     </message>
     <message>
         <source>1</source>
@@ -16078,7 +16332,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Switch to the Stevens-style Time / Sequence graph</source>
-        <translation>Byt till grafen för tid/sekvens i Stevens stil</translation>
+        <translation>Byt till diagrammet för tid/sekvens i Stevens stil</translation>
     </message>
     <message>
         <source>3</source>
@@ -16102,7 +16356,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Switch to the tcptrace-style Time / Sequence graph</source>
-        <translation>Byt till grafen för tid/sekvens i tcptraces stil</translation>
+        <translation>Byt till diagrammet för tid/sekvens i tcptraces stil</translation>
     </message>
     <message>
         <source>4</source>
@@ -16210,7 +16464,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save As…</source>
-        <translation>Spara som…</translation>
+        <translation>Spara som …</translation>
     </message>
     <message>
         <source>No Capture Data</source>
@@ -16234,7 +16488,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source> (%1 Segment MA)</source>
-        <translation> (%1 segment GM)</translation>
+        <translation> (%1-segments GM)</translation>
     </message>
     <message>
         <source> [not enough data]</source>
@@ -16270,7 +16524,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>%1 %2 (%3s len %4 seq %5 ack %6 win %7)</source>
-        <translation>%1 %2 (%3s lng %4 skv %5 bkr %6 fön %7)</translation>
+        <translation>%1 %2 (%3 s längd %4 sekv %5 kvitt %6 fönster %7)</translation>
     </message>
     <message>
         <source>Click to select packet</source>
@@ -16286,7 +16540,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Unable to select range.</source>
-        <translation>Kan inte välja intervallet.</translation>
+        <translation>Det går inte att välja intervallet.</translation>
     </message>
     <message>
         <source>Click to select a portion of the graph.</source>
@@ -16310,7 +16564,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save Graph As…</source>
-        <translation>Spara grafen som…</translation>
+        <translation>Spara grafen som …</translation>
     </message>
 </context>
 <context>
@@ -16329,19 +16583,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Run an application with the SSLKEYLOGFILE environment variable set to the file specified by the TLS key log filename preference. This enables TLS decryption in Wireshark. Set the key log file and start the capture before launching the application to ensure that the initial TLS handshakes are captured.</source>
-        <translation>Kör ett program med miljövariabeln SSLKEYLOGFILE satt till filen som angetts av inställningen för filnamn för TLS-nyckelloggen. Detta möjliggör TLS-dekryptering i Wireshark. Sätt nyckelloggfilen och starta fångsten före programmet körs för att säkerställa att den initiala TLS-handskakningen fångas.</translation>
+        <translation>Kör ett program med miljövariabeln SSLKEYLOGFILE satt till den fil som anges i inställningen för TLS-nyckelloggens filnamn. Det gör att Wireshark kan dekryptera TLS. Ange nyckelloggfilen och starta fångsten innan du startar programmet så att de första TLS-handskakningarna fångas.</translation>
     </message>
     <message>
         <source>&lt;span style=&quot; font-size:small;&quot;&gt;Firefox and Chrome are known to work. If your desired browser is currently running, close it first before launching it below. Command line options are supported.&lt;/span&gt;</source>
-        <translation>&lt;span style=&quot; font-size:small;&quot;&gt;Det är känt att Firefox och Chrome fungerar. Om den önskade bläddraren kör för närvarande, stäng den först före den startas nedan. Kommandoradsflaggor stödjs.&lt;/span&gt;</translation>
+        <translation>&lt;span style=&quot; font-size:small;&quot;&gt;Firefox och Chrome är kända för att fungera. Om webbläsaren du vill använda redan körs måste du stänga den innan du startar den härifrån. Kommandoradsalternativ stöds.&lt;/span&gt;</translation>
     </message>
     <message>
         <source>TLS (Pre)-Master-Secret log file path (tls.keylog_file)</source>
-        <translation>TLS (Pre)-Master-Hemlighetens loggfilsökväg (tls.keylog_file)</translation>
+        <translation>Sökväg till loggfilen för TLS huvudhemlighet och förhuvudhemlighet (tls.keylog_file)</translation>
     </message>
     <message>
         <source>&lt;span style=&quot; font-size:small;&quot;&gt;TLS session secrets will be logged to this file. If you change this field, hit the Save button to update the TLS protocol preferences.&lt;/span&gt;</source>
-        <translation>&lt;span style=&quot; font-size:small;&quot;&gt;TLS-sessionshemligheter kommer loggas till denna fil. Om du ändrar detta fält, tryck på Spara-knappen för att uppdatera inställningarna för TLS-protokollet.&lt;/span&gt;</translation>
+        <translation>&lt;span style=&quot; font-size:small;&quot;&gt;TLS-sessionernas hemligheter loggas i den här filen. Om du ändrar fältet klickar du på Spara för att uppdatera TLS-inställningarna.&lt;/span&gt;</translation>
     </message>
     <message>
         <source>Launch application with SSLKEYLOGFILE</source>
@@ -16368,7 +16622,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <name>TaggingRulesDialog</name>
     <message>
         <source>Dialog</source>
-        <translation>Dialogruta</translation>
+        <translation>Dialog</translation>
     </message>
     <message>
         <source>Follow Link:</source>
@@ -16376,15 +16630,15 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>How to open a tag link in the packet list.</source>
-        <translation>Hur en tagglänk öppnas i paketlistan.</translation>
+        <translation>Hur en tagglänk i paketlistan öppnas.</translation>
     </message>
     <message>
         <source>Ctrl+Shift+Click</source>
-        <translation>Ctrl+Shift+Click</translation>
+        <translation>Ctrl+Skift+Klick</translation>
     </message>
     <message>
         <source>Click</source>
-        <translation>Klicka</translation>
+        <translation>Klick</translation>
     </message>
     <message>
         <source>Right-click only</source>
@@ -16440,7 +16694,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;A hint.&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;En ledtråd.&lt;/i&gt;&lt;/small&gt;</translation>
+        <translation>&lt;small&gt;&lt;i&gt;Ett tips.&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>Add a new tagging rule.</source>
@@ -16468,19 +16722,19 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Shift+Command+Click</source>
-        <translation>Shift+Command+Click</translation>
+        <translation>Skift+Kommando+Klick</translation>
     </message>
     <message>
         <source>Import…</source>
-        <translation>Importera…</translation>
+        <translation>Importera …</translation>
     </message>
     <message>
         <source>Select a file and add its rules to the end of the list.</source>
-        <translation>Välj en fil och lägg till dess regler längst ned i listan.</translation>
+        <translation>Välj en fil och lägg till dess regler sist i listan.</translation>
     </message>
     <message>
         <source>Export…</source>
-        <translation>Exportera…</translation>
+        <translation>Exportera …</translation>
     </message>
     <message>
         <source>Save rules to a file.</source>
@@ -16542,7 +16796,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Item</source>
-        <translation>Artikel</translation>
+        <translation>Objekt</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;A hint.&lt;/i&gt;&lt;/small&gt;</source>
@@ -16554,7 +16808,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Regenerate statistics using this display filter</source>
-        <translation>Generera om statistiken med detta visningsfilter</translation>
+        <translation>Skapa om statistiken med detta visningsfilter</translation>
     </message>
     <message>
         <source>Apply</source>
@@ -16575,7 +16829,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Save the displayed data in various formats</source>
-        <translation>Spara den visade datan i diverse format</translation>
+        <translation>Spara visade data i olika format</translation>
     </message>
     <message>
         <source>Collapse All</source>
@@ -16608,7 +16862,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Frame Number</source>
-        <translation>Ramnummer</translation>
+        <translation>Paketnummer</translation>
     </message>
     <message>
         <source>Duplication Total</source>
@@ -16616,7 +16870,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Frame List</source>
-        <translation>Ramlista</translation>
+        <translation>Paketlista</translation>
     </message>
     <message>
         <source>Info</source>
@@ -16631,6 +16885,38 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>TextFinder</name>
     <message>
         <source>Invalid regular expression: %1</source>
+        <translation>Ogiltigt reguljärt uttryck: %1</translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match whole word</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation type="unfinished">Sök</translation>
+    </message>
+    <message>
+        <source>Find the previous match (Shift+Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find the next match (Enter)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find next</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -16638,17 +16924,17 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>TextMatchCount</name>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation>Hittades inte</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 av %2</translation>
+        <translation>%1 av %2</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n träff</numerusform>
+            <numerusform>%n träffar</numerusform>
         </translation>
     </message>
 </context>
@@ -16668,7 +16954,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Value (Light)</source>
-        <translation>Värde (ljust)</translation>
+        <translation>Värde (ljust tema)</translation>
     </message>
     <message>
         <source>State</source>
@@ -16692,7 +16978,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Use Auto</source>
-        <translation>Använd automatiskt</translation>
+        <translation>Använd automatisk färg</translation>
     </message>
     <message>
         <source>Add Color</source>
@@ -16704,7 +16990,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Graph color cycle. No backfill from the default theme.</source>
-        <translation>Diagrammets färgcykel. Färger från standardtemat fylls inte på i efterhand.</translation>
+        <translation>Färgcykel för diagram. Saknade färger hämtas inte från standardtemat.</translation>
     </message>
     <message>
         <source>color %1</source>
@@ -16716,11 +17002,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Derived (read-only)</source>
-        <translation>Härledd (skrivskyddad)</translation>
+        <translation>Härlett (skrivskyddat)</translation>
     </message>
     <message>
         <source>Value (Dark)</source>
-        <translation>Värde (mörkt)</translation>
+        <translation>Värde (mörkt tema)</translation>
     </message>
     <message>
         <source>edited</source>
@@ -16732,11 +17018,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>required</source>
-        <translation>krävs</translation>
+        <translation>obligatorisk</translation>
     </message>
     <message>
         <source>Derived, read-only. Source: %1. Not stored in theme files.</source>
-        <translation>Härledd, skrivskyddad. Källa: %1. Lagras inte i temafiler.</translation>
+        <translation>Härlett och skrivskyddat. Källa: %1. Sparas inte i temafiler.</translation>
     </message>
     <message>
         <source> Right-click the row to go to a source color.</source>
@@ -16744,7 +17030,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>changed by another color</source>
-        <translation>ändrad av en annan färg</translation>
+        <translation>Ändrad av en annan färg</translation>
     </message>
     <message>
         <source>Affects: %1.</source>
@@ -16752,7 +17038,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is not a color. Use #rrggbb.</source>
-        <translation>&quot;%1&quot; är ingen färg. Använd #rrggbb.</translation>
+        <translation>”%1” är inte ett färgvärde. Använd #rrggbb.</translation>
     </message>
     <message>
         <source>Revert to the saved value</source>
@@ -16760,7 +17046,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Remove this color; the saved theme does not set it</source>
-        <translation>Ta bort den här färgen; det sparade temat ställer inte in den</translation>
+        <translation>Ta bort den här färgen; det sparade temat anger ingen färg för den</translation>
     </message>
     <message>
         <source>No source color</source>
@@ -16768,7 +17054,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>%1 (derived)</source>
-        <translation>%1 (härledd)</translation>
+        <translation>%1 (härlett)</translation>
     </message>
     <message>
         <source>Go to %1</source>
@@ -16776,15 +17062,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Also uses %1</source>
-        <translation>Använder också %1</translation>
+        <translation>Används även av %1</translation>
     </message>
     <message>
         <source>Revert Color</source>
-        <translation>Återställ färg</translation>
+        <translation>Återställ färgen</translation>
     </message>
     <message>
         <source>auto %1</source>
-        <translation>automatiskt %1</translation>
+        <translation>automatiskt värde: %1</translation>
     </message>
     <message>
         <source>auto row background</source>
@@ -16867,7 +17153,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>The inspector reports any widget in this application under the cursor — including child dialogs. Widgets that belong to this debug window are skipped so the last hovered target stays pinned. Hold Alt+Shift and click any widget to pin it: this turns off tracking and locks the readout onto that widget (re-check the box above to resume). Note: on macOS, tool windows are hidden whenever another application has focus, so tracking pauses until Wireshark is frontmost again.</source>
-        <translation>Inspektören rapporterar varje komponent i programmet under markören, även underordnade dialogrutor. Komponenter som hör till det här felsökningsfönstret hoppas över, så att det senast hovrade målet förblir fäst. Håll ned Alt+Skift och klicka på en komponent för att fästa den: detta stänger av följningen och låser utdata till komponenten (markera rutan ovan igen för att återuppta). Observera: på macOS döljs verktygsfönster när ett annat program har fokus, så följningen pausas tills Wireshark åter är längst fram.</translation>
+        <translation>Inspektören visar alla komponenter i programmet under pekaren, även underordnade dialogrutor. Komponenter i det här felsökningsfönstret hoppas över så att den senast utpekade komponenten förblir vald. Håll ned Alt+Skift och klicka på en komponent för att fästa den: följningen stängs då av och visningen låses till komponenten (markera rutan ovan igen för att återuppta följningen). Observera att verktygsfönster i macOS döljs när ett annat program har fokus. Följningen pausas därför tills Wireshark är aktivt igen.</translation>
     </message>
     <message>
         <source>Cursor (global):</source>
@@ -16959,15 +17245,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>maximized</source>
-        <translation>maximerat</translation>
+        <translation>maximerad</translation>
     </message>
     <message>
         <source>minimized</source>
-        <translation>minimerat</translation>
+        <translation>minimerad</translation>
     </message>
     <message>
         <source>fullscreen</source>
-        <translation>helskärm</translation>
+        <translation>helskärmsläge</translation>
     </message>
     <message>
         <source>active</source>
@@ -17002,11 +17288,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Bundled themes cannot be modified. Changes are saved as a new personal theme.</source>
-        <translation>Medföljande teman kan inte ändras. Ändringar sparas som ett nytt personligt tema.</translation>
+        <translation>Inbyggda teman kan inte ändras. Ändringar sparas som ett nytt personligt tema.</translation>
     </message>
     <message>
         <source>New…</source>
-        <translation>Nytt…</translation>
+        <translation>Ny…</translation>
     </message>
     <message>
         <source>Copy…</source>
@@ -17042,7 +17328,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Author:</source>
-        <translation>Upphovsperson:</translation>
+        <translation>Författare:</translation>
     </message>
     <message>
         <source>Description:</source>
@@ -17074,7 +17360,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Default values use the platform fonts and are not written to the file, so the theme stays portable.</source>
-        <translation>Standardvärden använder plattformens teckensnitt och skrivs inte till filen, så temat kan användas på andra system.</translation>
+        <translation>Standardvärdena använder plattformens teckensnitt och sparas inte i filen, så att temat kan användas på andra plattformar.</translation>
     </message>
     <message>
         <source>Family:</source>
@@ -17094,7 +17380,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Example GIF query packets have jumbo window sizes 0123456789</source>
-        <translation>Exempel på GIF-frågepaket har jättestora fönsterstorlekar 0123456789</translation>
+        <translation>Exempel på GIF-förfrågningspaket har mycket stora fönster 0123456789</translation>
     </message>
     <message>
         <source>Code</source>
@@ -17122,7 +17408,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Packet List</source>
-        <translation>Paketslista</translation>
+        <translation>Paketlista</translation>
     </message>
     <message>
         <source>Help</source>
@@ -17146,7 +17432,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>%1 Copy</source>
-        <translation>%1-kopia</translation>
+        <translation>%1 kopia</translation>
     </message>
     <message>
         <source>Copy Theme</source>
@@ -17178,7 +17464,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>%1 (bundled)</source>
-        <translation>%1 (medföljer)</translation>
+        <translation>%1 (inbyggt)</translation>
     </message>
     <message>
         <source>Import Theme</source>
@@ -17186,11 +17472,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; could not be imported.</source>
-        <translation>Kunde inte importera &quot;%1&quot;.</translation>
+        <translation>”%1” kunde inte importeras.</translation>
     </message>
     <message>
         <source>Your monospace font preference on the Fonts page (%1) overrides the theme&apos;s monospace font, so this setting only applies where that preference is not set. The Packet List sample shows the theme&apos;s font, the Lua Code sample your preference.</source>
-        <translation>Din inställning för teckensnitt med fast bredd på sidan Teckensnitt (%1) åsidosätter temats teckensnitt med fast bredd. Den här inställningen gäller därför bara när den inställningen inte är gjord. Exemplet Paketslista visar temats teckensnitt och Lua-kodsexemplet din inställning.</translation>
+        <translation>Ditt val av teckensnitt med fast breddsteg på sidan Teckensnitt (%1) åsidosätter temats val. Temats teckensnitt används där du inte har gjort ett eget val. Exemplet Paketlista visar temats teckensnitt och exemplet Lua-kod visar ditt val.</translation>
     </message>
     <message>
         <source>Lua Code</source>
@@ -17202,11 +17488,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Bundled</source>
-        <translation>Medföljer</translation>
+        <translation>Inbyggt</translation>
     </message>
     <message>
         <source>Personal</source>
-        <translation>Personliga</translation>
+        <translation>Personligt</translation>
     </message>
     <message>
         <source>No personal themes yet</source>
@@ -17214,11 +17500,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>The theme &quot;%1&quot; could not be loaded.</source>
-        <translation>Kunde inte läsa in temat &quot;%1&quot;.</translation>
+        <translation>Temat ”%1” kunde inte läsas in.</translation>
     </message>
     <message>
         <source>Bundled with Wireshark, read-only</source>
-        <translation>Medföljer Wireshark, skrivskyddat</translation>
+        <translation>Ingår i Wireshark, skrivskyddat</translation>
     </message>
     <message>
         <source>Personal theme, %1.jsonc</source>
@@ -17226,11 +17512,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>The theme &quot;%1&quot; has unsaved changes.</source>
-        <translation>Temat &quot;%1&quot; har osparade ändringar.</translation>
+        <translation>Temat ”%1” har osparade ändringar.</translation>
     </message>
     <message>
         <source>Platform default</source>
-        <translation>Plattformens standard</translation>
+        <translation>Plattformens standardvärde</translation>
     </message>
     <message>
         <source>%1 (not installed)</source>
@@ -17246,15 +17532,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Revert Font</source>
-        <translation>Återställ teckensnitt</translation>
+        <translation>Återställ teckensnittet</translation>
     </message>
     <message>
         <source>Regular font</source>
-        <translation>Proportionellt teckensnitt</translation>
+        <translation>Normalt teckensnitt</translation>
     </message>
     <message>
         <source>Monospace font</source>
-        <translation>Teckensnitt med fast bredd</translation>
+        <translation>Teckensnitt med fast breddsteg</translation>
     </message>
     <message>
         <source>Saved file</source>
@@ -17266,39 +17552,39 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Not valid: %1 is not a color. The theme cannot be saved.</source>
-        <translation>Ogiltigt: %1 är ingen färg. Temat kan inte sparas.</translation>
+        <translation>Ogiltigt: %1 är inte en färg. Temat kan inte sparas.</translation>
     </message>
     <message>
         <source>Not valid: %1 is required. The theme cannot be saved.</source>
-        <translation>Ogiltigt: %1 krävs. Temat kan inte sparas.</translation>
+        <translation>Ogiltigt: %1 är obligatoriskt. Temat kan inte sparas.</translation>
     </message>
     <message>
         <source>Not valid: the file does not read back unchanged. The theme cannot be saved.</source>
-        <translation>Ogiltigt: filen kan inte läsas in oförändrad. Temat kan inte sparas.</translation>
+        <translation>Ogiltigt: filen kunde inte läsas tillbaka oförändrad. Temat kan inte sparas.</translation>
     </message>
     <message>
         <source>Valid. Parses with the theme parser and reads back unchanged.</source>
-        <translation>Giltigt. Tolkas av temaparsaren och läses in oförändrat.</translation>
+        <translation>Giltigt. Temat kan tolkas och läsas tillbaka oförändrat.</translation>
     </message>
     <message>
         <source>1 color is not valid. Fix it to save.</source>
-        <translation>1 färg är ogiltig. Rätta den för att kunna spara.</translation>
+        <translation>En färg är ogiltig. Korrigera den för att spara.</translation>
     </message>
     <message>
         <source>%1 colors are not valid. Fix them to save.</source>
-        <translation>%1 färger är ogiltiga. Rätta dem för att kunna spara.</translation>
+        <translation>%1 färger är ogiltiga. Korrigera dem för att spara.</translation>
     </message>
     <message>
         <source>%1 edited, %2 changed as a consequence. Not saved.</source>
-        <translation>%1 redigerad, %2 ändrad som följd. Inte sparad.</translation>
+        <translation>%1 redigerades och %2 ändrades som följd. Inget har sparats.</translation>
     </message>
     <message>
         <source>Loaded with problems. Saving rewrites the file without the invalid entries.</source>
-        <translation>Lästes in med problem. Vid sparande skrivs filen om utan de ogiltiga posterna.</translation>
+        <translation>Inläst med problem. Vid en ny sparning skrivs filen om utan de ogiltiga posterna.</translation>
     </message>
     <message>
         <source>Bundled theme, no changes.</source>
-        <translation>Medföljande tema, inga ändringar.</translation>
+        <translation>Inbyggt tema, inga ändringar.</translation>
     </message>
     <message>
         <source>No unsaved changes.</source>
@@ -17306,7 +17592,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Save As…</source>
-        <translation>Spara som…</translation>
+        <translation>Spara som …</translation>
     </message>
     <message>
         <source>Save the theme first.</source>
@@ -17318,11 +17604,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Links have no color of their own; they follow %1.</source>
-        <translation>Länkar har ingen egen färg, utan följer %1.</translation>
+        <translation>Länkar har ingen egen färg; de följer %1.</translation>
     </message>
     <message>
         <source>Cleared the color filter to show %1.</source>
-        <translation>Rensade färgfiltret för att visa %1.</translation>
+        <translation>Färgfiltret rensades för att visa %1.</translation>
     </message>
     <message>
         <source>Not a theme color</source>
@@ -17336,7 +17622,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (links follow it) · %2</source>
         <extracomment>Tooltip over a Theme Designer sample: color name, then the part it paints.</extracomment>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (länkar använder den) · %2</translation>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (länkar följer den) · %2</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; · %2</source>
@@ -17344,7 +17630,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Click to select it in Colors. Right-click for all colors here.</source>
-        <translation>Klicka för att välja den i Färger. Högerklicka för alla färger här.</translation>
+        <translation>Klicka för att markera färgen under Färger. Högerklicka för att visa alla färger här.</translation>
     </message>
     <message>
         <source>The personal themes folder is not available, so the theme cannot be saved.</source>
@@ -17352,7 +17638,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is the name of a bundled theme, so the theme cannot be saved under it.</source>
-        <translation>&quot;%1&quot; är namnet på ett medföljande tema, så temat kan inte sparas med det namnet.</translation>
+        <translation>”%1” är namnet på ett inbyggt tema, så temat kan inte sparas med det namnet.</translation>
     </message>
     <message>
         <source>The theme does not read back unchanged, so it was not saved.</source>
@@ -17360,7 +17646,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>The theme could not be saved to %1: %2</source>
-        <translation>Temat kunde inte sparas till %1: %2</translation>
+        <translation>Temat kunde inte sparas i %1: %2</translation>
     </message>
     <message>
         <source>The saved file %1 does not load as a theme.</source>
@@ -17368,7 +17654,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>The theme has changes that cannot be saved. Fix or revert them before renaming it.</source>
-        <translation>Temat har ändringar som inte kan sparas. Rätta eller återställ dem innan du byter namn på det.</translation>
+        <translation>Temat har ändringar som inte kan sparas. Åtgärda eller återställ dem innan du byter namn på det.</translation>
     </message>
     <message>
         <source>The theme was saved as %1, but the old file %2 could not be removed.</source>
@@ -17376,11 +17662,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Delete the theme &quot;%1&quot;?</source>
-        <translation>Ta bort temat &quot;%1&quot;?</translation>
+        <translation>Ta bort temat ”%1”?</translation>
     </message>
     <message>
         <source>The file %1 is removed. This cannot be undone.</source>
-        <translation>Filen %1 tas bort. Detta kan inte ångras.</translation>
+        <translation>Filen %1 tas bort. Det går inte att ångra.</translation>
     </message>
     <message>
         <source>The file %1 could not be removed.</source>
@@ -17400,19 +17686,19 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>The file is not a theme.</source>
-        <translation>Filen är inte ett tema.</translation>
+        <translation>Filen är inte en temafil.</translation>
     </message>
     <message>
         <source>Imported.</source>
-        <translation>Importerades.</translation>
+        <translation>Importerad.</translation>
     </message>
     <message>
         <source>Imported with 1 note.</source>
-        <translation>Importerades med 1 anmärkning.</translation>
+        <translation>Importerad med 1 anmärkning.</translation>
     </message>
     <message>
         <source>Imported with %1 notes.</source>
-        <translation>Importerades med %1 anmärkningar.</translation>
+        <translation>Importerad med %1 anmärkningar.</translation>
     </message>
     <message>
         <source>Export Theme</source>
@@ -17427,7 +17713,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>ThemeImportErrorDialog</name>
     <message>
         <source>Nothing was copied to your personal themes. Imported files are limited in size and may only contain meta data, colors and fonts.</source>
-        <translation>Inget kopierades till dina personliga teman. Importerade filer har en storleksgräns och får endast innehålla metadata, färger och typsnitt.</translation>
+        <translation>Ingenting kopierades till dina personliga teman. Importerade filer har en storleksgräns och får bara innehålla metadata, färger och teckensnitt.</translation>
     </message>
 </context>
 <context>
@@ -17441,7 +17727,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>ThemeManager</name>
     <message>
         <source>Theme &quot;%1&quot; not found.</source>
-        <translation>Temat &quot;%1&quot; hittades inte.</translation>
+        <translation>Temat ”%1” hittades inte.</translation>
     </message>
 </context>
 <context>
@@ -17464,14 +17750,14 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>The file name is made from the name. A name already used by a bundled or personal theme gets a number appended.</source>
-        <translation>Filnamnet skapas från namnet. Ett namn som redan används av ett medföljande eller personligt tema får ett nummer tillagt.</translation>
+        <translation>Filnamnet skapas utifrån namnet. Om ett inbyggt eller personligt tema redan har samma namn läggs ett nummer till.</translation>
     </message>
 </context>
 <context>
     <name>ThemeParser</name>
     <message>
         <source>Could not open &quot;%1&quot;.</source>
-        <translation>Kunde inte öppna &quot;%1&quot;.</translation>
+        <translation>Det gick inte att öppna ”%1”.</translation>
     </message>
     <message>
         <source>Line %1, column %2: %3</source>
@@ -17479,11 +17765,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>missing required section &quot;%1&quot;</source>
-        <translation>obligatoriskt avsnitt &quot;%1&quot; saknas</translation>
+        <translation>obligatoriskt avsnitt ”%1” saknas</translation>
     </message>
     <message>
         <source>unknown section &quot;%1&quot;.</source>
-        <translation>okänt avsnitt &quot;%1&quot;.</translation>
+        <translation>okänt avsnitt ”%1”.</translation>
     </message>
     <message>
         <source>Line %1: %2</source>
@@ -17491,11 +17777,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>%1.%2: &quot;%3&quot; is not a color.</source>
-        <translation>%1.%2: &quot;%3&quot; är inte en färg.</translation>
+        <translation>%1.%2: ”%3” är inte en färg.</translation>
     </message>
     <message>
         <source>%1: only one side set, the other side uses the same value.</source>
-        <translation>%1: endast en sida är angiven, den andra sidan använder samma värde.</translation>
+        <translation>%1: endast den ena sidan är angiven. Den andra får samma värde.</translation>
     </message>
     <message>
         <source>%1.%2: not a color pair.</source>
@@ -17503,11 +17789,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>%1.%2: unknown color, skipped.</source>
-        <translation>%1.%2: okänd färg, hoppades över.</translation>
+        <translation>%1.%2: okänd färg, ignoreras.</translation>
     </message>
     <message>
         <source>%1: missing required color &quot;%2&quot;.</source>
-        <translation>%1: obligatorisk färg &quot;%2&quot; saknas.</translation>
+        <translation>%1: den obligatoriska färgen ”%2” saknas.</translation>
     </message>
 </context>
 <context>
@@ -17522,7 +17808,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Border</source>
-        <translation>Kantlinje</translation>
+        <translation>Kant</translation>
     </message>
     <message>
         <source>Background</source>
@@ -17530,7 +17816,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Save Theme Preview</source>
-        <translation>Spara förhandsvisning av tema</translation>
+        <translation>Spara temaförhandsvisning</translation>
     </message>
     <message>
         <source>PNG Image (*.png)</source>
@@ -17538,7 +17824,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Could not write the image to &quot;%1&quot;.</source>
-        <translation>Kunde inte skriva bilden till &quot;%1&quot;.</translation>
+        <translation>Det gick inte att skriva bilden till ”%1”.</translation>
     </message>
 </context>
 <context>
@@ -17600,19 +17886,19 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>ThemeTokenHandler</name>
     <message>
         <source>accent.info at 40% opacity</source>
-        <translation>accent.info vid 40 % opacitet</translation>
+        <translation>accent.info med 40 % opacitet</translation>
     </message>
     <message>
         <source>accent.success at 40% opacity</source>
-        <translation>accent.success vid 40 % opacitet</translation>
+        <translation>accent.success med 40 % opacitet</translation>
     </message>
     <message>
         <source>accent.warning at 40% opacity</source>
-        <translation>accent.warning vid 40 % opacitet</translation>
+        <translation>accent.warning med 40 % opacitet</translation>
     </message>
     <message>
         <source>accent.error at 40% opacity</source>
-        <translation>accent.error vid 40 % opacitet</translation>
+        <translation>accent.error med 40 % opacitet</translation>
     </message>
     <message>
         <source>black or white on expert.comment</source>
@@ -17640,15 +17926,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>black or white on packets.selection, kept readable on it</source>
-        <translation>svart eller vitt på packets.selection, hålls läsbart på den</translation>
+        <translation>svart eller vitt på packets.selection med bibehållen läsbarhet</translation>
     </message>
     <message>
         <source>black or white on packets.inactive, kept readable on it</source>
-        <translation>svart eller vitt på packets.inactive, hålls läsbart på den</translation>
+        <translation>svart eller vitt på packets.inactive med bibehållen läsbarhet</translation>
     </message>
     <message>
         <source>black or white on packets.marked, kept readable on it</source>
-        <translation>svart eller vitt på packets.marked, hålls läsbart på den</translation>
+        <translation>svart eller vitt på packets.marked med bibehållen läsbarhet</translation>
     </message>
     <message>
         <source>palette.base 40% toward accent.error</source>
@@ -17660,11 +17946,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>accent.error 30% darker (light) / 50% lighter (dark)</source>
-        <translation>accent.error 30 % mörkare (ljus) / 50 % ljusare (mörk)</translation>
+        <translation>accent.error 30 % mörkare (ljust tema) / 50 % ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>brand.primary 30% darker (light) / 50% lighter (dark)</source>
-        <translation>brand.primary 30 % mörkare (ljus) / 50 % ljusare (mörk)</translation>
+        <translation>brand.primary 30 % mörkare (ljust tema) / 50 % ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.success</source>
@@ -17672,7 +17958,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.success, moved until black or white text is readable on it</source>
-        <translation>palette.base 33 % mot accent.success, flyttad tills svart eller vit text är läsbar på den</translation>
+        <translation>palette.base 33 % mot accent.success, justerad tills svart eller vit text är läsbar på färgen</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.error</source>
@@ -17680,7 +17966,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.error, moved until black or white text is readable on it</source>
-        <translation>palette.base 33 % mot accent.error, flyttad tills svart eller vit text är läsbar på den</translation>
+        <translation>palette.base 33 % mot accent.error, justerad tills svart eller vit text är läsbar på färgen</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.warning</source>
@@ -17688,7 +17974,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>palette.base 33% toward accent.warning, moved until black or white text is readable on it</source>
-        <translation>palette.base 33 % mot accent.warning, flyttad tills svart eller vit text är läsbar på den</translation>
+        <translation>palette.base 33 % mot accent.warning, justerad tills svart eller vit text är läsbar på färgen</translation>
     </message>
     <message>
         <source>palette.base</source>
@@ -17696,7 +17982,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>palette.text 50% toward palette.base, lifted to the large text ratio on filter.busy</source>
-        <translation>palette.text 50 % mot palette.base, höjd till kontrastkvoten för stor text på filter.busy</translation>
+        <translation>palette.text 50 % mot palette.base, justerad för att nå kontrastförhållandet för stor text på filter.busy</translation>
     </message>
     <message>
         <source>accent.info</source>
@@ -17720,39 +18006,39 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>fixed code editor default</source>
-        <translation>fast standardvärde för kodredigerare</translation>
+        <translation>Fast standardfärg för kodredigeraren</translation>
     </message>
     <message>
         <source>palette.mid, kept readable on palette.base</source>
-        <translation>palette.mid, hålls läsbar på palette.base</translation>
+        <translation>palette.mid med läsbar kontrast mot palette.base</translation>
     </message>
     <message>
         <source>accent.success 30% darker (light) / lighter (dark)</source>
-        <translation>accent.success 30 % mörkare (ljus) / ljusare (mörk)</translation>
+        <translation>accent.success 30 % mörkare (ljust tema) / ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>accent.info 30% darker (light) / lighter (dark)</source>
-        <translation>accent.info 30 % mörkare (ljus) / ljusare (mörk)</translation>
+        <translation>accent.info 30 % mörkare (ljust tema) / ljusare (mörkt tema)</translation>
     </message>
     <message>
         <source>palette.highlight 40% darker, kept apart from palette.window and readable under HeaderText</source>
-        <translation>palette.highlight 40 % mörkare, hålls åtskild från palette.window och läsbar med HeaderText ovanpå</translation>
+        <translation>palette.highlight 40 % mörkare, tillräckligt åtskild från palette.window och läsbar mot HeaderText</translation>
     </message>
     <message>
         <source>palette.highlightedText if readable on HeaderBackground, else black or white</source>
-        <translation>palette.highlightedText om den är läsbar på HeaderBackground, annars svart eller vit</translation>
+        <translation>palette.highlightedText om den är läsbar mot HeaderBackground, annars svart eller vitt</translation>
     </message>
     <message>
         <source>HeaderText 25% toward HeaderBackground, kept at the large text ratio (readable text ratio in high contrast)</source>
-        <translation>HeaderText 25 % mot HeaderBackground, hålls vid kvoten för stor text (läsbarhetskvot för text med hög kontrast)</translation>
+        <translation>HeaderText 25 % mot HeaderBackground, med kontrast för stor text (läsbar kontrast i högkontrastläge)</translation>
     </message>
     <message>
         <source>brand.primary, kept readable on palette.base</source>
-        <translation>brand.primary, hålls läsbar på palette.base</translation>
+        <translation>brand.primary med läsbar kontrast mot palette.base</translation>
     </message>
     <message>
         <source>palette.mid, kept at the non-text ratio to palette.base</source>
-        <translation>palette.mid, hålls vid kvoten för icke-text mot palette.base</translation>
+        <translation>palette.mid med kontrastförhållandet för grafik mot palette.base</translation>
     </message>
     <message>
         <source>ControlBorder</source>
@@ -17760,27 +18046,27 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>palette.base 53% toward palette.mid, kept at the divider ratio to palette.base</source>
-        <translation>palette.base 53 % mot palette.mid, hålls vid avdelarkvoten mot palette.base</translation>
+        <translation>palette.base 53 % mot palette.mid, justerad till avdelarens kontrastförhållande mot palette.base</translation>
     </message>
     <message>
         <source>palette.text 40% toward palette.base, kept readable on palette.base</source>
-        <translation>palette.text 40 % mot palette.base, hålls läsbar på palette.base</translation>
+        <translation>palette.text 40 % mot palette.base, med läsbar kontrast mot palette.base</translation>
     </message>
     <message>
         <source>palette.base 16% (light) / 22% (dark) toward accent.success</source>
-        <translation>palette.base 16 % (ljus) / 22 % (mörk) mot accent.success</translation>
+        <translation>palette.base 16 % (ljust tema) / 22 % (mörkt tema) mot accent.success</translation>
     </message>
     <message>
         <source>palette.base 16% (light) / 30% (dark) toward accent.info</source>
-        <translation>palette.base 16 % (ljus) / 30 % (mörk) mot accent.info</translation>
+        <translation>palette.base 16 % (ljust tema) / 30 % (mörkt tema) mot accent.info</translation>
     </message>
     <message>
         <source>palette.base 10% (light) / 22% (dark) toward accent.error</source>
-        <translation>palette.base 10 % (ljus) / 22 % (mörk) mot accent.error</translation>
+        <translation>palette.base 10 % (ljust tema) / 22 % (mörkt tema) mot accent.error</translation>
     </message>
     <message>
         <source>palette.base 10% (light) / 22% (dark) toward accent.info</source>
-        <translation>palette.base 10 % (ljus) / 22 % (mörk) mot accent.info</translation>
+        <translation>palette.base 10 % (ljust tema) / 22 % (mörkt tema) mot accent.info</translation>
     </message>
     <message>
         <source>palette.base 45% toward accent.info</source>
@@ -17788,7 +18074,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>palette.base 8% (light) / 22% (dark) toward accent.error</source>
-        <translation>palette.base 8 % (ljus) / 22 % (mörk) mot accent.error</translation>
+        <translation>palette.base 8 % (ljust tema) / 22 % (mörkt tema) mot accent.error</translation>
     </message>
     <message>
         <source>palette.base 50% toward accent.error</source>
@@ -17796,7 +18082,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>palette.alternateBase when set, else palette.base; in dark mode kept at the dark card surface ratio to palette.base</source>
-        <translation>palette.alternateBase när den är angiven, annars palette.base; i mörkt läge hålls den vid kontrastkvoten för mörk kortyta mot palette.base</translation>
+        <translation>palette.alternateBase om angivet, annars palette.base; i mörkt läge justerad till kontrastförhållandet för mörka kortytor mot palette.base</translation>
     </message>
     <message>
         <source>border.separator, kept at the divider ratio to CardBackground</source>
@@ -17808,23 +18094,23 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>SectionHeader, kept readable on CardBackground</source>
-        <translation>SectionHeader, hålls läsbar på CardBackground</translation>
+        <translation>SectionHeader med läsbar kontrast mot CardBackground</translation>
     </message>
     <message>
         <source>SectionHeaderHover, kept readable on CardBackground</source>
-        <translation>SectionHeaderHover, hålls läsbar på CardBackground</translation>
+        <translation>SectionHeaderHover med läsbar kontrast mot CardBackground</translation>
     </message>
     <message>
         <source>the palette link color, kept readable on CardBackground and on CardLinkHover</source>
-        <translation>palettens länkfärg, hålls läsbar på CardBackground och CardLinkHover</translation>
+        <translation>palettens länkfärg med läsbar kontrast mot CardBackground och CardLinkHover</translation>
     </message>
     <message>
         <source>hover fill of palette.highlight on CardBackground, moved until CardLink reads on it</source>
-        <translation>hovringsfyllning för palette.highlight på CardBackground, flyttad tills CardLink är läsbar på den</translation>
+        <translation>palette.highlight som hovringsfärg på CardBackground, justerad så att CardLink är läsbar</translation>
     </message>
     <message>
         <source>palette.highlight, kept readable on CardBackground</source>
-        <translation>palette.highlight, hålls läsbar på CardBackground</translation>
+        <translation>palette.highlight med läsbar kontrast mot CardBackground</translation>
     </message>
     <message>
         <source>the lighter of palette.base and CardBackground</source>
@@ -17832,31 +18118,31 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>black or white on accent.success</source>
-        <translation>svart eller vitt på accent.success</translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.success</translation>
     </message>
     <message>
         <source>black or white on accent.warning</source>
-        <translation>svart eller vitt på accent.warning</translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.warning</translation>
     </message>
     <message>
         <source>black or white on accent.error</source>
-        <translation>svart eller vitt på accent.error</translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.error</translation>
     </message>
     <message>
         <source>black or white on accent.info</source>
-        <translation>svart eller vitt på accent.info</translation>
+        <translation>svart eller vitt med läsbar kontrast mot accent.info</translation>
     </message>
     <message>
         <source>black or white on filter.valid</source>
-        <translation>svart eller vitt på filter.valid</translation>
+        <translation>svart eller vitt med läsbar kontrast mot filter.valid</translation>
     </message>
     <message>
         <source>black or white on filter.invalid</source>
-        <translation>svart eller vitt på filter.invalid</translation>
+        <translation>svart eller vitt med läsbar kontrast mot filter.invalid</translation>
     </message>
     <message>
         <source>black or white on filter.deprecated</source>
-        <translation>svart eller vitt på filter.deprecated</translation>
+        <translation>svart eller vitt med läsbar kontrast mot filter.deprecated</translation>
     </message>
     <message>
         <source>accent.success 60% darker</source>
@@ -17864,7 +18150,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>accent.success at 20% opacity</source>
-        <translation>accent.success vid 20 % opacitet</translation>
+        <translation>accent.success med 20 % opacitet</translation>
     </message>
     <message>
         <source>accent.success 50% lighter</source>
@@ -17900,23 +18186,23 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>hover tint on the update bar</source>
-        <translation>hovringsnyans på uppdateringsfältet</translation>
+        <translation>färgton vid hovring på uppdateringsfältet</translation>
     </message>
     <message>
         <source>pressed tint on the update bar</source>
-        <translation>trycknyans på uppdateringsfältet</translation>
+        <translation>färgton vid nedtryckning på uppdateringsfältet</translation>
     </message>
     <message>
         <source>accent.success, kept at the non-text ratio to UpdateBackground in high contrast</source>
-        <translation>accent.success, hålls vid kvoten för icke-text mot UpdateBackground med hög kontrast</translation>
+        <translation>accent.success med kontrastförhållandet för grafik mot UpdateBackground i högkontrastläge</translation>
     </message>
     <message>
         <source>packets.selection when set, else brand.primary</source>
-        <translation>packets.selection när den är angiven, annars brand.primary</translation>
+        <translation>packets.selection om angivet, annars brand.primary</translation>
     </message>
     <message>
         <source>packets.selectionText when palette.highlight is packets.selection, else black or white on palette.highlight, kept readable on it</source>
-        <translation>packets.selectionText när palette.highlight är packets.selection, annars svart eller vitt på palette.highlight, hålls läsbart på den</translation>
+        <translation>packets.selectionText när palette.highlight är packets.selection, annars svart eller vitt med läsbar kontrast mot palette.highlight</translation>
     </message>
 </context>
 <context>
@@ -17927,7 +18213,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Download Update</source>
-        <translation>Hämta uppdatering</translation>
+        <translation>Ladda ned uppdateringen</translation>
     </message>
     <message>
         <source>Open</source>
@@ -17935,7 +18221,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Capture</source>
-        <translation>Fånga</translation>
+        <translation>Starta paketfångst</translation>
     </message>
     <message>
         <source>…using this filter:</source>
@@ -17943,11 +18229,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>tcp port 443</source>
-        <translation>tcp-port 443</translation>
+        <translation>tcp port 443</translation>
     </message>
     <message>
         <source>5 interfaces</source>
-        <translation>5 gränssnitt</translation>
+        <translation>5 nätverksgränssnitt</translation>
     </message>
     <message>
         <source>Update available: %1 &lt;b&gt;&lt;span style=&quot;color:%2&quot;&gt;%3&lt;/span&gt;&lt;/b&gt;</source>
@@ -17962,63 +18248,63 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>ThemeWriter</name>
     <message>
         <source>Main brand hue: section header hover, link fallback, last selection fallback.</source>
-        <translation>Huvudnyans för varumärket: hovring på avsnittsrubrik, reserv för länk och sista reserv för markering.</translation>
+        <translation>Huvudfärgton: färg vid hovring över avsnittsrubriker, reservfärg för länkar och sista reserv för markering.</translation>
     </message>
     <message>
         <source>Update bar, valid filter tint fallback, capture bookmark glyph.</source>
-        <translation>Uppdateringsfält, reservnyans för giltigt filter och bokmärkessymbol för fångst.</translation>
+        <translation>Uppdateringsfältet, reservfärg för giltigt filter och bokmärkesikon i fångstfiltret.</translation>
     </message>
     <message>
         <source>Development Build badge, deprecated filter tint fallback.</source>
-        <translation>Märke för utvecklingsversion och reservnyans för föråldrat filter.</translation>
+        <translation>Märke för utvecklingsversion, reservfärg för utfasat filter.</translation>
     </message>
     <message>
         <source>Invalid filter tint fallback, clear glyph, client stream text fallback.</source>
-        <translation>Reservnyans för ogiltigt filter, rensningssymbol och reservtext för klientström.</translation>
+        <translation>Reservfärg för ogiltigt filter, rensningsikon och reservtext för klientströmmen.</translation>
     </message>
     <message>
         <source>Bookmark and apply glyphs, expert chat and note fallback.</source>
-        <translation>Bokmärkes- och verkställsymboler samt reserv för expertschatt och -anteckning.</translation>
+        <translation>Reservfärg för bokmärkesikoner, ikonen för att tillämpa filter samt expertchatt och expertanteckningar.</translation>
     </message>
     <message>
         <source>Expert item background without severity.</source>
-        <translation>Bakgrund för expertobjekt utan allvarlighetsgrad.</translation>
+        <translation>Bakgrundsfärg för expertpost utan allvarlighetsgrad.</translation>
     </message>
     <message>
         <source>Expert comment background.</source>
-        <translation>Bakgrund för expertkommentar.</translation>
+        <translation>Bakgrundsfärg för expertkommentarer.</translation>
     </message>
     <message>
         <source>Expert chat background.</source>
-        <translation>Bakgrund för expertschatt.</translation>
+        <translation>Bakgrundsfärg för expertchatt.</translation>
     </message>
     <message>
         <source>Expert note background.</source>
-        <translation>Bakgrund för expertanteckning.</translation>
+        <translation>Bakgrundsfärg för expertanteckningar.</translation>
     </message>
     <message>
         <source>Expert warning background.</source>
-        <translation>Bakgrund för expertvarning.</translation>
+        <translation>Bakgrundsfärg för expertvarningar.</translation>
     </message>
     <message>
         <source>Expert error background.</source>
-        <translation>Bakgrund för expertfel.</translation>
+        <translation>Bakgrundsfärg för expertposter med allvarlighetsgrad Fel.</translation>
     </message>
     <message>
         <source>Text on expert backgrounds.</source>
-        <translation>Text på expertbakgrunder.</translation>
+        <translation>Text på bakgrunder i expertinformationen.</translation>
     </message>
     <message>
         <source>Selected packet row background; selection in other lists when palette.highlight is not set.</source>
-        <translation>Bakgrund för vald paketrad; markering i andra listor när palette.highlight inte är angiven.</translation>
+        <translation>Bakgrund för markerat paket och för markeringar i andra listor när palette.highlight inte har angetts.</translation>
     </message>
     <message>
         <source>Selected packet row text.</source>
-        <translation>Text för vald paketrad.</translation>
+        <translation>Text på markerad paketrad.</translation>
     </message>
     <message>
         <source>Selection background when the view has no focus.</source>
-        <translation>Markeringsbakgrund när vyn saknar fokus.</translation>
+        <translation>Bakgrund för markering när vyn inte har fokus.</translation>
     </message>
     <message>
         <source>Inactive selection text.</source>
@@ -18026,135 +18312,135 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Marked packet background.</source>
-        <translation>Bakgrund för markerat paket.</translation>
+        <translation>Bakgrund för markerade paket.</translation>
     </message>
     <message>
         <source>Marked packet text.</source>
-        <translation>Text för markerat paket.</translation>
+        <translation>Text för markerade paket.</translation>
     </message>
     <message>
         <source>Ignored packet background. Auto: the normal row background.</source>
-        <translation>Bakgrund för ignorerat paket. Automatiskt: den normala radbakgrunden.</translation>
+        <translation>Bakgrund för ignorerade paket. Automatiskt värde: radens vanliga bakgrund.</translation>
     </message>
     <message>
         <source>Ignored packet text.</source>
-        <translation>Text för ignorerat paket.</translation>
+        <translation>Text för ignorerade paket.</translation>
     </message>
     <message>
         <source>Dimmed text for hidden items.</source>
-        <translation>Nedtonad text för dolda objekt.</translation>
+        <translation>Dämpad text för dolda objekt.</translation>
     </message>
     <message>
         <source>Display filter background, valid expression.</source>
-        <translation>Bakgrund för visningsfilter, giltigt uttryck.</translation>
+        <translation>Bakgrund för visningsfilter med giltigt uttryck.</translation>
     </message>
     <message>
         <source>Display filter background, invalid expression.</source>
-        <translation>Bakgrund för visningsfilter, ogiltigt uttryck.</translation>
+        <translation>Bakgrund för visningsfilter med ogiltigt uttryck.</translation>
     </message>
     <message>
         <source>Display filter background, deprecated syntax.</source>
-        <translation>Bakgrund för visningsfilter, föråldrad syntax.</translation>
+        <translation>Bakgrund för visningsfilter med utfasad syntax.</translation>
     </message>
     <message>
         <source>Capture filter background while compiling.</source>
-        <translation>Bakgrund för fångstfilter under kompilering.</translation>
+        <translation>Bakgrund för fångstfilter medan det kompileras.</translation>
     </message>
     <message>
         <source>Capture filter text while compiling.</source>
-        <translation>Text för fångstfilter under kompilering.</translation>
+        <translation>Text i fångstfilter medan det kompileras.</translation>
     </message>
     <message>
         <source>Bookmark glyph in the display filter.</source>
-        <translation>Bokmärkessymbol i visningsfiltret.</translation>
+        <translation>Bokmärkesikon i visningsfiltret.</translation>
     </message>
     <message>
         <source>Bookmark glyph in the capture filter.</source>
-        <translation>Bokmärkessymbol i fångstfiltret.</translation>
+        <translation>Bokmärkesikon i fångstfiltret.</translation>
     </message>
     <message>
         <source>Bookmark glyph when the filter matches a saved one.</source>
-        <translation>Bokmärkessymbol när filtret matchar ett sparat filter.</translation>
+        <translation>Bokmärkesikon när filtret matchar ett sparat filter.</translation>
     </message>
     <message>
         <source>Clear glyph.</source>
-        <translation>Rensningssymbol.</translation>
+        <translation>Rensningsikon.</translation>
     </message>
     <message>
         <source>Apply glyph.</source>
-        <translation>Verkställsymbol.</translation>
+        <translation>Ikon för att tillämpa filtret.</translation>
     </message>
     <message>
         <source>Recent filters arrow at rest.</source>
-        <translation>Pil för senaste filter i viloläge.</translation>
+        <translation>Pilen för filterhistoriken i normalläge.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: background.</source>
-        <translation>Redigerare för Lua-felsökaren: bakgrund.</translation>
+        <translation>Lua-felsökarens redigerare: bakgrund.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: plain text.</source>
-        <translation>Redigerare för Lua-felsökaren: oformaterad text.</translation>
+        <translation>Lua-felsökarens redigerare: vanlig text.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: selection background.</source>
-        <translation>Redigerare för Lua-felsökaren: markeringsbakgrund.</translation>
+        <translation>Lua-felsökarens redigerare: bakgrund för markeringar.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: selected text.</source>
-        <translation>Redigerare för Lua-felsökaren: markerad text.</translation>
+        <translation>Lua-felsökarens redigerare: markerad text.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: line number gutter and current line background.</source>
-        <translation>Redigerare för Lua-felsökaren: marginal för radnummer och bakgrund för aktuell rad.</translation>
+        <translation>Lua-felsökarens redigerare: radnummerfält och bakgrund för aktuell rad.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: line numbers.</source>
-        <translation>Redigerare för Lua-felsökaren: radnummer.</translation>
+        <translation>Lua-felsökarens redigerare: radnummer.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: line the debugger is paused on; may be translucent.</source>
-        <translation>Redigerare för Lua-felsökaren: raden där felsökaren är pausad; kan vara genomskinlig.</translation>
+        <translation>Lua-felsökarens redigerare: raden där felsökaren har pausats; kan vara halvgenomskinlig.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: string literals.</source>
-        <translation>Redigerare för Lua-felsökaren: stränglitteraler.</translation>
+        <translation>Lua-felsökarens redigerare: strängliteraler.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: keywords (drawn bold).</source>
-        <translation>Redigerare för Lua-felsökaren: nyckelord (visas med fetstil).</translation>
+        <translation>Lua-felsökarens redigerare: nyckelord (visas i fetstil).</translation>
     </message>
     <message>
         <source>Lua Debugger editor: numbers.</source>
-        <translation>Redigerare för Lua-felsökaren: tal.</translation>
+        <translation>Lua-felsökarens redigerare: tal.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: built-in names such as self.</source>
-        <translation>Redigerare för Lua-felsökaren: inbyggda namn som self.</translation>
+        <translation>Lua-felsökarens redigerare: inbyggda namn, till exempel self.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: names of called functions.</source>
-        <translation>Redigerare för Lua-felsökaren: namn på anropade funktioner.</translation>
+        <translation>Lua-felsökarens redigerare: namn på anropade funktioner.</translation>
     </message>
     <message>
         <source>Lua Debugger editor: comments.</source>
-        <translation>Redigerare för Lua-felsökaren: kommentarer.</translation>
+        <translation>Lua-felsökarens redigerare: kommentarer.</translation>
     </message>
     <message>
         <source>Follow Stream client background.</source>
-        <translation>Klientbakgrund för Följ ström.</translation>
+        <translation>Klientens bakgrund i Följ ström.</translation>
     </message>
     <message>
         <source>Follow Stream client text.</source>
-        <translation>Klienttext för Följ ström.</translation>
+        <translation>Klientens text i Följ ström.</translation>
     </message>
     <message>
         <source>Follow Stream server background.</source>
-        <translation>Serverbakgrund för Följ ström.</translation>
+        <translation>Serverns bakgrund i Följ ström.</translation>
     </message>
     <message>
         <source>Follow Stream server text.</source>
-        <translation>Servertext för Följ ström.</translation>
+        <translation>Serverns text i Följ ström.</translation>
     </message>
     <message>
         <source>Window background (QPalette::Window).</source>
@@ -18162,11 +18448,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>View background (lists, editors).</source>
-        <translation>Vybakgrund (listor, redigerare).</translation>
+        <translation>Vyernas bakgrund (listor och redigerare).</translation>
     </message>
     <message>
         <source>View text.</source>
-        <translation>Vytext.</translation>
+        <translation>Text i vyer.</translation>
     </message>
     <message>
         <source>Window text.</source>
@@ -18174,31 +18460,31 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Alternate rows in lists and tables.</source>
-        <translation>Växlande rader i listor och tabeller.</translation>
+        <translation>Varannan rad i listor och tabeller.</translation>
     </message>
     <message>
         <source>Mid gray: borders, section headers, separators.</source>
-        <translation>Mellangrå: kantlinjer, avsnittsrubriker och avdelare.</translation>
+        <translation>Mellangrå: kanter, avsnittsrubriker och avdelare.</translation>
     </message>
     <message>
         <source>Light bevel shade (QPalette::Midlight).</source>
-        <translation>Ljus fasningsskugga (QPalette::Midlight).</translation>
+        <translation>Ljusare reliefskugga (QPalette::Midlight).</translation>
     </message>
     <message>
         <source>Selection in all lists except the packet list; the welcome header and hover fills derive from it. Auto: packets.selection, else brand.primary.</source>
-        <translation>Markering i alla listor utom paketlistan; välkomsthuvudet och hovringsfyllningar härleds från den. Automatiskt: packets.selection, annars brand.primary.</translation>
+        <translation>Markering i alla listor utom paketlistan; välkomstsidans rubrik och fyllningsfärger vid hovring härleds från den. Automatisk: packets.selection, annars brand.primary.</translation>
     </message>
     <message>
         <source>Text on highlight, kept readable on it.</source>
-        <translation>Text på markering, hålls läsbar på den.</translation>
+        <translation>Text på markering, med läsbar kontrast mot den.</translation>
     </message>
     <message>
         <source>QPalette::Accent (Qt 6.6 and later). Auto: brand.primary.</source>
-        <translation>QPalette::Accent (Qt 6.6 och senare). Automatiskt: brand.primary.</translation>
+        <translation>QPalette::Accent (Qt 6.6 och senare). Automatisk: brand.primary.</translation>
     </message>
     <message>
         <source>Frame of text fields. Auto: palette.mid, kept visible on palette.base.</source>
-        <translation>Ram runt textfält. Auto: palette.mid, hålls synlig mot palette.base.</translation>
+        <translation>Ram runt textfält. Automatiskt värde: palette.mid, justerad så att den syns mot palette.base.</translation>
     </message>
     <message>
         <source>Hairline dividers between cards and panes. Auto: palette.base mixed toward palette.mid.</source>
@@ -18206,14 +18492,14 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Could not create &quot;%1&quot;.</source>
-        <translation>Kunde inte skapa &quot;%1&quot;.</translation>
+        <translation>Kunde inte skapa ”%1”.</translation>
     </message>
 </context>
 <context>
     <name>TimeShiftDialog</name>
     <message>
         <source>Shift all packets by</source>
-        <translation>Skifta alla paket med</translation>
+        <translation>Förskjut alla paket med</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:small; font-style:italic;&quot;&gt;[-][[hh:]mm:]ss[.ddd] &lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -18242,7 +18528,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Undo all shifts</source>
-        <translation>Ta bort alla skiften</translation>
+        <translation>Ångra alla förskjutningar</translation>
     </message>
     <message>
         <source>Time Shift</source>
@@ -18250,7 +18536,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Frame numbers must be between 1 and %1.</source>
-        <translation>Ramnummer måste vara mellan 1 och %1.</translation>
+        <translation>Paketnummer måste vara mellan 1 och %1.</translation>
     </message>
     <message>
         <source>Invalid frame number.</source>
@@ -18258,7 +18544,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Time shifting is not available while capturing packets.</source>
-        <translation>Tidsförskjutning är inte tillgängligt vid fångst av paket.</translation>
+        <translation>Tidsförskjutning är inte tillgänglig medan paket fångas.</translation>
     </message>
 </context>
 <context>
@@ -18269,7 +18555,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Could not open base file %1 for reading: %2</source>
-        <translation>Kunde inte öppna basfien %1 för läsning: %2</translation>
+        <translation>Kunde inte öppna basfilen %1 för läsning: %2</translation>
     </message>
     <message>
         <source>No endpoints available to map</source>
@@ -18277,14 +18563,14 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Unable to create temporary file</source>
-        <translation>Kan inte skapa en temporärfil</translation>
+        <translation>Kan inte skapa en tillfällig fil</translation>
     </message>
 </context>
 <context>
     <name>TrafficTableDialog</name>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Show resolved addresses and port names rather than plain values. The corresponding name resolution preference must be enabled.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa uppslagna adresser och portnamn istället för enkla värden.  Motsvarande namnuppslagningsinställning måste vara aktiverad.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa uppslagna adresser och portnamn i stället för enbart värden. Motsvarande inställning för namnuppslagning måste vara aktiverad.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Name resolution</source>
@@ -18292,7 +18578,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Display exact numbers instead of rounding with SI prefixes. (Exact numbers always used when sorting.)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa exakta tal istället för att avrunda med SI-prefix. (Exakta tal används alltid vid sortering.)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa exakta tal i stället för avrundade tal med SI-prefix. (Vid sortering används alltid exakta tal.)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display raw data</source>
@@ -18316,7 +18602,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Show absolute times in the start time column.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa absoluta tider i starttidskolumen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa absoluta tider i starttidskolumnen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>GroupBox</source>
@@ -18339,7 +18625,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <name>TrafficTree</name>
     <message>
         <source>Resize all columns to content</source>
-        <translation>Ändra storleken på alla kolumner för att passa med innehållet</translation>
+        <translation>Anpassa alla kolumners bredd efter innehållet</translation>
     </message>
     <message>
         <source>Filter on stream id</source>
@@ -18375,11 +18661,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Save data as raw</source>
-        <translation>Spara data som rått</translation>
+        <translation>Spara som rådata</translation>
     </message>
     <message>
         <source>Disable data formatting for export/clipboard and save as raw data</source>
-        <translation>Avaktivera dataformatering vid export/urklipp och spara som råa data</translation>
+        <translation>Inaktivera dataformatering vid export och kopiering till urklipp och spara som rådata</translation>
     </message>
 </context>
 <context>
@@ -18440,11 +18726,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
-        <translation>Nollställ alla poster.</translation>
+        <translation>Rensa alla poster.</translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>
-        <translation>Okänd användaråtkomlig tabell</translation>
+        <translation>Okänd tabell som är åtkomlig för användaren</translation>
     </message>
     <message>
         <source>Open </source>
@@ -18463,7 +18749,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
-        <translation>Nollställ alla poster.</translation>
+        <translation>Rensa alla poster.</translation>
     </message>
     <message>
         <source>Remove the selected entries.</source>
@@ -18483,7 +18769,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>
-        <translation>Okänd användaråtkomlig tabell</translation>
+        <translation>Okänd tabell som är åtkomlig för användaren</translation>
     </message>
     <message>
         <source>Open </source>
@@ -18506,7 +18792,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Time of Day</source>
-        <translation>Tid på dagen</translation>
+        <translation>Klockslag</translation>
     </message>
     <message>
         <source>Flow &amp;Sequence</source>
@@ -18578,7 +18864,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Display time as time of day</source>
-        <translation>Visa tiden som tiden på dagen</translation>
+        <translation>Visa tiden som klockslag</translation>
     </message>
     <message>
         <source>Copy as CSV</source>
@@ -18629,7 +18915,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Tunneling: %1  Fast Start: %2</source>
-        <translation>Tunnlar: %1 Snabbstart: %2</translation>
+        <translation>Tunnel: %1  Snabbstart: %2</translation>
     </message>
     <message>
         <source>Start Time</source>
@@ -18641,7 +18927,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Initial Speaker</source>
-        <translation>Ursprunglig talare</translation>
+        <translation>Första talare</translation>
     </message>
     <message>
         <source>From</source>
@@ -18708,7 +18994,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Development Build</source>
-        <translation>Utvecklingsbygge</translation>
+        <translation>Utvecklingsversion</translation>
     </message>
     <message>
         <source>Update Available</source>
@@ -18744,7 +19030,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Download Update</source>
-        <translation>Ladda ner uppdatering</translation>
+        <translation>Ladda ned uppdatering</translation>
     </message>
     <message>
         <source>Starts the download process for the currently available update</source>
@@ -18752,11 +19038,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Dismiss update notification</source>
-        <translation>Avfärda uppdateringsnotis</translation>
+        <translation>Stäng uppdateringsaviseringen</translation>
     </message>
     <message>
         <source>Dismiss the update notification and show the information about an update again on either next application start or when a new update is available</source>
-        <translation>Avfärda uppdateringsnotisen och visa informationen om en uppdatering igen vid nästa programstart eller när en ny uppdatering är tillgänglig</translation>
+        <translation>Stäng uppdateringsaviseringen och visa informationen igen nästa gång programmet startas eller när en ny uppdatering finns</translation>
     </message>
     <message>
         <source>Update %1 is available</source>
@@ -18823,15 +19109,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Learn</source>
-        <translation>Lär dig</translation>
+        <translation>Lär dig mer</translation>
     </message>
     <message>
         <source>Links to documentation, wiki, and community resources.</source>
-        <translation>Länkar till dokumentation, wiki och gemenskapsresurser.</translation>
+        <translation>Länkar till dokumentation, wiki och resurser från gemenskapen.</translation>
     </message>
     <message>
         <source>Show in Finder</source>
-        <translation>Visa i sökaren</translation>
+        <translation>Visa i Finder</translation>
     </message>
     <message>
         <source>Show in Folder</source>
@@ -18885,11 +19171,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show the Open and Capture sections next to each other when the window is wide enough, otherwise stacked.</source>
-        <translation>Visa avsnitten Öppna och Fånga bredvid varandra när fönstret är tillräckligt brett, annars ovanför varandra.</translation>
+        <translation>Visa avsnitten Öppna och Fångst bredvid varandra när fönstret är tillräckligt brett, annars under varandra.</translation>
     </message>
     <message>
         <source>Prefer Open and Capture sections side-by-side</source>
-        <translation>Visa helst avsnitten Öppna och Fånga bredvid varandra</translation>
+        <translation>Visa Öppna och Fångst sida vid sida när det finns plats</translation>
     </message>
     <message>
         <source>Tips</source>
@@ -18929,11 +19215,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Learn</source>
-        <translation>Lär dig</translation>
+        <translation>Lär dig mer</translation>
     </message>
     <message>
         <source>Show Learn section in sidebar</source>
-        <translation>Visa avsnittet Lär dig i sidofältet</translation>
+        <translation>Visa avsnittet Lär dig mer i sidofältet</translation>
     </message>
 </context>
 <context>
@@ -18964,7 +19250,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When capturing, show all frames, ones that have a valid frame check sequence (FCS), or ones with an invalid FCS.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Vid fångst, visa alla ramar, de som har en giltig ramkontrollsekvens (FCS) eller de med en ogiltig FCS.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Visa vid fångst alla ramar, endast ramar med giltig ramkontrollsekvens (FCS) eller endast ramar med ogiltig FCS.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>FCS Filter</source>
@@ -19015,14 +19301,14 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Packet number %u has large negative jump in TSF, not showing timeline. Perhaps TSF reference point is set wrong?</source>
-        <translation>Paket nummer %u har stora negativa hopp i TSF, visar inte tidsskalan.  Kanske TSF-referenspunkten är felaktigt satt?</translation>
+        <translation>Paket %u har ett stort negativt hopp i TSF. Tidsskalan visas inte. Är TSF-referenspunkten felaktigt inställd?</translation>
     </message>
 </context>
 <context>
     <name>WiresharkDialog</name>
     <message>
         <source>Failed to attach to tap &quot;%1&quot;</source>
-        <translation>Misslyckades att koppla till uttaget ”%1”</translation>
+        <translation>Det gick inte att ansluta till uttaget ”%1”</translation>
     </message>
 </context>
 <context>
@@ -19045,7 +19331,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Export Packet Dissections</source>
-        <translation>Exportera paket dissekeringar</translation>
+        <translation>Exportera avkodade paket</translation>
     </message>
     <message>
         <source>Export Objects</source>
@@ -19069,7 +19355,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Apply as Filter</source>
-        <translation>Använd som ett filter</translation>
+        <translation>Tillämpa som filter</translation>
     </message>
     <message>
         <source>Prepare as Filter</source>
@@ -19081,7 +19367,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>TCP Stream Graphs</source>
-        <translation>TCP-strömgrafer</translation>
+        <translation>TCP-strömdiagram</translation>
     </message>
     <message>
         <source>BACnet</source>
@@ -19105,7 +19391,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&amp;Go</source>
-        <translation>&amp;Kör</translation>
+        <translation>&amp;Gå till</translation>
     </message>
     <message>
         <source>&amp;View</source>
@@ -19269,7 +19555,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>E&amp;xpand Subtrees</source>
-        <translation>E&amp;xpandera underträd</translation>
+        <translation>&amp;Expandera underträd</translation>
     </message>
     <message>
         <source>Expand the current packet detail</source>
@@ -19369,7 +19655,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>As &quot;C&quot; &amp;Arrays…</source>
-        <translation>Som ”C”-&amp;vektorer …</translation>
+        <translation>Som ”C”-&amp;matriser …</translation>
     </message>
     <message>
         <source>As P&amp;SML XML…</source>
@@ -19409,7 +19695,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Interface Toolbars</source>
-        <translation>Gränssnittsverktygsrader</translation>
+        <translation>Verktygsrader för gränssnitt</translation>
     </message>
     <message>
         <source>Colorize Conversation</source>
@@ -19429,7 +19715,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Reliable Server Pooling (RSerPool)</source>
-        <translation>Pålitlig server-poolning (RSerPool)</translation>
+        <translation>Tillförlitlig serverpoolning (RSerPool)</translation>
     </message>
     <message>
         <source>SOME/IP</source>
@@ -19446,11 +19732,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <message>
         <source>&amp;Tools</source>
         <oldsource>Tools</oldsource>
-        <translation>Verkt&amp;yg</translation>
+        <translation>&amp;Verktyg</translation>
     </message>
     <message>
         <source>Wireless Toolbar</source>
-        <translation>Verktygsrad för trådlöst</translation>
+        <translation>Verktygsrad för trådlöst nätverk</translation>
     </message>
     <message>
         <source>FAQs</source>
@@ -19482,7 +19768,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Previous Packet In History</source>
-        <translation>Föregående paket i historien</translation>
+        <translation>Föregående paket i historiken</translation>
     </message>
     <message>
         <source>Go to the previous packet in your selection history</source>
@@ -19506,7 +19792,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&amp;Import from Hex Dump…</source>
-        <translation>&amp;Importera ifrån hexdump …</translation>
+        <translation>&amp;Importera från hexdump …</translation>
     </message>
     <message>
         <source>Save this capture file</source>
@@ -19534,7 +19820,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Reload as File Format/Capture</source>
-        <translation>Läs om som filformat/-fångst</translation>
+        <translation>Läs om som filformat eller fångst</translation>
     </message>
     <message>
         <source>Copy this item&apos;s description</source>
@@ -19554,7 +19840,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Apply as Column</source>
-        <translation>Använd som kolumn</translation>
+        <translation>Tillämpa som kolumn</translation>
     </message>
     <message>
         <source>Create a packet list column from the selected field.</source>
@@ -19586,7 +19872,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Next Mark</source>
-        <translation>Nästa märke</translation>
+        <translation>Nästa markerade paket</translation>
     </message>
     <message>
         <source>Go to the next marked packet</source>
@@ -19594,7 +19880,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Previous Mark</source>
-        <translation>Föregående märke</translation>
+        <translation>Föregående markerade paket</translation>
     </message>
     <message>
         <source>Go to the previous marked packet</source>
@@ -19602,7 +19888,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Ignore All Displayed</source>
-        <translation>Ignorera alla visade</translation>
+        <translation>Ignorera alla visade paket</translation>
     </message>
     <message>
         <source>Ignore all displayed packets</source>
@@ -19670,11 +19956,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Capture File Properties</source>
-        <translation>Fångstfilegenskaper</translation>
+        <translation>Fångstfilens egenskaper</translation>
     </message>
     <message>
         <source>Capture file properties</source>
-        <translation>Fångstfilegenskaper</translation>
+        <translation>Fångstfilens egenskaper</translation>
     </message>
     <message>
         <source>&amp;Protocol Hierarchy</source>
@@ -19694,7 +19980,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Time Sequence (Stevens)</source>
-        <translation>Tidssekvenser (Stevens)</translation>
+        <translation>Tidssekvens (Stevens)</translation>
     </message>
     <message>
         <source>TCP time sequence graph (Stevens)</source>
@@ -19706,11 +19992,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Round Trip Time</source>
-        <translation>Rundturstid</translation>
+        <translation>Tur- och returtid</translation>
     </message>
     <message>
         <source>TCP round trip time</source>
-        <translation>TCP-rundturstid</translation>
+        <translation>TCP-tur- och returtid</translation>
     </message>
     <message>
         <source>Window Scaling</source>
@@ -19906,11 +20192,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Osmux packet counts</source>
-        <translation>Osmux-paketräknare</translation>
+        <translation>Antal Osmux-paket</translation>
     </message>
     <message>
         <source>RTSP packet counts</source>
-        <translation>RTSP-paketräknare</translation>
+        <translation>Antal RTSP-paket</translation>
     </message>
     <message>
         <source>SM&amp;PP Operations</source>
@@ -19946,15 +20232,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Change the way packets are dissected</source>
-        <translation>Ändra det sätt på vilket paket dissekeras</translation>
+        <translation>Ändra hur paket avkodas</translation>
     </message>
     <message>
         <source>Reload Lua Plugins</source>
-        <translation>Läs om Lua-insticksmoduler</translation>
+        <translation>Läs in Lua-insticksmoduler på nytt</translation>
     </message>
     <message>
         <source>Reload Lua plugins</source>
-        <translation>Läs om Lua-insticksmoduler</translation>
+        <translation>Läs in Lua-insticksmoduler på nytt</translation>
     </message>
     <message>
         <source>Advertisements by Topic</source>
@@ -20014,7 +20300,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Strip headers and export higher level encapsulations to file</source>
-        <translation>Ta bort huvuden och exportera högnivåinkapsling till en fil</translation>
+        <translation>Ta bort huvuden och exportera inkapslade data på högre nivå till en fil</translation>
     </message>
     <message>
         <source>&amp;I/O Graphs</source>
@@ -20030,11 +20316,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Shrink the main window text</source>
-        <translation>Krymp huvudfönstrets text</translation>
+        <translation>Minska textstorleken i huvudfönstret</translation>
     </message>
     <message>
         <source>Return the main window text to its normal size</source>
-        <translation>Återställ huvudfönstret till sin normalstorlek</translation>
+        <translation>Återställ textstorleken i huvudfönstret</translation>
     </message>
     <message>
         <source>Reset Layout</source>
@@ -20046,7 +20332,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show packet times as the seconds since the first captured packet.</source>
-        <translation>Visa pakettider som antalet sekunder sedan det först fångade paket.</translation>
+        <translation>Visa pakettider som sekunder sedan det första fångade paketet.</translation>
     </message>
     <message>
         <source>Tenths of a millisecond</source>
@@ -20078,7 +20364,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show each dissector table and its entries</source>
-        <translation>Visa varje dissekeringstabell och dess poster</translation>
+        <translation>Visa varje tabell över protokollavkodare och dess poster</translation>
     </message>
     <message>
         <source>Show the currently supported protocols and display filter fields</source>
@@ -20110,7 +20396,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>MTP3 summary statistics</source>
-        <translation>MTP3 sammanfattande statistik</translation>
+        <translation>Sammanfattande MTP3-statistik</translation>
     </message>
     <message>
         <source>Bluetooth Devices</source>
@@ -20118,7 +20404,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Bluetooth HCI Summary</source>
-        <translation>Blåtands HCI-sammanfattning</translation>
+        <translation>Sammanfattning av Bluetooth HCI</translation>
     </message>
     <message>
         <source>Display Filter &amp;Expression…</source>
@@ -20166,7 +20452,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show UTP multicast stream statistics.</source>
-        <translation>Visa statistik över UTP-multicast-strömmar.</translation>
+        <translation>Visa statistik över UDP-multicastströmmar.</translation>
     </message>
     <message>
         <source>WLAN Traffic</source>
@@ -20226,7 +20512,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Allows editing address resolution information for the current capture.</source>
-        <translation>Gör det möjligt att redigera adressupplösningsinformation för den aktuella fångsten.</translation>
+        <translation>Gör det möjligt att redigera adressuppslagningsinformationen för den aktuella fångsten.</translation>
     </message>
     <message>
         <source>Edit Column</source>
@@ -20266,7 +20552,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&amp;O-RAN</source>
-        <translation type="unfinished"></translation>
+        <translation>&amp;O-RAN</translation>
     </message>
     <message>
         <source>&amp;Wireless</source>
@@ -20286,7 +20572,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Contains the display filter edit box and expression buttons.</source>
-        <translation>Innehåller redigeringsrutan för visningsfilter och uttrycksknappar.</translation>
+        <translation>Innehåller fältet för visningsfilter och knappar för filteruttryck.</translation>
     </message>
     <message>
         <source>&amp;User&apos;s Guide</source>
@@ -20326,7 +20612,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Redissect Packets</source>
-        <translation>Dissekera om paket</translation>
+        <translation>Avkoda paketen på nytt</translation>
     </message>
     <message>
         <source>Capture &amp;Filters…</source>
@@ -20358,7 +20644,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>All Visible Selected Tree Items</source>
-        <translation>Alla synliga valda trädobjekt</translation>
+        <translation>Alla synliga objekt i det markerade trädet</translation>
     </message>
     <message>
         <source>Display Filter &amp;Macros…</source>
@@ -20386,7 +20672,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&amp;Ignore/Unignore Selected</source>
-        <translation>&amp;Ignorera/avignorera valda</translation>
+        <translation>&amp;Ignorera/avignorera valda paket</translation>
     </message>
     <message>
         <source>Ignore or unignore each selected packet</source>
@@ -20394,7 +20680,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>U&amp;nignore All Displayed</source>
-        <translation>Avig&amp;norera alla visade</translation>
+        <translation>Avig&amp;norera alla visade paket</translation>
     </message>
     <message>
         <source>Unignore all displayed packets</source>
@@ -20414,7 +20700,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Inject ESP Secrets</source>
-        <translation>Injicera ESP-hemligheter</translation>
+        <translation>Infoga ESP-hemligheter</translation>
     </message>
     <message>
         <source>Embed used ESP secrets in the capture file</source>
@@ -20422,7 +20708,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Discard All Secrets</source>
-        <translation>Kasta alla hemligheter</translation>
+        <translation>Ta bort alla hemligheter</translation>
     </message>
     <message>
         <source>Discard all decryption secrets in the capture file</source>
@@ -20462,7 +20748,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>DNS Query-Response Statistics</source>
-        <translation>DNS-fråge-svar-statistik</translation>
+        <translation>DNS-statistik för frågor och svar</translation>
     </message>
     <message>
         <source>Request Sequences</source>
@@ -20482,19 +20768,19 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>FH CUS &amp;Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>FH CUS-&amp;statistik</translation>
     </message>
     <message>
         <source>O-RAN statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>O-RAN-statistik</translation>
     </message>
     <message>
         <source>FH CUS &amp;Power Statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>FH CUS-&amp;effektstatistik</translation>
     </message>
     <message>
         <source>O-RAN Power statistics</source>
-        <translation type="unfinished"></translation>
+        <translation>O-RAN-effektstatistik</translation>
     </message>
     <message>
         <source>E2AP</source>
@@ -20514,15 +20800,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Create graphs based on display filter fields</source>
-        <translation>Skapa grafer baserat på visningsfilterfält</translation>
+        <translation>Skapa diagram utifrån visningsfilterfält</translation>
     </message>
     <message>
         <source>Plots</source>
-        <translation>Plottningar</translation>
+        <translation>Diagram</translation>
     </message>
     <message>
         <source>Plot display filter fields over time</source>
-        <translation>Plotta visningsfiltrets fält över tid</translation>
+        <translation>Rita visningsfiltrets fält över tid</translation>
     </message>
     <message>
         <source>&amp;Main Toolbar</source>
@@ -20554,7 +20840,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Draw packets using your coloring rules</source>
-        <translation>Skriv ut paket och använd dina färgläggningsregler</translation>
+        <translation>Rita paket enligt dina färgläggningsregler</translation>
     </message>
     <message>
         <source>&amp;Zoom In</source>
@@ -20578,15 +20864,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Keep the selected packets at the top of the packet list, or unpin them if they are all pinned</source>
-        <translation>Behåll de markerade paketen högst upp i paketlistan eller lossa markeringen om alla redan är fästa</translation>
+        <translation>Behåll de markerade paketen högst upp i paketlistan, eller lossa dem om alla redan är fästa</translation>
     </message>
     <message>
         <source>Unpin All Rows</source>
-        <translation>Lossa markeringen för alla rader</translation>
+        <translation>Lossa alla rader</translation>
     </message>
     <message>
         <source>Unpin all of the packets pinned to the top of the packet list</source>
-        <translation>Lossa markeringen för alla paket som är fästa högst upp i paketlistan</translation>
+        <translation>Lossa alla paket som är fästa högst upp i paketlistan</translation>
     </message>
     <message>
         <source>Reset layout to default size</source>
@@ -20598,7 +20884,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Resize packet list columns to fit contents</source>
-        <translation>Ändra storleken på kolumner med paketlistor för att passa med innehållet</translation>
+        <translation>Anpassa paketlistans kolumnbredder efter innehållet</translation>
     </message>
     <message>
         <source>Date and Time of Day (1970-01-01 01:02:03.123456)</source>
@@ -20642,7 +20928,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show packet times as the seconds since the previous captured packet.</source>
-        <translation>Visa pakettider som antalet sekunder sedan föregående fångade paket.</translation>
+        <translation>Visa pakettider som sekunder sedan det föregående fångade paketet.</translation>
     </message>
     <message>
         <source>Seconds Since Previous Displayed Packet</source>
@@ -20650,19 +20936,19 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show packet times as the seconds since the previous displayed packet.</source>
-        <translation>Visa pakettider som antalet sekunder sedan föregående visade paket.</translation>
+        <translation>Visa pakettider som sekunder sedan det föregående visade paketet.</translation>
     </message>
     <message>
         <source>Show packet times as the UTC date and time of day.</source>
-        <translation>Visa pakettider som UTC-datumet och tiden på dagen.</translation>
+        <translation>Visa pakettider som UTC-datum och klockslag.</translation>
     </message>
     <message>
         <source>Show packet times as the UTC year, day of the year and time of day.</source>
-        <translation>Visa pakettider som UTC-år, dag på året och tid på dagen.</translation>
+        <translation>Visa pakettider som UTC-år, dag på året och klockslag.</translation>
     </message>
     <message>
         <source>Show packet times as the UTC time of day.</source>
-        <translation>Visa pakettider som UTC-tiden på dagen.</translation>
+        <translation>Visa pakettider som klockslag i UTC.</translation>
     </message>
     <message>
         <source>Automatic (from capture file)</source>
@@ -20670,7 +20956,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Use the time precision indicated in the capture file.</source>
-        <translation>Använd tidsprecisionen som indikeras i fångstfilen.</translation>
+        <translation>Använd den tidsprecision som anges i fångstfilen.</translation>
     </message>
     <message>
         <source>Seconds</source>
@@ -20710,7 +20996,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show names for known MAC addresses. Lookups use a local database.</source>
-        <translation>Visa namn för kända MAC-adresser.  Uppslagningar använder en lokal databas.</translation>
+        <translation>Visa namn på kända MAC-adresser. Uppslagningen använder en lokal databas.</translation>
     </message>
     <message>
         <source>Resolve &amp;Network Addresses</source>
@@ -20718,7 +21004,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show names for known IPv4, IPv6, and IPX addresses. Lookups can generate network traffic.</source>
-        <translation>Visa namn på kända IPv4-, IPv6- och IPX-adresser.  Uppslagningar kan generera nätverkstrafik.</translation>
+        <translation>Visa namn på kända IPv4-, IPv6- och IPX-adresser. Uppslagningen kan generera nätverkstrafik.</translation>
     </message>
     <message>
         <source>Resolve &amp;Transport Addresses</source>
@@ -20726,7 +21012,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show names for known TCP, UDP, and SCTP services. Lookups can generate traffic on some systems.</source>
-        <translation>Visa namn på kända TCP-, UDP- och SCTP-tjänster.  Uppslagningar kan generera trafik på några system.</translation>
+        <translation>Visa namn på kända TCP-, UDP- och SCTP-tjänster. Uppslagningen kan generera trafik på vissa system.</translation>
     </message>
     <message>
         <source>Wire&amp;less Toolbar</source>
@@ -20822,7 +21108,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&amp;Tagging Rules…</source>
-        <translation>&amp;Taggningsregler…</translation>
+        <translation>&amp;Taggningsregler …</translation>
     </message>
     <message>
         <source>Edit the packet tagging rules.</source>
@@ -20864,11 +21150,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Open the Wireshark wiki page for this protocol.</source>
-        <translation>Öppna Wireshark-wiki-sidan för detta protokoll.</translation>
+        <translation>Öppna sidan för detta protokoll på Wiresharks wiki.</translation>
     </message>
     <message>
         <source>Filter Field Reference</source>
-        <translation>Filterfältreferens</translation>
+        <translation>Referens för filterfält</translation>
     </message>
     <message>
         <source>Open the display filter reference page for this filter field.</source>
@@ -20876,7 +21162,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Go to the packet referenced by the selected field.</source>
-        <translation>Gå till paketet refererat av det valda fältet.</translation>
+        <translation>Gå till paketet som det valda fältet hänvisar till.</translation>
     </message>
     <message>
         <source>Appearance Mode</source>
@@ -20892,7 +21178,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Release Notes</source>
-        <translation>Utgåvenoteringar</translation>
+        <translation>Versionsinformation</translation>
     </message>
     <message>
         <source>&amp;VoIP Calls</source>
@@ -21001,11 +21287,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Auto Scroll in Li&amp;ve Capture</source>
-        <translation>Rulla automatiskt i li&amp;ve-fångst</translation>
+        <translation>Rulla automatiskt vid &amp;livefångst</translation>
     </message>
     <message>
         <source>Automatically scroll to the last packet during a live capture.</source>
-        <translation>Rulla automatiskt till det sista paketet under en live-fångst.</translation>
+        <translation>Rulla automatiskt till det sista paketet under en livefångst.</translation>
     </message>
     <message>
         <source>Aggregate Packets</source>
@@ -21017,7 +21303,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Show expert notifications</source>
-        <translation>Visa expertnotifieringar</translation>
+        <translation>Visa expertaviseringar</translation>
     </message>
     <message>
         <source>Add an expression to the display filter.</source>
@@ -21092,7 +21378,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <message>
         <source>Create a new coloring rule based on this field.</source>
         <oldsource>Create a new coloring rule based on this conversation.</oldsource>
-        <translation>Skapa en ny färgläggningsregel baserat på detta fält.</translation>
+        <translation>Skapa en ny färgläggningsregel utifrån detta fält.</translation>
     </message>
     <message>
         <source>Reset Colorization</source>
@@ -21112,7 +21398,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Manually edit a name resolution entry.</source>
-        <translation>Redigera manuellt en namnuppslagningspost.</translation>
+        <translation>Redigera en namnuppslagningspost manuellt.</translation>
     </message>
     <message>
         <source>Enable and disable specific protocols</source>
@@ -21128,7 +21414,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>A temporary capture file can&apos;t be merged.</source>
-        <translation>En temporär fångstfil kan inte slås samman.</translation>
+        <translation>En tillfällig fångstfil kan inte slås samman.</translation>
     </message>
     <message>
         <source>Save changes in &quot;%1&quot; before merging?</source>
@@ -21136,11 +21422,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Changes must be saved before the files can be merged.</source>
-        <translation>Ändringar måste sparas före filerna kan slås samman.</translation>
+        <translation>Ändringarna måste sparas innan filerna kan slås samman.</translation>
     </message>
     <message>
         <source>Invalid Read Filter</source>
-        <translation>Felaktigt läsningsfilter</translation>
+        <translation>Ogiltigt läsfilter</translation>
     </message>
     <message>
         <source> before importing a capture</source>
@@ -21153,7 +21439,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>You cannot export packets to the current capture file.</source>
-        <translation>Du kan inte exportera paket till den nuvarande fångstfilen.</translation>
+        <translation>Du kan inte exportera paket till den aktuella fångstfilen.</translation>
     </message>
     <message>
         <source>Display frames grouped by your configured aggregation fields.</source>
@@ -21207,12 +21493,12 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <message>
         <source>The filter expression &quot;%1&quot; isn&apos;t a valid read filter.
 (%2).</source>
-        <translation>Filteruttrycket &quot;%1&quot; är inte ett giltigt läsfiltrer.
+        <translation>Filteruttrycket ”%1” är inte ett giltigt läsfilter.
 (%2).</translation>
     </message>
     <message>
         <source>Unknown file type returned by merge dialog.</source>
-        <translation>Okänd filtyp returnerad av sammanslagningsdialogen.</translation>
+        <translation>Sammanslagningsdialogen returnerade en okänd filtyp.</translation>
     </message>
     <message>
         <source>Please report this as a Wireshark issue at https://gitlab.com/wireshark/wireshark/-/issues.</source>
@@ -21220,23 +21506,23 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Unknown file type returned by export dialog.</source>
-        <translation>Okänd filtyp returnerad av exportdialogen.</translation>
+        <translation>Exportdialogen returnerade en okänd filtyp.</translation>
     </message>
     <message>
         <source>Unsaved packets…</source>
-        <translation>Osparade paket…</translation>
+        <translation>Osparade paket …</translation>
     </message>
     <message>
         <source>Do you want to stop the capture and save the captured packets%1?</source>
-        <translation>Vill du sluta fångsten och spara de fångade paketen%1?</translation>
+        <translation>Vill du stoppa fångsten och spara de fångade paketen%1?</translation>
     </message>
     <message>
         <source>Do you want to save the captured packets%1?</source>
-        <translation>Vill du sparade de fångade paketen%1?</translation>
+        <translation>Vill du spara de fångade paketen%1?</translation>
     </message>
     <message>
         <source>Save before Continue</source>
-        <translation>Spara före fortsättningen</translation>
+        <translation>Spara innan du fortsätter</translation>
     </message>
     <message>
         <source>Stop and Save</source>
@@ -21346,8 +21632,8 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
         <source>Export SSL Session Keys (%Ln key(s))</source>
         <oldsource>Export SSL Session Keys (%1 key%2</oldsource>
         <translation type="vanished">
-            <numerusform>Exportera SSL-sessionsnycklar (%Ln nyckel)</numerusform>
-            <numerusform>Exportera SSL-sessionsnycklar (%Ln nycklar)</numerusform>
+            <numerusform>Exportera SSL-sessionsnycklar (%Ln-nyckel)</numerusform>
+            <numerusform>Exportera SSL-sessionsnycklar (%Ln-nycklar)</numerusform>
         </translation>
     </message>
     <message>
@@ -21368,7 +21654,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>There are no available secrets used to decrypt %1 traffic in the capture file.  Would you like to view information about how to decrypt %2 traffic on the wiki?</source>
-        <translation>Det finns inga tillgängliga hemligheter som används för att avkryptera %1-trafik i fångstfilen. Vill du visa information om hur du avkrypterar %2-trafik på wiki?</translation>
+        <translation>Det finns inga hemligheter för att dekryptera %1-trafik i fångstfilen. Vill du läsa om hur du dekrypterar %2-trafik på wikin?</translation>
     </message>
     <message>
         <source>Unable to build conversation filter.</source>
@@ -21396,7 +21682,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Configure all extcaps before start of capture.</source>
-        <translation>Konfigurera alla extcap:ar före start av fångst.</translation>
+        <translation>Konfigurera alla externa fångstgränssnitt innan du startar fångsten.</translation>
     </message>
     <message>
         <source>Invalid capture filter.</source>
@@ -21429,7 +21715,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
         <source>Delete comments from %Ln packet(s)</source>
         <translation>
             <numerusform>Ta bort kommentarer från %Ln paket</numerusform>
-            <numerusform>Ta bort kommentarer från %Ln paket</numerusform>
+            <numerusform>Ta bort kommentarer från sammanlagt %Ln paket</numerusform>
         </translation>
     </message>
     <message>
@@ -21438,7 +21724,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source> before reloading Lua plugins</source>
-        <translation> före Lua-insticksmodulen laddas om</translation>
+        <translation> före Lua-insticksmodulerna läses in på nytt</translation>
     </message>
     <message>
         <source>Please wait while Wireshark is initializing…</source>
@@ -21469,11 +21755,11 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Are you sure you want to discard all decryption secrets?</source>
-        <translation>Är du säker på att du vill kasta alla avkrypteringshemligheter?</translation>
+        <translation>Är du säker på att du vill kasta alla dekrypteringshemligheter?</translation>
     </message>
     <message>
         <source>No filter available. Try another %1.</source>
-        <translation>Inget filter tillgängligt.  Försök med ett annat %1.</translation>
+        <translation>Inget filter är tillgängligt. Försök med ett annat %1.</translation>
     </message>
     <message>
         <source>column</source>
@@ -21509,7 +21795,7 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>&lt;p&gt;The Wireshark Wiki is maintained by the community.&lt;/p&gt;&lt;p&gt;The page you are about to load might be wonderful, incomplete, wrong, or nonexistent.&lt;/p&gt;&lt;p&gt;Proceed to the wiki?&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Wireshark-wikin underhålls av gemenskapen.&lt;/p&gt;&lt;p&gt;Sidan du står i begrepp att läsa in kan vara underbar, ofullständig, felaktig, eller saknas.&lt;/p&gt;&lt;p&gt;Gå vidare till wikin?&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Wireshark-wikin underhålls av gemenskapen.&lt;/p&gt;&lt;p&gt;Sidan du tänker öppna kan vara utmärkt, ofullständig, felaktig eller saknas helt.&lt;/p&gt;&lt;p&gt;Vill du gå vidare till wikin?&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Loading</source>
@@ -21517,18 +21803,18 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Reloading</source>
-        <translation>Läser om</translation>
+        <translation>Läser in på nytt</translation>
     </message>
     <message>
         <source>Rescanning</source>
-        <translation>Söker om</translation>
+        <translation>Söker igenom på nytt</translation>
     </message>
 </context>
 <context>
     <name>WlanStatisticsDialog</name>
     <message>
         <source>Wireless LAN Statistics</source>
-        <translation>Trådlöst LAN-statistik</translation>
+        <translation>Statistik för trådlöst LAN</translation>
     </message>
     <message>
         <source>Channel</source>
@@ -21540,15 +21826,15 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Percent Packets</source>
-        <translation>Procent paket</translation>
+        <translation>Andel paket i procent</translation>
     </message>
     <message>
         <source>Percent Retry</source>
-        <translation>Procent omförsök</translation>
+        <translation>Andel omförsök i procent</translation>
     </message>
     <message>
         <source>Probe Reqs</source>
-        <translation>Probbegäranden</translation>
+        <translation>Probförfrågningar</translation>
     </message>
     <message>
         <source>Probe Resp</source>
