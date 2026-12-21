@@ -1529,7 +1529,7 @@ get_gob_data(gob_decoder_t *decoder, gob_type_encoding_t *type_encoding) {
         child = NULL;
         decode_data_from_type_definition(decoder, type_id,
                                          (const char *)name, &child);
-        if (decoder->status == GOB_STATUS_OK) {
+        if (child != NULL && decoder->status == GOB_STATUS_OK) {
             child->offset = offset;
             child->length = decoder->cursor.offset - offset;
         }
@@ -2008,6 +2008,8 @@ decode_data_from_type_definition(gob_decoder_t *decoder, int64_t type_id,
         wmem_map_lookup(decoder->type_definitions, GINT_TO_POINTER(type_id));
 
     if (type_definition == NULL) {
+        decoder->status = GOB_STATUS_TYPE_DEFINITION_NOT_PRESENT;
+        ws_warning("Type definition not present for type %" PRIi64, type_id);
         return;
     }
 
@@ -2015,6 +2017,8 @@ decode_data_from_type_definition(gob_decoder_t *decoder, int64_t type_id,
         wmem_map_lookup(type_definition, GINT_TO_POINTER(0));
 
     if (type_encoding == NULL) {
+        decoder->status = GOB_STATUS_TYPE_DEFINITION_NOT_PRESENT;
+        ws_warning("Type definition not present for type %" PRIi64, type_id);
         return;
     }
 

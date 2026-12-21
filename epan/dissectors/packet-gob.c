@@ -151,6 +151,7 @@ static expert_field ei_gob_map_data_invalid_key_type;
 static expert_field ei_gob_data_length_not_present;
 static expert_field ei_gob_data_type_id_not_present;
 static expert_field ei_gob_data_type_id_mismatch;
+static expert_field ei_gob_type_definition_not_present;
 
 #define CONTAINER_TYPE_ARRAY  1
 #define CONTAINER_TYPE_SLICE  2
@@ -479,6 +480,9 @@ dissect_gob_stream(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *us
             break;
         case GOB_STATUS_DATA_TYPE_ID_MISMATCH:
             expert_add_info(pinfo, ti, &ei_gob_data_type_id_mismatch);
+            break;
+        case GOB_STATUS_TYPE_DEFINITION_NOT_PRESENT:
+            expert_add_info(pinfo, ti, &ei_gob_type_definition_not_present);
             break;
         default:
             expert_add_info(pinfo, ti, &ei_gob_decode_failure);
@@ -2104,6 +2108,11 @@ proto_register_gob(void)
             &ei_gob_data_type_id_mismatch,
             { "gob.data_type_id_mismatch", PI_MALFORMED, PI_ERROR,
               "Data type identifier mismatch", EXPFILL }
+        },
+        {
+            &ei_gob_type_definition_not_present,
+            { "gob.type_definition_not_present", PI_MALFORMED, PI_ERROR,
+              "Type definition not present", EXPFILL }
         }
     };
 
