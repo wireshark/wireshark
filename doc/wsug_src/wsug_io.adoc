@@ -207,6 +207,8 @@ The following file formats from other capture tools can be opened by Wireshark:
 
 * 3GPP TS 32.423 trace files
 
+* Cisco NetFlow/IPFIX file format captures
+
 New file formats are added from time to time.
 
 It may not be possible to read some formats dependent on the packet types
