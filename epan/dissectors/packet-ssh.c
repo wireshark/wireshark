@@ -100,10 +100,13 @@ typedef struct {
 #define SSH_KEX_DH_GROUP18 0x00030018
 #define SSH_KEX_SNTRUP761X25519 0x00040000
 #define SSH_KEX_MLKEM768X25519 0x00050000
+#define SSH_KEX_MLKEM768NISTP256 0x00050001
+#define SSH_KEX_MLKEM1024NISTP384 0x00050002
 
 #define SSH_KEX_HASH_SHA1   1
 #define SSH_KEX_HASH_SHA256 2
 #define SSH_KEX_HASH_SHA512 4
+#define SSH_KEX_HASH_SHA384 8
 
 #define DIGEST_MAX_SIZE 48
 
@@ -2900,6 +2903,10 @@ ssh_kex_type(char *type)
             return SSH_KEX_SNTRUP761X25519;
         }else if (g_str_has_prefix(type, "mlkem768x25519")) {
             return SSH_KEX_MLKEM768X25519;
+        }else if (g_str_has_prefix(type, "mlkem768nistp256")) {
+            return SSH_KEX_MLKEM768NISTP256;
+        }else if (g_str_has_prefix(type, "mlkem1024nistp384")) {
+            return SSH_KEX_MLKEM1024NISTP384;
         }else if (g_str_has_prefix(type, "diffie-hellman-group-exchange")) {
             return SSH_KEX_DH_GEX;
         }else if (g_str_has_prefix(type, "diffie-hellman-group14")) {
@@ -2925,6 +2932,8 @@ ssh_kex_hash_type(char *type_string)
         return SSH_KEX_HASH_SHA256;
     }else if (type_string && g_str_has_suffix(type_string, "sha256@libssh.org")) {
         return SSH_KEX_HASH_SHA256;
+    }else if (type_string && g_str_has_suffix(type_string, "sha384")) {
+        return SSH_KEX_HASH_SHA384;
     }else if (type_string && g_str_has_suffix(type_string, "sha512")) {
         return SSH_KEX_HASH_SHA512;
     } else {
@@ -3100,7 +3109,8 @@ ssh_keylog_hash_write_secret(struct ssh_flow_data *global_data, wmem_allocator_t
     }
 
     // shared secret data needs to be written as an mpint, and we need it later
-    if (kex_type == SSH_KEX_SNTRUP761X25519 || kex_type == SSH_KEX_MLKEM768X25519) {
+    if (kex_type == SSH_KEX_SNTRUP761X25519 || kex_type == SSH_KEX_MLKEM768X25519 ||
+        kex_type == SSH_KEX_MLKEM768NISTP256 || kex_type == SSH_KEX_MLKEM1024NISTP384) {
         // Reset array while REKEY: sanitize shared_secret:
         global_data->kex_shared_secret = wmem_array_new(wmem_file_scope(), 1);
         // For PQ KEMs: use shared_secret as-is, whether SHARED_SECRET or PRIVATE_KEY
@@ -3181,12 +3191,13 @@ ssh_keylog_hash_write_secret(struct ssh_flow_data *global_data, wmem_allocator_t
         wmem_array_append(kex_hash_buffer, wmem_array_get_raw(kex_f_pq), wmem_array_get_count(kex_f_pq));
         ws_noisy("Switch to SSH_KEX_SNTRUP761X25519");
     }
-    if (kex_type==SSH_KEX_MLKEM768X25519){ // Add support of mlkem768x25519
+    if (kex_type==SSH_KEX_MLKEM768X25519 || kex_type==SSH_KEX_MLKEM768NISTP256 ||
+        kex_type==SSH_KEX_MLKEM1024NISTP384){ // Add support of the ML-KEM hybrids
         ssh_print_data("key client  (Q_C)", (const unsigned char *)wmem_array_get_raw(kex_e_pq), wmem_array_get_count(kex_e_pq));
         wmem_array_append(kex_hash_buffer, wmem_array_get_raw(kex_e_pq), wmem_array_get_count(kex_e_pq));
         ssh_print_data("key server (Q_S)", (const unsigned char *)wmem_array_get_raw(kex_f_pq), wmem_array_get_count(kex_f_pq));
         wmem_array_append(kex_hash_buffer, wmem_array_get_raw(kex_f_pq), wmem_array_get_count(kex_f_pq));
-        ws_noisy("Switch to SSH_KEX_MLKEM768X25519");
+        ws_noisy("Switch to an ML-KEM hybrid key exchange");
     }
     ssh_print_data("shared secret", (const unsigned char *)wmem_array_get_raw(global_data->kex_shared_secret), wmem_array_get_count(global_data->kex_shared_secret));
     wmem_array_append(kex_hash_buffer, wmem_array_get_raw(global_data->kex_shared_secret), wmem_array_get_count(global_data->kex_shared_secret));
@@ -3200,6 +3211,9 @@ ssh_keylog_hash_write_secret(struct ssh_flow_data *global_data, wmem_allocator_t
     } else if(kex_hash_type==SSH_KEX_HASH_SHA256) {
         gcry_md_open(&hd, GCRY_MD_SHA256, 0);
         hash_len = 32;
+    } else if(kex_hash_type==SSH_KEX_HASH_SHA384) {
+        gcry_md_open(&hd, GCRY_MD_SHA384, 0);
+        hash_len = 48;
     } else if(kex_hash_type==SSH_KEX_HASH_SHA512) {
         gcry_md_open(&hd, GCRY_MD_SHA512, 0);
         hash_len = 64;
@@ -3534,6 +3548,8 @@ static void ssh_derive_symmetric_key(ssh_bignum *secret, const uint8_t *exchange
         algo = GCRY_MD_SHA1;
     }else if(kex_hash_type==SSH_KEX_HASH_SHA256){
         algo = GCRY_MD_SHA256;
+    }else if(kex_hash_type==SSH_KEX_HASH_SHA384){
+        algo = GCRY_MD_SHA384;
     }else if(kex_hash_type==SSH_KEX_HASH_SHA512){
         algo = GCRY_MD_SHA512;
     }

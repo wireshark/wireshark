@@ -837,6 +837,25 @@ class TestDecryptTLS:
         assert '1152,1115,1352\n1152\n1412,1434,1382\n' == output
 
 
+class TestDecryptSsh:
+    @pytest.mark.parametrize('passes', ((), ('-2',)))
+    def test_ssh_mlkem_hybrid(self, cmd_tshark, dirs, capture_file, test_env, passes):
+        '''SSH with each ML-KEM hybrid key exchange and a SHARED_SECRET keylog.'''
+        key_file = os.path.join(dirs.key_dir, 'ssh-mlkem-hybrid.keys')
+        output = subprocess.check_output((cmd_tshark, *passes,
+                '-r', capture_file('ssh-mlkem-hybrid.pcap'),
+                '-o', f'ssh.keylog_file:{key_file}',
+                '-Tfields',
+                '-e', 'ssh.ignore_data',
+                '-Y', 'ssh.message_code == 2',
+            ), encoding='utf-8', env=test_env)
+        expected = ''
+        for kex in ('mlkem768x25519-sha256', 'mlkem768nistp256-sha256', 'mlkem1024nistp384-sha384'):
+            for side in ('client', 'server'):
+                expected += f'{side} {kex}'.encode().hex() + '\n'
+        assert output == expected
+
+
 class TestDecryptZigbee:
     def test_zigbee(self, cmd_tshark, capture_file, test_env):
         '''ZigBee'''
