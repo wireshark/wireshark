@@ -3988,13 +3988,14 @@ static tns_call_t *tns_answered_call(packet_info *pinfo)
 	return call;
 }
 
-/* The form an Advanced Queuing or two-phase commit call or reply is
- * written in. A thin client writes its integers and pointers as TTC's
- * variable-width fields. An OCI client writes them at fixed widths,
- * little-endian, a pointer as 8 bytes, and a string's bytes always behind
- * a length byte; in the wide form some of its counts are ub8s: five of a
- * dequeue's lengths to 11.2, and a two-phase commit call's operation.
- * Measured from OCI 11.2 with Oracle 10.2.0.5 and 11.2.0.2. */
+/* The form an authentication, Advanced Queuing or two-phase commit call
+ * or reply is written in. A thin client writes its integers and pointers
+ * as TTC's variable-width fields. An OCI client writes them at fixed
+ * widths, little-endian, a pointer as 8 bytes, and a string's bytes always
+ * behind a length byte; in the wide form some of its counts are ub8s: five
+ * of a dequeue's lengths to 11.2, a two-phase commit call's operation, and
+ * an authentication call's number of pairs. Measured from OCI 11.2 with
+ * Oracle 10.2.0.5 and 11.2.0.2. */
 typedef struct {
 	bool native;
 	bool wide;
@@ -7049,20 +7050,33 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 				 * carry the client's identity (program, machine, terminal,
 				 * process id, OS user), which is what the server records
 				 * for the session; the second's the proof, the driver name
-				 * and the session settings. */
-				int user_len = 0, mode = 0, num = 0, start;
-				proto_tree_add_item(data_tree, hf_tns_data_unused, tvb, offset, 1, ENC_NA);
-				offset += 1;
-				offset += get_sb4_custom(tvb, offset, &user_len);
+				 * and the session settings.
+				 *
+				 * An OCI client sends the same fields in the native form,
+				 * the number of pairs as a ub8 whose high half it may
+				 * leave unset. To 11.1 its pointers are single bytes, as
+				 * thin's, and the number a ub4. Its lengths can be three
+				 * times the text's; the text has its own length byte. */
+				bool native = tns_is_oci(pinfo);
+				bool fv_11_1 = tns_field_version(pinfo) == TNS_FV_11_1;
+				const tns_aq_form_t form = { native, native && !fv_11_1 };
+				const tns_aq_form_t *ptr_form = fv_11_1 ? &tns_aq_thin : &form;
+				int user_len, mode, num, start;
+
 				start = offset;
-				offset += get_sb4_custom(tvb, offset, &mode);
+				tns_aq_ptr(tvb, &offset, ptr_form);
+				proto_tree_add_item(data_tree, hf_tns_data_unused, tvb, start, offset - start, ENC_NA);
+				user_len = tns_aq_int(tvb, &offset, &form, 4);
+				start = offset;
+				mode = tns_aq_int(tvb, &offset, &form, 4);
 				proto_tree_add_bitmask_value(data_tree, tvb, start, hf_tns_data_auth_mode,
 					ett_tns_auth_mode, tns_auth_modes, (uint64_t)(uint32_t)mode);
-				offset += 1; /* pointer */
+				tns_aq_ptr(tvb, &offset, ptr_form);
 				start = offset;
-				offset += get_sb4_custom(tvb, offset, &num);
+				num = tns_aq_len(tvb, &offset, &form);
 				proto_tree_add_uint(data_tree, hf_tns_data_opi_num_of_params, tvb, start, offset - start, num);
-				offset += 2; /* pointers */
+				tns_aq_ptr(tvb, &offset, ptr_form);
+				tns_aq_ptr(tvb, &offset, ptr_form);
 				if ( user_len > 0 )
 				{
 					const char *user = NULL;
@@ -7079,19 +7093,19 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 					proto_tree *par_tree;
 					proto_item *par_ti;
 					const char *key = NULL, *value = NULL;
-					int v = 0, par_start = offset;
+					int par_start = offset;
 
 					par_tree = proto_tree_add_subtree_format(data_tree, tvb, offset, -1,
 						ett_tns_opi_par, &par_ti, "Parameter %d", i + 1);
 					start = offset;
-					offset += get_field_with_length(tvb, pinfo, offset, &key);
+					offset += tns_aq_string(tvb, pinfo, offset, &form, &key);
 					if ( key )
 						proto_tree_add_string(par_tree, hf_tns_data_opi_param_name, tvb, start, offset - start, key);
 					start = offset;
-					offset += get_field_with_length(tvb, pinfo, offset, &value);
+					offset += tns_aq_string(tvb, pinfo, offset, &form, &value);
 					if ( value )
 						proto_tree_add_string(par_tree, hf_tns_data_opi_param_value, tvb, start, offset - start, value);
-					offset += get_sb4_custom(tvb, offset, &v); /* flags */
+					tns_aq_int(tvb, &offset, &form, 4); /* flags */
 					if ( key )
 						proto_item_append_text(par_ti, ": %s = %s", key, value ? value : "");
 					proto_item_set_len(par_ti, offset - par_start);
