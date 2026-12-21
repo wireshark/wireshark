@@ -757,7 +757,7 @@ static value_string_ext tag_num_vals_ext = VALUE_STRING_EXT_INIT(ie_tag_num_vals
 #define ETAG_NONAP_STA_REGULATORY_CONNECT               137
 #define ETAG_UHR_OPERATION                              151
 #define ETAG_UHR_CAPABILITIES                           152
-#define ETAG_MACP                                       153
+#define ETAG_MAPC                                       153
 #define ETAG_SMD                                        154
 #define ETAG_BSS_SMD_TRANS_PARAMS                       155
 #define ETAG_CHANNEL_USAGE                              156
@@ -765,6 +765,7 @@ static value_string_ext tag_num_vals_ext = VALUE_STRING_EXT_INIT(ie_tag_num_vals
 #define ETAG_UHR_PARAMETER_UPDATE                       158
 #define ETAG_TXPI                                       159
 #define ETAG_SUPPORTED_GROUPS                           161
+#define ETAG_SECURITY_PROFILE                           162
 
 
 static const value_string tag_num_vals_eid_ext[] = {
@@ -833,14 +834,15 @@ static const value_string tag_num_vals_eid_ext[] = {
   { ETAG_NONAP_STA_REGULATORY_CONNECT,        "Non-AP STA Regulatory Connectivity" },
   { ETAG_UHR_OPERATION,                       "UHR Operation" },
   { ETAG_UHR_CAPABILITIES,                    "UHR Capabilities" },
-  { ETAG_MACP,                                "MACP" },
-  { ETAG_SMD,                                 "SMD" },
-  { ETAG_BSS_SMD_TRANS_PARAMS,                "BSS SMD Transition Parameters" },
-  { ETAG_CHANNEL_USAGE,                       "Channel Usage" },
+  { ETAG_MAPC,                                "Multi-AP Coordination" },
+  { ETAG_SMD,                                 "SMD Information" },
+  { ETAG_BSS_SMD_TRANS_PARAMS,                "SMD BSS Transition Parameters" },
+  { ETAG_CHANNEL_USAGE,                       "Extended Channel Usage" },
   { ETAG_UHR_MODE_CHANGE,                     "UHR Mode Change" },
-  { ETAG_UHR_PARAMETER_UPDATE,                "UHR Parameter Update" },
-  { ETAG_TXPI,                                "TXPI" },
+  { ETAG_UHR_PARAMETER_UPDATE,                "UHR Parameters Update" },
+  { ETAG_TXPI,                                "Tx Power Indication" },
   { ETAG_SUPPORTED_GROUPS,                    "Supported Groups" },
+  { ETAG_SECURITY_PROFILE,                    "Security Profile" },
   { 0, NULL }
 };
 static value_string_ext tag_num_vals_eid_ext_ext = VALUE_STRING_EXT_INIT(tag_num_vals_eid_ext);
@@ -5166,6 +5168,32 @@ static int hf_ieee80211_uhr_smd_ptk_per_ap_mld;
 static int hf_ieee80211_uhr_action_response_type;
 static int hf_ieee80211_uhr_action_notify_type;
 
+static int hf_ieee80211_ext_chan_usage_mode;
+static int hf_ieee80211_ext_chan_usage_oper_class;
+static int hf_ieee80211_ext_chan_usage_channel;
+static int hf_ieee80211_ext_chan_usage_presence_indicator;
+static int hf_ieee80211_ext_chan_usage_pi_rec_periods_present;
+static int hf_ieee80211_ext_chan_usage_pi_rec_timeout_present;
+static int hf_ieee80211_ext_chan_usage_pi_reserved;
+static int hf_ieee80211_ext_chan_usage_rec_start_time;
+static int hf_ieee80211_ext_chan_usage_rec_sp_duration;
+static int hf_ieee80211_ext_chan_usage_rec_interval_mantissa;
+static int hf_ieee80211_ext_chan_usage_rec_interval_exponent;
+static int hf_ieee80211_ext_chan_usage_rec_timeout;
+
+static int hf_ieee80211_ap_cond_tx_power;
+
+static int hf_ieee80211_security_prof_reduced_rsn_capa;
+static int hf_ieee80211_security_prof_reduced_rsn_capa_ext_key_id;
+static int hf_ieee80211_security_prof_reduced_rsn_capa_ocvc;
+static int hf_ieee80211_security_prof_indication;
+static int hf_ieee80211_security_prof_indi_octets_prof_bitmap;
+static int hf_ieee80211_security_prof_indi_number_vs_prof;
+static int hf_ieee80211_security_prof_bitmap;
+static int hf_ieee80211_security_prof_bitmap_profile_number;
+static int hf_ieee80211_security_prof_vs_prof_oui;
+static int hf_ieee80211_security_prof_vs_prof_oui_type;
+
 static int hf_ieee80211_ff_ant_selection;
 static int hf_ieee80211_ff_ant_selection_0;
 static int hf_ieee80211_ff_ant_selection_1;
@@ -9167,6 +9195,14 @@ static int ett_ff_fils_req_params_fils_criteria;
 static int ett_nonap_sta_regulatory_conn;
 
 static int ett_chan_usage;
+
+static int ett_ext_chan_usage_param_set;
+static int ett_ext_chan_usage_presence_indicator;
+
+static int ett_security_prof_reduced_rsn_capa;
+static int ett_security_prof_indication;
+static int ett_security_prof_bitmap;
+static int ett_security_prof_vs;
 
 /* Generic address HF list for proto_tree_add_mac48_detail() */
 static const mac_hf_list_t mac_addr = {
@@ -31483,6 +31519,200 @@ dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int
   }
 }
 
+static const range_string ext_chan_usage_mode_rvals[] = {
+  { 0,   5,   "Reserved" },
+  { 6,   6,   "Channel-usage-aidable BSS" },
+  { 7,   254, "Reserved" },
+  { 255, 255, "Unknown request" },
+  { 0,   0,   NULL }
+};
+
+static int * const ext_chan_usage_presence_indicator_hdrs[] = {
+  &hf_ieee80211_ext_chan_usage_pi_rec_periods_present,
+  &hf_ieee80211_ext_chan_usage_pi_rec_timeout_present,
+  &hf_ieee80211_ext_chan_usage_pi_reserved,
+  NULL
+};
+
+static void
+dissect_extended_channel_usage(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
+                                int offset, int len)
+{
+  int end = offset + len;
+
+  while (offset < end) {
+    proto_tree *param_tree;
+    proto_item *param_item;
+    uint8_t presence;
+    int start_offset = offset;
+
+    param_tree = proto_tree_add_subtree(tree, tvb, offset, -1,
+      ett_ext_chan_usage_param_set, &param_item, "Channel Usage Parameter Set");
+
+    proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_mode,
+                        tvb, offset, 1, ENC_NA);
+    offset += 1;
+
+    proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_oper_class,
+                        tvb, offset, 1, ENC_NA);
+    offset += 1;
+
+    proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_channel,
+                        tvb, offset, 1, ENC_NA);
+    offset += 1;
+
+    presence = tvb_get_uint8(tvb, offset);
+    proto_tree_add_bitmask(param_tree, tvb, offset,
+                           hf_ieee80211_ext_chan_usage_presence_indicator,
+                           ett_ext_chan_usage_presence_indicator,
+                           ext_chan_usage_presence_indicator_hdrs,
+                           ENC_LITTLE_ENDIAN);
+    offset += 1;
+
+    if (presence & 0x01) {
+      proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_rec_start_time,
+                          tvb, offset, 2, ENC_LITTLE_ENDIAN);
+      offset += 2;
+
+      proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_rec_sp_duration,
+                          tvb, offset, 1, ENC_NA);
+      offset += 1;
+
+      proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_rec_interval_mantissa,
+                          tvb, offset, 2, ENC_LITTLE_ENDIAN);
+      offset += 2;
+
+      proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_rec_interval_exponent,
+                          tvb, offset, 1, ENC_NA);
+      offset += 1;
+    }
+
+    if (presence & 0x02) {
+      proto_tree_add_item(param_tree, hf_ieee80211_ext_chan_usage_rec_timeout,
+                          tvb, offset, 4, ENC_LITTLE_ENDIAN);
+      offset += 4;
+    }
+
+    proto_item_set_len(param_item, offset - start_offset);
+  }
+}
+
+static void
+dissect_tx_power_indication(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
+                            int offset, int len _U_)
+{
+  proto_tree_add_item(tree, hf_ieee80211_ap_cond_tx_power, tvb, offset, 1, ENC_NA);
+}
+
+/* Security Profile Number Values */
+typedef struct {
+  const char *akmp;
+  const char *pairwise_cipher;
+} security_profile_number_t;
+
+static const security_profile_number_t security_profile_numbers[] = {
+  { "EPPKE (29) without mutual authentication",        "GCMP-256" },
+  { "EPPKE (29) with SAE (24)",                        "GCMP-256" },
+  { "EPPKE (29) with FT authentication over SAE (25)", "GCMP-256" },
+  { "802.1X (5)",                                      "GCMP-256" },
+  { "802.1X+FT (3)",                                   "GCMP-256" },
+  { "802.1X (23)",                                     "GCMP-256" },
+  { "802.1X+FT (22)",                                  "GCMP-256" },
+  { "802.1X (12)",                                     "GCMP-256" },
+  { "None (18)",                                       "GCMP-256" },
+  { "SAE (24)",                                        "GCMP-256" },
+  { "PASN (21)without mutual auth",                    "GCMP-256" },
+  { "PASN (21) with SAE (24)",                         "GCMP-256" },
+  { "PASN (21) with FT auth over SAE (25)",            "GCMP-256" },
+};
+
+static int * const security_prof_reduced_rsn_capa_hdrs[] = {
+  &hf_ieee80211_security_prof_reduced_rsn_capa_ext_key_id,
+  &hf_ieee80211_security_prof_reduced_rsn_capa_ocvc,
+  NULL
+};
+
+static int * const security_prof_indication_hdrs[] = {
+  &hf_ieee80211_security_prof_indi_octets_prof_bitmap,
+  &hf_ieee80211_security_prof_indi_number_vs_prof,
+  NULL
+};
+
+static void
+dissect_security_profile(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
+                         int offset, int len)
+{
+  uint8_t bitmap_size, vs_number, i;
+  proto_item *bitmap_item;
+  proto_tree *bitmap_tree, *vs_tree;
+  tvbuff_t *new_tvb;
+  int start_offset = offset;
+
+  proto_tree_add_bitmask(tree, tvb, offset,
+                         hf_ieee80211_security_prof_reduced_rsn_capa,
+                         ett_security_prof_reduced_rsn_capa, security_prof_reduced_rsn_capa_hdrs,
+                         ENC_LITTLE_ENDIAN);
+  offset += 1;
+
+  bitmap_size = tvb_get_uint8(tvb, offset) & 0x0F;
+  vs_number = (tvb_get_uint8(tvb, offset) & 0xF0) >> 4;
+  proto_tree_add_bitmask(tree, tvb, offset,
+                         hf_ieee80211_security_prof_indication,
+                         ett_security_prof_indication, security_prof_indication_hdrs,
+                         ENC_LITTLE_ENDIAN);
+  offset += 1;
+
+  bitmap_item = proto_tree_add_item(tree, hf_ieee80211_security_prof_bitmap, tvb, offset,
+                                    bitmap_size, ENC_NA);
+  bitmap_tree = proto_item_add_subtree(bitmap_item, ett_security_prof_bitmap);
+  for (i = 0; i < bitmap_size; i++) {
+    uint8_t octet = tvb_get_uint8(tvb, offset + i);
+    uint8_t bit;
+
+    for (bit = 0; bit < 8; bit++) {
+      unsigned profile_num;
+
+      if (!(octet & (1 << bit)))
+        continue;
+
+      profile_num = i * 8 + bit;
+      if (profile_num < array_length(security_profile_numbers)) {
+        proto_tree_add_uint_format_value(bitmap_tree,
+                                         hf_ieee80211_security_prof_bitmap_profile_number,
+                                         tvb, offset + i, 1, profile_num, "%u (%s, %s)",
+                                         profile_num,
+                                         security_profile_numbers[profile_num].akmp,
+                                         security_profile_numbers[profile_num].pairwise_cipher);
+      } else {
+        proto_tree_add_uint_format_value(bitmap_tree,
+                                         hf_ieee80211_security_prof_bitmap_profile_number,
+                                         tvb, offset + i, 1, profile_num, "%u (Reserved)",
+                                         profile_num);
+      }
+    }
+  }
+  offset += bitmap_size;
+
+  vs_tree = proto_tree_add_subtree(tree, tvb, offset, vs_number * 4, ett_security_prof_vs, NULL, "Vendor Specific Security Profile List");
+  for (i = 0; i < vs_number; i++) {
+    proto_tree_add_item(vs_tree, hf_ieee80211_security_prof_vs_prof_oui, tvb, offset, 3, ENC_BIG_ENDIAN);
+    offset += 3;
+
+    proto_tree_add_item(vs_tree, hf_ieee80211_security_prof_vs_prof_oui_type, tvb, offset, 1, ENC_NA);
+    offset += 1;
+  }
+
+  /* Ext RSN Capa - mandatory, at least one octet (Field Length subfield) */
+  if (len - (offset - start_offset) < 1) {
+    proto_tree_add_expert_format(tree, pinfo, &ei_ieee80211_tag_length, tvb,
+                                 offset, 0,
+                                 "Extended RSN Capabilities field missing");
+    return;
+  }
+  new_tvb = tvb_new_subset_remaining(tvb, offset);
+  dissect_rsnx_ie(new_tvb, pinfo, tree, len - (offset - start_offset));
+}
+
 static const value_string tid_to_link_mapping_dirn_vals[] = {
   { 0, "Uplink" },
   { 1, "Downlink" },
@@ -37712,11 +37942,20 @@ ieee80211_tag_element_id_extension(tvbuff_t *tvb, packet_info *pinfo, proto_tree
     case ETAG_SMD:
       dissect_uhr_smd(tvb, pinfo, tree, offset, ext_tag_len);
       break;
+    case ETAG_CHANNEL_USAGE:
+      dissect_extended_channel_usage(tvb, pinfo, tree, offset, ext_tag_len);
+      break;
     case ETAG_UHR_MODE_CHANGE:
       dissect_uhr_mode_change(tvb, pinfo, tree, offset, ext_tag_len);
       break;
     case ETAG_SUPPORTED_GROUPS:
       dissect_supported_groups(tvb, pinfo, tree, offset, ext_tag_len);
+      break;
+    case ETAG_TXPI:
+      dissect_tx_power_indication(tvb, pinfo, tree, offset, ext_tag_len);
+      break;
+    case ETAG_SECURITY_PROFILE:
+      dissect_security_profile(tvb, pinfo, tree, offset, ext_tag_len);
       break;
     default:
       proto_tree_add_item(tree, hf_ieee80211_ext_tag_data, tvb, offset, ext_tag_len, ENC_NA);
@@ -64257,6 +64496,118 @@ proto_register_ieee80211(void)
     { &hf_ieee80211_uhr_action_notify_type,
       { "Link Reconfiguration Type", "wlan.uhr.action.type",
         FT_UINT8, BASE_DEC, VALS(uhr_notify_type_vals), 0, NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_mode,
+     {"Usage Mode", "wlan.ext_chan_usage.usage_mode",
+      FT_UINT8, BASE_DEC|BASE_RANGE_STRING, RVALS(ext_chan_usage_mode_rvals), 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_oper_class,
+     {"Operating Class", "wlan.ext_chan_usage.operating_class",
+      FT_UINT8, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_channel,
+     {"Channel", "wlan.ext_chan_usage.channel",
+      FT_UINT8, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_presence_indicator,
+     {"Presence Indicator", "wlan.ext_chan_usage.presence_indicator",
+      FT_UINT8, BASE_HEX, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_pi_rec_periods_present,
+     {"Recommendation Periods Info Present", "wlan.ext_chan_usage.presence_indicator.rec_periods_present",
+      FT_BOOLEAN, 8, TFS(&tfs_present_not_present), 0x01,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_pi_rec_timeout_present,
+     {"Recommendation Timeout Info Present", "wlan.ext_chan_usage.presence_indicator.rec_timeout_present",
+      FT_BOOLEAN, 8, TFS(&tfs_present_not_present), 0x02,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_pi_reserved,
+     {"Reserved", "wlan.ext_chan_usage.presence_indicator.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xFC,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_rec_start_time,
+     {"Recommendation Start Time", "wlan.ext_chan_usage.rec_start_time",
+      FT_UINT16, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_rec_sp_duration,
+     {"Recommendation SP Duration", "wlan.ext_chan_usage.rec_sp_duration",
+      FT_UINT8, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_rec_interval_mantissa,
+     {"Recommendation Interval Mantissa", "wlan.ext_chan_usage.rec_interval_mantissa",
+      FT_UINT16, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_rec_interval_exponent,
+     {"Recommendation Interval Exponent", "wlan.ext_chan_usage.rec_interval_exponent",
+      FT_UINT8, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ext_chan_usage_rec_timeout,
+     {"Recommendation Timeout", "wlan.ext_chan_usage.rec_timeout",
+      FT_UINT32, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_ap_cond_tx_power,
+     {"AP Conducted Tx Power", "wlan.tx_power_indication.ap_conducted_tx_power",
+      FT_UINT8, BASE_DEC, NULL, 0x1F, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_reduced_rsn_capa,
+     {"Reduced RSN Capabilities", "wlan.security_profile.reduced_rsn_capa",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_reduced_rsn_capa_ext_key_id,
+     {"Extended Key ID for Individually Addressed Frames",
+      "wlan.security_profile.reduced_rsn_capa.ext_key_id",
+      FT_UINT8, BASE_HEX, NULL, 0x01, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_reduced_rsn_capa_ocvc,
+     {"OCVC", "wlan.security_profile.reduced_rsn_capa.ocvc",
+      FT_UINT8, BASE_HEX, NULL, 0x02, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_indication,
+     {"Security Profile Indication", "wlan.security_profile.indication",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_indi_octets_prof_bitmap,
+     {"Number of Octets Of Security Profile Bitmap",
+      "wlan.security_profile.indication.octets_profile_bitmap",
+      FT_UINT8, BASE_HEX, NULL, 0x0F, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_indi_number_vs_prof,
+     {"Number Of Vendor Specific Security Profiles",
+      "wlan.security_profile.indication.number_vs_profiles",
+      FT_UINT8, BASE_HEX, NULL, 0xF0, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_bitmap,
+     {"Security Profile Bitmap",
+      "wlan.security_profile.bitmap",
+      FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_bitmap_profile_number,
+     {"Security Profile",
+      "wlan.security_profile.bitmap.profile_number",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_vs_prof_oui,
+     {"OUI", "wlan.security_profile.vs_profile.oui",
+      FT_UINT24, BASE_OUI, NULL, 0,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_security_prof_vs_prof_oui_type,
+     {"OUI Type", "wlan.security_profile.vs_profile.oui_type",
+      FT_UINT8, BASE_DEC, NULL, 0,
+      NULL, HFILL }},
+
   };
 
   static hf_register_info aggregate_fields[] = {
@@ -64841,6 +65192,14 @@ proto_register_ieee80211(void)
 
     &ett_uhr,
     &ett_uhr_parameters,
+
+    &ett_ext_chan_usage_param_set,
+    &ett_ext_chan_usage_presence_indicator,
+
+    &ett_security_prof_reduced_rsn_capa,
+    &ett_security_prof_indication,
+    &ett_security_prof_bitmap,
+    &ett_security_prof_vs,
   };
 
   static ei_register_info ei[] = {
