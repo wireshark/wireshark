@@ -8289,8 +8289,8 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 
 		case SQLNET_PIGGYBACK_FUNC:
 		{
-			int cursors_len = 0;
 			int cursors_start;
+			uint64_t cursors_len;
 			uint8_t piggyback_id = tvb_get_uint8(tvb, offset);
 			proto_tree_add_item(data_tree, hf_tns_data_piggyback_id, tvb, offset, 1, ENC_BIG_ENDIAN);
 			offset += 1;
@@ -8298,32 +8298,43 @@ static int dissect_tns_message(tvbuff_t *tvb, int offset, packet_info *pinfo, pr
 			offset += 1;
 			offset = dissect_tns_call_token(tvb, pinfo, data_tree, offset);
 			/* Only the close-cursors piggyback carries a cursor list:
-			 * a pointer byte, a ub4 count, then that many ub4 cursor
-			 * ids. The other piggybacks have bodies of their own. */
+			 * a pointer, a count, then that many ub4 cursor ids. The
+			 * other piggybacks have bodies of their own. */
 			if ( piggyback_id != TTI_CLOSE_CURSORS )
 			{
 				offset = dissect_tns_piggyback_body(tvb, pinfo, data_tree, offset, piggyback_id, &ctx->walk);
 				break;
 			}
-			offset += 1; /* pointer */
+			/* An OCI client writes the list in the native form: an
+			 * 8-byte pointer, a ub8 count and the ids little-endian;
+			 * to 11.1 the pointer is a byte and the count a ub4. */
+			bool native = tns_is_oci(pinfo);
+			bool fv_11_1 = tns_field_version(pinfo) == TNS_FV_11_1;
+			const tns_aq_form_t form = { native, native && !fv_11_1 };
+			tns_aq_ptr(tvb, &offset, fv_11_1 ? &tns_aq_thin : &form);
 			cursors_start = offset;
-			offset += get_sb4_custom(tvb, offset, &cursors_len);
+			if ( form.wide )
+			{
+				cursors_len = tvb_get_letoh64(tvb, offset);
+				offset += 8;
+			}
+			else
+				cursors_len = (uint32_t)tns_aq_int(tvb, &offset, &form, 4);
 			/* The count comes off the wire and every cursor takes at
-			 * least one byte, so a count larger than the data left
-			 * cannot be real. Say so and stop, rather than looping on
-			 * a number somebody else chose. */
-			if ( cursors_len < 0 ||
-			     (unsigned)cursors_len > tvb_reported_length_remaining(tvb, offset) )
+			 * least one byte, or four in the native form, so a count
+			 * larger than that cannot be real. Say so and stop, rather
+			 * than looping on a number somebody else chose. */
+			if ( cursors_len > (uint64_t)tvb_reported_length_remaining(tvb, offset) / (native ? 4 : 1) )
 			{
 				proto_tree_add_expert(data_tree, pinfo, &ei_tns_data_piggyback_cursors,
 					tvb, cursors_start, offset - cursors_start);
 				break;
 			}
-			for(int i = 0; i < cursors_len; i++) {
-				int cursor = 0;
-				int len = get_sb4_custom(tvb, offset, &cursor);
-				proto_tree_add_uint(data_tree, hf_tns_cursor, tvb, offset, len, cursor);
-				offset += len;
+			for ( uint64_t i = 0; i < cursors_len; i++ )
+			{
+				int start = offset;
+				int cursor = tns_aq_int(tvb, &offset, &form, 4);
+				proto_tree_add_uint(data_tree, hf_tns_cursor, tvb, start, offset - start, cursor);
 			}
 			/* The call this piggyback rides in front of follows it. */
 			ctx->walk = true;

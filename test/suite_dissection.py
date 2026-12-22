@@ -5951,6 +5951,29 @@ class TestDissectTns:
             ['14'] + change,
         ], rows
 
+    def test_tns_oci_close(self, cmd_tshark, capture_file, test_env):
+        '''An OCI client's close-cursors piggyback is in the native form:
+        an 8-byte pointer, a ub8 count and little-endian cursor ids, and
+        to 11.1 a 1-byte pointer and a ub4 count. The ping it rides in
+        front of follows it.'''
+        stdout = subprocess.check_output((cmd_tshark,
+            '-r', capture_file('tns_oci_close.pcap'),
+            '-d', 'tcp.port==1521,tns',
+            '-Y', 'tns.data_piggyback.id',
+            '-T', 'fields',
+            '-e', 'frame.number',
+            '-e', 'tns.data.cursor',
+            '-e', 'tns.data_oci.id',
+            '-e', 'data.len',
+            '-e', '_ws.expert',
+        ), encoding='utf-8', env=test_env)
+        rows = [r.split('\t') for r in stdout.rstrip('\n').splitlines()]
+        assert rows == [
+            ['4', '3,1', '0x93', '', ''],
+            ['8', '1', '0x93', '', ''],
+            ['12', '2', '0x93', '', ''],
+        ], rows
+
     def test_tns_server_release(self, cmd_tshark, capture_file, test_env):
         '''The authentication reply's AUTH_VERSION_NO is the server's
         release packed into one number, read in the layout before 18c or
