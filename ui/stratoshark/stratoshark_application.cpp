@@ -7,6 +7,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <QString>
+
 #include "app/application_flavor.h"
 #include "stratoshark_application.h"
 
@@ -20,9 +22,11 @@ StratosharkApplication::StratosharkApplication(int &argc, char **argv) :
     Q_INIT_RESOURCE(ssicon);
 #endif
     setApplicationName("Stratoshark");
-#ifdef __linux__
-    setApplicationVersion(application_get_vcs_version_info_short());
-#endif
+    // On some platforms, such as Windows, macOS and other Apple OSes,
+    // Android, and HarmonyOS, this may already have been set. If not,
+    // set it.
+    if (applicationVersion().isEmpty())
+        setApplicationVersion(application_get_vcs_version_info_short());
 }
 
 StratosharkApplication::~StratosharkApplication()
