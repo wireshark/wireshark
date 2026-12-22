@@ -179,6 +179,7 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
   protocol_t  *protocol;
   void        *cookie;
   bool        first = true;
+  bool        have_array = false;
 
   *pref_path_return = NULL;     /* assume no error */
 
@@ -201,8 +202,6 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
     .flags = JSON_DUMPER_FLAGS_PRETTY_PRINT,
   };
 
-  json_dumper_begin_array(&dumper);
-
   /* Iterate over all the protocols */
   for (i = proto_get_first_protocol(&cookie); i != -1;
        i = proto_get_next_protocol(&cookie)) {
@@ -217,6 +216,8 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
 
     if (first) {
       fprintf(ff, "// This file was created by %s. Edit with care.\n", app_env_var_prefix);
+      json_dumper_begin_array(&dumper);
+      have_array = true;
       if (header_comment != NULL) {
         /* Write out a comment explaining what the file is */
         fprintf(ff, "%s\n", header_comment);
@@ -228,9 +229,10 @@ save_protos_list(char **pref_path_return, int *errno_return, const char* filenam
     json_dumper_value_string(&dumper, proto_get_protocol_filter_name(i));
   }
 
-  json_dumper_end_array(&dumper);
-
-  json_dumper_finish(&dumper);
+  if (have_array) {
+    json_dumper_end_array(&dumper);
+    json_dumper_finish(&dumper);
+  }
 
   if (fclose(ff) == EOF) {
     *pref_path_return = ff_path;
@@ -348,7 +350,6 @@ read_names_array_file(const char* path, FILE* f, GList** flp)
     }
 
     name = g_strndup(&buf[element->start], (gsize)(element->end - element->start));
-    g_warning("name=%s", name);
     if (!json_decode_string_inplace(name)) {
       g_free(name);
       continue;
@@ -1063,7 +1064,7 @@ save_enabled_and_disabled_lists(const char* app_env_var_prefix)
   }
 
   save_protos_list(&pf_path, &pf_save_errno, ENABLED_PROTOCOLS_FILE_NAME,
-                   "#This file is for enabling protocols that are disabled by default",
+                   "//This file is for enabling protocols that are disabled by default",
                    app_env_var_prefix,
                    enable_proto_list_check);
   if (pf_path != NULL) {
