@@ -10,6 +10,9 @@
 #include <ui/qt/models/pref_models.h>
 #include <ui/qt/utils/qt_ui_utils.h>
 #include <epan/prefs-int.h>
+#include <epan/uat-int.h>
+#include <wsutil/filesystem.h>
+#include <app/application_flavor.h>
 
 #ifdef HAVE_LIBPCAP
 #ifdef _WIN32
@@ -91,6 +94,18 @@ bool PrefsItem::isPrefDefault() const
 {
     if (pref_ == NULL)
         return true;
+
+    if (getPrefType() == PREF_UAT) {
+        /* A UAT is changed if its own configuration file has records */
+        uat_t *uat = prefs_get_uat_value(pref_);
+        if (uat == NULL || uat_own_count(uat) == 0 || uat->own_from_global)
+            return true;
+
+        char *path = get_persconffile_path(uat->filename, uat->from_profile, application_configuration_environment_prefix());
+        bool has_file = file_exists(path);
+        g_free(path);
+        return !has_file;
+    }
 
     if (changed_ == false)
         return prefs_pref_is_default(pref_) ? true : false;
@@ -234,7 +249,7 @@ QVariant PrefsModel::data(const QModelIndex &index, int role) const
         return item->getName();
 
     case colStatus:
-        if (item->getPrefType() == PREF_UAT || item->getPrefType() == PREF_CUSTOM)
+        if (item->getPrefType() == PREF_CUSTOM)
             return QObject::tr("Unknown");
 
         if (item->isPrefDefault())
@@ -514,8 +529,8 @@ QVariant AdvancedPrefsModel::data(const QModelIndex &dataindex, int role) const
             return QVariant();
 
         if (!item->isPrefDefault() &&
-            /* UATs and custom preferences are "unknown", that shouldn't mean that they are always bolded */
-            item->getPrefType() != PREF_UAT && item->getPrefType() != PREF_CUSTOM) {
+            /* Custom preferences are "unknown", that shouldn't mean that they are always bolded */
+            item->getPrefType() != PREF_CUSTOM) {
             QFont font;
             font.setBold(true);
             return font;
@@ -696,8 +711,8 @@ bool AdvancedPrefsModel::filterAcceptItem(PrefsItem& item) const
     }
 
     if (show_changed_values_ && item.getPref()) {
-        // UATs and custom preferences are "unknown", do not show when show_changed_only.
-        if (item.isPrefDefault() || item.getPrefType() == PREF_UAT || item.getPrefType() == PREF_CUSTOM) {
+        // Custom preferences are "unknown", do not show when show_changed_only.
+        if (item.isPrefDefault() || item.getPrefType() == PREF_CUSTOM) {
             return false;
         } else if (filter_.isEmpty()) {
             return true;
