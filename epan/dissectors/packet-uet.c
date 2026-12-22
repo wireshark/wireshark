@@ -1793,8 +1793,8 @@ dissect_pds_ack_ext_hdr(tvbuff_t* tvb, packet_info* pinfo, proto_tree* pds_tree,
             proto_item_set_text(cc_state_item, "ACK CC State: %s", "NSCC");
             cc_state_tree = proto_item_add_subtree(cc_state_item, ett_uet_pds_ack_cc_state);
             proto_tree_add_item(cc_state_tree, hf_uet_pds_ack_cc_state_service_time, tvb, offset, 2, ENC_BIG_ENDIAN);
-            proto_tree_add_item(cc_state_tree, hf_uet_pds_ack_cc_state_rc, tvb, offset, 1, ENC_BIG_ENDIAN);
-            proto_tree_add_item(cc_state_tree, hf_uet_pds_ack_cc_state_rcv_cwnd_pend, tvb, offset, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item(cc_state_tree, hf_uet_pds_ack_cc_state_rc, tvb, offset + 2, 1, ENC_BIG_ENDIAN);
+            proto_tree_add_item(cc_state_tree, hf_uet_pds_ack_cc_state_rcv_cwnd_pend, tvb, offset + 2, 1, ENC_BIG_ENDIAN);
             proto_tree_add_item(cc_state_tree, hf_uet_pds_ack_cc_state_rcvd_bytes, tvb, offset + 3, 3, ENC_BIG_ENDIAN);
             proto_tree_add_item(cc_state_tree, hf_uet_pds_ack_cc_state_ooo_count, tvb, offset + 6, 2, ENC_BIG_ENDIAN);
         } else if (cc_type == UET_PDS_CC_CREDIT) {

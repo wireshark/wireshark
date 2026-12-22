@@ -173550,6 +173550,13 @@ class TestDissectUetCoverage:
                            ['uet.pds.ack.cc_state.credit'],
                            '-Y', 'uet.pds.ack.cc_state.credit')
         assert len(rows) == 1
+        # NSCC state 12 34 56 78 9a bc: rc and rcv_cwnd_pend are byte 2.
+        rows = self.fields(cmd_tshark, capture_file, test_env,
+                           ['uet.pds.ack.cc_state.rc',
+                            'uet.pds.ack.cc_state.rcv_cwnd_pend',
+                            'uet.pds.ack.cc_state.rcvd_bytes'],
+                           '-Y', 'uet.pds.ack.cc_state.service_time == 0x1234')
+        assert rows == [['False', '86', '7903932']]
         rows = self.fields(cmd_tshark, capture_file, test_env,
                            ['uet.pds.nack.code'], '-Y', 'uet.pds.nack.code')
         assert sorted({int(r[0]) for r in rows}) == [
