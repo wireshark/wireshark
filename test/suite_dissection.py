@@ -146088,6 +146088,25 @@ class TestDissectSaphdb:
             '4\t\t\t\tPart 49 has 1 arguments but only 279 payload bytes',
         ]
 
+    def test_saphdb_lob_data(self, cmd_tshark, capture_file, test_env):
+        '''ReadLOB and WriteLOB use unsigned lengths and reject oversized data.'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('saphdb_lob.pcap.gz'),
+                '-Y', 'saphdb.segment.part.lob.data_length',
+                '-Tfields', '-eframe.number',
+                '-esaphdb.segment.part.lob.locator_id',
+                '-esaphdb.segment.part.lob.options',
+                '-esaphdb.segment.part.lob.offset',
+                '-esaphdb.segment.part.lob.data_length',
+                '-esaphdb.segment.part.lob.data', '-e_ws.expert.message',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.splitlines() == [
+            '4\t1234605616436508552\t0x02\t\t3\t616263\t',
+            '5\t9833440827789222417\t0x04\t4096\t4\t64617461\t',
+            '6\t1234605616436508552\t0x02\t\t2147483648\t\tPart 18 payload is truncated',
+            '7\t9833440827789222417\t0x04\t4096\t2147483648\t\tPart 28 payload is truncated',
+        ]
+
     def test_saphdb_final_padding(self, cmd_tshark, capture_file, test_env):
         '''A rounded segment length may include omitted final padding. A short
         part payload still raises an expert error.'''

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Generates test/captures/saphdb_coverage.pcap.gz
+# Generates SAP HDB coverage captures.
 #
 # Wireshark - Network traffic analyzer
 # By Gerald Combs <gerald@wireshark.org>
@@ -31,6 +31,7 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 
 import struct
+
 from sapcov_lib import Cap, Flow
 
 CLI, SRV = '192.0.2.1', '192.0.2.2'
@@ -210,7 +211,22 @@ def build_malformed(out):
     c.write(os.path.join(out, 'saphdb-coverage-malformed.pcap'))
 
 
+def build_lob(out):
+    c = Cap()
+    f = flow(c)
+    read_lob = struct.pack('<QBI3x', 0x1122334455667788, 2, 3) + b'abc'
+    write_lob = struct.pack('<QBQI', 0x8877665544332211, 4, 0x1000, 4) + b'data'
+    oversized_read = struct.pack('<QBI3x', 0x1122334455667788, 2, 0x80000000)
+    oversized_write = struct.pack('<QBQI', 0x8877665544332211, 4, 0x1000, 0x80000000)
+    f.send(message([segment(2, [part(18, 1, read_lob)], func=16)]), False)
+    f.send(message([segment(1, [part(28, 1, write_lob)], mtype=17)]))
+    f.send(message([segment(2, [part(18, 1, oversized_read)], func=16)]), False)
+    f.send(message([segment(1, [part(28, 1, oversized_write)], mtype=17)]))
+    c.write(os.path.join(out, 'saphdb-lob.pcap'))
+
+
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else '.'
     build_main(out)
     build_malformed(out)
+    build_lob(out)

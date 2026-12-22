@@ -2439,7 +2439,7 @@ proto_register_saphdb(void)
 		{ &hf_saphdb_part_lob_options,
 			{ "LOB Options", "saphdb.segment.part.lob.options", FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL }},
 		{ &hf_saphdb_part_lob_data_length,
-			{ "LOB Data Length", "saphdb.segment.part.lob.data_length", FT_INT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
+			{ "LOB Data Length", "saphdb.segment.part.lob.data_length", FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }},
 		{ &hf_saphdb_part_lob_data,
 			{ "LOB Data", "saphdb.segment.part.lob.data", FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL }},
 		{ &hf_saphdb_part_find_offset,
