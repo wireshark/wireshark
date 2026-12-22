@@ -817,8 +817,7 @@ dissect_sflow_245_sampled_header(tvbuff_t *tvb, packet_info *pinfo,
     const unsigned    save_depth = pinfo->dissection_depth;
 
     version = tvb_get_ntohl(tvb, 0);
-    header_proto = tvb_get_ntohl(tvb, offset);
-    proto_tree_add_item(tree, hf_sflow_245_header_protocol, tvb, offset, 4, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint(tree, hf_sflow_245_header_protocol, tvb, offset, 4, ENC_BIG_ENDIAN, &header_proto);
     offset += 4;
     proto_tree_add_item_ret_uint(tree, hf_sflow_245_header_frame_length, tvb, offset, 4, ENC_BIG_ENDIAN, &frame_length);
     offset += 4;
@@ -1418,8 +1417,7 @@ static int
 dissect_sflow_5_extended_vlan_tunnel(tvbuff_t *tvb, proto_tree *tree, int offset) {
     uint32_t num, i;
 
-    num = tvb_get_ntohl(tvb, offset);
-    proto_tree_add_item(tree, hf_sflow_5_extended_vlan_tunnel_number_of_layers, tvb, offset, 4, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint(tree, hf_sflow_5_extended_vlan_tunnel_number_of_layers, tvb, offset, 4, ENC_BIG_ENDIAN, &num);
     offset += 4;
 
     /* loop strip 802.1Q TPID/TCI layers. each TPID/TCI pair is represented as a
@@ -1616,8 +1614,7 @@ dissect_sflow_24_flow_sample(tvbuff_t *tvb, packet_info *pinfo,
     offset += 28;
 
     /* what kind of flow sample is it? */
-    packet_type = tvb_get_ntohl(tvb, offset);
-    proto_tree_add_item(tree, hf_sflow_245_packet_information_type, tvb, offset, 4, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint(tree, hf_sflow_245_packet_information_type, tvb, offset, 4, ENC_BIG_ENDIAN, &packet_type);
     offset += 4;
     switch (packet_type) {
         case SFLOW_245_PACKET_DATA_TYPE_HEADER:

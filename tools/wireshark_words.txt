@@ -237,6 +237,7 @@ auxbus
 available
 avantel
 avaya
+avdtp
 avpls
 avrcp
 axcor
@@ -461,6 +462,7 @@ chunked
 chunking
 cibcccame
 cicam
+cimdcp
 cimsnmp
 cinfo
 ciphered
@@ -1724,6 +1726,7 @@ loopback
 loran
 lossy
 lowpan
+lpwus
 lquota
 lsarpc
 lscap
@@ -2003,6 +2006,7 @@ naptr
 narrowband
 nasdaq
 natively
+navic
 nbifom
 nbrar
 nbytes
@@ -2118,6 +2122,7 @@ npcap
 npdcch
 npdsch
 nprach
+npusch
 nrcgi
 nreport
 nrppa
@@ -2269,6 +2274,7 @@ osmux
 osnma
 ospf6
 osversioninfoexw
+otapa
 otdoa
 othersat
 outhdr
@@ -3001,6 +3007,7 @@ simplestatusbit
 simulcast
 simulcrypt
 singulation
+sinhala
 sinsp
 sinteger
 sipalg
@@ -3031,6 +3038,7 @@ snaplen
 snarf
 snow3g
 snprintf
+sntrup761x
 sockaddr
 socketcan
 softkey
@@ -3074,6 +3082,7 @@ spriv
 spucch
 sqdlighting
 sqlite
+sqlplus
 sqlwarn
 srbid
 srcaddr

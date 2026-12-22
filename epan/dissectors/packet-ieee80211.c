@@ -10581,14 +10581,12 @@ dissect_vendor_action_marvell(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree 
   uint8_t octet;
   int offset = 0;
 
-  octet = tvb_get_uint8(tvb, offset);
-  proto_tree_add_item(tree, hf_ieee80211_ff_marvell_action_type, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+  proto_tree_add_item_ret_uint8(tree, hf_ieee80211_ff_marvell_action_type, tvb, offset, 1, ENC_LITTLE_ENDIAN, &octet);
   offset += 1;
   switch (octet)
     {
       case MRVL_ACTION_MESH_MANAGEMENT:
-        octet = tvb_get_uint8(tvb, offset);
-        proto_tree_add_item(tree, hf_ieee80211_ff_marvell_mesh_mgt_action_code, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item_ret_uint8(tree, hf_ieee80211_ff_marvell_mesh_mgt_action_code, tvb, offset, 1, ENC_LITTLE_ENDIAN, &octet);
         offset += 1;
         switch (octet)
           {
@@ -32142,8 +32140,7 @@ dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
     if (offset == end)
       break;
 
-    mode_len = tvb_get_uint8(tvb, offset) & 0x0F;
-    proto_tree_add_item(tuple_tree, hf_ieee80211_uhr_mode_change_mode_length, tvb, offset, 1, ENC_NA);
+    proto_tree_add_item_ret_uint8(tuple_tree, hf_ieee80211_uhr_mode_change_mode_length, tvb, offset, 1, ENC_NA, &mode_len);
     proto_tree_add_item(tuple_tree, hf_ieee80211_uhr_mode_change_mode_spec_control, tvb, offset, 1, ENC_NA);
     proto_item_set_len(tuple_item, mode_len + 2);
     offset += 1;
@@ -32360,8 +32357,7 @@ dissect_uhr_param_update(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
     if (offset == end)
       break;
 
-    mode_len = tvb_get_uint8(tvb, offset);
-    proto_tree_add_item(tuple_tree, hf_ieee80211_uhr_param_update_mode_length, tvb, offset, 1, ENC_NA);
+    proto_tree_add_item_ret_uint8(tuple_tree, hf_ieee80211_uhr_param_update_mode_length, tvb, offset, 1, ENC_NA, &mode_len);
     proto_item_set_len(tuple_item, mode_len + 2);
     offset += 1;
 

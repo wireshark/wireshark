@@ -2363,7 +2363,7 @@ http3_dissect_wt_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int o
         ti = proto_tree_add_string(tree, hf_http3_wt_protocol, tvb, offset, 0, protocol);
         proto_item_set_generated(ti);
     }
-    if (tvb_reported_length_remaining(tvb, offset) <= 0) {
+    if (tvb_reported_length_remaining(tvb, offset) == 0) {
         return;
     }
 
@@ -2602,13 +2602,12 @@ read_qpack_prefixed_integer(tvbuff_t *tvb, unsigned offset, unsigned prefix,
      * currently in order to detect QPACK fields split across packets.
      */
     uint64_t    k     = (uint8_t)((1 << prefix) - 1);
-    uint64_t    n     = 0;
-    uint64_t    add   = 0;
+    uint64_t    n;
     uint64_t    shift = 0;
     uint8_t     byte;
     unsigned    start_offset = offset;
 
-    byte = tvb_get_uint8(tvb, offset);
+    byte = tvb_get_uint8(tvb, offset++);
 
     if (out_flag) {
         *out_flag = byte & (1 << prefix);
@@ -2621,7 +2620,9 @@ read_qpack_prefixed_integer(tvbuff_t *tvb, unsigned offset, unsigned prefix,
 
     n = k;
 
-    for (++offset; tvb_captured_length_remaining(tvb, offset); ++offset, shift += 7) {
+    for (; tvb_captured_length_remaining(tvb, offset); ++offset, shift += 7) {
+        uint64_t    add;
+
         byte = tvb_get_uint8(tvb, offset);
         add = byte & 0x7f;
         if (shift > HTTP3_QPACK_MAX_SHIFT) {
