@@ -56,7 +56,8 @@ macro( ADD_PORTABLEAPPS_PACKAGE_TARGET )
 		# We also assume that the project has been built at this point.
 		COMMAND ${CMAKE_COMMAND} -E remove_directory ${_wireshark_portableapps_app_dir}
 		COMMAND ${CMAKE_COMMAND} -E make_directory ${_wireshark_portableapps_app_dir}
-		COMMAND xcopy ${_datafile_dir_native} ${_wireshark_portableapps_app_dir_native} /D /I /E /Y /exclude:${_xcopy_deploy_exclude_pdb}+${_xcopy_deploy_exclude_other}
+		# We have lots of data files; copy them quietly.
+		COMMAND xcopy ${_datafile_dir_native} ${_wireshark_portableapps_app_dir_native} /Q /D /I /E /Y /exclude:${_xcopy_deploy_exclude_pdb}+${_xcopy_deploy_exclude_other}
 		# The build directory has the data files in share/<application>,
 		# plugins in plugins/<application>/<version>, and extcaps in
 		# extcap/<application> for Wireshark and Stratoshark. Like the
@@ -64,7 +65,7 @@ macro( ADD_PORTABLEAPPS_PACKAGE_TARGET )
 		# program directory and its plugins and extcaps without the
 		# application name, where an installed Wireshark looks for them.
 		# Stratoshark and its files (including Strato) are excluded.
-		COMMAND xcopy ${_wireshark_datafile_dir_native} ${_wireshark_portableapps_app_dir_native} /D /I /E /Y /exclude:${_xcopy_deploy_exclude_pdb}
+		COMMAND xcopy ${_wireshark_datafile_dir_native} ${_wireshark_portableapps_app_dir_native} /Q /D /I /E /Y /exclude:${_xcopy_deploy_exclude_pdb}
 		COMMAND xcopy ${_wireshark_plugins_dir_native} ${_wireshark_portableapps_plugins_dir_native} /D /I /E /Y /exclude:${_xcopy_deploy_exclude_pdb}
 		COMMAND xcopy ${_extcap_dir_native} ${_wireshark_portableapps_extcap_dir_native} /D /I /E /Y /exclude:${_xcopy_deploy_exclude_pdb}
 	)
