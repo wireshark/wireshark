@@ -192,6 +192,7 @@ Fortinet Single Sign On - Collector Agent to FortiGate (FSSO FortiGate)
 IEEE 1609.3 WAVE Service Advertisement (WSA)
 Network MIDI 2.0
 Redis Cluster Bus (RCMB)
+Tailscale Discovery Protocol (TS DISCO)
 TNC-2 Monitor Format (TNC2)
 UrBackup
 --
