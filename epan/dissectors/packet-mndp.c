@@ -137,48 +137,6 @@ static dissector_table_t mndp_tlv_table;
 
 #define MNDP_LENGTH_VARIABLE	UINT_MAX
 
-static int * const mndp_running_fields[] = {
-	&hf_mndp_running_capsman,
-	&hf_mndp_running_cmr,
-	&hf_mndp_running_legacy_capsman,
-	&hf_mndp_running_reserved,
-	NULL
-};
-
-/* A TLV made of a single field, or of a bitmask if bitmask is set. Each one
- * is registered in the TLV table with a handle of dissect_mndp_tlv_field()
- * that has it as cb_data. */
-typedef struct {
-	uint16_t type;
-	unsigned length; /* expected length of the value, or MNDP_LENGTH_VARIABLE */
-	unsigned encoding;
-	int *hf;
-	int *ett; /* of the bitmask */
-	int * const *bitmask;
-} mndp_tlv_field_t;
-
-/* Not const, as it is passed as the cb_data of the handles. */
-static mndp_tlv_field_t mndp_tlv_fields[] = {
-	{ MNDP_TLV_MAC_ADDRESS, 6, ENC_NA, &hf_mndp_mac, NULL, NULL },
-	{ MNDP_TLV_UNPACK_SIMPLE, 0, ENC_NA, &hf_mndp_unpack_simple, NULL, NULL },
-	{ MNDP_TLV_UNPACK_UNCOMPRESS_HEADERS, 0, ENC_NA, &hf_mndp_unpack_uncompress_headers, NULL, NULL },
-	{ MNDP_TLV_UNPACK_UNCOMPRESS_ALL, 0, ENC_NA, &hf_mndp_unpack_uncompress_all, NULL, NULL },
-	{ MNDP_TLV_IDENTITY, MNDP_LENGTH_VARIABLE, ENC_ASCII, &hf_mndp_identity, NULL, NULL },
-	{ MNDP_TLV_REQUEST, 0, ENC_NA, &hf_mndp_request, NULL, NULL },
-	{ MNDP_TLV_VERSION, MNDP_LENGTH_VARIABLE, ENC_ASCII, &hf_mndp_version, NULL, NULL },
-	{ MNDP_TLV_PLATFORM, MNDP_LENGTH_VARIABLE, ENC_ASCII, &hf_mndp_platform, NULL, NULL },
-	{ MNDP_TLV_AGGREGATED_SIZE, 4, ENC_LITTLE_ENDIAN, &hf_mndp_aggregated_size, NULL, NULL },
-	{ MNDP_TLV_UPTIME, 4, ENC_TIME_SECS|ENC_LITTLE_ENDIAN, &hf_mndp_uptime, NULL, NULL },
-	{ MNDP_TLV_SOFTWARE_ID, MNDP_LENGTH_VARIABLE, ENC_ASCII, &hf_mndp_softwareid, NULL, NULL },
-	{ MNDP_TLV_BOARD, MNDP_LENGTH_VARIABLE, ENC_ASCII, &hf_mndp_board, NULL, NULL },
-	{ MNDP_TLV_IPV6, 1, ENC_BIG_ENDIAN, &hf_mndp_ipv6, NULL, NULL },
-	{ MNDP_TLV_IPV6_ADDRESS, 16, ENC_NA, &hf_mndp_ipv6address, NULL, NULL },
-	{ MNDP_TLV_INTERFACE_NAME, MNDP_LENGTH_VARIABLE, ENC_ASCII, &hf_mndp_interfacename, NULL, NULL },
-	{ MNDP_TLV_IPV4_ADDRESS, 4, ENC_BIG_ENDIAN, &hf_mndp_ipv4address, NULL, NULL },
-	{ MNDP_TLV_RUNNING, 1, ENC_NA, &hf_mndp_running, &ett_mndp_running, mndp_running_fields },
-	{ MNDP_TLV_TTL, 1, ENC_BIG_ENDIAN, &hf_mndp_ttl, NULL, NULL },
-};
-
 static void
 mndp_fmt_ttl(char *buf, uint32_t value)
 {
@@ -189,31 +147,189 @@ mndp_fmt_ttl(char *buf, uint32_t value)
 			unit_name_string_get_value(value, &units_second_seconds));
 }
 
-static int
-dissect_mndp_tlv_field(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
-	void *data _U_, void *cb_data)
+/* Checks the length of a TLV, unless it is MNDP_LENGTH_VARIABLE. If it is
+ * invalid, adds an expert info and the value as data. */
+static bool
+mndp_check_tlv_length(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	uint32_t tlv_type, unsigned expected)
 {
-	const mndp_tlv_field_t *field = (const mndp_tlv_field_t *)cb_data;
 	unsigned length = tvb_reported_length(tvb);
 
-	if (field->length != MNDP_LENGTH_VARIABLE && length != field->length) {
-		proto_tree_add_expert_format(tree, pinfo,
-			&ei_mndp_tlv_length_invalid, tvb, 0, length,
-			"Invalid length %u for %s, expected %u", length,
-			val_to_str_const(field->type, mndp_tlv_type_vals,
-				"Unknown"),
-			field->length);
-		if (length > 0)
-			proto_tree_add_item(tree, hf_mndp_tlv_data, tvb, 0,
-				length, ENC_NA);
-	} else if (field->bitmask) {
-		proto_tree_add_bitmask(tree, tvb, 0, *field->hf, *field->ett,
-			field->bitmask, field->encoding);
-	} else {
-		proto_tree_add_item(tree, *field->hf, tvb, 0, length,
-			field->encoding);
-	}
+	if (expected == MNDP_LENGTH_VARIABLE || length == expected)
+		return true;
+
+	proto_tree_add_expert_format(tree, pinfo, &ei_mndp_tlv_length_invalid,
+		tvb, 0, length, "Invalid length %u for %s, expected %u", length,
+		val_to_str_const(tlv_type, mndp_tlv_type_vals, "Unknown"),
+		expected);
+	if (length > 0)
+		proto_tree_add_item(tree, hf_mndp_tlv_data, tvb, 0, length, ENC_NA);
+	return false;
+}
+
+/* Adds a TLV made of a single field, after checking its length. */
+static int
+mndp_add_tlv_field(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	uint32_t tlv_type, int hf, unsigned length, unsigned encoding)
+{
+	if (mndp_check_tlv_length(tvb, pinfo, tree, tlv_type, length))
+		proto_tree_add_item(tree, hf, tvb, 0, tvb_reported_length(tvb),
+			encoding);
 	return tvb_captured_length(tvb);
+}
+
+static int
+dissect_mndp_tlv_mac_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_MAC_ADDRESS,
+		hf_mndp_mac, 6, ENC_NA);
+}
+
+static int
+dissect_mndp_tlv_unpack_simple(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_UNPACK_SIMPLE,
+		hf_mndp_unpack_simple, 0, ENC_NA);
+}
+
+static int
+dissect_mndp_tlv_unpack_uncompress_headers(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_UNPACK_UNCOMPRESS_HEADERS,
+		hf_mndp_unpack_uncompress_headers, 0, ENC_NA);
+}
+
+static int
+dissect_mndp_tlv_unpack_uncompress_all(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_UNPACK_UNCOMPRESS_ALL,
+		hf_mndp_unpack_uncompress_all, 0, ENC_NA);
+}
+
+static int
+dissect_mndp_tlv_identity(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_IDENTITY,
+		hf_mndp_identity, MNDP_LENGTH_VARIABLE, ENC_ASCII);
+}
+
+static int
+dissect_mndp_tlv_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_REQUEST,
+		hf_mndp_request, 0, ENC_NA);
+}
+
+static int
+dissect_mndp_tlv_version(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_VERSION,
+		hf_mndp_version, MNDP_LENGTH_VARIABLE, ENC_ASCII);
+}
+
+static int
+dissect_mndp_tlv_platform(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_PLATFORM,
+		hf_mndp_platform, MNDP_LENGTH_VARIABLE, ENC_ASCII);
+}
+
+static int
+dissect_mndp_tlv_aggregated_size(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_AGGREGATED_SIZE,
+		hf_mndp_aggregated_size, 4, ENC_LITTLE_ENDIAN);
+}
+
+static int
+dissect_mndp_tlv_uptime(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_UPTIME,
+		hf_mndp_uptime, 4, ENC_TIME_SECS|ENC_LITTLE_ENDIAN);
+}
+
+static int
+dissect_mndp_tlv_software_id(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_SOFTWARE_ID,
+		hf_mndp_softwareid, MNDP_LENGTH_VARIABLE, ENC_ASCII);
+}
+
+static int
+dissect_mndp_tlv_board(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_BOARD,
+		hf_mndp_board, MNDP_LENGTH_VARIABLE, ENC_ASCII);
+}
+
+static int
+dissect_mndp_tlv_ipv6(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_IPV6,
+		hf_mndp_ipv6, 1, ENC_BIG_ENDIAN);
+}
+
+static int
+dissect_mndp_tlv_ipv6_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_IPV6_ADDRESS,
+		hf_mndp_ipv6address, 16, ENC_NA);
+}
+
+static int
+dissect_mndp_tlv_interface_name(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_INTERFACE_NAME,
+		hf_mndp_interfacename, MNDP_LENGTH_VARIABLE, ENC_ASCII);
+}
+
+static int
+dissect_mndp_tlv_ipv4_address(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_IPV4_ADDRESS,
+		hf_mndp_ipv4address, 4, ENC_BIG_ENDIAN);
+}
+
+static int
+dissect_mndp_tlv_running(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	static int * const running_fields[] = {
+		&hf_mndp_running_capsman,
+		&hf_mndp_running_cmr,
+		&hf_mndp_running_legacy_capsman,
+		&hf_mndp_running_reserved,
+		NULL
+	};
+
+	if (mndp_check_tlv_length(tvb, pinfo, tree, MNDP_TLV_RUNNING, 1))
+		proto_tree_add_bitmask(tree, tvb, 0, hf_mndp_running,
+			ett_mndp_running, running_fields, ENC_NA);
+	return tvb_captured_length(tvb);
+}
+
+static int
+dissect_mndp_tlv_ttl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+	void *data _U_)
+{
+	return mndp_add_tlv_field(tvb, pinfo, tree, MNDP_TLV_TTL,
+		hf_mndp_ttl, 1, ENC_BIG_ENDIAN);
 }
 
 static unsigned
@@ -500,10 +616,42 @@ proto_reg_handoff_mndp(void)
 	dissector_add_uint_with_preference("udp.port", PORT_MNDP, mndp_handle);
 	heur_dissector_add("udp", dissect_mndp_heur, "MNDP over UDP", "mndp_udp", proto_mndp, HEURISTIC_DISABLE);
 
-	for (size_t i = 0; i < array_length(mndp_tlv_fields); i++)
-		dissector_add_uint("mndp.tlv.type", mndp_tlv_fields[i].type,
-			create_dissector_handle_with_data(dissect_mndp_tlv_field,
-				proto_mndp, &mndp_tlv_fields[i]));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_MAC_ADDRESS,
+		create_dissector_handle(dissect_mndp_tlv_mac_address, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_UNPACK_SIMPLE,
+		create_dissector_handle(dissect_mndp_tlv_unpack_simple, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_UNPACK_UNCOMPRESS_HEADERS,
+		create_dissector_handle(dissect_mndp_tlv_unpack_uncompress_headers, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_UNPACK_UNCOMPRESS_ALL,
+		create_dissector_handle(dissect_mndp_tlv_unpack_uncompress_all, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_IDENTITY,
+		create_dissector_handle(dissect_mndp_tlv_identity, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_REQUEST,
+		create_dissector_handle(dissect_mndp_tlv_request, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_VERSION,
+		create_dissector_handle(dissect_mndp_tlv_version, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_PLATFORM,
+		create_dissector_handle(dissect_mndp_tlv_platform, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_AGGREGATED_SIZE,
+		create_dissector_handle(dissect_mndp_tlv_aggregated_size, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_UPTIME,
+		create_dissector_handle(dissect_mndp_tlv_uptime, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_SOFTWARE_ID,
+		create_dissector_handle(dissect_mndp_tlv_software_id, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_BOARD,
+		create_dissector_handle(dissect_mndp_tlv_board, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_IPV6,
+		create_dissector_handle(dissect_mndp_tlv_ipv6, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_IPV6_ADDRESS,
+		create_dissector_handle(dissect_mndp_tlv_ipv6_address, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_INTERFACE_NAME,
+		create_dissector_handle(dissect_mndp_tlv_interface_name, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_IPV4_ADDRESS,
+		create_dissector_handle(dissect_mndp_tlv_ipv4_address, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_RUNNING,
+		create_dissector_handle(dissect_mndp_tlv_running, proto_mndp));
+	dissector_add_uint("mndp.tlv.type", MNDP_TLV_TTL,
+		create_dissector_handle(dissect_mndp_tlv_ttl, proto_mndp));
 }
 
 /*
