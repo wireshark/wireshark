@@ -124,21 +124,15 @@ It supports the following options:
 * `-p` specify the installation prefix; _/usr/local_ is the default
 * `-u` uninstall packages
 
-You will also have to install Qt 6. To install
-Qt, go to the https://www.qt.io/download-qt-installer-oss[Download Qt
-for open source use page], select “macOS” if it's not already selected,
-and then select “Qt online installer for macOS“.  This will download a
-.dmg for the installer; launch the installer.  It will require that you
-log into your Qt account; if you don't have an account, select “Sign up“
-to create one.  The next page will require you to accept the LGPL (Lesser
-GNU Public License); do so.  Continue to the “Installation Folder“ page
-of the installer screen, and select the “Custom installation“ option.
-On the “Select Components“ screen of the installer, select your desired
-Qt version. We recommend using the same Qt version used to build the official
-Wireshark packages, which at the time of this writing is Qt {macos-qt6-lts-version}.
-Select the following components:
+You will also have to install Qt 6. To install Qt, go to the https://www.qt.io/development/download-qt-installer-oss[Download Qt for open source use page],
+select “macOS” if it's not already selected, and then select “Qt online installer for macOS“.  This will download a .dmg for the installer; launch the installer.  It will require that you log into your Qt account; if you don't have an account, select “Sign up“ to create one.
+The next page will require you to accept the LGPL (Lesser GNU Public License); do so.  Continue to the “Installation options“ page of the
+installer screen, and select the “Custom installation“ option. On the “Customize“ screen of the installer, uncheck “Preview“ in the “Show“
+drop-down menu, and then open up the “Qt for Development“ tree, open up the “Qt“ under it, and then open up your desired Qt version under
+it. We recommend using the same Qt version used to build the official Wireshark packages, which at the time of this writing is Qt
+{macos-qt6-lts-version}. Select the following components:
 
-* Desktop
+* macOS
 * Qt Debug Information Files (contains dSYM files which can be used for debugging)
 
 Optionally, under "Additional Libraries" also select the following components:
@@ -147,6 +141,8 @@ Optionally, under "Additional Libraries" also select the following components:
 
 You can deselect all of the other the components such as “Qt Charts” or “Android xxxx”
 as they aren’t required.
+
+If you have install CMake and Ninja from Homebrew, uncheck CMake and Ninja under “Build tools”
 
 If you don't want register for the Qt Online Installer for macOS, you can install Qt from the command line using https://github.com/miurahr/aqtinstall/releases[Another (unofficial) Qt CLI Installer].
 The AQt command to install Qt and the modules recommended above would look something like the following:
@@ -436,20 +432,20 @@ python -m aqt install-qt windows desktop {windows-qt6-lts-version} win64_msvc202
 
 ====== Install Qt using the official installer
 
-Go to the
-https://www.qt.io/download-qt-installer-oss["Download Qt for open source
-use” page],
-select "Download the Qt Online Installer" in the "Looking for Qt Binaries"
-section, select "Windows x86" or "Windows ARM64" as appropriate for your
-system, and download "Qt Online Installer for Windows (x64)" or "Qt
-Online Installer for Windows (ARM64)". When executing it, sign up or log in,
-and use Next button to proceed. When you are asked to select packages to be
-installed, select "*Custom installation*".
+Go to the https://www.qt.io/development/download-qt-installer-oss[Download Qt for open source use page], select "Windows x86" or
+"Windows ARM64" as appropriate for your system, and then select "Qt Online Installer for Windows (x64)" or "Qt
+Online Installer for Windows (ARM64)". This will download a .exe for the installer; launch the installer.
 
-In the "Select Components" page, select your desired Qt version. We recommend
-using the same Qt version shipped with the Windows installers for the current
-stable Wireshark release, which at the time of this writing is Qt {windows-qt6-lts-version}.
-Select the following components:
+The installer will require that you log into your Qt account; if you don't have an account, select “Sign up“ to create one.
+The next page will require you to accept the LGPL (Lesser GNU Public License); do so.  Continue to the “Installation options“ page of the
+installer screen, and select the “Custom installation“ option.
+
+On the “Customize“ screen of the installer, uncheck “Preview“ in the “Show“ drop-down menu, and then open up the “Qt for Development“ tree,
+open up the “Qt“ under it, and then open up your desired Qt version under it. We recommend using the same Qt version used to build the official Wireshark packages, which at the time of this writing is Qt {{
+
+On the “Customize“ screen of the installer, uncheck “Preview“ in the “Show“ drop-down menu, and then open up the “Qt for Development“ tree,
+open up the “Qt“ under it, and then open up your desired Qt version under it. We recommend using the same Qt version used to build the official
+Wireshark packages, which at the time of this writing is Qt {windows-qt6-lts-version}. Select the following components:
 
 * MSVC 2022 64-bit or MSVC 2022 ARM64
 * Qt Debug Information Files (contains PDB files which can be used for debugging)
