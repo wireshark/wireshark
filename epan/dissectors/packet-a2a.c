@@ -4,8 +4,12 @@
  *
  * Copyright 2026, Francesco Fondelli <francesco dot fondelli, gmail dot com>
  *
- * A2A is carried inside JSON payloads (HTTP+JSON binding), so this dissector
- * registers as a heuristic dissector on the JSON sub-dissectors table.
+ * A2A is carried inside JSON payloads, so this dissector registers as a
+ * heuristic dissector on the JSON sub-dissectors table. Both JSON bindings
+ * of the specification are recognized: the HTTP+JSON one, where the A2A
+ * object is the whole document, and the JSON-RPC 2.0 one (section 9), where
+ * it is wrapped in the "params" of a request or in the "result" of a
+ * response.
  *
  * Notes:
  *
@@ -170,6 +174,15 @@ typedef struct {
 	const char *buf;
 	jsmntok_t *tokens;
 	int num_tokens;
+
+	/* the A2A root object: the first object in the HTTP+JSON binding, the
+	 * "params" or the "result" in the JSON-RPC 2.0 case */
+	int root;
+
+	/* in case of JSON-RPC 2.0 binding this points to the "method" object,
+	 * -1 if plain HTTP-JSON. is_result is true if "result" object is present */
+	int method_idx;
+	bool is_result;
 } a2a_json_t;
 
 static bool
@@ -543,6 +556,69 @@ a2a_is_agent_message(const a2a_json_t *json, int obj_idx)
 }
 
 /*
+ * JSON-RPC binding: the A2A object is wrapped in "params" for a request
+ * and in "result" for a response. The method name is used in order to identifies
+ * the A2A object type. */
+static const struct {
+	const char *method;
+	a2a_type_t type;
+} a2a_jsonrpc_methods[] = {
+	{ "SendMessage",                      A2A_TYPE_SEND_MESSAGE_REQUEST },
+	{ "SendStreamingMessage",             A2A_TYPE_SEND_MESSAGE_REQUEST },
+	{ "GetTask",                          A2A_TYPE_TASK },
+	{ "CreateTaskPushNotificationConfig", A2A_TYPE_PUSH_CONFIG },
+};
+
+/* JSON-RPC binding: point json->root at the A2A object, unwrapping a JSON-RPC
+ * envelope when there is one, and record its method. Without an envelope the root
+ * is the main object, which is the HTTP+JSON binding case. */
+static void
+a2a_jsonrpc_unwrap(a2a_json_t *json)
+{
+	int jsonrpc_idx, idx;
+
+	json->root = 0;
+	json->method_idx = -1;
+	json->is_result = false;
+
+	jsonrpc_idx = a2a_field_of_type(json, 0, "jsonrpc", NULL, JSMN_STRING);
+	if (jsonrpc_idx < 0 || !a2a_tok_streq(json, jsonrpc_idx, "2.0")) {
+		return;
+	}
+
+	idx = a2a_field_of_type(json, 0, "params", NULL, JSMN_OBJECT);
+	if (idx < 0) {
+		idx = a2a_field_of_type(json, 0, "result", NULL, JSMN_OBJECT);
+		if (idx >=0) {
+			json->is_result = true;
+		} else {
+			/* a request without parameters, or an error response */
+			return;
+		}
+	}
+
+	json->root = idx; /* params or result */
+	json->method_idx = a2a_field_of_type(json, 0, "method", NULL, JSMN_STRING);
+}
+
+/* JSON-RPC binding: the type named by "method", A2A_TYPE_NONE if not one of ours */
+static a2a_type_t
+a2a_jsonrpc_method_type(const a2a_json_t *json)
+{
+	if (json->method_idx < 0) {
+		return A2A_TYPE_NONE;
+	}
+
+	for (unsigned i = 0; i < array_length(a2a_jsonrpc_methods); i++) {
+		if (a2a_tok_streq(json, json->method_idx, a2a_jsonrpc_methods[i].method)) {
+			return a2a_jsonrpc_methods[i].type;
+		}
+	}
+
+	return A2A_TYPE_NONE;
+}
+
+/*
  * classify the JSON payload, by looking for the required fields of each
  * message type. Returns A2A_TYPE_NONE when the document is not recognized
  */
@@ -550,29 +626,37 @@ static a2a_type_t
 a2a_identify(const a2a_json_t *json)
 {
 	int task_idx, msg_idx, tasks_idx, configs_idx;
+	int root = json->root;
+	a2a_type_t type;
 
-	if (json->tokens[0].type != JSMN_OBJECT) {
+	if (json->tokens[root].type != JSMN_OBJECT) {
 		return A2A_TYPE_NONE;
+	}
+
+	/* a JSON-RPC request says what it carries */
+	type = a2a_jsonrpc_method_type(json);
+	if (type != A2A_TYPE_NONE) {
+		return type;
 	}
 
 	/* StreamResponse is a oneof; only the update fields discriminate
 	 * from a SendMessageResponse */
-	if (a2a_is_status_event(json, a2a_field(json, 0, "status_update", "statusUpdate")) ||
-	    a2a_is_artifact_event(json, a2a_field(json, 0, "artifact_update", "artifactUpdate"))) {
+	if (a2a_is_status_event(json, a2a_field(json, root, "status_update", "statusUpdate")) ||
+	    a2a_is_artifact_event(json, a2a_field(json, root, "artifact_update", "artifactUpdate"))) {
 		return A2A_TYPE_STREAM_RESPONSE;
 	}
 
 	/* update events sent on their own. */
-	if (a2a_is_status_event(json, 0)) {
+	if (a2a_is_status_event(json, root)) {
 		return A2A_TYPE_TASK_STATUS_UPDATE;
 	}
 
-	if (a2a_is_artifact_event(json, 0)) {
+	if (a2a_is_artifact_event(json, root)) {
 		return A2A_TYPE_TASK_ARTIFACT_UPDATE;
 	}
 
 	/* ListTasksResponse: tasks required or pagination fields */
-	tasks_idx = a2a_field_of_type(json, 0, "tasks", NULL, JSMN_ARRAY);
+	tasks_idx = a2a_field_of_type(json, root, "tasks", NULL, JSMN_ARRAY);
 	if (tasks_idx >= 0) {
 		int first = a2a_array_first(json, tasks_idx);
 
@@ -581,18 +665,18 @@ a2a_identify(const a2a_json_t *json)
 		}
 
 		if (first < 0 &&
-		    (a2a_field(json, 0, "total_size", "totalSize") >= 0 ||
-		     a2a_field(json, 0, "next_page_token", "nextPageToken") >= 0 ||
-		     a2a_field(json, 0, "page_size", "pageSize") >= 0)) {
+		    (a2a_field(json, root, "total_size", "totalSize") >= 0 ||
+		     a2a_field(json, root, "next_page_token", "nextPageToken") >= 0 ||
+		     a2a_field(json, root, "page_size", "pageSize") >= 0)) {
 			return A2A_TYPE_LIST_TASKS_RESPONSE;
 		}
 	}
 
 	/* ListTaskPushNotificationConfigsResponse: configs holding the
 	 * configurations, next_page_token for an empty list */
-	configs_idx = a2a_field_of_type(json, 0, "configs", NULL, JSMN_ARRAY);
+	configs_idx = a2a_field_of_type(json, root, "configs", NULL, JSMN_ARRAY);
 	if (configs_idx >= 0 &&
-	    (a2a_field(json, 0, "next_page_token", "nextPageToken") >= 0 ||
+	    (a2a_field(json, root, "next_page_token", "nextPageToken") >= 0 ||
 	     a2a_is_push_config(json, a2a_array_first(json, configs_idx)))) {
 		return A2A_TYPE_LIST_PUSH_CONFIGS_RESPONSE;
 	}
@@ -601,34 +685,35 @@ a2a_identify(const a2a_json_t *json)
 	 * oneof of a Task and a Message. In the Message branch the two only
 	 * differ by who sent the Message: the client in a request, the agent
 	 * in a response. */
-	task_idx = a2a_field(json, 0, "task", NULL);
-	msg_idx = a2a_message_field(json, 0);
+	task_idx = a2a_field(json, root, "task", NULL);
+	msg_idx = a2a_message_field(json, root);
 
 	if (a2a_is_task(json, task_idx)) {
 		return A2A_TYPE_SEND_MESSAGE_RESPONSE;
 	}
 
 	if (a2a_is_message(json, msg_idx)) {
-		return a2a_is_agent_message(json, msg_idx) ?
+		/* JSON-RPC binding: "result" is a response, otherwise check role */
+		return (json->is_result || a2a_is_agent_message(json, msg_idx)) ?
 			A2A_TYPE_SEND_MESSAGE_RESPONSE : A2A_TYPE_SEND_MESSAGE_REQUEST;
 	}
 
 	/* a bare Task, as returned by GetTask */
-	if (a2a_is_task(json, 0)) {
+	if (a2a_is_task(json, root)) {
 		return A2A_TYPE_TASK;
 	}
 
 	/* a bare Message */
-	if (a2a_is_message(json, 0)) {
+	if (a2a_is_message(json, root)) {
 		return A2A_TYPE_MESSAGE;
 	}
 
-	if (a2a_is_agent_card(json, 0)) {
+	if (a2a_is_agent_card(json, root)) {
 		return A2A_TYPE_AGENT_CARD;
 	}
 
 	/* the body of a push notification config */
-	if (a2a_is_push_config(json, 0)) {
+	if (a2a_is_push_config(json, root)) {
 		return A2A_TYPE_PUSH_CONFIG;
 	}
 
@@ -1050,14 +1135,16 @@ a2a_dissect_agent_card(proto_tree *tree, tvbuff_t *tvb, const a2a_json_t *json)
 	proto_tree *card_tree;
 	int skills_idx, ifaces_idx, provider_idx, caps_idx, exts_idx, sigs_idx, elem;
 
-	card_tree = proto_tree_add_subtree(tree, tvb, 0, -1, ett_a2a_agent_card, NULL, "Agent card");
+	card_tree = proto_tree_add_subtree(tree, tvb, json->tokens[json->root].start,
+					   json->tokens[json->root].end - json->tokens[json->root].start,
+					   ett_a2a_agent_card, NULL, "Agent card");
 
-	a2a_add_field(card_tree, hf_a2a_agent_name, tvb, json, 0, "name", NULL);
-	a2a_add_field(card_tree, hf_a2a_agent_version, tvb, json, 0, "version", NULL);
-	a2a_add_field(card_tree, hf_a2a_agent_description, tvb, json, 0, "description", NULL);
+	a2a_add_field(card_tree, hf_a2a_agent_name, tvb, json, json->root, "name", NULL);
+	a2a_add_field(card_tree, hf_a2a_agent_version, tvb, json, json->root, "version", NULL);
+	a2a_add_field(card_tree, hf_a2a_agent_description, tvb, json, json->root, "description", NULL);
 
 	/* AgentProvider and AgentCapabilities. */
-	provider_idx = a2a_field_of_type(json, 0, "provider", NULL, JSMN_OBJECT);
+	provider_idx = a2a_field_of_type(json, json->root, "provider", NULL, JSMN_OBJECT);
 	if (provider_idx >= 0) {
 		a2a_add_field(card_tree, hf_a2a_provider_organization, tvb, json,
 			      provider_idx, "organization", NULL);
@@ -1065,7 +1152,7 @@ a2a_dissect_agent_card(proto_tree *tree, tvbuff_t *tvb, const a2a_json_t *json)
 			      "url", NULL);
 	}
 
-	caps_idx = a2a_field_of_type(json, 0, "capabilities", NULL, JSMN_OBJECT);
+	caps_idx = a2a_field_of_type(json, json->root, "capabilities", NULL, JSMN_OBJECT);
 	if (caps_idx >= 0) {
 		a2a_add_bool(card_tree, hf_a2a_cap_streaming, tvb, json,
 			     caps_idx, "streaming", NULL);
@@ -1093,13 +1180,13 @@ a2a_dissect_agent_card(proto_tree *tree, tvbuff_t *tvb, const a2a_json_t *json)
 	}
 
 	a2a_add_string_array(card_tree, hf_a2a_input_mode, tvb, json,
-			     a2a_field_of_type(json, 0, "default_input_modes", "defaultInputModes",
+			     a2a_field_of_type(json, json->root, "default_input_modes", "defaultInputModes",
 					       JSMN_ARRAY));
 	a2a_add_string_array(card_tree, hf_a2a_output_mode, tvb, json,
-			     a2a_field_of_type(json, 0, "default_output_modes", "defaultOutputModes",
+			     a2a_field_of_type(json, json->root, "default_output_modes", "defaultOutputModes",
 					       JSMN_ARRAY));
 
-	skills_idx = a2a_field_of_type(json, 0, "skills", NULL, JSMN_ARRAY);
+	skills_idx = a2a_field_of_type(json, json->root, "skills", NULL, JSMN_ARRAY);
 	for (elem = a2a_array_first(json, skills_idx); elem >= 0;
 	     elem = a2a_array_next(json, skills_idx, elem)) {
 		a2a_add_field(card_tree, hf_a2a_skill_id, tvb, json, elem, "id", NULL);
@@ -1118,13 +1205,13 @@ a2a_dissect_agent_card(proto_tree *tree, tvbuff_t *tvb, const a2a_json_t *json)
 						       JSMN_ARRAY));
 	}
 
-	sigs_idx = a2a_field_of_type(json, 0, "signatures", NULL, JSMN_ARRAY);
+	sigs_idx = a2a_field_of_type(json, json->root, "signatures", NULL, JSMN_ARRAY);
 	for (elem = a2a_array_first(json, sigs_idx); elem >= 0;
 	     elem = a2a_array_next(json, sigs_idx, elem)) {
 		a2a_add_field(card_tree, hf_a2a_signature, tvb, json, elem, "signature", NULL);
 	}
 
-	ifaces_idx = a2a_field_of_type(json, 0, "supported_interfaces", "supportedInterfaces", JSMN_ARRAY);
+	ifaces_idx = a2a_field_of_type(json, json->root, "supported_interfaces", "supportedInterfaces", JSMN_ARRAY);
 
 	for (elem = a2a_array_first(json, ifaces_idx); elem >= 0;
 	     elem = a2a_array_next(json, ifaces_idx, elem)) {
@@ -1175,6 +1262,10 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 	json.tokens = heur_data->tokens;
 	json.num_tokens = heur_data->num_tokens;
 
+	/* the A2A object is the document itself, or what a JSON-RPC envelope
+	 * wraps (section 9) */
+	a2a_jsonrpc_unwrap(&json);
+
 	type = a2a_identify(&json);
 	if (type == A2A_TYPE_NONE) {
 		return false;
@@ -1192,26 +1283,26 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 	case A2A_TYPE_SEND_MESSAGE_RESPONSE:
 	case A2A_TYPE_STREAM_RESPONSE:
 		a2a_dissect_message(a2a_tree, tvb, pinfo, &json,
-				    a2a_message_field(&json, 0), "Message");
+				    a2a_message_field(&json, json.root), "Message");
 
 		state = a2a_dissect_task(a2a_tree, tvb, pinfo, &json,
-					 a2a_field_of_type(&json, 0, "task", NULL, JSMN_OBJECT));
+					 a2a_field_of_type(&json, json.root, "task", NULL, JSMN_OBJECT));
 
 		a2a_dissect_configuration(a2a_tree, tvb, pinfo, &json,
-					  a2a_field_of_type(&json, 0, "configuration", NULL, JSMN_OBJECT));
+					  a2a_field_of_type(&json, json.root, "configuration", NULL, JSMN_OBJECT));
 
-		a2a_add_field(a2a_tree, hf_a2a_tenant, tvb, &json, 0, "tenant", NULL);
-		a2a_add_raw(a2a_tree, hf_a2a_metadata, tvb, &json, 0, "metadata", NULL);
+		a2a_add_field(a2a_tree, hf_a2a_tenant, tvb, &json, json.root, "tenant", NULL);
+		a2a_add_raw(a2a_tree, hf_a2a_metadata, tvb, &json, json.root, "metadata", NULL);
 
 		/* StreamResponse updates. */
-		idx = a2a_field(&json, 0, "status_update", "statusUpdate");
+		idx = a2a_field(&json, json.root, "status_update", "statusUpdate");
 		if (idx >= 0) {
 			a2a_add_field(a2a_tree, hf_a2a_task_id, tvb, &json, idx, "task_id", "taskId");
 			state = a2a_dissect_status(a2a_tree, tvb, pinfo, &json,
 						   a2a_field(&json, idx, "status", NULL));
 		}
 
-		idx = a2a_field(&json, 0, "artifact_update", "artifactUpdate");
+		idx = a2a_field(&json, json.root, "artifact_update", "artifactUpdate");
 		if (idx >= 0) {
 			a2a_add_field(a2a_tree, hf_a2a_task_id, tvb, &json, idx, "task_id", "taskId");
 			a2a_dissect_artifact(a2a_tree, tvb, pinfo, &json,
@@ -1223,36 +1314,36 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 		break;
 
 	case A2A_TYPE_TASK:
-		state = a2a_dissect_task(a2a_tree, tvb, pinfo, &json, 0);
+		state = a2a_dissect_task(a2a_tree, tvb, pinfo, &json, json.root);
 		break;
 
 	case A2A_TYPE_TASK_STATUS_UPDATE:
-		a2a_add_field(a2a_tree, hf_a2a_task_id, tvb, &json, 0, "task_id", "taskId");
-		a2a_add_field(a2a_tree, hf_a2a_context_id, tvb, &json, 0, "context_id", "contextId");
-		state = a2a_dissect_status(a2a_tree, tvb, pinfo, &json, a2a_field(&json, 0, "status", NULL));
-		a2a_add_raw(a2a_tree, hf_a2a_metadata, tvb, &json, 0, "metadata", NULL);
+		a2a_add_field(a2a_tree, hf_a2a_task_id, tvb, &json, json.root, "task_id", "taskId");
+		a2a_add_field(a2a_tree, hf_a2a_context_id, tvb, &json, json.root, "context_id", "contextId");
+		state = a2a_dissect_status(a2a_tree, tvb, pinfo, &json, a2a_field(&json, json.root, "status", NULL));
+		a2a_add_raw(a2a_tree, hf_a2a_metadata, tvb, &json, json.root, "metadata", NULL);
 		break;
 
 	case A2A_TYPE_TASK_ARTIFACT_UPDATE:
-		a2a_add_field(a2a_tree, hf_a2a_task_id, tvb, &json, 0, "task_id", "taskId");
-		a2a_add_field(a2a_tree, hf_a2a_context_id, tvb, &json, 0, "context_id", "contextId");
+		a2a_add_field(a2a_tree, hf_a2a_task_id, tvb, &json, json.root, "task_id", "taskId");
+		a2a_add_field(a2a_tree, hf_a2a_context_id, tvb, &json, json.root, "context_id", "contextId");
 		a2a_dissect_artifact(a2a_tree, tvb, pinfo, &json,
-				     a2a_field_of_type(&json, 0, "artifact", NULL, JSMN_OBJECT));
-		a2a_add_bool(a2a_tree, hf_a2a_append, tvb, &json, 0, "append", NULL);
-		a2a_add_bool(a2a_tree, hf_a2a_last_chunk, tvb, &json, 0, "last_chunk", "lastChunk");
-		a2a_add_raw(a2a_tree, hf_a2a_metadata, tvb, &json, 0, "metadata", NULL);
+				     a2a_field_of_type(&json, json.root, "artifact", NULL, JSMN_OBJECT));
+		a2a_add_bool(a2a_tree, hf_a2a_append, tvb, &json, json.root, "append", NULL);
+		a2a_add_bool(a2a_tree, hf_a2a_last_chunk, tvb, &json, json.root, "last_chunk", "lastChunk");
+		a2a_add_raw(a2a_tree, hf_a2a_metadata, tvb, &json, json.root, "metadata", NULL);
 		break;
 
 	case A2A_TYPE_LIST_TASKS_RESPONSE:
-		a2a_add_uint(a2a_tree, hf_a2a_task_count, tvb, pinfo, &json, 0,
+		a2a_add_uint(a2a_tree, hf_a2a_task_count, tvb, pinfo, &json, json.root,
 			     "total_size", "totalSize");
 
-		a2a_add_uint(a2a_tree, hf_a2a_page_size, tvb, pinfo, &json, 0,
+		a2a_add_uint(a2a_tree, hf_a2a_page_size, tvb, pinfo, &json, json.root,
 			     "page_size", "pageSize");
-		a2a_add_field(a2a_tree, hf_a2a_next_page_token, tvb, &json, 0,
+		a2a_add_field(a2a_tree, hf_a2a_next_page_token, tvb, &json, json.root,
 			      "next_page_token", "nextPageToken");
 
-		idx = a2a_field_of_type(&json, 0, "tasks", NULL, JSMN_ARRAY);
+		idx = a2a_field_of_type(&json, json.root, "tasks", NULL, JSMN_ARRAY);
 		for (elem = a2a_array_first(&json, idx); elem >= 0;
 		     elem = a2a_array_next(&json, idx, elem)) {
 			a2a_dissect_task(a2a_tree, tvb, pinfo, &json, elem);
@@ -1260,7 +1351,7 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 		break;
 
 	case A2A_TYPE_MESSAGE:
-		a2a_dissect_message(a2a_tree, tvb, pinfo, &json, 0, "Message");
+		a2a_dissect_message(a2a_tree, tvb, pinfo, &json, json.root, "Message");
 		break;
 
 	case A2A_TYPE_AGENT_CARD:
@@ -1268,17 +1359,17 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 		break;
 
 	case A2A_TYPE_PUSH_CONFIG:
-		a2a_dissect_push_config(a2a_tree, tvb, pinfo, &json, 0, false);
+		a2a_dissect_push_config(a2a_tree, tvb, pinfo, &json, json.root, false);
 		break;
 
 	case A2A_TYPE_LIST_PUSH_CONFIGS_RESPONSE:
-		idx = a2a_field_of_type(&json, 0, "configs", NULL, JSMN_ARRAY);
+		idx = a2a_field_of_type(&json, json.root, "configs", NULL, JSMN_ARRAY);
 		for (elem = a2a_array_first(&json, idx); elem >= 0;
 		     elem = a2a_array_next(&json, idx, elem)) {
 			a2a_dissect_push_config(a2a_tree, tvb, pinfo, &json, elem, true);
 		}
 
-		a2a_add_field(a2a_tree, hf_a2a_next_page_token, tvb, &json, 0,
+		a2a_add_field(a2a_tree, hf_a2a_next_page_token, tvb, &json, json.root,
 			      "next_page_token", "nextPageToken");
 		break;
 
@@ -1298,7 +1389,7 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 	case A2A_TYPE_SEND_MESSAGE_REQUEST:
 	case A2A_TYPE_SEND_MESSAGE_RESPONSE:
 	case A2A_TYPE_MESSAGE:
-		msg_idx = (type == A2A_TYPE_MESSAGE) ? 0 : a2a_message_field(&json, 0);
+		msg_idx = (type == A2A_TYPE_MESSAGE) ? json.root : a2a_message_field(&json, json.root);
 		idx = a2a_field(&json, msg_idx, "role", NULL);
 		if (idx >= 0) {
 			bool known;
@@ -1314,7 +1405,7 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 	case A2A_TYPE_LIST_TASKS_RESPONSE: {
 		unsigned count = 0;
 
-		idx = a2a_field_of_type(&json, 0, "tasks", NULL, JSMN_ARRAY);
+		idx = a2a_field_of_type(&json, json.root, "tasks", NULL, JSMN_ARRAY);
 		for (elem = a2a_array_first(&json, idx); elem >= 0;
 		     elem = a2a_array_next(&json, idx, elem)) {
 			count++;
@@ -1326,7 +1417,7 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 	}
 
 	case A2A_TYPE_AGENT_CARD:
-		idx = a2a_field(&json, 0, "name", NULL);
+		idx = a2a_field(&json, json.root, "name", NULL);
 		if (idx >= 0) {
 			col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)",
 					a2a_tok_strdup(pinfo->pool, &json, idx));
@@ -1334,7 +1425,7 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 		break;
 
 	case A2A_TYPE_PUSH_CONFIG:
-		idx = a2a_field(&json, 0, "url", NULL);
+		idx = a2a_field(&json, json.root, "url", NULL);
 		if (idx >= 0) {
 			col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)",
 					a2a_tok_strdup(pinfo->pool, &json, idx));
@@ -1344,7 +1435,7 @@ dissect_a2a_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 	case A2A_TYPE_LIST_PUSH_CONFIGS_RESPONSE: {
 		unsigned count = 0;
 
-		idx = a2a_field_of_type(&json, 0, "configs", NULL, JSMN_ARRAY);
+		idx = a2a_field_of_type(&json, json.root, "configs", NULL, JSMN_ARRAY);
 		for (elem = a2a_array_first(&json, idx); elem >= 0;
 		     elem = a2a_array_next(&json, idx, elem)) {
 			count++;

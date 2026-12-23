@@ -76756,6 +76756,113 @@ class TestDissectJson3gppSession:
         assert results[0] == results[1]
 
 
+class TestDissectA2aJsonRpc:
+    '''
+    a2aPizzaBurger.pcapng is a purchasing concierge talking to a pizza and a
+    burger seller agent over the JSON-RPC 2.0 binding of specification
+    section 9: the A2A object is wrapped in the "params" of a SendMessage
+    request and in the "result" of its response.  The capture also holds the
+    concierge's own non-A2A traffic, which must not be claimed.
+    '''
+    CAPTURE = 'a2aPizzaBurger.pcapng'
+
+    @staticmethod
+    def run(cmd_tshark, capture_file, test_env, *args):
+        return subprocess.check_output((cmd_tshark,
+                '-r', capture_file(TestDissectA2aJsonRpc.CAPTURE), *args,
+            ), encoding='utf-8', env=test_env)
+
+    @staticmethod
+    def rows(stdout):
+        return [line.split('\t') for line in stdout.splitlines()]
+
+    def test_a2a_jsonrpc_message_types(self, cmd_tshark, capture_file, test_env):
+        '''The two agent cards, served as plain JSON, and the nine
+        request/response pairs of the JSON-RPC binding, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = self.run(cmd_tshark, capture_file, test_env, *passes,
+                    '-Y', 'a2a', '-Tfields', '-eframe.number', '-e_ws.col.info')
+            assert self.rows(stdout) == [
+                ['3', 'AgentCard (pizza_seller_agent)'],
+                ['5', 'AgentCard (burger_seller_agent)'],
+                ['14', 'SendMessageRequest (ROLE_USER)'],
+                ['15', 'SendMessageResponse (TASK_STATE_COMPLETED)'],
+                ['17', 'SendMessageRequest (ROLE_USER)'],
+                ['19', 'SendMessageResponse (TASK_STATE_COMPLETED)'],
+                ['24', 'SendMessageRequest (ROLE_USER)'],
+                ['26', 'SendMessageResponse (TASK_STATE_FAILED)'],
+                ['28', 'SendMessageRequest (ROLE_USER)'],
+                ['30', 'SendMessageResponse (TASK_STATE_FAILED)'],
+                ['32', 'SendMessageRequest (ROLE_USER)'],
+                ['33', 'SendMessageResponse (TASK_STATE_COMPLETED)'],
+                ['35', 'SendMessageRequest (ROLE_USER)'],
+                ['37', 'SendMessageResponse (TASK_STATE_FAILED)'],
+                ['39', 'SendMessageRequest (ROLE_USER)'],
+                ['41', 'SendMessageResponse (TASK_STATE_COMPLETED)'],
+                ['46', 'SendMessageRequest (ROLE_USER)'],
+                ['47', 'SendMessageResponse (TASK_STATE_COMPLETED)'],
+                ['49', 'SendMessageRequest (ROLE_USER)'],
+                ['51', 'SendMessageResponse (TASK_STATE_COMPLETED)'],
+            ]
+
+    def test_a2a_jsonrpc_envelope(self, cmd_tshark, capture_file, test_env):
+        '''Where the A2A object sits in the envelope decides what it is: the
+        "params" of a SendMessage is a request, a "result" is a response.  The
+        envelope itself is left to the JSON dissector, so it is filtered on
+        here with its fields.  The agent cards of frames 3 and 5 have no
+        envelope at all and are still recognized.'''
+        stdout = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'a2a && json.member == "method"', '-Tfields', '-ea2a.type')
+        assert stdout.split() == ['1'] * 9
+
+        stdout = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'a2a && json.member == "result"', '-Tfields', '-ea2a.type')
+        assert stdout.split() == ['2'] * 9
+
+        stdout = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'a2a && !(json.member == "jsonrpc")', '-Tfields', '-eframe.number')
+        assert stdout.split() == ['3', '5']
+
+    def test_a2a_jsonrpc_params_and_result(self, cmd_tshark, capture_file, test_env):
+        '''The A2A object is dissected inside the envelope: the Message of the
+        "params" in frame 14, the Task of the "result" in frame 15.'''
+        stdout = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'frame.number == 14', '-Tfields',
+                '-ea2a.message_id', '-ea2a.role', '-ea2a.part.text')
+        assert self.rows(stdout) == [[
+            'c6f8e813-93d9-466c-beda-55154dea32d2',
+            'ROLE_USER',
+            'User is asking for the burger menu. Please provide the available burgers and menu items.',
+        ]]
+
+        stdout = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'frame.number == 15', '-Tfields',
+                '-ea2a.task.state', '-ea2a.task.timestamp', '-ea2a.artifact.id')
+        assert self.rows(stdout) == [[
+            'TASK_STATE_COMPLETED',
+            '2026-11-17T15:32:56.836331000Z',
+            '50e21f3a-7465-4bd7-a0bd-1c11fff3752c',
+        ]]
+
+    def test_a2a_jsonrpc_not_claimed(self, cmd_tshark, capture_file, test_env):
+        '''The concierge's own API is JSON but not A2A, and is left to the JSON
+        dissector.  The /run replies of frames 21, 43 and 53 carry a "task" of
+        their own, which is not an A2A Task.'''
+        stdout = self.run(cmd_tshark, capture_file, test_env,
+                '-Y', 'json && !a2a', '-Tfields', '-eframe.number')
+        assert stdout.split() == ['8', '9', '11', '12', '21', '22', '43', '44', '53']
+
+    def test_a2a_jsonrpc_no_malformed(self, cmd_tshark, capture_file, test_env):
+        '''No malformed packets and no expert warnings, in one and two
+        passes.'''
+        for passes in ((), ('-2',)):
+            stdout = self.run(cmd_tshark, capture_file, test_env, *passes,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= warning',
+                    '-Tfields', '-eframe.number')
+            assert count_output(stdout) == 0
+
+
 class TestDissectH235:
     '''H.235 security messages from the synthetic capture
     h235_coverage.pcap.gz (93 frames).  ClearTokens, CryptoH323Tokens and
