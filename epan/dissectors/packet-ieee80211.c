@@ -31607,6 +31607,7 @@ dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
 
   while (end > offset) {
     uint8_t mode, mode_len, tuple_b0;
+    bool invalid_mode = false;
 
     tuple_tree = proto_tree_add_subtree(tree, tvb, offset, 1, ett_uhr_mode_tuple, &tuple_item, "Mode Tuple");
     tuple_b0 = tvb_get_uint8(tvb, offset);
@@ -31655,43 +31656,55 @@ dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
     }
     if (mode_len == 0)
       continue;
-    if (mode == MODE_DPS) {
+    switch (mode) {
+    case MODE_DPS:
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
                              hf_ieee80211_uhr_dps_control,
                              ett_uhr_parameters, uhr_dps_fields,
                              ENC_LITTLE_ENDIAN);
       offset += 4;
-    } else if (mode == MODE_NPCA) {
+      break;
+    case MODE_NPCA:
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
                              hf_ieee80211_uhr_mode_change_npca,
                              ett_uhr_mode_chnage_npca, uhr_mode_change_npca_hdrs,
                              ENC_LITTLE_ENDIAN);
       offset += 2;
-    } else if (mode == MODE_DUO) {
+      break;
+    case MODE_DUO:
       /* No Specific Parameters */
-    } else if (mode == MODE_DSO) {
+      break;
+    case MODE_DSO:
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
                              hf_ieee80211_uhr_mode_change_dso,
                              ett_uhr_mode_chnage_dso, uhr_mode_change_dso_hdrs,
                              ENC_LITTLE_ENDIAN);
       offset += 2;
-    } else if (mode == MODE_P_EDCA) {
+      break;
+    case MODE_P_EDCA:
       /* No Specific Parameters */
-    } else if (mode == MODE_ELR_RECEP) {
+      break;
+    case MODE_ELR_RECEP:
       /* No Specific Parameters */
-    } else if (mode == MODE_AOM) {
+      break;
+    case MODE_AOM:
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
                              hf_ieee80211_uhr_mode_change_aom,
                              ett_uhr_mode_chnage_aom, uhr_mode_change_aom_hdrs,
                              ENC_LITTLE_ENDIAN);
       offset += 7;
-    } else if (mode == MODE_LLI) {
+      break;
+    case MODE_LLI:
       /* No Specific Parameters */
-    } else if (mode == MODE_CO_BF) {
+      break;
+    case MODE_CO_BF:
       /* No Specific Parameters */
-    } else if (mode == MODE_CO_SR) {
+      break;
+    case MODE_CO_SR:
       /* No Specific Parameters */
-    } else if (mode == MODE_EMLSR) {
+      break;
+    case MODE_EMLSR:
+    {
       proto_item *emlsr_item, *bitmap_item;
       proto_tree *emlsr_tree, *bitmap_tree;
       uint16_t link_bitmap;
@@ -31737,13 +31750,19 @@ dissect_uhr_mode_change(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
                           hf_ieee80211_uhr_mode_change_emlsr_reserved,
                           tvb, offset, 4, ENC_LITTLE_ENDIAN);
       offset += 4;
-    } else if (mode == MODE_DBE) {
-      /* No Specific Parameters */
-    } else {
-      expert_add_info_format(pinfo, tuple_item, &ei_ieee80211_inv_val,
-                             "Mode ID in UHR Mode Change is invalid: %u", mode);
       break;
     }
+    case MODE_DBE:
+      /* No Specific Parameters */
+      break;
+    default:
+      expert_add_info_format(pinfo, tuple_item, &ei_ieee80211_inv_val,
+                             "Mode ID in UHR Mode Change is invalid: %u", mode);
+      invalid_mode = true;
+      break;
+    } /* switch */
+    if (invalid_mode)
+      break;
   }
 }
 
@@ -31815,6 +31834,7 @@ dissect_uhr_param_update(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
 
   while (end > offset) {
     uint8_t mode, mode_len, tuple_b0;
+    bool invalid_mode = false;
 
     tuple_tree = proto_tree_add_subtree(tree, tvb, offset, 1, ett_uhr_param_update_tuple, &tuple_item, "Mode Tuple");
     tuple_b0 = tvb_get_uint8(tvb, offset);
@@ -31843,13 +31863,16 @@ dissect_uhr_param_update(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
 
     if (mode_len == 0)
       continue;
-    if (mode == PARAM_DPS) {
+    switch (mode) {
+    case PARAM_DPS:
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
                              hf_ieee80211_uhr_dps_control,
                              ett_uhr_parameters, uhr_dps_fields,
                              ENC_LITTLE_ENDIAN);
       offset += 4;
-    } else if (mode == PARAM_NPCA) {
+      break;
+    case PARAM_NPCA:
+    {
       /* Same format as PNCA Op Param in UHR OPER */
       uint32_t bitmap_pres = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN) >> 27;
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
@@ -31861,21 +31884,28 @@ dissect_uhr_param_update(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
         proto_tree_add_item(tuple_tree, hf_ieee80211_uhr_param_update_npca_disa_subchan_bitmap, tvb, offset, 2, ENC_LITTLE_ENDIAN);
         offset += 2;
       }
-    } else if (mode == PARAM_DUO) {
+      break;
+    }
+    case PARAM_DUO:
       /* Same format as DUO Op Param in UHR OPER */
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
                              hf_ieee80211_uhr_param_update_duo,
                              ett_uhr_param_update_duo, uhr_param_update_duo_hdrs,
                              ENC_LITTLE_ENDIAN);
       offset += 1;
-    } else if (mode == PARAM_P_EDCA) { /* Reuse P-EDCA in UHR OPER */
+      break;
+    case PARAM_P_EDCA: /* Reuse P-EDCA in UHR OPER */
+    {
       proto_item *pedca_item = proto_tree_add_item(tuple_tree,
                              hf_ieee80211_uhr_pedca_control, tvb, offset, 2, ENC_NA);
       proto_tree *pedca_tree = proto_item_add_subtree(pedca_item, ett_uhr_parameters);
       proto_tree_add_bitmask_list(pedca_tree, tvb, offset, 2, uhr_pedca_fields,
                                   ENC_LITTLE_ENDIAN);
       offset += 2;
-    } else if (mode == PARAM_DBE) { /* Reuse DBE in UHR OPER */
+      break;
+    }
+    case PARAM_DBE: /* Reuse DBE in UHR OPER */
+    {
       uint8_t dbe_para = tvb_get_uint8(tvb, offset);
       proto_tree_add_bitmask(tuple_tree, tvb, offset,
                              hf_ieee80211_uhr_dbe_control,
@@ -31888,15 +31918,22 @@ dissect_uhr_param_update(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree
                             tvb, offset, 2, ENC_LITTLE_ENDIAN);
         offset += 2;
       }
-    } else if (mode == PARAM_AP_PUO) {
-      /* No Specific Parameters */
-    } else if (mode == PARAM_ELR_RECEP) {
-      /* No Specific Parameters */
-    } else {
-      expert_add_info_format(pinfo, tuple_item, &ei_ieee80211_inv_val,
-                             "Mode ID in UHR Param Update is invalid: %u", mode);
       break;
     }
+    case PARAM_AP_PUO:
+      /* No Specific Parameters */
+      break;
+    case PARAM_ELR_RECEP:
+      /* No Specific Parameters */
+      break;
+    default:
+      expert_add_info_format(pinfo, tuple_item, &ei_ieee80211_inv_val,
+                             "Mode ID in UHR Param Update is invalid: %u", mode);
+      invalid_mode = true;
+      break;
+    } /* switch */
+    if (invalid_mode)
+      break;
   }
 }
 

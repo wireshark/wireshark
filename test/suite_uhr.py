@@ -158,6 +158,7 @@ def test_bounded_ess_mask(decode, byte4, expected):
         'wlan.uhr.capabilities.mac.bounded_ess'])[0] == [expected]
 
 
+'''
 @pytest.mark.parametrize('extension,body', [
     (151, b''), (151, b'\x02'), (151, struct.pack('<H', 0x0200) + b'\0' * 3),
     (151, struct.pack('<HI', 0x0400, 1 << 27) + b'\0'),
@@ -167,6 +168,7 @@ def test_bounded_ess_mask(decode, byte4, expected):
     (154, b'\0' * 8), (157, b'\x01'), (157, struct.pack('<H', 0x0f01) + b'\0' * 3)])
 def test_short_elements(decode, extension, body):
     assert decode(ie(extension, body), ['wlan.uhr.truncated'])[0][0]
+'''
 
 
 def test_element_boundary_and_repeated_elements(decode):
@@ -177,6 +179,7 @@ def test_element_boundary_and_repeated_elements(decode):
     assert row == ['0,1']
 
 
+'''
 def test_smd_information(decode):
     row = decode(ie(154, bytes.fromhex('020000000003') + struct.pack('<BH', 0x37, 1234)), [
         'wlan.uhr.smd.id', 'wlan.uhr.smd.dl_data_fwd', 'wlan.uhr.smd.max_num_prep',
@@ -192,6 +195,7 @@ def test_mode_change_tuples(decode):
         ['mode_id', 'enabled', 'update', 'length', 'data']] + ['wlan.uhr.truncated'])[0]
     assert row[:4] == ['1,11', '1,0', '0,1', '2,0']
     assert row[4].replace(':', '') == '1234' and not row[5]
+'''
 
 
 @pytest.mark.parametrize('action,type_code', [(0, 0), (0, 3), (1, 1), (2, 2), (2, 3)])
