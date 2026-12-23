@@ -3446,7 +3446,7 @@ add_ipv6_address_detail(packet_info *pinfo, proto_item *vis, proto_item *invis,
         ti = proto_tree_add_string(itree, hf_ipv6_addr_space, tvb, offset, 2, "Link-Local Unicast");
         proto_item_set_generated(ti);
     }
-    else if ((tvb_get_uint8(tvb, offset) & 0x30) == 0x20) {
+    else if ((tvb_get_uint8(tvb, offset) & 0xE0) == 0x20) {
         ti = proto_tree_add_string(vtree, *addr_info->hf_addr_space, tvb, offset, 2, "Global Unicast");
         proto_item_set_generated(ti);
         ti = proto_tree_add_string(itree, hf_ipv6_addr_space, tvb, offset, 2, "Global Unicast");
