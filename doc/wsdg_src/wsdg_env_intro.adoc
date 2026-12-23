@@ -391,31 +391,11 @@ wireshark-dev:: This list is for Wireshark developers. People post questions abo
 the development of Wireshark, others (hopefully) provide answers.
 If you want to start developing a protocol dissector, join this list.
 
-wireshark-bugs:: This list is for Wireshark developers. Every time a change to the bug
-database occurs, a mail to this mailing list is generated.
-If you want to be notified about all the changes to the bug
-database, join this list. Details about the bug database can be
-found in <<ChIntroBugDatabase>>.
-
-wireshark-commits:: This list is for Wireshark developers. Every time a change to the Git
-repository is checked in, a mail to this mailing list is generated.
-If you want to be notified about all the changes to the Git
-repository, join this list. Details about the Git repository can be
-found in <<ChSrcGitRepository>>.
-
-You can subscribe to each of these lists from the Wireshark web site:
+You can subscribe to each of these lists from the Wireshark mailing list web site:
 {wireshark-mailing-lists-url}. From there, you can choose which mailing
 list you want to subscribe to by clicking on the
 Subscribe/Unsubscribe/Options button under the title of the relevant
 list. The links to the archives are included on that page as well.
-
-[TIP]
-.The archives are searchable
-====
-You can search in the list archives to see if someone previously asked the same
-question and maybe already got an answer. That way you don't have to wait until
-someone answers your question.
-====
 
 [#ChIntroBugDatabase]
 
@@ -444,9 +424,8 @@ on a lot of different platforms.
 When reporting problems with Wireshark, it is helpful if you supply the
 following information:
 
-. The version number of Wireshark and the dependent libraries linked with
-it, e.g. Qt, GLib, etc. You can obtain this with the command
-`wireshark -v`.
+. The version number of Wireshark and the dependent libraries linked with it, e.g. Qt, GLib, etc.
+You can obtain this with the command `wireshark -v`, `tshark -v`, or the Wireshark about dialog.
 
 . Information about the platform you run Wireshark on.
 
@@ -458,71 +437,21 @@ find the build step where things go wrong.
 Please don't give something like: "I get a warning when compiling x"
 as this won't give any direction to look at.
 
-[NOTE]
-.Don't send large files
-====
-Do not send large files (>100KB) to the mailing lists, just place a note
-that further data is available on request. Large files will only annoy a
-lot of people on the list who are not interested in your specific problem.
-If required, you will be asked for further data by the persons who really
-can help you.
-====
+_Take care with large files._
+Do not send large files (>1MB) to the mailing lists, just place a note that further data is available on request.
+You can attach large files to GitLab issues, within the limits that GitLab imposes.
 
-[WARNING]
-.Don't send confidential information
-====
+_Don't send confidential information._
 If you send captured data to the mailing lists, or add it to your bug report,
 be sure it doesn't contain any sensitive or confidential information,
 such as passwords.  Visibility of such files can be limited to certain
 groups in the GitLab Issues database by marking the issue confidential.
-====
+In many cases you can use a tool like link:https://www.tracewrangler.com/[TraceWrangler] to sanitize a capture file before sharing it.
 
-==== Reporting Crashes on UNIX-like platforms
+==== Reporting Security Issues, Including Crashes
 
-When reporting crashes with Wireshark, it is helpful if you supply the
-traceback information (besides the information mentioned in
-<<ChIntroReportProblems>>).
-
-You can obtain this traceback information with the following commands:
-
-----
-$ gdb `whereis wireshark | cut -f2 -d: | cut -d' ' -f2` core >& bt.txt
-backtrace
-^D
-$
-----
-
-[NOTE]
-.Using GDB
-====
-Type the characters in the first line verbatim. Those are
-back-tics there.
-
-`backtrace` is a `gdb` command. You should
-enter it verbatim after the first line shown above, but it will not be
-echoed. The ^D
-(Control-D, that is, press the Control key and the D key
-together) will cause `gdb` to exit. This will
-leave you with a file called
-_bt.txt_ in the current directory.
-Include the file with your bug report.
-
-If you do not have `gdb` available, you
-will have to check out your operating system’s debugger.
-====
-
-You should mail the traceback to mailto:{wireshark-dev-list-email}[] or attach it
-to your bug report.
-
-==== Reporting Crashes on Windows platforms
-
-You can download Windows debugging symbol files (.pdb) from the following locations:
-
-* 64-bit Windows: https://www.wireshark.org/download/win64/all-versions/
-
-Files are named "Wireshark-pdb-win__bits__-_x_._y_._z_.zip" to match their
-corresponding "Wireshark-win__bits__-_x_._y_._z_.exe" installer packages.
-
-// XXX Show how to use the Visual Studio debugger
+If you find a security issue in Wireshark, please open a confidential issue at {wireshark-bugs-url} and mark it as confidential as described in the file _SECURITY.md_ in the top level of the Wireshark sources.
+The issue should describe the steps necessary to replicate the issue.
+Attach any capture files or other assets required to replicate the issue.
 
 // End of WSDG Chapter Introduction

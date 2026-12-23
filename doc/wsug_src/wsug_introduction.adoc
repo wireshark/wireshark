@@ -650,23 +650,16 @@ When reporting problems with Wireshark please supply the following information:
   place where things go wrong. Please don’t give something like: “I get a
   warning while doing x” as this won’t give a good idea where to look.
 
-[WARNING]
-.Don’t send confidential information!
-====
+_Don't send confidential information._
 If you send capture files to the mailing lists be sure they don’t contain any
 sensitive or confidential information like passwords or personally identifiable
 information (PII).
-
 In many cases you can use a tool like link:https://www.tracewrangler.com/[TraceWrangler] to sanitize a capture file before sharing it.
-====
 
-[NOTE]
-.Don’t send large files
-====
+_Take care with large files._
 Do not send large files (> 1 MB) to the mailing lists. Instead, provide a
 download link. For bugs and feature requests, you can create an issue on
 link:{wireshark-bugs-url}[GitLab Issues] and upload the file there.
-====
 
 ==== AI-assisted reports
 
