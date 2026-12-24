@@ -91310,7 +91310,7 @@ class TestDissectIpv6Coverage:
         assert lines == [
             '7\tMulticast\t0x0002\t0x0000',
             '14\tUnique Local Unicast\t\t',
-            '18\tReserved by IETF\t\t',
+            '18\tGlobal Unicast\t\t',
             '19\tMulticast\t0x0005\t0x0001',
             '20\tMulticast\t0x000e\t0x0003',
             '21\tMulticast\t0x000e\t0x0007',
