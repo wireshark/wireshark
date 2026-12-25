@@ -429,7 +429,7 @@ dissect_bfd_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* d
         case 1:
         default:
             bfd_sta        = flags & 0xc0;
-            bfd_flags      = flags & 0x3e;
+            bfd_flags      = flags & 0x3f;
             bfd_flags_a    = flags & 0x04;
             break;
     }
@@ -740,7 +740,7 @@ proto_register_bfd(void)
         { &hf_bfd_flags_m,
           { "Multipoint", "bfd.flags.m",
             FT_BOOLEAN, 6, TFS(&tfs_set_notset), 0x01, /* 6 flag bits; Sta is shown separately */
-            "Reserved for future point-to-multipoint extensions", HFILL }
+            "Indicates a Multipoint BFD Control packet", HFILL }
         },
         { &hf_bfd_detect_time_multiplier,
           { "Detect Time Multiplier", "bfd.detect_time_multiplier",
