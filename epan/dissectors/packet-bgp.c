@@ -1571,7 +1571,7 @@ static const value_string pmsi_mldp_fec_opa_extented_type[] = {
 };
 
 static const value_string bgp_attr_tunnel_type[] = {
-    { TUNNEL_TYPE_L2TP_OVER_IP, "L2TPv2 over IP" },
+    { TUNNEL_TYPE_L2TP_OVER_IP, "L2TPv3 over IP" },
     { TUNNEL_TYPE_GRE,          "GRE" },
     { TUNNEL_TYPE_TTE,          "Transmit tunnel endpoint" },
     { TUNNEL_TYPE_IPSEC_IN_TM,  "IPsec in Tunnel-mode" },
