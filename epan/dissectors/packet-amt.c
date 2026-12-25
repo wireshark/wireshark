@@ -69,8 +69,8 @@ static const value_string amt_type_vals[] = {
 };
 
 static const true_false_string tfs_request_p = {
-    "IPv4 packet carrying an IGMPv3 General Query",
-    "IPv6 packet carrying an MLDv2 General Query"
+    "IPv6 packet carrying an MLDv2 General Query",
+    "IPv4 packet carrying an IGMPv3 General Query"
 };
 
 static dissector_handle_t ip_handle;
