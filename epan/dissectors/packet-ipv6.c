@@ -3480,31 +3480,31 @@ add_ipv6_address_detail(packet_info *pinfo, proto_item *vis, proto_item *invis,
         proto_item_set_generated(ti);
         itree2 = proto_item_add_subtree(ti, ett_ipv6_detail_special_purpose);
 
-        if (block->source >= 0) {
+        if (block->source) {
             ti = proto_tree_add_boolean(vtree2, *addr_info->hf_special_purpose_source, tvb, offset, IPv6_ADDR_SIZE, block->source);
             proto_item_set_generated(ti);
             ti = proto_tree_add_boolean(itree2, hf_ipv6_addr_special_purpose_source, tvb, offset, IPv6_ADDR_SIZE, block->source);
             proto_item_set_generated(ti);
         }
-        if (block->destination >= 0) {
+        if (block->destination) {
             ti = proto_tree_add_boolean(vtree2, *addr_info->hf_special_purpose_destination, tvb, offset, IPv6_ADDR_SIZE, block->destination);
             proto_item_set_generated(ti);
             ti = proto_tree_add_boolean(itree2, hf_ipv6_addr_special_purpose_destination, tvb, offset, IPv6_ADDR_SIZE, block->destination);
             proto_item_set_generated(ti);
         }
-        if (block->forwardable >= 0) {
+        if (block->forwardable) {
             ti = proto_tree_add_boolean(vtree2, *addr_info->hf_special_purpose_forwardable, tvb, offset, IPv6_ADDR_SIZE, block->forwardable);
             proto_item_set_generated(ti);
             ti = proto_tree_add_boolean(itree2, hf_ipv6_addr_special_purpose_forwardable, tvb, offset, IPv6_ADDR_SIZE, block->forwardable);
             proto_item_set_generated(ti);
         }
-        if (block->global >= 0) {
+        if (block->global) {
             ti = proto_tree_add_boolean(vtree2, *addr_info->hf_special_purpose_global, tvb, offset, IPv6_ADDR_SIZE, block->global);
             proto_item_set_generated(ti);
             ti = proto_tree_add_boolean(itree2, hf_ipv6_addr_special_purpose_global, tvb, offset, IPv6_ADDR_SIZE, block->global);
             proto_item_set_generated(ti);
         }
-        if (block->reserved >= 0) {
+        if (block->reserved) {
             ti = proto_tree_add_boolean(vtree2, *addr_info->hf_special_purpose_reserved, tvb, offset, IPv6_ADDR_SIZE, block->reserved);
             proto_item_set_generated(ti);
             ti = proto_tree_add_boolean(itree2, hf_ipv6_addr_special_purpose_reserved, tvb, offset, IPv6_ADDR_SIZE, block->reserved);
