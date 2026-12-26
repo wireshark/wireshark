@@ -4574,8 +4574,12 @@ prefs_read_module(const char *module, bool from_profile, const char* app_env_var
     /* Read the user's module preferences file, if it exists and is not a dir. */
     if (!test_for_regular_file(pf_path) || ((pf = ws_fopen(pf_path, "r")) == NULL)) {
         g_free(pf_path);
-        /* Fall back to the user's generic preferences file. */
-        pf_path = get_persconffile_path(PF_NAME, true, app_env_var_prefix);
+        /* Fall back to the user's generic preferences file. Use the
+         * same profile scope as the module file: for extcap (shared by
+         * all profiles) this must not read the active profile's
+         * preferences, or an imported profile could inject extcap
+         * settings such as a ProxyCommand. */
+        pf_path = get_persconffile_path(PF_NAME, from_profile, app_env_var_prefix);
         pf = ws_fopen(pf_path, "r");
     }
 
