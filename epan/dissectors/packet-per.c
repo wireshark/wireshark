@@ -1013,6 +1013,8 @@ DEBUG_ENTRY("dissect_per_constrained_sequence_of");
 			 * followed by the component values
 			 */
 			offset = dissect_per_length_determinant(tvb, offset, actx, parent_tree, hf_per_sequence_of_length, &length, NULL);
+			min_len = NO_BOUND;
+			max_len = NO_BOUND;
 			goto call_sohelper;
 		}
 	}
