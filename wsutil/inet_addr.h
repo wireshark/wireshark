@@ -63,8 +63,12 @@ typedef struct e_in6_addr {
   ((addr & 0xffff0000) == 0xa9fe0000)
 
 /**
- * Unicast Scope
- * Note that we must check topmost 10 bits only, not 16 bits (see RFC2373).
+ * @brief Determines if an IPv6 address is link-local.
+ *
+ * A link-local address is a unicast address that is intended for use on a single link.
+ *
+ * @param a Pointer to the ws_in6_addr structure representing the IPv6 address.
+ * @return true if the address is link-local, false otherwise.
  */
 static inline bool
 in6_addr_is_linklocal(const ws_in6_addr *a)
@@ -79,6 +83,8 @@ in6_addr_is_linklocal(const ws_in6_addr *a)
  *
  * @param a Pointer to the ws_in6_addr structure representing the IPv6 address.
  * @return true if the address is site-local, false otherwise.
+ *
+ * @note site-local addresses are deprecated and should be handled as normal global unicast addresses.
  */
 static inline bool
 in6_addr_is_sitelocal(const ws_in6_addr *a)
@@ -92,13 +98,17 @@ in6_addr_is_sitelocal(const ws_in6_addr *a)
  * @param a Pointer to the ws_in6_addr structure representing the IPv6 address.
  * @return true If the address is unique local, false otherwise.
  */
-static inline bool in6_addr_is_uniquelocal(const ws_in6_addr *a)
+static inline bool
+in6_addr_is_uniquelocal(const ws_in6_addr *a)
 {
     return (a->bytes[0] & 0xfe) == 0xfc;
 }
 
 /**
- * Multicast
+ * @brief Determines if an IPv6 address is multicast.
+ *
+ * @param a Pointer to the ws_in6_addr structure representing the IPv6 address.
+ * @return true If the address is multicast, false otherwise.
  */
 static inline bool
 in6_addr_is_multicast(const ws_in6_addr *a)

@@ -359,6 +359,7 @@ WS_DLL_PUBLIC void write_carrays_preamble(FILE *fh, GPtrArray *index, print_args
  * @param num Frame number of the list of data sources to process.
  * @param fh File handle where the data will be written.
  * @param edt Pointer to the epan_dissect_t structure containing the data sources.
+ * @param index GPtrArray containing information about each data source for the index array
  * @param args Arguments
  */
 WS_DLL_PUBLIC void write_carrays_hex_data_with_args(uint32_t num, FILE *fh, epan_dissect_t *edt, GPtrArray *index, print_args_carrays_t args);
