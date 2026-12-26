@@ -109,10 +109,15 @@ private:
      * its children should have any "Wireshark is running" mutexes open.
      * The main window should still be open as noted above in and it's safe
      * to exit the Qt main event loop.
+     *
+     * This is called on WinSparkle's UI thread. Don't quit from here: from
+     * another thread QApplication::quit() waits for the main thread to
+     * process the quit, and the main thread's aboutToQuit handler calls
+     * win_sparkle_cleanup(), which waits for this thread to finish.
      */
     static void __cdecl shutdownRequestCallback()
     {
-        mainApp->quit();
+        QMetaObject::invokeMethod(mainApp, []() { mainApp->quit(); }, Qt::QueuedConnection);
     }
 
     static void __cdecl softwareUpdateEngaged()

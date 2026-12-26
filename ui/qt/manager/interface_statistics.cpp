@@ -47,6 +47,7 @@ InterfaceStatistics::InterfaceStatistics(QObject *parent) :
     updateIntervalMsec_(kDefaultUpdateIntervalMsec),
     running_(false),
     paused_(false),
+    shut_down_(false),
     warned_no_interfaces_(false)
 {
     worker_->moveToThread(&workerThread_);
@@ -125,7 +126,7 @@ bool InterfaceStatistics::isRunning() const
 
 void InterfaceStatistics::start()
 {
-    if (running_)
+    if (running_ || shut_down_)
         return;
 
 #ifdef HAVE_LIBPCAP
@@ -164,7 +165,7 @@ void InterfaceStatistics::pauseSampling()
 
 void InterfaceStatistics::resumeSampling()
 {
-    if (!running_ || !paused_)
+    if (!running_ || !paused_ || shut_down_)
         return;
 
     emit resumeWorker();
@@ -327,6 +328,21 @@ void InterfaceStatistics::onWorkerFailed(int exitCode, const QString &message)
             if (!running_ && !paused_)
                 start();
         });
+    }
+}
+
+void InterfaceStatistics::stopForShutdown()
+{
+    shut_down_ = true;
+    running_ = false;
+    paused_ = false;
+
+    if (workerThread_.isRunning()) {
+        // Close the dumpcap stream on the worker thread and wait for it;
+        // sync_interface_stats_close() waits for dumpcap to exit.
+        InterfaceStatsWorker *worker = worker_;
+        QMetaObject::invokeMethod(worker, [worker]() { worker->stop(); },
+                                  Qt::BlockingQueuedConnection);
     }
 }
 
