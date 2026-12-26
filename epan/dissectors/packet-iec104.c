@@ -1472,6 +1472,29 @@ static void get_CP32TimeA(tvbuff_t *tvb, unsigned *offset, proto_tree *tree)
 /* ====================================================================
    CP56Time2a: 7.2.6.18 Seven octet binary time
    ==================================================================== */
+
+/* A CP56Time2a has no time zone, so it is shown as local time.  If SU (summer
+ * time) is set and the local time zone has no summer time at that date,
+ * mktime() either fails or returns a time that is off by an hour, depending
+ * on the C library.  Ignore SU then, to show the time in the packet. */
+static time_t cp56time_mktime(const struct tm *tm, bool su)
+{
+	struct tm local = *tm;
+	time_t secs;
+
+	if (su) {
+		local.tm_isdst = 1;
+		secs = mktime(&local);
+		if (secs != -1 && local.tm_isdst > 0)
+			return secs;
+		local = *tm;
+	}
+
+	local.tm_isdst = -1; /* there's no info on whether DST was in force; assume it's
+			      * the same as currently */
+	return mktime(&local);
+}
+
 static void decode_CP56Time(tvbuff_t *tvb, unsigned *offset, int hfindex, proto_tree *iec104_header_tree)
 {
 	uint16_t ms;
@@ -1511,13 +1534,7 @@ static void decode_CP56Time(tvbuff_t *tvb, unsigned *offset, int hfindex, proto_
 
 	(*offset)++;
 
-	if (su)
-		tm.tm_isdst = 1;
-	else
-		tm.tm_isdst = -1; /* there's no info on whether DST was in force; assume it's
-				   * the same as currently */
-
-	datetime.secs = mktime(&tm);
+	datetime.secs = cp56time_mktime(&tm, su);
 
 	(*offset) -= 7;
 
@@ -2442,13 +2459,7 @@ static void get_ETM(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_t
 
 	(*offset)++;
 
-	if (su)
-		tm.tm_isdst = 1;
-	else
-		tm.tm_isdst = -1; /* there's no info on whether DST was in force; assume it's
-				   * the same as currently */
-
-	datetime.secs = mktime(&tm);
+	datetime.secs = cp56time_mktime(&tm, su);
 
 	(*offset) -= 7;
 

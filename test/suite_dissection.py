@@ -84043,6 +84043,28 @@ class TestDissectIec104:
             '26\t3\t1000,1001,1002\t4',
         ]
 
+    def test_iec104_time_zones(self, cmd_tshark, capture_file, test_env):
+        '''CP56Time2a and the error time stamp (ETM) are shown as local time.
+        The date and time are the ones in the packet in every time zone, also
+        when the summer time bit (SU) is set and the time zone has no summer
+        time (fixed: they were an hour off or in 1969, depending on the C
+        library).'''
+        # Windows has no IANA names in TZ
+        zones = ['UTC'] if sys.platform == 'win32' else ['UTC', 'Asia/Ho_Chi_Minh', 'Asia/Kolkata', 'Europe/Berlin']
+        for field, count, summer in (('cp56time', 67, 33), ('etm', 2, 1)):
+            parts = [f'{field}.{part}' for part in ('year', 'month', 'day', 'hour', 'min', 'su')]
+            for zone in zones:
+                stdout = subprocess.check_output((cmd_tshark,
+                        '-r', capture_file('iec104_coverage.pcap.gz'), '-Y', 'iec60870_asdu.' + field,
+                        '-Tfields', '-Eoccurrence=f', *['-eiec60870_asdu.' + name for name in [field] + parts],
+                    ), encoding='utf-8', env=dict(test_env, TZ=zone))
+                lines = [line.split('\t') for line in stdout.splitlines()]
+                assert len(lines) == count
+                assert [su for *_, su in lines].count('True') == summer
+                for time, *values, _ in lines:
+                    year, month, day, hour, minute = (int(value) for value in values)
+                    assert time.startswith(f'20{year:02}-{month:02}-{day:02}T{hour:02}:{minute:02}:'), zone
+
     def test_iec101_iec103(self, cmd_tshark, capture_file, test_env):
         '''IEC 101 and 103 frames (single character, fixed and variable
         length) need Decode As for TCP 2405 and 2406; without it they are
