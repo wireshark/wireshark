@@ -8198,9 +8198,17 @@ static const per_sequence_t its_SequenceOfCartesianPosition3d_sequence_of[1] = {
 
 static unsigned
 dissect_its_SequenceOfCartesianPosition3d(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  int min_len, max_len;
+  bool has_extension;
+
+  if (!get_size_constraint_from_stack(actx, "SequenceOfCartesianPosition3d", &min_len, &max_len, &has_extension)) {
+    min_len = 1;
+    max_len = 16;
+    has_extension = true;
+  }
   offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
                                                   ett_its_SequenceOfCartesianPosition3d, its_SequenceOfCartesianPosition3d_sequence_of,
-                                                  1, 16, true);
+                                                  min_len, max_len, has_extension);
 
   return offset;
 }

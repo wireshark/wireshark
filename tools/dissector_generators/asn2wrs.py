@@ -164,6 +164,9 @@ quiet = False
 ext_implied = False
 # Type references "modulereference.typereference" (X.680 14.6)
 external_type_refs = []
+# Needed before the types are registered
+parsed_types = {}
+size_constr_from_stack = set()
 # The module being parsed
 parsed_module = None
 
@@ -4147,7 +4150,18 @@ class Type_Ref (Type):
         else:
             return asn2c(self.val)
 
+    def eth_list_parent(self):
+        cand = parsed_types.get(self.val, [])
+        if (len(cand) == 1) and isinstance(cand[0], (SequenceOfType, SetOfType)):
+            return cand[0]
+        return None
+
+    def eth_serial_size_constr(self, ectx):
+        if ectx.Per() and self.HasSizeConstraint() and (self.constr.type == 'Size') and self.eth_list_parent():
+            size_constr_from_stack.add(self.val)
+
     def tr_need_own_fn(self, ectx):
+        self.eth_serial_size_constr(ectx)
         return (ectx.Per() or ectx.Oer()) and (self.HasSizeConstraint() or self.HasValueConstraint())
 
     def fld_obj_repr(self, ectx):
@@ -4512,6 +4526,24 @@ class SeqType (SqType):
 
 #--- SeqOfType -----------------------------------------------------------
 class SeqOfType (SqType):
+    def eth_size_from_stack(self):
+        return self.IsNamed() and (self.name in size_constr_from_stack)
+
+    def eth_size_from_stack_body(self, ectx, fn):
+        # The reference calls this through dissect_per_size_constrained_type()
+        body = '  int min_len, max_len;\n'
+        body += '  bool has_extension;\n\n'
+        body += '  if (!get_size_constraint_from_stack(%(ACTX)s, "%(TNAME)s", &min_len, &max_len, &has_extension)) {\n'
+        body += '    min_len = %(MIN_VAL)s;\n'
+        body += '    max_len = %(MAX_VAL)s;\n'
+        body += '    has_extension = %(EXT)s;\n'
+        body += '  }\n'
+        body += ectx.eth_fn_call(fn, ret='offset',
+                                 par=(('%(TVB)s', '%(OFFSET)s', '%(ACTX)s', '%(TREE)s', '%(HF_INDEX)s'),
+                                      ('%(ETT_INDEX)s', '%(TABLE)s',),
+                                      ('min_len', 'max_len', 'has_extension',),))
+        return body
+
     def eth_type_default_table(self, ectx, tname):
         #print "eth_type_default_table(tname='%s')" % (tname)
         fname = ectx.eth_type[tname]['ref'][0]
@@ -4575,10 +4607,12 @@ class SequenceOfType (SeqOfType):
                 body = ectx.eth_fn_call('dissect_%(ER)s_sequence_of', ret='offset',
                                         par=(('%(IMPLICIT_TAG)s', '%(ACTX)s', '%(TREE)s', '%(TVB)s', '%(OFFSET)s'),
                                              ('%(TABLE)s', '%(HF_INDEX)s', '%(ETT_INDEX)s',),))
-        elif (ectx.Per() or ectx.Oer()) and not self.HasConstraint():
+        elif (ectx.Per() or ectx.Oer()) and not self.HasConstraint() and not (ectx.Per() and self.eth_size_from_stack()):
             body = ectx.eth_fn_call('dissect_%(ER)s_sequence_of', ret='offset',
                                     par=(('%(TVB)s', '%(OFFSET)s', '%(ACTX)s', '%(TREE)s', '%(HF_INDEX)s'),
                                          ('%(ETT_INDEX)s', '%(TABLE)s',),))
+        elif ectx.Per() and self.eth_size_from_stack() and (not self.HasConstraint() or self.constr.type == 'Size'):
+            body = self.eth_size_from_stack_body(ectx, 'dissect_%(ER)s_constrained_sequence_of')
         elif (ectx.Per() or ectx.Oer()) and self.constr.type == 'Size':
             body = ectx.eth_fn_call('dissect_%(ER)s_constrained_sequence_of', ret='offset',
                                     par=(('%(TVB)s', '%(OFFSET)s', '%(ACTX)s', '%(TREE)s', '%(HF_INDEX)s'),
@@ -4632,10 +4666,12 @@ class SetOfType (SeqOfType):
                 body = ectx.eth_fn_call('dissect_%(ER)s_set_of', ret='offset',
                                         par=(('%(IMPLICIT_TAG)s', '%(ACTX)s', '%(TREE)s', '%(TVB)s', '%(OFFSET)s'),
                                              ('%(TABLE)s', '%(HF_INDEX)s', '%(ETT_INDEX)s',),))
-        elif ectx.Per() and not self.HasConstraint():
+        elif ectx.Per() and not self.HasConstraint() and not (ectx.Per() and self.eth_size_from_stack()):
             body = ectx.eth_fn_call('dissect_%(ER)s_set_of', ret='offset',
                                     par=(('%(TVB)s', '%(OFFSET)s', '%(ACTX)s', '%(TREE)s', '%(HF_INDEX)s'),
                                          ('%(ETT_INDEX)s', '%(TABLE)s',),))
+        elif ectx.Per() and self.eth_size_from_stack() and (not self.HasConstraint() or self.constr.type == 'Size'):
+            body = self.eth_size_from_stack_body(ectx, 'dissect_%(ER)s_constrained_set_of')
         elif ectx.Per() and self.constr.type == 'Size':
             body = ectx.eth_fn_call('dissect_%(ER)s_constrained_set_of', ret='offset',
                                     par=(('%(TVB)s', '%(OFFSET)s', '%(ACTX)s', '%(TREE)s', '%(HF_INDEX)s'),
@@ -8555,6 +8591,10 @@ def asn2wrs_main():
             data = data.encode('utf-8')
         data = ignore_comments(data)
         ast.extend(yacc.parse(data, lexer=lexer, debug=pd))
+    for module in ast:
+        for a in module.body.assign_list:
+            if isinstance(a, Type) and a.IsNamed():
+                parsed_types.setdefault(a.name, []).append(a)
     ectx.eth_clean()
     if (ectx.merge_modules):  # common output for all module
         ectx.eth_clean()
