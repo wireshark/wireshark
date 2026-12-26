@@ -3,6 +3,10 @@
  * FT_IPV4 value is (even if there's no mask in a packet, those
  * values can be compared against an address+mask in a filter
  * expression).
+ * Definitions of IPv6 address-and-prefix structure, which is what an
+ * FT_IPV6 value is (even if there's no prefix in a packet, those
+ * values can be compared against an address+prefix in a filter
+ * expression).
  *
  * Gilbert Ramirez <gram@alumni.rice.edu>
  *
@@ -13,8 +17,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#ifndef __IPV4_H__
-#define __IPV4_H__
+#pragma once
 
 #include <wireshark.h>
 #include <wsutil/inet_addr.h>
@@ -93,5 +96,3 @@ bool ws_ipv4_addr_and_mask_contains(const ipv4_addr_and_mask *ipv4, const ws_in4
 WS_DLL_PUBLIC
 bool
 ws_ipv6_addr_and_prefix_contains(const ipv6_addr_and_prefix *ipv6, const ws_in6_addr *addr);
-
-#endif

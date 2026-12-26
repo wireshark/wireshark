@@ -1,4 +1,4 @@
-/* wtap_opttypes.c
+/* secrets-types.c
  *
  * Wireshark - Network traffic analyzer
  * By Gerald Combs <gerald@wireshark.org>
@@ -30,7 +30,7 @@ const char* secrets_type_description(uint32_t type)
         { 0, NULL }
     };
     return val_to_str_const(type, secrets_types_vals, "Unknown");
-#endif
+#else
     switch (type) {
         case SECRETS_TYPE_TLS:
             return "TLS Key Log";
@@ -49,4 +49,5 @@ const char* secrets_type_description(uint32_t type)
         default:
             return "Unknown";
     }
+#endif
 }

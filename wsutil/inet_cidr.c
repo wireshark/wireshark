@@ -1,4 +1,4 @@
-/* ipv4.c
+/* inet_cidr.c
  *
  * Wireshark - Network traffic analyzer
  * By Gerald Combs <gerald@wireshark.org>

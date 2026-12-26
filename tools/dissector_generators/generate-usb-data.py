@@ -147,11 +147,6 @@ c_header="""/* data-usb.c
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-/*
- * XXX We should probably parse a USB ID file at program start instead
- * of generating this file.
- */
-
 #include "config.h"
 #include <epan/packet.h>
 
