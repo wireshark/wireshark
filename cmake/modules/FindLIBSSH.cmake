@@ -98,4 +98,4 @@ endif()
 # the results are cached.
 include(FindWSWinLibs)
 FindWSWinLibs("libssh-.*" "LIBSSH_HINTS")
-AddWSWinDLLS(LIBSSH LIBSSH_HINTS "libssh")
+AddWSWinDLLS(LIBSSH LIBSSH_HINTS "libssh" "ssh")
