@@ -3330,10 +3330,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Group</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Description</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20398,6 +20394,14 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>Show or hide the display filter toolbar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

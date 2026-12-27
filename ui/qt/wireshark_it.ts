@@ -104,7 +104,7 @@
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">Applica</translation>
+        <translation>Applica</translation>
     </message>
     <message>
         <source>Can&apos;t assign %1 to %2.</source>
@@ -644,7 +644,7 @@
     </message>
     <message>
         <source>Filter results</source>
-        <translation type="unfinished"></translation>
+        <translation>Risultati del filtro</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -2984,8 +2984,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Search fields</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Cerca:</translation>
+        <translation>Campi di ricerca:</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3086,11 +3085,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Search dissector tables</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
+        <translation>Cerca tabelle dei decodificatori</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3281,13 +3276,12 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation>Finestra</translation>
     </message>
     <message>
-        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;La disabilitazione di un protocollo impedisce che i protocolli di livello più alto siano visualizzati&lt;/i&gt;&lt;/small&gt;</translation>
+        <source>Search protocols</source>
+        <translation>Cerca protocolli</translation>
     </message>
     <message>
-        <source>Search protocols</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Cerca:</translation>
+        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
+        <translation>&lt;small&gt;&lt;i&gt;La disabilitazione di un protocollo impedisce che i protocolli di livello più alto siano visualizzati&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>in</source>
@@ -3354,7 +3348,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Group</source>
-        <translation>Gruppo</translation>
+        <translation type="vanished">Gruppo</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3522,15 +3516,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Search expert information</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca informazione per esperti</translation>
     </message>
     <message>
         <source>Search expert summaries.</source>
         <translation>Cerca riepiloghi per esperti.</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -3721,7 +3711,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Filter objects</source>
-        <translation type="unfinished"></translation>
+        <translation>Filtra gli oggetti</translation>
     </message>
     <message>
         <source>Content Type:</source>
@@ -3842,7 +3832,7 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <name>ExtArgMultiSelect</name>
     <message>
         <source>Search</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca</translation>
     </message>
 </context>
 <context>
@@ -4223,11 +4213,11 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
     <message>
         <source>Add</source>
-        <translation type="unfinished">Aggiungi</translation>
+        <translation>Aggiungi</translation>
     </message>
     <message>
         <source>Save</source>
-        <translation type="unfinished">Salva</translation>
+        <translation>Salva</translation>
     </message>
     <message>
         <source>Missing label.</source>
@@ -4294,17 +4284,6 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Invalid filter: %1</source>
         <translation>Filtro non valido: %1</translation>
-    </message>
-</context>
-<context>
-    <name>FindLineEdit</name>
-    <message>
-        <source>Textual Find</source>
-        <translation type="vanished">Trova testuale</translation>
-    </message>
-    <message>
-        <source>Regular Expression Find</source>
-        <translation type="vanished">Trova con espressione regolare</translation>
     </message>
 </context>
 <context>
@@ -4606,10 +4585,6 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
         <translation> Fai clic per selezionare.</translation>
     </message>
     <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Trova espressione regolare:</translation>
-    </message>
-    <message>
         <source>No capture file.</source>
         <translation>Nessun file di cattura.</translation>
     </message>
@@ -4698,18 +4673,6 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Substream</source>
         <translation>Sottoflusso</translation>
-    </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Trova:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingui maiuscole</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Trova &amp;successivo</translation>
     </message>
 </context>
 <context>
@@ -4904,14 +4867,6 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     <message>
         <source>Dialog</source>
         <translation>Finestra</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Digita del testo o un&apos;espressione regolare. Sarà evidenziato sopra.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Highlight:</source>
-        <translation type="vanished">Evidenzia:</translation>
     </message>
 </context>
 <context>
@@ -6418,52 +6373,21 @@ Relativo al riferimento: n/d (al di fuori dell&apos;intervallo di riferimento)</
     </message>
 </context>
 <context>
-    <name>InPacketFindBar</name>
-    <message>
-        <source>String</source>
-        <translation type="vanished">Stringa</translation>
-    </message>
-    <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">Espressione regolare</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingui maiuscole</translation>
-    </message>
-    <message>
-        <source>Find</source>
-        <translation type="vanished">Trova</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Annulla</translation>
-    </message>
-    <message>
-        <source>Not found</source>
-        <translation type="vanished">Non trovato</translation>
-    </message>
-    <message>
-        <source>%1 of %2</source>
-        <translation type="vanished">%1 di %2</translation>
-    </message>
-</context>
-<context>
     <name>InPacketSearch</name>
     <message>
         <source>Not found</source>
-        <translation type="unfinished">Non trovato</translation>
+        <translation>Non trovato</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n corrispondenza</numerusform>
             <numerusform>%n corrispondenze</numerusform>
         </translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 di %2</translation>
+        <translation>%1 di %2</translation>
     </message>
 </context>
 <context>
@@ -8783,24 +8707,8 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
 <context>
     <name>LuaDebuggerFindFrame</name>
     <message>
-        <source>Find:</source>
-        <translation type="vanished">Trova:</translation>
-    </message>
-    <message>
-        <source>Find Next</source>
-        <translation type="vanished">Trova successivo</translation>
-    </message>
-    <message>
-        <source>Find Previous</source>
-        <translation type="vanished">Trova precedente</translation>
-    </message>
-    <message>
-        <source>Replace:</source>
-        <translation type="vanished">Sostituisci:</translation>
-    </message>
-    <message>
         <source>Done</source>
-        <translation type="unfinished"></translation>
+        <translation>Completato</translation>
     </message>
     <message>
         <source>Replace</source>
@@ -8811,20 +8719,16 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
         <translation>Sostituisci tutto</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation type="vanished">Chiudi</translation>
-    </message>
-    <message>
         <source>Replace with</source>
-        <translation type="unfinished"></translation>
+        <translation>Sostituisci con</translation>
     </message>
     <message>
         <source>Hide replace</source>
-        <translation type="unfinished"></translation>
+        <translation>Nascondi sostituzione</translation>
     </message>
     <message>
         <source>Show replace</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra sostituzione</translation>
     </message>
 </context>
 <context>
@@ -9443,35 +9347,12 @@ su un breakpoint esistente, attiva o disattiva il suo stato</translation>
     </message>
     <message>
         <source>Auto refresh</source>
-        <translation type="unfinished"></translation>
+        <translation>Aggiorna automaticamente</translation>
     </message>
     <message>
         <source>Update the analysis as new packets are captured.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Font…</source>
-        <translation type="vanished">Carattere…</translation>
-    </message>
-    <message>
-        <source>Choose the font and size for this dialog.</source>
-        <translation type="vanished">Scegli il carattere e la dimensione per questa finestra.</translation>
-    </message>
-    <message>
-        <source>Refresh</source>
-        <translation type="vanished">Aggiorna</translation>
-    </message>
-    <message>
-        <source>Auto Refresh</source>
-        <translation type="vanished">Aggiornamento automatico</translation>
-    </message>
-    <message>
-        <source>Re-run the analysis as new packets are captured.</source>
-        <translation type="vanished">Esegui nuovamente l&apos;analisi man mano che vengono acquisiti nuovi pacchetti.</translation>
-    </message>
-    <message>
-        <source>MKA Connectivity Associations Font</source>
-        <translation type="vanished">Carattere associazioni di connettività MKA</translation>
+        <translation>Aggiorna l&apos;analisi man mano che vengono catturato nuovi pacchetti.
+&#xa0;</translation>
     </message>
     <message>
         <source>&lt;CKN not in table&gt;</source>
@@ -9993,12 +9874,7 @@ compressione</translation>
     </message>
     <message>
         <source>Show packet bytes</source>
-        <oldsource>Find in Packet</oldsource>
-        <translation type="unfinished">Trova nel pacchetto</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation type="vanished">Trova nell&apos;albero dei dettagli del pacchetto (Ctrl+Alt+F)</translation>
+        <translation>Mostra byte del pacchetto</translation>
     </message>
     <message>
         <source>Layout:</source>
@@ -10006,27 +9882,23 @@ compressione</translation>
     </message>
     <message>
         <source>Find the previous match (Shift+Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova la corrispondenza precedente (Maiusc+Invio)</translation>
     </message>
     <message>
         <source>Find previous</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova precedente</translation>
     </message>
     <message>
         <source>Find the next match (Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova la corrispondenza successiva (Invio)</translation>
     </message>
     <message>
         <source>Find next</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova successivo</translation>
     </message>
     <message>
         <source>Find in &amp;Packet</source>
         <translation>Trova nel &amp;pacchetto</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (%1)</source>
-        <translation type="vanished">Trova nell&apos;albero dei dettagli del pacchetto (%1)</translation>
     </message>
     <message>
         <source>Packet %1</source>
@@ -10034,19 +9906,19 @@ compressione</translation>
     </message>
     <message>
         <source>Match case</source>
-        <translation type="unfinished"></translation>
+        <translation>Distingui le maiuscole</translation>
     </message>
     <message>
         <source>Regular expression</source>
-        <translation type="unfinished"></translation>
+        <translation>Espressione regolare</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation type="unfinished">Trova</translation>
+        <translation>Trova</translation>
     </message>
     <message>
         <source>Invalid regular expression: %1</source>
-        <translation type="unfinished">Espressione regolare non valida: %1</translation>
+        <translation>Espressione regolare non valida: %1</translation>
     </message>
     <message>
         <source>[%1 closed] </source>
@@ -11125,11 +10997,11 @@ compressione</translation>
     <name>PreferencesDialog</name>
     <message>
         <source>Search page names, settings and their descriptions</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca i nomi delle pagine, le impostazioni e le loro descrizioni</translation>
     </message>
     <message>
         <source>Search preferences</source>
-        <translation type="unfinished"></translation>
+        <translation>Preferenze di ricerca</translation>
     </message>
     <message>
         <source>Preference pages</source>
@@ -11153,15 +11025,11 @@ compressione</translation>
     </message>
     <message>
         <source>Search results</source>
-        <translation type="unfinished"></translation>
+        <translation>Risultati di ricerca</translation>
     </message>
     <message>
         <source>Advanced</source>
         <translation>Avanzate</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -11188,20 +11056,20 @@ compressione</translation>
     </message>
     <message>
         <source>No preferences match. Check the spelling or try fewer words.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessuna preferenza corrispondente. Controlla l&apos;ortografia o prova con meno parole.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln page(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln pagina</numerusform>
+            <numerusform>%Ln pagine</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%Ln setting(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln impostazione</numerusform>
+            <numerusform>%Ln impostazioni</numerusform>
         </translation>
     </message>
 </context>
@@ -11975,7 +11843,7 @@ compressione</translation>
     </message>
     <message>
         <source>Was </source>
-        <translation type="unfinished"></translation>
+        <translation>Era</translation>
     </message>
     <message>
         <source>Conversation</source>
@@ -14874,27 +14742,23 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Find the previous match (Shift+Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova la corrispondenza precedente (Maiusc+Invio)</translation>
     </message>
     <message>
         <source>Find previous</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova precedente</translation>
     </message>
     <message>
         <source>Find the next match (Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova la corrispondenza successiva (Invio)</translation>
     </message>
     <message>
         <source>Find next</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova successivo</translation>
     </message>
     <message>
         <source>Done</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nella colonna delle informazioni dell&apos;elenco dei pacchetti (pannello di riepilogo), le etichette dei pacchetti visualizzati (pannello con la vista ad albero) o i dati del pacchetto convertiti in ASCII (pannello con la vista in esadecimale).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>Completato</translation>
     </message>
     <message>
         <source>Packet list</source>
@@ -14902,7 +14766,7 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Search the Info column of the packet list (summary pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca nella colonna Info dell&apos;elenco dei pacchetti (pannello di riepilogo).</translation>
     </message>
     <message>
         <source>Packet details</source>
@@ -14910,23 +14774,11 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Search the decoded packet display labels (tree view pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca tra le etichette di visualizzazione dei pacchetti decodificati (pannello della vista ad albero).</translation>
     </message>
     <message>
         <source>Packet bytes</source>
         <translation>Byte del pacchetto</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation type="vanished">&lt;b&gt;Opzioni:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca le stringhe che contengono i caratteri ridotti (UTF-8 e ASCII) o allargati (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Narrow &amp; Wide</source>
-        <translation type="vanished">Ridotti o allargati</translation>
     </message>
     <message>
         <source>Narrow (UTF-8 / ASCII)</source>
@@ -14937,33 +14789,8 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
         <translation>Allargati (UTF-16)</translation>
     </message>
     <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingui maiuscole</translation>
-    </message>
-    <message>
-        <source>Backwards</source>
-        <translation type="vanished">Indietro</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca un&apos;occorrenza successiva nel pacchetto corrente prima di passare al pacchetto successivo.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Multiple occurrences</source>
         <translation>Occorrenze multiple</translation>
-    </message>
-    <message>
-        <source>Search the selected packet details tree</source>
-        <translation type="vanished">Cerca nell&apos;albero dei dettagli del pacchetto selezionato</translation>
-    </message>
-    <message>
-        <source>Find in selected Packet</source>
-        <translation type="vanished">Trova nel pacchetto selezionato</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nei dati utilizzando la sintassi dei filtri di visualizzazione (ad es. ip.addr==10.1.1.1), una stringa esadecimale (ad es. fffffda5) o una stringa semplice (ad es. Mia Stringa) o un&apos;espressione regolare (ad es. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14978,16 +14805,8 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
         <translation>Stringa</translation>
     </message>
     <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">Espressione regolare</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>Trova</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Annulla</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -14998,88 +14817,80 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
         <translation>Filtro non valido.</translation>
     </message>
     <message>
-        <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
-        <translation type="vanished">Cerca una stringa di testo semplice nell&apos;albero dei dettagli del pacchetto attuale (ad es., Mia stringa).</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
-        <translation type="vanished">Cerca utilizzando un&apos;espressione regolare nell&apos;albero dei dettagli del pacchetto attuale (ad es., colou?r).</translation>
-    </message>
-    <message>
         <source>Search the ASCII-converted packet data (hex view pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca nei dati del pacchetto convertiti in ASCII (pannello di visualizzazione esadecimale).</translation>
     </message>
     <message>
         <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1).</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca dati utilizzando la sintassi dei filtri di visualizzazione (ad es. ip.addr==10.1.1.1).</translation>
     </message>
     <message>
         <source>Search for a hexadecimal string (e.g. fffffda5).</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca una stringa esadecimale (ad es. fffffda5).</translation>
     </message>
     <message>
         <source>Search for a plain string (e.g. My String), or a regular expression (e.g. colou?r) when Regular expression is on.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca una stringa di testo semplice (es. La mia stringa) oppure un&apos;espressione regolare (es. colou?r) quando l&apos;opzione Espressione regolare è attiva.</translation>
     </message>
     <message>
         <source>Character set</source>
-        <translation type="unfinished"></translation>
+        <translation>Insieme di caratteri</translation>
     </message>
     <message>
         <source>Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca stringhe contenenti caratteri ridotti (UTF-8 e ASCII) o allargati (UTF-16).</translation>
     </message>
     <message>
         <source>Narrow &amp;&amp; Wide</source>
-        <translation type="unfinished"></translation>
+        <translation>Ridotti e allargati</translation>
     </message>
     <message>
         <source>Match case</source>
-        <translation type="unfinished"></translation>
+        <translation>Distingui le maiuscole</translation>
     </message>
     <message>
         <source>Regular expression</source>
-        <translation type="unfinished"></translation>
+        <translation>Espressione regolare</translation>
     </message>
     <message>
         <source>Search for a subsequent occurrence in the current packet before advancing to the next packet.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca un&apos;occorrenza successiva nel pacchetto attuale prima di passare al pacchetto successivo.</translation>
     </message>
     <message>
         <source>Find in selected packet</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova nei pacchetti selezionati</translation>
     </message>
     <message>
         <source>Search the selected packet details tree.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca nell&apos;albero dei dettagli del pacchetto selezionato.</translation>
     </message>
     <message>
         <source>Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca nella colonna Info dell&apos;elenco dei pacchetti (pannello di riepilogo), nelle etichette di visualizzazione dei pacchetti decodificati (pannello della vista ad albero) oppure nei dati dei pacchetti convertiti in ASCII (pannello della vista esadecimale).</translation>
     </message>
     <message>
         <source>Search in: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca in: %1</translation>
     </message>
     <message>
         <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca i dati utilizzando la sintassi dei filtri di visualizzazione (ad es. ip.addr==10.1.1.1), una stringa esadecimale (ad es. fffffda5), una stringa normale (es. La mia stringa) o un&apos;espressione regolare (ad es. colou?r).</translation>
     </message>
     <message>
         <source>Search for: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca: %1</translation>
     </message>
     <message>
         <source>Enter a hex value %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Digita un valore esadecimale %1</translation>
     </message>
     <message>
         <source>Enter a regular expression %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Digita un&apos;espressione regolare %1</translation>
     </message>
     <message>
         <source>Enter a string %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Digita una stringa %1</translation>
     </message>
     <message>
         <source>That filter doesn&apos;t test anything.</source>
@@ -15139,15 +14950,7 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Invalid regular expression: %1</source>
-        <translation type="unfinished">Espressione regolare non valida: %1</translation>
-    </message>
-    <message>
-        <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
-        <translation type="vanished">Cerca una stringa/un carattere di testo semplice nell&apos;albero dei dettagli del pacchetto attuale (ad es., &apos;flag&apos; o &apos;f&apos;).</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation type="vanished">Effettua la ricerca utilizzando un&apos;espressione regolare nell&apos;albero dei dettagli del pacchetto attuale (ad es., &apos;d&apos;).</translation>
+        <translation>Espressione regolare non valida: %1</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
@@ -15578,18 +15381,6 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
         <source>End</source>
         <translation>Finisce</translation>
     </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Trova:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingui maiuscole</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Trova &amp;successivo</translation>
-    </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
         <translation>
@@ -15707,10 +15498,6 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     <message>
         <source>JSON</source>
         <translation>JSON</translation>
-    </message>
-    <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Trova espressione regolare:</translation>
     </message>
 </context>
 <context>
@@ -15841,15 +15628,7 @@ Questo riavvierà tutti gli script Lua e potrebbe influire sull&apos;analisi del
     </message>
     <message>
         <source>Search protocols and fields</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca nell&apos;elenco dei nomi di campo.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
+        <translation>Cerca protocolli e campi</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -16892,35 +16671,35 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     </message>
     <message>
         <source>Match case</source>
-        <translation type="unfinished"></translation>
+        <translation>Distingui le maiuscole</translation>
     </message>
     <message>
         <source>Match whole word</source>
-        <translation type="unfinished"></translation>
+        <translation>Verifica l&apos;intera parola</translation>
     </message>
     <message>
         <source>Regular expression</source>
-        <translation type="unfinished"></translation>
+        <translation>Espressione regolare</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation type="unfinished">Trova</translation>
+        <translation>Trova</translation>
     </message>
     <message>
         <source>Find the previous match (Shift+Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova la corrispondenza precedente (Maiusc+Invio)</translation>
     </message>
     <message>
         <source>Find previous</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova precedente</translation>
     </message>
     <message>
         <source>Find the next match (Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova la corrispondenza successiva (Invio)</translation>
     </message>
     <message>
         <source>Find next</source>
-        <translation type="unfinished"></translation>
+        <translation>Trova successivo</translation>
     </message>
 </context>
 <context>
@@ -20828,6 +20607,14 @@ Preferenze → Protocolli → TCP per utilizzare questa tabella.</translation>
     <message>
         <source>Show or hide the display filter toolbar</source>
         <translation>Mostra o nascondi la barra degli strumenti del filtro di visualizzazione</translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversations at different protocol levels</source>

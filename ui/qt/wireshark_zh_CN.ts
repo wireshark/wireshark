@@ -2959,8 +2959,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Search fields</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">搜索:</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3060,10 +3059,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Search dissector tables</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">搜索：</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3254,13 +3249,12 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>对话框</translation>
     </message>
     <message>
-        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;禁用一个协议将阻止显示更高层级的协议&lt;/i&gt;&lt;/small&gt;</translation>
+        <source>Search protocols</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Search protocols</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">搜索:</translation>
+        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
+        <translation>&lt;small&gt;&lt;i&gt;禁用一个协议将阻止显示更高层级的协议&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>in</source>
@@ -3324,10 +3318,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Protocol</source>
         <translation>协议</translation>
-    </message>
-    <message>
-        <source>Group</source>
-        <translation type="unfinished">组</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3500,10 +3490,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Search expert summaries.</source>
         <translation>搜索专家概要。</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">搜索：</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -4269,17 +4255,6 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
 </context>
 <context>
-    <name>FindLineEdit</name>
-    <message>
-        <source>Textual Find</source>
-        <translation type="vanished">文本查找</translation>
-    </message>
-    <message>
-        <source>Regular Expression Find</source>
-        <translation type="vanished">正则表达式查找</translation>
-    </message>
-</context>
-<context>
     <name>FirewallRulesDialog</name>
     <message>
         <source>Create rules for</source>
@@ -4573,10 +4548,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>点击选择。</translation>
     </message>
     <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">正则表达式查找：</translation>
-    </message>
-    <message>
         <source>No capture file.</source>
         <translation>无捕获文件。</translation>
     </message>
@@ -4663,14 +4634,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Substream</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">查找:</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">查找下一个(&amp;N)</translation>
     </message>
 </context>
 <context>
@@ -4865,14 +4828,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Dialog</source>
         <translation>对话框</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;请输入要在上方高亮的文本或者正则表达式。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Highlight:</source>
-        <translation type="vanished">高亮：</translation>
     </message>
 </context>
 <context>
@@ -6000,7 +5955,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Regular Expression</source>
-        <translation type="unfinished">正则表达式</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Import a file formatted according to a custom regular expression</source>
@@ -9783,7 +9738,6 @@ Width</source>
     </message>
     <message>
         <source>Show packet bytes</source>
-        <oldsource>Find in Packet</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10901,10 +10855,6 @@ Width</source>
     <message>
         <source>Advanced</source>
         <translation type="unfinished">高级</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">搜索:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -14599,10 +14549,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;搜索分组列表 (概要窗格) 的“信息”列、解码分组显示标签 (树形视图窗格) 或转换为 ASCII 字符的分组数据 (十六进制视图窗格)。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Packet list</source>
         <translation>分组列表</translation>
     </message>
@@ -14623,14 +14569,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>分组字节流</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;搜索包含窄字符集 (UTF-8 与 ASCII) 或宽字符集 (UTF-16) 的字符串。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Narrow &amp; Wide</source>
-        <translation type="vanished">宽窄</translation>
-    </message>
-    <message>
         <source>Narrow (UTF-8 / ASCII)</source>
         <translation>窄 (UTF-8 / ASCII)</translation>
     </message>
@@ -14639,17 +14577,8 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>宽 (UTF-16)</translation>
     </message>
     <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">区分大小写</translation>
-    </message>
-    <message>
         <source>Multiple occurrences</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;以“显示过滤器”语法 (如 ip.addr==10.1.1.1)、十六进制字符串 (如 fffffda5) 或纯字符串 (如 My String) 搜索数据。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14664,16 +14593,8 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>字符串</translation>
     </message>
     <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">正则表达式</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>查找</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">取消</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -15245,14 +15166,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <source>End</source>
         <translation>结束</translation>
     </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">查找:</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">查找下一个(&amp;N)</translation>
-    </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
         <translation>
@@ -15368,10 +15281,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>JSON</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">正则表达式查找：</translation>
     </message>
 </context>
 <context>
@@ -15503,14 +15412,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Search protocols and fields</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;搜索字段名称列表。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">搜索：</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -20446,6 +20347,14 @@ Preferences → Protocols → TCP to use this table.</source>
     <message>
         <source>Show or hide the display filter toolbar</source>
         <translation>显示或隐藏显示过滤器工具栏</translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversations at different protocol levels</source>

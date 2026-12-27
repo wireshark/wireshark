@@ -2972,8 +2972,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Search fields</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Buscar:</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3075,10 +3074,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Search dissector tables</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Buscar:</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3269,13 +3264,12 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>Diálogo</translation>
     </message>
     <message>
-        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;Desabilitar um protocolo impede que protocolos de camada superior sejam exibidos&lt;/i&gt;&lt;/small&gt;</translation>
+        <source>Search protocols</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Search protocols</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Buscar:</translation>
+        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
+        <translation>&lt;small&gt;&lt;i&gt;Desabilitar um protocolo impede que protocolos de camada superior sejam exibidos&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>in</source>
@@ -3339,10 +3333,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Protocol</source>
         <translation>Protocolo</translation>
-    </message>
-    <message>
-        <source>Group</source>
-        <translation type="unfinished">Grupo</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3515,10 +3505,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Search expert summaries.</source>
         <translation>Pesquisar resumos de especialistas.</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Buscar:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -4285,17 +4271,6 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
 </context>
 <context>
-    <name>FindLineEdit</name>
-    <message>
-        <source>Textual Find</source>
-        <translation type="vanished">Busca Textual</translation>
-    </message>
-    <message>
-        <source>Regular Expression Find</source>
-        <translation type="vanished">Busca por Expressão Regular</translation>
-    </message>
-</context>
-<context>
     <name>FirewallRulesDialog</name>
     <message>
         <source>Create rules for</source>
@@ -4594,10 +4569,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation> Clique para selecionar.</translation>
     </message>
     <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Localizar por Regex:</translation>
-    </message>
-    <message>
         <source>No capture file.</source>
         <translation>Nenhum arquivo de captura.</translation>
     </message>
@@ -4686,18 +4657,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Substream</source>
         <translation>Subfluxo</translation>
-    </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Procurar:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Diferencia MAIÚSCULAS/minúsculas</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Localizar &amp;Próximo</translation>
     </message>
 </context>
 <context>
@@ -4892,14 +4851,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Dialog</source>
         <translation>Diálogo</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Insira algum texto ou uma expressão regular. Ele será destacado acima.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Highlight:</source>
-        <translation type="vanished">Realçar:</translation>
     </message>
 </context>
 <context>
@@ -9828,8 +9779,7 @@ Width</source>
     </message>
     <message>
         <source>Show packet bytes</source>
-        <oldsource>Find in Packet</oldsource>
-        <translation type="unfinished">Exibir bytes do pacote</translation>
+        <translation>Exibir bytes do pacote</translation>
     </message>
     <message>
         <source>Layout:</source>
@@ -10951,10 +10901,6 @@ Width</source>
     <message>
         <source>Advanced</source>
         <translation type="unfinished">Avançado</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Buscar:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -14681,10 +14627,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Pesquise na coluna Info da lista de pacotes (painel de resumo), nos rótulos de exibição de pacotes decodificados (painel de visualização em árvore) ou nos dados de pacotes convertidos em ASCII (painel de visualização hexadecimal).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Packet list</source>
         <translation>Lista de Pacote</translation>
     </message>
@@ -14705,18 +14647,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Bytes do pacote</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation type="vanished">&lt;b&gt;Opções:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Pesquisar por strings contendo caracteres estreitos (UTF-8 e ASCII) ou largos (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Narrow &amp; Wide</source>
-        <translation type="vanished">Estreito e Largo</translation>
-    </message>
-    <message>
         <source>Narrow (UTF-8 / ASCII)</source>
         <translation>Estreito (UTF-8 / ASCII)</translation>
     </message>
@@ -14725,25 +14655,8 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Amplo (UTF-16)</translation>
     </message>
     <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Diferencia MAIÚSCULAS/minúsculas</translation>
-    </message>
-    <message>
-        <source>Backwards</source>
-        <translation type="vanished">Para Trás</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Pesquisar por uma ocorrência subsequente no pacote atual antes de avançar para o próximo pacote.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Multiple occurrences</source>
         <translation>Ocorrências Múltiplas</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Pesquise dados usando a sintaxe do filtro de exibição (por exemplo, ip.addr==10.1.1.1), uma cadeia hexadecimal (por exemplo, fffffda5), uma cadeia simples (por exemplo, My String) ou uma expressão regular (por exemplo, colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14758,16 +14671,8 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>String</translation>
     </message>
     <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">Expressão regular</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>Procurar</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Cancelar</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -15342,18 +15247,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <source>End</source>
         <translation>Fim</translation>
     </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Procurar:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Diferencia MAIÚSCULAS/minúsculas</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Procurar &amp;Próximo</translation>
-    </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
         <translation>
@@ -15471,10 +15364,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>JSON</source>
         <translation>JSON</translation>
-    </message>
-    <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Localizar por Regex:</translation>
     </message>
 </context>
 <context>
@@ -15606,14 +15495,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Search protocols and fields</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Pesquisar a lista de nomes de campos.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Buscar:</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -20551,6 +20432,14 @@ Preferences → Protocols → TCP to use this table.</source>
     <message>
         <source>Show or hide the display filter toolbar</source>
         <translation>Exibir ou ocultar a barra de ferramentas de filtro de exibição</translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversations at different protocol levels</source>

@@ -2956,7 +2956,6 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Search fields</source>
-        <oldsource>Search:</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3247,13 +3246,12 @@ Relative to reference: n/a (outside reference range)</source>
         <translation type="unfinished">Діалог</translation>
     </message>
     <message>
-        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;Виключення протоколу припиняє відображення протоколів вищих рівнів&lt;/i&gt;&lt;/small&gt;</translation>
+        <source>Search protocols</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Search protocols</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Пошук:</translation>
+        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
+        <translation>&lt;small&gt;&lt;i&gt;Виключення протоколу припиняє відображення протоколів вищих рівнів&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>in</source>
@@ -3317,10 +3315,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Protocol</source>
         <translation type="unfinished">Протокол</translation>
-    </message>
-    <message>
-        <source>Group</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Description</source>
@@ -3493,10 +3487,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Search expert summaries.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Пошук:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -4657,14 +4647,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Substream</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Знайти:</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Знайти &amp;Наступний</translation>
     </message>
 </context>
 <context>
@@ -9768,7 +9750,6 @@ Width</source>
     </message>
     <message>
         <source>Show packet bytes</source>
-        <oldsource>Find in Packet</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -14635,24 +14616,12 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>Байти пакету</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Шукати рядки, що містять звичайні (UTF-8 та ASCII) або розширені (UTF-16) символи.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Narrow &amp; Wide</source>
-        <translation type="vanished">Звичайні &amp; Розширені</translation>
-    </message>
-    <message>
         <source>Narrow (UTF-8 / ASCII)</source>
         <translation>Звичайні (UTF-8 / ASCII)</translation>
     </message>
     <message>
         <source>Wide (UTF-16)</source>
         <translation>Розширені (UTF-16)</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Враховувати регістр</translation>
     </message>
     <message>
         <source>Multiple occurrences</source>
@@ -14673,10 +14642,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Find</source>
         <translation>Знайти</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Скасувати</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -20420,6 +20385,14 @@ Preferences → Protocols → TCP to use this table.</source>
     <message>
         <source>Show or hide the display filter toolbar</source>
         <translation>Показати чи приховати панель фільтру відображення</translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversations at different protocol levels</source>

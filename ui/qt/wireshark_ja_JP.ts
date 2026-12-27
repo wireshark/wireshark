@@ -103,7 +103,7 @@
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">適用</translation>
+        <translation>適用</translation>
     </message>
     <message>
         <source>Can&apos;t assign %1 to %2.</source>
@@ -643,7 +643,7 @@
     </message>
     <message>
         <source>Filter results</source>
-        <translation type="unfinished"></translation>
+        <translation>結果をフィルタ</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -1813,7 +1813,7 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation type="unfinished">&lt;p&gt;キャプチャドライバがインストールされていないのでローカルインターフェースは利用できません。&lt;p&gt;以下をインストールすることで修正できます。 &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;。&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;キャプチャドライバがインストールされていないのでローカルインターフェースは利用できません。&lt;p&gt; &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;をインストールすることで修正できます&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Nothing</source>
@@ -1899,15 +1899,15 @@ For example, use 1 hour to have a new file created every hour on the hour.</sour
     </message>
     <message>
         <source>Delete the selected coloring rules.</source>
-        <translation type="unfinished"></translation>
+        <translation>選択した色付けルールを削除します</translation>
     </message>
     <message>
         <source>Move the selected coloring rules up.</source>
-        <translation type="unfinished"></translation>
+        <translation>選択した色付けルールを上へ移動します</translation>
     </message>
     <message>
         <source>Move the selected coloring rules down.</source>
-        <translation type="unfinished"></translation>
+        <translation>選択した色付けルールを下へ移動します</translation>
     </message>
     <message>
         <source>Import…</source>
@@ -2969,8 +2969,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Search fields</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">検索:</translation>
+        <translation>フィールドを検索</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3071,11 +3070,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Search dissector tables</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">検索:</translation>
+        <translation>ダイセクタ表を検索</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3266,13 +3261,12 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>ダイアログ</translation>
     </message>
     <message>
-        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;プロトコルを無効にすることで上位レイヤのプロトコルが表示されるのを防ぎます&lt;/i&gt;&lt;/small&gt;</translation>
+        <source>Search protocols</source>
+        <translation>プロトコルを検索</translation>
     </message>
     <message>
-        <source>Search protocols</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">検索:</translation>
+        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
+        <translation>&lt;small&gt;&lt;i&gt;プロトコルを無効にすることで上位レイヤのプロトコルが表示されるのを防ぎます&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>in</source>
@@ -3339,7 +3333,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Group</source>
-        <translation>グループ</translation>
+        <translation type="vanished">グループ</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3507,15 +3501,11 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Search expert information</source>
-        <translation type="unfinished"></translation>
+        <translation>エキスパート情報を検索</translation>
     </message>
     <message>
         <source>Search expert summaries.</source>
         <translation>エキスパートサマリを検索します</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">検索:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -3706,7 +3696,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>Filter objects</source>
-        <translation type="unfinished"></translation>
+        <translation>オブジェクトをフィルタ</translation>
     </message>
     <message>
         <source>Content Type:</source>
@@ -4281,17 +4271,6 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
 </context>
 <context>
-    <name>FindLineEdit</name>
-    <message>
-        <source>Textual Find</source>
-        <translation type="vanished">テキストで検索</translation>
-    </message>
-    <message>
-        <source>Regular Expression Find</source>
-        <translation type="vanished">正規表現で検索</translation>
-    </message>
-</context>
-<context>
     <name>FirewallRulesDialog</name>
     <message>
         <source>Create rules for</source>
@@ -4585,10 +4564,6 @@ Relative to reference: n/a (outside reference range)</source>
         <translation>クリックして選択します</translation>
     </message>
     <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">正規表現検索:</translation>
-    </message>
-    <message>
         <source>No capture file.</source>
         <translation>キャプチャファイルがありません</translation>
     </message>
@@ -4675,18 +4650,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Substream</source>
         <translation>サブストリーム</translation>
-    </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">検索:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">大文字小文字を区別</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">次を検索(&amp;N)</translation>
     </message>
 </context>
 <context>
@@ -4881,14 +4844,6 @@ Relative to reference: n/a (outside reference range)</source>
     <message>
         <source>Dialog</source>
         <translation>ダイアログ</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;何かテキストや正規表現を入力してください。上に強調表示されます。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Highlight:</source>
-        <translation type="vanished">強調表示:</translation>
     </message>
 </context>
 <context>
@@ -6393,33 +6348,6 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
 </context>
 <context>
-    <name>InPacketFindBar</name>
-    <message>
-        <source>String</source>
-        <translation type="vanished">文字列</translation>
-    </message>
-    <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">正規表現</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">大文字小文字を区別</translation>
-    </message>
-    <message>
-        <source>Find</source>
-        <translation type="vanished">検索</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">キャンセル</translation>
-    </message>
-    <message>
-        <source>%1 of %2</source>
-        <translation type="vanished">%1 of %2</translation>
-    </message>
-</context>
-<context>
     <name>InPacketSearch</name>
     <message>
         <source>Not found</source>
@@ -6433,7 +6361,7 @@ Relative to reference: n/a (outside reference range)</source>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 of %2</translation>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -8743,22 +8671,6 @@ Shift+クリック: 空行では無効なブレークポイントを追加
 <context>
     <name>LuaDebuggerFindFrame</name>
     <message>
-        <source>Find:</source>
-        <translation type="vanished">検索:</translation>
-    </message>
-    <message>
-        <source>Find Next</source>
-        <translation type="vanished">次を検索</translation>
-    </message>
-    <message>
-        <source>Find Previous</source>
-        <translation type="vanished">前を検索</translation>
-    </message>
-    <message>
-        <source>Replace:</source>
-        <translation type="vanished">置換:</translation>
-    </message>
-    <message>
         <source>Done</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8769,10 +8681,6 @@ Shift+クリック: 空行では無効なブレークポイントを追加
     <message>
         <source>Replace All</source>
         <translation>すべてを置換</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation type="vanished">閉じる</translation>
     </message>
     <message>
         <source>Replace with</source>
@@ -9903,12 +9811,7 @@ Width</source>
     </message>
     <message>
         <source>Show packet bytes</source>
-        <oldsource>Find in Packet</oldsource>
-        <translation type="unfinished">パケットを検索</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation type="vanished">パケット詳細ツリーを検索 (Ctrl+Alt+F)</translation>
+        <translation>パケットバイト列を表示</translation>
     </message>
     <message>
         <source>Layout:</source>
@@ -9933,10 +9836,6 @@ Width</source>
     <message>
         <source>Find in &amp;Packet</source>
         <translation>パケットを検索(&amp;P)</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (%1)</source>
-        <translation type="vanished">パケット詳細ツリーを検索 (%1)</translation>
     </message>
     <message>
         <source>Packet %1</source>
@@ -11063,10 +10962,6 @@ Width</source>
     <message>
         <source>Advanced</source>
         <translation type="unfinished">高度</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">検索:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -14778,10 +14673,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;パケット一覧(概要部分)やデコードされたパケット表示ラベル(ツリー表示部分)やアスキー変換されたパケットデータ(16進数表示部分)を検索します&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Packet list</source>
         <translation>パケット一覧</translation>
     </message>
@@ -14802,18 +14693,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>パケットバイト列</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation type="vanished">&lt;b&gt;オプション:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;ナロー文字列 (UTF-8とASCII)もしくはワイド(UTF-16)文字を検索&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Narrow &amp; Wide</source>
-        <translation type="vanished">ナローとワイド</translation>
-    </message>
-    <message>
         <source>Narrow (UTF-8 / ASCII)</source>
         <translation>ナロー(UTF-8/ASCII)</translation>
     </message>
@@ -14822,33 +14701,8 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>ワイド(UTF-16)</translation>
     </message>
     <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">大文字小文字を区別</translation>
-    </message>
-    <message>
-        <source>Backwards</source>
-        <translation type="vanished">戻る</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;次のパケットへ進む前に現在のパケットの中で続いて起こるフィールド値を検索します。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Multiple occurrences</source>
         <translation>複数発生するフィールド値</translation>
-    </message>
-    <message>
-        <source>Search the selected packet details tree</source>
-        <translation type="vanished">選択したパケット詳細ツリーを検索</translation>
-    </message>
-    <message>
-        <source>Find in selected Packet</source>
-        <translation type="vanished">選択したパケットを検索</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;表示フィルタ構文(例 ip.addr==10.1.1.1),16数文字列(例 ffffda5),平文文字列(例 My String)もしくは正規表現(例 colou?r)を用いてデータを検索しますt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14863,16 +14717,8 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <translation>文字列</translation>
     </message>
     <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">正規表現</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>検索</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">キャンセル</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -14881,14 +14727,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Invalid filter.</source>
         <translation>無効なフィルタです</translation>
-    </message>
-    <message>
-        <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
-        <translation type="vanished">現在のパケット詳細ツリーのプレインテキスト文字列を検索 (例 My String)</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
-        <translation type="vanished">現在のパケット詳細ツリーを正規表現で検索 (例 colou?r)</translation>
     </message>
     <message>
         <source>Search the ASCII-converted packet data (hex view pane).</source>
@@ -15016,7 +14854,7 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 of %2</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
@@ -15025,14 +14863,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Invalid regular expression: %1</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
-        <translation type="vanished">現在のパケット詳細ツリー内でプレーンテキスト文字列または文字を検索します（例 &apos;flag&apos; や &apos;f&apos;)</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation type="vanished">現在のパケット詳細ツリー内で正規表現を使用して検索します (例 &apos;d&apos;)</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
@@ -15460,18 +15290,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
         <source>End</source>
         <translation>終了</translation>
     </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">検索:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">大文字小文字を区別</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">次を検索</translation>
-    </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
         <translation>
@@ -15587,10 +15405,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>JSON</source>
         <translation>JSON</translation>
-    </message>
-    <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">正規表現検索:</translation>
     </message>
 </context>
 <context>
@@ -15722,14 +15536,6 @@ This will restart all Lua scripts and may affect capture analysis.</source>
     <message>
         <source>Search protocols and fields</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;フィールド名の一覧を検索します&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">検索:</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -16811,7 +16617,7 @@ Preferences → Protocols → TCP to use this table.</source>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 of %2</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
@@ -20708,6 +20514,14 @@ Alt+Shift を押しながら任意のウィジェットをクリックすると�
     <message>
         <source>Show or hide the display filter toolbar</source>
         <translation>表示フィルタツールバーを表示もしくは非表示にします</translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversations at different protocol levels</source>

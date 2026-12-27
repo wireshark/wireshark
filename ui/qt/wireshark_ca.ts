@@ -104,7 +104,7 @@
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">Aplica</translation>
+        <translation>Aplica</translation>
     </message>
     <message>
         <source>Can&apos;t assign %1 to %2.</source>
@@ -644,7 +644,7 @@
     </message>
     <message>
         <source>Filter results</source>
-        <translation type="unfinished"></translation>
+        <translation>Filtra els resultats</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -1745,7 +1745,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Capture</source>
-        <translation type="unfinished">Captura</translation>
+        <translation>Captura</translation>
     </message>
     <message>
         <source>Default interface</source>
@@ -1825,7 +1825,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation type="unfinished">&lt;p&gt;Les interfícies locals no estan disponibles perquè no hi ha cap controlador de captura de paquets instal·lat.&lt;/p&gt;&lt;p&gt;Podeu arreglar-ho si instal·leu el &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Les interfícies locals no estan disponibles perquè no hi ha cap controlador de captura de paquets instal·lat.&lt;/p&gt;&lt;p&gt;Podeu arreglar-ho si instal·leu el &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Nothing</source>
@@ -1911,15 +1911,15 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Delete the selected coloring rules.</source>
-        <translation type="unfinished"></translation>
+        <translation>Elimina les regles d&apos;acoloriment seleccionades.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou les regles d&apos;acoloriment seleccionades amunt.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou les regles d&apos;acoloriment avall.</translation>
     </message>
     <message>
         <source>Import…</source>
@@ -2075,7 +2075,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Columns</source>
-        <translation type="unfinished">Columnes</translation>
+        <translation>Columnes</translation>
     </message>
     <message>
         <source>Add a new column</source>
@@ -2984,8 +2984,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Search fields</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Cerca:</translation>
+        <translation>Cerca als camps</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3086,11 +3085,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Search dissector tables</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
+        <translation>Cerca a les taules de dissectors</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3148,23 +3143,23 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <name>DistributionDialog</name>
     <message>
         <source>Dialog</source>
-        <translation type="unfinished">Diàleg</translation>
+        <translation>Diàleg</translation>
     </message>
     <message>
         <source>Fields:</source>
-        <translation type="unfinished">Camps:</translation>
+        <translation>Camps:</translation>
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">Aplica</translation>
+        <translation>Aplica</translation>
     </message>
     <message>
         <source>Display filter:</source>
-        <translation type="unfinished">Filtre de visualització:</translation>
+        <translation>Filtre de visualització:</translation>
     </message>
     <message>
         <source>Resolve values</source>
-        <translation type="unfinished"></translation>
+        <translation>Resol els valors</translation>
     </message>
     <message>
         <source>Show chart</source>
@@ -3172,19 +3167,19 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Copia</translation>
+        <translation>Copia</translation>
     </message>
     <message>
         <source>Copy the selected rows as text</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia les files seleccionades com a text</translation>
     </message>
     <message>
         <source>Save as…</source>
-        <translation type="unfinished">Desa com a…</translation>
+        <translation>Desa com a…</translation>
     </message>
     <message>
         <source>Save the table in various formats</source>
-        <translation type="unfinished"></translation>
+        <translation>Desa la taula en diversos formats</translation>
     </message>
     <message>
         <source>Show in I/O Graph</source>
@@ -3192,7 +3187,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Distribution</source>
-        <translation type="unfinished">Distribució</translation>
+        <translation>Distribució</translation>
     </message>
     <message>
         <source>Open an I/O Graph with a graph for each selected row (at most %1)</source>
@@ -3200,7 +3195,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Recompte</translation>
+        <translation>Recompte</translation>
     </message>
     <message>
         <source>%1 distinct values </source>
@@ -3232,11 +3227,11 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Distribution of %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Distribució de %1</translation>
     </message>
     <message>
         <source>Copy as Filter</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia com a filtre</translation>
     </message>
 </context>
 <context>
@@ -3263,15 +3258,15 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Recompte</translation>
+        <translation>Recompte</translation>
     </message>
     <message>
         <source>Percent</source>
-        <translation type="unfinished"></translation>
+        <translation>Percentatge</translation>
     </message>
     <message>
         <source>Value</source>
-        <translation type="unfinished">Valor</translation>
+        <translation>Valor</translation>
     </message>
 </context>
 <context>
@@ -3281,13 +3276,12 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
         <translation>Diàleg</translation>
     </message>
     <message>
-        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;Si es desactiva un protocol, s&apos;evita que es mostrin els protocols de capes superiors.&lt;/i&gt;&lt;/small&gt;</translation>
+        <source>Search protocols</source>
+        <translation>Cerca als protocols</translation>
     </message>
     <message>
-        <source>Search protocols</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Cerca:</translation>
+        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
+        <translation>&lt;small&gt;&lt;i&gt;Si es desactiva un protocol, s&apos;evita que es mostrin els protocols de capes superiors.&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>in</source>
@@ -3354,7 +3348,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Group</source>
-        <translation type="unfinished">Grup</translation>
+        <translation type="vanished">Grup</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3522,15 +3516,11 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Search expert information</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca a la informació avançada</translation>
     </message>
     <message>
         <source>Search expert summaries.</source>
         <translation>Cerca resums experts.</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -3721,7 +3711,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Filter objects</source>
-        <translation type="unfinished"></translation>
+        <translation>Filtra els objectes</translation>
     </message>
     <message>
         <source>Content Type:</source>
@@ -3831,7 +3821,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Level:</source>
-        <translation type="unfinished"></translation>
+        <translation>Nivell:</translation>
     </message>
     <message>
         <source>Export PDUs</source>
@@ -3842,7 +3832,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <name>ExtArgMultiSelect</name>
     <message>
         <source>Search</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca</translation>
     </message>
 </context>
 <context>
@@ -4087,7 +4077,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Clear all filters.</source>
-        <translation type="unfinished"></translation>
+        <translation>Esborra tots els filtres.</translation>
     </message>
     <message>
         <source>Display Filters</source>
@@ -4294,17 +4284,6 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Invalid filter: %1</source>
         <translation>Filtre no vàlid: %1</translation>
-    </message>
-</context>
-<context>
-    <name>FindLineEdit</name>
-    <message>
-        <source>Textual Find</source>
-        <translation type="vanished">Cerca textual</translation>
-    </message>
-    <message>
-        <source>Regular Expression Find</source>
-        <translation type="vanished">Cerca d&apos;expressió regular</translation>
     </message>
 </context>
 <context>
@@ -4606,10 +4585,6 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
         <translation>Feu clic per a seleccionar-ho.</translation>
     </message>
     <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Cerca amb Regex:</translation>
-    </message>
-    <message>
         <source>No capture file.</source>
         <translation>No hi ha cap fitxer de captura.</translation>
     </message>
@@ -4698,18 +4673,6 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Substream</source>
         <translation>Subflux</translation>
-    </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Cerca:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingeix majúscules i minúscules</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Cerca el &amp;següent</translation>
     </message>
 </context>
 <context>
@@ -4904,14 +4867,6 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <message>
         <source>Dialog</source>
         <translation>Diàleg</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Escriviu un text o una expressió regular. Es ressaltaran les ocurrències que hi hagi més amunt.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Highlight:</source>
-        <translation type="vanished">Ressalta:</translation>
     </message>
 </context>
 <context>
@@ -6416,33 +6371,6 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
 </context>
 <context>
-    <name>InPacketFindBar</name>
-    <message>
-        <source>String</source>
-        <translation type="vanished">Cadena</translation>
-    </message>
-    <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">Expressió regular</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingeix majúscules i minúscules</translation>
-    </message>
-    <message>
-        <source>Find</source>
-        <translation type="vanished">Cerca</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Cancel·la</translation>
-    </message>
-    <message>
-        <source>%1 of %2</source>
-        <translation type="vanished">%1 de %2</translation>
-    </message>
-</context>
-<context>
     <name>InPacketSearch</name>
     <message>
         <source>Not found</source>
@@ -6457,7 +6385,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 de %2</translation>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -8776,22 +8704,6 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
 <context>
     <name>LuaDebuggerFindFrame</name>
     <message>
-        <source>Find:</source>
-        <translation type="vanished">Cerca:</translation>
-    </message>
-    <message>
-        <source>Find Next</source>
-        <translation type="vanished">Cerca el següent</translation>
-    </message>
-    <message>
-        <source>Find Previous</source>
-        <translation type="vanished">Cerca l&apos;anterior</translation>
-    </message>
-    <message>
-        <source>Replace:</source>
-        <translation type="vanished">Substitueix:</translation>
-    </message>
-    <message>
         <source>Done</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8802,10 +8714,6 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <message>
         <source>Replace All</source>
         <translation>Substitueix-ho tot</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation type="vanished">Tanca</translation>
     </message>
     <message>
         <source>Replace with</source>
@@ -9942,12 +9850,7 @@ Width</source>
     </message>
     <message>
         <source>Show packet bytes</source>
-        <oldsource>Find in Packet</oldsource>
-        <translation type="unfinished">Troba al paquet</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation type="vanished">Troba a l&apos;arbre de detalls del paquet (Ctrl+Alt+F)</translation>
+        <translation>Mostra els bytes del paquet</translation>
     </message>
     <message>
         <source>Layout:</source>
@@ -9972,10 +9875,6 @@ Width</source>
     <message>
         <source>Find in &amp;Packet</source>
         <translation>Troba al &amp;paquet</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (%1)</source>
-        <translation type="vanished">Troba a l&apos;arbre de detalls del paquet (%1)</translation>
     </message>
     <message>
         <source>Packet %1</source>
@@ -11106,10 +11005,6 @@ Width</source>
     <message>
         <source>Advanced</source>
         <translation type="unfinished">Avançat</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -14841,10 +14736,6 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca a la columna d&apos;informació de la llista de paquets (panell de resum), a les etiquetes de visualització de paquets descodificats (panell de vista en arbre) o a les dades de paquet convertides a ASCII (panell de vista hexadecimal).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Packet list</source>
         <translation>Llista de paquets</translation>
     </message>
@@ -14865,18 +14756,6 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
         <translation>Bytes del paquet</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation type="vanished">&lt;b&gt;Opcions:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca cadenes que continguin caràcters reduïts (UTF-8 i ASCII) i ampliats (UTF-16).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Narrow &amp; Wide</source>
-        <translation type="vanished">Reduït i ampliat</translation>
-    </message>
-    <message>
         <source>Narrow (UTF-8 / ASCII)</source>
         <translation>Reduït (UTF-8 / ASCII)</translation>
     </message>
@@ -14885,33 +14764,8 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
         <translation>Ampliat (UTF-16)</translation>
     </message>
     <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingeix majúscules i minúscules</translation>
-    </message>
-    <message>
-        <source>Backwards</source>
-        <translation type="vanished">Cap enrere</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca la següent ocurrència del paquet actual abans d&apos;avançar al paquet següent.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Multiple occurrences</source>
         <translation>Ocurrències múltiples</translation>
-    </message>
-    <message>
-        <source>Search the selected packet details tree</source>
-        <translation type="vanished">Cerca l&apos;arbre de detalls del paquet seleccionat</translation>
-    </message>
-    <message>
-        <source>Find in selected Packet</source>
-        <translation type="vanished">Troba al paquet seleccionat</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca dades fent servir la sintaxi de filtres de visualització (com ara ip.addr==10.1.1.1), com a cadena hexadecimal (com ara fffffda5), una cadena neta (com ara «La meva cadena») o una expressió regular (com ara un color).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14926,16 +14780,8 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
         <translation>Cadena</translation>
     </message>
     <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">Expressió regular</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>Cerca</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Cancel·la</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -14944,14 +14790,6 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <message>
         <source>Invalid filter.</source>
         <translation>Filtre no vàlid.</translation>
-    </message>
-    <message>
-        <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
-        <translation type="vanished">Cerca una cadena normal a l&apos;arbre de detalls del paquet (com ara «La meva cadena»).</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
-        <translation type="vanished">Cerca amb una expressió regular a l&apos;arbre de detalls del paquet (com ara «colo?r»).</translation>
     </message>
     <message>
         <source>Search the ASCII-converted packet data (hex view pane).</source>
@@ -15079,7 +14917,7 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 de %2</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
@@ -15088,14 +14926,6 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <message>
         <source>Invalid regular expression: %1</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
-        <translation type="vanished">Cerca una cadena normal o un caràcter a l&apos;arbre de detalls del paquet (com ara «La meva cadena» o «f»).</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation type="vanished">Cerca amb una expressió regular a l&apos;arbre de detalls del paquet (com ara «d»).</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
@@ -15528,18 +15358,6 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
         <source>End</source>
         <translation>Final</translation>
     </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Cerca:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Distingeix majúscules i minúscules</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Cerca el &amp;següent</translation>
-    </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
         <translation>
@@ -15657,10 +15475,6 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <message>
         <source>JSON</source>
         <translation>JSON</translation>
-    </message>
-    <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Cerca amb Regex:</translation>
     </message>
 </context>
 <context>
@@ -15792,14 +15606,6 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <message>
         <source>Search protocols and fields</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cerca a la llista de noms de camp.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Cerca:</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -16880,7 +16686,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 de %2</translation>
+        <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
@@ -20777,6 +20583,14 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     <message>
         <source>Show or hide the display filter toolbar</source>
         <translation>Mostra o amaga la barra d&apos;eines del filtre de visualització</translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversations at different protocol levels</source>

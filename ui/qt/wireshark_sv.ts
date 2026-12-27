@@ -104,7 +104,7 @@
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">Verkställ</translation>
+        <translation>Tillämpa</translation>
     </message>
     <message>
         <source>Can&apos;t assign %1 to %2.</source>
@@ -644,7 +644,7 @@
     </message>
     <message>
         <source>Filter results</source>
-        <translation type="unfinished"></translation>
+        <translation>Filtrera resultat</translation>
     </message>
     <message>
         <source>Display filter:</source>
@@ -2984,8 +2984,7 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     </message>
     <message>
         <source>Search fields</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Sök:</translation>
+        <translation>Sökfält</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Relations can be used to restrict fields to specific values. Each relation does the following:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;is present&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Match any packet that contains this field&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;==, !=, etc.&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific value.&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;contains, matches&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Check the field against a string (contains) or a regular expression (matches)&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;in&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td&gt;&lt;p&gt;Compare the field to a specific set of values&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/body&gt;&lt;/html&gt;
@@ -3086,11 +3085,7 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     </message>
     <message>
         <source>Search dissector tables</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Sök:</translation>
+        <translation>Sök i dissektortabeller</translation>
     </message>
     <message>
         <source>Dissector Tables</source>
@@ -3281,13 +3276,12 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
         <translation>Dialogruta</translation>
     </message>
     <message>
-        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
-        <translation>&lt;small&gt;&lt;i&gt;Om du inaktiverar ett protokoll visas inte protokollen på högre nivå&lt;/i&gt;&lt;/small&gt;</translation>
+        <source>Search protocols</source>
+        <translation>Sök efter protokoll</translation>
     </message>
     <message>
-        <source>Search protocols</source>
-        <oldsource>Search:</oldsource>
-        <translation type="unfinished">Sök:</translation>
+        <source>&lt;small&gt;&lt;i&gt;Disabling a protocol prevents higher layer protocols from being displayed&lt;/i&gt;&lt;/small&gt;</source>
+        <translation>&lt;small&gt;&lt;i&gt;Om du inaktiverar ett protokoll visas inte protokollen på högre nivå&lt;/i&gt;&lt;/small&gt;</translation>
     </message>
     <message>
         <source>in</source>
@@ -3354,7 +3348,7 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     </message>
     <message>
         <source>Group</source>
-        <translation>Grupp</translation>
+        <translation type="vanished">Grupp</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3522,15 +3516,11 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     </message>
     <message>
         <source>Search expert information</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i expertinformationen</translation>
     </message>
     <message>
         <source>Search expert summaries.</source>
         <translation>Sök i expertsammanfattningar.</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Show…</source>
@@ -3721,7 +3711,7 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     </message>
     <message>
         <source>Filter objects</source>
-        <translation type="unfinished"></translation>
+        <translation>Filtrera objekt</translation>
     </message>
     <message>
         <source>Content Type:</source>
@@ -3842,7 +3832,7 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     <name>ExtArgMultiSelect</name>
     <message>
         <source>Search</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök</translation>
     </message>
 </context>
 <context>
@@ -4223,11 +4213,11 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     </message>
     <message>
         <source>Add</source>
-        <translation type="unfinished">Lägg till</translation>
+        <translation>Lägg till</translation>
     </message>
     <message>
         <source>Save</source>
-        <translation type="unfinished">Spara</translation>
+        <translation>Spara</translation>
     </message>
     <message>
         <source>Missing label.</source>
@@ -4294,17 +4284,6 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     <message>
         <source>Invalid filter: %1</source>
         <translation>Ogiltigt filter: %1</translation>
-    </message>
-</context>
-<context>
-    <name>FindLineEdit</name>
-    <message>
-        <source>Textual Find</source>
-        <translation type="vanished">Textsökning</translation>
-    </message>
-    <message>
-        <source>Regular Expression Find</source>
-        <translation type="vanished">Sökning med reguljärt uttryck</translation>
     </message>
 </context>
 <context>
@@ -4606,10 +4585,6 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
         <translation> Klicka för att välja.</translation>
     </message>
     <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Sökning med reguljärt uttryck:</translation>
-    </message>
-    <message>
         <source>No capture file.</source>
         <translation>Ingen fångstfil.</translation>
     </message>
@@ -4698,18 +4673,6 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     <message>
         <source>Substream</source>
         <translation>Underström</translation>
-    </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Sök:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Skiftlägeskänsligt</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Sök &amp;nästa</translation>
     </message>
 </context>
 <context>
@@ -4904,14 +4867,6 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     <message>
         <source>Dialog</source>
         <translation>Dialogruta</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter some text or a regular expression. It will be highlighted above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Skriv in lite text eller ett reguljärt uttryck. Det kommer att markeras ovan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Highlight:</source>
-        <translation type="vanished">Markera:</translation>
     </message>
 </context>
 <context>
@@ -6416,52 +6371,21 @@ I förhållande till referensen: ej tillämpligt (utanför referensintervallet)<
     </message>
 </context>
 <context>
-    <name>InPacketFindBar</name>
-    <message>
-        <source>String</source>
-        <translation type="vanished">Sträng</translation>
-    </message>
-    <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">Reguljärt uttryck</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Skiftlägeskänslig</translation>
-    </message>
-    <message>
-        <source>Find</source>
-        <translation type="vanished">Sök</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Avbryt</translation>
-    </message>
-    <message>
-        <source>Not found</source>
-        <translation type="vanished">Hittades inte</translation>
-    </message>
-    <message>
-        <source>%1 of %2</source>
-        <translation type="vanished">%1 av %2</translation>
-    </message>
-</context>
-<context>
     <name>InPacketSearch</name>
     <message>
         <source>Not found</source>
-        <translation type="unfinished">Hittades inte</translation>
+        <translation>Hittades inte</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n träff</numerusform>
             <numerusform>%n träffar</numerusform>
         </translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 av %2</translation>
+        <translation>%1 av %2</translation>
     </message>
 </context>
 <context>
@@ -8781,24 +8705,8 @@ växla aktivt läge på en befintlig brytpunkt</translation>
 <context>
     <name>LuaDebuggerFindFrame</name>
     <message>
-        <source>Find:</source>
-        <translation type="vanished">Sök:</translation>
-    </message>
-    <message>
-        <source>Find Next</source>
-        <translation type="vanished">Sök nästa</translation>
-    </message>
-    <message>
-        <source>Find Previous</source>
-        <translation type="vanished">Sök föregående</translation>
-    </message>
-    <message>
-        <source>Replace:</source>
-        <translation type="vanished">Ersätt:</translation>
-    </message>
-    <message>
         <source>Done</source>
-        <translation type="unfinished"></translation>
+        <translation>Klar</translation>
     </message>
     <message>
         <source>Replace</source>
@@ -8809,20 +8717,16 @@ växla aktivt läge på en befintlig brytpunkt</translation>
         <translation>Ersätt alla</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation type="vanished">Stäng</translation>
-    </message>
-    <message>
         <source>Replace with</source>
-        <translation type="unfinished"></translation>
+        <translation>Ersätt med</translation>
     </message>
     <message>
         <source>Hide replace</source>
-        <translation type="unfinished"></translation>
+        <translation>Dölj ersättning</translation>
     </message>
     <message>
         <source>Show replace</source>
-        <translation type="unfinished"></translation>
+        <translation>Visa ersättning</translation>
     </message>
 </context>
 <context>
@@ -9441,35 +9345,11 @@ växla aktivt läge på en befintlig brytpunkt</translation>
     </message>
     <message>
         <source>Auto refresh</source>
-        <translation type="unfinished"></translation>
+        <translation>Uppdatera automatiskt</translation>
     </message>
     <message>
         <source>Update the analysis as new packets are captured.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Font…</source>
-        <translation type="vanished">Teckensnitt…</translation>
-    </message>
-    <message>
-        <source>Choose the font and size for this dialog.</source>
-        <translation type="vanished">Välj teckensnitt och storlek för den här dialogrutan.</translation>
-    </message>
-    <message>
-        <source>Refresh</source>
-        <translation type="vanished">Uppdatera</translation>
-    </message>
-    <message>
-        <source>Auto Refresh</source>
-        <translation type="vanished">Uppdatera automatiskt</translation>
-    </message>
-    <message>
-        <source>Re-run the analysis as new packets are captured.</source>
-        <translation type="vanished">Kör analysen igen när nya paket fångas.</translation>
-    </message>
-    <message>
-        <source>MKA Connectivity Associations Font</source>
-        <translation type="vanished">Teckensnitt för MKA-anslutningsassociationer</translation>
+        <translation>Uppdatera analysen när nya paket fångas.</translation>
     </message>
     <message>
         <source>&lt;CKN not in table&gt;</source>
@@ -9991,12 +9871,7 @@ bredd</translation>
     </message>
     <message>
         <source>Show packet bytes</source>
-        <oldsource>Find in Packet</oldsource>
-        <translation type="unfinished">Sök i paket</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (Ctrl+Alt+F)</source>
-        <translation type="vanished">Sök i trädet med paketdetaljer (Ctrl+Alt+F)</translation>
+        <translation>Visa paketbyte</translation>
     </message>
     <message>
         <source>Layout:</source>
@@ -10004,27 +9879,23 @@ bredd</translation>
     </message>
     <message>
         <source>Find the previous match (Shift+Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök föregående träff (Skift+Retur)</translation>
     </message>
     <message>
         <source>Find previous</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök föregående</translation>
     </message>
     <message>
         <source>Find the next match (Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök nästa träff (Retur)</translation>
     </message>
     <message>
         <source>Find next</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök nästa</translation>
     </message>
     <message>
         <source>Find in &amp;Packet</source>
         <translation>Sök i &amp;paket</translation>
-    </message>
-    <message>
-        <source>Find in the packet details tree (%1)</source>
-        <translation type="vanished">Sök i trädet med paketdetaljer (%1)</translation>
     </message>
     <message>
         <source>Packet %1</source>
@@ -10032,19 +9903,19 @@ bredd</translation>
     </message>
     <message>
         <source>Match case</source>
-        <translation type="unfinished"></translation>
+        <translation>Skilj på stora och små bokstäver</translation>
     </message>
     <message>
         <source>Regular expression</source>
-        <translation type="unfinished"></translation>
+        <translation>Reguljärt uttryck</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation type="unfinished">Sök</translation>
+        <translation>Sök</translation>
     </message>
     <message>
         <source>Invalid regular expression: %1</source>
-        <translation type="unfinished">Ogiltigt reguljärt uttryck: %1</translation>
+        <translation>Ogiltigt reguljärt uttryck: %1</translation>
     </message>
     <message>
         <source>[%1 closed] </source>
@@ -11122,11 +10993,11 @@ bredd</translation>
     <name>PreferencesDialog</name>
     <message>
         <source>Search page names, settings and their descriptions</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter sidnamn, inställningar och deras beskrivningar</translation>
     </message>
     <message>
         <source>Search preferences</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i inställningar</translation>
     </message>
     <message>
         <source>Preference pages</source>
@@ -11150,15 +11021,11 @@ bredd</translation>
     </message>
     <message>
         <source>Search results</source>
-        <translation type="unfinished"></translation>
+        <translation>Sökresultat</translation>
     </message>
     <message>
         <source>Advanced</source>
         <translation>Avancerat</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Sök:</translation>
     </message>
     <message>
         <source>Checking this will show only changed preferences.</source>
@@ -11185,20 +11052,20 @@ bredd</translation>
     </message>
     <message>
         <source>No preferences match. Check the spelling or try fewer words.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga inställningar matchar. Kontrollera stavningen eller försök med färre ord.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln page(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln sida</numerusform>
+            <numerusform>%Ln sidor</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%Ln setting(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln inställning</numerusform>
+            <numerusform>%Ln inställningar</numerusform>
         </translation>
     </message>
 </context>
@@ -11972,7 +11839,7 @@ bredd</translation>
     </message>
     <message>
         <source>Was </source>
-        <translation type="unfinished"></translation>
+        <translation>Var </translation>
     </message>
     <message>
         <source>Conversation</source>
@@ -14871,27 +14738,23 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Find the previous match (Shift+Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök föregående träff (Skift+Retur)</translation>
     </message>
     <message>
         <source>Find previous</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök föregående</translation>
     </message>
     <message>
         <source>Find the next match (Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök nästa träff (Retur)</translation>
     </message>
     <message>
         <source>Find next</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök nästa</translation>
     </message>
     <message>
         <source>Done</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i paketlistans infokolumn, de avkodade fälten i trädvyn eller paketdata som konverterats till ASCII i hexvyn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>Klar</translation>
     </message>
     <message>
         <source>Packet list</source>
@@ -14899,7 +14762,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Search the Info column of the packet list (summary pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i infokolumnen i paketlistan (sammanfattningspanelen).</translation>
     </message>
     <message>
         <source>Packet details</source>
@@ -14907,23 +14770,11 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Search the decoded packet display labels (tree view pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i visningsetiketterna för avkodade paket (trädvyn).</translation>
     </message>
     <message>
         <source>Packet bytes</source>
         <translation>Paketbyte</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Options:&lt;/b&gt;</source>
-        <translation type="vanished">&lt;b&gt;Alternativ:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter strängar med smala (UTF-8 och ASCII) eller breda (UTF-16) tecken.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Narrow &amp; Wide</source>
-        <translation type="vanished">Smal &amp; bred</translation>
     </message>
     <message>
         <source>Narrow (UTF-8 / ASCII)</source>
@@ -14934,33 +14785,8 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
         <translation>Bred (UTF-16)</translation>
     </message>
     <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Skiftlägeskänsligt</translation>
-    </message>
-    <message>
-        <source>Backwards</source>
-        <translation type="vanished">Bakåt</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for a subsequent occurrence in the current packet before advancing to the next packet.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter nästa förekomst i det aktuella paketet innan sökningen fortsätter till nästa paket.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Multiple occurrences</source>
         <translation>Flera förekomster</translation>
-    </message>
-    <message>
-        <source>Search the selected packet details tree</source>
-        <translation type="vanished">Sök i det valda trädet med paketdetaljer</translation>
-    </message>
-    <message>
-        <source>Find in selected Packet</source>
-        <translation type="vanished">Sök i valt paket</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <oldsource>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5) or a plain string (e.g. My String).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</oldsource>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök efter data med visningsfiltersyntax (t.ex. ip.addr==10.1.1.1), en hexadecimal sträng (t.ex. fffffda5), en vanlig sträng (t.ex. My String) eller ett reguljärt uttryck (t.ex. colou?r).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Display filter</source>
@@ -14975,16 +14801,8 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
         <translation>Sträng</translation>
     </message>
     <message>
-        <source>Regular Expression</source>
-        <translation type="vanished">Reguljärt uttryck</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>Sök</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="vanished">Avbryt</translation>
     </message>
     <message>
         <source>No valid search type selected. Please report this to the development team.</source>
@@ -14995,88 +14813,80 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
         <translation>Felaktigt filter.</translation>
     </message>
     <message>
-        <source>Search for a plain text string in the current packet details tree (e.g. My String).</source>
-        <translation type="vanished">Sök efter en vanlig textsträng i det aktuella trädet med paketdetaljer (t.ex. Min sträng).</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. colou?r).</source>
-        <translation type="vanished">Sök med ett reguljärt uttryck i det aktuella trädet med paketdetaljer (t.ex. colou?r).</translation>
-    </message>
-    <message>
         <source>Search the ASCII-converted packet data (hex view pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i paketdata som konverterats till ASCII (hexvyn).</translation>
     </message>
     <message>
         <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1).</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter data med visningsfiltersyntax (t.ex. ip.addr==10.1.1.1).</translation>
     </message>
     <message>
         <source>Search for a hexadecimal string (e.g. fffffda5).</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter en hexadecimal sträng (t.ex. fffffda5).</translation>
     </message>
     <message>
         <source>Search for a plain string (e.g. My String), or a regular expression (e.g. colou?r) when Regular expression is on.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter en vanlig sträng (t.ex. My String) eller ett reguljärt uttryck (t.ex. colou?r) när Reguljärt uttryck är aktiverat.</translation>
     </message>
     <message>
         <source>Character set</source>
-        <translation type="unfinished"></translation>
+        <translation>Teckenuppsättning</translation>
     </message>
     <message>
         <source>Search for strings containing narrow (UTF-8 and ASCII) or wide (UTF-16) characters.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter strängar med smala (UTF-8 och ASCII) eller breda (UTF-16) tecken.</translation>
     </message>
     <message>
         <source>Narrow &amp;&amp; Wide</source>
-        <translation type="unfinished"></translation>
+        <translation>Smala &amp;&amp; breda</translation>
     </message>
     <message>
         <source>Match case</source>
-        <translation type="unfinished"></translation>
+        <translation>Skilj på stora och små bokstäver</translation>
     </message>
     <message>
         <source>Regular expression</source>
-        <translation type="unfinished"></translation>
+        <translation>Reguljärt uttryck</translation>
     </message>
     <message>
         <source>Search for a subsequent occurrence in the current packet before advancing to the next packet.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter nästa förekomst i det aktuella paketet innan nästa paket genomsöks.</translation>
     </message>
     <message>
         <source>Find in selected packet</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i valt paket</translation>
     </message>
     <message>
         <source>Search the selected packet details tree.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i detaljträdet för det valda paketet.</translation>
     </message>
     <message>
         <source>Search the Info column of the packet list (summary pane), decoded packet display labels (tree view pane) or the ASCII-converted packet data (hex view pane).</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i paketlistans infokolumn (sammanfattningspanelen), de avkodade paketetiketterna (trädvyn) eller paketdata som konverterats till ASCII (hexvyn).</translation>
     </message>
     <message>
         <source>Search in: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök i: %1</translation>
     </message>
     <message>
         <source>Search for data using display filter syntax (e.g. ip.addr==10.1.1.1), a hexadecimal string (e.g. fffffda5), a plain string (e.g. My String) or a regular expression (e.g. colou?r).</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter data med visningsfiltersyntax (t.ex. ip.addr==10.1.1.1), en hexadecimal sträng (t.ex. fffffda5), en vanlig sträng (t.ex. My String) eller ett reguljärt uttryck (t.ex. colou?r).</translation>
     </message>
     <message>
         <source>Search for: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök efter: %1</translation>
     </message>
     <message>
         <source>Enter a hex value %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ett hexadecimalt värde %1</translation>
     </message>
     <message>
         <source>Enter a regular expression %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ett reguljärt uttryck %1</translation>
     </message>
     <message>
         <source>Enter a string %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange en sträng %1</translation>
     </message>
     <message>
         <source>That filter doesn&apos;t test anything.</source>
@@ -15136,15 +14946,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Invalid regular expression: %1</source>
-        <translation type="unfinished">Ogiltigt reguljärt uttryck: %1</translation>
-    </message>
-    <message>
-        <source>Search for a plain text string/char in the current packet details tree (e.g. &apos;flag&apos; or &apos;f&apos;).</source>
-        <translation type="vanished">Sök efter en vanlig textsträng/ett tecken i det aktuella trädet med paketdetaljer (t.ex. ”flag” eller ”f”).</translation>
-    </message>
-    <message>
-        <source>Search using a regular expression in the current packet details tree (e.g. &apos;d&apos;).</source>
-        <translation type="vanished">Sök med ett reguljärt uttryck i det aktuella trädet med paketdetaljer (t.ex. ”d”).</translation>
+        <translation>Ogiltigt reguljärt uttryck: %1</translation>
     </message>
     <message numerus="yes">
         <source>%n match(es)</source>
@@ -15575,18 +15377,6 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
         <source>End</source>
         <translation>Slut</translation>
     </message>
-    <message>
-        <source>Find:</source>
-        <translation type="vanished">Sök:</translation>
-    </message>
-    <message>
-        <source>Case sensitive</source>
-        <translation type="vanished">Skiftlägeskänsligt</translation>
-    </message>
-    <message>
-        <source>Find &amp;Next</source>
-        <translation type="vanished">Sök &amp;nästa</translation>
-    </message>
     <message numerus="yes">
         <source>Frame %1, %2, %Ln byte(s).</source>
         <translation>
@@ -15704,10 +15494,6 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     <message>
         <source>JSON</source>
         <translation>JSON</translation>
-    </message>
-    <message>
-        <source>Regex Find:</source>
-        <translation type="vanished">Reguttr-sök:</translation>
     </message>
 </context>
 <context>
@@ -15838,15 +15624,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>Search protocols and fields</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Search the list of field names.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Sök i listan av fältnamn.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Search:</source>
-        <translation type="vanished">Sök:</translation>
+        <translation>Sök efter protokoll och fält</translation>
     </message>
     <message>
         <source>&lt;small&gt;&lt;i&gt;Gathering protocol information…&lt;/i&gt;&lt;/small&gt;</source>
@@ -16524,7 +16302,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>%1 %2 (%3s len %4 seq %5 ack %6 win %7)</source>
-        <translation>%1 %2 (%3 s längd %4 sekv %5 kvitt %6 fönster %7)</translation>
+        <translation>%1 %2 (%3s längd %4 sekv %5 kvitt %6 fönster %7)</translation>
     </message>
     <message>
         <source>Click to select packet</source>
@@ -16889,35 +16667,35 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     </message>
     <message>
         <source>Match case</source>
-        <translation type="unfinished"></translation>
+        <translation>Skilj på stora och små bokstäver</translation>
     </message>
     <message>
         <source>Match whole word</source>
-        <translation type="unfinished"></translation>
+        <translation>Matcha hela ordet</translation>
     </message>
     <message>
         <source>Regular expression</source>
-        <translation type="unfinished"></translation>
+        <translation>Reguljärt uttryck</translation>
     </message>
     <message>
         <source>Find</source>
-        <translation type="unfinished">Sök</translation>
+        <translation>Sök</translation>
     </message>
     <message>
         <source>Find the previous match (Shift+Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök föregående träff (Skift+Retur)</translation>
     </message>
     <message>
         <source>Find previous</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök föregående</translation>
     </message>
     <message>
         <source>Find the next match (Enter)</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök nästa träff (Retur)</translation>
     </message>
     <message>
         <source>Find next</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök nästa</translation>
     </message>
 </context>
 <context>
@@ -20825,6 +20603,14 @@ Inställningar → Protokoll → TCP för att använda tabellen.</translation>
     <message>
         <source>Show or hide the display filter toolbar</source>
         <translation>Visa eller dölj filterverktygsraden</translation>
+    </message>
+    <message>
+        <source>&amp;Processes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The processes on the capturing host, with what each sent and received</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Conversations at different protocol levels</source>
