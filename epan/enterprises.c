@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-/* (last updated 2026-12-18) */
+/* (last updated 2026-12-25) */
 
 #include "config.h"
 
@@ -45218,7 +45218,7 @@ static const char * const table[] =
     "Of Modems and Men",                                                                  // 45196
     "C.S.C.D.G.R",                                                                        // 45197
     "Weichert Lead Network, Inc",                                                         // 45198
-    "Lite-On Power System Solutions",                                                     // 45199
+    "LITEON Power System Solutions",                                                      // 45199
     "Reserve Bank Of Australia",                                                          // 45200
     "BBright",                                                                            // 45201
     "Fachhochschule Potsdam",                                                             // 45202
@@ -61730,7 +61730,7 @@ static const char * const table[] =
     "hotwirestudios",                                                                     // 61708
     "PatchAmp",                                                                           // 61709
     "BJS Family",                                                                         // 61710
-    "Jess Schallenberg",                                                                  // 61711
+    "Jessica Schallenberg",                                                               // 61711
     "Masoud Shokohi",                                                                     // 61712
     "NetworkECO",                                                                         // 61713
     "The Principia Corporation",                                                          // 61714
@@ -62765,7 +62765,7 @@ static const char * const table[] =
     "Lerato Khambule",                                                                    // 62743
     "ArwenSys Monitoring and Services",                                                   // 62744
     "MultiPlex Networks LLC",                                                             // 62745
-    "Antrapolation Technology Sdn Bhd",                                                   // 62746
+    "Malaysia KAZ Family of PQC Algorithm",                                               // 62746
     "Asga Pensionskasse",                                                                 // 62747
     "HI-TECH SOFT",                                                                       // 62748
     "Stephen Tuck",                                                                       // 62749
@@ -68190,11 +68190,110 @@ static const char * const table[] =
     "Septimus Johnson",                                                                   // 68168
     "Domsjö Fabriker AB",                                                                 // 68169
     "Övik Energi AB",                                                                     // 68170
-    "Dmitrii Rubakha",                                                                    // 68171
+    "FLOX",                                                                               // 68171
     "TELUS Digital",                                                                      // 68172
     "Steelhead Specialty Group",                                                          // 68173
     "Niak Automation",                                                                    // 68174
-    "Drogueria TN Cosmos SA"                                                              // 68175
+    "Drogueria TN Cosmos SA",                                                             // 68175
+    "Tucuvi Care, S.L",                                                                   // 68176
+    "Network Information Systems, Inc.",                                                  // 68177
+    "Droseri",                                                                            // 68178
+    "西安普创电子科技有限公司 (Xi'an Puchuang Electronic Technology Co., Ltd.)",                      // 68179
+    "Quellkollektiv e.V.",                                                                // 68180
+    "National Field Representatives",                                                     // 68181
+    "OhrTech",                                                                            // 68182
+    "Lake Ave Labs LLC",                                                                  // 68183
+    "Clevvi",                                                                             // 68184
+    "Beijing Zohetec Company",                                                            // 68185
+    "CompecTA",                                                                           // 68186
+    "Cybrave",                                                                            // 68187
+    "The M.E.N.D. BioSimulator Inc.",                                                     // 68188
+    "SPM Medica S.r.l.",                                                                  // 68189
+    "Kremer Industriële Automatisering",                                                  // 68190
+    "NORTHERN POWERGRID (NORTHEAST) PLC",                                                 // 68191
+    "WORLD WIDE GLOBAL TELEVISIÓN, SL",                                                   // 68192
+    "GDS Pioneering Light Limited",                                                       // 68193
+    "SwiftBNG",                                                                           // 68194
+    "Caelith Werkz",                                                                      // 68195
+    "Allocycle LLC",                                                                      // 68196
+    "Salvatore Barone",                                                                   // 68197
+    "Watchtower Monitoring",                                                              // 68198
+    "Ilara GmbH",                                                                         // 68199
+    "ucs datacenter GmbH",                                                                // 68200
+    "Translational Imaging Innovations, Inc.",                                            // 68201
+    "Alakazam Labs",                                                                      // 68202
+    "Javier Ledesma",                                                                     // 68203
+    "QryptexAI, Inc.",                                                                    // 68204
+    "Shimousa Systems Corporation",                                                       // 68205
+    "TAISHAN TECHNOLOGY GROUP LIMITED",                                                   // 68206
+    "Åkerfeldt transport AB",                                                             // 68207
+    "gonsoTeaM",                                                                          // 68208
+    "RORO QUANTUM AI TECHNOLOGY LLC",                                                     // 68209
+    "Dream Internet Services",                                                            // 68210
+    "Venice Security Inc.",                                                               // 68211
+    "United Data Technologies",                                                           // 68212
+    "Cablestreet Ltd",                                                                    // 68213
+    "Tescaria LLC",                                                                       // 68214
+    "Revio Cyber Security",                                                               // 68215
+    "ScarletOps LLC",                                                                     // 68216
+    "pbb online service",                                                                 // 68217
+    "Tessonova Systems Private Limited",                                                  // 68218
+    "EROOM Co., Ltd",                                                                     // 68219
+    "SSCert",                                                                             // 68220
+    "BEYON CONNECT COMPANY W.L.L",                                                        // 68221
+    "tukushityann",                                                                       // 68222
+    "Inovar +AZ – Sistemas de Informação",                                                // 68223
+    "Visy Oy",                                                                            // 68224
+    "Gatti Construction GmbH",                                                            // 68225
+    "Kelnik Studios LLC",                                                                 // 68226
+    "Recorded Future, Inc",                                                               // 68227
+    "VISE Smart Building SRL",                                                            // 68228
+    "Lightweb Inc.",                                                                      // 68229
+    "Clinic for Colon and Rectal Surgery",                                                // 68230
+    "D.M Entry Point",                                                                    // 68231
+    "AMX Medical Systems",                                                                // 68232
+    "ARNOUT VAN DER ELST",                                                                // 68233
+    "Honeywell technologies IA IMC",                                                      // 68234
+    "MisaLabs Inc",                                                                       // 68235
+    "Exowatt, Inc.",                                                                      // 68236
+    "Changzhou Yunzhe Network Technology Co., Ltd‌",                                      // 68237
+    "Robert Burns",                                                                       // 68238
+    "RG Energy",                                                                          // 68239
+    "famicom",                                                                            // 68240
+    "Envitrans Private Limited",                                                          // 68241
+    "MINISTRY OF PETROLEUM AND MINERAL RESOURCES-MOPMR",                                  // 68242
+    "Takamol EG",                                                                         // 68243
+    "Acutiv",                                                                             // 68244
+    "Bergvik Skog Öst AB",                                                                // 68245
+    "QUONSE S.A.S.",                                                                      // 68246
+    "Grano Technology Ltda",                                                              // 68247
+    "SETUP Protokolltester GmbH",                                                         // 68248
+    "SPANISH TILE FROM NULES SAU",                                                        // 68249
+    "Transorix",                                                                          // 68250
+    "qirobotics",                                                                         // 68251
+    "NCODI Inc.",                                                                         // 68252
+    "Gerege Systems LLC",                                                                 // 68253
+    "Het Nederlandse Rode Kruis Dienst Communicatie en Informatie",                       // 68254
+    "Black Squeak",                                                                       // 68255
+    "Applied Intuition Inc.",                                                             // 68256
+    "U2WKOREA",                                                                           // 68257
+    "LaunchFlow UK Limited",                                                              // 68258
+    "inimax co.",                                                                         // 68259
+    "IMCO POWER, s.r.o.",                                                                 // 68260
+    "UEM TECHNOLOGIES PRIVATE LIMITED",                                                   // 68261
+    "Recos IC AG",                                                                        // 68262
+    "IMF Network & Data Ltda",                                                            // 68263
+    "PGD PROCESOS DE GESTION DOCUMENTAL SAS",                                             // 68264
+    "TFTSR",                                                                              // 68265
+    "QTeknoloji",                                                                         // 68266
+    "Raccoon Tail",                                                                       // 68267
+    "AskRalph Engineering B.V.",                                                          // 68268
+    "Smart Clinic",                                                                       // 68269
+    "KYOLIS",                                                                             // 68270
+    "My Smart Logon",                                                                     // 68271
+    "CloudPDF LTD",                                                                       // 68272
+    "IT-GURU MANAGED CYBER & TECHNOLOGIES SERVICES LTD",                                  // 68273
+    "Zataverse LLC"                                                                       // 68274
 };
 
 const char* global_enterprises_lookup(uint32_t value)
