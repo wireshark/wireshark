@@ -1037,9 +1037,10 @@ typedef enum _itemid_type {
     IEC61850_ITEM_ID_$SBOW
 } itemid_type;
 
-/* proto data key of the per-dissection transaction counter; the keys below
-   it hold the transactions of the frame */
-#define MMS_TRANS_COUNTER_KEY 255
+/* pinfo->pool proto data key of the per-dissection transaction counter;
+   the mms_private_data_t is stored at pinfo->curr_layer_num (a uint8_t,
+   so 0 to 255). The transactions of the frame are stored in file scope. */
+#define MMS_TRANS_COUNTER_KEY 256
 
 typedef struct _mms_transaction_t {
     uint32_t req_frame;
@@ -1464,14 +1465,11 @@ dissect_mms_Unsigned32(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset
                     }
                 }
                 /* The invokeID can be reused, so keep the transaction of this frame for later passes */
-                if (mms_trans && this_idx < MMS_TRANS_COUNTER_KEY) {
+                if (mms_trans) {
                     p_add_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, (uint8_t)this_idx, mms_trans);
                 }
             } else {
-                mms_trans = NULL;
-                if (this_idx < MMS_TRANS_COUNTER_KEY) {
-                    mms_trans=(mms_transaction_t *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, (uint8_t)this_idx);
-                }
+                mms_trans=(mms_transaction_t *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, (uint8_t)this_idx);
                 if (mms_trans) {
                     /* The request info is derived while dissecting; use a copy so that later
                        passes do not change the transaction shared by the request and response */
