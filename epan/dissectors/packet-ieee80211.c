@@ -9362,6 +9362,7 @@ static const mac_hf_list_t mac_addr = {
   &hf_ieee80211_addr_resolved,
   &hf_ieee80211_addr_oui,
   &hf_ieee80211_addr_oui_resolved,
+  NULL,
   &hf_ieee80211_addr_lg,
   &hf_ieee80211_addr_ig,
 };
@@ -9375,6 +9376,7 @@ static const mac_hf_list_t mac_addr_hidden = {
   &hf_ieee80211_addr_oui_resolved,
   NULL,
   NULL,
+  NULL,
 };
 
 /* Destination address HF list for proto_tree_add_mac48_detail() */
@@ -9383,6 +9385,7 @@ static const mac_hf_list_t mac_da = {
   &hf_ieee80211_addr_da_resolved,
   &hf_ieee80211_addr_da_oui,
   &hf_ieee80211_addr_da_oui_resolved,
+  NULL,
   &hf_ieee80211_addr_da_lg,
   &hf_ieee80211_addr_da_ig,
 };
@@ -9393,6 +9396,7 @@ static const mac_hf_list_t mac_sa = {
   &hf_ieee80211_addr_sa_resolved,
   &hf_ieee80211_addr_sa_oui,
   &hf_ieee80211_addr_sa_oui_resolved,
+  NULL,
   &hf_ieee80211_addr_sa_lg,
   &hf_ieee80211_addr_sa_ig,
 };
@@ -9403,6 +9407,7 @@ static const mac_hf_list_t mac_ra = {
   &hf_ieee80211_addr_ra_resolved,
   &hf_ieee80211_addr_ra_oui,
   &hf_ieee80211_addr_ra_oui_resolved,
+  NULL,
   &hf_ieee80211_addr_ra_lg,
   &hf_ieee80211_addr_ra_ig,
 };
@@ -9413,6 +9418,7 @@ static const mac_hf_list_t mac_ta = {
   &hf_ieee80211_addr_ta_resolved,
   &hf_ieee80211_addr_ta_oui,
   &hf_ieee80211_addr_ta_oui_resolved,
+  NULL,
   &hf_ieee80211_addr_ta_lg,
   &hf_ieee80211_addr_ta_ig,
 };
@@ -9423,6 +9429,7 @@ static const mac_hf_list_t mac_bssid = {
   &hf_ieee80211_addr_bssid_resolved,
   &hf_ieee80211_addr_bssid_oui,
   &hf_ieee80211_addr_bssid_oui_resolved,
+  NULL,
   &hf_ieee80211_addr_bssid_lg,
   &hf_ieee80211_addr_bssid_ig,
 };
@@ -9433,6 +9440,7 @@ static const mac_hf_list_t mac_staa = {
   &hf_ieee80211_addr_staa_resolved,
   &hf_ieee80211_addr_staa_oui,
   &hf_ieee80211_addr_staa_oui_resolved,
+  NULL,
   &hf_ieee80211_addr_staa_lg,
   &hf_ieee80211_addr_staa_ig,
 };

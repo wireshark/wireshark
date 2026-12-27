@@ -648,10 +648,9 @@ proto_init(GSList *register_all_plugin_protocols_list,
 	ftypes_register_pseudofields();
 	col_register_protocol();
 
-	/* Have each built-in dissector register its protocols, fields,
-	   dissector tables, and dissectors to be called through a
-	   handle, and do whatever one-time initialization it needs to
-	   do. */
+	/* Have each built-in dissector register its protocols, fields, trees,
+	   preferences, dissector tables, and dissectors to be called through
+	   a handle, and do whatever one-time initialization it needs to do. */
 	if (register_func != NULL)
 		register_func(cb, client_data);
 
@@ -6558,6 +6557,11 @@ proto_tree_add_mac48_detail(const mac_hf_list_t *list_specific,
 		}
 	}
 
+	if ((list_specific->hf_slap_quad != NULL) &&
+		(tvb_get_uint24(tvb, offset, ENC_BIG_ENDIAN) & 0x020000)) {
+		proto_tree_add_item(addr_tree, *list_specific->hf_slap_quad, tvb, offset, 3, ENC_BIG_ENDIAN);
+	}
+
 	if (list_specific->hf_lg != NULL) {
 		proto_tree_add_item(addr_tree, *list_specific->hf_lg, tvb, offset, 3, ENC_BIG_ENDIAN);
 	}
@@ -6590,6 +6594,12 @@ proto_tree_add_mac48_detail(const mac_hf_list_t *list_specific,
 			proto_item_set_generated(addr_item);
 			proto_item_set_hidden(addr_item);
 		}
+	}
+
+	if ((list_specific->hf_slap_quad != NULL) &&
+		(tvb_get_uint24(tvb, offset, ENC_BIG_ENDIAN) & 0x020000)) {
+		addr_item = proto_tree_add_item(addr_tree, *list_specific->hf_slap_quad, tvb, offset, 3, ENC_BIG_ENDIAN);
+		proto_item_set_hidden(addr_item);
 	}
 
 	if (list_generic->hf_lg != NULL) {

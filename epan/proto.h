@@ -2833,12 +2833,13 @@ typedef struct _mac_hf_list_t {
     int *hf_addr_resolved;      // FT_STRING, BASE_NONE
     int *hf_oui;                // FT_UINT24, BASE_OUI
     int *hf_oui_resolved;       // FT_STRING, BASE_NONE
+    int *hf_slap_quad;          // FT_UINT24, 24 bits, mask 0x0c0000
     int *hf_lg;                 // FT_BOOLEAN, 24 bits, mask 0x020000
     int *hf_ig;                 // FT_BOOLEAN, 24 bits, mask 0x010000
 } mac_hf_list_t;
 
 /** Add a MAC-48 (Ethernet) address to a proto_tree from the tvb.
-    Handles full and OUI resolution, IG and LG bits, and hidden
+    Handles full and OUI resolution, IG and LG bits, SLAP quadrant and hidden
     generic fields, all as a subtree of the address item.
  @param list_specific the mac_hf_list_t with field indexes for the specific addr type
  @param list_generic the mac_hf_list_t with field indexes for the generic addr type

@@ -47,6 +47,7 @@ void proto_reg_handoff_eth(void);
 #define PADDING_ZEROS       1
 #define PADDING_ANY         2
 
+static bool eth_slap_quad;
 static int eth_padding = PADDING_ZEROS;
 static unsigned eth_trailer_length;
 /* By default, try to autodetect FCS */
@@ -79,8 +80,10 @@ static int hf_eth_addr;
 static int hf_eth_addr_resolved;
 static int hf_eth_addr_oui;
 static int hf_eth_addr_oui_resolved;
+static int hf_eth_dst_slap_quad;
 static int hf_eth_dst_lg;
 static int hf_eth_dst_ig;
+static int hf_eth_src_slap_quad;
 static int hf_eth_src_lg;
 static int hf_eth_src_ig;
 static int hf_eth_lg;
@@ -128,6 +131,13 @@ static const true_false_string ig_tfs = {
 static const true_false_string lg_tfs = {
   "Locally administered address (this is NOT the factory default)",
   "Globally unique address (factory default)"
+};
+static const value_string slap_quadrant_vals[] = {  // RFC 8948, IEEE Std 802c-2017
+  {0, "Administratively Assigned"},
+  {1, "Extended Local"},
+  {2, "Reserved"},
+  {3, "Standard Assigned"},
+  {0, NULL}
 };
 
 static const enum_val_t eth_padding_vals[] = {
@@ -325,6 +335,16 @@ dissect_address_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool c
     &hf_eth_dst_resolved,
     &hf_eth_dst_oui,
     &hf_eth_dst_oui_resolved,
+    NULL,
+    &hf_eth_dst_lg,
+    &hf_eth_dst_ig,
+  };
+  static const mac_hf_list_t eth_dst_with_slap_quad = {
+    &hf_eth_dst,
+    &hf_eth_dst_resolved,
+    &hf_eth_dst_oui,
+    &hf_eth_dst_oui_resolved,
+    &hf_eth_dst_slap_quad,
     &hf_eth_dst_lg,
     &hf_eth_dst_ig,
   };
@@ -333,6 +353,16 @@ dissect_address_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool c
     &hf_eth_src_resolved,
     &hf_eth_src_oui,
     &hf_eth_src_oui_resolved,
+    NULL,
+    &hf_eth_src_lg,
+    &hf_eth_src_ig,
+  };
+  static const mac_hf_list_t eth_src_with_slap_quad = {
+    &hf_eth_src,
+    &hf_eth_src_resolved,
+    &hf_eth_src_oui,
+    &hf_eth_src_oui_resolved,
+    &hf_eth_src_slap_quad,
     &hf_eth_src_lg,
     &hf_eth_src_ig,
   };
@@ -341,14 +371,15 @@ dissect_address_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool c
     &hf_eth_addr_resolved,
     &hf_eth_addr_oui,
     &hf_eth_addr_oui_resolved,
+    NULL,
     &hf_eth_lg,
     &hf_eth_ig,
   };
   proto_item *addr_item;
 
-  proto_tree_add_mac48_detail(&eth_dst, &eth_addr, ett_addr, tvb, tree, 0);
+  proto_tree_add_mac48_detail(eth_slap_quad ? &eth_dst_with_slap_quad: &eth_dst, &eth_addr, ett_addr, tvb, tree, 0);
 
-  addr_item = proto_tree_add_mac48_detail(&eth_src, &eth_addr, ett_addr, tvb, tree, 6);
+  addr_item = proto_tree_add_mac48_detail(eth_slap_quad ? &eth_src_with_slap_quad: &eth_src, &eth_addr, ett_addr, tvb, tree, 6);
   if (check_group) {
     if (tvb_get_uint8(tvb, 6) & 0x01) {
       expert_add_info(pinfo, addr_item, &ei_eth_src_not_group);
@@ -1148,6 +1179,11 @@ proto_register_eth(void)
       { "FCS Status", "eth.fcs.status", FT_UINT8, BASE_NONE, VALS(proto_checksum_vals), 0x0,
         NULL, HFILL }},
 
+    { &hf_eth_dst_slap_quad,
+      { "SLAP Quadrant", "eth.dst.slap_quad", FT_UINT24, BASE_HEX,
+        VALS(slap_quadrant_vals), 0x0c0000,
+        "SLAP Quadrant of a locally administered address", HFILL }},
+
     { &hf_eth_dst_lg,
       { "LG bit", "eth.dst.lg", FT_BOOLEAN, 24,
         TFS(&lg_tfs), 0x020000,
@@ -1157,6 +1193,11 @@ proto_register_eth(void)
       { "IG bit", "eth.dst.ig", FT_BOOLEAN, 24,
         TFS(&ig_tfs), 0x010000,
         "Specifies if this is an individual (unicast) or group (broadcast/multicast) address", HFILL }},
+
+    { &hf_eth_src_slap_quad,
+      { "SLAP Quadrant", "eth.src.slap_quad", FT_UINT24, BASE_HEX,
+        VALS(slap_quadrant_vals), 0x0c0000,
+        "SLAP Quadrant of a locally administered address", HFILL }},
 
     { &hf_eth_src_lg,
       { "LG bit", "eth.src.lg", FT_BOOLEAN, 24,
@@ -1213,6 +1254,13 @@ proto_register_eth(void)
   /* Register configuration preferences */
   eth_module = prefs_register_protocol(proto_eth, NULL);
 
+  prefs_register_bool_preference(eth_module, "slap_quad",
+                                 "Interpret Structured Local Address Plan bits",
+
+                                 "Whether to interpret two address bits in the locally assigned MAC "
+                                 "address as Structured Local Address Plan Quadrant identifier bits, "
+                                 "as defined in IEEE Std 802c-2017.",
+                                 &eth_slap_quad);
   prefs_register_obsolete_preference(eth_module, "assume_padding");
   prefs_register_enum_preference(eth_module, "padding",
                                  "Assume padding for short frames with trailer",
