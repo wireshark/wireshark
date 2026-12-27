@@ -674,6 +674,18 @@ ber_add_large_length_error(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb,
 }
 
 /*
+ * The end offset of an element comes from the length in the packet. The
+ * dissection functions return it on their error paths without having read the
+ * data up to it, so check that the tvb reaches that far before returning it.
+ */
+static unsigned
+ber_checked_end_offset(tvbuff_t *tvb, unsigned end_offset)
+{
+    tvb_ensure_reported_length_remaining(tvb, end_offset);
+    return end_offset;
+}
+
+/*
  * Like proto_tree_add_item(), but checks whether the length of the item
  * being added is appropriate for the type of the item being added, so
  * if it's not, we report an error rather than a dissector bug.
@@ -1619,7 +1631,7 @@ proto_tree_add_debug_text(tree, "OCTET STRING dissect_ber_octet_string(%s) enter
                     proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
                     dissect_unknown_ber(actx->pinfo, tvb, hoffset, unknown_tree);
                 }
-                return end_offset;
+                return ber_checked_end_offset(tvb, end_offset);
             }
         }
     } else {
@@ -1645,7 +1657,7 @@ proto_tree_add_debug_text(tree, "OCTET STRING dissect_ber_octet_string(%s) enter
              * end of the item containing it
              */
             ber_add_large_length_error(actx->pinfo, tree, tvb, offset, len, len_tvb, len_offset, len_len);
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         }
 
     }
@@ -1662,7 +1674,7 @@ proto_tree_add_debug_text(tree, "OCTET STRING dissect_ber_octet_string(%s) enter
         length_remaining = tvb_reported_length_remaining(tvb, offset);
 #if 0
         if (length_remaining < 1) {
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         }
 #endif
 
@@ -1794,7 +1806,7 @@ proto_tree_add_debug_text(tree, "OCTET STRING dissect_ber_octet_string(%s) enter
             *out_tvb = ber_tvb_new_subset_length(tvb, offset, len);
         }
     }
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 }
 
 unsigned
@@ -2141,7 +2153,7 @@ dissect_ber_real(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t
         if (len_remain < val_length) {
             /* error - this item runs past the end of the item containing it */
             ber_add_large_length_error(actx->pinfo, tree, tvb, offset, val_length, len_tvb, len_offset, len_len);
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         }
     }
     /* 8.5.1    The encoding of a real value shall be primitive. */
@@ -2165,7 +2177,7 @@ dissect_ber_real(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tree, tvbuff_t
     if (value)
         *value = val;
 
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 
 }
 /* this function dissects a BER sequence
@@ -2254,7 +2266,7 @@ proto_tree_add_debug_text(tree, "SEQUENCE dissect_ber_sequence(%s) entered\n", n
                     proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
                     dissect_unknown_ber(actx->pinfo, tvb, hoffset, unknown_tree);
                 }
-                return end_offset;
+                return ber_checked_end_offset(tvb, end_offset);
             }
         }
     }
@@ -2280,7 +2292,7 @@ proto_tree_add_debug_text(tree, "SEQUENCE dissect_ber_sequence(%s) entered\n", n
                 offset = dissect_ber_identifier(actx->pinfo, tree, tvb, offset, &ber_class, &pc, &tag);
                 dissect_ber_length(actx->pinfo, tree, tvb, offset, &len, &ind);
                 proto_item_append_text(item, " 0 items");
-                return end_offset;
+                return ber_checked_end_offset(tvb, end_offset);
                 /*
                 if (show_internal_ber_fields) {
                     proto_tree_add_expert(tree, pinfo, &ei_ber_error_seq_eoc, tvb, s_offset, offset+2, "ERROR WRONG SEQ EOC");
@@ -2537,7 +2549,7 @@ proto_tree_add_debug_text(tree, "SEQUENCE dissect_ber_sequence(%s) subdissector 
             proto_tree_add_item(tree, hf_ber_seq_eoc, tvb, end_offset-2, 2, ENC_NA);
         }
     }
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 }
 
 /* This function dissects a BER set
@@ -2618,7 +2630,7 @@ proto_tree_add_debug_text(tree, "SET dissect_ber_set(%s) entered\n", name);
                     proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
                     dissect_unknown_ber(actx->pinfo, tvb, hoffset, unknown_tree);
                 }
-                return end_offset;
+                return ber_checked_end_offset(tvb, end_offset);
             }
         }
     } else {
@@ -2663,7 +2675,7 @@ proto_tree_add_debug_text(tree, "SET dissect_ber_set(%s) entered\n", name);
                 if (show_internal_ber_fields) {
                     proto_tree_add_item(tree, hf_ber_seq_eoc, tvb, s_offset, offset+2, ENC_NA);
                 }
-                return end_offset;
+                return ber_checked_end_offset(tvb, end_offset);
             }
         /* } */
         hoffset = offset;
@@ -2678,7 +2690,7 @@ proto_tree_add_debug_text(tree, "SET dissect_ber_set(%s) entered\n", name);
 
         if (len > (uint32_t)(end_offset - offset) || len > (uint32_t) tvb_reported_length_remaining(tvb, offset)) {
             ber_add_large_length_error(actx->pinfo, tree, tvb, offset, len, tvb, len_offset, len_len);
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         }
 
         /* Look through the Set to see if this class/id exists and
@@ -2829,7 +2841,7 @@ proto_tree_add_debug_text(tree, "SET dissect_ber_set(%s) calling subdissector\n"
         }
     }
 
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 
 }
 
@@ -2911,7 +2923,7 @@ proto_tree_add_debug_text(tree, "CHOICE dissect_ber_choice(%s) entered len:%d\n"
                 tvb, identifier_offset, identifier_len,
                 "BER Error: dissect_ber_choice(): frame:%u offset:%d Was passed an HF field that was not integer type : %s",
                 actx->pinfo->num, offset, hfinfo->abbrev);
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         }
     }
 
@@ -3041,10 +3053,7 @@ proto_tree_add_debug_text(tree, "CHOICE dissect_ber_choice(%s) trying again\n", 
                     }
                 }
             }
-            /* Make sure the end_offset reported isn't out of bounds.
-             * (If it is, that's something bogus with the encoding.) */
-            tvb_ensure_reported_length_remaining(tvb, end_offset);
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         }
         ch++;
     }
@@ -3063,7 +3072,7 @@ proto_tree_add_debug_text(tree, "CHOICE dissect_ber_choice(%s) trying again\n", 
      */
     proto_tree_add_expert(
         tree, actx->pinfo, &ei_ber_choice_not_found, tvb, offset, len);
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 #endif
 
     return start_offset;
@@ -3118,7 +3127,7 @@ dissect_ber_GeneralString(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, uns
             proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
             dissect_unknown_ber(actx->pinfo, tvb, hoffset, unknown_tree);
         }
-        return end_offset;
+        return ber_checked_end_offset(tvb, end_offset);
     }
 
     if (len >= (max_len - 1)) {
@@ -3132,7 +3141,7 @@ dissect_ber_GeneralString(asn1_ctx_t *actx, proto_tree *tree, tvbuff_t *tvb, uns
         proto_tree_add_string(tree, hf_id, tvb, offset, len, str);
     }
 
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 }
 #endif
 
@@ -3449,7 +3458,7 @@ proto_tree_add_debug_text(tree, "SQ OF dissect_ber_sq_of(%s) entered\n", name);
                     proto_tree *unknown_tree = proto_item_add_subtree(causex, ett_ber_unknown);
                     dissect_unknown_ber(actx->pinfo, tvb, hoffsetx, unknown_tree);
                 }
-                return end_offset;
+                return ber_checked_end_offset(tvb, end_offset);
             }
         }
     } else {
@@ -3637,7 +3646,7 @@ proto_tree_add_debug_text(tree, "SQ OF dissect_ber_sq_of(%s) entered\n", name);
             offset - end_offset);
     }
 
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 }
 
 unsigned
@@ -3702,7 +3711,7 @@ dissect_ber_GeneralizedTime(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tre
                 proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
                 dissect_unknown_ber(actx->pinfo, tvb, hoffset, unknown_tree);
             }
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         }
     } else {
         len = tvb_reported_length_remaining(tvb, offset);
@@ -3747,7 +3756,7 @@ dissect_ber_GeneralizedTime(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tre
             proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
             dissect_unknown_ber(actx->pinfo, tvb, offset, unknown_tree);
         }
-        return end_offset;
+        return ber_checked_end_offset(tvb, end_offset);
     }
 
     tmpstr = (char*)tvb_get_string_enc(actx->pinfo->pool, tvb, offset, len, ENC_ASCII);
@@ -3761,7 +3770,7 @@ dissect_ber_GeneralizedTime(bool implicit_tag, asn1_ctx_t *actx, proto_tree *tre
             proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
             dissect_unknown_ber(actx->pinfo, tvb, offset, unknown_tree);
         }
-        return end_offset;
+        return ber_checked_end_offset(tvb, end_offset);
     }
 
     if (hf_id > 0) {
@@ -3991,7 +4000,7 @@ dissect_ber_constrained_bitstring(bool implicit_tag, asn1_ctx_t *actx, proto_tre
                     proto_tree *unknown_tree = proto_item_add_subtree(cause, ett_ber_unknown);
                     dissect_unknown_ber(actx->pinfo, tvb, hoffset, unknown_tree);
                 }
-                return end_offset;
+                return ber_checked_end_offset(tvb, end_offset);
             }
         }
     } else {
@@ -4032,7 +4041,7 @@ dissect_ber_constrained_bitstring(bool implicit_tag, asn1_ctx_t *actx, proto_tre
                 *out_tvb = ber_tvb_new_subset_length(tvb, offset, len);
             }
             ber_check_length(bit_len - pad, min_len, max_len, actx, item, true);
-            return end_offset;
+            return ber_checked_end_offset(tvb, end_offset);
         } else {
             /* padding */
             proto_item *pad_item = proto_tree_add_item(parent_tree, hf_ber_bitstring_padding, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -4117,7 +4126,7 @@ dissect_ber_constrained_bitstring(bool implicit_tag, asn1_ctx_t *actx, proto_tre
 
     ber_check_length(bit_len - pad, min_len, max_len, actx, item, true);
 
-    return end_offset;
+    return ber_checked_end_offset(tvb, end_offset);
 }
 
 
