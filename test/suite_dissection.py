@@ -8,6 +8,7 @@
 #
 '''Dissection tests'''
 
+import gzip
 import os.path
 import struct
 import subprocess
@@ -120002,6 +120003,63 @@ class TestDissectNstrace:
             one = ns_trees(name)
             assert len(one) == count
             assert one == ns_trees(name, '-2')
+
+    def test_nstrace_v30_later_page(self, cmd_tshark, capture_file, tmp_path, test_env):
+        '''A 3.0 file whose absolute time record is in the third page.
+        Looking for that record read the 16 KiB pages of 3.0 with the 8 KiB
+        page size of 1.0 and 2.0, so the offsets of the frames, used to read
+        them again in the second pass, were wrong; a frame read again came
+        from the wrong place, and tshark aborted. The file is the four
+        frames of nstrace_coverage_v30.nstr.gz moved to the third page.'''
+        with gzip.open(capture_file('nstrace_coverage_v30.nstr.gz'), 'rb') as f:
+            data = f.read()
+        page = 16384
+        sig_len = data[1]           # Signature record, then absolute time
+        assert len(data) == page and data[sig_len] == 0x07
+        nstr = tmp_path / 'nstrace_v30_later_page.nstr'
+        nstr.write_bytes(data[:sig_len].ljust(2 * page, b'\0') +
+                         data[sig_len:])
+        fields = ('-Tfields', '-eframe.number', '-eframe.time_epoch',
+                  '-eframe.len', '-e_ws.col.protocol', '-e_ws.malformed')
+        expected = self.run(cmd_tshark, capture_file('nstrace_coverage_v30.nstr.gz'),
+                            test_env, *fields)
+        assert count_output(expected) == 4
+        for passes in ((), ('-2',)):
+            assert self.run(cmd_tshark, str(nstr), test_env, *passes, *fields) == expected
+
+    def test_nstrace_gzip_short_last_page(self, cmd_tshark, capture_file, tmp_path, test_env):
+        '''A compressed 2.0 file whose last page is short. The length of
+        each page after the first was computed from the size of the file on
+        disk, which for a compressed file is the compressed size, rather
+        than taken from the read, so the records left in the buffer from
+        the page before were read again after the end of the short page.
+        The file is nstrace_coverage.nstr.gz (52 frames) padded to a full
+        page, followed by a short page with its records up to the first
+        record boundary in its second half (29 frames).'''
+        with gzip.open(capture_file('nstrace_coverage.nstr.gz'), 'rb') as f:
+            data = f.read()
+        page = 8192
+        assert len(data) < page
+
+        def record_size(offset):
+            size = data[offset + 1]
+            if size & 0x80:
+                size = (size & 0x7f) + data[offset + 2] * 0x80
+            return size
+        end = 0
+        while end < len(data) // 2:
+            end += record_size(end)
+        contents = data.ljust(page, b'\0') + data[:end]
+        nstr = tmp_path / 'nstrace_short_last_page.nstr'
+        nstr.write_bytes(contents)
+        nstr_gz = tmp_path / 'nstrace_short_last_page.nstr.gz'
+        with gzip.open(nstr_gz, 'wb') as f:
+            f.write(contents)
+        fields = ('-Tfields', '-eframe.number', '-eframe.len', '-e_ws.malformed')
+        expected = self.run(cmd_tshark, str(nstr), test_env, *fields)
+        assert count_output(expected) == 52 + 29
+        for passes in ((), ('-2',)):
+            assert self.run(cmd_tshark, str(nstr_gz), test_env, *passes, *fields) == expected
 
     def test_nstrace_reclen0(self, cmd_tshark, capture_file, test_env):
         '''A 3.5 record whose first NetScaler record has length 0 and names
