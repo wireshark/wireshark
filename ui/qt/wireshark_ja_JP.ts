@@ -20245,7 +20245,7 @@ Alt+Shift を押しながら任意のウィジェットをクリックすると�
     </message>
     <message>
         <source>&amp;Dissector Tables</source>
-        <translation>ダイセクタテーブル(&amp;D)</translation>
+        <translation>ダイセクタ表(&amp;D)</translation>
     </message>
     <message>
         <source>&amp;Supported Protocols</source>

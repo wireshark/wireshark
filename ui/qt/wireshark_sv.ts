@@ -15893,7 +15893,7 @@ Detta startar om alla Lua-skript och kan påverka fångstanalysen.</translation>
     </message>
     <message>
         <source>%1 %2 (%3s len %4 seq %5 ack %6 win %7)</source>
-        <translation>%1 %2 (%3 s längd %4 sekv %5 kvitt %6 fönster %7)</translation>
+        <translation>%1 %2 (%3s längd %4 sekv %5 kvitt %6 fönster %7)</translation>
     </message>
     <message>
         <source>Click to select packet</source>

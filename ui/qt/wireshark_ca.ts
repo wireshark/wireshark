@@ -935,6 +935,29 @@ Desactivat = només punt de registre (coincideix amb la convenció històrica «
         <source>Automatically detect file type</source>
         <translation>Detecta automàticament el tipus de fitxer</translation>
     </message>
+    <message numerus="yes">
+        <source>%1, error after %Ln packet(s)</source>
+        <oldsource>%1, error after %2 packets</oldsource>
+        <translation type="vanished">
+            <numerusform>%1, error després d&apos;%Ln paquet</numerusform>
+            <numerusform>%1, error després de %Ln paquets</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, timed out at %Ln packet(s)</source>
+        <oldsource>%1, timed out at %2 packets</oldsource>
+        <translation type="vanished">
+            <numerusform>%1, fi del temps d&apos;espera al cap d&apos;%Ln paquet</numerusform>
+            <numerusform>%1, fi del temps d&apos;espera al cap de %Ln paquets</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, %Ln packet(s)</source>
+        <translation type="vanished">
+            <numerusform>%1, %Ln paquet</numerusform>
+            <numerusform>%1, %Ln paquets</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Prepend packets</source>
         <translation>Anteposa els paquets</translation>
@@ -1714,7 +1737,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Capture</source>
-        <translation type="unfinished">Captura</translation>
+        <translation>Captura</translation>
     </message>
     <message>
         <source>Default interface</source>
@@ -1774,15 +1797,15 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Temporary directory</source>
-        <translation type="unfinished"></translation>
+        <translation>Carpeta temporal</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Directory in which to write temporary capture files. Leave empty to use the system default. Overridden by the --temp-dir option.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Carpeta temporal on escriure els fitxers de captura temporals. Deixeu-ho buit si voleu fer servir el lloc per defecte del sistema. Queda sobreescrit per l&apos;opció --temp-dir.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Browse…</source>
-        <translation type="unfinished">Navega…</translation>
+        <translation>Navega…</translation>
     </message>
     <message>
         <source>Don&apos;t load interfaces on startup</source>
@@ -1794,7 +1817,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>&lt;p&gt;Local interfaces are unavailable because no packet capture driver is installed.&lt;/p&gt;&lt;p&gt;You can fix this by installing &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</source>
-        <translation type="unfinished">&lt;p&gt;Les interfícies locals no estan disponibles perquè no hi ha cap controlador de captura de paquets instal·lat.&lt;/p&gt;&lt;p&gt;Podeu arreglar-ho si instal·leu el &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Les interfícies locals no estan disponibles perquè no hi ha cap controlador de captura de paquets instal·lat.&lt;/p&gt;&lt;p&gt;Podeu arreglar-ho si instal·leu el &lt;a href=&quot;https://npcap.com/&quot;&gt;Npcap&lt;/a&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Nothing</source>
@@ -1810,7 +1833,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Temporary Directory</source>
-        <translation type="unfinished"></translation>
+        <translation>Carpeta temporal</translation>
     </message>
 </context>
 <context>
@@ -1880,15 +1903,15 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Delete the selected coloring rules.</source>
-        <translation type="unfinished"></translation>
+        <translation>Elimina les regles d&apos;acoloriment seleccionades.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou les regles d&apos;acoloriment seleccionades amunt.</translation>
     </message>
     <message>
         <source>Move the selected coloring rules down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou les regles d&apos;acoloriment avall.</translation>
     </message>
     <message>
         <source>Import…</source>
@@ -2044,7 +2067,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Columns</source>
-        <translation type="unfinished">Columnes</translation>
+        <translation>Columnes</translation>
     </message>
     <message>
         <source>Add a new column</source>
@@ -2060,7 +2083,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Replace the columns with the default columns. Applied with OK or Apply; Cancel keeps the current columns.</source>
-        <translation type="unfinished"></translation>
+        <translation>Canvia les columnes per les columnes per defecte. S&apos;apliquen amb «D&apos;acord» o «Aplica». Amb «Cancel·la» es mantenen les columnes actuals.</translation>
     </message>
     <message>
         <source>Reset all changes</source>
@@ -2122,7 +2145,7 @@ Per exemple, si es tria un interval d&apos;una hora, es crearà un fitxer cada h
     </message>
     <message>
         <source>Compress with Zstandard</source>
-        <translation type="unfinished"></translation>
+        <translation>Comprimeix amb el Zstandard</translation>
     </message>
 </context>
 <context>
@@ -2491,7 +2514,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Remove the selected dissection behaviors.</source>
-        <translation type="unfinished"></translation>
+        <translation>Trau els comportaments de dissecció seleccionats.</translation>
     </message>
     <message>
         <source>Copy this dissection behavior.</source>
@@ -2874,7 +2897,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <translation type="unfinished"></translation>
+        <translation>Aquest filtre s&apos;inclou des d&apos;un perfil pare. Traieu-lo des d&apos;allí.</translation>
     </message>
     <message>
         <source>Save this filter</source>
@@ -3112,59 +3135,59 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <name>DistributionDialog</name>
     <message>
         <source>Dialog</source>
-        <translation type="unfinished">Diàleg</translation>
+        <translation>Diàleg</translation>
     </message>
     <message>
         <source>Fields:</source>
-        <translation type="unfinished">Camps:</translation>
+        <translation>Camps:</translation>
     </message>
     <message>
         <source>Apply</source>
-        <translation type="unfinished">Aplica</translation>
+        <translation>Aplica</translation>
     </message>
     <message>
         <source>Display filter:</source>
-        <translation type="unfinished">Filtre de visualització:</translation>
+        <translation>Filtre de visualització:</translation>
     </message>
     <message>
         <source>Resolve values</source>
-        <translation type="unfinished"></translation>
+        <translation>Resol els valors</translation>
     </message>
     <message>
         <source>Show chart</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra el gràfic</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Copia</translation>
+        <translation>Copia</translation>
     </message>
     <message>
         <source>Copy the selected rows as text</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia les files seleccionades com a text</translation>
     </message>
     <message>
         <source>Save as…</source>
-        <translation type="unfinished">Desa com a…</translation>
+        <translation>Desa com a…</translation>
     </message>
     <message>
         <source>Save the table in various formats</source>
-        <translation type="unfinished"></translation>
+        <translation>Desa la taula en diversos formats</translation>
     </message>
     <message>
         <source>Show in I/O Graph</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra al gràfic d&apos;E/S</translation>
     </message>
     <message>
         <source>Distribution</source>
-        <translation type="unfinished">Distribució</translation>
+        <translation>Distribució</translation>
     </message>
     <message>
         <source>Open an I/O Graph with a graph for each selected row (at most %1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Obre un gràfic d&apos;E/S amb un gràfic per a cada fila seleccionada (com a molt %1)</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Recompte</translation>
+        <translation>Recompte</translation>
     </message>
     <message>
         <source>%1 distinct values </source>
@@ -3227,15 +3250,15 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Count</source>
-        <translation type="unfinished">Recompte</translation>
+        <translation>Recompte</translation>
     </message>
     <message>
         <source>Percent</source>
-        <translation type="unfinished"></translation>
+        <translation>Percentatge</translation>
     </message>
     <message>
         <source>Value</source>
-        <translation type="unfinished">Valor</translation>
+        <translation>Valor</translation>
     </message>
 </context>
 <context>
@@ -3782,7 +3805,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Level:</source>
-        <translation type="unfinished"></translation>
+        <translation>Nivell:</translation>
     </message>
     <message>
         <source>Export PDUs</source>
@@ -4019,19 +4042,19 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Remove the selected filters.</source>
-        <translation type="unfinished"></translation>
+        <translation>Trau els filtres seleccionats.</translation>
     </message>
     <message>
         <source>Move the selected filters up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou els filtres seleccionats amunt.</translation>
     </message>
     <message>
         <source>Move the selected filters down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou els filtres seleccionats avall.</translation>
     </message>
     <message>
         <source>Clear all filters.</source>
-        <translation type="unfinished"></translation>
+        <translation>Esborra tots els filtres.</translation>
     </message>
     <message>
         <source>Display Filters</source>
@@ -4039,7 +4062,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Copy display filters from another profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia els filtres de visualització d&apos;un altre perfil.</translation>
     </message>
     <message>
         <source>Display Filter Macros</source>
@@ -4063,7 +4086,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Copy this macro.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia aquesta macro.</translation>
     </message>
     <message>
         <source>Move the selected macros up.</source>
@@ -4128,7 +4151,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>This filter is included from a parent profile. Remove it there.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Aquest filtre s&apos;inclou des d&apos;un perfil pare. Traieu-lo des d&apos;allí.</translation>
     </message>
 </context>
 <context>
@@ -4653,7 +4676,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Contrast:</source>
-        <translation type="unfinished"></translation>
+        <translation>Contrast:</translation>
     </message>
     <message>
         <source>Theme Designer…</source>
@@ -4689,11 +4712,11 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Standard</source>
-        <translation type="unfinished"></translation>
+        <translation>Estàndard</translation>
     </message>
     <message>
         <source>High</source>
-        <translation type="unfinished"></translation>
+        <translation>Alta</translation>
     </message>
     <message>
         <source>System follows the operating system contrast setting (Qt 6.10 or later).</source>
@@ -4709,18 +4732,18 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Author: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Autor: %1</translation>
     </message>
 </context>
 <context>
     <name>FontPreferencesFrame</name>
     <message>
         <source>Frame</source>
-        <translation type="unfinished">Trama</translation>
+        <translation>Trama</translation>
     </message>
     <message>
         <source>Monospace font</source>
-        <translation type="unfinished"></translation>
+        <translation>Font monoespaiada</translation>
     </message>
     <message>
         <source>Used by the packet list, packet details, packet bytes and other text views.</source>
@@ -4739,54 +4762,54 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <name>FontSelectionDialog</name>
     <message>
         <source>Font</source>
-        <translation type="unfinished"></translation>
+        <translation>Font</translation>
     </message>
 </context>
 <context>
     <name>FontSelectionWidget</name>
     <message>
         <source>&amp;Family</source>
-        <translation type="unfinished"></translation>
+        <translation>&amp;Família</translation>
     </message>
     <message>
         <source>St&amp;yle</source>
-        <translation type="unfinished"></translation>
+        <translation>Es&amp;til</translation>
     </message>
     <message>
         <source>&amp;Size</source>
-        <translation type="unfinished"></translation>
+        <translation>&amp;Mida</translation>
     </message>
     <message>
         <source>Filter font families</source>
-        <translation type="unfinished"></translation>
+        <translation>Filtra les famílies de fonts</translation>
     </message>
     <message>
         <source>Filter families</source>
-        <translation type="unfinished"></translation>
+        <translation>Filtra les famílies</translation>
     </message>
     <message>
         <source>Font style</source>
-        <translation type="unfinished"></translation>
+        <translation>Estil de font</translation>
     </message>
     <message>
         <source>Font size</source>
-        <translation type="unfinished"></translation>
+        <translation>Mida de la font</translation>
     </message>
     <message>
         <source>Font family</source>
-        <translation type="unfinished"></translation>
+        <translation>Família de la font</translation>
     </message>
     <message>
         <source>Font sizes</source>
-        <translation type="unfinished"></translation>
+        <translation>Mides de la font</translation>
     </message>
     <message>
         <source>Show only &amp;monospaced fonts</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra només fonts &amp;monoespaiades</translation>
     </message>
     <message>
         <source>Sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra</translation>
     </message>
     <message>
         <source>Example GIF query packets have jumbo window sizes</source>
@@ -4799,19 +4822,19 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>(Platform default)</source>
-        <translation type="unfinished"></translation>
+        <translation>(Valor per defecte de la plataforma)</translation>
     </message>
     <message>
         <source>%1 (not installed)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 (no instal·lada)</translation>
     </message>
     <message>
         <source>No matching font families</source>
-        <translation type="unfinished"></translation>
+        <translation>No hi ha famílies de fonts coincidents.</translation>
     </message>
     <message>
         <source>Default</source>
-        <translation type="unfinished">Per defecte</translation>
+        <translation>Per defecte</translation>
     </message>
 </context>
 <context>
@@ -4955,7 +4978,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Annotations</source>
-        <translation type="unfinished"></translation>
+        <translation>Notes</translation>
     </message>
     <message>
         <source>Add annotation…</source>
@@ -4971,7 +4994,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Offset markers</source>
-        <translation type="unfinished"></translation>
+        <translation>Marcadors d&apos;òfset</translation>
     </message>
     <message>
         <source>Start byte for offset</source>
@@ -5019,7 +5042,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>…as UTF-8</source>
-        <translation type="unfinished"></translation>
+        <translation>…com a UTF-8</translation>
     </message>
     <message>
         <source>Comment: %1</source>
@@ -5030,7 +5053,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <name>HideOverriddenRows</name>
     <message>
         <source>Hide unused</source>
-        <translation type="unfinished"></translation>
+        <translation>Amaga les que no es fan servir</translation>
     </message>
     <message>
         <source>Hide the unchecked entries and the included entries that this profile overrides.</source>
@@ -5986,7 +6009,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Direction indication</source>
-        <translation type="unfinished"></translation>
+        <translation>Indicació de direcció</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Whether to do extra processing detecting the start of the ASCII representation at the end of a hex+ASCII line even if it looks like hex bytes.&lt;/p&gt;&lt;p&gt;Do not enable if the hex dump does not contain ASCII.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -6046,11 +6069,11 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>ASCII identification</source>
-        <translation type="unfinished"></translation>
+        <translation>Identificació ASCII</translation>
     </message>
     <message>
         <source>Little-endian</source>
-        <translation type="unfinished"></translation>
+        <translation>Little-endian</translation>
     </message>
     <message>
         <source>Direction indication:</source>
@@ -6361,7 +6384,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     </message>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation>No trobat</translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -6372,7 +6395,7 @@ Relatiu a la referència: n/a (fora del rang de referència)</translation>
     <name>IncludeParentCheckBox</name>
     <message>
         <source>Include parent</source>
-        <translation type="unfinished"></translation>
+        <translation>Inclou el pare</translation>
     </message>
     <message>
         <source>Include the entries of the parent profiles</source>
@@ -7672,7 +7695,7 @@ An entry of this profile overrides a matching included entry.</source>
     </message>
     <message>
         <source>Status Bar</source>
-        <translation type="unfinished">Barra d&apos;estat</translation>
+        <translation>Barra d&apos;estat</translation>
     </message>
 </context>
 <context>
@@ -7694,55 +7717,55 @@ An entry of this profile overrides a matching included entry.</source>
     <name>ListEditButtons</name>
     <message>
         <source>Add</source>
-        <translation type="unfinished"></translation>
+        <translation>Afegeix</translation>
     </message>
     <message>
         <source>Remove</source>
-        <translation type="unfinished">Trau</translation>
+        <translation>Trau</translation>
     </message>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Copia</translation>
+        <translation>Copia</translation>
     </message>
     <message>
         <source>Move up</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou amunt</translation>
     </message>
     <message>
         <source>Move down</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou avall</translation>
     </message>
     <message>
         <source>Clear</source>
-        <translation type="unfinished">Neteja</translation>
+        <translation>Esborra</translation>
     </message>
     <message>
         <source>Add a new entry.</source>
-        <translation type="unfinished"></translation>
+        <translation>Afegeix una entrada nova.</translation>
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Trau les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Duplicate the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplica les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou les entrades seleccionades cap amunt.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mou les entrades seleccionades cap avall.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
-        <translation type="unfinished">Esborra totes les entrades.</translation>
+        <translation>Esborra totes les entrades.</translation>
     </message>
     <message>
         <source>Select an entry first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Primer, seleccioneu almenys una entrada.</translation>
     </message>
     <message>
         <source>Included entries are read-only. Change them in the parent profile, or copy them to this profile first.</source>
@@ -7770,11 +7793,11 @@ An entry of this profile overrides a matching included entry.</source>
     </message>
     <message>
         <source>Hidden entries are kept.</source>
-        <translation type="unfinished"></translation>
+        <translation>Es mantenen les entrades amagades.</translation>
     </message>
     <message>
         <source>Included entries are kept.</source>
-        <translation type="unfinished"></translation>
+        <translation>Es mantenen les entrades incloses.</translation>
     </message>
 </context>
 <context>
@@ -8439,9 +8462,30 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
         <source>Clear output</source>
         <translation>Neteja la sortida</translation>
     </message>
+    <message numerus="yes">
+        <source>Are you sure you want to remove %Ln breakpoint(s)?</source>
+        <translation type="vanished">
+            <numerusform>Esteu segur que voleu traure el punt d&apos;interrupció?</numerusform>
+            <numerusform>Esteu segur que voleu traure els %Ln punts d&apos;interrupció?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Are you sure you want to remove %Ln watch(es)?</source>
+        <translation type="vanished">
+            <numerusform>Esteu segur que voleu traure el punt de vigilància?</numerusform>
+            <numerusform>Esteu segur que voleu traure els %Ln punts de vigilància?</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Type: %1</source>
         <translation>Tipus: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>There are unsaved changes in %Ln open file(s).</source>
+        <translation type="vanished">
+            <numerusform>Hi ha canvis sense desar en %Ln fitxer obert.</numerusform>
+            <numerusform>Hi ha canvis sense desar en %Ln fitxers oberts.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Remove All Breakpoints</source>
@@ -8545,7 +8589,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Disabled (preferences)</source>
-        <translation type="unfinished"></translation>
+        <translation>Desactivat (preferències)</translation>
     </message>
     <message>
         <source>Disabled</source>
@@ -8789,7 +8833,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source> %1 Displayed: %2 (%3%)</source>
-        <translation> %1 de visualitzats: %2 (%3%)</translation>
+        <translation> %1 de visualitzats: %2 (%3 %)</translation>
     </message>
     <message>
         <source>Manage Profiles…</source>
@@ -8918,20 +8962,20 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source> %1 Selected: %2 (%3%)</source>
-        <translation> %1 de seleccionats: %2 (%3%)</translation>
+        <translation> %1 de seleccionats: %2 (%3 %)</translation>
     </message>
     <message>
         <source> %1 Marked: %2 (%3%)</source>
         <oldsource> %1 Dropped: %2</oldsource>
-        <translation> %1 de marcats: %2 (%3%)</translation>
+        <translation> %1 de marcats: %2 (%3 %)</translation>
     </message>
     <message>
         <source> %1 Dropped: %2 (%3%)</source>
-        <translation> %1 de descartats: %2 (%3%)</translation>
+        <translation> %1 de descartats: %2 (%3 %)</translation>
     </message>
     <message>
         <source> %1 Ignored: %2 (%3%)</source>
-        <translation> %1 d&apos;ignorats: %2 (%3%)</translation>
+        <translation> %1 d&apos;ignorats: %2 (%3 %)</translation>
     </message>
     <message>
         <source> %1 Comments: %2</source>
@@ -9031,7 +9075,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Appearance</source>
-        <translation type="unfinished">Aparença</translation>
+        <translation>Aparença</translation>
     </message>
     <message>
         <source>Checking this will save the size, position, and maximized state of the main window.</source>
@@ -9987,7 +10031,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <name>PacketListProxyModel</name>
     <message>
         <source>Column</source>
-        <translation type="unfinished"></translation>
+        <translation>Columna</translation>
     </message>
     <message>
         <source>%1 can only be sorted with %2 or fewer visible rows; increase cache size in Layout preferences</source>
@@ -9995,11 +10039,11 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Sorting &quot;%1&quot;…</source>
-        <translation type="unfinished"></translation>
+        <translation>S&apos;ordena «%1»…</translation>
     </message>
     <message>
         <source>Sorting …</source>
-        <translation type="unfinished"></translation>
+        <translation>S&apos;ordena…</translation>
     </message>
 </context>
 <context>
@@ -10682,19 +10726,19 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Show preference pages</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra les pàgines de preferències</translation>
     </message>
     <message>
         <source>Pages</source>
-        <translation type="unfinished"></translation>
+        <translation>Pàgines</translation>
     </message>
     <message>
         <source>Current preference page</source>
-        <translation type="unfinished"></translation>
+        <translation>Pàgina de preferències actual</translation>
     </message>
     <message>
         <source>Advanced</source>
-        <translation type="unfinished">Avançat</translation>
+        <translation>Avançat</translation>
     </message>
     <message>
         <source>Search:</source>
@@ -10744,7 +10788,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Theme</source>
-        <translation type="unfinished">Tema</translation>
+        <translation>Tema</translation>
     </message>
     <message>
         <source>Welcome Page</source>
@@ -10772,7 +10816,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Fonts</source>
-        <translation type="unfinished"></translation>
+        <translation>Font</translation>
     </message>
 </context>
 <context>
@@ -10838,7 +10882,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Search profiles…</source>
-        <translation type="unfinished"></translation>
+        <translation>Cerca un perfil…</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Delete this profile. System provided profiles cannot be deleted. The Default profile is reset instead.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -10846,7 +10890,7 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Duplicate this profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplica aquest perfil.</translation>
     </message>
     <message>
         <source>The number of packets or events to check for automatic profile switching.</source>
@@ -10916,35 +10960,35 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     </message>
     <message>
         <source>Duplicate</source>
-        <translation type="unfinished"></translation>
+        <translation>Duplica</translation>
     </message>
     <message>
         <source>Reset</source>
-        <translation type="unfinished">Restableix</translation>
+        <translation>Restableix</translation>
     </message>
     <message>
         <source>Delete</source>
-        <translation type="unfinished">Esborra</translation>
+        <translation>Esborra</translation>
     </message>
     <message>
         <source>Restore</source>
-        <translation type="unfinished"></translation>
+        <translation>Restaura</translation>
     </message>
     <message>
         <source>Import</source>
-        <translation type="unfinished">Importa</translation>
+        <translation>Importa</translation>
     </message>
     <message>
         <source>Export</source>
-        <translation type="unfinished">Exporta</translation>
+        <translation>Exporta</translation>
     </message>
     <message>
         <source>Show in Finder</source>
-        <translation type="unfinished">Mostra al cercador</translation>
+        <translation>Mostra al cercador</translation>
     </message>
     <message>
         <source>Show in Folder</source>
-        <translation type="unfinished">Mostra a la carpeta</translation>
+        <translation>Mostra a la carpeta</translation>
     </message>
     <message>
         <source>Exporting profiles</source>
@@ -10957,6 +11001,20 @@ en un punt d&apos;interrupció existent, commuta el seu estat entre actiu i desa
     <message>
         <source>Select zip file for export</source>
         <translation>Tria el fitxer zip a exportar</translation>
+    </message>
+    <message numerus="yes">
+        <source>… %Ln selected personal profile(s)</source>
+        <translation type="vanished">
+            <numerusform>… %Ln perfil personal seleccionat</numerusform>
+            <numerusform>… %Ln perfils personals seleccionats</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln selected personal profile(s)</source>
+        <translation type="vanished">
+            <numerusform>%Ln perfil personal seleccionat</numerusform>
+            <numerusform>%Ln perfils personals seleccionats</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%Ln profile(s) exported</source>
@@ -14428,11 +14486,11 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>Not found</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">No trobat</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished">%1 de %2</translation>
+        <translation>%1 de %2</translation>
     </message>
     <message>
         <source>Find in Packet supports string and regular expression search only.</source>
@@ -15087,19 +15145,19 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <name>StatTableExporter</name>
     <message>
         <source>Save Statistics As…</source>
-        <translation type="unfinished"></translation>
+        <translation>Desa les estadístiques com a…</translation>
     </message>
     <message>
         <source>Plain text file (*.txt);;Comma separated values (*.csv);;XML document (*.xml);;YAML document (*.yaml)</source>
-        <translation type="unfinished"></translation>
+        <translation>Fitxer de text net (*.txt);;Valors separats per comes (*.csv);;Document XML (*.xml);;Document YAML (*.yaml)</translation>
     </message>
     <message>
         <source>Plain text file (*.txt)</source>
-        <translation type="unfinished"></translation>
+        <translation>Fitxer de text net (*.txt)</translation>
     </message>
     <message>
         <source>Error saving file %1</source>
-        <translation type="unfinished"></translation>
+        <translation>S&apos;ha produït un error mentre es desava el fitxer %1</translation>
     </message>
 </context>
 <context>
@@ -15125,7 +15183,7 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>Encapsulation:</source>
-        <translation type="unfinished"></translation>
+        <translation>Encapsulació:</translation>
     </message>
     <message>
         <source>Strip Headers</source>
@@ -15919,11 +15977,11 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <name>TaggingRulesDialog</name>
     <message>
         <source>Dialog</source>
-        <translation type="unfinished">Diàleg</translation>
+        <translation>Diàleg</translation>
     </message>
     <message>
         <source>Follow Link:</source>
-        <translation type="unfinished"></translation>
+        <translation>Segueix l&apos;enllaç:</translation>
     </message>
     <message>
         <source>How to open a tag link in the packet list.</source>
@@ -15935,15 +15993,15 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>Click</source>
-        <translation type="unfinished"></translation>
+        <translation>Clic</translation>
     </message>
     <message>
         <source>Right-click only</source>
-        <translation type="unfinished"></translation>
+        <translation>Només amb clic dret</translation>
     </message>
     <message>
         <source>Emoji Size:</source>
-        <translation type="unfinished"></translation>
+        <translation>Mida de l&apos;emoji:</translation>
     </message>
     <message>
         <source>Emoji size as a percentage of the row height. Does not affect text tag labels or the separator character.</source>
@@ -15951,31 +16009,31 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>100%</source>
-        <translation type="unfinished"></translation>
+        <translation>100 %</translation>
     </message>
     <message>
         <source>90%</source>
-        <translation type="unfinished">90&#xa0;%</translation>
+        <translation>90 %</translation>
     </message>
     <message>
         <source>80%</source>
-        <translation type="unfinished">80&#xa0;%</translation>
+        <translation>80 %</translation>
     </message>
     <message>
         <source>70%</source>
-        <translation type="unfinished"></translation>
+        <translation>70 %</translation>
     </message>
     <message>
         <source>60%</source>
-        <translation type="unfinished"></translation>
+        <translation>60 %</translation>
     </message>
     <message>
         <source>50%</source>
-        <translation type="unfinished"></translation>
+        <translation>50 %</translation>
     </message>
     <message>
         <source>Separator:</source>
-        <translation type="unfinished"></translation>
+        <translation>Separador:</translation>
     </message>
     <message>
         <source>Single character shown between tags when more than one rule matches. Leave empty for none.</source>
@@ -16023,7 +16081,7 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>Import…</source>
-        <translation type="unfinished">Importa…</translation>
+        <translation>Importa…</translation>
     </message>
     <message>
         <source>Select a file and add its rules to the end of the list.</source>
@@ -16031,11 +16089,11 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     </message>
     <message>
         <source>Export…</source>
-        <translation type="unfinished">Exporta…</translation>
+        <translation>Exporta…</translation>
     </message>
     <message>
         <source>Save rules to a file.</source>
-        <translation type="unfinished"></translation>
+        <translation>Desa les regles en un fitxer.</translation>
     </message>
     <message>
         <source>Copy tagging rules from another profile.</source>
@@ -16062,27 +16120,27 @@ Es reiniciaran tots els scripts Lua i pot afectar a l&apos;anàlisi de la captur
     <name>TaggingRulesModel</name>
     <message>
         <source>Name</source>
-        <translation type="unfinished">Nom</translation>
+        <translation>Nom</translation>
     </message>
     <message>
         <source>Filter</source>
-        <translation type="unfinished">Filtre</translation>
+        <translation>Filtre</translation>
     </message>
     <message>
         <source>Tag</source>
-        <translation type="unfinished"></translation>
+        <translation>Etiqueta:</translation>
     </message>
     <message>
         <source>Link</source>
-        <translation type="unfinished"></translation>
+        <translation>Enllaç</translation>
     </message>
     <message>
         <source>Comment</source>
-        <translation type="unfinished">Comentari</translation>
+        <translation>Comentari</translation>
     </message>
     <message>
         <source>New tagging rule</source>
-        <translation type="unfinished"></translation>
+        <translation>Regla d&apos;etiquetatge nova</translation>
     </message>
 </context>
 <context>
@@ -16182,27 +16240,27 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     <name>ThemeColorEditor</name>
     <message>
         <source>Filter colors</source>
-        <translation type="unfinished"></translation>
+        <translation>Colors de filtre</translation>
     </message>
     <message>
         <source>Changed only</source>
-        <translation type="unfinished"></translation>
+        <translation>Només modificats</translation>
     </message>
     <message>
         <source>Color</source>
-        <translation type="unfinished">Color</translation>
+        <translation>Color</translation>
     </message>
     <message>
         <source>Value (Light)</source>
-        <translation type="unfinished"></translation>
+        <translation>Valor (clar)</translation>
     </message>
     <message>
         <source>State</source>
-        <translation type="unfinished">Estat</translation>
+        <translation>Estat</translation>
     </message>
     <message>
         <source>Light</source>
-        <translation type="unfinished">Clar</translation>
+        <translation>Clar</translation>
     </message>
     <message>
         <source>Choose...</source>
@@ -16214,7 +16272,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Dark</source>
-        <translation type="unfinished">Fosc</translation>
+        <translation>Fosc</translation>
     </message>
     <message>
         <source>Use Auto</source>
@@ -16222,11 +16280,11 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Add Color</source>
-        <translation type="unfinished"></translation>
+        <translation>Afegeix un color</translation>
     </message>
     <message>
         <source>Remove Color</source>
-        <translation type="unfinished"></translation>
+        <translation>Trau un color</translation>
     </message>
     <message>
         <source>Graph color cycle. No backfill from the default theme.</source>
@@ -16246,19 +16304,19 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Value (Dark)</source>
-        <translation type="unfinished"></translation>
+        <translation>Valor (fosc)</translation>
     </message>
     <message>
         <source>edited</source>
-        <translation type="unfinished"></translation>
+        <translation>editat</translation>
     </message>
     <message>
         <source>changed</source>
-        <translation type="unfinished"></translation>
+        <translation>canviat</translation>
     </message>
     <message>
         <source>required</source>
-        <translation type="unfinished"></translation>
+        <translation>obligatori</translation>
     </message>
     <message>
         <source>Derived, read-only. Source: %1. Not stored in theme files.</source>
@@ -16298,11 +16356,11 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Go to %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Vés a %1</translation>
     </message>
     <message>
         <source>Also uses %1</source>
-        <translation type="unfinished"></translation>
+        <translation>També fa servir %1</translation>
     </message>
     <message>
         <source>Revert Color</source>
@@ -16524,7 +16582,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Themes</source>
-        <translation type="unfinished"></translation>
+        <translation>Temes</translation>
     </message>
     <message>
         <source>Bundled themes cannot be modified. Changes are saved as a new personal theme.</source>
@@ -16532,31 +16590,31 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>New…</source>
-        <translation type="unfinished">Nou…</translation>
+        <translation>Nou…</translation>
     </message>
     <message>
         <source>Copy…</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia…</translation>
     </message>
     <message>
         <source>Rename…</source>
-        <translation type="unfinished"></translation>
+        <translation>Reanomena…</translation>
     </message>
     <message>
         <source>Delete</source>
-        <translation type="unfinished">Esborra</translation>
+        <translation>Esborra</translation>
     </message>
     <message>
         <source>Import…</source>
-        <translation type="unfinished">Importa…</translation>
+        <translation>Importa…</translation>
     </message>
     <message>
         <source>Export…</source>
-        <translation type="unfinished">Exporta…</translation>
+        <translation>Exporta…</translation>
     </message>
     <message>
         <source>Personal themes folder:</source>
-        <translation type="unfinished"></translation>
+        <translation>Carpeta de temes personals:</translation>
     </message>
     <message>
         <source>Open the folder in the file manager</source>
@@ -16564,27 +16622,27 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Name:</source>
-        <translation type="unfinished">Nom:</translation>
+        <translation>Nom:</translation>
     </message>
     <message>
         <source>Author:</source>
-        <translation type="unfinished">Autor:</translation>
+        <translation>Autor:</translation>
     </message>
     <message>
         <source>Description:</source>
-        <translation type="unfinished">Descripció:</translation>
+        <translation>Descripció:</translation>
     </message>
     <message>
         <source>Appearance:</source>
-        <translation type="unfinished"></translation>
+        <translation>Aparença</translation>
     </message>
     <message>
         <source>Light</source>
-        <translation type="unfinished">Clar</translation>
+        <translation>Clar</translation>
     </message>
     <message>
         <source>Dark</source>
-        <translation type="unfinished">Fosc</translation>
+        <translation>Fosc</translation>
     </message>
     <message>
         <source>side to edit and preview</source>
@@ -16592,11 +16650,11 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Colors</source>
-        <translation type="unfinished"></translation>
+        <translation>Colors</translation>
     </message>
     <message>
         <source>Fonts</source>
-        <translation type="unfinished"></translation>
+        <translation>Fonts</translation>
     </message>
     <message>
         <source>Default values use the platform fonts and are not written to the file, so the theme stays portable.</source>
@@ -16604,19 +16662,19 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Family:</source>
-        <translation type="unfinished"></translation>
+        <translation>Família:</translation>
     </message>
     <message>
         <source>Size:</source>
-        <translation type="unfinished">Mida:</translation>
+        <translation>Mida:</translation>
     </message>
     <message>
         <source>Sample:</source>
-        <translation type="unfinished"></translation>
+        <translation>Mostra:</translation>
     </message>
     <message>
         <source>Packets: 9 · Displayed: 9 (100.0%)</source>
-        <translation type="unfinished"></translation>
+        <translation>Paquets: 9 · Mostrats: 9 (100.0 %)</translation>
     </message>
     <message>
         <source>Example GIF query packets have jumbo window sizes 0123456789</source>
@@ -16760,7 +16818,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>%1 (not installed)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">%1 (no instal·lada)</translation>
     </message>
     <message>
         <source>Default</source>
@@ -16780,7 +16838,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Monospace font</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Font monoespaiada</translation>
     </message>
     <message>
         <source>Saved file</source>
@@ -16902,7 +16960,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Delete the theme &quot;%1&quot;?</source>
-        <translation type="unfinished"></translation>
+        <translation>Voleu esborrar el tema «%1»?</translation>
     </message>
     <message>
         <source>The file %1 is removed. This cannot be undone.</source>
@@ -16914,35 +16972,35 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Theme files (*.jsonc *.json)</source>
-        <translation type="unfinished"></translation>
+        <translation>Fitxers de tema (*.jsonc, *.json)</translation>
     </message>
     <message>
         <source>The file is larger than 1 MiB.</source>
-        <translation type="unfinished"></translation>
+        <translation>El fitxer té més d&apos;1 MiB.</translation>
     </message>
     <message>
         <source>The file could not be read: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>El fitxer no s&apos;ha pogut llegir: %1</translation>
     </message>
     <message>
         <source>The file is not a theme.</source>
-        <translation type="unfinished"></translation>
+        <translation>El fitxer no és un tema.</translation>
     </message>
     <message>
         <source>Imported.</source>
-        <translation type="unfinished"></translation>
+        <translation>S&apos;ha importat.</translation>
     </message>
     <message>
         <source>Imported with 1 note.</source>
-        <translation type="unfinished"></translation>
+        <translation>S&apos;ha importat amb 1 nota.</translation>
     </message>
     <message>
         <source>Imported with %1 notes.</source>
-        <translation type="unfinished"></translation>
+        <translation>S&apos;ha importat amb %1 notes.</translation>
     </message>
     <message>
         <source>Export Theme</source>
-        <translation type="unfinished"></translation>
+        <translation>Exporta el tema</translation>
     </message>
     <message>
         <source>The theme could not be exported to %1: %2</source>
@@ -16960,33 +17018,33 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     <name>ThemeLuaCodePreview</name>
     <message>
         <source>Save Image As…</source>
-        <translation type="unfinished">Desa la imatge com a…</translation>
+        <translation>Desa la imatge com a…</translation>
     </message>
 </context>
 <context>
     <name>ThemeManager</name>
     <message>
         <source>Theme &quot;%1&quot; not found.</source>
-        <translation type="unfinished"></translation>
+        <translation>No s&apos;ha pogut trobar el tema «%1».</translation>
     </message>
 </context>
 <context>
     <name>ThemeNameDialog</name>
     <message>
         <source>Copy of:</source>
-        <translation type="unfinished"></translation>
+        <translation>Còpia de:</translation>
     </message>
     <message>
         <source>Name:</source>
-        <translation type="unfinished">Nom:</translation>
+        <translation>Nom:</translation>
     </message>
     <message>
         <source>File name:</source>
-        <translation type="unfinished"></translation>
+        <translation>Nom del fitxer:</translation>
     </message>
     <message>
         <source>Folder:</source>
-        <translation type="unfinished"></translation>
+        <translation>Carpeta:</translation>
     </message>
     <message>
         <source>The file name is made from the name. A name already used by a bundled or personal theme gets a number appended.</source>
@@ -16997,7 +17055,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     <name>ThemeParser</name>
     <message>
         <source>Could not open &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>«%1» no s&apos;ha pogut obrir.</translation>
     </message>
     <message>
         <source>Line %1, column %2: %3</source>
@@ -17013,7 +17071,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Line %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Línia %1: %2</translation>
     </message>
     <message>
         <source>%1.%2: &quot;%3&quot; is not a color.</source>
@@ -17040,31 +17098,31 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     <name>ThemePreviewPick</name>
     <message>
         <source>Link text</source>
-        <translation type="unfinished"></translation>
+        <translation>Text d&apos;enllaç</translation>
     </message>
     <message>
         <source>Text</source>
-        <translation type="unfinished"></translation>
+        <translation>Text</translation>
     </message>
     <message>
         <source>Border</source>
-        <translation type="unfinished"></translation>
+        <translation>Vora</translation>
     </message>
     <message>
         <source>Background</source>
-        <translation type="unfinished">Fons</translation>
+        <translation>Fons</translation>
     </message>
     <message>
         <source>Save Theme Preview</source>
-        <translation type="unfinished"></translation>
+        <translation>Desa la previsualització del tema</translation>
     </message>
     <message>
         <source>PNG Image (*.png)</source>
-        <translation type="unfinished">Imatge PNG (*.png)</translation>
+        <translation>Imatge PNG (*.png)</translation>
     </message>
     <message>
         <source>Could not write the image to &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
+        <translation>No s&apos;ha pogut escriure la imatge a «%1».</translation>
     </message>
 </context>
 <context>
@@ -17126,23 +17184,23 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     <name>ThemeTokenHandler</name>
     <message>
         <source>accent.info at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.info amb una opacitat del 40 %</translation>
     </message>
     <message>
         <source>accent.success at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success amb una opacitat del 40 %</translation>
     </message>
     <message>
         <source>accent.warning at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.warning amb una opacitat del 40 %</translation>
     </message>
     <message>
         <source>accent.error at 40% opacity</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.error amb una opacitat del 40 %</translation>
     </message>
     <message>
         <source>black or white on expert.comment</source>
-        <translation type="unfinished"></translation>
+        <translation>blanc o negre a expert.comment</translation>
     </message>
     <message>
         <source>palette.base 30% toward brand.primary</source>
@@ -17218,7 +17276,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>palette.base</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.base</translation>
     </message>
     <message>
         <source>palette.text 50% toward palette.base, lifted to the large text ratio on filter.busy</source>
@@ -17226,23 +17284,23 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>accent.info</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.info</translation>
     </message>
     <message>
         <source>accent.success</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.success</translation>
     </message>
     <message>
         <source>accent.warning</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.warning</translation>
     </message>
     <message>
         <source>accent.error</source>
-        <translation type="unfinished"></translation>
+        <translation>accent.error</translation>
     </message>
     <message>
         <source>palette.mid</source>
-        <translation type="unfinished"></translation>
+        <translation>palette.mid</translation>
     </message>
     <message>
         <source>fixed code editor default</source>
@@ -17457,31 +17515,31 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Open</source>
-        <translation type="unfinished">Obre</translation>
+        <translation>Obre</translation>
     </message>
     <message>
         <source>Capture</source>
-        <translation type="unfinished">Captura</translation>
+        <translation>Captura</translation>
     </message>
     <message>
         <source>…using this filter:</source>
-        <translation type="unfinished">…amb aquest filtre:</translation>
+        <translation>…amb aquest filtre:</translation>
     </message>
     <message>
         <source>tcp port 443</source>
-        <translation type="unfinished"></translation>
+        <translation>tcp port 443</translation>
     </message>
     <message>
         <source>5 interfaces</source>
-        <translation type="unfinished"></translation>
+        <translation>5 interfícies</translation>
     </message>
     <message>
         <source>Update available: %1 &lt;b&gt;&lt;span style=&quot;color:%2&quot;&gt;%3&lt;/span&gt;&lt;/b&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>Actualització disponible: %1 &lt;b&gt;&lt;span style=&quot;color:%2&quot;&gt;%3&lt;/span&gt;&lt;/b&gt;</translation>
     </message>
     <message>
         <source>Save Image As…</source>
-        <translation type="unfinished">Desa la imatge com a…</translation>
+        <translation>Desa la imatge com a…</translation>
     </message>
 </context>
 <context>
@@ -17692,11 +17750,11 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>View text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Vista de text</translation>
     </message>
     <message>
         <source>Window text.</source>
-        <translation type="unfinished"></translation>
+        <translation>Finestra de text</translation>
     </message>
     <message>
         <source>Alternate rows in lists and tables.</source>
@@ -17950,7 +18008,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Trau les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Copy the selected entries.</source>
@@ -17958,11 +18016,11 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Mou les entrades seleccionades cap amunt.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Mou les entrades seleccionades cap avall.</translation>
     </message>
     <message>
         <source>Clear all entries.</source>
@@ -17993,7 +18051,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Remove the selected entries.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Trau les entrades seleccionades.</translation>
     </message>
     <message>
         <source>Copy the selected entries.</source>
@@ -18001,11 +18059,11 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Move the selected entries up.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Mou les entrades seleccionades cap amunt.</translation>
     </message>
     <message>
         <source>Move the selected entries down.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Mou les entrades seleccionades cap avall.</translation>
     </message>
     <message>
         <source>Unknown User Accessible Table</source>
@@ -18407,7 +18465,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>General</source>
-        <translation type="unfinished">General</translation>
+        <translation>General</translation>
     </message>
     <message>
         <source>Show the Open and Capture sections next to each other when the window is wide enough, otherwise stacked.</source>
@@ -18455,7 +18513,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Learn</source>
-        <translation type="unfinished">Aprèn</translation>
+        <translation>Aprèn</translation>
     </message>
     <message>
         <source>Show Learn section in sidebar</source>
@@ -19828,7 +19886,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Discord</source>
-        <translation type="unfinished"></translation>
+        <translation>Discord</translation>
     </message>
     <message>
         <source>First Packet in Conversation</source>
@@ -20386,7 +20444,7 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     </message>
     <message>
         <source>Appearance Mode</source>
-        <translation type="unfinished"></translation>
+        <translation>Mode d&apos;aparença</translation>
     </message>
     <message>
         <source>Switch between the System, Light and Dark appearance modes</source>
@@ -20847,6 +20905,14 @@ Preferències → Protocols → TCP per a fer servir aquesta taula.</translation
     <message>
         <source>No Keys</source>
         <translation>Sense claus</translation>
+    </message>
+    <message numerus="yes">
+        <source>Export SSL Session Keys (%Ln key(s))</source>
+        <oldsource>Export SSL Session Keys (%1 key%2</oldsource>
+        <translation type="vanished">
+            <numerusform>Exporta la clau de sessió SSL (%Ln clau)</numerusform>
+            <numerusform>Exporta les claus de sessió SSL (%Ln claus)</numerusform>
+        </translation>
     </message>
     <message>
         <source>Raw data (*.bin *.dat *.raw);;All Files (</source>

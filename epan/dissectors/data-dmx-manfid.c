@@ -11,7 +11,7 @@
 #include "data-dmx-manfid.h"
 
 /*
- * ESTA codes download date: 2026-12-20
+ * ESTA codes download date: 2026-12-27
  */
 static const value_string dmx_esta_manfid_vals[] = {
   { 0x0000, "ESTA / PLASA" },
@@ -649,6 +649,7 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x07D4, "Sense Solutions" },
   { 0x07D5, "PHIDA Stage Equipment Co., Ltd" },
   { 0x07D6, "Lite Puter Enterprise Co., Ltd." },
+  { 0x07D8, "StageKraft" },
   { 0x07DA, "Flytech s.r.l." },
   { 0x07DB, "Foshan Yihe Technology Co., Ltd" },
   { 0x07DC, "EVLight (Guangzhou) Co.,Ltd." },
@@ -1163,9 +1164,11 @@ static const value_string dmx_esta_manfid_vals[] = {
   { 0x1298, "Agora International" },
   { 0x12B0, "Novoshine Semiconductor Technology Co., Ltd." },
   { 0x12B2, "Federico Strumia" },
+  { 0x12C4, "Appotronics Corporation Limited" },
   { 0x12DA, "Newlab S.r.l." },
   { 0x12E0, "Luxlight Skandinavien AB" },
   { 0x12EA, "Kolberg Percussion GmbH" },
+  { 0x12F0, "Lumiartecnia Internacional" },
   { 0x12F4, "Stage Services Ltd." },
   { 0x12FA, "Hollywood Rentals LLC" },
   { 0x12FE, "City Design S.p.A." },
