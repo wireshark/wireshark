@@ -1089,12 +1089,14 @@ nstrace_set_start_time_ver(20)
 static bool nstrace_set_start_time(wtap *wth, int file_version, int *err,
                                        char **err_info)
 {
-    if (file_version == NSPM_SIGNATURE_1_0)
+    switch (file_version) {
+    case NSPM_SIGNATURE_1_0:
         return nstrace_set_start_time_v10(wth, err, err_info);
-    else if (file_version == NSPM_SIGNATURE_2_0)
+    case NSPM_SIGNATURE_2_0:
+    case NSPM_SIGNATURE_3_0:
+    case NSPM_SIGNATURE_3_5:
         return nstrace_set_start_time_v20(wth, err, err_info);
-    else if (file_version == NSPM_SIGNATURE_3_0)
-        return nstrace_set_start_time_v20(wth, err, err_info);
+    }
     return false;
 }
 
