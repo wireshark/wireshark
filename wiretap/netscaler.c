@@ -1854,6 +1854,12 @@ static bool nstrace_seek_read_v10(wtap *wth, int64_t seek_off,
     {
         GENERATE_CASE_FULL(rec,10,100)
         GENERATE_CASE_PART(rec,10,100)
+        default:
+            /* This should not happen, because we should only be called with
+             * the offset of a known record found in the sequential read. */
+            *err = WTAP_ERR_INTERNAL;
+            *err_info = g_strdup("nstrace: unknown record type");
+            return false;
     }
 
 #undef GENERATE_CASE_FULL
@@ -1982,6 +1988,12 @@ static bool nstrace_seek_read_v20(wtap *wth, int64_t seek_off,
         GENERATE_CASE_PART_V25(rec,25,205)
         GENERATE_CASE_FULL_V25(rec,26,206)
         GENERATE_CASE_PART_V25(rec,26,206)
+        default:
+            /* This should not happen, because we should only be called with
+             * the offset of a known record found in the sequential read. */
+            *err = WTAP_ERR_INTERNAL;
+            *err_info = g_strdup("nstrace: unknown record type");
+            return false;
     }
 
 #undef GENERATE_CASE_FULL
@@ -2100,6 +2112,12 @@ static bool nstrace_seek_read_v30(wtap *wth, int64_t seek_off,
                 rec->ts.nsecs = (uint32_t)(poltrace_time % 1000000000);
                 break;
             }
+            default:
+                /* This should not happen, because we should only be called with
+                 * the offset of a known record found in the sequential read. */
+                *err = WTAP_ERR_INTERNAL;
+                *err_info = g_strdup("nstrace: unknown record type");
+                return false;
         }
 
     return true;
