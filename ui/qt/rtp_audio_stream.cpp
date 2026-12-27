@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#define WS_LOG_DOMAIN LOG_DOMAIN_QTUI
 #include "rtp_audio_stream.h"
 
 #ifdef QT_MULTIMEDIA_LIB
@@ -23,6 +24,7 @@
 #include <ui/tap-rtp-common.h>
 
 #include <wsutil/nstime.h>
+#include <wsutil/wslog.h>
 
 #include <ui/qt/utils/rtp_audio_routing_filter.h>
 #include <ui/qt/utils/rtp_audio_file.h>
@@ -234,6 +236,13 @@ quint32 RtpAudioStream::calculateAudioOutRate(QAudioDeviceInfo out_device, unsig
 #else
         out_rate = out_device.nearestFormat(format).sampleRate();
 #endif
+        if (out_rate == 0) {
+            // Qt leaves the preferred format empty when it can't query the
+            // device (e.g. IAudioClient::Activate or GetMixFormat fails on
+            // Windows). Resampling to 0 Hz fails, so keep the stream's rate
+            // and let opening the audio sink report the problem.
+            out_rate = sample_rate;
+        }
     } else {
         if ((requested_out_rate != 0) &&
             (requested_out_rate != sample_rate)
@@ -450,7 +459,14 @@ void RtpAudioStream::decodeAudio(QAudioDeviceInfo out_device)
             }
             if (!audio_resampler) {
                 audio_resampler_input_rate = sample_rate;
-                audio_resampler = speex_resampler_init(1, sample_rate, audio_out_rate_, 10, NULL);
+                int err = RESAMPLER_ERR_SUCCESS;
+                audio_resampler = speex_resampler_init(1, sample_rate, audio_out_rate_, 10, &err);
+                if (!audio_resampler) {
+                    ws_warning("Can't resample from %u to %u Hz: %s", sample_rate, audio_out_rate_, speex_resampler_strerror(err));
+                    // The rest of the stream can't be resampled either.
+                    g_free(decode_buff);
+                    break;
+                }
                 RTP_STREAM_DEBUG("Started resampling from %u to (out) %u Hz.", sample_rate, audio_out_rate_);
             }
             speex_resampler_process_int(audio_resampler, 0, decode_buff, &in_len, resample_buff, &out_len);
@@ -478,6 +494,15 @@ void RtpAudioStream::decodeAudio(QAudioDeviceInfo out_device)
 #define VISUAL_BUFF_BYTES (SAMPLE_BYTES * VISUAL_BUFF_LEN)
 void RtpAudioStream::decodeVisual()
 {
+    packet_timestamps_.clear();
+    visual_samples_.clear();
+    max_sample_val_ = 1;
+
+    if (audio_out_rate_ == 0 || !visual_resampler_) {
+        // Nothing was decoded.
+        return;
+    }
+
     spx_uint32_t read_len = 0;
     int32_t read_buff_bytes = VISUAL_BUFF_BYTES;
     SAMPLE *read_buff = (SAMPLE *) g_malloc(read_buff_bytes);
@@ -490,10 +515,6 @@ void RtpAudioStream::decodeVisual()
 
     speex_resampler_reset_mem(visual_resampler_);
     speex_resampler_set_rate(visual_resampler_, audio_out_rate_, visual_sample_rate_);
-
-    packet_timestamps_.clear();
-    visual_samples_.clear();
-    max_sample_val_ = 1;
 
     // Skip silence at begin of the stream
     audio_file_->setFrameReadStage(prepend_samples_);
