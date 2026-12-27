@@ -25,6 +25,9 @@ If you or your organization would like to contribute or become a sponsor, please
 
 The following changes have been made since version 5.0.0:
 
+* On Windows, the in-application updater hangs on versions 5.0.0 and 5.0.1
+  (wsbuglink:21903[]). Download a new release package and update manually.
+
 * EAPOL-MKA (MACsec Key Agreement) gained a Connectivity Associations
   analysis view, available from menu:Statistics[EAPOL-MKA > Connectivity
   Associations] and from TShark with *-z mka,ca*. It groups traffic by
