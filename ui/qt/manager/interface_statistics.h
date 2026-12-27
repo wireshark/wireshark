@@ -134,6 +134,17 @@ public slots:
     void resumeSampling();
 
     /**
+     * @brief Stops sampling for good and waits for dumpcap to exit.
+     *
+     * Unlike stop() and pauseSampling(), this blocks until the dumpcap -S
+     * process is gone, and start() and resumeSampling() do nothing afterwards.
+     * Use it before the application shuts down for a software update: dumpcap
+     * holds a "Wireshark is running" mutex, which makes the Windows installer
+     * refuse to run.
+     */
+    void stopForShutdown();
+
+    /**
      * @brief Sets the sampling interval and forwards it to the worker.
      * @param intervalMsec Interval in milliseconds; values < 1 are ignored.
      */
@@ -227,6 +238,7 @@ private:
     int updateIntervalMsec_;                  /**< Sampling interval mirror. */
     bool running_;                            /**< True between start() and stop(). */
     bool paused_;                             /**< True while suspended. */
+    bool shut_down_;                          /**< True after stopForShutdown(); never restart. */
     bool warned_no_interfaces_;               /**< True if already warned about no valid interfaces. */
 };
 

@@ -35,6 +35,7 @@
 #include "funnel_statistics.h"
 #include "main_application.h"
 #include "manager/interface_list_manager.h"
+#include "manager/interface_statistics.h"
 #include "packet_list.h"
 #include "utils/profile_switcher.h"
 #include "utils/qt_ui_utils.h"
@@ -77,6 +78,12 @@ MainWindow::MainWindow(QWidget *parent) :
             // going to launch another dialog, but maybe we'll change that.
             QString before_what(tr(" before updating"));
             if (tryClosingCaptureFile(before_what, Update)) {
+                // The dumpcap -S process behind the interface sparklines holds
+                // its own "Wireshark is running" mutex, and the installer
+                // can't replace dumpcap.exe while it runs.
+                if (interface_list_manager_ && interface_list_manager_->statistics()) {
+                    interface_list_manager_->statistics()->stopForShutdown();
+                }
                 #ifdef _WIN32
                     close_app_running_mutex();
                 #endif
