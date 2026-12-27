@@ -78,6 +78,7 @@ extern "C" {
 #define NO_PORT2_FORCE 0x04
 #define CONVERSATION_TEMPLATE 0x08
 #define NO_PORTS 0x010
+/* 0x8000 is used internally to mark deinterlaced conversations. */
 
 /**
  * Flags to pass to "find_conversation()" to indicate that addresses and/or
