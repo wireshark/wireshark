@@ -1473,7 +1473,8 @@ QAudioSink *RtpPlayerDialog::getSilenceAudioOutput()
     // Must match rtp_media.h.
     format.setSampleFormat(QAudioFormat::Int16);
     format.setChannelCount(1);
-    if (!cur_out_device.isFormatSupported(format)) {
+    // The preferred format is empty if Qt couldn't query the device.
+    if (!cur_out_device.isFormatSupported(format) && cur_out_device.preferredFormat().isValid()) {
         format = cur_out_device.preferredFormat();
     }
 
@@ -1933,7 +1934,10 @@ void RtpPlayerDialog::fillAudioRateMenu()
     QAudioDevice cur_out_device = getCurrentDeviceInfo();
     QSet<int>sample_rates;
     if (!cur_out_device.isNull()) {
-       sample_rates.insert(cur_out_device.preferredFormat().sampleRate());
+       // 0 if Qt couldn't query the device.
+       if (cur_out_device.preferredFormat().sampleRate() > 0) {
+           sample_rates.insert(cur_out_device.preferredFormat().sampleRate());
+       }
        // Add 8000 if supported
        if ((cur_out_device.minimumSampleRate() <= 8000) &&
            (8000 <= cur_out_device.maximumSampleRate())
