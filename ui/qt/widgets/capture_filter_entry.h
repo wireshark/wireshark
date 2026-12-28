@@ -66,7 +66,7 @@ protected:
     void updateTranslations() override;
 
 private:
-    void updatePlaceholderText();
+    void updatePlaceholderText() override;
     void updateStatus(SyntaxState state);
 
     bool conflict_; /**< Whether there are conflicting filters for different interfaces */

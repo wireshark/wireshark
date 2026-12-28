@@ -90,6 +90,8 @@ public:
      */
     void setAppliedExpression(const QString &expression);
 
+    QString appliedExpression() const { return applied_expression_; }
+
     /** @brief True when the apply action is present (explicit-apply mode). */
     bool isApplyActionVisible() const { return apply_visible_; }
 
@@ -175,6 +177,7 @@ protected:
     virtual void updateTranslations();
 
 private:
+    virtual void updatePlaceholderText(); /**< Update the placeholder text. Called when the applied expression or the translation is changed. The default implementation does nothing. */
     void rebuildBookmarkEntries(); /**< Refresh the dynamic bookmark section. */
     void populateHistoryMenu();    /**< (Re)fill the recent-list popup on show. */
     void updateClearVisible();     /**< Clear button visible iff text non-empty or a filter is applied. */

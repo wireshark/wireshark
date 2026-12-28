@@ -81,11 +81,9 @@ DisplayFilterEntry::DisplayFilterEntry(QWidget *parent) :
 
     // Generic base signals -> display vocabulary.
     connect(this, &FilterExpressionEdit::applied, this, [this](const QString &expr) {
-        last_applied_ = expr;
         emit filterPackets(expr, true);
     });
     connect(this, &FilterExpressionEdit::cleared, this, [this]() {
-        last_applied_.clear();
         setAppliedExpression(QString());
         emit filterPackets(QString(), true);
     });
@@ -158,11 +156,19 @@ bool DisplayFilterEntry::checkDisplayFilter()
 
 void DisplayFilterEntry::displayFilterSuccess(bool success)
 {
-    // After a successful apply the field already matches the active filter; the
-    // base re-enables the apply action on the next edit or state change.
-    if (success)
-        last_applied_ = text();
     setAppliedExpression(success ? text() : QString());
+}
+
+void DisplayFilterEntry::updatePlaceholderText()
+{
+    // The placeholder shows only while the field is empty, so it is the one
+    // place that shows the filter in effect after the text is erased.
+    if (appliedExpression().isEmpty()) {
+        setPlaceholderText(tr("Apply a display filter %1 <%2/>")
+                               .arg(UTF8_HORIZONTAL_ELLIPSIS).arg(DEFAULT_MODIFIER));
+    } else {
+        setPlaceholderText(tr("Current filter: %1").arg(appliedExpression()));
+    }
 }
 
 void DisplayFilterEntry::updateStatus(SyntaxState state)
@@ -312,8 +318,7 @@ void DisplayFilterEntry::updateTranslations()
                           tr("Manage Display Filters"),
                           tr("Filter Button Preferences…"));
 
-    setPlaceholderText(tr("Apply a display filter %1 <%2/>")
-                           .arg(UTF8_HORIZONTAL_ELLIPSIS).arg(DEFAULT_MODIFIER));
+    updatePlaceholderText();
     updateButtonTranslations();
 }
 

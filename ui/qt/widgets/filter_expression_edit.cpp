@@ -483,6 +483,7 @@ void FilterExpressionEdit::setAppliedExpression(const QString &expression)
     applied_expression_ = expression;
     updateClearVisible();
     updateApplyEnabled();
+    updatePlaceholderText();
 }
 
 void FilterExpressionEdit::updateApplyEnabled()
@@ -604,7 +605,12 @@ void FilterExpressionEdit::updateTranslations()
                           tr("Remove this filter"),
                           tr("Manage Saved Filters"),
                           tr("Filter Button Preferences…"));
+    updatePlaceholderText();
     updateButtonTranslations();
+}
+
+void FilterExpressionEdit::updatePlaceholderText()
+{
 }
 
 void FilterExpressionEdit::changeEvent(QEvent *event)

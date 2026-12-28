@@ -85,8 +85,8 @@ private:
     void updateStatus(SyntaxState state);
     void createFilterTextDropMenu(QDropEvent *event, bool prepare, QString filterText = QString());
     void displayFilterExpression();
-
-    QString last_applied_; /**< Text of the last successfully applied filter. */
+    /** @brief Shows the applied filter, if any, as the placeholder text. */
+    void updatePlaceholderText() override;
 };
 
 #endif // DISPLAY_FILTER_ENTRY_H
