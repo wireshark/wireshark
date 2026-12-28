@@ -1466,10 +1466,10 @@ dissect_mms_Unsigned32(bool implicit_tag _U_, tvbuff_t *tvb _U_, unsigned offset
                 }
                 /* The invokeID can be reused, so keep the transaction of this frame for later passes */
                 if (mms_trans) {
-                    p_add_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, (uint8_t)this_idx, mms_trans);
+                    p_add_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, this_idx, mms_trans);
                 }
             } else {
-                mms_trans=(mms_transaction_t *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, (uint8_t)this_idx);
+                mms_trans=(mms_transaction_t *)p_get_proto_data(wmem_file_scope(), actx->pinfo, proto_mms, this_idx);
                 if (mms_trans) {
                     /* The request info is derived while dissecting; use a copy so that later
                        passes do not change the transaction shared by the request and response */
