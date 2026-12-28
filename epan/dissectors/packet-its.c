@@ -593,6 +593,9 @@ static int hf_its_ItineraryPath_item;             /* ReferencePosition */
 static int hf_its_protocolVersion;                /* ProtocolVersion */
 static int hf_its_messageId;                      /* MessageId */
 static int hf_its_stationId;                      /* StationId */
+static int hf_its_serviceProviderId;              /* ProviderId */
+static int hf_its_iviIdentificationNumber;        /* IviIdentificationNumber */
+static int hf_its_IvimReferences_item;            /* IvimReference */
 static int hf_its_transversalPosition;            /* LanePosition */
 static int hf_its_laneType;                       /* LaneType */
 static int hf_its_simplelanePosition;             /* LanePosition */
@@ -610,12 +613,18 @@ static int hf_its_LowerTriangularPositiveSemidefiniteMatrices_item;  /* LowerTri
 static int hf_its_componentsIncludedIntheMatrix;  /* MatrixIncludedComponents */
 static int hf_its_matrix;                         /* LowerTriangularPositiveSemidefiniteMatrixColumns */
 static int hf_its_LowerTriangularPositiveSemidefiniteMatrixColumns_item;  /* CorrelationColumn */
+static int hf_its_MapemConfiguration_item;        /* MapemElementReference */
 static int hf_its_mapReference;                   /* MapReference */
+static int hf_its_laneIds;                        /* MapemLaneList */
+static int hf_its_connectionIds;                  /* MapemConnectionList */
+static int hf_its_MapemLaneList_item;             /* Identifier1B */
+static int hf_its_MapemConnectionList_item;       /* Identifier1B */
 static int hf_its_laneId;                         /* Identifier1B */
 static int hf_its_connectionId;                   /* Identifier1B */
 static int hf_its_longitudinalLanePosition;       /* LongitudinalLanePosition */
 static int hf_its_roadsegment;                    /* RoadSegmentReferenceId */
 static int hf_its_intersection;                   /* IntersectionReferenceId */
+static int hf_its_MapReferences_item;             /* MapReference */
 static int hf_its_mantissa;                       /* INTEGER_1_100 */
 static int hf_its_exponent_01;                    /* INTEGER_M5_2 */
 static int hf_its_totalMsgNo;                     /* CardinalNumber3b */
@@ -638,6 +647,10 @@ static int hf_its_objectClass;                    /* ObjectClass */
 static int hf_its_confidence_05;                  /* ConfidenceLevel */
 static int hf_its_value_04;                       /* ObjectDimensionValue */
 static int hf_its_confidence_06;                  /* ObjectDimensionConfidence */
+static int hf_its_lanePositionBased_01;           /* SEQUENCE_SIZE_1_4_OF_LanePositionOptions */
+static int hf_its_lanePositionBased_item;         /* LanePositionOptions */
+static int hf_its_mapBased_01;                    /* SEQUENCE_SIZE_1_4_OF_MapPosition */
+static int hf_its_mapBased_item;                  /* MapPosition */
 static int hf_its_unknown;                        /* NULL */
 static int hf_its_unlimitedOccupancy;             /* NULL */
 static int hf_its_onlyWhileCharging;              /* NULL */
@@ -657,6 +670,8 @@ static int hf_its_Path_item;                      /* PathPoint */
 static int hf_its_deltaTimeHighPrecision;         /* DeltaTimeTenthOfSecond */
 static int hf_its_deltaTimeBigRange;              /* DeltaTimeTenSeconds */
 static int hf_its_deltaTimeMidRange;              /* DeltaTimeSecond */
+static int hf_its_pointOfEventZone;               /* INTEGER_1_23 */
+static int hf_its_path;                           /* Path */
 static int hf_its_PathHistory_item;               /* PathPoint */
 static int hf_its_PathPredicted_item;             /* PathPointPredicted */
 static int hf_its_pathPredicted;                  /* PathPredicted */
@@ -669,6 +684,7 @@ static int hf_its_horizontalPositionConfidence;   /* PosConfidenceEllipse */
 static int hf_its_pathDeltaTime_01;               /* PathDeltaTimeChoice */
 static int hf_its_symmetricAreaOffset;            /* StandardLength9b */
 static int hf_its_asymmetricAreaOffset;           /* StandardLength9b */
+static int hf_its_PathReferences_item;            /* PathId */
 static int hf_its_pedalPositionValue;             /* PedalPositionValue */
 static int hf_its_objectId;                       /* Identifier2B */
 static int hf_its_measurementDeltaTime;           /* DeltaTimeMilliSecondSigned */
@@ -702,6 +718,8 @@ static int hf_its_protectedZoneType;              /* ProtectedZoneType */
 static int hf_its_protectedZoneRadius;            /* ProtectedZoneRadius */
 static int hf_its_protectedZoneId;                /* ProtectedZoneId */
 static int hf_its_ProtectedCommunicationZonesRSU_item;  /* ProtectedCommunicationZone */
+static int hf_its_countryCode;                    /* CountryCode */
+static int hf_its_providerIdentifier;             /* IssuerIdentifier */
 static int hf_its_ptActivationType;               /* PtActivationType */
 static int hf_its_ptActivationData;               /* PtActivationData */
 static int hf_its_range;                          /* StandardLength12b */
@@ -720,6 +738,18 @@ static int hf_its_semiBreadth;                    /* StandardLength12b */
 static int hf_its_positionConfidenceEllipse;      /* PosConfidenceEllipse */
 static int hf_its_positionConfidenceEllipse_01;   /* PositionConfidenceEllipse */
 static int hf_its_RestrictedTypes_item;           /* StationType */
+static int hf_its_roadSectionDefinition;          /* RoadSectionDefinition */
+static int hf_its_roadType;                       /* RoadType */
+static int hf_its_laneConfiguration;              /* BasicLaneConfiguration */
+static int hf_its_mapemConfiguration;             /* MapemConfiguration */
+static int hf_its_RoadConfigurationSectionList_item;  /* RoadConfigurationSection */
+static int hf_its_startingPointSection;           /* GeoPosition */
+static int hf_its_lengthOfSection;                /* StandardLength2B */
+static int hf_its_endingPointSection;             /* GeoPosition */
+static int hf_its_connectedPaths;                 /* PathReferences */
+static int hf_its_includedPaths;                  /* PathReferences */
+static int hf_its_isEventZoneIncluded;            /* BOOLEAN */
+static int hf_its_isEventZoneConnected;           /* BOOLEAN */
 static int hf_its_subjectStation;                 /* StationId */
 static int hf_its_safeDistanceIndicator;          /* SafeDistanceIndicator */
 static int hf_its_timeToCollision;                /* DeltaTimeTenthOfSecond */
@@ -739,6 +769,7 @@ static int hf_its_lossProbability;                /* StabilityLossProbability */
 static int hf_its_steeringWheelAngleValue;        /* SteeringWheelAngleValue */
 static int hf_its_steeringWheelAngleConfidence;   /* SteeringWheelAngleConfidence */
 static int hf_its_Traces_item;                    /* Path */
+static int hf_its_TracesExtended_item;            /* PathExtended */
 static int hf_its_oneSide;                        /* LanePositionAndType */
 static int hf_its_otherSide;                      /* LanePositionAndType */
 static int hf_its_hitchPointOffset;               /* StandardLength1B */
@@ -2028,7 +2059,7 @@ static int hf_denm_referenceTime;                 /* TimestampIts */
 static int hf_denm_termination;                   /* Termination */
 static int hf_denm_eventPosition;                 /* ReferencePosition */
 static int hf_denm_awarenessDistance;             /* StandardLength3b */
-static int hf_denm_awarenessTrafficDirection;     /* TrafficDirection */
+static int hf_denm_trafficDirection;              /* TrafficDirection */
 static int hf_denm_validityDuration;              /* DeltaTimeSecond */
 static int hf_denm_transmissionInterval;          /* DeltaTimeMilliSecondPositive */
 static int hf_denm_stationType;                   /* StationType */
@@ -2036,10 +2067,18 @@ static int hf_denm_informationQuality;            /* InformationQuality */
 static int hf_denm_eventType;                     /* CauseCodeV2 */
 static int hf_denm_linkedCause;                   /* CauseCodeV2 */
 static int hf_denm_eventZone;                     /* EventZone */
+static int hf_denm_linkedDenms;                   /* ActionIdList */
+static int hf_denm_eventEnd;                      /* Position1d */
 static int hf_denm_eventSpeed;                    /* Speed */
 static int hf_denm_eventPositionHeading;          /* Wgs84Angle */
-static int hf_denm_traces;                        /* Traces */
+static int hf_denm_detectionZonesToEventPosition;  /* Traces */
 static int hf_denm_roadType;                      /* RoadType */
+static int hf_denm_lanePositions;                 /* GeneralizedLanePositions */
+static int hf_denm_occupiedLanes;                 /* OccupiedLanesWithConfidence */
+static int hf_denm_linkedIvims;                   /* IvimReferences */
+static int hf_denm_linkedMapems;                  /* MapReferences */
+static int hf_denm_detectionZonesToSpecifiedEventPoint;  /* TracesExtended */
+static int hf_denm_predictedPaths;                /* PathPredictedList */
 static int hf_denm_heightLonCarrLeft;             /* HeightLonCarr */
 static int hf_denm_heightLonCarrRight;            /* HeightLonCarr */
 static int hf_denm_posLonCarrLeft;                /* PosLonCarr */
@@ -2052,6 +2091,13 @@ static int hf_denm_posFrontAx;                    /* PosFrontAx */
 static int hf_denm_positionOfOccupants;           /* PositionOfOccupants */
 static int hf_denm_vehicleMass;                   /* VehicleMass */
 static int hf_denm_requestResponseIndication;     /* RequestResponseIndication */
+static int hf_denm_perceivedPreCrashObject;       /* PerceivedObject */
+static int hf_denm_objectStationId;               /* StationId */
+static int hf_denm_timeToCollision;               /* DeltaTimeMilliSecondPositive */
+static int hf_denm_impactSection;                 /* ObjectFace */
+static int hf_denm_estimatedBrakingDistance;      /* StandardLength12b */
+static int hf_denm_roadConfigurationConfidence;   /* MetaInformation */
+static int hf_denm_roadConfigurationSectionList;  /* RoadConfigurationSectionList */
 static int hf_denm_lightBarSirenInUse;            /* LightBarSirenInUse */
 static int hf_denm_closedLanes;                   /* ClosedLanes */
 static int hf_denm_restriction;                   /* RestrictedTypes */
@@ -2073,6 +2119,9 @@ static int hf_denm_externalTemperature;           /* Temperature */
 static int hf_denm_roadWorks;                     /* RoadWorksContainerExtended */
 static int hf_denm_positioningSolution;           /* PositioningSolutionType */
 static int hf_denm_stationaryVehicle;             /* StationaryVehicleContainer */
+static int hf_denm_roadConfiguration;             /* RoadConfigurationContainer */
+static int hf_denm_preCrash;                      /* PreCrashContainer */
+static int dummy_hf_denm_eag_field; /* never registered */
 
 /* --- Module TIS-TPG-Transactions-Descriptions --- --- ---                   */
 
@@ -2776,6 +2825,8 @@ static int ett_its_InterferenceManagementZones;
 static int ett_its_IntersectionReferenceId;
 static int ett_its_ItineraryPath;
 static int ett_its_ItsPduHeader;
+static int ett_its_IvimReference;
+static int ett_its_IvimReferences;
 static int ett_its_LanePositionAndType;
 static int ett_its_LanePositionOptions;
 static int ett_its_LanePositionWithLateralDetails;
@@ -2785,8 +2836,13 @@ static int ett_its_LongitudinalLanePosition;
 static int ett_its_LowerTriangularPositiveSemidefiniteMatrices;
 static int ett_its_LowerTriangularPositiveSemidefiniteMatrix;
 static int ett_its_LowerTriangularPositiveSemidefiniteMatrixColumns;
+static int ett_its_MapemConfiguration;
+static int ett_its_MapemElementReference;
+static int ett_its_MapemLaneList;
+static int ett_its_MapemConnectionList;
 static int ett_its_MapPosition;
 static int ett_its_MapReference;
+static int ett_its_MapReferences;
 static int ett_its_MessageRateHz;
 static int ett_its_MessageSegmentationInfo;
 static int ett_its_MetaInformation;
@@ -2796,16 +2852,21 @@ static int ett_its_ObjectClass;
 static int ett_its_ObjectClassDescription;
 static int ett_its_ObjectClassWithConfidence;
 static int ett_its_ObjectDimension;
+static int ett_its_OccupiedLanesWithConfidence;
+static int ett_its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions;
+static int ett_its_SEQUENCE_SIZE_1_4_OF_MapPosition;
 static int ett_its_ParkingOccupancyInfo;
 static int ett_its_ParkingSpaceStatus;
 static int ett_its_Path;
 static int ett_its_PathDeltaTimeChoice;
+static int ett_its_PathExtended;
 static int ett_its_PathHistory;
 static int ett_its_PathPredicted;
 static int ett_its_PathPredicted2;
 static int ett_its_PathPredictedList;
 static int ett_its_PathPoint;
 static int ett_its_PathPointPredicted;
+static int ett_its_PathReferences;
 static int ett_its_PedalStatus;
 static int ett_its_PerceivedObject;
 static int ett_its_PolygonalLine;
@@ -2815,6 +2876,7 @@ static int ett_its_PositionConfidenceEllipse;
 static int ett_its_PositionOfPillars;
 static int ett_its_ProtectedCommunicationZone;
 static int ett_its_ProtectedCommunicationZonesRSU;
+static int ett_its_ProviderId;
 static int ett_its_PtActivation;
 static int ett_its_RadialShape;
 static int ett_its_RadialShapes;
@@ -2824,6 +2886,9 @@ static int ett_its_RectangularShape;
 static int ett_its_ReferencePosition;
 static int ett_its_ReferencePositionWithConfidence;
 static int ett_its_RestrictedTypes;
+static int ett_its_RoadConfigurationSection;
+static int ett_its_RoadConfigurationSectionList;
+static int ett_its_RoadSectionDefinition;
 static int ett_its_RoadSegmentReferenceId;
 static int ett_its_SafeDistanceIndication;
 static int ett_its_SequenceOfCartesianPosition3d;
@@ -2835,6 +2900,7 @@ static int ett_its_Speed;
 static int ett_its_StabilityChangeIndication;
 static int ett_its_SteeringWheelAngle;
 static int ett_its_Traces;
+static int ett_its_TracesExtended;
 static int ett_its_TrafficIslandPosition;
 static int ett_its_TrailerData;
 static int ett_its_TrajectoryInterceptionIndication;
@@ -3255,6 +3321,8 @@ static int ett_denm_ManagementContainer;
 static int ett_denm_SituationContainer;
 static int ett_denm_LocationContainer;
 static int ett_denm_ImpactReductionContainer;
+static int ett_denm_PreCrashContainer;
+static int ett_denm_RoadConfigurationContainer;
 static int ett_denm_RoadWorksContainerExtended;
 static int ett_denm_StationaryVehicleContainer;
 static int ett_denm_AlacarteContainer;
@@ -4945,6 +5013,16 @@ dissect_its_Iso3833VehicleType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_
 
 
 static unsigned
+dissect_its_IssuerIdentifier(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 16383U, NULL, false);
+
+  return offset;
+}
+
+
+
+static unsigned
 dissect_its_IviIdentificationNumber(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
                                                             1U, 32767U, NULL, true);
@@ -5222,6 +5300,26 @@ dissect_its_ObjectDimensionConfidence(tvbuff_t *tvb _U_, uint32_t offset _U_, as
 }
 
 
+static const value_string its_ObjectFace_vals[] = {
+  {   0, "front" },
+  {   1, "sideLeftFront" },
+  {   2, "sideLeftBack" },
+  {   3, "sideRightFront" },
+  {   4, "sideRightBack" },
+  {   5, "back" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_its_ObjectFace(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_enumerated(tvb, offset, actx, tree, hf_index,
+                                     6, NULL, false, 0, NULL);
+
+  return offset;
+}
+
+
 
 static unsigned
 dissect_its_OpeningDaysHours(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
@@ -5314,6 +5412,35 @@ static unsigned
 dissect_its_PathDeltaTime(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
                                                             1U, 65535U, NULL, true);
+
+  return offset;
+}
+
+
+static const value_string its_PathId_vals[] = {
+  {   0, "noPath" },
+  {   1, "path1" },
+  {   2, "path2" },
+  {   3, "path3" },
+  {   4, "path4" },
+  {   5, "path5" },
+  {   6, "path6" },
+  {   7, "path7" },
+  {   8, "pathExtended1" },
+  {   9, "pathExtended2" },
+  {  10, "pathExtended3" },
+  {  11, "pathExtended4" },
+  {  12, "pathExtended5" },
+  {  13, "pathExtended6" },
+  {  14, "pathExtended7" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_its_PathId(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 14U, NULL, false);
 
   return offset;
 }
@@ -5446,6 +5573,22 @@ static unsigned
 dissect_its_PosFrontAx(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
                                                             1U, 20U, NULL, false);
+
+  return offset;
+}
+
+
+static const value_string its_Position1d_vals[] = {
+  { 8190, "outOfRange" },
+  { 8191, "unavailable" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_its_Position1d(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            -8190, 8191U, NULL, false);
 
   return offset;
 }
@@ -5999,6 +6142,16 @@ static unsigned
 dissect_its_StandardLength1B(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
                                                             0U, 255U, NULL, false);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_its_StandardLength2B(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 65535U, NULL, false);
 
   return offset;
 }
@@ -8573,6 +8726,50 @@ dissect_its_ItsPduHeader(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *act
 }
 
 
+static const per_sequence_t its_ProviderId_sequence[] = {
+  { &hf_its_countryCode     , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_anads_CountryCode },
+  { &hf_its_providerIdentifier, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_IssuerIdentifier },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_ProviderId(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_ProviderId, its_ProviderId_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_IvimReference_sequence[] = {
+  { &hf_its_serviceProviderId, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_ProviderId },
+  { &hf_its_iviIdentificationNumber, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_IviIdentificationNumber },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_IvimReference(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_IvimReference, its_IvimReference_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_IvimReferences_sequence_of[1] = {
+  { &hf_its_IvimReferences_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_IvimReference },
+};
+
+static unsigned
+dissect_its_IvimReferences(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_IvimReferences, its_IvimReferences_sequence_of,
+                                                  1, 8, true);
+
+  return offset;
+}
+
+
 static const per_sequence_t its_LateralAcceleration_sequence[] = {
   { &hf_its_lateralAccelerationValue, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_LateralAccelerationValue },
   { &hf_its_lateralAccelerationConfidence, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_AccelerationConfidence },
@@ -8641,6 +8838,78 @@ dissect_its_LowerTriangularPositiveSemidefiniteMatrices(tvbuff_t *tvb _U_, uint3
   offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
                                                   ett_its_LowerTriangularPositiveSemidefiniteMatrices, its_LowerTriangularPositiveSemidefiniteMatrices_sequence_of,
                                                   1, 4, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_MapemLaneList_sequence_of[1] = {
+  { &hf_its_MapemLaneList_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Identifier1B },
+};
+
+static unsigned
+dissect_its_MapemLaneList(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_MapemLaneList, its_MapemLaneList_sequence_of,
+                                                  1, 8, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_MapemConnectionList_sequence_of[1] = {
+  { &hf_its_MapemConnectionList_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Identifier1B },
+};
+
+static unsigned
+dissect_its_MapemConnectionList(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_MapemConnectionList, its_MapemConnectionList_sequence_of,
+                                                  1, 8, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_MapemElementReference_sequence[] = {
+  { &hf_its_mapReference    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_MapReference },
+  { &hf_its_laneIds         , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_MapemLaneList },
+  { &hf_its_connectionIds   , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_MapemConnectionList },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_MapemElementReference(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_MapemElementReference, its_MapemElementReference_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_MapemConfiguration_sequence_of[1] = {
+  { &hf_its_MapemConfiguration_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_MapemElementReference },
+};
+
+static unsigned
+dissect_its_MapemConfiguration(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_MapemConfiguration, its_MapemConfiguration_sequence_of,
+                                                  1, 16, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_MapReferences_sequence_of[1] = {
+  { &hf_its_MapReferences_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_MapReference },
+};
+
+static unsigned
+dissect_its_MapReferences(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_MapReferences, its_MapReferences_sequence_of,
+                                                  1, 8, true);
 
   return offset;
 }
@@ -8819,6 +9088,50 @@ dissect_its_ObjectDimension(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *
 }
 
 
+static const per_sequence_t its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions_sequence_of[1] = {
+  { &hf_its_lanePositionBased_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_LanePositionOptions },
+};
+
+static unsigned
+dissect_its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions, its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions_sequence_of,
+                                                  1, 4, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_SEQUENCE_SIZE_1_4_OF_MapPosition_sequence_of[1] = {
+  { &hf_its_mapBased_item   , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_MapPosition },
+};
+
+static unsigned
+dissect_its_SEQUENCE_SIZE_1_4_OF_MapPosition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_SEQUENCE_SIZE_1_4_OF_MapPosition, its_SEQUENCE_SIZE_1_4_OF_MapPosition_sequence_of,
+                                                  1, 4, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_OccupiedLanesWithConfidence_sequence[] = {
+  { &hf_its_lanePositionBased_01, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions },
+  { &hf_its_mapBased_01     , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_SEQUENCE_SIZE_1_4_OF_MapPosition },
+  { &hf_its_confidence_04   , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_MetaInformation },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_OccupiedLanesWithConfidence(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_OccupiedLanesWithConfidence, its_OccupiedLanesWithConfidence_sequence);
+
+  return offset;
+}
+
+
 
 static unsigned
 dissect_its_INTEGER(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
@@ -8959,6 +9272,31 @@ dissect_its_PathDeltaTimeChoice(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx
 }
 
 
+
+static unsigned
+dissect_its_INTEGER_1_23(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            1U, 23U, NULL, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_PathExtended_sequence[] = {
+  { &hf_its_pointOfEventZone, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_INTEGER_1_23 },
+  { &hf_its_path            , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Path },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_PathExtended(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_PathExtended, its_PathExtended_sequence);
+
+  return offset;
+}
+
+
 static const per_sequence_t its_PathHistory_sequence_of[1] = {
   { &hf_its_PathHistory_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_PathPoint },
 };
@@ -9033,6 +9371,20 @@ dissect_its_PathPredictedList(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t
   offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
                                                   ett_its_PathPredictedList, its_PathPredictedList_sequence_of,
                                                   1, 16, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_PathReferences_sequence_of[1] = {
+  { &hf_its_PathReferences_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_PathId },
+};
+
+static unsigned
+dissect_its_PathReferences(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_PathReferences, its_PathReferences_sequence_of,
+                                                  1, 14, false);
 
   return offset;
 }
@@ -9298,6 +9650,57 @@ dissect_its_RestrictedTypes(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *
 }
 
 
+static const per_sequence_t its_RoadSectionDefinition_sequence[] = {
+  { &hf_its_startingPointSection, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_GeoPosition },
+  { &hf_its_lengthOfSection , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_StandardLength2B },
+  { &hf_its_endingPointSection, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_GeoPosition },
+  { &hf_its_connectedPaths  , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_PathReferences },
+  { &hf_its_includedPaths   , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_PathReferences },
+  { &hf_its_isEventZoneIncluded, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_BOOLEAN },
+  { &hf_its_isEventZoneConnected, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_BOOLEAN },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_RoadSectionDefinition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_RoadSectionDefinition, its_RoadSectionDefinition_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_RoadConfigurationSection_sequence[] = {
+  { &hf_its_roadSectionDefinition, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_RoadSectionDefinition },
+  { &hf_its_roadType        , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_RoadType },
+  { &hf_its_laneConfiguration, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_BasicLaneConfiguration },
+  { &hf_its_mapemConfiguration, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_MapemConfiguration },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_RoadConfigurationSection(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_RoadConfigurationSection, its_RoadConfigurationSection_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_RoadConfigurationSectionList_sequence_of[1] = {
+  { &hf_its_RoadConfigurationSectionList_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_RoadConfigurationSection },
+};
+
+static unsigned
+dissect_its_RoadConfigurationSectionList(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_RoadConfigurationSectionList, its_RoadConfigurationSectionList_sequence_of,
+                                                  1, 8, true);
+
+  return offset;
+}
+
+
 static const per_sequence_t its_SafeDistanceIndication_sequence[] = {
   { &hf_its_subjectStation  , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_StationId },
   { &hf_its_safeDistanceIndicator, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_SafeDistanceIndicator },
@@ -9396,6 +9799,20 @@ static unsigned
 dissect_its_Traces(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
                                                   ett_its_Traces, its_Traces_sequence_of,
+                                                  1, 7, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_TracesExtended_sequence_of[1] = {
+  { &hf_its_TracesExtended_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_PathExtended },
+};
+
+static unsigned
+dissect_its_TracesExtended(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_TracesExtended, its_TracesExtended_sequence_of,
                                                   1, 7, false);
 
   return offset;
@@ -19916,7 +20333,7 @@ static const per_sequence_t denm_ManagementContainer_sequence[] = {
   { &hf_denm_termination    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_denm_Termination },
   { &hf_denm_eventPosition  , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_ReferencePosition },
   { &hf_denm_awarenessDistance, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_StandardLength3b },
-  { &hf_denm_awarenessTrafficDirection, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_TrafficDirection },
+  { &hf_denm_trafficDirection, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_TrafficDirection },
   { &hf_denm_validityDuration, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_DeltaTimeSecond },
   { &hf_denm_transmissionInterval, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_DeltaTimeMilliSecondPositive },
   { &hf_denm_stationType    , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_StationType },
@@ -19932,11 +20349,26 @@ dissect_denm_ManagementContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ct
 }
 
 
+static const per_sequence_t denm_SituationContainer_eag_1_sequence[] = {
+  { &hf_denm_linkedDenms    , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_ActionIdList },
+  { &hf_denm_eventEnd       , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_Position1d },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_denm_SituationContainer_eag_1(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_eag(tvb, offset, actx, tree, denm_SituationContainer_eag_1_sequence);
+
+  return offset;
+}
+
+
 static const per_sequence_t denm_SituationContainer_sequence[] = {
   { &hf_denm_informationQuality, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_InformationQuality },
   { &hf_denm_eventType      , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_CauseCodeV2 },
   { &hf_denm_linkedCause    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_CauseCodeV2 },
   { &hf_denm_eventZone      , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_EventZone },
+  { &dummy_hf_denm_eag_field, ASN1_NOT_EXTENSION_ROOT, ASN1_NOT_OPTIONAL, dissect_denm_SituationContainer_eag_1 },
   { NULL, 0, 0, NULL }
 };
 
@@ -19949,11 +20381,30 @@ dissect_denm_SituationContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx
 }
 
 
+static const per_sequence_t denm_LocationContainer_eag_1_sequence[] = {
+  { &hf_denm_lanePositions  , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_GeneralizedLanePositions },
+  { &hf_denm_occupiedLanes  , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_OccupiedLanesWithConfidence },
+  { &hf_denm_linkedIvims    , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_IvimReferences },
+  { &hf_denm_linkedMapems   , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_MapReferences },
+  { &hf_denm_detectionZonesToSpecifiedEventPoint, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_TracesExtended },
+  { &hf_denm_predictedPaths , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_PathPredictedList },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_denm_LocationContainer_eag_1(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_eag(tvb, offset, actx, tree, denm_LocationContainer_eag_1_sequence);
+
+  return offset;
+}
+
+
 static const per_sequence_t denm_LocationContainer_sequence[] = {
   { &hf_denm_eventSpeed     , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_Speed },
   { &hf_denm_eventPositionHeading, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_Wgs84Angle },
-  { &hf_denm_traces         , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_Traces },
+  { &hf_denm_detectionZonesToEventPosition, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_Traces },
   { &hf_denm_roadType       , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_RoadType },
+  { &dummy_hf_denm_eag_field, ASN1_NOT_EXTENSION_ROOT, ASN1_NOT_OPTIONAL, dissect_denm_LocationContainer_eag_1 },
   { NULL, 0, 0, NULL }
 };
 
@@ -20032,6 +20483,53 @@ dissect_denm_StationaryVehicleContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, 
 }
 
 
+static const per_sequence_t denm_RoadConfigurationContainer_sequence[] = {
+  { &hf_denm_roadConfigurationConfidence, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_MetaInformation },
+  { &hf_denm_roadConfigurationSectionList, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_RoadConfigurationSectionList },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_denm_RoadConfigurationContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_denm_RoadConfigurationContainer, denm_RoadConfigurationContainer_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t denm_PreCrashContainer_sequence[] = {
+  { &hf_denm_perceivedPreCrashObject, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_PerceivedObject },
+  { &hf_denm_objectStationId, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_StationId },
+  { &hf_denm_timeToCollision, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_DeltaTimeMilliSecondPositive },
+  { &hf_denm_impactSection  , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_ObjectFace },
+  { &hf_denm_estimatedBrakingDistance, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_StandardLength12b },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_denm_PreCrashContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_denm_PreCrashContainer, denm_PreCrashContainer_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t denm_AlacarteContainer_eag_1_sequence[] = {
+  { &hf_denm_roadConfiguration, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_denm_RoadConfigurationContainer },
+  { &hf_denm_preCrash       , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_denm_PreCrashContainer },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_denm_AlacarteContainer_eag_1(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_eag(tvb, offset, actx, tree, denm_AlacarteContainer_eag_1_sequence);
+
+  return offset;
+}
+
+
 static const per_sequence_t denm_AlacarteContainer_sequence[] = {
   { &hf_denm_lanePosition   , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_LanePosition },
   { &hf_denm_impactReduction, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_denm_ImpactReductionContainer },
@@ -20039,6 +20537,7 @@ static const per_sequence_t denm_AlacarteContainer_sequence[] = {
   { &hf_denm_roadWorks      , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_denm_RoadWorksContainerExtended },
   { &hf_denm_positioningSolution, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_PositioningSolutionType },
   { &hf_denm_stationaryVehicle, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_denm_StationaryVehicleContainer },
+  { &dummy_hf_denm_eag_field, ASN1_NOT_EXTENSION_ROOT, ASN1_NOT_OPTIONAL, dissect_denm_AlacarteContainer_eag_1 },
   { NULL, 0, 0, NULL }
 };
 
@@ -26988,6 +27487,18 @@ void proto_register_its(void)
       { "stationId", "its.stationId",
         FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }},
+    { &hf_its_serviceProviderId,
+      { "serviceProviderId", "its.serviceProviderId_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "ProviderId", HFILL }},
+    { &hf_its_iviIdentificationNumber,
+      { "iviIdentificationNumber", "its.iviIdentificationNumber",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_IvimReferences_item,
+      { "IvimReference", "its.IvimReference_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
     { &hf_its_transversalPosition,
       { "transversalPosition", "its.transversalPosition",
         FT_INT32, BASE_DEC, VALS(its_LanePosition_vals), 0,
@@ -27056,9 +27567,29 @@ void proto_register_its(void)
       { "CorrelationColumn", "its.CorrelationColumn",
         FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }},
+    { &hf_its_MapemConfiguration_item,
+      { "MapemElementReference", "its.MapemElementReference_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
     { &hf_its_mapReference,
       { "mapReference", "its.mapReference",
         FT_UINT32, BASE_DEC, VALS(its_MapReference_vals), 0,
+        NULL, HFILL }},
+    { &hf_its_laneIds,
+      { "laneIds", "its.laneIds",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "MapemLaneList", HFILL }},
+    { &hf_its_connectionIds,
+      { "connectionIds", "its.connectionIds",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "MapemConnectionList", HFILL }},
+    { &hf_its_MapemLaneList_item,
+      { "Identifier1B", "its.Identifier1B",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_MapemConnectionList_item,
+      { "Identifier1B", "its.Identifier1B",
+        FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }},
     { &hf_its_laneId,
       { "laneId", "its.laneId",
@@ -27080,6 +27611,10 @@ void proto_register_its(void)
       { "intersection", "its.intersection_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "IntersectionReferenceId", HFILL }},
+    { &hf_its_MapReferences_item,
+      { "MapReference", "its.MapReference",
+        FT_UINT32, BASE_DEC, VALS(its_MapReference_vals), 0,
+        NULL, HFILL }},
     { &hf_its_mantissa,
       { "mantissa", "its.mantissa",
         FT_UINT32, BASE_DEC, NULL, 0,
@@ -27168,6 +27703,22 @@ void proto_register_its(void)
       { "confidence", "its.confidence",
         FT_UINT32, BASE_CUSTOM, CF_FUNC(cpm_object_dimension_confidence_fmt), 0,
         "ObjectDimensionConfidence", HFILL }},
+    { &hf_its_lanePositionBased_01,
+      { "lanePositionBased", "its.lanePositionBased",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4_OF_LanePositionOptions", HFILL }},
+    { &hf_its_lanePositionBased_item,
+      { "LanePositionOptions", "its.LanePositionOptions",
+        FT_UINT32, BASE_DEC, VALS(its_LanePositionOptions_vals), 0,
+        NULL, HFILL }},
+    { &hf_its_mapBased_01,
+      { "mapBased", "its.mapBased",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4_OF_MapPosition", HFILL }},
+    { &hf_its_mapBased_item,
+      { "MapPosition", "its.MapPosition_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
     { &hf_its_unknown,
       { "unknown", "its.unknown_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -27244,6 +27795,14 @@ void proto_register_its(void)
       { "deltaTimeMidRange", "its.deltaTimeMidRange",
         FT_UINT32, BASE_DEC, NULL, 0,
         "DeltaTimeSecond", HFILL }},
+    { &hf_its_pointOfEventZone,
+      { "pointOfEventZone", "its.pointOfEventZone",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "INTEGER_1_23", HFILL }},
+    { &hf_its_path,
+      { "path", "its.path",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
     { &hf_its_PathHistory_item,
       { "PathPoint", "its.PathPoint_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -27292,6 +27851,10 @@ void proto_register_its(void)
       { "asymmetricAreaOffset", "its.asymmetricAreaOffset",
         FT_UINT32, BASE_DEC, NULL, 0,
         "StandardLength9b", HFILL }},
+    { &hf_its_PathReferences_item,
+      { "PathId", "its.PathId",
+        FT_UINT32, BASE_DEC, VALS(its_PathId_vals), 0,
+        NULL, HFILL }},
     { &hf_its_pedalPositionValue,
       { "pedalPositionValue", "its.pedalPositionValue",
         FT_UINT32, BASE_DEC, VALS(its_PedalPositionValue_vals), 0,
@@ -27424,6 +27987,14 @@ void proto_register_its(void)
       { "ProtectedCommunicationZone", "its.ProtectedCommunicationZone_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
+    { &hf_its_countryCode,
+      { "countryCode", "its.countryCode",
+        FT_BYTES, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_providerIdentifier,
+      { "providerIdentifier", "its.providerIdentifier",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "IssuerIdentifier", HFILL }},
     { &hf_its_ptActivationType,
       { "ptActivationType", "its.ptActivationType",
         FT_UINT32, BASE_DEC, VALS(its_PtActivationType_vals), 0,
@@ -27496,6 +28067,54 @@ void proto_register_its(void)
       { "StationType", "its.StationType",
         FT_UINT32, BASE_DEC, VALS(its_TrafficParticipantType_vals), 0,
         NULL, HFILL }},
+    { &hf_its_roadSectionDefinition,
+      { "roadSectionDefinition", "its.roadSectionDefinition_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_roadType,
+      { "roadType", "its.roadType",
+        FT_UINT32, BASE_DEC, VALS(its_RoadType_vals), 0,
+        NULL, HFILL }},
+    { &hf_its_laneConfiguration,
+      { "laneConfiguration", "its.laneConfiguration",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "BasicLaneConfiguration", HFILL }},
+    { &hf_its_mapemConfiguration,
+      { "mapemConfiguration", "its.mapemConfiguration",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_RoadConfigurationSectionList_item,
+      { "RoadConfigurationSection", "its.RoadConfigurationSection_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_startingPointSection,
+      { "startingPointSection", "its.startingPointSection_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "GeoPosition", HFILL }},
+    { &hf_its_lengthOfSection,
+      { "lengthOfSection", "its.lengthOfSection",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "StandardLength2B", HFILL }},
+    { &hf_its_endingPointSection,
+      { "endingPointSection", "its.endingPointSection_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "GeoPosition", HFILL }},
+    { &hf_its_connectedPaths,
+      { "connectedPaths", "its.connectedPaths",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "PathReferences", HFILL }},
+    { &hf_its_includedPaths,
+      { "includedPaths", "its.includedPaths",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "PathReferences", HFILL }},
+    { &hf_its_isEventZoneIncluded,
+      { "isEventZoneIncluded", "its.isEventZoneIncluded",
+        FT_BOOLEAN, BASE_NONE, NULL, 0,
+        "BOOLEAN", HFILL }},
+    { &hf_its_isEventZoneConnected,
+      { "isEventZoneConnected", "its.isEventZoneConnected",
+        FT_BOOLEAN, BASE_NONE, NULL, 0,
+        "BOOLEAN", HFILL }},
     { &hf_its_subjectStation,
       { "subjectStation", "its.subjectStation",
         FT_UINT32, BASE_DEC, NULL, 0,
@@ -27571,6 +28190,10 @@ void proto_register_its(void)
     { &hf_its_Traces_item,
       { "Path", "its.Path",
         FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_TracesExtended_item,
+      { "PathExtended", "its.PathExtended_element",
+        FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
     { &hf_its_oneSide,
       { "oneSide", "its.oneSide_element",
@@ -32618,10 +33241,10 @@ void proto_register_its(void)
       { "awarenessDistance", "denm.awarenessDistance",
         FT_UINT32, BASE_DEC, VALS(its_StandardLength3b_vals), 0,
         "StandardLength3b", HFILL }},
-    { &hf_denm_awarenessTrafficDirection,
-      { "awarenessTrafficDirection", "denm.awarenessTrafficDirection",
+    { &hf_denm_trafficDirection,
+      { "trafficDirection", "denm.trafficDirection",
         FT_UINT32, BASE_DEC, VALS(its_TrafficDirection_vals), 0,
-        "TrafficDirection", HFILL }},
+        NULL, HFILL }},
     { &hf_denm_validityDuration,
       { "validityDuration", "denm.validityDuration",
         FT_UINT32, BASE_DEC, NULL, 0,
@@ -32650,6 +33273,14 @@ void proto_register_its(void)
       { "eventZone", "denm.eventZone",
         FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }},
+    { &hf_denm_linkedDenms,
+      { "linkedDenms", "denm.linkedDenms",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "ActionIdList", HFILL }},
+    { &hf_denm_eventEnd,
+      { "eventEnd", "denm.eventEnd",
+        FT_INT32, BASE_DEC, VALS(its_Position1d_vals), 0,
+        "Position1d", HFILL }},
     { &hf_denm_eventSpeed,
       { "eventSpeed", "denm.eventSpeed_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -32658,14 +33289,38 @@ void proto_register_its(void)
       { "eventPositionHeading", "denm.eventPositionHeading_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "Wgs84Angle", HFILL }},
-    { &hf_denm_traces,
-      { "traces", "denm.traces",
+    { &hf_denm_detectionZonesToEventPosition,
+      { "detectionZonesToEventPosition", "denm.detectionZonesToEventPosition",
         FT_UINT32, BASE_DEC, NULL, 0,
-        NULL, HFILL }},
+        "Traces", HFILL }},
     { &hf_denm_roadType,
       { "roadType", "denm.roadType",
         FT_UINT32, BASE_DEC, VALS(its_RoadType_vals), 0,
         NULL, HFILL }},
+    { &hf_denm_lanePositions,
+      { "lanePositions", "denm.lanePositions",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "GeneralizedLanePositions", HFILL }},
+    { &hf_denm_occupiedLanes,
+      { "occupiedLanes", "denm.occupiedLanes_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "OccupiedLanesWithConfidence", HFILL }},
+    { &hf_denm_linkedIvims,
+      { "linkedIvims", "denm.linkedIvims",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "IvimReferences", HFILL }},
+    { &hf_denm_linkedMapems,
+      { "linkedMapems", "denm.linkedMapems",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "MapReferences", HFILL }},
+    { &hf_denm_detectionZonesToSpecifiedEventPoint,
+      { "detectionZonesToSpecifiedEventPoint", "denm.detectionZonesToSpecifiedEventPoint",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "TracesExtended", HFILL }},
+    { &hf_denm_predictedPaths,
+      { "predictedPaths", "denm.predictedPaths",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "PathPredictedList", HFILL }},
     { &hf_denm_heightLonCarrLeft,
       { "heightLonCarrLeft", "denm.heightLonCarrLeft",
         FT_UINT32, BASE_DEC, VALS(its_HeightLonCarr_vals), 0,
@@ -32713,6 +33368,34 @@ void proto_register_its(void)
     { &hf_denm_requestResponseIndication,
       { "requestResponseIndication", "denm.requestResponseIndication",
         FT_UINT32, BASE_DEC, VALS(its_RequestResponseIndication_vals), 0,
+        NULL, HFILL }},
+    { &hf_denm_perceivedPreCrashObject,
+      { "perceivedPreCrashObject", "denm.perceivedPreCrashObject_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "PerceivedObject", HFILL }},
+    { &hf_denm_objectStationId,
+      { "objectStationId", "denm.objectStationId",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "StationId", HFILL }},
+    { &hf_denm_timeToCollision,
+      { "timeToCollision", "denm.timeToCollision",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "DeltaTimeMilliSecondPositive", HFILL }},
+    { &hf_denm_impactSection,
+      { "impactSection", "denm.impactSection",
+        FT_UINT32, BASE_DEC, VALS(its_ObjectFace_vals), 0,
+        "ObjectFace", HFILL }},
+    { &hf_denm_estimatedBrakingDistance,
+      { "estimatedBrakingDistance", "denm.estimatedBrakingDistance",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "StandardLength12b", HFILL }},
+    { &hf_denm_roadConfigurationConfidence,
+      { "roadConfigurationConfidence", "denm.roadConfigurationConfidence_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "MetaInformation", HFILL }},
+    { &hf_denm_roadConfigurationSectionList,
+      { "roadConfigurationSectionList", "denm.roadConfigurationSectionList",
+        FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }},
     { &hf_denm_lightBarSirenInUse,
       { "lightBarSirenInUse", "denm.lightBarSirenInUse",
@@ -32798,6 +33481,14 @@ void proto_register_its(void)
       { "stationaryVehicle", "denm.stationaryVehicle_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "StationaryVehicleContainer", HFILL }},
+    { &hf_denm_roadConfiguration,
+      { "roadConfiguration", "denm.roadConfiguration_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "RoadConfigurationContainer", HFILL }},
+    { &hf_denm_preCrash,
+      { "preCrash", "denm.preCrash_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "PreCrashContainer", HFILL }},
 
 /* --- Module TIS-TPG-Transactions-Descriptions --- --- ---                   */
 
@@ -35326,6 +36017,8 @@ void proto_register_its(void)
     &ett_its_IntersectionReferenceId,
     &ett_its_ItineraryPath,
     &ett_its_ItsPduHeader,
+    &ett_its_IvimReference,
+    &ett_its_IvimReferences,
     &ett_its_LanePositionAndType,
     &ett_its_LanePositionOptions,
     &ett_its_LanePositionWithLateralDetails,
@@ -35335,8 +36028,13 @@ void proto_register_its(void)
     &ett_its_LowerTriangularPositiveSemidefiniteMatrices,
     &ett_its_LowerTriangularPositiveSemidefiniteMatrix,
     &ett_its_LowerTriangularPositiveSemidefiniteMatrixColumns,
+    &ett_its_MapemConfiguration,
+    &ett_its_MapemElementReference,
+    &ett_its_MapemLaneList,
+    &ett_its_MapemConnectionList,
     &ett_its_MapPosition,
     &ett_its_MapReference,
+    &ett_its_MapReferences,
     &ett_its_MessageRateHz,
     &ett_its_MessageSegmentationInfo,
     &ett_its_MetaInformation,
@@ -35346,16 +36044,21 @@ void proto_register_its(void)
     &ett_its_ObjectClassDescription,
     &ett_its_ObjectClassWithConfidence,
     &ett_its_ObjectDimension,
+    &ett_its_OccupiedLanesWithConfidence,
+    &ett_its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions,
+    &ett_its_SEQUENCE_SIZE_1_4_OF_MapPosition,
     &ett_its_ParkingOccupancyInfo,
     &ett_its_ParkingSpaceStatus,
     &ett_its_Path,
     &ett_its_PathDeltaTimeChoice,
+    &ett_its_PathExtended,
     &ett_its_PathHistory,
     &ett_its_PathPredicted,
     &ett_its_PathPredicted2,
     &ett_its_PathPredictedList,
     &ett_its_PathPoint,
     &ett_its_PathPointPredicted,
+    &ett_its_PathReferences,
     &ett_its_PedalStatus,
     &ett_its_PerceivedObject,
     &ett_its_PolygonalLine,
@@ -35365,6 +36068,7 @@ void proto_register_its(void)
     &ett_its_PositionOfPillars,
     &ett_its_ProtectedCommunicationZone,
     &ett_its_ProtectedCommunicationZonesRSU,
+    &ett_its_ProviderId,
     &ett_its_PtActivation,
     &ett_its_RadialShape,
     &ett_its_RadialShapes,
@@ -35374,6 +36078,9 @@ void proto_register_its(void)
     &ett_its_ReferencePosition,
     &ett_its_ReferencePositionWithConfidence,
     &ett_its_RestrictedTypes,
+    &ett_its_RoadConfigurationSection,
+    &ett_its_RoadConfigurationSectionList,
+    &ett_its_RoadSectionDefinition,
     &ett_its_RoadSegmentReferenceId,
     &ett_its_SafeDistanceIndication,
     &ett_its_SequenceOfCartesianPosition3d,
@@ -35385,6 +36092,7 @@ void proto_register_its(void)
     &ett_its_StabilityChangeIndication,
     &ett_its_SteeringWheelAngle,
     &ett_its_Traces,
+    &ett_its_TracesExtended,
     &ett_its_TrafficIslandPosition,
     &ett_its_TrailerData,
     &ett_its_TrajectoryInterceptionIndication,
@@ -35805,6 +36513,8 @@ void proto_register_its(void)
     &ett_denm_SituationContainer,
     &ett_denm_LocationContainer,
     &ett_denm_ImpactReductionContainer,
+    &ett_denm_PreCrashContainer,
+    &ett_denm_RoadConfigurationContainer,
     &ett_denm_RoadWorksContainerExtended,
     &ett_denm_StationaryVehicleContainer,
     &ett_denm_AlacarteContainer,
