@@ -120,9 +120,10 @@ typedef enum _itemid_type {
     IEC61850_ITEM_ID_$SBOW
 } itemid_type;
 
-/* proto data key of the per-dissection transaction counter; the keys below
-   it hold the transactions of the frame */
-#define MMS_TRANS_COUNTER_KEY 255
+/* pinfo->pool proto data key of the per-dissection transaction counter;
+   the mms_private_data_t is stored at pinfo->curr_layer_num (a uint8_t,
+   so 0 to 255). The transactions of the frame are stored in file scope. */
+#define MMS_TRANS_COUNTER_KEY 256
 
 typedef struct _mms_transaction_t {
     uint32_t req_frame;
