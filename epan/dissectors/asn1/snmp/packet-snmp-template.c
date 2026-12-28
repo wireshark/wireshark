@@ -2119,7 +2119,7 @@ snmp_find_conversation_and_get_conv_data(packet_info *pinfo) {
 }
 
 unsigned
-dissect_snmp_pdu(tvbuff_t *tvb, int offset, packet_info *pinfo,
+dissect_snmp_pdu(tvbuff_t *tvb, unsigned offset, packet_info *pinfo,
 		 proto_tree *tree, int proto, int ett, bool is_tcp)
 {
 
@@ -2129,7 +2129,7 @@ dissect_snmp_pdu(tvbuff_t *tvb, int offset, packet_info *pinfo,
 	int32_t tag;
 	uint32_t len;
 	unsigned message_length;
-	int start_offset = offset;
+	unsigned start_offset = offset;
 	uint32_t version = 0;
 	tvbuff_t	*next_tvb;
 
@@ -2275,7 +2275,7 @@ dissect_snmp_pdu(tvbuff_t *tvb, int offset, packet_info *pinfo,
 	/* There may be appended data after the SNMP data, so treat as raw
 	 * data which needs to be dissected in case of UDP as UDP is PDU oriented.
  	 */
-	if((!is_tcp) && (length_remaining > (unsigned)(offset - start_offset))) {
+	if((!is_tcp) && (length_remaining > offset - start_offset)) {
 		next_tvb = tvb_new_subset_remaining(tvb, offset);
 		call_dissector(data_handle, next_tvb, pinfo, tree);
 	} else {

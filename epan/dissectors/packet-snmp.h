@@ -106,7 +106,7 @@ typedef struct snmp_request_response {
  * Guts of the SNMP dissector - exported for use by protocols such as
  * ILMI.
  */
-extern unsigned dissect_snmp_pdu(tvbuff_t *, int, packet_info *, proto_tree *tree,
+extern unsigned dissect_snmp_pdu(tvbuff_t *, unsigned, packet_info *, proto_tree *tree,
     int, int, bool);
 extern int dissect_snmp_engineid(proto_tree *, packet_info *, tvbuff_t *, int, int);
 
