@@ -2069,6 +2069,8 @@ static int hf_denm_linkedCause;                   /* CauseCodeV2 */
 static int hf_denm_eventZone;                     /* EventZone */
 static int hf_denm_linkedDenms;                   /* ActionIdList */
 static int hf_denm_eventEnd;                      /* Position1d */
+static int hf_denm_eventEndFactor;                /* MultiplicativeFactor */
+static int hf_denm_perceivedEvent;                /* PerceivedEvent */
 static int hf_denm_eventSpeed;                    /* Speed */
 static int hf_denm_eventPositionHeading;          /* Wgs84Angle */
 static int hf_denm_detectionZonesToEventPosition;  /* Traces */
@@ -5243,6 +5245,28 @@ dissect_its_MessageId(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _
     its_header_t *its_hdr = its_get_private_data(actx->pinfo);
     its_hdr->msgId = msgId;
 
+
+  return offset;
+}
+
+
+static const value_string its_MultiplicativeFactor_vals[] = {
+  {   0, "tenth" },
+  {   1, "half" },
+  {   2, "two" },
+  {   3, "three" },
+  {   4, "five" },
+  {   5, "ten" },
+  {   6, "fifty" },
+  {   7, "hundred" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_its_MultiplicativeFactor(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_enumerated(tvb, offset, actx, tree, hf_index,
+                                     8, NULL, true, 0, NULL);
 
   return offset;
 }
@@ -20363,12 +20387,36 @@ dissect_denm_SituationContainer_eag_1(tvbuff_t *tvb _U_, uint32_t offset _U_, as
 }
 
 
+
+static unsigned
+dissect_denm_PerceivedEvent(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_boolean(tvb, offset, actx, tree, hf_index, NULL);
+
+  return offset;
+}
+
+
+static const per_sequence_t denm_SituationContainer_eag_2_sequence[] = {
+  { &hf_denm_eventEndFactor , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_MultiplicativeFactor },
+  { &hf_denm_perceivedEvent , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_denm_PerceivedEvent },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_denm_SituationContainer_eag_2(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_eag(tvb, offset, actx, tree, denm_SituationContainer_eag_2_sequence);
+
+  return offset;
+}
+
+
 static const per_sequence_t denm_SituationContainer_sequence[] = {
   { &hf_denm_informationQuality, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_InformationQuality },
   { &hf_denm_eventType      , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_CauseCodeV2 },
   { &hf_denm_linkedCause    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_CauseCodeV2 },
   { &hf_denm_eventZone      , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_EventZone },
   { &dummy_hf_denm_eag_field, ASN1_NOT_EXTENSION_ROOT, ASN1_NOT_OPTIONAL, dissect_denm_SituationContainer_eag_1 },
+  { &dummy_hf_denm_eag_field, ASN1_NOT_EXTENSION_ROOT, ASN1_NOT_OPTIONAL, dissect_denm_SituationContainer_eag_2 },
   { NULL, 0, 0, NULL }
 };
 
@@ -33281,6 +33329,14 @@ void proto_register_its(void)
       { "eventEnd", "denm.eventEnd",
         FT_INT32, BASE_DEC, VALS(its_Position1d_vals), 0,
         "Position1d", HFILL }},
+    { &hf_denm_eventEndFactor,
+      { "eventEndFactor", "denm.eventEndFactor",
+        FT_UINT32, BASE_DEC, VALS(its_MultiplicativeFactor_vals), 0,
+        "MultiplicativeFactor", HFILL }},
+    { &hf_denm_perceivedEvent,
+      { "perceivedEvent", "denm.perceivedEvent",
+        FT_BOOLEAN, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
     { &hf_denm_eventSpeed,
       { "eventSpeed", "denm.eventSpeed_element",
         FT_NONE, BASE_NONE, NULL, 0,
