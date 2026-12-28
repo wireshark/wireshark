@@ -873,6 +873,19 @@ The _Width_ is the width of the column.
 
 The _Alignment_ is the alignment of the text in the column.
 
+[#ChCustPrefsFontsSection]
+==== Fonts
+
+These preferences let you choose the monospace font, which is used in the packet list, the packet details, the packet bytes and the other text views.
+
+The font families are listed on the left, each drawn in its own typeface, the styles of the selected family in the middle and the sizes on the right.
+Type in the field above the family list to show only the families whose name contains the text.
+_Show only monospaced fonts_ limits the family list to fixed-pitch fonts and is selected by default; a proportional font breaks the column alignment in the packet bytes pane.
+The size can also be typed, in steps of 0.5 points.
+An italic font hides the italic marker that the packet details use for disabled coloring rules; only their color marks them then.
+The sample shows the font as it will be applied.
+Changes take effect once you accept the preferences dialog with btn:[OK].
+
 ==== Layout
 
 These preferences allow you to define the layout of the GUI once a capture file is loaded.
@@ -940,22 +953,33 @@ These colors now come from the selected theme.
 The preview shows a mockup of a capture window rendered with the selected theme and appearance mode, so you can see how the combination will look before applying it.
 Changes to the appearance mode and theme take effect once you accept the preferences dialog with btn:[OK]; the preview itself updates immediately as you try different combinations.
 
-[#ChCustPrefsFontsSection]
-==== Fonts
-
-These preferences let you choose the monospace font, which is used in the packet list, the packet details, the packet bytes and the other text views.
-
-The font families are listed on the left, each drawn in its own typeface, the styles of the selected family in the middle and the sizes on the right.
-Type in the field above the family list to show only the families whose name contains the text.
-_Show only monospaced fonts_ limits the family list to fixed-pitch fonts and is selected by default; a proportional font breaks the column alignment in the packet bytes pane.
-The size can also be typed, in steps of 0.5 points.
-An italic font hides the italic marker that the packet details use for disabled coloring rules; only their color marks them then.
-The sample shows the font as it will be applied.
-Changes take effect once you accept the preferences dialog with btn:[OK].
-
 ==== Welcome Page
 
 These preferences allow you to define the layout of the GUI welcome page, before a capture file is loaded.
+
+.Welcome Page preferences
+image::images/ws-pref-welcome.png[{screenshot-attrs}]
+
+The Welcome Page has three sections, i.e. the General section and the Tips and Learn sections in the sidebar.
+
+Selecting _Prefer Open and Capture sections side-by-side_ causes the Open and Capture sections, containing the list of previously opened files and visible capture interfaces respectively, to be shown side-by-side, rather than vertical.
+This only works as far as the General section width allows. When there is too little width available the arrangement of these sections temporarily reverts to the standard vertical arrangement.
+
+The Tips section of these preferences allow for fine-grained control over the slides shown on the Welcome page.
+
+Selecting _Show Tips section in sidebar_ is the overall switch to select whether or not to show the slides. When enabled the following preference settings become available.
+
+Selecting _Event Notifications_ enables the presentation of relevant event announcements (e.g. SharkFest) in the slide deck. Past events are no longer shown.
+
+Selecting _Sponsorship and Donor information_ enables the presentation of information about the link:{wireshark-foundation-url}[Wireshark Foundation] members and sponsors that help keep this software freely available.
+
+Selecting _Tip of the Day_ enables showing informative slides with nuggets of knowledge about various Wireshark features.
+
+Selecting _Auto advance slides_ causes the slides to refresh every so often, as selected by the _Slide display interval_ setting.
+
+The Learn section of these preferences has just one setting.
+
+Selecting _Show Learn section in sidebar_ is the overall switch to select whether or not to show the links and buttons to access helpful information.
 
 ==== Capture
 
@@ -993,31 +1017,6 @@ The interface list can always be populated after Wireshark is started via menu:C
 
 Selecting _Disable external capture interfaces_ prevents Wireshark from spawning extcap programs to list off their capture interfaces.
 This might be a time consuming operation delaying the start of the program, however on most systems this is not an issue.
-
-[#ChCustPrefsAggregationSection]
-
-==== Aggregation Fields
-
-These preferences allow you to configure the aggregation fields.
-
-.Aggregation fields preferences
-image::images/ws-aggregation-view-example.png[{screenshot-attrs}]
-
-The preference _Aggregation fields_ lets you choose which packet fields Wireshark uses to group packets in the Aggregation View. Packets with the same frame key appear in the same row. For example, on a CAN bus, you can use the CAN ID as the frame key. This way, all frames with the same CAN ID are grouped together, and the Aggregation View will show the most recently received frame for each CAN ID.
-
-btn:[+]:: Add new entry to the list.
-
-btn:[-]:: Remove the selected entry.
-
-btn:[Copy]:: Copy the selected entry.
-
-btn:[⌃]:: Move the selected entry up in the list.
-
-btn:[⌄]:: Move the selected entry down in the list.
-
-btn:[Clear]:: Clear the list of user specified aggregation fields.
-
-btn:[Copy from]:: Copy the list of user specified aggregation fields from another profile.
 
 [#ChCustPrefsExpertSection]
 
@@ -1242,6 +1241,31 @@ Selecting _Always sort 'range' nodes in ascending order_ makes an exception for 
 Selecting _Display the full stats_tree plug-in name_ causes the full menu path of the Statistics Tree plugin to be shown in the title.
 
 The preference _Default output format_ allows you to select how you want the statistics to be saved by default, either as plain text or some structured format.
+
+[#ChCustPrefsAggregationSection]
+
+==== Aggregation Fields
+
+These preferences allow you to configure the aggregation fields.
+
+.Aggregation fields preferences
+image::images/ws-aggregation-view-example.png[{screenshot-attrs}]
+
+The preference _Aggregation fields_ lets you choose which packet fields Wireshark uses to group packets in the Aggregation View. Packets with the same frame key appear in the same row. For example, on a CAN bus, you can use the CAN ID as the frame key. This way, all frames with the same CAN ID are grouped together, and the Aggregation View will show the most recently received frame for each CAN ID.
+
+btn:[+]:: Add new entry to the list.
+
+btn:[-]:: Remove the selected entry.
+
+btn:[Copy]:: Copy the selected entry.
+
+btn:[⌃]:: Move the selected entry up in the list.
+
+btn:[⌄]:: Move the selected entry down in the list.
+
+btn:[Clear]:: Clear the list of user specified aggregation fields.
+
+btn:[Copy from]:: Copy the list of user specified aggregation fields from another profile.
 
 ==== Advanced
 
