@@ -1,4 +1,4 @@
--- 3GPP TS 38.423 V19.4.0 (2026-09)
+-- 3GPP TS 38.423 V19.5.0 (2026-12)
 -- 9.3.5	Information Element definitions
 -- **************************************************************
 --
@@ -5486,6 +5486,7 @@ NRCarrierItem ::= SEQUENCE {
 }
 
 NRCarrierItem-ExtIEs XNAP-PROTOCOL-EXTENSION ::= {
+	{ ID id-SBFD-Frequency-Configuration			CRITICALITY ignore	EXTENSION SBFD-Frequency-Configuration			PRESENCE optional },
 	...
 }
 
@@ -5958,8 +5959,7 @@ NRModeInfoTDD-ExtIEs XNAP-PROTOCOL-EXTENSION ::= {
 	{ ID id-TDDULDLConfigurationCommonNR			CRITICALITY ignore	EXTENSION TDDULDLConfigurationCommonNR			PRESENCE optional }|
 	{ ID id-CarrierList								CRITICALITY ignore	EXTENSION NRCarrierList									PRESENCE optional }|
 	{ ID id-tdd-GNB-DU-Cell-Resource-Configuration	CRITICALITY ignore	EXTENSION GNB-DU-Cell-Resource-Configuration	PRESENCE optional }|
-	{ ID id-Transmission-Bandwidth-asymmetric		CRITICALITY ignore	EXTENSION Transmission-Bandwidth-asymmetric		PRESENCE optional }|
-	{ ID id-SBFD-Frequency-Configuration			CRITICALITY ignore	EXTENSION SBFD-Frequency-Configuration			PRESENCE optional },
+	{ ID id-Transmission-Bandwidth-asymmetric		CRITICALITY ignore	EXTENSION Transmission-Bandwidth-asymmetric		PRESENCE optional },
 	...
 }
 
