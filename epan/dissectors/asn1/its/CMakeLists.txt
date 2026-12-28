@@ -15,10 +15,10 @@ set( EXT_ASN_FILE_LIST
 )
 
 set( ASN_FILE_LIST
+	ISO_TS_14816.asn
 	ETSI-ITS-CDD.asn
 #	ITS-Container.asn
 	ITS-ContainerV1.asn
-	ISO_TS_14816.asn
 #	ISO_TS_24534-3.asn
 #	ISO_TS_17419.asn
 	ISO_TS_14906_Application.asn

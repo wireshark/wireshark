@@ -1,7 +1,7 @@
 /* Do not modify this file. Changes will be overwritten.                      */
 /* Generated automatically by the ASN.1 to Wireshark dissector compiler       */
 /* packet-its.c                                                               */
-/* asn2wrs.py -q -L -o its -c ./its.cnf -s ./packet-its-template -D . -O ../.. ETSI-ITS-CDD.asn ITS-ContainerV1.asn ISO_TS_14816.asn ISO_TS_14906_Application.asn DSRC.asn DSRC-region.asn DSRC-addgrp-C.asn GDD.asn ISO19321IVIv2.asn ETSI_TS_103301.asn CAMv1.asn CAM-PDU-Descriptions.asn DENMv1.asn DENM-PDU-Descriptions.asn TIS_TPG_Transactions_Descriptions.asn EVCSN-PDU-Descriptions.asn EV-RSR-PDU-Descriptions.asn CPM-OriginatingStationContainers.asn CPM-PDU-Descriptionsv1.asn CPM-PDU-Descriptions.asn CPM-PerceivedObjectContainer.asn CPM-PerceptionRegionContainer.asn CPM-SensorInformationContainer.asn VAM-PDU-Descriptions.asn IMZM-PDU-Descriptions.asn PIM-PDU-Descriptions.asn AVM-Commons.asn MIM-PDU-Descriptions.asn MVM-PDU-Descriptions.asn */
+/* asn2wrs.py -q -L -o its -c ./its.cnf -s ./packet-its-template -D . -O ../.. ISO_TS_14816.asn ETSI-ITS-CDD.asn ITS-ContainerV1.asn ISO_TS_14906_Application.asn DSRC.asn DSRC-region.asn DSRC-addgrp-C.asn GDD.asn ISO19321IVIv2.asn ETSI_TS_103301.asn CAMv1.asn CAM-PDU-Descriptions.asn DENMv1.asn DENM-PDU-Descriptions.asn TIS_TPG_Transactions_Descriptions.asn EVCSN-PDU-Descriptions.asn EV-RSR-PDU-Descriptions.asn CPM-OriginatingStationContainers.asn CPM-PDU-Descriptionsv1.asn CPM-PDU-Descriptions.asn CPM-PerceivedObjectContainer.asn CPM-PerceptionRegionContainer.asn CPM-SensorInformationContainer.asn VAM-PDU-Descriptions.asn IMZM-PDU-Descriptions.asn PIM-PDU-Descriptions.asn AVM-Commons.asn MIM-PDU-Descriptions.asn MVM-PDU-Descriptions.asn */
 
 /* packet-its-template.c
  *
@@ -2896,9 +2896,6 @@ static int ett_itsv1_EventPoint;
 static int ett_itsv1_ProtectedCommunicationZonesRSU;
 static int ett_itsv1_CenDsrcTollingZone;
 
-/* --- Module AVIAEINumberingAndDataStructures --- --- ---                    */
-
-
 /* --- Module EfcDsrcApplication --- --- ---                                  */
 
 static int ett_dsrc_app_AxleWeightLimits;
@@ -3545,6 +3542,32 @@ append_country_code_fmt(proto_item *item, tvbuff_t *val_tvb)
   uint16_t v1 = (v >> 5) & 0x1F;
   uint16_t v2 = v & 0x1F;
   proto_item_append_text(item, " - %c%c", ita2_ascii[v1], ita2_ascii[v2]);
+}
+
+
+/* --- Module AVIAEINumberingAndDataStructures --- --- ---                    */
+
+
+
+static unsigned
+dissect_anads_CountryCode(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  tvbuff_t *val_tvb = NULL;
+  offset = dissect_per_bit_string(tvb, offset, actx, tree, hf_index,
+                                     10, 10, false, NULL, 0, &val_tvb, NULL);
+
+  append_country_code_fmt(actx->created_item, val_tvb);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_anads_AVIAEIIssuerIdentifier(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 16383U, NULL, false);
+
+  return offset;
 }
 
 
@@ -11261,32 +11284,6 @@ static unsigned
 dissect_itsv1_CenDsrcTollingZone(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
                                    ett_itsv1_CenDsrcTollingZone, itsv1_CenDsrcTollingZone_sequence);
-
-  return offset;
-}
-
-
-/* --- Module AVIAEINumberingAndDataStructures --- --- ---                    */
-
-
-
-static unsigned
-dissect_anads_CountryCode(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-  tvbuff_t *val_tvb = NULL;
-  offset = dissect_per_bit_string(tvb, offset, actx, tree, hf_index,
-                                     10, 10, false, NULL, 0, &val_tvb, NULL);
-
-  append_country_code_fmt(actx->created_item, val_tvb);
-
-  return offset;
-}
-
-
-
-static unsigned
-dissect_anads_AVIAEIIssuerIdentifier(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
-                                                            0U, 16383U, NULL, false);
 
   return offset;
 }
@@ -35448,9 +35445,6 @@ void proto_register_its(void)
     &ett_itsv1_EventPoint,
     &ett_itsv1_ProtectedCommunicationZonesRSU,
     &ett_itsv1_CenDsrcTollingZone,
-
-/* --- Module AVIAEINumberingAndDataStructures --- --- ---                    */
-
 
 /* --- Module EfcDsrcApplication --- --- ---                                  */
 

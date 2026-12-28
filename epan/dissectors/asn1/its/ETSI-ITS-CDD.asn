@@ -4,6 +4,12 @@ DEFINITIONS AUTOMATIC TAGS ::=
 
 BEGIN
 
+-- WS modification
+IMPORTS
+CountryCode
+FROM AVIAEINumberingAndDataStructures {iso(1) standard(0) iso14816(14816) asnm1(1) version1(1)}
+;
+
 ------------------------------------------
 -- Specification of CDD Data Elements: 
 ------------------------------------------
@@ -946,7 +952,7 @@ CorrelationCellValue ::= INTEGER {
  * @category: Basic information
  * @revision: Created in V2.2.1 based on ISO 14816 [23]
 */
--- WS gives unused warning
+-- WS imports the same type from ISO TS 14816
 -- CountryCode ::= BIT STRING(SIZE(10))
 
 /**
