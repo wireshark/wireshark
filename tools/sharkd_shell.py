@@ -13,14 +13,13 @@ import logging
 import os
 import readline
 import selectors
-import signal
 import subprocess
 import sys
 
 _logger = logging.getLogger(__name__)
 
-# grep -Po 'tok_req, "\K\w+' sharkd_session.c
-all_commands = ["load", "status", "analyse", "info", "check", "complete", "frames", "tap", "follow", "iograph", "intervals", "frame", "setcomment", "setconf", "dumpconf", "download", "bye"]
+# grep -Po '\{"method", *"\K\w+' sharkd_session.c
+all_commands = ["analyse", "bye", "check", "complete", "download", "dumpconf", "follow", "field", "fields", "frame", "frames", "info", "intervals", "iograph", "load", "setcomment", "setconf", "status", "tap"]
 all_commands += ["!pretty", "!histfile", "!debug"]
 
 
@@ -28,10 +27,8 @@ class SharkdShell:
     def __init__(self, pretty, history_file):
         self.pretty = pretty
         self.history_file = history_file
-
-    def ignore_sigint(self):
-        # Avoid terminating the sharkd child when ^C in the shell.
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        self.request_id = 0
+        self.exiting = False
 
     def sharkd_process(self):
         sharkd = 'sharkd'
@@ -43,7 +40,9 @@ class SharkdShell:
                                 stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE,
                                 env=env,
-                                preexec_fn=self.ignore_sigint)
+                                # Put sharkd in its own process group so that
+                                # ^C in the shell does not terminate it.
+                                process_group=0)
         banner = proc.stderr.read1().decode('utf8')
         if banner.strip() != 'Hello in child.':
             _logger.warning('Unexpected banner: %r', banner)
@@ -85,8 +84,8 @@ class SharkdShell:
         def wrapper(*args):
             try:
                 return fn(*args)
-            except Exception as e:
-                _logger.exception(e)
+            except Exception:
+                _logger.exception('Exception in %r', fn)
                 raise
         return wrapper
 
@@ -101,27 +100,36 @@ class SharkdShell:
             readline.add_history(line)
 
     def parse_command(self, cmd):
-        '''Converts a user-supplied command to a sharkd one.'''
-        # Support 'foo {...}' as alias for '{"req": "foo", ...}'
+        '''Converts a user-supplied command to a sharkd JSON-RPC request.'''
+        # Support 'foo {...}' as alias for
+        # '{"jsonrpc": "2.0", "id": N, "method": "foo", "params": {...}}'
         if cmd[0].isalpha():
             if ' ' in cmd:
-                req, cmd = cmd.split(' ', 1)
+                method, cmd = cmd.split(' ', 1)
             else:
-                req, cmd = cmd, '{}'
+                method, cmd = cmd, None
         elif cmd[0] == '!':
             return self.parse_special_command(cmd[1:])
         else:
-            req = None
+            method = None
         try:
-            c = json.loads(cmd)
-            if req is not None:
-                c['req'] = req
+            c = json.loads(cmd) if cmd is not None else None
         except json.JSONDecodeError as e:
             _logger.error('Invalid command: %s', e)
-            return
-        if c is not dict or 'req' not in c:
-            _logger.error('Missing req key in request')
-            return
+            return None
+        if method is not None:
+            if c is not None and not isinstance(c, dict):
+                _logger.error('Parameters must be a JSON object')
+                return None
+            c = {'method': method, 'params': c} if c else {'method': method}
+        elif not isinstance(c, dict) or 'method' not in c:
+            _logger.error('Missing method key in request')
+            return None
+        # Fill in the mandatory JSON-RPC members if not given.
+        c.setdefault('jsonrpc', '2.0')
+        if 'id' not in c:
+            self.request_id += 1
+            c['id'] = self.request_id
         return c
 
     def parse_special_command(self, cmd):
@@ -187,7 +195,7 @@ class SharkdShell:
             self.add_history(origline)
             c = self.parse_command(cmd)
             if c:
-                return json.dumps(c)
+                return c
 
     def want_input(self):
         '''Request the prompt to be displayed.'''
@@ -229,12 +237,15 @@ class SharkdShell:
         self.want_command = True
 
     def ask_for_command_and_run_it(self):
-        cmd = self.read_command()
-        if not cmd:
+        c = self.read_command()
+        if not c:
             # Give a chance for the event loop to run again.
             self.want_input()
             return
         self.want_command = False
+        # sharkd exits after responding to bye, so do not prompt again.
+        self.exiting = c['method'] == 'bye'
+        cmd = json.dumps(c)
         _logger.debug('Running: %r', cmd)
         self.process.stdin.write((cmd + '\n').encode('utf8'))
         self.process.stdin.flush()
@@ -244,7 +255,8 @@ class SharkdShell:
         _logger.debug('Response: %r', resp)
         if not resp:
             raise EOFError
-        self.want_input()
+        if not self.exiting:
+            self.want_input()
         resp = resp.strip()
         if resp:
             try:
@@ -257,7 +269,7 @@ class SharkdShell:
                     print()
                 else:
                     print(resp)
-            except Exception as e:
+            except (OSError, ValueError) as e:
                 _logger.warning('Dumping output as-is due to: %s', e)
                 print(resp)
 
