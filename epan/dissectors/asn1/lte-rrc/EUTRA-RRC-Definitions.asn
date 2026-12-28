@@ -1,4 +1,4 @@
--- 3GPP TS 36.331 V19.3.0 (2026-06)
+-- 3GPP TS 36.331 V19.5.0 (2026-12)
 
 EUTRA-RRC-Definitions DEFINITIONS AUTOMATIC TAGS ::=
 
@@ -11739,6 +11739,9 @@ MeasObjectEUTRA ::=					SEQUENCE {
 	]],
 	[[
 	cellsToAddModList-v1810				CellsToAddModList-v1810		OPTIONAL	-- Need ON
+	]],
+	[[
+	cellsToAddModList-v18c0				CellsToAddModList-v18c0		OPTIONAL	-- Need ON
 	]]
 }
 
@@ -11755,6 +11758,7 @@ CellsToAddModList ::=				SEQUENCE (SIZE (1..maxCellMeas)) OF CellsToAddMod
 
 CellsToAddModList-v1610 ::=			SEQUENCE (SIZE (1..maxCellMeas)) OF CellsToAddMod-v1610
 CellsToAddModList-v1810 ::=			SEQUENCE (SIZE (1..maxCellMeas)) OF CellsToAddMod-v1810
+CellsToAddModList-v18c0 ::=			SEQUENCE (SIZE (1..maxCellMeas)) OF CellsToAddMod-v18c0
 
 CellsToAddMod ::=	SEQUENCE {
 	cellIndex							INTEGER (1..maxCellMeas),
@@ -11777,6 +11781,14 @@ CellsToAddMod-v1810 ::=		SEQUENCE {
 		startSubFrame-r18				INTEGER (0..9)
 	}																OPTIONAL,	-- Cond Moving
 	referenceLocation-r18			ReferenceLocation-r18			OPTIONAL	-- Cond Moving
+}
+
+CellsToAddMod-v18c0 ::=		SEQUENCE {
+	nta-CommonParameters-r18			SEQUENCE {
+		nta-Common-r18					INTEGER (0..8316827)		OPTIONAL,	-- Need OP
+		nta-CommonDrift-r18				INTEGER (-261935..261935)	OPTIONAL,	-- Need OP
+		nta-CommonDriftVariation-r18	INTEGER (0..29479)			OPTIONAL	-- Need OP
+	}
 }
 
 ExcludedCellsToAddModList ::=			SEQUENCE (SIZE (1..maxCellMeas)) OF ExcludedCellsToAddMod
@@ -13491,6 +13503,11 @@ UE-EUTRA-Capability-v17x0-IEs ::= SEQUENCE {
 
 UE-EUTRA-Capability-v18a0-IEs ::= SEQUENCE {
 	irat-ParametersNR-v18a0				IRAT-ParametersNR-v18a0					OPTIONAL,
+	nonCriticalExtension				UE-EUTRA-Capability-v18c0-IEs			OPTIONAL
+}
+
+UE-EUTRA-Capability-v18c0-IEs ::= SEQUENCE {
+	ntn-Parameters-v18c0                NTN-Parameters-v18c0,
 	nonCriticalExtension				SEQUENCE {}								OPTIONAL
 }
 
@@ -14124,6 +14141,10 @@ NTN-Parameters-v1800 ::=		SEQUENCE {
 
 NTN-Parameters-v1830 ::=		SEQUENCE {
 	satelliteInfoConfigDedicated-r18				ENUMERATED {supported}			OPTIONAL
+}
+
+NTN-Parameters-v18c0 ::=		SEQUENCE {
+	satelliteInfoConfigDedicated-TA-r18				ENUMERATED {supported}			OPTIONAL
 }
 
 NTN-Parameters-v1900 ::=		SEQUENCE {
