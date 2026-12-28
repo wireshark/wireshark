@@ -5198,6 +5198,130 @@ static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_40_in_pbw_ge80;
 static int hf_ieee80211_uhr_capabilities_phy_dru_dbw_60_in_pbw_ge80;
 static int hf_ieee80211_uhr_capabilities_phy_dru_rru_hybrid_mode;
 
+static int hf_ieee80211_mapc_control;
+static int hf_ieee80211_mapc_control_ap_id_pres;
+static int hf_ieee80211_mapc_control_capa_pres;
+static int hf_ieee80211_mapc_control_param_pres;
+static int hf_ieee80211_mapc_control_emcca_set_bssid_pres;
+static int hf_ieee80211_mapc_control_bss_oper_info_pres;
+static int hf_ieee80211_mapc_control_max_idle_period_pres;
+static int hf_ieee80211_mapc_control_reserved;
+static int hf_ieee80211_mapc_common_info_length;
+static int hf_ieee80211_mapc_common_info_capa;
+static int hf_ieee80211_mapc_common_info_capa_co_bf_supp;
+static int hf_ieee80211_mapc_common_info_capa_co_sr_supp;
+static int hf_ieee80211_mapc_common_info_capa_co_tdma_supp;
+static int hf_ieee80211_mapc_common_info_capa_co_rtwt_supp;
+static int hf_ieee80211_mapc_common_info_capa_co_cr_supp;
+static int hf_ieee80211_mapc_common_info_capa_max_traf_flow;
+static int hf_ieee80211_mapc_common_info_capa_reserved;
+static int hf_ieee80211_mapc_common_info_capa_resp_ifcs_supp;
+static int hf_ieee80211_mapc_common_info_capa_no_oper_chan_ext;
+static int hf_ieee80211_mapc_common_info_capa_tb_ppdu_resp_supp;
+static int hf_ieee80211_mapc_common_info_capa_secu_supp;
+static int hf_ieee80211_mapc_common_info_param;
+static int hf_ieee80211_mapc_common_info_param_co_bf_agree_esta;
+static int hf_ieee80211_mapc_common_info_param_co_sr_agree_esta;
+static int hf_ieee80211_mapc_common_info_param_co_tdma_agree_esta;
+static int hf_ieee80211_mapc_common_info_param_co_rtwt_agree_esta;
+static int hf_ieee80211_mapc_common_info_param_co_cr_agree_esta;
+static int hf_ieee80211_mapc_common_info_param_prot_nego_req;
+static int hf_ieee80211_mapc_common_info_param_reserved;
+static int hf_ieee80211_mapc_common_info_ap_id;
+static int hf_ieee80211_mapc_common_info_emcca_maxbssid_indi;
+static int hf_ieee80211_mapc_common_info_bw_info;
+static int hf_ieee80211_mapc_common_info_bw_info_bw;
+static int hf_ieee80211_mapc_common_info_bw_info_disa_subchan_pres;
+static int hf_ieee80211_mapc_common_info_bw_info_reserved;
+static int hf_ieee80211_mapc_common_info_bss_color_info;
+static int hf_ieee80211_mapc_common_info_disable_subchan_bitmap;
+static int hf_ieee80211_mapc_common_info_max_idle_period;
+static int hf_ieee80211_mapc_subelt_id;
+static int hf_ieee80211_mapc_subelt_len;
+static int hf_ieee80211_mapc_req_ctrl;
+static int hf_ieee80211_mapc_req_ctrl_op_type;
+static int hf_ieee80211_mapc_req_ctrl_psi_present;
+static int hf_ieee80211_mapc_req_ctrl_reserved;
+static int hf_ieee80211_mapc_req_ctrl_rtwt;
+static int hf_ieee80211_mapc_req_ctrl_rtwt_op_type;
+static int hf_ieee80211_mapc_req_ctrl_rtwt_psi_present;
+static int hf_ieee80211_mapc_req_ctrl_rtwt_rej_reason;
+static int hf_ieee80211_mapc_req_ctrl_rtwt_reserved;
+static int hf_ieee80211_mapc_scheme_ctrl;
+static int hf_ieee80211_mapc_scheme_ctrl_scheme_type;
+static int hf_ieee80211_mapc_scheme_ctrl_reserved;
+static int hf_ieee80211_mapc_cobf_ap;
+static int hf_ieee80211_mapc_cobf_ap_sounding_reports;
+static int hf_ieee80211_mapc_cobf_ap_joint_sounding_reports;
+static int hf_ieee80211_mapc_cobf_ap_ltf2_gi08;
+static int hf_ieee80211_mapc_cobf_ap_invite_pad;
+static int hf_ieee80211_mapc_cobf_ap_sounding_invite_pad;
+static int hf_ieee80211_mapc_cobf_ap_bfrp_pad;
+static int hf_ieee80211_mapc_cobf_ap_ndpa_pad;
+static int hf_ieee80211_mapc_cobf_ap_trigger_pad;
+static int hf_ieee80211_mapc_cobf_ap_resp_ifcs;
+static int hf_ieee80211_mapc_cobf_ap_tf_emcca;
+static int hf_ieee80211_mapc_cobf_ap_csi_expiry;
+static int hf_ieee80211_mapc_cobf_ap_max_ap_nss;
+static int hf_ieee80211_mapc_cobf_ap_joint_sounding_supp;
+static int hf_ieee80211_mapc_cobf_ap_max_nulling;
+static int hf_ieee80211_mapc_cobf_ap_max_rate;
+static int hf_ieee80211_mapc_cobf_ap_emcca_set_type;
+static int hf_ieee80211_mapc_cobf_ap_obss_csi_confirm_bm;
+static int hf_ieee80211_mapc_cobf_ap_reserved;
+static int hf_ieee80211_mapc_cobf_param;
+static int hf_ieee80211_mapc_cobf_param_sync_ref;
+static int hf_ieee80211_mapc_cobf_param_reserved;
+static int hf_ieee80211_mapc_cosr_ap;
+static int hf_ieee80211_mapc_cosr_ap_min_tx_power;
+static int hf_ieee80211_mapc_cosr_ap_invite_pad;
+static int hf_ieee80211_mapc_cosr_ap_trigger_pad;
+static int hf_ieee80211_mapc_cosr_ap_resp_ifcs;
+static int hf_ieee80211_mapc_cosr_ap_trigger_emcca_set;
+static int hf_ieee80211_mapc_cosr_ap_max_rate;
+static int hf_ieee80211_mapc_cosr_ap_emcca_set_type;
+static int hf_ieee80211_mapc_cosr_ap_reserved;
+static int hf_ieee80211_mapc_cotdma_capa;
+static int hf_ieee80211_mapc_cotdma_capa_rx_txop_return;
+static int hf_ieee80211_mapc_cotdma_capa_reserved;
+static int hf_ieee80211_mapc_cortwt_psi;
+static int hf_ieee80211_mapc_cortwt_psi_activation_time;
+static int hf_ieee80211_mapc_cortwt_psi_bcast_twt_id;
+static int hf_ieee80211_mapc_cortwt_psi_last_req;
+static int hf_ieee80211_mapc_cortwt_psi_cotdma_enabled;
+static int hf_ieee80211_mapc_cortwt_psi_coord_ap_flag;
+static int hf_ieee80211_mapc_cortwt_psi_emcca_bssid_idx;
+static int hf_ieee80211_mapc_cortwt_psi_reserved;
+static int hf_ieee80211_mapc_cortwt_sp;
+static int hf_ieee80211_mapc_cortwt_sp_wake_int_exp;
+static int hf_ieee80211_mapc_cortwt_sp_persistence;
+static int hf_ieee80211_mapc_cortwt_sp_rtwt_sched_info;
+static int hf_ieee80211_mapc_cortwt_sp_guard_time;
+static int hf_ieee80211_mapc_cortwt_sp_reserved;
+static int hf_ieee80211_mapc_cocr_psi;
+static int hf_ieee80211_mapc_cocr_psi_agreement_id;
+static int hf_ieee80211_mapc_cocr_psi_last_req;
+static int hf_ieee80211_mapc_cocr_psi_reserved;
+static int hf_ieee80211_mapc_cocr_ctrl;
+static int hf_ieee80211_mapc_cocr_ctrl_periods_present;
+static int hf_ieee80211_mapc_cocr_ctrl_timeout_present;
+static int hf_ieee80211_mapc_cocr_ctrl_reserved;
+static int hf_ieee80211_mapc_traffic_ctrl;
+static int hf_ieee80211_mapc_traffic_ctrl_num_flows;
+static int hf_ieee80211_mapc_traffic_ctrl_reserved;
+static int hf_ieee80211_mapc_cotdma_pad;
+static int hf_ieee80211_mapc_cortwt_twt;
+static int hf_ieee80211_mapc_cortwt_min_dur;
+static int hf_ieee80211_mapc_cortwt_mantissa;
+static int hf_ieee80211_mapc_cocr_op_class;
+static int hf_ieee80211_mapc_cocr_channel;
+static int hf_ieee80211_mapc_cocr_start_time;
+static int hf_ieee80211_mapc_cocr_sp_duration;
+static int hf_ieee80211_mapc_cocr_int_mantissa;
+static int hf_ieee80211_mapc_cocr_int_exp;
+static int hf_ieee80211_mapc_cocr_timeout;
+static int hf_ieee80211_mapc_mapcid;
+
 static int hf_ieee80211_smd_info_id;
 static int hf_ieee80211_smd_info_capa;
 static int hf_ieee80211_smd_info_capa_dl_data_forward;
@@ -9350,6 +9474,25 @@ static int ett_ff_fils_req_params_fils_criteria;
 static int ett_nonap_sta_regulatory_conn;
 
 static int ett_chan_usage;
+
+static int ett_mapc_control;
+static int ett_mapc_common_info_tree;
+static int ett_mapc_common_info_capa;
+static int ett_mapc_common_info_param;
+static int ett_mapc_common_info_bw_info;
+static int ett_mapc_subelement_tree;
+static int ett_mapc_req_ctrl;
+static int ett_mapc_req_ctrl_rtwt;
+static int ett_mapc_scheme_ctrl;
+static int ett_mapc_cobf_ap;
+static int ett_mapc_cobf_param;
+static int ett_mapc_cosr_ap;
+static int ett_mapc_cotdma_capa;
+static int ett_mapc_cortwt_psi;
+static int ett_mapc_cortwt_sp;
+static int ett_mapc_cocr_psi;
+static int ett_mapc_cocr_ctrl;
+static int ett_mapc_traffic_ctrl;
 
 static int ett_smd_info_capa;
 static int ett_uhr_mode_tuple;
@@ -32035,6 +32178,646 @@ dissect_uhr_capabilities(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
   }
 }
 
+#define MAPC_SUB_ID_PER_SCHE_PROF          0
+#define MAPC_SUB_ID_TRAFFIC_PROF           1
+#define MAPC_SUB_ID_MAPCID                 2
+#define MAPC_SUB_ID_VENDOR_SPEC            221
+#define MAPC_SUB_ID_FRAG                   254
+
+static const range_string mapc_sub_id_rvals[] = {
+  { MAPC_SUB_ID_PER_SCHE_PROF, MAPC_SUB_ID_PER_SCHE_PROF, "Per-Scheme Profile" },
+  { MAPC_SUB_ID_TRAFFIC_PROF, MAPC_SUB_ID_TRAFFIC_PROF, "Traffic Profile" },
+  { MAPC_SUB_ID_MAPCID, MAPC_SUB_ID_MAPCID, "MAPCID" },
+  { MAPC_SUB_ID_MAPCID + 1, MAPC_SUB_ID_VENDOR_SPEC -1, "Reserved" },
+  { MAPC_SUB_ID_VENDOR_SPEC, MAPC_SUB_ID_VENDOR_SPEC, "Vendor Specific" },
+  { MAPC_SUB_ID_VENDOR_SPEC + 1, MAPC_SUB_ID_FRAG - 1, "Reserved" },
+  { MAPC_SUB_ID_FRAG, MAPC_SUB_ID_FRAG, "Fragment" },
+  { MAPC_SUB_ID_FRAG + 1, MAPC_SUB_ID_FRAG + 1, "Reserved" },
+  { 0, 0, NULL }
+};
+
+static int * const mapc_control_hdrs[] = {
+  &hf_ieee80211_mapc_control_ap_id_pres,
+  &hf_ieee80211_mapc_control_capa_pres,
+  &hf_ieee80211_mapc_control_param_pres,
+  &hf_ieee80211_mapc_control_emcca_set_bssid_pres,
+  &hf_ieee80211_mapc_control_bss_oper_info_pres,
+  &hf_ieee80211_mapc_control_max_idle_period_pres,
+  &hf_ieee80211_mapc_control_reserved,
+  NULL
+};
+
+static int * const mapc_common_info_capa_hdrs[] = {
+  &hf_ieee80211_mapc_common_info_capa_co_bf_supp,
+  &hf_ieee80211_mapc_common_info_capa_co_sr_supp,
+  &hf_ieee80211_mapc_common_info_capa_co_tdma_supp,
+  &hf_ieee80211_mapc_common_info_capa_co_rtwt_supp,
+  &hf_ieee80211_mapc_common_info_capa_co_cr_supp,
+  &hf_ieee80211_mapc_common_info_capa_max_traf_flow,
+  &hf_ieee80211_mapc_common_info_capa_reserved,
+  &hf_ieee80211_mapc_common_info_capa_resp_ifcs_supp,
+  &hf_ieee80211_mapc_common_info_capa_no_oper_chan_ext,
+  &hf_ieee80211_mapc_common_info_capa_tb_ppdu_resp_supp,
+  &hf_ieee80211_mapc_common_info_capa_secu_supp,
+  NULL
+};
+
+static int * const mapc_common_info_param_hdrs[] = {
+  &hf_ieee80211_mapc_common_info_param_co_bf_agree_esta,
+  &hf_ieee80211_mapc_common_info_param_co_sr_agree_esta,
+  &hf_ieee80211_mapc_common_info_param_co_tdma_agree_esta,
+  &hf_ieee80211_mapc_common_info_param_co_rtwt_agree_esta,
+  &hf_ieee80211_mapc_common_info_param_co_cr_agree_esta,
+  &hf_ieee80211_mapc_common_info_param_reserved,
+  &hf_ieee80211_mapc_common_info_param_prot_nego_req,
+  NULL
+};
+
+static int * const mapc_common_info_bw_hdrs[] = {
+  &hf_ieee80211_mapc_common_info_bw_info_bw,
+  &hf_ieee80211_mapc_common_info_bw_info_disa_subchan_pres,
+  &hf_ieee80211_mapc_common_info_bw_info_reserved,
+  NULL
+};
+
+static const value_string mapc_opt_scheme_type_vals[] = {
+  { 0, "Co-BF scheme" },
+  { 1, "Co-SR scheme" },
+  { 2, "Co-TDMA scheme" },
+  { 3, "Co-RTWT scheme" },
+  { 4, "Co-CR scheme" },
+  { 0, NULL }
+};
+
+static const value_string mapc_opt_op_type_vals[] = {
+  { 0, "Agreement establishment" },
+  { 1, "Agreement update" },
+  { 2, "Agreement teardown" },
+  { 3, "Request accept" },
+  { 4, "Request reject" },
+  { 5, "Request alternate" },
+  { 0, NULL }
+};
+
+static const value_string mapc_opt_rej_reason_vals[] = {
+  { 0, "REJECTED_UNSPECIFIED_REASON" },
+  { 1, "REJECTED_SCHEDULE_CONFLICT" },
+  { 2, "REJECTED_TWT_WAKE_INTERVAL_TOO_SMALL" },
+  { 3, "REJECTED_MAX_AGREEMENTS_REACHED" },
+  { 0, NULL }
+};
+
+static const value_string mapc_opt_max_rate_vals[] = {
+  { 0, "6 Mb/s" },
+  { 1, "12 Mb/s" },
+  { 2, "24 Mb/s" },
+  { 3, "Reserved" },
+  { 0, NULL }
+};
+
+static const value_string mapc_opt_guard_time_vals[] = {
+  { 0, "0 us" },
+  { 1, "9 us" },
+  { 2, "18 us" },
+  { 3, "36 us" },
+  { 0, NULL }
+};
+
+static int * const mapc_req_ctrl_hdrs[] = {
+  &hf_ieee80211_mapc_req_ctrl_op_type,
+  &hf_ieee80211_mapc_req_ctrl_psi_present,
+  &hf_ieee80211_mapc_req_ctrl_reserved,
+  NULL
+};
+
+static int * const mapc_req_ctrl_rtwt_hdrs[] = {
+  &hf_ieee80211_mapc_req_ctrl_rtwt_op_type,
+  &hf_ieee80211_mapc_req_ctrl_rtwt_psi_present,
+  &hf_ieee80211_mapc_req_ctrl_rtwt_rej_reason,
+  &hf_ieee80211_mapc_req_ctrl_rtwt_reserved,
+  NULL
+};
+
+static int * const mapc_scheme_ctrl_hdrs[] = {
+  &hf_ieee80211_mapc_scheme_ctrl_scheme_type,
+  &hf_ieee80211_mapc_scheme_ctrl_reserved,
+  NULL
+};
+
+static int * const mapc_cobf_ap_hdrs[] = {
+  &hf_ieee80211_mapc_cobf_ap_sounding_reports,
+  &hf_ieee80211_mapc_cobf_ap_joint_sounding_reports,
+  &hf_ieee80211_mapc_cobf_ap_ltf2_gi08,
+  &hf_ieee80211_mapc_cobf_ap_invite_pad,
+  &hf_ieee80211_mapc_cobf_ap_sounding_invite_pad,
+  &hf_ieee80211_mapc_cobf_ap_bfrp_pad,
+  &hf_ieee80211_mapc_cobf_ap_ndpa_pad,
+  &hf_ieee80211_mapc_cobf_ap_trigger_pad,
+  &hf_ieee80211_mapc_cobf_ap_resp_ifcs,
+  &hf_ieee80211_mapc_cobf_ap_tf_emcca,
+  &hf_ieee80211_mapc_cobf_ap_csi_expiry,
+  &hf_ieee80211_mapc_cobf_ap_max_ap_nss,
+  &hf_ieee80211_mapc_cobf_ap_joint_sounding_supp,
+  &hf_ieee80211_mapc_cobf_ap_max_nulling,
+  &hf_ieee80211_mapc_cobf_ap_max_rate,
+  &hf_ieee80211_mapc_cobf_ap_emcca_set_type,
+  &hf_ieee80211_mapc_cobf_ap_obss_csi_confirm_bm,
+  &hf_ieee80211_mapc_cobf_ap_reserved,
+  NULL
+};
+
+static int * const mapc_cobf_param_hdrs[] = {
+  &hf_ieee80211_mapc_cobf_param_sync_ref,
+  &hf_ieee80211_mapc_cobf_param_reserved,
+  NULL
+};
+
+static int * const mapc_cosr_ap_hdrs[] = {
+  &hf_ieee80211_mapc_cosr_ap_min_tx_power,
+  &hf_ieee80211_mapc_cosr_ap_invite_pad,
+  &hf_ieee80211_mapc_cosr_ap_trigger_pad,
+  &hf_ieee80211_mapc_cosr_ap_resp_ifcs,
+  &hf_ieee80211_mapc_cosr_ap_trigger_emcca_set,
+  &hf_ieee80211_mapc_cosr_ap_max_rate,
+  &hf_ieee80211_mapc_cosr_ap_emcca_set_type,
+  &hf_ieee80211_mapc_cosr_ap_reserved,
+  NULL
+};
+
+static int * const mapc_cotdma_capa_hdrs[] = {
+  &hf_ieee80211_mapc_cotdma_capa_rx_txop_return,
+  &hf_ieee80211_mapc_cotdma_capa_reserved,
+  NULL
+};
+
+static int * const mapc_cortwt_psi_hdrs[] = {
+  &hf_ieee80211_mapc_cortwt_psi_activation_time,
+  &hf_ieee80211_mapc_cortwt_psi_bcast_twt_id,
+  &hf_ieee80211_mapc_cortwt_psi_last_req,
+  &hf_ieee80211_mapc_cortwt_psi_cotdma_enabled,
+  &hf_ieee80211_mapc_cortwt_psi_coord_ap_flag,
+  &hf_ieee80211_mapc_cortwt_psi_emcca_bssid_idx,
+  &hf_ieee80211_mapc_cortwt_psi_reserved,
+  NULL
+};
+
+static int * const mapc_cortwt_sp_hdrs[] = {
+  &hf_ieee80211_mapc_cortwt_sp_wake_int_exp,
+  &hf_ieee80211_mapc_cortwt_sp_persistence,
+  &hf_ieee80211_mapc_cortwt_sp_rtwt_sched_info,
+  &hf_ieee80211_mapc_cortwt_sp_guard_time,
+  &hf_ieee80211_mapc_cortwt_sp_reserved,
+  NULL
+};
+
+static int * const mapc_cocr_psi_hdrs[] = {
+  &hf_ieee80211_mapc_cocr_psi_agreement_id,
+  &hf_ieee80211_mapc_cocr_psi_last_req,
+  &hf_ieee80211_mapc_cocr_psi_reserved,
+  NULL
+};
+
+static int * const mapc_cocr_ctrl_hdrs[] = {
+  &hf_ieee80211_mapc_cocr_ctrl_periods_present,
+  &hf_ieee80211_mapc_cocr_ctrl_timeout_present,
+  &hf_ieee80211_mapc_cocr_ctrl_reserved,
+  NULL
+};
+
+static int * const mapc_traffic_ctrl_hdrs[] = {
+  &hf_ieee80211_mapc_traffic_ctrl_num_flows,
+  &hf_ieee80211_mapc_traffic_ctrl_reserved,
+  NULL
+};
+
+#define MAPC_SCHEME_CO_BF    0
+#define MAPC_SCHEME_CO_SR    1
+#define MAPC_SCHEME_CO_TDMA  2
+#define MAPC_SCHEME_CO_RTWT  3
+#define MAPC_SCHEME_CO_CR    4
+
+#define MAPC_OP_REQUEST_ACCEPT  3
+#define MAPC_OP_REQUEST_REJECT  4
+
+static bool
+mapc_opt_check_len(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                   int offset, int end, int need)
+{
+  if (offset + need > end) {
+    int remain = end > offset ? end - offset : 0;
+
+    proto_tree_add_expert_format(tree, pinfo, &ei_ieee80211_tag_length, tvb,
+                                 offset, remain,
+                                 "Field needs %d octets, only %d remaining",
+                                 need, remain);
+    return false;
+  }
+  return true;
+}
+
+/* MAPC Request Parameter Set field of the Co-RTWT profile */
+static int
+dissect_mapc_cortwt_request_param_set(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                                      int offset, int end)
+{
+  proto_tree *ps_tree;
+
+  if (!mapc_opt_check_len(tvb, pinfo, tree, offset, end, 14))
+    return end;
+
+  ps_tree = proto_tree_add_subtree(tree, tvb, offset, 14, ett_mapc_subelement_tree,
+                                   NULL, "MAPC Request Parameter Set (Co-RTWT)");
+  proto_tree_add_item(ps_tree, hf_ieee80211_mapc_cortwt_twt, tvb, offset, 8, ENC_LITTLE_ENDIAN);
+  offset += 8;
+  proto_tree_add_item(ps_tree, hf_ieee80211_mapc_cortwt_min_dur, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+  offset += 1;
+  proto_tree_add_item(ps_tree, hf_ieee80211_mapc_cortwt_mantissa, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+  offset += 2;
+  proto_tree_add_bitmask(ps_tree, tvb, offset, hf_ieee80211_mapc_cortwt_sp,
+                         ett_mapc_cortwt_sp, mapc_cortwt_sp_hdrs, ENC_LITTLE_ENDIAN);
+  offset += 3;
+  return offset;
+}
+
+/* Co-CR Parameter Set field */
+static int
+dissect_mapc_cocr_param_set(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                            int offset, int end)
+{
+  proto_tree *ps_tree;
+  proto_item *ps_item;
+  uint8_t ctrl;
+  int start = offset;
+
+  if (!mapc_opt_check_len(tvb, pinfo, tree, offset, end, 3))
+    return end;
+
+  ps_tree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_mapc_subelement_tree,
+                                   &ps_item, "Co-CR Parameter Set");
+  ctrl = tvb_get_uint8(tvb, offset);
+  proto_tree_add_bitmask(ps_tree, tvb, offset, hf_ieee80211_mapc_cocr_ctrl,
+                         ett_mapc_cocr_ctrl, mapc_cocr_ctrl_hdrs, ENC_LITTLE_ENDIAN);
+  offset += 1;
+  proto_tree_add_item(ps_tree, hf_ieee80211_mapc_cocr_op_class, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+  offset += 1;
+  proto_tree_add_item(ps_tree, hf_ieee80211_mapc_cocr_channel, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+  offset += 1;
+
+  if (ctrl & 0x01) {
+    proto_tree *rp_tree;
+
+    if (!mapc_opt_check_len(tvb, pinfo, ps_tree, offset, end, 6)) {
+      proto_item_set_len(ps_item, end - start);
+      return end;
+    }
+    rp_tree = proto_tree_add_subtree(ps_tree, tvb, offset, 6, ett_mapc_subelement_tree,
+                                     NULL, "Recommendation Periods Information");
+    proto_tree_add_item(rp_tree, hf_ieee80211_mapc_cocr_start_time, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    offset += 2;
+    proto_tree_add_item(rp_tree, hf_ieee80211_mapc_cocr_sp_duration, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+    offset += 1;
+    proto_tree_add_item(rp_tree, hf_ieee80211_mapc_cocr_int_mantissa, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    offset += 2;
+    proto_tree_add_item(rp_tree, hf_ieee80211_mapc_cocr_int_exp, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+    offset += 1;
+  }
+
+  if (ctrl & 0x02) {
+    if (!mapc_opt_check_len(tvb, pinfo, ps_tree, offset, end, 4)) {
+      proto_item_set_len(ps_item, end - start);
+      return end;
+    }
+    proto_tree_add_item(ps_tree, hf_ieee80211_mapc_cocr_timeout, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+    offset += 4;
+  }
+
+  proto_item_set_len(ps_item, offset - start);
+  return offset;
+}
+
+/* MAPC Scheme Request field */
+static int
+dissect_mapc_scheme_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                            int offset, int end, uint8_t scheme, bool *last)
+{
+  proto_tree *req_tree;
+  proto_item *req_item;
+  uint8_t ctrl, op_type;
+  int start = offset;
+
+  /* Co-BF, Co-SR and Co-TDMA carry a single request; Co-RTWT/Co-CR chain them */
+  *last = (scheme != MAPC_SCHEME_CO_RTWT && scheme != MAPC_SCHEME_CO_CR);
+
+  req_tree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_mapc_subelement_tree,
+                                    &req_item, "MAPC Scheme Request");
+  ctrl = tvb_get_uint8(tvb, offset);
+  op_type = ctrl & 0x07;
+  if (scheme == MAPC_SCHEME_CO_RTWT) {
+    proto_tree_add_bitmask(req_tree, tvb, offset, hf_ieee80211_mapc_req_ctrl_rtwt,
+                           ett_mapc_req_ctrl_rtwt, mapc_req_ctrl_rtwt_hdrs, ENC_LITTLE_ENDIAN);
+  } else {
+    proto_tree_add_bitmask(req_tree, tvb, offset, hf_ieee80211_mapc_req_ctrl,
+                           ett_mapc_req_ctrl, mapc_req_ctrl_hdrs, ENC_LITTLE_ENDIAN);
+  }
+  offset += 1;
+
+  if (ctrl & 0x08) {
+    /* MAPC Per-Scheme Info is defined only for Co-RTWT and Co-CR */
+    if (scheme == MAPC_SCHEME_CO_RTWT) {
+      if (!mapc_opt_check_len(tvb, pinfo, req_tree, offset, end, 3)) {
+        *last = true;
+        proto_item_set_len(req_item, end - start);
+        return end;
+      }
+      *last = (tvb_get_letoh24(tvb, offset) >> 13) & 0x01;
+      proto_tree_add_bitmask(req_tree, tvb, offset, hf_ieee80211_mapc_cortwt_psi,
+                             ett_mapc_cortwt_psi, mapc_cortwt_psi_hdrs, ENC_LITTLE_ENDIAN);
+      offset += 3;
+    } else if (scheme == MAPC_SCHEME_CO_CR) {
+      if (!mapc_opt_check_len(tvb, pinfo, req_tree, offset, end, 1)) {
+        *last = true;
+        proto_item_set_len(req_item, end - start);
+        return end;
+      }
+      *last = (tvb_get_uint8(tvb, offset) >> 5) & 0x01;
+      proto_tree_add_bitmask(req_tree, tvb, offset, hf_ieee80211_mapc_cocr_psi,
+                             ett_mapc_cocr_psi, mapc_cocr_psi_hdrs, ENC_LITTLE_ENDIAN);
+      offset += 1;
+    } else {
+      *last = true;
+    }
+  }
+
+  /* The MAPC Request Parameter Set is not included when Operation Type is 3 or 4 */
+  if (op_type != MAPC_OP_REQUEST_ACCEPT && op_type != MAPC_OP_REQUEST_REJECT && offset < end) {
+    switch (scheme) {
+      case MAPC_SCHEME_CO_BF:
+        proto_tree_add_bitmask(req_tree, tvb, offset, hf_ieee80211_mapc_cobf_param,
+                               ett_mapc_cobf_param, mapc_cobf_param_hdrs, ENC_LITTLE_ENDIAN);
+        offset += 1;
+        break;
+      case MAPC_SCHEME_CO_RTWT:
+        offset = dissect_mapc_cortwt_request_param_set(tvb, pinfo, req_tree, offset, end);
+        break;
+      case MAPC_SCHEME_CO_CR:
+        offset = dissect_mapc_cocr_param_set(tvb, pinfo, req_tree, offset, end);
+        break;
+      default:
+        break;
+    }
+  }
+
+  proto_item_set_len(req_item, offset - start);
+  return offset;
+}
+
+/* Per-Scheme Profile subelement body (after Subelement ID and Length) */
+static void
+dissect_mapc_per_scheme_profile(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                                int offset, int len)
+{
+  int end = offset + len;
+  uint8_t scheme;
+  proto_tree *ap_tree;
+
+  if (len < 1)
+    return;
+
+  scheme = tvb_get_uint8(tvb, offset) & 0x0f;
+  proto_tree_add_bitmask(tree, tvb, offset, hf_ieee80211_mapc_scheme_ctrl,
+                         ett_mapc_scheme_ctrl, mapc_scheme_ctrl_hdrs, ENC_LITTLE_ENDIAN);
+  offset += 1;
+
+  /* MAPC Scheme AP Parameter Set: always present for Co-BF, Co-SR and Co-TDMA */
+  switch (scheme) {
+    case MAPC_SCHEME_CO_BF:
+      if (!mapc_opt_check_len(tvb, pinfo, tree, offset, end, 8))
+        return;
+      proto_tree_add_bitmask(tree, tvb, offset, hf_ieee80211_mapc_cobf_ap,
+                             ett_mapc_cobf_ap, mapc_cobf_ap_hdrs, ENC_LITTLE_ENDIAN);
+      offset += 8;
+      break;
+    case MAPC_SCHEME_CO_SR:
+      if (!mapc_opt_check_len(tvb, pinfo, tree, offset, end, 4))
+        return;
+      proto_tree_add_bitmask(tree, tvb, offset, hf_ieee80211_mapc_cosr_ap,
+                             ett_mapc_cosr_ap, mapc_cosr_ap_hdrs, ENC_LITTLE_ENDIAN);
+      offset += 4;
+      break;
+    case MAPC_SCHEME_CO_TDMA:
+      if (!mapc_opt_check_len(tvb, pinfo, tree, offset, end, 2))
+        return;
+      ap_tree = proto_tree_add_subtree(tree, tvb, offset, 2, ett_mapc_subelement_tree,
+                                       NULL, "MAPC Scheme AP Parameter Set (Co-TDMA)");
+      proto_tree_add_bitmask(ap_tree, tvb, offset, hf_ieee80211_mapc_cotdma_capa,
+                             ett_mapc_cotdma_capa, mapc_cotdma_capa_hdrs, ENC_LITTLE_ENDIAN);
+      offset += 1;
+      proto_tree_add_item(ap_tree, hf_ieee80211_mapc_cotdma_pad, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+      offset += 1;
+      break;
+    case MAPC_SCHEME_CO_RTWT:
+    case MAPC_SCHEME_CO_CR:
+      /* no MAPC Scheme AP Parameter Set */
+      break;
+    default:
+      return;
+  }
+
+  /* MAPC Scheme Request Set */
+  while (offset < end) {
+    bool last;
+    int new_offset;
+
+    new_offset = dissect_mapc_scheme_request(tvb, pinfo, tree, offset, end, scheme, &last);
+    if (new_offset <= offset || last)
+      break;
+    offset = new_offset;
+  }
+}
+
+static void
+dissect_qos_characteristics(tvbuff_t *tvb, packet_info *pinfo,
+                            proto_tree *tree, int offset, int len);
+
+/* Traffic Profile subelement body (after Subelement ID and Length) */
+static void
+dissect_mapc_traffic_profile(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                             int offset, int len)
+{
+  int end = offset + len;
+  unsigned num_flows, i;
+
+  if (len < 1)
+    return;
+
+  num_flows = (tvb_get_uint8(tvb, offset) & 0x0f) + 1;
+  proto_tree_add_bitmask(tree, tvb, offset, hf_ieee80211_mapc_traffic_ctrl,
+                         ett_mapc_traffic_ctrl, mapc_traffic_ctrl_hdrs, ENC_LITTLE_ENDIAN);
+  offset += 1;
+
+  /* Traffic Flow List: each flow is a QoS Characteristics element */
+  for (i = 0; i < num_flows && offset < end; i++) {
+    uint8_t eid, elen;
+    proto_tree *flow_tree;
+
+    if (!mapc_opt_check_len(tvb, pinfo, tree, offset, end, 3))
+      return;
+    eid = tvb_get_uint8(tvb, offset);
+    elen = tvb_get_uint8(tvb, offset + 1);
+    flow_tree = proto_tree_add_subtree_format(tree, tvb, offset, 2 + elen,
+                                              ett_mapc_subelement_tree, NULL,
+                                              "Traffic Flow %u", i);
+    if (eid != 255 || elen < 5 || offset + 2 + elen > end ||
+        tvb_get_uint8(tvb, offset + 2) != ETAG_QOS_CHARACTERISTICS) {
+      proto_tree_add_expert_format(flow_tree, pinfo, &ei_ieee80211_tag_length, tvb, offset,
+                                   end - offset,
+                                   "Traffic Flow is not a valid QoS Characteristics element");
+      return;
+    }
+    dissect_qos_characteristics(tvb, pinfo, flow_tree, offset + 3, elen - 1);
+    offset += 2 + elen;
+  }
+}
+
+
+static void
+dissect_multi_ap_coordination(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
+                              int offset, int len)
+{
+  uint8_t control, info_length;
+  proto_tree *info_tree;
+  proto_item *info_item;
+  int end = offset + len, info_offset;
+  int subelt = 0;
+
+  control = tvb_get_uint8(tvb, offset);
+  proto_tree_add_bitmask(tree, tvb, offset,
+                         hf_ieee80211_mapc_control,
+                         ett_mapc_control, mapc_control_hdrs,
+                         ENC_LITTLE_ENDIAN);
+  offset += 1;
+
+  info_offset = offset;
+  info_tree = proto_tree_add_subtree(tree, tvb, offset, -1, ett_mapc_common_info_tree,
+                                     &info_item, "Common Info");
+  proto_tree_add_item_ret_uint8(info_tree, hf_ieee80211_mapc_common_info_length, tvb,
+                      offset, 1, ENC_LITTLE_ENDIAN, &info_length);
+  offset += 1;
+  proto_item_set_len(info_item, info_length);
+
+  if (control & 0x02) {
+    proto_tree_add_bitmask(info_tree, tvb, offset,
+                           hf_ieee80211_mapc_common_info_capa,
+                           ett_mapc_common_info_capa, mapc_common_info_capa_hdrs,
+                           ENC_LITTLE_ENDIAN);
+    offset += 2;
+  }
+
+  if (control & 0x04) {
+    proto_tree_add_bitmask(info_tree, tvb, offset,
+                           hf_ieee80211_mapc_common_info_param,
+                           ett_mapc_common_info_param, mapc_common_info_param_hdrs,
+                           ENC_LITTLE_ENDIAN);
+    offset += 2;
+  }
+
+  if (control & 0x01) {
+    proto_tree_add_item(tree, hf_ieee80211_mapc_common_info_ap_id,
+                        tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    offset += 2;
+  }
+
+  if (control & 0x08) {
+    proto_tree_add_item(tree, hf_ieee80211_mapc_common_info_emcca_maxbssid_indi,
+                        tvb, offset, 1, ENC_LITTLE_ENDIAN);
+    offset += 1;
+  }
+
+  if (control & 0x10) {
+    uint8_t bw_info = tvb_get_uint8(tvb, offset);
+
+    proto_tree_add_bitmask(info_tree, tvb, offset,
+                           hf_ieee80211_mapc_common_info_bw_info,
+                           ett_mapc_common_info_bw_info, mapc_common_info_bw_hdrs,
+                           ENC_LITTLE_ENDIAN);
+    offset += 1;
+
+    proto_tree_add_item(tree, hf_ieee80211_mapc_common_info_bss_color_info,
+                        tvb, offset, 1, ENC_LITTLE_ENDIAN);
+    offset += 1;
+
+    /* b3 - bitmap present */
+    if (bw_info & 0x08) {
+      proto_tree_add_item(tree, hf_ieee80211_mapc_common_info_disable_subchan_bitmap,
+                          tvb, offset, 2, ENC_LITTLE_ENDIAN);
+      offset += 2;
+    }
+  }
+
+  if (control & 0x20) {
+    proto_tree_add_item(tree, hf_ieee80211_mapc_common_info_max_idle_period,
+                        tvb, offset, 2, ENC_LITTLE_ENDIAN);
+    offset += 2;
+  }
+  if (offset < info_offset + info_length) {
+    offset = info_offset + info_length;
+  }
+
+  while (end > offset) {
+    uint8_t sub_id, sub_length;
+    proto_item *sub_elt_len, *msti;
+    proto_tree *sub_tree;
+    unsigned start_offset = offset;
+
+    sub_tree = proto_tree_add_subtree_format(tree, tvb, offset, -1,
+                        ett_mapc_subelement_tree, &msti,
+                        "MAPC Subelement %d", subelt);
+
+
+    sub_id = tvb_get_uint8(tvb, offset);
+    proto_item_append_text(sub_tree, ": %s",
+                           rval_to_str_const(sub_id, mapc_sub_id_rvals, "Reserved"));
+    proto_tree_add_item(sub_tree, hf_ieee80211_mapc_subelt_id, tvb,
+                        offset, 1, ENC_NA);
+    offset += 1;
+
+    sub_elt_len = proto_tree_add_item_ret_uint8(sub_tree,
+                                      hf_ieee80211_mapc_subelt_len,
+                                      tvb, offset, 1, ENC_NA, &sub_length);
+    offset += 1;
+
+    if (offset + sub_length > end) {
+      expert_add_info_format(pinfo, sub_elt_len, &ei_ieee80211_tag_length,
+          "Subelement length (%u) exceeds remaining tag length (%u)",
+          sub_length, tvb_captured_length_remaining(tvb, offset));
+      proto_item_set_len(msti, offset - start_offset);
+      return;
+    }
+
+    switch (sub_id) {
+      case MAPC_SUB_ID_PER_SCHE_PROF:
+        dissect_mapc_per_scheme_profile(tvb, pinfo, sub_tree, offset, sub_length);
+        break;
+      case MAPC_SUB_ID_TRAFFIC_PROF:
+        dissect_mapc_traffic_profile(tvb, pinfo, sub_tree, offset, sub_length);
+        break;
+      case MAPC_SUB_ID_MAPCID:
+        proto_tree_add_item(sub_tree, hf_ieee80211_mapc_mapcid, tvb, offset, sub_length, ENC_NA);
+        break;
+      case MAPC_SUB_ID_FRAG:
+        break;
+      case MAPC_SUB_ID_VENDOR_SPEC:
+        break;
+      default:
+        break;
+    }
+
+    offset += sub_length;
+    subelt++;
+    proto_item_set_len(msti, offset - start_offset);
+  }
+}
+
 static int * const smd_info_capa_hdrs[] = {
   &hf_ieee80211_smd_info_capa_dl_data_forward,
   &hf_ieee80211_smd_info_capa_max_prep_ap_mld,
@@ -39193,6 +39976,9 @@ ieee80211_tag_element_id_extension(tvbuff_t *tvb, packet_info *pinfo, proto_tree
       dissect_uhr_capabilities(tvb, pinfo, tree, offset, ext_tag_len,
                                field_data->ftype == MGT_BEACON || field_data->ftype == MGT_PROBE_RESP ||
                                field_data->ftype == MGT_ASSOC_RESP || field_data->ftype == MGT_REASSOC_RESP);
+      break;
+    case ETAG_MAPC:
+      dissect_multi_ap_coordination(tvb, pinfo, tree, offset, ext_tag_len);
       break;
     case ETAG_SMD:
       dissect_uhr_smd(tvb, pinfo, tree, offset, ext_tag_len);
@@ -65899,6 +66685,506 @@ proto_register_ieee80211(void)
       { "DRU RRU Hybrid Mode", "wlan.uhr.capabilities.phy.dru_rru_hybrid_mode",
         FT_BOOLEAN, 32, NULL, 0x80000000, NULL, HFILL }},
 
+    {&hf_ieee80211_mapc_control,
+     {"MAPC Control", "wlan.mapc.control",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_control_ap_id_pres,
+     {"AP ID Present", "wlan.mapc.control.ap_id_present",
+      FT_UINT8, BASE_HEX, NULL, 0x01, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_control_capa_pres,
+     {"MAPC Capabilities Present", "wlan.mapc.control.capabilities_present",
+      FT_UINT8, BASE_HEX, NULL, 0x02, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_control_param_pres,
+     {"MAPC Parameters Present", "wlan.mapc.control.parameters_present",
+      FT_UINT8, BASE_HEX, NULL, 0x04, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_control_emcca_set_bssid_pres,
+     {"EMCCA Set MaxBSSID Indicator Present", "wlan.mapc.control.emcca_set_maxbssid_indicator_present",
+      FT_UINT8, BASE_HEX, NULL, 0x08, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_control_bss_oper_info_pres,
+     {"BSS Operating Info Present", "wlan.mapc.control.bss_oper_info_present",
+      FT_UINT8, BASE_HEX, NULL, 0x10, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_control_max_idle_period_pres,
+     {"MAPC Max Idle Period Present", "wlan.mapc.control.max_idle_period_present",
+      FT_UINT8, BASE_HEX, NULL, 0x20, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_control_reserved,
+     {"Reserved", "wlan.mapc.control.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xC0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_length,
+     {"MAPC Common Info Length", "wlan.mapc.common_info.length",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa,
+     {"MAPC Capabilities", "wlan.mapc.common_info.capa",
+      FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_co_bf_supp,
+     {"Co-BF Supported", "wlan.mapc.common_info.capa.co_bf_support",
+      FT_UINT16, BASE_HEX, NULL, 0x0001, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_co_sr_supp,
+     {"Co-SR Supported", "wlan.mapc.common_info.capa.co_sr_support",
+      FT_UINT16, BASE_HEX, NULL, 0x0002, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_co_tdma_supp,
+     {"Co-TDMA Supported", "wlan.mapc.common_info.capa.co_tdma_support",
+      FT_UINT16, BASE_HEX, NULL, 0x0004, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_co_rtwt_supp,
+     {"Co-RTWT Supported", "wlan.mapc.common_info.capa.co_rtwt_support",
+      FT_UINT16, BASE_HEX, NULL, 0x0008, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_co_cr_supp,
+     {"Co-CR Supported", "wlan.mapc.common_info.capa.co_cr_support",
+      FT_UINT16, BASE_HEX, NULL, 0x0010, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_max_traf_flow,
+     {"Max Traffic Flows", "wlan.mapc.common_info.capa.max_traffic_flows",
+      FT_UINT16, BASE_DEC, NULL, 0x01E0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_reserved,
+     {"Reserved", "wlan.mapc.common_info.capa.reserved",
+      FT_UINT16, BASE_HEX, NULL, 0x0E00, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_resp_ifcs_supp,
+     {"Response IFCS Supported", "wlan.mapc.common_info.capa.resp_ifcs_support",
+      FT_UINT16, BASE_HEX, NULL, 0x1000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_no_oper_chan_ext,
+     {"No BSS Operating Channel Extension Beyond UHR",
+      "wlan.mapc.common_info.capa.no_bss_chan_ext_beyond_uhr",
+      FT_UINT16, BASE_HEX, NULL, 0x2000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_tb_ppdu_resp_supp,
+     {"AP TB PPDU Response Supported", "wlan.mapc.common_info.capa.ap_tb_ppdu_resp_support",
+      FT_UINT16, BASE_HEX, NULL, 0x4000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_capa_secu_supp,
+     {"MAPC Security Supported", "wlan.mapc.common_info.capa.security_support",
+      FT_UINT16, BASE_HEX, NULL, 0x8000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param,
+     {"MAPC Parameters", "wlan.mapc.common_info.param",
+      FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param_co_bf_agree_esta,
+     {"Co-BF Agreement Establishment Enabled",
+      "wlan.mapc.common_info.param.co_bf_agree_establish_enable",
+      FT_UINT16, BASE_HEX, NULL, 0x0001, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param_co_sr_agree_esta,
+     {"Co-SR Agreement Establishment Enabled",
+      "wlan.mapc.common_info.param.co_sr_agree_establish_enable",
+      FT_UINT16, BASE_HEX, NULL, 0x0002, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param_co_tdma_agree_esta,
+     {"Co-TDMA Agreement Establishment Enabled",
+      "wlan.mapc.common_info.param.co_tdma_agree_establish_enable",
+      FT_UINT16, BASE_HEX, NULL, 0x0004, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param_co_rtwt_agree_esta,
+     {"Co-RTWT Agreement Establishment Enabled",
+      "wlan.mapc.common_info.param.co_rtwt_agree_establish_enable",
+      FT_UINT16, BASE_HEX, NULL, 0x0008, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param_co_cr_agree_esta,
+     {"Co-CR Agreement Establishment Enabled",
+      "wlan.mapc.common_info.param.co_cr_agree_establish_enable",
+      FT_UINT16, BASE_HEX, NULL, 0x0010, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param_reserved,
+     {"Reserved", "wlan.mapc.common_info.param.reserved",
+      FT_UINT16, BASE_HEX, NULL, 0x7FE0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_param_prot_nego_req,
+     {"Protected Negotiations Required",
+      "wlan.mapc.common_info.param.protect_nego_req",
+      FT_UINT16, BASE_HEX, NULL, 0x8000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_ap_id,
+     {"AP ID", "wlan.mapc.common_info.ap_id",
+      FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_emcca_maxbssid_indi,
+     {"EMCCA Set MaxBSSID Indicator", "wlan.mapc.common_info.emcca_set_maxbssid_indi",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_bw_info,
+     {"MAPC Bandwidth Info", "wlan.mapc.common_info.bw_info",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_bw_info_bw,
+     {"MAPC Bandwidth", "wlan.mapc.common_info.bw_info.bw",
+      FT_UINT8, BASE_HEX, NULL, 0x07, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_bw_info_disa_subchan_pres,
+     {"Disabled Subchannel Bitmap Present",
+      "wlan.mapc.common_info.bw_info.disable_subchan_bitmap_present",
+      FT_UINT8, BASE_HEX, NULL, 0x08, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_bw_info_reserved,
+     {"Reserved", "wlan.mapc.common_info.bw_info.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xF0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_bss_color_info,
+     {"BSS Color", "wlan.mapc.common_info.bss_color_info",
+      FT_UINT8, BASE_HEX, NULL, 0x3F, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_disable_subchan_bitmap,
+     {"Disabled Subchannel Bitmap", "wlan.mapc.common_info.disable_subchan_bitmap",
+      FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_common_info_max_idle_period,
+     {"MAPC Max Idle Period", "wlan.mapc.common_info.max_idle_period",
+      FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_subelt_id,
+     {"Subelement ID", "wlan.mapc.subelt.id",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_subelt_len,
+     {"Length", "wlan.mapc.subelt.length",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl,
+     {"MAPC Request Control", "wlan.mapc.req_ctrl",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_op_type,
+     {"MAPC Operation Type", "wlan.mapc.req_ctrl.op_type",
+      FT_UINT8, BASE_HEX, VALS(mapc_opt_op_type_vals), 0x7, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_psi_present,
+     {"MAPC Per-Scheme Info Present", "wlan.mapc.req_ctrl.psi_present",
+      FT_UINT8, BASE_HEX, NULL, 0x8, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_reserved,
+     {"Reserved", "wlan.mapc.req_ctrl.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xf0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_rtwt,
+     {"MAPC Request Control", "wlan.mapc.req_ctrl_rtwt",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_rtwt_op_type,
+     {"MAPC Operation Type", "wlan.mapc.req_ctrl_rtwt.op_type",
+      FT_UINT8, BASE_HEX, VALS(mapc_opt_op_type_vals), 0x7, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_rtwt_psi_present,
+     {"MAPC Per-Scheme Info Present", "wlan.mapc.req_ctrl_rtwt.psi_present",
+      FT_UINT8, BASE_HEX, NULL, 0x8, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_rtwt_rej_reason,
+     {"Rejection Reason Code", "wlan.mapc.req_ctrl_rtwt.rej_reason",
+      FT_UINT8, BASE_HEX, VALS(mapc_opt_rej_reason_vals), 0x30, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_req_ctrl_rtwt_reserved,
+     {"Reserved", "wlan.mapc.req_ctrl_rtwt.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xc0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_scheme_ctrl,
+     {"MAPC Scheme Control", "wlan.mapc.scheme_ctrl",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_scheme_ctrl_scheme_type,
+     {"MAPC Scheme Type", "wlan.mapc.scheme_ctrl.scheme_type",
+      FT_UINT8, BASE_HEX, VALS(mapc_opt_scheme_type_vals), 0xf, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_scheme_ctrl_reserved,
+     {"Reserved", "wlan.mapc.scheme_ctrl.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xf0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap,
+     {"MAPC Scheme AP Parameter Set (Co-BF)", "wlan.mapc.cobf_ap",
+      FT_UINT64, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_sounding_reports,
+     {"Number of Supported Sounding Reports", "wlan.mapc.cobf_ap.sounding_reports",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x3), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_joint_sounding_reports,
+     {"Number of Supported Joint Sounding Reports", "wlan.mapc.cobf_ap.joint_sounding_reports",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0xc), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_ltf2_gi08,
+     {"2x LTF + 0.8 us GI Supported", "wlan.mapc.cobf_ap.ltf2_gi08",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x10), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_invite_pad,
+     {"Co-BF Invite Padding Delay", "wlan.mapc.cobf_ap.invite_pad",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0xfe0), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_sounding_invite_pad,
+     {"Co-BF Sounding Invite Padding Delay", "wlan.mapc.cobf_ap.sounding_invite_pad",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x7f000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_bfrp_pad,
+     {"BFRP Padding Delay", "wlan.mapc.cobf_ap.bfrp_pad",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x3f80000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_ndpa_pad,
+     {"NDPA Padding Delay", "wlan.mapc.cobf_ap.ndpa_pad",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x1fc000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_trigger_pad,
+     {"Co-BF Trigger Padding Delay", "wlan.mapc.cobf_ap.trigger_pad",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0xfe00000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_resp_ifcs,
+     {"Response IFCS Needed", "wlan.mapc.cobf_ap.resp_ifcs",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x30000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_tf_emcca,
+     {"Co-BF Trigger EMCCA set Indication", "wlan.mapc.cobf_ap.tf_emcca",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0xc0000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_csi_expiry,
+     {"CSI Expiry Exponent", "wlan.mapc.cobf_ap.csi_expiry",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0xf00000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_max_ap_nss,
+     {"Maximum AP NSS", "wlan.mapc.cobf_ap.max_ap_nss",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x1000000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_joint_sounding_supp,
+     {"Joint Sounding Supported", "wlan.mapc.cobf_ap.joint_sounding_supp",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x2000000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_max_nulling,
+     {"Maximum Number of Nulling OBSS non-AP STAs", "wlan.mapc.cobf_ap.max_nulling",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0xc000000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_max_rate,
+     {"Maximum Rate", "wlan.mapc.cobf_ap.max_rate",
+      FT_UINT64, BASE_HEX, VALS(mapc_opt_max_rate_vals), UINT64_C(0x30000000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_emcca_set_type,
+     {"EMCCA Set Type", "wlan.mapc.cobf_ap.emcca_set_type",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x40000000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_obss_csi_confirm_bm,
+     {"OBSS CSI Confirm Bitmap In Co-BF Invite Supported", "wlan.mapc.cobf_ap.obss_csi_confirm_bm",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0x80000000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_ap_reserved,
+     {"Reserved", "wlan.mapc.cobf_ap.reserved",
+      FT_UINT64, BASE_HEX, NULL, UINT64_C(0xff00000000000000), NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_param,
+     {"Co-BF Parameter Set", "wlan.mapc.cobf_param",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_param_sync_ref,
+     {"Sync-Reference Indicator", "wlan.mapc.cobf_param.sync_ref",
+      FT_UINT8, BASE_HEX, NULL, 0x1, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cobf_param_reserved,
+     {"Reserved", "wlan.mapc.cobf_param.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xfe, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap,
+     {"MAPC Scheme AP Parameter Set (Co-SR)", "wlan.mapc.cosr_ap",
+      FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_min_tx_power,
+     {"Minimum Transmit Power", "wlan.mapc.cosr_ap.min_tx_power",
+      FT_UINT32, BASE_HEX, NULL, 0x3f, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_invite_pad,
+     {"Co-SR Invite Padding Delay", "wlan.mapc.cosr_ap.invite_pad",
+      FT_UINT32, BASE_HEX, NULL, 0x1fc0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_trigger_pad,
+     {"Co-SR Trigger Padding Delay", "wlan.mapc.cosr_ap.trigger_pad",
+      FT_UINT32, BASE_HEX, NULL, 0xfe000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_resp_ifcs,
+     {"Response IFCS Needed", "wlan.mapc.cosr_ap.resp_ifcs",
+      FT_UINT32, BASE_HEX, NULL, 0x300000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_trigger_emcca_set,
+     {"Co-SR Trigger EMCCA Set Indication", "wlan.mapc.cosr_ap.trigger_emcca_set",
+      FT_UINT32, BASE_HEX, NULL, 0xc00000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_max_rate,
+     {"Maximum Rate", "wlan.mapc.cosr_ap.max_rate",
+      FT_UINT32, BASE_HEX, VALS(mapc_opt_max_rate_vals), 0x3000000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_emcca_set_type,
+     {"EMCCA Set Type", "wlan.mapc.cosr_ap.emcca_set_type",
+      FT_UINT32, BASE_HEX, NULL, 0x4000000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cosr_ap_reserved,
+     {"Reserved", "wlan.mapc.cosr_ap.reserved",
+      FT_UINT32, BASE_HEX, NULL, 0xf8000000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cotdma_capa,
+     {"Co-TDMA Capabilities", "wlan.mapc.cotdma_capa",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cotdma_capa_rx_txop_return,
+     {"Rx TXOP Return Support", "wlan.mapc.cotdma_capa.rx_txop_return",
+      FT_UINT8, BASE_HEX, NULL, 0x1, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cotdma_capa_reserved,
+     {"Reserved", "wlan.mapc.cotdma_capa.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xfe, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi,
+     {"MAPC Per-Scheme Info (Co-RTWT)", "wlan.mapc.cortwt_psi",
+      FT_UINT24, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi_activation_time,
+     {"Activation Time", "wlan.mapc.cortwt_psi.activation_time",
+      FT_UINT24, BASE_HEX, NULL, 0xff, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi_bcast_twt_id,
+     {"Broadcast TWT ID", "wlan.mapc.cortwt_psi.bcast_twt_id",
+      FT_UINT24, BASE_HEX, NULL, 0x1f00, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi_last_req,
+     {"Last Co-RTWT Request", "wlan.mapc.cortwt_psi.last_req",
+      FT_UINT24, BASE_HEX, NULL, 0x2000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi_cotdma_enabled,
+     {"Co-TDMA Enabled For Co-RTWT", "wlan.mapc.cortwt_psi.cotdma_enabled",
+      FT_UINT24, BASE_HEX, NULL, 0x4000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi_coord_ap_flag,
+     {"Coordinating AP Flag", "wlan.mapc.cortwt_psi.coord_ap_flag",
+      FT_UINT24, BASE_HEX, NULL, 0x8000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi_emcca_bssid_idx,
+     {"EMCCA BSSID Index", "wlan.mapc.cortwt_psi.emcca_bssid_idx",
+      FT_UINT24, BASE_HEX, NULL, 0x3f0000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_psi_reserved,
+     {"Reserved", "wlan.mapc.cortwt_psi.reserved",
+      FT_UINT24, BASE_HEX, NULL, 0xc00000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_sp,
+     {"Service Period Info", "wlan.mapc.cortwt_sp",
+      FT_UINT24, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_sp_wake_int_exp,
+     {"TWT Wake Interval Exponent", "wlan.mapc.cortwt_sp.wake_int_exp",
+      FT_UINT24, BASE_HEX, NULL, 0x1f, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_sp_persistence,
+     {"Broadcast TWT Persistence", "wlan.mapc.cortwt_sp.persistence",
+      FT_UINT24, BASE_HEX, NULL, 0x1fe0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_sp_rtwt_sched_info,
+     {"Restricted TWT Schedule Info", "wlan.mapc.cortwt_sp.rtwt_sched_info",
+      FT_UINT24, BASE_HEX, NULL, 0x6000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_sp_guard_time,
+     {"RTWT SP Start Guard Time", "wlan.mapc.cortwt_sp.guard_time",
+      FT_UINT24, BASE_HEX, VALS(mapc_opt_guard_time_vals), 0x18000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_sp_reserved,
+     {"Reserved", "wlan.mapc.cortwt_sp.reserved",
+      FT_UINT24, BASE_HEX, NULL, 0xfe0000, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_psi,
+     {"MAPC Per-Scheme Info (Co-CR)", "wlan.mapc.cocr_psi",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_psi_agreement_id,
+     {"Co-CR Agreement ID", "wlan.mapc.cocr_psi.agreement_id",
+      FT_UINT8, BASE_HEX, NULL, 0x1f, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_psi_last_req,
+     {"Last Co-CR Request", "wlan.mapc.cocr_psi.last_req",
+      FT_UINT8, BASE_HEX, NULL, 0x20, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_psi_reserved,
+     {"Reserved", "wlan.mapc.cocr_psi.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xc0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_ctrl,
+     {"Co-CR Control", "wlan.mapc.cocr_ctrl",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_ctrl_periods_present,
+     {"Recommendation Periods Information Present", "wlan.mapc.cocr_ctrl.periods_present",
+      FT_UINT8, BASE_HEX, NULL, 0x1, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_ctrl_timeout_present,
+     {"Recommendation Timeout Present", "wlan.mapc.cocr_ctrl.timeout_present",
+      FT_UINT8, BASE_HEX, NULL, 0x2, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_ctrl_reserved,
+     {"Reserved", "wlan.mapc.cocr_ctrl.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xfc, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_traffic_ctrl,
+     {"Traffic Profile Control", "wlan.mapc.traffic_ctrl",
+      FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_traffic_ctrl_num_flows,
+     {"Number Of Traffic Flows (value + 1)", "wlan.mapc.traffic_ctrl.num_flows",
+      FT_UINT8, BASE_HEX, NULL, 0xf, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_traffic_ctrl_reserved,
+     {"Reserved", "wlan.mapc.traffic_ctrl.reserved",
+      FT_UINT8, BASE_HEX, NULL, 0xf0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cotdma_pad,
+     {"Co-TDMA Padding Delay", "wlan.mapc.cotdma_pad",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_twt,
+     {"Target Wake Time", "wlan.mapc.cortwt_twt",
+      FT_UINT64, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_min_dur,
+     {"Nominal Minimum TWT Wake Duration", "wlan.mapc.cortwt_min_dur",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cortwt_mantissa,
+     {"TWT Wake Interval Mantissa", "wlan.mapc.cortwt_mantissa",
+      FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_op_class,
+     {"Operating Class", "wlan.mapc.cocr_op_class",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_channel,
+     {"Channel", "wlan.mapc.cocr_channel",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_start_time,
+     {"Recommendation Start Time", "wlan.mapc.cocr_start_time",
+      FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_sp_duration,
+     {"Recommendation SP Duration", "wlan.mapc.cocr_sp_duration",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_int_mantissa,
+     {"Recommendation Interval Mantissa", "wlan.mapc.cocr_int_mantissa",
+      FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_int_exp,
+     {"Recommendation Interval Exponent", "wlan.mapc.cocr_int_exp",
+      FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_cocr_timeout,
+     {"Recommendation Timeout", "wlan.mapc.cocr_timeout",
+      FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL }},
+
+    {&hf_ieee80211_mapc_mapcid,
+     {"MAPCID", "wlan.mapc.mapcid",
+      FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL }},
+
     {&hf_ieee80211_smd_info_id,
      {"SMD Identifier", "wlan.smd_info.identifier",
       FT_ETHER, BASE_NONE, NULL, 0, NULL, HFILL }},
@@ -67052,6 +68338,25 @@ proto_register_ieee80211(void)
 
     &ett_uhr,
     &ett_uhr_parameters,
+
+    &ett_mapc_control,
+    &ett_mapc_common_info_tree,
+    &ett_mapc_common_info_capa,
+    &ett_mapc_common_info_param,
+    &ett_mapc_common_info_bw_info,
+    &ett_mapc_subelement_tree,
+    &ett_mapc_req_ctrl,
+    &ett_mapc_req_ctrl_rtwt,
+    &ett_mapc_scheme_ctrl,
+    &ett_mapc_cobf_ap,
+    &ett_mapc_cobf_param,
+    &ett_mapc_cosr_ap,
+    &ett_mapc_cotdma_capa,
+    &ett_mapc_cortwt_psi,
+    &ett_mapc_cortwt_sp,
+    &ett_mapc_cocr_psi,
+    &ett_mapc_cocr_ctrl,
+    &ett_mapc_traffic_ctrl,
 
     &ett_smd_info_capa,
     &ett_uhr_mode_tuple,
