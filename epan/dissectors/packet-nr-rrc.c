@@ -6,7 +6,7 @@
 /* packet-nr-rrc-template.c
  * NR;
  * Radio Resource Control (RRC) protocol specification
- * (3GPP TS 38.331 V19.4.0 Release 19) packet dissection
+ * (3GPP TS 38.331 V19.5.0 Release 19) packet dissection
  * Copyright 2018-2026, Pascal Quantin
  *
  * Wireshark - Network traffic analyzer
@@ -13780,7 +13780,9 @@ static int hf_nr_rrc_nonCriticalExtension_209;    /* UE_NR_Capability_v1860 */
 static int hf_nr_rrc_ntn_CHO_OnlyLocationTimeTrigger_r18;  /* T_ntn_CHO_OnlyLocationTimeTrigger_r18 */
 static int hf_nr_rrc_nonCriticalExtension_210;    /* UE_NR_Capability_v1900 */
 static int hf_nr_rrc_rf_Parameters_v18b0;         /* RF_Parameters_v18b0 */
-static int hf_nr_rrc_nonCriticalExtension_211;    /* T_nonCriticalExtension_63 */
+static int hf_nr_rrc_nonCriticalExtension_211;    /* UE_NR_Capability_v18c0 */
+static int hf_nr_rrc_ntn_RedirectionWithDedicatedSatInfo_r18;  /* T_ntn_RedirectionWithDedicatedSatInfo_r18 */
+static int hf_nr_rrc_nonCriticalExtension_212;    /* T_nonCriticalExtension_63 */
 static int hf_nr_rrc_aiml_Parameters_r19;         /* AIML_Parameters_r19 */
 static int hf_nr_rrc_ue_RadioPagingInfo_r19_01;   /* T_ue_RadioPagingInfo_r19_01 */
 static int hf_nr_rrc_ntn_VSAT_AntennaTypeKuBand_r19;  /* T_ntn_VSAT_AntennaTypeKuBand_r19 */
@@ -13794,12 +13796,12 @@ static int hf_nr_rrc_lpwus_SupportedBandsIdleInactiveOFDM_r19;  /* SEQUENCE_SIZE
 static int hf_nr_rrc_lpwus_SupportedBandsIdleInactiveOFDM_r19_item;  /* FreqBandIndicatorNR */
 static int hf_nr_rrc_lpwus_SupportedBandsIdleInactiveOOK_r19;  /* SEQUENCE_SIZE_1_maxBands_OF_FreqBandIndicatorNR */
 static int hf_nr_rrc_lpwus_SupportedBandsIdleInactiveOOK_r19_item;  /* FreqBandIndicatorNR */
-static int hf_nr_rrc_nonCriticalExtension_212;    /* UE_NR_Capability_v1920 */
+static int hf_nr_rrc_nonCriticalExtension_213;    /* UE_NR_Capability_v1920 */
 static int hf_nr_rrc_ntn_RedirectionWithSatelliteInfo_r19;  /* T_ntn_RedirectionWithSatelliteInfo_r19 */
-static int hf_nr_rrc_nonCriticalExtension_213;    /* UE_NR_Capability_v1930 */
+static int hf_nr_rrc_nonCriticalExtension_214;    /* UE_NR_Capability_v1930 */
 static int hf_nr_rrc_ntn_LinearPolarizationOrientation_r19;  /* T_ntn_LinearPolarizationOrientation_r19 */
 static int hf_nr_rrc_lpwus_TimeOffsetPreference_r19;  /* T_lpwus_TimeOffsetPreference_r19 */
-static int hf_nr_rrc_nonCriticalExtension_214;    /* T_nonCriticalExtension_64 */
+static int hf_nr_rrc_nonCriticalExtension_215;    /* T_nonCriticalExtension_64 */
 static int hf_nr_rrc_flowControlBH_RLC_ChannelBased_r16;  /* T_flowControlBH_RLC_ChannelBased_r16 */
 static int hf_nr_rrc_flowControlRouting_ID_Based_r16;  /* T_flowControlRouting_ID_Based_r16 */
 static int hf_nr_rrc_bapHeaderRewriting_Rerouting_r17;  /* T_bapHeaderRewriting_Rerouting_r17 */
@@ -14985,7 +14987,7 @@ static int hf_nr_rrc_criticalExtensions_53;       /* T_criticalExtensions_53 */
 static int hf_nr_rrc_measurementReportSidelink_r16;  /* MeasurementReportSidelink_r16_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_53;  /* T_criticalExtensionsFuture_53 */
 static int hf_nr_rrc_sl_MeasResults_r16;          /* SL_MeasResults_r16 */
-static int hf_nr_rrc_nonCriticalExtension_215;    /* T_nonCriticalExtension_65 */
+static int hf_nr_rrc_nonCriticalExtension_216;    /* T_nonCriticalExtension_65 */
 static int hf_nr_rrc_sl_MeasResult_r16;           /* SL_MeasResult_r16 */
 static int hf_nr_rrc_sl_ResultDMRS_r16;           /* SL_MeasQuantityResult_r16 */
 static int hf_nr_rrc_sl_Result_SL_PRS_r18;        /* SL_MeasQuantityResult_r16 */
@@ -15001,12 +15003,12 @@ static int hf_nr_rrc_criticalExtensions_54;       /* T_criticalExtensions_54 */
 static int hf_nr_rrc_notificationMessageSidelink_r17_01;  /* NotificationMessageSidelink_r17_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_54;  /* T_criticalExtensionsFuture_54 */
 static int hf_nr_rrc_indicationType_r17;          /* T_indicationType_r17 */
-static int hf_nr_rrc_nonCriticalExtension_216;    /* NotificationMessageSidelink_v1800_IEs */
+static int hf_nr_rrc_nonCriticalExtension_217;    /* NotificationMessageSidelink_v1800_IEs */
 static int hf_nr_rrc_sl_IndicationType_r18;       /* T_sl_IndicationType_r18 */
 static int hf_nr_rrc_sl_DestinationIdentityRemoteUE_r18;  /* SL_DestinationIdentity_r16 */
-static int hf_nr_rrc_nonCriticalExtension_217;    /* NotificationMessageSidelink_v1900_IEs */
+static int hf_nr_rrc_nonCriticalExtension_218;    /* NotificationMessageSidelink_v1900_IEs */
 static int hf_nr_rrc_mh_indicationType_r19;       /* T_mh_indicationType_r19 */
-static int hf_nr_rrc_nonCriticalExtension_218;    /* T_nonCriticalExtension_66 */
+static int hf_nr_rrc_nonCriticalExtension_219;    /* T_nonCriticalExtension_66 */
 static int hf_nr_rrc_criticalExtensions_55;       /* T_criticalExtensions_55 */
 static int hf_nr_rrc_remoteUEInformationSidelink_r17_01;  /* RemoteUEInformationSidelink_r17_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_55;  /* T_criticalExtensionsFuture_55 */
@@ -15014,15 +15016,15 @@ static int hf_nr_rrc_sl_RequestedSIB_List_r17;    /* T_sl_RequestedSIB_List_r17 
 static int hf_nr_rrc_setup_240;                   /* SL_RequestedSIB_List_r17 */
 static int hf_nr_rrc_sl_PagingInfo_RemoteUE_r17;  /* T_sl_PagingInfo_RemoteUE_r17 */
 static int hf_nr_rrc_setup_241;                   /* SL_PagingInfo_RemoteUE_r17 */
-static int hf_nr_rrc_nonCriticalExtension_219;    /* RemoteUEInformationSidelink_v1800_IEs */
+static int hf_nr_rrc_nonCriticalExtension_220;    /* RemoteUEInformationSidelink_v1800_IEs */
 static int hf_nr_rrc_sl_RequestedPosSIB_List_r18;  /* T_sl_RequestedPosSIB_List_r18 */
 static int hf_nr_rrc_setup_242;                   /* SL_RequestedPosSIB_List_r18 */
 static int hf_nr_rrc_sl_SFN_DFN_OffsetRequested_r18;  /* T_sl_SFN_DFN_OffsetRequested_r18 */
 static int hf_nr_rrc_connectionForMP_r18;         /* T_connectionForMP_r18 */
-static int hf_nr_rrc_nonCriticalExtension_220;    /* RemoteUEInformationSidelink_v1900_IEs */
+static int hf_nr_rrc_nonCriticalExtension_221;    /* RemoteUEInformationSidelink_v1900_IEs */
 static int hf_nr_rrc_sl_PagingInfo_RemoteUE_List_r19;  /* T_sl_PagingInfo_RemoteUE_List_r19 */
 static int hf_nr_rrc_setup_243;                   /* SL_PagingInfo_RemoteUE_List_r19 */
-static int hf_nr_rrc_nonCriticalExtension_221;    /* T_nonCriticalExtension_67 */
+static int hf_nr_rrc_nonCriticalExtension_222;    /* T_nonCriticalExtension_67 */
 static int hf_nr_rrc_SL_PagingInfo_RemoteUE_List_r19_item;  /* SL_PagingInfo_RemoteUE_r17 */
 static int hf_nr_rrc_SL_RequestedSIB_List_r17_item;  /* SL_SIB_ReqInfo_r17 */
 static int hf_nr_rrc_sl_PagingCycleRemoteUE_r17;  /* PagingCycle */
@@ -15044,7 +15046,7 @@ static int hf_nr_rrc_sl_CSI_RS_Config_r16;        /* T_sl_CSI_RS_Config_r16 */
 static int hf_nr_rrc_setup_245;                   /* SL_CSI_RS_Config_r16 */
 static int hf_nr_rrc_sl_ResetConfig_r16;          /* T_sl_ResetConfig_r16 */
 static int hf_nr_rrc_sl_LatencyBoundCSI_Report_r16;  /* INTEGER_3_160 */
-static int hf_nr_rrc_nonCriticalExtension_222;    /* RRCReconfigurationSidelink_v1700_IEs */
+static int hf_nr_rrc_nonCriticalExtension_223;    /* RRCReconfigurationSidelink_v1700_IEs */
 static int hf_nr_rrc_sl_DRX_ConfigUC_PC5_r17;     /* T_sl_DRX_ConfigUC_PC5_r17 */
 static int hf_nr_rrc_setup_246;                   /* SL_DRX_ConfigUC_r17 */
 static int hf_nr_rrc_sl_LatencyBoundIUC_Report_r17;  /* T_sl_LatencyBoundIUC_Report_r17 */
@@ -15053,7 +15055,7 @@ static int hf_nr_rrc_sl_RLC_ChannelToReleaseListPC5_r17;  /* SEQUENCE_SIZE_1_max
 static int hf_nr_rrc_sl_RLC_ChannelToReleaseListPC5_r17_item;  /* SL_RLC_ChannelID_r17 */
 static int hf_nr_rrc_sl_RLC_ChannelToAddModListPC5_r17;  /* SEQUENCE_SIZE_1_maxSL_LCID_r16_OF_SL_RLC_ChannelConfigPC5_r17 */
 static int hf_nr_rrc_sl_RLC_ChannelToAddModListPC5_r17_item;  /* SL_RLC_ChannelConfigPC5_r17 */
-static int hf_nr_rrc_nonCriticalExtension_223;    /* RRCReconfigurationSidelink_v1800_IEs */
+static int hf_nr_rrc_nonCriticalExtension_224;    /* RRCReconfigurationSidelink_v1800_IEs */
 static int hf_nr_rrc_sl_SFN_DFN_Offset_r18;       /* T_sl_SFN_DFN_Offset_r18 */
 static int hf_nr_rrc_setup_248;                   /* SL_SFN_DFN_Offset_r18 */
 static int hf_nr_rrc_sl_CarrierToAddModList_r18;  /* SEQUENCE_SIZE_1_maxNrofFreqSL_1_r18_OF_SL_CarrierConfig_r18 */
@@ -15066,7 +15068,7 @@ static int hf_nr_rrc_sl_RLC_BearerToReleaseList_r18;  /* SEQUENCE_SIZE_1_maxNrof
 static int hf_nr_rrc_sl_RLC_BearerToReleaseList_r18_item;  /* SL_RLC_BearerConfigIndex_r18 */
 static int hf_nr_rrc_sl_LocalID_PairList_r18;     /* SEQUENCE_SIZE_1_maxNrofSL_Dest_r16_OF_SL_SRAP_ConfigPC5_r18 */
 static int hf_nr_rrc_sl_LocalID_PairList_r18_item;  /* SL_SRAP_ConfigPC5_r18 */
-static int hf_nr_rrc_nonCriticalExtension_224;    /* T_nonCriticalExtension_68 */
+static int hf_nr_rrc_nonCriticalExtension_225;    /* T_nonCriticalExtension_68 */
 static int hf_nr_rrc_sl_CarrierId_r18;            /* SL_CarrierId_r18 */
 static int hf_nr_rrc_sl_OffsetToCarrier_r18;      /* INTEGER_0_2199 */
 static int hf_nr_rrc_carrierBandwidth_r18;        /* INTEGER_1_maxNrofPhysicalResourceBlocks */
@@ -15112,27 +15114,27 @@ static int hf_nr_rrc_sl_RemoteUE_LocalIdentity_r18;  /* INTEGER_0_255 */
 static int hf_nr_rrc_criticalExtensions_57;       /* T_criticalExtensions_57 */
 static int hf_nr_rrc_rrcReconfigurationCompleteSidelink_r16;  /* RRCReconfigurationCompleteSidelink_r16_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_57;  /* T_criticalExtensionsFuture_57 */
-static int hf_nr_rrc_nonCriticalExtension_225;    /* RRCReconfigurationCompleteSidelink_v1710_IEs */
+static int hf_nr_rrc_nonCriticalExtension_226;    /* RRCReconfigurationCompleteSidelink_v1710_IEs */
 static int hf_nr_rrc_dummy_20;                    /* T_dummy_12 */
-static int hf_nr_rrc_nonCriticalExtension_226;    /* RRCReconfigurationCompleteSidelink_v1720_IEs */
+static int hf_nr_rrc_nonCriticalExtension_227;    /* RRCReconfigurationCompleteSidelink_v1720_IEs */
 static int hf_nr_rrc_sl_DRX_ConfigReject_v1720;   /* T_sl_DRX_ConfigReject_v1720 */
-static int hf_nr_rrc_nonCriticalExtension_227;    /* T_nonCriticalExtension_69 */
+static int hf_nr_rrc_nonCriticalExtension_228;    /* T_nonCriticalExtension_69 */
 static int hf_nr_rrc_criticalExtensions_58;       /* T_criticalExtensions_58 */
 static int hf_nr_rrc_rrcReconfigurationFailureSidelink_r16;  /* RRCReconfigurationFailureSidelink_r16_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_58;  /* T_criticalExtensionsFuture_58 */
-static int hf_nr_rrc_nonCriticalExtension_228;    /* T_nonCriticalExtension_70 */
+static int hf_nr_rrc_nonCriticalExtension_229;    /* T_nonCriticalExtension_70 */
 static int hf_nr_rrc_criticalExtensions_59;       /* T_criticalExtensions_59 */
 static int hf_nr_rrc_ueAssistanceInformationSidelink_r17_01;  /* UEAssistanceInformationSidelink_r17_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_59;  /* T_criticalExtensionsFuture_59 */
 static int hf_nr_rrc_sl_PreferredDRX_ConfigList_r17;  /* SEQUENCE_SIZE_1_maxNrofSL_RxInfoSet_r17_OF_SL_DRX_ConfigUC_SemiStatic_r17 */
 static int hf_nr_rrc_sl_PreferredDRX_ConfigList_r17_item;  /* SL_DRX_ConfigUC_SemiStatic_r17 */
-static int hf_nr_rrc_nonCriticalExtension_229;    /* T_nonCriticalExtension_71 */
+static int hf_nr_rrc_nonCriticalExtension_230;    /* T_nonCriticalExtension_71 */
 static int hf_nr_rrc_criticalExtensions_60;       /* T_criticalExtensions_60 */
 static int hf_nr_rrc_ueCapabilityEnquirySidelink_r16;  /* UECapabilityEnquirySidelink_r16_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_60;  /* T_criticalExtensionsFuture_60 */
 static int hf_nr_rrc_frequencyBandListFilterSidelink_r16;  /* FreqBandList */
 static int hf_nr_rrc_ue_CapabilityInformationSidelink_r16;  /* OCTET_STRING */
-static int hf_nr_rrc_nonCriticalExtension_230;    /* T_nonCriticalExtension_72 */
+static int hf_nr_rrc_nonCriticalExtension_231;    /* T_nonCriticalExtension_72 */
 static int hf_nr_rrc_criticalExtensions_61;       /* T_criticalExtensions_61 */
 static int hf_nr_rrc_ueCapabilityInformationSidelink_r16;  /* UECapabilityInformationSidelink_r16_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_61;  /* T_criticalExtensionsFuture_61 */
@@ -15142,13 +15144,13 @@ static int hf_nr_rrc_supportedBandCombinationListSidelinkNR_r16;  /* BandCombina
 static int hf_nr_rrc_supportedBandListSidelink_r16_01;  /* SEQUENCE_SIZE_1_maxBands_OF_BandSidelinkPC5_r16 */
 static int hf_nr_rrc_supportedBandListSidelink_r16_item_01;  /* BandSidelinkPC5_r16 */
 static int hf_nr_rrc_appliedFreqBandListFilter_r16;  /* FreqBandList */
-static int hf_nr_rrc_nonCriticalExtension_231;    /* UECapabilityInformationSidelink_v1700_IEs */
+static int hf_nr_rrc_nonCriticalExtension_232;    /* UECapabilityInformationSidelink_v1700_IEs */
 static int hf_nr_rrc_mac_ParametersSidelink_r17;  /* MAC_ParametersSidelink_r17 */
 static int hf_nr_rrc_supportedBandCombinationListSidelinkNR_v1710;  /* BandCombinationListSidelinkNR_v1710 */
-static int hf_nr_rrc_nonCriticalExtension_232;    /* UECapabilityInformationSidelink_v1800_IEs */
+static int hf_nr_rrc_nonCriticalExtension_233;    /* UECapabilityInformationSidelink_v1800_IEs */
 static int hf_nr_rrc_sfn_DFN_OffsetSupported_r18;  /* T_sfn_DFN_OffsetSupported_r18 */
 static int hf_nr_rrc_posSIB_ForwardingSupported_r18;  /* T_posSIB_ForwardingSupported_r18 */
-static int hf_nr_rrc_nonCriticalExtension_233;    /* T_nonCriticalExtension_73 */
+static int hf_nr_rrc_nonCriticalExtension_234;    /* T_nonCriticalExtension_73 */
 static int hf_nr_rrc_drx_OnSidelink_r17_01;       /* T_drx_OnSidelink_r17_01 */
 static int hf_nr_rrc_outOfOrderDeliverySidelink_r16;  /* T_outOfOrderDeliverySidelink_r16 */
 static int hf_nr_rrc_pdcp_DuplicationSRB_sidelink_r18_01;  /* T_pdcp_DuplicationSRB_sidelink_r18_01 */
@@ -15198,7 +15200,7 @@ static int hf_nr_rrc_ueInformationRequestSidelink_r18_01;  /* UEInformationReque
 static int hf_nr_rrc_criticalExtensionsFuture_62;  /* T_criticalExtensionsFuture_62 */
 static int hf_nr_rrc_sl_E2E_QoS_InfoListPC5_r18;  /* SEQUENCE_SIZE_1_maxNrofSLRB_r16_OF_SL_E2E_QoS_InfoPC5_r18 */
 static int hf_nr_rrc_sl_E2E_QoS_InfoListPC5_r18_item;  /* SL_E2E_QoS_InfoPC5_r18 */
-static int hf_nr_rrc_nonCriticalExtension_234;    /* T_nonCriticalExtension_74 */
+static int hf_nr_rrc_nonCriticalExtension_235;    /* T_nonCriticalExtension_74 */
 static int hf_nr_rrc_sl_E2E_SLRB_Index_r18;       /* SLRB_PC5_ConfigIndex_r16 */
 static int hf_nr_rrc_sl_QoS_InfoList_r18;         /* SEQUENCE_SIZE_1_maxNrofSL_QFIsPerDest_r16_OF_SL_QoS_Info_r16 */
 static int hf_nr_rrc_sl_QoS_InfoList_r18_item;    /* SL_QoS_Info_r16 */
@@ -15207,16 +15209,16 @@ static int hf_nr_rrc_ueInformationResponseSidelink_r18_01;  /* UEInformationResp
 static int hf_nr_rrc_criticalExtensionsFuture_63;  /* T_criticalExtensionsFuture_63 */
 static int hf_nr_rrc_sl_SplitQoS_InfoListPC5_r18;  /* SEQUENCE_SIZE_1_maxNrofSL_QFIs_r16_OF_SL_SplitQoS_InfoPC5_r18 */
 static int hf_nr_rrc_sl_SplitQoS_InfoListPC5_r18_item;  /* SL_SplitQoS_InfoPC5_r18 */
-static int hf_nr_rrc_nonCriticalExtension_235;    /* T_nonCriticalExtension_75 */
+static int hf_nr_rrc_nonCriticalExtension_236;    /* T_nonCriticalExtension_75 */
 static int hf_nr_rrc_criticalExtensions_64;       /* T_criticalExtensions_64 */
 static int hf_nr_rrc_uuMessageTransferSidelink_r17_01;  /* UuMessageTransferSidelink_r17_IEs */
 static int hf_nr_rrc_criticalExtensionsFuture_64;  /* T_criticalExtensionsFuture_64 */
 static int hf_nr_rrc_sl_PagingDelivery_r17;       /* T_sl_PagingDelivery_r17 */
 static int hf_nr_rrc_sl_SIB1_Delivery_r17;        /* T_sl_SIB1_Delivery_r17 */
 static int hf_nr_rrc_sl_SystemInformationDelivery_r17;  /* T_sl_SystemInformationDelivery_r17 */
-static int hf_nr_rrc_nonCriticalExtension_236;    /* UuMessageTransferSidelink_v1800_IEs */
+static int hf_nr_rrc_nonCriticalExtension_237;    /* UuMessageTransferSidelink_v1800_IEs */
 static int hf_nr_rrc_sl_PagingDelivery_r18;       /* T_sl_PagingDelivery_r18 */
-static int hf_nr_rrc_nonCriticalExtension_237;    /* T_nonCriticalExtension_76 */
+static int hf_nr_rrc_nonCriticalExtension_238;    /* T_nonCriticalExtension_76 */
 static int dummy_hf_nr_rrc_eag_field; /* never registered */
 static int hf_nr_rrc_trackingAreaCode_Name;
 static int hf_nr_rrc_serialNumber_gs;
@@ -20012,6 +20014,7 @@ static int ett_nr_rrc_UE_NR_Capability_v1800;
 static int ett_nr_rrc_UE_NR_Capability_v1830;
 static int ett_nr_rrc_UE_NR_Capability_v1860;
 static int ett_nr_rrc_UE_NR_Capability_v18b0;
+static int ett_nr_rrc_UE_NR_Capability_v18c0;
 static int ett_nr_rrc_T_nonCriticalExtension_63;
 static int ett_nr_rrc_UE_NR_Capability_v1900;
 static int ett_nr_rrc_UE_NR_Capability_v1920;
@@ -208376,7 +208379,7 @@ dissect_nr_rrc_T_nonCriticalExtension_64(tvbuff_t *tvb _U_, uint32_t offset _U_,
 static const per_sequence_t UE_NR_Capability_v1930_sequence[] = {
   { &hf_nr_rrc_ntn_LinearPolarizationOrientation_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_ntn_LinearPolarizationOrientation_r19 },
   { &hf_nr_rrc_lpwus_TimeOffsetPreference_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_lpwus_TimeOffsetPreference_r19 },
-  { &hf_nr_rrc_nonCriticalExtension_214, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_64 },
+  { &hf_nr_rrc_nonCriticalExtension_215, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_64 },
   { NULL, 0, 0, NULL }
 };
 
@@ -208391,7 +208394,7 @@ dissect_nr_rrc_UE_NR_Capability_v1930(tvbuff_t *tvb _U_, uint32_t offset _U_, as
 
 static const per_sequence_t UE_NR_Capability_v1920_sequence[] = {
   { &hf_nr_rrc_ntn_RedirectionWithSatelliteInfo_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_ntn_RedirectionWithSatelliteInfo_r19 },
-  { &hf_nr_rrc_nonCriticalExtension_213, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UE_NR_Capability_v1930 },
+  { &hf_nr_rrc_nonCriticalExtension_214, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UE_NR_Capability_v1930 },
   { NULL, 0, 0, NULL }
 };
 
@@ -208416,7 +208419,7 @@ static const per_sequence_t UE_NR_Capability_v1900_sequence[] = {
   { &hf_nr_rrc_drx_PreferenceCellDTX_DRX_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_drx_PreferenceCellDTX_DRX_r19 },
   { &hf_nr_rrc_lpwus_SupportedBandsIdleInactiveOFDM_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxBands_OF_FreqBandIndicatorNR },
   { &hf_nr_rrc_lpwus_SupportedBandsIdleInactiveOOK_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxBands_OF_FreqBandIndicatorNR },
-  { &hf_nr_rrc_nonCriticalExtension_212, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UE_NR_Capability_v1920 },
+  { &hf_nr_rrc_nonCriticalExtension_213, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UE_NR_Capability_v1920 },
   { NULL, 0, 0, NULL }
 };
 
@@ -208805,6 +208808,21 @@ dissect_nr_rrc_T_ul_RRC_MaxCapaSegments_r17_01(tvbuff_t *tvb _U_, uint32_t offse
 }
 
 
+static const value_string nr_rrc_T_ntn_RedirectionWithDedicatedSatInfo_r18_vals[] = {
+  {   0, "supported" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_nr_rrc_T_ntn_RedirectionWithDedicatedSatInfo_r18(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_enumerated(tvb, offset, actx, tree, hf_index,
+                                     1, NULL, false, 0, NULL);
+
+  return offset;
+}
+
+
 static const per_sequence_t T_nonCriticalExtension_63_sequence[] = {
   { NULL, 0, 0, NULL }
 };
@@ -208818,9 +208836,24 @@ dissect_nr_rrc_T_nonCriticalExtension_63(tvbuff_t *tvb _U_, uint32_t offset _U_,
 }
 
 
+static const per_sequence_t UE_NR_Capability_v18c0_sequence[] = {
+  { &hf_nr_rrc_ntn_RedirectionWithDedicatedSatInfo_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_ntn_RedirectionWithDedicatedSatInfo_r18 },
+  { &hf_nr_rrc_nonCriticalExtension_212, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_63 },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_nr_rrc_UE_NR_Capability_v18c0(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_nr_rrc_UE_NR_Capability_v18c0, UE_NR_Capability_v18c0_sequence);
+
+  return offset;
+}
+
+
 static const per_sequence_t UE_NR_Capability_v18b0_sequence[] = {
   { &hf_nr_rrc_rf_Parameters_v18b0, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RF_Parameters_v18b0 },
-  { &hf_nr_rrc_nonCriticalExtension_211, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_63 },
+  { &hf_nr_rrc_nonCriticalExtension_211, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UE_NR_Capability_v18c0 },
   { NULL, 0, 0, NULL }
 };
 
@@ -209387,7 +209420,7 @@ dissect_nr_rrc_T_nonCriticalExtension_65(tvbuff_t *tvb _U_, uint32_t offset _U_,
 static const per_sequence_t MeasurementReportSidelink_r16_IEs_sequence[] = {
   { &hf_nr_rrc_sl_MeasResults_r16, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_nr_rrc_SL_MeasResults_r16 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_215, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_65 },
+  { &hf_nr_rrc_nonCriticalExtension_216, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_65 },
   { NULL, 0, 0, NULL }
 };
 
@@ -210150,7 +210183,7 @@ static const per_sequence_t RRCReconfigurationSidelink_v1800_IEs_sequence[] = {
   { &hf_nr_rrc_sl_RLC_BearerToAddModList_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxNrofSLRB_r16_OF_SL_RLC_BearerConfig_r18 },
   { &hf_nr_rrc_sl_RLC_BearerToReleaseList_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxNrofSLRB_r16_OF_SL_RLC_BearerConfigIndex_r18 },
   { &hf_nr_rrc_sl_LocalID_PairList_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxNrofSL_Dest_r16_OF_SL_SRAP_ConfigPC5_r18 },
-  { &hf_nr_rrc_nonCriticalExtension_224, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_68 },
+  { &hf_nr_rrc_nonCriticalExtension_225, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_68 },
   { NULL, 0, 0, NULL }
 };
 
@@ -210168,7 +210201,7 @@ static const per_sequence_t RRCReconfigurationSidelink_v1700_IEs_sequence[] = {
   { &hf_nr_rrc_sl_LatencyBoundIUC_Report_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_LatencyBoundIUC_Report_r17 },
   { &hf_nr_rrc_sl_RLC_ChannelToReleaseListPC5_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxSL_LCID_r16_OF_SL_RLC_ChannelID_r17 },
   { &hf_nr_rrc_sl_RLC_ChannelToAddModListPC5_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxSL_LCID_r16_OF_SL_RLC_ChannelConfigPC5_r17 },
-  { &hf_nr_rrc_nonCriticalExtension_223, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationSidelink_v1800_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_224, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationSidelink_v1800_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -210189,7 +210222,7 @@ static const per_sequence_t RRCReconfigurationSidelink_r16_IEs_sequence[] = {
   { &hf_nr_rrc_sl_ResetConfig_r16, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_ResetConfig_r16 },
   { &hf_nr_rrc_sl_LatencyBoundCSI_Report_r16, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_INTEGER_3_160 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_222, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationSidelink_v1700_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_223, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationSidelink_v1700_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -210299,7 +210332,7 @@ dissect_nr_rrc_T_nonCriticalExtension_69(tvbuff_t *tvb _U_, uint32_t offset _U_,
 
 static const per_sequence_t RRCReconfigurationCompleteSidelink_v1720_IEs_sequence[] = {
   { &hf_nr_rrc_sl_DRX_ConfigReject_v1720, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_DRX_ConfigReject_v1720 },
-  { &hf_nr_rrc_nonCriticalExtension_227, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_69 },
+  { &hf_nr_rrc_nonCriticalExtension_228, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_69 },
   { NULL, 0, 0, NULL }
 };
 
@@ -210314,7 +210347,7 @@ dissect_nr_rrc_RRCReconfigurationCompleteSidelink_v1720_IEs(tvbuff_t *tvb _U_, u
 
 static const per_sequence_t RRCReconfigurationCompleteSidelink_v1710_IEs_sequence[] = {
   { &hf_nr_rrc_dummy_20     , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_nr_rrc_T_dummy_12 },
-  { &hf_nr_rrc_nonCriticalExtension_226, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationCompleteSidelink_v1720_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_227, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationCompleteSidelink_v1720_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -210329,7 +210362,7 @@ dissect_nr_rrc_RRCReconfigurationCompleteSidelink_v1710_IEs(tvbuff_t *tvb _U_, u
 
 static const per_sequence_t RRCReconfigurationCompleteSidelink_r16_IEs_sequence[] = {
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_225, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationCompleteSidelink_v1710_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_226, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RRCReconfigurationCompleteSidelink_v1710_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -210409,7 +210442,7 @@ dissect_nr_rrc_T_nonCriticalExtension_70(tvbuff_t *tvb _U_, uint32_t offset _U_,
 
 static const per_sequence_t RRCReconfigurationFailureSidelink_r16_IEs_sequence[] = {
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_228, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_70 },
+  { &hf_nr_rrc_nonCriticalExtension_229, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_70 },
   { NULL, 0, 0, NULL }
 };
 
@@ -210491,7 +210524,7 @@ static const per_sequence_t UECapabilityEnquirySidelink_r16_IEs_sequence[] = {
   { &hf_nr_rrc_frequencyBandListFilterSidelink_r16, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_FreqBandList },
   { &hf_nr_rrc_ue_CapabilityInformationSidelink_r16, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_230, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_72 },
+  { &hf_nr_rrc_nonCriticalExtension_231, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_72 },
   { NULL, 0, 0, NULL }
 };
 
@@ -211371,7 +211404,7 @@ dissect_nr_rrc_T_nonCriticalExtension_73(tvbuff_t *tvb _U_, uint32_t offset _U_,
 static const per_sequence_t UECapabilityInformationSidelink_v1800_IEs_sequence[] = {
   { &hf_nr_rrc_sfn_DFN_OffsetSupported_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sfn_DFN_OffsetSupported_r18 },
   { &hf_nr_rrc_posSIB_ForwardingSupported_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_posSIB_ForwardingSupported_r18 },
-  { &hf_nr_rrc_nonCriticalExtension_233, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_73 },
+  { &hf_nr_rrc_nonCriticalExtension_234, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_73 },
   { NULL, 0, 0, NULL }
 };
 
@@ -211387,7 +211420,7 @@ dissect_nr_rrc_UECapabilityInformationSidelink_v1800_IEs(tvbuff_t *tvb _U_, uint
 static const per_sequence_t UECapabilityInformationSidelink_v1700_IEs_sequence[] = {
   { &hf_nr_rrc_mac_ParametersSidelink_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_MAC_ParametersSidelink_r17 },
   { &hf_nr_rrc_supportedBandCombinationListSidelinkNR_v1710, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_BandCombinationListSidelinkNR_v1710 },
-  { &hf_nr_rrc_nonCriticalExtension_232, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UECapabilityInformationSidelink_v1800_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_233, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UECapabilityInformationSidelink_v1800_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -211408,7 +211441,7 @@ static const per_sequence_t UECapabilityInformationSidelink_r16_IEs_sequence[] =
   { &hf_nr_rrc_supportedBandListSidelink_r16_01, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxBands_OF_BandSidelinkPC5_r16 },
   { &hf_nr_rrc_appliedFreqBandListFilter_r16, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_FreqBandList },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_231, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UECapabilityInformationSidelink_v1700_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_232, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UECapabilityInformationSidelink_v1700_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -211530,7 +211563,7 @@ dissect_nr_rrc_T_nonCriticalExtension_76(tvbuff_t *tvb _U_, uint32_t offset _U_,
 
 static const per_sequence_t UuMessageTransferSidelink_v1800_IEs_sequence[] = {
   { &hf_nr_rrc_sl_PagingDelivery_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_PagingDelivery_r18 },
-  { &hf_nr_rrc_nonCriticalExtension_237, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_76 },
+  { &hf_nr_rrc_nonCriticalExtension_238, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_76 },
   { NULL, 0, 0, NULL }
 };
 
@@ -211548,7 +211581,7 @@ static const per_sequence_t UuMessageTransferSidelink_r17_IEs_sequence[] = {
   { &hf_nr_rrc_sl_SIB1_Delivery_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_SIB1_Delivery_r17 },
   { &hf_nr_rrc_sl_SystemInformationDelivery_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_SystemInformationDelivery_r17 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_236, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UuMessageTransferSidelink_v1800_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_237, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_UuMessageTransferSidelink_v1800_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -211946,7 +211979,7 @@ dissect_nr_rrc_T_nonCriticalExtension_67(tvbuff_t *tvb _U_, uint32_t offset _U_,
 
 static const per_sequence_t RemoteUEInformationSidelink_v1900_IEs_sequence[] = {
   { &hf_nr_rrc_sl_PagingInfo_RemoteUE_List_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_PagingInfo_RemoteUE_List_r19 },
-  { &hf_nr_rrc_nonCriticalExtension_221, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_67 },
+  { &hf_nr_rrc_nonCriticalExtension_222, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_67 },
   { NULL, 0, 0, NULL }
 };
 
@@ -211964,7 +211997,7 @@ static const per_sequence_t RemoteUEInformationSidelink_v1800_IEs_sequence[] = {
   { &hf_nr_rrc_sl_SFN_DFN_OffsetRequested_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_SFN_DFN_OffsetRequested_r18 },
   { &hf_nr_rrc_connectionForMP_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_connectionForMP_r18 },
   { &hf_nr_rrc_sl_DestinationIdentityRemoteUE_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SL_DestinationIdentity_r16 },
-  { &hf_nr_rrc_nonCriticalExtension_220, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RemoteUEInformationSidelink_v1900_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_221, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RemoteUEInformationSidelink_v1900_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -211981,7 +212014,7 @@ static const per_sequence_t RemoteUEInformationSidelink_r17_IEs_sequence[] = {
   { &hf_nr_rrc_sl_RequestedSIB_List_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_RequestedSIB_List_r17 },
   { &hf_nr_rrc_sl_PagingInfo_RemoteUE_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_PagingInfo_RemoteUE_r17 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_219, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RemoteUEInformationSidelink_v1800_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_220, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_RemoteUEInformationSidelink_v1800_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -212145,7 +212178,7 @@ dissect_nr_rrc_T_nonCriticalExtension_66(tvbuff_t *tvb _U_, uint32_t offset _U_,
 
 static const per_sequence_t NotificationMessageSidelink_v1900_IEs_sequence[] = {
   { &hf_nr_rrc_mh_indicationType_r19, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_mh_indicationType_r19 },
-  { &hf_nr_rrc_nonCriticalExtension_218, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_66 },
+  { &hf_nr_rrc_nonCriticalExtension_219, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_66 },
   { NULL, 0, 0, NULL }
 };
 
@@ -212161,7 +212194,7 @@ dissect_nr_rrc_NotificationMessageSidelink_v1900_IEs(tvbuff_t *tvb _U_, uint32_t
 static const per_sequence_t NotificationMessageSidelink_v1800_IEs_sequence[] = {
   { &hf_nr_rrc_sl_IndicationType_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_sl_IndicationType_r18 },
   { &hf_nr_rrc_sl_DestinationIdentityRemoteUE_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SL_DestinationIdentity_r16 },
-  { &hf_nr_rrc_nonCriticalExtension_217, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_NotificationMessageSidelink_v1900_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_218, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_NotificationMessageSidelink_v1900_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -212177,7 +212210,7 @@ dissect_nr_rrc_NotificationMessageSidelink_v1800_IEs(tvbuff_t *tvb _U_, uint32_t
 static const per_sequence_t NotificationMessageSidelink_r17_IEs_sequence[] = {
   { &hf_nr_rrc_indicationType_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_indicationType_r17 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_216, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_NotificationMessageSidelink_v1800_IEs },
+  { &hf_nr_rrc_nonCriticalExtension_217, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_NotificationMessageSidelink_v1800_IEs },
   { NULL, 0, 0, NULL }
 };
 
@@ -212257,7 +212290,7 @@ dissect_nr_rrc_T_nonCriticalExtension_71(tvbuff_t *tvb _U_, uint32_t offset _U_,
 static const per_sequence_t UEAssistanceInformationSidelink_r17_IEs_sequence[] = {
   { &hf_nr_rrc_sl_PreferredDRX_ConfigList_r17, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxNrofSL_RxInfoSet_r17_OF_SL_DRX_ConfigUC_SemiStatic_r17 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_229, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_71 },
+  { &hf_nr_rrc_nonCriticalExtension_230, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_71 },
   { NULL, 0, 0, NULL }
 };
 
@@ -212367,7 +212400,7 @@ dissect_nr_rrc_T_nonCriticalExtension_74(tvbuff_t *tvb _U_, uint32_t offset _U_,
 static const per_sequence_t UEInformationRequestSidelink_r18_IEs_sequence[] = {
   { &hf_nr_rrc_sl_E2E_QoS_InfoListPC5_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxNrofSLRB_r16_OF_SL_E2E_QoS_InfoPC5_r18 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_234, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_74 },
+  { &hf_nr_rrc_nonCriticalExtension_235, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_74 },
   { NULL, 0, 0, NULL }
 };
 
@@ -212477,7 +212510,7 @@ dissect_nr_rrc_T_nonCriticalExtension_75(tvbuff_t *tvb _U_, uint32_t offset _U_,
 static const per_sequence_t UEInformationResponseSidelink_r18_IEs_sequence[] = {
   { &hf_nr_rrc_sl_SplitQoS_InfoListPC5_r18, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_SEQUENCE_SIZE_1_maxNrofSL_QFIs_r16_OF_SL_SplitQoS_InfoPC5_r18 },
   { &hf_nr_rrc_lateNonCriticalExtension, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_OCTET_STRING },
-  { &hf_nr_rrc_nonCriticalExtension_235, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_75 },
+  { &hf_nr_rrc_nonCriticalExtension_236, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_nr_rrc_T_nonCriticalExtension_75 },
   { NULL, 0, 0, NULL }
 };
 
@@ -267238,6 +267271,14 @@ proto_register_nr_rrc(void) {
     { &hf_nr_rrc_nonCriticalExtension_211,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
+        "UE_NR_Capability_v18c0", HFILL }},
+    { &hf_nr_rrc_ntn_RedirectionWithDedicatedSatInfo_r18,
+      { "ntn-RedirectionWithDedicatedSatInfo-r18", "nr-rrc.ntn_RedirectionWithDedicatedSatInfo_r18",
+        FT_UINT32, BASE_DEC, VALS(nr_rrc_T_ntn_RedirectionWithDedicatedSatInfo_r18_vals), 0,
+        NULL, HFILL }},
+    { &hf_nr_rrc_nonCriticalExtension_212,
+      { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
+        FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_63", HFILL }},
     { &hf_nr_rrc_aiml_Parameters_r19,
       { "aiml-Parameters-r19", "nr-rrc.aiml_Parameters_r19_element",
@@ -267291,7 +267332,7 @@ proto_register_nr_rrc(void) {
       { "FreqBandIndicatorNR", "nr-rrc.FreqBandIndicatorNR",
         FT_UINT32, BASE_DEC, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_212,
+    { &hf_nr_rrc_nonCriticalExtension_213,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "UE_NR_Capability_v1920", HFILL }},
@@ -267299,7 +267340,7 @@ proto_register_nr_rrc(void) {
       { "ntn-RedirectionWithSatelliteInfo-r19", "nr-rrc.ntn_RedirectionWithSatelliteInfo_r19",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_ntn_RedirectionWithSatelliteInfo_r19_vals), 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_213,
+    { &hf_nr_rrc_nonCriticalExtension_214,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "UE_NR_Capability_v1930", HFILL }},
@@ -267311,7 +267352,7 @@ proto_register_nr_rrc(void) {
       { "lpwus-TimeOffsetPreference-r19", "nr-rrc.lpwus_TimeOffsetPreference_r19",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_lpwus_TimeOffsetPreference_r19_vals), 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_214,
+    { &hf_nr_rrc_nonCriticalExtension_215,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_64", HFILL }},
@@ -272055,7 +272096,7 @@ proto_register_nr_rrc(void) {
       { "sl-MeasResults-r16", "nr-rrc.sl_MeasResults_r16_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_215,
+    { &hf_nr_rrc_nonCriticalExtension_216,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_65", HFILL }},
@@ -272119,7 +272160,7 @@ proto_register_nr_rrc(void) {
       { "indicationType-r17", "nr-rrc.indicationType_r17",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_indicationType_r17_vals), 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_216,
+    { &hf_nr_rrc_nonCriticalExtension_217,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "NotificationMessageSidelink_v1800_IEs", HFILL }},
@@ -272131,7 +272172,7 @@ proto_register_nr_rrc(void) {
       { "sl-DestinationIdentityRemoteUE-r18", "nr-rrc.sl_DestinationIdentityRemoteUE_r18",
         FT_BYTES, BASE_NONE, NULL, 0,
         "SL_DestinationIdentity_r16", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_217,
+    { &hf_nr_rrc_nonCriticalExtension_218,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "NotificationMessageSidelink_v1900_IEs", HFILL }},
@@ -272139,7 +272180,7 @@ proto_register_nr_rrc(void) {
       { "mh-indicationType-r19", "nr-rrc.mh_indicationType_r19",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_mh_indicationType_r19_vals), 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_218,
+    { &hf_nr_rrc_nonCriticalExtension_219,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_66", HFILL }},
@@ -272171,7 +272212,7 @@ proto_register_nr_rrc(void) {
       { "setup", "nr-rrc.setup_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "SL_PagingInfo_RemoteUE_r17", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_219,
+    { &hf_nr_rrc_nonCriticalExtension_220,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "RemoteUEInformationSidelink_v1800_IEs", HFILL }},
@@ -272191,7 +272232,7 @@ proto_register_nr_rrc(void) {
       { "connectionForMP-r18", "nr-rrc.connectionForMP_r18",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_connectionForMP_r18_vals), 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_220,
+    { &hf_nr_rrc_nonCriticalExtension_221,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "RemoteUEInformationSidelink_v1900_IEs", HFILL }},
@@ -272203,7 +272244,7 @@ proto_register_nr_rrc(void) {
       { "setup", "nr-rrc.setup",
         FT_UINT32, BASE_DEC, NULL, 0,
         "SL_PagingInfo_RemoteUE_List_r19", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_221,
+    { &hf_nr_rrc_nonCriticalExtension_222,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_67", HFILL }},
@@ -272291,7 +272332,7 @@ proto_register_nr_rrc(void) {
       { "sl-LatencyBoundCSI-Report-r16", "nr-rrc.sl_LatencyBoundCSI_Report_r16",
         FT_UINT32, BASE_DEC, NULL, 0,
         "INTEGER_3_160", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_222,
+    { &hf_nr_rrc_nonCriticalExtension_223,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "RRCReconfigurationSidelink_v1700_IEs", HFILL }},
@@ -272327,7 +272368,7 @@ proto_register_nr_rrc(void) {
       { "SL-RLC-ChannelConfigPC5-r17", "nr-rrc.SL_RLC_ChannelConfigPC5_r17_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_223,
+    { &hf_nr_rrc_nonCriticalExtension_224,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "RRCReconfigurationSidelink_v1800_IEs", HFILL }},
@@ -272379,7 +272420,7 @@ proto_register_nr_rrc(void) {
       { "SL-SRAP-ConfigPC5-r18", "nr-rrc.SL_SRAP_ConfigPC5_r18_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_224,
+    { &hf_nr_rrc_nonCriticalExtension_225,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_68", HFILL }},
@@ -272563,7 +272604,7 @@ proto_register_nr_rrc(void) {
       { "criticalExtensionsFuture", "nr-rrc.criticalExtensionsFuture_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_criticalExtensionsFuture_57", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_225,
+    { &hf_nr_rrc_nonCriticalExtension_226,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "RRCReconfigurationCompleteSidelink_v1710_IEs", HFILL }},
@@ -272571,7 +272612,7 @@ proto_register_nr_rrc(void) {
       { "dummy", "nr-rrc.dummy",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_dummy_12_vals), 0,
         "T_dummy_12", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_226,
+    { &hf_nr_rrc_nonCriticalExtension_227,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "RRCReconfigurationCompleteSidelink_v1720_IEs", HFILL }},
@@ -272579,7 +272620,7 @@ proto_register_nr_rrc(void) {
       { "sl-DRX-ConfigReject-v1720", "nr-rrc.sl_DRX_ConfigReject_v1720",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_sl_DRX_ConfigReject_v1720_vals), 0,
         "T_sl_DRX_ConfigReject_v1720", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_227,
+    { &hf_nr_rrc_nonCriticalExtension_228,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_69", HFILL }},
@@ -272595,7 +272636,7 @@ proto_register_nr_rrc(void) {
       { "criticalExtensionsFuture", "nr-rrc.criticalExtensionsFuture_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_criticalExtensionsFuture_58", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_228,
+    { &hf_nr_rrc_nonCriticalExtension_229,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_70", HFILL }},
@@ -272619,7 +272660,7 @@ proto_register_nr_rrc(void) {
       { "SL-DRX-ConfigUC-SemiStatic-r17", "nr-rrc.SL_DRX_ConfigUC_SemiStatic_r17_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_229,
+    { &hf_nr_rrc_nonCriticalExtension_230,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_71", HFILL }},
@@ -272643,7 +272684,7 @@ proto_register_nr_rrc(void) {
       { "ue-CapabilityInformationSidelink-r16", "nr-rrc.ue_CapabilityInformationSidelink_r16",
         FT_BYTES, BASE_NONE, NULL, 0,
         "OCTET_STRING", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_230,
+    { &hf_nr_rrc_nonCriticalExtension_231,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_72", HFILL }},
@@ -272683,7 +272724,7 @@ proto_register_nr_rrc(void) {
       { "appliedFreqBandListFilter-r16", "nr-rrc.appliedFreqBandListFilter_r16",
         FT_UINT32, BASE_DEC, NULL, 0,
         "FreqBandList", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_231,
+    { &hf_nr_rrc_nonCriticalExtension_232,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "UECapabilityInformationSidelink_v1700_IEs", HFILL }},
@@ -272695,7 +272736,7 @@ proto_register_nr_rrc(void) {
       { "supportedBandCombinationListSidelinkNR-v1710", "nr-rrc.supportedBandCombinationListSidelinkNR_v1710",
         FT_UINT32, BASE_DEC, NULL, 0,
         "BandCombinationListSidelinkNR_v1710", HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_232,
+    { &hf_nr_rrc_nonCriticalExtension_233,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "UECapabilityInformationSidelink_v1800_IEs", HFILL }},
@@ -272707,7 +272748,7 @@ proto_register_nr_rrc(void) {
       { "posSIB-ForwardingSupported-r18", "nr-rrc.posSIB_ForwardingSupported_r18",
         FT_UINT32, BASE_DEC, VALS(nr_rrc_T_posSIB_ForwardingSupported_r18_vals), 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_233,
+    { &hf_nr_rrc_nonCriticalExtension_234,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_73", HFILL }},
@@ -272907,7 +272948,7 @@ proto_register_nr_rrc(void) {
       { "SL-E2E-QoS-InfoPC5-r18", "nr-rrc.SL_E2E_QoS_InfoPC5_r18_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_234,
+    { &hf_nr_rrc_nonCriticalExtension_235,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_74", HFILL }},
@@ -272943,7 +272984,7 @@ proto_register_nr_rrc(void) {
       { "SL-SplitQoS-InfoPC5-r18", "nr-rrc.SL_SplitQoS_InfoPC5_r18_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_235,
+    { &hf_nr_rrc_nonCriticalExtension_236,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_75", HFILL }},
@@ -272971,7 +273012,7 @@ proto_register_nr_rrc(void) {
       { "sl-SystemInformationDelivery-r17", "nr-rrc.sl_SystemInformationDelivery_r17",
         FT_BYTES, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_236,
+    { &hf_nr_rrc_nonCriticalExtension_237,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "UuMessageTransferSidelink_v1800_IEs", HFILL }},
@@ -272979,7 +273020,7 @@ proto_register_nr_rrc(void) {
       { "sl-PagingDelivery-r18", "nr-rrc.sl_PagingDelivery_r18",
         FT_BYTES, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_nr_rrc_nonCriticalExtension_237,
+    { &hf_nr_rrc_nonCriticalExtension_238,
       { "nonCriticalExtension", "nr-rrc.nonCriticalExtension_element",
         FT_NONE, BASE_NONE, NULL, 0,
         "T_nonCriticalExtension_76", HFILL }},
@@ -277914,6 +277955,7 @@ proto_register_nr_rrc(void) {
     &ett_nr_rrc_UE_NR_Capability_v1830,
     &ett_nr_rrc_UE_NR_Capability_v1860,
     &ett_nr_rrc_UE_NR_Capability_v18b0,
+    &ett_nr_rrc_UE_NR_Capability_v18c0,
     &ett_nr_rrc_T_nonCriticalExtension_63,
     &ett_nr_rrc_UE_NR_Capability_v1900,
     &ett_nr_rrc_UE_NR_Capability_v1920,

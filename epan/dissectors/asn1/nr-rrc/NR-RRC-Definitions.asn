@@ -1,4 +1,4 @@
--- 3GPP TS 38.331 V19.4.0 (2026-09)
+-- 3GPP TS 38.331 V19.5.0 (2026-12)
 
 NR-RRC-Definitions DEFINITIONS AUTOMATIC TAGS ::=
 
@@ -25993,6 +25993,11 @@ UE-NR-Capability-v1860 ::=               SEQUENCE {
 -- Late non-critical extensions from Rel-18 onwards:
 UE-NR-Capability-v18b0 ::=               SEQUENCE {
     rf-Parameters-v18b0                      RF-Parameters-v18b0  OPTIONAL,
+    nonCriticalExtension                     UE-NR-Capability-v18c0                                                   OPTIONAL
+}
+
+UE-NR-Capability-v18c0 ::=               SEQUENCE {
+    ntn-RedirectionWithDedicatedSatInfo-r18  ENUMERATED {supported}                                       OPTIONAL,
     nonCriticalExtension                     SEQUENCE{}                                                   OPTIONAL
 }
 
