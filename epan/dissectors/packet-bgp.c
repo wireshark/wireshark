@@ -77,6 +77,7 @@
 #include <epan/to_str.h>
 #include <epan/proto_data.h>
 #include <epan/tfs.h>
+#include <epan/unit_strings.h>
 #include <epan/exceptions.h>
 #include <wsutil/str_util.h>
 #include <epan/iana-info.h>
@@ -15700,20 +15701,20 @@ proto_register_bgp(void)
         { "Unidirectional Residual Bandwidth TLV", "bgp.ls.igp_te_metric.residual_bandwidth", FT_NONE,
           BASE_NONE, NULL, 0x0, NULL, HFILL}},
       { &hf_bgp_ls_igp_te_metric_bandwidth_residual_value,
-        { "Residual Bandwidth", "bgp.ls.igp_te_metric.residual_bandwidth_value", FT_UINT32,
-          BASE_DEC, NULL, 0x0, NULL, HFILL}},
+        { "Residual Bandwidth", "bgp.ls.igp_te_metric.residual_bandwidth_value", FT_FLOAT,
+          BASE_UNIT_STRING, UNS(&units_byte_bytespsecond), 0x0, NULL, HFILL}},
       { &hf_bgp_ls_igp_te_metric_bandwidth_available,
         { "Unidirectional Available Bandwidth TLV", "bgp.ls.igp_te_metric.available_bandwidth", FT_NONE,
           BASE_NONE, NULL, 0x0, NULL, HFILL}},
       { &hf_bgp_ls_igp_te_metric_bandwidth_available_value,
-        { "Residual Bandwidth", "bgp.ls.igp_te_metric.available_bandwidth_value", FT_UINT32,
-          BASE_DEC, NULL, 0x0, NULL, HFILL}},
+        { "Available Bandwidth", "bgp.ls.igp_te_metric.available_bandwidth_value", FT_FLOAT,
+          BASE_UNIT_STRING, UNS(&units_byte_bytespsecond), 0x0, NULL, HFILL}},
       { &hf_bgp_ls_igp_te_metric_bandwidth_utilized,
         { "Unidirectional Utilized Bandwidth TLV", "bgp.ls.igp_te_metric.utilized_bandwidth", FT_NONE,
           BASE_NONE, NULL, 0x0, NULL, HFILL}},
       { &hf_bgp_ls_igp_te_metric_bandwidth_utilized_value,
-        { "Utilized Bandwidth", "bgp.ls.igp_te_metric.utilized_bandwidth_value", FT_UINT32,
-          BASE_DEC, NULL, 0x0, NULL, HFILL}},
+        { "Utilized Bandwidth", "bgp.ls.igp_te_metric.utilized_bandwidth_value", FT_FLOAT,
+          BASE_UNIT_STRING, UNS(&units_byte_bytespsecond), 0x0, NULL, HFILL}},
       { &hf_bgp_ls_igp_te_metric_reserved,
         { "Reserved", "bgp.ls.igp_te_metric.reserved", FT_UINT8,
           BASE_HEX, NULL, 0x0, NULL, HFILL}},
