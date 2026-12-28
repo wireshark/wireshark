@@ -215,8 +215,6 @@ id-CUDUMobilityInitiationRequest            ProcedureCode
 id-CLI-Indication                           ProcedureCode
 id-DUCUCSIRSCoordination                    ProcedureCode
 id-CUDUCSIRSCoordination                    ProcedureCode
-# Bug in 38.473 v19.4.0: it id-FutureCoverageModificationCause should be defined as ProtocolIE-ID
-id-FutureCoverageModificationCause          ProcedureCode
 
 # ProtocolIE-ID
 id-Cause                                             ProtocolIE-ID

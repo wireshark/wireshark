@@ -1,4 +1,4 @@
--- 3GPP TS 38.473 V19.4.0 (2026-09)
+-- 3GPP TS 38.473 V19.5.0 (2026-12)
 -- 9.4.5	Information Element Definitions
 -- **************************************************************
 --
@@ -327,7 +327,6 @@ IMPORTS
 	id-CSI-RSResourceSetToReleaseList,
 	id-CSI-IMResourceToReleaseList,
 	id-CSI-IMResourceSetToReleaseList,
-	id-FutureCoverageModificationCause,
 	maxNRARFCN,
 	maxnoofErrors,
 	maxnoofBPLMNs,
@@ -4261,7 +4260,7 @@ InterFrequencyConfig-NoGap ::= ENUMERATED {
 InterSNLTMMCGInformation ::= SEQUENCE {
 	interSNLTM-trigger				LTM-trigger,
 	pscellid						NRCGI															OPTIONAL,
-	-- The above IE shall be present if the interSNLTM-trigger IE is set to "LTM-preparation" or "LTM-executed"
+	-- The above IE shall be present if the interSNLTM-trigger IE is set to "LTM-preparation" or "LTM-executed"
 	candidatePSCellsToCancel		PSCellList														OPTIONAL,
 	-- The above IE shall be present if the interSNLTM-trigger IE is set to "LTM-cancel"
 	iE-Extensions					ProtocolExtensionContainer { {InterSNLTMMCGInformation-ExtIEs} }	OPTIONAL,
@@ -5656,6 +5655,8 @@ MobilityTrigger	::= SEQUENCE {
 	mobilityInitiation-EarlyULSyncInfo	MobilityInitiation-EarlyULSyncInfo 	OPTIONAL,
 	mobilityInitiation-EarlyDLSyncInfo	MobilityInitiation-EarlyDLSyncInfo 	OPTIONAL,
 	iE-Extensions						ProtocolExtensionContainer { { MobilityTrigger-ExtIEs} }
+	OPTIONAL,
+	...
 }
 
 MobilityTrigger-ExtIEs F1AP-PROTOCOL-EXTENSION::= {
@@ -5827,10 +5828,11 @@ Neighbour-Cell-Information-Item ::= SEQUENCE {
 }
 
 Neighbour-Cell-Information-ItemExtIEs 	F1AP-PROTOCOL-EXTENSION ::= {
-	{ID	id-SBFD-Frequency-Configuration			CRITICALITY ignore	EXTENSION	SBFD-Frequency-Configuration			PRESENCE optional}|
 	{ID	id-SSB-resource-config					CRITICALITY ignore	EXTENSION	SSB-resource-config				PRESENCE optional}|
 	{ID	id-NZP-CSI-RS-Resources-Config			CRITICALITY ignore	EXTENSION	NZP-CSI-RS-Resources-Config			PRESENCE optional}|
-	{ID	id-SRS-Resource-Configuration			CRITICALITY ignore	EXTENSION	SRS-Resource-Configuration			PRESENCE optional},
+	{ID	id-SRS-Resource-Configuration			CRITICALITY ignore	EXTENSION	SRS-Resource-Configuration			PRESENCE optional}|
+	{ID id-TDD-UL-DLConfigCommonNR				CRITICALITY ignore	EXTENSION	TDD-UL-DLConfigCommonNR				PRESENCE optional}|
+	{ID id-CarrierList							CRITICALITY ignore	EXTENSION	NRCarrierList							PRESENCE optional},
 	...
 }
 
@@ -6095,6 +6097,8 @@ NRCarrierItem ::= SEQUENCE {
 }
 
 NRCarrierItem-ExtIEs F1AP-PROTOCOL-EXTENSION ::= {
+	{ID id-SBFD-Frequency-Configuration					CRITICALITY ignore	EXTENSION SBFD-Frequency-Configuration 		PRESENCE optional
+},
 	...
 }
 
@@ -6298,25 +6302,24 @@ N6JitterInformationExtIEs   F1AP-PROTOCOL-EXTENSION ::= {
 
 Neighbour-Future-Coverage-Modification-Notification ::= SEQUENCE {
 	neighbour-future-coverage-Modification-List			Neighbour-Future-Coverage-Modification-List,
-	iE-Extensions								ProtocolExtensionContainer { { Neighbour-Future-Coverage-Modification-Notification-ExtIEs} }	OPTIONAL,
+	futureCoverageModificationCause						Future-Coverage-Modification-Notification-Cause,
+	iE-Extensions										ProtocolExtensionContainer { { Neighbour-Future-Coverage-Modification-Notification-ExtIEs} }	OPTIONAL,
 	...
 }
 
 Neighbour-Future-Coverage-Modification-Notification-ExtIEs F1AP-PROTOCOL-EXTENSION ::={
--- Bug in 38.473 v19.4.0: it id-FutureCoverageModificationCause should be defined as ProtocolIE-ID
--- { ID id-FutureCoverageModificationCause	CRITICALITY ignore		EXTENSION Future-Coverage-Modification-Notification-Cause	PRESENCE optional	},
-	...
+...
 }
 
 Neighbour-Future-Coverage-Modification-List ::= SEQUENCE (SIZE (1.. maxnoofCellsinNG-RANnode)) OF Neighbour-Future-Coverage-Modification-Item
 
 Neighbour-Future-Coverage-Modification-Item ::= SEQUENCE {
-	nRCGI								NRCGI,
+	nRCGI											NRCGI,
 	neighbourfuturecellCoverageState				NeighbourFutureCellCoverageState,
-	neighbourfutureSSBCoverageModificationList	NeighbourFutureSSBCoverageModification-List	OPTIONAL,
-	timeforneighbourFutureCoverageModification	TimeforNeighbourFutureCoverageModification	OPTIONAL,
+	neighbourfutureSSBCoverageModificationList		NeighbourFutureSSBCoverageModification-List	OPTIONAL,
+	timeforneighbourFutureCoverageModification		TimeforNeighbourFutureCoverageModification	OPTIONAL,
 -- The above IE shall be present if the Future Coverage Modification Cause IE is set to the value "coverage" or "cell edge capacity".
-		iE-Extension			ProtocolExtensionContainer { { Neighbour-Future-Coverage-Modification-Item-ExtIEs} } 				OPTIONAL,
+	iE-Extension			ProtocolExtensionContainer { { Neighbour-Future-Coverage-Modification-Item-ExtIEs} } 				OPTIONAL,
 	...
 }
 
@@ -6395,8 +6398,8 @@ CSI-IMResourceSetToReleaseList ::= OCTET STRING
 
 CSI-IM-ResourceConfiguration-ExtIEs F1AP-PROTOCOL-EXTENSION ::= {
 -- WS modification: define a dedicated type
-	{ID id-CSI-IMResourceToReleaseList			CRITICALITY ignore	EXTENSION OCTET STRING	PRESENCE optional}|
-	{ID id-CSI-IMResourceSetToReleaseList		CRITICALITY ignore	EXTENSION OCTET STRING	PRESENCE optional},
+--	{ID id-CSI-IMResourceToReleaseList			CRITICALITY ignore	EXTENSION OCTET STRING	PRESENCE optional}|
+--	{ID id-CSI-IMResourceSetToReleaseList		CRITICALITY ignore	EXTENSION OCTET STRING	PRESENCE optional},
 	{ID id-CSI-IMResourceToReleaseList			CRITICALITY ignore	EXTENSION CSI-IMResourceToReleaseList	PRESENCE optional}|
 	{ID id-CSI-IMResourceSetToReleaseList		CRITICALITY ignore	EXTENSION CSI-IMResourceSetToReleaseList	PRESENCE optional},
 	...
@@ -9975,8 +9978,7 @@ TDD-Info-ExtIEs F1AP-PROTOCOL-EXTENSION ::= {
 	{ID	id-IntendedTDD-DL-ULConfig	CRITICALITY ignore	EXTENSION	IntendedTDD-DL-ULConfig	PRESENCE optional}|
 	{ID id-TDD-UL-DLConfigCommonNR	CRITICALITY ignore	EXTENSION TDD-UL-DLConfigCommonNR	PRESENCE optional }|
 	{ID id-CarrierList				CRITICALITY ignore	EXTENSION NRCarrierList				PRESENCE optional }|
-	{ID id-Transmission-Bandwidth-asymmetric	CRITICALITY ignore	EXTENSION Transmission-Bandwidth-asymmetric		PRESENCE optional }|
-	{ID id-SBFD-Frequency-Configuration					CRITICALITY ignore	EXTENSION SBFD-Frequency-Configuration 		PRESENCE optional },
+	{ID id-Transmission-Bandwidth-asymmetric	CRITICALITY ignore	EXTENSION Transmission-Bandwidth-asymmetric		PRESENCE optional },
 	...
 }
 

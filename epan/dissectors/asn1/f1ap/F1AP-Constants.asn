@@ -1,4 +1,4 @@
--- 3GPP TS 38.473 V19.4.0 (2026-09)
+-- 3GPP TS 38.473 V19.5.0 (2026-12)
 -- 9.4.7	Constant Definitions
 -- **************************************************************
 --
@@ -134,7 +134,6 @@ id-CUDUMobilityInitiationRequest			ProcedureCode ::= 97
 id-CLI-Indication							ProcedureCode ::= 98
 id-DUCUCSIRSCoordination					ProcedureCode ::= 99
 id-CUDUCSIRSCoordination					ProcedureCode ::= 100
-id-FutureCoverageModificationCause 			ProcedureCode ::= 101
 
 
 

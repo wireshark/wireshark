@@ -13,7 +13,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * References: 3GPP TS 38.473 V19.4.0 (2026-09)
+ * References: 3GPP TS 38.473 V19.5.0 (2026-12)
  */
 
 #include "config.h"
@@ -310,8 +310,7 @@ typedef enum _ProcedureCode_enum {
   id_CUDUMobilityInitiationRequest =  97,
   id_CLI_Indication =  98,
   id_DUCUCSIRSCoordination =  99,
-  id_CUDUCSIRSCoordination = 100,
-  id_FutureCoverageModificationCause = 101
+  id_CUDUCSIRSCoordination = 100
 } ProcedureCode_enum;
 
 typedef enum _ProtocolIE_ID_enum {
@@ -6083,7 +6082,6 @@ static const value_string f1ap_ProcedureCode_vals[] = {
   { id_CLI_Indication, "id-CLI-Indication" },
   { id_DUCUCSIRSCoordination, "id-DUCUCSIRSCoordination" },
   { id_CUDUCSIRSCoordination, "id-CUDUCSIRSCoordination" },
-  { id_FutureCoverageModificationCause, "id-FutureCoverageModificationCause" },
   { 0, NULL }
 };
 
@@ -24994,11 +24992,11 @@ dissect_f1ap_MobilityInitiation_EarlyDLSyncInfo(tvbuff_t *tvb _U_, uint32_t offs
 
 
 static const per_sequence_t MobilityTrigger_sequence[] = {
-  { &hf_f1ap_mobilityTriggeringIndication, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_f1ap_MobilityTriggeringIndication },
-  { &hf_f1ap_mobilityInitiation_CellSwitchInfo, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_f1ap_MobilityInitiation_CellSwitchInfo },
-  { &hf_f1ap_mobilityInitiation_EarlyULSyncInfo, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_f1ap_MobilityInitiation_EarlyULSyncInfo },
-  { &hf_f1ap_mobilityInitiation_EarlyDLSyncInfo, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_f1ap_MobilityInitiation_EarlyDLSyncInfo },
-  { &hf_f1ap_iE_Extensions  , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_f1ap_ProtocolExtensionContainer },
+  { &hf_f1ap_mobilityTriggeringIndication, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_f1ap_MobilityTriggeringIndication },
+  { &hf_f1ap_mobilityInitiation_CellSwitchInfo, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_f1ap_MobilityInitiation_CellSwitchInfo },
+  { &hf_f1ap_mobilityInitiation_EarlyULSyncInfo, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_f1ap_MobilityInitiation_EarlyULSyncInfo },
+  { &hf_f1ap_mobilityInitiation_EarlyDLSyncInfo, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_f1ap_MobilityInitiation_EarlyDLSyncInfo },
+  { &hf_f1ap_iE_Extensions  , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_f1ap_ProtocolExtensionContainer },
   { NULL, 0, 0, NULL }
 };
 
@@ -26300,6 +26298,7 @@ dissect_f1ap_Neighbour_Future_Coverage_Modification_List(tvbuff_t *tvb _U_, uint
 
 static const per_sequence_t Neighbour_Future_Coverage_Modification_Notification_sequence[] = {
   { &hf_f1ap_neighbour_future_coverage_Modification_List, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_f1ap_Neighbour_Future_Coverage_Modification_List },
+  { &hf_f1ap_futureCoverageModificationCause, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_f1ap_Future_Coverage_Modification_Notification_Cause },
   { &hf_f1ap_iE_Extensions  , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_f1ap_ProtocolExtensionContainer },
   { NULL, 0, 0, NULL }
 };
