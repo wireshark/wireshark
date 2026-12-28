@@ -233,7 +233,7 @@ a protocol or a field:
 General Notes
 =============
 Generally, parsing XML is slow. If you're writing a script to parse
-the PDML output of tshark, pass a read filter with "-R" to tshark to
+the PDML output of tshark, pass a display filter with "-Y" to tshark to
 try to reduce as much as possible the number of packets coming out of tshark.
 The less your script has to process, the faster it will be.
 
@@ -241,7 +241,7 @@ tools/msnchat
 =============
 tools/msnchat is a sample Python program that uses WiresharkXML to parse
 PDML. Given one or more capture files, it runs tshark on each of them,
-providing a read filter to reduce tshark's output. It finds MSN Chat
+providing a display filter to reduce tshark's output. It finds MSN Chat
 conversations in the capture file and produces nice HTML showing the
 conversations. It has only been tested with capture files containing
 non-simultaneous chat sessions, but was written to more-or-less handle any

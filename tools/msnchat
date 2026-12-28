@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 """
 Process packet capture files and produce a nice HTML
 report of MSN Chat sessions.
@@ -8,16 +8,16 @@ Copyright (c) 2003 by Gilbert Ramirez <gram@alumni.rice.edu>
 SPDX-License-Identifier: GPL-2.0-or-later
 """
 
-import os
-import re
-import sys
-import array
-import string
-import WiresharkXML
 import getopt
+import html
+import re
+import string
+import subprocess
+import sys
+import xml.sax
 
-# By default we output the HTML to stdout
-out_fh = sys.stdout
+import WiresharkXML
+
 
 class MSNMessage:
     pass
@@ -29,19 +29,35 @@ class MSN_MSG(MSNMessage):
         self.message = message
 
 
+def split_timestamp(timestamp):
+    """Split the 'show' value of frame.time into the date and the
+    time, without fractional seconds. Handle both the ISO 8601 format
+    ("2003-10-06T21:45:25.123456789-0500") and the older format
+    ("Oct  6, 2003 21:45:25.123456789")."""
+    m = re.match(r"(?P<date>\d{4}-\d{2}-\d{2})T(?P<time>\d{2}:\d{2}:\d{2})", timestamp)
+    if m:
+        return m.group("date"), m.group("time")
+
+    i = timestamp.rfind(".")
+    if i >= 0:
+        timestamp = timestamp[:i]
+    fields = timestamp.split()
+    return " ".join(fields[:-1]), fields[-1] if fields else ""
+
+
 class Conversation:
     """Keeps track of a single MSN chat session"""
 
-    re_MSG_out = re.compile("MSG (?P<TrID>\d+) (?P<ACKTYPE>[UNA]) (?P<len>\d+)")
-    re_MSG_in  = re.compile("MSG (?P<user>\S+)@(?P<domain>\S+) (?P<alias>\S+) (?P<len>\d+)")
+    re_MSG_out = re.compile(r"MSG (?P<TrID>\d+) (?P<ACKTYPE>[UNA]) (?P<len>\d+)")
+    re_MSG_in  = re.compile(r"MSG (?P<user>\S+)@(?P<domain>\S+) (?P<alias>\S+) (?P<len>\d+)")
 
     USER_NOT_FOUND = -1
     DEFAULT_USER = None
 
 
     DEFAULT_USER_COLOR = "#0000ff"
-    USER_COLORS = [ "#ff0000", "#00ff00",
-            "#800000", "#008000", "#000080" ]
+    USER_COLORS = ( "#ff0000", "#00ff00",
+            "#800000", "#008000", "#000080" )
 
     DEFAULT_USER_TEXT_COLOR = "#000000"
     USER_TEXT_COLOR = "#000080"
@@ -58,9 +74,6 @@ class Conversation:
             msg = self.CreateMSNMessage(packet)
             if msg:
                 self.messages.append(msg)
-            else:
-                 #XXX
-                 pass
 
 
     def CreateMSNMessage(self, packet):
@@ -80,16 +93,12 @@ class Conversation:
                 user = m.group("alias")
 
         if user == self.USER_NOT_FOUND:
-            print >> sys.stderr, "No match for", child.show
-            sys.exit(1)
-            return None
+            sys.exit(f"No match for {child.show}")
 
         msg = ""
 
         i = 5
-        check_trailing = 0
-        if len(msnms.children) > 5:
-            check_trailing = 1
+        check_trailing = len(msnms.children) > 5
 
         while i < len(msnms.children):
             msg += msnms.children[i].show
@@ -104,13 +113,13 @@ class Conversation:
                 i += 6
 
         timestamp = packet.get_items("frame.time")[0].get_show()
-        i = timestamp.rfind(".")
-        timestamp = timestamp[:i]
 
-        return MSN_MSG(timestamp, user, msg)
+        return MSN_MSG(split_timestamp(timestamp), user, msg)
 
     def MsgToHTML(self, text):
-        bytes = array.array("B")
+        """Convert the 'show' text of a message, in which TShark has
+        escaped non-printable characters, to HTML."""
+        msg_bytes = bytearray()
 
         new_string = text
         i = new_string.find("\\")
@@ -119,46 +128,46 @@ class Conversation:
             # At the end?
             if i == len(new_string) - 1:
                 # Just let the default action
-                # copy everything to 'bytes'
+                # copy everything to 'msg_bytes'
                 break
 
             if new_string[i+1] in string.digits:
                 left = new_string[:i]
-                bytes.fromstring(left)
+                msg_bytes += left.encode("utf-8")
 
                 right = new_string[i+4:]
 
                 oct_string = new_string[i+1:i+4]
-                char = int(oct_string, 8)
-                bytes.append(char)
+                msg_bytes.append(int(oct_string, 8))
 
                 new_string = right
 
             # ignore \r and \n
             elif new_string[i+1] in "rn":
                 copy_these = new_string[:i]
-                bytes.fromstring(copy_these)
+                msg_bytes += copy_these.encode("utf-8")
                 new_string = new_string[i+2:]
 
             else:
                 copy_these = new_string[:i+2]
-                bytes.fromstring(copy_these)
+                msg_bytes += copy_these.encode("utf-8")
                 new_string = new_string[i+2:]
 
             i = new_string.find("\\")
 
 
-        bytes.fromstring(new_string)
+        msg_bytes += new_string.encode("utf-8")
 
-        return bytes
+        return html.escape(msg_bytes.decode("utf-8", errors="replace"))
 
-    def CreateHTML(self, default_user):
+    def CreateHTML(self, out_fh, default_user):
         if not self.messages:
             return
 
-        print >> out_fh, """
-<HR><BR><H3 Align=Center> ---- New Conversation @ %s ----</H3><BR>""" \
-            % (self.messages[0].timestamp)
+        date, time = self.messages[0].timestamp
+        print(f"""
+<HR><BR><H3 Align=Center> ---- New Conversation @ {html.escape(date)} {html.escape(time)} ----</H3><BR>""",
+            file=out_fh)
 
         user_color_assignments = {}
 
@@ -171,25 +180,25 @@ class Conversation:
             else:
                 user = msg.user
                 user_text_color = self.USER_TEXT_COLOR
-                if user_color_assignments.has_key(user):
+                if user in user_color_assignments:
                     user_color = user_color_assignments[user]
                 else:
-                    num_assigned = len(user_color_assignments.keys())
-                    user_color = self.USER_COLORS[num_assigned]
+                    num_assigned = len(user_color_assignments)
+                    user_color = self.USER_COLORS[num_assigned % len(self.USER_COLORS)]
                     user_color_assignments[user] = user_color
 
-            # "Oct  6, 2003 21:45:25"  --> "21:45:25"
-            timestamp = msg.timestamp.split()[-1]
+            # Only the time, not the date
+            timestamp = msg.timestamp[1]
 
             htmlmsg = self.MsgToHTML(msg.message)
 
-            print >> out_fh, """
-<FONT COLOR="%s"><FONT SIZE="2">(%s) </FONT><B>%s:</B></FONT> <FONT COLOR="%s">""" \
-                % (user_color, timestamp, user, user_text_color)
+            print(f"""
+<FONT COLOR="{user_color}"><FONT SIZE="2">({html.escape(timestamp)}) </FONT><B>{html.escape(user)}:</B></FONT> <FONT COLOR="{user_text_color}">""",
+                file=out_fh)
 
-            htmlmsg.tofile(out_fh)
+            out_fh.write(htmlmsg)
 
-            print >> out_fh, "</FONT><BR>"
+            print("</FONT><BR>", file=out_fh)
 
 
 class CaptureFile:
@@ -202,11 +211,25 @@ class CaptureFile:
         self.conversations = []
         self.conversations_map = {}
 
-        pipe = os.popen(tshark + " -Tpdml -n -R "
-            "'msnms contains \"X-MMS-IM-Format\"' "
-            "-r " + capture_filename, "r")
+        cmd = [tshark, "-Tpdml", "-n",
+               "-Y", 'msnms contains "X-MMS-IM-Format"',
+               "-r", capture_filename]
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+        except OSError as e:
+            sys.exit(f"Could not run {tshark}: {e}")
 
-        WiresharkXML.parse_fh(pipe, self.collect_packets)
+        parse_error = None
+        with proc:
+            try:
+                WiresharkXML.parse_fh(proc.stdout, self.collect_packets)
+            except xml.sax.SAXParseException as e:
+                parse_error = e
+
+        if proc.returncode != 0:
+            sys.exit(f"{tshark} failed on {capture_filename} (exit status {proc.returncode})")
+        if parse_error:
+            sys.exit(f"Could not parse the PDML output of {tshark} for {capture_filename}: {parse_error}")
 
         for conv in self.conversations:
             conv.Summarize()
@@ -227,7 +250,7 @@ class CaptureFile:
         key_params.sort()
         key = '|'.join(key_params)
 
-        if not self.conversations_map.has_key(key):
+        if key not in self.conversations_map:
             conv = self.conversations_map[key] = Conversation()
             self.conversations.append(conv)
         else:
@@ -236,49 +259,50 @@ class CaptureFile:
         conv.AddPacket(packet)
 
 
-    def CreateHTML(self, default_user):
+    def CreateHTML(self, out_fh, default_user):
         if not self.conversations:
             return
 
         for conv in self.conversations:
-            conv.CreateHTML(default_user)
+            conv.CreateHTML(out_fh, default_user)
 
 
-def run_filename(filename, default_user, tshark):
+def run_filename(out_fh, filename, default_user, tshark):
     """Process one capture file."""
 
     capture = CaptureFile(filename, tshark)
-    capture.CreateHTML(default_user)
+    capture.CreateHTML(out_fh, default_user)
 
 
-def run(filenames, default_user, tshark):
+def run(out_fh, filenames, default_user, tshark):
     # HTML Header
-    print >> out_fh, """
+    print("""
 <HTML><TITLE>MSN Conversation</TITLE>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <BODY>
-"""
+""", file=out_fh)
     for filename in filenames:
-        run_filename(filename, default_user, tshark)
+        run_filename(out_fh, filename, default_user, tshark)
 
     # HTML Footer
-    print >> out_fh, """
+    print("""
 <HR>
 </BODY>
 </HTML>
-"""
+""", file=out_fh)
 
 
 def usage():
-    print >> sys.stderr, "msnchat [OPTIONS] CAPTURE_FILE [...]"
-    print >> sys.stderr, "  -o FILE       name of output file"
-    print >> sys.stderr, "  -t TSHARK  location of tshark binary"
-    print >> sys.stderr, "  -u USER       name for unknown user"
+    print("msnchat [OPTIONS] CAPTURE_FILE [...]", file=sys.stderr)
+    print("  -o FILE       name of output file", file=sys.stderr)
+    print("  -t TSHARK     location of tshark binary", file=sys.stderr)
+    print("  -u USER       name for unknown user", file=sys.stderr)
     sys.exit(1)
 
 def main():
     default_user = "Unknown"
     tshark = "tshark"
+    out_filename = None
 
     optstring = "ho:t:u:"
     longopts = ["help"]
@@ -293,12 +317,7 @@ def main():
             usage()
 
         elif opt == "-o":
-            filename = arg
-            global out_fh
-            try:
-                out_fh = open(filename, "w")
-            except IOError:
-                sys.exit("Could not open %s for writing." % (filename,))
+            out_filename = arg
 
         elif opt == "-u":
             default_user = arg
@@ -309,7 +328,18 @@ def main():
         else:
             sys.exit("Unhandled command-line option: " + opt)
 
-    run(args, default_user, tshark)
+    if out_filename is None:
+        # By default we output the HTML to stdout, which should
+        # use the encoding given in the HTML header.
+        sys.stdout.reconfigure(encoding="utf-8")
+        run(sys.stdout, args, default_user, tshark)
+        return
+
+    try:
+        with open(out_filename, "w", encoding="utf-8") as out_fh:
+            run(out_fh, args, default_user, tshark)
+    except OSError as e:
+        sys.exit(f"Could not write {out_filename}: {e}")
 
 if __name__ == '__main__':
     main()
