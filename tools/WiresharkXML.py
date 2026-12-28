@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """
 Routines for reading PDML produced from TShark.
 
@@ -6,11 +7,10 @@ Copyright (c) 2003, 2013 by Gilbert Ramirez <gram@alumni.rice.edu>
 SPDX-License-Identifier: GPL-2.0-or-later
 """
 
+import io
 import sys
 import xml.sax
 from xml.sax.saxutils import quoteattr
-
-import cStringIO as StringIO
 
 
 class CaptureFile:
@@ -232,7 +232,7 @@ class ParseXML(xml.sax.handler.ContentHandler):
             elem = Field(xmlattrs)
 
         else:
-            sys.exit("Unknown element: %s" % (name,))
+            sys.exit(f"Unknown element: {name}")
 
         self.element_stack.append(elem)
 
@@ -296,7 +296,7 @@ def parse_fh(fh, cb):
 
 def parse_string(text, cb):
     """Parse the PDML contained in a string."""
-    stream = StringIO.StringIO(text)
+    stream = io.StringIO(text)
     parse_fh(stream, cb)
 
 def _test():
@@ -306,8 +306,8 @@ def _test():
         pass
 
     filename = sys.argv[1]
-    fh = open(filename, "r")
-    parse_fh(fh, test_cb)
+    with open(filename, "rb") as fh:
+        parse_fh(fh, test_cb)
 
 if __name__ == '__main__':
     _test()
