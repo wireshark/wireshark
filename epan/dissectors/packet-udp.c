@@ -558,7 +558,7 @@ decode_udp_ports(tvbuff_t *tvb, int offset, packet_info *pinfo,
     }
 
     proto_tree_add_bytes_format(udp_tree, hf_udp_payload, tvb, offset,
-            -1, NULL, "UDP payload (%u byte%s)", len,
+            len, NULL, "UDP payload (%u byte%s)", len,
             plurality(len, "", "s"));
 
     next_tvb = tvb_new_subset_length_caplen(tvb, offset, len, reported_len);

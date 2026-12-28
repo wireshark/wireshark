@@ -173473,6 +173473,12 @@ class TestDissectUdp:
             '30 3008 41010 → 41011 Len=3000',
         ]
 
+        # Frame 5 has another 12 bytes after the UDP datagram. Check the
+        # actual field bytes as well as the length in the Info column.
+        lines = self.fields(cmd_tshark, capture_file, test_env,
+                '-Y', 'frame.number == 5', '-Tfields', '-eudp.payload')
+        assert lines == [b'abcdefghijkl'.hex()]
+
     def test_udp_subdissectors(self, cmd_tshark, capture_file, test_env):
         '''Port, conversation (the TFTP data port, in both directions,
         issue #21876) and heuristic (STUN on port 41000) dissectors, in one
