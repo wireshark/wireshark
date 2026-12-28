@@ -734,30 +734,29 @@ dissect_record(epan_dissect_t *edt, int file_type_subtype, wtap_rec *rec,
 
 	TRY {
 		/*
-		 * XXX - currently, the length arguments in
-		 * tvbuff structure are signed, but the captured
-		 * and reported length values are unsigned; this means
-		 * that length values > 2^31 - 1 will appear as
-		 * negative lengths
-		 *
-		 * Captured length values that large will already
-		 * have been filtered out by the Wiretap modules
-		 * (the file will be reported as corrupted), to
-		 * avoid trying to allocate large chunks of data.
-		 *
-		 * Reported length values will not have been
-		 * filtered out, and should not be filtered out,
-		 * as those lengths are not necessarily invalid.
+		 * Make sure the purported captured length value isn't
+		 * larger than the amount of captured data we were
+		 * provided.
 		 */
 		if (fd->cap_len > ws_buffer_length(&rec->data)) {
-			/* Something has definitely gone wrong. This could be if
-			 * wtap_seek_read() returns a different record than what
-			 * wtap_read() did on the sequential pass, because of a
-			 * bug in the wiretap module. */
+			/* Something has definitely gone wrong. This could be
+			 * if wtap_seek_read() returns a different record
+			 * than what wtap_read() did on the sequential pass,
+			 * because of a bug in the wiretap module. */
 			ws_critical("Length of record buffer (%zu) less than claimed captured length (%u).\n%s\n"
 				    "This may be from a third-party libwiretap plugin instead.\n"
 				    "In such case, please report it to the plugin developers.",
 				    ws_buffer_length(&rec->data), fd->cap_len, please_report_bug());
+			/* XXX - If the caller copied the data manually but
+			 * forgot to call ws_buffer_increase_length, and
+			 * there's room at the start, i.e.,
+			 * ws_buffer_remove_start was called (why?), this
+			 * messes up dissection. (Too bad, you lose, the module
+			 * needs to be fixed.)
+			 *
+			 * Otherwise, this possibly allocates extra data but
+			 * it's better than a buffer overflow. Note this
+			 * doesn't zero newly allocated space. */
 			ws_buffer_assure_space(&rec->data, fd->cap_len - ws_buffer_length(&rec->data));
 		}
 		edt->tvb = tvb_new_real_data(ws_buffer_start_ptr(&rec->data),

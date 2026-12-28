@@ -2092,22 +2092,24 @@ wtap_read(wtap *wth, wtap_rec *rec, int *err, char **err_info, int64_t *offset)
 	}
 
 	if (cap_len > ws_buffer_length(&rec->data)) {
-		/* XXX - fdata->cap_len *should* match ws_buffer_length(&rec->data),
-		 * if the record was set up correctly. Why not just use that? Some
-		 * wiretap modules, including some of the main distribution until
-		 * recently, assure Buffer space and write to it directly, but fail
-		 * to update the length afterwards. */
+		/* XXX - cap_len *should* match ws_buffer_length(&rec->data),
+		 * if the record was set up correctly. Why not just use that?
+		 * Some wiretap modules, including some of the main
+		 * distribution until recently, assure Buffer space and write
+		 * to it directly, but fail to update the length afterwards. */
 		ws_critical("Length of record buffer (%zu) less than claimed captured length (%zu)!\n%s\n"
 			    "This may be from a third-party libwiretap plugin instead.\n"
 			    "In such case, please report it to the plugin developers.",
 			    ws_buffer_length(&rec->data), cap_len, please_report_bug());
 		/* XXX - If the caller copied the data manually but forgot to
-		 * call ws_buffer_increase_length, and there's room at the start,
-		 * i.e., ws_buffer_remove_start was called (why?), this messes up
-		 * dissection. (Too bad, you lose, the module needs to be fixed.)
-		 * Otherwise, this possibly allocates extra data but it's better
-		 * than a buffer overflow. Note this doesn't zero newly allocated
-		 * space. */
+		 * call ws_buffer_increase_length, and there's room at the
+		 * start, i.e., ws_buffer_remove_start was called (why?),
+		 * this messes up dissection. (Too bad, you lose, the module
+		 * needs to be fixed.)
+		 *
+		 * Otherwise, this possibly allocates extra data but it's
+		 * better than a buffer overflow. Note this doesn't zero
+		 * newly allocated space. */
 		ws_buffer_assure_space((Buffer *)&rec->data, cap_len - ws_buffer_length(&rec->data));
 	}
 
