@@ -29,8 +29,9 @@ class QTimer;
  * It deliberately does *not* install the validator on QLineEdit: a QLineEdit
  * rejects keystrokes while its validator returns Invalid, but a filter is
  * routinely invalid mid-typing. Instead the validator runs on a debounce purely
- * to colour the field. The completer *is* installed on QLineEdit so the native
- * typeahead popup works.
+ * to colour the field. Nor is the completer installed on QLineEdit, which
+ * would match the whole text and replace it with the chosen entry. Instead
+ * FilterEdit completes the token under the cursor and replaces only that token.
  *
  * Buttons, menus, history, bookmarks, drag-drop and statusbar coupling live in
  * the FilterExpressionEdit subclass and below, never here.
@@ -77,8 +78,9 @@ public:
     FilterValidator *validator() const { return validator_; }
 
     /**
-     * @brief Installs the filter completer. Widget-owned, and also set as the
-     *        QLineEdit completer so the native typeahead popup works.
+     * @brief Installs the filter completer. Widget-owned. Typing opens its popup
+     *        for the token under the cursor, and the chosen entry replaces that
+     *        token.
      */
     void setCompleter(FilterCompleter *completer);
 
@@ -134,15 +136,31 @@ protected:
      */
     void validateNow();
 
+    /**
+     * @brief Finds the token under the cursor, using the completer's token
+     *        characters.
+     * @return False if there is no completer or text is selected.
+     */
+    bool tokenUnderCursor(qsizetype *start, qsizetype *length) const;
+
+    /**
+     * @brief Shows, updates, or hides the completion popup for the token under
+     *        the cursor.
+     */
+    void updateCompletion();
+
 private:
     FilterValidator *validator_; /**< Widget-owned; drives tint only. */
-    FilterCompleter *completer_; /**< Widget-owned; native typeahead. */
+    FilterCompleter *completer_; /**< Widget-owned; token completion. */
     SyntaxState      state_;     /**< Current syntax state. */
     QTimer          *debounce_;  /**< ~150 ms debounce before validateNow(). */
 
 private slots:
     /** @brief Restarts the debounce timer on every text change. */
     void onTextChanged();
+
+    /** @brief Replaces the token under the cursor with @p completion. */
+    void insertCompletion(const QString &completion);
 };
 
 #endif // FILTER_EDIT_H

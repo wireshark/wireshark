@@ -112,20 +112,19 @@ void FilterCompleter::fitPopupWidth(QAbstractItemView *view, bool fresh)
         view->setFixedWidth(width);
 }
 
+bool FilterCompleter::isTokenChar(QChar c) const
+{
+    return token_chars_.isEmpty() ? !c.isSpace() : token_chars_.contains(c);
+}
+
 QStringList FilterCompleter::splitPath(const QString &path) const
 {
-    // Match against the final token. With an explicit token-character set we
-    // walk back from the end while characters remain valid; otherwise we fall
-    // back to the last whitespace-delimited word.
+    // Match against the final token. FilterEdit sets the completion prefix to
+    // the text up to the end of the token under the cursor, so that is the
+    // token being completed.
     qsizetype start = path.length();
-    while (start > 0) {
-        const QChar c = path.at(start - 1);
-        const bool in_token = token_chars_.isEmpty() ? !c.isSpace()
-                                                      : token_chars_.contains(c);
-        if (!in_token)
-            break;
+    while (start > 0 && isTokenChar(path.at(start - 1)))
         --start;
-    }
     return QStringList(path.mid(start));
 }
 

@@ -22,6 +22,7 @@
 #include <QStyleOptionFrame>
 #include <QTimer>
 #include <ui/qt/utils/themes/themed_icon.h>
+#include <epan/prefs.h>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -72,14 +73,17 @@ void FilterEdit::setCompleter(FilterCompleter *completer)
 {
     if (completer_ == completer)
         return;
-    // Detach the old completer from QLineEdit before deleting it so the line
-    // edit never holds a dangling pointer.
-    QLineEdit::setCompleter(nullptr);
     delete completer_;
     completer_ = completer;
     if (completer_) {
         completer_->setParent(this);
-        QLineEdit::setCompleter(completer_);
+        // Not QLineEdit::setCompleter(): QLineEdit completes only against the
+        // whole text and replaces the whole text with the chosen entry.
+        // keyPressEvent() opens the popup for the token under the cursor, and
+        // insertCompletion() replaces just that token.
+        completer_->setWidget(this);
+        connect(completer_, QOverload<const QString &>::of(&QCompleter::activated),
+                this, &FilterEdit::insertCompletion);
     }
 }
 
@@ -200,22 +204,115 @@ void FilterEdit::validateNow()
     emit validated();
 }
 
-void FilterEdit::keyPressEvent(QKeyEvent *event)
+bool FilterEdit::tokenUnderCursor(qsizetype *start, qsizetype *length) const
 {
-    if (completer_ && completer_->popup()->isVisible()
-            && completer_->popup()->currentIndex().isValid()
-            && (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return)) {
-        // The completer inserts the selected entry.
-        event->ignore();
+    if (!completer_ || hasSelectedText())
+        return false;
+
+    const QString current = text();
+    qsizetype begin = cursorPosition();
+    qsizetype end = begin;
+    while (begin > 0 && completer_->isTokenChar(current.at(begin - 1)))
+        --begin;
+    while (end < current.length() && completer_->isTokenChar(current.at(end)))
+        ++end;
+    *start = begin;
+    *length = end - begin;
+    return true;
+}
+
+void FilterEdit::updateCompletion()
+{
+    if (!completer_)
+        return;
+
+    qsizetype start;
+    qsizetype length;
+    if (!prefs.gui_autocomplete_filter || !tokenUnderCursor(&start, &length)
+            || length == 0) {
+        completer_->popup()->hide();
         return;
     }
-    QLineEdit::keyPressEvent(event);
-    if (completer_ && completer_->popup()->isVisible()) {
-        QRect cr = cursorRect();
-        cr.setWidth(completer_->popup()->sizeHintForColumn(0)
-                    + completer_->popup()->verticalScrollBar()->sizeHint().width());
-        completer_->complete(cr);
+
+    // The completer matches the last token of its prefix, and the text before
+    // that token tells it what is grammatical there.
+    const QString prefix = text().left(start + length);
+    if (prefix != completer_->completionPrefix())
+        completer_->setCompletionPrefix(prefix);
+    if (completer_->completionCount() < 1) {
+        completer_->popup()->hide();
+        return;
     }
+
+    QRect cr = cursorRect();
+    cr.setWidth(completer_->popup()->sizeHintForColumn(0)
+                + completer_->popup()->verticalScrollBar()->sizeHint().width());
+    completer_->complete(cr);
+}
+
+void FilterEdit::insertCompletion(const QString &completion)
+{
+    qsizetype start;
+    qsizetype length;
+    if (!tokenUnderCursor(&start, &length))
+        return;
+
+    // Select the token and insert over it, rather than calling setText(), so
+    // that the completion can be undone.
+    setSelection(static_cast<int>(start), static_cast<int>(length));
+    insert(completion);
+}
+
+void FilterEdit::keyPressEvent(QKeyEvent *event)
+{
+    if (completer_ && completer_->popup()->isVisible()) {
+        switch (event->key()) {
+        case Qt::Key_Enter:
+        case Qt::Key_Return:
+            if (completer_->popup()->currentIndex().isValid()) {
+                // The completer inserts the selected entry.
+                event->ignore();
+                return;
+            }
+            break;
+        case Qt::Key_Escape:
+        case Qt::Key_Backtab:
+            // The completer hides the popup.
+            event->ignore();
+            return;
+        default:
+            break;
+        }
+    }
+
+    QLineEdit::keyPressEvent(event);
+
+    if (!completer_)
+        return;
+
+    switch (event->key()) {
+    case Qt::Key_Enter:
+    case Qt::Key_Return:
+        // The filter was applied; there is nothing to complete.
+        completer_->popup()->hide();
+        return;
+    default:
+        break;
+    }
+
+    // Do nothing on a bare modifier key.
+    if (event->text().isEmpty() && (event->key() == Qt::Key_Shift
+            || event->key() == Qt::Key_Control || event->key() == Qt::Key_Alt
+            || event->key() == Qt::Key_Meta || event->key() == Qt::Key_AltGr))
+        return;
+
+    // Shortcuts such as paste and undo close the popup.
+    if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) {
+        completer_->popup()->hide();
+        return;
+    }
+
+    updateCompletion();
 }
 
 // invalid indicator
