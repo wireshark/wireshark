@@ -2517,6 +2517,15 @@ static value_string_ext category_codes_ext = VALUE_STRING_EXT_INIT(category_code
 #define NR_SUB_ID_BEARING                  5
 #define NR_SUB_ID_WIDE_BW_CHANNEL          6
 
+#define NR_SUB_ID_UHR_CAPABILITIES         13
+#define NR_SUB_ID_UHR_OPERATION            14
+#define NR_SUB_ID_SMD_INFORMATION          15
+#define NR_SUB_ID_TX_POWER_INDICATION      16
+#define NR_SUB_ID_TRAN_POWER_ENVELOPE      20
+#define NR_SUB_ID_EXTENDED_BSS_LOAD        21
+#define NR_SUB_ID_SECURITY_PROFILE         22
+#define NR_SUB_ID_RCPI                     23
+
 #define NR_SUB_ID_MEASUREMENT_REPORT       39
 #define NR_SUB_ID_HT_CAPABILITIES          45
 #define NR_SUB_ID_HT_OPERATION             61
@@ -2541,6 +2550,14 @@ static const value_string ieee80211_neighbor_report_subelement_id_vals[] = {
   {NR_SUB_ID_BSS_TER_DUR, "BSS Termination Duration"},
   {NR_SUB_ID_BEARING, "Bearing"},
   {NR_SUB_ID_WIDE_BW_CHANNEL, "Wide Bandwidth Channel"},
+  {NR_SUB_ID_UHR_CAPABILITIES, "UHR Capabilities"},
+  {NR_SUB_ID_UHR_OPERATION, "UHR Operation"},
+  {NR_SUB_ID_SMD_INFORMATION, "SMD Information"},
+  {NR_SUB_ID_TX_POWER_INDICATION, "Tx Power Indication"},
+  {NR_SUB_ID_TRAN_POWER_ENVELOPE, "Transmit Power Envelope"},
+  {NR_SUB_ID_EXTENDED_BSS_LOAD, "Extended BSS Load"},
+  {NR_SUB_ID_SECURITY_PROFILE, "Security Profile"},
+  {NR_SUB_ID_RCPI, "RCPI"},
   {NR_SUB_ID_MEASUREMENT_REPORT, "Measurement Report"},
   {NR_SUB_ID_HT_CAPABILITIES, "HT Capabilities"},
   {NR_SUB_ID_HT_OPERATION, "HT Operation"},
@@ -6477,6 +6494,11 @@ static int hf_ieee80211_tag_extended_capabilities_b103;
 static int hf_ieee80211_tag_extended_capabilities_b104;
 static int hf_ieee80211_tag_extended_capabilities_b105;
 static int hf_ieee80211_tag_extended_capabilities_reserved2;
+static int hf_ieee80211_tag_extended_capabilities_b110;
+
+static int hf_ieee80211_tag_extended_capabilities_b112;
+/* b118 and b119 */
+static int hf_ieee80211_tag_extended_capabilities_geol_mobi_plat_type;
 
 static int hf_ieee80211_tag_cisco_ccx1_unknown;
 static int hf_ieee80211_tag_cisco_ccx1_name;
@@ -6709,6 +6731,9 @@ static int hf_ieee80211_tag_neighbor_report_bssid_info_oct_supported_with_report
 static int hf_ieee80211_tag_neighbor_report_bssid_info_colocated_6ghz_ap;
 static int hf_ieee80211_tag_neighbor_report_bssid_info_eht;
 static int hf_ieee80211_tag_neighbor_report_bssid_info_dmg_positioning;
+static int hf_ieee80211_tag_neighbor_report_bssid_info_sensing;
+static int hf_ieee80211_tag_neighbor_report_bssid_info_same_smd;
+static int hf_ieee80211_tag_neighbor_report_bssid_info_uhr;
 static int hf_ieee80211_tag_neighbor_report_bssid_info_reserved;
 static int hf_ieee80211_tag_neighbor_report_ope_class;
 static int hf_ieee80211_tag_neighbor_report_channel_number;
@@ -9004,6 +9029,7 @@ static int ett_tag_ex_cap11;
 static int ett_tag_ex_cap12;
 static int ett_tag_ex_cap13;
 static int ett_tag_ex_cap14;
+static int ett_tag_ex_cap15;
 
 static int ett_tag_rm_cap1;
 static int ett_tag_rm_cap2;
@@ -24222,6 +24248,13 @@ dissect_extended_capabilities_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
     &hf_ieee80211_tag_extended_capabilities_b104,
     &hf_ieee80211_tag_extended_capabilities_b105,
     &hf_ieee80211_tag_extended_capabilities_reserved2,
+    &hf_ieee80211_tag_extended_capabilities_b110,
+    NULL
+  };
+
+  static int * const ieee80211_tag_extended_capabilities_byte15[] = {
+    &hf_ieee80211_tag_extended_capabilities_b112,
+    &hf_ieee80211_tag_extended_capabilities_geol_mobi_plat_type,
     NULL
   };
 
@@ -24393,6 +24426,18 @@ dissect_extended_capabilities_ie(tvbuff_t *tvb, packet_info *pinfo, proto_tree *
                                     ieee80211_tag_extended_capabilities_byte14,
                                     ENC_LITTLE_ENDIAN, BMT_NO_APPEND);
   proto_item_append_text(ti_ex_cap, " (octet 14)");
+  offset += 1;
+
+  if (offset >= tag_len) {
+    return offset;
+  }
+
+  ti_ex_cap = proto_tree_add_bitmask_with_flags(tree, tvb, offset,
+                                    hf_ieee80211_tag_extended_capabilities,
+                                    ett_tag_ex_cap15,
+                                    ieee80211_tag_extended_capabilities_byte15,
+                                    ENC_LITTLE_ENDIAN, BMT_NO_APPEND);
+  proto_item_append_text(ti_ex_cap, " (octet 15)");
   offset += 1;
 
   return offset;
@@ -33656,6 +33701,10 @@ static void
 dissect_he_operation(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
   int offset, int len _U_);
 
+static int
+ieee80211_tag_measure_rep(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+  void* data);
+
 static const value_string phy_type_vals[] = {
   { 2, "DSSS 2.4 GHz" },
   { 4, "OFDM" },
@@ -33726,6 +33775,9 @@ dissect_neighbor_report(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
   proto_tree_add_item(bssid_info_subtree, hf_ieee80211_tag_neighbor_report_bssid_info_colocated_6ghz_ap, tvb, offset, 4, ENC_LITTLE_ENDIAN);
   proto_tree_add_item(bssid_info_subtree, hf_ieee80211_tag_neighbor_report_bssid_info_eht, tvb, offset, 4, ENC_LITTLE_ENDIAN);
   proto_tree_add_item(bssid_info_subtree, hf_ieee80211_tag_neighbor_report_bssid_info_dmg_positioning, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+  proto_tree_add_item(bssid_info_subtree, hf_ieee80211_tag_neighbor_report_bssid_info_sensing, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+  proto_tree_add_item(bssid_info_subtree, hf_ieee80211_tag_neighbor_report_bssid_info_same_smd, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+  proto_tree_add_item(bssid_info_subtree, hf_ieee80211_tag_neighbor_report_bssid_info_uhr, tvb, offset, 4, ENC_LITTLE_ENDIAN);
   proto_tree_add_item(bssid_info_subtree, hf_ieee80211_tag_neighbor_report_bssid_info_reserved, tvb, offset, 4, ENC_LITTLE_ENDIAN);
   offset += 4;
 
@@ -33777,6 +33829,9 @@ dissect_neighbor_report(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
         proto_tree_add_item(sub_tag_tree, hf_ieee80211_tag_neighbor_report_subelement_bss_ter_tsf, tvb, offset, 8, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(sub_tag_tree, hf_ieee80211_tag_neighbor_report_subelement_bss_dur, tvb, offset + 8, 2, ENC_LITTLE_ENDIAN);
         break;
+      case NR_SUB_ID_MEASUREMENT_REPORT:
+        ieee80211_tag_measure_rep(sub_tag_tvb, pinfo, sub_tag_tree, data);
+        break;
       case NR_SUB_ID_HT_CAPABILITIES:
         dissect_ht_capability_ie_common(sub_tag_tvb, pinfo, sub_tag_tree, 0, sub_tag_len, field_data->item_tag_length, false);
         break;
@@ -33803,6 +33858,31 @@ dissect_neighbor_report(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, voi
         break;
       case NR_SUB_ID_BASIC_MULTI_LINK:
         dissect_multi_link(sub_tag_tvb, pinfo, sub_tag_tree, 0, sub_tag_len);
+        break;
+      case NR_SUB_ID_UHR_CAPABILITIES:
+        /* A Neighbor Report describes a neighbor AP, so these are an AP's capabilities. */
+        dissect_uhr_capabilities(sub_tag_tvb, pinfo, sub_tag_tree, 0, sub_tag_len, true);
+        break;
+      case NR_SUB_ID_UHR_OPERATION:
+        dissect_uhr_operation(sub_tag_tvb, pinfo, sub_tag_tree, 0, sub_tag_len);
+        break;
+      case NR_SUB_ID_SMD_INFORMATION:
+        dissect_uhr_smd(sub_tag_tvb, pinfo, sub_tag_tree, 0, sub_tag_len);
+        break;
+      case NR_SUB_ID_TX_POWER_INDICATION:
+        dissect_tx_power_indication(sub_tag_tvb, pinfo, sub_tag_tree, 0, sub_tag_len);
+        break;
+      case NR_SUB_ID_TRAN_POWER_ENVELOPE:
+        dissect_vht_tx_pwr_envelope(sub_tag_tvb, pinfo, sub_tag_tree, data);
+        break;
+      case NR_SUB_ID_EXTENDED_BSS_LOAD:
+        dissect_ext_bss_load(sub_tag_tvb, pinfo, sub_tag_tree, data);
+        break;
+      case NR_SUB_ID_SECURITY_PROFILE:
+        dissect_security_profile(sub_tag_tvb, pinfo, sub_tag_tree, 0, sub_tag_len);
+        break;
+      case NR_SUB_ID_RCPI:
+        dissect_rcpi_ie(sub_tag_tvb, pinfo, sub_tag_tree, data);
         break;
       case NR_SUB_ID_VENDOR_SPECIFIC:
       default:
@@ -57028,7 +57108,19 @@ proto_register_ieee80211(void)
 
     {&hf_ieee80211_tag_extended_capabilities_reserved2,
      {"Reserved", "wlan.extcap.reserved2",
-      FT_UINT8, BASE_HEX, NULL, 0xFC, NULL, HFILL }},
+      FT_UINT8, BASE_HEX, NULL, 0x3C, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_extended_capabilities_b110,
+     {"Tunneled PASN Support", "wlan.extcap.b110",
+      FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_extended_capabilities_b112,
+     {"L4S", "wlan.extcap.b112",
+      FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL }},
+
+    {&hf_ieee80211_tag_extended_capabilities_geol_mobi_plat_type,
+     {"Geolocation Mobility And Platform Type", "wlan.extcap.geolocation_mobility_platform_type",
+      FT_UINT8, BASE_HEX, NULL, 0xC0, NULL, HFILL }},
 
     {&hf_ieee80211_tag_cisco_ccx1_unknown,
      {"Unknown", "wlan.cisco.ccx1.unknown",
@@ -57175,9 +57267,24 @@ proto_register_ieee80211(void)
       FT_BOOLEAN, 32, NULL, 0x00400000,
       NULL, HFILL }},
 
+    {&hf_ieee80211_tag_neighbor_report_bssid_info_sensing,
+     {"Sensing", "wlan.nreport.bssid.info.sensing",
+      FT_BOOLEAN, 32, NULL, 0x00800000,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_tag_neighbor_report_bssid_info_same_smd,
+     {"Same SMD", "wlan.nreport.bssid.info.same_smd",
+      FT_BOOLEAN, 32, NULL, 0x01000000,
+      NULL, HFILL }},
+
+    {&hf_ieee80211_tag_neighbor_report_bssid_info_uhr,
+     {"Ultra High Reliability", "wlan.nreport.bssid.info.uhr",
+      FT_BOOLEAN, 32, NULL, 0x02000000,
+      NULL, HFILL }},
+
     {&hf_ieee80211_tag_neighbor_report_bssid_info_reserved,
      {"Reserved", "wlan.nreport.bssid.info.reserved",
-      FT_UINT32, BASE_HEX, NULL, 0xFF800000,
+      FT_UINT32, BASE_HEX, NULL, 0xFC000000,
       "Must be zero", HFILL }},
 
     {&hf_ieee80211_tag_neighbor_report_ope_class,
@@ -66680,6 +66787,7 @@ proto_register_ieee80211(void)
     &ett_tag_ex_cap12,
     &ett_tag_ex_cap13,
     &ett_tag_ex_cap14,
+    &ett_tag_ex_cap15,
 
     &ett_tag_rm_cap1,
     &ett_tag_rm_cap2,
