@@ -1,4 +1,4 @@
--- 3GPP TS 37.355 V19.3.0 (2026-06)
+-- 3GPP TS 37.355 V19.4.0 (2026-12)
 
 LPP-PDU-Definitions
 DEFINITIONS AUTOMATIC TAGS ::=
@@ -906,7 +906,7 @@ MessageSizeLimitNB-r14 ::= SEQUENCE {
 ScheduledLocationTime-r17 ::= SEQUENCE {
 	utcTime-r17			UTCTime											OPTIONAL,	-- Need ON
 	gnssTime-r17		SEQUENCE {
-							gnss-TOD-msec-r17		INTEGER (0..3599999),
+							gnss-TOD-msec-r17		GNSS-TOD-msec-r16,
 							gnss-TimeID-r17			GNSS-ID
 						}												OPTIONAL,	-- Need ON
 	networkTime-r17		CHOICE {
@@ -5731,7 +5731,7 @@ GNSS-SignalMeasurementInformation ::= SEQUENCE {
 
 
 MeasurementReferenceTime ::= SEQUENCE {
-	gnss-TOD-msec		INTEGER (0..3599999),
+	gnss-TOD-msec		GNSS-TOD-msec-r16,
 	gnss-TOD-frac		INTEGER (0..3999)			OPTIONAL,
 	gnss-TOD-unc		INTEGER (0..127)			OPTIONAL,
 	gnss-TimeID			GNSS-ID,
@@ -6480,6 +6480,9 @@ GNSS-SubNetworkID-r15 ::= SEQUENCE {
 	subNetworkID-r15				INTEGER (0..15),
 	...
 }
+
+
+GNSS-TOD-msec-r16 ::= INTEGER (0..3599999)
 
 
 SBAS-ID ::= SEQUENCE {

@@ -13,7 +13,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Ref 3GPP TS 37.355 version 19.3.0 Release 19
+ * Ref 3GPP TS 37.355 version 19.4.0 Release 19
  * http://www.3gpp.org
  */
 
@@ -435,7 +435,7 @@ static int hf_lpp_unitNB_r15;                     /* T_unitNB_r15 */
 static int hf_lpp_measurementLimit_r14;           /* INTEGER_1_512 */
 static int hf_lpp_utcTime_r17;                    /* UTCTime */
 static int hf_lpp_gnssTime_r17_02;                /* T_gnssTime_r17_01 */
-static int hf_lpp_gnss_TOD_msec_r17;              /* INTEGER_0_3599999 */
+static int hf_lpp_gnss_TOD_msec_r17;              /* GNSS_TOD_msec_r16 */
 static int hf_lpp_gnss_TimeID_r17;                /* GNSS_ID */
 static int hf_lpp_networkTime_r17;                /* T_networkTime_r17 */
 static int hf_lpp_e_utraTime_r17_02;              /* T_e_utraTime_r17_01 */
@@ -2490,7 +2490,7 @@ static int hf_lpp_gnss_SignalMeasurementInformation;  /* GNSS_SignalMeasurementI
 static int hf_lpp_gnss_LocationInformation;       /* GNSS_LocationInformation */
 static int hf_lpp_measurementReferenceTime;       /* MeasurementReferenceTime */
 static int hf_lpp_gnss_MeasurementList;           /* GNSS_MeasurementList */
-static int hf_lpp_gnss_TOD_msec;                  /* INTEGER_0_3599999 */
+static int hf_lpp_gnss_TOD_msec;                  /* GNSS_TOD_msec_r16 */
 static int hf_lpp_gnss_TOD_frac;                  /* INTEGER_0_3999 */
 static int hf_lpp_gnss_TOD_unc;                   /* INTEGER_0_127 */
 static int hf_lpp_networkTime_01;                 /* T_networkTime */
@@ -39521,7 +39521,7 @@ dissect_lpp_CommonIEsRequestLocationInformation_eag_2(tvbuff_t *tvb _U_, uint32_
 
 
 static unsigned
-dissect_lpp_INTEGER_0_3599999(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+dissect_lpp_GNSS_TOD_msec_r16(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
                                                             0U, 3599999U, NULL, false);
 
@@ -39530,7 +39530,7 @@ dissect_lpp_INTEGER_0_3599999(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t
 
 
 static const per_sequence_t T_gnssTime_r17_01_sequence[] = {
-  { &hf_lpp_gnss_TOD_msec_r17, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_lpp_INTEGER_0_3599999 },
+  { &hf_lpp_gnss_TOD_msec_r17, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_lpp_GNSS_TOD_msec_r16 },
   { &hf_lpp_gnss_TimeID_r17 , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_lpp_GNSS_ID },
   { NULL, 0, 0, NULL }
 };
@@ -42102,7 +42102,7 @@ dissect_lpp_T_networkTime(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *ac
 
 
 static const per_sequence_t MeasurementReferenceTime_sequence[] = {
-  { &hf_lpp_gnss_TOD_msec   , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_lpp_INTEGER_0_3599999 },
+  { &hf_lpp_gnss_TOD_msec   , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_lpp_GNSS_TOD_msec_r16 },
   { &hf_lpp_gnss_TOD_frac   , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_lpp_INTEGER_0_3999 },
   { &hf_lpp_gnss_TOD_unc    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_lpp_INTEGER_0_127 },
   { &hf_lpp_gnss_TimeID     , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_lpp_GNSS_ID },
@@ -48021,8 +48021,8 @@ void proto_register_lpp(void) {
         "T_gnssTime_r17_01", HFILL }},
     { &hf_lpp_gnss_TOD_msec_r17,
       { "gnss-TOD-msec-r17", "lpp.gnss_TOD_msec_r17",
-        FT_UINT32, BASE_DEC, NULL, 0,
-        "INTEGER_0_3599999", HFILL }},
+        FT_UINT32, BASE_DEC|BASE_UNIT_STRING, UNS(&units_milliseconds), 0,
+        "GNSS_TOD_msec_r16", HFILL }},
     { &hf_lpp_gnss_TimeID_r17,
       { "gnss-TimeID-r17", "lpp.gnss_TimeID_r17_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -56242,7 +56242,7 @@ void proto_register_lpp(void) {
     { &hf_lpp_gnss_TOD_msec,
       { "gnss-TOD-msec", "lpp.gnss_TOD_msec",
         FT_UINT32, BASE_DEC|BASE_UNIT_STRING, UNS(&units_milliseconds), 0,
-        "INTEGER_0_3599999", HFILL }},
+        "GNSS_TOD_msec_r16", HFILL }},
     { &hf_lpp_gnss_TOD_frac,
       { "gnss-TOD-frac", "lpp.gnss_TOD_frac",
         FT_UINT32, BASE_CUSTOM, CF_FUNC(lpp_fractionalSecondsFromFrameStructureStart_fmt), 0,
