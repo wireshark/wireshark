@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <wsutil/array.h>
+#include <wsutil/sign_ext.h>
 
 #define DOUBLE_REPR_LENGTH  27
 
@@ -320,8 +321,7 @@ static enum ft_result
 sfloat_ieee_11073_val_to_double(const fvalue_t *fv, double *repr)
 {
     int8_t   exponent;
-    uint16_t mantissa;
-    uint16_t mantissa_sign;
+    uint32_t mantissa;
 
     switch (fv->value.sfloat_ieee_11073) {
     case SFLOAT_VALUE_INFINITY_PLUS:
@@ -339,22 +339,21 @@ sfloat_ieee_11073_val_to_double(const fvalue_t *fv, double *repr)
         break;
     }
 
-    mantissa = fv->value.sfloat_ieee_11073 & 0x07FF;
+    /* 12 bit two's complement mantissa */
+    mantissa = fv->value.sfloat_ieee_11073 & 0x0FFF;
 
     if (mantissa == 0) {
         *repr = 0;
         return FT_OK;
     }
 
-    mantissa_sign = (fv->value.sfloat_ieee_11073 & 0x0800);
-    if (mantissa_sign)
-        mantissa = -((int16_t)mantissa | 0xF800);
+    mantissa = ws_sign_ext32(mantissa, 12);
 
     exponent = fv->value.sfloat_ieee_11073 >> 12;
     if (exponent & 0x8)
         exponent |= 0xF0; /* It is signed (4bits), so make it signed in int8_t */
 
-    *repr = mantissa * pow(10, exponent);
+    *repr = (int32_t)mantissa * pow(10, exponent);
 
     return FT_OK;
 }
@@ -373,20 +372,14 @@ sfloat_ieee_11073_value_get(fvalue_t *fv)
 
 static uint16_t sfloat_to_normal_form(uint16_t value)
 {
-    int8_t   exponent;
-    uint16_t mantissa;
-    uint8_t  mantissa_sign;
+    int8_t  exponent;
+    int32_t mantissa;
 
     if (value >= 0x07FE && value <= 0x0802) /* Save special values */
         return value;
 
-    mantissa = value & 0x07FF;
-    if (value & 0x0800) {
-        mantissa = -((int16_t)mantissa | 0xF800);
-        mantissa_sign = 1;
-    } else {
-        mantissa_sign = 0;
-    }
+    mantissa = value & 0x0FFF;
+    mantissa = ws_sign_ext32(mantissa, 12);
 
     exponent = value >> 12;
 
@@ -403,7 +396,7 @@ static uint16_t sfloat_to_normal_form(uint16_t value)
         exponent += 1;
     }
 
-    return ((((exponent & 0x80) ? 0x8 : 0x0 ) | (exponent & 0x7)) << 12) | (mantissa_sign << 11) | mantissa;
+    return ((((exponent & 0x80) ? 0x8 : 0x0 ) | (exponent & 0x7)) << 12) | (mantissa & 0x0FFF);
 }
 
 static bool
@@ -577,6 +570,9 @@ sfloat_ieee_11073_unary_minus(fvalue_t *dst, const fvalue_t *src, char **err_ptr
 static unsigned
 sfloat_ieee_11073_hash(const fvalue_t *fv)
 {
+    /* XXX - Should the hash value use the normalized form, so that values
+     * which compare equally have the same hash, or should it preserve the
+     * precision as now? */
     int64_t value = fv->value.sfloat_ieee_11073;
     return g_int64_hash(&value);
 }
@@ -865,8 +861,7 @@ static enum ft_result
 float_ieee_11073_val_to_double(const fvalue_t *fv, double *repr)
 {
     int8_t   exponent;
-    uint16_t mantissa;
-    uint16_t mantissa_sign;
+    uint32_t mantissa;
 
     switch (fv->value.float_ieee_11073) {
     case FLOAT_VALUE_INFINITY_PLUS:
@@ -884,19 +879,18 @@ float_ieee_11073_val_to_double(const fvalue_t *fv, double *repr)
         break;
     }
 
-    mantissa = fv->value.float_ieee_11073 & 0x007FFFFF;
+    /* 24 bit two's complement mantissa */
+    mantissa = fv->value.float_ieee_11073 & 0x00FFFFFF;
     if (mantissa == 0) {
         *repr = 0;
         return FT_OK;
     }
 
-    mantissa_sign = (fv->value.float_ieee_11073 & 0x00800000);
-    if (mantissa_sign)
-        mantissa = (uint32_t)(-((int32_t)(mantissa | 0xFF800000)));
+    mantissa = ws_sign_ext32(mantissa, 24);
 
     exponent = fv->value.float_ieee_11073 >> 24;
 
-    *repr = mantissa * pow(10, exponent);
+    *repr = (int32_t)mantissa * pow(10, exponent);
 
     return FT_OK;
 }
@@ -915,20 +909,14 @@ float_ieee_11073_value_get(fvalue_t *fv)
 
 static uint32_t float_to_normal_form(uint32_t value)
 {
-    int8_t   exponent;
-    uint16_t mantissa;
-    uint8_t  mantissa_sign;
+    int8_t  exponent;
+    int32_t mantissa;
 
     if (value >= 0x007FFFFE && value <= 0x00800002) /* Save special values */
         return value;
 
-    mantissa = value & 0x007FFFFF;
-    if (value & 0x00800000) {
-        mantissa = (uint32_t)(-((int32_t)(mantissa | 0xFF800000)));
-        mantissa_sign = 1;
-    } else {
-        mantissa_sign = 0;
-    }
+    mantissa = value & 0x00FFFFFF;
+    mantissa = ws_sign_ext32(mantissa, 24);
 
     exponent = value >> 24;
 
@@ -941,7 +929,7 @@ static uint32_t float_to_normal_form(uint32_t value)
         exponent += 1;
     }
 
-    return ((uint32_t)(uint8_t)exponent << 24) | (mantissa_sign << 23) | mantissa;
+    return ((uint32_t)(uint8_t)exponent << 24) | (mantissa & 0x00FFFFFF);
 }
 
 static bool
@@ -1107,6 +1095,9 @@ float_ieee_11073_unary_minus(fvalue_t *dst, const fvalue_t *src, char **err_ptr 
 static unsigned
 float_ieee_11073_hash(const fvalue_t *fv)
 {
+    /* XXX - Should the hash value use the normalized form, so that values
+     * which compare equally have the same hash, or should it preserve the
+     * precision as now? */
     int64_t value = fv->value.float_ieee_11073;
     return g_int64_hash(&value);
 }
