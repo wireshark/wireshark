@@ -24,6 +24,8 @@
 static int proto_pldm;
 static int ett_pldm;
 static int ett_pldm_fwu_components;
+static int ett_pldm_fwu_comp_act_method_mod;
+static int ett_pldm_fwu_update_option_flags;
 
 static wmem_map_t* pldmTypeMap;
 
@@ -194,6 +196,26 @@ static int hf_fwu_comp_act_method;
 static int hf_fwu_comp_cap_dur_update;
 static int hf_fwu_act_comp_ver_str;
 static int hf_fwu_pend_comp_ver_str;
+static int hf_fwu_transfer_result;
+static int hf_fwu_verify_result;
+static int hf_fwu_apply_result;
+static int hf_fwu_comp_act_method_mod;
+static int hf_fwu_comp_act_method_mod_auto;
+static int hf_fwu_comp_act_method_mod_self_contained;
+static int hf_fwu_comp_act_method_mod_medium_reset;
+static int hf_fwu_comp_act_method_mod_sys_reboot;
+static int hf_fwu_comp_act_method_mod_dc_power;
+static int hf_fwu_comp_act_method_mod_ac_power;
+static int hf_fwu_comp_act_method_mod_pend_img;
+static int hf_fwu_comp_act_method_mod_pend_img_set;
+static int hf_fwu_current_state;
+static int hf_fwu_previous_state;
+static int hf_fwu_aux_state;
+static int hf_fwu_aux_state_status;
+static int hf_fwu_progress_percent;
+static int hf_fwu_reason_code;
+static int hf_fwu_update_option_flags_enabled;
+static int hf_fwu_update_opt_force_update;
 
 
 
@@ -277,6 +299,94 @@ static const value_string pldmFwuCmds[] = {
 	{0x21, "GetComponentOpaqueData"},
 	{0x22, "UpdateSecurityRevision"},
 	{0, NULL}
+};
+
+/* DSP0267 1.3.0 Table 35 */
+static const range_string fwu_transfer_results[] = {
+	{0x00, 0x00, "Transfer completed without error"},
+	{0x01, 0x01, "Image received is corrupt"},
+	{0x02, 0x02, "Image version does not match the expected version"},
+	{0x03, 0x03, "Firmware device aborted the transfer"},
+	{0x09, 0x09, "Timeout occurred"},
+	{0x0A, 0x0A, "Generic error"},
+	{0x0B, 0x0B, "Aborted to enter a low-power state"},
+	{0x0C, 0x0C, "Aborted to perform a reset"},
+	{0x0D, 0x0D, "Aborted due to a firmware data storage issue"},
+	{0x0E, 0x0E, "Aborted due to invalid ComponentOpaqueData"},
+	{0x0F, 0x0F, "Aborted as a downstream device could not complete the transfer"},
+	{0x10, 0x10, "Security revision error"},
+	{0x70, 0x8F, "Vendor defined"},
+	{0, 0, NULL}
+};
+
+/* DSP0267 1.3.0 Table 36 */
+static const range_string fwu_verify_results[] = {
+	{0x00, 0x00, "Verify completed without error"},
+	{0x01, 0x01, "Verification failure"},
+	{0x02, 0x02, "Image version does not match the expected version"},
+	{0x03, 0x03, "Image failed the security checks"},
+	{0x04, 0x04, "Image transferred was incomplete"},
+	{0x09, 0x09, "Timeout occurred"},
+	{0x0A, 0x0A, "Generic error"},
+	{0x10, 0x10, "Security revision error"},
+	{0x90, 0xAF, "Vendor defined"},
+	{0, 0, NULL}
+};
+
+/* DSP0267 1.3.0 Table 37 */
+static const range_string fwu_apply_results[] = {
+	{0x00, 0x00, "Apply completed without error"},
+	{0x01, 0x01, "Apply completed with success and modified the activation method"},
+	{0x02, 0x02, "Apply failed due to a memory write issue"},
+	{0x09, 0x09, "Timeout occurred"},
+	{0x0A, 0x0A, "Generic error"},
+	{0x0B, 0x0B, "Not attempted, the transfer should be restarted"},
+	{0x10, 0x10, "Security revision error"},
+	{0xB0, 0xCF, "Vendor defined"},
+	{0, 0, NULL}
+};
+
+/* DSP0267 1.3.0 Table 40 */
+static const value_string fwu_states[] = {
+	{0, "IDLE"},
+	{1, "LEARN COMPONENTS"},
+	{2, "READY XFER"},
+	{3, "DOWNLOAD"},
+	{4, "VERIFY"},
+	{5, "APPLY"},
+	{6, "ACTIVATE"},
+	{0, NULL}
+};
+
+static const value_string fwu_aux_states[] = {
+	{0, "Operation in progress"},
+	{1, "Operation successful"},
+	{2, "Operation failed"},
+	{3, "IDLE, LEARN COMPONENTS or READY XFER"},
+	{4, "IDLE after a self-contained activation failure"},
+	{0, NULL}
+};
+
+static const range_string fwu_aux_state_statuses[] = {
+	{0x00, 0x00, "In progress or success"},
+	{0x09, 0x09, "Timeout occurred"},
+	{0x0A, 0x0A, "Generic error"},
+	{0x0B, 0x0B, "Self-contained activation failure"},
+	{0x70, 0xEF, "Vendor defined"},
+	{0, 0, NULL}
+};
+
+static const range_string fwu_reason_codes[] = {
+	{0, 0, "Initialization of firmware device"},
+	{1, 1, "ActivateFirmware command received"},
+	{2, 2, "CancelUpdate command received"},
+	{3, 3, "Timeout in LEARN COMPONENTS state"},
+	{4, 4, "Timeout in READY XFER state"},
+	{5, 5, "Timeout in DOWNLOAD state"},
+	{6, 6, "Timeout in VERIFY state"},
+	{7, 7, "Timeout in APPLY state"},
+	{200, 255, "Vendor defined"},
+	{0, 0, NULL}
 };
 
 static const value_string pldmBIOScmd[] = {
@@ -1502,6 +1612,77 @@ int dissect_FWU(tvbuff_t *tvb, packet_info *pinfo, proto_tree *p_tree, const pld
 			}
 			break;
 
+		case 0x16: // TransferComplete
+			col_append_str(pinfo->cinfo, COL_INFO, " TransferComplete");
+			if (request) {
+				uint32_t result;
+				proto_tree_add_item_ret_uint(p_tree, hf_fwu_transfer_result, tvb, offset, 1, ENC_LITTLE_ENDIAN, &result);
+				col_append_fstr(pinfo->cinfo, COL_INFO, ", %s",
+					rval_to_str_wmem(pinfo->pool, result, fwu_transfer_results, "Reserved (0x%02x)"));
+			}
+			break;
+
+		case 0x17: // VerifyComplete
+			col_append_str(pinfo->cinfo, COL_INFO, " VerifyComplete");
+			if (request) {
+				uint32_t result;
+				proto_tree_add_item_ret_uint(p_tree, hf_fwu_verify_result, tvb, offset, 1, ENC_LITTLE_ENDIAN, &result);
+				col_append_fstr(pinfo->cinfo, COL_INFO, ", %s",
+					rval_to_str_wmem(pinfo->pool, result, fwu_verify_results, "Reserved (0x%02x)"));
+			}
+			break;
+
+		case 0x18: // ApplyComplete
+			col_append_str(pinfo->cinfo, COL_INFO, " ApplyComplete");
+			if (request) {
+				static int * const comp_act_method_mod_fields[] = {
+					&hf_fwu_comp_act_method_mod_pend_img_set,
+					&hf_fwu_comp_act_method_mod_pend_img,
+					&hf_fwu_comp_act_method_mod_ac_power,
+					&hf_fwu_comp_act_method_mod_dc_power,
+					&hf_fwu_comp_act_method_mod_sys_reboot,
+					&hf_fwu_comp_act_method_mod_medium_reset,
+					&hf_fwu_comp_act_method_mod_self_contained,
+					&hf_fwu_comp_act_method_mod_auto,
+					NULL
+				};
+				uint32_t result;
+				proto_tree_add_item_ret_uint(p_tree, hf_fwu_apply_result, tvb, offset, 1, ENC_LITTLE_ENDIAN, &result);
+				col_append_fstr(pinfo->cinfo, COL_INFO, ", %s",
+					rval_to_str_wmem(pinfo->pool, result, fwu_apply_results, "Reserved (0x%02x)"));
+				offset += 1;
+				proto_tree_add_bitmask(p_tree, tvb, offset, hf_fwu_comp_act_method_mod,
+					ett_pldm_fwu_comp_act_method_mod, comp_act_method_mod_fields, ENC_LITTLE_ENDIAN);
+			}
+			break;
+
+		case 0x1B: // GetStatus
+			col_append_str(pinfo->cinfo, COL_INFO, " GetStatus");
+			if (!request) {
+				static int * const update_option_flags_fields[] = {
+					&hf_fwu_update_opt_force_update,
+					NULL
+				};
+				uint32_t cur_state, aux_state;
+				proto_tree_add_item_ret_uint(p_tree, hf_fwu_current_state, tvb, offset, 1, ENC_LITTLE_ENDIAN, &cur_state);
+				offset += 1;
+				proto_tree_add_item(p_tree, hf_fwu_previous_state, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+				offset += 1;
+				proto_tree_add_item_ret_uint(p_tree, hf_fwu_aux_state, tvb, offset, 1, ENC_LITTLE_ENDIAN, &aux_state);
+				offset += 1;
+				proto_tree_add_item(p_tree, hf_fwu_aux_state_status, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+				offset += 1;
+				proto_tree_add_item(p_tree, hf_fwu_progress_percent, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+				offset += 1;
+				proto_tree_add_item(p_tree, hf_fwu_reason_code, tvb, offset, 1, ENC_LITTLE_ENDIAN);
+				offset += 1;
+				proto_tree_add_bitmask(p_tree, tvb, offset, hf_fwu_update_option_flags_enabled,
+					ett_pldm_fwu_update_option_flags, update_option_flags_fields, ENC_LITTLE_ENDIAN);
+				col_append_fstr(pinfo->cinfo, COL_INFO, ", %s, AuxState %u",
+					val_to_str(pinfo->pool, cur_state, fwu_states, "Unknown state (%u)"), aux_state);
+			}
+			break;
+
 		default:
 			col_append_str(pinfo->cinfo, COL_INFO, "To be implemented PLDM command");
 			break;
@@ -1997,9 +2178,74 @@ void proto_register_pldm(void)
 		{&hf_fwu_pend_comp_ver_str,
 			{"PendingComponentVersionString", "pldm.fwu.pend_comp_ver_str", FT_STRING, BASE_NONE, NULL,
 				0x0,NULL, HFILL}},
+		{&hf_fwu_transfer_result,
+			{"TransferResult", "pldm.fwu.transfer_result", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(fwu_transfer_results),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_verify_result,
+			{"VerifyResult", "pldm.fwu.verify_result", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(fwu_verify_results),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_apply_result,
+			{"ApplyResult", "pldm.fwu.apply_result", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(fwu_apply_results),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod,
+			{"ComponentActivationMethodsModification", "pldm.fwu.comp_act_method_mod", FT_UINT16, BASE_HEX, NULL,
+				0x0, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_auto,
+			{"Automatic", "pldm.fwu.comp_act_method_mod.auto", FT_BOOLEAN, 16, NULL,
+				0x0001, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_self_contained,
+			{"Self-Contained", "pldm.fwu.comp_act_method_mod.self_contained", FT_BOOLEAN, 16, NULL,
+				0x0002, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_medium_reset,
+			{"Medium-specific reset", "pldm.fwu.comp_act_method_mod.medium_reset", FT_BOOLEAN, 16, NULL,
+				0x0004, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_sys_reboot,
+			{"System reboot", "pldm.fwu.comp_act_method_mod.sys_reboot", FT_BOOLEAN, 16, NULL,
+				0x0008, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_dc_power,
+			{"DC power cycle", "pldm.fwu.comp_act_method_mod.dc_power", FT_BOOLEAN, 16, NULL,
+				0x0010, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_ac_power,
+			{"AC power cycle", "pldm.fwu.comp_act_method_mod.ac_power", FT_BOOLEAN, 16, NULL,
+				0x0020, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_pend_img,
+			{"Supports ActivatePendingImage", "pldm.fwu.comp_act_method_mod.pend_img", FT_BOOLEAN, 16, NULL,
+				0x0040, NULL, HFILL}},
+		{&hf_fwu_comp_act_method_mod_pend_img_set,
+			{"Supports ActivatePendingComponentImageSet", "pldm.fwu.comp_act_method_mod.pend_img_set", FT_BOOLEAN, 16, NULL,
+				0x0080, NULL, HFILL}},
+		{&hf_fwu_current_state,
+			{"CurrentState", "pldm.fwu.current_state", FT_UINT8, BASE_DEC, VALS(fwu_states),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_previous_state,
+			{"PreviousState", "pldm.fwu.previous_state", FT_UINT8, BASE_DEC, VALS(fwu_states),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_aux_state,
+			{"AuxState", "pldm.fwu.aux_state", FT_UINT8, BASE_DEC, VALS(fwu_aux_states),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_aux_state_status,
+			{"AuxStateStatus", "pldm.fwu.aux_state_status", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(fwu_aux_state_statuses),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_progress_percent,
+			{"ProgressPercent", "pldm.fwu.progress_percent", FT_UINT8, BASE_DEC, NULL,
+				0x0, "0x65 (101) if the device does not report progress", HFILL}},
+		{&hf_fwu_reason_code,
+			{"ReasonCode", "pldm.fwu.reason_code", FT_UINT8, BASE_DEC | BASE_RANGE_STRING, RVALS(fwu_reason_codes),
+				0x0, NULL, HFILL}},
+		{&hf_fwu_update_option_flags_enabled,
+			{"UpdateOptionFlagsEnabled", "pldm.fwu.update_option_flags_enabled", FT_UINT32, BASE_HEX, NULL,
+				0x0, NULL, HFILL}},
+		{&hf_fwu_update_opt_force_update,
+			{"Force update of component", "pldm.fwu.update_option_flags_enabled.force_update", FT_BOOLEAN, 32, NULL,
+				0x00000001, NULL, HFILL}},
 	};
 
-	static int *ett[] = {&ett_pldm, &ett_pldm_fwu_components};
+	static int *ett[] = {
+		&ett_pldm,
+		&ett_pldm_fwu_components,
+		&ett_pldm_fwu_comp_act_method_mod,
+		&ett_pldm_fwu_update_option_flags,
+	};
 	proto_pldm = proto_register_protocol("PLDM Protocol", "PLDM", "pldm");
 	pldmTypeMap = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_direct_hash, g_direct_equal);
 	proto_register_field_array(proto_pldm, hf, array_length(hf));
