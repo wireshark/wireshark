@@ -1142,6 +1142,7 @@ set(DISSECTOR_SRC
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-kerberos4.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-kingfisher.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-kink.c
+	${CMAKE_CURRENT_SOURCE_DIR}/packet-kismet-gps.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-kismet.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-klm.c
 	${CMAKE_CURRENT_SOURCE_DIR}/packet-knet.c

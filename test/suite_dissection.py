@@ -97017,6 +97017,130 @@ class TestDissectKismet:
         assert stdout.split('\t')[0].strip() == '13'
 
 
+class TestDissectKismetGps:
+    '''Kismet GPS entries in pcapng packet options and custom blocks (PEN
+    55922), mostly from the synthetic capture kismet_gps_coverage.pcapng.gz,
+    which has the same seven frames in a little-endian and a big-endian
+    section.'''
+
+    FIELDS = ('-e_ws.col.protocol', '-ekismet_gps.lon', '-ekismet_gps.lat',
+              '-ekismet_gps.alt', '-ekismet_gps.alt_g', '-ekismet_gps.fractime',
+              '-ekismet_gps.eph', '-ekismet_gps.epv', '-ekismet_gps.ept',
+              '-eframe.comment')
+
+    @staticmethod
+    def kg_tshark(cmd_tshark, capture, test_env, *args):
+        return subprocess.check_output((cmd_tshark, '-r', capture, *args,
+            ), encoding='utf-8', env=test_env)
+
+    def test_kismet_gps_entries(self, cmd_tshark, capture_file, test_env):
+        '''Packets with a GPS option and GPS custom blocks decode the same
+        in both sections, without malformed frames or warnings, in one and
+        two passes.'''
+        capture = capture_file('kismet_gps_coverage.pcapng.gz')
+        stdout = self.kg_tshark(cmd_tshark, capture, test_env,
+                '-Tfields', *self.FIELDS)
+        rows = [l.split('\t') for l in stdout.splitlines()]
+        assert len(rows) == 14
+        assert rows[:7] == rows[7:]
+        assert rows[:7] == [
+            ['DISCARD', '-25.25', '0.5', '', '', '', '', '', '', ''],
+            ['DISCARD', '-25.25', '0.5', '100.5', '', '', '', '', '', 'located packet'],
+            ['Kismet GPS', '160', '10', '', '', '', '', '', '', ''],
+            ['Kismet GPS', '160', '10', '25', '', '', '', '', '', ''],
+            ['DISCARD', '-120', '-40', '-12.5', '2.5', '250000000', '3.5', '7.25', '1.5e-06', ''],
+            ['Kismet GPS', '-120', '-40', '-12.5', '2.5', '250000000', '3.5', '7.25', '1.5e-06', 'located block'],
+            ['DISCARD', '', '', '', '', '', '', '', '', ''],
+        ]
+        for passes in ((), ('-2',)):
+            stdout = self.kg_tshark(cmd_tshark, capture, test_env, *passes,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= warning',
+                    '-Tfields', '-eframe.number')
+            assert count_output(stdout) == 0
+
+    def test_kismet_gps_block_timestamps(self, cmd_tshark, capture_file, test_env):
+        '''GPS custom blocks take their time stamps from the entry.'''
+        stdout = self.kg_tshark(cmd_tshark, capture_file('kismet_gps_coverage.pcapng.gz'),
+                test_env, '-Y', 'kismet_gps.timestamp',
+                '-Tfields', '-eframe.number', '-eframe.time_epoch',
+                '-e_ws.col.info')
+        assert stdout.splitlines() == [
+            '3\t1700000000.003000000\tLat 10.000000, Lon 160.000000',
+            '4\t1700000000.004000000\tLat 10.000000, Lon 160.000000, Alt 25.000000 m',
+            '6\t1700000000.006000000\tLat -40.000000, Lon -120.000000, Alt -12.500000 m',
+            '10\t1700000010.003000000\tLat 10.000000, Lon 160.000000',
+            '11\t1700000010.004000000\tLat 10.000000, Lon 160.000000, Alt 25.000000 m',
+            '13\t1700000010.006000000\tLat -40.000000, Lon -120.000000, Alt -12.500000 m',
+        ]
+
+    def test_kismet_gps_rewrite(self, cmd_tshark, cmd_editcap, capture_file, result_file, test_env):
+        '''A rewritten file, all in our host's byte order, has the same
+        entries, time stamps and comments.'''
+        capture = capture_file('kismet_gps_coverage.pcapng.gz')
+        rewritten = result_file('kismet_gps_rewritten.pcapng')
+        subprocess.check_call((cmd_editcap, '-F', 'pcapng', capture, rewritten), env=test_env)
+        fields = ('-Tfields', '-eframe.time_epoch', '-ekismet_gps.timestamp', *self.FIELDS)
+        assert (self.kg_tshark(cmd_tshark, rewritten, test_env, *fields) ==
+                self.kg_tshark(cmd_tshark, capture, test_env, *fields))
+
+    def test_kismet_gps_block_bad_length(self, cmd_tshark, capture_file, result_file, test_env):
+        '''A GPS custom block whose length doesn't match its fields is
+        reported, and the frames after it are still read.'''
+        with gzip.open(capture_file('kismet_gps_coverage.pcapng.gz')) as f:
+            good = f.read()
+        capture = result_file('kismet_gps_bad_length.pcapng')
+        fields = ('-Tfields', '-eframe.number', '-eframe.time_epoch', *self.FIELDS)
+        rows = self.kg_tshark(cmd_tshark, capture_file('kismet_gps_coverage.pcapng.gz'),
+                test_env, *fields).splitlines()
+        for length in (0, 4, 8, 12, 20):
+            data = good
+            # Frames 3 and 10, with a location and a time stamp: 16 octets
+            for bo in ('<', '>'):
+                header = struct.pack(bo + 'BBHI', 0x47, 1, 16, 0xc06)
+                assert data.count(header) == 1
+                data = data.replace(header, struct.pack(bo + 'BBHI', 0x47, 1, length, 0xc06))
+            with open(capture, 'wb') as f:
+                f.write(data)
+            bad_rows = self.kg_tshark(cmd_tshark, capture, test_env, *fields).splitlines()
+            assert len(bad_rows) == 14
+            for i in range(14):
+                assert i in (2, 9) or bad_rows[i] == rows[i]
+            stdout = self.kg_tshark(cmd_tshark, capture, test_env,
+                    '-Y', '_ws.expert.severity >= warning', '-Tfields', '-eframe.number')
+            assert stdout.split() == ['3', '10']
+
+    def test_kismet_gps_wifi(self, cmd_tshark, capture_file, test_env):
+        '''Beacons with a GPS option, between GPS custom blocks, from the
+        synthetic capture kismet_gps.pcapng: a second without a location,
+        five with a 2D and five with a 3D location.'''
+        capture = capture_file('kismet_gps.pcapng')
+        for passes in ((), ('-2',)):
+            stdout = self.kg_tshark(cmd_tshark, capture, test_env, *passes,
+                    '-Tfields', '-eframe.time_epoch', '-ewlan.bssid',
+                    '-ekismet_gps.lat', '-ekismet_gps.lon', '-ekismet_gps.alt')
+            rows = [l.split('\t') for l in stdout.splitlines()]
+            assert len(rows) == 43
+            assert rows[:3] == [
+                ['1700000000.100000000', '02:00:00:00:01:01', '', '', ''],
+                ['1700000000.200000000', '02:00:00:00:01:02', '', '', ''],
+                ['1700000000.300000000', '02:00:00:00:01:03', '', '', ''],
+            ]
+            # A block and the three beacons after it have the same location.
+            for sec in range(1, 11):
+                block, *beacons = rows[4 * sec - 1:4 * sec + 3]
+                assert block[:2] == ['%d.000000000' % (1700000000 + sec), '']
+                assert float(block[2]) == pytest.approx(0.5 + sec * 0.0001, abs=2e-7)
+                assert float(block[3]) == pytest.approx(-25.25 + sec * 0.0002, abs=2e-7)
+                assert block[4] == ('%g' % (10 + sec * 0.5) if sec > 5 else '')
+                assert [b[1] for b in beacons] == [
+                    '02:00:00:00:01:01', '02:00:00:00:01:02', '02:00:00:00:01:03']
+                assert all(b[2:] == block[2:] for b in beacons)
+            stdout = self.kg_tshark(cmd_tshark, capture, test_env, *passes,
+                    '-Y', '_ws.malformed || _ws.expert.severity >= warning',
+                    '-Tfields', '-eframe.number')
+            assert count_output(stdout) == 0
+
+
 class TestDissectKlm:
     '''KLM (Kernel Lock Manager, ONC RPC program 100020 version 1) over
     UDP and TCP, from the synthetic capture klm_coverage.pcap.gz.'''

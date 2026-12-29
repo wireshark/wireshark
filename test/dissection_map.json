@@ -3691,6 +3691,10 @@
   "TestDissectKismet": [
    "epan/dissectors/packet-kismet.c"
   ],
+  "TestDissectKismetGps": [
+   "epan/dissectors/packet-kismet-gps.c",
+   "wiretap/pcapng-kismet-custom.c"
+  ],
   "TestDissectKlm": [
    "epan/dissectors/packet-klm.c"
   ],
