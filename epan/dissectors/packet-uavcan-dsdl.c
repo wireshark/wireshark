@@ -226,7 +226,10 @@ dissect_access_service_data(tvbuff_t *tvb, int tvb_offset, proto_tree *tree, boo
                              tvb, offset, 1, ENC_NA, &tag);
     offset += 1;
 
-    if (tag == 1) { /* String */
+    if (tag == 0) { /* Empty, nothing follows the tag */
+        proto_tree_add_item(tree, hf_uavcan_primitive_Empty,
+                                 tvb, 0, 0, ENC_NA);
+    } else if (tag == 1) { /* String */
         proto_tree_add_item(tree, hf_register_value_size,
                                  tvb, offset, 1, ENC_NA);
         /* FT_UINT_STRING counted string, with count being the first byte */
@@ -237,7 +240,7 @@ dissect_access_service_data(tvbuff_t *tvb, int tvb_offset, proto_tree *tree, boo
     } else {
         uint8_t array_len = tvb_get_uint8(tvb, offset);
 
-        if (array_len == 0 || tag == 0) {
+        if (array_len == 0) {
             proto_tree_add_item(tree, hf_uavcan_primitive_Empty,
                                      tvb, 0, 0, ENC_NA);
         } else {

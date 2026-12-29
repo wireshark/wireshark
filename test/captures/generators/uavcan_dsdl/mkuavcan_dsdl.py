@@ -121,7 +121,7 @@ def main():
 
     # Access.1.0 request: register name then a Value
     name = pstr(b'uavcan.node.id')
-    rq(384, name + b'\x00\x00')                                                    # 19 empty (the decoder reads one more octet)
+    rq(384, name + b'\x00')                                                        # 19 empty
     rq(384, name + b'\x01' + pstr(b'a string value'))                              # 20 string
     rq(384, name + b'\x02')                                                        # 21 unstructured
     rq(384, name + b'\x03')                                                        # 22 bit array
@@ -141,7 +141,7 @@ def main():
     # Access.1.0 response: timestamp, flags, value
     rs(384, S('<Q', 1700000000000000)[:7] + b'\x03' + b'\x04\x01' + S('<q', -7))   # 36 mutable, persistent, Integer64
     rs(384, bytes(7) + b'\x00' + b'\x01' + pstr(b'text'))                           # 37 string, not mutable
-    rs(384, bytes(7) + b'\x01' + b'\x00\x00')                                       # 38 empty
+    rs(384, bytes(7) + b'\x01' + b'\x00')                                           # 38 empty
     # List.1.0
     rq(385, S('<H', 7))                                                             # 39
     rs(385, pstr(b'uavcan.pub.heartbeat.id'))                                        # 40
@@ -191,9 +191,6 @@ def main():
                            (407, False, b''), (408, True, b'\x01'), (408, False, b''),
                            (409, True, b'\x01'), (409, False, b'')):
         M.append(single(svc_id(svc, 5, 6, req), body, 2))
-    # Empty value tag at the very end of the payload: the decoder reads the next octet
-    M.append(single(svc_id(384, 5, 6, True), b'\x03abc\x00', 3))
-    M.append(single(svc_id(384, 6, 5, False), bytes(7) + b'\x01\x00', 3, fd=True))
     # Access request with a string longer than the frame, array larger than the data
     M.append(single(svc_id(384, 5, 6, True), b'\x10abc', 3))
     M.append(single(svc_id(384, 5, 6, True), b'\x01a\x04\x05' + S('<q', 1), 3, fd=True))
