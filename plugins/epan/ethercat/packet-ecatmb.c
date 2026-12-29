@@ -150,7 +150,7 @@ static int hf_ecat_mailbox_coe_sdoinfomaxvalue;
 static int hf_ecat_mailboxdata;
 static int hf_ecat_mailbox_foe;
 static int hf_ecat_mailbox_foe_opmode;
-static int hf_ecat_mailbox_foe_filelength;
+static int hf_ecat_mailbox_foe_password;
 static int hf_ecat_mailbox_foe_filename;
 static int hf_ecat_mailbox_foe_packetno;
 static int hf_ecat_mailbox_foe_errcode;
@@ -391,10 +391,10 @@ static void FoeFormatter(tvbuff_t *tvb, wmem_allocator_t *scope, int offset, cha
    switch ( foe.OpMode )
    {
    case ECAT_FOE_OPMODE_RRQ:
-      snprintf ( szText, nMax, "FoE RRQ (%d) : '%s'", foe.Data, tmp ? tmp : "");
+      snprintf ( szText, nMax, "FoE RRQ : '%s'", tmp ? tmp : "");
       break;
    case ECAT_FOE_OPMODE_WRQ:
-      snprintf ( szText, nMax, "FoE WRQ (%d) : '%s'", foe.Data, tmp ? tmp : "");
+      snprintf ( szText, nMax, "FoE WRQ : '%s'", tmp ? tmp : "");
       break;
    case ECAT_FOE_OPMODE_DATA:
       snprintf ( szText, nMax, "FoE DATA (%d) : %d Bytes", FOE_DATA_PACKET_NO(foe.Data), foe_length-ETHERCAT_FOE_HEADER_LEN);
@@ -1134,7 +1134,7 @@ static void dissect_ecat_foe(tvbuff_t *tvb, int offset, packet_info *pinfo, prot
          {
          case ECAT_FOE_OPMODE_RRQ:
          case ECAT_FOE_OPMODE_WRQ:
-            proto_tree_add_item(ecat_foe_tree, hf_ecat_mailbox_foe_filelength, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(ecat_foe_tree, hf_ecat_mailbox_foe_password, tvb, offset, 4, ENC_LITTLE_ENDIAN);
             offset+=4;
 
             proto_tree_add_item(ecat_foe_tree, hf_ecat_mailbox_foe_filename, tvb, offset, foe_length-offset, ENC_ASCII);
@@ -1852,9 +1852,9 @@ void proto_register_ecat_mailbox(void)
       { "Foe OpMode", "ecat_mailbox.foe_opmode",
       FT_UINT8, BASE_HEX, VALS(FoEOpMode), 0x0, "Op modes", HFILL }
       },
-      { &hf_ecat_mailbox_foe_filelength,
-      { "Foe FileLength", "ecat_mailbox.foe_filelength",
-      FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }
+      { &hf_ecat_mailbox_foe_password,
+      { "Foe Password", "ecat_mailbox.foe_password",
+      FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }
       },
       { &hf_ecat_mailbox_foe_filename,
       { "Foe FileName", "ecat_mailbox.foe_filename",

@@ -190636,6 +190636,16 @@ class TestDissectEthercat:
             "200 'FPRD': Len: 36, Adp 0x3e9, Ado 0x1400, Wc 1 Mbx(FoE DATA (21) : 24 Bytes)",
         ]
 
+    def test_ethercat_foe(self, cmd_tshark, capture_file, test_env):
+        '''FoE read and write requests carry a password (fixed: it was shown
+        as the file length).'''
+        out = self.fields(cmd_tshark, capture_file, test_env,
+                          'frame.number in {184, 185}',
+                          ('frame.number', 'ecat_mailbox.foe_opmode',
+                           'ecat_mailbox.foe_password', 'ecat_mailbox.foe_filename'))
+        assert out == ['184\t0x01\t0x00000000\tfirmware.efw',
+                       '185\t0x02\t0x12345678\tconfig.xml']
+
     def test_ethercat_dc_length(self, cmd_tshark, capture_file, test_env):
         '''The DC receive time differences are built only from datagrams
         of at least 16 octets. Frame 117 reads 4 octets at 0x900 and a

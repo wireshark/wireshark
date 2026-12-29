@@ -210,7 +210,7 @@ def soe_frames():
 def foe_frames():
     f = []
     f.append(struct.pack("<BBI", 1, 0, 0) + b"firmware.efw")
-    f.append(struct.pack("<BBI", 2, 0, 4096) + b"config.xml")
+    f.append(struct.pack("<BBI", 2, 0, 0x12345678) + b"config.xml")  # WRQ with a password
     f.append(struct.pack("<BBI", 1, 0, 0))              # RRQ without a name
     f.append(struct.pack("<BBI", 2, 0, 7) + b"n" * 70)  # long name, clipped in Info
     f.append(struct.pack("<BBHH", 3, 0, 1, 0) + pat(20))      # DATA

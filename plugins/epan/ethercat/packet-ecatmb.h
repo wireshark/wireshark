@@ -365,8 +365,8 @@ typedef struct TETHERCAT_SDO_INFO_HEADER
 
 
 /*
- * The FoE header data word, as read with tvb_get_letohl(), is the file
- * length (RRQ, WRQ) or the error code (ERR); for the others:
+ * The FoE header data word, as read with tvb_get_letohl(), is the password
+ * (RRQ, WRQ) or the error code (ERR); for the others:
  */
 #define FOE_DATA_PACKET_NO(data)   ((data) & 0xFFFF)         /**< Sequential packet number (DATA, ACK). */
 #define FOE_DATA_BUSY_DONE(data)   ((data) & 0xFFFF)         /**< Number of bytes already transferred (BUSY). */
@@ -384,7 +384,7 @@ typedef struct TETHERCAT_FOE_HEADER
 {
     uint8_t            OpMode;    /**< FoE operation mode; see @c ECAT_FOE_OPMODE_* values. */
     uint8_t            Reserved1; /**< Reserved; must be zero. */
-    uint32_t           Data;      /**< Mode-specific data word (file length, packet number, error code, or progress); see @c FOE_DATA_PACKET_NO() etc. */
+    uint32_t           Data;      /**< Mode-specific data word (password, packet number, error code, or progress); see @c FOE_DATA_PACKET_NO() etc. */
     /*   typedef union tMailBoxDataUnion
     {
     char      Name[]        (RRQ, WRQ)  rest of mailbox data
