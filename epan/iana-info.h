@@ -299,12 +299,11 @@ struct ws_iana_ip_special_block {
         ipv6_addr_and_prefix ipv6; /**< IPv6 address and prefix length; valid when type == WS_IANA_IPv6 */
     } u_ip;                        /**< Address block data, discriminated by @ref type */
     const char *name;              /**< Human-readable name of the special-purpose block (e.g., "Loopback") */
-    /* Attribute flags: 1 = true, 0 = false, -1 = not applicable */
-    int source;      /**< Whether addresses in this block are valid as a packet source */
-    int destination; /**< Whether addresses in this block are valid as a packet destination */
-    int forwardable; /**< Whether packets to/from this block may be forwarded by routers */
-    int global;      /**< Whether this block is globally routable */
-    int reserved;    /**< Whether this block is reserved and otherwise unspecified */
+    bool source;      /**< Whether addresses in this block are valid as a packet source */
+    bool destination; /**< Whether addresses in this block are valid as a packet destination */
+    bool forwardable; /**< Whether packets to/from this block may be forwarded by routers */
+    bool global;      /**< Whether this block is globally routable */
+    bool reserved;    /**< Whether this block is reserved and otherwise unspecified */
 };
 
 /**
