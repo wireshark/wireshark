@@ -397,10 +397,10 @@ static void FoeFormatter(tvbuff_t *tvb, wmem_allocator_t *scope, int offset, cha
       snprintf ( szText, nMax, "FoE WRQ : '%s'", tmp ? tmp : "");
       break;
    case ECAT_FOE_OPMODE_DATA:
-      snprintf ( szText, nMax, "FoE DATA (%d) : %d Bytes", FOE_DATA_PACKET_NO(foe.Data), foe_length-ETHERCAT_FOE_HEADER_LEN);
+      snprintf ( szText, nMax, "FoE DATA (%u) : %d Bytes", foe.Data, foe_length-ETHERCAT_FOE_HEADER_LEN);
       break;
    case ECAT_FOE_OPMODE_ACK:
-      snprintf ( szText, nMax, "FoE ACK (%d)", FOE_DATA_PACKET_NO(foe.Data));
+      snprintf ( szText, nMax, "FoE ACK (%u)", foe.Data);
       break;
    case ECAT_FOE_OPMODE_ERR:
       snprintf ( szText, nMax, "FoE ERR (%d) : '%s'", foe.Data, tmp ? tmp : "");
@@ -1142,8 +1142,8 @@ static void dissect_ecat_foe(tvbuff_t *tvb, int offset, packet_info *pinfo, prot
 
          case ECAT_FOE_OPMODE_DATA:
             {
-               proto_tree_add_item(ecat_foe_tree, hf_ecat_mailbox_foe_packetno, tvb, offset, 2, ENC_LITTLE_ENDIAN);
-               offset+=4; /*+2 for Reserved2*/
+               proto_tree_add_item(ecat_foe_tree, hf_ecat_mailbox_foe_packetno, tvb, offset, 4, ENC_LITTLE_ENDIAN);
+               offset+=4;
 
                if( foe_length-offset >= sizeof(TEFWUPDATE_HEADER) )
                {
@@ -1171,7 +1171,7 @@ static void dissect_ecat_foe(tvbuff_t *tvb, int offset, packet_info *pinfo, prot
             break;
 
          case ECAT_FOE_OPMODE_ACK:
-            proto_tree_add_item(ecat_foe_tree, hf_ecat_mailbox_foe_packetno, tvb, offset, 2, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item(ecat_foe_tree, hf_ecat_mailbox_foe_packetno, tvb, offset, 4, ENC_LITTLE_ENDIAN);
             break;
 
          case ECAT_FOE_OPMODE_ERR:
@@ -1862,7 +1862,7 @@ void proto_register_ecat_mailbox(void)
       },
       { &hf_ecat_mailbox_foe_packetno,
       { "Foe PacketNo", "ecat_mailbox.foe_packetno",
-      FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL }
+      FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL }
       },
       { &hf_ecat_mailbox_foe_errcode,
       { "Foe ErrorCode", "ecat_mailbox.foe_errcode",

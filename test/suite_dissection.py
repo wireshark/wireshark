@@ -190638,13 +190638,19 @@ class TestDissectEthercat:
 
     def test_ethercat_foe(self, cmd_tshark, capture_file, test_env):
         '''FoE read and write requests carry a password (fixed: it was shown
-        as the file length).'''
+        as the file length). The packet number of DATA and ACK has 32 bits
+        (fixed: only the low 16 bits were shown).'''
         out = self.fields(cmd_tshark, capture_file, test_env,
                           'frame.number in {184, 185}',
                           ('frame.number', 'ecat_mailbox.foe_opmode',
                            'ecat_mailbox.foe_password', 'ecat_mailbox.foe_filename'))
         assert out == ['184\t0x01\t0x00000000\tfirmware.efw',
                        '185\t0x02\t0x12345678\tconfig.xml']
+        out = self.fields(cmd_tshark, capture_file, test_env,
+                          'frame.number in {188, 190, 202}',
+                          ('frame.number', 'ecat_mailbox.foe_opmode',
+                           'ecat_mailbox.foe_packetno'))
+        assert out == ['188\t0x03\t1', '190\t0x03\t65539', '202\t0x04\t65541']
 
     def test_ethercat_dc_length(self, cmd_tshark, capture_file, test_env):
         '''The DC receive time differences are built only from datagrams

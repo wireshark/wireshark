@@ -215,11 +215,11 @@ def foe_frames():
     f.append(struct.pack("<BBI", 2, 0, 7) + b"n" * 70)  # long name, clipped in Info
     f.append(struct.pack("<BBHH", 3, 0, 1, 0) + pat(20))      # DATA
     f.append(struct.pack("<BBHH", 3, 0, 2, 0) + pat(3))       # short DATA
-    f.append(struct.pack("<BBHH", 3, 0, 3, 0))                 # empty DATA
+    f.append(struct.pack("<BBI", 3, 0, 65539))                 # empty DATA, 32-bit packet number
     for cmd in (1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12):    # EFW update header
         f.append(struct.pack("<BBHH", 3, 0, 10 + cmd, 0) +
                  struct.pack("<HHHH", cmd, 16, 0x1000, 0x0001) + pat(16, cmd))
-    f.append(struct.pack("<BBHH", 4, 0, 5, 0))          # ACK
+    f.append(struct.pack("<BBI", 4, 0, 65541))          # ACK
     f.append(struct.pack("<BBI", 5, 0, 1) + b"File not found\x00")
     f.append(struct.pack("<BBI", 5, 0, 8))               # error without text
     f.append(struct.pack("<BBHH", 6, 0, 50, 100))        # BUSY 50%
