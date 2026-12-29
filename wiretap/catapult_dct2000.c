@@ -21,7 +21,7 @@
 /*
  * Catapult DCT2000 (.out files)
  *
- * DCT2000 test systems produce ascii text-based .out files for ports
+ * DCT2000 test systems produce ASCII text-based .out files for ports
  * that have logging enabled. When being read, the data part of the message is
  * prefixed with a short header that provides some context (context+port,
  * direction, original timestamp, etc).
@@ -29,6 +29,60 @@
  * You can choose to suppress the reading of non-standard protocols
  * (i.e. messages between layers rather than the well-known link-level protocols
  * usually found on board ports).
+ *
+ * The first two lines of the file appear to be in the form
+ *
+ * Session Transcript (format X.Y, release Z.W on <hostname>, <host OS> <hardware>)
+ * Month DD, YYYY     HH:MM:SS.SSSS
+ *
+ * where:
+ *
+ * In the first line:
+ *
+ *    X, Y, Z, and W are numbers;
+ *    <hostname> is a string that looks as if it might be a host name
+ *    <host OS> is a string that is an OS name and version number
+ *    <hardware> is something indicating the hardware type
+ *
+ * with <host OS> possibly having spaces in it and <hardware> probably no
+ * having a space in it. (This probably came from a uname() call, with
+ * the following fields of the utsname structure:
+ *
+ *    https://pubs.opengroup.org/onlinepubs/009695399/basedefs/sys/utsname.h.html
+ *
+ * with <hostname> being the nodename field, <host OS> combining some or all
+ * of the sysname, release, and version fields, and <hardware> being the
+ * machine field.
+ *
+ * In the second line:
+ *
+ *    Month is a (presumably?) English-language month name, not abbreviated;
+ *    DD is the day of the month, with a leading zero if necessary;
+ *    YYYY is the year;
+ *    HH:MM:SS.SSSS is the hour (24-hour clock)
+ *
+ * presumably giving the capture start time.
+ *
+ * The DCT2000 reader should probably use the first line to construct an SHB,
+ * with:
+ *
+ *    the shb_userappl option being "Catapult DCT2000, format X.Y, release Z.W",
+ *    the shb_os option being <host OS>;
+ *    the shb_hardware option being <hardware>;
+ *
+ * and use the second line to set the start time stamp of the capture.
+ *
+ * The DCT2000 dumper should probably do this:
+ *
+ *    if an SHB with those options is provided, use those options to
+ *    construct the first line of the output, and, if a start time
+ *    stamp is present, use it to construct the second line of the
+ *    output (this may require a way to provide a start time stamp
+ *    when opening a capture file for output, if we don't already
+ *    have that);
+ *
+ *    otherwise, return an error with an info string indicating that
+ *    You Can't Do That (this may require adding a new error code).
  */
 
 #define MAX_FIRST_LINE_LENGTH      150
