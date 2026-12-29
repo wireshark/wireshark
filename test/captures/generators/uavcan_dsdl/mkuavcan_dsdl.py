@@ -154,7 +154,7 @@ def main():
     rq(405, pstr(b'/etc/config.bin'))                                               # 41
     for k, flags in enumerate((0x0f, 0x00, 0x05, 0x0a)):                            # 42-45
         rs(405, S('<H', (0, 2, 13, 65535)[k]) + (4096 << k).to_bytes(5, 'little')
-           + (1700000000 + k).to_bytes(5, 'little') + b'\x00' + bytes([flags]))
+           + (1700000000 + k).to_bytes(5, 'little') + bytes([flags]))
     # List.0.X
     rq(406, S('<I', 3) + b'\0\0\0\0' + pstr(b'/etc'))                               # 46
     rs(406, b'\0\0\0\0' + pstr(b'config.bin'))                                      # 47

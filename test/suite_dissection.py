@@ -172858,9 +172858,10 @@ class TestDissectUavcanDsdl:
         '''File server services: GetInfo, List, Modify, Read and Write.'''
         lines = self.fields(cmd_tshark, capture_file, test_env, '-Y', 'uavcan_dsdl.file.GetInfo.error',
                 '-eframe.number', '-euavcan_dsdl.file.GetInfo.error', '-euavcan_dsdl.file.GetInfo.size',
+                '-euavcan_dsdl.file.GetInfo.is_file_not_directory', '-euavcan_dsdl.file.GetInfo.is_link',
                 '-euavcan_dsdl.file.GetInfo.is_readable', '-euavcan_dsdl.file.GetInfo.is_writeable')
-        assert lines[:4] == ['42\t0\t4096\t1\t1', '43\t2\t8192\t0\t0', '44\t13\t16384\t1\t0',
-                             '45\t65535\t32768\t0\t1']
+        assert lines[:4] == ['42\t0\t4096\t1\t1\t1\t1', '43\t2\t8192\t0\t0\t0\t0',
+                             '44\t13\t16384\t1\t0\t1\t0', '45\t65535\t32768\t0\t1\t0\t1']
         lines = self.fields(cmd_tshark, capture_file, test_env, '-Y', 'frame.number >= 46 && frame.number <= 62',
                 '-eframe.number', '-euavcan_dsdl.file.list.entry_index', '-euavcan_dsdl.file.Modify.source',
                 '-euavcan_dsdl.file.Modify.Destination', '-euavcan_dsdl.Modify.error',

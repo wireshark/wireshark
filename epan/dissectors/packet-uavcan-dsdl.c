@@ -475,13 +475,13 @@ dissect_dsdl_service_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
         proto_tree_add_item(tree, hf_uavcan_getinfo_timestamp,
                             tvb, 7, 5, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_uavcan_getinfo_is_file_not_directory,
-                            tvb, 13, 1, ENC_LITTLE_ENDIAN);
+                            tvb, 12, 1, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_uavcan_getinfo_is_link,
-                            tvb, 13, 1, ENC_LITTLE_ENDIAN);
+                            tvb, 12, 1, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_uavcan_getinfo_is_readable,
-                            tvb, 13, 1, ENC_LITTLE_ENDIAN);
+                            tvb, 12, 1, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_uavcan_getinfo_is_writeable,
-                            tvb, 13, 1, ENC_LITTLE_ENDIAN);
+                            tvb, 12, 1, ENC_LITTLE_ENDIAN);
         return tvb_captured_length(tvb);
     } else if (id == 406) { /* Dissect List.0.X frame */
         /* FT_UINT_STRING counted string, with count being the first byte */
